@@ -135,9 +135,12 @@ function checkJobCreatePorts(ports: JobCreateCoordinatorPorts): void {
   void ports.runJobRead;
   void ports.signedRequests.publishHandoff;
   void ports.signedRequestPreparer.sign;
-
-  // @ts-expect-error Editing remains outside the coordinator.
   void ports.controller.editUserDraft;
+  void ports.controller.startNew;
+  void ports.controller.stopWaiting;
+  void ports.signedRequests.cancelCurrent;
+  void ports.readRequests.cancelCurrent;
+  void ports.createIdentity;
   // @ts-expect-error Job-create has no generic cancellation operation.
   void ports.signedRequests.cancel;
 }

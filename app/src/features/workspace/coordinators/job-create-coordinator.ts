@@ -26,12 +26,16 @@ import {
 } from "../developer-request-secrets";
 import type {
   JobCreateController,
-  JobCreateRetryCandidate
+  JobCreateRetryCandidate,
+  JobCreateStartNewCandidate,
+  JobCreateUserEditCandidate
 } from "../job-create-controller";
 import {
   committedJobCreateMatchesRead,
   jobCreateAttemptOrigin,
+  type JobCreateAwaitingWorkflow,
   type JobCreateEditingWorkflow,
+  type JobCreateIdentity,
   type JobCreateSigningWorkflow,
   type JobCreateWorkflow,
   type PreparedJobCreateAttempt
@@ -62,6 +66,7 @@ type JobCreateSigning = (
   input: JobCreateSigningInput
 ) => Promise<Rfc9421SignedRequest<"POST", string>>;
 type JobCreateSignedRequests = Readonly<{
+  cancelCurrent: () => void;
   begin: () => JobCreateRequestRun;
   isCurrent: (request: JobCreateRequestRun) => boolean;
   release: (request: JobCreateRequestRun) => void;
@@ -75,6 +80,7 @@ type JobCreateSignedRequests = Readonly<{
   ) => boolean;
 }>;
 type JobCreateReadRequests = Readonly<{
+  cancelCurrent: () => void;
   begin: () => SignedRequestRun<"job-create-read">;
   executeRead: (
     options: SignedReadOptions<"job-create-read", JobReadResult>
@@ -96,6 +102,17 @@ export type AdmittedInitialJobCreate = Readonly<{
 }>;
 
 export type JobCreateCoordinator = Readonly<{
+  editSpecification: (
+    candidate: JobCreateUserEditCandidate,
+    specification: string
+  ) => void;
+  editDescription: (
+    candidate: JobCreateUserEditCandidate,
+    description: string
+  ) => void;
+  startNew: (candidate: JobCreateStartNewCandidate) => void;
+  cancelPreparation: (candidate: JobCreateSigningWorkflow) => void;
+  stopWaiting: (candidate: JobCreateAwaitingWorkflow) => void;
   submitInitial: (admission: AdmittedInitialJobCreate) => Promise<void>;
   retryExact: (candidate: JobCreateRetryCandidate) => Promise<void>;
   openCommitted: (
@@ -107,6 +124,8 @@ export type JobCreateCoordinatorPorts = Readonly<{
   controller: Pick<
     JobCreateController,
     | "read"
+    | "editUserDraft"
+    | "startNew"
     | "recordPreparationFailure"
     | "beginSigning"
     | "retryDecision"
@@ -115,6 +134,7 @@ export type JobCreateCoordinatorPorts = Readonly<{
     | "recordHandoff"
     | "recordPortFailure"
     | "recordSettled"
+    | "stopWaiting"
   >;
   signedRequests: JobCreateSignedRequests;
   readRequests: JobCreateReadRequests;
@@ -142,6 +162,7 @@ export type JobCreateCoordinatorPorts = Readonly<{
     scope: ProjectRequestScope,
     analysisKindRef: AnalysisKindRef
   ) => boolean;
+  createIdentity: () => JobCreateIdentity;
   applyCommittedJobSelection: (
     committed: Extract<JobCreateWorkflow, { tag: "committed" }>,
     response: JobReadSuccess
@@ -174,8 +195,56 @@ export function createJobCreateCoordinator(
     readCurrentProjectScope,
     credentialIsUsable,
     analysisKindIsAdmitted,
+    createIdentity,
     applyCommittedJobSelection
   } = ports;
+
+  function editDraft(
+    candidate: JobCreateUserEditCandidate,
+    patch: Readonly<{ description?: string; specification?: string }>
+  ): void {
+    if (controller.read().workflow !== candidate) return;
+    signedRequests.cancelCurrent();
+    controller.editUserDraft(candidate, patch, createIdentity);
+  }
+
+  function editSpecification(
+    candidate: JobCreateUserEditCandidate,
+    specification: string
+  ): void {
+    editDraft(candidate, { specification });
+  }
+
+  function editDescription(
+    candidate: JobCreateUserEditCandidate,
+    description: string
+  ): void {
+    editDraft(candidate, { description });
+  }
+
+  function startNew(candidate: JobCreateStartNewCandidate): void {
+    if (controller.read().workflow !== candidate) return;
+    signedRequests.cancelCurrent();
+    readRequests.cancelCurrent();
+    controller.startNew(candidate, createIdentity());
+  }
+
+  function cancelPreparation(candidate: JobCreateSigningWorkflow): void {
+    if (controller.read().workflow !== candidate) return;
+    signedRequests.cancelCurrent();
+    controller.recordSigningFailure(
+      candidate,
+      candidate.resume.tag === "editing"
+        ? "Preparation cancelled. Nothing was sent."
+        : "Retry preparation cancelled."
+    );
+  }
+
+  function stopWaiting(candidate: JobCreateAwaitingWorkflow): void {
+    if (controller.read().workflow !== candidate) return;
+    signedRequests.cancelCurrent();
+    controller.stopWaiting(candidate);
+  }
 
   async function submitInitial(
     admission: AdmittedInitialJobCreate
@@ -420,7 +489,16 @@ export function createJobCreateCoordinator(
     return true;
   }
 
-  return Object.freeze({ submitInitial, retryExact, openCommitted });
+  return Object.freeze({
+    editSpecification,
+    editDescription,
+    startNew,
+    cancelPreparation,
+    stopWaiting,
+    submitInitial,
+    retryExact,
+    openCommitted
+  });
 }
 
 function safeJobCreateActionError(error: unknown): string {

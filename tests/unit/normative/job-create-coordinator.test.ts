@@ -41,6 +41,7 @@ const ACTOR = requirePrincipalRef("test actor", "principal:user:test-user");
 const API_CLIENT = createApiClient({ nmrApiOrigin: "https://api.example.test" });
 const PROJECT = projectRef("project:alpha");
 const OPERATION = requireOperationRef("test operation", "operation:one");
+const NEXT_OPERATION = requireOperationRef("next test operation", "operation:next");
 const JOB = requireJobRef("server Job", "job:server-assigned");
 const ANALYSIS_KIND = analysisKindRef("nmr");
 const DRAFT = Object.freeze({
@@ -186,13 +187,52 @@ function setup(
   }));
   const applyCommittedJobSelection = vi.fn();
   const armTabLocalRecovery = vi.fn();
+  const commandOrder: string[] = [];
+  const cancelJobCreate = vi.fn(() => {
+    commandOrder.push("cancel-create");
+    runtime.cancel("job-create");
+  });
+  const cancelJobCreateRead = vi.fn(() => {
+    commandOrder.push("cancel-read");
+    runtime.cancel("job-create-read");
+  });
+  const createIdentity = vi.fn(() => {
+    commandOrder.push("create-identity");
+    return Object.freeze({ operationRef: NEXT_OPERATION });
+  });
   let currentCredential: AdmittedSigningCredential | null = credential;
   let currentApiClient = API_CLIENT;
   let currentScope: ProjectRequestScope | undefined = SCOPE;
 
   const coordinator = createJobCreateCoordinator({
-    controller,
+    controller: {
+      read: controller.read,
+      editUserDraft: (...args) => {
+        commandOrder.push("edit-draft");
+        return controller.editUserDraft(...args);
+      },
+      startNew: (...args) => {
+        commandOrder.push("start-new");
+        return controller.startNew(...args);
+      },
+      recordPreparationFailure: controller.recordPreparationFailure,
+      beginSigning: controller.beginSigning,
+      retryDecision: controller.retryDecision,
+      beginRetry: controller.beginRetry,
+      recordSigningFailure: (...args) => {
+        commandOrder.push("signing-failure");
+        return controller.recordSigningFailure(...args);
+      },
+      recordHandoff: controller.recordHandoff,
+      recordPortFailure: controller.recordPortFailure,
+      recordSettled: controller.recordSettled,
+      stopWaiting: (...args) => {
+        commandOrder.push("stop-waiting");
+        return controller.stopWaiting(...args);
+      }
+    },
     signedRequests: {
+      cancelCurrent: cancelJobCreate,
       begin: () => runtime.begin("job-create"),
       isCurrent: runtime.isCurrent,
       release: runtime.release,
@@ -200,6 +240,7 @@ function setup(
       publishSettlement: runtime.publishSettlement
     },
     readRequests: {
+      cancelCurrent: cancelJobCreateRead,
       begin: () => runtime.begin("job-create-read"),
       executeRead: runtime.executeRead
     },
@@ -218,6 +259,7 @@ function setup(
     credentialIsUsable: (candidate, origin) =>
       candidate !== null && origin.startsWith("https://"),
     analysisKindIsAdmitted: () => true,
+    createIdentity,
     applyCommittedJobSelection
   });
 
@@ -243,6 +285,10 @@ function setup(
     runJobRead,
     applyCommittedJobSelection,
     armTabLocalRecovery,
+    cancelJobCreate,
+    cancelJobCreateRead,
+    createIdentity,
+    commandOrder,
     admission,
     setCredential(next: AdmittedSigningCredential | null) {
       currentCredential = next;
@@ -290,6 +336,158 @@ function matchingRead(controller: JobCreateController): Extract<JobReadResult, {
 }
 
 describe("Job-create coordinator", () => {
+  it("constructs an inert frozen command surface", () => {
+    const test = setup();
+
+    expect(Object.isFrozen(test.coordinator)).toBe(true);
+    expect(test.commandOrder).toEqual([]);
+    expect(test.cancelJobCreate).not.toHaveBeenCalled();
+    expect(test.cancelJobCreateRead).not.toHaveBeenCalled();
+    expect(test.createIdentity).not.toHaveBeenCalled();
+  });
+
+  it("owns exact draft edits and cancels preparation before mutation", () => {
+    const test = setup();
+    const candidate = test.controller.read().workflow;
+    if (candidate.tag !== "editing") throw new Error("Expected editing workflow.");
+    const request = test.runtime.begin("job-create");
+
+    test.coordinator.editSpecification(candidate, "13C NMR");
+
+    expect(request.lease.signal.aborted).toBe(true);
+    expect(test.cancelJobCreate).toHaveBeenCalledOnce();
+    expect(test.createIdentity).not.toHaveBeenCalled();
+    expect(test.commandOrder).toEqual(["cancel-create", "edit-draft"]);
+    expect(test.controller.read().workflow).toMatchObject({
+      tag: "editing",
+      draft: {
+        specification: "13C NMR",
+        description: candidate.draft.description
+      }
+    });
+  });
+
+  it("does not cancel or edit for a stale draft candidate", () => {
+    const test = setup();
+    const stale = test.controller.read().workflow;
+    if (stale.tag !== "editing") throw new Error("Expected editing workflow.");
+    test.controller.editUserDraft(
+      stale,
+      { description: "Current description" },
+      test.createIdentity
+    );
+    test.cancelJobCreate.mockClear();
+    test.createIdentity.mockClear();
+
+    test.coordinator.editDescription(stale, "Detached description");
+
+    expect(test.cancelJobCreate).not.toHaveBeenCalled();
+    expect(test.createIdentity).not.toHaveBeenCalled();
+    expect(test.controller.read().workflow).toMatchObject({
+      draft: { description: "Current description" }
+    });
+  });
+
+  it("starts a new draft only after canceling create and committed-read work", () => {
+    const controller = committedController();
+    const test = setup(controller);
+    const candidate = controller.read().workflow;
+    if (candidate.tag !== "committed") throw new Error("Expected committed workflow.");
+    const createRequest = test.runtime.begin("job-create");
+    const readRequest = test.runtime.begin("job-create-read");
+
+    test.coordinator.startNew(candidate);
+
+    expect(createRequest.lease.signal.aborted).toBe(true);
+    expect(readRequest.lease.signal.aborted).toBe(true);
+    expect(test.cancelJobCreate).toHaveBeenCalledOnce();
+    expect(test.cancelJobCreateRead).toHaveBeenCalledOnce();
+    expect(test.createIdentity).toHaveBeenCalledOnce();
+    expect(test.commandOrder).toEqual([
+      "cancel-create",
+      "cancel-read",
+      "create-identity",
+      "start-new"
+    ]);
+    expect(controller.read().workflow).toMatchObject({
+      tag: "editing",
+      draft: { identity: { operationRef: NEXT_OPERATION } }
+    });
+  });
+
+  it("cancels exact preparation without manufacturing uncertainty", () => {
+    const test = setup();
+    const editing = test.controller.read().workflow;
+    if (editing.tag !== "editing") throw new Error("Expected editing workflow.");
+    const signing = test.controller.beginSigning(editing, attempt());
+    if (signing === undefined) throw new Error("Expected signing workflow.");
+    const request = test.runtime.begin("job-create");
+
+    test.coordinator.cancelPreparation(signing);
+
+    expect(request.lease.signal.aborted).toBe(true);
+    expect(test.commandOrder).toEqual([
+      "cancel-create",
+      "signing-failure"
+    ]);
+    expect(test.controller.read().workflow).toMatchObject({ tag: "editing" });
+  });
+
+  it("stops waiting only after canceling the exact handed-off request", () => {
+    const test = setup();
+    const editing = test.controller.read().workflow;
+    if (editing.tag !== "editing") throw new Error("Expected editing workflow.");
+    const signing = test.controller.beginSigning(editing, attempt());
+    if (signing === undefined) throw new Error("Expected signing workflow.");
+    const awaiting = test.controller.recordHandoff(signing);
+    if (awaiting === undefined) throw new Error("Expected awaiting workflow.");
+    const request = test.runtime.begin("job-create");
+
+    test.coordinator.stopWaiting(awaiting);
+
+    expect(request.lease.signal.aborted).toBe(true);
+    expect(test.commandOrder).toEqual([
+      "cancel-create",
+      "stop-waiting"
+    ]);
+    expect(test.controller.read().workflow).toMatchObject({ tag: "unconfirmed" });
+  });
+
+  it("makes every detached command inert before cancellation or identity allocation", () => {
+    const committedControllerInstance = committedController();
+    const start = setup(committedControllerInstance);
+    const committed = committedControllerInstance.read().workflow;
+    if (committed.tag !== "committed") throw new Error("Expected committed workflow.");
+    committedControllerInstance.startNew(committed, { operationRef: NEXT_OPERATION });
+    start.commandOrder.length = 0;
+    start.createIdentity.mockClear();
+    start.coordinator.startNew(committed);
+    expect(start.commandOrder).toEqual([]);
+    expect(start.createIdentity).not.toHaveBeenCalled();
+
+    const preparation = setup();
+    const editing = preparation.controller.read().workflow;
+    if (editing.tag !== "editing") throw new Error("Expected editing workflow.");
+    const signing = preparation.controller.beginSigning(editing, attempt());
+    if (signing === undefined) throw new Error("Expected signing workflow.");
+    preparation.controller.recordSigningFailure(signing, "Detached.");
+    preparation.commandOrder.length = 0;
+    preparation.coordinator.cancelPreparation(signing);
+    expect(preparation.commandOrder).toEqual([]);
+
+    const waiting = setup();
+    const waitingEditing = waiting.controller.read().workflow;
+    if (waitingEditing.tag !== "editing") throw new Error("Expected editing workflow.");
+    const waitingSigning = waiting.controller.beginSigning(waitingEditing, attempt());
+    if (waitingSigning === undefined) throw new Error("Expected signing workflow.");
+    const awaiting = waiting.controller.recordHandoff(waitingSigning);
+    if (awaiting === undefined) throw new Error("Expected awaiting workflow.");
+    waiting.controller.stopWaiting(awaiting);
+    waiting.commandOrder.length = 0;
+    waiting.coordinator.stopWaiting(awaiting);
+    expect(waiting.commandOrder).toEqual([]);
+  });
+
   it("submits the prepared operation-only request and arms tab-local recovery after handoff", async () => {
     const test = setup();
     await test.coordinator.submitInitial(test.admission());

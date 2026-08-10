@@ -76,15 +76,11 @@ import {
   jobCreateDraft,
   jobCreateHasTabLocalRecovery,
   jobCreateLocksCredential,
-  type JobCreateAwaitingWorkflow,
   type JobCreateEditingWorkflow,
-  type JobCreateSigningWorkflow,
   type JobCreateWorkflow
 } from "./job-create-workflow";
 import type {
-  JobCreateRetryCandidate,
-  JobCreateStartNewCandidate,
-  JobCreateUserEditCandidate
+  JobCreateRetryCandidate
 } from "./job-create-controller";
 import {
   jobCreateStartView,
@@ -578,46 +574,6 @@ export function NmrWorkspace({
     if (target !== undefined) applyAnalysisKindRef(target.selection);
   }
 
-  function updateJobCreateSpecification(
-    candidate: JobCreateUserEditCandidate,
-    specification: string
-  ) {
-    if (readJobCreate() !== candidate) {
-      return;
-    }
-    signedRequests.cancel("job-create");
-    jobCreateController.editUserDraft(
-      candidate,
-      { specification },
-      ports.createJobSubmissionIdentity
-    );
-  }
-
-  function updateJobCreateDescription(
-    candidate: JobCreateUserEditCandidate,
-    description: string
-  ) {
-    if (readJobCreate() !== candidate) {
-      return;
-    }
-    signedRequests.cancel("job-create");
-    jobCreateController.editUserDraft(
-      candidate,
-      { description },
-      ports.createJobSubmissionIdentity
-    );
-  }
-
-  function startNewJobSubmission(candidate: JobCreateStartNewCandidate) {
-    if (readJobCreate() !== candidate) return;
-    signedRequests.cancel("job-create");
-    signedRequests.cancel("job-create-read");
-    jobCreateController.startNew(
-      candidate,
-      ports.createJobSubmissionIdentity()
-    );
-  }
-
   function resetCredentialFileInput() {
     signingPanelRef.current?.resetFileInput();
   }
@@ -882,24 +838,6 @@ export function NmrWorkspace({
     return jobCreateCoordinator.openCommitted(candidate);
   }
 
-  function cancelJobCreatePreparation(candidate: JobCreateSigningWorkflow) {
-    if (readJobCreate() !== candidate) return;
-    signedRequests.cancel("job-create");
-    jobCreateController.recordSigningFailure(
-      candidate,
-      candidate.resume.tag === "editing"
-        ? "Preparation cancelled. Nothing was sent."
-        : "Retry preparation cancelled."
-    );
-  }
-
-  function stopWaitingForJobSubmission(candidate: JobCreateAwaitingWorkflow) {
-    if (readJobCreate() !== candidate) return;
-    signedRequests.cancel("job-create");
-    jobCreateController.stopWaiting(candidate);
-  }
-
-
   const signingReadiness = credentialSigningReadiness(
     credential,
     apiClient.origin
@@ -1002,6 +940,8 @@ export function NmrWorkspace({
   const jobCreateCoordinator = createJobCreateCoordinator({
     controller: {
       read: jobCreatePortRead,
+      editUserDraft: jobCreateController.editUserDraft,
+      startNew: jobCreateController.startNew,
       recordPreparationFailure: jobCreatePortRecordPreparationFailure,
       beginSigning: jobCreatePortBeginSigning,
       retryDecision: jobCreatePortRetryDecision,
@@ -1009,9 +949,11 @@ export function NmrWorkspace({
       recordSigningFailure: jobCreatePortRecordSigningFailure,
       recordHandoff: jobCreatePortRecordHandoff,
       recordPortFailure: jobCreatePortRecordPortFailure,
-      recordSettled: jobCreatePortRecordSettled
+      recordSettled: jobCreatePortRecordSettled,
+      stopWaiting: jobCreateController.stopWaiting
     },
     signedRequests: {
+      cancelCurrent: () => signedRequests.cancel("job-create"),
       begin: () => signedRequests.begin("job-create"),
       isCurrent: (request) => signedRequests.isCurrent(request),
       release: (request) => signedRequests.release(request),
@@ -1021,6 +963,7 @@ export function NmrWorkspace({
         signedRequests.publishSettlement(snapshot, request)
     },
     readRequests: {
+      cancelCurrent: () => signedRequests.cancel("job-create-read"),
       begin: () => signedRequests.begin("job-create-read"),
       executeRead: (options) => signedRequests.executeRead(options)
     },
@@ -1053,6 +996,7 @@ export function NmrWorkspace({
     analysisKindIsAdmitted: (scope, analysisKindRef) =>
       analysisKindController.selectionTarget(scope, analysisKindRef) !==
         undefined,
+    createIdentity: ports.createJobSubmissionIdentity,
     applyCommittedJobSelection
   } satisfies JobCreateCoordinatorPorts);
   const selectedJobReadCoordinator = createSelectedJobReadCoordinator({
@@ -1490,12 +1434,12 @@ export function NmrWorkspace({
       select: selectRetainedJobRef
     },
     jobCreate: {
-      editDescription: updateJobCreateDescription,
-      editSpecification: updateJobCreateSpecification,
+      editDescription: jobCreateCoordinator.editDescription,
+      editSpecification: jobCreateCoordinator.editSpecification,
       retry: retrySameJobSubmission,
-      cancelPreparation: cancelJobCreatePreparation,
-      stopWaiting: stopWaitingForJobSubmission,
-      startNew: startNewJobSubmission,
+      cancelPreparation: jobCreateCoordinator.cancelPreparation,
+      stopWaiting: jobCreateCoordinator.stopWaiting,
+      startNew: jobCreateCoordinator.startNew,
       openCommitted: openCommittedJob,
       submit: submitJobCreate
     },
