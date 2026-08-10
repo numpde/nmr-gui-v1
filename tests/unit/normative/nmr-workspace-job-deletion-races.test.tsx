@@ -68,7 +68,7 @@ describe("NMR workspace Job-deletion ownership races", () => {
       return signed;
     });
     await confirmDeletion(user);
-    expect(await screen.findByText("Preparing Job deletion.")).toBeTruthy();
+    await screen.findByText("Preparing Job deletion.");
 
     rerender(
       <NmrWorkspace runtimeConfig={{ nmrApiOrigin: ORIGIN_B }} workspacePorts={ports} />
@@ -77,7 +77,7 @@ describe("NMR workspace Job-deletion ownership races", () => {
     await waitFor(() => expect(signingReturned).toBe(true));
 
     expect(runJobDeletion).not.toHaveBeenCalled();
-    expect(developerRequestSnapshot("job-deletion")).toBeUndefined();
+    expect(jobDeletionRequestSnapshot()).toBeUndefined();
     expect(screen.queryByRole("button", { name: "Retry same deletion" })).toBeNull();
     expect(screen.queryByText(/may have been deleted/i)).toBeNull();
     expect(screen.queryByText("Job deleted.")).toBeNull();
@@ -99,7 +99,7 @@ describe("NMR workspace Job-deletion ownership races", () => {
     await selectDeletionTarget(user);
     await confirmDeletion(user);
     await waitFor(() => expect(runJobDeletion).toHaveBeenCalledOnce());
-    expect(await screen.findByText("Waiting for the Job deletion response.")).toBeTruthy();
+    await screen.findByText("Waiting for the Job deletion response.");
 
     rerender(
       <NmrWorkspace runtimeConfig={{ nmrApiOrigin: ORIGIN_B }} workspacePorts={ports} />
@@ -110,10 +110,8 @@ describe("NMR workspace Job-deletion ownership races", () => {
     expect(within(deletionPanel).getByRole("alert").textContent).toContain(
       "The Job may have been deleted before the API origin changed."
     );
-    expect(within(deletionPanel).getByRole("button", {
-      name: "Retry same deletion"
-    })).toBeTruthy();
-    const stoppedEvidence = developerRequestSnapshot("job-deletion");
+    within(deletionPanel).getByRole("button", { name: "Retry same deletion" });
+    const stoppedEvidence = jobDeletionRequestSnapshot();
     expect(stoppedEvidence?.outcome).toMatchObject({ cause: "stopped-waiting" });
     expect(stoppedEvidence?.headers).toMatchObject({
       "Signature-Input": "[redacted]",
@@ -130,7 +128,7 @@ describe("NMR workspace Job-deletion ownership races", () => {
       "The Job may have been deleted before the API origin changed."
     );
     expect(screen.queryByText("Job deleted.")).toBeNull();
-    expect(developerRequestSnapshot("job-deletion")).toEqual(stoppedEvidence);
+    expect(jobDeletionRequestSnapshot()).toEqual(stoppedEvidence);
   });
 
   it("locks credential, Project, and Job selection throughout deletion uncertainty", async () => {
@@ -165,8 +163,7 @@ describe("NMR workspace Job-deletion ownership races", () => {
 
     await act(async () => signing.resolve());
     await waitFor(() => expect(runJobDeletion).toHaveBeenCalledOnce());
-    expect(await screen.findByText("Waiting for the Job deletion response."))
-      .toBeTruthy();
+    await screen.findByText("Waiting for the Job deletion response.");
     expect(deletionSignal?.aborted).toBe(false);
     expectContextCommandsLocked();
 
@@ -177,9 +174,7 @@ describe("NMR workspace Job-deletion ownership races", () => {
     expect(within(deletionPanel).getByRole("alert").textContent).toContain(
       "Stopped waiting. The Job deletion may already have committed."
     );
-    expect(within(deletionPanel).getByRole("button", {
-      name: "Retry same deletion"
-    })).toBeTruthy();
+    within(deletionPanel).getByRole("button", { name: "Retry same deletion" });
     expect(deletionSignal?.aborted).toBe(true);
     expectContextCommandsLocked();
   });
@@ -243,7 +238,6 @@ describe("NMR workspace Job-deletion ownership races", () => {
     expect(runJobDeletion).toHaveBeenCalledOnce();
     expect(runJobList).toHaveBeenCalledTimes(jobListCalls);
   });
-
 });
 
 function deferred<T>() {
@@ -295,10 +289,10 @@ function jobItem(jobRef = "job:first"): JobListItem {
 async function selectDeletionTarget(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByLabelText("Credential JSON"));
   await user.paste(CLIENT_SIGNING_JSON);
-  await waitFor(() => expect(screen.getByRole("button", { name: "Replace" })).toBeTruthy());
+  await waitFor(() => screen.getByRole("button", { name: "Replace" }));
   await user.click(screen.getByRole("button", { name: "Refresh projects" }));
   await user.selectOptions(await screen.findByLabelText("Project"), PROJECT_REF);
-  await waitFor(() => expect(screen.getByLabelText("Analysis kind")).toBeTruthy());
+  await waitFor(() => screen.getByLabelText("Analysis kind"));
   await user.click(await within(screen.getByRole("region", { name: "Job list" }))
     .findByRole("radio", { name: /job:first/ }));
 }
@@ -320,14 +314,14 @@ function expectContextCommandsLocked() {
   ) as HTMLInputElement).disabled).toBe(true);
 }
 
-function developerRequestSnapshot(owner: string) {
+function jobDeletionRequestSnapshot() {
   for (const field of [
     screen.queryByLabelText("Request and response details"),
     ...screen.queryAllByLabelText(/Earlier request and response details/)
   ]) {
     if (field === null) continue;
     const snapshot = JSON.parse((field as HTMLTextAreaElement).value);
-    if (snapshot.owner === owner) return snapshot;
+    if (snapshot.owner === "job-deletion") return snapshot;
   }
   return undefined;
 }
