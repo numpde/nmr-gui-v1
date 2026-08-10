@@ -184,6 +184,66 @@ describe("NMR workspace Job-deletion ownership races", () => {
     expectContextCommandsLocked();
   });
 
+  it("does not hand off deletion when unmounted during signing", async () => {
+    const user = userEvent.setup();
+    const signing = deferred<void>();
+    let signingReturned = false;
+    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const runJobList = successfulJobList();
+    const runJobDeletion = vi.fn(
+      async (_request: SignedJobDeletionRequest): Promise<JobDeletionResult> =>
+        ({ status: "committed", httpStatus: 204 })
+    );
+    const { unmount } = render(<NmrWorkspace
+      runtimeConfig={{ nmrApiOrigin: ORIGIN_A }}
+      workspacePorts={{ signSigningMaterial, runJobList, runJobDeletion }}
+    />);
+    await selectDeletionTarget(user);
+    signSigningMaterial.mockImplementationOnce(async (credential, material) => {
+      await signing.promise;
+      const signed = await signRfc9421SigningMaterial(credential, material);
+      signingReturned = true;
+      return signed;
+    });
+    await confirmDeletion(user);
+    await screen.findByText("Preparing Job deletion.");
+    const jobListCalls = runJobList.mock.calls.length;
+
+    unmount();
+    await act(async () => signing.resolve());
+    await waitFor(() => expect(signingReturned).toBe(true));
+
+    expect(runJobDeletion).not.toHaveBeenCalled();
+    expect(runJobList).toHaveBeenCalledTimes(jobListCalls);
+  });
+
+  it("aborts handed-off deletion and ignores its completion after unmount", async () => {
+    const user = userEvent.setup();
+    const deletion = deferred<JobDeletionResult>();
+    let deletionSignal: AbortSignal | undefined;
+    const runJobList = successfulJobList();
+    const runJobDeletion = vi.fn((request: SignedJobDeletionRequest) => {
+      deletionSignal = request.signal;
+      return deletion.promise;
+    });
+    const { unmount } = render(<NmrWorkspace
+      runtimeConfig={{ nmrApiOrigin: ORIGIN_A }}
+      workspacePorts={{ runJobList, runJobDeletion }}
+    />);
+    await selectDeletionTarget(user);
+    await confirmDeletion(user);
+    await waitFor(() => expect(runJobDeletion).toHaveBeenCalledOnce());
+    expect(deletionSignal?.aborted).toBe(false);
+    const jobListCalls = runJobList.mock.calls.length;
+
+    unmount();
+    expect(deletionSignal?.aborted).toBe(true);
+    await act(async () => deletion.resolve({ status: "committed", httpStatus: 204 }));
+
+    expect(runJobDeletion).toHaveBeenCalledOnce();
+    expect(runJobList).toHaveBeenCalledTimes(jobListCalls);
+  });
+
 });
 
 function deferred<T>() {
