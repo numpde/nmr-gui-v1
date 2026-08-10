@@ -5,8 +5,9 @@ mode=${1:?missing_mode}
 receipt=${2:?missing_receipt}
 playwright_image=${3:?missing_playwright_image}
 
+# The lockfile records the installed dependency graph. Package scripts and
+# other package-manifest metadata are not molecule-rendering inputs.
 inputs=(
-  app/package.json
   app/package-lock.json
   app/dependency-patches/smiles-drawer-svg-csp.mjs
   app/src/assets/fonts/inter-4.1/Inter-Regular.ttf
@@ -22,7 +23,7 @@ inputs=(
 
 write_receipt() {
   local first=1 input hash
-  printf '{\n  "schema": 1,\n  "playwrightImage": "%s",\n  "inputs": {\n' "$playwright_image"
+  printf '{\n  "schema": 2,\n  "playwrightImage": "%s",\n  "inputs": {\n' "$playwright_image"
   for input in "${inputs[@]}"; do
     test -f "$input"
     hash=$(sha256sum "$input" | cut -d' ' -f1)

@@ -1,8 +1,7 @@
 {
-  "schema": 1,
+  "schema": 2,
   "playwrightImage": "mcr.microsoft.com/playwright:v1.61.1-noble@sha256:5b8f294aff9041b7191c34a4bab3ac270157a28774d4b0660e9743297b697e48",
   "inputs": {
-    "app/package.json": "ebb350cb428131c32fbee192dc7761de49a7e88099ca7ba13a83504f1300006e",
     "app/package-lock.json": "9d845294ebdcfd363279ae9d6ca9c125edebf94964eaa0c337c5d1c8c57f09b6",
     "app/dependency-patches/smiles-drawer-svg-csp.mjs": "cb8eb893257afba34256966229fba0f550ef4d61eedf75671943039887969fc5",
     "app/src/assets/fonts/inter-4.1/Inter-Regular.ttf": "40d692fce188e4471e2b3cba937be967878f631ad3ebbbdcd587687c7ebe0c82",
