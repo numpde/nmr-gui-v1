@@ -111,6 +111,7 @@ function baseTestWorkspacePorts(): WorkspacePorts {
     runJobDescriptionUpdate: async () =>
       unavailablePort("runJobDescriptionUpdate"),
     runJobCancellation: async () => unavailablePort("runJobCancellation"),
+    runJobDeletion: async () => unavailablePort("runJobDeletion"),
     runJobList: async (request) => ({
       status: "success",
       httpStatus: 200,

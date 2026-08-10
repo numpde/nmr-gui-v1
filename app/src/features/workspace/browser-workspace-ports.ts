@@ -4,6 +4,7 @@ import { runAuthenticationVerification } from "../../api/authentication-verifica
 import { runJobAnalysisResultList } from "../../api/job-analysis-result-list";
 import { runJobAnalysisResultRead } from "../../api/job-analysis-result-read";
 import { runJobCancellation } from "../../api/job-cancellation";
+import { runJobDeletion } from "../../api/job-deletion";
 import { runJobCreate } from "../../api/job-create";
 import { createJobCreateOperationRef } from "../../api/job-create-operation-ref";
 import { runJobDescriptionUpdate } from "../../api/job-description-update";
@@ -36,6 +37,7 @@ export const BROWSER_WORKSPACE_PORTS = Object.freeze({
   runJobDescriptionUpdate,
   runJobExecutionAttemptList,
   runJobCancellation,
+  runJobDeletion,
   runJobList,
   runJobRead,
   runProjectList,

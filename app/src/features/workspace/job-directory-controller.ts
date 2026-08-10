@@ -21,6 +21,7 @@ import {
   jobListPageTarget,
   markRetainedJobCancelled,
   mergeRetainedJobSnapshot,
+  removeRetainedJob,
   retainedJobSelectionTarget,
   retainedJobObservation,
   runningJobList,
@@ -133,6 +134,10 @@ export type JobDirectoryController = PublicStateController & Readonly<{
   ) => SelectedJobDetailReadState | undefined;
   mergeJobSnapshot: (snapshot: JobListItem) => JobDirectorySelectionChange;
   markJobCancelled: (
+    scope: ProjectRequestScope,
+    jobRef: JobRef
+  ) => JobDirectorySelectionChange;
+  removeJob: (
     scope: ProjectRequestScope,
     jobRef: JobRef
   ) => JobDirectorySelectionChange;
@@ -615,6 +620,32 @@ export function createJobDirectoryController(
       };
     })!;
 
+  const removeJob = (scope: ProjectRequestScope, jobRef: JobRef) =>
+    revise<JobDirectorySelectionChange>((current) => {
+      const listScope = jobListRequestScope(current.list);
+      const list = listScope !== undefined &&
+          sameProjectRequestScope(listScope, scope)
+        ? removeRetainedJob(current.list, jobRef)
+        : current.list;
+      const selected = current.selected !== undefined &&
+          sameProjectRequestScope(current.selected.target.scope, scope) &&
+          current.selected.target.selection === jobRef
+        ? undefined
+        : current.selected;
+      const detailRead = selected === current.selected
+        ? current.detailRead
+        : { status: "idle" as const };
+      return {
+        state: Object.freeze({ list, selected, detailRead }),
+        result: selectionChange(
+          current.selected,
+          selected,
+          current.detailRead,
+          detailRead
+        )
+      };
+    })!;
+
   const reset = () => {
     const next = Object.freeze(initialState);
     state.revise(() => next);
@@ -637,6 +668,7 @@ export function createJobDirectoryController(
     recordDetailFailure,
     mergeJobSnapshot,
     markJobCancelled,
+    removeJob,
     reset
   });
 }

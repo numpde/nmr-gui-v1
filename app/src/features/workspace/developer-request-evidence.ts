@@ -6,6 +6,7 @@ import type { JobAnalysisResultReadResult } from "../../api/job-analysis-result-
 import type { JobCancellationResult } from "../../api/job-cancellation";
 import type { JobCreateResult } from "../../api/job-create";
 import type { JobDescriptionUpdateResult } from "../../api/job-description-update";
+import type { JobDeletionResult } from "../../api/job-deletion";
 import type { JobExecutionAttemptListResult } from "../../api/job-execution-attempt-list";
 import type { JobListResult } from "../../api/job-list";
 import type { JobReadResult } from "../../api/job-read";
@@ -75,7 +76,7 @@ export type DeveloperSnapshot<
   Owner extends SignedRequestOwner = SignedRequestOwner
 > = Readonly<{
   owner: Owner;
-  method: "GET" | "PATCH" | "POST" | "PUT";
+  method: "DELETE" | "GET" | "PATCH" | "POST" | "PUT";
   url: string;
   headers: Readonly<Record<string, string>>;
   outcome?: DeveloperOutcome;
@@ -89,6 +90,7 @@ export type JobCancellationDeveloperSnapshot =
   DeveloperSnapshot<"job-cancellation">;
 export type JobDescriptionUpdateDeveloperSnapshot =
   DeveloperSnapshot<"job-description-update">;
+export type JobDeletionDeveloperSnapshot = DeveloperSnapshot<"job-deletion">;
 export type ReadFailureContext = Readonly<{
   snapshot: ReadDeveloperSnapshot;
   phase: "port" | "response-processing";
@@ -122,9 +124,7 @@ export function developerSnapshotFromJobDescriptionUpdateResult(
   return {
     outcome: {
       kind: "client",
-      cause: result.cause === "response-too-large"
-        ? "response-too-large"
-        : "malformed-response",
+      cause: "malformed-response",
       responseStatus: result.httpStatus,
       message: redactText(result.message, secrets)
     }
@@ -186,7 +186,7 @@ export function developerRequestSnapshot<Owner extends SignedRequestOwner>({
   sensitiveQueryNames = []
 }: {
   owner: Owner;
-  method: "GET" | "PATCH" | "POST" | "PUT";
+  method: "DELETE" | "GET" | "PATCH" | "POST" | "PUT";
   url: string;
   headers: Record<string, string>;
   secrets?: readonly string[];
@@ -374,7 +374,9 @@ export function developerSnapshotFromJobCancellationResult(
       }
     };
   }
-  if (result.cause === "unconfirmed-response") {
+  if (result.cause === "unconfirmed-response" &&
+      result.problem !== undefined &&
+      result.problemSource !== undefined) {
     return developerResponseOutcome(result.httpStatus, result, secrets);
   }
   return {
@@ -386,6 +388,41 @@ export function developerSnapshotFromJobCancellationResult(
           : result.cause === "malformed-success"
             ? "malformed-response"
             : "response-processing-failure",
+      responseStatus: result.httpStatus,
+      message: redactText(result.message, secrets)
+    }
+  };
+}
+
+export function developerSnapshotFromJobDeletionResult(
+  result: JobDeletionResult,
+  secrets: readonly string[]
+): Pick<DeveloperSnapshot, "outcome"> {
+  if (result.status === "committed") {
+    return { outcome: { kind: "response", status: result.httpStatus } };
+  }
+  if (result.status === "rejected") {
+    return developerResponseOutcome(result.httpStatus, result, secrets);
+  }
+  if (!('httpStatus' in result)) {
+    return {
+      outcome: {
+        kind: "transport",
+        cause: result.cause,
+        message: redactText(result.message, secrets)
+      }
+    };
+  }
+  if (result.cause === "unconfirmed-response") {
+    return developerResponseOutcome(result.httpStatus, result, secrets, {
+      certainty: "unconfirmed",
+      message: redactText(result.message, secrets)
+    });
+  }
+  return {
+    outcome: {
+      kind: "client",
+      cause: "malformed-response",
       responseStatus: result.httpStatus,
       message: redactText(result.message, secrets)
     }

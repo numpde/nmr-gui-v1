@@ -195,7 +195,7 @@ describe("workspace context transition executor", () => {
     expect(ports.readCurrentProjectScope).toHaveBeenCalledOnce();
     expect(ports.followUps.refreshAnalysisKinds).toHaveBeenCalledWith(PROJECT_SCOPE);
     expect(ports.followUps.refreshJobs).toHaveBeenCalledWith(PROJECT_SCOPE);
-    expect(ports.readCurrentJobScope).toHaveBeenCalledOnce();
+    expect(ports.readCurrentJobScope).toHaveBeenCalledTimes(2);
   });
 
   it("skips scope-requiring follow-ups when scope is missing", () => {
@@ -353,6 +353,10 @@ function makePorts(overrides: MakePortsOverrides = {}): WorkspaceContextTransiti
     analysisResultController: { reset: vi.fn() },
     executionAttemptController: { reset: vi.fn() },
     jobCancellationController: {
+      resetForContext: vi.fn(),
+      clearFeedbackOutsideScope: vi.fn()
+    },
+    jobDeletionController: {
       resetForContext: vi.fn(),
       clearFeedbackOutsideScope: vi.fn()
     },

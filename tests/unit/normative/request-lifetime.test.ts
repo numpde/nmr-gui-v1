@@ -90,6 +90,7 @@ describe("signed request lifetime registry", () => {
       "job-provider-selection-update",
       "job-description-update",
       "job-cancellation",
+      "job-deletion",
       "job-create"
     ]);
   });

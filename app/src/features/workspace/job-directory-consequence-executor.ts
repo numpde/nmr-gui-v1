@@ -3,6 +3,10 @@ import type { JobReadSuccess } from "../../api/job-read";
 import type { JobRef } from "../../api/job-ref";
 import type { JobCreateWorkflow } from "./job-create-workflow";
 import type { JobCancellationConsequence } from "./coordinators/job-cancellation-coordinator";
+import {
+  jobDeletionProjectScope,
+  type JobDeletionState
+} from "./job-deletion-state";
 import type { JobListReadSettlement } from "./coordinators/job-list-read-coordinator";
 import type {
   JobDirectoryController,
@@ -38,13 +42,19 @@ export type JobDirectoryConsequenceExecutor = Readonly<{
   applyCancellationConsequence: (
     consequence: JobCancellationConsequence
   ) => void;
+  applyCommittedDeletion: (
+    committed: Extract<JobDeletionState, { status: "committed" }>
+  ) => void;
   applyJobListSettlement: (consequence: JobListReadSettlement) => void;
 }>;
 
 export type JobDirectoryConsequenceExecutorPorts = Readonly<{
   controller: Pick<
     JobDirectoryController,
-    "mergeJobSnapshot" | "selectCandidate" | "selectSoleCompleteJob"
+    | "mergeJobSnapshot"
+    | "removeJob"
+    | "selectCandidate"
+    | "selectSoleCompleteJob"
   >;
   descriptionUpdateController: Pick<
     JobDescriptionUpdateController,
@@ -113,6 +123,20 @@ export function createJobDirectoryConsequenceExecutor(
     );
   }
 
+  function applyCommittedDeletion(
+    committed: Extract<JobDeletionState, { status: "committed" }>
+  ): void {
+    const scope = jobDeletionProjectScope(committed);
+    const currentListScope = jobListRequestScope(ports.readJobList());
+    if (
+      currentListScope !== undefined &&
+      sameProjectRequestScope(currentListScope, scope)
+    ) ports.cancelJobList();
+    applySelectionChange(
+      ports.controller.removeJob(scope, committed.jobRef)
+    );
+  }
+
   function applyJobListSettlement({
     scope,
     settlement
@@ -152,6 +176,7 @@ export function createJobDirectoryConsequenceExecutor(
     applyCommittedJobSelection,
     applyDescriptionUpdateSnapshot,
     applyCancellationConsequence,
+    applyCommittedDeletion,
     applyJobListSettlement
   });
 }

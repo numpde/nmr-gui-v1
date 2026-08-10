@@ -23,6 +23,7 @@ const requiredOrchestrationOwners = Object.freeze([
   "coordinators/project-read-coordinator.ts",
   "coordinators/job-list-read-coordinator.ts",
   "coordinators/job-cancellation-coordinator.ts",
+  "coordinators/job-deletion-coordinator.ts",
   "coordinators/job-create-coordinator.ts",
   "coordinators/job-description-update-coordinator.ts",
   "coordinators/analysis-result-read-coordinator.ts",
@@ -49,6 +50,7 @@ const expectedRunnerOwners: Readonly<Record<string, readonly string[]>> =
       "coordinators/analysis-result-read-coordinator.ts"
     ],
     runJobCancellation: ["coordinators/job-cancellation-coordinator.ts"],
+    runJobDeletion: ["coordinators/job-deletion-coordinator.ts"],
     runJobCreate: ["coordinators/job-create-coordinator.ts"],
     runJobDescriptionUpdate: [
       "coordinators/job-description-update-coordinator.ts"

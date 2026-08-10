@@ -43,17 +43,23 @@ const COMMITTED = Object.freeze({ tag: "committed" }) as Extract<
 >;
 
 function ports(
-  overrides: Partial<JobDirectoryConsequenceExecutorPorts> = {}
+  overrides: Omit<Partial<JobDirectoryConsequenceExecutorPorts>, "controller"> &
+    Readonly<{
+      controller?: Partial<JobDirectoryConsequenceExecutorPorts["controller"]>;
+    }> = {}
 ): JobDirectoryConsequenceExecutorPorts {
   const unused = () => {
     throw new Error("This authority is not used by the command under test.");
   };
+  const { controller: controllerOverrides, ...portOverrides } = overrides;
+  const controller = {
+    mergeJobSnapshot: vi.fn(() => CHANGE),
+    removeJob: vi.fn(() => CHANGE),
+    selectCandidate: vi.fn(() => CHANGE),
+    selectSoleCompleteJob: vi.fn(() => undefined),
+    ...controllerOverrides
+  };
   return {
-    controller: {
-      mergeJobSnapshot: vi.fn(() => CHANGE),
-      selectCandidate: vi.fn(() => CHANGE),
-      selectSoleCompleteJob: vi.fn(() => undefined)
-    },
     descriptionUpdateController: { reconcileObservation: vi.fn() },
     cancellationController: { reconcileListObservation: vi.fn() },
     readCurrentProjectScope: unused,
@@ -62,7 +68,8 @@ function ports(
     readJobDescriptionUpdate: unused,
     cancelJobList: vi.fn(),
     executeContextTransition: vi.fn(),
-    ...overrides
+    ...portOverrides,
+    controller
   };
 }
 

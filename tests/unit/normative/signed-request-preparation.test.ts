@@ -25,7 +25,7 @@ beforeAll(async () => {
 });
 
 describe("signed request preparation", () => {
-  it("prepares frozen bodyless GET and PUT contexts with exact methods", async () => {
+  it("prepares frozen bodyless GET, PUT, and DELETE contexts with exact methods", async () => {
     const preparer = createSignedRequestPreparer(capabilities);
     const get = await preparer.get({
       credential,
@@ -37,13 +37,20 @@ describe("signed request preparation", () => {
       url: "https://api.example.test/v1/jobs/job:one/cancel",
       expectedApiOrigin: "https://api.example.test"
     });
+    const deletion = await preparer.delete({
+      credential,
+      url: "https://api.example.test/v1/jobs/job:one",
+      expectedApiOrigin: "https://api.example.test"
+    });
 
     expect(get.method).toBe("GET");
     expect(get.body).toBeUndefined();
     expect(put.method).toBe("PUT");
     expect(put.body).toBeUndefined();
+    expect(deletion.method).toBe("DELETE");
+    expect(deletion.body).toBeUndefined();
     expect(Object.isFrozen(get)).toBe(true);
-    expect(Object.keys(preparer)).toEqual(["get", "put", "json"]);
+    expect(Object.keys(preparer)).toEqual(["get", "delete", "put", "json"]);
   });
 
   it("prepares JSON requests with the explicit method and body secrets", async () => {

@@ -41,6 +41,10 @@ import type {
   SignedJobDescriptionUpdateRequest
 } from "../../../src/api/job-description-update";
 import type {
+  JobDeletionResult,
+  SignedJobDeletionRequest
+} from "../../../src/api/job-deletion";
+import type {
   JobCancellationResult,
   SignedJobCancellationRequest
 } from "../../../src/api/job-cancellation";
@@ -2625,7 +2629,10 @@ describe("NMR workspace credential and signed workflows", () => {
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
       httpStatus: 200,
-      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+      response: validJobListResponse("project:alpha", [
+        jobItem("job:first"),
+        jobItem("job:second")
+      ])
     }));
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
       status: "committed",
@@ -5684,7 +5691,10 @@ describe("NMR workspace credential and signed workflows", () => {
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
       httpStatus: 200,
-      response: validJobListResponse("project:alpha", [listed])
+      response: validJobListResponse("project:alpha", [
+        listed,
+        jobItem("job:second")
+      ])
     }));
     const runJobCancellation = vi.fn(async (): Promise<JobCancellationResult> => ({
       status: "committed",
@@ -5730,6 +5740,563 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
     const firstRow = getJobListRadio("job:first").closest("label");
     expect(firstRow?.textContent).toContain("Cancelled");
+  });
+
+  it("arms deletion on the selected Job and disarms it when selection changes", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [
+        jobItem("job:first"),
+        jobItem("job:second")
+      ])
+    }));
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await findJobListRadio("job:first"));
+
+    const deleteJob = screen.getByRole("button", { name: "Delete Job" });
+    await user.click(deleteJob);
+
+    expect(screen.getByRole("button", { name: "Delete Job?" })).toBe(
+      deleteJob
+    );
+    await user.click(getJobListRadio("job:second"));
+    expect(screen.queryByRole("button", { name: "Delete Job?" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Delete Job" })).toBeTruthy();
+  });
+
+  it("does not delete either Job when selection changes before confirmation runs", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [
+        jobItem("job:first"),
+        jobItem("job:second")
+      ])
+    }));
+    const runJobDeletion = vi.fn();
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobDeletion
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await findJobListRadio("job:first"));
+    await user.click(screen.getByRole("button", { name: "Delete Job" }));
+    const confirmDeletion = screen.getByRole("button", { name: "Delete Job?" });
+    const secondJob = getJobListRadio("job:second");
+    confirmDeletion.addEventListener("click", () => {
+      fireEvent.click(secondJob);
+    }, { capture: true, once: true });
+
+    await user.click(confirmDeletion);
+
+    expect((secondJob as HTMLInputElement).checked).toBe(true);
+    expect(runJobDeletion).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Delete Job" })).toBeTruthy();
+  });
+
+  it("deletes the selected Job only on the second activation", async () => {
+    const user = userEvent.setup();
+    const listed = jobItem("job:first");
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [
+        listed,
+        jobItem("job:second")
+      ])
+    }));
+    const runJobDeletion = vi.fn(
+      async (_request: SignedJobDeletionRequest): Promise<JobDeletionResult> =>
+        ({ status: "committed", httpStatus: 204 })
+    );
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobDeletion
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await findJobListRadio("job:first"));
+
+    const deleteJob = screen.getByRole("button", { name: "Delete Job" });
+    await user.click(deleteJob);
+    expect(runJobDeletion).not.toHaveBeenCalled();
+    await user.click(deleteJob);
+
+    await waitFor(() => expect(runJobDeletion).toHaveBeenCalledOnce());
+    await waitFor(() => {
+      expect(screen.queryByRole("radio", { name: /job:first/ })).toBeNull();
+      expect(screen.getByRole("radio", { name: /job:second/ })).toBeTruthy();
+      expect(within(screen.getByRole("region", { name: "Selected Job" }))
+        .getByText("No job selected.")).toBeTruthy();
+    });
+    const developerDetails = (
+      screen.getByLabelText("Request and response details") as HTMLTextAreaElement
+    ).value;
+    expect(developerDetails).toContain('"method": "DELETE"');
+    expect(developerDetails).toContain(
+      '"url": "https://api.example.test/v1/jobs/[redacted]"'
+    );
+    expect(developerDetails).toContain('"status": 204');
+  });
+
+  it("keeps a committed deletion authoritative over a late Jobs refresh", async () => {
+    const user = userEvent.setup();
+    const listedJobs = [jobItem("job:first"), jobItem("job:second")];
+    let refreshSignal: AbortSignal | undefined;
+    let finishRefresh!: (result: JobListResult) => void;
+    let finishDeletion!: (result: JobDeletionResult) => void;
+    const runJobList = vi.fn()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", listedJobs)
+      } satisfies JobListResult)
+      .mockImplementationOnce((request: SignedJobListRequest) => {
+        refreshSignal = request.signal;
+        return new Promise<JobListResult>((resolve) => {
+          finishRefresh = resolve;
+        });
+      });
+    const runJobDeletion = vi.fn(() => new Promise<JobDeletionResult>((resolve) => {
+      finishDeletion = resolve;
+    }));
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobDeletion
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await findJobListRadio("job:first"));
+    await user.click(screen.getByRole("button", { name: "Delete Job" }));
+    await user.click(screen.getByRole("button", { name: "Delete Job?" }));
+    await waitFor(() => expect(runJobDeletion).toHaveBeenCalledOnce());
+    await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
+    await waitFor(() => expect(refreshSignal).toBeDefined());
+
+    await act(async () => {
+      finishDeletion({ status: "committed", httpStatus: 204 });
+      await Promise.resolve();
+    });
+
+    await waitFor(() => expect(refreshSignal?.aborted).toBe(true));
+    await waitFor(() => {
+      expect(screen.queryByRole("radio", { name: /job:first/ })).toBeNull();
+      expect(screen.getByRole("radio", { name: /job:second/ })).toBeTruthy();
+    });
+
+    await act(async () => {
+      finishRefresh({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", listedJobs)
+      });
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole("radio", { name: /job:first/ })).toBeNull();
+    expect(screen.getByRole("radio", { name: /job:second/ })).toBeTruthy();
+  });
+
+  it("keeps the Job selected until an unconfirmed deletion retry commits", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobDeletion = vi.fn()
+      .mockResolvedValueOnce({
+        status: "unconfirmed",
+        cause: "timeout",
+        message: "Deletion of job:first has an unknown outcome."
+      } satisfies JobDeletionResult)
+      .mockResolvedValueOnce({
+        status: "committed",
+        httpStatus: 204
+      } satisfies JobDeletionResult);
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobDeletion
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await findJobListRadio("job:first"));
+
+    await user.click(screen.getByRole("button", { name: "Delete Job" }));
+    await user.click(screen.getByRole("button", { name: "Delete Job?" }));
+
+    const deletionPanel = await screen.findByRole("region", {
+      name: "Job deletion"
+    });
+    expect(within(deletionPanel).getByRole("alert").textContent).toContain(
+      "Deletion of [redacted] has an unknown outcome."
+    );
+    const unconfirmedEvidence = (
+      screen.getByLabelText("Request and response details") as HTMLTextAreaElement
+    ).value;
+    expect(unconfirmedEvidence).not.toContain("job:first");
+    expect((getJobListRadio("job:first") as HTMLInputElement).checked).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Retry same deletion" }));
+
+    await waitFor(() => expect(runJobDeletion).toHaveBeenCalledTimes(2));
+    await waitFor(() => {
+      expect(screen.queryByRole("radio", { name: /job:first/ })).toBeNull();
+      expect(within(screen.getByRole("region", { name: "Selected Job" }))
+        .getByText("No job selected.")).toBeTruthy();
+    });
+  });
+
+  it("keeps a stopped deletion authoritative over its late response", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    let settleFirst!: (result: JobDeletionResult) => void;
+    const runJobDeletion = vi.fn()
+      .mockImplementationOnce(() => {
+        return new Promise<JobDeletionResult>((resolve) => {
+          settleFirst = resolve;
+        });
+      })
+      .mockResolvedValueOnce({
+        status: "committed",
+        httpStatus: 204
+      } satisfies JobDeletionResult);
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobDeletion
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await findJobListRadio("job:first"));
+
+    await user.click(screen.getByRole("button", { name: "Delete Job" }));
+    await user.click(screen.getByRole("button", { name: "Delete Job?" }));
+    await user.click(await screen.findByRole("button", { name: "Stop waiting" }));
+
+    const deletionPanel = screen.getByRole("region", { name: "Job deletion" });
+    expect(within(deletionPanel).getByRole("alert").textContent).toContain(
+      "Stopped waiting"
+    );
+    const stoppedEvidence = (
+      screen.getByLabelText("Request and response details") as HTMLTextAreaElement
+    ).value;
+    expect((getJobListRadio("job:first") as HTMLInputElement).checked).toBe(true);
+    await act(async () => {
+      settleFirst({ status: "committed", httpStatus: 204 });
+      await Promise.resolve();
+    });
+    expect((getJobListRadio("job:first") as HTMLInputElement).checked).toBe(true);
+    expect((
+      screen.getByLabelText("Request and response details") as HTMLTextAreaElement
+    ).value).toBe(stoppedEvidence);
+
+    await user.click(screen.getByRole("button", { name: "Retry same deletion" }));
+    await waitFor(() => expect(runJobDeletion).toHaveBeenCalledTimes(2));
+    await waitFor(() => {
+      expect(screen.queryByRole("radio", { name: /job:first/ })).toBeNull();
+      expect(within(screen.getByRole("region", { name: "Selected Job" }))
+        .getByText("No job selected.")).toBeTruthy();
+    });
+  });
+
+  it("keeps a definitively rejected deletion available for a new armed attempt", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [
+        jobItem("job:first"),
+        jobItem("job:second")
+      ])
+    }));
+    const runJobDeletion = vi.fn(async (): Promise<JobDeletionResult> => ({
+      status: "rejected",
+      cause: "denied",
+      httpStatus: 403,
+      problem: {
+        status: 403,
+        title: "Forbidden job:first",
+        detail: "Deletion of job:first is denied."
+      },
+      problemSource: "problem-json"
+    }));
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobDeletion
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await findJobListRadio("job:first"));
+
+    await user.click(screen.getByRole("button", { name: "Delete Job" }));
+    await user.click(screen.getByRole("button", { name: "Delete Job?" }));
+
+    expect(await screen.findByText(
+      "Job was not deleted (403): Forbidden [redacted]: Deletion of [redacted] is denied."
+    )).toBeTruthy();
+    expect((
+      screen.getByLabelText("Request and response details") as HTMLTextAreaElement
+    ).value).not.toContain("job:first");
+    expect((getJobListRadio("job:first") as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole("button", { name: "Delete Job" })).toBeTruthy();
+    expect(runJobDeletion).toHaveBeenCalledOnce();
+
+    await user.click(getJobListRadio("job:second"));
+    expect(screen.queryByText(/Job was not deleted \(403\)/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Delete Job" })).toBeTruthy();
+  });
+
+  it("cancels deletion preparation without sending or inventing uncertainty", async () => {
+    const user = userEvent.setup();
+    let finishSigning!: () => void;
+    const signingMayFinish = new Promise<void>((resolve) => {
+      finishSigning = resolve;
+    });
+    const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(
+      signRfc9421SigningMaterial
+    );
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobDeletion = vi.fn(async (): Promise<JobDeletionResult> => ({
+      status: "committed",
+      httpStatus: 204
+    }));
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      signSigningMaterial,
+      runJobList,
+      runJobDeletion
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await findJobListRadio("job:first"));
+    signSigningMaterial.mockImplementationOnce(async (credential, material) => {
+      await signingMayFinish;
+      return signRfc9421SigningMaterial(credential, material);
+    });
+
+    await user.click(screen.getByRole("button", { name: "Delete Job" }));
+    await user.click(screen.getByRole("button", { name: "Delete Job?" }));
+    expect(await screen.findByText("Preparing Job deletion.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Cancel preparation" }));
+
+    expect(runJobDeletion).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Retry same deletion" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Delete Job" })).toBeTruthy();
+    expect((getJobListRadio("job:first") as HTMLInputElement).checked).toBe(true);
+
+    await act(async () => {
+      finishSigning();
+      await signingMayFinish;
+    });
+    expect(runJobDeletion).not.toHaveBeenCalled();
+    expect((
+      screen.getByLabelText("Request and response details") as HTMLTextAreaElement
+    ).value).not.toContain('"method": "DELETE"');
+
+    await user.click(screen.getByRole("button", { name: "Delete Job" }));
+    await user.click(screen.getByRole("button", { name: "Delete Job?" }));
+    await waitFor(() => expect(runJobDeletion).toHaveBeenCalledOnce());
+    await waitFor(() => {
+      expect(screen.queryByRole("radio", { name: /job:first/ })).toBeNull();
+    });
+  });
+
+  it("shows deletion signing failure as not sent and allows a new armed attempt", async () => {
+    const user = userEvent.setup();
+    const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(
+      signRfc9421SigningMaterial
+    );
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobDeletion = vi.fn();
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      signSigningMaterial,
+      runJobList,
+      runJobDeletion
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await findJobListRadio("job:first"));
+    signSigningMaterial.mockRejectedValueOnce(
+      new Error("private deletion signing failure")
+    );
+
+    await user.click(screen.getByRole("button", { name: "Delete Job" }));
+    await user.click(screen.getByRole("button", { name: "Delete Job?" }));
+
+    const deletionPanel = await screen.findByRole("region", {
+      name: "Job deletion"
+    });
+    expect(within(deletionPanel).getByRole("alert").textContent).toContain(
+      "Job deletion could not be signed."
+    );
+    expect(runJobDeletion).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Delete Job" })).toBeTruthy();
+    expect((
+      screen.getByLabelText("Request and response details") as HTMLTextAreaElement
+    ).value).not.toContain('"method": "DELETE"');
+    expect(document.body.textContent).not.toContain(
+      "private deletion signing failure"
+    );
+  });
+
+  it("ignores a signing failure after Jobs removes the deletion candidate", async () => {
+    const user = userEvent.setup();
+    let rejectSigning!: (reason: unknown) => void;
+    const signingFailsLater = new Promise<never>((_resolve, reject) => {
+      rejectSigning = reject;
+    });
+    const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(
+      signRfc9421SigningMaterial
+    );
+    const runJobList = vi.fn()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [jobItem("job:first")])
+      } satisfies JobListResult)
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [])
+      } satisfies JobListResult);
+    const runJobDeletion = vi.fn();
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      signSigningMaterial,
+      runJobList,
+      runJobDeletion
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await findJobListRadio("job:first"));
+    signSigningMaterial.mockImplementationOnce(() => signingFailsLater);
+
+    await user.click(screen.getByRole("button", { name: "Delete Job" }));
+    await user.click(screen.getByRole("button", { name: "Delete Job?" }));
+    expect(await screen.findByText("Preparing Job deletion.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("radio", { name: /job:first/ })).toBeNull();
+    });
+
+    await act(async () => {
+      rejectSigning(new Error("private stale signing failure"));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText("Preparing Job deletion.")).toBeNull();
+    });
+    expect(runJobDeletion).not.toHaveBeenCalled();
+    expect(document.body.textContent).not.toContain(
+      "Job deletion could not be signed."
+    );
+    expect((
+      screen.getByLabelText("Request and response details") as HTMLTextAreaElement
+    ).value).not.toContain('"method": "DELETE"');
+  });
+
+  it("leaves deletion preparation when a Jobs refresh removes its exact Job", async () => {
+    const user = userEvent.setup();
+    let finishSigning!: () => void;
+    const signingMayFinish = new Promise<void>((resolve) => {
+      finishSigning = resolve;
+    });
+    const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(
+      signRfc9421SigningMaterial
+    );
+    const runJobList = vi.fn()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [jobItem("job:first")])
+      } satisfies JobListResult)
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [])
+      } satisfies JobListResult);
+    const runJobDeletion = vi.fn();
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      signSigningMaterial,
+      runJobList,
+      runJobDeletion
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await findJobListRadio("job:first"));
+    signSigningMaterial.mockImplementationOnce(async (credential, material) => {
+      await signingMayFinish;
+      return signRfc9421SigningMaterial(credential, material);
+    });
+
+    await user.click(screen.getByRole("button", { name: "Delete Job" }));
+    await user.click(screen.getByRole("button", { name: "Delete Job?" }));
+    expect(await screen.findByText("Preparing Job deletion.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
+    await waitFor(() => {
+      expect(runJobList).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole("radio", { name: /job:first/ })).toBeNull();
+    });
+
+    await act(async () => {
+      finishSigning();
+      await signingMayFinish;
+    });
+    await waitFor(() => {
+      expect(screen.queryByText("Preparing Job deletion.")).toBeNull();
+    });
+    expect(runJobDeletion).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Retry same deletion" })).toBeNull();
+  });
+
+  it("shows runner failure as unconfirmed without exposing the exception", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobDeletion = vi.fn(async (): Promise<JobDeletionResult> => {
+      throw new Error("private deletion exception");
+    });
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobDeletion
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await findJobListRadio("job:first"));
+
+    await user.click(screen.getByRole("button", { name: "Delete Job" }));
+    await user.click(screen.getByRole("button", { name: "Delete Job?" }));
+
+    await waitFor(() => expect(runJobDeletion).toHaveBeenCalledOnce());
+    const deletionPanel = await screen.findByRole("region", {
+      name: "Job deletion"
+    });
+    expect(within(deletionPanel).getByRole("alert").textContent).toContain(
+      "no outcome was received"
+    );
+    expect(screen.getByRole("button", { name: "Retry same deletion" })).toBeTruthy();
+    expect((getJobListRadio("job:first") as HTMLInputElement).checked).toBe(true);
+    expect(document.body.textContent).not.toContain("private deletion exception");
   });
 
   it("rejects Cancel when selection changes before its handler", async () => {

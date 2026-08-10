@@ -28,6 +28,7 @@ export const WORKSPACE_FEATURE_REFS = Object.freeze([
   "analysis-results",
   "execution-attempts",
   "job-cancellation",
+  "job-deletion",
   "job-create"
 ] as const);
 
@@ -46,6 +47,11 @@ export type WorkspaceContextConsequence =
   | Readonly<{ kind: "reset-execution-attempts" }>
   | Readonly<{ kind: "reset-job-cancellation" }>
   | Readonly<{ kind: "clear-job-cancellation-feedback-outside-current-scope" }>
+  | Readonly<{
+      kind: "reset-job-deletion";
+      reason: "credential-change" | "origin-change";
+    }>
+  | Readonly<{ kind: "clear-job-deletion-feedback-outside-current-scope" }>
   | Readonly<{ kind: "reset-job-create"; reason: "credential-change" | "origin-change"; }>
   | Readonly<{ kind: "ensure-job-create-identity-if-editing" }>
   | Readonly<{ kind: "set-job-create-analysis-kind"; candidate: JobCreateScopeEditCandidate; analysisKindRef: AnalysisKindRef | null; }>;
@@ -109,10 +115,11 @@ export const REQUEST_TRANSITION_MATRIX = freezeTransitionMatrix({
     "job-create-read": { kind: "affected", order: 9 },
     "job-description-update": { kind: "affected", order: 10 },
     "job-cancellation": { kind: "affected", order: 11 },
-    "job-create": { kind: "affected", order: 12 },
-    "execution-attempt-list": { kind: "affected", order: 13 },
-    "result-list": { kind: "affected", order: 14 },
-    "result-read": { kind: "affected", order: 15 }
+    "job-deletion": { kind: "affected", order: 12 },
+    "job-create": { kind: "affected", order: 13 },
+    "execution-attempt-list": { kind: "affected", order: 14 },
+    "result-list": { kind: "affected", order: 15 },
+    "result-read": { kind: "affected", order: 16 }
   },
   "origin-change": {
     "authentication-verification": { kind: "affected", order: 1 },
@@ -126,10 +133,11 @@ export const REQUEST_TRANSITION_MATRIX = freezeTransitionMatrix({
     "job-create-read": { kind: "affected", order: 9 },
     "job-description-update": { kind: "affected", order: 10 },
     "job-cancellation": { kind: "affected", order: 11 },
-    "job-create": { kind: "affected", order: 12 },
-    "execution-attempt-list": { kind: "affected", order: 13 },
-    "result-list": { kind: "affected", order: 14 },
-    "result-read": { kind: "affected", order: 15 }
+    "job-deletion": { kind: "affected", order: 12 },
+    "job-create": { kind: "affected", order: 13 },
+    "execution-attempt-list": { kind: "affected", order: 14 },
+    "result-list": { kind: "affected", order: 15 },
+    "result-read": { kind: "affected", order: 16 }
   },
   "project-change": {
     "authentication-verification": { kind: "preserve" },
@@ -143,6 +151,7 @@ export const REQUEST_TRANSITION_MATRIX = freezeTransitionMatrix({
     "job-create-read": { kind: "preserve" },
     "job-description-update": { kind: "affected", order: 5 },
     "job-cancellation": { kind: "preserve" },
+    "job-deletion": { kind: "affected-on-selected-job-target-change", order: 8 },
     "job-create": { kind: "affected-when-job-create-can-change-scope", order: 9 },
     "execution-attempt-list": { kind: "affected", order: 10 },
     "result-list": { kind: "affected", order: 11 },
@@ -160,6 +169,7 @@ export const REQUEST_TRANSITION_MATRIX = freezeTransitionMatrix({
     "job-create-read": { kind: "preserve" },
     "job-description-update": { kind: "preserve" },
     "job-cancellation": { kind: "preserve" },
+    "job-deletion": { kind: "preserve" },
     "job-create": { kind: "affected", order: 1 },
     "execution-attempt-list": { kind: "preserve" },
     "result-list": { kind: "preserve" },
@@ -177,6 +187,7 @@ export const REQUEST_TRANSITION_MATRIX = freezeTransitionMatrix({
     "job-create-read": { kind: "preserve" },
     "job-description-update": { kind: "affected-on-selected-job-target-change", order: 4 },
     "job-cancellation": { kind: "preserve" },
+    "job-deletion": { kind: "preserve" },
     "job-create": { kind: "preserve" },
     "execution-attempt-list": { kind: "affected-on-selected-job-target-change", order: 5 },
     "result-list": { kind: "affected-on-selected-job-target-change", order: 6 },
@@ -194,6 +205,7 @@ export const REQUEST_TRANSITION_MATRIX = freezeTransitionMatrix({
     "job-create-read": { kind: "preserve" },
     "job-description-update": { kind: "preserve" },
     "job-cancellation": { kind: "preserve" },
+    "job-deletion": { kind: "preserve" },
     "job-create": { kind: "preserve" },
     "execution-attempt-list": { kind: "affected", order: 1 },
     "result-list": { kind: "affected", order: 2 },
@@ -213,7 +225,8 @@ export const FEATURE_EFFECT_MATRIX = freezeTransitionMatrix({
     "analysis-results": { kind: "affected", order: 8 },
     "execution-attempts": { kind: "affected", order: 9 },
     "job-cancellation": { kind: "affected", order: 10 },
-    "job-create": { kind: "affected", order: 11 }
+    "job-deletion": { kind: "affected", order: 11 },
+    "job-create": { kind: "affected", order: 12 }
   },
   "origin-change": {
     "authentication-verification": { kind: "affected", order: 1 },
@@ -226,7 +239,8 @@ export const FEATURE_EFFECT_MATRIX = freezeTransitionMatrix({
     "analysis-results": { kind: "affected", order: 8 },
     "execution-attempts": { kind: "affected", order: 9 },
     "job-cancellation": { kind: "affected", order: 10 },
-    "job-create": { kind: "affected", order: 11 }
+    "job-deletion": { kind: "affected", order: 11 },
+    "job-create": { kind: "affected", order: 12 }
   },
   "project-change": {
     "authentication-verification": { kind: "preserve" },
@@ -239,7 +253,8 @@ export const FEATURE_EFFECT_MATRIX = freezeTransitionMatrix({
     "analysis-results": { kind: "affected", order: 4 },
     "execution-attempts": { kind: "affected", order: 5 },
     "job-cancellation": { kind: "affected", order: 6 },
-    "job-create": { kind: "affected-when-job-create-can-change-scope", order: 9 }
+    "job-deletion": { kind: "affected", order: 9 },
+    "job-create": { kind: "affected-when-job-create-can-change-scope", order: 10 }
   },
   "analysis-kind-change": {
     "authentication-verification": { kind: "preserve" },
@@ -252,6 +267,7 @@ export const FEATURE_EFFECT_MATRIX = freezeTransitionMatrix({
     "analysis-results": { kind: "preserve" },
     "execution-attempts": { kind: "preserve" },
     "job-cancellation": { kind: "preserve" },
+    "job-deletion": { kind: "preserve" },
     "job-create": { kind: "affected", order: 2 }
   },
   "job-change": {
@@ -265,6 +281,7 @@ export const FEATURE_EFFECT_MATRIX = freezeTransitionMatrix({
     "job-cancellation": { kind: "affected-on-selected-job-target-change", order: 3 },
     "analysis-results": { kind: "affected-on-selected-job-target-change", order: 4 },
     "execution-attempts": { kind: "affected-on-selected-job-target-change", order: 5 },
+    "job-deletion": { kind: "affected-on-selected-job-target-change", order: 6 },
     "job-create": { kind: "preserve" }
   },
   "job-identity-conflict": {
@@ -278,6 +295,7 @@ export const FEATURE_EFFECT_MATRIX = freezeTransitionMatrix({
     "analysis-results": { kind: "affected", order: 2 },
     "execution-attempts": { kind: "affected", order: 1 },
     "job-cancellation": { kind: "preserve" },
+    "job-deletion": { kind: "preserve" },
     "job-create": { kind: "preserve" }
   }
 } satisfies Readonly<Record<WorkspaceContextTransition, Readonly<Record<WorkspaceFeatureRef, TransitionEffect>>> >);
@@ -426,6 +444,7 @@ export function workspaceContextConsequenceFeature(
   if (consequence.kind === "reset-analysis-results") return "analysis-results";
   if (consequence.kind === "reset-execution-attempts") return "execution-attempts";
   if (consequence.kind === "reset-job-cancellation" || consequence.kind === "clear-job-cancellation-feedback-outside-current-scope") return "job-cancellation";
+  if (consequence.kind === "reset-job-deletion" || consequence.kind === "clear-job-deletion-feedback-outside-current-scope") return "job-deletion";
   return "job-create";
 }
 
@@ -542,6 +561,7 @@ export function planCredentialChange(credentialInstalled: boolean): WorkspaceCon
     { kind: "reset-analysis-results" },
     { kind: "reset-execution-attempts" },
     { kind: "reset-job-cancellation" },
+    { kind: "reset-job-deletion", reason: "credential-change" },
     { kind: "reset-job-create", reason: "credential-change" }
   ];
   if (credentialInstalled) {
@@ -564,6 +584,7 @@ export function planApiOriginChange(): WorkspaceContextActivePlan {
     { kind: "reset-analysis-results" },
     { kind: "reset-execution-attempts" },
     { kind: "reset-job-cancellation" },
+    { kind: "reset-job-deletion", reason: "origin-change" },
     { kind: "reset-job-create", reason: "origin-change" }
   ]);
 }
@@ -593,7 +614,8 @@ export function planProjectChange(input: Readonly<{
     { kind: "reset-execution-attempts" },
     { kind: "clear-job-cancellation-feedback-outside-current-scope" },
     { kind: "reset-analysis-kind-discovery" },
-    { kind: "reset-analysis-provider-discovery" }
+    { kind: "reset-analysis-provider-discovery" },
+    { kind: "clear-job-deletion-feedback-outside-current-scope" }
   ];
   if (candidate !== null) {
     consequences.push({
@@ -647,7 +669,8 @@ export function planSelectedJobChange(input: Readonly<{
       { kind: "clear-resolved-job-description-update" },
       { kind: "clear-job-cancellation-feedback-outside-current-scope" },
       { kind: "reset-analysis-results" },
-      { kind: "reset-execution-attempts" }
+      { kind: "reset-execution-attempts" },
+      { kind: "clear-job-deletion-feedback-outside-current-scope" }
     ], followUps);
   }
 

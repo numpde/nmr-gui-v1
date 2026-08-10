@@ -75,6 +75,7 @@ function expectedWorkspaceReset(reason: "credential-change" | "origin-change") {
     { kind: "reset-analysis-results" },
     { kind: "reset-execution-attempts" },
     { kind: "reset-job-cancellation" },
+    { kind: "reset-job-deletion", reason },
     { kind: "reset-job-create", reason }
   ];
 }
@@ -198,6 +199,7 @@ describe("workspace context transition planning", () => {
       { kind: "clear-job-cancellation-feedback-outside-current-scope" },
       { kind: "reset-analysis-kind-discovery" },
       { kind: "reset-analysis-provider-discovery" },
+      { kind: "clear-job-deletion-feedback-outside-current-scope" },
       {
         kind: "set-job-create-analysis-kind",
         candidate,
@@ -310,7 +312,8 @@ describe("workspace context transition planning", () => {
       { kind: "clear-resolved-job-description-update" },
       { kind: "clear-job-cancellation-feedback-outside-current-scope" },
       { kind: "reset-analysis-results" },
-      { kind: "reset-execution-attempts" }
+      { kind: "reset-execution-attempts" },
+      { kind: "clear-job-deletion-feedback-outside-current-scope" }
     ]);
     expect(transition.followUps).toHaveLength(2);
     const detail = transition.followUps[0];

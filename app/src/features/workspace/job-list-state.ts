@@ -61,6 +61,8 @@ type JobListTransitionResult =
   | DiscoveryFailure;
 const JOB_LIST_REFRESH_INTERRUPTED_MESSAGE =
   "Job refresh was interrupted after cancellation committed. Refresh Jobs to confirm the current list.";
+const JOB_LIST_DELETION_INTERRUPTED_MESSAGE =
+  "Job refresh was interrupted after deletion committed. Refresh Jobs to confirm the current list.";
 type JobListFailure = ProjectRequestScope & RetainedJobPage & (
   | { status: "invalid"; message: string }
   | { status: "authentication-failure"; httpStatus: 401; title: string }
@@ -374,6 +376,42 @@ export function markRetainedJobCancelled(
         };
   }
   return { ...state, response: patchedResponse };
+}
+
+export function removeRetainedJob(
+  state: JobListState,
+  jobRef: JobRef
+): JobListState {
+  if (state.status === "idle" || state.response == null) return state;
+  const jobs = Object.freeze(
+    state.response.jobs.filter((job) => job.jobRef !== jobRef)
+  );
+  if (jobs.length === state.response.jobs.length) return state;
+  const response = Object.freeze({ ...state.response, jobs });
+  if (state.status !== "running") return { ...state, response };
+  const scope = {
+    apiOrigin: state.apiOrigin,
+    credentialRevision: state.credentialRevision,
+    principalRef: state.principalRef,
+    projectRef: state.projectRef
+  };
+  return state.loadingCursor === undefined
+    ? {
+        status: "invalid",
+        ...scope,
+        message: JOB_LIST_DELETION_INTERRUPTED_MESSAGE,
+        response,
+        cursorHistory: state.cursorHistory
+      }
+    : {
+        status: "invalid",
+        ...scope,
+        message:
+          "Loading more Jobs was interrupted after deletion committed. Retry loading more Jobs to continue.",
+        response,
+        retryCursor: state.loadingCursor,
+        cursorHistory: state.cursorHistory
+      };
 }
 
 export function mergeRetainedJobSnapshot(

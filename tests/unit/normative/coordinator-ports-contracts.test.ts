@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { JobCancellationCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-cancellation-coordinator";
+import type { JobDeletionCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-deletion-coordinator";
 import type { JobCreateCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-create-coordinator";
 import type { JobDescriptionUpdateCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-description-update-coordinator";
 import type { JobProviderSelectionCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-provider-selection-coordinator";
@@ -26,6 +27,10 @@ type DescriptionSignedRequest = Awaited<
 type CancellationRun = ReturnType<JobCancellationCoordinatorPorts["signedRequests"]["begin"]>;
 type CancellationSignedRequest = Awaited<
   ReturnType<JobCancellationCoordinatorPorts["signedRequestPreparer"]["sign"]>
+>;
+type DeletionRun = ReturnType<JobDeletionCoordinatorPorts["signedRequests"]["begin"]>;
+type DeletionSignedRequest = Awaited<
+  ReturnType<JobDeletionCoordinatorPorts["signedRequestPreparer"]["sign"]>
 >;
 type ProviderReadRun = ReturnType<
   JobProviderSelectionCoordinatorPorts["signedRequests"]["beginRead"]
@@ -98,6 +103,13 @@ function checkCancellationSignedRequest(
   request: CancellationSignedRequest
 ): void {
   const method: "PUT" = request.method;
+  const body: undefined = request.body;
+  void method;
+  void body;
+}
+
+function checkDeletionSignedRequest(request: DeletionSignedRequest): void {
+  const method: "DELETE" = request.method;
   const body: undefined = request.body;
   void method;
   void body;
@@ -200,6 +212,32 @@ function checkJobCancellationPorts(ports: JobCancellationCoordinatorPorts): void
   // @ts-expect-error Cancellation exposes only owner-bound cancellation.
   void ports.signedRequests.cancel;
   // @ts-expect-error Cancellation does not expose a generic signer.
+  void ports.signedRequestPreparer.json;
+}
+
+function checkJobDeletionPorts(ports: JobDeletionCoordinatorPorts): void {
+  const run: DeletionRun = ports.signedRequests.begin();
+  const owner: "job-deletion" = run.owner;
+  void owner;
+  void checkDeletionSignedRequest;
+  void ports.controller.admit;
+  void ports.controller.recordResult;
+  void ports.controller.stopWaiting;
+  void ports.controller.discardRecovery;
+  void ports.signedRequests.cancelCurrent;
+  void ports.signedRequests.publishHandoff;
+  void ports.signedRequestPreparer.sign;
+  void ports.applyCommittedDeletion;
+
+  // @ts-expect-error Job deletion cannot begin another request owner.
+  ports.signedRequests.begin("job-cancellation");
+  // @ts-expect-error Context reset remains outside the coordinator.
+  void ports.controller.resetForContext;
+  // @ts-expect-error Controller subscriptions remain hook authority.
+  void ports.controller.subscribe;
+  // @ts-expect-error Deletion exposes only owner-bound cancellation.
+  void ports.signedRequests.cancel;
+  // @ts-expect-error Deletion signing is bodyless DELETE only.
   void ports.signedRequestPreparer.json;
 }
 
@@ -400,6 +438,7 @@ function checkDirectoryDiscoverySignedRequest(
 void checkJobCreatePorts;
 void checkJobDescriptionUpdatePorts;
 void checkJobCancellationPorts;
+void checkJobDeletionPorts;
 void checkJobProviderSelectionPorts;
 void checkAuthenticationVerificationPorts;
 void checkJobListPorts;

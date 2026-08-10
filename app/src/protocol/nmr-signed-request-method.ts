@@ -1,5 +1,6 @@
 export const NMR_SIGNED_REQUEST_METHODS = Object.freeze([
   "GET",
+  "DELETE",
   "PATCH",
   "POST",
   "PUT"

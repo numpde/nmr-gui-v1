@@ -45,6 +45,14 @@ export type WorkspaceContextTransitionExecutorPorts = Readonly<{
       resetForContext: () => unknown;
       clearFeedbackOutsideScope: (scope: JobRequestScope | undefined) => unknown;
     }>;
+    jobDeletionController: Readonly<{
+      resetForContext: (
+        reason: "credential-change" | "origin-change"
+      ) => unknown;
+      clearFeedbackOutsideScope: (
+        scope: JobRequestScope | undefined
+      ) => unknown;
+    }>;
   jobCreateController: Readonly<{
     resetForContext: (
       reason: "credential-change" | "origin-change",
@@ -124,6 +132,18 @@ function executeConsequence(
   }
   if (consequence.kind === "clear-job-cancellation-feedback-outside-current-scope") {
     ports.consequenceControllers.jobCancellationController.clearFeedbackOutsideScope(
+      ports.readCurrentJobScope()
+    );
+    return;
+  }
+  if (consequence.kind === "reset-job-deletion") {
+    ports.consequenceControllers.jobDeletionController.resetForContext(
+      consequence.reason
+    );
+    return;
+  }
+  if (consequence.kind === "clear-job-deletion-feedback-outside-current-scope") {
+    ports.consequenceControllers.jobDeletionController.clearFeedbackOutsideScope(
       ports.readCurrentJobScope()
     );
     return;

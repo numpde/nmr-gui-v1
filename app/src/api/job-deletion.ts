@@ -1,0 +1,104 @@
+import {
+  problemResponseEvidence,
+  type ProblemResponseEvidence
+} from "./problem-response";
+import type { ApiClient } from "./client";
+import {
+  buildJobDeletionPath,
+  getJobDeletionOperation,
+  isDefinitiveJobDeletionRejectionStatus,
+  parseJobDeletionRequestUrl
+} from "./contract";
+import {
+  executeSignedNoContentFetch,
+  type SignedDeleteRequest
+} from "./signed-fetch-transport";
+import type { JobRef } from "./job-ref";
+
+export type SignedJobDeletionRequest = SignedDeleteRequest;
+
+export type JobDeletionResult =
+  | { status: "committed"; httpStatus: 204 }
+  | ({
+      status: "rejected";
+      cause: "invalid-request" | "authentication-failure" | "denied";
+      httpStatus: number;
+    } & ProblemResponseEvidence)
+  | {
+      status: "unconfirmed";
+      cause: "timeout" | "network-error";
+      message: string;
+    }
+  | {
+      status: "unconfirmed";
+      cause: "malformed-response";
+      httpStatus: number;
+      message: string;
+    }
+  | ({
+      status: "unconfirmed";
+      cause: "unconfirmed-response";
+      httpStatus: number;
+      message: string;
+    } & ProblemResponseEvidence);
+
+export function buildJobDeletionUrl(apiClient: ApiClient, jobRef: JobRef): string {
+  return apiClient.url(buildJobDeletionPath(jobRef));
+}
+
+export async function runJobDeletion(
+  request: SignedJobDeletionRequest,
+  fetchImpl: typeof fetch = globalThis.fetch
+): Promise<JobDeletionResult> {
+  const { jobRef } = parseJobDeletionRequestUrl(request.signedRequest.url);
+  const operation = getJobDeletionOperation();
+  const result = await executeSignedNoContentFetch(request, operation, fetchImpl);
+  if (result.kind === "no-content-response") {
+    return { status: "committed", httpStatus: result.httpStatus };
+  }
+  if (result.kind === "timeout") {
+    return {
+      status: "unconfirmed",
+      cause: "timeout",
+      message: `The API may have received deletion of ${jobRef}, but no response arrived before the timeout.`
+    };
+  }
+  if (result.kind === "network-error") {
+    return {
+      status: "unconfirmed",
+      cause: "network-error",
+      message: `The API may have received deletion of ${jobRef}, but the response could not be received.`
+    };
+  }
+  if (result.kind === "malformed-response") {
+    return {
+      status: "unconfirmed",
+      cause: "malformed-response",
+      httpStatus: result.httpStatus,
+      message: `The deletion request for ${jobRef} was sent, but the response did not match the API contract.`
+    };
+  }
+  if (isDefinitiveJobDeletionRejectionStatus(result.httpStatus)) {
+    return {
+      status: "rejected",
+      cause: deletionRejectionCause(result.httpStatus),
+      httpStatus: result.httpStatus,
+      ...problemResponseEvidence(result)
+    };
+  }
+  return {
+    status: "unconfirmed",
+    cause: "unconfirmed-response",
+    httpStatus: result.httpStatus,
+    ...problemResponseEvidence(result),
+    message: `The deletion request for ${jobRef} returned no definitive outcome.`
+  };
+}
+
+function deletionRejectionCause(
+  httpStatus: number
+): Extract<JobDeletionResult, { status: "rejected" }>['cause'] {
+  if (httpStatus === 401) return "authentication-failure";
+  if (httpStatus === 403) return "denied";
+  return "invalid-request";
+}

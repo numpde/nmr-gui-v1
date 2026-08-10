@@ -224,6 +224,15 @@ h1 {
   color: var(--color-secondary-fg);
 }
 
+.armed-destructive-action {
+  --button-hover-background: var(--color-message-warning);
+  --button-active-background: var(--color-message-warning);
+
+  border-color: var(--color-message-warning);
+  background: var(--color-message-warning);
+  color: white;
+}
+
 :is(.primary-button, .secondary-button):not(:disabled):not([aria-disabled="true"]):hover {
   background: var(--button-hover-background);
 }

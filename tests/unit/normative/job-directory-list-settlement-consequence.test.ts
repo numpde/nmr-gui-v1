@@ -104,6 +104,7 @@ function createHarness(
     cancellationController: { reconcileListObservation },
     controller: {
       mergeJobSnapshot: vi.fn(() => selectionChange()),
+      removeJob: vi.fn(() => selectionChange()),
       selectCandidate: vi.fn(() => selectionChange()),
       selectSoleCompleteJob
     },

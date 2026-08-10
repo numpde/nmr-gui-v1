@@ -92,6 +92,7 @@ const JOB_CREATE_PATH_TEMPLATE = "/v1/jobs";
 const JOB_LIST_PATH_TEMPLATE = "/v1/jobs";
 const JOB_READ_PATH_TEMPLATE = "/v1/jobs/{job_ref}";
 const JOB_DESCRIPTION_UPDATE_PATH_TEMPLATE = "/v1/jobs/{job_ref}";
+const JOB_DELETION_PATH_TEMPLATE = "/v1/jobs/{job_ref}";
 const JOB_CANCELLATION_PATH_TEMPLATE =
   "/v1/jobs/{job_ref}/cancellation";
 const PROJECT_LIST_PATH_TEMPLATE = "/v1/projects";
@@ -381,7 +382,7 @@ export const JOB_EXECUTION_ATTEMPT_LIST_DEFAULT_LIMIT =
   JOB_EXECUTION_ATTEMPT_LIST_PAGINATION.defaultLimit;
 const CONTENT_DIGEST_PARAMETER_REF =
   "#/components/parameters/ContentDigestHeader";
-type ApiOperation<Method extends "GET" | "PATCH" | "POST" | "PUT"> = Readonly<{
+type ApiOperation<Method extends "DELETE" | "GET" | "PATCH" | "POST" | "PUT"> = Readonly<{
   method: Method;
   pathTemplate: string;
   requestBody: "none" | "json";
@@ -410,7 +411,7 @@ type AuthenticationVerificationOperation = Readonly<{
   problemResponse: ProblemResponseContract;
 }>;
 
-type MutationExecutionContract<Method extends "PATCH" | "POST" | "PUT"> = Readonly<{
+type MutationExecutionContract<Method extends "DELETE" | "PATCH" | "POST" | "PUT"> = Readonly<{
   operation: ApiOperation<Method>;
   isDefinitiveRejectionStatus: (httpStatus: number) => boolean;
 }>;
@@ -421,6 +422,17 @@ type MutationApiContract<Method extends "PATCH" | "POST" | "PUT"> =
   }>;
 
 export type JobCancellationContract = MutationExecutionContract<"PUT">;
+export type JobDeletionContract = Readonly<{
+  operation: Omit<ApiOperation<"DELETE">, "maxResponseBytes"> & Readonly<{
+    success: Readonly<{
+      kind: "no-content";
+      httpStatus: 204;
+      cacheControl: "no-store";
+      maxResponseBytes: number;
+    }>;
+  }>;
+  isDefinitiveRejectionStatus: (httpStatus: number) => boolean;
+}>;
 
 export function createAuthenticationVerificationOperation(
   source: PublicContractSource
@@ -510,6 +522,10 @@ export function getJobCancellationOperation(): ApiOperation<"PUT"> {
   return JOB_CANCELLATION_CONTRACT.operation;
 }
 
+export function getJobDeletionOperation(): JobDeletionContract["operation"] {
+  return JOB_DELETION_CONTRACT.operation;
+}
+
 export function getJobCreateOperation(): ApiOperation<"POST"> {
   return JOB_CREATE_CONTRACT.operation;
 }
@@ -524,6 +540,12 @@ export function isDefinitiveJobCancellationRejectionStatus(
   httpStatus: number
 ): boolean {
   return JOB_CANCELLATION_CONTRACT.isDefinitiveRejectionStatus(httpStatus);
+}
+
+export function isDefinitiveJobDeletionRejectionStatus(
+  httpStatus: number
+): boolean {
+  return JOB_DELETION_CONTRACT.isDefinitiveRejectionStatus(httpStatus);
 }
 
 export function isDefinitiveJobDescriptionUpdateRejectionStatus(
@@ -600,7 +622,7 @@ export function getJobAnalysisResultReadOperation(): ApiOperation<"GET"> {
   );
 }
 
-function jsonApiOperation<Method extends "GET" | "PATCH" | "POST" | "PUT">(
+function jsonApiOperation<Method extends "DELETE" | "GET" | "PATCH" | "POST" | "PUT">(
   method: Method,
   pathTemplate: string,
   admitted: AdmittedPublicApiOperation
@@ -1512,6 +1534,74 @@ const JOB_CANCELLATION_CONTRACT = createJobCancellationContract(
   PUBLIC_CONTRACT_SOURCE
 );
 
+export function createJobDeletionContract(
+  source: PublicContractSource
+): JobDeletionContract {
+  const operation = source.getOperation(JOB_DELETION_PATH_TEMPLATE, "delete");
+  if (operation === undefined) {
+    throw new Error(
+      "API contract Job-deletion operation must remain an exact signed bodyless mutation."
+    );
+  }
+  readPublicOperationAuthorizationActions(
+    operation,
+    "API contract Job-deletion operation"
+  );
+  const admitted = admitPublicApiOperation(operation, source);
+  const success = operation.responses !== undefined &&
+    isRecord(operation.responses) &&
+    isRecord(operation.responses["204"]) &&
+    operation.responses["204"].content === undefined &&
+    isRecord(operation.responses["204"].headers) &&
+    hasStandardNoStoreHeaders(operation.responses["204"].headers);
+  if (
+    !operationRequiresNmrHttpSignatures(operation, source) ||
+    operation["x-nmr-route-name"] !== "job_deletion" ||
+    operation["x-nmr-requires-content-digest"] !== false ||
+    operation["x-nmr-max-request-body-bytes"] !== 0 ||
+    operation["x-nmr-max-query-bytes"] !== 0 ||
+    operation.requestBody !== undefined ||
+    operation["x-nmr-request-schema-id"] !== undefined ||
+    operation["x-nmr-response-schema-id"] !== undefined ||
+    !Array.isArray(operation.parameters) ||
+    operation.parameters.length !== 1 ||
+    !hasRequiredPathParameterSchemaRef(
+      operation.parameters,
+      "job_ref",
+      "JobRef"
+    ) ||
+    !isRecord(operation.responses) ||
+    !hasResponseEntries(operation.responses, ["204", "400", "401", "403"]) ||
+    !hasOnlySuccessResponseStatuses(operation.responses, ["204"]) ||
+    !success
+  ) {
+    throw new Error(
+      "API contract Job-deletion operation must remain an exact signed bodyless 204 mutation."
+    );
+  }
+  const admittedOperation = jsonApiOperation(
+    "DELETE",
+    JOB_DELETION_PATH_TEMPLATE,
+    admitted
+  );
+  const { maxResponseBytes, ...noContentOperation } = admittedOperation;
+  return Object.freeze({
+    operation: Object.freeze({
+      ...noContentOperation,
+      success: Object.freeze({
+        kind: "no-content" as const,
+        httpStatus: 204 as const,
+        cacheControl: "no-store" as const,
+        maxResponseBytes
+      })
+    }),
+    isDefinitiveRejectionStatus: (httpStatus: number) =>
+      httpStatus === 400 || httpStatus === 401 || httpStatus === 403
+  });
+}
+
+const JOB_DELETION_CONTRACT = createJobDeletionContract(PUBLIC_CONTRACT_SOURCE);
+
 function admitJobDescriptionUpdateContractOperation(): MutationApiContract<"PATCH"> {
   const operation = requirePublicApiOperation(
     JOB_DESCRIPTION_UPDATE_PATH_TEMPLATE,
@@ -1858,6 +1948,40 @@ export function buildJobCancellationPath(jobRef: JobRef): `/${string}` {
     "{job_ref}",
     validatedJobRef
   ) as `/${string}`;
+}
+
+export function buildJobDeletionPath(jobRef: JobRef): `/${string}` {
+  const validatedJobRef = requireJobRef("Job reference", jobRef);
+  return JOB_DELETION_PATH_TEMPLATE.replace(
+    "{job_ref}",
+    validatedJobRef
+  ) as `/${string}`;
+}
+
+export type JobDeletionPath = { jobRef: JobRef };
+
+export function parseJobDeletionRequestUrl(url: string): JobDeletionPath {
+  const parsed = new URL(url);
+  const jobRef = parseLiteralPathParameter(
+    parsed.pathname,
+    JOB_DELETION_PATH_TEMPLATE,
+    "{job_ref}",
+    isJobRef
+  );
+  const canonicalPath = jobRef === undefined
+    ? undefined
+    : JOB_DELETION_PATH_TEMPLATE.replace("{job_ref}", jobRef);
+  if (
+    parsed.search !== "" ||
+    parsed.hash !== "" ||
+    jobRef === undefined ||
+    parsed.pathname !== canonicalPath
+  ) {
+    throw new Error(
+      "Signed Job-deletion request must target its exact contract route."
+    );
+  }
+  return { jobRef };
 }
 
 export type JobCancellationPath = { jobRef: JobRef };
