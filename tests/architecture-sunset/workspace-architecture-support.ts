@@ -10,9 +10,9 @@ import {
   allFiles,
   createTypeScriptInspector,
   declaredTypeMemberNames,
-  importedAliases,
   isAsyncFunction,
   isTypeScriptSource,
+  type ImportRecord,
   type TypeScriptInspector
 } from "./workspace-architecture-inspection";
 
@@ -57,12 +57,32 @@ export type OwnedCall = Readonly<{
   node: ts.CallExpression;
   owner: string;
   ownerExpression: string | null;
+  directSemanticControllerOperation: boolean;
+  semanticController: boolean;
 }>;
 
+type CallAuthority =
+  | "controller-hook-factory"
+  | "controller-hook-module"
+  | "controller-hook-result"
+  | "semantic-controller"
+  | "semantic-controller-derived"
+  | "semantic-controller-operation"
+  | null;
+
 type CallAlias = Readonly<{
+  authority: CallAuthority;
   name: string;
   ownerExpression: string | null;
 }>;
+
+function callAlias(
+  name: string,
+  ownerExpression: string | null,
+  authority: CallAuthority = null
+): CallAlias {
+  return { authority, name, ownerExpression };
+}
 
 export function relativeWorkspace(path: string): string {
   return inspector.relative(path);
@@ -90,34 +110,27 @@ function expressionAlias(
   source: ts.SourceFile
 ): CallAlias | null {
   if (ts.isIdentifier(expression)) {
-    return aliases.get(expression.text) ?? {
-      name: expression.text,
-      ownerExpression: null
-    };
+    return aliases.get(expression.text) ?? callAlias(expression.text, null);
   }
   if (ts.isPropertyAccessExpression(expression)) {
-    return {
-      name: expression.name.text,
-      ownerExpression: canonicalOwnerExpression(
-        expression.expression,
-        aliases,
-        source
-      )
-    };
+    return memberAlias(
+      expression.name.text,
+      expression.expression,
+      aliases,
+      source
+    );
   }
   if (
     ts.isElementAccessExpression(expression) &&
     expression.argumentExpression !== undefined &&
     ts.isStringLiteral(expression.argumentExpression)
   ) {
-    return {
-      name: expression.argumentExpression.text,
-      ownerExpression: canonicalOwnerExpression(
-        expression.expression,
-        aliases,
-        source
-      )
-    };
+    return memberAlias(
+      expression.argumentExpression.text,
+      expression.expression,
+      aliases,
+      source
+    );
   }
   if (
     ts.isParenthesizedExpression(expression) ||
@@ -138,17 +151,55 @@ function expressionAlias(
     ) {
       return expressionAlias(firstArgument.body, aliases, source);
     }
+    if (invoked?.authority === "controller-hook-factory") {
+      return callAlias(invoked.name, invoked.name, "controller-hook-result");
+    }
     if (
       invoked !== null &&
       (invoked.name === "useSignedRequestRuntime" ||
         invoked.name === "useCredentialPersistence" ||
         invoked.name === "createSignedRequestPreparer" ||
-        /^use[A-Z].*Controller$/.test(invoked.name) ||
         /^create[A-Z].*Coordinator$/.test(invoked.name))
     ) {
-      return { name: invoked.name, ownerExpression: null };
+      return callAlias(invoked.name, null);
     }
   }
+  return null;
+}
+
+function memberAlias(
+  name: string,
+  receiverExpression: ts.Expression,
+  aliases: ReadonlyMap<string, CallAlias>,
+  source: ts.SourceFile
+): CallAlias {
+  const receiver = expressionAlias(receiverExpression, aliases, source);
+  return callAlias(
+    name,
+    receiver?.ownerExpression ?? receiver?.name ??
+      canonicalOwnerExpression(receiverExpression, aliases, source),
+    memberAuthority(receiver?.authority ?? null, name)
+  );
+}
+
+function memberAuthority(
+  receiver: CallAuthority,
+  name: string
+): CallAuthority {
+  if (
+    receiver === "controller-hook-module" &&
+    /^use[A-Z].*Controller$/.test(name)
+  ) return "controller-hook-factory";
+  if (receiver === "controller-hook-result" && name === "controller") {
+    return "semantic-controller";
+  }
+  if (receiver === "semantic-controller") {
+    return "semantic-controller-operation";
+  }
+  if (
+    receiver === "semantic-controller-operation" ||
+    receiver === "semantic-controller-derived"
+  ) return "semantic-controller-derived";
   return null;
 }
 
@@ -170,10 +221,14 @@ function registerBindingAliases(
         (ts.isIdentifier(propertyName) || ts.isStringLiteral(propertyName))
       ? propertyName.text
       : element.name.text;
-    aliases.set(element.name.text, {
-      name: selected,
-      ownerExpression: destructuredOwner
-    });
+    aliases.set(
+      element.name.text,
+      callAlias(
+        selected,
+        destructuredOwner,
+        memberAuthority(sourceAlias?.authority ?? null, selected)
+      )
+    );
   }
 }
 
@@ -260,7 +315,12 @@ function collectSourceCallOwnership(
           name: call.name,
           node,
           owner,
-          ownerExpression: call.ownerExpression
+          ownerExpression: call.ownerExpression,
+          directSemanticControllerOperation:
+            call.authority === "semantic-controller-operation",
+          semanticController:
+            call.authority === "semantic-controller-operation" ||
+            call.authority === "semantic-controller-derived"
         });
       }
     }
@@ -273,24 +333,67 @@ function collectSourceCallOwnership(
 function sourceImportedAliases(source: ts.SourceFile): Map<string, CallAlias> {
   const aliases = new Map<string, CallAlias>();
   for (const statement of source.statements) {
-    if (!ts.isImportDeclaration(statement)) continue;
+    if (
+      !ts.isImportDeclaration(statement) ||
+      !ts.isStringLiteral(statement.moduleSpecifier)
+    ) continue;
     const clause = statement.importClause;
     if (clause === undefined || clause.isTypeOnly) continue;
+    const controllerHookModule = isControllerHookImport(
+      statement.moduleSpecifier.text
+    );
     if (clause.name !== undefined) {
-      aliases.set(clause.name.text, {
-        name: "default",
-        ownerExpression: null
-      });
+      aliases.set(clause.name.text, callAlias("default", null));
     }
     const bindings = clause.namedBindings;
-    if (bindings === undefined || ts.isNamespaceImport(bindings)) continue;
+    if (bindings === undefined) continue;
+    if (ts.isNamespaceImport(bindings)) {
+      aliases.set(
+        bindings.name.text,
+        callAlias(
+          "*",
+          null,
+          controllerHookModule ? "controller-hook-module" : null
+        )
+      );
+      continue;
+    }
     for (const element of bindings.elements) {
       if (!element.isTypeOnly) {
-        aliases.set(element.name.text, {
-          name: element.propertyName?.text ?? element.name.text,
-          ownerExpression: null
-        });
+        const importedName = element.propertyName?.text ?? element.name.text;
+        aliases.set(
+          element.name.text,
+          callAlias(
+            importedName,
+            null,
+            controllerHookModule && /^use[A-Z].*Controller$/.test(importedName)
+              ? "controller-hook-factory"
+              : null
+          )
+        );
       }
+    }
+  }
+  return aliases;
+}
+
+function importedCallAliases(records: readonly ImportRecord[]): Map<string, CallAlias> {
+  const aliases = new Map<string, CallAlias>();
+  for (const record of records) {
+    const controllerHookModule = isControllerHookImport(record.source);
+    for (const binding of record.bindings) {
+      if (binding.typeOnly) continue;
+      const authority = controllerHookModule
+        ? binding.importedName === "*"
+          ? "controller-hook-module"
+          : /^use[A-Z].*Controller$/.test(binding.importedName)
+            ? "controller-hook-factory"
+            : null
+        : null;
+      aliases.set(
+        binding.localName,
+        callAlias(binding.importedName, null, authority)
+      );
     }
   }
   return aliases;
@@ -311,14 +414,7 @@ function collectCallOwnership(files: readonly string[]): OwnedCall[] {
       ? inspector
       : appInspector;
     const source = sourceInspector.tree(file);
-    const imported = new Map<string, CallAlias>(
-      [...importedAliases(sourceInspector.imports(file))].map(
-        ([localName, importedName]): [string, CallAlias] => [
-          localName,
-          { name: importedName, ownerExpression: null }
-        ]
-      )
-    );
+    const imported = importedCallAliases(sourceInspector.imports(file));
     return collectSourceCallOwnership(
       file,
       source,

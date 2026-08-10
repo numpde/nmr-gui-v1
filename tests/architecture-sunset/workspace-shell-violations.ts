@@ -47,28 +47,22 @@ type WorkspaceShellInspection = Readonly<{
   source: ts.SourceFile;
 }>;
 
-const shellProjectionQueries: Readonly<
+const shellAdditionalProjectionQueries: Readonly<
   Partial<Record<string, ReadonlySet<string>>>
 > = {
-    useAnalysisKindController: new Set(["read", "selectionTarget"]),
-    useAnalysisProviderController: new Set(["itemsForScope", "read"]),
+    useAnalysisKindController: new Set(["selectionTarget"]),
+    useAnalysisProviderController: new Set(["itemsForScope"]),
     useCredentialSessionController: new Set([
       "importIsOpen",
-      "read",
       "requestScope"
     ]),
     useJobCancellationController: new Set([
       "canPrepare",
       "currentObservation",
-      "read",
       "retryBlock",
       "target"
     ]),
-    useJobCreateController: new Set(["read", "retryDecision"]),
-    useJobDescriptionUpdateController: new Set(["read"]),
-    useJobDirectoryController: new Set(["read"]),
-    useJobProviderSelectionController: new Set(["read"]),
-    useProjectDirectoryController: new Set(["read"])
+    useJobCreateController: new Set(["retryDecision"])
   };
 
 const shellOwnedSelectionCommands = [
@@ -357,16 +351,16 @@ function isUnmountCleanup(
 }
 
 function isShellProjectionQuery(call: OwnedCall): boolean {
+  if (call.directSemanticControllerOperation && call.name === "read") {
+    return true;
+  }
   const owner = call.ownerExpression;
   if (owner === null) return false;
-  return shellProjectionQueries[owner]?.has(call.name) ?? false;
+  return shellAdditionalProjectionQueries[owner]?.has(call.name) ?? false;
 }
 
 function isControllerCall(call: OwnedCall): boolean {
-  const owner = call.ownerExpression;
-  return owner !== null &&
-    (Object.hasOwn(shellProjectionQueries, owner) ||
-      /^use[A-Z].*Controller$/.test(owner));
+  return call.semanticController;
 }
 
 function isShellOwnedSelectionCommand(

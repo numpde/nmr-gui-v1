@@ -29,30 +29,86 @@ function rules(text: string): WorkspaceShellRule[] {
 }
 
 describe("workspace shell violation policy", () => {
-  it("permits exact read-only controller queries through resolved aliases", () => {
+  it("permits ordinary reads from any resolved semantic controller", () => {
     expect(rules(`
-      import { useJobCancellationController as useCancellation } from "./use-job-cancellation-controller";
-      const { controller } = useCancellation();
-      const { read: inspectCurrent, retryBlock } = controller;
+      import { useNewController as useRenamed } from "./use-new-controller";
+      const binding = useRenamed();
+      const { controller } = binding;
+      const { read: inspectCurrent } = controller;
       function projection() {
-        controller.currentObservation(context, jobs);
+        binding.controller.read();
+        controller.read();
         inspectCurrent();
-        retryBlock(context);
+      }
+    `)).toEqual([]);
+  });
+
+  it("permits semantic-controller reads through namespace imports", () => {
+    expect(rules(`
+      import * as feature from "./use-new-controller";
+      const { controller } = feature.useNewController();
+      function projection() { controller.read(); }
+    `)).toEqual([]);
+  });
+
+  it("does not grant controller authority to lookalikes or shadows", () => {
+    expect(rules(`
+      import { useNewController } from "./lookalike";
+      const { controller } = useNewController();
+      controller.read();
+      controller.reset();
+      import { useJobCancellationController } from "./use-job-cancellation-controller";
+      const { controller: semanticController } = useJobCancellationController();
+      function callback(semanticController: { read(): void; reset(): void }) {
+        semanticController.read();
+        semanticController.reset();
+      }
+      function shadowedHook(
+        useJobCancellationController: () => {
+          controller: { read(): void; reset(): void }
+        }
+      ) {
+        const { controller } = useJobCancellationController();
+        controller.read();
+        controller.reset();
       }
     `)).toEqual([]);
   });
 
   it("fails unknown and aliased controller operations closed as mutations", () => {
     const violations = inspect(`
-      import { useJobCancellationController as useCancellation } from "./use-job-cancellation-controller";
-      const { controller } = useCancellation();
-      const { stopTracking: stop } = controller;
-      function directCommand() { controller.observeMaybe(); }
-      function aliasedCommand() { stop(candidate); }
+      import { useNewController } from "./use-new-controller";
+      const { controller } = useNewController();
+      const { reset: resetExact } = controller;
+      function directCommand() { controller.observe(); }
+      function resetCommand() { resetExact(); }
+      function reconcileCommand() { controller.reconcile(candidate); }
+      function subscribeCommand() { controller.subscribe(listener); }
+      function nestedCommand() { controller.child.read(); }
     `);
     expect(violations.map(({ entryPoint, rule }) => [entryPoint, rule])).toEqual([
       ["directCommand", "shell-controller-mutation"],
-      ["aliasedCommand", "shell-controller-mutation"]
+      ["resetCommand", "shell-controller-mutation"],
+      ["reconcileCommand", "shell-controller-mutation"],
+      ["subscribeCommand", "shell-controller-mutation"],
+      ["nestedCommand", "shell-controller-mutation"]
+    ]);
+  });
+
+  it("reports async and effect ownership independently of an admitted read", () => {
+    const violations = inspect(`
+      import { useEffect } from "react";
+      import { useNewController } from "./use-new-controller";
+      const { controller } = useNewController();
+      async function projection() { controller.read(); }
+      useEffect(() => {
+        controller.read();
+        controller.reset();
+      }, []);
+    `);
+    expect(violations.map(({ entryPoint, rule }) => [entryPoint, rule])).toEqual([
+      ["projection", "async-function"],
+      ["useEffect@6", "effect-controller-mutation"]
     ]);
   });
 
