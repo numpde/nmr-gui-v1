@@ -11,7 +11,7 @@ describe("Job provider-selection presentation ownership", () => {
     expect(projection).toContain("jobProviderSelectionPanelModel(");
     expect(projection).toContain("<JobProviderSelectionPanel");
     expect(workspace).toContain("createJobProviderSelectionCoordinator");
-    expect(workspace).toContain("jobProviderSelectionCoordinator.confirmExact");
+    expect(workspace).toContain("jobProviderSelectionCoordinator.confirm");
     expect(coordinator).toContain("runJobProviderSelectionRead({");
     expect(coordinator).toContain("runJobProviderSelectionUpdate({");
     expect(workspace).not.toContain("runJobProviderSelectionRead({");
