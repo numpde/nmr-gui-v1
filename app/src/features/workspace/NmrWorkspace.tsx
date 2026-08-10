@@ -58,7 +58,6 @@ import { signingPanelModel } from "./signing-panel-model";
 import { signingCredentialFacts } from "./signing-credential-facts";
 import type { JobRef } from "../../api/job-ref";
 import type { ProjectRef } from "../../api/project-ref";
-import type { ProviderRef } from "../../api/provider-ref";
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
 import {
   WorkspaceProjection,
@@ -136,12 +135,6 @@ import {
 import {
   useJobProviderSelectionController
 } from "./use-job-provider-selection-controller";
-import type {
-  CancelableEdit as JobProviderSelectionCancelableEdit,
-  Draft as JobProviderSelectionDraft,
-  Preview as JobProviderSelectionPreview,
-  ReadyToEdit as JobProviderSelectionReadyToEdit
-} from "./job-provider-selection-controller";
 import { useJobDescriptionUpdateController } from "./use-job-description-update-controller";
 import {
   admittedProjectRequestScope,
@@ -630,37 +623,6 @@ export function NmrWorkspace({
     }
   }
 
-  async function readSelectedJobProviderSelection() {
-    void jobProviderSelectionCoordinator.readCurrent();
-  }
-
-  function beginSelectedJobProviderSelectionEdit(
-    candidate: JobProviderSelectionReadyToEdit
-  ) {
-    return jobProviderSelectionController.beginEdit(candidate) !== undefined;
-  }
-
-  function setSelectedJobProviderSelectionDraft(
-    candidate: JobProviderSelectionDraft,
-    providerRefs: readonly ProviderRef[]
-  ) {
-    return jobProviderSelectionController.replaceDraft(candidate, providerRefs) !== undefined;
-  }
-
-  function previewSelectedJobProviderSelection(candidate: JobProviderSelectionDraft) {
-    return jobProviderSelectionController.previewDraft(candidate) !== undefined;
-  }
-
-  function cancelSelectedJobProviderSelectionEdit(
-    candidate: JobProviderSelectionCancelableEdit
-  ) {
-    return jobProviderSelectionController.cancelEdit(candidate) !== undefined;
-  }
-
-  function confirmSelectedJobProviderSelection(candidate: JobProviderSelectionPreview) {
-    void jobProviderSelectionCoordinator.confirmExact(candidate);
-  }
-
   function confirmJobCancellation(candidate: JobCancellationState): boolean {
     if (candidate.status !== "confirming") return false;
     const operation = jobCancellationCoordinator.confirmExact(candidate);
@@ -1140,6 +1102,10 @@ export function NmrWorkspace({
       read: jobProviderSelectionController.read,
       beginRead: jobProviderSelectionController.beginRead,
       recordRead: jobProviderSelectionController.recordRead,
+      beginEdit: jobProviderSelectionController.beginEdit,
+      replaceDraft: jobProviderSelectionController.replaceDraft,
+      previewDraft: jobProviderSelectionController.previewDraft,
+      cancelEdit: jobProviderSelectionController.cancelEdit,
       confirmPreview: jobProviderSelectionController.confirmPreview,
       recordPreparationFailure: jobProviderSelectionController.recordPreparationFailure,
       recordHandoff: jobProviderSelectionController.recordHandoff,
@@ -1350,18 +1316,13 @@ export function NmrWorkspace({
       discard: jobCancellationCoordinator.discard
     },
     providerSelection: {
-      read: () => { void readSelectedJobProviderSelection(); },
-      beginEdit: beginSelectedJobProviderSelectionEdit,
-      toggle: (candidate, providerRef, selected) => {
-        const next = selected
-          ? [...candidate.draftProviderRefs, providerRef]
-          : candidate.draftProviderRefs.filter((ref) => ref !== providerRef);
-        setSelectedJobProviderSelectionDraft(candidate, next);
-      },
-      clear: (candidate) => setSelectedJobProviderSelectionDraft(candidate, []),
-      preview: previewSelectedJobProviderSelection,
-      cancel: cancelSelectedJobProviderSelectionEdit,
-      confirm: confirmSelectedJobProviderSelection
+      read: jobProviderSelectionCoordinator.readCurrent,
+      beginEdit: jobProviderSelectionCoordinator.beginEdit,
+      toggle: jobProviderSelectionCoordinator.toggle,
+      clear: jobProviderSelectionCoordinator.clear,
+      preview: jobProviderSelectionCoordinator.preview,
+      cancel: jobProviderSelectionCoordinator.cancel,
+      confirm: jobProviderSelectionCoordinator.confirm
     },
     executionAttempts: {
       refresh: executionAttemptReadCoordinator.refresh,

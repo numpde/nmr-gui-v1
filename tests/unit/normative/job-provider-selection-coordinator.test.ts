@@ -74,6 +74,7 @@ function setup(initial: JobProviderSelectionState = {
   let currentScope: JobRequestScope | undefined = SCOPE;
   let importOpen = false;
   let usable = true;
+  let currentApiClient = API_CLIENT;
   const runRead = vi.fn(async (): Promise<JobProviderSelectionReadResult> => ({
     status: "success",
     httpStatus: 200,
@@ -87,7 +88,7 @@ function setup(initial: JobProviderSelectionState = {
   const arm = vi.fn();
   const preparer = signedPreparer();
   const signedRequests = {
-    beginRead: () => runtime.begin("job-provider-selection-read"),
+    beginRead: vi.fn(() => runtime.begin("job-provider-selection-read")),
     executeRead: runtime.executeRead,
     beginUpdate: () => runtime.begin("job-provider-selection-update"),
     isCurrentUpdate: runtime.isCurrent,
@@ -116,7 +117,7 @@ function setup(initial: JobProviderSelectionState = {
       credentialRevision: currentScope?.credentialRevision ?? 1,
       credentialImportOpen: importOpen
     }),
-    readApiClient: () => API_CLIENT,
+    readApiClient: () => currentApiClient,
     readCurrentJobScope: () => currentScope,
     credentialIsUsable: () => usable
   });
@@ -132,7 +133,8 @@ function setup(initial: JobProviderSelectionState = {
     setCredential(next: ImportedSigningCredential | null) { currentCredential = next; },
     setScope(next: JobRequestScope | undefined) { currentScope = next; },
     setImportOpen(next: boolean) { importOpen = next; },
-    setUsable(next: boolean) { usable = next; }
+    setUsable(next: boolean) { usable = next; },
+    setApiClient(next: typeof API_CLIENT) { currentApiClient = next; }
   };
 }
 
@@ -155,25 +157,44 @@ describe("Job-provider-selection coordinator", () => {
     expect(test.coordinator.readCurrent()).toBeUndefined();
     expect(test.runRead).not.toHaveBeenCalled();
     expect(test.runtime.readHistory()).toEqual([]);
+    expect(Object.isFrozen(test.coordinator)).toBe(true);
   });
 
   it("requires the exact current preview before starting an update", () => {
     const test = setup();
     const candidate = preview(test.controller);
-    expect(test.coordinator.confirmExact({ ...candidate })).toBeUndefined();
+    expect(test.coordinator.confirm({ ...candidate })).toBe(false);
     expect(test.runUpdate).not.toHaveBeenCalled();
     expect(test.runtime.readHistory()).toEqual([]);
   });
 
   it("settles an explicit read through the exact controller candidate", async () => {
     const test = setup({ workflow: { status: "idle" }, recovery: null });
-    await test.coordinator.readCurrent();
-    expect(test.runRead).toHaveBeenCalledOnce();
+    test.coordinator.readCurrent();
+    await vi.waitFor(() => expect(test.runRead).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(test.controller.read().workflow).toMatchObject({
+      status: "ready"
+    }));
     expect(test.controller.read().workflow).toMatchObject({
       status: "ready",
       currentProviderRefs: [BETA, ALPHA]
     });
     expect(test.runtime.readHistory()).toHaveLength(1);
+  });
+
+  it("rejects read origin mismatch before semantic or request admission", () => {
+    const test = setup({ workflow: { status: "idle" }, recovery: null });
+    test.setApiClient(createApiClient({
+      nmrApiOrigin: "https://other-api.example.test"
+    }));
+
+    test.coordinator.readCurrent();
+
+    expect(test.controller.read().workflow).toEqual({ status: "idle" });
+    expect(test.signedRequests.beginRead).not.toHaveBeenCalled();
+    expect(test.preparer.get).not.toHaveBeenCalled();
+    expect(test.runRead).not.toHaveBeenCalled();
+    expect(test.runtime.readHistory()).toEqual([]);
   });
 
   it("orders semantic handoff, evidence, recovery arm, and runner entry", async () => {
@@ -196,7 +217,9 @@ describe("Job-provider-selection coordinator", () => {
       return { status: "committed", httpStatus: 200, response: { providerRefs: [BETA] } };
     });
 
-    await test.coordinator.confirmExact(candidate);
+    expect(test.coordinator.confirm(candidate)).toBe(true);
+    await vi.waitFor(() => expect(test.runUpdate).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(order).toHaveLength(4));
 
     expect(order).toEqual(["semantic handoff", "developer evidence", "recovery arm", "runner"]);
     expect(publish).toHaveBeenCalledOnce();
@@ -207,7 +230,10 @@ describe("Job-provider-selection coordinator", () => {
     const candidate = preview(test.controller);
     test.runUpdate.mockRejectedValue(new Error("private transport detail"));
 
-    await test.coordinator.confirmExact(candidate);
+    expect(test.coordinator.confirm(candidate)).toBe(true);
+    await vi.waitFor(() => expect(test.controller.read().workflow).toMatchObject({
+      status: "unconfirmed"
+    }));
 
     expect(test.controller.read().workflow).toMatchObject({
       status: "unconfirmed",
@@ -221,5 +247,44 @@ describe("Job-provider-selection coordinator", () => {
       "private transport detail"
     );
     expect(test.signedRequests.releaseUpdate).toHaveBeenCalledOnce();
+  });
+
+  it("owns exact draft editing, preview, and cancellation commands", () => {
+    const test = setup();
+    const ready = test.controller.read().workflow;
+    if (ready.status !== "ready") throw new Error("Expected ready selection.");
+
+    expect(test.coordinator.beginEdit({ ...ready })).toBe(false);
+    expect(test.coordinator.beginEdit(ready)).toBe(true);
+    const draft = test.controller.read().workflow;
+    if (draft.status !== "draft") throw new Error("Expected draft selection.");
+
+    expect(test.coordinator.replaceDraft({ ...draft }, [BETA])).toBe(false);
+    expect(test.coordinator.replaceDraft(draft, [BETA])).toBe(true);
+    const replaced = test.controller.read().workflow;
+    if (replaced.status !== "draft") {
+      throw new Error("Expected replacement draft.");
+    }
+
+    expect(test.coordinator.toggle(replaced, ALPHA, true)).toBe(true);
+    const toggled = test.controller.read().workflow;
+    if (toggled.status !== "draft") throw new Error("Expected toggled draft.");
+    expect(toggled.draftProviderRefs).toEqual([ALPHA, BETA]);
+    expect(test.coordinator.clear(toggled)).toBe(true);
+    const cleared = test.controller.read().workflow;
+    if (cleared.status !== "draft") throw new Error("Expected cleared draft.");
+    expect(cleared.draftProviderRefs).toEqual([]);
+
+    expect(test.coordinator.preview({ ...cleared })).toBe(false);
+    expect(test.coordinator.preview(cleared)).toBe(true);
+    const candidate = test.controller.read().workflow;
+    if (
+      candidate.status !== "preview-replace" &&
+      candidate.status !== "preview-clear"
+    ) throw new Error("Expected provider-selection preview.");
+
+    expect(test.coordinator.cancel({ ...candidate })).toBe(false);
+    expect(test.coordinator.cancel(candidate)).toBe(true);
+    expect(test.controller.read().workflow.status).toBe("draft");
   });
 });

@@ -1,4 +1,5 @@
 import type { ApiClient } from "../../../api/client";
+import type { ProviderRef } from "../../../api/provider-ref";
 import {
   buildJobProviderSelectionReadUrl,
   type JobProviderSelectionReadResult,
@@ -53,6 +54,15 @@ type Preview = Extract<
 >;
 type Preparing = Extract<JobProviderSelectionWorkflow, { status: "preparing" }>;
 type Running = Extract<JobProviderSelectionWorkflow, { status: "running" }>;
+type ReadyToEdit = Extract<
+  JobProviderSelectionWorkflow,
+  { status: "ready" | "committed" | "rejected" | "observed" }
+>;
+type Draft = Extract<JobProviderSelectionWorkflow, { status: "draft" }>;
+type CancelableEdit = Extract<
+  JobProviderSelectionWorkflow,
+  { status: "draft" | "preview-replace" | "preview-clear" | "preparation-failed" }
+>;
 
 type ProviderSelectionReadRunner = (
   request: SignedJobProviderSelectionReadRequest
@@ -94,8 +104,21 @@ type ProviderSelectionSignedRequests = Readonly<{
 }>;
 
 export type JobProviderSelectionCoordinator = Readonly<{
-  readCurrent: () => Promise<void> | undefined;
-  confirmExact: (candidate: Preview) => Promise<void> | undefined;
+  readCurrent: () => void;
+  beginEdit: (candidate: ReadyToEdit) => boolean;
+  replaceDraft: (
+    candidate: Draft,
+    providerRefs: readonly ProviderRef[]
+  ) => boolean;
+  toggle: (
+    candidate: Draft,
+    providerRef: ProviderRef,
+    selected: boolean
+  ) => boolean;
+  clear: (candidate: Draft) => boolean;
+  preview: (candidate: Draft) => boolean;
+  cancel: (candidate: CancelableEdit) => boolean;
+  confirm: (candidate: Preview) => boolean;
 }>;
 
 export type JobProviderSelectionCoordinatorPorts = Readonly<{
@@ -104,6 +127,10 @@ export type JobProviderSelectionCoordinatorPorts = Readonly<{
     | "read"
     | "beginRead"
     | "recordRead"
+    | "beginEdit"
+    | "replaceDraft"
+    | "previewDraft"
+    | "cancelEdit"
     | "confirmPreview"
     | "recordPreparationFailure"
     | "recordHandoff"
@@ -158,7 +185,7 @@ export function createJobProviderSelectionCoordinator(
     credentialIsUsable
   } = ports;
 
-  function readCurrent(): Promise<void> | undefined {
+  function readCurrent(): void {
     const authority = readCredentialAuthority();
     const apiClient = readApiClient();
     const scope = readCurrentJobScope();
@@ -166,18 +193,60 @@ export function createJobProviderSelectionCoordinator(
       authority.credentialImportOpen ||
       authority.credential === null ||
       scope === undefined ||
+      apiClient.origin !== scope.apiOrigin ||
       !credentialIsUsable(authority.credential, apiClient.origin)
-    ) return undefined;
+    ) return;
     const reading = controller.beginRead(scope);
-    return reading === undefined
-      ? undefined
-      : executeRead(reading, authority.credential, authority.credentialRevision, apiClient);
+    if (reading !== undefined) {
+      void executeRead(
+        reading,
+        authority.credential,
+        authority.credentialRevision,
+        apiClient
+      );
+    }
   }
 
-  function confirmExact(candidate: Preview): Promise<void> | undefined {
-    if (controller.read().workflow !== candidate) return undefined;
+  function beginEdit(candidate: ReadyToEdit): boolean {
+    return controller.beginEdit(candidate) !== undefined;
+  }
+
+  function replaceDraft(
+    candidate: Draft,
+    providerRefs: readonly ProviderRef[]
+  ): boolean {
+    return controller.replaceDraft(candidate, providerRefs) !== undefined;
+  }
+
+  function preview(candidate: Draft): boolean {
+    return controller.previewDraft(candidate) !== undefined;
+  }
+
+  function toggle(
+    candidate: Draft,
+    providerRef: ProviderRef,
+    selected: boolean
+  ): boolean {
+    const providerRefs = selected
+      ? [...candidate.draftProviderRefs, providerRef]
+      : candidate.draftProviderRefs.filter((ref) => ref !== providerRef);
+    return replaceDraft(candidate, providerRefs);
+  }
+
+  function clear(candidate: Draft): boolean {
+    return replaceDraft(candidate, []);
+  }
+
+  function cancel(candidate: CancelableEdit): boolean {
+    return controller.cancelEdit(candidate) !== undefined;
+  }
+
+  function confirm(candidate: Preview): boolean {
+    if (controller.read().workflow !== candidate) return false;
     const preparing = controller.confirmPreview(candidate);
-    return preparing === undefined ? undefined : executeUpdate(preparing);
+    if (preparing === undefined) return false;
+    void executeUpdate(preparing);
+    return true;
   }
 
   async function executeRead(
@@ -370,7 +439,16 @@ export function createJobProviderSelectionCoordinator(
     if (!signedRequests.publishUpdateSettlement(settlement, request)) return;
   }
 
-  return Object.freeze({ readCurrent, confirmExact });
+  return Object.freeze({
+    readCurrent,
+    beginEdit,
+    replaceDraft,
+    toggle,
+    clear,
+    preview,
+    cancel,
+    confirm
+  });
 }
 
 function safePreparationFailure(error: unknown, fallback: string): string {

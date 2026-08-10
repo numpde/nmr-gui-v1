@@ -216,14 +216,16 @@ function checkJobProviderSelectionPorts(
   ports.signedRequests.beginRead("job-create");
   void checkProviderSignedRequests;
   void ports.controller.beginRead;
+  void ports.controller.beginEdit;
+  void ports.controller.replaceDraft;
+  void ports.controller.previewDraft;
+  void ports.controller.cancelEdit;
   void ports.controller.confirmPreview;
   void ports.signedRequests.executeRead;
   void ports.signedRequests.publishUpdateSettlement;
   void ports.signedRequestPreparer.signRead;
   void ports.signedRequestPreparer.signUpdate;
 
-  // @ts-expect-error Edit policy remains outside the coordinator.
-  void ports.controller.beginEdit;
   // @ts-expect-error Provider selection does not cancel requests directly.
   void ports.signedRequests.cancel;
   // @ts-expect-error Provider selection does not expose a generic signer.
