@@ -5,7 +5,7 @@ import {
   workspaceShellViolations,
   workspaceShellViolationsFromSource,
   type WorkspaceShellRule
-} from "./workspace-shell-violations";
+} from "./shell-policy";
 
 function inspect(
   text: string,

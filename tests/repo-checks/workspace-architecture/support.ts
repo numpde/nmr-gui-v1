@@ -1,6 +1,4 @@
-// Shared ownership queries for the yellow architecture suite. These helpers
-// keep each destination contract focused on its boundary while leaving the
-// suite's assertions strict; advisory status belongs to Makefile, not here.
+// Shared ownership queries for strict workspace architecture checks.
 
 import { existsSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
@@ -14,7 +12,7 @@ import {
   isTypeScriptSource,
   type ImportRecord,
   type TypeScriptInspector
-} from "./workspace-architecture-inspection";
+} from "./inspection";
 
 export { isAsyncFunction };
 
@@ -485,19 +483,7 @@ export function isCoordinatorFile(path: string): boolean {
 
 export function expectNoViolations(violations: readonly string[]): void {
   if (violations.length === 0) return;
-  throw new ArchitectureSunsetViolation(violations);
-}
-
-export class ArchitectureSunsetViolation extends Error {
-  readonly code = "NMR_GUI_ARCHITECTURE_SUNSET_VIOLATION" as const;
-  readonly violations: readonly string[];
-
-  constructor(violations: readonly string[]) {
-    const ordered = Object.freeze([...violations].sort());
-    super(ordered.join("\n"));
-    this.name = "ArchitectureSunsetViolation";
-    this.violations = ordered;
-  }
+  throw new Error([...violations].sort().join("\n"));
 }
 
 export function importViolation(

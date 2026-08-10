@@ -1,6 +1,4 @@
-// Shared TypeScript AST primitives for the yellow architecture suite. The
-// suite inspects resolved source ownership and import topology directly so
-// aspirational contracts remain executable without changing production code.
+// Shared TypeScript AST primitives for strict workspace architecture checks.
 
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";

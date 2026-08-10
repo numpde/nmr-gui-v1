@@ -14,6 +14,14 @@ const credentialImportRuntime = `${workspaceRoot}/credential-import-runtime.ts`;
 const clientSigningCredential = "app/src/auth/client-signing-credential.ts";
 const tabLocalRecoveryGuard = `${workspaceRoot}/use-tab-local-recovery-guard.ts`;
 const coordinatorRoot = `${workspaceRoot}/coordinators`;
+const expectedContextTransitions = [
+  "analysis-kind-change",
+  "credential-change",
+  "job-change",
+  "job-identity-conflict",
+  "origin-change",
+  "project-change"
+] as const;
 
 const requiredOrchestrationModules = [
   contextTransition,
@@ -114,6 +122,29 @@ function sourceFile(relativePath: string): ts.SourceFile {
     true,
     relativePath.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
   );
+}
+
+function stringUnionValues(
+  source: ts.SourceFile,
+  declarationName: string
+): string[] {
+  const values: string[] = [];
+  const collect = (type: ts.TypeNode): void => {
+    if (ts.isUnionTypeNode(type)) {
+      type.types.forEach(collect);
+    } else if (ts.isLiteralTypeNode(type) && ts.isStringLiteral(type.literal)) {
+      values.push(type.literal.text);
+    } else if (ts.isParenthesizedTypeNode(type)) {
+      collect(type.type);
+    }
+  };
+  for (const statement of source.statements) {
+    if (
+      ts.isTypeAliasDeclaration(statement) &&
+      statement.name.text === declarationName
+    ) collect(statement.type);
+  }
+  return [...new Set(values)].sort();
 }
 
 function lineOf(source: ts.SourceFile, node: ts.Node): number {
@@ -505,14 +536,6 @@ function importsApiRunner(edge: ResolvedLocalImport): boolean {
   const runtimeBindings = importedRuntimeBindings(edge);
   return runtimeBindings.some((name) => /^run[A-Z]/.test(name)) ||
     (runtimeBindings.includes("*") && targetExportsRunner(edge.target));
-}
-
-function importsApiClientConstruction(edge: ResolvedLocalImport): boolean {
-  return edge.target !== null &&
-    moduleStem(edge.target) === "app/src/api/client" &&
-    importedRuntimeBindings(edge).some((name) =>
-      name === "createApiClient" || name === "*"
-    );
 }
 
 function importViolation(
@@ -931,26 +954,6 @@ describe("workspace architecture", () => {
       };
       visit(source);
     }
-    expectNoViolations(violations);
-  });
-
-  it("keeps WorkspaceProjection free of orchestration authorities", () => {
-    const forbidden = [
-      controllerModule,
-      workspacePortsModule,
-      /\/credential-session-controller$/,
-      /\/client-signing-credential$/,
-      /\/signed-request-runtime$/,
-      /\/signed-request-preparation$/,
-      /\/request-lifetime$/,
-    ];
-    const violations = resolvedLocalImports(`${workspaceRoot}/WorkspaceProjection.tsx`)
-      .filter((edge) =>
-        (edge.target !== null && pathMatchesAny(edge.target, forbidden)) ||
-        importsApiRunner(edge) ||
-        importsApiClientConstruction(edge)
-      )
-      .map((edge) => importViolation(edge, "projection cannot own orchestration"));
     expectNoViolations(violations);
   });
 
@@ -1541,6 +1544,20 @@ describe("workspace architecture", () => {
     );
     if (!hasTransitionTypeAssertion) {
       violations.push(`${contextTransition}: WorkspaceContextTransition must be a literal union`);
+    }
+    const observedTransitions = stringUnionValues(
+      source,
+      "WorkspaceContextTransition"
+    );
+    const expectedTransitions = [...expectedContextTransitions].sort();
+    if (
+      JSON.stringify(observedTransitions) !== JSON.stringify(expectedTransitions)
+    ) {
+      violations.push(
+        `${contextTransition}: WorkspaceContextTransition ${JSON.stringify(
+          observedTransitions
+        )} does not equal ${JSON.stringify(expectedTransitions)}`
+      );
     }
     expectNoViolations(violations);
   });

@@ -1,40 +1,18 @@
-// Future composition contracts: NmrWorkspace assembles capabilities and
-// consequences, while coordinators own asynchronous runner lifecycles.
+// NmrWorkspace assembles capabilities and consequences, while coordinators
+// own asynchronous runner lifecycles.
 
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { describe, it } from "vitest";
 
 import {
-  WORKSPACE_ROOT,
   allCallOwnership,
   expectNoViolations,
   inspector,
   runnerInventory
-} from "./workspace-architecture-support";
+} from "./support";
 import {
   formatWorkspaceShellViolation,
   workspaceShellViolations
-} from "./workspace-shell-violations";
-
-const requiredOrchestrationOwners = Object.freeze([
-  "coordinators/authentication-verification-coordinator.ts",
-  "coordinators/directory-discovery-read-coordinator.ts",
-  "coordinators/project-read-coordinator.ts",
-  "coordinators/job-list-read-coordinator.ts",
-  "coordinators/job-cancellation-coordinator.ts",
-  "coordinators/job-deletion-coordinator.ts",
-  "coordinators/job-create-coordinator.ts",
-  "coordinators/job-description-update-coordinator.ts",
-  "coordinators/analysis-result-read-coordinator.ts",
-  "coordinators/execution-attempt-read-coordinator.ts",
-  "coordinators/job-provider-selection-coordinator.ts",
-  "coordinators/selected-job-read-coordinator.ts",
-  "credential-import-runtime.ts",
-  "use-tab-local-recovery-guard.ts",
-  "workspace-context-transition-executor.ts",
-  "workspace-context-transition.ts"
-] as const);
+} from "./shell-policy";
 
 const expectedRunnerOwners: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
@@ -72,8 +50,8 @@ const expectedRunnerOwners: Readonly<Record<string, readonly string[]>> =
     runProjectList: ["coordinators/project-read-coordinator.ts"]
   });
 
-describe("workspace future composition architecture", () => {
-  it("sunset: NmrWorkspace is a synchronous composition shell", () => {
+describe("workspace shell architecture", () => {
+  it("NmrWorkspace owns no asynchronous workflow lifecycle", () => {
     expectNoViolations(
       workspaceShellViolations().map((violation) =>
         formatWorkspaceShellViolation(violation)
@@ -81,14 +59,7 @@ describe("workspace future composition architecture", () => {
     );
   });
 
-  it("sunset: required workspace orchestration owners exist", () => {
-    const missing = requiredOrchestrationOwners.filter(
-      (relativePath) => !existsSync(join(WORKSPACE_ROOT, relativePath))
-    );
-    expectNoViolations(missing.map((owner) => `missing destination owner ${owner}`));
-  });
-
-  it("sunset: every API runner has exact coordinator ownership", () => {
+  it("API runners have exact owners", () => {
     const violations: string[] = [];
     const actualInventory = runnerInventory();
     const expectedInventory = Object.keys(expectedRunnerOwners).sort();

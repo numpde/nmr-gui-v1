@@ -11,7 +11,7 @@ import {
   isAsyncFunction,
   runnerInventory,
   type OwnedCall
-} from "./workspace-architecture-support";
+} from "./support";
 
 export type WorkspaceShellRule =
   | "api-request-builder"
