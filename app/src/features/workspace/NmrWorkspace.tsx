@@ -47,6 +47,10 @@ import {
   useCredentialPersistence
 } from "./credential-persistence";
 import {
+  createCredentialAuthorityRuntime,
+  type CredentialAuthorityRuntimePorts
+} from "./credential-authority-runtime";
+import {
   AuthenticationVerificationPanel
 } from "./AuthenticationVerificationPanel";
 import {
@@ -399,18 +403,23 @@ export function NmrWorkspace({
     );
   }
 
+  function restoreRememberedCredential(
+    remembered: ImportedSigningCredential
+  ): boolean {
+    return credentialAuthorityRuntime.restore(remembered);
+  }
+
+  function keepImportedCredentialSessionOnly(
+    current: AdmittedSigningCredential
+  ): Promise<void> {
+    return credentialAuthorityRuntime.keepSessionOnly(current);
+  }
+
   const credentialPersistence = useCredentialPersistence({
     apiOrigin: apiClient.origin,
     credential,
     store: ports.rememberedSigningCredentialStore,
-    onRestore: (remembered) => {
-      const change = credentialSessionController.installRestoredCredential(
-        remembered
-      );
-      if (change === undefined) return false;
-      applyCredentialSessionChange(change);
-      return true;
-    }
+    onRestore: restoreRememberedCredential
   });
   const credentialImportRuntimeRef = useRef<CredentialImportRuntime | null>(
     null
@@ -420,7 +429,7 @@ export function NmrWorkspace({
     supersedeRestore: credentialPersistence.supersedeRestore,
     importClientSigningJson: ports.importClientSigningJson,
     applyCredentialSessionChange,
-    keepSessionOnly: credentialPersistence.keepSessionOnly,
+    keepSessionOnly: keepImportedCredentialSessionOnly,
     resetFileInput: resetCredentialFileInput,
     requestFocus: requestCredentialFocus
   } as const;
@@ -501,6 +510,23 @@ export function NmrWorkspace({
       cancelJobList: () => signedRequests.cancel("job-list"),
       executeContextTransition: workspaceContextTransitionExecutor.execute
     } satisfies JobDirectoryConsequenceExecutorPorts);
+  const credentialAuthorityRuntime = createCredentialAuthorityRuntime({
+    controller: {
+      read: credentialSessionController.read,
+      installRestoredCredential:
+        credentialSessionController.installRestoredCredential,
+      forgetCredential: credentialSessionController.forgetCredential
+    },
+    persistence: {
+      remember: credentialPersistence.remember,
+      keepSessionOnly: credentialPersistence.keepSessionOnly,
+      forget: credentialPersistence.forget
+    },
+    credentialChangeIsLocked,
+    applySessionChange: applyCredentialSessionChange,
+    applyForgottenCredentialConsequences:
+      credentialImportRuntime.applyForgottenCredentialConsequences
+  } satisfies CredentialAuthorityRuntimePorts);
 
   useLayoutEffect(() => {
     apiClientRef.current = apiClient;
@@ -589,25 +615,6 @@ export function NmrWorkspace({
 
   function importCredentialJsonDraft() {
     credentialImportRuntime.submitDraft();
-  }
-
-  async function forgetCredential() {
-    if (credentialChangeIsLocked()) return;
-    const candidate = credentialSessionController.read().credential;
-    if (candidate === null) return;
-    // Keep the live credential until durable deletion succeeds; otherwise a
-    // reload could restore authority that the UI claimed to have forgotten.
-    if (!await credentialPersistence.forget()) return;
-    const change = credentialSessionController.forgetCredential(candidate);
-    if (change === undefined) return;
-    applyCredentialSessionChange(change);
-    credentialImportRuntime.applyForgottenCredentialConsequences();
-  }
-
-  function rememberCurrentCredential() {
-    const current = readCredentialSession().credential;
-    if (current === null || credentialChangeIsLocked()) return;
-    void credentialPersistence.remember(current);
   }
 
   function selectRetainedJobRef(jobRef: JobRef) {
@@ -1341,15 +1348,15 @@ export function NmrWorkspace({
         ref={signingPanelRef}
         model={signingModel}
         actions={{
-          onRemember: rememberCurrentCredential,
+          onRemember: credentialAuthorityRuntime.remember,
           onKeepSessionOnly: () => {
             const current = credentialSessionController.read().credential;
             if (current !== null) {
-              void credentialPersistence.keepSessionOnly(current);
+              credentialAuthorityRuntime.keepSessionOnly(current);
             }
           },
           onBeginReplacement: beginCredentialImport,
-          onForget: () => void forgetCredential(),
+          onForget: () => void credentialAuthorityRuntime.forget(),
           onFileSelected: (file) => void handleCredentialFileSelected(file),
           onDraftChanged: updateCredentialJsonDraft,
           onCredentialTextPasted: handleCredentialTextPaste,
