@@ -5,6 +5,16 @@ mode=${1:?missing_mode}
 receipt=${2:?missing_receipt}
 playwright_image=${3:?missing_playwright_image}
 
+# Unit tests exercise the depiction adapter and its SVG invariants without a
+# browser. Browser tests own final dimension and pixel approval. This receipt
+# ties those approved images to selected high-risk inputs so changed inputs
+# cannot silently reuse earlier references. The maintained update lane renders
+# new candidates before writing the receipt, and reviewers must inspect any
+# resulting image changes.
+#
+# The receipt is a conservative review trigger, not an exhaustive build
+# fingerprint. Its inputs should cover credible rendering influences without
+# duplicating every input already governed by the build-image fingerprints.
 # The package manifest is retained because the depiction build environment uses
 # it and its module or tool metadata may affect execution. The lockfile
 # separately binds the installed dependency graph.
