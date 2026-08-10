@@ -1,0 +1,169 @@
+import type { JobListItem } from "../../api/job-list";
+import type { JobReadSuccess } from "../../api/job-read";
+import type { JobRef } from "../../api/job-ref";
+import type { JobCreateWorkflow } from "./job-create-workflow";
+import type { JobCancellationConsequence } from "./coordinators/job-cancellation-coordinator";
+import type { JobListReadSettlement } from "./coordinators/job-list-read-coordinator";
+import type {
+  JobDirectoryController,
+  JobDirectorySelectionChange
+} from "./job-directory-controller";
+import type {
+  JobDescriptionUpdateController,
+  JobDescriptionUpdateTarget
+} from "./job-description-update-controller";
+import type { JobDescriptionUpdateState } from "./job-description-update-state";
+import {
+  jobListRequestScope,
+  type JobListState
+} from "./job-list-state";
+import { jobSelectionTarget } from "./job-request-scope";
+import {
+  sameProjectRequestScope,
+  type ProjectRequestScope
+} from "./project-request-scope";
+import { selectJobRead } from "./selected-job-state";
+import {
+  planSelectedJobChange,
+  type WorkspaceContextTransitionPlan
+} from "./workspace-context-transition";
+
+export type JobDirectoryConsequenceExecutor = Readonly<{
+  applySelectionChange: (change: JobDirectorySelectionChange) => void;
+  applyCommittedJobSelection: (
+    committed: Extract<JobCreateWorkflow, { tag: "committed" }>,
+    response: JobReadSuccess
+  ) => void;
+  applyDescriptionUpdateSnapshot: (snapshot: JobListItem) => void;
+  applyCancellationConsequence: (
+    consequence: JobCancellationConsequence
+  ) => void;
+  applyJobListSettlement: (consequence: JobListReadSettlement) => void;
+}>;
+
+export type JobDirectoryConsequenceExecutorPorts = Readonly<{
+  controller: Pick<
+    JobDirectoryController,
+    "mergeJobSnapshot" | "selectCandidate" | "selectSoleCompleteJob"
+  >;
+  descriptionUpdateController: Pick<
+    JobDescriptionUpdateController,
+    "reconcileObservation"
+  >;
+  cancellationController: Pick<
+    import("./job-cancellation-controller").JobCancellationController,
+    "reconcileListObservation"
+  >;
+  readCurrentProjectScope: () => ProjectRequestScope | undefined;
+  readJobCreate: () => JobCreateWorkflow;
+  readJobList: () => JobListState;
+  readJobDescriptionUpdate: () => JobDescriptionUpdateState;
+  cancelJobList: () => void;
+  executeContextTransition: (plan: WorkspaceContextTransitionPlan) => void;
+}>;
+
+/** Apply accepted Job-directory changes before their workspace transition. */
+export function createJobDirectoryConsequenceExecutor(
+  ports: JobDirectoryConsequenceExecutorPorts
+): JobDirectoryConsequenceExecutor {
+  function applySelectionChange(change: JobDirectorySelectionChange): void {
+    ports.executeContextTransition(planSelectedJobChange({
+      targetChanged: change.targetChanged,
+      enteredConflict: change.enteredConflict,
+      detailReadInvalidated: change.detailReadInvalidated,
+      detailCandidate: change.detailCandidate
+    }));
+  }
+
+  function applyDescriptionUpdateSnapshot(snapshot: JobListItem): void {
+    applySelectionChange(ports.controller.mergeJobSnapshot(snapshot));
+  }
+
+  function applyCommittedJobSelection(
+    committed: Extract<JobCreateWorkflow, { tag: "committed" }>,
+    response: JobReadSuccess
+  ): void {
+    if (ports.readJobCreate() !== committed) return;
+    const scope = ports.readCurrentProjectScope();
+    if (scope === undefined || scope.projectRef !== response.job.projectRef) {
+      return;
+    }
+    const selected = selectJobRead(
+      jobSelectionTarget(scope, response.job.jobRef),
+      response
+    );
+    if (selected === undefined) return;
+    ports.cancelJobList();
+    applySelectionChange(ports.controller.selectCandidate(selected));
+  }
+
+  function applyCancellationConsequence(
+    consequence: JobCancellationConsequence
+  ): void {
+    if (consequence.kind !== "merge-job-snapshot") return;
+    const currentListScope = jobListRequestScope(ports.readJobList());
+    if (
+      currentListScope !== undefined &&
+      sameProjectRequestScope(currentListScope, consequence.scope)
+    ) {
+      ports.cancelJobList();
+    }
+    applySelectionChange(
+      ports.controller.mergeJobSnapshot(consequence.snapshot)
+    );
+  }
+
+  function applyJobListSettlement({
+    scope,
+    settlement
+  }: JobListReadSettlement): void {
+    applySelectionChange(settlement.selection);
+    if (ports.readJobList().status !== "success") return;
+
+    const observedJobs = settlement.observedJobs;
+    const descriptionUpdate = ports.readJobDescriptionUpdate();
+    if (
+      descriptionUpdate.status === "saved" ||
+      descriptionUpdate.status === "unconfirmed"
+    ) {
+      const observedJob = observedJobs.find(
+        (job) => job.jobRef === descriptionUpdate.jobRef
+      );
+      if (observedJob !== undefined) {
+        ports.descriptionUpdateController.reconcileObservation(
+          descriptionUpdate,
+          observationScope(scope, observedJob.jobRef),
+          observedJob.description
+        );
+      }
+    }
+
+    ports.cancellationController.reconcileListObservation(
+      scope,
+      observedJobs,
+      settlement.fullRefreshComplete
+    );
+    const soleSelection = ports.controller.selectSoleCompleteJob();
+    if (soleSelection !== undefined) applySelectionChange(soleSelection);
+  }
+
+  return Object.freeze({
+    applySelectionChange,
+    applyCommittedJobSelection,
+    applyDescriptionUpdateSnapshot,
+    applyCancellationConsequence,
+    applyJobListSettlement
+  });
+}
+
+function observationScope(
+  scope: ProjectRequestScope,
+  jobRef: JobRef
+): JobDescriptionUpdateTarget {
+  return {
+    apiOrigin: scope.apiOrigin,
+    actorRef: scope.principalRef,
+    projectRef: scope.projectRef,
+    jobRef
+  };
+}

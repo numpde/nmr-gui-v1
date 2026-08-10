@@ -11,7 +11,10 @@ describe("workspace selected-Job presentation ownership", () => {
     expect(projectionSource).toContain("selectedJobDetailsPanelModel(");
     expect(workspaceSource).not.toContain("WorkspaceControls");
     expect(workspaceSource).not.toContain("function SelectedJobDetails");
-    expect(workspaceSource).toContain("function updateSelectedJobDescription");
+    expect(workspaceSource).not.toContain("function updateSelectedJobDescription");
+    expect(workspaceSource).toContain(
+      "saveDescription: jobDescriptionUpdateCoordinator.save"
+    );
     expect(workspaceSource).not.toContain("function readSelectedJobDetails");
     expect(workspaceSource).toContain("selectedJobReadCoordinator.readExact");
     expect(workspaceSource).toContain("jobDescriptionUpdateController");

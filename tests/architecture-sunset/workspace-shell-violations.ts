@@ -555,15 +555,24 @@ export function workspaceShellViolations(
     .filter(
       (record) =>
         record.resolved !== null &&
-        record.resolved.startsWith(`${COORDINATOR_ROOT}${sep}`) &&
-        record.resolved.endsWith("-coordinator.ts")
+        (
+          (
+            record.resolved.startsWith(`${COORDINATOR_ROOT}${sep}`) &&
+            record.resolved.endsWith("-coordinator.ts")
+          ) ||
+          record.resolved.endsWith(
+            `${sep}job-directory-consequence-executor.ts`
+          )
+        )
     )
     .flatMap((record) =>
       record.bindings
         .filter(
           (binding) =>
             !binding.typeOnly &&
-            /^create.+Coordinator$/.test(binding.importedName)
+            /^create.+(?:Coordinator|ConsequenceExecutor)$/.test(
+              binding.importedName
+            )
         )
         .map((binding) => binding.localName)
     );

@@ -56,7 +56,7 @@ describe("workspace shell violation policy", () => {
     ]);
   });
 
-  it("permits only direct capabilities granted to resolved coordinators", () => {
+  it("permits only direct capabilities granted to resolved effect owners", () => {
     const module = "./coordinators/exact-coordinator";
     expect(inspect(`
       import { createExactCoordinator as makeExact, type ExactCoordinatorPorts as ExactPorts } from "${module}";
@@ -77,7 +77,12 @@ describe("workspace shell violation policy", () => {
           sign: (input) => preparer.get(input)
         }
       } satisfies ExactPorts);
-    `, { resolvedCoordinatorFactories: ["makeExact"] })).toEqual([]);
+      const executor = makeConsequenceExecutor({
+        cancelCurrent: () => signedRequests.cancel("exact")
+      } satisfies ConsequencePorts);
+    `, {
+      resolvedCoordinatorFactories: ["makeExact", "makeConsequenceExecutor"]
+    })).toEqual([]);
 
     const lookalike = inspect(`
       import { createExactCoordinator as makeExact, type ExactCoordinatorPorts as ExactPorts } from "./lookalike";

@@ -24,9 +24,16 @@ import { jsonRequestRenderSecrets } from "../developer-request-secrets";
 import {
   jobDescriptionUpdateMatchesTarget,
   type JobDescriptionUpdateController,
+  type JobDescriptionUpdateNotTracked,
+  type JobDescriptionUpdatePreparing,
   type JobDescriptionUpdateStartCandidate,
-  type JobDescriptionUpdateTarget
+  type JobDescriptionUpdateTarget,
+  type JobDescriptionUpdateUnconfirmed
 } from "../job-description-update-controller";
+import {
+  jobDescriptionUpdateStartAdmission
+} from "../job-description-update-start-admission";
+import type { JobListState } from "../job-list-state";
 import {
   sameJobRequestScope,
   type JobRequestScope
@@ -47,6 +54,7 @@ type JobDescriptionUpdateSigning = (
   input: JobDescriptionUpdateSigningInput
 ) => Promise<Rfc9421SignedRequest<"PATCH", string>>;
 type JobDescriptionUpdateSignedRequests = Readonly<{
+  cancelCurrent: () => void;
   begin: () => JobDescriptionUpdateRequestRun;
   isCurrent: (request: JobDescriptionUpdateRequestRun) => boolean;
   release: (request: JobDescriptionUpdateRequestRun) => void;
@@ -60,7 +68,7 @@ type JobDescriptionUpdateSignedRequests = Readonly<{
   ) => boolean;
 }>;
 
-export type AdmittedJobDescriptionUpdate = Readonly<{
+type AdmittedJobDescriptionUpdate = Readonly<{
   selectedJob: SelectedJob;
   update: JobDescriptionUpdateStartCandidate;
   rawDescription: string;
@@ -70,14 +78,16 @@ export type AdmittedJobDescriptionUpdate = Readonly<{
   scope: JobRequestScope;
 }>;
 
-export type JobDescriptionUpdateConsequence =
-  | Readonly<{ kind: "none" }>
-  | Readonly<{ kind: "merge-job-snapshot"; snapshot: JobSnapshot }>;
-
 export type JobDescriptionUpdateCoordinator = Readonly<{
-  updateDescription: (
-    admission: AdmittedJobDescriptionUpdate
-  ) => Promise<JobDescriptionUpdateConsequence>;
+  save: (
+    selectedJob: SelectedJob,
+    update: JobDescriptionUpdateStartCandidate,
+    rawDescription: string
+  ) => Promise<void>;
+  pauseRecovery: (candidate: JobDescriptionUpdateUnconfirmed) => void;
+  cancelPreparation: (candidate: JobDescriptionUpdatePreparing) => void;
+  resumeRecovery: (candidate: JobDescriptionUpdateNotTracked) => void;
+  discardRecovery: (candidate: JobDescriptionUpdateNotTracked) => void;
 }>;
 
 export type JobDescriptionUpdateCoordinatorPorts = Readonly<{
@@ -91,12 +101,17 @@ export type JobDescriptionUpdateCoordinatorPorts = Readonly<{
     | "recordPreparationFailure"
     | "recordHandoff"
     | "recordResult"
+    | "stopTracking"
+    | "cancelPreparation"
+    | "resumeTracking"
+    | "discardRecovery"
   >;
   signedRequests: JobDescriptionUpdateSignedRequests;
   signedRequestPreparer: Readonly<{ sign: JobDescriptionUpdateSigning }>;
   runJobDescriptionUpdate: JobDescriptionUpdateRunner;
   armTabLocalRecovery: () => void;
   readSelectedJob: () => SelectedJobState;
+  readJobList: () => JobListState;
   readCurrentTarget: () => JobDescriptionUpdateTarget | null;
   readCurrentJobScope: () => JobRequestScope | undefined;
   readCredentialAuthority: () => Readonly<{
@@ -109,9 +124,9 @@ export type JobDescriptionUpdateCoordinatorPorts = Readonly<{
     credential: ImportedSigningCredential | null,
     apiOrigin: string
   ) => boolean;
+  applySuccessfulSnapshot: (snapshot: JobSnapshot) => void;
 }>;
 
-const NO_CONSEQUENCE = Object.freeze({ kind: "none" as const });
 const RETRY_MISMATCH_MESSAGE =
   "The earlier description is still unconfirmed. Retry that exact value or refresh Jobs before sending a different edit.";
 const PORT_FAILURE_MESSAGE =
@@ -127,20 +142,72 @@ export function createJobDescriptionUpdateCoordinator(
     runJobDescriptionUpdate,
     armTabLocalRecovery,
     readSelectedJob,
+    readJobList,
     readCurrentTarget,
     readCurrentJobScope,
     readCredentialAuthority,
     readApiClient,
-    credentialIsUsable
+    credentialIsUsable,
+    applySuccessfulSnapshot
   } = ports;
+
+  function save(
+    selectedJob: SelectedJob,
+    update: JobDescriptionUpdateStartCandidate,
+    rawDescription: string
+  ): Promise<void> {
+    if (readSelectedJob() !== selectedJob || controller.read() !== update) {
+      return Promise.resolve();
+    }
+    const authority = readCredentialAuthority();
+    const apiClient = readApiClient();
+    const admission = jobDescriptionUpdateStartAdmission({
+      credential: authority.credential,
+      credentialImportOpen: authority.credentialImportOpen,
+      apiOrigin: apiClient.origin,
+      scope: readCurrentJobScope(),
+      selectedJob,
+      jobList: readJobList(),
+      update,
+      credentialIsUsable
+    });
+    if (admission.status === "blocked") return Promise.resolve();
+    return updateDescription({
+      selectedJob: admission.selectedJob,
+      update: admission.previousUpdate,
+      rawDescription,
+      credential: admission.credential,
+      credentialRevision: authority.credentialRevision,
+      apiClient,
+      scope: admission.scope
+    });
+  }
+
+  function pauseRecovery(candidate: JobDescriptionUpdateUnconfirmed): void {
+    controller.stopTracking(candidate);
+  }
+
+  function cancelPreparation(candidate: JobDescriptionUpdatePreparing): void {
+    if (controller.read() !== candidate) return;
+    signedRequests.cancelCurrent();
+    controller.cancelPreparation(candidate);
+  }
+
+  function resumeRecovery(candidate: JobDescriptionUpdateNotTracked): void {
+    controller.resumeTracking(candidate, readCurrentTarget());
+  }
+
+  function discardRecovery(candidate: JobDescriptionUpdateNotTracked): void {
+    controller.discardRecovery(candidate);
+  }
 
   async function updateDescription(
     admission: AdmittedJobDescriptionUpdate
-  ): Promise<JobDescriptionUpdateConsequence> {
+  ): Promise<void> {
     if (
       controller.read() !== admission.update ||
       readSelectedJob() !== admission.selectedJob
-    ) return NO_CONSEQUENCE;
+    ) return;
 
     const retryAnchor = admission.update.status === "unconfirmed"
       ? admission.update
@@ -151,7 +218,7 @@ export function createJobDescriptionUpdateCoordinator(
         retryAnchor.description !== admission.rawDescription)
     ) {
       controller.recordRetryMismatch(retryAnchor, RETRY_MISMATCH_MESSAGE);
-      return NO_CONSEQUENCE;
+      return;
     }
 
     let description: JobDescription;
@@ -162,7 +229,7 @@ export function createJobDescriptionUpdateCoordinator(
       );
     } catch (error) {
       recordInvalidDescription(admission, error);
-      return NO_CONSEQUENCE;
+      return;
     }
 
     if (
@@ -174,7 +241,7 @@ export function createJobDescriptionUpdateCoordinator(
         admission.update.status === "observed" ||
         admission.update.status === "invalid"
       ) controller.clearResolved(admission.update);
-      return NO_CONSEQUENCE;
+      return;
     }
 
     const preparing = controller.beginPreparation(admission.update, {
@@ -184,7 +251,7 @@ export function createJobDescriptionUpdateCoordinator(
       jobRef: admission.scope.jobRef,
       description
     });
-    if (preparing === undefined) return NO_CONSEQUENCE;
+    if (preparing === undefined) return;
 
     const request = signedRequests.begin();
     try {
@@ -206,7 +273,7 @@ export function createJobDescriptionUpdateCoordinator(
           expectedApiOrigin: admission.scope.apiOrigin
         });
       } catch (error) {
-        if (!signedRequests.isCurrent(request)) return NO_CONSEQUENCE;
+        if (!signedRequests.isCurrent(request)) return;
         const failure = controller.recordPreparationFailure(
           preparing,
           safePreparationFailure(error)
@@ -216,9 +283,9 @@ export function createJobDescriptionUpdateCoordinator(
             "Description preparation failure lost its active candidate."
           );
         }
-        return NO_CONSEQUENCE;
+        return;
       }
-      if (!signedRequests.isCurrent(request)) return NO_CONSEQUENCE;
+      if (!signedRequests.isCurrent(request)) return;
       if (!currentAuthorityMatches(admission, preparing)) {
         const failure = controller.recordPreparationFailure(
           preparing,
@@ -229,7 +296,7 @@ export function createJobDescriptionUpdateCoordinator(
         if (failure === undefined) {
           throw new Error("Description preparation lost its active candidate.");
         }
-        return NO_CONSEQUENCE;
+        return;
       }
 
       const requestSnapshot = developerRequestSnapshot({
@@ -244,7 +311,7 @@ export function createJobDescriptionUpdateCoordinator(
         throw new Error("Description handoff lost its active preparation.");
       }
       if (!signedRequests.publishHandoff(requestSnapshot, request)) {
-        return NO_CONSEQUENCE;
+        return;
       }
       armTabLocalRecovery();
 
@@ -257,7 +324,7 @@ export function createJobDescriptionUpdateCoordinator(
           signal: request.lease.signal
         });
       } catch {
-        if (!signedRequests.isCurrent(request)) return NO_CONSEQUENCE;
+        if (!signedRequests.isCurrent(request)) return;
         const settled = controller.recordResult(
           running,
           { kind: "unconfirmed", message: PORT_FAILURE_MESSAGE }
@@ -279,9 +346,9 @@ export function createJobDescriptionUpdateCoordinator(
           }),
           request
         );
-        return NO_CONSEQUENCE;
+        return;
       }
-      if (!signedRequests.isCurrent(request)) return NO_CONSEQUENCE;
+      if (!signedRequests.isCurrent(request)) return;
 
       const settled = controller.recordResult(
         running,
@@ -298,14 +365,10 @@ export function createJobDescriptionUpdateCoordinator(
         )
       });
       if (!signedRequests.publishSettlement(settledSnapshot, request)) {
-        return NO_CONSEQUENCE;
+        return;
       }
-      return result.status === "success"
-        ? Object.freeze({
-            kind: "merge-job-snapshot" as const,
-            snapshot: result.response.job
-          })
-        : NO_CONSEQUENCE;
+      if (result.status !== "success") return;
+      applySuccessfulSnapshot(result.response.job);
     } finally {
       signedRequests.release(request);
     }
@@ -350,7 +413,13 @@ export function createJobDescriptionUpdateCoordinator(
       );
   }
 
-  return Object.freeze({ updateDescription });
+  return Object.freeze({
+    save,
+    pauseRecovery,
+    cancelPreparation,
+    resumeRecovery,
+    discardRecovery
+  });
 }
 
 function settlementEvidence(

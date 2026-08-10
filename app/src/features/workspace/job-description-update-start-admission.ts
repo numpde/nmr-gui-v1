@@ -1,0 +1,66 @@
+import type { ImportedSigningCredential } from "../../auth/client-signing-credential";
+import type { JobDescriptionUpdateStartCandidate } from "./job-description-update-controller";
+import type { JobDescriptionUpdateState } from "./job-description-update-state";
+import type { JobListState } from "./job-list-state";
+import type { JobRequestScope } from "./job-request-scope";
+import { sameProjectRequestScope } from "./project-request-scope";
+import type { SelectedJob, SelectedJobState } from "./selected-job-state";
+
+export type JobDescriptionUpdateStartAdmission =
+  | Readonly<{
+      status: "ready";
+      credential: ImportedSigningCredential;
+      scope: JobRequestScope;
+      selectedJob: SelectedJob;
+      previousUpdate: JobDescriptionUpdateStartCandidate;
+    }>
+  | Readonly<{ status: "blocked" }>;
+
+/** Admit one description update against the complete current Job authority. */
+export function jobDescriptionUpdateStartAdmission({
+  credential,
+  credentialImportOpen,
+  apiOrigin,
+  scope,
+  selectedJob,
+  jobList,
+  update,
+  credentialIsUsable
+}: Readonly<{
+  credential: ImportedSigningCredential | null;
+  credentialImportOpen: boolean;
+  apiOrigin: string;
+  scope: JobRequestScope | undefined;
+  selectedJob: SelectedJobState;
+  jobList: JobListState;
+  update: JobDescriptionUpdateState;
+  credentialIsUsable: (
+    credential: ImportedSigningCredential | null,
+    apiOrigin: string
+  ) => boolean;
+}>): JobDescriptionUpdateStartAdmission {
+  if (
+    credential === null ||
+    credentialImportOpen ||
+    scope === undefined ||
+    apiOrigin !== scope.apiOrigin ||
+    selectedJob === undefined ||
+    selectedJob.observation !== "current" ||
+    selectedJob.target.selection !== scope.jobRef ||
+    !sameProjectRequestScope(selectedJob.target.scope, scope) ||
+    !credentialIsUsable(credential, scope.apiOrigin) ||
+    jobList.status === "running" ||
+    update.status === "preparing" ||
+    update.status === "running" ||
+    update.status === "not-tracked"
+  ) {
+    return Object.freeze({ status: "blocked" });
+  }
+  return Object.freeze({
+    status: "ready",
+    credential,
+    scope,
+    selectedJob,
+    previousUpdate: update
+  });
+}

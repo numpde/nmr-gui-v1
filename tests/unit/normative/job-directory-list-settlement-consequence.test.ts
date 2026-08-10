@@ -5,9 +5,9 @@ import { requireJobRef } from "../../../src/api/job-ref";
 import type { JobListItem } from "../../../src/api/job-list";
 import type { JobDirectorySelectionChange } from "../../../src/features/workspace/job-directory-controller";
 import {
-  createJobListSettlementConsequence,
-  type JobListSettlementConsequencePorts
-} from "../../../src/features/workspace/job-list-settlement-consequence";
+  createJobDirectoryConsequenceExecutor,
+  type JobDirectoryConsequenceExecutorPorts
+} from "../../../src/features/workspace/job-directory-consequence-executor";
 import type { JobDescriptionUpdateState } from "../../../src/features/workspace/job-description-update-state";
 import type { JobListState } from "../../../src/features/workspace/job-list-state";
 import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
@@ -57,14 +57,17 @@ function successfulList(jobs: readonly JobListItem[]): JobListState {
 }
 
 function createHarness(
-  descriptionUpdate: JobDescriptionUpdateState = { status: "idle" }
+  descriptionUpdate: JobDescriptionUpdateState = { status: "idle" },
+  initialSelection: JobDirectorySelectionChange = selectionChange()
 ) {
   const order: string[] = [];
-  const initialSelection = selectionChange();
   const soleSelection = selectionChange();
   let currentList: JobListState = successfulList([RETAINED_JOB]);
-  const applySelectionChange = vi.fn((change: JobDirectorySelectionChange) => {
-    order.push(change === initialSelection ? "initial-selection" : "sole-selection");
+  let transitionCount = 0;
+  const executeContextTransition = vi.fn<
+    JobDirectoryConsequenceExecutorPorts["executeContextTransition"]
+  >(() => {
+    order.push(transitionCount++ === 0 ? "initial-selection" : "sole-selection");
   });
   const readJobList = vi.fn(() => {
     order.push("list-reread");
@@ -75,7 +78,7 @@ function createHarness(
     return descriptionUpdate;
   });
   const reconcileObservation = vi.fn<
-    JobListSettlementConsequencePorts[
+    JobDirectoryConsequenceExecutorPorts[
       "descriptionUpdateController"
     ]["reconcileObservation"]
   >(() => {
@@ -83,7 +86,7 @@ function createHarness(
     return undefined;
   });
   const reconcileListObservation = vi.fn<
-    JobListSettlementConsequencePorts[
+    JobDirectoryConsequenceExecutorPorts[
       "cancellationController"
     ]["reconcileListObservation"]
   >(() => {
@@ -97,16 +100,25 @@ function createHarness(
   const ports = {
     readJobList,
     readJobDescriptionUpdate,
-    applySelectionChange,
     descriptionUpdateController: { reconcileObservation },
     cancellationController: { reconcileListObservation },
-    jobDirectoryController: { selectSoleCompleteJob }
-  } satisfies JobListSettlementConsequencePorts;
-  const consequence = createJobListSettlementConsequence(ports);
+    controller: {
+      mergeJobSnapshot: vi.fn(() => selectionChange()),
+      selectCandidate: vi.fn(() => selectionChange()),
+      selectSoleCompleteJob
+    },
+    readCurrentProjectScope: vi.fn(() => SCOPE),
+    readJobCreate: vi.fn(() => {
+      throw new Error("Job-create state is not read by list settlement.");
+    }),
+    cancelJobList: vi.fn(),
+    executeContextTransition
+  } satisfies JobDirectoryConsequenceExecutorPorts;
+  const consequence = createJobDirectoryConsequenceExecutor(ports);
   const apply = (
     observedJobs: readonly JobListItem[] = [OBSERVED_JOB],
     fullRefreshComplete = true
-  ) => consequence.apply(Object.freeze({
+  ) => consequence.applyJobListSettlement(Object.freeze({
     scope: SCOPE,
     settlement: Object.freeze({
       rejection: null,
@@ -124,7 +136,7 @@ function createHarness(
     setCurrentList: (state: JobListState) => {
       currentList = state;
     },
-    applySelectionChange,
+    executeContextTransition,
     readJobList,
     readJobDescriptionUpdate,
     reconcileObservation,
@@ -133,12 +145,12 @@ function createHarness(
   };
 }
 
-describe("Job-list settlement consequence", () => {
+describe("Job-directory list-settlement consequence", () => {
   it("constructs an inert frozen command boundary", () => {
     const harness = createHarness();
 
     expect(Object.isFrozen(harness.consequence)).toBe(true);
-    expect(harness.applySelectionChange).not.toHaveBeenCalled();
+    expect(harness.executeContextTransition).not.toHaveBeenCalled();
     expect(harness.readJobList).not.toHaveBeenCalled();
     expect(harness.readJobDescriptionUpdate).not.toHaveBeenCalled();
   });
@@ -163,10 +175,7 @@ describe("Job-list settlement consequence", () => {
       "sole-selection-query",
       "sole-selection"
     ]);
-    expect(harness.applySelectionChange.mock.calls).toEqual([
-      [harness.initialSelection],
-      [harness.soleSelection]
-    ]);
+    expect(harness.executeContextTransition).toHaveBeenCalledTimes(2);
     expect(harness.reconcileObservation).toHaveBeenCalledWith(
       saved,
       {
@@ -181,6 +190,30 @@ describe("Job-list settlement consequence", () => {
     expect(cancellationCall?.[0]).toBe(SCOPE);
     expect(cancellationCall?.[1]).toBe(observedJobs);
     expect(cancellationCall?.[2]).toBe(true);
+  });
+
+  it("preserves a nontrivial selection change in the exact transition plan", () => {
+    const initialSelection = Object.freeze({
+      ...selectionChange(),
+      changed: true,
+      targetChanged: true,
+      detailReadInvalidated: true
+    });
+    const harness = createHarness({ status: "idle" }, initialSelection);
+
+    harness.apply();
+
+    const plan = harness.executeContextTransition.mock.calls[0]?.[0];
+    expect(plan).toMatchObject({
+      transition: "job-change",
+      consequences: expect.arrayContaining([
+        { kind: "reset-job-provider-selection", reason: "job-change" },
+        { kind: "clear-resolved-job-description-update" },
+        { kind: "clear-job-cancellation-feedback-outside-current-scope" }
+      ])
+    });
+    expect(plan?.requestOwners).toContain("job-provider-selection-read");
+    expect(plan?.requestOwners).toContain("job-description-update");
   });
 
   it("stops after the post-selection reread when the list is not successful", () => {

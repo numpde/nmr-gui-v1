@@ -1,0 +1,236 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { JOB_READ_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import { requireJobRef } from "../../../src/api/job-ref";
+import type { JobListItem } from "../../../src/api/job-list";
+import type { JobCreateWorkflow } from "../../../src/features/workspace/job-create-workflow";
+import type { JobDirectorySelectionChange } from "../../../src/features/workspace/job-directory-controller";
+import {
+  createJobDirectoryConsequenceExecutor,
+  type JobDirectoryConsequenceExecutorPorts
+} from "../../../src/features/workspace/job-directory-consequence-executor";
+import { jobSnapshot } from "../helpers/job-snapshot";
+import { testJobSpecification } from "../helpers/job-specification";
+import { principalRef, projectRef } from "../helpers/public-api-refs";
+
+const CHANGE = Object.freeze({
+  previous: undefined,
+  current: undefined,
+  changed: false,
+  targetChanged: false,
+  enteredConflict: false,
+  detailReadInvalidated: false,
+  detailCandidate: null
+}) satisfies JobDirectorySelectionChange;
+const SCOPE = Object.freeze({
+  apiOrigin: "https://api.example.test",
+  credentialRevision: 1,
+  principalRef: principalRef("principal:user:owner"),
+  projectRef: projectRef("project:one")
+});
+const SNAPSHOT = jobSnapshot({
+  jobRef: requireJobRef("created Job", "job:created"),
+  projectRef: SCOPE.projectRef
+});
+const RESPONSE = Object.freeze({
+  schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
+  job: SNAPSHOT,
+  specification: testJobSpecification("created Job")
+});
+const COMMITTED = Object.freeze({ tag: "committed" }) as Extract<
+  JobCreateWorkflow,
+  { tag: "committed" }
+>;
+
+function ports(
+  overrides: Partial<JobDirectoryConsequenceExecutorPorts> = {}
+): JobDirectoryConsequenceExecutorPorts {
+  const unused = () => {
+    throw new Error("This authority is not used by the command under test.");
+  };
+  return {
+    controller: {
+      mergeJobSnapshot: vi.fn(() => CHANGE),
+      selectCandidate: vi.fn(() => CHANGE),
+      selectSoleCompleteJob: vi.fn(() => undefined)
+    },
+    descriptionUpdateController: { reconcileObservation: vi.fn() },
+    cancellationController: { reconcileListObservation: vi.fn() },
+    readCurrentProjectScope: unused,
+    readJobCreate: unused,
+    readJobList: unused,
+    readJobDescriptionUpdate: unused,
+    cancelJobList: vi.fn(),
+    executeContextTransition: vi.fn(),
+    ...overrides
+  };
+}
+
+describe("Job-directory consequence executor", () => {
+  it("constructs inertly and exposes a frozen command surface", () => {
+    const mergeJobSnapshot = vi.fn(() => CHANGE);
+    const executeContextTransition = vi.fn();
+
+    const executor = createJobDirectoryConsequenceExecutor(ports({
+      controller: {
+        mergeJobSnapshot,
+        selectCandidate: vi.fn(() => CHANGE),
+        selectSoleCompleteJob: vi.fn(() => undefined)
+      },
+      executeContextTransition
+    }));
+
+    expect(Object.isFrozen(executor)).toBe(true);
+    expect(mergeJobSnapshot).not.toHaveBeenCalled();
+    expect(executeContextTransition).not.toHaveBeenCalled();
+  });
+
+  it("applies an exact selection change through the selected-Job plan", () => {
+    const executeContextTransition = vi.fn();
+    const executor = createJobDirectoryConsequenceExecutor(ports({
+      executeContextTransition
+    }));
+
+    executor.applySelectionChange(CHANGE);
+
+    expect(executeContextTransition).toHaveBeenCalledOnce();
+    expect(executeContextTransition.mock.calls[0]?.[0]).toMatchObject({
+      transition: null,
+      requestOwners: [],
+      consequences: [],
+      followUps: []
+    });
+  });
+
+  it("merges the exact description snapshot before applying its selection change", () => {
+    const events: string[] = [];
+    const snapshot = Object.freeze({}) as JobListItem;
+    const mergeJobSnapshot = vi.fn((candidate: JobListItem) => {
+      events.push("merge");
+      expect(candidate).toBe(snapshot);
+      return CHANGE;
+    });
+    const executeContextTransition = vi.fn(() => events.push("transition"));
+    const executor = createJobDirectoryConsequenceExecutor(ports({
+      controller: {
+        mergeJobSnapshot,
+        selectCandidate: vi.fn(() => CHANGE),
+        selectSoleCompleteJob: vi.fn(() => undefined)
+      },
+      executeContextTransition
+    }));
+
+    executor.applyDescriptionUpdateSnapshot(snapshot);
+
+    expect(events).toEqual(["merge", "transition"]);
+  });
+
+  it("admits an exact committed workflow and cancels the list before selection", () => {
+    const events: string[] = [];
+    const selectCandidate = vi.fn((candidate) => {
+      events.push("select");
+      expect(candidate?.snapshot).toBe(SNAPSHOT);
+      return CHANGE;
+    });
+    const executor = createJobDirectoryConsequenceExecutor(ports({
+      controller: {
+        mergeJobSnapshot: vi.fn(() => CHANGE),
+        selectCandidate,
+        selectSoleCompleteJob: vi.fn(() => undefined)
+      },
+      readJobCreate: () => COMMITTED,
+      readCurrentProjectScope: () => SCOPE,
+      cancelJobList: vi.fn(() => events.push("cancel")),
+      executeContextTransition: vi.fn(() => events.push("transition"))
+    }));
+
+    executor.applyCommittedJobSelection(COMMITTED, RESPONSE);
+
+    expect(events).toEqual(["cancel", "select", "transition"]);
+    expect(selectCandidate).toHaveBeenCalledOnce();
+  });
+
+  it("keeps stale or cross-Project committed observations inert", () => {
+    const cancelJobList = vi.fn();
+    const selectCandidate = vi.fn(() => CHANGE);
+    const executor = createJobDirectoryConsequenceExecutor(ports({
+      controller: {
+        mergeJobSnapshot: vi.fn(() => CHANGE),
+        selectCandidate,
+        selectSoleCompleteJob: vi.fn(() => undefined)
+      },
+      readJobCreate: () => COMMITTED,
+      readCurrentProjectScope: () => ({
+        ...SCOPE,
+        projectRef: projectRef("project:other")
+      }),
+      cancelJobList
+    }));
+
+    executor.applyCommittedJobSelection({ ...COMMITTED }, RESPONSE);
+    executor.applyCommittedJobSelection(COMMITTED, RESPONSE);
+
+    expect(cancelJobList).not.toHaveBeenCalled();
+    expect(selectCandidate).not.toHaveBeenCalled();
+  });
+
+  it("cancels only a same-Project list before merging a cancellation snapshot", () => {
+    const order: string[] = [];
+    const mergeJobSnapshot = vi.fn((snapshot: JobListItem) => {
+      order.push("merge");
+      expect(snapshot).toBe(SNAPSHOT);
+      return CHANGE;
+    });
+    const executor = createJobDirectoryConsequenceExecutor(ports({
+      controller: {
+        mergeJobSnapshot,
+        selectCandidate: vi.fn(() => CHANGE),
+        selectSoleCompleteJob: vi.fn(() => undefined)
+      },
+      readJobList: () => ({
+        ...SCOPE,
+        status: "running",
+        response: null,
+        cursorHistory: []
+      }),
+      cancelJobList: vi.fn(() => order.push("cancel")),
+      executeContextTransition: vi.fn(() => order.push("transition"))
+    }));
+
+    executor.applyCancellationConsequence({
+      kind: "merge-job-snapshot",
+      scope: SCOPE,
+      snapshot: SNAPSHOT
+    });
+
+    expect(order).toEqual(["cancel", "merge", "transition"]);
+
+    const crossProjectCancel = vi.fn();
+    const crossProjectMerge = vi.fn(() => CHANGE);
+    const crossProject = createJobDirectoryConsequenceExecutor(ports({
+      controller: {
+        mergeJobSnapshot: crossProjectMerge,
+        selectCandidate: vi.fn(() => CHANGE),
+        selectSoleCompleteJob: vi.fn(() => undefined)
+      },
+      readJobList: () => ({
+        ...SCOPE,
+        projectRef: projectRef("project:other"),
+        status: "running",
+        response: null,
+        cursorHistory: []
+      }),
+      cancelJobList: crossProjectCancel
+    }));
+    crossProject.applyCancellationConsequence({
+      kind: "merge-job-snapshot",
+      scope: SCOPE,
+      snapshot: SNAPSHOT
+    });
+    expect(crossProjectCancel).not.toHaveBeenCalled();
+    expect(crossProjectMerge).toHaveBeenCalledWith(SNAPSHOT);
+
+    const none = createJobDirectoryConsequenceExecutor(ports());
+    none.applyCancellationConsequence({ kind: "none" });
+  });
+});

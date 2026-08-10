@@ -156,11 +156,14 @@ function checkJobDescriptionUpdatePorts(
   void checkDescriptionSignedRequest;
   void ports.controller.recordRetryMismatch;
   void ports.controller.recordResult;
+  void ports.controller.stopTracking;
+  void ports.controller.cancelPreparation;
+  void ports.controller.resumeTracking;
+  void ports.controller.discardRecovery;
+  void ports.signedRequests.cancelCurrent;
   void ports.signedRequests.publishSettlement;
   void ports.signedRequestPreparer.sign;
-
-  // @ts-expect-error Cancellation and recovery controls remain outside.
-  void ports.controller.stopTracking;
+  void ports.applySuccessfulSnapshot;
   // @ts-expect-error Description updates do not cancel requests.
   void ports.signedRequests.cancel;
   // @ts-expect-error Description updates do not expose a generic signer.

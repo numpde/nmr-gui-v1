@@ -59,7 +59,6 @@ import { signingCredentialFacts } from "./signing-credential-facts";
 import type { JobRef } from "../../api/job-ref";
 import type { ProjectRef } from "../../api/project-ref";
 import type { ProviderRef } from "../../api/provider-ref";
-import type { JobReadSuccess } from "../../api/job-read";
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
 import {
   WorkspaceProjection,
@@ -93,19 +92,9 @@ import {
   admittedAnalysisProviderRequestScope
 } from "./analysis-provider-request-scope";
 import {
-  jobListRequestScope,
-  type JobListState
-} from "./job-list-state";
-import {
-  selectJobRead,
-  selectedJobRequestTarget,
-  type SelectedJob,
-  type SelectedJobState
+  selectedJobRequestTarget
 } from "./selected-job-state";
 import { useJobDirectoryController } from "./use-job-directory-controller";
-import {
-  type JobDirectorySelectionChange,
-} from "./job-directory-controller";
 import { useAnalysisResultController } from "./use-analysis-result-controller";
 import {
   createAnalysisResultReadCoordinator,
@@ -120,10 +109,6 @@ import {
   type JobListReadCoordinatorPorts
 } from "./coordinators/job-list-read-coordinator";
 import {
-  createJobListSettlementConsequence,
-  type JobListSettlementConsequencePorts
-} from "./job-list-settlement-consequence";
-import {
   createProjectReadCoordinator,
   type ProjectReadCoordinatorPorts
 } from "./coordinators/project-read-coordinator";
@@ -134,21 +119,16 @@ import {
 import { useExecutionAttemptController } from "./use-execution-attempt-controller";
 import {
   admittedJobRequestScope,
-  jobSelectionTarget,
   type JobRequestScope
 } from "./job-request-scope";
 import {
   jobDescriptionUpdateHasTabLocalRecovery,
   jobDescriptionUpdateLocksContext,
-  type JobDescriptionUpdateState,
   type JobDescriptionUpdateTarget
 } from "./job-description-update-workflow";
-import type {
-  JobDescriptionUpdatePreparing,
-  JobDescriptionUpdateUnconfirmed,
-  JobDescriptionUpdateNotTracked,
-  JobDescriptionUpdateStartCandidate
-} from "./job-description-update-controller";
+import {
+  jobDescriptionUpdateStartAdmission
+} from "./job-description-update-start-admission";
 import {
   jobProviderSelectionHasTabLocalRecovery,
   jobProviderSelectionMutationLocksContext
@@ -165,7 +145,6 @@ import type {
 import { useJobDescriptionUpdateController } from "./use-job-description-update-controller";
 import {
   admittedProjectRequestScope,
-  sameProjectRequestScope,
   type ProjectRequestScope
 } from "./project-request-scope";
 import {
@@ -186,8 +165,7 @@ import {
   planAnalysisKindChange,
   planApiOriginChange,
   planCredentialChange,
-  planProjectChange,
-  planSelectedJobChange
+  planProjectChange
 } from "./workspace-context-transition";
 import {
   createWorkspaceContextTransitionExecutor
@@ -205,8 +183,11 @@ import {
   type JobDescriptionUpdateCoordinatorPorts
 } from "./coordinators/job-description-update-coordinator";
 import {
+  createJobDirectoryConsequenceExecutor,
+  type JobDirectoryConsequenceExecutorPorts
+} from "./job-directory-consequence-executor";
+import {
   createJobCancellationCoordinator,
-  type JobCancellationConsequence,
   type JobCancellationCoordinatorPorts
 } from "./coordinators/job-cancellation-coordinator";
 import {
@@ -237,16 +218,6 @@ type JobCreateStartAdmission =
       status: "blocked";
       reason: JobCreateStartBlockReason;
     };
-
-type JobDescriptionUpdateStartAdmission =
-  | {
-      status: "ready";
-      credential: ImportedSigningCredential;
-      scope: JobRequestScope;
-      selectedJob: SelectedJob;
-      previousUpdate: JobDescriptionUpdateStartCandidate;
-    }
-  | { status: "blocked" };
 
 export function NmrWorkspace({
   runtimeConfig,
@@ -516,6 +487,27 @@ export function NmrWorkspace({
       }
     }
   });
+  const jobDirectoryConsequenceExecutor =
+    createJobDirectoryConsequenceExecutor({
+      controller: {
+        mergeJobSnapshot: jobDirectoryController.mergeJobSnapshot,
+        selectCandidate: jobDirectoryController.selectCandidate,
+        selectSoleCompleteJob: jobDirectoryController.selectSoleCompleteJob
+      },
+      descriptionUpdateController: {
+        reconcileObservation: jobDescriptionUpdateController.reconcileObservation
+      },
+      cancellationController: {
+        reconcileListObservation:
+          jobCancellationController.reconcileListObservation
+      },
+      readCurrentProjectScope,
+      readJobCreate,
+      readJobList,
+      readJobDescriptionUpdate,
+      cancelJobList: () => signedRequests.cancel("job-list"),
+      executeContextTransition: workspaceContextTransitionExecutor.execute
+    } satisfies JobDirectoryConsequenceExecutorPorts);
 
   useLayoutEffect(() => {
     apiClientRef.current = apiClient;
@@ -625,102 +617,6 @@ export function NmrWorkspace({
     void credentialPersistence.remember(current);
   }
 
-  async function updateSelectedJobDescription(
-    selectedCandidate: SelectedJob,
-    updateCandidate: JobDescriptionUpdateStartCandidate,
-    rawDescription: string
-  ) {
-    if (
-      readSelectedJobState() !== selectedCandidate ||
-      readJobDescriptionUpdate() !== updateCandidate
-    ) return;
-    const currentCredential = readCredentialSession();
-    const admission = jobDescriptionUpdateStartAdmission({
-      credential: currentCredential.credential,
-      credentialImportOpen: readCredentialImportOpen(),
-      scope: readCurrentJobScope(),
-      selectedJob: selectedCandidate,
-      jobList: readJobList(),
-      update: updateCandidate
-    });
-    if (admission.status === "blocked") return;
-    const {
-      credential,
-      scope,
-      selectedJob: selected,
-      previousUpdate
-    } = admission;
-    const consequence = await jobDescriptionUpdateCoordinator.updateDescription({
-      selectedJob: selected,
-      update: previousUpdate,
-      rawDescription,
-      credential,
-      credentialRevision: currentCredential.revision,
-      apiClient: apiClientRef.current,
-      scope
-    });
-    if (consequence.kind === "merge-job-snapshot") {
-      applyJobDirectorySelection(
-        jobDirectoryController.mergeJobSnapshot(consequence.snapshot)
-      );
-    }
-  }
-
-  function stopTrackingDescriptionUpdate(
-    candidate: JobDescriptionUpdateUnconfirmed
-  ) {
-    jobDescriptionUpdateController.stopTracking(candidate);
-  }
-
-  function cancelDescriptionUpdatePreparation(
-    candidate: JobDescriptionUpdatePreparing
-  ) {
-    if (readJobDescriptionUpdate() !== candidate) return;
-    signedRequests.cancel("job-description-update");
-    jobDescriptionUpdateController.cancelPreparation(candidate);
-  }
-
-  function resumeTrackingDescriptionUpdate(
-    candidate: JobDescriptionUpdateNotTracked
-  ) {
-    const target = readJobDescriptionUpdateTarget();
-    jobDescriptionUpdateController.resumeTracking(candidate, target);
-  }
-
-  function discardDescriptionUpdateRecovery(
-    candidate: JobDescriptionUpdateNotTracked
-  ) {
-    jobDescriptionUpdateController.discardRecovery(candidate);
-  }
-
-  function applyJobDirectorySelection(change: JobDirectorySelectionChange) {
-    workspaceContextTransitionExecutor.execute(planSelectedJobChange({
-      targetChanged: change.targetChanged,
-      enteredConflict: change.enteredConflict,
-      detailReadInvalidated: change.detailReadInvalidated,
-      detailCandidate: change.detailCandidate
-    }));
-  }
-
-  function applyCommittedJobSelection(
-    committed: Extract<JobCreateWorkflow, { tag: "committed" }>,
-    response: JobReadSuccess
-  ) {
-    if (readJobCreate() !== committed) return;
-    const scope = readCurrentProjectScope();
-    if (scope === undefined || scope.projectRef !== response.job.projectRef) return;
-    const selected = selectJobRead(
-      jobSelectionTarget(scope, response.job.jobRef),
-      response
-    );
-    if (selected === undefined) return;
-    signedRequests.cancel("job-list");
-    applyJobDirectorySelection(
-      jobDirectoryController.selectCandidate(selected)
-    );
-  }
-
-
   function selectRetainedJobRef(jobRef: JobRef) {
     const scope = readCurrentProjectScope();
     if (scope === undefined) return;
@@ -729,7 +625,9 @@ export function NmrWorkspace({
       jobProviderSelectionMutationLocksContext(readJobProviderSelection())
     ) return;
     const change = jobDirectoryController.selectFromListRef(scope, jobRef);
-    if (change !== undefined) applyJobDirectorySelection(change);
+    if (change !== undefined) {
+      jobDirectoryConsequenceExecutor.applySelectionChange(change);
+    }
   }
 
   async function readSelectedJobProviderSelection() {
@@ -767,7 +665,9 @@ export function NmrWorkspace({
     if (candidate.status !== "confirming") return false;
     const operation = jobCancellationCoordinator.confirmExact(candidate);
     if (operation === undefined) return false;
-    void operation.then(applyJobCancellationConsequence);
+    void operation.then(
+      jobDirectoryConsequenceExecutor.applyCancellationConsequence
+    );
     return true;
   }
 
@@ -775,24 +675,10 @@ export function NmrWorkspace({
     if (candidate.status !== "unconfirmed") return false;
     const operation = jobCancellationCoordinator.retryExact(candidate);
     if (operation === undefined) return false;
-    void operation.then(applyJobCancellationConsequence);
-    return true;
-  }
-
-  function applyJobCancellationConsequence(
-    consequence: JobCancellationConsequence
-  ): void {
-    if (consequence.kind !== "merge-job-snapshot") return;
-    const currentListScope = jobListRequestScope(readJobList());
-    if (
-      currentListScope !== undefined &&
-      sameProjectRequestScope(currentListScope, consequence.scope)
-    ) {
-      signedRequests.cancel("job-list");
-    }
-    applyJobDirectorySelection(
-      jobDirectoryController.mergeJobSnapshot(consequence.snapshot)
+    void operation.then(
+      jobDirectoryConsequenceExecutor.applyCancellationConsequence
     );
+    return true;
   }
 
   function submitJobCreate(candidate: JobCreateWorkflow) {
@@ -921,22 +807,6 @@ export function NmrWorkspace({
     recordPortFailure: jobCreatePortRecordPortFailure,
     recordSettled: jobCreatePortRecordSettled
   } = jobCreateController;
-  const jobListSettlementConsequence = createJobListSettlementConsequence({
-    readJobList,
-    readJobDescriptionUpdate,
-    applySelectionChange: applyJobDirectorySelection,
-    descriptionUpdateController: {
-      reconcileObservation: jobDescriptionUpdateController.reconcileObservation
-    },
-    cancellationController: {
-      reconcileListObservation:
-        jobCancellationController.reconcileListObservation
-    },
-    jobDirectoryController: {
-      selectSoleCompleteJob: jobDirectoryController.selectSoleCompleteJob
-    }
-  } satisfies JobListSettlementConsequencePorts);
-
   const jobCreateCoordinator = createJobCreateCoordinator({
     controller: {
       read: jobCreatePortRead,
@@ -997,7 +867,8 @@ export function NmrWorkspace({
       analysisKindController.selectionTarget(scope, analysisKindRef) !==
         undefined,
     createIdentity: ports.createJobSubmissionIdentity,
-    applyCommittedJobSelection
+    applyCommittedJobSelection:
+      jobDirectoryConsequenceExecutor.applyCommittedJobSelection
   } satisfies JobCreateCoordinatorPorts);
   const selectedJobReadCoordinator = createSelectedJobReadCoordinator({
     controller: {
@@ -1019,7 +890,7 @@ export function NmrWorkspace({
     readCurrentProjectScope,
     readApiClient: () => apiClientRef.current,
     credentialIsUsable: credentialCanSign,
-    applyJobSelectionChange: (selection) => applyJobDirectorySelection(selection)
+    applyJobSelectionChange: jobDirectoryConsequenceExecutor.applySelectionChange
   } satisfies SelectedJobReadCoordinatorPorts);
   const analysisResultReadCoordinator = createAnalysisResultReadCoordinator({
     controller: {
@@ -1091,7 +962,8 @@ export function NmrWorkspace({
     readCredential: () => readCredentialSession().credential,
     readApiClient: () => apiClientRef.current,
     credentialIsUsable: credentialCanSign,
-    applyJobListSettlement: jobListSettlementConsequence.apply
+    applyJobListSettlement:
+      jobDirectoryConsequenceExecutor.applyJobListSettlement
   } satisfies JobListReadCoordinatorPorts);
   const projectReadCoordinator = createProjectReadCoordinator({
     controller: {
@@ -1163,9 +1035,14 @@ export function NmrWorkspace({
       beginPreparation: jobDescriptionUpdateController.beginPreparation,
       recordPreparationFailure: jobDescriptionUpdateController.recordPreparationFailure,
       recordHandoff: jobDescriptionUpdateController.recordHandoff,
-      recordResult: jobDescriptionUpdateController.recordResult
+      recordResult: jobDescriptionUpdateController.recordResult,
+      stopTracking: jobDescriptionUpdateController.stopTracking,
+      cancelPreparation: jobDescriptionUpdateController.cancelPreparation,
+      resumeTracking: jobDescriptionUpdateController.resumeTracking,
+      discardRecovery: jobDescriptionUpdateController.discardRecovery
     },
     signedRequests: {
+      cancelCurrent: () => signedRequests.cancel("job-description-update"),
       begin: () => signedRequests.begin("job-description-update"),
       isCurrent: (request) => signedRequests.isCurrent(request),
       release: (request) => signedRequests.release(request),
@@ -1186,6 +1063,7 @@ export function NmrWorkspace({
     runJobDescriptionUpdate: ports.runJobDescriptionUpdate,
     armTabLocalRecovery,
     readSelectedJob: readSelectedJobState,
+    readJobList,
     readCurrentTarget: readJobDescriptionUpdateTarget,
     readCurrentJobScope,
     readCredentialAuthority: () => {
@@ -1197,7 +1075,9 @@ export function NmrWorkspace({
       };
     },
     readApiClient: () => apiClientRef.current,
-    credentialIsUsable: credentialCanSign
+    credentialIsUsable: credentialCanSign,
+    applySuccessfulSnapshot:
+      jobDirectoryConsequenceExecutor.applyDescriptionUpdateSnapshot
   } satisfies JobDescriptionUpdateCoordinatorPorts);
   const jobCancellationCoordinator = createJobCancellationCoordinator({
     controller: {
@@ -1332,10 +1212,12 @@ export function NmrWorkspace({
   const descriptionUpdateDisabled = jobDescriptionUpdateStartAdmission({
     credential,
     credentialImportOpen,
+    apiOrigin: apiClient.origin,
     scope: currentJobScope,
     selectedJob: selectedJobState,
     jobList,
-    update: jobDescriptionUpdate
+    update: jobDescriptionUpdate,
+    credentialIsUsable: credentialCanSign
   }).status === "blocked";
   const currentDescriptionTarget = jobDescriptionUpdateTarget(currentJobScope);
   const workspaceProjectionSnapshot: WorkspaceProjectionSnapshot = {
@@ -1444,11 +1326,11 @@ export function NmrWorkspace({
       submit: submitJobCreate
     },
     selectedJob: {
-      saveDescription: updateSelectedJobDescription,
-      cancelPreparation: cancelDescriptionUpdatePreparation,
-      pauseRecovery: stopTrackingDescriptionUpdate,
-      resumeRecovery: resumeTrackingDescriptionUpdate,
-      discardRecovery: discardDescriptionUpdateRecovery,
+      saveDescription: jobDescriptionUpdateCoordinator.save,
+      cancelPreparation: jobDescriptionUpdateCoordinator.cancelPreparation,
+      pauseRecovery: jobDescriptionUpdateCoordinator.pauseRecovery,
+      resumeRecovery: jobDescriptionUpdateCoordinator.resumeRecovery,
+      discardRecovery: jobDescriptionUpdateCoordinator.discardRecovery,
       readSpecification: (candidate) => selectedJobReadCoordinator.readExact(candidate)
     },
     cancellation: {
@@ -1605,43 +1487,4 @@ function jobCreateStartAdmission({
     return { status: "blocked", reason: "analysis-kind-required" };
   }
   return { status: "ready", credential, scope, workflow };
-}
-
-function jobDescriptionUpdateStartAdmission({
-  credential,
-  credentialImportOpen,
-  scope,
-  selectedJob,
-  jobList,
-  update
-}: {
-  credential: ImportedSigningCredential | null;
-  credentialImportOpen: boolean;
-  scope: JobRequestScope | undefined;
-  selectedJob: SelectedJobState;
-  jobList: JobListState;
-  update: JobDescriptionUpdateState;
-}): JobDescriptionUpdateStartAdmission {
-  if (
-    credentialImportOpen ||
-    scope === undefined ||
-    selectedJob === undefined ||
-    selectedJob.observation !== "current" ||
-    selectedJob.target.selection !== scope.jobRef ||
-    !sameProjectRequestScope(selectedJob.target.scope, scope) ||
-    !credentialCanSign(credential, scope.apiOrigin) ||
-    jobList.status === "running" ||
-    update.status === "preparing" ||
-    update.status === "running" ||
-    update.status === "not-tracked"
-  ) {
-    return { status: "blocked" };
-  }
-  return {
-    status: "ready",
-    credential,
-    scope,
-    selectedJob,
-    previousUpdate: update
-  };
 }
