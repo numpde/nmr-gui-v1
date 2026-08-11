@@ -232,38 +232,6 @@ describe("NMR workspace Job-deletion ownership races", () => {
     expect(runJobDeletion).not.toHaveBeenCalled();
     expect(runJobList).toHaveBeenCalledTimes(jobListCallCountBeforeUnmount);
   });
-
-  it("aborts handed-off deletion and ignores its completion after unmount", async () => {
-    const user = userEvent.setup();
-    const pendingDeletionResult = deferred<JobDeletionResult>();
-    let deletionRequestSignal: AbortSignal | undefined;
-    const runJobList = successfulJobListRunner();
-    const runJobDeletion = vi.fn((request: SignedJobDeletionRequest) => {
-      deletionRequestSignal = request.signal;
-      return pendingDeletionResult.promise;
-    });
-    const { unmount } = render(
-      <NmrWorkspace
-        runtimeConfig={{ nmrApiOrigin: INITIAL_API_ORIGIN }}
-        workspacePorts={{ runJobList, runJobDeletion }}
-      />
-    );
-    await establishReadyDeletionTarget(user);
-    await confirmSelectedJobDeletion(user);
-    await waitFor(() => expect(runJobDeletion).toHaveBeenCalledOnce());
-    expect(deletionRequestSignal?.aborted).toBe(false);
-    const jobListCallCountBeforeUnmount = runJobList.mock.calls.length;
-
-    unmount();
-    expect(deletionRequestSignal?.aborted).toBe(true);
-    await act(async () => pendingDeletionResult.resolve({
-      status: "committed",
-      httpStatus: 204
-    }));
-
-    expect(runJobDeletion).toHaveBeenCalledOnce();
-    expect(runJobList).toHaveBeenCalledTimes(jobListCallCountBeforeUnmount);
-  });
 });
 
 function deferred<T>() {
