@@ -3,12 +3,11 @@ import {
   createHash,
   X509Certificate
 } from "node:crypto";
-import { execFile } from "node:child_process";
-import { readFile, writeFile } from "node:fs/promises";
-import { promisify } from "node:util";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { chromium } from "playwright";
+import { createSignedLifecycleProviderRequests } from "./signed-job-lifecycle-provider-requests.mjs";
 
 const ORIGIN = requiredEnvironment("NMR_SIGNED_JOB_LIFECYCLE_ORIGIN");
 const USER_CREDENTIAL_PATH = requiredEnvironment(
@@ -27,8 +26,21 @@ const PROJECT_REF = "project:user-demo";
 const ANALYSIS_KIND_REF = "mol_from_1h_peaks";
 const PROVIDER_REF = "provider:dev";
 const UPDATED_DESCRIPTION = "Signed lifecycle description updated by the GUI";
+const SUCCESSFUL_SPECIFICATION = JSON.stringify({
+  fixture: "signed-job-lifecycle",
+  candidate: "success"
+});
+const PROVIDER_ATTEMPT_KEY = "signed-job-lifecycle-success";
+const RESULT_SCHEMA_ID = "nmr.result.signed_job_lifecycle.v1";
+const RESULT_TEXT = JSON.stringify({
+  fixture: "signed-job-lifecycle",
+  candidates: [
+    { rank: 1, smiles: "CCO" },
+    { rank: 2, smiles: "C[C@H](O)C(=O)O" },
+    { rank: 3, smiles: "c1ccccc1" }
+  ]
+});
 const EXPECTED_ORIGIN = new URL(ORIGIN).origin;
-const execFileAsync = promisify(execFile);
 
 test("qualifies one signed Job lifecycle against the real API", {
   timeout: 60_000
@@ -42,11 +54,28 @@ test("qualifies one signed Job lifecycle against the real API", {
   });
   try {
     const page = await browser.newPage();
+    const providerRequests = createSignedLifecycleProviderRequests({
+      credentialPath: PROVIDER_CREDENTIAL_PATH,
+      origin: ORIGIN,
+      page,
+      signingExamplePath: SIGN_REQUEST_EXAMPLE_PATH
+    });
     await page.goto(ORIGIN);
-    await publishProviderAdvertisement(page);
+    await publishProviderAdvertisement(providerRequests);
     await importCredential(page, userCredentialText);
     await selectProjectAndAnalysisKind(page);
     await loadProviderDirectory(page);
+
+    const successfulJobRef = await createAndOpenJob(page, {
+      description: "Signed lifecycle successful provider candidate",
+      specification: SUCCESSFUL_SPECIFICATION
+    });
+    await selectProvider(page, successfulJobRef);
+    await completeProviderExecution(
+      page,
+      providerRequests,
+      successfulJobRef
+    );
 
     const cancelledJobRef = await createAndOpenJob(page, {
       description: "Signed lifecycle cancellation candidate",
@@ -68,6 +97,7 @@ test("qualifies one signed Job lifecycle against the real API", {
     await assertVisible(cancelledJob.getByText(UPDATED_DESCRIPTION, { exact: true }));
     await assertVisible(cancelledJob.getByText("❌ Cancelled", { exact: true }));
     await assertCount(jobOption(page, deletedJobRef), 0);
+    await openJob(page, cancelledJobRef);
     await assertSelectedProvider(page, cancelledJobRef);
   } finally {
     await browser.close();
@@ -102,9 +132,13 @@ async function createAndOpenJob(page, { description, specification }) {
   await createPanel.getByRole("button", { name: "Create job" }).click();
   const jobRef = await createPanel.locator('code[title^="job:"]').first().getAttribute("title");
   await refreshJobs(page);
+  await openJob(page, jobRef);
+  return jobRef;
+}
+
+async function openJob(page, jobRef) {
   await jobOption(page, jobRef).locator('input[name="selected-job"]').check();
   await assertVisible(page.getByRole("region", { name: "Selected Job details" }));
-  return jobRef;
 }
 
 async function updateDescription(page, description) {
@@ -153,6 +187,133 @@ async function deleteJob(page, jobRef) {
   await assertCount(jobOption(page, jobRef), 0);
 }
 
+async function completeProviderExecution(page, providerRequests, jobRef) {
+  const specificationBytes = Buffer.from(SUCCESSFUL_SPECIFICATION, "utf8");
+  const jobs = await providerRequests.read(
+    "/provider/v1/jobs",
+    `analysis_kind_ref=${ANALYSIS_KIND_REF}` +
+      "&has_provider_execution_attempt=false&limit=50"
+  );
+  assert.equal(jobs.schema_id, "nmr.provider.jobs.list.response.v1");
+  assert.equal(jobs.analysis_kind_ref, ANALYSIS_KIND_REF);
+  assert.equal(jobs.has_provider_execution_attempt, false);
+  const discoveredJob = jobs.jobs.find((job) => job.job_ref === jobRef);
+  assert.ok(discoveredJob, "The provider feed did not contain the selected Job.");
+  assert.equal(discoveredJob.analysis_kind_ref, ANALYSIS_KIND_REF);
+  assert.equal(discoveredJob.input_schema_id, "nmr.job.specification.text.v1");
+  assert.equal(discoveredJob.input_byte_length, specificationBytes.byteLength);
+  assert.equal(discoveredJob.input_fingerprint, sha256Fingerprint(specificationBytes));
+
+  const input = await providerRequests.read(
+    `/provider/v1/jobs/${jobRef}/input`,
+    `analysis_kind_ref=${ANALYSIS_KIND_REF}`
+  );
+  assert.equal(input.schema_id, "nmr.provider.job_input.read.response.v1");
+  assert.equal(input.job_ref, jobRef);
+  assert.equal(input.input_schema_id, "nmr.job.specification.text.v1");
+  assert.equal(input.input_byte_length, specificationBytes.byteLength);
+  assert.equal(input.input_fingerprint, sha256Fingerprint(specificationBytes));
+  assert.deepEqual(
+    Buffer.from(input.canonical_input_base64, "base64"),
+    specificationBytes
+  );
+
+  const started = await providerRequests.post(
+    "/provider/v1/execution-attempts/start",
+    {
+      schema_id: "nmr.provider.execution_attempt_start_request.v1",
+      job_ref: jobRef,
+      provider_attempt_key: PROVIDER_ATTEMPT_KEY
+    }
+  );
+  assert.equal(started.schema_id, "nmr.provider.execution_attempt_start_response.v1");
+  assert.equal(started.job_ref, jobRef);
+  assert.equal(started.provider_ref, PROVIDER_REF);
+  assert.equal(started.analysis_kind_ref, ANALYSIS_KIND_REF);
+  assert.equal(started.state, "in_progress");
+  assert.equal(started.replayed, false);
+  assert.match(
+    started.execution_attempt_ref,
+    /^execution_attempt:sha256:[0-9a-f]{64}$/u
+  );
+
+  const preparing = await reportProgress(providerRequests, started.execution_attempt_ref, {
+    phase: "preparing",
+    conditionCode: "fixture_preparing"
+  });
+  assert.equal(preparing.condition_code, "fixture_preparing");
+  await refreshExecutionAttempts(page, jobRef);
+  const visibleAttempt = executionAttemptItem(page, started.execution_attempt_ref);
+  await assertVisible(visibleAttempt.getByText(PROVIDER_REF, { exact: true }));
+  await assertVisible(visibleAttempt.getByText("⏳ In progress", { exact: true }));
+  await assertVisible(visibleAttempt.getByText("fixture_preparing", { exact: true }));
+
+  const running = await reportProgress(providerRequests, started.execution_attempt_ref, {
+    phase: "running",
+    conditionCode: null
+  });
+  assert.equal(running.condition_code, null);
+
+  const resultBytes = Buffer.from(RESULT_TEXT, "utf8");
+  const completed = await providerRequests.post(
+    "/provider/v1/execution-attempts/complete",
+    {
+      schema_id: "nmr.provider.execution_attempt_complete_request.v1",
+      execution_attempt_ref: started.execution_attempt_ref,
+      result_schema_id: RESULT_SCHEMA_ID,
+      canonical_result_base64: resultBytes.toString("base64")
+    }
+  );
+  assert.equal(
+    completed.schema_id,
+    "nmr.provider.execution_attempt_complete_response.v1"
+  );
+  assert.equal(completed.execution_attempt_ref, started.execution_attempt_ref);
+  assert.equal(completed.result_schema_id, RESULT_SCHEMA_ID);
+  assert.equal(completed.result_byte_length, resultBytes.byteLength);
+  assert.equal(completed.result_fingerprint, sha256Fingerprint(resultBytes));
+  assert.equal(completed.replayed, false);
+  assert.match(
+    completed.analysis_result_ref,
+    /^analysis_result:sha256:[0-9a-f]{64}$/u
+  );
+}
+
+async function reportProgress(
+  providerRequests,
+  executionAttemptRef,
+  { phase, conditionCode }
+) {
+  const response = await providerRequests.put(
+    `/provider/v1/execution-attempts/${executionAttemptRef}/progress`,
+    {
+      schema_id: "nmr.provider.execution_attempt_progress_request.v1",
+      phase,
+      condition_code: conditionCode
+    }
+  );
+  assert.equal(
+    response.schema_id,
+    "nmr.provider.execution_attempt_progress_response.v1"
+  );
+  assert.equal(response.execution_attempt_ref, executionAttemptRef);
+  assert.equal(response.phase, phase);
+  return response;
+}
+
+async function refreshExecutionAttempts(page, jobRef) {
+  const refresh = page.getByRole("button", {
+    name: "Refresh execution attempts"
+  });
+  await runAndRequireSuccess(
+    page,
+    "GET",
+    `/v1/jobs/${jobRef}/execution-attempts`,
+    () => refresh.click()
+  );
+  await assertEnabled(refresh);
+}
+
 async function refreshJobs(page) {
   const refresh = page.getByRole("button", { name: "Refresh jobs" });
   await runAndRequireSuccess(page, "GET", "/v1/jobs", () => refresh.click());
@@ -179,8 +340,12 @@ function jobOption(page, jobRef) {
   return page.locator(`li:has(input[name="selected-job"][value="${jobRef}"])`);
 }
 
-async function publishProviderAdvertisement(page) {
-  const body = JSON.stringify({
+function executionAttemptItem(page, executionAttemptRef) {
+  return page.locator(`li:has(code[title="${executionAttemptRef}"])`);
+}
+
+async function publishProviderAdvertisement(providerRequests) {
+  const response = await providerRequests.post("/provider/v1/hello", {
     schema_id: "nmr.provider.hello_request.v1",
     display_name: "Lifecycle fixture provider",
     description: "Deterministic provider used by the signed GUI lifecycle proof.",
@@ -189,40 +354,12 @@ async function publishProviderAdvertisement(page) {
       description: "Deterministic molecular analysis fixture."
     }]
   });
-  const url = `${ORIGIN}/provider/v1/hello`;
-  const bodyPath = "/tmp/nmr-provider-hello.json";
-  await writeFile(bodyPath, body);
-  const headers = await signedJsonHeaders(url, bodyPath);
-  const response = await page.evaluate(async ({ requestUrl, requestHeaders, requestBody }) => {
-    const result = await fetch(requestUrl, {
-      method: "POST",
-      headers: requestHeaders,
-      body: requestBody
-    });
-    return { status: result.status, body: await result.text() };
-  }, { requestUrl: url, requestHeaders: headers, requestBody: body });
-  assert.equal(response.status, 200, response.body);
+  assert.equal(response.schema_id, "nmr.provider.hello_response.v1");
+  assert.equal(response.provider_ref, PROVIDER_REF);
 }
 
-async function signedJsonHeaders(urlText, bodyPath) {
-  const url = new URL(urlText);
-  const authority = url.port === "" || url.port === "443"
-    ? url.hostname.toLowerCase()
-    : `${url.hostname.toLowerCase()}:${url.port}`;
-  const { stdout } = await execFileAsync(process.execPath, [
-    SIGN_REQUEST_EXAMPLE_PATH,
-    PROVIDER_CREDENTIAL_PATH,
-    "POST",
-    authority,
-    url.pathname,
-    url.search.slice(1),
-    bodyPath
-  ]);
-  return Object.fromEntries(stdout.trim().split("\n").map((line) => {
-    const separator = line.indexOf(": ");
-    assert.notEqual(separator, -1, `Malformed signing-example header: ${line}`);
-    return [line.slice(0, separator), line.slice(separator + 2)];
-  }));
+function sha256Fingerprint(bytes) {
+  return `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
 }
 
 function certificateSpkiPin(certificateText) {
