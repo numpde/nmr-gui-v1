@@ -107,7 +107,7 @@ describe("Job ExecutionAttempt list API boundary", () => {
     });
   });
 
-  it("decodes every admitted state without mirroring request scope", async () => {
+  it("decodes every admitted state into a frozen response without mirroring request scope", async () => {
     const attempts = [
       attempt({
         state: "in_progress",
@@ -132,20 +132,17 @@ describe("Job ExecutionAttempt list API boundary", () => {
         }
       })
     ];
-    const decodedPages = await Promise.all(
-      [attempts.slice(0, 3), attempts.slice(3)].map(async (page) => {
-        const result = await runJobExecutionAttemptList(
-          request(),
-          vi.fn(async () => jsonResponse(body(page)))
-        );
-        expect(result.status).toBe("success");
-        if (result.status !== "success") {
-          throw new Error("Expected an admitted ExecutionAttempt page.");
-        }
-        return result.response;
-      })
+    const result = await runJobExecutionAttemptList(
+      await signedTestGet(
+        "https://api.example.test/v1/jobs/job:one/execution-attempts?limit=4"
+      ),
+      vi.fn(async () => jsonResponse(body(attempts)))
     );
-    expect(decodedPages.flatMap((page) => page.attempts)).toEqual([
+    expect(result.status).toBe("success");
+    if (result.status !== "success") {
+      throw new Error("Expected an admitted ExecutionAttempt list.");
+    }
+    expect(result.response.attempts).toEqual([
       {
         executionAttemptRef: ATTEMPT_REF,
         providerRef: "provider:one",
@@ -186,14 +183,12 @@ describe("Job ExecutionAttempt list API boundary", () => {
         }
       }
     ]);
-    const firstPage = decodedPages[0];
-    if (firstPage === undefined) throw new Error("Expected an attempt page.");
-    expect(Object.keys(firstPage)).toEqual(["attempts", "nextCursor"]);
-    expect(Object.isFrozen(firstPage)).toBe(true);
-    expect(Object.isFrozen(firstPage.attempts)).toBe(true);
-    expect(Object.isFrozen(firstPage.attempts[0])).toBe(true);
+    expect(Object.keys(result.response)).toEqual(["attempts", "nextCursor"]);
+    expect(Object.isFrozen(result.response)).toBe(true);
+    expect(Object.isFrozen(result.response.attempts)).toBe(true);
+    expect(Object.isFrozen(result.response.attempts[0])).toBe(true);
     expect(Object.isFrozen(
-      firstPage.attempts[0]?.providerCondition
+      result.response.attempts[0]?.providerCondition
     )).toBe(true);
   });
 

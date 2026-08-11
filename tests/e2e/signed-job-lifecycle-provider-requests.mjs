@@ -56,11 +56,11 @@ export function createSignedLifecycleProviderRequests({
     return JSON.parse(response.body);
   }
 
-  return Object.freeze({
+  return {
     read: (path, query = "") => send({ method: "GET", path, query }),
     post: (path, body) => send({ method: "POST", path, body }),
     put: (path, body) => send({ method: "PUT", path, body })
-  });
+  };
 }
 
 async function signedHeaders({

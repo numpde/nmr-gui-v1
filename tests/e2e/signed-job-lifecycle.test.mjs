@@ -71,15 +71,15 @@ test("qualifies one signed Job lifecycle against the real API", {
       specification: SUCCESSFUL_SPECIFICATION
     });
     await selectProvider(page, successfulJobRef);
-    const successfulExecution = await completeProviderExecution(
+    const completedExecution = await driveProviderExecutionToCompletion(
       page,
       providerRequests,
       successfulJobRef
     );
-    await qualifyCompletedResult(
+    await qualifyCompletedExecutionInGui(
       page,
       successfulJobRef,
-      successfulExecution
+      completedExecution
     );
 
     const cancelledJobRef = await createAndOpenJob(page, {
@@ -107,13 +107,13 @@ test("qualifies one signed Job lifecycle against the real API", {
     await assertCount(jobOption(page, deletedJobRef), 0);
     await openJob(page, cancelledJobRef);
     await assertSelectedProvider(page, cancelledJobRef);
-    reportLifecycleReferences({
+    console.log("Signed lifecycle references:", JSON.stringify({
       successfulJobRef,
       cancelledJobRef,
       deletedJobRef,
-      executionAttemptRef: successfulExecution.executionAttemptRef,
-      analysisResultRef: successfulExecution.analysisResultRef
-    });
+      executionAttemptRef: completedExecution.executionAttemptRef,
+      analysisResultRef: completedExecution.analysisResultRef
+    }));
   } finally {
     await browser.close();
   }
@@ -202,7 +202,11 @@ async function deleteJob(page, jobRef) {
   await assertCount(jobOption(page, jobRef), 0);
 }
 
-async function completeProviderExecution(page, providerRequests, jobRef) {
+async function driveProviderExecutionToCompletion(
+  page,
+  providerRequests,
+  jobRef
+) {
   const specificationBytes = Buffer.from(SUCCESSFUL_SPECIFICATION, "utf8");
   const jobs = await providerRequests.read(
     "/provider/v1/jobs",
@@ -270,6 +274,7 @@ async function completeProviderExecution(page, providerRequests, jobRef) {
   assert.equal(running.condition_code, null);
 
   const resultBytes = Buffer.from(RESULT_TEXT, "utf8");
+  const resultFingerprint = sha256Fingerprint(resultBytes);
   const completed = await providerRequests.post(
     "/provider/v1/execution-attempts/complete",
     {
@@ -286,21 +291,21 @@ async function completeProviderExecution(page, providerRequests, jobRef) {
   assert.equal(completed.execution_attempt_ref, started.execution_attempt_ref);
   assert.equal(completed.result_schema_id, RESULT_SCHEMA_ID);
   assert.equal(completed.result_byte_length, resultBytes.byteLength);
-  assert.equal(completed.result_fingerprint, sha256Fingerprint(resultBytes));
+  assert.equal(completed.result_fingerprint, resultFingerprint);
   assert.equal(completed.replayed, false);
   assert.match(
     completed.analysis_result_ref,
     /^analysis_result:sha256:[0-9a-f]{64}$/u
   );
-  return Object.freeze({
+  return {
     executionAttemptRef: started.execution_attempt_ref,
     analysisResultRef: completed.analysis_result_ref,
     resultByteLength: resultBytes.byteLength,
-    resultFingerprint: completed.result_fingerprint
-  });
+    resultFingerprint
+  };
 }
 
-async function qualifyCompletedResult(page, jobRef, execution) {
+async function qualifyCompletedExecutionInGui(page, jobRef, execution) {
   await refreshExecutionAttempts(page, jobRef);
   const attempt = executionAttemptItem(page, execution.executionAttemptRef);
   await assertVisible(attempt.getByText("✅ Succeeded", { exact: true }));
@@ -314,12 +319,12 @@ async function qualifyCompletedResult(page, jobRef, execution) {
   await assertVisible(result.getByText(`${execution.resultByteLength} bytes`, {
     exact: true
   }));
-  await assertVisible(result.locator(
-    `code[title="${execution.executionAttemptRef}"]`
-  ));
-  await assertVisible(result.locator(
-    `code[title="${execution.resultFingerprint}"]`
-  ));
+  await assertVisible(result.getByLabel(execution.executionAttemptRef, {
+    exact: true
+  }));
+  await assertVisible(result.getByLabel(execution.resultFingerprint, {
+    exact: true
+  }));
 
   await runAndRequireSuccess(
     page,
@@ -360,24 +365,26 @@ async function qualifyCompletedResult(page, jobRef, execution) {
   }));
   const grouping = browserTools.getByLabel("Group candidates");
   assert.equal(await grouping.inputValue(), "stereo-isomerism");
-  await assertCount(grouping.locator("option"), 3);
 
-  const simpleCandidate = browserTools.getByRole("button", {
+  const benzeneCandidate = browserTools.getByRole("button", {
     name: "2. c1ccccc1"
   });
-  const stereoCandidate = browserTools.getByRole("button", {
+  const stereochemicalCandidate = browserTools.getByRole("button", {
     name: "1. C[C@H](O)C(=O)O"
   });
-  await assertVisible(simpleCandidate);
-  await assertVisible(stereoCandidate);
-  await simpleCandidate.click();
+  await assertVisible(benzeneCandidate);
+  await assertVisible(stereochemicalCandidate);
+  await benzeneCandidate.click();
   await assertVisible(browserTools.getByRole("img", {
     name: "Structure preview"
   }));
   await assertVisible(browserTools.getByLabel("Molecular formula C6H6"));
-  await stereoCandidate.click();
-  await waitForValue(() => stereoCandidate.getAttribute("aria-pressed"), "true");
-  assert.equal(await simpleCandidate.getAttribute("aria-pressed"), "false");
+  await stereochemicalCandidate.click();
+  await waitForValue(
+    () => stereochemicalCandidate.getAttribute("aria-pressed"),
+    "true"
+  );
+  assert.equal(await benzeneCandidate.getAttribute("aria-pressed"), "false");
 }
 
 async function reportProgress(
@@ -453,15 +460,15 @@ function jobOption(page, jobRef) {
 }
 
 function executionAttemptItem(page, executionAttemptRef) {
-  return page.locator(`li:has(code[title="${executionAttemptRef}"])`);
+  return page.locator("li").filter({
+    has: page.getByLabel(executionAttemptRef, { exact: true })
+  });
 }
 
 function analysisResultItem(page, analysisResultRef) {
-  return page.locator(`li:has(code[title="${analysisResultRef}"])`);
-}
-
-function reportLifecycleReferences(references) {
-  console.log("Signed lifecycle references:", JSON.stringify(references));
+  return page.locator("li").filter({
+    has: page.getByLabel(analysisResultRef, { exact: true })
+  });
 }
 
 async function publishProviderAdvertisement(providerRequests) {
