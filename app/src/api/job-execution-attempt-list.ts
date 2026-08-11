@@ -82,6 +82,11 @@ export type ExecutionAttemptListItem = ExecutionAttemptBase & (
       providerFailure?: never;
     }>
   | Readonly<{
+      state: "expired";
+      providerCondition: null;
+      providerFailure?: never;
+    }>
+  | Readonly<{
       state: "failed";
       providerCondition: null;
       providerFailure: ProviderExecutionFailure;
@@ -202,7 +207,7 @@ function parseItem(value: unknown): ExecutionAttemptListItem | undefined {
           providerCondition: condition
         });
   }
-  if (state === "succeeded") {
+  if (state === "succeeded" || state === "expired") {
     return value.provider_condition === null
       ? Object.freeze({ ...base, state, providerCondition: null })
       : undefined;

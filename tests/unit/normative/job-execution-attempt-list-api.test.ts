@@ -121,6 +121,10 @@ describe("Job ExecutionAttempt list API boundary", () => {
       }),
       attempt({
         execution_attempt_ref: `execution_attempt:sha256:${"c".repeat(64)}`,
+        state: "expired"
+      }),
+      attempt({
+        execution_attempt_ref: `execution_attempt:sha256:${"d".repeat(64)}`,
         state: "failed",
         provider_failure: {
           code: "calculation_failed",
@@ -128,57 +132,68 @@ describe("Job ExecutionAttempt list API boundary", () => {
         }
       })
     ];
-    const result = await runJobExecutionAttemptList(
-      request(),
-      vi.fn(async () => jsonResponse(body(attempts)))
+    const decodedPages = await Promise.all(
+      [attempts.slice(0, 3), attempts.slice(3)].map(async (page) => {
+        const result = await runJobExecutionAttemptList(
+          request(),
+          vi.fn(async () => jsonResponse(body(page)))
+        );
+        expect(result.status).toBe("success");
+        if (result.status !== "success") {
+          throw new Error("Expected an admitted ExecutionAttempt page.");
+        }
+        return result.response;
+      })
     );
-    expect(result).toEqual({
-      status: "success",
-      httpStatus: 200,
-      response: {
-        attempts: [
-          {
-            executionAttemptRef: ATTEMPT_REF,
-            providerRef: "provider:one",
-            state: "in_progress",
-            startedAt: "2026-07-30T10:00:00Z",
-            updatedAt: "2026-07-30T10:05:00Z",
-            providerCondition: {
-              code: "capacity_wait",
-              observedAt: "2026-07-30T10:06:00Z"
-            }
-          },
-          {
-            executionAttemptRef: `execution_attempt:sha256:${"b".repeat(64)}`,
-            providerRef: "provider:one",
-            state: "succeeded",
-            startedAt: "2026-07-30T10:00:00Z",
-            updatedAt: "2026-07-30T10:05:00Z",
-            providerCondition: null
-          },
-          {
-            executionAttemptRef: `execution_attempt:sha256:${"c".repeat(64)}`,
-            providerRef: "provider:one",
-            state: "failed",
-            startedAt: "2026-07-30T10:00:00Z",
-            updatedAt: "2026-07-30T10:05:00Z",
-            providerCondition: null,
-            providerFailure: {
-              code: "calculation_failed",
-              message: "Provider diagnostic\nkept verbatim"
-            }
-          }
-        ],
-        nextCursor: null
+    expect(decodedPages.flatMap((page) => page.attempts)).toEqual([
+      {
+        executionAttemptRef: ATTEMPT_REF,
+        providerRef: "provider:one",
+        state: "in_progress",
+        startedAt: "2026-07-30T10:00:00Z",
+        updatedAt: "2026-07-30T10:05:00Z",
+        providerCondition: {
+          code: "capacity_wait",
+          observedAt: "2026-07-30T10:06:00Z"
+        }
+      },
+      {
+        executionAttemptRef: `execution_attempt:sha256:${"b".repeat(64)}`,
+        providerRef: "provider:one",
+        state: "succeeded",
+        startedAt: "2026-07-30T10:00:00Z",
+        updatedAt: "2026-07-30T10:05:00Z",
+        providerCondition: null
+      },
+      {
+        executionAttemptRef: `execution_attempt:sha256:${"c".repeat(64)}`,
+        providerRef: "provider:one",
+        state: "expired",
+        startedAt: "2026-07-30T10:00:00Z",
+        updatedAt: "2026-07-30T10:05:00Z",
+        providerCondition: null
+      },
+      {
+        executionAttemptRef: `execution_attempt:sha256:${"d".repeat(64)}`,
+        providerRef: "provider:one",
+        state: "failed",
+        startedAt: "2026-07-30T10:00:00Z",
+        updatedAt: "2026-07-30T10:05:00Z",
+        providerCondition: null,
+        providerFailure: {
+          code: "calculation_failed",
+          message: "Provider diagnostic\nkept verbatim"
+        }
       }
-    });
-    if (result.status !== "success") throw new Error("Expected attempt list.");
-    expect(Object.keys(result.response)).toEqual(["attempts", "nextCursor"]);
-    expect(Object.isFrozen(result.response)).toBe(true);
-    expect(Object.isFrozen(result.response.attempts)).toBe(true);
-    expect(Object.isFrozen(result.response.attempts[0])).toBe(true);
+    ]);
+    const firstPage = decodedPages[0];
+    if (firstPage === undefined) throw new Error("Expected an attempt page.");
+    expect(Object.keys(firstPage)).toEqual(["attempts", "nextCursor"]);
+    expect(Object.isFrozen(firstPage)).toBe(true);
+    expect(Object.isFrozen(firstPage.attempts)).toBe(true);
+    expect(Object.isFrozen(firstPage.attempts[0])).toBe(true);
     expect(Object.isFrozen(
-      result.response.attempts[0]?.providerCondition
+      firstPage.attempts[0]?.providerCondition
     )).toBe(true);
   });
 
@@ -215,6 +230,8 @@ describe("Job ExecutionAttempt list API boundary", () => {
     ["failed without failure", body([attempt({ state: "failed" })])],
     ["failed with condition", body([attempt({ state: "failed", provider_condition: { code: "wait", observed_at: "2026-07-30T10:04:00Z" }, provider_failure: { code: "failed", message: "message" } })])],
     ["success with failure", body([attempt({ provider_failure: { code: "failed", message: "message" } })])],
+    ["expired with condition", body([attempt({ state: "expired", provider_condition: { code: "wait", observed_at: "2026-07-30T10:04:00Z" } })])],
+    ["expired with failure", body([attempt({ state: "expired", provider_failure: { code: "failed", message: "message" } })])],
     ["in progress with failure", body([attempt({ state: "in_progress", provider_failure: { code: "failed", message: "message" } })])],
     ["bad condition code", body([attempt({ state: "in_progress", provider_condition: { code: "Bad code", observed_at: "2026-07-30T10:04:00Z" } })])],
     ["bad condition time", body([attempt({ state: "in_progress", provider_condition: { code: "wait", observed_at: "today" } })])],

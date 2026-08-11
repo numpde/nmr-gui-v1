@@ -80,4 +80,20 @@ describe("executionAttemptsPanelModel", () => {
     expect(model.body.items[0]?.providerEvidence.kind).toBe("none-reported");
     expect(model.body.items[1]?.providerEvidence.kind).toBe("not-applicable");
   });
+
+  it("projects expired Attempts without provider evidence", () => {
+    const model = executionAttemptsPanelModel({
+      state: {
+        status: "success",
+        ...scope,
+        attempts: [{ ...item, state: "expired" }],
+        cursorHistory: [],
+        nextCursor: null
+      },
+      selection: { currentJobScope: scope }
+    });
+    if (model.body.kind !== "content") throw new Error("Expected content.");
+    expect(model.body.items[0]?.state).toBe("Expired");
+    expect(model.body.items[0]?.providerEvidence.kind).toBe("not-applicable");
+  });
 });

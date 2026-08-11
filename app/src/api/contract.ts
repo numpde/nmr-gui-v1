@@ -3512,7 +3512,12 @@ function hasExecutionAttemptItemSchema(): boolean {
     "provider_ref",
     "ProviderRef"
   ) && isRecord(state) && state.type === "string" &&
-    hasSameStringSet(state.enum, ["in_progress", "succeeded", "failed"]) &&
+    hasSameStringSet(state.enum, [
+      "in_progress",
+      "succeeded",
+      "failed",
+      "expired"
+    ]) &&
     hasPropertySchemaRef(
       EXECUTION_ATTEMPT_LIST_ITEM_SCHEMA,
       "started_at",
@@ -3615,7 +3620,7 @@ function hasNonFailedAttemptRule(value: unknown): boolean {
   const state = value.properties.state;
   return hasSameStringSet(value.not.required, ["provider_failure"]) &&
     isRecord(state) && hasExactKeys(state, ["enum"]) &&
-    hasSameStringSet(state.enum, ["in_progress", "succeeded"]);
+    hasSameStringSet(state.enum, ["in_progress", "succeeded", "expired"]);
 }
 
 function hasAnalysisResultReadResponseSchema(): boolean {

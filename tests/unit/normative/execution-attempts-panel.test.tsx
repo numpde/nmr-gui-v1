@@ -120,6 +120,27 @@ describe("ExecutionAttemptsPanel", () => {
     expect(screen.queryByText(/provider is healthy/i)).toBeNull();
   });
 
+  it("renders an expired Attempt without provider evidence", () => {
+    render(
+      <ExecutionAttemptsPanel
+        currentJobScope={SCOPE}
+        listState={{
+          status: "success",
+          ...SCOPE,
+          attempts: [expiredAttempt()],
+          cursorHistory: [],
+          nextCursor: null
+        }}
+        onRefresh={vi.fn()}
+        onLoadMore={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("Expired", { exact: true })).toBeTruthy();
+    expect(screen.queryByText("Provider condition code")).toBeNull();
+    expect(screen.queryByText("Provider failure code")).toBeNull();
+  });
+
   it("states when no execution attempts were found", () => {
     render(
       <ExecutionAttemptsPanel
@@ -198,5 +219,16 @@ function inProgressAttempt(): ExecutionAttemptListItem {
       code: "temporarily_unavailable",
       observedAt: "2026-07-30T10:02:00Z"
     }
+  };
+}
+
+function expiredAttempt(): ExecutionAttemptListItem {
+  return {
+    executionAttemptRef: "execution_attempt:one" as ExecutionAttemptRef,
+    providerRef: providerRef("provider:one"),
+    state: "expired",
+    startedAt: "2026-07-30T10:00:00Z",
+    updatedAt: "2026-07-30T10:02:00Z",
+    providerCondition: null
   };
 }

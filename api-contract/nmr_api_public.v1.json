@@ -340,7 +340,8 @@
               "state": {
                 "enum": [
                   "in_progress",
-                  "succeeded"
+                  "succeeded",
+                  "expired"
                 ]
               }
             }
@@ -373,7 +374,8 @@
             "enum": [
               "in_progress",
               "succeeded",
-              "failed"
+              "failed",
+              "expired"
             ],
             "type": "string"
           },
