@@ -8,6 +8,7 @@ const REQUEST_BODY_PATH = "/tmp/nmr-signed-lifecycle-provider-request.json";
 
 export function createSignedLifecycleProviderRequests({
   credentialPath,
+  operationTimeoutMs,
   origin,
   page,
   signingExamplePath
@@ -27,27 +28,46 @@ export function createSignedLifecycleProviderRequests({
       method,
       requestUrl,
       signingExamplePath,
-      bodyPath
+      bodyPath,
+      operationTimeoutMs
     });
     const response = await page.evaluate(
-      async ({ url, requestMethod, requestHeaders, requestBody }) => {
-        const result = await fetch(url, {
-          method: requestMethod,
-          headers: requestHeaders,
-          ...(requestBody === undefined ? {} : { body: requestBody }),
-          cache: "no-store",
-          credentials: "omit",
-          redirect: "error"
-        });
-        return { status: result.status, body: await result.text() };
+      async ({ url, requestMethod, requestHeaders, requestBody, timeoutMs }) => {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+          const result = await fetch(url, {
+            method: requestMethod,
+            headers: requestHeaders,
+            ...(requestBody === undefined ? {} : { body: requestBody }),
+            cache: "no-store",
+            credentials: "omit",
+            redirect: "error",
+            signal: controller.signal
+          });
+          return {
+            kind: "response",
+            status: result.status,
+            body: await result.text()
+          };
+        } catch (error) {
+          if (controller.signal.aborted) return { kind: "timeout" };
+          throw error;
+        } finally {
+          clearTimeout(timeout);
+        }
       },
       {
         url: requestUrl,
         requestMethod: method,
         requestHeaders: headers,
-        requestBody: serializedBody
+        requestBody: serializedBody,
+        timeoutMs: operationTimeoutMs
       }
     );
+    if (response.kind === "timeout") {
+      throw new Error(`${method} ${path} timed out.`);
+    }
     assert.equal(
       response.status,
       200,
@@ -68,7 +88,8 @@ async function signedHeaders({
   method,
   requestUrl,
   signingExamplePath,
-  bodyPath
+  bodyPath,
+  operationTimeoutMs
 }) {
   const url = new URL(requestUrl);
   const authority = url.port === "" || url.port === "443"
@@ -82,10 +103,25 @@ async function signedHeaders({
     url.search.slice(1)
   ];
   if (bodyPath !== undefined) argumentsForSigner.push(bodyPath);
-  const { stdout } = await execFileAsync(process.execPath, [
-    signingExamplePath,
-    ...argumentsForSigner
-  ]);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), operationTimeoutMs);
+  let stdout;
+  try {
+    ({ stdout } = await execFileAsync(process.execPath, [
+      signingExamplePath,
+      ...argumentsForSigner
+    ], {
+      maxBuffer: 16 * 1024,
+      signal: controller.signal
+    }));
+  } catch {
+    if (controller.signal.aborted) {
+      throw new Error("Provider request signing timed out.");
+    }
+    throw new Error("Provider request signing failed.");
+  } finally {
+    clearTimeout(timeout);
+  }
   return Object.fromEntries(stdout.trim().split("\n").map((line) => {
     const separator = line.indexOf(": ");
     assert.notEqual(

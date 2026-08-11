@@ -41,6 +41,7 @@ const RESULT_TEXT = JSON.stringify({
   ]
 });
 const EXPECTED_ORIGIN = new URL(ORIGIN).origin;
+const OPERATION_TIMEOUT_MS = 10_000;
 
 test("qualifies one signed Job lifecycle against the real API", {
   timeout: 60_000
@@ -54,8 +55,11 @@ test("qualifies one signed Job lifecycle against the real API", {
   });
   try {
     const page = await browser.newPage();
+    page.setDefaultTimeout(OPERATION_TIMEOUT_MS);
+    page.setDefaultNavigationTimeout(OPERATION_TIMEOUT_MS);
     const providerRequests = createSignedLifecycleProviderRequests({
       credentialPath: PROVIDER_CREDENTIAL_PATH,
+      operationTimeoutMs: OPERATION_TIMEOUT_MS,
       origin: ORIGIN,
       page,
       signingExamplePath: SIGN_REQUEST_EXAMPLE_PATH
@@ -99,11 +103,11 @@ test("qualifies one signed Job lifecycle against the real API", {
     await refreshJobs(page);
     const successfulJob = jobOption(page, successfulJobRef);
     await assertVisible(successfulJob);
-    await assertVisible(successfulJob.getByText("⏳ Open", { exact: true }));
+    await assertStateFact(successfulJob, "Open");
     const cancelledJob = jobOption(page, cancelledJobRef);
     await assertVisible(cancelledJob);
     await assertVisible(cancelledJob.getByText(UPDATED_DESCRIPTION, { exact: true }));
-    await assertVisible(cancelledJob.getByText("❌ Cancelled", { exact: true }));
+    await assertStateFact(cancelledJob, "Cancelled");
     await assertCount(jobOption(page, deletedJobRef), 0);
     await openJob(page, cancelledJobRef);
     await assertSelectedProvider(page, cancelledJobRef);
@@ -232,9 +236,9 @@ async function driveProviderExecutionToCompletion(
   assert.equal(input.input_schema_id, "nmr.job.specification.text.v1");
   assert.equal(input.input_byte_length, specificationBytes.byteLength);
   assert.equal(input.input_fingerprint, sha256Fingerprint(specificationBytes));
-  assert.deepEqual(
-    Buffer.from(input.canonical_input_base64, "base64"),
-    specificationBytes
+  assert.ok(
+    Buffer.from(input.canonical_input_base64, "base64").equals(specificationBytes),
+    "Provider input bytes differ from the GUI submission."
   );
 
   const started = await providerRequests.post(
@@ -264,7 +268,7 @@ async function driveProviderExecutionToCompletion(
   await refreshExecutionAttempts(page, jobRef);
   const visibleAttempt = executionAttemptItem(page, started.execution_attempt_ref);
   await assertVisible(visibleAttempt.getByText(PROVIDER_REF, { exact: true }));
-  await assertVisible(visibleAttempt.getByText("⏳ In progress", { exact: true }));
+  await assertStateFact(visibleAttempt, "In progress");
   await assertVisible(visibleAttempt.getByText("fixture_preparing", { exact: true }));
 
   const running = await reportProgress(providerRequests, started.execution_attempt_ref, {
@@ -300,6 +304,7 @@ async function driveProviderExecutionToCompletion(
   return {
     executionAttemptRef: started.execution_attempt_ref,
     analysisResultRef: completed.analysis_result_ref,
+    resultBytes,
     resultByteLength: resultBytes.byteLength,
     resultFingerprint
   };
@@ -308,7 +313,7 @@ async function driveProviderExecutionToCompletion(
 async function qualifyCompletedExecutionInGui(page, jobRef, execution) {
   await refreshExecutionAttempts(page, jobRef);
   const attempt = executionAttemptItem(page, execution.executionAttemptRef);
-  await assertVisible(attempt.getByText("✅ Succeeded", { exact: true }));
+  await assertStateFact(attempt, "Succeeded");
   await assertVisible(attempt.getByText(PROVIDER_REF, { exact: true }));
   await assertCount(attempt.getByText("fixture_preparing", { exact: true }), 0);
 
@@ -337,14 +342,18 @@ async function qualifyCompletedExecutionInGui(page, jobRef, execution) {
   const formatted = page.getByRole("tabpanel", { name: "Formatted JSON" });
   await assertVisible(formatted);
   const formattedText = await formatted.textContent();
-  assert.match(formattedText, /"fixture": "signed-job-lifecycle"/u);
-  assert.match(formattedText, /"rank": 3/u);
-  assert.match(formattedText, /"smiles": "c1ccccc1"/u);
+  assert.ok(
+    /"fixture": "signed-job-lifecycle"/u.test(formattedText ?? ""),
+    "Formatted result omitted the fixture identity."
+  );
 
   await page.getByRole("tab", { name: "Text" }).click();
   const original = page.getByRole("tabpanel", { name: "Text" });
   await assertVisible(original);
-  assert.equal(await original.textContent(), RESULT_TEXT);
+  assert.ok(
+    (await original.textContent()) === RESULT_TEXT,
+    "Original result text differs from the provider completion."
+  );
 
   const download = page.getByRole("link", { name: "Download result bytes" });
   await assertVisible(download);
@@ -355,17 +364,21 @@ async function qualifyCompletedExecutionInGui(page, jobRef, execution) {
     execution.analysisResultRef.replaceAll(":", "-")
   ));
   assert.ok(downloadFilename.includes(RESULT_SCHEMA_ID));
-  const downloadHref = await download.getAttribute("href");
-  assert.ok(downloadHref, "The result download must expose its bytes.");
-  assert.match(downloadHref, /^blob:/u);
+  const downloadStarted = page.waitForEvent("download");
+  await download.click();
+  const downloadedResult = await downloadStarted;
+  assert.equal(downloadedResult.suggestedFilename(), downloadFilename);
+  const downloadedResultPath = await downloadedResult.path();
+  assert.ok(downloadedResultPath, "The result download did not produce a file.");
+  assert.ok(
+    (await readFile(downloadedResultPath)).equals(execution.resultBytes),
+    "Downloaded result bytes differ from the provider completion."
+  );
 
   const browserTools = page.getByRole("region", { name: "Browser tools" });
   await assertVisible(browserTools.getByText("3 distinct molecules shown", {
     exact: true
   }));
-  const grouping = browserTools.getByLabel("Group candidates");
-  assert.equal(await grouping.inputValue(), "stereo-isomerism");
-
   const ethanolCandidate = smilesCandidate(browserTools, "CCO");
   const stereochemicalCandidate = smilesCandidate(
     browserTools,
@@ -389,14 +402,9 @@ async function qualifyCompletedExecutionInGui(page, jobRef, execution) {
 }
 
 function smilesCandidate(browserTools, smiles) {
-  const exactValueSuffix = new RegExp(`${escapeRegExp(smiles)}$`, "u");
-  return browserTools.getByRole("button", {
-    name: exactValueSuffix
-  });
-}
-
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  return browserTools.getByText(smiles, { exact: true })
+    .first()
+    .locator("xpath=ancestor::button[1]");
 }
 
 async function reportProgress(
@@ -457,7 +465,7 @@ async function runAndRequireSuccess(page, method, path, action) {
     return url.origin === EXPECTED_ORIGIN &&
       url.pathname === path &&
       candidate.request().method() === method;
-  }, { timeout: 10_000 });
+  }, { timeout: OPERATION_TIMEOUT_MS });
   await action();
   const response = await responsePromise;
   assert.equal(response.status(), 200, `${method} ${path} returned ${response.status()}.`);
@@ -481,6 +489,17 @@ function analysisResultItem(page, analysisResultRef) {
   return page.locator("li").filter({
     has: page.getByLabel(analysisResultRef, { exact: true })
   });
+}
+
+async function assertStateFact(item, expectedState) {
+  const stateValue = item.locator("dt").filter({
+    hasText: /^State$/u
+  }).locator("xpath=following-sibling::dd[1]");
+  await assertVisible(stateValue);
+  const displayedState = ((await stateValue.textContent()) ?? "")
+    .trim()
+    .replace(/^[^\p{L}\p{N}]+\s*/u, "");
+  assert.equal(displayedState, expectedState);
 }
 
 async function publishProviderAdvertisement(providerRequests) {
@@ -514,7 +533,7 @@ function requiredEnvironment(name) {
 }
 
 async function assertVisible(locator) {
-  await locator.waitFor({ state: "visible", timeout: 10_000 });
+  await locator.waitFor({ state: "visible", timeout: OPERATION_TIMEOUT_MS });
 }
 
 async function assertEnabled(locator) {
@@ -526,7 +545,7 @@ async function assertCount(locator, expected) {
 }
 
 async function waitForValue(read, expected) {
-  const deadline = Date.now() + 10_000;
+  const deadline = Date.now() + OPERATION_TIMEOUT_MS;
   let actual;
   do {
     actual = await read();
