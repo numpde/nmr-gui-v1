@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const bootstrapPath = "../../../src/bootstrap";
 const browserCompositionPath =
   "../../../src/features/workspace/browser-workspace-ports";
-const diagnosticFailure =
+const contractDiagnostic =
   "API contract job-execution-attempt-list operation and schemas must keep the reviewed shapes.";
 
 describe("application startup", () => {
@@ -17,14 +17,18 @@ describe("application startup", () => {
     vi.resetModules();
   });
 
-  it.each([
-    ["browser composition", browserCompositionPath],
-    ["React bootstrap", bootstrapPath]
-  ])("renders a safe unavailable page when %s cannot load", async (
-    _failureEpoch,
-    failingModule
-  ) => {
-    const moduleCalls = mockStartupModules({ failingModule });
+  it("contains a browser-composition load failure without loading React", async () => {
+    const bootstrapEvaluated = vi.fn();
+    const mountApplication = vi.fn();
+    vi.doMock(browserCompositionPath, () => {
+      throw new Error(
+        "API contract job-execution-attempt-list operation and schemas must keep the reviewed shapes."
+      );
+    });
+    vi.doMock(bootstrapPath, () => {
+      bootstrapEvaluated();
+      return { mountApplication };
+    });
     const consoleError = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
@@ -33,14 +37,27 @@ describe("application startup", () => {
 
     await startApplication(rootElement);
 
-    expectSafeStartupFailure(rootElement, consoleError);
-    expect(moduleCalls.browserCompositionEvaluated).toHaveBeenCalledOnce();
-    expect(moduleCalls.mountApplication).not.toHaveBeenCalled();
-    if (failingModule === browserCompositionPath) {
-      expect(moduleCalls.bootstrapEvaluated).not.toHaveBeenCalled();
-    } else {
-      expect(moduleCalls.bootstrapEvaluated).toHaveBeenCalledOnce();
-    }
+    expectSafeStartupFailure(rootElement, consoleError, "generic");
+    expect(bootstrapEvaluated).not.toHaveBeenCalled();
+    expect(mountApplication).not.toHaveBeenCalled();
+  });
+
+  it("contains a React-bootstrap load failure", async () => {
+    vi.doMock(browserCompositionPath, () => ({
+      BROWSER_WORKSPACE_PORTS: Object.freeze({ fixture: "browser ports" })
+    }));
+    vi.doMock(bootstrapPath, () => {
+      throw new Error("React bootstrap chunk could not load.");
+    });
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const rootElement = appendRoot();
+    const { startApplication } = await import("../../../src/startup");
+
+    await startApplication(rootElement);
+
+    expectSafeStartupFailure(rootElement, consoleError, "generic");
   });
 
   it("passes the exact root and browser ports to the bootstrap", async () => {
@@ -62,13 +79,13 @@ describe("application startup", () => {
     );
   });
 
-  it("renders the unavailable page when synchronous mounting fails", async () => {
+  it("explains an API-contract rejection without exposing its diagnostic", async () => {
     vi.doMock(browserCompositionPath, () => ({
       BROWSER_WORKSPACE_PORTS: Object.freeze({ fixture: "browser ports" })
     }));
     vi.doMock(bootstrapPath, () => ({
       mountApplication: () => {
-        throw new Error(diagnosticFailure);
+        throw new Error(contractDiagnostic);
       }
     }));
     const consoleError = vi
@@ -79,54 +96,48 @@ describe("application startup", () => {
 
     await startApplication(rootElement);
 
-    expectSafeStartupFailure(rootElement, consoleError);
+    expectSafeStartupFailure(
+      rootElement,
+      consoleError,
+      "contract",
+      contractDiagnostic
+    );
     expect(consoleError).toHaveBeenCalledWith(
       "NMR GUI application could not start:",
-      diagnosticFailure
+      contractDiagnostic
     );
   });
 });
 
-function mockStartupModules({ failingModule }: { failingModule: string }): {
-  browserCompositionEvaluated: ReturnType<typeof vi.fn>;
-  bootstrapEvaluated: ReturnType<typeof vi.fn>;
-  mountApplication: ReturnType<typeof vi.fn>;
-} {
-  const browserCompositionEvaluated = vi.fn();
-  const bootstrapEvaluated = vi.fn();
-  const mountApplication = vi.fn();
-  vi.doMock(browserCompositionPath, () => {
-    browserCompositionEvaluated();
-    if (failingModule === browserCompositionPath) {
-      throw new Error(diagnosticFailure);
-    }
-    return {
-      BROWSER_WORKSPACE_PORTS: Object.freeze({ fixture: "browser ports" })
-    };
-  });
-  vi.doMock(bootstrapPath, () => {
-    bootstrapEvaluated();
-    if (failingModule === bootstrapPath) throw new Error(diagnosticFailure);
-    return { mountApplication };
-  });
-  return {
-    browserCompositionEvaluated,
-    bootstrapEvaluated,
-    mountApplication
-  };
-}
-
 function expectSafeStartupFailure(
   rootElement: HTMLElement,
-  consoleError: ReturnType<typeof vi.spyOn>
+  consoleError: ReturnType<typeof vi.spyOn>,
+  kind: "contract" | "generic",
+  diagnostic?: string
 ): void {
   expect(within(rootElement).getByRole("heading", {
     name: "Molecular debugger unavailable"
   })).toBeTruthy();
-  expect(within(rootElement).getByRole("alert").textContent).toBe(
-    "The application could not start. Reload the page. If the problem continues, contact the application operator."
+  const renderedFailure = rootElement.textContent ?? "";
+  expect(within(rootElement).getByRole("alert").textContent).toContain(
+    "workspace was not opened"
   );
-  expect(rootElement.textContent).not.toContain(diagnosticFailure);
+  expect(renderedFailure).toContain("Reload the page");
+  expect(renderedFailure).toContain("contact the application operator");
+  if (diagnostic !== undefined) {
+    expect(renderedFailure).not.toContain(diagnostic);
+  }
+  if (kind === "contract") {
+    expect(renderedFailure).toContain(
+      "installed application files do not agree about the API contract"
+    );
+    expect(renderedFailure).toContain(
+      "rebuild and redeploy the GUI from one revision"
+    );
+  } else {
+    expect(renderedFailure).toContain("could not complete startup");
+    expect(renderedFailure).not.toContain("API contract");
+  }
   expect(document.title).toBe("Molecular debugger unavailable");
   expect(consoleError).toHaveBeenCalledOnce();
   expect(consoleError).toHaveBeenCalledWith(
