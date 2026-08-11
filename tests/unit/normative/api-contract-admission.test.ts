@@ -1,11 +1,15 @@
 import { expect, it } from "vitest";
 
 it(
-  "admits the mounted contracts across the static application graph",
+  "admits both application import graphs without runtime recovery",
   async () => {
-    const application = await import("../../../src/bootstrap");
+    const [application, browserComposition] = await Promise.all([
+      import("../../../src/bootstrap"),
+      import("../../../src/features/workspace/browser-workspace-ports")
+    ]);
 
     expect(application.mountApplication).toBeTypeOf("function");
+    expect(browserComposition.BROWSER_WORKSPACE_PORTS).toBeTypeOf("object");
   },
   30_000,
 );

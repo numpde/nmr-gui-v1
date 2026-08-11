@@ -51,6 +51,10 @@ for (const [name, browserType] of Object.entries({ chromium, firefox, webkit }))
       });
       const response = await page.goto("http://127.0.0.1:8080/index.html");
       assert.equal(response?.status(), 200);
+      await page.getByRole("heading", {
+        name: "Molecular debugger",
+        exact: true
+      }).waitFor({ state: "visible" });
       const policy = response.headers()["content-security-policy"];
       assert.equal(typeof policy, "string");
       assert.doesNotMatch(

@@ -838,10 +838,15 @@ describe("repository shape", () => {
         readRepoFile(relativePath)
       )
     );
-    expect(consoleCallers).toEqual(["app/src/bootstrap.tsx"]);
-    expect(readRepoFile("app/src/bootstrap.tsx").match(
-      /\bconsole\.(?:debug|error|info|log|warn)\s*\(/g
-    )).toEqual(["console.error("]);
+    expect(consoleCallers).toEqual([
+      "app/src/bootstrap.tsx",
+      "app/src/startup.ts"
+    ]);
+    for (const consoleOwner of consoleCallers) {
+      expect(readRepoFile(consoleOwner).match(
+        /\bconsole\.(?:debug|error|info|log|warn)\s*\(/g
+      )).toEqual(["console.error("]);
+    }
   });
 
   it("keeps direct IndexedDB access at the remembered-credential boundary", () => {
@@ -894,7 +899,13 @@ describe("repository shape", () => {
           `${relativePath} must live under a reviewed source root`
         ).toContain(rootEntry);
       } else {
-        expect(["App.tsx", "bootstrap.tsx", "main.tsx", "vite-env.d.ts"]).toContain(
+        expect([
+          "App.tsx",
+          "bootstrap.tsx",
+          "main.tsx",
+          "startup.ts",
+          "vite-env.d.ts"
+        ]).toContain(
           sourcePath
         );
       }
@@ -955,20 +966,16 @@ describe("repository shape", () => {
     expect(observedApiAuthEdges).toEqual(admittedApiAuthEdges);
   });
 
-  it("imports the browser Workspace service composition only at the entrypoint", () => {
+  it("imports the browser Workspace service composition only at the production entrypoint", () => {
     const browserComposition =
       "app/src/features/workspace/browser-workspace-ports";
-    const codeFiles = [
-      ...sourceFiles(),
-      ...walk("tests").filter((relativePath) => /\.(?:ts|tsx)$/.test(relativePath))
-    ];
-    const browserCompositionConsumers = codeFiles.filter((relativePath) =>
+    const browserCompositionConsumers = sourceFiles().filter((relativePath) =>
       importSpecifiers(readRepoFile(relativePath)).some((specifier) =>
         resolvedSourceImport(relativePath, specifier) === browserComposition
       )
     );
 
-    expect(browserCompositionConsumers).toEqual(["app/src/main.tsx"]);
+    expect(browserCompositionConsumers).toEqual(["app/src/startup.ts"]);
   });
 
   it("publishes Make commands without fixing their explanatory prose", () => {
