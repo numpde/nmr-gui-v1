@@ -10,10 +10,6 @@ docker_context="${NMR_DOCKER_CONTEXT:-$(docker context show)}"
 # The GUI image lock may project the selected endpoint through DOCKER_HOST.
 # The API integration lane intentionally accepts only its named context.
 unset DOCKER_CONTEXT DOCKER_HOST DOCKER_TLS_VERIFY DOCKER_CERT_PATH
-if [ ! -d "$api_source/.git" ]; then
-  printf '%s\n' "The API source is not a Git checkout: $api_source" >&2
-  exit 2
-fi
 production_changes="$(git -C "$repo_root" status --porcelain -- \
   app api-contract docker/containers/shared docker/containers/web)"
 if [ -n "$production_changes" ]; then

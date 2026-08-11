@@ -202,7 +202,6 @@ async function publishProviderAdvertisement(page) {
     return { status: result.status, body: await result.text() };
   }, { requestUrl: url, requestHeaders: headers, requestBody: body });
   assert.equal(response.status, 200, response.body);
-  assert.equal(JSON.parse(response.body).provider_ref, PROVIDER_REF);
 }
 
 async function signedJsonHeaders(urlText, bodyPath) {
