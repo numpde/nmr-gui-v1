@@ -163,10 +163,10 @@ INTEGRATION_CHECK_TARGETS := \
 # Keep public aggregate targets folder-shaped. `make tests` means the tests/
 # inventory; deploy-image checks stay explicit so operators can see when a
 # target builds or runs production-like containers.
-.PHONY: tests tests/unit tests/repo-checks tests/browser tests/depiction-references/update tests/integration-runtime guard-molecule-reference-receipt
+.PHONY: tests tests/unit tests/repo-checks tests/browser tests/signed-job-lifecycle tests/depiction-references/update tests/integration-runtime guard-molecule-reference-receipt
 .PHONY: dev/up dev/down dev/solo/up dev/solo/down
 .PHONY: web/image/build-from-source web/deployment-images/prune web/test/runtime web/up web/down
-.PHONY: _web/image/build-from-source _web/admitted-images/prune _web/test/runtime _tests/browser _tests/depiction-references/update
+.PHONY: _web/image/build-from-source _web/admitted-images/prune _web/test/runtime _tests/browser _tests/signed-job-lifecycle _tests/depiction-references/update
 .PHONY: integration/dev-local/check integration/dev-local/up integration/dev-local/status integration/dev-local/down
 .PHONY: integration/dev/check integration/dev/up integration/dev/status integration/dev/down
 .PHONY: integration/web/check integration/web/up integration/web/status integration/web/down
@@ -218,6 +218,7 @@ help:
 		'  make tests/unit                              Typecheck the app and run unit tests.' \
 		'  make tests/repo-checks                       Run repository posture checks.' \
 		'  make tests/browser                           Exercise production CSP and dev/web molecule rendering in three browsers.' \
+		'  make tests/signed-job-lifecycle              Exercise one real signed Job lifecycle in Chromium against an ephemeral API.' \
 		'  make tests/depiction-references/update       Regenerate browser-rendered molecule images for review.' \
 		'  make tests/integration-runtime               Rehearse all edge-wizard lanes on Docker.' \
 		'  make api-contract/check-from-api-repo        Check the API snapshot against ../nmr-api-v1 HEAD.' \
@@ -873,6 +874,18 @@ _tests/repo-checks:
 
 tests/browser: guard-molecule-reference-receipt
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/browser)
+
+tests/signed-job-lifecycle:
+	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/signed-job-lifecycle)
+
+_tests/signed-job-lifecycle: guard-docker-base-images/browser-present _web/image/build-from-source
+	@$(ENSURE_NPM_DEPS_IMAGE); \
+	DOCKER_BASE_IMAGE_PLAYWRIGHT='$(DOCKER_BASE_IMAGE_PLAYWRIGHT)' \
+	BROWSER_TESTS_IMAGE='$(BROWSER_TESTS_IMAGE)' \
+	NPM_DEPS_IMAGE='$(NPM_DEPS_IMAGE)' \
+	WEB_IMAGE='$(WEB_IMAGE)' \
+	NMR_API_REPO='$(NMR_API_REPO)' \
+		tests/system/rehearse-signed-job-lifecycle.sh
 
 guard-molecule-reference-receipt:
 	@$(MOLECULE_REFERENCE_RECEIPT_TOOL) --check $(MOLECULE_REFERENCE_RECEIPT) $(DOCKER_BASE_IMAGE_PLAYWRIGHT)

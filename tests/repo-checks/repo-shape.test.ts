@@ -725,6 +725,7 @@ describe("repository shape", () => {
       "tests.depiction.yml",
       "tests.prod-shaped.yml",
       "tests.repo-checks.yml",
+      "tests.signed-job-lifecycle.yml",
       "tests.unit.yml",
       "vite.shared.yml",
       "web.base.yml",
@@ -759,6 +760,7 @@ describe("repository shape", () => {
       "publish-admitted-web-image.sh",
       "publish-npm-deps-image.sh",
       "remove-unused-admitted-web-image.sh",
+      "signed-job-lifecycle-gateway.conf",
       "supervise-compose-service.py",
       "with-local-docker-lock.py"
     ]);
@@ -783,6 +785,7 @@ describe("repository shape", () => {
       "image-difference.ts",
       "integration",
       "repo-checks",
+      "system",
       "unit"
     ]);
     expect(listDir("tests/unit")).toContain("normative");
@@ -796,6 +799,7 @@ describe("repository shape", () => {
       "tests/integration",
       "tests/repo-checks",
       "tests/repo-checks/workspace-architecture",
+      "tests/system",
       "tests/unit",
       "tests/unit/adversarial",
       "tests/unit/helpers",
@@ -1499,6 +1503,11 @@ describe("repository shape", () => {
       const compose = readRepoFile(relativePath);
       if (relativePath === "docker/compose/shared-edge.yml") {
         expect(compose).toContain('name: "${NMR_GUI_EDGE_NETWORK}"');
+      } else if (relativePath === "docker/compose/tests.signed-job-lifecycle.yml") {
+        expect(compose).toContain(
+          'name: "${NMR_SIGNED_JOB_LIFECYCLE_NETWORK:?missing_NMR_SIGNED_JOB_LIFECYCLE_NETWORK}"'
+        );
+        expect(compose).toContain("    external: true");
       } else {
         expect(hasYamlKey(compose, "name")).toBe(false);
       }
@@ -2669,6 +2678,10 @@ describe("repository shape", () => {
       makefile,
       "_tests/depiction-references/update"
     )).toContain("run --rm --no-deps browser-reference-update");
+    expect(makeLogicalRecipeForTarget(
+      makefile,
+      "_tests/signed-job-lifecycle"
+    )).toContain("tests/system/rehearse-signed-job-lifecycle.sh");
     const packageJson = JSON.parse(readRepoFile("app/package.json")) as {
       devDependencies: Record<string, string>;
     };

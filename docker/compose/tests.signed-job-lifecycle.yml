@@ -1,0 +1,93 @@
+services:
+  web:
+    extends:
+      file: web.base.yml
+      service: web
+    environment:
+      NMR_API_ORIGIN: "${NMR_SIGNED_JOB_LIFECYCLE_ORIGIN:?missing_NMR_SIGNED_JOB_LIFECYCLE_ORIGIN}"
+    networks:
+      edge: {}
+
+  gateway:
+    extends:
+      file: web.base.yml
+      service: web
+    depends_on:
+      web:
+        condition: service_healthy
+    environment:
+      NMR_API_ORIGIN: "${NMR_SIGNED_JOB_LIFECYCLE_ORIGIN:?missing_NMR_SIGNED_JOB_LIFECYCLE_ORIGIN}"
+    volumes:
+      - type: bind
+        source: ../operations/signed-job-lifecycle-gateway.conf
+        target: /runtime/nginx.conf.template
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${NMR_SIGNED_JOB_LIFECYCLE_CERTIFICATE:?missing_NMR_SIGNED_JOB_LIFECYCLE_CERTIFICATE}"
+        target: /run/nmr-lifecycle/tls.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${NMR_SIGNED_JOB_LIFECYCLE_PRIVATE_KEY:?missing_NMR_SIGNED_JOB_LIFECYCLE_PRIVATE_KEY}"
+        target: /run/nmr-lifecycle/tls.key
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      edge:
+        ipv4_address: "${NMR_SIGNED_JOB_LIFECYCLE_PROXY_IPV4:?missing_NMR_SIGNED_JOB_LIFECYCLE_PROXY_IPV4}"
+        aliases:
+          - nmr-lifecycle.test
+
+  browser:
+    extends:
+      file: browser.shared.yml
+      service: browser
+    depends_on:
+      gateway:
+        condition: service_healthy
+    command: [tests/e2e/signed-job-lifecycle.test.mjs]
+    environment:
+      HOME: /tmp/home
+      NMR_SIGNED_JOB_LIFECYCLE_ORIGIN: "${NMR_SIGNED_JOB_LIFECYCLE_ORIGIN:?missing_NMR_SIGNED_JOB_LIFECYCLE_ORIGIN}"
+      NMR_SIGNED_JOB_LIFECYCLE_PROVIDER_CREDENTIAL: /run/nmr-lifecycle/provider-signing.private.json
+      NMR_SIGNED_JOB_LIFECYCLE_SIGN_REQUEST_EXAMPLE: /run/nmr-lifecycle/sign-request.js
+      NMR_SIGNED_JOB_LIFECYCLE_TLS_CERTIFICATE: /run/nmr-lifecycle/tls.crt
+      NMR_SIGNED_JOB_LIFECYCLE_USER_CREDENTIAL: /run/nmr-lifecycle/user-signing.private.json
+      XDG_CACHE_HOME: /tmp/cache
+      XDG_CONFIG_HOME: /tmp/config
+    volumes:
+      - type: bind
+        source: "${NMR_SIGNED_JOB_LIFECYCLE_USER_CREDENTIAL:?missing_NMR_SIGNED_JOB_LIFECYCLE_USER_CREDENTIAL}"
+        target: /run/nmr-lifecycle/user-signing.private.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${NMR_SIGNED_JOB_LIFECYCLE_PROVIDER_CREDENTIAL:?missing_NMR_SIGNED_JOB_LIFECYCLE_PROVIDER_CREDENTIAL}"
+        target: /run/nmr-lifecycle/provider-signing.private.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${NMR_SIGNED_JOB_LIFECYCLE_CERTIFICATE:?missing_NMR_SIGNED_JOB_LIFECYCLE_CERTIFICATE}"
+        target: /run/nmr-lifecycle/tls.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${NMR_SIGNED_JOB_LIFECYCLE_SIGN_REQUEST_EXAMPLE:?missing_NMR_SIGNED_JOB_LIFECYCLE_SIGN_REQUEST_EXAMPLE}"
+        target: /run/nmr-lifecycle/sign-request.js
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      edge: {}
+
+networks:
+  edge:
+    name: "${NMR_SIGNED_JOB_LIFECYCLE_NETWORK:?missing_NMR_SIGNED_JOB_LIFECYCLE_NETWORK}"
+    external: true
