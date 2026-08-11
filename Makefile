@@ -952,8 +952,8 @@ _tests/depiction-references/update: guard-docker-base-images/browser-present _we
 	$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
 		build web browser-reference-update
 	@$(MAKE) --no-print-directory guard-project-ownership/browser
-	@status=0; \
-	cleanup() { \
+	@cleanup() { \
+		status="$$?"; \
 		cleanup_status=0; \
 		trap - EXIT INT TERM; \
 		if [ "$$status" -ne 0 ]; then \
@@ -965,18 +965,14 @@ _tests/depiction-references/update: guard-docker-base-images/browser-present _we
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
-	trap 'status=130; exit 130' INT; \
-	trap 'status=143; exit 143' TERM; \
+	trap 'exit 130' INT; \
+	trap 'exit 143' TERM; \
 	$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
-		down --remove-orphans >/dev/null || status="$$?"; \
-	if [ "$$status" -eq 0 ]; then \
-		$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
-			up --detach --no-build --pull never --wait --wait-timeout 20 web || status="$$?"; \
-	fi; \
-	if [ "$$status" -eq 0 ]; then \
-		$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
-			run --rm --no-deps browser-reference-update || status="$$?"; \
-	fi
+		down --remove-orphans >/dev/null; \
+	$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
+		up --detach --no-build --pull never --wait --wait-timeout 20 web; \
+	$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
+		run --rm --no-deps browser-reference-update
 	$(MOLECULE_REFERENCE_RECEIPT_TOOL) --write $(MOLECULE_REFERENCE_RECEIPT) $(DOCKER_BASE_IMAGE_PLAYWRIGHT)
 	@printf '%s\n' \
 		'Candidate molecule references written. Review the Git image changes before accepting them.'
