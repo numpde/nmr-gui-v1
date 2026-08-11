@@ -71,10 +71,15 @@ test("qualifies one signed Job lifecycle against the real API", {
       specification: SUCCESSFUL_SPECIFICATION
     });
     await selectProvider(page, successfulJobRef);
-    await completeProviderExecution(
+    const successfulExecution = await completeProviderExecution(
       page,
       providerRequests,
       successfulJobRef
+    );
+    await qualifyCompletedResult(
+      page,
+      successfulJobRef,
+      successfulExecution
     );
 
     const cancelledJobRef = await createAndOpenJob(page, {
@@ -92,6 +97,9 @@ test("qualifies one signed Job lifecycle against the real API", {
     await deleteJob(page, deletedJobRef);
 
     await refreshJobs(page);
+    const successfulJob = jobOption(page, successfulJobRef);
+    await assertVisible(successfulJob);
+    await assertVisible(successfulJob.getByText("⏳ Open", { exact: true }));
     const cancelledJob = jobOption(page, cancelledJobRef);
     await assertVisible(cancelledJob);
     await assertVisible(cancelledJob.getByText(UPDATED_DESCRIPTION, { exact: true }));
@@ -99,6 +107,13 @@ test("qualifies one signed Job lifecycle against the real API", {
     await assertCount(jobOption(page, deletedJobRef), 0);
     await openJob(page, cancelledJobRef);
     await assertSelectedProvider(page, cancelledJobRef);
+    reportLifecycleReferences({
+      successfulJobRef,
+      cancelledJobRef,
+      deletedJobRef,
+      executionAttemptRef: successfulExecution.executionAttemptRef,
+      analysisResultRef: successfulExecution.analysisResultRef
+    });
   } finally {
     await browser.close();
   }
@@ -277,6 +292,92 @@ async function completeProviderExecution(page, providerRequests, jobRef) {
     completed.analysis_result_ref,
     /^analysis_result:sha256:[0-9a-f]{64}$/u
   );
+  return Object.freeze({
+    executionAttemptRef: started.execution_attempt_ref,
+    analysisResultRef: completed.analysis_result_ref,
+    resultByteLength: resultBytes.byteLength,
+    resultFingerprint: completed.result_fingerprint
+  });
+}
+
+async function qualifyCompletedResult(page, jobRef, execution) {
+  await refreshExecutionAttempts(page, jobRef);
+  const attempt = executionAttemptItem(page, execution.executionAttemptRef);
+  await assertVisible(attempt.getByText("✅ Succeeded", { exact: true }));
+  await assertVisible(attempt.getByText(PROVIDER_REF, { exact: true }));
+  await assertCount(attempt.getByText("fixture_preparing", { exact: true }), 0);
+
+  await refreshAnalysisResults(page, jobRef);
+  const result = analysisResultItem(page, execution.analysisResultRef);
+  await assertVisible(result.getByText(PROVIDER_REF, { exact: true }));
+  await assertVisible(result.getByText(RESULT_SCHEMA_ID, { exact: true }));
+  await assertVisible(result.getByText(`${execution.resultByteLength} bytes`, {
+    exact: true
+  }));
+  await assertVisible(result.locator(
+    `code[title="${execution.executionAttemptRef}"]`
+  ));
+  await assertVisible(result.locator(
+    `code[title="${execution.resultFingerprint}"]`
+  ));
+
+  await runAndRequireSuccess(
+    page,
+    "GET",
+    `/v1/jobs/${jobRef}/analysis-results/${execution.analysisResultRef}`,
+    () => result.getByRole("button", {
+      name: `View result ${execution.analysisResultRef} from ${PROVIDER_REF}`
+    }).click()
+  );
+  const formatted = page.getByRole("tabpanel", { name: "Formatted JSON" });
+  await assertVisible(formatted);
+  const formattedText = await formatted.textContent();
+  assert.match(formattedText, /"fixture": "signed-job-lifecycle"/u);
+  assert.match(formattedText, /"rank": 3/u);
+  assert.match(formattedText, /"smiles": "c1ccccc1"/u);
+
+  await page.getByRole("tab", { name: "Text" }).click();
+  const original = page.getByRole("tabpanel", { name: "Text" });
+  await assertVisible(original);
+  assert.equal(await original.textContent(), RESULT_TEXT);
+
+  const download = page.getByRole("link", { name: "Download result bytes" });
+  await assertVisible(download);
+  const downloadFilename = await download.getAttribute("download");
+  assert.ok(downloadFilename, "The result download must name its payload.");
+  assert.match(downloadFilename, /^[A-Za-z0-9._-]+\.bin$/u);
+  assert.ok(downloadFilename.includes(
+    execution.analysisResultRef.replaceAll(":", "-")
+  ));
+  assert.ok(downloadFilename.includes(RESULT_SCHEMA_ID));
+  const downloadHref = await download.getAttribute("href");
+  assert.ok(downloadHref, "The result download must expose its bytes.");
+  assert.match(downloadHref, /^blob:/u);
+
+  const browserTools = page.getByRole("region", { name: "Browser tools" });
+  await assertVisible(browserTools.getByText("2 distinct molecules shown", {
+    exact: true
+  }));
+  const grouping = browserTools.getByLabel("Group candidates");
+  assert.equal(await grouping.inputValue(), "stereo-isomerism");
+  await assertCount(grouping.locator("option"), 3);
+
+  const simpleCandidate = browserTools.getByRole("button", {
+    name: "2. c1ccccc1"
+  });
+  const stereoCandidate = browserTools.getByRole("button", {
+    name: "1. C[C@H](O)C(=O)O"
+  });
+  await assertVisible(simpleCandidate);
+  await assertVisible(stereoCandidate);
+  await simpleCandidate.click();
+  await assertVisible(browserTools.getByRole("img", {
+    name: "Structure preview"
+  }));
+  await assertVisible(browserTools.getByLabel("Molecular formula C6H6"));
+  await stereoCandidate.click();
+  await waitForValue(() => stereoCandidate.getAttribute("aria-pressed"), "true");
+  assert.equal(await simpleCandidate.getAttribute("aria-pressed"), "false");
 }
 
 async function reportProgress(
@@ -314,6 +415,17 @@ async function refreshExecutionAttempts(page, jobRef) {
   await assertEnabled(refresh);
 }
 
+async function refreshAnalysisResults(page, jobRef) {
+  const refresh = page.getByRole("button", { name: "Refresh results" });
+  await runAndRequireSuccess(
+    page,
+    "GET",
+    `/v1/jobs/${jobRef}/analysis-results`,
+    () => refresh.click()
+  );
+  await assertEnabled(refresh);
+}
+
 async function refreshJobs(page) {
   const refresh = page.getByRole("button", { name: "Refresh jobs" });
   await runAndRequireSuccess(page, "GET", "/v1/jobs", () => refresh.click());
@@ -342,6 +454,14 @@ function jobOption(page, jobRef) {
 
 function executionAttemptItem(page, executionAttemptRef) {
   return page.locator(`li:has(code[title="${executionAttemptRef}"])`);
+}
+
+function analysisResultItem(page, analysisResultRef) {
+  return page.locator(`li:has(code[title="${analysisResultRef}"])`);
+}
+
+function reportLifecycleReferences(references) {
+  console.log("Signed lifecycle references:", JSON.stringify(references));
 }
 
 async function publishProviderAdvertisement(providerRequests) {
