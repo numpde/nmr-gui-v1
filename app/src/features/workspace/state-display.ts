@@ -1,5 +1,5 @@
 export type StateDisplay = Readonly<{
-  glyph: string;
+  glyph?: string;
   label: string;
 }>;
 
@@ -11,7 +11,7 @@ export const STATE_DISPLAY = {
   succeeded: { glyph: "✅", label: "Succeeded" },
   expired: { label: "Expired" },
   failed: { glyph: "❌", label: "Failed" }
-} as const;
+} as const satisfies Readonly<Record<string, StateDisplay>>;
 
 export type WorkspaceState = keyof typeof STATE_DISPLAY;
 
