@@ -103,7 +103,7 @@ TESTS_UNIT_COMPOSE := $(DOCKER_COMPOSE) \
 TESTS_REPO_CHECKS_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(TESTS_REPO_CHECKS_PROJECT) \
 	-f docker/compose/tests.repo-checks.yml
-TESTS_CSP_COMPOSE := $(DOCKER_COMPOSE) \
+TESTS_PRODUCTION_BROWSER_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(TESTS_BROWSER_PROJECT) \
 	-f docker/compose/web.base.yml \
 	-f docker/compose/tests.prod-shaped.yml
@@ -217,7 +217,7 @@ help:
 		'  make tests                                   Run unit and repository checks.' \
 		'  make tests/unit                              Typecheck the app and run unit tests.' \
 		'  make tests/repo-checks                       Run repository posture checks.' \
-		'  make tests/browser                           Exercise production CSP and dev/web molecule rendering in three browsers.' \
+		'  make tests/browser                           Exercise production browser boundaries and dev/web molecule rendering.' \
 		'  make tests/signed-job-lifecycle              Exercise one real signed Job lifecycle in Chromium against an ephemeral API.' \
 		'  make tests/depiction-references/update       Regenerate browser-rendered molecule images for review.' \
 		'  make tests/integration-runtime               Rehearse all edge-wizard lanes on Docker.' \
@@ -453,8 +453,8 @@ runtime/compose/check:
 	NMR_GUI_EDGE_NETWORK=nmr_gui_edge_probe \
 	NMR_API_ORIGIN=https://api.example.test \
 		$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) config --format json >"$$rendered_configs/web.json"; \
-	$(TESTS_BROWSER_ENV) $(TESTS_CSP_COMPOSE) \
-		config --format json >"$$rendered_configs/csp.json"; \
+	$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) \
+		config --format json >"$$rendered_configs/production-browser.json"; \
 	$(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_COMPOSE) \
 		config --format json >"$$rendered_configs/depiction.json"; \
 	$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
@@ -892,7 +892,7 @@ guard-molecule-reference-receipt:
 
 _tests/browser: guard-docker-base-images/browser-present _web/image/build-from-source
 	@$(call ASSERT_WEB_IMAGE_RECEIPT,,$(WEB_UNADMITTED_REVISION),$(WEB_IMAGE),$(WEB_IMAGE))
-	$(TESTS_BROWSER_ENV) $(TESTS_CSP_COMPOSE) build browser-tests
+	$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) build browser-tests
 	$(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_COMPOSE) build web
 	@$(MAKE) --no-print-directory guard-project-ownership/browser
 	@status=0; \
@@ -910,18 +910,18 @@ _tests/browser: guard-docker-base-images/browser-present _web/image/build-from-s
 	trap cleanup EXIT; \
 	trap 'status=130; exit 130' INT; \
 	trap 'status=143; exit 143' TERM; \
-	$(TESTS_BROWSER_ENV) $(TESTS_CSP_COMPOSE) \
+	$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) \
 		down --remove-orphans >/dev/null || status="$$?"; \
 	if [ "$$status" -eq 0 ]; then \
-		$(TESTS_BROWSER_ENV) $(TESTS_CSP_COMPOSE) \
+		$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) \
 			up --detach --no-build --pull never --wait --wait-timeout 20 web || status="$$?"; \
 	fi; \
 	if [ "$$status" -eq 0 ]; then \
-		$(TESTS_BROWSER_ENV) $(TESTS_CSP_COMPOSE) \
+		$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) \
 			run --rm --no-deps browser-tests || status="$$?"; \
 	fi; \
 	if [ "$$status" -eq 0 ]; then \
-		$(TESTS_BROWSER_ENV) $(TESTS_CSP_COMPOSE) \
+		$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) \
 			down --remove-orphans >/dev/null || status="$$?"; \
 	fi; \
 	if [ "$$status" -eq 0 ]; then \

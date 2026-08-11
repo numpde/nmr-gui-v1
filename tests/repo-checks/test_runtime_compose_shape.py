@@ -60,8 +60,8 @@ _MODEL_IDENTITIES = {
     "dev-local": ("dev-local", "nmr-gui-dev-local", frozenset({"dev"})),
     "dev": ("dev", "nmr-gui-dev", frozenset({"dev"})),
     "web": ("web", "nmr-gui-web", frozenset({"web"})),
-    "csp": (
-        "CSP browser",
+    "production-browser": (
+        "production browser",
         "nmr-gui-tests-browser",
         frozenset({"browser-tests", "web"}),
     ),
@@ -227,8 +227,8 @@ def assert_web_edge(config: dict[str, Any]) -> None:
     )
 
 
-def assert_csp_browser(config: dict[str, Any]) -> None:
-    """Require an isolated, read-only browser/web pair with no capabilities."""
+def assert_production_browser(config: dict[str, Any]) -> None:
+    """Require isolated production-boundary proofs against the deployed web image."""
 
     web = config["services"]["web"]
     browser = config["services"]["browser-tests"]
@@ -376,8 +376,8 @@ class RuntimeComposeShapeTests(unittest.TestCase):
     def test_web(self) -> None:
         assert_web_edge(self.config("web"))
 
-    def test_csp_browser_lane(self) -> None:
-        assert_csp_browser(self.config("csp"))
+    def test_production_browser_lane(self) -> None:
+        assert_production_browser(self.config("production-browser"))
 
     def test_depiction_browser_lanes(self) -> None:
         assert_depiction_browsers(self.config("depiction"), update=False)

@@ -1,3 +1,10 @@
+/**
+ * Prove that the production entry bundle can report a startup dependency failure.
+ *
+ * Unit tests cover the startup function itself. This test verifies that the
+ * production build keeps that function available when its first dynamically
+ * loaded application dependency cannot be fetched.
+ */
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -5,9 +12,9 @@ import { chromium } from "playwright";
 
 const ORIGIN = "http://127.0.0.1:8080";
 const INDEX_URL = `${ORIGIN}/index.html`;
-const API_ORIGIN = "https://api.example.test:8443";
+const CONFIGURED_API_ORIGIN = "https://api.example.test:8443";
 const OPERATION_TIMEOUT_MS = 10_000;
-const MAX_INDEX_BYTES = 64 * 1024;
+const MAX_INDEX_HTML_BYTES = 64 * 1024;
 
 test("production startup contains a failed dynamic dependency", {
   timeout: 30_000
@@ -17,26 +24,11 @@ test("production startup contains a failed dynamic dependency", {
     const page = await browser.newPage();
     page.setDefaultTimeout(OPERATION_TIMEOUT_MS);
     page.setDefaultNavigationTimeout(OPERATION_TIMEOUT_MS);
-    const entryUrl = await productionEntryUrl(page);
-    const assetRequests = [];
-    let entryRequested = false;
-    let abortedPath;
-
-    await page.route(`${ORIGIN}/assets/*.js`, async (route) => {
-      const path = new URL(route.request().url()).pathname;
-      assetRequests.push(path);
-      if (path === entryUrl.pathname) {
-        entryRequested = true;
-        await route.continue();
-        return;
-      }
-      if (entryRequested && abortedPath === undefined) {
-        abortedPath = path;
-        await route.abort("failed");
-        return;
-      }
-      await route.continue();
-    });
+    const entryUrl = await readProductionEntryUrl(page);
+    const startupFailure = await installStartupDependencyFailure(
+      page,
+      entryUrl
+    );
 
     const entryResponsePromise = page.waitForResponse(
       (response) => response.url() === entryUrl.href
@@ -52,14 +44,14 @@ test("production startup contains a failed dynamic dependency", {
       exact: true
     }).waitFor({ state: "visible" });
 
-    const entryIndex = assetRequests.indexOf(entryUrl.pathname);
-    assert.equal(
-      assetRequests.filter((path) => path === entryUrl.pathname).length,
-      1
-    );
+    const entryIndex = startupFailure.requestPaths.indexOf(entryUrl.pathname);
+    assert.equal(startupFailure.entryRequestCount, 1);
     assert.notEqual(entryIndex, -1);
-    assert.equal(typeof abortedPath, "string");
-    assert.equal(assetRequests[entryIndex + 1], abortedPath);
+    assert.equal(typeof startupFailure.failedDependencyPath, "string");
+    assert.equal(
+      startupFailure.requestPaths[entryIndex + 1],
+      startupFailure.failedDependencyPath
+    );
     assert.equal(await page.title(), "Molecular debugger unavailable");
     assert.equal(await page.getByRole("heading", {
       name: "Molecular debugger",
@@ -72,24 +64,36 @@ test("production startup contains a failed dynamic dependency", {
     assert.match(pageText, /reload the page/i);
     assert.match(pageText, /contact the application operator/i);
     assert.doesNotMatch(pageText, /API contract job-execution-attempt-list/);
-    assert.doesNotMatch(pageText, new RegExp(escapeRegExp(abortedPath)));
-    assert.doesNotMatch(pageText, new RegExp(escapeRegExp(API_ORIGIN)));
+    assert.doesNotMatch(
+      pageText,
+      new RegExp(escapeRegExp(startupFailure.failedDependencyPath))
+    );
+    assert.doesNotMatch(
+      pageText,
+      new RegExp(escapeRegExp(CONFIGURED_API_ORIGIN))
+    );
   } finally {
     await browser.close();
   }
 });
 
-async function productionEntryUrl(page) {
+/**
+ * Read the generated entry URL from bounded production HTML.
+ *
+ * The generated asset name is intentionally not a checked-in test input.
+ * Browser parsing preserves HTML semantics without duplicating Vite's naming.
+ */
+async function readProductionEntryUrl(page) {
   const response = await fetch(INDEX_URL, {
     signal: AbortSignal.timeout(OPERATION_TIMEOUT_MS)
   });
   assert.equal(response.status, 200);
   const contentLength = response.headers.get("content-length");
   if (contentLength !== null) {
-    assert.ok(Number(contentLength) <= MAX_INDEX_BYTES);
+    assert.ok(Number(contentLength) <= MAX_INDEX_HTML_BYTES);
   }
   const index = await response.text();
-  assert.ok(Buffer.byteLength(index, "utf8") <= MAX_INDEX_BYTES);
+  assert.ok(Buffer.byteLength(index, "utf8") <= MAX_INDEX_HTML_BYTES);
   const moduleSources = await page.evaluate((html) => {
     const document = new DOMParser().parseFromString(html, "text/html");
     return [...document.querySelectorAll('script[type="module"][src]')]
@@ -100,6 +104,41 @@ async function productionEntryUrl(page) {
   assert.equal(entryUrl.origin, ORIGIN);
   assert.match(entryUrl.pathname, /^\/assets\/[^/]+\.js$/);
   return entryUrl;
+}
+
+/**
+ * Allow the entry module, then fail exactly its first JavaScript dependency.
+ *
+ * The entry module owns the fallback renderer. Failing an earlier asset would
+ * test a blank-document failure that no application code can contain.
+ */
+async function installStartupDependencyFailure(page, entryUrl) {
+  const observation = {
+    requestPaths: [],
+    entryRequestCount: 0,
+    failedDependencyPath: undefined
+  };
+
+  await page.route(`${ORIGIN}/assets/*.js`, async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    observation.requestPaths.push(path);
+    if (path === entryUrl.pathname) {
+      observation.entryRequestCount += 1;
+      await route.continue();
+      return;
+    }
+    if (
+      observation.entryRequestCount > 0 &&
+      observation.failedDependencyPath === undefined
+    ) {
+      observation.failedDependencyPath = path;
+      await route.abort("failed");
+      return;
+    }
+    await route.continue();
+  });
+
+  return observation;
 }
 
 function escapeRegExp(value) {
