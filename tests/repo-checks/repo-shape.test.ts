@@ -2679,8 +2679,19 @@ describe("repository shape", () => {
 
   it("keeps browser proof entrypoints reachable and pinned", () => {
     const makefile = readRepoFile("Makefile");
-    expect(makeLogicalRecipeForTarget(makefile, "_tests/browser"))
-      .toContain("run --rm --no-deps browser-visual");
+    const browserProofs = makeLogicalRecipeForTarget(makefile, "_tests/browser");
+    expect(browserProofs)
+      .toContain("$(MAKE) --no-print-directory _tests/browser/production");
+    expect(browserProofs)
+      .toContain("$(MAKE) --no-print-directory _tests/browser/depiction");
+    expect(makeLogicalRecipeForTarget(
+      makefile,
+      "_tests/browser/production"
+    )).toContain("run --rm --no-deps browser-tests");
+    expect(makeLogicalRecipeForTarget(
+      makefile,
+      "_tests/browser/depiction"
+    )).toContain("run --rm --no-deps browser-visual");
     expect(makeLogicalRecipeForTarget(
       makefile,
       "_tests/depiction-references/update"

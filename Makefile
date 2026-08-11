@@ -166,7 +166,7 @@ INTEGRATION_CHECK_TARGETS := \
 .PHONY: tests tests/unit tests/repo-checks tests/browser tests/signed-job-lifecycle tests/depiction-references/update tests/integration-runtime guard-molecule-reference-receipt
 .PHONY: dev/up dev/down dev/solo/up dev/solo/down
 .PHONY: web/image/build-from-source web/deployment-images/prune web/test/runtime web/up web/down
-.PHONY: _web/image/build-from-source _web/admitted-images/prune _web/test/runtime _tests/browser _tests/signed-job-lifecycle _tests/depiction-references/update
+.PHONY: _web/image/build-from-source _web/admitted-images/prune _web/test/runtime _tests/browser _tests/browser/production _tests/browser/depiction _tests/signed-job-lifecycle _tests/depiction-references/update
 .PHONY: integration/dev-local/check integration/dev-local/up integration/dev-local/status integration/dev-local/down
 .PHONY: integration/dev/check integration/dev/up integration/dev/status integration/dev/down
 .PHONY: integration/web/check integration/web/up integration/web/status integration/web/down
@@ -895,8 +895,35 @@ _tests/browser: guard-docker-base-images/browser-present _web/image/build-from-s
 	$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) build browser-tests
 	$(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_COMPOSE) build web
 	@$(MAKE) --no-print-directory guard-project-ownership/browser
-	@status=0; \
-	cleanup() { \
+	@$(MAKE) --no-print-directory _tests/browser/production
+	@$(MAKE) --no-print-directory _tests/browser/depiction
+
+_tests/browser/production:
+	@cleanup() { \
+		status="$$?"; \
+		cleanup_status=0; \
+		trap - EXIT INT TERM; \
+		if [ "$$status" -ne 0 ]; then \
+			$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) logs web >&2 || true; \
+		fi; \
+		$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) \
+			down --remove-orphans >/dev/null 2>&1 || cleanup_status="$$?"; \
+		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then status="$$cleanup_status"; fi; \
+		exit "$$status"; \
+	}; \
+	trap cleanup EXIT; \
+	trap 'exit 130' INT; \
+	trap 'exit 143' TERM; \
+	$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) \
+		down --remove-orphans >/dev/null; \
+	$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) \
+		up --detach --no-build --pull never --wait --wait-timeout 20 web; \
+	$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) \
+		run --rm --no-deps browser-tests
+
+_tests/browser/depiction:
+	@cleanup() { \
+		status="$$?"; \
 		cleanup_status=0; \
 		trap - EXIT INT TERM; \
 		if [ "$$status" -ne 0 ]; then \
@@ -908,30 +935,14 @@ _tests/browser: guard-docker-base-images/browser-present _web/image/build-from-s
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
-	trap 'status=130; exit 130' INT; \
-	trap 'status=143; exit 143' TERM; \
-	$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) \
-		down --remove-orphans >/dev/null || status="$$?"; \
-	if [ "$$status" -eq 0 ]; then \
-		$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) \
-			up --detach --no-build --pull never --wait --wait-timeout 20 web || status="$$?"; \
-	fi; \
-	if [ "$$status" -eq 0 ]; then \
-		$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) \
-			run --rm --no-deps browser-tests || status="$$?"; \
-	fi; \
-	if [ "$$status" -eq 0 ]; then \
-		$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) \
-			down --remove-orphans >/dev/null || status="$$?"; \
-	fi; \
-	if [ "$$status" -eq 0 ]; then \
-		$(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_COMPOSE) \
-			up --detach --no-build --pull never --wait --wait-timeout 20 dev web || status="$$?"; \
-	fi; \
-	if [ "$$status" -eq 0 ]; then \
-		$(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_COMPOSE) \
-			run --rm --no-deps browser-visual || status="$$?"; \
-	fi
+	trap 'exit 130' INT; \
+	trap 'exit 143' TERM; \
+	$(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_COMPOSE) \
+		down --remove-orphans >/dev/null; \
+	$(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_COMPOSE) \
+		up --detach --no-build --pull never --wait --wait-timeout 20 dev web; \
+	$(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_COMPOSE) \
+		run --rm --no-deps browser-visual
 
 tests/depiction-references/update: guard-non-root-host-writes
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/depiction-references/update)
