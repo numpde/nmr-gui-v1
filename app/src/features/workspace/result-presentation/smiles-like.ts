@@ -19,7 +19,7 @@ const DEFINITE_NON_SMILES_SEPARATOR = /[\s,;'"`{}]/u;
 export const SMILES_DISCOVERY_CODE_UNIT_LIMIT = 65_536;
 export const SMILES_CANDIDATE_OCCURRENCE_LIMIT = 100;
 
-export type SmilesLikeCandidates = Readonly<{
+export type SmilesCandidateOccurrences = Readonly<{
   values: readonly string[];
   truncated: boolean;
 }>;
@@ -27,7 +27,7 @@ export type SmilesLikeCandidates = Readonly<{
 /** Find likely SMILES spans without claiming chemical validity. */
 export function findSmilesLikeCandidates(
   text: string
-): SmilesLikeCandidates {
+): SmilesCandidateOccurrences {
   const values: string[] = [];
   const sourceTruncated = text.length > SMILES_DISCOVERY_CODE_UNIT_LIMIT;
   const searchable = sourceTruncated

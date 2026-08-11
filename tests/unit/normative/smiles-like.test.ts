@@ -53,7 +53,9 @@ describe("SMILES-like result postprocessing", () => {
   });
 
   it("recovers long unpunctuated atom chains but not short ambiguous ones", () => {
-    expect(findSmilesLikeCandidates("Candidate CCCCCCCCCCC; words CO and NO.").values)
+    expect(findSmilesLikeCandidates(
+      "Candidate CCCCCCCCCCC; words CO, CCO, and NO."
+    ).values)
       .toEqual(["CCCCCCCCCCC"]);
   });
 

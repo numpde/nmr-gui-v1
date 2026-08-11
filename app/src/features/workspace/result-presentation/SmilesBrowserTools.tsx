@@ -7,8 +7,10 @@ import {
 } from "./MoleculeStructure";
 import type { CanonicalizedSmiles } from "./smiles-canonicalization";
 import {
-  findSmilesLikeCandidates,
-  type SmilesLikeCandidates
+  findResultSmilesCandidates
+} from "./result-smiles-candidates";
+import type {
+  SmilesCandidateOccurrences
 } from "./smiles-like";
 import { matchesMolecularFormulaFilter } from "./smiles-formula-filter";
 
@@ -47,10 +49,10 @@ type VisibleCandidateGroup = Readonly<{
 }>;
 
 type PreparationState =
-  | Readonly<{ source: SmilesLikeCandidates; status: "loading" }>
-  | Readonly<{ source: SmilesLikeCandidates; status: "unavailable" }>
+  | Readonly<{ source: SmilesCandidateOccurrences; status: "loading" }>
+  | Readonly<{ source: SmilesCandidateOccurrences; status: "unavailable" }>
   | Readonly<{
-      source: SmilesLikeCandidates;
+      source: SmilesCandidateOccurrences;
       status: "ready";
       occurrences: readonly PreparedSmilesOccurrence[];
     }>;
@@ -64,7 +66,7 @@ export function SmilesBrowserTools({
 }) {
   const headingId = useId();
   const candidates = useMemo(
-    () => text === undefined ? undefined : findSmilesLikeCandidates(text),
+    () => text === undefined ? undefined : findResultSmilesCandidates(text),
     [text]
   );
   const [selection, setSelection] = useState<Readonly<{

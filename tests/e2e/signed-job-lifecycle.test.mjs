@@ -360,31 +360,43 @@ async function qualifyCompletedExecutionInGui(page, jobRef, execution) {
   assert.match(downloadHref, /^blob:/u);
 
   const browserTools = page.getByRole("region", { name: "Browser tools" });
-  await assertVisible(browserTools.getByText("2 distinct molecules shown", {
+  await assertVisible(browserTools.getByText("3 distinct molecules shown", {
     exact: true
   }));
   const grouping = browserTools.getByLabel("Group candidates");
   assert.equal(await grouping.inputValue(), "stereo-isomerism");
 
-  const benzeneCandidate = browserTools.getByRole("button", {
-    name: "2. c1ccccc1"
-  });
-  const stereochemicalCandidate = browserTools.getByRole("button", {
-    name: "1. C[C@H](O)C(=O)O"
-  });
+  const ethanolCandidate = smilesCandidate(browserTools, "CCO");
+  const stereochemicalCandidate = smilesCandidate(
+    browserTools,
+    "C[C@H](O)C(=O)O"
+  );
+  const benzeneCandidate = smilesCandidate(browserTools, "c1ccccc1");
+  await assertVisible(ethanolCandidate);
   await assertVisible(benzeneCandidate);
   await assertVisible(stereochemicalCandidate);
-  await benzeneCandidate.click();
+  await ethanolCandidate.click();
   await assertVisible(browserTools.getByRole("img", {
     name: "Structure preview"
   }));
-  await assertVisible(browserTools.getByLabel("Molecular formula C6H6"));
+  await assertVisible(browserTools.getByLabel("Molecular formula C2H6O"));
   await stereochemicalCandidate.click();
   await waitForValue(
     () => stereochemicalCandidate.getAttribute("aria-pressed"),
     "true"
   );
-  assert.equal(await benzeneCandidate.getAttribute("aria-pressed"), "false");
+  assert.equal(await ethanolCandidate.getAttribute("aria-pressed"), "false");
+}
+
+function smilesCandidate(browserTools, smiles) {
+  const exactValueSuffix = new RegExp(`${escapeRegExp(smiles)}$`, "u");
+  return browserTools.getByRole("button", {
+    name: exactValueSuffix
+  });
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
 
 async function reportProgress(
