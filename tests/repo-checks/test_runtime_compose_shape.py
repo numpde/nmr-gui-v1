@@ -236,6 +236,11 @@ def assert_csp_browser(config: dict[str, Any]) -> None:
         raise AssertionError("production-shaped web must have no external network")
     if browser.get("network_mode") != "service:web":
         raise AssertionError("browser probe must share only the web network namespace")
+    if browser.get("command") != [
+        "tests/e2e/csp-svg-presentation.test.mjs",
+        "tests/e2e/startup-containment.test.mjs",
+    ]:
+        raise AssertionError("production browser proof inventory drifted")
     for name, service in (("web", web), ("browser probe", browser)):
         if "ports" in service:
             raise AssertionError(f"production-shaped {name} must not publish host ports")
