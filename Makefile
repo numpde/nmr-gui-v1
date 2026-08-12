@@ -429,7 +429,18 @@ guard-integration-web-deployment-inputs: guard-integration-npm-deps-inputs
 # assertions over the normalized models that Compose renders.
 runtime/compose/check:
 	@rendered_configs="$$(mktemp -d)"; \
-	cleanup() { rm -rf "$$rendered_configs"; }; \
+	cleanup() { \
+		status="$$?"; \
+		cleanup_status=0; \
+		trap - EXIT; \
+		trap '' INT TERM; \
+		rm -rf "$$rendered_configs" || cleanup_status="$$?"; \
+		if [ "$$cleanup_status" -ne 0 ]; then \
+			printf '%s\n' 'Compose check cleanup failed: rendered configuration files could not be removed.' >&2 || true; \
+			if [ "$$status" -eq 0 ]; then status="$$cleanup_status"; fi; \
+		fi; \
+		exit "$$status"; \
+	}; \
 	trap cleanup EXIT; \
 	env -u NMR_GUI_EDGE_NETWORK $(MAKE) --no-print-directory guard-nmr-gui-edge-network-present >/dev/null 2>&1 && { \
 		printf '%s\n' 'guard-nmr-gui-edge-network-present passed without NMR_GUI_EDGE_NETWORK.' >&2; \
