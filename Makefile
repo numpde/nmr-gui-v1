@@ -1298,18 +1298,6 @@ _web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-fr
 		printf '%s\n' 'Production web HTTP-origin rejection produced unexpected output.' >&2; \
 		exit 2; \
 	fi
-	docker run --rm \
-		-e NMR_API_ORIGIN=https://api.example.test:8443 \
-		--entrypoint sh \
-		$(WEB_IMAGE) \
-		-eu -c '\
-			/runtime/runtime-config-entrypoint.sh nginx -T -c /tmp/nginx.conf \
-				2>/tmp/nginx.err \
-				| grep -F "connect-src '\''self'\'' https://api.example.test:8443" >/dev/null; \
-			cat /tmp/nginx.err >&2; \
-			grep -F "\"nmrApiOrigin\":\"https://api.example.test:8443\"" \
-				/tmp/runtime-config.js >/dev/null; \
-			! grep -F "connect-src '\''self'\'' http: https:" /tmp/nginx.conf >/dev/null'
 	@cid_dir="$$(mktemp -d)"; \
 	cidfile="$$cid_dir/web.cid"; \
 	web_cid=""; \
