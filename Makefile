@@ -84,6 +84,7 @@ NMR_API_PUBLIC_CONTRACT_ARTIFACT = nmr_api/public/openapi/openapi.v1.json
 NMR_API_SIGNING_CONTRACT_ARTIFACT = nmr_api/security/user_private_signing_schema/user_private_signing.v1.schema.json
 GUI_PUBLIC_CONTRACT_SNAPSHOT = api-contract/nmr_api_public.v1.json
 GUI_SIGNING_CONTRACT_SNAPSHOT = api-contract/user_private_signing.v1.schema.json
+API_CONTRACT_SNAPSHOT_PUBLISHER = docker/operations/publish-api-contract-snapshots.sh
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
 LOCAL_DOCKER_LOCK = docker/operations/with-local-docker-lock.py
 COMPOSE_SERVICE_SUPERVISOR = docker/operations/supervise-compose-service.py
@@ -1442,7 +1443,7 @@ __api-contract/update-from-api-repo:
 	}; \
 	trap cleanup EXIT; \
 	if [ "$$(stat -c %d "$$candidate_dir")" != "$$(stat -c %d api-contract)" ]; then \
-		printf '%s\n' 'Contract candidates and snapshots must share a filesystem for atomic file replacement.' >&2; \
+		printf '%s\n' 'Contract candidates and snapshots must share a filesystem for directory replacement.' >&2; \
 		exit 2; \
 	fi; \
 	source_head="$$(git -C "$(NMR_API_REPO)" rev-parse --verify 'HEAD^{commit}')"; \
@@ -1469,8 +1470,7 @@ __api-contract/update-from-api-repo:
 		printf '%s\n' 'API contract snapshots changed while refresh was running; refusing to overwrite them.' >&2; \
 		exit 2; \
 	fi; \
-	mv -T -- "$$public_snapshot_tmp" $(GUI_PUBLIC_CONTRACT_SNAPSHOT); \
-	mv -T -- "$$credential_snapshot_tmp" $(GUI_SIGNING_CONTRACT_SNAPSHOT); \
+	$(API_CONTRACT_SNAPSHOT_PUBLISHER) "$$candidate_dir" api-contract; \
 	printf '%s\n' "API contract snapshots refreshed from nmr-api-v1 $$source_head."
 
 api-contract/check-from-api-repo:

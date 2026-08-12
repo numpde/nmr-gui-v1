@@ -758,6 +758,7 @@ describe("repository shape", () => {
       "prune-unused-admitted-web-images.sh",
       "prune-unused-npm-deps-images.sh",
       "publish-admitted-web-image.sh",
+      "publish-api-contract-snapshots.sh",
       "publish-npm-deps-image.sh",
       "remove-unused-admitted-web-image.sh",
       "signed-job-lifecycle-gateway.conf",
@@ -2876,20 +2877,12 @@ describe("repository shape", () => {
       'API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_dir"'
     );
     expect(apiContractRecipe).toContain(admission);
-    for (const publication of [
-      "mv -T -- \"$$public_snapshot_tmp\" $(GUI_PUBLIC_CONTRACT_SNAPSHOT)",
-      "mv -T -- \"$$credential_snapshot_tmp\" $(GUI_SIGNING_CONTRACT_SNAPSHOT)"
-    ]) {
-      expect(apiContractRecipe.indexOf(admission)).toBeLessThan(
-        apiContractRecipe.indexOf(publication)
-      );
-    }
-    expect(apiContractRecipe).toContain(
-      "mv -T -- \"$$public_snapshot_tmp\" $(GUI_PUBLIC_CONTRACT_SNAPSHOT)"
+    const publication =
+      '$(API_CONTRACT_SNAPSHOT_PUBLISHER) "$$candidate_dir" api-contract';
+    expect(apiContractRecipe.indexOf(admission)).toBeLessThan(
+      apiContractRecipe.indexOf(publication)
     );
-    expect(apiContractRecipe).toContain(
-      "mv -T -- \"$$credential_snapshot_tmp\" $(GUI_SIGNING_CONTRACT_SNAPSHOT)"
-    );
+    expect(apiContractRecipe).toContain(publication);
     expect(apiContractRecipe).toContain(
       "chmod 0644 \"$$public_snapshot_tmp\" \"$$credential_snapshot_tmp\""
     );
