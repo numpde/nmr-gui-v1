@@ -16,6 +16,9 @@ FAKE_MV = REPO_ROOT / "tests" / "integration" / "fake-mv-publication.py"
 FAKE_RM = REPO_ROOT / "tests" / "integration" / "fake-rm-publication.py"
 PUBLIC_SNAPSHOT = "nmr_api_public.v1.json"
 SIGNING_SNAPSHOT = "user_private_signing.v1.schema.json"
+TARGET_BACKUP_MOVE = 1
+CANDIDATE_PUBLICATION_MOVE = 2
+FIRST_ROLLBACK_MOVE = 3
 
 
 class ApiContractSnapshotPublicationTests(unittest.TestCase):
@@ -36,23 +39,23 @@ class ApiContractSnapshotPublicationTests(unittest.TestCase):
         (directory / PUBLIC_SNAPSHOT).write_bytes(public)
         (directory / SIGNING_SNAPSHOT).write_bytes(signing)
 
-    @staticmethod
-    def read_pair(directory: Path) -> tuple[bytes | None, bytes | None]:
+    def read_pair(self, directory: Path) -> tuple[bytes | None, bytes | None]:
+        self.assertTrue(directory.is_dir(), f"snapshot directory is missing: {directory}")
+
         def read(name: str) -> bytes | None:
             path = directory / name
             return path.read_bytes() if path.exists() else None
 
         return read(PUBLIC_SNAPSHOT), read(SIGNING_SNAPSHOT)
 
-    def run_publisher(
+    def start_publisher(
         self,
         *,
         fail_moves: tuple[int, ...] = (),
         mutate_before_failure: bool = False,
         block_moves: tuple[int, ...] = (),
         fail_prior_cleanup: bool = False,
-        wait: bool = True,
-    ) -> subprocess.CompletedProcess[str] | subprocess.Popen[str]:
+    ) -> subprocess.Popen[str]:
         environment = dict(os.environ)
         if fail_moves or block_moves:
             bin_dir = self.root / "bin"
@@ -87,7 +90,7 @@ class ApiContractSnapshotPublicationTests(unittest.TestCase):
                     "REAL_RM": shutil.which("rm", path=os.environ["PATH"]) or "/bin/rm",
                 }
             )
-        process = subprocess.Popen(
+        return subprocess.Popen(
             ["/bin/sh", str(PUBLISHER), str(self.candidate), str(self.target)],
             env=environment,
             text=True,
@@ -95,8 +98,19 @@ class ApiContractSnapshotPublicationTests(unittest.TestCase):
             stderr=subprocess.PIPE,
             start_new_session=True,
         )
-        if not wait:
-            return process
+
+    def run_publisher(
+        self,
+        *,
+        fail_moves: tuple[int, ...] = (),
+        mutate_before_failure: bool = False,
+        fail_prior_cleanup: bool = False,
+    ) -> subprocess.CompletedProcess[str]:
+        process = self.start_publisher(
+            fail_moves=fail_moves,
+            mutate_before_failure=mutate_before_failure,
+            fail_prior_cleanup=fail_prior_cleanup,
+        )
         stdout, stderr = process.communicate()
         return subprocess.CompletedProcess(
             process.args, process.returncode, stdout, stderr
@@ -141,7 +155,7 @@ class ApiContractSnapshotPublicationTests(unittest.TestCase):
             (None, None),
         )
         for prior_pair in prior_pairs:
-            for fail_move in (1, 2):
+            for fail_move in (TARGET_BACKUP_MOVE, CANDIDATE_PUBLICATION_MOVE):
                 for mutate_before_failure in (False, True):
                     with self.subTest(
                         prior_pair=prior_pair,
@@ -197,7 +211,9 @@ class ApiContractSnapshotPublicationTests(unittest.TestCase):
     def test_retains_prior_snapshots_when_rollback_fails(self) -> None:
         self.write_pair(self.target, b"old-public", b"old-signing")
 
-        result = self.run_publisher(fail_moves=(2, 3))
+        result = self.run_publisher(
+            fail_moves=(CANDIDATE_PUBLICATION_MOVE, FIRST_ROLLBACK_MOVE)
+        )
 
         self.assertNotEqual(result.returncode, 0)
         retained_roots = list(self.root.glob(".api-contract-prior.*"))
@@ -212,7 +228,8 @@ class ApiContractSnapshotPublicationTests(unittest.TestCase):
         self.write_pair(self.target, b"old-public", b"old-signing")
 
         result = self.run_publisher(
-            fail_moves=(2, 3), mutate_before_failure=True
+            fail_moves=(CANDIDATE_PUBLICATION_MOVE, FIRST_ROLLBACK_MOVE),
+            mutate_before_failure=True,
         )
 
         self.assertNotEqual(result.returncode, 0)
@@ -242,9 +259,7 @@ class ApiContractSnapshotPublicationTests(unittest.TestCase):
     def test_sigterm_before_commit_restores_the_prior_pair(self) -> None:
         self.write_pair(self.target, b"old-public", b"old-signing")
         blocked_path = self.root / "mv-blocked"
-        process = self.run_publisher(block_moves=(2,), wait=False)
-        self.assertIsInstance(process, subprocess.Popen)
-        assert isinstance(process, subprocess.Popen)
+        process = self.start_publisher(block_moves=(CANDIDATE_PUBLICATION_MOVE,))
         deadline = time.monotonic() + 5
         while not blocked_path.exists() and time.monotonic() < deadline:
             time.sleep(0.01)
@@ -262,7 +277,7 @@ class ApiContractSnapshotPublicationTests(unittest.TestCase):
         )
         self.assert_no_prior_snapshots()
 
-    def test_rejects_a_symlinked_publication_directory(self) -> None:
+    def test_rejects_a_symlinked_target_directory(self) -> None:
         target_alias = self.root / "api-contract-alias"
         target_alias.symlink_to(self.target, target_is_directory=True)
         for alias_argument in (str(target_alias), f"{target_alias}/"):
@@ -280,6 +295,7 @@ class ApiContractSnapshotPublicationTests(unittest.TestCase):
                 self.assertEqual(
                     self.read_pair(self.candidate), (b"new-public", b"new-signing")
                 )
+                self.assertEqual(self.read_pair(self.target), (None, None))
 
 
 if __name__ == "__main__":
