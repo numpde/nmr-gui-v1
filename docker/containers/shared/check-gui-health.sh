@@ -4,17 +4,18 @@ set -eu
 topology="${1:?check-gui-health requires dev-local, dev, or web}"
 max_text_bytes=65536
 script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-expected_path="$(mktemp)"
-download_path="$(mktemp)"
+temporary_directory="$(mktemp -d)"
+expected_path="$temporary_directory/expected-runtime-config.js"
+download_path="$temporary_directory/download"
 cleanup() {
   status="$?"
   cleanup_status=0
   trap - EXIT
   trap '' INT TERM
 
-  rm -f "$expected_path" "$download_path" || cleanup_status="$?"
+  rm -rf "$temporary_directory" || cleanup_status="$?"
   if [ "$cleanup_status" -ne 0 ]; then
-    printf '%s\n' 'GUI health check cleanup failed: temporary files could not be removed.' >&2 || true
+    printf '%s\n' 'GUI health check cleanup failed: the temporary workspace could not be removed.' >&2 || true
     if [ "$status" -eq 0 ]; then
       status="$cleanup_status"
     fi

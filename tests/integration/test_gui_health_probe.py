@@ -62,7 +62,7 @@ class GuiHealthProbeTest(unittest.TestCase):
 
                 self.assertEqual(process.returncode, expected_status, stderr)
                 self.assertEqual(stdout, "")
-                self.assertIn("temporary files could not be removed", stderr)
+                self.assertIn("temporary workspace could not be removed", stderr)
                 self.assertEqual(request_log.read_text(encoding="utf-8"), "request\n")
                 self.assertTrue(cleanup_marker.exists(), "signal exit did not run cleanup")
 
@@ -93,7 +93,7 @@ class GuiHealthProbeTest(unittest.TestCase):
             cleanup_ran = cleanup_marker.exists()
 
         self.assertEqual(completed.returncode, 17)
-        self.assertIn("temporary files could not be removed", completed.stderr)
+        self.assertIn("temporary workspace could not be removed", completed.stderr)
         self.assertTrue(cleanup_ran)
 
     def test_web_probe_rejects_a_failed_partial_index_transfer(self) -> None:
