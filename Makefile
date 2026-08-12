@@ -1303,25 +1303,25 @@ _web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-fr
 	web_cid=""; \
 	cleanup() { \
 		status="$$?"; \
+		cleanup_status=0; \
 		trap - EXIT INT TERM; \
 		if [ -z "$$web_cid" ] && [ -s "$$cidfile" ]; then \
-			web_cid="$$(cat "$$cidfile")"; \
+			if ! web_cid="$$(cat "$$cidfile")"; then cleanup_status=2; fi; \
 		fi; \
 		if [ -n "$$web_cid" ]; then \
 			if [ "$$status" -ne 0 ]; then \
 				docker logs "$$web_cid" >&2 || true; \
 			fi; \
-			if docker rm --force "$$web_cid" >/dev/null; then \
-				:; \
-			else \
-				remove_status="$$?"; \
-				if [ "$$status" -eq 0 ]; then \
-					status="$$remove_status"; \
-				fi; \
-			fi; \
+			if ! docker rm --force "$$web_cid" >/dev/null; then cleanup_status=2; fi; \
 		fi; \
-		rm -f "$$cidfile"; \
-		rmdir "$$cid_dir"; \
+		if ! rm -f "$$cidfile"; then cleanup_status=2; fi; \
+		if ! rmdir "$$cid_dir"; then cleanup_status=2; fi; \
+		if [ "$$cleanup_status" -ne 0 ]; then \
+			printf '%s\n' 'Production web smoke cleanup failed.' >&2; \
+		fi; \
+		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then \
+			status="$$cleanup_status"; \
+		fi; \
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
