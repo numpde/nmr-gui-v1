@@ -370,10 +370,21 @@ define WRITE_PROJECT_RESOURCE_INSPECTIONS
 endef
 
 define ASSERT_PROJECT_OWNERSHIP
-	container_inspect="$$(mktemp)"; \
-	network_inspect="$$(mktemp)"; \
-	volume_inspect="$$(mktemp)"; \
-	cleanup() { rm -f "$$container_inspect" "$$network_inspect" "$$volume_inspect"; }; \
+	inspection_directory="$$(mktemp -d)"; \
+	container_inspect="$$inspection_directory/containers.json"; \
+	network_inspect="$$inspection_directory/networks.json"; \
+	volume_inspect="$$inspection_directory/volumes.json"; \
+	cleanup() { \
+		status="$$?"; \
+		cleanup_status=0; \
+		trap - EXIT; \
+		rm -rf -- "$$inspection_directory" || cleanup_status="$$?"; \
+		if [ "$$cleanup_status" -ne 0 ]; then \
+			printf '%s\n' 'Project ownership inspection cleanup failed.' >&2 || true; \
+			if [ "$$status" -eq 0 ]; then status="$$cleanup_status"; fi; \
+		fi; \
+		exit "$$status"; \
+	}; \
 	trap cleanup EXIT; \
 	$(call WRITE_PROJECT_RESOURCE_INSPECTIONS,,$(1),$$container_inspect,$$network_inspect,$$volume_inspect); \
 	python3 $(INTEGRATION_STATE_CHECKER) ownership \
@@ -671,11 +682,22 @@ define CHECK_INTEGRATION_ADMISSION
 endef
 
 define CHECK_INTEGRATION_STATUS
-	@config_file="$$(mktemp)"; \
-	container_inspect="$$(mktemp)"; \
-	network_inspect="$$(mktemp)"; \
-	volume_inspect="$$(mktemp)"; \
-	cleanup() { rm -f "$$config_file" "$$container_inspect" "$$network_inspect" "$$volume_inspect"; }; \
+	@inspection_directory="$$(mktemp -d)"; \
+	config_file="$$inspection_directory/compose.json"; \
+	container_inspect="$$inspection_directory/containers.json"; \
+	network_inspect="$$inspection_directory/networks.json"; \
+	volume_inspect="$$inspection_directory/volumes.json"; \
+	cleanup() { \
+		status="$$?"; \
+		cleanup_status=0; \
+		trap - EXIT; \
+		rm -rf -- "$$inspection_directory" || cleanup_status="$$?"; \
+		if [ "$$cleanup_status" -ne 0 ]; then \
+			printf '%s\n' 'Integration status inspection cleanup failed.' >&2 || true; \
+			if [ "$$status" -eq 0 ]; then status="$$cleanup_status"; fi; \
+		fi; \
+		exit "$$status"; \
+	}; \
 	trap cleanup EXIT; \
 	$(FINAL_IMAGE_ENV) $(1) config --format json >"$$config_file"; \
 	hash_output="$$( $(FINAL_IMAGE_ENV) $(1) config --hash "$(3)")"; \
@@ -880,6 +902,7 @@ tests/repo-checks: guard-reviewed-top-level runtime/compose/check guard-npm-deps
 	@tests/integration/test-molecule-reference-receipt.sh
 	@tests/integration/test-npm-deps-build-fingerprint.sh
 	@tests/integration/test-npm-deps-image-pruning-cleanup.sh
+	@tests/integration/test-project-inspection-workspaces.sh
 	@tests/integration/test-web-image-pruning-admission.sh
 	@tests/integration/test-web-image-pruning-cleanup.sh
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/repo-checks)
