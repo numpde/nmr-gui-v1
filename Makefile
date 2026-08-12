@@ -1429,7 +1429,15 @@ __api-contract/update-from-api-repo:
 	credential_snapshot_tmp="$$candidate_dir/$(notdir $(GUI_SIGNING_CONTRACT_SNAPSHOT))"; \
 	cleanup() { \
 		status="$$?"; \
-		rm -rf "$$candidate_dir"; \
+		cleanup_status=0; \
+		trap - EXIT; \
+		if ! rm -rf "$$candidate_dir"; then cleanup_status=2; fi; \
+		if [ "$$cleanup_status" -ne 0 ]; then \
+			printf '%s\n' 'API contract update cleanup failed.' >&2 || true; \
+		fi; \
+		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then \
+			status="$$cleanup_status"; \
+		fi; \
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
