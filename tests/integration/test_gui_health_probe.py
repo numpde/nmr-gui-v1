@@ -2,17 +2,100 @@ from __future__ import annotations
 
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import signal
 import subprocess
+import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
 HEALTH_PROBE = ROOT / "docker/containers/shared/check-gui-health.sh"
+TEST_COMMAND = ROOT / "tests/integration/health-probe-test-command.py"
 
 
 class GuiHealthProbeTest(unittest.TestCase):
+    def test_interrupts_stop_the_probe_while_a_health_request_is_pending(self) -> None:
+        for interrupt, expected_status in (
+            (signal.SIGINT, 130),
+            (signal.SIGTERM, 143),
+        ):
+            with self.subTest(interrupt=interrupt.name), tempfile.TemporaryDirectory() as directory:
+                temporary_directory = Path(directory)
+                command_directory = temporary_directory / "bin"
+                command_directory.mkdir()
+                (command_directory / "wget").symlink_to(TEST_COMMAND)
+                (command_directory / "rm").symlink_to(TEST_COMMAND)
+                request_log = temporary_directory / "requests"
+                cleanup_marker = temporary_directory / "cleanup"
+                environment = {
+                    **os.environ,
+                    "PATH": f"{command_directory}:{os.environ['PATH']}",
+                    "HEALTH_REQUEST_LOG": str(request_log),
+                    "HEALTH_CLEANUP_MARKER": str(cleanup_marker),
+                    "HEALTH_CLEANUP_STATUS": "17",
+                    "NMR_API_ORIGIN": "https://api.example.test",
+                    "NMR_GUI_ADMITTED_REVISION": "unadmitted",
+                }
+                process = subprocess.Popen(
+                    [str(HEALTH_PROBE), "web"],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    env=environment,
+                    start_new_session=True,
+                )
+                try:
+                    deadline = time.monotonic() + 5
+                    while not request_log.exists() and time.monotonic() < deadline:
+                        time.sleep(0.01)
+                    self.assertTrue(request_log.exists(), "health request did not start")
+
+                    os.killpg(process.pid, interrupt)
+                    stdout, stderr = process.communicate(timeout=5)
+                finally:
+                    if process.poll() is None:
+                        os.killpg(process.pid, signal.SIGKILL)
+                        process.wait(timeout=5)
+
+                self.assertEqual(process.returncode, expected_status, stderr)
+                self.assertEqual(stdout, "")
+                self.assertIn("temporary files could not be removed", stderr)
+                self.assertEqual(request_log.read_text(encoding="utf-8"), "request\n")
+                self.assertTrue(cleanup_marker.exists(), "signal exit did not run cleanup")
+
+    def test_cleanup_failure_becomes_the_result_of_an_otherwise_healthy_probe(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            temporary_directory = Path(directory)
+            command_directory = temporary_directory / "bin"
+            command_directory.mkdir()
+            (command_directory / "node").symlink_to(TEST_COMMAND)
+            (command_directory / "rm").symlink_to(TEST_COMMAND)
+            cleanup_marker = temporary_directory / "cleanup"
+            environment = {
+                **os.environ,
+                "PATH": f"{command_directory}:{os.environ['PATH']}",
+                "HEALTH_CLEANUP_MARKER": str(cleanup_marker),
+                "HEALTH_CLEANUP_STATUS": "17",
+                "NMR_API_ORIGIN": "https://api.example.test",
+                "NMR_GUI_ADMITTED_REVISION": "unadmitted",
+            }
+
+            completed = subprocess.run(
+                [str(HEALTH_PROBE), "dev"],
+                check=False,
+                capture_output=True,
+                text=True,
+                env=environment,
+            )
+            cleanup_ran = cleanup_marker.exists()
+
+        self.assertEqual(completed.returncode, 17)
+        self.assertIn("temporary files could not be removed", completed.stderr)
+        self.assertTrue(cleanup_ran)
+
     def test_web_probe_rejects_a_failed_partial_index_transfer(self) -> None:
         class PartialResponseHandler(BaseHTTPRequestHandler):
             def do_HEAD(self) -> None:

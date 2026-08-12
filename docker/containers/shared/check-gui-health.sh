@@ -6,8 +6,25 @@ max_text_bytes=65536
 script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 expected_path="$(mktemp)"
 download_path="$(mktemp)"
-cleanup() { rm -f "$expected_path" "$download_path"; }
-trap cleanup EXIT INT TERM
+cleanup() {
+  status="$?"
+  cleanup_status=0
+  trap - EXIT
+  trap '' INT TERM
+
+  rm -f "$expected_path" "$download_path" || cleanup_status="$?"
+  if [ "$cleanup_status" -ne 0 ]; then
+    printf '%s\n' 'GUI health check cleanup failed: temporary files could not be removed.' >&2 || true
+    if [ "$status" -eq 0 ]; then
+      status="$cleanup_status"
+    fi
+  fi
+
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 "$script_dir/write-runtime-config.sh" "$expected_path"
 expected_config="$(cat "$expected_path")"
 
