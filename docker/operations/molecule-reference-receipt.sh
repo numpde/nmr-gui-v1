@@ -46,18 +46,34 @@ write_receipt() {
   printf '\n  }\n}\n'
 }
 
+cleanup_temporary() {
+  status=$?
+  cleanup_status=0
+  trap - EXIT
+  trap '' INT TERM
+
+  rm -f -- "$temporary" || cleanup_status=$?
+  if (( cleanup_status != 0 )); then
+    printf '%s\n' \
+      'Molecule reference receipt cleanup failed: the temporary receipt could not be removed.' >&2 || true
+    if (( status == 0 )); then status=$cleanup_status; fi
+  fi
+
+  exit "$status"
+}
+
 case "$mode" in
   --write)
     directory=$(dirname "$receipt")
     temporary=$(mktemp "$directory/.molecule-reference-receipt.XXXXXX")
-    trap 'rm -f "$temporary"' EXIT
+    trap cleanup_temporary EXIT
     write_receipt > "$temporary"
     mv "$temporary" "$receipt"
     trap - EXIT
     ;;
   --check)
     temporary=$(mktemp)
-    trap 'rm -f "$temporary"' EXIT
+    trap cleanup_temporary EXIT
     write_receipt > "$temporary"
     if ! cmp -s "$temporary" "$receipt"; then
       echo "Approved molecule references are stale because visual inputs changed." >&2
