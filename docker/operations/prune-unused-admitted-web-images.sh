@@ -7,6 +7,13 @@ prefix="${WEB_ADMITTED_IMAGE_PREFIX:?missing_WEB_ADMITTED_IMAGE_PREFIX}"
 candidate_prefix="${WEB_CANDIDATE_IMAGE_PREFIX:?missing_WEB_CANDIDATE_IMAGE_PREFIX}"
 cleaner="$(dirname "$0")/remove-unused-admitted-web-image.sh"
 
+case "$candidate_prefix" in "$prefix"*) prefixes_overlap=1 ;; *) prefixes_overlap=0 ;; esac
+case "$prefix" in "$candidate_prefix"*) prefixes_overlap=1 ;; esac
+if [ "$prefixes_overlap" -eq 1 ]; then
+  printf '%s\n' 'Refusing admitted web image pruning: publication and candidate namespaces overlap.' >&2
+  exit 2
+fi
+
 is_admitted_revision() {
   [ "${#1}" -eq 40 ] || return 1
   case "$1" in *[!0-9a-f]*) return 1 ;; esac
