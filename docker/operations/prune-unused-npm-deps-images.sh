@@ -28,10 +28,24 @@ case "$current_suffix" in
     ;;
 esac
 
-inventory="$(mktemp)"
-unsorted_inventory="$(mktemp)"
-admitted="$(mktemp)"
-trap 'rm -f "$inventory" "$unsorted_inventory" "$admitted"' EXIT
+temporary_directory="$(mktemp -d)"
+inventory="$temporary_directory/inventory"
+unsorted_inventory="$temporary_directory/unsorted-inventory"
+admitted="$temporary_directory/admitted"
+cleanup_temporary_directory() {
+  operation_status="$?"
+  cleanup_status=0
+  trap - EXIT
+  trap '' INT TERM
+  rm -rf -- "$temporary_directory" || cleanup_status="$?"
+  if [ "$cleanup_status" -ne 0 ]; then
+    printf '%s\n' 'Dependency image pruning cleanup failed: temporary inventory could not be removed.' >&2 || true
+    if [ "$operation_status" -eq 0 ]; then operation_status="$cleanup_status"; fi
+  fi
+  exit "$operation_status"
+}
+trap cleanup_temporary_directory EXIT
+: >"$admitted"
 docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=${prefix}*" >"$unsorted_inventory"
 docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=${candidate_prefix}*" >>"$unsorted_inventory"
 LC_ALL=C sort "$unsorted_inventory" >"$inventory"
