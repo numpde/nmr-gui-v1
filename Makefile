@@ -1268,10 +1268,36 @@ web/test/runtime:
 
 _web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-from-source
 	@$(call ASSERT_WEB_IMAGE_RECEIPT,,$(WEB_UNADMITTED_REVISION),$(WEB_IMAGE),$(WEB_IMAGE))
-	! docker run --rm \
-		-e NMR_API_ORIGIN=http://api.example.test:8080 \
-		$(WEB_IMAGE) \
-		true
+	@capture_dir="$$(mktemp -d)"; \
+	stdout_file="$$capture_dir/stdout"; \
+	stderr_file="$$capture_dir/stderr"; \
+	trap 'rm -f "$$stdout_file" "$$stderr_file"; rmdir "$$capture_dir"' EXIT; \
+	if docker run --rm \
+			-e NMR_API_ORIGIN=http://api.example.test:8080 \
+			$(WEB_IMAGE) \
+			true >"$$stdout_file" 2>"$$stderr_file"; then \
+		printf '%s\n' 'Production web accepted an HTTP API origin.' >&2; \
+		exit 2; \
+	else \
+		container_status="$$?"; \
+	fi; \
+	if [ "$$container_status" -ne 2 ]; then \
+		cat "$$stderr_file" >&2; \
+		printf '%s\n' \
+			"Production web HTTP-origin probe exited with status $$container_status; expected status 2." >&2; \
+		exit "$$container_status"; \
+	fi; \
+	expected_diagnostic='NMR_API_ORIGIN must be an HTTPS origin when HTTPS is required.'; \
+	if ! printf '%s\n' "$$expected_diagnostic" | cmp -s - "$$stderr_file"; then \
+		cat "$$stderr_file" >&2; \
+		printf '%s\n' 'Production web rejected HTTP for an unexpected reason.' >&2; \
+		exit 2; \
+	fi; \
+	if [ -s "$$stdout_file" ]; then \
+		cat "$$stdout_file" >&2; \
+		printf '%s\n' 'Production web HTTP-origin rejection produced unexpected output.' >&2; \
+		exit 2; \
+	fi
 	docker run --rm \
 		-e NMR_API_ORIGIN=https://api.example.test:8443 \
 		--entrypoint sh \

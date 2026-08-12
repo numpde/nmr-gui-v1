@@ -2452,6 +2452,7 @@ describe("repository shape", () => {
         encoding: "utf8"
       });
       expect(result.status).toBe(2);
+      expect(result.stdout).toBe("");
       expect(result.stderr).toBe(
         "NMR_API_ORIGIN must be an HTTPS origin when HTTPS is required.\n"
       );
