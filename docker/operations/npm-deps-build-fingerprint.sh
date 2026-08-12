@@ -16,11 +16,32 @@ validate_input_path() {
   test -f "$source_root/$relative_path"
 }
 
+remove_digest_manifest() {
+  removal_status=0
+  rm -f -- "$digest_manifest" || removal_status="$?"
+  if [ "$removal_status" -ne 0 ]; then
+    printf '%s\n' \
+      'Dependency build fingerprint cleanup failed: the digest manifest could not be removed.' >&2 || true
+  fi
+  return "$removal_status"
+}
+
+cleanup_digest_manifest() {
+  status="$?"
+  cleanup_status=0
+  trap - EXIT
+  trap '' INT TERM
+
+  remove_digest_manifest || cleanup_status="$?"
+  if [ "$status" -eq 0 ] && [ "$cleanup_status" -ne 0 ]; then status="$cleanup_status"; fi
+  exit "$status"
+}
+
 case "$operation" in
   fingerprint)
     node_image="${3:?npm-deps-build-fingerprint requires the pinned Node image}"
     digest_manifest="$(mktemp)"
-    trap 'rm -f "$digest_manifest"' EXIT
+    trap cleanup_digest_manifest EXIT
     while IFS= read -r relative_path || [ -n "$relative_path" ]; do
       validate_input_path "$relative_path"
       digest_line="$(sha256sum "$source_root/$relative_path")"
@@ -29,7 +50,10 @@ case "$operation" in
     done <"$source_root/$inputs_manifest"
     printf '%s  %s\n' "$node_image" 'DOCKER_BASE_IMAGE_NODE' >>"$digest_manifest"
     manifest_digest_line="$(sha256sum "$digest_manifest")"
-    printf '%s\n' "${manifest_digest_line%% *}"
+    fingerprint="${manifest_digest_line%% *}"
+    trap - EXIT
+    remove_digest_manifest
+    printf '%s\n' "$fingerprint"
     ;;
   capture)
     destination_root="${3:?npm-deps-build-fingerprint capture requires a destination root}"

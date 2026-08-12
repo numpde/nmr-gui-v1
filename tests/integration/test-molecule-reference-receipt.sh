@@ -3,7 +3,7 @@ set -euo pipefail
 
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 receipt_tool="$repo_root/docker/operations/molecule-reference-receipt.sh"
-fake_rm="$repo_root/tests/integration/fake-rm-receipt-cleanup.sh"
+fake_rm="$repo_root/tests/integration/fake-rm-cleanup.sh"
 temporary_directory=$(mktemp -d)
 trap '/bin/rm -rf "$temporary_directory"' EXIT
 
