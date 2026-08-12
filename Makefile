@@ -1466,13 +1466,83 @@ __api-contract/update-from-api-repo:
 	printf '%s\n' "API contract snapshots refreshed from nmr-api-v1 $$source_head."
 
 api-contract/check-from-api-repo:
-	@source_head="$$(git -C "$(NMR_API_REPO)" rev-parse --verify 'HEAD^{commit}')"; \
+	@if ! source_head="$$(git -C "$(NMR_API_REPO)" rev-parse --verify 'HEAD^{commit}')"; then \
+		printf '%s\n' 'API contract source HEAD could not be read from $(NMR_API_REPO).' >&2; \
+		exit 2; \
+	fi; \
+	source_dir="$$(mktemp -d)"; \
+	public_source_file="$$source_dir/public-contract"; \
+	signing_source_file="$$source_dir/signing-contract"; \
+	cleanup() { \
+		status="$$?"; \
+		cleanup_status=0; \
+		trap - EXIT; \
+		if ! rm -rf "$$source_dir"; then cleanup_status=2; fi; \
+		if [ "$$cleanup_status" -ne 0 ]; then \
+			printf '%s\n' 'API contract check cleanup failed.' >&2 || true; \
+		fi; \
+		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then \
+			status="$$cleanup_status"; \
+		fi; \
+		exit "$$status"; \
+	}; \
+	trap cleanup EXIT; \
 	if ! git -C "$(NMR_API_REPO)" show \
 		"$$source_head:$(NMR_API_PUBLIC_CONTRACT_ARTIFACT)" \
-		| cmp -s - $(GUI_PUBLIC_CONTRACT_SNAPSHOT) || \
-		! git -C "$(NMR_API_REPO)" show \
+		>"$$public_source_file"; then \
+		printf '%s\n' 'Public API contract could not be read from $(NMR_API_REPO) HEAD.' >&2; \
+		exit 2; \
+	fi; \
+	if ! git -C "$(NMR_API_REPO)" show \
 		"$$source_head:$(NMR_API_SIGNING_CONTRACT_ARTIFACT)" \
-		| cmp -s - $(GUI_SIGNING_CONTRACT_SNAPSHOT); then \
-		printf '%s\n' 'API contract snapshots differ from $(NMR_API_REPO) HEAD; run make api-contract/update-from-api-repo.' >&2; \
+		>"$$signing_source_file"; then \
+		printf '%s\n' 'Signing contract could not be read from $(NMR_API_REPO) HEAD.' >&2; \
+		exit 2; \
+	fi; \
+	contracts_differ=0; \
+	if [ -L "$(GUI_PUBLIC_CONTRACT_SNAPSHOT)" ]; then \
+		printf '%s\n' 'Public API contract snapshot must be a regular nonsymlink file.' >&2; \
+		exit 2; \
+	elif [ ! -e "$(GUI_PUBLIC_CONTRACT_SNAPSHOT)" ]; then \
+		printf '%s\n' 'Public API contract snapshot is missing.' >&2; \
+		contracts_differ=1; \
+	elif [ ! -f "$(GUI_PUBLIC_CONTRACT_SNAPSHOT)" ]; then \
+		printf '%s\n' 'Public API contract snapshot must be a regular nonsymlink file.' >&2; \
+		exit 2; \
+	elif cmp -s "$$public_source_file" "$(GUI_PUBLIC_CONTRACT_SNAPSHOT)"; then \
+		:; \
+	else \
+		public_comparison_status="$$?"; \
+		if [ "$$public_comparison_status" -eq 1 ]; then \
+			printf '%s\n' 'Public API contract snapshot differs from $(NMR_API_REPO) HEAD.' >&2; \
+			contracts_differ=1; \
+		else \
+			printf '%s\n' 'Public API contract snapshot could not be read.' >&2; \
+			exit 2; \
+		fi; \
+	fi; \
+	if [ -L "$(GUI_SIGNING_CONTRACT_SNAPSHOT)" ]; then \
+		printf '%s\n' 'Signing contract snapshot must be a regular nonsymlink file.' >&2; \
+		exit 2; \
+	elif [ ! -e "$(GUI_SIGNING_CONTRACT_SNAPSHOT)" ]; then \
+		printf '%s\n' 'Signing contract snapshot is missing.' >&2; \
+		contracts_differ=1; \
+	elif [ ! -f "$(GUI_SIGNING_CONTRACT_SNAPSHOT)" ]; then \
+		printf '%s\n' 'Signing contract snapshot must be a regular nonsymlink file.' >&2; \
+		exit 2; \
+	elif cmp -s "$$signing_source_file" "$(GUI_SIGNING_CONTRACT_SNAPSHOT)"; then \
+		:; \
+	else \
+		signing_comparison_status="$$?"; \
+		if [ "$$signing_comparison_status" -eq 1 ]; then \
+			printf '%s\n' 'Signing contract snapshot differs from $(NMR_API_REPO) HEAD.' >&2; \
+			contracts_differ=1; \
+		else \
+			printf '%s\n' 'Signing contract snapshot could not be read.' >&2; \
+			exit 2; \
+		fi; \
+	fi; \
+	if [ "$$contracts_differ" -ne 0 ]; then \
+		printf '%s\n' 'Run make api-contract/update-from-api-repo to refresh the snapshots.' >&2; \
 		exit 1; \
 	fi

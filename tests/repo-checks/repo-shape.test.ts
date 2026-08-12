@@ -2846,14 +2846,16 @@ describe("repository shape", () => {
     expect(apiContractCheckRecipe).toContain(
       "$$source_head:$(NMR_API_PUBLIC_CONTRACT_ARTIFACT)"
     );
+    expect(apiContractCheckRecipe).toContain('>"$$public_source_file"');
     expect(apiContractCheckRecipe).toContain(
-      "cmp -s - $(GUI_PUBLIC_CONTRACT_SNAPSHOT)"
+      'cmp -s "$$public_source_file" "$(GUI_PUBLIC_CONTRACT_SNAPSHOT)"'
     );
     expect(apiContractCheckRecipe).toContain(
       "$$source_head:$(NMR_API_SIGNING_CONTRACT_ARTIFACT)"
     );
+    expect(apiContractCheckRecipe).toContain('>"$$signing_source_file"');
     expect(apiContractCheckRecipe).toContain(
-      "cmp -s - $(GUI_SIGNING_CONTRACT_SNAPSHOT)"
+      'cmp -s "$$signing_source_file" "$(GUI_SIGNING_CONTRACT_SNAPSHOT)"'
     );
     expect(apiContractCheckRecipe).not.toMatch(/\b(?:cp|mv|install|mkdir|docker)\b/);
     expect(publicUpdateRecipe).toContain(
