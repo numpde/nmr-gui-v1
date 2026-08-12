@@ -1271,7 +1271,21 @@ _web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-fr
 	@capture_dir="$$(mktemp -d)"; \
 	stdout_file="$$capture_dir/stdout"; \
 	stderr_file="$$capture_dir/stderr"; \
-	trap 'rm -f "$$stdout_file" "$$stderr_file"; rmdir "$$capture_dir"' EXIT; \
+	cleanup() { \
+		status="$$?"; \
+		cleanup_status=0; \
+		trap - EXIT; \
+		if ! rm -f "$$stdout_file" "$$stderr_file"; then cleanup_status=2; fi; \
+		if ! rmdir "$$capture_dir"; then cleanup_status=2; fi; \
+		if [ "$$cleanup_status" -ne 0 ]; then \
+			printf '%s\n' 'Production web HTTP-origin probe cleanup failed.' >&2 || true; \
+		fi; \
+		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then \
+			status="$$cleanup_status"; \
+		fi; \
+		exit "$$status"; \
+	}; \
+	trap cleanup EXIT; \
 	if docker run --rm \
 			-e NMR_API_ORIGIN=http://api.example.test:8080 \
 			$(WEB_IMAGE) \
@@ -1317,7 +1331,7 @@ _web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-fr
 		if ! rm -f "$$cidfile"; then cleanup_status=2; fi; \
 		if ! rmdir "$$cid_dir"; then cleanup_status=2; fi; \
 		if [ "$$cleanup_status" -ne 0 ]; then \
-			printf '%s\n' 'Production web smoke cleanup failed.' >&2; \
+			printf '%s\n' 'Production web smoke cleanup failed.' >&2 || true; \
 		fi; \
 		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then \
 			status="$$cleanup_status"; \
