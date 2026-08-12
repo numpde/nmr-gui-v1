@@ -29,6 +29,7 @@ run_pruner_with_failing_cleanup() {
   set +e
   diagnostic=$(
     PATH="$temporary_directory/failing-cleanup-bin:$PATH" \
+    TMPDIR="$pruner_temporary_root" \
     FAKE_DOCKER_STATUS="$docker_status" \
     FAKE_RM_ARGUMENTS="$temporary_directory/rm-arguments" \
     NPM_DEPS_IMAGE_PREFIX='nmr-gui/npm-deps:inputs-' \
@@ -41,6 +42,7 @@ run_pruner_with_failing_cleanup() {
   set -e
 
   removed_directory=$(tail -n 1 "$temporary_directory/rm-arguments")
+  [[ ${removed_directory%/*} == "$pruner_temporary_root" ]]
   /bin/rm -rf -- "$removed_directory"
 }
 

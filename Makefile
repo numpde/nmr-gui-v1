@@ -881,6 +881,7 @@ tests/repo-checks: guard-reviewed-top-level runtime/compose/check guard-npm-deps
 	@tests/integration/test-npm-deps-build-fingerprint.sh
 	@tests/integration/test-npm-deps-image-pruning-cleanup.sh
 	@tests/integration/test-web-image-pruning-admission.sh
+	@tests/integration/test-web-image-pruning-cleanup.sh
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/repo-checks)
 
 _tests/repo-checks:

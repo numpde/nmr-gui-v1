@@ -25,9 +25,23 @@ is_image_id() {
   case "${1#sha256:}" in *[!0-9a-f]*) return 1 ;; esac
 }
 
-inventory="$(mktemp)"
-admitted="$(mktemp)"
-trap 'rm -f "$inventory" "$admitted"' EXIT
+temporary_directory="$(mktemp -d)"
+inventory="$temporary_directory/inventory"
+admitted="$temporary_directory/admitted"
+cleanup_temporary_directory() {
+  operation_status="$?"
+  cleanup_status=0
+  trap - EXIT
+  trap '' INT TERM
+  rm -rf -- "$temporary_directory" || cleanup_status="$?"
+  if [ "$cleanup_status" -ne 0 ]; then
+    printf '%s\n' 'Admitted web image pruning cleanup failed: temporary inventory could not be removed.' >&2 || true
+    if [ "$operation_status" -eq 0 ]; then operation_status="$cleanup_status"; fi
+  fi
+  exit "$operation_status"
+}
+trap cleanup_temporary_directory EXIT
+: >"$admitted"
 docker image ls --filter "reference=${prefix}*" --format '{{.Repository}}:{{.Tag}}' >"$inventory"
 docker image ls --filter "reference=${candidate_prefix}*" --format '{{.Repository}}:{{.Tag}}' >>"$inventory"
 
