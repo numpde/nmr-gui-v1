@@ -9,22 +9,26 @@ trap '/bin/rm -rf "$temporary_directory"' EXIT
 mkdir "$temporary_directory/bin"
 ln -s "$repo_root/tests/integration/fake-inspection-mktemp.sh" "$temporary_directory/bin/mktemp"
 ln -s "$repo_root/tests/integration/fake-failing-docker.sh" "$temporary_directory/bin/docker"
+ln -s "$repo_root/tests/integration/fake-successful-make.sh" "$temporary_directory/bin/make"
 
 assert_failed_inspection_leaves_no_workspace() {
   local target=$1
   local expected_docker_call=$2
   local artifact_root="$temporary_directory/artifacts"
   local docker_calls="$temporary_directory/docker-calls"
+  local make_calls="$temporary_directory/make-calls"
   local mktemp_calls="$temporary_directory/mktemp-calls"
   /bin/rm -rf -- \
     "$artifact_root" \
     "$docker_calls" \
+    "$make_calls" \
     "$mktemp_calls" \
     "$temporary_directory/mktemp-state"
   mkdir "$artifact_root"
 
   set +e
   FAKE_DOCKER_CALLS="$docker_calls" \
+  FAKE_MAKE_CALLS="$make_calls" \
   FAKE_MKTEMP_CALLS="$mktemp_calls" \
   FAKE_MKTEMP_ROOT="$artifact_root" \
   FAKE_MKTEMP_STATE="$temporary_directory/mktemp-state" \
@@ -37,14 +41,78 @@ assert_failed_inspection_leaves_no_workspace() {
 
   [[ $status -eq 2 ]]
   [[ $(grep -c '^directory$' "$mktemp_calls") -eq 1 ]]
+  if [[ $target == test-integration-admission ]]; then
+    [[ $(< "$make_calls") == '--no-print-directory guard-project-ownership/test-project' ]]
+  else
+    [[ ! -e $make_calls ]]
+  fi
   [[ $(< "$docker_calls") == "$expected_docker_call" ]]
   [[ -z $(find "$artifact_root" -mindepth 1 -print -quit) ]]
   [[ ! -e "$temporary_directory/mktemp-state" ]]
 }
 
+assert_admission_cleanup_failure() {
+  local checker_status=$1
+  local case_name=$2
+  local artifact_root="$temporary_directory/$case_name-artifacts"
+  local cleanup_bin="$temporary_directory/$case_name-bin"
+  local stderr_file="$temporary_directory/$case_name-stderr"
+  local python_call="$temporary_directory/$case_name-python-call"
+  local python_succeeded="$temporary_directory/$case_name-python-succeeded"
+  mkdir "$artifact_root" "$cleanup_bin"
+  ln -s "$repo_root/tests/integration/fake-inspection-mktemp.sh" "$cleanup_bin/mktemp"
+  ln -s "$repo_root/tests/integration/fake-rm-directory-cleanup.sh" "$cleanup_bin/rm"
+  ln -s "$repo_root/tests/integration/fake-successful-inspection-docker.sh" "$cleanup_bin/docker"
+  ln -s "$repo_root/tests/integration/fake-successful-make.sh" "$cleanup_bin/make"
+  ln -s "$repo_root/tests/integration/fake-recording-python3.sh" "$cleanup_bin/python3"
+
+  set +e
+  FAKE_DOCKER_CALLS="$temporary_directory/$case_name-docker-calls" \
+  FAKE_MAKE_CALLS="$temporary_directory/$case_name-make-calls" \
+  FAKE_MKTEMP_CALLS="$temporary_directory/$case_name-mktemp-calls" \
+  FAKE_MKTEMP_ROOT="$artifact_root" \
+  FAKE_MKTEMP_STATE="$temporary_directory/$case_name-mktemp-state" \
+  FAKE_PYTHON_CALL="$python_call" \
+  FAKE_PYTHON_STATUS="$checker_status" \
+  FAKE_PYTHON_SUCCEEDED="$python_succeeded" \
+  FAKE_RM_ARGUMENTS="$temporary_directory/$case_name-rm-arguments" \
+  NMR_API_ORIGIN=https://api.example.test \
+  NMR_GUI_EDGE_NETWORK=edge-test \
+    make --no-print-directory -f "$fixture" \
+      REPO_ROOT="$repo_root" \
+      FAKE_BIN="$cleanup_bin" \
+      test-integration-admission >/dev/null 2>"$stderr_file"
+  status=$?
+  set -e
+
+  [[ $status -eq 2 ]]
+  grep -Fxq 'Integration admission inspection cleanup failed.' "$stderr_file"
+  [[ $(< "$temporary_directory/$case_name-docker-calls") == \
+    'compose config --format json' ]]
+  [[ $(< "$temporary_directory/$case_name-make-calls") == \
+    '--no-print-directory guard-project-ownership/test-project' ]]
+  [[ $(< "$temporary_directory/$case_name-mktemp-calls") == directory ]]
+  [[ $(< "$temporary_directory/$case_name-rm-arguments") == \
+    $'-rf\n--\n'"$artifact_root/workspace" ]]
+  [[ $(< "$python_call") == *\
+"admit --config $artifact_root/workspace/compose.json"* ]]
+  [[ -f "$artifact_root/workspace/compose.json" ]]
+  if [[ $checker_status -eq 0 ]]; then
+    [[ -f $python_succeeded ]]
+  else
+    [[ ! -e $python_succeeded ]]
+    grep -Fxq 'Integration admission checker failed deliberately.' "$stderr_file"
+  fi
+}
+
+assert_failed_inspection_leaves_no_workspace \
+  test-integration-admission \
+  'compose config --format json'
 assert_failed_inspection_leaves_no_workspace \
   test-project-ownership \
   'ps --all --quiet --filter label=com.docker.compose.project=test-project'
 assert_failed_inspection_leaves_no_workspace \
   test-integration-status \
   'compose config --format json'
+assert_admission_cleanup_failure 0 successful-admission
+assert_admission_cleanup_failure 23 failed-admission

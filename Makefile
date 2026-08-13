@@ -667,8 +667,19 @@ endef
 
 define CHECK_INTEGRATION_ADMISSION
 	@$(MAKE) --no-print-directory "guard-project-ownership/$(1)"; \
-	config_file="$$(mktemp)"; \
-	cleanup() { rm -f "$$config_file"; }; \
+	inspection_directory="$$(mktemp -d)"; \
+	config_file="$$inspection_directory/compose.json"; \
+	cleanup() { \
+		status="$$?"; \
+		cleanup_status=0; \
+		trap - EXIT; \
+		rm -rf -- "$$inspection_directory" || cleanup_status="$$?"; \
+		if [ "$$cleanup_status" -ne 0 ]; then \
+			printf '%s\n' 'Integration admission inspection cleanup failed.' >&2 || true; \
+			if [ "$$status" -eq 0 ]; then status="$$cleanup_status"; fi; \
+		fi; \
+		exit "$$status"; \
+	}; \
 	trap cleanup EXIT; \
 	$(FINAL_IMAGE_ENV) $(2) config --format json >"$$config_file"; \
 	python3 $(INTEGRATION_STATE_CHECKER) admit \
