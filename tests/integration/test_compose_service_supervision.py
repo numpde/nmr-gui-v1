@@ -159,6 +159,17 @@ class ComposeServiceSupervisionTests(unittest.TestCase):
         self.assertIn("still running", result.stderr)
         self.assert_down_once()
 
+    def test_rejects_log_failure_while_the_container_is_running(self) -> None:
+        result = self.run_supervisor(
+            FAKE_CONTAINER_STATE="true 0", FAKE_LOGS_STATUS="23"
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(
+            "Docker log following failed while the service was still running.",
+            result.stderr,
+        )
+        self.assert_down_once()
+
     def test_intentional_stop_succeeds_and_cleanup_failure_remains_durable(self) -> None:
         with self.live_stop_request():
             stopped = self.run_supervisor(FAKE_CONTAINER_STATE="false 143")

@@ -301,7 +301,9 @@ def supervise(
     if running == "false":
         return int(exit_code_text)
     if logs_status != 0:
-        return signal_status(logs_status)
+        raise SupervisionError(
+            "Docker log following failed while the service was still running."
+        )
     raise SupervisionError("Docker log following ended while the service was still running.")
 
 
