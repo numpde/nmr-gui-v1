@@ -5,7 +5,9 @@ repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 fingerprinter="$repo_root/docker/operations/npm-deps-build-fingerprint.sh"
 fake_mktemp="$repo_root/tests/integration/fake-signalling-mktemp.py"
 fake_rm="$repo_root/tests/integration/fake-rm-cleanup.sh"
+fake_signalling_rm="$repo_root/tests/integration/fake-signalling-rm.py"
 real_mktemp=$(command -v mktemp)
+real_rm=$(command -v rm)
 temporary_directory=$(mktemp -d)
 trap '/bin/rm -rf "$temporary_directory"' EXIT
 
@@ -59,6 +61,24 @@ set -e
 [[ $fingerprint_status -eq 143 ]]
 [[ ! -s "$temporary_directory/interrupted-stdout" ]]
 [[ -z $(find "$manifest_directory" -mindepth 1 -print -quit) ]]
+
+release_bin="$temporary_directory/signalling-release-bin"
+release_state="$temporary_directory/signalling-release-state"
+mkdir "$release_bin"
+ln -s "$fake_signalling_rm" "$release_bin/rm"
+set +e
+PATH="$release_bin:$PATH" \
+FAKE_SIGNALLING_RM_STATE="$release_state" \
+REAL_RM="$real_rm" \
+  setsid "$fingerprinter" fingerprint "$captured_inputs" node:test \
+    >"$temporary_directory/release-stdout"
+fingerprint_status=$?
+set -e
+[[ $fingerprint_status -eq 143 ]]
+[[ ! -s "$temporary_directory/release-stdout" ]]
+released_manifest=$(<"$release_state")
+[[ -n $released_manifest ]]
+[[ ! -e $released_manifest ]]
 
 /bin/rm -f -- "$captured_inputs/app/package.json"
 run_fingerprint_with_failing_cleanup "$captured_inputs"
