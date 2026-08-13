@@ -499,28 +499,37 @@ __npm-deps/update-package-lock:
 	if [ -f app/package-lock.json ]; then \
 		lock_before="$$(git hash-object app/package-lock.json)"; \
 	fi; \
-	input_dir="$$(mktemp -d)"; \
-	output_dir="$$(mktemp -d)"; \
+	work_dir="$$(mktemp -d)"; \
+	input_dir="$$work_dir/input"; \
+	output_dir="$$work_dir/output"; \
 	publish_tmp=; \
+	compose_started=0; \
 	cleanup() { \
 		status="$$?"; \
 		cleanup_status=0; \
-		$(COMPOSE_HOST_IDENTITY) \
-			$(DOCKER_BASE_IMAGE_ENV) \
-			$(FINAL_IMAGE_ENV) \
-			NPM_DEPS_INPUT_DIR="$$input_dir" \
-			NPM_DEPS_OUTPUT_DIR="$$output_dir" \
-			$(NPM_DEPS_UPDATE_COMPOSE) down --remove-orphans >/dev/null 2>&1 || cleanup_status="$$?"; \
+		if [ "$$compose_started" -eq 1 ]; then \
+			$(COMPOSE_HOST_IDENTITY) \
+				$(DOCKER_BASE_IMAGE_ENV) \
+				$(FINAL_IMAGE_ENV) \
+				NPM_DEPS_INPUT_DIR="$$input_dir" \
+				NPM_DEPS_OUTPUT_DIR="$$output_dir" \
+				$(NPM_DEPS_UPDATE_COMPOSE) down --remove-orphans >/dev/null 2>&1 || cleanup_status="$$?"; \
+		fi; \
 		if [ -n "$$publish_tmp" ] && ! rm -f "$$publish_tmp"; then cleanup_status=2; fi; \
-		if ! rm -rf "$$input_dir" "$$output_dir"; then cleanup_status=2; fi; \
+		if ! rm -rf "$$work_dir"; then cleanup_status=2; fi; \
+		if [ "$$cleanup_status" -ne 0 ]; then \
+			printf '%s\n' 'Package-lock update cleanup failed.' >&2 || true; \
+		fi; \
 		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then status="$$cleanup_status"; fi; \
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
+	mkdir "$$input_dir" "$$output_dir"; \
 	cp app/package.json "$$input_dir/package.json"; \
 	if [ -f app/package-lock.json ]; then \
 		cp app/package-lock.json "$$input_dir/package-lock.json"; \
 	fi; \
+	compose_started=1; \
 	$(COMPOSE_HOST_IDENTITY) \
 		$(DOCKER_BASE_IMAGE_ENV) \
 		$(FINAL_IMAGE_ENV) \
@@ -913,6 +922,7 @@ tests/repo-checks: guard-reviewed-top-level runtime/compose/check guard-npm-deps
 	@tests/integration/test-molecule-reference-receipt.sh
 	@tests/integration/test-npm-deps-build-fingerprint.sh
 	@tests/integration/test-npm-deps-image-pruning-cleanup.sh
+	@tests/integration/test-package-lock-update-workspace.sh
 	@tests/integration/test-project-inspection-workspaces.sh
 	@tests/integration/test-web-image-pruning-admission.sh
 	@tests/integration/test-web-image-pruning-cleanup.sh
