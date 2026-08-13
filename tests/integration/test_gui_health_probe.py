@@ -17,6 +17,64 @@ TEST_COMMAND = ROOT / "tests/integration/health-probe-test-command.py"
 
 
 class GuiHealthProbeTest(unittest.TestCase):
+    def test_web_probe_stops_receiving_an_oversized_response(self) -> None:
+        class OversizedResponseHandler(BaseHTTPRequestHandler):
+            response_bytes = 8 * 1024 * 1024
+            bytes_sent = 0
+            client_disconnected = False
+
+            def do_HEAD(self) -> None:
+                self.send_response(200)
+                self.send_header("X-Nmr-Gui-Topology", "web")
+                self.end_headers()
+
+            def do_GET(self) -> None:
+                self.send_response(200)
+                self.send_header("X-Nmr-Gui-Topology", "web")
+                self.end_headers()
+                chunk = b"x" * 16384
+                try:
+                    while type(self).bytes_sent < type(self).response_bytes:
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
+                        type(self).bytes_sent += len(chunk)
+                except (BrokenPipeError, ConnectionResetError):
+                    type(self).client_disconnected = True
+
+            def log_message(self, format: str, *args: object) -> None:
+                pass
+
+        with ThreadingHTTPServer(("127.0.0.1", 8080), OversizedResponseHandler) as server:
+            thread = threading.Thread(target=server.serve_forever)
+            thread.start()
+            environment = {
+                **os.environ,
+                "NMR_API_ORIGIN": "https://api.example.test",
+                "NMR_GUI_ADMITTED_REVISION": "unadmitted",
+            }
+            try:
+                completed = subprocess.run(
+                    [str(HEALTH_PROBE), "web"],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    env=environment,
+                )
+            finally:
+                server.shutdown()
+                thread.join()
+
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertIn("exceeded 65536 bytes", completed.stderr)
+        self.assertTrue(
+            OversizedResponseHandler.client_disconnected,
+            "health probe received the complete oversized response",
+        )
+        self.assertLess(
+            OversizedResponseHandler.bytes_sent,
+            OversizedResponseHandler.response_bytes,
+        )
+
     def test_interrupts_stop_the_probe_while_a_health_request_is_pending(self) -> None:
         for interrupt, expected_status in (
             (signal.SIGINT, 130),

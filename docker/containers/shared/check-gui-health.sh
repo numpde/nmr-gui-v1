@@ -7,6 +7,7 @@ script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 temporary_directory="$(mktemp -d)"
 expected_path="$temporary_directory/expected-runtime-config.js"
 download_path="$temporary_directory/download"
+download_status_path="$temporary_directory/download-status"
 cleanup() {
   status="$?"
   cleanup_status=0
@@ -32,13 +33,20 @@ expected_config="$(cat "$expected_path")"
 download_bounded() {
   url="$1"
   max_bytes="$2"
-  if ! wget -q -O "$download_path" "$url"; then
-    printf '%s\n' "GUI web health check failed: could not read $url." >&2
-    exit 1
-  fi
+  rm -f -- "$download_status_path"
+  (
+    set +e
+    wget -q -O - "$url"
+    printf '%s\n' "$?" > "$download_status_path"
+  ) | head -c "$((max_bytes + 1))" > "$download_path"
   byte_count="$(wc -c < "$download_path")"
   if [ "$byte_count" -gt "$max_bytes" ]; then
     printf '%s\n' "GUI web health check failed: $url exceeded $max_bytes bytes." >&2
+    exit 1
+  fi
+  download_status="$(cat "$download_status_path")"
+  if [ "$download_status" -ne 0 ]; then
+    printf '%s\n' "GUI web health check failed: could not read $url." >&2
     exit 1
   fi
 }

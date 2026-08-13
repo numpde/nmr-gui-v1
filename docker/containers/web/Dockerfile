@@ -29,8 +29,8 @@ LABEL ${WEB_PUBLICATION_LABEL}="${WEB_PUBLICATION}"
 # different revisions.
 ENV NMR_GUI_ADMITTED_REVISION="${WEB_ADMITTED_REVISION}"
 
-# The runtime health contract relies only on a capability of this pinned image.
-RUN command -v wget >/dev/null
+# Fail the image build unless the bounded runtime health reader is available.
+RUN command -v wget >/dev/null && command -v head >/dev/null
 
 COPY docker/containers/web/nginx.conf /runtime/nginx.conf.template
 COPY docker/containers/shared/validate-runtime-origin.sh /runtime/validate-runtime-origin.sh
