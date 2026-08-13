@@ -14,6 +14,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 PUBLISHER = REPO_ROOT / "docker" / "operations" / "publish-api-contract-snapshots.sh"
 FAKE_MV = REPO_ROOT / "tests" / "integration" / "fake-mv-publication.py"
 FAKE_MKTEMP = REPO_ROOT / "tests" / "integration" / "fake-signalling-mktemp.py"
+FAKE_FAILING_MKTEMP = (
+    REPO_ROOT / "tests" / "integration" / "fake-failing-mktemp.sh"
+)
 FAKE_RM = REPO_ROOT / "tests" / "integration" / "fake-rm-publication.py"
 PUBLIC_SNAPSHOT = "nmr_api_public.v1.json"
 SIGNING_SNAPSHOT = "user_private_signing.v1.schema.json"
@@ -56,6 +59,7 @@ class ApiContractSnapshotPublicationTests(unittest.TestCase):
         mutate_before_failure: bool = False,
         block_moves: tuple[int, ...] = (),
         fail_prior_cleanup: bool = False,
+        fail_prior_allocation: bool = False,
         signal_before_prior_path_assignment: bool = False,
     ) -> subprocess.Popen[str]:
         environment = dict(os.environ)
@@ -92,6 +96,13 @@ class ApiContractSnapshotPublicationTests(unittest.TestCase):
                     "REAL_RM": shutil.which("rm", path=os.environ["PATH"]) or "/bin/rm",
                 }
             )
+        if fail_prior_allocation:
+            bin_dir = self.root / "bin"
+            bin_dir.mkdir(exist_ok=True)
+            fake_mktemp = bin_dir / "mktemp"
+            fake_mktemp.unlink(missing_ok=True)
+            fake_mktemp.symlink_to(FAKE_FAILING_MKTEMP)
+            environment["PATH"] = f"{bin_dir}:{environment['PATH']}"
         if signal_before_prior_path_assignment:
             bin_dir = self.root / "bin"
             bin_dir.mkdir(exist_ok=True)
@@ -300,6 +311,20 @@ class ApiContractSnapshotPublicationTests(unittest.TestCase):
         _, stderr = process.communicate(timeout=5)
 
         self.assertEqual(process.returncode, 143, stderr)
+        self.assertEqual(
+            self.read_pair(self.candidate), (b"new-public", b"new-signing")
+        )
+        self.assertEqual(self.read_pair(self.target), (None, None))
+        self.assert_no_prior_snapshots()
+
+    def test_failed_prior_allocation_does_not_invent_retained_state(self) -> None:
+        process = self.start_publisher(fail_prior_allocation=True)
+
+        _, stderr = process.communicate(timeout=5)
+
+        self.assertEqual(process.returncode, 1, stderr)
+        self.assertNotIn("rollback is incomplete", stderr)
+        self.assertNotIn("prior snapshots remain", stderr)
         self.assertEqual(
             self.read_pair(self.candidate), (b"new-public", b"new-signing")
         )

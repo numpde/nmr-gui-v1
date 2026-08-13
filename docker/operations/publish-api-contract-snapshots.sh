@@ -94,7 +94,10 @@ cleanup() {
     fi
   fi
 
-  if [ "$rollback_complete" -eq 1 ] && [ -n "$prior_root" ]; then
+  if [ "$rollback_complete" -eq 0 ]; then
+    printf '%s\n' \
+      "API contract snapshot rollback is incomplete; prior snapshots remain at $prior_root." >&2 || true
+  elif [ -n "$prior_root" ]; then
     if ! rm -rf -- "$prior_root"; then
       cleanup_status=2
       if [ "$publication_committed" -eq 1 ]; then
@@ -105,9 +108,6 @@ cleanup() {
           "API contract snapshot rollback completed, but temporary state remains at $prior_root." >&2 || true
       fi
     fi
-  else
-    printf '%s\n' \
-      "API contract snapshot rollback is incomplete; prior snapshots remain at $prior_root." >&2 || true
   fi
 
   if [ "$cleanup_status" -ne 0 ]; then
