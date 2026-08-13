@@ -25,15 +25,16 @@ is_image_id() {
   case "${1#sha256:}" in *[!0-9a-f]*) return 1 ;; esac
 }
 
-temporary_directory="$(mktemp -d)"
-inventory="$temporary_directory/inventory"
-admitted="$temporary_directory/admitted"
+temporary_directory=
+deferred_signal_status=0
 cleanup_temporary_directory() {
   operation_status="$?"
   cleanup_status=0
   trap - EXIT
   trap '' INT TERM
-  rm -rf -- "$temporary_directory" || cleanup_status="$?"
+  if [ -n "$temporary_directory" ]; then
+    rm -rf -- "$temporary_directory" || cleanup_status="$?"
+  fi
   if [ "$cleanup_status" -ne 0 ]; then
     printf '%s\n' 'Admitted web image pruning cleanup failed: temporary inventory could not be removed.' >&2 || true
     if [ "$operation_status" -eq 0 ]; then operation_status="$cleanup_status"; fi
@@ -41,6 +42,16 @@ cleanup_temporary_directory() {
   exit "$operation_status"
 }
 trap cleanup_temporary_directory EXIT
+trap 'deferred_signal_status=130' INT
+trap 'deferred_signal_status=143' TERM
+
+temporary_directory="$(mktemp -d)"
+inventory="$temporary_directory/inventory"
+admitted="$temporary_directory/admitted"
+[ "$deferred_signal_status" -eq 0 ] || exit "$deferred_signal_status"
+
+trap 'exit 130' INT
+trap 'exit 143' TERM
 : >"$admitted"
 docker image ls --filter "reference=${prefix}*" --format '{{.Repository}}:{{.Tag}}' >"$inventory"
 docker image ls --filter "reference=${candidate_prefix}*" --format '{{.Repository}}:{{.Tag}}' >>"$inventory"

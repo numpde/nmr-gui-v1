@@ -13,7 +13,7 @@ import unittest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PUBLISHER = REPO_ROOT / "docker" / "operations" / "publish-api-contract-snapshots.sh"
 FAKE_MV = REPO_ROOT / "tests" / "integration" / "fake-mv-publication.py"
-FAKE_MKTEMP = REPO_ROOT / "tests" / "integration" / "fake-mktemp-publication.py"
+FAKE_MKTEMP = REPO_ROOT / "tests" / "integration" / "fake-signalling-mktemp.py"
 FAKE_RM = REPO_ROOT / "tests" / "integration" / "fake-rm-publication.py"
 PUBLIC_SNAPSHOT = "nmr_api_public.v1.json"
 SIGNING_SNAPSHOT = "user_private_signing.v1.schema.json"

@@ -12,6 +12,6 @@ created_path = subprocess.check_output(
     [real_mktemp, *sys.argv[1:]],
     text=True,
 ).strip()
-publisher_pid = os.getsid(0)
-os.kill(publisher_pid, signal.SIGTERM)
+operation_pid = os.getsid(0)
+os.kill(operation_pid, signal.SIGTERM)
 print(created_path, flush=True)
