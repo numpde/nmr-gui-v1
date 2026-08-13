@@ -3,7 +3,9 @@ set -euo pipefail
 
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 fingerprinter="$repo_root/docker/operations/npm-deps-build-fingerprint.sh"
+fake_mktemp="$repo_root/tests/integration/fake-signalling-mktemp.py"
 fake_rm="$repo_root/tests/integration/fake-rm-cleanup.sh"
+real_mktemp=$(command -v mktemp)
 temporary_directory=$(mktemp -d)
 trap '/bin/rm -rf "$temporary_directory"' EXIT
 
@@ -41,6 +43,22 @@ run_fingerprint_with_failing_cleanup "$captured_inputs"
 [[ $fingerprint_status -eq 17 ]]
 [[ -z $fingerprint_output ]]
 assert_contains "$fingerprint_diagnostic" 'the digest manifest could not be removed'
+
+signalling_bin="$temporary_directory/signalling-allocation-bin"
+manifest_directory="$temporary_directory/interrupted-manifest"
+mkdir "$signalling_bin" "$manifest_directory"
+ln -s "$fake_mktemp" "$signalling_bin/mktemp"
+set +e
+PATH="$signalling_bin:$PATH" \
+REAL_MKTEMP="$real_mktemp" \
+TMPDIR="$manifest_directory" \
+  setsid "$fingerprinter" fingerprint "$captured_inputs" node:test \
+    >"$temporary_directory/interrupted-stdout"
+fingerprint_status=$?
+set -e
+[[ $fingerprint_status -eq 143 ]]
+[[ ! -s "$temporary_directory/interrupted-stdout" ]]
+[[ -z $(find "$manifest_directory" -mindepth 1 -print -quit) ]]
 
 /bin/rm -f -- "$captured_inputs/app/package.json"
 run_fingerprint_with_failing_cleanup "$captured_inputs"

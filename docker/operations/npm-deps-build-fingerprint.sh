@@ -26,22 +26,42 @@ remove_digest_manifest() {
   return "$removal_status"
 }
 
+digest_manifest=
+deferred_signal_status=0
+
 cleanup_digest_manifest() {
   status="$?"
   cleanup_status=0
   trap - EXIT
   trap '' INT TERM
 
-  remove_digest_manifest || cleanup_status="$?"
+  if [ -n "$digest_manifest" ]; then
+    remove_digest_manifest || cleanup_status="$?"
+  fi
   if [ "$status" -eq 0 ] && [ "$cleanup_status" -ne 0 ]; then status="$cleanup_status"; fi
   exit "$status"
+}
+
+handle_digest_manifest_signal() {
+  deferred_signal_status="$1"
+  if [ -n "$digest_manifest" ]; then
+    exit "$deferred_signal_status"
+  fi
+}
+
+create_owned_digest_manifest() {
+  trap cleanup_digest_manifest EXIT
+  trap 'handle_digest_manifest_signal 130' INT
+  trap 'handle_digest_manifest_signal 143' TERM
+
+  digest_manifest="$(mktemp)"
+  [ "$deferred_signal_status" -eq 0 ] || exit "$deferred_signal_status"
 }
 
 case "$operation" in
   fingerprint)
     node_image="${3:?npm-deps-build-fingerprint requires the pinned Node image}"
-    digest_manifest="$(mktemp)"
-    trap cleanup_digest_manifest EXIT
+    create_owned_digest_manifest
     while IFS= read -r relative_path || [ -n "$relative_path" ]; do
       validate_input_path "$relative_path"
       digest_line="$(sha256sum "$source_root/$relative_path")"
