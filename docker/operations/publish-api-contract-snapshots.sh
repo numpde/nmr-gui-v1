@@ -61,11 +61,12 @@ unexpected_target="$({ find "$target_dir" -mindepth 1 -maxdepth 1 \
 }
 
 target_parent="$(dirname "$target_dir")"
-prior_root="$(mktemp -d "$target_parent/.api-contract-prior.XXXXXX")"
-prior_dir="$prior_root/previous"
+prior_root=
+prior_dir=
 target_move_started=0
 candidate_move_started=0
 publication_committed=0
+deferred_signal_status=0
 
 cleanup() {
   status="$?"
@@ -93,7 +94,7 @@ cleanup() {
     fi
   fi
 
-  if [ "$rollback_complete" -eq 1 ]; then
+  if [ "$rollback_complete" -eq 1 ] && [ -n "$prior_root" ]; then
     if ! rm -rf -- "$prior_root"; then
       cleanup_status=2
       if [ "$publication_committed" -eq 1 ]; then
@@ -116,6 +117,13 @@ cleanup() {
 }
 
 trap cleanup EXIT
+trap 'deferred_signal_status=130' INT
+trap 'deferred_signal_status=143' TERM
+
+prior_root="$(mktemp -d "$target_parent/.api-contract-prior.XXXXXX")"
+prior_dir="$prior_root/previous"
+[ "$deferred_signal_status" -eq 0 ] || exit "$deferred_signal_status"
+
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
