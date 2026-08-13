@@ -9,7 +9,10 @@ services:
           - nmr-gui-dev
     healthcheck:
       test: ["CMD", "/runtime/check-gui-health.sh", "dev"]
-      interval: 2s
-      timeout: 10s
-      retries: 30
-      start_period: 2s
+      # Probe promptly during startup, then limit Docker exec/FIFO pressure on
+      # constrained development hosts.
+      interval: 30s
+      timeout: 30s
+      retries: 3
+      start_period: 60s
+      start_interval: 5s

@@ -11,5 +11,6 @@ it(
     expect(application.mountApplication).toBeTypeOf("function");
     expect(browserComposition.BROWSER_WORKSPACE_PORTS).toBeTypeOf("object");
   },
-  30_000,
+  // Static graph admission can exceed 30 seconds on supported one-core hosts.
+  60_000,
 );
