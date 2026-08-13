@@ -17,6 +17,70 @@ TEST_COMMAND = ROOT / "tests/integration/health-probe-test-command.py"
 
 
 class GuiHealthProbeTest(unittest.TestCase):
+    def test_web_probe_names_an_unavailable_entry_asset(self) -> None:
+        runtime_config = (
+            'window.__NMR_GUI_RUNTIME_CONFIG__ = '
+            '{"nmrApiOrigin":"https://api.example.test","sourceCommit":null};\n'
+        ).encode()
+
+        class MissingAssetHandler(BaseHTTPRequestHandler):
+            def do_HEAD(self) -> None:
+                if self.path == "/":
+                    self.send_response(200)
+                    self.send_header("X-Nmr-Gui-Topology", "web")
+                else:
+                    self.send_response(404)
+                self.end_headers()
+
+            def do_GET(self) -> None:
+                if self.path == "/":
+                    body = (
+                        b'<div id="root"></div>'
+                        b'<script src="/runtime-config.js"></script>'
+                        b'<script type="module" src="/assets/app-test.js"></script>'
+                    )
+                elif self.path == "/runtime-config.js":
+                    body = runtime_config
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                if self.path == "/":
+                    self.send_header("X-Nmr-Gui-Topology", "web")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, format: str, *args: object) -> None:
+                pass
+
+        with ThreadingHTTPServer(("127.0.0.1", 8080), MissingAssetHandler) as server:
+            thread = threading.Thread(target=server.serve_forever)
+            thread.start()
+            environment = {
+                **os.environ,
+                "NMR_API_ORIGIN": "https://api.example.test",
+                "NMR_GUI_ADMITTED_REVISION": "unadmitted",
+            }
+            try:
+                completed = subprocess.run(
+                    [str(HEALTH_PROBE), "web"],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    env=environment,
+                )
+            finally:
+                server.shutdown()
+                thread.join()
+
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertIn(
+            "could not read headers from /assets/app-test.js",
+            completed.stderr,
+        )
+
     def test_web_probe_stops_receiving_an_oversized_response(self) -> None:
         class OversizedResponseHandler(BaseHTTPRequestHandler):
             response_bytes = 8 * 1024 * 1024

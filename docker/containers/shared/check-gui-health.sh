@@ -141,9 +141,17 @@ case "$topology" in
       /assets/*-*.js) ;;
       *) exit 1 ;;
     esac
-    asset_headers="$(wget -S --spider "$origin$1" 2>&1)"
-    printf '%s\n' "$asset_headers" |
-      grep -i 'content-type:.*\(javascript\|ecmascript\)' >/dev/null
+    if ! asset_headers="$(wget -S --spider "$origin$1" 2>&1)"; then
+      printf '%s\n' \
+        "GUI web health check failed: could not read headers from $1." >&2
+      exit 1
+    fi
+    if ! printf '%s\n' "$asset_headers" |
+      grep -i 'content-type:.*\(javascript\|ecmascript\)' >/dev/null; then
+      printf '%s\n' \
+        "GUI web health check failed: $1 is not served as JavaScript." >&2
+      exit 1
+    fi
     ;;
   *)
     printf '%s\n' 'check-gui-health topology must be dev-local, dev, or web.' >&2
