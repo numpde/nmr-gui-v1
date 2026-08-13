@@ -116,16 +116,20 @@ cleanup() {
   exit "$status"
 }
 
+handle_prior_root_signal() {
+  deferred_signal_status="$1"
+  if [ -n "$prior_root" ]; then
+    exit "$deferred_signal_status"
+  fi
+}
+
 trap cleanup EXIT
-trap 'deferred_signal_status=130' INT
-trap 'deferred_signal_status=143' TERM
+trap 'handle_prior_root_signal 130' INT
+trap 'handle_prior_root_signal 143' TERM
 
 prior_root="$(mktemp -d "$target_parent/.api-contract-prior.XXXXXX")"
 prior_dir="$prior_root/previous"
 [ "$deferred_signal_status" -eq 0 ] || exit "$deferred_signal_status"
-
-trap 'exit 130' INT
-trap 'exit 143' TERM
 
 target_move_started=1
 mv -T -- "$target_dir" "$prior_dir"

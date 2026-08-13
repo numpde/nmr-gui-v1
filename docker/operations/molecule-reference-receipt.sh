@@ -67,7 +67,7 @@ cleanup_temporary() {
   exit "$status"
 }
 
-defer_signal_until_temporary_is_owned() {
+handle_temporary_receipt_signal() {
   deferred_signal_status=$1
   if [[ -n $temporary ]]; then
     exit "$deferred_signal_status"
@@ -76,8 +76,8 @@ defer_signal_until_temporary_is_owned() {
 
 create_owned_temporary_receipt() {
   trap cleanup_temporary EXIT
-  trap 'defer_signal_until_temporary_is_owned 130' INT
-  trap 'defer_signal_until_temporary_is_owned 143' TERM
+  trap 'handle_temporary_receipt_signal 130' INT
+  trap 'handle_temporary_receipt_signal 143' TERM
 
   temporary=$(mktemp "$@")
   (( deferred_signal_status == 0 )) || exit "$deferred_signal_status"

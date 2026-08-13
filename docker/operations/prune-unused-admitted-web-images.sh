@@ -41,17 +41,20 @@ cleanup_temporary_directory() {
   fi
   exit "$operation_status"
 }
+handle_temporary_directory_signal() {
+  deferred_signal_status="$1"
+  if [ -n "$temporary_directory" ]; then
+    exit "$deferred_signal_status"
+  fi
+}
 trap cleanup_temporary_directory EXIT
-trap 'deferred_signal_status=130' INT
-trap 'deferred_signal_status=143' TERM
+trap 'handle_temporary_directory_signal 130' INT
+trap 'handle_temporary_directory_signal 143' TERM
 
 temporary_directory="$(mktemp -d)"
 inventory="$temporary_directory/inventory"
 admitted="$temporary_directory/admitted"
 [ "$deferred_signal_status" -eq 0 ] || exit "$deferred_signal_status"
-
-trap 'exit 130' INT
-trap 'exit 143' TERM
 : >"$admitted"
 docker image ls --filter "reference=${prefix}*" --format '{{.Repository}}:{{.Tag}}' >"$inventory"
 docker image ls --filter "reference=${candidate_prefix}*" --format '{{.Repository}}:{{.Tag}}' >>"$inventory"
