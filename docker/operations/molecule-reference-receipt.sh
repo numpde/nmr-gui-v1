@@ -46,13 +46,18 @@ write_receipt() {
   printf '\n  }\n}\n'
 }
 
+temporary=
+deferred_signal_status=0
+
 cleanup_temporary() {
   status=$?
   cleanup_status=0
   trap - EXIT
   trap '' INT TERM
 
-  rm -f -- "$temporary" || cleanup_status=$?
+  if [[ -n $temporary ]]; then
+    rm -f -- "$temporary" || cleanup_status=$?
+  fi
   if (( cleanup_status != 0 )); then
     printf '%s\n' \
       'Molecule reference receipt cleanup failed: the temporary receipt could not be removed.' >&2 || true
@@ -62,18 +67,33 @@ cleanup_temporary() {
   exit "$status"
 }
 
+defer_signal_until_temporary_is_owned() {
+  deferred_signal_status=$1
+  if [[ -n $temporary ]]; then
+    exit "$deferred_signal_status"
+  fi
+}
+
+create_owned_temporary_receipt() {
+  trap cleanup_temporary EXIT
+  trap 'defer_signal_until_temporary_is_owned 130' INT
+  trap 'defer_signal_until_temporary_is_owned 143' TERM
+
+  temporary=$(mktemp "$@")
+  (( deferred_signal_status == 0 )) || exit "$deferred_signal_status"
+}
+
 case "$mode" in
   --write)
     directory=$(dirname "$receipt")
-    temporary=$(mktemp "$directory/.molecule-reference-receipt.XXXXXX")
-    trap cleanup_temporary EXIT
+    create_owned_temporary_receipt \
+      "$directory/.molecule-reference-receipt.XXXXXX"
     write_receipt > "$temporary"
     mv "$temporary" "$receipt"
     trap - EXIT
     ;;
   --check)
-    temporary=$(mktemp)
-    trap cleanup_temporary EXIT
+    create_owned_temporary_receipt
     write_receipt > "$temporary"
     if ! cmp -s "$temporary" "$receipt"; then
       echo "Approved molecule references are stale because visual inputs changed." >&2
