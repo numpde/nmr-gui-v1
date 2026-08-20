@@ -811,7 +811,7 @@ describe("AnalysisResultsPanel", () => {
     expect(screen.getByRole("button", { name: "3. N#CCCC" })).toBeTruthy();
     expect(screen.getByText("2 distinct molecules shown")).toBeTruthy();
 
-    await user.type(filter, "C 6 H 6");
+    await user.type(filter, "C₆H₆");
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "1. c1ccccc1" })).toBeTruthy();
       expect(screen.getByRole("button", { name: "2. C1=CC=CC=C1" })).toBeTruthy();

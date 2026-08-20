@@ -6,6 +6,8 @@ import {
 type ElementCounts = ReadonlyMap<string, number>;
 type FormulaConstraint = number | "any";
 
+const SUBSCRIPT_DIGITS = "₀₁₂₃₄₅₆₇₈₉";
+
 type FormulaFilterQuery = Readonly<{
   constraints: ReadonlyMap<string, FormulaConstraint>;
   allowsUnspecifiedElements: boolean;
@@ -71,7 +73,10 @@ function parseFormulaFilterQuery(
 }
 
 function normalizeFormulaFilter(value: string): string {
-  return value.trim().replace(/\s+/gu, "");
+  return value
+    .trim()
+    .replace(/\s+/gu, "")
+    .replace(/[₀-₉]/gu, (digit) => String(SUBSCRIPT_DIGITS.indexOf(digit)));
 }
 
 function parseFormulaCounts(value: string): ElementCounts | undefined {

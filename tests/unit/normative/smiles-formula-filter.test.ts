@@ -5,6 +5,7 @@ import { matchesMolecularFormulaFilter } from "../../../src/features/workspace/r
 describe("matchesMolecularFormulaFilter", () => {
   it.each([
     ["C13H11NO3", "C13H11NO3"],
+    ["C17H16N2O3", "C₁₇H₁₆N₂O₃"],
     ["C13H11NO3", " C13 H11 N O3 "],
     ["C13H11NO3", "C13*"],
     ["C13H11NO3", "C 13 *"],
