@@ -43,6 +43,7 @@ function panelModel(
 ): SigningPanelModel {
   return {
     credential,
+    rememberedCredentials: [],
     importOpen: false,
     importing: false,
     credentialJsonDraft: "",
@@ -55,8 +56,7 @@ function panelModel(
     persistenceBusy: false,
     primaryRetentionAction: "remember",
     primaryRetentionBusy: false,
-    showAdditionalKeepSessionOnly: false,
-    additionalKeepSessionOnlyBusy: false,
+    rememberedCredentialRemovalBusy: false,
     forgetting: false,
     credentialChangeLocked: false,
     credentialLockedBySignedMutation: false,
@@ -69,7 +69,9 @@ function panelActions(
 ): SigningPanelActions {
   return {
     onRemember: vi.fn(),
-    onKeepSessionOnly: vi.fn(),
+    onRemoveSavedCopy: vi.fn(),
+    onUseRememberedCredential: vi.fn(() => false),
+    onRemoveRememberedCredential: vi.fn(),
     onBeginReplacement: vi.fn(),
     onForget: vi.fn(),
     onFileSelected: vi.fn(),
@@ -109,6 +111,46 @@ describe("SigningPanel", () => {
     );
     expect(screen.getByLabelText("Credential JSON")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
+  });
+
+  it("shows saved credentials only in the import view and routes the selected one", async () => {
+    const user = userEvent.setup();
+    const onUseRememberedCredential = vi.fn(() => true);
+    const onRemoveRememberedCredential = vi.fn();
+    const actions = panelActions({
+      onUseRememberedCredential,
+      onRemoveRememberedCredential
+    });
+    const { rerender } = render(<SigningPanel
+      model={panelModel({ rememberedCredentials: [credential] })}
+      actions={actions}
+    />);
+
+    expect(screen.queryByLabelText("Saved credential")).toBeNull();
+    rerender(<SigningPanel
+      model={panelModel({
+        credential: null,
+        rememberedCredentials: [credential],
+        importOpen: true,
+        persistenceLabel: undefined
+      })}
+      actions={actions}
+    />);
+
+    expect(screen.getByText(
+      `principal:user:test-user — ${CLIENT_SIGNING_CREDENTIAL_ID}`
+    )).toBeTruthy();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Use" }));
+    expect(onUseRememberedCredential).toHaveBeenCalledWith(
+      CLIENT_SIGNING_CREDENTIAL_ID,
+      fingerprint
+    );
+    await user.click(screen.getByRole("button", { name: "Remove saved copy" }));
+    expect(onRemoveRememberedCredential).toHaveBeenCalledWith(
+      CLIENT_SIGNING_CREDENTIAL_ID,
+      fingerprint
+    );
   });
 
   it("translates file and draft events into domain values", () => {
@@ -161,10 +203,10 @@ describe("SigningPanel", () => {
   it("routes primary and additional retention actions", async () => {
     const user = userEvent.setup();
     const onRemember = vi.fn();
-    const onKeepSessionOnly = vi.fn();
+    const onRemoveSavedCopy = vi.fn();
     const { rerender } = render(<SigningPanel
       model={panelModel()}
-      actions={panelActions({ onRemember, onKeepSessionOnly })}
+      actions={panelActions({ onRemember, onRemoveSavedCopy })}
     />);
     await user.click(screen.getByRole("button", {
       name: "Remember in this browser"
@@ -172,16 +214,13 @@ describe("SigningPanel", () => {
     expect(onRemember).toHaveBeenCalledOnce();
 
     rerender(<SigningPanel
-      model={panelModel({
-        primaryRetentionAction: "remember",
-        showAdditionalKeepSessionOnly: true
-      })}
-      actions={panelActions({ onRemember, onKeepSessionOnly })}
+      model={panelModel({ primaryRetentionAction: "remove-saved-copy" })}
+      actions={panelActions({ onRemember, onRemoveSavedCopy })}
     />);
     await user.click(screen.getByRole("button", {
-      name: "Keep session-only"
+      name: "Remove saved copy"
     }));
-    expect(onKeepSessionOnly).toHaveBeenCalledOnce();
+    expect(onRemoveSavedCopy).toHaveBeenCalledOnce();
   });
 
   it("preserves import busy and cancellation controls", () => {

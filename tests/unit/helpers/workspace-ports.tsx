@@ -45,22 +45,34 @@ function deterministicJobSubmissionIdentity(): () => JobCreateIdentity {
 function inertCredentialStore(): RememberedSigningCredentialStore {
   let snapshot: Awaited<ReturnType<RememberedSigningCredentialStore["read"]>> = {
     revision: 0,
-    remembered: null
+    credentials: []
   };
   return {
     read: async () => snapshot,
-    replace: async (expectedRevision, remembered) => {
+    remember: async (expectedRevision, credential) => {
       if (expectedRevision !== snapshot.revision) {
         return { kind: "conflict", snapshot };
       }
       snapshot = {
         revision: snapshot.revision + 1,
-        remembered
+        credentials: [...snapshot.credentials, credential]
       };
-      return {
-        kind: "replaced",
-        snapshot
+      return { kind: "applied", snapshot };
+    },
+    remove: async (expectedRevision, identity) => {
+      if (expectedRevision !== snapshot.revision) {
+        return { kind: "conflict", snapshot };
+      }
+      snapshot = {
+        revision: snapshot.revision + 1,
+        credentials: snapshot.credentials.filter((remembered) =>
+          remembered.apiOrigin !== identity.apiOrigin ||
+          remembered.credential.credentialId !== identity.credentialId ||
+          remembered.credential.publicKeyFingerprint !==
+            identity.publicKeyFingerprint
+        )
       };
+      return { kind: "applied", snapshot };
     }
   };
 }

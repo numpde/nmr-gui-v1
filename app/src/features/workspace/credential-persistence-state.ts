@@ -11,7 +11,7 @@ export type KnownCredentialPersistenceState = Readonly<{
 }>;
 
 export type CredentialPersistenceBusyState = Readonly<{
-  status: "saving" | "keeping-session-only" | "forgetting";
+  status: "saving" | "removing-saved-copy" | "forgetting";
   browserValueWasRemembered: boolean;
   currentWasRemembered: boolean;
 }>;
@@ -23,14 +23,14 @@ export type CredentialPersistenceState =
   | Readonly<{
       status: "error";
       message: string;
-      retry?: "keep-session-only";
+      retry?: "remove-saved-copy";
     }>;
 
 export function persistenceIsBusy(
   state: CredentialPersistenceState
 ): state is CredentialPersistenceBusyState {
   return state.status === "saving" ||
-    state.status === "keeping-session-only" ||
+    state.status === "removing-saved-copy" ||
     state.status === "forgetting";
 }
 

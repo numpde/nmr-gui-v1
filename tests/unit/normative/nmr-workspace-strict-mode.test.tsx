@@ -42,17 +42,24 @@ function deferred<Value>() {
 }
 
 function credentialStore() {
-  const replace = vi.fn<RememberedSigningCredentialStore["replace"]>(
+  const remember = vi.fn<RememberedSigningCredentialStore["remember"]>(
     async () => ({
-      kind: "replaced",
-      snapshot: { revision: 1, remembered: null }
+      kind: "applied",
+      snapshot: { revision: 1, credentials: [] }
+    })
+  );
+  const remove = vi.fn<RememberedSigningCredentialStore["remove"]>(
+    async () => ({
+      kind: "applied" as const,
+      snapshot: { revision: 1, credentials: [] }
     })
   );
   const port: RememberedSigningCredentialStore = {
-    read: vi.fn(async () => ({ revision: 0, remembered: null })),
-    replace
+    read: vi.fn(async () => ({ revision: 0, credentials: [] })),
+    remember,
+    remove
   };
-  return { port, replace };
+  return { port, remember, remove };
 }
 
 afterEach(cleanup);
@@ -77,7 +84,7 @@ describe("NMR workspace Strict Mode lifecycle", () => {
     const draft = screen.getByLabelText("Credential JSON");
     fireEvent.change(draft, { target: { value: "editable draft" } });
     expect((draft as HTMLTextAreaElement).value).toBe("editable draft");
-    expect(store.replace).not.toHaveBeenCalled();
+    expect(store.remove).not.toHaveBeenCalled();
 
     fireEvent.change(draft, { target: { value: CLIENT_SIGNING_JSON } });
     await user.click(screen.getByRole("button", {
@@ -87,7 +94,7 @@ describe("NMR workspace Strict Mode lifecycle", () => {
     await waitFor(() => expect(importClientSigningJson).toHaveBeenCalledOnce());
     expect(importClientSigningJson).toHaveBeenCalledWith(CLIENT_SIGNING_JSON);
     await screen.findByText(CLIENT_SIGNING_CREDENTIAL_ID);
-    await waitFor(() => expect(store.replace).toHaveBeenCalledOnce());
+    await waitFor(() => expect(store.remove).toHaveBeenCalledOnce());
     const replaceCredential = screen.getByRole("button", { name: "Replace" });
     await waitFor(() => expect(document.activeElement).toBe(replaceCredential));
 
@@ -98,7 +105,7 @@ describe("NMR workspace Strict Mode lifecycle", () => {
 
     expect(screen.getByRole("button", { name: "Replace" })).toBeTruthy();
     expect(importClientSigningJson).toHaveBeenCalledOnce();
-    expect(store.replace).toHaveBeenCalledOnce();
+    expect(store.remove).toHaveBeenCalledOnce();
   });
 
   it("keeps speculative capabilities inert until their render commits", async () => {
@@ -167,8 +174,8 @@ describe("NMR workspace Strict Mode lifecycle", () => {
       await pendingImport.promise;
     });
     await screen.findByText(CLIENT_SIGNING_CREDENTIAL_ID);
-    await waitFor(() => expect(storeA.replace).toHaveBeenCalledOnce());
-    expect(storeB.replace).not.toHaveBeenCalled();
+    await waitFor(() => expect(storeA.remove).toHaveBeenCalledOnce());
+    expect(storeB.remove).not.toHaveBeenCalled();
     expect(importB).not.toHaveBeenCalled();
 
     releaseSuspension = true;

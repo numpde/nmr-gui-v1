@@ -2,14 +2,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  browserRememberedSigningCredentialStore
+  browserRememberedSigningCredentialStore,
+  rememberedSigningCredentialIdentity
 } from "../../../src/auth/remembered-signing-credential";
 import {
   importClientSigningJson
 } from "../../../src/auth/client-signing-credential";
 import {
-  CLIENT_SIGNING_JSON
+  CLIENT_SIGNING_JSON,
+  credentialRef
 } from "../helpers/client-signing-credential";
+import { principalRef } from "../helpers/public-api-refs";
 
 const indexedDbDescriptor = Object.getOwnPropertyDescriptor(
   globalThis,
@@ -25,34 +28,124 @@ afterEach(() => {
 });
 
 describe("remembered signing credential storage", () => {
-  it("replaces the retired version-2 credential store during upgrade", async () => {
+  it("remembers multiple credentials and removes only the selected identity", async () => {
+    const credential = await importClientSigningJson(CLIENT_SIGNING_JSON);
+    const first = { apiOrigin: "https://api.example.test", credential };
+    const second = {
+      apiOrigin: first.apiOrigin,
+      credential: {
+        ...credential,
+        credentialId: credentialRef("credential:user:other-user:initial"),
+        principalRef: principalRef("principal:user:other-user")
+      }
+    };
     const database = databaseFixture({
       key: "client-signing",
-      version: 2,
+      version: 4,
+      revision: 0,
+      credentials: []
+    });
+    Object.defineProperty(globalThis, "indexedDB", {
+      configurable: true,
+      value: { open: database.open }
+    });
+
+    await expect(browserRememberedSigningCredentialStore.remember(0, first))
+      .resolves.toMatchObject({
+        kind: "applied",
+        snapshot: {
+          revision: 1,
+          credentials: [{ apiOrigin: first.apiOrigin }]
+        }
+      });
+    await expect(browserRememberedSigningCredentialStore.remember(1, second))
+      .resolves.toMatchObject({
+        kind: "applied",
+        snapshot: {
+          revision: 2,
+          credentials: [
+            { apiOrigin: first.apiOrigin },
+            { apiOrigin: second.apiOrigin }
+          ]
+        }
+      });
+    const writesAfterBothCredentials = database.put.mock.calls.length;
+    await expect(browserRememberedSigningCredentialStore.remove(
+      1,
+      rememberedSigningCredentialIdentity(first)
+    )).resolves.toMatchObject({
+      kind: "conflict",
+      snapshot: { revision: 2, credentials: [{}, {}] }
+    });
+    expect(database.put).toHaveBeenCalledTimes(writesAfterBothCredentials);
+    await expect(browserRememberedSigningCredentialStore.remove(
+      2,
+      rememberedSigningCredentialIdentity(first)
+    )).resolves.toMatchObject({
+      kind: "applied",
+      snapshot: {
+        revision: 3,
+        credentials: [{ apiOrigin: second.apiOrigin }]
+      }
+    });
+  });
+
+  it("migrates the version-3 credential into a singleton collection", async () => {
+    const imported = await importClientSigningJson(CLIENT_SIGNING_JSON);
+    const legacyCredential = {
+      apiOrigin: "https://api.example.test",
+      credentialId: imported.credentialId,
+      principalRef: imported.principalRef,
+      publicKeyFingerprint: imported.publicKeyFingerprint,
+      signingKey: imported.signingKey
+    };
+    const database = databaseFixture({
+      key: "client-signing",
+      version: 3,
       revision: 4,
-      remembered: { retired: "version-2 credential" }
-    }, true);
+      remembered: legacyCredential
+    }, 3);
     Object.defineProperty(globalThis, "indexedDB", {
       configurable: true,
       value: { open: database.open }
     });
 
     await expect(browserRememberedSigningCredentialStore.read())
-      .resolves.toEqual({ revision: 0, remembered: null });
+      .resolves.toMatchObject({
+        revision: 4,
+        credentials: [{
+          apiOrigin: "https://api.example.test",
+          credential: { credentialId: imported.credentialId }
+        }]
+      });
 
-    expect(database.open).toHaveBeenCalledWith("nmr-gui-v1", 3);
-    expect(database.deleteObjectStore)
-      .toHaveBeenCalledWith("remembered-credentials");
-    expect(database.createObjectStore).toHaveBeenCalledWith(
-      "remembered-credentials",
-      { keyPath: "key" }
-    );
+    expect(database.open).toHaveBeenCalledWith("nmr-gui-v1", 4);
+    expect(database.deleteObjectStore).not.toHaveBeenCalled();
+    expect(database.createObjectStore).not.toHaveBeenCalled();
     expect(database.put).toHaveBeenCalledWith({
       key: "client-signing",
-      version: 3,
-      revision: 0,
-      remembered: null
+      version: 4,
+      revision: 4,
+      credentials: [legacyCredential]
     });
+  });
+
+  it("aborts rather than erasing a malformed version-3 credential", async () => {
+    const database = databaseFixture({
+      key: "client-signing",
+      version: 3,
+      revision: 4,
+      remembered: { malformed: true }
+    }, 3);
+    Object.defineProperty(globalThis, "indexedDB", {
+      configurable: true,
+      value: { open: database.open }
+    });
+
+    await expect(browserRememberedSigningCredentialStore.read()).rejects
+      .toThrow("Remembered credential database could not be opened.");
+    expect(database.abort).toHaveBeenCalledOnce();
+    expect(database.put).not.toHaveBeenCalled();
   });
 
   it("rejects forged key capabilities and malformed identity metadata", async () => {
@@ -80,9 +173,9 @@ describe("remembered signing credential storage", () => {
     for (const remembered of malformedRecords) {
       const database = databaseFixture({
         key: "client-signing",
-        version: 3,
+        version: 4,
         revision: 1,
-        remembered
+        credentials: [remembered]
       });
       Object.defineProperty(globalThis, "indexedDB", {
         configurable: true,
@@ -101,15 +194,15 @@ describe("remembered signing credential storage", () => {
     const restoredSigningKey = structuredClone(imported.signingKey);
     const database = databaseFixture({
       key: "client-signing",
-      version: 3,
+      version: 4,
       revision: 1,
-      remembered: {
+      credentials: [{
         apiOrigin: "https://api.example.test",
         credentialId: imported.credentialId,
         principalRef: imported.principalRef,
         publicKeyFingerprint: imported.publicKeyFingerprint,
         signingKey: restoredSigningKey
-      }
+      }]
     });
     Object.defineProperty(globalThis, "indexedDB", {
       configurable: true,
@@ -120,7 +213,7 @@ describe("remembered signing credential storage", () => {
     await expect(browserRememberedSigningCredentialStore.read()).resolves
       .toMatchObject({
         revision: 1,
-        remembered: {
+        credentials: [{
           apiOrigin: "https://api.example.test",
           credential: {
             credentialId: imported.credentialId,
@@ -128,13 +221,15 @@ describe("remembered signing credential storage", () => {
             publicKeyFingerprint: imported.publicKeyFingerprint,
             signingKey: restoredSigningKey
           }
-        }
+        }]
       });
   });
 });
 
-function databaseFixture(initial: unknown, upgrade = false) {
+function databaseFixture(initial: unknown, oldVersion?: number) {
   let stored: unknown = initial;
+  let upgradeAborted = false;
+  const abort = vi.fn(() => { upgradeAborted = true; });
   const put = vi.fn((value: unknown) => {
     stored = value;
   });
@@ -149,7 +244,7 @@ function databaseFixture(initial: unknown, upgrade = false) {
     objectStoreNames: {
       contains: vi.fn(() => true)
     },
-    transaction: vi.fn(() => {
+    transaction: vi.fn((_storeName: string) => {
       const transaction = {
         error: null,
         onabort: null as (() => void) | null,
@@ -166,9 +261,12 @@ function databaseFixture(initial: unknown, upgrade = false) {
             queueMicrotask(() => {
               request.result = stored;
               request.onsuccess?.();
-              transaction.oncomplete?.();
+              queueMicrotask(() => transaction.oncomplete?.());
             });
             return request;
+          },
+          put: (value: unknown) => {
+            put(value);
           }
         })
       };
@@ -176,23 +274,52 @@ function databaseFixture(initial: unknown, upgrade = false) {
     })
   };
   const open = vi.fn(() => {
+    upgradeAborted = false;
+    const upgradeTransaction = {
+      abort,
+      objectStore: () => ({
+        get: () => {
+          const read = {
+            error: null,
+            onerror: null as (() => void) | null,
+            onsuccess: null as (() => void) | null,
+            result: undefined as unknown
+          };
+          queueMicrotask(() => {
+            read.result = stored;
+            read.onsuccess?.();
+          });
+          return read;
+        },
+        put
+      })
+    };
     const request = {
       error: null,
       onblocked: null as (() => void) | null,
       onerror: null as (() => void) | null,
       onsuccess: null as (() => void) | null,
-      onupgradeneeded: null as (() => void) | null,
-      result: database
+      onupgradeneeded: null as ((event: IDBVersionChangeEvent) => void) | null,
+      result: database,
+      transaction: upgradeTransaction
     };
     queueMicrotask(() => {
-      if (upgrade) request.onupgradeneeded?.();
-      request.onsuccess?.();
+      if (oldVersion !== undefined) {
+        request.onupgradeneeded?.({ oldVersion } as IDBVersionChangeEvent);
+        queueMicrotask(() => {
+          if (upgradeAborted) request.onerror?.();
+          else request.onsuccess?.();
+        });
+      } else {
+        request.onsuccess?.();
+      }
     });
     return request;
   });
   return {
     createObjectStore,
     deleteObjectStore,
+    abort,
     open,
     put
   };

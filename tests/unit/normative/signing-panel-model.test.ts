@@ -30,6 +30,7 @@ function model(
 ) {
   return signingPanelModel({
     credential: currentCredential,
+    rememberedCredentials: [],
     importWorkflow,
     persistence,
     credentialChangeLocked: false,
@@ -100,10 +101,10 @@ describe("signingPanelModel", () => {
       currentWasRemembered: false
     }, "Credential ready. Saving in this browser."],
     [{
-      status: "keeping-session-only",
+      status: "removing-saved-copy",
       browserValueWasRemembered: true,
       currentWasRemembered: true
-    }, "Credential ready for this session. Removing the saved browser copy."],
+    }, "Credential ready for this session. Removing its saved browser copy."],
     [{
       status: "forgetting",
       browserValueWasRemembered: true,
@@ -133,27 +134,25 @@ describe("signingPanelModel", () => {
 
   it("projects retention actions from browser truth rather than UI guesses", () => {
     expect(model({ status: "remembered" })).toMatchObject({
-      primaryRetentionAction: "keep-session-only",
-      showAdditionalKeepSessionOnly: false
+      primaryRetentionAction: "remove-saved-copy"
     });
     expect(model({ status: "another-credential-remembered" })).toMatchObject({
-      primaryRetentionAction: "remember",
-      showAdditionalKeepSessionOnly: true
+      primaryRetentionAction: "remember"
     });
     expect(model({
       status: "error",
       message: "Browser storage failed.",
-      retry: "keep-session-only"
+      retry: "remove-saved-copy"
     })).toMatchObject({
       persistenceError: "Browser storage failed.",
-      primaryRetentionAction: "remember",
-      showAdditionalKeepSessionOnly: true
+      primaryRetentionAction: "remember"
     });
   });
 
   it("projects busy operations and locks independently", () => {
     expect(signingPanelModel({
       credential,
+      rememberedCredentials: [],
       importWorkflow: { status: "closed" },
       persistence: {
         status: "saving",
@@ -171,18 +170,25 @@ describe("signingPanelModel", () => {
       credentialLockedBySignedMutation: true
     });
     expect(model({
-      status: "keeping-session-only",
+      status: "removing-saved-copy",
       browserValueWasRemembered: true,
       currentWasRemembered: true
     })).toMatchObject({
-      primaryRetentionAction: "keep-session-only",
-      primaryRetentionBusy: true,
-      additionalKeepSessionOnlyBusy: true
+      primaryRetentionAction: "remove-saved-copy",
+      primaryRetentionBusy: true
     });
     expect(model({
       status: "forgetting",
       browserValueWasRemembered: true,
       currentWasRemembered: true
     })).toMatchObject({ persistenceBusy: true, forgetting: true });
+    expect(model({
+      status: "removing-saved-copy",
+      browserValueWasRemembered: true,
+      currentWasRemembered: false
+    }, { status: "editing", draft: "" }, null)).toMatchObject({
+      credentialStatus: "Removing the saved credential from this browser.",
+      rememberedCredentialRemovalBusy: true
+    });
   });
 });

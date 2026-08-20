@@ -14,6 +14,8 @@ import {
   importClientSigningJson
 } from "../../../src/auth/client-signing-credential";
 import type {
+  RememberedSigningCredential,
+  RememberedSigningCredentialIdentity,
   RememberedSigningCredentialStore
 } from "../../../src/auth/remembered-signing-credential";
 import {
@@ -99,6 +101,45 @@ describe("NMR workspace credential storage", () => {
     await screen.findByText("Credential ready and saved in this browser.");
     expect(screen.queryByLabelText("Credential JSON")).toBeNull();
     expect(store.port.read).toHaveBeenCalledWith();
+  });
+
+  it("asks which credential to use when several are saved for this API", async () => {
+    const user = userEvent.setup();
+    const imported = await importClientSigningJson(CREDENTIAL_JSON);
+    const store = memoryCredentialStore();
+    await store.externalReplace(0, [
+      { apiOrigin: RUNTIME_CONFIG.nmrApiOrigin, credential: imported },
+      {
+        apiOrigin: RUNTIME_CONFIG.nmrApiOrigin,
+        credential: otherUserCredential(imported)
+      }
+    ]);
+
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      rememberedSigningCredentialStore: store.port
+    }} />);
+
+    const chooser = await screen.findByLabelText("Saved credential");
+    expect(screen.queryByText("Credential ready and saved in this browser."))
+      .toBeNull();
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+    await user.selectOptions(chooser, screen.getByRole("option", {
+      name: `principal:user:other-user — ${OTHER_CREDENTIAL_ID}`
+    }));
+    await user.click(screen.getByRole("button", { name: "Use" }));
+    await screen.findByText("principal:user:other-user");
+    await screen.findByText("Credential ready and saved in this browser.");
+    expect(button("Remove saved copy")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(button("Replace")));
+
+    await user.click(screen.getByRole("button", { name: "Replace" }));
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.getByText(
+      `principal:user:test-user — ${CREDENTIAL_ID}`
+    )).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Use" }));
+    await screen.findByText("principal:user:test-user");
+    expect(store.all()).toHaveLength(2);
   });
 
   it("uses a superseded restore revision for file-import cleanup", async () => {
@@ -198,14 +239,14 @@ describe("NMR workspace credential storage", () => {
     expect(document.activeElement).toBe(remember);
     releaseRemember();
     const keep = await screen.findByRole("button", {
-      name: "Keep session-only"
+      name: "Remove saved copy"
     });
     expect(keep).toBe(remember);
     expect(document.activeElement).toBe(keep);
 
     const releaseKeep = pauseNextReplacement(store);
     await user.click(keep);
-    expect(button("Keep session-only")).toBe(keep);
+    expect(button("Remove saved copy")).toBe(keep);
     expect(document.activeElement).toBe(keep);
     releaseKeep();
     const rememberAgain = await screen.findByRole("button", {
@@ -254,7 +295,7 @@ describe("NMR workspace credential storage", () => {
     ));
     expect(screen.getByText("Credential ready and saved in this browser."))
       .toBeTruthy();
-    expect(button("Keep session-only")).toBeTruthy();
+    expect(button("Remove saved copy")).toBeTruthy();
     releaseRead?.(store.snapshot());
     await screen.findByText("Credential ready for this session only.");
     expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
@@ -269,10 +310,8 @@ describe("NMR workspace credential storage", () => {
     );
     expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
 
-    await user.click(screen.getByRole("button", {
-      name: "Keep session-only"
-    }));
-    await screen.findByText("Credential ready for this session only.");
+    await user.click(screen.getByRole("button", { name: "Replace" }));
+    await user.click(screen.getByRole("button", { name: "Remove saved copy" }));
     expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
     expect(store.current()).toBeNull();
   });
@@ -319,7 +358,7 @@ describe("NMR workspace credential storage", () => {
     expect(store.current()?.credential.credentialId).toBe(CREDENTIAL_ID);
   });
 
-  it("does not let a stale Forget remove another tab's newer credential", async () => {
+  it("forgets the live credential without removing another tab's saved credential", async () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
@@ -344,16 +383,12 @@ describe("NMR workspace credential storage", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "Forget" }));
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "newer browser value was not removed"
-    );
-    expect(screen.queryByLabelText("Credential JSON")).toBeNull();
+    await screen.findByLabelText("Credential JSON");
     expect(store.current()?.credential.credentialId)
       .toBe(OTHER_CREDENTIAL_ID);
-
-    await user.click(screen.getByRole("button", { name: "Forget" }));
-    await screen.findByLabelText("Credential JSON");
-    expect(store.current()).toBeNull();
+    expect(screen.getByText(
+      `principal:user:other-user — ${OTHER_CREDENTIAL_ID}`
+    )).toBeTruthy();
   });
 
   it("accepts a Forget already completed by another tab", async () => {
@@ -381,7 +416,7 @@ describe("NMR workspace credential storage", () => {
     expect(store.current()).toBeNull();
   });
 
-  it("reports unknown retention when cross-origin session-only cleanup fails", async () => {
+  it("keeps credentials saved for other origins during session-only import", async () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
     const { rerender } = render(
@@ -398,24 +433,14 @@ describe("NMR workspace credential storage", () => {
     await screen.findByText(
       "Credential ready for this session. A credential is saved for another API origin."
     );
-    store.port.replace.mockRejectedValueOnce(new Error("storage denied"));
     await user.click(screen.getByRole("button", { name: "Replace" }));
     await user.click(screen.getByLabelText("Credential JSON"));
     await user.paste(CREDENTIAL_JSON);
 
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "could not remove a previously remembered credential"
-    );
     expect(screen.getByText(
-      "Credential ready for this session. Browser storage status is unknown."
+      "Credential ready for this session. A credential is saved for another API origin."
     )).toBeTruthy();
     expect(store.current()).not.toBeNull();
-
-    await user.click(screen.getByRole("button", {
-      name: "Keep session-only"
-    }));
-    await screen.findByText("Credential ready for this session only.");
-    expect(store.current()).toBeNull();
   });
 
   it("keeps a failed remember explicit while retaining the session credential", async () => {
@@ -532,7 +557,7 @@ describe("NMR workspace credential storage", () => {
     expect(store.current()).not.toBeNull();
   });
 
-  it("removes a different-origin remembered capability for a session-only import", async () => {
+  it("preserves a different-origin saved credential for a session-only import", async () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
     const { rerender } = render(
@@ -553,9 +578,10 @@ describe("NMR workspace credential storage", () => {
     await user.click(screen.getByLabelText("Credential JSON"));
     await user.paste(CREDENTIAL_JSON);
 
-    await screen.findByText("Credential ready for this session only.");
-    expect(store.port.replace).toHaveBeenCalledWith(expect.any(Number), null);
-    expect(store.current()).toBeNull();
+    await screen.findByText(
+      "Credential ready for this session. A credential is saved for another API origin."
+    );
+    expect(store.current()?.apiOrigin).toBe(RUNTIME_CONFIG.nmrApiOrigin);
   });
 
   it("reports an unreadable remembered record without blocking manual import", async () => {
@@ -636,28 +662,53 @@ async function enterRememberedCredential(user: ReturnType<typeof userEvent.setup
 function memoryCredentialStore() {
   let snapshot = {
     revision: 0,
-    remembered: null
+    credentials: []
   } as Awaited<ReturnType<RememberedSigningCredentialStore["read"]>>;
   async function replace(
     expectedRevision: number,
-    remembered: Parameters<RememberedSigningCredentialStore["replace"]>[1]
+    remembered: RememberedSigningCredential |
+      readonly RememberedSigningCredential[] |
+      null
   ) {
     if (expectedRevision !== snapshot.revision) {
       return { kind: "conflict" as const, snapshot };
     }
     snapshot = {
       revision: snapshot.revision + 1,
-      remembered
+      credentials: remembered === null
+        ? []
+        : Array.isArray(remembered) ? remembered : [remembered]
     };
-    return { kind: "replaced" as const, snapshot };
+    return { kind: "applied" as const, snapshot };
   }
   const port = {
     read: vi.fn(async () => snapshot),
-    replace: vi.fn(replace)
-  } satisfies RememberedSigningCredentialStore;
+    replace: vi.fn(replace),
+    remember: vi.fn((revision: number, remembered: RememberedSigningCredential) => {
+      const retained = snapshot.credentials.filter((candidate) =>
+        candidate.apiOrigin !== remembered.apiOrigin ||
+        candidate.credential.credentialId !== remembered.credential.credentialId ||
+        candidate.credential.publicKeyFingerprint !==
+          remembered.credential.publicKeyFingerprint
+      );
+      return port.replace(revision, [...retained, remembered]);
+    }),
+    remove: vi.fn((
+      revision: number,
+      identity: RememberedSigningCredentialIdentity
+    ) => {
+      const retained = snapshot.credentials.filter((remembered) =>
+        remembered.apiOrigin !== identity.apiOrigin ||
+        remembered.credential.credentialId !== identity.credentialId ||
+        remembered.credential.publicKeyFingerprint !== identity.publicKeyFingerprint
+      );
+      return port.replace(revision, retained.length === 0 ? null : retained);
+    })
+  };
   return {
     port,
-    current: () => snapshot.remembered,
+    current: () => snapshot.credentials[0] ?? null,
+    all: () => snapshot.credentials,
     snapshot: () => snapshot,
     externalReplace: replace
   };

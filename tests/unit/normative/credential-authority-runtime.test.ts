@@ -23,7 +23,10 @@ function setup(controller = createCredentialSessionController()) {
   let locked = false;
   const persistence = {
     remember: vi.fn(async () => undefined),
-    keepSessionOnly: vi.fn(async () => undefined),
+    removeSavedCopy: vi.fn(async () => undefined),
+    findRememberedCredential: vi.fn(),
+    credentialSelected: vi.fn(),
+    removeRememberedCredential: vi.fn(async () => undefined),
     forget: vi.fn(async () => true)
   };
   const applySessionChange = vi.fn();
@@ -59,7 +62,7 @@ describe("Credential-authority runtime", () => {
     expect(Object.isFrozen(test.runtime)).toBe(true);
     expect(test.controller.read().credential).toBeNull();
     expect(test.persistence.remember).not.toHaveBeenCalled();
-    expect(test.persistence.keepSessionOnly).not.toHaveBeenCalled();
+    expect(test.persistence.removeSavedCopy).not.toHaveBeenCalled();
     expect(test.persistence.forget).not.toHaveBeenCalled();
   });
 
@@ -79,23 +82,57 @@ describe("Credential-authority runtime", () => {
     expect(test.applySessionChange).toHaveBeenCalledOnce();
   });
 
-  it("admits Remember and Keep session-only only for exact live authority", () => {
+  it("selects and removes only a credential still present in browser storage", () => {
+    const test = setup();
+    const remembered = {
+      apiOrigin: "https://api.example.test",
+      credential
+    };
+    test.persistence.findRememberedCredential.mockReturnValue(remembered);
+
+    expect(test.runtime.selectRemembered(
+      credential.credentialId,
+      credential.publicKeyFingerprint
+    )).toBe(true);
+    expect(test.applySessionChange.mock.calls[0]?.[0].reason).toBe(
+      "browser-selection"
+    );
+    expect(test.persistence.credentialSelected).toHaveBeenCalledWith(credential);
+    test.runtime.removeRemembered(
+      credential.credentialId,
+      credential.publicKeyFingerprint
+    );
+    expect(test.persistence.removeRememberedCredential).toHaveBeenCalledWith({
+      apiOrigin: remembered.apiOrigin,
+      credentialId: credential.credentialId,
+      publicKeyFingerprint: credential.publicKeyFingerprint
+    });
+
+    test.persistence.findRememberedCredential.mockReturnValue(undefined);
+    expect(test.runtime.selectRemembered(
+      credential.credentialId,
+      credential.publicKeyFingerprint
+    )).toBe(false);
+    expect(test.persistence.removeRememberedCredential).toHaveBeenCalledOnce();
+  });
+
+  it("admits Remember and saved-copy removal only for exact live authority", () => {
     const test = setup();
     const current = restore(test);
 
     test.runtime.remember();
-    test.runtime.keepSessionOnly({ ...current });
-    test.runtime.keepSessionOnly(current);
+    test.runtime.removeSavedCopy({ ...current });
+    test.runtime.removeSavedCopy(current);
 
     expect(test.persistence.remember).toHaveBeenCalledWith(current);
-    expect(test.persistence.keepSessionOnly).toHaveBeenCalledOnce();
-    expect(test.persistence.keepSessionOnly).toHaveBeenCalledWith(current);
+    expect(test.persistence.removeSavedCopy).toHaveBeenCalledOnce();
+    expect(test.persistence.removeSavedCopy).toHaveBeenCalledWith(current);
 
     test.setLocked(true);
     test.runtime.remember();
-    test.runtime.keepSessionOnly(current);
+    test.runtime.removeSavedCopy(current);
     expect(test.persistence.remember).toHaveBeenCalledOnce();
-    expect(test.persistence.keepSessionOnly).toHaveBeenCalledOnce();
+    expect(test.persistence.removeSavedCopy).toHaveBeenCalledOnce();
   });
 
   it("removes durable authority before the exact live credential", async () => {

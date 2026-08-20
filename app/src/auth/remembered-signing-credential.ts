@@ -1,5 +1,5 @@
 /**
- * Owns durable browser storage for one API-scoped signing capability.
+ * Owns durable browser storage for API-scoped signing capabilities.
  *
  * IndexedDB receives only the non-extractable CryptoKey and public identity
  * metadata. The imported JSON and private-key encoding never cross this
@@ -15,15 +15,22 @@ import {
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import {
   matchesUserSigningIdentity,
+  USER_SIGNING_IMPORT_CONTRACT,
   type CredentialRef
 } from "./user-signing-import-contract";
 
 const DATABASE_NAME = "nmr-gui-v1";
-const DATABASE_VERSION = 3;
+const DATABASE_VERSION = 4;
 const STORE_NAME = "remembered-credentials";
 const RECORD_KEY = "client-signing";
-const RECORD_VERSION = 3;
+const RECORD_VERSION = 4;
 const ENVELOPE_KEYS = Object.freeze([
+  "key",
+  "version",
+  "revision",
+  "credentials"
+]);
+const LEGACY_ENVELOPE_KEYS = Object.freeze([
   "key",
   "version",
   "revision",
@@ -49,7 +56,7 @@ type RememberedCredentialEnvelope = Readonly<{
   key: typeof RECORD_KEY;
   version: typeof RECORD_VERSION;
   revision: number;
-  remembered: StoredSigningCredential | null;
+  credentials: readonly StoredSigningCredential[];
 }>;
 
 export type RememberedSigningCredential = Readonly<{
@@ -59,12 +66,18 @@ export type RememberedSigningCredential = Readonly<{
 
 export type RememberedSigningCredentialSnapshot = Readonly<{
   revision: number;
-  remembered: RememberedSigningCredential | null;
+  credentials: readonly RememberedSigningCredential[];
 }>;
 
-export type RememberedSigningCredentialReplacementResult =
+export type RememberedSigningCredentialIdentity = Readonly<{
+  apiOrigin: string;
+  credentialId: CredentialRef;
+  publicKeyFingerprint: Ed25519PublicKeyFingerprint;
+}>;
+
+export type RememberedSigningCredentialChangeResult =
   | Readonly<{
-      kind: "replaced";
+      kind: "applied";
       snapshot: RememberedSigningCredentialSnapshot;
     }>
   | Readonly<{
@@ -74,17 +87,22 @@ export type RememberedSigningCredentialReplacementResult =
 
 export type RememberedSigningCredentialStore = Readonly<{
   read: () => Promise<RememberedSigningCredentialSnapshot>;
-  replace: (
+  remember: (
     expectedRevision: number,
-    remembered: RememberedSigningCredential | null
-  ) => Promise<RememberedSigningCredentialReplacementResult>;
+    credential: RememberedSigningCredential
+  ) => Promise<RememberedSigningCredentialChangeResult>;
+  remove: (
+    expectedRevision: number,
+    identity: RememberedSigningCredentialIdentity
+  ) => Promise<RememberedSigningCredentialChangeResult>;
 }>;
 
-/** Browser implementation of the remembered credential replacement seam. */
+/** Browser implementation of the remembered credential collection. */
 export const browserRememberedSigningCredentialStore:
   RememberedSigningCredentialStore = Object.freeze({
     read: readRememberedSigningCredential,
-    replace: replaceRememberedSigningCredential
+    remember: rememberSigningCredential,
+    remove: removeRememberedSigningCredential
   });
 
 async function readRememberedSigningCredential(): Promise<
@@ -105,19 +123,42 @@ async function readRememberedSigningCredential(): Promise<
   }
 }
 
-async function replaceRememberedSigningCredential(
+async function rememberSigningCredential(
   expectedRevision: number,
-  remembered: RememberedSigningCredential | null
-): Promise<RememberedSigningCredentialReplacementResult> {
+  credential: RememberedSigningCredential
+): Promise<RememberedSigningCredentialChangeResult> {
   requireRevision("Expected remembered-credential revision", expectedRevision);
-  const replacement = remembered === null
-    ? null
-    : requireRememberedCredential(remembered);
+  const admitted = requireRememberedCredential(credential);
+  return changeRememberedSigningCredentials(expectedRevision, (current) => {
+    const identity = rememberedSigningCredentialIdentity(admitted);
+    const retained = current.filter((item) =>
+      !sameStoredSigningCredentialIdentity(item, identity)
+    );
+    return Object.freeze([...retained, storedCredential(admitted)]);
+  });
+}
+
+async function removeRememberedSigningCredential(
+  expectedRevision: number,
+  identity: RememberedSigningCredentialIdentity
+): Promise<RememberedSigningCredentialChangeResult> {
+  requireRevision("Expected remembered-credential revision", expectedRevision);
+  requireRememberedSigningCredentialIdentity(identity);
+  return changeRememberedSigningCredentials(expectedRevision, (current) =>
+    Object.freeze(current.filter((item) =>
+      !sameStoredSigningCredentialIdentity(item, identity)
+    ))
+  );
+}
+
+async function changeRememberedSigningCredentials(
+  expectedRevision: number,
+  change: (
+    current: readonly StoredSigningCredential[]
+  ) => readonly StoredSigningCredential[]
+): Promise<RememberedSigningCredentialChangeResult> {
   const database = await openDatabase();
   if (database === null) {
-    if (replacement === null && expectedRevision === 0) {
-      return Object.freeze({ kind: "replaced", snapshot: emptySnapshot() });
-    }
     throw new Error(
       "Remembered credential storage is unavailable in this browser."
     );
@@ -138,18 +179,16 @@ async function replaceRememberedSigningCredential(
       await completion;
       throw new Error("Remembered-credential revision is exhausted.");
     }
-    const envelope = Object.freeze({
+    const envelope: RememberedCredentialEnvelope = Object.freeze({
       key: RECORD_KEY,
       version: RECORD_VERSION,
       revision: current.revision + 1,
-      remembered: replacement === null
-        ? null
-        : storedCredential(replacement)
-    } satisfies RememberedCredentialEnvelope);
+      credentials: change(currentEnvelope.credentials)
+    });
     store.put(envelope);
     await completion;
     return Object.freeze({
-      kind: "replaced",
+      kind: "applied",
       snapshot: snapshotFromEnvelope(envelope)
     });
   } finally {
@@ -178,14 +217,18 @@ function requireEnvelope(value: unknown): RememberedCredentialEnvelope {
     "Remembered-credential revision",
     value.revision
   );
-  const remembered = value.remembered === null
-    ? null
-    : requireStoredCredential(value.remembered);
+  if (!Array.isArray(value.credentials)) {
+    throw new Error("The remembered signing credential envelope is invalid.");
+  }
+  const credentials = Object.freeze(
+    value.credentials.map(requireStoredCredential)
+  );
+  requireDistinctStoredCredentials(credentials);
   return Object.freeze({
     key: RECORD_KEY,
     version: RECORD_VERSION,
     revision,
-    remembered
+    credentials
   });
 }
 
@@ -194,9 +237,7 @@ function snapshotFromEnvelope(
 ): RememberedSigningCredentialSnapshot {
   return Object.freeze({
     revision: envelope.revision,
-    remembered: envelope.remembered === null
-      ? null
-      : rememberedCredential(envelope.remembered)
+    credentials: Object.freeze(envelope.credentials.map(rememberedCredential))
   });
 }
 
@@ -205,12 +246,22 @@ function emptyEnvelope(): RememberedCredentialEnvelope {
     key: RECORD_KEY,
     version: RECORD_VERSION,
     revision: 0,
-    remembered: null
+    credentials: Object.freeze([])
   });
 }
 
 function emptySnapshot(): RememberedSigningCredentialSnapshot {
-  return Object.freeze({ revision: 0, remembered: null });
+  return Object.freeze({ revision: 0, credentials: Object.freeze([]) });
+}
+
+export function rememberedSigningCredentialIdentity(
+  remembered: RememberedSigningCredential
+): RememberedSigningCredentialIdentity {
+  return Object.freeze({
+    apiOrigin: remembered.apiOrigin,
+    credentialId: remembered.credential.credentialId,
+    publicKeyFingerprint: remembered.credential.publicKeyFingerprint
+  });
 }
 
 function storedCredential(
@@ -248,6 +299,44 @@ function requireRememberedCredential(
     apiOrigin: remembered.apiOrigin,
     credential: remembered.credential
   });
+}
+
+function requireRememberedSigningCredentialIdentity(
+  identity: RememberedSigningCredentialIdentity
+): void {
+  if (
+    !isHttpsOrigin(identity.apiOrigin) ||
+    !USER_SIGNING_IMPORT_CONTRACT.credentialRef.matches(identity.credentialId) ||
+    !isEd25519PublicKeyFingerprint(identity.publicKeyFingerprint)
+  ) {
+    throw invalidStoredCredential();
+  }
+}
+
+function sameStoredSigningCredentialIdentity(
+  credential: StoredSigningCredential,
+  identity: RememberedSigningCredentialIdentity
+): boolean {
+  return credential.apiOrigin === identity.apiOrigin &&
+    credential.credentialId === identity.credentialId &&
+    credential.publicKeyFingerprint === identity.publicKeyFingerprint;
+}
+
+function requireDistinctStoredCredentials(
+  credentials: readonly StoredSigningCredential[]
+): void {
+  const identities = new Set<string>();
+  for (const credential of credentials) {
+    const identity = [
+      credential.apiOrigin,
+      credential.credentialId,
+      credential.publicKeyFingerprint
+    ].join("\n");
+    if (identities.has(identity)) {
+      throw new Error("Remembered signing credential identities must be unique.");
+    }
+    identities.add(identity);
+  }
 }
 
 function requireStoredCredential(value: unknown): StoredSigningCredential {
@@ -302,10 +391,12 @@ function isHttpsOrigin(value: string): boolean {
 async function openDatabase(): Promise<IDBDatabase | null> {
   if (globalThis.indexedDB === undefined) return null;
   const request = globalThis.indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
-  request.onupgradeneeded = () => {
+  request.onupgradeneeded = (event) => {
     const database = request.result;
-    // Signing capabilities are re-importable; upgrades replace unknown prior
-    // shapes instead of retaining another durable credential parser.
+    if (event.oldVersion === 3 && database.objectStoreNames.contains(STORE_NAME)) {
+      migrateVersionThreeCredential(request);
+      return;
+    }
     if (database.objectStoreNames.contains(STORE_NAME)) {
       database.deleteObjectStore(STORE_NAME);
     }
@@ -334,6 +425,44 @@ async function openDatabase(): Promise<IDBDatabase | null> {
       settled = true;
       reject(new Error("Remembered credential database upgrade is blocked."));
     };
+  });
+}
+
+function migrateVersionThreeCredential(
+  request: IDBOpenDBRequest
+): void {
+  const transaction = request.transaction;
+  if (transaction === null) {
+    throw new Error("Remembered credential migration transaction is unavailable.");
+  }
+  const store = transaction.objectStore(STORE_NAME);
+  const read = store.get(RECORD_KEY);
+  read.onsuccess = () => {
+    try {
+      store.put(versionFourEnvelopeFromLegacy(read.result));
+    } catch {
+      transaction.abort();
+    }
+  };
+  read.onerror = () => transaction.abort();
+}
+
+function versionFourEnvelopeFromLegacy(value: unknown): RememberedCredentialEnvelope {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, LEGACY_ENVELOPE_KEYS) ||
+    value.key !== RECORD_KEY ||
+    value.version !== 3
+  ) throw new Error("The remembered signing credential envelope is invalid.");
+  const revision = requireRevision("Remembered-credential revision", value.revision);
+  const credentials = value.remembered === null
+    ? Object.freeze([])
+    : Object.freeze([requireStoredCredential(value.remembered)]);
+  return Object.freeze({
+    key: RECORD_KEY,
+    version: RECORD_VERSION,
+    revision,
+    credentials
   });
 }
 

@@ -8,8 +8,13 @@ import {
 
 import { PreviewFacts } from "./PreviewFacts";
 import type { SigningPanelModel } from "./signing-panel-model";
+import type { SigningCredentialFacts } from "./signing-credential-facts";
 
 const CREDENTIAL_JSON_IMPORT_HINT = "Paste credential JSON";
+
+function rememberedCredentialValue(credential: SigningCredentialFacts): string {
+  return `${credential.credentialId}\n${credential.publicKeyFingerprint}`;
+}
 
 export type SigningPanelFocusTarget = "paste" | "replace";
 
@@ -20,7 +25,15 @@ export type SigningPanelHandle = Readonly<{
 
 export type SigningPanelActions = Readonly<{
   onRemember: () => void;
-  onKeepSessionOnly: () => void;
+  onRemoveSavedCopy: () => void;
+  onUseRememberedCredential: (
+    credentialId: SigningCredentialFacts["credentialId"],
+    publicKeyFingerprint: SigningCredentialFacts["publicKeyFingerprint"]
+  ) => boolean;
+  onRemoveRememberedCredential: (
+    credentialId: SigningCredentialFacts["credentialId"],
+    publicKeyFingerprint: SigningCredentialFacts["publicKeyFingerprint"]
+  ) => void;
   onBeginReplacement: () => void;
   onForget: () => void;
   onFileSelected: (file: File | undefined) => void;
@@ -44,15 +57,20 @@ export const SigningPanel = forwardRef<
   const replaceButtonRef = useRef<HTMLButtonElement>(null);
   const pendingFocusRef = useRef<SigningPanelFocusTarget | null>("paste");
   const [focusRequestRevision, setFocusRequestRevision] = useState(0);
+  const [rememberedSelection, setRememberedSelection] = useState<string | null>(
+    null
+  );
+
+  function requestFocus(target: SigningPanelFocusTarget): void {
+    pendingFocusRef.current = target;
+    setFocusRequestRevision((current) => current + 1);
+  }
 
   useImperativeHandle(ref, () => ({
     resetFileInput() {
       if (fileInputRef.current !== null) fileInputRef.current.value = "";
     },
-    requestFocus(target) {
-      pendingFocusRef.current = target;
-      setFocusRequestRevision((current) => current + 1);
-    }
+    requestFocus
   }), []);
 
   useEffect(() => {
@@ -74,6 +92,7 @@ export const SigningPanel = forwardRef<
 
   const {
     credential,
+    rememberedCredentials,
     importOpen,
     importing,
     credentialJsonDraft,
@@ -83,20 +102,23 @@ export const SigningPanel = forwardRef<
     persistenceLabel,
     persistenceError,
     persistenceConflict,
+    persistenceBusy,
     primaryRetentionAction,
     primaryRetentionBusy,
-    showAdditionalKeepSessionOnly,
-    additionalKeepSessionOnlyBusy,
+    rememberedCredentialRemovalBusy,
     forgetting,
     credentialChangeLocked,
     credentialLockedBySignedMutation
   } = model;
+  const selectedRememberedCredential = rememberedCredentials.find(
+    (remembered) => rememberedCredentialValue(remembered) === rememberedSelection
+  ) ?? rememberedCredentials[0];
 
   return (
     <section
       className="workspace-panel"
       aria-label="Signing"
-      aria-busy={importing}
+      aria-busy={importing || persistenceBusy}
       aria-describedby={importError === null ? undefined : "credential-import-error"}
     >
       <div className="workspace-panel-heading">
@@ -134,13 +156,13 @@ export const SigningPanel = forwardRef<
                 : "secondary-button"}
               onClick={primaryRetentionAction === "remember"
                 ? actions.onRemember
-                : actions.onKeepSessionOnly}
+                : actions.onRemoveSavedCopy}
               disabled={credentialChangeLocked}
               aria-busy={primaryRetentionBusy}
             >
               {primaryRetentionAction === "remember"
                 ? "Remember in this browser"
-                : "Keep session-only"}
+                : "Remove saved copy"}
             </button>
             <button
               type="button"
@@ -166,17 +188,6 @@ export const SigningPanel = forwardRef<
             >
               Forget
             </button>
-            {showAdditionalKeepSessionOnly ? (
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={actions.onKeepSessionOnly}
-                disabled={credentialChangeLocked}
-                aria-busy={additionalKeepSessionOnlyBusy}
-              >
-                Keep session-only
-              </button>
-            ) : null}
           </div>
           {credentialLockedBySignedMutation ? (
             <p id="credential-change-lock" className="credential-status">
@@ -188,6 +199,77 @@ export const SigningPanel = forwardRef<
       )}
       {credential === null || importOpen ? (
         <>
+          {rememberedCredentials.length === 0 ? null : (
+            <div className="remembered-credential-choice">
+              {rememberedCredentials.length === 1 ? (
+                <div className="field">
+                  <span>Saved credential</span>
+                  <strong>
+                    {rememberedCredentials[0]!.principalRef}
+                    {" — "}
+                    {rememberedCredentials[0]!.credentialId}
+                  </strong>
+                </div>
+              ) : (
+                <label className="field" htmlFor="remembered-credential">
+                  <span>Saved credential</span>
+                  <select
+                    id="remembered-credential"
+                    value={selectedRememberedCredential === undefined
+                      ? ""
+                      : rememberedCredentialValue(selectedRememberedCredential)}
+                    onChange={(event) => {
+                      setRememberedSelection(event.currentTarget.value);
+                    }}
+                    disabled={credentialChangeLocked}
+                  >
+                    {rememberedCredentials.map((remembered) => (
+                      <option
+                        key={rememberedCredentialValue(remembered)}
+                        value={rememberedCredentialValue(remembered)}
+                      >
+                        {remembered.principalRef} — {remembered.credentialId}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <div className="credential-actions">
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={credentialChangeLocked}
+                  onClick={() => {
+                    if (selectedRememberedCredential !== undefined) {
+                      const selected = actions.onUseRememberedCredential(
+                        selectedRememberedCredential.credentialId,
+                        selectedRememberedCredential.publicKeyFingerprint
+                      );
+                      if (selected) requestFocus("replace");
+                    }
+                  }}
+                >
+                  Use
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={credentialChangeLocked}
+                  aria-busy={rememberedCredentialRemovalBusy}
+                  onClick={() => {
+                    if (selectedRememberedCredential !== undefined) {
+                      actions.onRemoveRememberedCredential(
+                        selectedRememberedCredential.credentialId,
+                        selectedRememberedCredential.publicKeyFingerprint
+                      );
+                    }
+                  }}
+                >
+                  Remove saved copy
+                </button>
+              </div>
+            </div>
+          )}
           <label className="field" htmlFor="credential-file">
             <span>API user signing credential JSON</span>
             <input

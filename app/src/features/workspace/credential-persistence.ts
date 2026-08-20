@@ -1,16 +1,18 @@
 /**
  * Coordinates the active in-memory signing credential with its optional
  * browser projection. CredentialSessionController owns the live credential;
- * this hook owns durable replacement, origin-correlated restore, and effect
+ * this hook owns durable retention, origin-correlated restore, and effect
  * status.
  */
 import { useEffect, useRef, useState } from "react";
 
 import type { ImportedSigningCredential } from "../../auth/client-signing-credential";
-import type {
-  RememberedSigningCredential,
-  RememberedSigningCredentialSnapshot,
-  RememberedSigningCredentialStore
+import {
+  rememberedSigningCredentialIdentity,
+  type RememberedSigningCredential,
+  type RememberedSigningCredentialIdentity,
+  type RememberedSigningCredentialSnapshot,
+  type RememberedSigningCredentialStore
 } from "../../auth/remembered-signing-credential";
 import {
   browserValueIsRemembered,
@@ -25,6 +27,7 @@ export type { CredentialPersistenceState } from "./credential-persistence-state"
 type CredentialPersistenceSnapshot = Readonly<{
   apiOrigin: string;
   state: CredentialPersistenceState;
+  credentials: readonly RememberedSigningCredential[];
 }>;
 
 const checkingState: CredentialPersistenceState = Object.freeze({
@@ -43,7 +46,7 @@ export function useCredentialPersistence({
   onRestore: (credential: ImportedSigningCredential) => boolean;
 }) {
   const [snapshot, setSnapshot] = useState<CredentialPersistenceSnapshot>(
-    () => ({ apiOrigin, state: checkingState })
+    () => ({ apiOrigin, state: checkingState, credentials: Object.freeze([]) })
   );
   const state = snapshot.apiOrigin === apiOrigin ||
     persistenceIsBusy(snapshot.state)
@@ -61,7 +64,8 @@ export function useCredentialPersistence({
 
   function publishState(
     next: CredentialPersistenceState |
-      ((current: CredentialPersistenceState) => CredentialPersistenceState)
+      ((current: CredentialPersistenceState) => CredentialPersistenceState),
+    credentials?: readonly RememberedSigningCredential[]
   ) {
     setSnapshot((current) => {
       const currentState = current.apiOrigin === apiOrigin ||
@@ -70,7 +74,8 @@ export function useCredentialPersistence({
         : checkingState;
       return {
         apiOrigin,
-        state: typeof next === "function" ? next(currentState) : next
+        state: typeof next === "function" ? next(currentState) : next,
+        credentials: credentials ?? current.credentials
       };
     });
   }
@@ -138,28 +143,53 @@ export function useCredentialPersistence({
     snapshot: RememberedSigningCredentialSnapshot,
     allowRestore: boolean
   ) {
-    const remembered = snapshot.remembered;
+    const matching = snapshot.credentials.filter(
+      (remembered) => remembered.apiOrigin === apiOrigin
+    );
     const current = credentialRef.current;
     if (current !== null) {
-      publishState(knownRetentionState(snapshot, current, apiOrigin));
+      publishState(
+        knownRetentionState(snapshot, current, apiOrigin),
+        snapshot.credentials
+      );
       return;
     }
-    if (remembered === null || remembered.apiOrigin !== apiOrigin) {
-      publishState({ status: "session-only" });
+    if (matching.length === 0) {
+      publishState({ status: "session-only" }, snapshot.credentials);
       return;
     }
-    if (!allowRestore) {
-      publishState({ status: "remembered-not-loaded" });
+    if (!allowRestore || matching.length !== 1) {
+      publishState({ status: "remembered-not-loaded" }, snapshot.credentials);
       return;
     }
-    const restored = onRestoreRef.current(remembered.credential);
+    const restored = onRestoreRef.current(matching[0]!.credential);
     publishState({
       status: restored ? "remembered" : "remembered-not-loaded"
-    });
+    }, snapshot.credentials);
   }
 
   function supersedeRestore() {
     generationRef.current += 1;
+  }
+
+  function findRememberedCredential(
+    credentialId: ImportedSigningCredential["credentialId"],
+    publicKeyFingerprint: ImportedSigningCredential["publicKeyFingerprint"]
+  ): RememberedSigningCredential | undefined {
+    return snapshot.credentials.find((remembered) =>
+      remembered.apiOrigin === apiOrigin &&
+      remembered.credential.credentialId === credentialId &&
+      remembered.credential.publicKeyFingerprint === publicKeyFingerprint
+    );
+  }
+
+  function credentialSelected(current: ImportedSigningCredential): void {
+    publishState(
+      knownRetentionState({
+        revision: observedRevisionRef.current,
+        credentials: snapshot.credentials
+      }, current, apiOrigin)
+    );
   }
 
   function runStoreCommand<Result>(
@@ -173,20 +203,20 @@ export function useCredentialPersistence({
     return result;
   }
 
-  async function replaceRememberedCredential(
-    remembered: RememberedSigningCredential | null
+  async function changeRememberedCredentials(
+    command: (
+      expectedRevision: number
+    ) => ReturnType<RememberedSigningCredentialStore["remember"]>,
+    accepted: (snapshot: RememberedSigningCredentialSnapshot) => boolean
   ) {
     const result = await runStoreCommand(async () => {
-      const settled = await store.replace(
-        observedRevisionRef.current,
-        remembered
-      );
+      const settled = await command(observedRevisionRef.current);
       observedRevisionRef.current = settled.snapshot.revision;
       return settled;
     });
     return {
       conflict: result.kind === "conflict" &&
-        !snapshotMatchesReplacement(result.snapshot, remembered),
+        !accepted(result.snapshot),
       snapshot: result.snapshot
     } as const;
   }
@@ -196,10 +226,16 @@ export function useCredentialPersistence({
     generationRef.current = generation;
     publishState(busyPersistenceState("saving", stateRef.current));
     try {
-      const result = await replaceRememberedCredential(Object.freeze({
+      const remembered = Object.freeze({
         apiOrigin,
         credential: current
-      }));
+      });
+      const result = await changeRememberedCredentials(
+        (revision) => store.remember(revision, remembered),
+        (snapshot) => snapshotContains(snapshot, rememberedSigningCredentialIdentity(
+          remembered
+        ))
+      );
       if (!owns(generation, current)) return;
       if (result.conflict) {
         publishState(withConflict(
@@ -207,10 +243,10 @@ export function useCredentialPersistence({
           "Browser credential retention changed in another tab. This " +
           "credential remains available for this session. Retry Remember " +
           "only if it should override the newer browser-retention decision."
-        ));
+        ), result.snapshot.credentials);
         return;
       }
-      publishState({ status: "remembered" });
+      publishState({ status: "remembered" }, result.snapshot.credentials);
     } catch {
       if (owns(generation, current)) {
         publishState({
@@ -224,32 +260,80 @@ export function useCredentialPersistence({
     }
   }
 
-  async function keepSessionOnly(current: ImportedSigningCredential) {
+  async function removeSavedCopy(current: ImportedSigningCredential) {
     const generation = generationRef.current + 1;
     generationRef.current = generation;
-    publishState(busyPersistenceState("keeping-session-only", stateRef.current));
+    publishState(busyPersistenceState("removing-saved-copy", stateRef.current));
     try {
-      const result = await replaceRememberedCredential(null);
+      const identity = rememberedSigningCredentialIdentity({
+        apiOrigin,
+        credential: current
+      });
+      const result = await changeRememberedCredentials(
+        (revision) => store.remove(revision, identity),
+        (snapshot) => !snapshotContains(snapshot, identity)
+      );
       if (!owns(generation, current)) return;
       if (result.conflict) {
         publishState(withConflict(
           knownRetentionState(result.snapshot, current, apiOrigin),
-          "Another tab changed browser credential retention. Choose Keep " +
-          "session-only to remove that newer browser value while keeping " +
-          "this credential loaded."
-        ));
+          "Another tab changed browser credential retention. Retry Remove " +
+          "saved copy to remove this credential while keeping it loaded."
+        ), result.snapshot.credentials);
         return;
       }
-      publishState({ status: "session-only" });
+      publishState(
+        knownRetentionState(result.snapshot, current, apiOrigin),
+        result.snapshot.credentials
+      );
     } catch {
       if (owns(generation, current)) {
         publishState({
           status: "error",
           message:
             "This credential is available for the session, but the browser " +
-            "could not remove a previously remembered credential. Choose " +
-            "Keep session-only to retry without unloading this credential.",
-          retry: "keep-session-only"
+            "could not remove this credential's saved browser copy. Retry " +
+            "Remove saved copy without unloading this credential.",
+          retry: "remove-saved-copy"
+        });
+      }
+    }
+  }
+
+  async function removeRememberedCredential(
+    identity: RememberedSigningCredentialIdentity
+  ): Promise<void> {
+    const current = credentialRef.current;
+    const generation = generationRef.current + 1;
+    generationRef.current = generation;
+    publishState(busyPersistenceState("removing-saved-copy", stateRef.current));
+    try {
+      const result = await changeRememberedCredentials(
+        (revision) => store.remove(revision, identity),
+        (snapshot) => !snapshotContains(snapshot, identity)
+      );
+      if (generationRef.current !== generation || credentialRef.current !== current) {
+        return;
+      }
+      if (result.conflict) {
+        publishState(withConflict(
+          knownRetentionStateForOptionalCredential(
+            result.snapshot,
+            current,
+            apiOrigin
+          ),
+          "Browser credential retention changed in another tab. Retry Remove " +
+          "saved copy to remove the currently saved credential."
+        ), result.snapshot.credentials);
+        return;
+      }
+      reconcileSnapshot(result.snapshot, false);
+    } catch {
+      if (generationRef.current === generation && credentialRef.current === current) {
+        publishState({
+          status: "error",
+          message: "The selected saved credential could not be removed. Retry " +
+            "Remove saved copy or clear this site's browser data."
         });
       }
     }
@@ -262,19 +346,26 @@ export function useCredentialPersistence({
     generationRef.current = generation;
     publishState(busyPersistenceState("forgetting", stateRef.current));
     try {
-      const result = await replaceRememberedCredential(null);
+      const identity = rememberedSigningCredentialIdentity({
+        apiOrigin,
+        credential: current
+      });
+      const result = await changeRememberedCredentials(
+        (revision) => store.remove(revision, identity),
+        (snapshot) => !snapshotContains(snapshot, identity)
+      );
       if (!owns(generation, current)) return false;
       if (result.conflict) {
         publishState(withConflict(
           knownRetentionState(result.snapshot, current, apiOrigin),
           "Browser credential retention changed in another tab, so the " +
-          "newer browser value was not removed. This credential remains " +
+          "newer saved copy was not removed. This credential remains " +
           "loaded for the session. Retry Forget to remove the credential " +
           "currently retained by another tab and unload this credential."
-        ));
+        ), result.snapshot.credentials);
         return false;
       }
-      publishState({ status: "session-only" });
+      publishState({ status: "session-only" }, result.snapshot.credentials);
       return true;
     } catch {
       if (owns(generation, current)) {
@@ -299,26 +390,29 @@ export function useCredentialPersistence({
     state,
     remembered: credentialIsRemembered(state),
     browserValueRemembered: browserValueIsRemembered(state),
+    rememberedCredentials: snapshot.credentials.filter(
+      (remembered) => remembered.apiOrigin === apiOrigin
+    ),
     busy: persistenceIsBusy(state),
     supersedeRestore,
+    findRememberedCredential,
+    credentialSelected,
     remember,
-    keepSessionOnly,
+    removeSavedCopy,
+    removeRememberedCredential,
     forget
   } as const;
 }
 
-function snapshotMatchesReplacement(
+function snapshotContains(
   snapshot: RememberedSigningCredentialSnapshot,
-  replacement: RememberedSigningCredential | null
+  identity: RememberedSigningCredentialIdentity
 ): boolean {
-  if (snapshot.remembered === null || replacement === null) {
-    return snapshot.remembered === replacement;
-  }
-  return snapshot.remembered.apiOrigin === replacement.apiOrigin &&
-    sameSigningCredentialIdentity(
-      snapshot.remembered.credential,
-      replacement.credential
-    );
+  return snapshot.credentials.some((remembered) =>
+    remembered.apiOrigin === identity.apiOrigin &&
+    remembered.credential.credentialId === identity.credentialId &&
+    remembered.credential.publicKeyFingerprint === identity.publicKeyFingerprint
+  );
 }
 
 function knownRetentionState(
@@ -326,16 +420,29 @@ function knownRetentionState(
   current: ImportedSigningCredential,
   apiOrigin: string
 ): KnownCredentialPersistenceState {
-  const remembered = snapshot.remembered;
-  if (remembered === null) return { status: "session-only" };
-  if (!sameSigningCredentialIdentity(current, remembered.credential)) {
-    return { status: "another-credential-remembered" };
-  }
-  return {
-    status: remembered.apiOrigin === apiOrigin
-      ? "remembered"
-      : "remembered-other-origin"
-  };
+  const matchingOrigin = snapshot.credentials.filter(
+    (remembered) => remembered.apiOrigin === apiOrigin
+  );
+  if (matchingOrigin.some((remembered) =>
+    sameSigningCredentialIdentity(current, remembered.credential)
+  )) return { status: "remembered" };
+  if (matchingOrigin.length > 0) return { status: "another-credential-remembered" };
+  return snapshot.credentials.length > 0
+    ? { status: "remembered-other-origin" }
+    : { status: "session-only" };
+}
+
+function knownRetentionStateForOptionalCredential(
+  snapshot: RememberedSigningCredentialSnapshot,
+  current: ImportedSigningCredential | null,
+  apiOrigin: string
+): KnownCredentialPersistenceState {
+  if (current !== null) return knownRetentionState(snapshot, current, apiOrigin);
+  return snapshot.credentials.some((remembered) =>
+    remembered.apiOrigin === apiOrigin
+  )
+    ? { status: "remembered-not-loaded" }
+    : { status: "session-only" };
 }
 
 function withConflict(
@@ -346,7 +453,7 @@ function withConflict(
 }
 
 function busyPersistenceState(
-  status: "saving" | "keeping-session-only" | "forgetting",
+  status: "saving" | "removing-saved-copy" | "forgetting",
   current: CredentialPersistenceState
 ): CredentialPersistenceState {
   return {

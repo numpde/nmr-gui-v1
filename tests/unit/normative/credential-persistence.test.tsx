@@ -23,7 +23,7 @@ describe("credential persistence", () => {
     const credential = await importClientSigningJson(CLIENT_SIGNING_JSON);
     const store = fixedStore({
       revision: 1,
-      remembered: { apiOrigin: API_ORIGIN, credential }
+      credentials: [{ apiOrigin: API_ORIGIN, credential }]
     });
     const { result } = renderHook(() => useCredentialPersistence({
       apiOrigin: API_ORIGIN,
@@ -39,7 +39,7 @@ describe("credential persistence", () => {
   });
 
   it("projects checking immediately when the rendered origin changes", async () => {
-    const initial = fixedStore({ revision: 0, remembered: null });
+    const initial = fixedStore({ revision: 0, credentials: [] });
     let resolveNextRead!: (
       snapshot: RememberedSigningCredentialSnapshot
     ) => void;
@@ -62,7 +62,7 @@ describe("credential persistence", () => {
 
     expect(result.current.state.status).toBe("checking");
     await waitFor(() => expect(initial.read).toHaveBeenCalledTimes(2));
-    act(() => resolveNextRead({ revision: 0, remembered: null }));
+    act(() => resolveNextRead({ revision: 0, credentials: [] }));
     await waitFor(() => expect(result.current.state.status)
       .toBe("session-only"));
   });
@@ -72,15 +72,16 @@ describe("credential persistence", () => {
     let resolveRead!: (
       snapshot: RememberedSigningCredentialSnapshot
     ) => void;
-    const replace = vi.fn(async () => ({
-      kind: "replaced" as const,
-      snapshot: { revision: 2, remembered: null }
+    const remove = vi.fn(async () => ({
+      kind: "applied" as const,
+      snapshot: { revision: 2, credentials: [] }
     }));
     const store = {
       read: vi.fn(() => new Promise<RememberedSigningCredentialSnapshot>(
         (resolve) => { resolveRead = resolve; }
       )),
-      replace
+      remember: vi.fn(),
+      remove
     } satisfies RememberedSigningCredentialStore;
     const { result, rerender } = renderHook(
       ({ current }) => useCredentialPersistence({
@@ -95,14 +96,17 @@ describe("credential persistence", () => {
 
     act(() => result.current.supersedeRestore());
     rerender({ current: credential });
-    const cleanup = result.current.keepSessionOnly(credential);
+    const cleanup = result.current.removeSavedCopy(credential);
     act(() => resolveRead({
       revision: 1,
-      remembered: { apiOrigin: API_ORIGIN, credential }
+      credentials: [{ apiOrigin: API_ORIGIN, credential }]
     }));
     await act(async () => { await cleanup; });
 
-    expect(replace).toHaveBeenCalledWith(1, null);
+    expect(remove).toHaveBeenCalledWith(1, expect.objectContaining({
+      apiOrigin: API_ORIGIN,
+      credentialId: credential.credentialId
+    }));
     await waitFor(() => expect(result.current.state.status)
       .toBe("session-only"));
   });
@@ -111,6 +115,7 @@ describe("credential persistence", () => {
 function fixedStore(snapshot: RememberedSigningCredentialSnapshot) {
   return {
     read: vi.fn(async () => snapshot),
-    replace: vi.fn()
+    remember: vi.fn(),
+    remove: vi.fn()
   } satisfies RememberedSigningCredentialStore;
 }

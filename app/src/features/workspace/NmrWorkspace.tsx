@@ -64,7 +64,10 @@ import {
   type SigningPanelHandle
 } from "./SigningPanel";
 import { signingPanelModel } from "./signing-panel-model";
-import { signingCredentialFacts } from "./signing-credential-facts";
+import {
+  rememberedSigningCredentialFacts,
+  signingCredentialFacts
+} from "./signing-credential-facts";
 import type { JobRef } from "../../api/job-ref";
 import type { ProjectRef } from "../../api/project-ref";
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
@@ -408,7 +411,7 @@ export function NmrWorkspace({
   function keepImportedCredentialSessionOnly(
     current: AdmittedSigningCredential
   ): Promise<void> {
-    return credentialAuthorityRuntime.keepSessionOnly(current);
+    return credentialAuthorityRuntime.removeSavedCopy(current);
   }
 
   const credentialPersistence = useCredentialPersistence({
@@ -516,11 +519,18 @@ export function NmrWorkspace({
       read: credentialSessionController.read,
       installRestoredCredential:
         credentialSessionController.installRestoredCredential,
+      selectRememberedCredential:
+        credentialSessionController.selectRememberedCredential,
       forgetCredential: credentialSessionController.forgetCredential
     },
     persistence: {
       remember: credentialPersistence.remember,
-      keepSessionOnly: credentialPersistence.keepSessionOnly,
+      removeSavedCopy: credentialPersistence.removeSavedCopy,
+      findRememberedCredential:
+        credentialPersistence.findRememberedCredential,
+      credentialSelected: credentialPersistence.credentialSelected,
+      removeRememberedCredential:
+        credentialPersistence.removeRememberedCredential,
       forget: credentialPersistence.forget
     },
     credentialChangeIsLocked,
@@ -675,6 +685,10 @@ export function NmrWorkspace({
     credentialPersistence.busy;
   const signingModel = signingPanelModel({
     credential: signingCredentialFacts(credential),
+    rememberedCredentials: rememberedSigningCredentialFacts(
+      credentialPersistence.rememberedCredentials,
+      credential
+    ),
     importWorkflow: credentialSession.importWorkflow,
     persistence: credentialPersistence.state,
     credentialChangeLocked,
@@ -1364,12 +1378,16 @@ export function NmrWorkspace({
         model={signingModel}
         actions={{
           onRemember: credentialAuthorityRuntime.remember,
-          onKeepSessionOnly: () => {
+          onRemoveSavedCopy: () => {
             const current = credentialSessionController.read().credential;
             if (current !== null) {
-              credentialAuthorityRuntime.keepSessionOnly(current);
+              credentialAuthorityRuntime.removeSavedCopy(current);
             }
           },
+          onUseRememberedCredential:
+            credentialAuthorityRuntime.selectRemembered,
+          onRemoveRememberedCredential:
+            credentialAuthorityRuntime.removeRemembered,
           onBeginReplacement: beginCredentialImport,
           onForget: () => void credentialAuthorityRuntime.forget(),
           onFileSelected: (file) => void handleCredentialFileSelected(file),

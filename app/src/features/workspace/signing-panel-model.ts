@@ -1,5 +1,4 @@
 import {
-  browserValueIsRemembered,
   credentialIsRemembered,
   persistenceIsBusy,
   type CredentialPersistenceState
@@ -13,6 +12,7 @@ import type { SigningCredentialFacts } from "./signing-credential-facts";
 
 export type SigningPanelModelInput = Readonly<{
   credential: SigningCredentialFacts | null;
+  rememberedCredentials: readonly SigningCredentialFacts[];
   importWorkflow: CredentialImportWorkflow;
   persistence: CredentialPersistenceState;
   credentialChangeLocked: boolean;
@@ -21,6 +21,7 @@ export type SigningPanelModelInput = Readonly<{
 
 export type SigningPanelModel = Readonly<{
   credential: SigningCredentialFacts | null;
+  rememberedCredentials: readonly SigningCredentialFacts[];
   importOpen: boolean;
   importing: boolean;
   credentialJsonDraft: string;
@@ -31,10 +32,9 @@ export type SigningPanelModel = Readonly<{
   persistenceError: string | null;
   persistenceConflict: string | null;
   persistenceBusy: boolean;
-  primaryRetentionAction: "remember" | "keep-session-only";
+  primaryRetentionAction: "remember" | "remove-saved-copy";
   primaryRetentionBusy: boolean;
-  showAdditionalKeepSessionOnly: boolean;
-  additionalKeepSessionOnlyBusy: boolean;
+  rememberedCredentialRemovalBusy: boolean;
   forgetting: boolean;
   credentialChangeLocked: boolean;
   credentialLockedBySignedMutation: boolean;
@@ -48,8 +48,8 @@ function persistenceLabel(
       return "Credential ready. Checking browser storage.";
     case "saving":
       return "Credential ready. Saving in this browser.";
-    case "keeping-session-only":
-      return "Credential ready for this session. Removing the saved browser copy.";
+    case "removing-saved-copy":
+      return "Credential ready for this session. Removing its saved browser copy.";
     case "forgetting":
       return "Credential ready. Removing the saved browser copy.";
     case "remembered":
@@ -69,20 +69,18 @@ function persistenceLabel(
 
 export function signingPanelModel({
   credential,
+  rememberedCredentials,
   importWorkflow,
   persistence,
   credentialChangeLocked,
   credentialLockedBySignedMutation
 }: SigningPanelModelInput): SigningPanelModel {
   const primaryRetentionAction = credentialIsRemembered(persistence)
-    ? "keep-session-only"
+    ? "remove-saved-copy"
     : "remember";
-  const canKeepSessionOnly = browserValueIsRemembered(persistence) ||
-    (persistence.status === "error" &&
-      persistence.retry === "keep-session-only");
-
   return Object.freeze({
     credential,
+    rememberedCredentials: Object.freeze([...rememberedCredentials]),
     importOpen: credentialImportIsOpen(importWorkflow),
     importing: importWorkflow.status === "importing",
     credentialJsonDraft: importWorkflow.status === "closed"
@@ -96,7 +94,9 @@ export function signingPanelModel({
     credentialStatus: credential === null
       ? persistence.status === "checking"
         ? "Checking this browser for a remembered credential."
-        : "Choose a JSON file or paste a credential."
+        : persistence.status === "removing-saved-copy"
+          ? "Removing the saved credential from this browser."
+          : "Choose a JSON file or paste a credential."
       : undefined,
     persistenceLabel: credential === null
       ? undefined
@@ -111,11 +111,10 @@ export function signingPanelModel({
     primaryRetentionAction,
     primaryRetentionBusy: primaryRetentionAction === "remember"
       ? persistence.status === "saving"
-      : persistence.status === "keeping-session-only",
-    showAdditionalKeepSessionOnly:
-      canKeepSessionOnly && primaryRetentionAction !== "keep-session-only",
-    additionalKeepSessionOnlyBusy:
-      persistence.status === "keeping-session-only",
+      : persistence.status === "removing-saved-copy",
+    rememberedCredentialRemovalBusy:
+      importWorkflow.status !== "closed" &&
+      persistence.status === "removing-saved-copy",
     forgetting: persistence.status === "forgetting",
     credentialChangeLocked,
     credentialLockedBySignedMutation

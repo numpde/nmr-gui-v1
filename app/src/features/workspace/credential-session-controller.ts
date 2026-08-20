@@ -43,6 +43,7 @@ export type CredentialImportAttempt = Readonly<{
 export type CredentialSessionChangeReason =
   | "manual-import"
   | "browser-restore"
+  | "browser-selection"
   | "forget";
 
 export type CredentialSessionChange = Readonly<{
@@ -82,6 +83,9 @@ export type CredentialSessionController = PublicStateController & Readonly<{
   ) => CredentialSessionChange | undefined;
   abandonActiveImport: () => void;
   installRestoredCredential: (
+    imported: ImportedSigningCredential
+  ) => CredentialSessionChange | undefined;
+  selectRememberedCredential: (
     imported: ImportedSigningCredential
   ) => CredentialSessionChange | undefined;
   forgetCredential: (
@@ -297,6 +301,32 @@ export function createCredentialSessionController(
     return change;
   };
 
+  const selectRememberedCredential = (imported: ImportedSigningCredential) => {
+    const current = state.read();
+    if (
+      activeImportAttempt !== undefined ||
+      current.importWorkflow.status === "importing"
+    ) return undefined;
+    const credential = admitSigningCredential(imported);
+    if (
+      current.credential?.credentialId === credential.credentialId &&
+      current.credential.publicKeyFingerprint === credential.publicKeyFingerprint
+    ) return undefined;
+    const revision = nextCredentialSessionRevision(current.revision);
+    const change = sessionChange(
+      "browser-selection",
+      current.credential,
+      credential,
+      revision
+    );
+    state.publish(Object.freeze({
+      credential,
+      revision,
+      importWorkflow: { status: "closed" as const }
+    }));
+    return change;
+  };
+
   const forgetCredential = (candidate: AdmittedSigningCredential) => {
     const current = state.read();
     if (current.credential !== candidate) return undefined;
@@ -340,6 +370,7 @@ export function createCredentialSessionController(
     completeImport,
     abandonActiveImport,
     installRestoredCredential,
+    selectRememberedCredential,
     forgetCredential,
     requestScope,
     importIsOpen,

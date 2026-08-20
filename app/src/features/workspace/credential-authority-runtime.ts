@@ -1,4 +1,9 @@
 import type { ImportedSigningCredential } from "../../auth/client-signing-credential";
+import {
+  rememberedSigningCredentialIdentity,
+  type RememberedSigningCredential,
+  type RememberedSigningCredentialIdentity
+} from "../../auth/remembered-signing-credential";
 import type {
   AdmittedSigningCredential,
   CredentialSessionChange,
@@ -7,20 +12,39 @@ import type {
 
 export type CredentialAuthorityRuntime = Readonly<{
   restore: (credential: ImportedSigningCredential) => boolean;
+  selectRemembered: (
+    credentialId: ImportedSigningCredential["credentialId"],
+    publicKeyFingerprint: ImportedSigningCredential["publicKeyFingerprint"]
+  ) => boolean;
+  removeRemembered: (
+    credentialId: ImportedSigningCredential["credentialId"],
+    publicKeyFingerprint: ImportedSigningCredential["publicKeyFingerprint"]
+  ) => void;
   remember: () => void;
-  keepSessionOnly: (credential: AdmittedSigningCredential) => Promise<void>;
+  removeSavedCopy: (credential: AdmittedSigningCredential) => Promise<void>;
   forget: () => Promise<void>;
 }>;
 
 export type CredentialAuthorityRuntimePorts = Readonly<{
   controller: Pick<
     CredentialSessionController,
-    "read" | "installRestoredCredential" | "forgetCredential"
+    | "read"
+    | "installRestoredCredential"
+    | "selectRememberedCredential"
+    | "forgetCredential"
   >;
   persistence: Readonly<{
     remember: (credential: ImportedSigningCredential) => Promise<void>;
-    keepSessionOnly: (
+    removeSavedCopy: (
       credential: ImportedSigningCredential
+    ) => Promise<void>;
+    findRememberedCredential: (
+      credentialId: ImportedSigningCredential["credentialId"],
+      publicKeyFingerprint: ImportedSigningCredential["publicKeyFingerprint"]
+    ) => RememberedSigningCredential | undefined;
+    credentialSelected: (credential: ImportedSigningCredential) => void;
+    removeRememberedCredential: (
+      identity: RememberedSigningCredentialIdentity
     ) => Promise<void>;
     forget: () => Promise<boolean>;
   }>;
@@ -41,20 +65,54 @@ export function createCredentialAuthorityRuntime(
     return true;
   }
 
+  function selectRemembered(
+    credentialId: ImportedSigningCredential["credentialId"],
+    publicKeyFingerprint: ImportedSigningCredential["publicKeyFingerprint"]
+  ): boolean {
+    if (ports.credentialChangeIsLocked()) return false;
+    const remembered = ports.persistence.findRememberedCredential(
+      credentialId,
+      publicKeyFingerprint
+    );
+    if (remembered === undefined) return false;
+    const change = ports.controller.selectRememberedCredential(
+      remembered.credential
+    );
+    if (change === undefined) return false;
+    ports.applySessionChange(change);
+    ports.persistence.credentialSelected(remembered.credential);
+    return true;
+  }
+
+  function removeRemembered(
+    credentialId: ImportedSigningCredential["credentialId"],
+    publicKeyFingerprint: ImportedSigningCredential["publicKeyFingerprint"]
+  ): void {
+    if (ports.credentialChangeIsLocked()) return;
+    const remembered = ports.persistence.findRememberedCredential(
+      credentialId,
+      publicKeyFingerprint
+    );
+    if (remembered === undefined) return;
+    void ports.persistence.removeRememberedCredential(
+      rememberedSigningCredentialIdentity(remembered)
+    );
+  }
+
   function remember(): void {
     const credential = ports.controller.read().credential;
     if (credential === null || ports.credentialChangeIsLocked()) return;
     void ports.persistence.remember(credential);
   }
 
-  function keepSessionOnly(
+  function removeSavedCopy(
     credential: AdmittedSigningCredential
   ): Promise<void> {
     if (
       ports.controller.read().credential !== credential ||
       ports.credentialChangeIsLocked()
     ) return Promise.resolve();
-    return ports.persistence.keepSessionOnly(credential);
+    return ports.persistence.removeSavedCopy(credential);
   }
 
   async function forget(): Promise<void> {
@@ -71,5 +129,12 @@ export function createCredentialAuthorityRuntime(
     ports.applyForgottenCredentialConsequences();
   }
 
-  return Object.freeze({ restore, remember, keepSessionOnly, forget });
+  return Object.freeze({
+    restore,
+    selectRemembered,
+    removeRemembered,
+    remember,
+    removeSavedCopy,
+    forget
+  });
 }
