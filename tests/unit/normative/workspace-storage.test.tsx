@@ -125,16 +125,20 @@ describe("Workspace credential storage", () => {
 
     await user.click(screen.getByLabelText("Credential JSON"));
     await user.paste(CREDENTIAL_JSON);
-    const addedUser = await screen.findByText("principal:user:test-user");
+    const addedUserCard = await screen.findByRole<HTMLButtonElement>(
+      "button",
+      { name: "Load projects for principal:user:test-user" }
+    );
     expect((await screen.findByRole("status")).textContent).toContain(
       "Saving user in this browser"
     );
-    expect((addedUser.closest("button") as HTMLButtonElement).disabled)
-      .toBe(true);
+    expect(addedUserCard.disabled).toBe(true);
     releaseRemember();
     await waitFor(() => expect(store.current()).not.toBeNull());
     await waitFor(() => expect(
-      (addedUser.closest("button") as HTMLButtonElement).disabled
+      screen.getByRole<HTMLButtonElement>("button", {
+        name: "Load projects for principal:user:test-user"
+      }).disabled
     ).toBe(false));
 
     view.unmount();
@@ -145,11 +149,12 @@ describe("Workspace credential storage", () => {
       />
     );
 
-    const restoredUser = await screen.findByText("principal:user:test-user");
-    const restoredUserCard = restoredUser.closest("button");
-    expect(restoredUserCard?.getAttribute("aria-pressed")).toBe("true");
+    const restoredUserCard = await screen.findByRole<HTMLButtonElement>(
+      "button",
+      { name: "Load projects for principal:user:test-user" }
+    );
+    expect(restoredUserCard.getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByLabelText("Credential JSON")).toBeNull();
-    if (restoredUserCard === null) throw new Error("Missing restored user card.");
     await user.click(restoredUserCard);
     await waitFor(() => expect(runProjectList).toHaveBeenCalledOnce());
     expect(await screen.findByText("project:alpha")).toBeTruthy();
@@ -250,9 +255,12 @@ describe("Workspace credential storage", () => {
       />
     );
 
-    const rememberedUser = await screen.findByText("principal:user:other-user");
-    const rememberedUserCard = rememberedUser.closest("button");
-    if (rememberedUserCard === null) throw new Error("Missing remembered user card.");
+    const rememberedUserCard = await screen.findByRole<HTMLButtonElement>(
+      "button",
+      {
+        name: "Load projects for principal:user:other-user"
+      }
+    );
     await user.click(rememberedUserCard);
 
     await waitFor(() => expect(runProjectList).toHaveBeenCalledOnce());
