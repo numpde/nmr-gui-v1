@@ -27,6 +27,10 @@ export const PANEL_WORKSPACE = join(
   WORKSPACE_ROOT,
   "PanelWorkspace.tsx"
 );
+export const JOB_PANEL_BINDINGS = join(
+  WORKSPACE_ROOT,
+  "job-panel-bindings.ts"
+);
 export const WORKSPACE_VIEW = join(WORKSPACE_ROOT, "workspace-view.ts");
 export const COLUMN_WORKSPACE = join(WORKSPACE_ROOT, "ColumnWorkspace.tsx");
 export const BROWSER_WORKSPACE_PORTS = join(

@@ -14,7 +14,7 @@ test("column workspace keeps fixed columns in the scrolling viewport", {
     await page.goto(COLUMN_WORKSPACE_URL, { waitUntil: "networkidle" });
 
     const columns = page.getByRole("region");
-    assert.equal(await columns.count(), 7);
+    assert.equal(await columns.count(), 8);
     const narrowWidths = await columns.evaluateAll((elements) =>
       elements.map((element) => element.getBoundingClientRect().width)
     );

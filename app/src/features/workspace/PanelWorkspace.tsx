@@ -5,25 +5,22 @@ import "../../styles/app.css";
 
 import type { JobProviderSelectionPanelProps } from "./JobProviderSelectionPanel";
 import type { JobCancellationPanelProps } from "./JobCancellationPanel";
-import type { SelectedJobDetailsPanelProps } from "./SelectedJobDetailsPanel";
 import type { ExecutionAttemptsPanelProps } from "./ExecutionAttemptsPanel";
 import type { AnalysisResultsPanelProps } from "./AnalysisResultsPanel";
-import type { JobCreatePanelActions } from "./JobCreatePanel";
 import type { SelectedJobResourceSelection } from "./selected-job-state";
 import { ProjectScopePanel } from "./ProjectScopePanel";
 import { projectScopePanelModel } from "./project-scope-panel-model";
 import { JobCreatePanel } from "./JobCreatePanel";
-import {
-  jobCreatePanelModel,
-  jobCreateStartView
-} from "./job-create-panel-model";
 import { AnalysisProviderDirectoryPanel } from "./AnalysisProviderDirectoryPanel";
 import { analysisProviderDirectoryPanelModel } from "./analysis-provider-directory-panel-model";
 import { analysisProviderItemsForScope } from "./analysis-provider-discovery-state";
 import { JobListPanel } from "./JobListPanel";
 import { jobListPanelModel, jobListRefreshView } from "./job-list-panel-model";
 import { SelectedJobDetailsPanel } from "./SelectedJobDetailsPanel";
-import { selectedJobDetailsPanelModel } from "./selected-job-details-panel-model";
+import {
+  jobCreatePanelProps,
+  selectedJobDetailsPanelProps
+} from "./job-panel-bindings";
 import { JobCancellationPanel } from "./JobCancellationPanel";
 import { JobDeletionPanel } from "./JobDeletionPanel";
 import { JobStateUpdatePanel } from "./JobStateUpdatePanel";
@@ -132,7 +129,6 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
   }
 
   const project = snapshot.projectScope;
-  const jobCreate = snapshot.jobCreate.workflow;
   const currentJobScope = snapshot.jobScoped.currentJobScope;
   const projectScopePanel = {
     model: projectScopePanelModel(project),
@@ -145,30 +141,7 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
       onSelectAnalysisKind: commands.projectScope.selectAnalysisKind
     }
   };
-  const jobCreatePanel: Readonly<{ model: ReturnType<typeof jobCreatePanelModel>; actions: JobCreatePanelActions }> = {
-    model: jobCreatePanelModel({
-      ...snapshot.jobCreate,
-      selectedProjectRef: project.selectedProjectRef,
-      currentProjectRef: project.currentScope?.projectRef ?? null,
-      start: jobCreateStartView(snapshot.jobCreate.start)
-    }),
-    actions: {
-      onDescriptionChange: (value) => {
-        if (jobCreate.tag === "editing" || jobCreate.tag === "rejected") commands.jobCreate.editDescription(jobCreate, value);
-      },
-      onSpecificationChange: (value) => {
-        if (jobCreate.tag === "editing" || jobCreate.tag === "rejected") commands.jobCreate.editSpecification(jobCreate, value);
-      },
-      onRetrySameSubmission: () => {
-        if (jobCreate.tag === "rejected" || jobCreate.tag === "unconfirmed") commands.jobCreate.retry(jobCreate);
-      },
-      onCancelPreparation: () => { if (jobCreate.tag === "signing") commands.jobCreate.cancelPreparation(jobCreate); },
-      onStopWaiting: () => { if (jobCreate.tag === "awaiting-confirmation") commands.jobCreate.stopWaiting(jobCreate); },
-      onStartNewSubmission: () => { if (jobCreate.tag === "committed") commands.jobCreate.startNew(jobCreate); },
-      onOpenCreatedJob: () => { if (jobCreate.tag === "committed") commands.jobCreate.openCommitted(jobCreate); },
-      onSubmit: () => { if (jobCreate.tag === "editing") commands.jobCreate.submit(jobCreate); }
-    }
-  };
+  const jobCreatePanel = jobCreatePanelProps({ snapshot, commands });
   const analysisProviderPanel = {
     model: analysisProviderDirectoryPanelModel(snapshot.analysisProvider),
     actions: {
@@ -197,31 +170,10 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
   const selectedResource: SelectedJobResourceSelection = selectedJob?.observation === "conflicted"
     ? { identityConflictJobRef: selectedJob.target.selection }
     : currentJobScope === undefined ? {} : { currentJobScope };
-  const selectedJobDetailsPanel: SelectedJobDetailsPanelProps = {
-    model: selectedJobDetailsPanelModel({
-      selectedJob,
-      detailRead: snapshot.jobScoped.selectedJobRead,
-      descriptionUpdate: snapshot.jobScoped.descriptionUpdate,
-      descriptionTarget: snapshot.jobScoped.descriptionTarget,
-      descriptionUpdateBlocked: snapshot.jobScoped.descriptionUpdateBlocked
-    }),
-    actions: {
-      onSaveDescription: (value) => {
-        const update = snapshot.jobScoped.descriptionUpdate;
-        if (
-          selectedJob !== undefined &&
-          (update.status === "idle" || update.status === "saved" ||
-            update.status === "observed" || update.status === "invalid" ||
-            update.status === "unconfirmed")
-        ) commands.selectedJob.saveDescription(selectedJob, update, value);
-      },
-      onCancelDescriptionPreparation: () => { if (snapshot.jobScoped.descriptionUpdate.status === "preparing") commands.selectedJob.cancelPreparation(snapshot.jobScoped.descriptionUpdate); },
-      onPauseDescriptionRecovery: () => { if (snapshot.jobScoped.descriptionUpdate.status === "unconfirmed") commands.selectedJob.pauseRecovery(snapshot.jobScoped.descriptionUpdate); },
-      onResumeDescriptionRecovery: () => { if (snapshot.jobScoped.descriptionUpdate.status === "not-tracked") commands.selectedJob.resumeRecovery(snapshot.jobScoped.descriptionUpdate); },
-      onDiscardDescriptionRecovery: () => { if (snapshot.jobScoped.descriptionUpdate.status === "not-tracked") commands.selectedJob.discardRecovery(snapshot.jobScoped.descriptionUpdate); },
-      onReadSpecification: () => { if (selectedJob !== undefined) commands.selectedJob.readSpecification(selectedJob); }
-    }
-  };
+  const selectedJobDetailsPanel = selectedJobDetailsPanelProps({
+    snapshot,
+    commands
+  });
   const cancellation = snapshot.jobScoped.cancellation;
   const cancellationState = cancellation.state;
   const { target, ...cancellationInput } = cancellation;

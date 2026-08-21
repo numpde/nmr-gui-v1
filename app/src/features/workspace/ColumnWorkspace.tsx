@@ -4,7 +4,8 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   useEffect,
-  useRef
+  useRef,
+  useState
 } from "react";
 
 import "./column-workspace.css";
@@ -22,6 +23,10 @@ import {
   analysisResultRequestScope
 } from "./analysis-result-state";
 import { ColumnCredential } from "./ColumnCredential";
+import {
+  ColumnJobDetails,
+  type ColumnJobDetailsTarget
+} from "./ColumnJobDetails";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { SelectableCard } from "./SelectableCard";
 import { credentialImportIsOpen } from "./credential-import-workflow";
@@ -35,9 +40,13 @@ import {
   jobListResponseForScope
 } from "./job-list-state";
 import { sameAnalysisProviderRequestScope } from "./analysis-provider-request-scope";
-import { sameJobRequestScope } from "./job-request-scope";
+import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
 import { sameProjectRequestScope } from "./project-request-scope";
 import { selectedJobDetailReadIsRunningFor } from "./selected-job-state";
+import {
+  jobCreatePanelProps,
+  selectedJobDetailsPanelProps
+} from "./job-panel-bindings";
 import type { WorkspaceViewProps } from "./workspace-view";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 
@@ -46,6 +55,9 @@ export const ColumnWorkspaceView = forwardRef<
   WorkspaceViewProps
 >(function ColumnWorkspaceView({ snapshot, commands }, ref) {
   const addCredentialButtonRef = useRef<HTMLButtonElement>(null);
+  const [jobDetailsTarget, setJobDetailsTarget] =
+    useState<ColumnJobDetailsTarget>("selected-job");
+  const [openingCreatedJob, setOpeningCreatedJob] = useState(false);
   const horizontalPan = useRef<{
     lastClientX: number;
     lastEventTime: number;
@@ -65,6 +77,23 @@ export const ColumnWorkspaceView = forwardRef<
   }
 
   useEffect(() => stopHorizontalInertia, []);
+
+  useEffect(() => {
+    if (!openingCreatedJob) return;
+    const workflow = snapshot.jobCreate.workflow;
+    if (workflow.tag !== "committed") {
+      setOpeningCreatedJob(false);
+      return;
+    }
+    if (
+      snapshot.jobScoped.selectedJob?.target.selection ===
+      workflow.response.jobRef
+    ) {
+      setJobDetailsTarget("selected-job");
+      setOpeningCreatedJob(false);
+    }
+  }, [openingCreatedJob, snapshot.jobCreate.workflow,
+    snapshot.jobScoped.selectedJob]);
 
   function beginHorizontalPan(event: ReactPointerEvent<HTMLElement>): void {
     stopHorizontalInertia();
@@ -185,14 +214,30 @@ export const ColumnWorkspaceView = forwardRef<
           failureMessage="Any request already in progress continues, and recovery information is preserved."
           label="Workspace columns"
         >
-          <ColumnWorkspaceControls snapshot={snapshot} commands={commands} />
+          <ColumnWorkspaceControls
+            snapshot={snapshot}
+            commands={commands}
+            jobDetailsTarget={jobDetailsTarget}
+            setOpeningCreatedJob={setOpeningCreatedJob}
+            setJobDetailsTarget={setJobDetailsTarget}
+          />
         </FeatureErrorBoundary>
       </div>
     </main>
   );
 });
 
-function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
+function ColumnWorkspaceControls({
+  snapshot,
+  commands,
+  jobDetailsTarget,
+  setOpeningCreatedJob,
+  setJobDetailsTarget
+}: WorkspaceViewProps & Readonly<{
+  jobDetailsTarget: ColumnJobDetailsTarget;
+  setOpeningCreatedJob: (opening: boolean) => void;
+  setJobDetailsTarget: (target: ColumnJobDetailsTarget) => void;
+}>) {
   const projectRefreshLocked = projectRefreshIsLocked(snapshot);
   const projectDiscovery = snapshot.projectScope.projectDiscovery;
   const projects = projectDiscovery.status === "idle"
@@ -204,6 +249,13 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
     ? []
     : analysisKindItemsForScope(analysisKindState, projectScope);
   const jobListState = snapshot.jobList.state;
+  const selectedJob = snapshot.jobScoped.selectedJob;
+  const selectedJobScope = selectedJob === undefined
+    ? undefined
+    : jobRequestScope(
+        selectedJob.target.scope,
+        selectedJob.target.selection
+      );
   const selectedJobRef = snapshot.jobScoped.selectedJob?.target.selection ?? null;
   const jobs = projectScope === undefined
     ? []
@@ -213,7 +265,9 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
   const providers = providerScope === undefined
     ? []
     : analysisProviderItemsForScope(providerState, providerScope);
-  const jobScope = snapshot.jobScoped.currentJobScope;
+  const jobScope = jobDetailsTarget === "selected-job"
+    ? snapshot.jobScoped.currentJobScope
+    : undefined;
   const detailRead = snapshot.jobScoped.selectedJobRead;
   const attemptState = snapshot.jobScoped.executionAttempts;
   const attempts = jobScope === undefined
@@ -248,6 +302,11 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
     detailRead,
     jobScope
   );
+  const jobCreatePanel = jobCreatePanelProps({ snapshot, commands });
+  const selectedJobDetailsPanel = selectedJobDetailsPanelProps({
+    snapshot,
+    commands
+  });
 
   return (
     <>
@@ -383,22 +442,42 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
         id="jobs"
         title="Jobs"
         actions={(
-          <ColumnRefreshButton
-            label="Refresh jobs"
-            busy={jobListState.status === "running" && jobStateIsCurrent}
-            disabled={snapshot.jobList.refresh.status !== "ready"}
-            onClick={commands.jobList.refresh}
-          />
+          <>
+            <button
+              type="button"
+              aria-label="Add job"
+              onClick={() => {
+                setOpeningCreatedJob(false);
+                jobCreatePanel.actions.onStartNewSubmission();
+                setJobDetailsTarget("job-create");
+              }}
+            >
+              <span aria-hidden="true">+</span>
+            </button>
+            <ColumnRefreshButton
+              label="Refresh jobs"
+              busy={jobListState.status === "running" && jobStateIsCurrent}
+              disabled={snapshot.jobList.refresh.status !== "ready"}
+              onClick={commands.jobList.refresh}
+            />
+          </>
         )}
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
           {jobs.map((job) => (
             <SelectableCard
               activationLabel={`Select ${job.description}`}
-              selected={selectedJobRef === job.jobRef}
+              selected={
+                jobDetailsTarget === "selected-job" &&
+                selectedJobRef === job.jobRef
+              }
               disabled={snapshot.jobList.selectionDisabled}
               key={job.jobRef}
-              onActivate={() => commands.jobList.select(job.jobRef)}
+              onActivate={() => {
+                setOpeningCreatedJob(false);
+                setJobDetailsTarget("selected-job");
+                commands.jobList.select(job.jobRef);
+              }}
             >
               <strong>{job.description}</strong>
               <small>
@@ -425,6 +504,43 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
           />
           <FailureMessage state={jobListState} visible={jobStateIsCurrent} />
         </div>
+      </WorkspaceColumn>
+      <WorkspaceColumn
+        id="job-details"
+        title="Job details"
+        actions={(
+          <ColumnRefreshButton
+            label="Refresh job details"
+            busy={
+              jobDetailsTarget === "selected-job" &&
+              selectedJobDetailReadIsRunningFor(
+                detailRead,
+                selectedJobScope
+              )
+            }
+            disabled={
+              jobDetailsTarget !== "selected-job" ||
+              selectedJob === undefined ||
+              (attemptState.status === "running" && attemptStateIsCurrent) ||
+              (resultList.status === "running" && resultListIsCurrent)
+            }
+            onClick={() => {
+              if (selectedJob !== undefined) {
+                commands.selectedJob.refresh(selectedJob);
+              }
+            }}
+          />
+        )}
+      >
+        <ColumnJobDetails
+          target={jobDetailsTarget}
+          jobCreate={jobCreatePanel}
+          selectedJob={selectedJobDetailsPanel}
+          onOpenCreatedJob={() => {
+            if (!jobCreatePanel.actions.onOpenCreatedJob()) return;
+            setOpeningCreatedJob(true);
+          }}
+        />
       </WorkspaceColumn>
       <WorkspaceColumn
         id="attempts"

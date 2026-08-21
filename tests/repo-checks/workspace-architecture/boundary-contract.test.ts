@@ -9,6 +9,7 @@ import {
   COLUMN_BOOTSTRAP,
   COLUMN_WORKSPACE,
   COORDINATOR_ROOT,
+  JOB_PANEL_BINDINGS,
   PANEL_BOOTSTRAP,
   WORKSPACE,
   PANEL_WORKSPACE,
@@ -99,34 +100,41 @@ describe("workspace execution boundaries", () => {
     expectNoViolations(violations);
   });
 
-  it("PanelWorkspace owns panel presentation without execution authority", () => {
+  it("view bindings own panel-model construction without execution authority", () => {
     const violations: string[] = [];
-    for (const edge of inspector.imports(PANEL_WORKSPACE)) {
-      const base = importBase(edge.source);
-      if (
-        isControllerImport(edge.source) ||
-        isControllerHookImport(edge.source) ||
-        base === "workspace-ports" ||
-        base.startsWith("signed-request") ||
-        base === "request-lifetime" ||
-        (base === "client" && edge.source.includes("/api/")) ||
-        base === "credential-persistence" ||
-        base === "client-signing-credential" ||
-        base === "remembered-signing-credential" ||
-        edge.bindings.some((binding) => /^run[A-Z]/.test(binding.importedName)) ||
-        (edge.resolved !== null &&
-          edge.resolved.startsWith(`${COORDINATOR_ROOT}/`))
-      ) {
-        violations.push(
-          importViolation(
-            PANEL_WORKSPACE,
-            edge.source,
-            "panel presentation owns execution capability"
-          )
-        );
+    for (const owner of [PANEL_WORKSPACE, JOB_PANEL_BINDINGS]) {
+      for (const edge of inspector.imports(owner)) {
+        const base = importBase(edge.source);
+        if (
+          isControllerImport(edge.source) ||
+          isControllerHookImport(edge.source) ||
+          base === "workspace-ports" ||
+          base.startsWith("signed-request") ||
+          base === "request-lifetime" ||
+          (base === "client" && edge.source.includes("/api/")) ||
+          base === "credential-persistence" ||
+          base === "client-signing-credential" ||
+          base === "remembered-signing-credential" ||
+          edge.bindings.some((binding) => /^run[A-Z]/.test(binding.importedName)) ||
+          (edge.resolved !== null &&
+            edge.resolved.startsWith(`${COORDINATOR_ROOT}/`))
+        ) {
+          violations.push(
+            importViolation(
+              owner,
+              edge.source,
+              "view binding owns execution capability"
+            )
+          );
+        }
       }
     }
 
+    const sharedConstructors = new Set(
+      inspector.imports(JOB_PANEL_BINDINGS)
+        .filter((edge) => importBase(edge.source).endsWith("-panel-model"))
+        .flatMap((edge) => edge.bindings.map((binding) => binding.importedName))
+    );
     for (const model of workspaceFiles.filter((file) =>
       /-panel-model\.ts$/.test(file)
     )) {
@@ -140,7 +148,11 @@ describe("workspace execution boundaries", () => {
       const owners = [...new Set(
         callOwnership(new Set([constructor])).map((call) => call.owner)
       )].sort();
-      const expected = [PANEL_WORKSPACE];
+      const expected = [
+        sharedConstructors.has(constructor)
+          ? JOB_PANEL_BINDINGS
+          : PANEL_WORKSPACE
+      ];
       if (JSON.stringify(owners) !== JSON.stringify(expected)) {
         violations.push(
           `${relativeWorkspace(model)} constructor owners ${JSON.stringify(

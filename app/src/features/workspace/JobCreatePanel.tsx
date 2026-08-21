@@ -21,7 +21,7 @@ export type JobCreatePanelActions = Readonly<{
   onCancelPreparation: () => void;
   onStopWaiting: () => void;
   onStartNewSubmission: () => void;
-  onOpenCreatedJob: () => void;
+  onOpenCreatedJob: () => boolean;
   onSubmit: () => void;
 }>;
 

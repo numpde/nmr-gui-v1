@@ -28,12 +28,16 @@ afterEach(() => {
 });
 
 describe("ColumnWorkspace", () => {
-  it("renders seven live columns and sends selections to Workspace commands", () => {
+  it("renders eight live columns and sends selections to Workspace commands", () => {
     const project = projectRef("project:alpha");
     const analysis = analysisKindRef("reference");
     const job = requireJobRef(
       "column workspace test Job",
       "job:00000000000000000000000000000001"
+    );
+    const createdJob = requireJobRef(
+      "created column workspace test Job",
+      "job:00000000000000000000000000000002"
     );
     const provider = providerRef("provider:reference");
     const attempt = executionAttemptRef(
@@ -62,6 +66,17 @@ describe("ColumnWorkspace", () => {
       analysisKindRef: analysis,
       state: "open"
     });
+    const createdJobFacts = jobSnapshot({
+      submitterRef: principal,
+      jobRef: createdJob,
+      projectRef: project,
+      description: requireJobDescription(
+        "created column workspace Job description",
+        "Created reference job"
+      ),
+      analysisKindRef: analysis,
+      state: "open"
+    });
     const selectProject = vi.fn();
     const selectAnalysisKind = vi.fn();
     const selectJob = vi.fn();
@@ -71,6 +86,9 @@ describe("ColumnWorkspace", () => {
     const refreshProviders = vi.fn();
     const refreshAttempts = vi.fn();
     const refreshResults = vi.fn();
+    const refreshJobDetails = vi.fn();
+    const startNewJob = vi.fn();
+    const openCommittedJob = vi.fn(() => true);
     const writeText = vi.fn(() => new Promise<void>(() => undefined));
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
@@ -139,6 +157,19 @@ describe("ColumnWorkspace", () => {
           httpStatus: 200
         }
       },
+      jobCreate: {
+        workflow: {
+          tag: "editing",
+          draft: {
+            identity: null,
+            analysisKindRef: analysis,
+            description: "",
+            specification: ""
+          }
+        },
+        retry: { status: "ready" },
+        start: { status: "ready" }
+      },
       jobList: {
         state: {
           status: "success",
@@ -156,9 +187,15 @@ describe("ColumnWorkspace", () => {
         refresh: { status: "ready" }
       },
       jobScoped: {
-        selectedJob: selectJobSnapshot(projectScope, jobFacts),
+        selectedJob: {
+          ...selectJobSnapshot(projectScope, jobFacts),
+          specification: "Reference analysis input"
+        },
         currentJobScope: jobScope,
         selectedJobRead: { status: "idle" },
+        descriptionUpdate: { status: "idle" },
+        descriptionTarget: null,
+        descriptionUpdateBlocked: false,
         executionAttempts: {
           status: "success",
           ...jobScope,
@@ -209,6 +246,25 @@ describe("ColumnWorkspace", () => {
       },
       analysisProvider: { refresh: refreshProviders },
       jobList: { refresh: refreshJobs, select: selectJob },
+      jobCreate: {
+        editDescription: vi.fn(),
+        editSpecification: vi.fn(),
+        retry: vi.fn(),
+        cancelPreparation: vi.fn(),
+        stopWaiting: vi.fn(),
+        startNew: startNewJob,
+        openCommitted: openCommittedJob,
+        submit: vi.fn()
+      },
+      selectedJob: {
+        saveDescription: vi.fn(),
+        cancelPreparation: vi.fn(),
+        pauseRecovery: vi.fn(),
+        resumeRecovery: vi.fn(),
+        discardRecovery: vi.fn(),
+        readSpecification: vi.fn(),
+        refresh: refreshJobDetails
+      },
       executionAttempts: { refresh: refreshAttempts },
       analysisResults: { refresh: refreshResults }
     } as unknown as WorkspaceCommands;
@@ -217,17 +273,21 @@ describe("ColumnWorkspace", () => {
       <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
     );
 
-    expect(screen.getAllByRole("region").map((region) =>
-      within(region).getByRole("heading").textContent
+    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) =>
+      heading.textContent
     )).toEqual([
       "Users",
       "Projects",
       "Analyses",
       "Providers",
       "Jobs",
+      "Job details",
       "Attempts",
       "Results"
     ]);
+    const jobDetails = screen.getByRole("region", { name: "Job details" });
+    expect(within(jobDetails).getByText("Reference job")).toBeTruthy();
+    expect(within(jobDetails).getByText("Reference analysis input")).toBeTruthy();
     const users = screen.getByRole("region", { name: "Users" });
     const activeUser = within(users).getByRole("button", {
       name: `Load projects for ${principal}`
@@ -291,13 +351,15 @@ describe("ColumnWorkspace", () => {
     expect(screen.getByLabelText(result)).toBeTruthy();
     const headerActions = [
       screen.getByRole("button", { name: "Add" }),
+      screen.getByRole("button", { name: "Add job" }),
       ...screen.getAllByRole("button", { name: /^Refresh / })
     ];
     expect(headerActions.map((button) => button.textContent))
-      .toEqual(["+", "↻", "↻", "↻", "↻", "↻", "↻"]);
+      .toEqual(["+", "+", "↻", "↻", "↻", "↻", "↻", "↻", "↻"]);
     expect(headerActions.every((button) => button.closest("header") !== null))
       .toBe(true);
-    const jobRefValue = screen.getByLabelText(job);
+    const jobsColumn = screen.getByRole("region", { name: "Jobs" });
+    const jobRefValue = within(jobsColumn).getByLabelText(job);
     const jobCard = jobRefValue.closest("article");
     if (jobCard === null) throw new Error("Missing selectable Job card.");
     fireEvent.click(within(jobCard).getByRole("button", {
@@ -325,6 +387,68 @@ describe("ColumnWorkspace", () => {
     expect(selectJob).not.toHaveBeenCalled();
     fireEvent.click(headerActions[0]!);
     expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add job" }));
+    expect(within(jobDetails).getByRole("textbox", {
+      name: "Job description"
+    })).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Attempts" }))
+      .queryByLabelText(attempt)).toBeNull();
+    const committedWorkflow = {
+      tag: "committed",
+      attempt: {
+        actorRef: principal,
+        draft: {
+          identity: { operationRef: createdJobFacts.operationRef },
+          analysisKindRef: analysis,
+          description: createdJobFacts.description,
+          specification: "Reference analysis input"
+        },
+        projectRef: project,
+        body: "{}",
+        url: "https://api.example.test/v1/jobs"
+      },
+      httpStatus: 201,
+      response: {
+        schemaId: "fixture",
+        ...createdJobFacts,
+        replayed: false
+      }
+    } as const;
+    const committedSnapshot = {
+      ...snapshot,
+      jobCreate: {
+        ...snapshot.jobCreate,
+        workflow: committedWorkflow
+      }
+    } as unknown as WorkspaceSnapshot;
+    view.rerender(
+      <ColumnWorkspaceView snapshot={committedSnapshot} commands={commands} />
+    );
+    fireEvent.click(within(jobDetails).getByRole("button", {
+      name: "Open created job"
+    }));
+    expect(openCommittedJob).toHaveBeenCalledWith(committedWorkflow);
+    expect(within(jobDetails).getByText("Job created.")).toBeTruthy();
+    const openedSnapshot = {
+      ...committedSnapshot,
+      jobScoped: {
+        ...snapshot.jobScoped,
+        selectedJob: {
+          ...selectJobSnapshot(projectScope, createdJobFacts),
+          specification: "Created analysis input"
+        },
+        currentJobScope: { ...projectScope, jobRef: createdJob }
+      }
+    } as unknown as WorkspaceSnapshot;
+    view.rerender(
+      <ColumnWorkspaceView snapshot={openedSnapshot} commands={commands} />
+    );
+    expect(within(jobDetails).getByText("Created reference job")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add job" }));
+    expect(startNewJob).toHaveBeenCalledWith(committedWorkflow);
+    view.rerender(
+      <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
+    );
     const projectSelection = screen.getByRole("button", {
       name: `Select Project ${project}`
     });
@@ -336,9 +460,11 @@ describe("ColumnWorkspace", () => {
     fireEvent.click(projectSelection);
     fireEvent.click(screen.getByRole("button", { name: "Select Reference analysis" }));
     fireEvent.click(jobSelection);
+    expect(within(jobDetails).getByText("Reference analysis input")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Refresh projects" }));
     fireEvent.click(screen.getByRole("button", { name: "Refresh analyses" }));
     fireEvent.click(screen.getByRole("button", { name: "Refresh jobs" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh job details" }));
     fireEvent.click(screen.getByRole("button", { name: "Refresh providers" }));
     fireEvent.click(screen.getByRole("button", { name: "Refresh attempts" }));
     fireEvent.click(screen.getByRole("button", { name: "Refresh results" }));
@@ -354,6 +480,9 @@ describe("ColumnWorkspace", () => {
     expect(refreshProjects).toHaveBeenCalledOnce();
     expect(refreshAnalysisKinds).toHaveBeenCalledOnce();
     expect(refreshJobs).toHaveBeenCalledOnce();
+    expect(refreshJobDetails).toHaveBeenCalledWith(
+      snapshot.jobScoped.selectedJob
+    );
     expect(refreshProviders).toHaveBeenCalledOnce();
     expect(refreshAttempts).toHaveBeenCalledOnce();
     expect(refreshResults).toHaveBeenCalledOnce();

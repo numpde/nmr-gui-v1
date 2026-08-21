@@ -1,5 +1,13 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectVerificationSuccess } from "../helpers/verification";
@@ -129,7 +137,8 @@ describe("Workspace credential storage", () => {
       "button",
       { name: "Load projects for principal:user:test-user" }
     );
-    expect((await screen.findByRole("status")).textContent).toContain(
+    const users = screen.getByRole("region", { name: "Users" });
+    expect((await within(users).findByRole("status")).textContent).toContain(
       "Saving user in this browser"
     );
     expect(addedUserCard.disabled).toBe(true);
