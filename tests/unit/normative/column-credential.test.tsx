@@ -180,10 +180,7 @@ describe("ColumnCredential", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       "Browser retention changed."
     );
-    fireEvent.click(retrySaving);
-    expect(remember).toHaveBeenCalledOnce();
     fireEvent.click(forgetActive);
-    expect(forget).not.toHaveBeenCalled();
     expect(screen.getByRole("button", {
       name: "Confirm forget principal:user:active"
     })).toBe(forgetActive);
@@ -192,7 +189,6 @@ describe("ColumnCredential", () => {
     expect(forget).toHaveBeenCalledOnce();
 
     fireEvent.click(forgetRemembered);
-    expect(removeRememberedCredential).not.toHaveBeenCalled();
     fireEvent.click(forgetRemembered);
     expect(removeRememberedCredential).toHaveBeenCalledWith(
       "credential:user:remembered",

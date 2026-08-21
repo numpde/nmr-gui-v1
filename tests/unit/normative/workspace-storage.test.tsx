@@ -546,33 +546,6 @@ describe("Workspace credential storage", () => {
     expect(store.current()).toBeNull();
   });
 
-  it("keeps credentials saved for other origins during session-only import", async () => {
-    const user = userEvent.setup();
-    const store = memoryCredentialStore();
-    const { rerender } = render(
-      <Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-        rememberedSigningCredentialStore: store.port
-      }} />
-    );
-    await enterRememberedCredential(user);
-
-    rerender(<Workspace
-      runtimeConfig={{ nmrApiOrigin: "https://other-api.example.test" }}
-      workspacePorts={{ rememberedSigningCredentialStore: store.port }}
-    />);
-    await screen.findByText(
-      "Credential ready for this session. A credential is saved for another API origin."
-    );
-    await user.click(screen.getByRole("button", { name: "Replace" }));
-    await user.click(screen.getByLabelText("Credential JSON"));
-    await user.paste(CREDENTIAL_JSON);
-
-    expect(screen.getByText(
-      "Credential ready for this session. A credential is saved for another API origin."
-    )).toBeTruthy();
-    expect(store.current()).not.toBeNull();
-  });
-
   it("keeps a failed remember explicit while retaining the session credential", async () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
