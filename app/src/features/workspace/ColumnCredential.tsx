@@ -1,10 +1,6 @@
 import {
   forwardRef,
-  type RefObject,
-  useEffect,
-  useImperativeHandle,
-  useRef,
-  useState
+  type RefObject
 } from "react";
 
 import {
@@ -13,9 +9,9 @@ import {
 } from "./credential-import-workflow";
 import { persistenceIsBusy } from "./credential-persistence-state";
 import type {
-  CredentialImportFocusTarget,
   CredentialImportViewHandle
 } from "./credential-import-view";
+import { useCredentialImportViewHandle } from "./use-credential-import-view-handle";
 import type {
   WorkspaceIdentityCommands,
   WorkspaceIdentitySnapshot
@@ -31,38 +27,20 @@ export const ColumnCredential = forwardRef<
   CredentialImportViewHandle,
   ColumnCredentialProps
 >(function ColumnCredential({ addButtonRef, commands, identity }, ref) {
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const pasteInputRef = useRef<HTMLTextAreaElement>(null);
-  const pendingFocusRef = useRef<CredentialImportFocusTarget | null>("paste");
-  const [focusRequestRevision, setFocusRequestRevision] = useState(0);
   const workflow = identity.importWorkflow;
   const importing = workflow.status === "importing";
   const importOpen = credentialImportIsOpen(workflow);
   const persistenceBusy = persistenceIsBusy(identity.persistence);
-
-  function requestFocus(target: CredentialImportFocusTarget): void {
-    pendingFocusRef.current = target;
-    setFocusRequestRevision((revision) => revision + 1);
-  }
-
-  useImperativeHandle(ref, () => ({
-    resetFileInput() {
-      if (fileInputRef.current !== null) fileInputRef.current.value = "";
-    },
+  const {
+    fileInputRef,
+    pasteInputRef,
     requestFocus
-  }), []);
-
-  useEffect(() => {
-    if (importing || persistenceBusy) return;
-    const target = pendingFocusRef.current;
-    if (target === null) return;
-    const element = target === "paste"
-      ? pasteInputRef.current
-      : addButtonRef.current;
-    if (element === null) return;
-    element.focus();
-    if (document.activeElement === element) pendingFocusRef.current = null;
-  }, [focusRequestRevision, importOpen, importing, persistenceBusy]);
+  } = useCredentialImportViewHandle({
+    closedActionRef: addButtonRef,
+    focusBlocked: importing || persistenceBusy,
+    importOpen,
+    ref
+  });
 
   const credential = identity.credential;
   return (

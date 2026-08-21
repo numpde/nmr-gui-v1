@@ -1,7 +1,5 @@
 import {
   forwardRef,
-  useEffect,
-  useImperativeHandle,
   useRef,
   useState
 } from "react";
@@ -10,9 +8,9 @@ import { PreviewFacts } from "./PreviewFacts";
 import type { SigningPanelModel } from "./signing-panel-model";
 import type { SigningCredentialFacts } from "./signing-credential-facts";
 import type {
-  CredentialImportFocusTarget,
   CredentialImportViewHandle
 } from "./credential-import-view";
+import { useCredentialImportViewHandle } from "./use-credential-import-view-handle";
 
 const CREDENTIAL_JSON_IMPORT_HINT = "Paste credential JSON";
 
@@ -49,43 +47,20 @@ export const SigningPanel = forwardRef<
   CredentialImportViewHandle,
   SigningPanelProps
 >(function SigningPanel({ model, actions }, ref) {
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const pasteInputRef = useRef<HTMLTextAreaElement>(null);
   const replaceButtonRef = useRef<HTMLButtonElement>(null);
-  const pendingFocusRef = useRef<CredentialImportFocusTarget | null>("paste");
-  const [focusRequestRevision, setFocusRequestRevision] = useState(0);
   const [rememberedSelection, setRememberedSelection] = useState<string | null>(
     null
   );
-
-  function requestFocus(target: CredentialImportFocusTarget): void {
-    pendingFocusRef.current = target;
-    setFocusRequestRevision((current) => current + 1);
-  }
-
-  useImperativeHandle(ref, () => ({
-    resetFileInput() {
-      if (fileInputRef.current !== null) fileInputRef.current.value = "";
-    },
+  const {
+    fileInputRef,
+    pasteInputRef,
     requestFocus
-  }), []);
-
-  useEffect(() => {
-    if (model.importing || model.persistenceBusy) return;
-    const target = pendingFocusRef.current;
-    if (target === null) return;
-    const element = target === "paste"
-      ? pasteInputRef.current
-      : replaceButtonRef.current;
-    if (element === null) return;
-    element.focus();
-    if (document.activeElement === element) pendingFocusRef.current = null;
-  }, [
-    focusRequestRevision,
-    model.importOpen,
-    model.importing,
-    model.persistenceBusy
-  ]);
+  } = useCredentialImportViewHandle({
+    closedActionRef: replaceButtonRef,
+    focusBlocked: model.importing || model.persistenceBusy,
+    importOpen: model.importOpen,
+    ref
+  });
 
   const {
     credential,
