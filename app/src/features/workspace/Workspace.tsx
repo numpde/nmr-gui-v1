@@ -413,7 +413,14 @@ export function Workspace({
       });
   }
   function credentialChangeIsLocked(): boolean {
-    return signedMutationLocksCredential() || credentialPersistence.busy;
+    return signedMutationLocksCredential() ||
+      credentialPersistence.busy ||
+      credentialPersistence.commandIsActive();
+  }
+  function activeCredentialPersistenceIsLocked(): boolean {
+    return credentialChangeIsLocked() || credentialImportIsOpen(
+      credentialSessionController.read().importWorkflow
+    );
   }
   const {
     history: developerRequestHistory,
@@ -655,6 +662,7 @@ export function Workspace({
       forget: credentialPersistence.forget
     },
     credentialChangeIsLocked,
+    activeCredentialPersistenceIsLocked,
     applySessionChange: applyCredentialSessionChange,
     applyForgottenCredentialConsequences:
       credentialImportRuntime.applyForgottenCredentialConsequences
@@ -1486,16 +1494,23 @@ export function Workspace({
   };
   const workspaceCommands: WorkspaceCommands = {
     identity: {
-      remember: credentialAuthorityRuntime.remember,
+      remember: () => {
+        if (credential !== null) credentialAuthorityRuntime.remember(credential);
+      },
       removeSavedCopy: () => {
-        const current = credentialSessionController.read().credential;
-        if (current !== null) credentialAuthorityRuntime.removeSavedCopy(current);
+        if (credential !== null) credentialAuthorityRuntime.removeSavedCopy(
+          credential
+        );
       },
       useRememberedCredential: credentialAuthorityRuntime.selectRemembered,
       loadProjectsForCredential,
       removeRememberedCredential: credentialAuthorityRuntime.removeRemembered,
       beginReplacement: beginCredentialImport,
-      forget: () => void credentialAuthorityRuntime.forget(),
+      forget: () => {
+        if (credential !== null) void credentialAuthorityRuntime.forget(
+          credential
+        );
+      },
       selectFile: (file) => void handleCredentialFileSelected(file),
       changeDraft: updateCredentialJsonDraft,
       pasteCredentialText: handleCredentialTextPaste,

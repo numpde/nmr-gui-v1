@@ -42,13 +42,16 @@ export const ColumnCredential = forwardRef<
   const importing = workflow.status === "importing";
   const importOpen = credentialImportIsOpen(workflow);
   const persistenceBusy = persistenceIsBusy(identity.persistence);
+  const credentialInputLocked = importing || identity.credentialChangeLocked;
+  const activeCredentialPersistenceLocked =
+    identity.credentialChangeLocked || importOpen;
   const {
     fileInputRef,
     pasteInputRef,
     requestFocus
   } = useCredentialImportViewHandle({
     closedActionRef: addButtonRef,
-    focusBlocked: importing || persistenceBusy,
+    focusBlocked: credentialInputLocked,
     importOpen,
     ref
   });
@@ -77,8 +80,7 @@ export const ColumnCredential = forwardRef<
           activationLabel={`Load projects for ${facts.principalRef}`}
           selected={selected}
           disabled={
-            importing ||
-            identity.credentialChangeLocked ||
+            credentialInputLocked ||
             projectLoadUnavailable ||
             (selected && activeUserProjectLoadLocked)
           }
@@ -97,7 +99,7 @@ export const ColumnCredential = forwardRef<
                 <button
                   type="button"
                   aria-label={`Retry saving ${facts.principalRef}`}
-                  disabled={identity.credentialChangeLocked}
+                  disabled={activeCredentialPersistenceLocked}
                   onClick={commands.remember}
                 >
                   <span aria-hidden="true">↻</span>
@@ -106,9 +108,9 @@ export const ColumnCredential = forwardRef<
               <ArmedDestructiveAction
                 label={`Forget ${facts.principalRef}`}
                 confirmationLabel={`Confirm forget ${facts.principalRef}`}
-                disabled={
-                  identity.credentialChangeLocked || (selected && importOpen)
-                }
+                disabled={selected
+                  ? activeCredentialPersistenceLocked
+                  : identity.credentialChangeLocked}
                 onConfirm={selected
                   ? commands.forget
                   : () => commands.removeRememberedCredential(
@@ -145,7 +147,7 @@ export const ColumnCredential = forwardRef<
               ref={fileInputRef}
               type="file"
               accept="application/json,.json"
-              disabled={importing || identity.credentialChangeLocked}
+              disabled={credentialInputLocked}
               onChange={(event) => {
                 commands.selectFile(event.currentTarget.files?.[0]);
               }}
@@ -157,7 +159,7 @@ export const ColumnCredential = forwardRef<
               ref={pasteInputRef}
               autoComplete="off"
               value={workflow.status === "closed" ? "" : workflow.draft}
-              disabled={importing || identity.credentialChangeLocked}
+              disabled={credentialInputLocked}
               onChange={(event) => commands.changeDraft(event.currentTarget.value)}
               onPaste={(event) => {
                 const handled = commands.pasteCredentialText(
@@ -171,7 +173,6 @@ export const ColumnCredential = forwardRef<
             <button
               type="button"
               disabled={
-                importing ||
                 identity.credentialChangeLocked ||
                 credentialImportDraftForSubmission(workflow) === undefined
               }

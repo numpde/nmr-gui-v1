@@ -20,9 +20,9 @@ export type CredentialAuthorityRuntime = Readonly<{
     credentialId: ImportedSigningCredential["credentialId"],
     publicKeyFingerprint: ImportedSigningCredential["publicKeyFingerprint"]
   ) => void;
-  remember: () => void;
+  remember: (credential: AdmittedSigningCredential) => void;
   removeSavedCopy: (credential: AdmittedSigningCredential) => Promise<void>;
-  forget: () => Promise<void>;
+  forget: (credential: AdmittedSigningCredential) => Promise<void>;
 }>;
 
 export type CredentialAuthorityRuntimePorts = Readonly<{
@@ -49,6 +49,7 @@ export type CredentialAuthorityRuntimePorts = Readonly<{
     forget: () => Promise<boolean>;
   }>;
   credentialChangeIsLocked: () => boolean;
+  activeCredentialPersistenceIsLocked: () => boolean;
   applySessionChange: (change: CredentialSessionChange) => void;
   applyForgottenCredentialConsequences: () => void;
 }>;
@@ -99,9 +100,11 @@ export function createCredentialAuthorityRuntime(
     );
   }
 
-  function remember(): void {
-    const credential = ports.controller.read().credential;
-    if (credential === null || ports.credentialChangeIsLocked()) return;
+  function remember(credential: AdmittedSigningCredential): void {
+    if (
+      ports.controller.read().credential !== credential ||
+      ports.activeCredentialPersistenceIsLocked()
+    ) return;
     void ports.persistence.remember(credential);
   }
 
@@ -110,19 +113,20 @@ export function createCredentialAuthorityRuntime(
   ): Promise<void> {
     if (
       ports.controller.read().credential !== credential ||
-      ports.credentialChangeIsLocked()
+      ports.activeCredentialPersistenceIsLocked()
     ) return Promise.resolve();
     return ports.persistence.removeSavedCopy(credential);
   }
 
-  async function forget(): Promise<void> {
-    if (ports.credentialChangeIsLocked()) return;
-    const credential = ports.controller.read().credential;
-    if (credential === null) return;
+  async function forget(credential: AdmittedSigningCredential): Promise<void> {
+    if (
+      ports.controller.read().credential !== credential ||
+      ports.activeCredentialPersistenceIsLocked()
+    ) return;
 
     // The live authority remains installed until durable removal succeeds.
     if (!await ports.persistence.forget()) return;
-    if (ports.credentialChangeIsLocked()) return;
+    if (ports.activeCredentialPersistenceIsLocked()) return;
     const change = ports.controller.forgetCredential(credential);
     if (change === undefined) return;
     ports.applySessionChange(change);

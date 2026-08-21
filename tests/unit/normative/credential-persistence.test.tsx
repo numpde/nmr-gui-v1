@@ -137,6 +137,43 @@ describe("credential persistence", () => {
     });
     expect("conflict" in result.current.state).toBe(true);
   });
+
+  it("rejects a second write before React commits busy state", async () => {
+    const credential = await importClientSigningJson(CLIENT_SIGNING_JSON);
+    let releaseRemember!: (
+      result: Awaited<ReturnType<RememberedSigningCredentialStore["remember"]>>
+    ) => void;
+    const store = fixedStore({ revision: 0, credentials: [] });
+    store.remember.mockImplementation(() => new Promise((resolve) => {
+      releaseRemember = resolve;
+    }));
+    const { result } = renderHook(() => useCredentialPersistence({
+      apiOrigin: API_ORIGIN,
+      credential,
+      store,
+      onRestore: () => false
+    }));
+    await waitFor(() => expect(result.current.state.status)
+      .toBe("session-only"));
+
+    let operation!: Promise<void>;
+    act(() => {
+      operation = result.current.remember(credential);
+      expect(result.current.commandIsActive()).toBe(true);
+      void result.current.remember(credential);
+    });
+    await waitFor(() => expect(store.remember).toHaveBeenCalledOnce());
+    releaseRemember({
+      kind: "applied",
+      snapshot: {
+        revision: 1,
+        credentials: [{ apiOrigin: API_ORIGIN, credential }]
+      }
+    });
+    await act(async () => { await operation; });
+
+    expect(result.current.commandIsActive()).toBe(false);
+  });
 });
 
 function fixedStore(snapshot: RememberedSigningCredentialSnapshot) {

@@ -45,7 +45,7 @@ describe("ColumnCredential", () => {
       }],
       importWorkflow: { status: importStatus, draft: "{}" },
       persistence: { status: persistenceStatus },
-      credentialChangeLocked: false,
+      credentialChangeLocked: persistenceStatus === "saving",
       credentialLockedBySignedMutation: false,
       authenticationVerification: { status: "idle" }
     }) as unknown as WorkspaceIdentitySnapshot;
@@ -110,41 +110,45 @@ describe("ColumnCredential", () => {
     const loadProjectsForCredential = vi.fn(() => true);
     const removeRememberedCredential = vi.fn();
     const remember = vi.fn();
-    render(
+    const ref = createRef<CredentialImportViewHandle>();
+    const addButtonRef = createRef<HTMLButtonElement>();
+    const identity = {
+      credential: {
+        principalRef: "principal:user:active",
+        credentialId: "credential:user:active",
+        publicKeyFingerprint: "sha256:active",
+        ignoredDocumentKeys: []
+      },
+      rememberedCredentials: [{
+        principalRef: "principal:user:remembered",
+        credentialId: "credential:user:remembered",
+        publicKeyFingerprint: "sha256:remembered",
+        ignoredDocumentKeys: []
+      }],
+      importWorkflow: { status: "closed" },
+      persistence: {
+        status: "another-credential-remembered",
+        conflict: "Browser retention changed.",
+        retry: "remember"
+      },
+      credentialChangeLocked: false,
+      credentialLockedBySignedMutation: false,
+      authenticationVerification: { status: "idle" }
+    } as unknown as WorkspaceIdentitySnapshot;
+    const commands = {
+      forget,
+      loadProjectsForCredential,
+      remember,
+      removeRememberedCredential
+    } as unknown as WorkspaceIdentityCommands;
+    const view = render(
       <ColumnCredential
-        ref={createRef<CredentialImportViewHandle>()}
+        ref={ref}
         activeUserProjectLoadLocked
         projectLoadUnavailable={false}
-        addButtonRef={createRef<HTMLButtonElement>()}
-        identity={{
-          credential: {
-            principalRef: "principal:user:active",
-            credentialId: "credential:user:active",
-            publicKeyFingerprint: "sha256:active",
-            ignoredDocumentKeys: []
-          },
-          rememberedCredentials: [{
-            principalRef: "principal:user:remembered",
-            credentialId: "credential:user:remembered",
-            publicKeyFingerprint: "sha256:remembered",
-            ignoredDocumentKeys: []
-          }],
-          importWorkflow: { status: "closed" },
-          persistence: {
-            status: "another-credential-remembered",
-            conflict: "Browser retention changed.",
-            retry: "remember"
-          },
-          credentialChangeLocked: false,
-          credentialLockedBySignedMutation: false,
-          authenticationVerification: { status: "idle" }
-        } as unknown as WorkspaceIdentitySnapshot}
-        commands={{
-          forget,
-          loadProjectsForCredential,
-          remember,
-          removeRememberedCredential
-        } as unknown as WorkspaceIdentityCommands}
+        addButtonRef={addButtonRef}
+        identity={identity}
+        commands={commands}
       />
     );
 
@@ -195,5 +199,28 @@ describe("ColumnCredential", () => {
       "sha256:remembered"
     );
     expect(loadProjectsForCredential).not.toHaveBeenCalled();
+
+    view.rerender(
+      <ColumnCredential
+        ref={ref}
+        activeUserProjectLoadLocked
+        projectLoadUnavailable={false}
+        addButtonRef={addButtonRef}
+        identity={{
+          ...identity,
+          importWorkflow: { status: "editing", draft: "{}" }
+        }}
+        commands={commands}
+      />
+    );
+    expect(screen.getByRole<HTMLButtonElement>("button", {
+      name: "Retry saving principal:user:active"
+    }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>("button", {
+      name: "Forget principal:user:active"
+    }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>("button", {
+      name: "Forget principal:user:remembered"
+    }).disabled).toBe(false);
   });
 });

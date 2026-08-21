@@ -21,6 +21,7 @@ beforeAll(async () => {
 
 function setup(controller = createCredentialSessionController()) {
   let locked = false;
+  let activePersistenceLocked = false;
   const persistence = {
     remember: vi.fn(async () => undefined),
     removeSavedCopy: vi.fn(async () => undefined),
@@ -35,6 +36,8 @@ function setup(controller = createCredentialSessionController()) {
     controller,
     persistence,
     credentialChangeIsLocked: () => locked,
+    activeCredentialPersistenceIsLocked: () =>
+      locked || activePersistenceLocked,
     applySessionChange,
     applyForgottenCredentialConsequences
   });
@@ -44,7 +47,10 @@ function setup(controller = createCredentialSessionController()) {
     persistence,
     applySessionChange,
     applyForgottenCredentialConsequences,
-    setLocked(next: boolean) { locked = next; }
+    setLocked(next: boolean) { locked = next; },
+    setActivePersistenceLocked(next: boolean) {
+      activePersistenceLocked = next;
+    }
   };
 }
 
@@ -84,6 +90,7 @@ describe("Credential-authority runtime", () => {
 
   it("selects and removes only a credential still present in browser storage", () => {
     const test = setup();
+    test.setActivePersistenceLocked(true);
     const remembered = {
       apiOrigin: "https://api.example.test",
       credential
@@ -120,16 +127,18 @@ describe("Credential-authority runtime", () => {
     const test = setup();
     const current = restore(test);
 
-    test.runtime.remember();
+    test.runtime.remember({ ...current });
+    test.runtime.remember(current);
     test.runtime.removeSavedCopy({ ...current });
     test.runtime.removeSavedCopy(current);
 
     expect(test.persistence.remember).toHaveBeenCalledWith(current);
+    expect(test.persistence.remember).toHaveBeenCalledOnce();
     expect(test.persistence.removeSavedCopy).toHaveBeenCalledOnce();
     expect(test.persistence.removeSavedCopy).toHaveBeenCalledWith(current);
 
-    test.setLocked(true);
-    test.runtime.remember();
+    test.setActivePersistenceLocked(true);
+    test.runtime.remember(current);
     test.runtime.removeSavedCopy(current);
     expect(test.persistence.remember).toHaveBeenCalledOnce();
     expect(test.persistence.removeSavedCopy).toHaveBeenCalledOnce();
@@ -149,7 +158,7 @@ describe("Credential-authority runtime", () => {
       order.push("browser-consequences");
     });
 
-    await test.runtime.forget();
+    await test.runtime.forget(current);
 
     expect(order).toEqual(["durable", "session", "browser-consequences"]);
     expect(test.controller.read().credential).toBeNull();
@@ -159,7 +168,7 @@ describe("Credential-authority runtime", () => {
     const failed = setup();
     const failedCredential = restore(failed);
     failed.persistence.forget.mockResolvedValue(false);
-    await failed.runtime.forget();
+    await failed.runtime.forget(failedCredential);
     expect(failed.controller.read().credential).toBe(failedCredential);
     expect(failed.applyForgottenCredentialConsequences).not.toHaveBeenCalled();
 
@@ -170,7 +179,9 @@ describe("Credential-authority runtime", () => {
     stale.persistence.forget.mockImplementation(() => new Promise((resolve) => {
       release = resolve;
     }));
-    const operation = stale.runtime.forget();
+    await stale.runtime.forget({ ...staleCredential });
+    expect(stale.persistence.forget).not.toHaveBeenCalled();
+    const operation = stale.runtime.forget(staleCredential);
     stale.controller.forgetCredential(staleCredential);
     release(true);
     await operation;
@@ -178,20 +189,38 @@ describe("Credential-authority runtime", () => {
     expect(stale.applyForgottenCredentialConsequences).not.toHaveBeenCalled();
   });
 
-  it("keeps live authority when a credential lock appears during deletion", async () => {
+  it("keeps live authority when persistence locks before or during deletion", async () => {
     const test = setup();
     const current = restore(test);
+    test.setActivePersistenceLocked(true);
+    await test.runtime.forget(current);
+    expect(test.persistence.forget).not.toHaveBeenCalled();
+    test.setActivePersistenceLocked(false);
     let release!: (removed: boolean) => void;
     test.persistence.forget.mockImplementation(() => new Promise((resolve) => {
       release = resolve;
     }));
 
-    const operation = test.runtime.forget();
+    const operation = test.runtime.forget(current);
     test.setLocked(true);
     release(true);
     await operation;
 
     expect(test.controller.read().credential).toBe(current);
     expect(test.applyForgottenCredentialConsequences).not.toHaveBeenCalled();
+
+    const active = setup();
+    const activeCredential = restore(active);
+    let releaseActive!: (removed: boolean) => void;
+    active.persistence.forget.mockImplementation(() => new Promise((resolve) => {
+      releaseActive = resolve;
+    }));
+    const activeOperation = active.runtime.forget(activeCredential);
+    active.setActivePersistenceLocked(true);
+    releaseActive(true);
+    await activeOperation;
+
+    expect(active.controller.read().credential).toBe(activeCredential);
+    expect(active.applyForgottenCredentialConsequences).not.toHaveBeenCalled();
   });
 });

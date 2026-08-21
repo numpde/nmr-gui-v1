@@ -61,6 +61,7 @@ export function useCredentialPersistence({
   const generationRef = useRef(0);
   const observedRevisionRef = useRef(0);
   const storeCommandTailRef = useRef<Promise<void>>(Promise.resolve());
+  const persistenceCommandActiveRef = useRef(false);
 
   function publishState(
     next: CredentialPersistenceState |
@@ -221,166 +222,198 @@ export function useCredentialPersistence({
     } as const;
   }
 
-  async function remember(current: ImportedSigningCredential) {
-    const generation = generationRef.current + 1;
-    generationRef.current = generation;
-    publishState(busyPersistenceState("saving", stateRef.current));
+  async function runPersistenceCommand<Result>(
+    blockedResult: Result,
+    operation: () => Promise<Result>
+  ): Promise<Result> {
+    if (persistenceCommandActiveRef.current) return blockedResult;
+    persistenceCommandActiveRef.current = true;
     try {
-      const remembered = Object.freeze({
-        apiOrigin,
-        credential: current
-      });
-      const result = await changeRememberedCredentials(
-        (revision) => store.remember(revision, remembered),
-        (snapshot) => snapshotContains(snapshot, rememberedSigningCredentialIdentity(
-          remembered
-        ))
-      );
-      if (!owns(generation, current)) return;
-      if (result.conflict) {
-        publishState(withConflict(
-          knownRetentionState(result.snapshot, current, apiOrigin),
-          "Browser credential retention changed in another tab. This " +
-          "credential remains available for this session. Retry Remember " +
-          "only if it should override the newer browser-retention decision.",
-          "remember"
-        ), result.snapshot.credentials);
-        return;
-      }
-      publishState({ status: "remembered" }, result.snapshot.credentials);
-    } catch {
-      if (owns(generation, current)) {
-        publishState({
-          status: "error",
-          message:
-            "The credential is available for this session, but browser " +
-            "retention could not be confirmed. Retry Remember or Forget " +
-            "before leaving this device.",
-          retry: "remember"
-        });
-      }
+      return await operation();
+    } finally {
+      persistenceCommandActiveRef.current = false;
     }
   }
 
-  async function removeSavedCopy(current: ImportedSigningCredential) {
-    const generation = generationRef.current + 1;
-    generationRef.current = generation;
-    publishState(busyPersistenceState("removing-saved-copy", stateRef.current));
-    try {
-      const identity = rememberedSigningCredentialIdentity({
-        apiOrigin,
-        credential: current
-      });
-      const result = await changeRememberedCredentials(
-        (revision) => store.remove(revision, identity),
-        (snapshot) => !snapshotContains(snapshot, identity)
-      );
-      if (!owns(generation, current)) return;
-      if (result.conflict) {
-        publishState(withConflict(
-          knownRetentionState(result.snapshot, current, apiOrigin),
-          "Another tab changed browser credential retention. Retry Remove " +
-          "saved copy to remove this credential while keeping it loaded."
-        ), result.snapshot.credentials);
-        return;
-      }
-      publishState(
-        knownRetentionState(result.snapshot, current, apiOrigin),
-        result.snapshot.credentials
-      );
-    } catch {
-      if (owns(generation, current)) {
-        publishState({
-          status: "error",
-          message:
-            "This credential is available for the session, but the browser " +
-            "could not remove this credential's saved browser copy. Retry " +
-            "Remove saved copy without unloading this credential.",
-          retry: "remove-saved-copy"
+  function remember(current: ImportedSigningCredential): Promise<void> {
+    return runPersistenceCommand(undefined, async () => {
+      const generation = generationRef.current + 1;
+      generationRef.current = generation;
+      publishState(busyPersistenceState("saving", stateRef.current));
+      try {
+        const remembered = Object.freeze({
+          apiOrigin,
+          credential: current
         });
+        const result = await changeRememberedCredentials(
+          (revision) => store.remember(revision, remembered),
+          (snapshot) => snapshotContains(
+            snapshot,
+            rememberedSigningCredentialIdentity(remembered)
+          )
+        );
+        if (!owns(generation, current)) return;
+        if (result.conflict) {
+          publishState(withConflict(
+            knownRetentionState(result.snapshot, current, apiOrigin),
+            "Browser credential retention changed in another tab. This " +
+            "credential remains available for this session. Retry Remember " +
+            "only if it should override the newer browser-retention decision.",
+            "remember"
+          ), result.snapshot.credentials);
+          return;
+        }
+        publishState({ status: "remembered" }, result.snapshot.credentials);
+      } catch {
+        if (owns(generation, current)) {
+          publishState({
+            status: "error",
+            message:
+              "The credential is available for this session, but browser " +
+              "retention could not be confirmed. Retry Remember or Forget " +
+              "before leaving this device.",
+            retry: "remember"
+          });
+        }
       }
-    }
+    });
   }
 
-  async function removeRememberedCredential(
+  function removeSavedCopy(
+    current: ImportedSigningCredential
+  ): Promise<void> {
+    return runPersistenceCommand(undefined, async () => {
+      const generation = generationRef.current + 1;
+      generationRef.current = generation;
+      publishState(busyPersistenceState(
+        "removing-saved-copy",
+        stateRef.current
+      ));
+      try {
+        const identity = rememberedSigningCredentialIdentity({
+          apiOrigin,
+          credential: current
+        });
+        const result = await changeRememberedCredentials(
+          (revision) => store.remove(revision, identity),
+          (snapshot) => !snapshotContains(snapshot, identity)
+        );
+        if (!owns(generation, current)) return;
+        if (result.conflict) {
+          publishState(withConflict(
+            knownRetentionState(result.snapshot, current, apiOrigin),
+            "Another tab changed browser credential retention. Retry Remove " +
+            "saved copy to remove this credential while keeping it loaded."
+          ), result.snapshot.credentials);
+          return;
+        }
+        publishState(
+          knownRetentionState(result.snapshot, current, apiOrigin),
+          result.snapshot.credentials
+        );
+      } catch {
+        if (owns(generation, current)) {
+          publishState({
+            status: "error",
+            message:
+              "This credential is available for the session, but the browser " +
+              "could not remove this credential's saved browser copy. Retry " +
+              "Remove saved copy without unloading this credential.",
+            retry: "remove-saved-copy"
+          });
+        }
+      }
+    });
+  }
+
+  function removeRememberedCredential(
     identity: RememberedSigningCredentialIdentity
   ): Promise<void> {
-    const current = credentialRef.current;
-    const generation = generationRef.current + 1;
-    generationRef.current = generation;
-    publishState(busyPersistenceState("removing-saved-copy", stateRef.current));
-    try {
-      const result = await changeRememberedCredentials(
-        (revision) => store.remove(revision, identity),
-        (snapshot) => !snapshotContains(snapshot, identity)
-      );
-      if (generationRef.current !== generation || credentialRef.current !== current) {
-        return;
+    return runPersistenceCommand(undefined, async () => {
+      const current = credentialRef.current;
+      const generation = generationRef.current + 1;
+      generationRef.current = generation;
+      publishState(busyPersistenceState("removing-saved-copy", stateRef.current));
+      try {
+        const result = await changeRememberedCredentials(
+          (revision) => store.remove(revision, identity),
+          (snapshot) => !snapshotContains(snapshot, identity)
+        );
+        if (
+          generationRef.current !== generation ||
+          credentialRef.current !== current
+        ) return;
+        if (result.conflict) {
+          publishState(withConflict(
+            knownRetentionStateForOptionalCredential(
+              result.snapshot,
+              current,
+              apiOrigin
+            ),
+            "Browser credential retention changed in another tab. Retry Remove " +
+            "saved copy to remove the currently saved credential."
+          ), result.snapshot.credentials);
+          return;
+        }
+        reconcileSnapshot(result.snapshot, false);
+      } catch {
+        if (
+          generationRef.current === generation &&
+          credentialRef.current === current
+        ) {
+          publishState({
+            status: "error",
+            message:
+              "The selected saved credential could not be removed. Retry " +
+              "Remove saved copy or clear this site's browser data."
+          });
+        }
       }
-      if (result.conflict) {
-        publishState(withConflict(
-          knownRetentionStateForOptionalCredential(
-            result.snapshot,
-            current,
-            apiOrigin
-          ),
-          "Browser credential retention changed in another tab. Retry Remove " +
-          "saved copy to remove the currently saved credential."
-        ), result.snapshot.credentials);
-        return;
-      }
-      reconcileSnapshot(result.snapshot, false);
-    } catch {
-      if (generationRef.current === generation && credentialRef.current === current) {
-        publishState({
-          status: "error",
-          message: "The selected saved credential could not be removed. Retry " +
-            "Remove saved copy or clear this site's browser data."
-        });
-      }
-    }
+    });
   }
 
-  async function forget(): Promise<boolean> {
-    const current = credentialRef.current;
-    if (current === null || persistenceIsBusy(stateRef.current)) return false;
-    const generation = generationRef.current + 1;
-    generationRef.current = generation;
-    publishState(busyPersistenceState("forgetting", stateRef.current));
-    try {
-      const identity = rememberedSigningCredentialIdentity({
-        apiOrigin,
-        credential: current
-      });
-      const result = await changeRememberedCredentials(
-        (revision) => store.remove(revision, identity),
-        (snapshot) => !snapshotContains(snapshot, identity)
-      );
-      if (!owns(generation, current)) return false;
-      if (result.conflict) {
-        publishState(withConflict(
-          knownRetentionState(result.snapshot, current, apiOrigin),
-          "Browser credential retention changed in another tab, so the " +
-          "newer saved copy was not removed. This credential remains " +
-          "loaded for the session. Retry Forget to remove the credential " +
-          "currently retained by another tab and unload this credential."
-        ), result.snapshot.credentials);
+  function forget(): Promise<boolean> {
+    return runPersistenceCommand(false, async () => {
+      const current = credentialRef.current;
+      if (current === null || persistenceIsBusy(stateRef.current)) return false;
+      const generation = generationRef.current + 1;
+      generationRef.current = generation;
+      publishState(busyPersistenceState("forgetting", stateRef.current));
+      try {
+        const identity = rememberedSigningCredentialIdentity({
+          apiOrigin,
+          credential: current
+        });
+        const result = await changeRememberedCredentials(
+          (revision) => store.remove(revision, identity),
+          (snapshot) => !snapshotContains(snapshot, identity)
+        );
+        if (!owns(generation, current)) return false;
+        if (result.conflict) {
+          publishState(withConflict(
+            knownRetentionState(result.snapshot, current, apiOrigin),
+            "Browser credential retention changed in another tab, so the " +
+            "newer saved copy was not removed. This credential remains " +
+            "loaded for the session. Retry Forget to remove the credential " +
+            "currently retained by another tab and unload this credential."
+          ), result.snapshot.credentials);
+          return false;
+        }
+        publishState({ status: "session-only" }, result.snapshot.credentials);
+        return true;
+      } catch {
+        if (owns(generation, current)) {
+          publishState({
+            status: "error",
+            message:
+              "The browser could not confirm that this credential was removed. " +
+              "It remains loaded for this session; retry Forget before leaving " +
+              "this device."
+          });
+        }
         return false;
       }
-      publishState({ status: "session-only" }, result.snapshot.credentials);
-      return true;
-    } catch {
-      if (owns(generation, current)) {
-        publishState({
-          status: "error",
-          message:
-            "The browser could not confirm that this credential was removed. " +
-            "It remains loaded for this session; retry Forget before leaving " +
-            "this device."
-        });
-      }
-      return false;
-    }
+    });
   }
 
   function owns(generation: number, current: ImportedSigningCredential) {
@@ -396,6 +429,7 @@ export function useCredentialPersistence({
       (remembered) => remembered.apiOrigin === apiOrigin
     ),
     busy: persistenceIsBusy(state),
+    commandIsActive: () => persistenceCommandActiveRef.current,
     supersedeRestore,
     findRememberedCredential,
     credentialSelected,
