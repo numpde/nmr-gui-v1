@@ -169,6 +169,17 @@ const RUNTIME_CONFIG = {
   nmrApiOrigin: "https://api.example.test"
 };
 
+function settlePendingCall<Value>(
+  settle: ((value: Value) => void) | undefined,
+  value: Value,
+  operation: string
+): void {
+  if (settle === undefined) {
+    throw new Error(`${operation} did not reach its runner.`);
+  }
+  settle(value);
+}
+
 describe("NMR workspace credential and signed workflows", () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -1081,6 +1092,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
+      expect(runAuthenticationVerification).toHaveBeenCalledOnce();
       expect(screen.getByText("Verifying signed request.")).toBeTruthy();
       const verify = screen.getByRole("button", {
         name: "Verify API authentication"
@@ -1090,10 +1102,10 @@ describe("NMR workspace credential and signed workflows", () => {
     });
 
     await replaceCredential(user);
-    resolveVerification?.({
+    settlePendingCall(resolveVerification, {
       status: "success",
       httpStatus: 204
-    });
+    }, "Authentication verification");
 
     await waitFor(() => expect(
       developerRequestSnapshot("authentication-verification").outcome
@@ -1126,12 +1138,17 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
+      expect(runAuthenticationVerification).toHaveBeenCalledOnce();
       expect(screen.getByText("Verifying signed request.")).toBeTruthy();
     });
 
     await replaceCredential(user);
     expect(verificationSignal?.aborted).toBe(true);
-    rejectVerification?.(new Error("stale verification failed"));
+    settlePendingCall(
+      rejectVerification,
+      new Error("stale verification failed"),
+      "Authentication verification"
+    );
 
     const stoppedRequest = screen.getByLabelText(
       "Request and response details"
@@ -1210,14 +1227,15 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
+      expect(runAuthenticationVerification).toHaveBeenCalledOnce();
       expect(screen.getByText("Verifying signed request.")).toBeTruthy();
     });
 
     await selectProjectScope(user);
-    resolveVerification?.({
+    settlePendingCall(resolveVerification, {
       status: "success",
       httpStatus: 204
-    });
+    }, "Authentication verification");
 
     await expectVerificationSuccess();
     const snapshots = developerRequestSnapshots();
@@ -1265,10 +1283,10 @@ describe("NMR workspace credential and signed workflows", () => {
     ) as HTMLTextAreaElement;
     expect(details.value).toContain('"owner": "job-list"');
 
-    resolveVerification?.({
+    settlePendingCall(resolveVerification, {
       status: "success",
       httpStatus: 204
-    });
+    }, "Authentication verification");
 
     await expectVerificationSuccess();
     expect(details.value).toContain('"owner": "job-list"');
@@ -1309,11 +1327,11 @@ describe("NMR workspace credential and signed workflows", () => {
     ) as HTMLTextAreaElement;
     expect(details.value).toContain('"owner": "authentication-verification"');
 
-    resolveJobList?.({
+    settlePendingCall(resolveJobList, {
       status: "success",
       httpStatus: 200,
       response: validJobListResponse("project:alpha", [])
-    });
+    }, "Job-list read");
 
     await waitFor(() => {
       expect(screen.getByText("No jobs.")).toBeTruthy();
@@ -2177,7 +2195,7 @@ describe("NMR workspace credential and signed workflows", () => {
       body: firstRequest?.signedRequest.body
     });
 
-    resolveRefresh?.({
+    settlePendingCall(resolveRefresh, {
       status: "success",
       httpStatus: 200,
       response: {
@@ -2185,7 +2203,7 @@ describe("NMR workspace credential and signed workflows", () => {
         projects: [{ projectRef: testProjectRef("project:alpha") }],
         nextCursor: null
       }
-    });
+    }, "Project refresh");
   });
 
   it("rotates rejected submission identity when refresh removes its project", async () => {
@@ -2235,7 +2253,8 @@ describe("NMR workspace credential and signed workflows", () => {
     await screen.findByRole("button", { name: "Try same submission again" });
     await user.click(screen.getByRole("button", { name: "Refresh projects" }));
 
-    resolveRefresh?.({
+    await waitFor(() => expect(runProjectList).toHaveBeenCalledTimes(2));
+    settlePendingCall(resolveRefresh, {
       status: "success",
       httpStatus: 200,
       response: {
@@ -2243,7 +2262,7 @@ describe("NMR workspace credential and signed workflows", () => {
         projects: [{ projectRef: testProjectRef("project:next") }],
         nextCursor: null
       }
-    });
+    }, "Project refresh");
 
     await waitFor(() => {
       expect(screen.queryByRole("button", { name: "Try same submission again" }))
@@ -2846,11 +2865,11 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(jobCreateSignal?.aborted).toBe(false);
     specification.blur();
     expect(document.activeElement).toBe(document.body);
-    resolveJobCreate?.({
+    settlePendingCall(resolveJobCreate, {
       status: "committed",
       httpStatus: 201,
       response: validJobCreateResponse()
-    });
+    }, "Job creation");
 
     await waitFor(() => {
       expect(screen.getByText(/Submitted \(201\):/)).toBeTruthy();
