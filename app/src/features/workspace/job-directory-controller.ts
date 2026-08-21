@@ -428,37 +428,42 @@ export function createJobDirectoryController(
     return { state: selected.state, result: selected.change };
   });
 
-  const beginDetailAttempt = (candidate: SelectedJob) =>
-    revise<SelectedJobDetailReadAttempt>((current) => {
-      if (
-        current.selected !== candidate ||
-        candidate.observation === "conflicted" ||
-        current.detailRead.status === "running"
-      ) return { state: current };
-      const attempt = Object.freeze({
-        status: "running" as const,
-        target: candidate.target,
-        candidate
-      });
-      return {
-        state: Object.freeze({
-          ...current,
-          detailRead: attempt
-        }),
-        result: attempt
-      };
+  const startDetailAttempt = (
+    current: JobDirectoryState,
+    candidate: SelectedJob
+  ) => {
+    if (
+      current.selected !== candidate ||
+      candidate.observation === "conflicted" ||
+      current.detailRead.status === "running"
+    ) return { state: current };
+    const attempt = Object.freeze({
+      status: "running" as const,
+      target: candidate.target,
+      candidate
     });
-  const beginDetailRead = (candidate: SelectedJob) =>
-    candidate.specification === undefined
-      ? beginDetailAttempt(candidate)
-      : undefined;
-  const beginDetailRefresh = (target: JobSelectionTarget) => {
-    const candidate = state.read().selected;
-    return candidate !== undefined &&
-        sameJobSelectionTarget(candidate.target, target)
-      ? beginDetailAttempt(candidate)
-      : undefined;
+    return {
+      state: Object.freeze({
+        ...current,
+        detailRead: attempt
+      }),
+      result: attempt
+    };
   };
+  const beginDetailRead = (candidate: SelectedJob) =>
+    revise<SelectedJobDetailReadAttempt>((current) =>
+      candidate.specification === undefined
+        ? startDetailAttempt(current, candidate)
+        : { state: current }
+    );
+  const beginDetailRefresh = (target: JobSelectionTarget) =>
+    revise<SelectedJobDetailReadAttempt>((current) => {
+      const candidate = current.selected;
+      return candidate !== undefined &&
+          sameJobSelectionTarget(candidate.target, target)
+        ? startDetailAttempt(current, candidate)
+        : { state: current };
+    });
 
   const ownsDetailRead = (attempt: SelectedJobDetailReadAttempt) => {
     const current = state.read();
