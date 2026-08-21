@@ -32,6 +32,10 @@ describe("CopyValueButton", () => {
 
     expect(writeText.mock.calls).toEqual([["first"], ["second"]]);
     await waitFor(() => expect(copyButton().textContent).toBe("Copied"));
+    view.rerender(<CopyValueButton value="first" label="value" />);
+    expect(copyButton().textContent).toBe("Copy");
+    view.rerender(<CopyValueButton value="second" label="value" />);
+    expect(copyButton().textContent).toBe("Copy");
   });
 
   it("keeps the latest overlapping attempt result", async () => {

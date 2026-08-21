@@ -22,6 +22,7 @@ export function CopyValueButton({
     : "idle";
   useLayoutEffect(() => {
     latestAttemptRef.current += 1;
+    setCopyResult(null);
   }, [value]);
 
   async function copyExactValue() {
