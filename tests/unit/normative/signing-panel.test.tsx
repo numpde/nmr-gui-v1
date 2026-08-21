@@ -6,9 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   SigningPanel,
-  type SigningPanelActions,
-  type SigningPanelHandle
+  type SigningPanelActions
 } from "../../../src/features/workspace/SigningPanel";
+import type {
+  CredentialImportViewHandle
+} from "../../../src/features/workspace/credential-import-view";
 import type { SigningPanelModel } from "../../../src/features/workspace/signing-panel-model";
 import { principalRef } from "../helpers/public-api-refs";
 import { CLIENT_SIGNING_CREDENTIAL_ID } from "../helpers/client-signing-credential";
@@ -267,7 +269,7 @@ describe("SigningPanel", () => {
   });
 
   it("clears the native file input through its imperative handle", () => {
-    const ref = createRef<SigningPanelHandle>();
+    const ref = createRef<CredentialImportViewHandle>();
     render(<SigningPanel
       ref={ref}
       model={panelModel({ importOpen: true })}
@@ -286,7 +288,7 @@ describe("SigningPanel", () => {
   });
 
   it("defers paste focus while busy and applies it when editing is ready", () => {
-    const ref = createRef<SigningPanelHandle>();
+    const ref = createRef<CredentialImportViewHandle>();
     const { rerender } = render(<SigningPanel
       ref={ref}
       model={panelModel({ importOpen: true, importing: true })}
@@ -303,7 +305,7 @@ describe("SigningPanel", () => {
   });
 
   it("focuses Replace when the closed view becomes available", () => {
-    const ref = createRef<SigningPanelHandle>();
+    const ref = createRef<CredentialImportViewHandle>();
     const { rerender } = render(<SigningPanel
       ref={ref}
       model={panelModel({ importOpen: true })}
@@ -321,7 +323,7 @@ describe("SigningPanel", () => {
   });
 
   it("unmounts harmlessly with pending focus", () => {
-    const ref = createRef<SigningPanelHandle>();
+    const ref = createRef<CredentialImportViewHandle>();
     const rendered = render(<SigningPanel
       ref={ref}
       model={panelModel({ importOpen: true, persistenceBusy: true })}

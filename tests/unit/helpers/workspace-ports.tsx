@@ -17,6 +17,9 @@ import type { ApiRuntimeConfig } from "../../../src/config/runtime-config";
 import {
   Workspace as RuntimeWorkspace
 } from "../../../src/features/workspace/Workspace";
+import {
+  PanelWorkspaceView
+} from "../../../src/features/workspace/PanelWorkspace";
 import type { JobCreateIdentity } from "../../../src/features/workspace/job-create-workflow";
 import type { WorkspacePorts } from "../../../src/features/workspace/workspace-ports";
 import { analysisKindRef, projectRef } from "./public-api-refs";
@@ -167,6 +170,7 @@ export function Workspace({
     <RuntimeWorkspace
       runtimeConfig={runtimeConfig}
       workspacePorts={ports}
+      view={PanelWorkspaceView}
     />
   );
 }

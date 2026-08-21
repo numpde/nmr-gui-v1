@@ -20,10 +20,11 @@ export const APP_ROOT = process.cwd();
 export const APP_SOURCE_ROOT = resolve(APP_ROOT, "src");
 export const WORKSPACE_ROOT = resolve(APP_SOURCE_ROOT, "features/workspace");
 export const WORKSPACE = join(WORKSPACE_ROOT, "Workspace.tsx");
-export const WORKSPACE_PROJECTION = join(
+export const PANEL_WORKSPACE = join(
   WORKSPACE_ROOT,
-  "WorkspaceProjection.tsx"
+  "PanelWorkspace.tsx"
 );
+export const WORKSPACE_VIEW = join(WORKSPACE_ROOT, "workspace-view.ts");
 export const WORKSPACE_PORTS = join(WORKSPACE_ROOT, "workspace-ports.ts");
 export const REQUEST_LIFETIME = join(WORKSPACE_ROOT, "request-lifetime.ts");
 export const CONTEXT_TRANSITION = join(

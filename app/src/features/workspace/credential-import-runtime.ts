@@ -11,8 +11,7 @@ import type {
   CredentialSessionChange,
   CredentialSessionController
 } from "./credential-session-controller";
-
-export type CredentialImportFocusTarget = "paste" | "replace";
+import type { CredentialImportFocusTarget } from "./credential-import-view";
 
 export type CredentialImportRuntimeCapabilities = Readonly<{
   credentialChangeIsLocked: () => boolean;

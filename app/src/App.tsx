@@ -1,10 +1,11 @@
-import "./styles/app.css";
-
 import type { RuntimeConfig } from "./config/runtime-config";
+import {
+  PanelWorkspace,
+  PanelWorkspaceView
+} from "./features/workspace/PanelWorkspace";
 import { Workspace } from "./features/workspace/Workspace";
 import type { WorkspacePorts } from "./features/workspace/workspace-ports";
 import { FeatureErrorBoundary } from "./ui/FeatureErrorBoundary";
-import ThemeToggle from "./ui/ThemeToggle";
 
 type AppProps = {
   runtimeConfig: RuntimeConfig;
@@ -12,39 +13,20 @@ type AppProps = {
 };
 
 export function App({ runtimeConfig, workspacePorts }: AppProps) {
-  const shortCommit = runtimeConfig.sourceCommit === null
-    ? null
-    : runtimeConfig.sourceCommit.slice(0, 7);
   return (
-    <div className="app-page">
-      <main className="app-shell" aria-labelledby="app-title">
-        <header className="app-header">
-          <h1 id="app-title" className="app-title">
-            Workspace A
-          </h1>
-          <ThemeToggle />
-        </header>
-        {/* This last-resort boundary owns failures in the workspace state owner. */}
-        <FeatureErrorBoundary
-          failureMessage="Workspace state and unfinished recovery information were cleared. An API request may still have taken effect. Check the current API state before repeating an action."
-          label="Workspace A"
-          retryLabel="Restart workspace"
-        >
-          <Workspace
-            runtimeConfig={runtimeConfig}
-            workspacePorts={workspacePorts}
-          />
-        </FeatureErrorBoundary>
-      </main>
-      <footer className="app-footer" aria-label="Build information">
-        {shortCommit === null ? (
-          "Development build"
-        ) : (
-          <>
-            Commit <code>{shortCommit}</code>
-          </>
-        )}
-      </footer>
-    </div>
+    <PanelWorkspace sourceCommit={runtimeConfig.sourceCommit}>
+      {/* This last-resort boundary owns failures in the workspace state owner. */}
+      <FeatureErrorBoundary
+        failureMessage="Workspace state and unfinished recovery information were cleared. An API request may still have taken effect. Check the current API state before repeating an action."
+        label="Workspace A"
+        retryLabel="Restart workspace"
+      >
+        <Workspace
+          runtimeConfig={runtimeConfig}
+          workspacePorts={workspacePorts}
+          view={PanelWorkspaceView}
+        />
+      </FeatureErrorBoundary>
+    </PanelWorkspace>
   );
 }

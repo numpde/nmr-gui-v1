@@ -3,19 +3,17 @@ import { describe, expect, it } from "vitest";
 
 const workspace = readFileSync(new URL("../../../src/features/workspace/Workspace.tsx", import.meta.url), "utf8");
 const coordinator = readFileSync(new URL("../../../src/features/workspace/coordinators/job-provider-selection-coordinator.ts", import.meta.url), "utf8");
-const projection = readFileSync(new URL("../../../src/features/workspace/WorkspaceProjection.tsx", import.meta.url), "utf8");
+const panelWorkspace = readFileSync(new URL("../../../src/features/workspace/PanelWorkspace.tsx", import.meta.url), "utf8");
 const panel = readFileSync(new URL("../../../src/features/workspace/JobProviderSelectionPanel.tsx", import.meta.url), "utf8");
 
 describe("Job provider-selection presentation ownership", () => {
-  it("keeps projection below the workspace boundary", () => {
-    expect(projection).toContain("jobProviderSelectionPanelModel(");
-    expect(projection).toContain("<JobProviderSelectionPanel");
+  it("keeps presentation below the workspace boundary", () => {
+    expect(panelWorkspace).toContain("<JobProviderSelectionPanel");
     expect(workspace).toContain("createJobProviderSelectionCoordinator");
     expect(coordinator).toContain("runJobProviderSelectionRead({");
     expect(coordinator).toContain("runJobProviderSelectionUpdate({");
     expect(workspace).not.toContain("runJobProviderSelectionRead({");
     expect(workspace).not.toContain("runJobProviderSelectionUpdate({");
-    expect(workspace).not.toContain("WorkspaceControls");
   });
 
   it("keeps authority imports out of the panel", () => {

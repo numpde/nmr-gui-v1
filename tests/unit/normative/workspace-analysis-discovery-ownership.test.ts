@@ -46,7 +46,7 @@ describe("Workspace analysis-discovery ownership", () => {
       "const currentProjectScope ="
     );
     const componentReturn = workspaceSource.indexOf(
-      "\n  return (",
+      "\n  return <View",
       renderedScopeStart
     );
     expect(renderedScopeStart).toBeGreaterThanOrEqual(0);

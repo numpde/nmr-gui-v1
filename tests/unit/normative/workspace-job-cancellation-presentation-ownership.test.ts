@@ -2,14 +2,12 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const workspaceSource = readFileSync(new URL("../../../src/features/workspace/Workspace.tsx", import.meta.url), "utf8");
-const projectionSource = readFileSync(new URL("../../../src/features/workspace/WorkspaceProjection.tsx", import.meta.url), "utf8");
+const panelWorkspaceSource = readFileSync(new URL("../../../src/features/workspace/PanelWorkspace.tsx", import.meta.url), "utf8");
 const panelSource = readFileSync(new URL("../../../src/features/workspace/JobCancellationPanel.tsx", import.meta.url), "utf8");
 
 describe("workspace Job-cancellation presentation ownership", () => {
-  it("delegates cancellation projection and rendering", () => {
-    expect(projectionSource).toContain("jobCancellationPanelModel(");
-    expect(projectionSource).toContain("<JobCancellationPanel");
-    expect(workspaceSource).not.toContain("WorkspaceControls");
+  it("delegates cancellation presentation and rendering", () => {
+    expect(panelWorkspaceSource).toContain("<JobCancellationPanel");
     expect(workspaceSource).toContain("jobCancellationController");
   });
 

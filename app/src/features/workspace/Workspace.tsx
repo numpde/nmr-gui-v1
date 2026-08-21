@@ -4,7 +4,6 @@ import {
   useMemo,
   useRef
 } from "react";
-import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 
 import {
   type ImportedSigningCredential
@@ -63,27 +62,22 @@ import {
   type CredentialAuthorityRuntimePorts
 } from "./credential-authority-runtime";
 import {
-  AuthenticationVerificationPanel
-} from "./AuthenticationVerificationPanel";
-import {
-  SigningPanel,
-  type SigningPanelFocusTarget,
-  type SigningPanelHandle
-} from "./SigningPanel";
-import { signingPanelModel } from "./signing-panel-model";
-import {
   rememberedSigningCredentialFacts,
   signingCredentialFacts
 } from "./signing-credential-facts";
 import type { JobRef } from "../../api/job-ref";
 import type { ProjectRef } from "../../api/project-ref";
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
-import {
-  WorkspaceProjection,
-  type WorkspaceProjectionCommands,
-  type WorkspaceProjectionSnapshot
-} from "./WorkspaceProjection";
-import { jobListRefreshView } from "./job-list-panel-model";
+import type {
+  WorkspaceCommands,
+  WorkspaceSnapshot,
+  WorkspaceView
+} from "./workspace-view";
+import type {
+  CredentialImportFocusTarget,
+  CredentialImportViewHandle
+} from "./credential-import-view";
+import { credentialImportIsOpen } from "./credential-import-workflow";
 import {
   jobListRefreshAdmission,
 } from "./job-list-refresh-admission";
@@ -94,9 +88,6 @@ import {
   jobCreateHasTabLocalRecovery,
   jobCreateLocksCredential
 } from "./job-create-workflow";
-import {
-  jobCreateStartView
-} from "./job-create-panel-model";
 import { jobCreateStartAdmission } from "./job-create-start-admission";
 import { useJobCreateController } from "./use-job-create-controller";
 import { useAnalysisKindController } from "./use-analysis-kind-controller";
@@ -219,6 +210,7 @@ import type { WorkspacePorts } from "./workspace-ports";
 type WorkspaceProps = {
   runtimeConfig: ApiRuntimeConfig;
   workspacePorts: WorkspacePorts;
+  view: WorkspaceView;
 };
 
 type SigningReadiness = "credential-required" | "https-required" | "ready";
@@ -244,7 +236,8 @@ function selectedJobMutationLocksContext({
 
 export function Workspace({
   runtimeConfig,
-  workspacePorts
+  workspacePorts,
+  view: View
 }: WorkspaceProps) {
   const apiClient = useMemo(
     () => createApiClient(runtimeConfig),
@@ -272,7 +265,7 @@ export function Workspace({
   function readCredentialImportOpen() {
     return credentialSessionController.importIsOpen();
   }
-  const signingPanelRef = useRef<SigningPanelHandle>(null);
+  const viewRef = useRef<CredentialImportViewHandle>(null);
   const {
     state: authenticationVerificationState,
     controller: authenticationVerificationController
@@ -646,11 +639,11 @@ export function Workspace({
   }
 
   function resetCredentialFileInput() {
-    signingPanelRef.current?.resetFileInput();
+    viewRef.current?.resetFileInput();
   }
 
-  function requestCredentialFocus(target: SigningPanelFocusTarget) {
-    signingPanelRef.current?.requestFocus(target);
+  function requestCredentialFocus(target: CredentialImportFocusTarget) {
+    viewRef.current?.requestFocus(target);
   }
 
   function cancelCredentialImport() {
@@ -733,18 +726,9 @@ export function Workspace({
   const credentialLockedBySignedMutation = signedMutationLocksCredential();
   const credentialChangeLocked = credentialLockedBySignedMutation ||
     credentialPersistence.busy;
-  const signingModel = signingPanelModel({
-    credential: signingCredentialFacts(credential),
-    rememberedCredentials: rememberedSigningCredentialFacts(
-      credentialPersistence.rememberedCredentials,
-      credential
-    ),
-    importWorkflow: credentialSession.importWorkflow,
-    persistence: credentialPersistence.state,
-    credentialChangeLocked,
-    credentialLockedBySignedMutation
-  });
-  const credentialImportOpen = signingModel.importOpen;
+  const credentialImportOpen = credentialImportIsOpen(
+    credentialSession.importWorkflow
+  );
   const currentProjectScope = admittedProjectRequestScope(
     currentCredentialScope,
     projectSelection
@@ -1282,7 +1266,7 @@ export function Workspace({
     currentProjectScope,
     currentAnalysisKindSelection
   );
-  const renderedJobCreateStart = jobCreateStartView(jobCreateStartAdmission({
+  const jobCreateStart = jobCreateStartAdmission({
     workflow: jobCreate,
     currentWorkflow: jobCreate,
     credential,
@@ -1292,7 +1276,7 @@ export function Workspace({
     scope: currentProjectScope,
     analysisKindSelectionAdmitted,
     credentialIsUsable: credentialCanSign
-  }));
+  });
   const descriptionUpdateDisabled = jobDescriptionUpdateStartAdmission({
     credential,
     credentialImportOpen,
@@ -1304,7 +1288,20 @@ export function Workspace({
     credentialIsUsable: credentialCanSign
   }).status === "blocked";
   const currentDescriptionTarget = jobDescriptionUpdateTarget(currentJobScope);
-  const workspaceProjectionSnapshot: WorkspaceProjectionSnapshot = {
+  const workspaceSnapshot: WorkspaceSnapshot = {
+    identity: {
+      credential: signingCredentialFacts(credential),
+      rememberedCredentials: rememberedSigningCredentialFacts(
+        credentialPersistence.rememberedCredentials,
+        credential
+      ),
+      importWorkflow: credentialSession.importWorkflow,
+      persistence: credentialPersistence.state,
+      credentialChangeLocked,
+      credentialLockedBySignedMutation,
+      authenticationVerification
+    },
+    tabLocalMutationRecovery,
     signingReadiness,
     projectScope: {
       projectDiscovery,
@@ -1330,7 +1327,7 @@ export function Workspace({
     jobCreate: {
       workflow: jobCreate,
       retry: jobCreateRetry,
-      start: renderedJobCreateStart,
+      start: jobCreateStart,
       selectedProjectRef: projectRef,
       currentProjectRef: currentProjectScope?.projectRef ?? null
     },
@@ -1349,11 +1346,11 @@ export function Workspace({
         providerSelection: jobProviderSelection
       }),
       selectedProjectRef: projectRef,
-      refresh: jobListRefreshView(jobListRefreshAdmission(
+      refresh: jobListRefreshAdmission(
         jobList,
         jobDescriptionUpdate,
         currentProjectScope
-      ))
+      )
     },
     jobScoped: {
       selectedJob: selectedJobState,
@@ -1369,8 +1366,7 @@ export function Workspace({
         retryBlock: cancellationRetryBlock,
         observation: cancellationObservation,
         currentApiOrigin: apiClient.origin,
-        currentPrincipalRef: credential?.principalRef ?? null,
-        credentialImportOpen
+        currentPrincipalRef: credential?.principalRef ?? null
       },
       deletion: jobDeletion,
       stateUpdate: jobStateUpdate,
@@ -1388,7 +1384,24 @@ export function Workspace({
     },
     developerRequestHistory
   };
-  const workspaceProjectionCommands: WorkspaceProjectionCommands = {
+  const workspaceCommands: WorkspaceCommands = {
+    identity: {
+      remember: credentialAuthorityRuntime.remember,
+      removeSavedCopy: () => {
+        const current = credentialSessionController.read().credential;
+        if (current !== null) credentialAuthorityRuntime.removeSavedCopy(current);
+      },
+      useRememberedCredential: credentialAuthorityRuntime.selectRemembered,
+      removeRememberedCredential: credentialAuthorityRuntime.removeRemembered,
+      beginReplacement: beginCredentialImport,
+      forget: () => void credentialAuthorityRuntime.forget(),
+      selectFile: (file) => void handleCredentialFileSelected(file),
+      changeDraft: updateCredentialJsonDraft,
+      pasteCredentialText: handleCredentialTextPaste,
+      importDraft: importCredentialJsonDraft,
+      cancelImport: cancelCredentialImport,
+      verifyAuthentication: authenticationVerificationCoordinator.verify
+    },
     projectScope: {
       refreshProjects: projectReadCoordinator.refresh,
       continueProjects: projectReadCoordinator.continue,
@@ -1477,55 +1490,7 @@ export function Workspace({
       retryRead: analysisResultReadCoordinator.result.retry
     }
   };
-  return (
-    <div className="workspace-sections">
-      <SigningPanel
-        ref={signingPanelRef}
-        model={signingModel}
-        actions={{
-          onRemember: credentialAuthorityRuntime.remember,
-          onRemoveSavedCopy: () => {
-            const current = credentialSessionController.read().credential;
-            if (current !== null) {
-              credentialAuthorityRuntime.removeSavedCopy(current);
-            }
-          },
-          onUseRememberedCredential:
-            credentialAuthorityRuntime.selectRemembered,
-          onRemoveRememberedCredential:
-            credentialAuthorityRuntime.removeRemembered,
-          onBeginReplacement: beginCredentialImport,
-          onForget: () => void credentialAuthorityRuntime.forget(),
-          onFileSelected: (file) => void handleCredentialFileSelected(file),
-          onDraftChanged: updateCredentialJsonDraft,
-          onCredentialTextPasted: handleCredentialTextPaste,
-          onImportDraft: importCredentialJsonDraft,
-          onCancelImport: cancelCredentialImport
-        }}
-      />
-      <AuthenticationVerificationPanel
-        state={authenticationVerification}
-        onVerify={authenticationVerificationCoordinator.verify}
-      />
-      {tabLocalMutationRecovery ? (
-        <p className="message-warning" role="alert">
-          Recovery information for an unfinished change is stored only in this
-          tab. Reloading or closing the tab discards it.
-        </p>
-      ) : null}
-      {/* Keep workflow and request state mounted when only its view fails. */}
-      <FeatureErrorBoundary
-        failureMessage="Any request already in progress continues, and recovery information is preserved."
-        label="Workspace controls"
-        retryLabel="Try again"
-      >
-        <WorkspaceProjection
-          snapshot={workspaceProjectionSnapshot}
-          commands={workspaceProjectionCommands}
-        />
-      </FeatureErrorBoundary>
-    </div>
-  );
+  return <View ref={viewRef} snapshot={workspaceSnapshot} commands={workspaceCommands} />;
 }
 
 function credentialCanSign(

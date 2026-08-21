@@ -876,7 +876,7 @@ describe("workspace architecture", () => {
       /\/signed-request-preparation$/,
       /\/request-lifetime$/,
       /\/Workspace$/,
-      /\/WorkspaceProjection$/,
+      /\/PanelWorkspace$/,
       /\/client-signing-credential$/
     ];
     const violations = panelFiles().flatMap((file) =>
@@ -891,7 +891,7 @@ describe("workspace architecture", () => {
     const forbidden = [
       panelComponentModule,
       controllerModule,
-      /\/WorkspaceProjection$/,
+      /\/PanelWorkspace$/,
       /\/Workspace$/,
       workspacePortsModule,
       /\/signed-request-runtime$/,
@@ -926,7 +926,7 @@ describe("workspace architecture", () => {
       /\/coordinators\//,
       panelComponentModule,
       panelModelModule,
-      /\/WorkspaceProjection$/,
+      /\/PanelWorkspace$/,
       /\/Workspace$/
     ];
     const violations: string[] = [];
@@ -969,7 +969,7 @@ describe("workspace architecture", () => {
     const forbiddenImports = [
       panelComponentModule,
       panelModelModule,
-      /\/WorkspaceProjection$/,
+      /\/PanelWorkspace$/,
       workspacePortsModule,
       /\/signed-request-preparation$/
     ];
@@ -1081,7 +1081,7 @@ describe("workspace architecture", () => {
       const forbidden = [
         panelComponentModule,
         panelModelModule,
-        /\/WorkspaceProjection$/,
+        /\/PanelWorkspace$/,
         controllerHookModule,
         workspacePortsModule
       ];
@@ -1468,7 +1468,7 @@ describe("workspace architecture", () => {
         workspacePortsModule,
         /\/signed-request-runtime$/,
         /\/signed-request-preparation$/,
-        /\/WorkspaceProjection$/,
+        /\/PanelWorkspace$/,
         panelComponentModule
       ];
       for (const statement of source.statements) {
@@ -1539,7 +1539,7 @@ describe("workspace architecture", () => {
       /workspace-ports$/,
       /signed-request-runtime$/,
       /signed-request-preparation$/,
-      /WorkspaceProjection$/,
+      /PanelWorkspace$/,
       /use-.*-controller$/,
       /-controller$/,
       /Workspace$/

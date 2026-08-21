@@ -15,7 +15,7 @@ describe("Workspace authentication-verification ownership", () => {
       "createAuthenticationVerificationCoordinator"
     );
     expect(workspaceSource).toContain(
-      "onVerify={authenticationVerificationCoordinator.verify}"
+      "verifyAuthentication: authenticationVerificationCoordinator.verify"
     );
     expect(workspaceSource).not.toContain("async function verifyAuthentication");
     expect(workspaceSource).not.toContain("runAuthenticationVerification({");

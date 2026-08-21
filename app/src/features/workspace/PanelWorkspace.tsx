@@ -1,46 +1,31 @@
-import type { AnalysisResultRef } from "../../api/analysis-result-ref";
-import type { AnalysisProviderListItem } from "../../api/analysis-provider-list";
-import type { ProviderRef } from "../../api/provider-ref";
-import type { SelectedJob, SelectedJobResourceSelection, SelectedJobState } from "./selected-job-state";
-import type { ExecutionAttemptListState } from "./execution-attempt-list-state";
-import type { JobDescriptionUpdateState, JobDescriptionUpdateTarget } from "./job-description-update-workflow";
-import type { JobCancellationPanelModelInput } from "./job-cancellation-panel-model";
-import type { JobProviderSelectionWorkflow } from "./job-provider-selection-workflow";
-import type { JobCancellationTarget } from "./job-cancellation-admission";
-import type {
-  JobCreateAwaitingWorkflow,
-  JobCreateSigningWorkflow,
-  JobCreateWorkflow
-} from "./job-create-workflow";
-import type { DeveloperRequestHistoryEntry } from "../../diagnostics/developer-request-ledger";
-import type { DeveloperSnapshot } from "./developer-request-evidence";
+/** Owns the panel workspace page shell, visible panels, and presentation-only models. */
+import { forwardRef, type ReactNode } from "react";
+
+import "../../styles/app.css";
+
 import type { JobProviderSelectionPanelProps } from "./JobProviderSelectionPanel";
 import type { JobCancellationPanelProps } from "./JobCancellationPanel";
 import type { SelectedJobDetailsPanelProps } from "./SelectedJobDetailsPanel";
 import type { ExecutionAttemptsPanelProps } from "./ExecutionAttemptsPanel";
 import type { AnalysisResultsPanelProps } from "./AnalysisResultsPanel";
-import type { AnalysisResultsPanelModelInput } from "./analysis-results-panel-model";
-import type { SelectedJobDetailsPanelModelInput } from "./selected-job-details-panel-model";
 import type { JobCreatePanelActions } from "./JobCreatePanel";
+import type { SelectedJobResourceSelection } from "./selected-job-state";
 import { ProjectScopePanel } from "./ProjectScopePanel";
-import { projectScopePanelModel, type ProjectScopePanelModelInput } from "./project-scope-panel-model";
+import { projectScopePanelModel } from "./project-scope-panel-model";
 import { JobCreatePanel } from "./JobCreatePanel";
-import { jobCreatePanelModel, type JobCreatePanelModelInput } from "./job-create-panel-model";
+import {
+  jobCreatePanelModel,
+  jobCreateStartView
+} from "./job-create-panel-model";
 import { AnalysisProviderDirectoryPanel } from "./AnalysisProviderDirectoryPanel";
-import { analysisProviderDirectoryPanelModel, type AnalysisProviderDirectoryPanelModelInput } from "./analysis-provider-directory-panel-model";
+import { analysisProviderDirectoryPanelModel } from "./analysis-provider-directory-panel-model";
 import { JobListPanel } from "./JobListPanel";
-import { jobListPanelModel, type JobListPanelModelInput } from "./job-list-panel-model";
+import { jobListPanelModel, jobListRefreshView } from "./job-list-panel-model";
 import { SelectedJobDetailsPanel } from "./SelectedJobDetailsPanel";
 import { selectedJobDetailsPanelModel } from "./selected-job-details-panel-model";
 import { JobCancellationPanel } from "./JobCancellationPanel";
 import { JobDeletionPanel } from "./JobDeletionPanel";
 import { JobStateUpdatePanel } from "./JobStateUpdatePanel";
-import type {
-  JobStateUpdateDismissible,
-  JobStateUpdatePreparing,
-  JobStateUpdateRunning,
-  JobStateUpdateState
-} from "./job-state-update-workflow";
 import { jobCancellationPanelModel } from "./job-cancellation-panel-model";
 import { JobProviderSelectionPanel } from "./JobProviderSelectionPanel";
 import { jobProviderSelectionPanelModel } from "./job-provider-selection-panel-model";
@@ -50,145 +35,96 @@ import { AnalysisResultsPanel } from "./AnalysisResultsPanel";
 import { analysisResultsPanelModel } from "./analysis-results-panel-model";
 import { DeveloperDetailsPanel } from "./DeveloperDetailsPanel";
 import { developerDetailsPanelModel } from "./developer-details-panel-model";
-import { type JobCreateEditingWorkflow } from "./job-create-workflow";
-import { type JobCancellationPreparing, type JobCancellationRunning, type JobCancellationNotTracked } from "./job-cancellation-workflow";
+import { AuthenticationVerificationPanel } from "./AuthenticationVerificationPanel";
+import { SigningPanel } from "./SigningPanel";
+import { signingPanelModel } from "./signing-panel-model";
+import { credentialImportIsOpen } from "./credential-import-workflow";
+import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
+import ThemeToggle from "../../ui/ThemeToggle";
+import type {
+  WorkspaceViewProps
+} from "./workspace-view";
+import type { CredentialImportViewHandle } from "./credential-import-view";
 
-type ReadyToEdit = Extract<JobProviderSelectionWorkflow, { status: "ready" | "committed" | "rejected" | "observed" }>;
-type Draft = Extract<JobProviderSelectionWorkflow, { status: "draft" }>;
-type Preview = Extract<JobProviderSelectionWorkflow, { status: "preview-replace" | "preview-clear" }>;
-type CancelableEdit = Draft | Preview | Extract<JobProviderSelectionWorkflow, { status: "preparation-failed" }>;
-type JobCreateUserEditCandidate = Extract<JobCreateWorkflow, { tag: "editing" | "rejected" }>;
-type JobCreateRetryCandidate = Extract<JobCreateWorkflow, { tag: "rejected" | "unconfirmed" }>;
-type JobCreateStartNewCandidate = Extract<JobCreateWorkflow, { tag: "committed" }>;
-type JobDescriptionUpdatePreparing = Extract<JobDescriptionUpdateState, { status: "preparing" }>;
-type JobDescriptionUpdateStartCandidate = Extract<JobDescriptionUpdateState, { status: "idle" | "saved" | "observed" | "invalid" | "unconfirmed" }>;
-type JobDescriptionUpdateUnconfirmed = Extract<JobDescriptionUpdateState, { status: "unconfirmed" }>;
-type JobDescriptionUpdateNotTracked = Extract<JobDescriptionUpdateState, { status: "not-tracked" }>;
-type JobCancellationState = JobCancellationPanelModelInput["state"];
-
-export type WorkspaceProjectionSnapshot = Readonly<{
-  signingReadiness: "credential-required" | "https-required" | "ready";
-  projectScope: ProjectScopePanelModelInput;
-  jobCreate: JobCreatePanelModelInput;
-  analysisProvider: AnalysisProviderDirectoryPanelModelInput;
-  jobList: JobListPanelModelInput;
-  jobScoped: Readonly<{
-    selectedJob: SelectedJobState;
-    selectedJobRead: SelectedJobDetailsPanelModelInput["detailRead"];
-    descriptionUpdate: JobDescriptionUpdateState;
-    descriptionTarget: JobDescriptionUpdateTarget | null;
-    descriptionUpdateBlocked: boolean;
-    currentJobScope: import("./job-request-scope").JobRequestScope | undefined;
-    cancellation: WorkspaceCancellationProjectionSnapshot;
-    deletion: import("./job-deletion-state").JobDeletionState;
-    stateUpdate: JobStateUpdateState;
-    providerSelection: Readonly<{
-      state: import("./job-provider-selection-panel-model").JobProviderSelectionPanelModelInput["state"];
-      availableProviders: readonly AnalysisProviderListItem[];
-    }>;
-    executionAttempts: ExecutionAttemptListState;
-    analysisResults: AnalysisResultsPanelModelInput["state"];
-  }>;
-  developerRequestHistory: readonly DeveloperRequestHistoryEntry<DeveloperSnapshot>[];
+type PanelWorkspaceProps = Readonly<{
+  children: ReactNode;
+  sourceCommit: string | null;
 }>;
 
-export type WorkspaceCancellationProjectionSnapshot = Readonly<{
-  state: JobCancellationPanelModelInput["state"];
-  target: JobCancellationTarget | undefined;
-  confirmationAllowed: boolean;
-  retryBlock: JobCancellationPanelModelInput["retryBlock"];
-  observation: JobCancellationPanelModelInput["observation"];
-  currentApiOrigin: string;
-  currentPrincipalRef: import("../../api/principal-ref").PrincipalRef | null;
-  credentialImportOpen: boolean;
-}>;
+export function PanelWorkspace({ children, sourceCommit }: PanelWorkspaceProps) {
+  const shortCommit = sourceCommit === null ? null : sourceCommit.slice(0, 7);
+  return (
+    <div className="app-page">
+      <main className="app-shell" aria-labelledby="app-title">
+        <header className="app-header">
+          <h1 id="app-title" className="app-title">
+            Workspace A
+          </h1>
+          <ThemeToggle />
+        </header>
+        {children}
+      </main>
+      <footer className="app-footer" aria-label="Build information">
+        {shortCommit === null ? (
+          "Development build"
+        ) : (
+          <>
+            Commit <code>{shortCommit}</code>
+          </>
+        )}
+      </footer>
+    </div>
+  );
+}
 
-export type WorkspaceProjectionCommands = Readonly<{
-  projectScope: Readonly<{
-    refreshProjects: () => void;
-    continueProjects: () => void;
-    selectProject: (projectRef: import("../../api/project-ref").ProjectRef | null) => void;
-    refreshAnalysisKinds: () => void;
-    continueAnalysisKinds: () => void;
-    selectAnalysisKind: (analysisKindRef: import("../../api/analysis-kind-ref").AnalysisKindRef | null) => void;
-  }>;
-  analysisProvider: Readonly<{
-    refresh: () => void;
-    continue: () => void;
-  }>;
-  jobList: Readonly<{
-    refresh: () => void;
-    continue: () => void;
-    select: (jobRef: import("../../api/job-ref").JobRef) => void;
-  }>;
-  jobCreate: Readonly<{
-    editDescription: (candidate: JobCreateUserEditCandidate, value: string) => void;
-    editSpecification: (candidate: JobCreateUserEditCandidate, value: string) => void;
-    retry: (candidate: JobCreateRetryCandidate) => void;
-    cancelPreparation: (candidate: JobCreateSigningWorkflow) => void;
-    stopWaiting: (candidate: JobCreateAwaitingWorkflow) => void;
-    startNew: (candidate: JobCreateStartNewCandidate) => void;
-    openCommitted: (candidate: Extract<JobCreateWorkflow, { tag: "committed" }>) => boolean;
-    submit: (candidate: JobCreateEditingWorkflow) => void;
-  }>;
-  selectedJob: Readonly<{
-    saveDescription: (selected: SelectedJob, update: JobDescriptionUpdateStartCandidate, value: string) => void;
-    cancelPreparation: (candidate: JobDescriptionUpdatePreparing) => void;
-    pauseRecovery: (candidate: JobDescriptionUpdateUnconfirmed) => void;
-    resumeRecovery: (candidate: JobDescriptionUpdateNotTracked) => void;
-    discardRecovery: (candidate: JobDescriptionUpdateNotTracked) => void;
-    readSpecification: (candidate: SelectedJob) => void;
-    refresh: (candidate: SelectedJob) => void;
-  }>;
-  stateUpdate: Readonly<{
-    update: (candidate: SelectedJob) => void;
-    cancelPreparation: (candidate: JobStateUpdatePreparing) => boolean;
-    stopWaiting: (candidate: JobStateUpdateRunning) => boolean;
-    discard: (candidate: JobStateUpdateDismissible) => boolean;
-  }>;
-  deletion: Readonly<{
-    delete: (candidate: SelectedJob) => void;
-    retry: (candidate: import("./job-deletion-state").JobDeletionUnconfirmed) => void;
-    cancelPreparation: (candidate: import("./job-deletion-state").JobDeletionPreparing) => void;
-    stopWaiting: (candidate: import("./job-deletion-state").JobDeletionRunning) => void;
-    discardRecovery: (candidate: import("./job-deletion-state").JobDeletionUnconfirmed) => void;
-  }>;
-  cancellation: Readonly<{
-    begin: (target: JobCancellationTarget) => boolean;
-    keep: (candidate: JobCancellationState) => boolean;
-    confirm: (candidate: JobCancellationState) => boolean;
-    retry: (candidate: JobCancellationState) => boolean;
-    cancelPreparation: (candidate: JobCancellationPreparing) => boolean;
-    stopWaiting: (candidate: JobCancellationRunning) => boolean;
-    pause: (candidate: JobCancellationState) => boolean;
-    acceptObserved: (candidate: JobCancellationState) => boolean;
-    resume: (candidate: JobCancellationState) => boolean;
-    discard: (candidate: JobCancellationNotTracked) => boolean;
-  }>;
-  providerSelection: Readonly<{
-    read: () => void;
-    beginEdit: (candidate: ReadyToEdit) => void;
-    toggle: (candidate: Draft, providerRef: ProviderRef, selected: boolean) => void;
-    clear: (candidate: Draft) => void;
-    preview: (candidate: Draft) => void;
-    cancel: (candidate: CancelableEdit) => void;
-    confirm: (candidate: Preview) => void;
-  }>;
-  executionAttempts: Readonly<{ refresh: () => void; continue: () => void }>;
-  analysisResults: Readonly<{
-    refresh: () => void;
-    continue: () => void;
-    open: (ref: AnalysisResultRef) => void;
-    retryRead: () => void;
-  }>;
-}>;
+export const PanelWorkspaceView = forwardRef<
+  CredentialImportViewHandle,
+  WorkspaceViewProps
+>(function PanelWorkspaceView({ snapshot, commands }, ref) {
+  const signingModel = signingPanelModel(snapshot.identity);
+  return (
+    <div className="workspace-sections">
+      <SigningPanel
+        ref={ref}
+        model={signingModel}
+        actions={{
+          onRemember: commands.identity.remember,
+          onRemoveSavedCopy: commands.identity.removeSavedCopy,
+          onUseRememberedCredential: commands.identity.useRememberedCredential,
+          onRemoveRememberedCredential:
+            commands.identity.removeRememberedCredential,
+          onBeginReplacement: commands.identity.beginReplacement,
+          onForget: commands.identity.forget,
+          onFileSelected: commands.identity.selectFile,
+          onDraftChanged: commands.identity.changeDraft,
+          onCredentialTextPasted: commands.identity.pasteCredentialText,
+          onImportDraft: commands.identity.importDraft,
+          onCancelImport: commands.identity.cancelImport
+        }}
+      />
+      <AuthenticationVerificationPanel
+        state={snapshot.identity.authenticationVerification}
+        onVerify={commands.identity.verifyAuthentication}
+      />
+      {snapshot.tabLocalMutationRecovery ? (
+        <p className="message-warning" role="alert">
+          Recovery information for an unfinished change is stored only in this
+          tab. Reloading or closing the tab discards it.
+        </p>
+      ) : null}
+      {/* Keep workflow and request state mounted when only its view fails. */}
+      <FeatureErrorBoundary
+        failureMessage="Any request already in progress continues, and recovery information is preserved."
+        label="Workspace controls"
+        retryLabel="Try again"
+      >
+        <PanelWorkspaceControls snapshot={snapshot} commands={commands} />
+      </FeatureErrorBoundary>
+    </div>
+  );
+});
 
-export type WorkspaceProjectionProps = Readonly<{
-  snapshot: WorkspaceProjectionSnapshot;
-  commands: WorkspaceProjectionCommands;
-}>;
-
-export function WorkspaceProjection({ snapshot, commands }: WorkspaceProjectionProps) {
+function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
   if (snapshot.signingReadiness === "credential-required") return null;
   if (snapshot.signingReadiness === "https-required") {
     return <p role="alert">Signed requests require an HTTPS API origin.</p>;
@@ -209,7 +145,10 @@ export function WorkspaceProjection({ snapshot, commands }: WorkspaceProjectionP
     }
   };
   const jobCreatePanel: Readonly<{ model: ReturnType<typeof jobCreatePanelModel>; actions: JobCreatePanelActions }> = {
-    model: jobCreatePanelModel(snapshot.jobCreate),
+    model: jobCreatePanelModel({
+      ...snapshot.jobCreate,
+      start: jobCreateStartView(snapshot.jobCreate.start)
+    }),
     actions: {
       onDescriptionChange: (value) => {
         if (jobCreate.tag === "editing" || jobCreate.tag === "rejected") commands.jobCreate.editDescription(jobCreate, value);
@@ -235,7 +174,10 @@ export function WorkspaceProjection({ snapshot, commands }: WorkspaceProjectionP
     }
   };
   const jobListPanel = {
-    model: jobListPanelModel(snapshot.jobList),
+    model: jobListPanelModel({
+      ...snapshot.jobList,
+      refresh: jobListRefreshView(snapshot.jobList.refresh)
+    }),
     actions: {
       onRefresh: commands.jobList.refresh,
       onContinue: commands.jobList.continue,
@@ -282,7 +224,10 @@ export function WorkspaceProjection({ snapshot, commands }: WorkspaceProjectionP
       ...cancellationInput,
       selectedJob,
       state: cancellationState,
-      beginAvailable: target !== undefined
+      beginAvailable: target !== undefined,
+      credentialImportOpen: credentialImportIsOpen(
+        snapshot.identity.importWorkflow
+      )
     }),
     actions: {
       onBegin: () => target === undefined ? false : commands.cancellation.begin(target),

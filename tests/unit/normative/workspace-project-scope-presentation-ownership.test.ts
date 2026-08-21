@@ -15,14 +15,13 @@ const panelSource = readFileSync(
   ),
   "utf8"
 );
-const projectionSource = readFileSync(
-  new URL("../../../src/features/workspace/WorkspaceProjection.tsx", import.meta.url),
+const panelWorkspaceSource = readFileSync(
+  new URL("../../../src/features/workspace/PanelWorkspace.tsx", import.meta.url),
   "utf8"
 );
 describe("Workspace Project-scope presentation ownership", () => {
   it("delegates Project and AnalysisKind rendering without target props", () => {
-    expect(projectionSource).toContain("<ProjectScopePanel");
-    expect(projectionSource).toContain("projectScopePanelModel(");
+    expect(panelWorkspaceSource).toContain("<ProjectScopePanel");
     expect(workspaceSource).not.toContain("function ProjectDiscoveryView");
     expect(workspaceSource).not.toContain("function AnalysisKindDiscoveryView");
     expect(workspaceSource).not.toContain('aria-label="Project scope"');

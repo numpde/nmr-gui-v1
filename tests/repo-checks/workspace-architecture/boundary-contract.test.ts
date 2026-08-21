@@ -1,4 +1,4 @@
-// Semantic controllers and the control projection retain narrow execution
+// Semantic controllers and the panel presentation retain narrow execution
 // boundaries in the completed workspace architecture.
 
 import { basename } from "node:path";
@@ -7,7 +7,7 @@ import { describe, it } from "vitest";
 import {
   COORDINATOR_ROOT,
   WORKSPACE,
-  WORKSPACE_PROJECTION,
+  PANEL_WORKSPACE,
   browserGlobalViolations,
   callOwnership,
   expectNoViolations,
@@ -19,7 +19,7 @@ import {
   isPanelComponentImport,
   relativeWorkspace,
   runnerInventory,
-  runtimeImportOwners,
+  WORKSPACE_VIEW,
   workspaceFiles
 } from "./support";
 import {
@@ -50,7 +50,7 @@ describe("workspace execution boundaries", () => {
           edge.source === "react" ||
           isPanelComponentImport(edge.source) ||
           base.endsWith("-panel-model") ||
-          base === "WorkspaceProjection" ||
+          base === "PanelWorkspace" ||
           base === "workspace-ports" ||
           base.startsWith("signed-request") ||
           base === "request-lifetime" ||
@@ -80,9 +80,9 @@ describe("workspace execution boundaries", () => {
     expectNoViolations(violations);
   });
 
-  it("WorkspaceProjection is the sole control projection owner", () => {
+  it("PanelWorkspace owns panel presentation without execution authority", () => {
     const violations: string[] = [];
-    for (const edge of inspector.imports(WORKSPACE_PROJECTION)) {
+    for (const edge of inspector.imports(PANEL_WORKSPACE)) {
       const base = importBase(edge.source);
       if (
         isControllerImport(edge.source) ||
@@ -100,21 +100,12 @@ describe("workspace execution boundaries", () => {
       ) {
         violations.push(
           importViolation(
-            WORKSPACE_PROJECTION,
+            PANEL_WORKSPACE,
             edge.source,
-            "projection owns execution capability"
+            "panel presentation owns execution capability"
           )
         );
       }
-    }
-
-    const projectionOwners = runtimeImportOwners(WORKSPACE_PROJECTION);
-    if (JSON.stringify(projectionOwners) !== JSON.stringify([WORKSPACE])) {
-      violations.push(
-        `WorkspaceProjection runtime importers ${JSON.stringify(
-          projectionOwners.map((owner) => relativeWorkspace(owner))
-        )} do not equal ["Workspace.tsx"]`
-      );
     }
 
     for (const model of workspaceFiles.filter((file) =>
@@ -130,9 +121,7 @@ describe("workspace execution boundaries", () => {
       const owners = [...new Set(
         callOwnership(new Set([constructor])).map((call) => call.owner)
       )].sort();
-      const expected = basename(model) === "signing-panel-model.ts"
-        ? [WORKSPACE]
-        : [WORKSPACE_PROJECTION];
+      const expected = [PANEL_WORKSPACE];
       if (JSON.stringify(owners) !== JSON.stringify(expected)) {
         violations.push(
           `${relativeWorkspace(model)} constructor owners ${JSON.stringify(
@@ -143,6 +132,34 @@ describe("workspace execution boundaries", () => {
         );
       }
     }
+    for (const edge of inspector.imports(WORKSPACE)) {
+      if (isPanelComponentImport(edge.source) || importBase(edge.source).endsWith("-panel-model")) {
+        violations.push(
+          importViolation(WORKSPACE, edge.source, "Workspace imports panel presentation")
+        );
+      }
+    }
+    expectNoViolations(violations);
+  });
+
+  it("keeps the workspace view contract independent of presentations and execution authority", () => {
+    const violations = inspector.imports(WORKSPACE_VIEW)
+      .filter((edge) => {
+        const base = importBase(edge.source);
+        return isPanelComponentImport(edge.source) ||
+          base.endsWith("-panel-model") ||
+          isControllerImport(edge.source) ||
+          isControllerHookImport(edge.source) ||
+          base === "workspace-ports" ||
+          base.startsWith("signed-request") ||
+          base === "request-lifetime" ||
+          base === "PanelWorkspace";
+      })
+      .map((edge) => importViolation(
+        WORKSPACE_VIEW,
+        edge.source,
+        "view contract imports presentation or execution authority"
+      ));
     expectNoViolations(violations);
   });
 

@@ -8,12 +8,18 @@ const workspaceSource = readFileSync(
   ),
   "utf8"
 );
+const panelWorkspaceSource = readFileSync(
+  new URL(
+    "../../../src/features/workspace/PanelWorkspace.tsx",
+    import.meta.url
+  ),
+  "utf8"
+);
 
 describe("Workspace Signing presentation ownership", () => {
   it("keeps orchestration while delegating Signing and authentication JSX", () => {
-    expect(workspaceSource).toContain("<SigningPanel");
-    expect(workspaceSource).toContain("<AuthenticationVerificationPanel");
-    expect(workspaceSource).toContain("signingPanelModel({");
+    expect(panelWorkspaceSource).toContain("<SigningPanel");
+    expect(panelWorkspaceSource).toContain("<AuthenticationVerificationPanel");
     expect(workspaceSource).not.toContain('aria-label="Signing"');
     expect(workspaceSource).not.toContain('aria-label="API authentication"');
     expect(workspaceSource).not.toContain("function credentialImportStatus");

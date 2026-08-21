@@ -2,18 +2,14 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const workspaceSource = readFileSync(new URL("../../../src/features/workspace/Workspace.tsx", import.meta.url), "utf8");
-const projectionSource = readFileSync(new URL("../../../src/features/workspace/WorkspaceProjection.tsx", import.meta.url), "utf8");
+const panelWorkspaceSource = readFileSync(new URL("../../../src/features/workspace/PanelWorkspace.tsx", import.meta.url), "utf8");
 const providerPanelSource = readFileSync(new URL("../../../src/features/workspace/AnalysisProviderDirectoryPanel.tsx", import.meta.url), "utf8");
 const jobListPanelSource = readFileSync(new URL("../../../src/features/workspace/JobListPanel.tsx", import.meta.url), "utf8");
 
 describe("workspace directory presentation ownership", () => {
-  it("places directory projection beneath WorkspaceProjection", () => {
-    expect(workspaceSource).toContain("<WorkspaceProjection");
-    expect(workspaceSource).not.toContain("WorkspaceControls");
-    expect(projectionSource).toContain("analysisProviderDirectoryPanelModel(");
-    expect(projectionSource).toContain("jobListPanelModel(");
-    expect(projectionSource).toContain("<AnalysisProviderDirectoryPanel");
-    expect(projectionSource).toContain("<JobListPanel");
+  it("places directory panels in PanelWorkspace", () => {
+    expect(panelWorkspaceSource).toContain("<AnalysisProviderDirectoryPanel");
+    expect(panelWorkspaceSource).toContain("<JobListPanel");
     expect(workspaceSource).not.toContain("function runAnalysisProviderDiscovery");
     expect(workspaceSource).toContain("createDirectoryDiscoveryReadCoordinator");
     expect(workspaceSource).toContain("createJobListReadCoordinator({");

@@ -9,19 +9,16 @@ import {
 import { PreviewFacts } from "./PreviewFacts";
 import type { SigningPanelModel } from "./signing-panel-model";
 import type { SigningCredentialFacts } from "./signing-credential-facts";
+import type {
+  CredentialImportFocusTarget,
+  CredentialImportViewHandle
+} from "./credential-import-view";
 
 const CREDENTIAL_JSON_IMPORT_HINT = "Paste credential JSON";
 
 function rememberedCredentialValue(credential: SigningCredentialFacts): string {
   return `${credential.credentialId}\n${credential.publicKeyFingerprint}`;
 }
-
-export type SigningPanelFocusTarget = "paste" | "replace";
-
-export type SigningPanelHandle = Readonly<{
-  resetFileInput: () => void;
-  requestFocus: (target: SigningPanelFocusTarget) => void;
-}>;
 
 export type SigningPanelActions = Readonly<{
   onRemember: () => void;
@@ -49,19 +46,19 @@ export type SigningPanelProps = Readonly<{
 }>;
 
 export const SigningPanel = forwardRef<
-  SigningPanelHandle,
+  CredentialImportViewHandle,
   SigningPanelProps
 >(function SigningPanel({ model, actions }, ref) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pasteInputRef = useRef<HTMLTextAreaElement>(null);
   const replaceButtonRef = useRef<HTMLButtonElement>(null);
-  const pendingFocusRef = useRef<SigningPanelFocusTarget | null>("paste");
+  const pendingFocusRef = useRef<CredentialImportFocusTarget | null>("paste");
   const [focusRequestRevision, setFocusRequestRevision] = useState(0);
   const [rememberedSelection, setRememberedSelection] = useState<string | null>(
     null
   );
 
-  function requestFocus(target: SigningPanelFocusTarget): void {
+  function requestFocus(target: CredentialImportFocusTarget): void {
     pendingFocusRef.current = target;
     setFocusRequestRevision((current) => current + 1);
   }

@@ -8,8 +8,8 @@ const workspaceSource = readFileSync(
   ),
   "utf8"
 );
-const projectionSource = readFileSync(
-  new URL("../../../src/features/workspace/WorkspaceProjection.tsx", import.meta.url),
+const panelWorkspaceSource = readFileSync(
+  new URL("../../../src/features/workspace/PanelWorkspace.tsx", import.meta.url),
   "utf8"
 );
 const jobCreatePanelSource = readFileSync(
@@ -43,9 +43,7 @@ const jobCreateCoordinatorSource = readFileSync(
 
 describe("Workspace Job-create presentation ownership", () => {
   it("delegates capability-free Job-create presentation", () => {
-    expect(projectionSource).toContain("<JobCreatePanel");
-    expect(projectionSource).toContain("jobCreatePanelModel(");
-    expect(workspaceSource).not.toContain("WorkspaceControls");
+    expect(panelWorkspaceSource).toContain("<JobCreatePanel");
     expect(workspaceSource).not.toContain('aria-label="Create job"');
     expect(workspaceSource).not.toContain("function JobCreateResultView");
     expect(workspaceSource).not.toContain("function jobCreateCommandLabel");
@@ -69,7 +67,7 @@ describe("Workspace Job-create presentation ownership", () => {
     expect(jobCreateCoordinatorSource).toContain("await runJobCreate(");
   });
 
-  it("keeps Job-create components projection-only", () => {
+  it("keeps Job-create components presentation-only", () => {
     for (const source of [jobCreatePanelSource, jobCreateRecoverySource]) {
       for (const forbidden of [
         "JobCreateWorkflow",
