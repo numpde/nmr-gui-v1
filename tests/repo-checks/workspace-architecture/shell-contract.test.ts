@@ -29,6 +29,7 @@ const expectedRunnerOwners: Readonly<Record<string, readonly string[]>> =
     ],
     runJobCancellation: ["coordinators/job-cancellation-coordinator.ts"],
     runJobDeletion: ["coordinators/job-deletion-coordinator.ts"],
+    runJobStateUpdate: ["coordinators/job-state-update-coordinator.ts"],
     runJobCreate: ["coordinators/job-create-coordinator.ts"],
     runJobDescriptionUpdate: [
       "coordinators/job-description-update-coordinator.ts"

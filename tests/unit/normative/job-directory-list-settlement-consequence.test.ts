@@ -102,6 +102,7 @@ function createHarness(
     readJobDescriptionUpdate,
     descriptionUpdateController: { reconcileObservation },
     cancellationController: { reconcileListObservation },
+    stateUpdateController: { observe: vi.fn() },
     controller: {
       mergeJobSnapshot: vi.fn(() => selectionChange()),
       removeJob: vi.fn(() => selectionChange()),

@@ -22,6 +22,11 @@ import {
 } from "./job-cancellation-controller";
 import { useJobCancellationController } from "./use-job-cancellation-controller";
 import { useJobDeletionController } from "./use-job-deletion-controller";
+import { useJobStateUpdateController } from "./use-job-state-update-controller";
+import {
+  jobStateUpdateHasTabLocalRecovery,
+  jobStateUpdateLocksContext
+} from "./job-state-update-workflow";
 import {
   jobDeletionHasTabLocalRecovery,
   jobDeletionLocksContext
@@ -194,6 +199,10 @@ import {
   type JobDeletionCoordinatorPorts
 } from "./coordinators/job-deletion-coordinator";
 import {
+  createJobStateUpdateCoordinator,
+  type JobStateUpdateCoordinatorPorts
+} from "./coordinators/job-state-update-coordinator";
+import {
   createJobProviderSelectionCoordinator,
   type JobProviderSelectionCoordinatorPorts
 } from "./coordinators/job-provider-selection-coordinator";
@@ -321,6 +330,10 @@ export function NmrWorkspace({
     state: jobDeletion,
     controller: jobDeletionController
   } = useJobDeletionController();
+  const {
+    state: jobStateUpdate,
+    controller: jobStateUpdateController
+  } = useJobStateUpdateController();
   function readJobCancellationContext(): JobCancellationContext {
     const currentCredential = readCredentialSession();
     const currentApiOrigin = apiClientRef.current.origin;
@@ -357,6 +370,7 @@ export function NmrWorkspace({
     return jobCreateLocksCredential(readJobCreate()) ||
       jobCancellationLocksCredential(readJobCancellation()) ||
       jobDeletionLocksContext(jobDeletionController.read()) ||
+      jobStateUpdateLocksContext(jobStateUpdateController.read()) ||
       jobDescriptionUpdateLocksContext(readJobDescriptionUpdate()) ||
       jobProviderSelectionMutationLocksContext(readJobProviderSelection());
   }
@@ -465,6 +479,9 @@ export function NmrWorkspace({
         resetForContext: jobDescriptionUpdateController.resetForContext,
         clearResolvedFeedback: jobDescriptionUpdateController.clearResolvedFeedback
       },
+      jobStateUpdateController: {
+        resetForContext: jobStateUpdateController.resetForContext
+      },
       analysisResultController: { reset: analysisResultController.reset },
       executionAttemptController: { reset: executionAttemptController.reset },
       jobCancellationController: {
@@ -506,6 +523,9 @@ export function NmrWorkspace({
       cancellationController: {
         reconcileListObservation:
           jobCancellationController.reconcileListObservation
+      },
+      stateUpdateController: {
+        observe: jobStateUpdateController.observe
       },
       readCurrentProjectScope,
       readJobCreate,
@@ -557,6 +577,7 @@ export function NmrWorkspace({
       !jobCreateCanChangeScope(readJobCreate()) ||
       jobCancellationLocksProjectScope(readJobCancellation()) ||
       jobDeletionLocksContext(jobDeletionController.read()) ||
+      jobStateUpdateLocksContext(jobStateUpdateController.read()) ||
       jobDescriptionUpdateLocksContext(readJobDescriptionUpdate()) ||
       jobProviderSelectionMutationLocksContext(readJobProviderSelection())
     ) {
@@ -733,6 +754,7 @@ export function NmrWorkspace({
     jobCreateHasTabLocalRecovery(jobCreate) ||
     jobCancellationHasTabLocalRecovery(jobCancellation) ||
     jobDeletionHasTabLocalRecovery(jobDeletion) ||
+    jobStateUpdateHasTabLocalRecovery(jobStateUpdate) ||
     jobDescriptionUpdateHasTabLocalRecovery(jobDescriptionUpdate) ||
     jobProviderSelectionHasTabLocalRecovery(jobProviderSelection) ||
     jobProviderSelectionRecoveryState !== null;
@@ -817,8 +839,8 @@ export function NmrWorkspace({
   } satisfies JobCreateCoordinatorPorts);
   const selectedJobReadCoordinator = createSelectedJobReadCoordinator({
     controller: {
-      read: jobDirectoryController.read,
       beginDetailRead: jobDirectoryController.beginDetailRead,
+      beginDetailRefresh: jobDirectoryController.beginDetailRefresh,
       ownsDetailRead: jobDirectoryController.ownsDetailRead,
       recordDetailSuccess: jobDirectoryController.recordDetailSuccess,
       recordDetailFailure: jobDirectoryController.recordDetailFailure
@@ -835,7 +857,8 @@ export function NmrWorkspace({
     readCurrentProjectScope,
     readApiClient: () => apiClientRef.current,
     credentialIsUsable: credentialCanSign,
-    applyJobSelectionChange: jobDirectoryConsequenceExecutor.applySelectionChange
+    applyJobSelectionChange: jobDirectoryConsequenceExecutor.applySelectionChange,
+    observeJobSnapshot: jobStateUpdateController.observe
   } satisfies SelectedJobReadCoordinatorPorts);
   const analysisResultReadCoordinator = createAnalysisResultReadCoordinator({
     controller: {
@@ -1022,7 +1045,7 @@ export function NmrWorkspace({
     readApiClient: () => apiClientRef.current,
     credentialIsUsable: credentialCanSign,
     applySuccessfulSnapshot:
-      jobDirectoryConsequenceExecutor.applyDescriptionUpdateSnapshot
+      jobDirectoryConsequenceExecutor.applyVerifiedJobSnapshot
   } satisfies JobDescriptionUpdateCoordinatorPorts);
   const jobCancellationCoordinator = createJobCancellationCoordinator({
     controller: {
@@ -1114,6 +1137,46 @@ export function NmrWorkspace({
     applyCommittedDeletion:
       jobDirectoryConsequenceExecutor.applyCommittedDeletion
   } satisfies JobDeletionCoordinatorPorts);
+  const jobStateUpdateCoordinator = createJobStateUpdateCoordinator({
+    controller: {
+      read: jobStateUpdateController.read,
+      begin: jobStateUpdateController.begin,
+      handOff: jobStateUpdateController.handOff,
+      failPreparation: jobStateUpdateController.failPreparation,
+      settle: jobStateUpdateController.settle,
+      cancelPreparation: jobStateUpdateController.cancelPreparation,
+      stopWaiting: jobStateUpdateController.stopWaiting,
+      discard: jobStateUpdateController.discard
+    },
+    signedRequests: {
+      begin: () => signedRequests.begin("job-state-update"),
+      cancelCurrent: () => signedRequests.cancel("job-state-update"),
+      isCurrent: (request) => signedRequests.isCurrent(request),
+      release: (request) => signedRequests.release(request),
+      publishHandoff: (snapshot, request) =>
+        signedRequests.publishHandoff(snapshot, request),
+      publishSettlement: (snapshot, request) =>
+        signedRequests.publishSettlement(snapshot, request)
+    },
+    signedRequestPreparer: {
+      sign: (input) => signedRequestPreparer.json({ method: "PUT", ...input })
+    },
+    runJobStateUpdate: ports.runJobStateUpdate,
+    readSelectedJob: readSelectedJobState,
+    readCurrentJobScope,
+    readCredentialAuthority: () => {
+      const current = readCredentialSession();
+      return {
+        credential: current.credential,
+        credentialRevision: current.revision
+      };
+    },
+    readApiClient: () => apiClientRef.current,
+    credentialIsUsable: credentialCanSign,
+    armTabLocalRecovery,
+    applyCommittedSnapshot:
+      jobDirectoryConsequenceExecutor.applyVerifiedJobSnapshot
+  } satisfies JobStateUpdateCoordinatorPorts);
   useJobCancellationReconciliation(jobCancellationCoordinator, {
     apiOrigin: apiClient.origin,
     credential,
@@ -1223,6 +1286,7 @@ export function NmrWorkspace({
         !jobCreateCanChangeScope(jobCreate) ||
         jobCancellationLocksProjectScope(jobCancellation) ||
         jobDeletionLocksContext(jobDeletion) ||
+        jobStateUpdateLocksContext(jobStateUpdate) ||
         jobDescriptionUpdateLocksContext(jobDescriptionUpdate) ||
         jobProviderSelectionMutationLocksContext(jobProviderSelection),
       analysisKindSelectionDisabled: !jobCreateCanEdit(jobCreate),
@@ -1250,6 +1314,7 @@ export function NmrWorkspace({
       selectionDisabled:
         jobDescriptionUpdateLocksContext(jobDescriptionUpdate) ||
         jobDeletionLocksContext(jobDeletion) ||
+        jobStateUpdateLocksContext(jobStateUpdate) ||
         jobProviderSelectionMutationLocksContext(jobProviderSelection),
       selectedProjectRef: projectRef,
       refresh: jobListRefreshView(jobListRefreshAdmission(
@@ -1276,6 +1341,7 @@ export function NmrWorkspace({
         credentialImportOpen
       },
       deletion: jobDeletion,
+      stateUpdate: jobStateUpdate,
       providerSelection: {
         state: jobProviderSelectionState,
         availableProviders:
@@ -1326,7 +1392,15 @@ export function NmrWorkspace({
       pauseRecovery: jobDescriptionUpdateCoordinator.pauseRecovery,
       resumeRecovery: jobDescriptionUpdateCoordinator.resumeRecovery,
       discardRecovery: jobDescriptionUpdateCoordinator.discardRecovery,
-      readSpecification: (candidate) => selectedJobReadCoordinator.readExact(candidate)
+      readSpecification: (candidate) => selectedJobReadCoordinator.readExact(candidate),
+      refresh: (candidate) =>
+        selectedJobReadCoordinator.refreshTarget(candidate.target)
+    },
+    stateUpdate: {
+      update: jobStateUpdateCoordinator.updateExact,
+      cancelPreparation: jobStateUpdateCoordinator.cancelPreparation,
+      stopWaiting: jobStateUpdateCoordinator.stopWaiting,
+      discard: jobStateUpdateCoordinator.discard
     },
     deletion: {
       delete: jobDeletionCoordinator.deleteExact,

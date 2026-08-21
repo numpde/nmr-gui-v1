@@ -28,7 +28,8 @@ import {
   type JobListState
 } from "./job-list-state";
 import {
-  sameJobSelectionTarget
+  sameJobSelectionTarget,
+  type JobSelectionTarget
 } from "./job-request-scope";
 import {
   markSelectedJobCancelled,
@@ -117,6 +118,9 @@ export type JobDirectoryController = PublicStateController & Readonly<{
   beginDetailRead: (
     candidate: SelectedJob
   ) => SelectedJobDetailReadAttempt | undefined;
+  beginDetailRefresh: (
+    target: JobSelectionTarget
+  ) => SelectedJobDetailReadAttempt | undefined;
   ownsDetailRead: (attempt: SelectedJobDetailReadAttempt) => boolean;
   recordDetailSuccess: (
     attempt: SelectedJobDetailReadAttempt,
@@ -183,7 +187,6 @@ function selectedJobOwnsDetailAttempt(
   attempt: SelectedJobDetailReadAttempt
 ): selected is SelectedJob {
   return selected !== undefined &&
-    selected.specification === undefined &&
     selected.observation !== "conflicted" &&
     selected.snapshot === attempt.candidate.snapshot &&
     sameJobSelectionTarget(selected.target, attempt.candidate.target);
@@ -425,11 +428,10 @@ export function createJobDirectoryController(
     return { state: selected.state, result: selected.change };
   });
 
-  const beginDetailRead = (candidate: SelectedJob) =>
+  const beginDetailAttempt = (candidate: SelectedJob) =>
     revise<SelectedJobDetailReadAttempt>((current) => {
       if (
         current.selected !== candidate ||
-        candidate.specification !== undefined ||
         candidate.observation === "conflicted" ||
         current.detailRead.status === "running"
       ) return { state: current };
@@ -446,6 +448,17 @@ export function createJobDirectoryController(
         result: attempt
       };
     });
+  const beginDetailRead = (candidate: SelectedJob) =>
+    candidate.specification === undefined
+      ? beginDetailAttempt(candidate)
+      : undefined;
+  const beginDetailRefresh = (target: JobSelectionTarget) => {
+    const candidate = state.read().selected;
+    return candidate !== undefined &&
+        sameJobSelectionTarget(candidate.target, target)
+      ? beginDetailAttempt(candidate)
+      : undefined;
+  };
 
   const ownsDetailRead = (attempt: SelectedJobDetailReadAttempt) => {
     const current = state.read();
@@ -620,6 +633,7 @@ export function createJobDirectoryController(
     selectFromListRef,
     selectCandidate,
     beginDetailRead,
+    beginDetailRefresh,
     ownsDetailRead,
     recordDetailSuccess,
     recordDetailFailure,

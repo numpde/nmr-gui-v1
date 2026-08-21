@@ -122,6 +122,7 @@ function baseTestWorkspacePorts(): WorkspacePorts {
     runJobCreate: async () => unavailablePort("runJobCreate"),
     runJobDescriptionUpdate: async () =>
       unavailablePort("runJobDescriptionUpdate"),
+    runJobStateUpdate: async () => unavailablePort("runJobStateUpdate"),
     runJobCancellation: async () => unavailablePort("runJobCancellation"),
     runJobDeletion: async () => unavailablePort("runJobDeletion"),
     runJobList: async (request) => ({

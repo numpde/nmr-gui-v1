@@ -1,14 +1,21 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
+import { JOB_READ_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import type { JobListItem } from "../../../src/api/job-list";
+import type { JobReadResult } from "../../../src/api/job-read";
 import { requireJobDescription } from "../../../src/api/job-description";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireOperationRef } from "../../../src/api/operation-ref";
+import type { Rfc9421SignedRequest } from "../../../src/auth/rfc9421-signing";
+import { importClientSigningJson } from "../../../src/auth/client-signing-credential";
 import { createSelectedJobReadCoordinator } from "../../../src/features/workspace/coordinators/selected-job-read-coordinator";
+import type { AdmittedSigningCredential } from "../../../src/features/workspace/credential-session-controller";
 import { createJobDirectoryController } from "../../../src/features/workspace/job-directory-controller";
 import { selectJobSnapshot } from "../../../src/features/workspace/selected-job-state";
 import { createSignedRequestRuntime } from "../../../src/features/workspace/signed-request-runtime";
+import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
+import { testJobSpecification } from "../helpers/job-specification";
 import { projectRef, principalRef } from "../helpers/public-api-refs";
 
 const scope = Object.freeze({
@@ -16,6 +23,15 @@ const scope = Object.freeze({
   credentialRevision: 1,
   principalRef: principalRef("principal:owner"),
   projectRef: projectRef("project:one")
+});
+let credential: AdmittedSigningCredential;
+
+beforeAll(async () => {
+  const imported = await importClientSigningJson(CLIENT_SIGNING_JSON);
+  credential = Object.freeze({
+    ...imported,
+    principalRef: principalRef(imported.principalRef)
+  });
 });
 
 function snapshot(): JobListItem {
@@ -33,7 +49,19 @@ function snapshot(): JobListItem {
   } as JobListItem;
 }
 
-function setup() {
+function successResult(job = snapshot()): JobReadResult {
+  return {
+    status: "success",
+    httpStatus: 200,
+    response: {
+      schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
+      job,
+      specification: testJobSpecification("selected Job")
+    }
+  };
+}
+
+function setup(result?: JobReadResult) {
   const selected = selectJobSnapshot(scope, snapshot())!;
   const controller = createJobDirectoryController({
     list: { status: "idle" },
@@ -42,27 +70,43 @@ function setup() {
   });
   const runtime = createSignedRequestRuntime();
   const begin = vi.fn(() => runtime.begin("job-read"));
+  const observeJobSnapshot = vi.fn();
+  const beginDetailRefresh = vi.fn(controller.beginDetailRefresh);
   const coordinator = createSelectedJobReadCoordinator({
-    controller,
+    controller: {
+      beginDetailRead: controller.beginDetailRead,
+      beginDetailRefresh,
+      ownsDetailRead: controller.ownsDetailRead,
+      recordDetailSuccess: controller.recordDetailSuccess,
+      recordDetailFailure: controller.recordDetailFailure
+    },
     signedRequests: {
       begin,
       executeRead: runtime.executeRead
     },
     signedRequestPreparer: {
-      sign: vi.fn(async () => {
-        throw new Error("unused signer");
-      })
+      sign: vi.fn(async (input) => ({
+        method: "GET",
+        url: input.url,
+        headers: {}
+      } as Rfc9421SignedRequest<"GET", undefined>))
     },
-    runJobRead: vi.fn(async () => {
-      throw new Error("unused runner");
-    }),
-    readCredential: () => null,
+    runJobRead: vi.fn(async () => result ?? successResult()),
+    readCredential: () => result === undefined ? null : credential,
     readCurrentProjectScope: () => scope,
     readApiClient: () => createApiClient({ nmrApiOrigin: scope.apiOrigin }),
     credentialIsUsable: () => true,
-    applyJobSelectionChange: vi.fn()
+    applyJobSelectionChange: vi.fn(),
+    observeJobSnapshot
   });
-  return { coordinator, selected, begin };
+  return {
+    coordinator,
+    selected,
+    begin,
+    beginDetailRefresh,
+    observeJobSnapshot,
+    runtime
+  };
 }
 
 describe("SelectedJobReadCoordinator", () => {
@@ -75,5 +119,32 @@ describe("SelectedJobReadCoordinator", () => {
     const test = setup();
     test.coordinator.readExact({ ...test.selected });
     expect(test.begin).not.toHaveBeenCalled();
+  });
+
+  it("refreshes the currently selected Job identified by the exact target", async () => {
+    const test = setup(successResult());
+
+    test.coordinator.refreshTarget(test.selected.target);
+
+    expect(test.beginDetailRefresh).toHaveBeenCalledWith(test.selected.target);
+    await vi.waitFor(() => expect(test.observeJobSnapshot).toHaveBeenCalledOnce());
+  });
+
+  it("does not publish a rejected detail response as an observation", async () => {
+    const conflicting = {
+      ...snapshot(),
+      jobRef: requireJobRef(
+        "conflicting Job",
+        "job:22222222222222222222222222222222"
+      )
+    };
+    const test = setup(successResult(conflicting));
+
+    test.coordinator.readExact(test.selected);
+
+    await vi.waitFor(() => {
+      expect(test.runtime.readHistory()[0]?.snapshot.outcome).toBeDefined();
+    });
+    expect(test.observeJobSnapshot).not.toHaveBeenCalled();
   });
 });

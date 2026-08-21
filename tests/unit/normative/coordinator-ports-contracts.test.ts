@@ -5,6 +5,7 @@ import type { JobDeletionCoordinatorPorts } from "../../../src/features/workspac
 import type { JobCreateCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-create-coordinator";
 import type { JobDescriptionUpdateCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-description-update-coordinator";
 import type { JobProviderSelectionCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-provider-selection-coordinator";
+import type { JobStateUpdateCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-state-update-coordinator";
 import type { AuthenticationVerificationCoordinatorPorts } from "../../../src/features/workspace/coordinators/authentication-verification-coordinator";
 import type { JobListReadCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-list-read-coordinator";
 import type { ProjectReadCoordinatorPorts } from "../../../src/features/workspace/coordinators/project-read-coordinator";
@@ -31,6 +32,12 @@ type CancellationSignedRequest = Awaited<
 type DeletionRun = ReturnType<JobDeletionCoordinatorPorts["signedRequests"]["begin"]>;
 type DeletionSignedRequest = Awaited<
   ReturnType<JobDeletionCoordinatorPorts["signedRequestPreparer"]["sign"]>
+>;
+type StateUpdateRun = ReturnType<
+  JobStateUpdateCoordinatorPorts["signedRequests"]["begin"]
+>;
+type StateUpdateSignedRequest = Awaited<
+  ReturnType<JobStateUpdateCoordinatorPorts["signedRequestPreparer"]["sign"]>
 >;
 type ProviderReadRun = ReturnType<
   JobProviderSelectionCoordinatorPorts["signedRequests"]["beginRead"]
@@ -111,6 +118,15 @@ function checkCancellationSignedRequest(
 function checkDeletionSignedRequest(request: DeletionSignedRequest): void {
   const method: "DELETE" = request.method;
   const body: undefined = request.body;
+  void method;
+  void body;
+}
+
+function checkStateUpdateSignedRequest(
+  request: StateUpdateSignedRequest
+): void {
+  const method: "PUT" = request.method;
+  const body: string = request.body;
   void method;
   void body;
 }
@@ -239,6 +255,35 @@ function checkJobDeletionPorts(ports: JobDeletionCoordinatorPorts): void {
   void ports.signedRequests.cancel;
   // @ts-expect-error Deletion signing is bodyless DELETE only.
   void ports.signedRequestPreparer.json;
+}
+
+function checkJobStateUpdatePorts(
+  ports: JobStateUpdateCoordinatorPorts
+): void {
+  const run: StateUpdateRun = ports.signedRequests.begin();
+  const owner: "job-state-update" = run.owner;
+  void owner;
+  void checkStateUpdateSignedRequest;
+  void ports.controller.begin;
+  void ports.controller.handOff;
+  void ports.controller.failPreparation;
+  void ports.controller.settle;
+  void ports.signedRequests.cancelCurrent;
+  void ports.signedRequests.publishHandoff;
+  void ports.signedRequests.publishSettlement;
+  void ports.signedRequestPreparer.sign;
+  void ports.applyCommittedSnapshot;
+
+  // @ts-expect-error State update cannot begin another request owner.
+  ports.signedRequests.begin("job-deletion");
+  // @ts-expect-error Context reset remains outside the coordinator.
+  void ports.controller.resetForContext;
+  // @ts-expect-error Controller subscriptions remain hook authority.
+  void ports.controller.subscribe;
+  // @ts-expect-error State update exposes only owner-bound cancellation.
+  void ports.signedRequests.cancel;
+  // @ts-expect-error State update signing is JSON PUT only.
+  void ports.signedRequestPreparer.get;
 }
 
 function checkJobProviderSelectionPorts(
@@ -439,6 +484,7 @@ void checkJobCreatePorts;
 void checkJobDescriptionUpdatePorts;
 void checkJobCancellationPorts;
 void checkJobDeletionPorts;
+void checkJobStateUpdatePorts;
 void checkJobProviderSelectionPorts;
 void checkAuthenticationVerificationPorts;
 void checkJobListPorts;

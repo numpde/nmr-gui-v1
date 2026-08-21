@@ -31,6 +31,7 @@ const requiredOrchestrationModules = [
   `${coordinatorRoot}/job-description-update-coordinator.ts`,
   `${coordinatorRoot}/job-cancellation-coordinator.ts`,
   `${coordinatorRoot}/job-deletion-coordinator.ts`,
+  `${coordinatorRoot}/job-state-update-coordinator.ts`,
   `${coordinatorRoot}/job-provider-selection-coordinator.ts`,
   `${coordinatorRoot}/authentication-verification-coordinator.ts`,
   `${coordinatorRoot}/analysis-result-read-coordinator.ts`,
@@ -630,6 +631,13 @@ const coordinatorPortsContracts = [
     requestMembers: ["signedRequests"]
   },
   {
+    file: `${coordinatorRoot}/job-state-update-coordinator.ts`,
+    ports: "JobStateUpdateCoordinatorPorts",
+    factory: "createJobStateUpdateCoordinator",
+    controller: "JobStateUpdateController",
+    requestMembers: ["signedRequests"]
+  },
+  {
     file: `${coordinatorRoot}/job-provider-selection-coordinator.ts`,
     ports: "JobProviderSelectionCoordinatorPorts",
     factory: "createJobProviderSelectionCoordinator",
@@ -1198,6 +1206,7 @@ describe("workspace architecture", () => {
       'signedRequests.begin("job-description-update")',
       'signedRequests.begin("job-cancellation")',
       'signedRequests.begin("job-deletion")',
+      'signedRequests.begin("job-state-update")',
       'signedRequests.begin("job-provider-selection-read")',
       'signedRequests.begin("job-provider-selection-update")',
       'method: "POST"',
@@ -1218,6 +1227,7 @@ describe("workspace architecture", () => {
       ["runJobDescriptionUpdate", `${coordinatorRoot}/job-description-update-coordinator.ts`],
       ["runJobCancellation", `${coordinatorRoot}/job-cancellation-coordinator.ts`],
       ["runJobDeletion", `${coordinatorRoot}/job-deletion-coordinator.ts`],
+      ["runJobStateUpdate", `${coordinatorRoot}/job-state-update-coordinator.ts`],
       ["runJobProviderSelectionRead", `${coordinatorRoot}/job-provider-selection-coordinator.ts`],
       ["runJobProviderSelectionUpdate", `${coordinatorRoot}/job-provider-selection-coordinator.ts`]
     ]);
@@ -1245,6 +1255,25 @@ describe("workspace architecture", () => {
     );
     expect(sourceFile(nmrWorkspace).getText()).not.toContain(
       "runJobDeletion("
+    );
+  });
+
+  it("keeps Job-state update request construction and execution in its coordinator", () => {
+    const owner = `${coordinatorRoot}/job-state-update-coordinator.ts`;
+    const calls = callExpressionOwnership(new Set([
+      "buildJobStateUpdateUrl",
+      "runJobStateUpdate"
+    ]));
+
+    expect(calls.map((call) => [call.name, call.owner])).toEqual([
+      ["buildJobStateUpdateUrl", owner],
+      ["runJobStateUpdate", owner]
+    ]);
+    expect(sourceFile(nmrWorkspace).getText()).not.toContain(
+      "buildJobStateUpdateUrl("
+    );
+    expect(sourceFile(nmrWorkspace).getText()).not.toContain(
+      "runJobStateUpdate("
     );
   });
 

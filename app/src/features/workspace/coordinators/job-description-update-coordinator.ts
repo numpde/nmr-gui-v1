@@ -124,7 +124,10 @@ export type JobDescriptionUpdateCoordinatorPorts = Readonly<{
     credential: ImportedSigningCredential | null,
     apiOrigin: string
   ) => boolean;
-  applySuccessfulSnapshot: (snapshot: JobSnapshot) => void;
+  applySuccessfulSnapshot: (
+    scope: JobRequestScope,
+    snapshot: JobSnapshot
+  ) => void;
 }>;
 
 const RETRY_MISMATCH_MESSAGE =
@@ -363,7 +366,7 @@ export function createJobDescriptionUpdateCoordinator(
         return;
       }
       if (result.status !== "success") return;
-      applySuccessfulSnapshot(result.response.job);
+      applySuccessfulSnapshot(admission.scope, result.response.job);
     } finally {
       signedRequests.release(request);
     }

@@ -16,7 +16,10 @@ import type {
   JobDirectoryDetailSettlement
 } from "../job-directory-controller";
 import type { ProjectRequestScope } from "../project-request-scope";
-import type { SelectedJob } from "../selected-job-state";
+import type {
+  SelectedJob,
+  SelectedJobDetailReadAttempt
+} from "../selected-job-state";
 import { sameProjectRequestScope } from "../project-request-scope";
 import type { SignedBodylessInput } from "../signed-request-preparation";
 import {
@@ -27,6 +30,11 @@ import type {
   SignedRequestRun
 } from "../signed-request-runtime";
 import { buildJobReadUrl } from "../../../api/job-read";
+import {
+  jobRequestScope,
+  type JobRequestScope,
+  type JobSelectionTarget
+} from "../job-request-scope";
 
 type JobReadRunner = (
   request: SignedJobReadRequest
@@ -36,13 +44,14 @@ type SelectedJobReadRequestRun = SignedRequestRun<"job-read">;
 
 export type SelectedJobReadCoordinator = Readonly<{
   readExact: (candidate: SelectedJob) => void;
+  refreshTarget: (target: JobSelectionTarget) => void;
 }>;
 
 export type SelectedJobReadCoordinatorPorts = Readonly<{
   controller: Pick<
     JobDirectoryController,
-    | "read"
     | "beginDetailRead"
+    | "beginDetailRefresh"
     | "ownsDetailRead"
     | "recordDetailSuccess"
     | "recordDetailFailure"
@@ -69,6 +78,10 @@ export type SelectedJobReadCoordinatorPorts = Readonly<{
   applyJobSelectionChange: (
     selection: JobDirectoryDetailSettlement["selection"]
   ) => void;
+  observeJobSnapshot: (
+    scope: JobRequestScope,
+    snapshot: import("../../../api/job-snapshot").JobSnapshot
+  ) => void;
 }>;
 
 export function createSelectedJobReadCoordinator(
@@ -87,31 +100,44 @@ export function createSelectedJobReadCoordinator(
   } = ports;
 
   function readExact(candidate: SelectedJob): void {
-    const currentState = controller.read();
-    const current = currentState.selected;
-    if (
-      current !== candidate ||
-      candidate.specification !== undefined ||
-      candidate.observation === "conflicted" ||
-      currentState.detailRead.status === "running"
-    ) return;
+    const authority = currentReadAuthority(candidate.target);
+    if (authority === undefined) return;
+    const attempt = controller.beginDetailRead(candidate);
+    if (attempt === undefined) return;
+    executeRead(attempt, authority);
+  }
+
+  function refreshTarget(target: JobSelectionTarget): void {
+    const authority = currentReadAuthority(target);
+    if (authority === undefined) return;
+    const attempt = controller.beginDetailRefresh(target);
+    if (attempt === undefined) return;
+    executeRead(attempt, authority);
+  }
+
+  function currentReadAuthority(target: JobSelectionTarget) {
     const credential = readCredential();
     const scope = readCurrentProjectScope();
     const apiClient = readApiClient();
     if (
       credential === null ||
       scope === undefined ||
-      !credentialIsUsable(credential, candidate.target.scope.apiOrigin) ||
-      apiClient.origin !== candidate.target.scope.apiOrigin ||
-      !sameProjectRequestScope(scope, candidate.target.scope)
-    ) return;
+      !credentialIsUsable(credential, target.scope.apiOrigin) ||
+      apiClient.origin !== target.scope.apiOrigin ||
+      !sameProjectRequestScope(scope, target.scope)
+    ) return undefined;
+    return { credential, apiClient };
+  }
 
-    const attempt = controller.beginDetailRead(candidate);
-    if (attempt === undefined) return;
+  function executeRead(
+    attempt: SelectedJobDetailReadAttempt,
+    authority: NonNullable<ReturnType<typeof currentReadAuthority>>
+  ): void {
+    const { credential, apiClient } = authority;
     const request = signedRequests.begin();
     const renderSecrets = bodylessRequestRenderSecrets(
       credential.credentialId,
-      [candidate.target.selection]
+      [attempt.target.selection]
     );
     void signedRequests.executeRead({
       request,
@@ -120,13 +146,13 @@ export function createSelectedJobReadCoordinator(
       prepare: () => signedRequestPreparer.sign({
         credential,
         url: buildJobReadUrl(apiClient, {
-          jobRef: candidate.target.selection
+          jobRef: attempt.target.selection
         }),
-        expectedApiOrigin: candidate.target.scope.apiOrigin
+        expectedApiOrigin: attempt.target.scope.apiOrigin
       }),
       invoke: (signedRequest, signal) => runJobRead({
         signedRequest,
-        expectedApiOrigin: candidate.target.scope.apiOrigin,
+        expectedApiOrigin: attempt.target.scope.apiOrigin,
         signal
       }),
       accept: (result, evidenceSecrets) => {
@@ -146,6 +172,15 @@ export function createSelectedJobReadCoordinator(
         );
         if (settlement === undefined) {
           throw new Error("Job-detail success lost its active read attempt.");
+        }
+        if (settlement.rejection === null) {
+          ports.observeJobSnapshot(
+            jobRequestScope(
+              attempt.target.scope,
+              attempt.target.selection
+            ),
+            result.response.job
+          );
         }
         applyJobSelectionChange(settlement.selection);
         return settlement.rejection !== null
@@ -170,7 +205,7 @@ export function createSelectedJobReadCoordinator(
     });
   }
 
-  return Object.freeze({ readExact });
+  return Object.freeze({ readExact, refreshTarget });
 }
 
 function safePreparationFailure(error: unknown): string {

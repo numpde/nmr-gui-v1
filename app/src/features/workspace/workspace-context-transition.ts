@@ -25,6 +25,7 @@ const WORKSPACE_FEATURE_REFS = [
   "job-directory",
   "job-provider-selection",
   "job-description-update",
+  "job-state-update",
   "analysis-results",
   "execution-attempts",
   "job-cancellation",
@@ -43,6 +44,7 @@ export type WorkspaceContextConsequence =
   | Readonly<{ kind: "reset-job-provider-selection"; reason: "credential-change" | "origin-change" | "project-change" | "job-change"; }>
   | Readonly<{ kind: "reset-job-description-update"; reason: "credential-change" | "origin-change"; }>
   | Readonly<{ kind: "clear-resolved-job-description-update" }>
+  | Readonly<{ kind: "reset-job-state-update"; reason: "credential-change" | "origin-change" | "project-change" | "job-change" }>
   | Readonly<{ kind: "reset-analysis-results" }>
   | Readonly<{ kind: "reset-execution-attempts" }>
   | Readonly<{ kind: "reset-job-cancellation" }>
@@ -92,12 +94,13 @@ const REQUEST_TRANSITION_MATRIX = {
     "job-provider-selection-update": { kind: "affected", order: 8 },
     "job-create-read": { kind: "affected", order: 9 },
     "job-description-update": { kind: "affected", order: 10 },
-    "job-cancellation": { kind: "affected", order: 11 },
-    "job-deletion": { kind: "affected", order: 12 },
-    "job-create": { kind: "affected", order: 13 },
-    "execution-attempt-list": { kind: "affected", order: 14 },
-    "result-list": { kind: "affected", order: 15 },
-    "result-read": { kind: "affected", order: 16 }
+    "job-state-update": { kind: "affected", order: 11 },
+    "job-cancellation": { kind: "affected", order: 12 },
+    "job-deletion": { kind: "affected", order: 13 },
+    "job-create": { kind: "affected", order: 14 },
+    "execution-attempt-list": { kind: "affected", order: 15 },
+    "result-list": { kind: "affected", order: 16 },
+    "result-read": { kind: "affected", order: 17 }
   },
   "origin-change": {
     "authentication-verification": { kind: "affected", order: 1 },
@@ -110,30 +113,32 @@ const REQUEST_TRANSITION_MATRIX = {
     "job-provider-selection-update": { kind: "affected", order: 8 },
     "job-create-read": { kind: "affected", order: 9 },
     "job-description-update": { kind: "affected", order: 10 },
-    "job-cancellation": { kind: "affected", order: 11 },
-    "job-deletion": { kind: "affected", order: 12 },
-    "job-create": { kind: "affected", order: 13 },
-    "execution-attempt-list": { kind: "affected", order: 14 },
-    "result-list": { kind: "affected", order: 15 },
-    "result-read": { kind: "affected", order: 16 }
+    "job-state-update": { kind: "affected", order: 11 },
+    "job-cancellation": { kind: "affected", order: 12 },
+    "job-deletion": { kind: "affected", order: 13 },
+    "job-create": { kind: "affected", order: 14 },
+    "execution-attempt-list": { kind: "affected", order: 15 },
+    "result-list": { kind: "affected", order: 16 },
+    "result-read": { kind: "affected", order: 17 }
   },
   "project-change": {
     "authentication-verification": { kind: "preserve" },
     "project-list": { kind: "preserve" },
-    "analysis-kind-list": { kind: "affected", order: 6 },
-    "analysis-provider-list": { kind: "affected", order: 7 },
+    "analysis-kind-list": { kind: "affected", order: 7 },
+    "analysis-provider-list": { kind: "affected", order: 8 },
     "job-list": { kind: "affected", order: 1 },
     "job-read": { kind: "affected", order: 2 },
     "job-provider-selection-read": { kind: "affected", order: 3 },
     "job-provider-selection-update": { kind: "affected", order: 4 },
     "job-create-read": { kind: "preserve" },
     "job-description-update": { kind: "affected", order: 5 },
+    "job-state-update": { kind: "affected", order: 6 },
     "job-cancellation": { kind: "preserve" },
-    "job-deletion": { kind: "affected-on-selected-job-target-change", order: 8 },
-    "job-create": { kind: "affected-when-job-create-can-change-scope", order: 9 },
-    "execution-attempt-list": { kind: "affected", order: 10 },
-    "result-list": { kind: "affected", order: 11 },
-    "result-read": { kind: "affected", order: 12 }
+    "job-deletion": { kind: "affected-on-selected-job-target-change", order: 9 },
+    "job-create": { kind: "affected-when-job-create-can-change-scope", order: 10 },
+    "execution-attempt-list": { kind: "affected", order: 11 },
+    "result-list": { kind: "affected", order: 12 },
+    "result-read": { kind: "affected", order: 13 }
   },
   "analysis-kind-change": {
     "authentication-verification": { kind: "preserve" },
@@ -146,6 +151,7 @@ const REQUEST_TRANSITION_MATRIX = {
     "job-provider-selection-update": { kind: "preserve" },
     "job-create-read": { kind: "preserve" },
     "job-description-update": { kind: "preserve" },
+    "job-state-update": { kind: "preserve" },
     "job-cancellation": { kind: "preserve" },
     "job-deletion": { kind: "preserve" },
     "job-create": { kind: "affected", order: 1 },
@@ -164,12 +170,13 @@ const REQUEST_TRANSITION_MATRIX = {
     "job-provider-selection-update": { kind: "affected-on-selected-job-target-change", order: 3 },
     "job-create-read": { kind: "preserve" },
     "job-description-update": { kind: "affected-on-selected-job-target-change", order: 4 },
+    "job-state-update": { kind: "affected-on-selected-job-target-change", order: 5 },
     "job-cancellation": { kind: "preserve" },
     "job-deletion": { kind: "preserve" },
     "job-create": { kind: "preserve" },
-    "execution-attempt-list": { kind: "affected-on-selected-job-target-change", order: 5 },
-    "result-list": { kind: "affected-on-selected-job-target-change", order: 6 },
-    "result-read": { kind: "affected-on-selected-job-target-change", order: 7 }
+    "execution-attempt-list": { kind: "affected-on-selected-job-target-change", order: 6 },
+    "result-list": { kind: "affected-on-selected-job-target-change", order: 7 },
+    "result-read": { kind: "affected-on-selected-job-target-change", order: 8 }
   },
   "job-identity-conflict": {
     "authentication-verification": { kind: "preserve" },
@@ -182,12 +189,13 @@ const REQUEST_TRANSITION_MATRIX = {
     "job-provider-selection-update": { kind: "preserve" },
     "job-create-read": { kind: "preserve" },
     "job-description-update": { kind: "preserve" },
+    "job-state-update": { kind: "affected", order: 1 },
     "job-cancellation": { kind: "preserve" },
     "job-deletion": { kind: "preserve" },
     "job-create": { kind: "preserve" },
-    "execution-attempt-list": { kind: "affected", order: 1 },
-    "result-list": { kind: "affected", order: 2 },
-    "result-read": { kind: "affected", order: 3 }
+    "execution-attempt-list": { kind: "affected", order: 2 },
+    "result-list": { kind: "affected", order: 3 },
+    "result-read": { kind: "affected", order: 4 }
   }
 } as const satisfies Readonly<Record<WorkspaceContextTransition, Readonly<Record<SignedRequestOwner, TransitionEffect>>> >;
 
@@ -200,11 +208,12 @@ const FEATURE_EFFECT_MATRIX = {
     "job-directory": { kind: "affected", order: 5 },
     "job-provider-selection": { kind: "affected", order: 6 },
     "job-description-update": { kind: "affected", order: 7 },
-    "analysis-results": { kind: "affected", order: 8 },
-    "execution-attempts": { kind: "affected", order: 9 },
-    "job-cancellation": { kind: "affected", order: 10 },
-    "job-deletion": { kind: "affected", order: 11 },
-    "job-create": { kind: "affected", order: 12 }
+    "job-state-update": { kind: "affected", order: 8 },
+    "analysis-results": { kind: "affected", order: 9 },
+    "execution-attempts": { kind: "affected", order: 10 },
+    "job-cancellation": { kind: "affected", order: 11 },
+    "job-deletion": { kind: "affected", order: 12 },
+    "job-create": { kind: "affected", order: 13 }
   },
   "origin-change": {
     "authentication-verification": { kind: "affected", order: 1 },
@@ -214,25 +223,27 @@ const FEATURE_EFFECT_MATRIX = {
     "job-directory": { kind: "affected", order: 5 },
     "job-provider-selection": { kind: "affected", order: 6 },
     "job-description-update": { kind: "affected", order: 7 },
-    "analysis-results": { kind: "affected", order: 8 },
-    "execution-attempts": { kind: "affected", order: 9 },
-    "job-cancellation": { kind: "affected", order: 10 },
-    "job-deletion": { kind: "affected", order: 11 },
-    "job-create": { kind: "affected", order: 12 }
+    "job-state-update": { kind: "affected", order: 8 },
+    "analysis-results": { kind: "affected", order: 9 },
+    "execution-attempts": { kind: "affected", order: 10 },
+    "job-cancellation": { kind: "affected", order: 11 },
+    "job-deletion": { kind: "affected", order: 12 },
+    "job-create": { kind: "affected", order: 13 }
   },
   "project-change": {
     "authentication-verification": { kind: "preserve" },
     "project-directory": { kind: "preserve" },
-    "analysis-kind-discovery": { kind: "affected", order: 7 },
-    "analysis-provider-discovery": { kind: "affected", order: 8 },
     "job-directory": { kind: "affected", order: 1 },
     "job-provider-selection": { kind: "affected", order: 2 },
     "job-description-update": { kind: "affected", order: 3 },
-    "analysis-results": { kind: "affected", order: 4 },
-    "execution-attempts": { kind: "affected", order: 5 },
-    "job-cancellation": { kind: "affected", order: 6 },
-    "job-deletion": { kind: "affected", order: 9 },
-    "job-create": { kind: "affected-when-job-create-can-change-scope", order: 10 }
+    "job-state-update": { kind: "affected", order: 4 },
+    "analysis-results": { kind: "affected", order: 5 },
+    "execution-attempts": { kind: "affected", order: 6 },
+    "job-cancellation": { kind: "affected", order: 7 },
+    "analysis-kind-discovery": { kind: "affected", order: 8 },
+    "analysis-provider-discovery": { kind: "affected", order: 9 },
+    "job-deletion": { kind: "affected", order: 10 },
+    "job-create": { kind: "affected-when-job-create-can-change-scope", order: 11 }
   },
   "analysis-kind-change": {
     "authentication-verification": { kind: "preserve" },
@@ -242,6 +253,7 @@ const FEATURE_EFFECT_MATRIX = {
     "job-directory": { kind: "preserve" },
     "job-provider-selection": { kind: "preserve" },
     "job-description-update": { kind: "preserve" },
+    "job-state-update": { kind: "preserve" },
     "analysis-results": { kind: "preserve" },
     "execution-attempts": { kind: "preserve" },
     "job-cancellation": { kind: "preserve" },
@@ -256,10 +268,11 @@ const FEATURE_EFFECT_MATRIX = {
     "job-directory": { kind: "preserve" },
     "job-provider-selection": { kind: "affected-on-selected-job-target-change", order: 1 },
     "job-description-update": { kind: "affected-on-selected-job-target-change", order: 2 },
-    "job-cancellation": { kind: "affected-on-selected-job-target-change", order: 3 },
-    "analysis-results": { kind: "affected-on-selected-job-target-change", order: 4 },
-    "execution-attempts": { kind: "affected-on-selected-job-target-change", order: 5 },
-    "job-deletion": { kind: "affected-on-selected-job-target-change", order: 6 },
+    "job-state-update": { kind: "affected-on-selected-job-target-change", order: 3 },
+    "job-cancellation": { kind: "affected-on-selected-job-target-change", order: 4 },
+    "analysis-results": { kind: "affected-on-selected-job-target-change", order: 5 },
+    "execution-attempts": { kind: "affected-on-selected-job-target-change", order: 6 },
+    "job-deletion": { kind: "affected-on-selected-job-target-change", order: 7 },
     "job-create": { kind: "preserve" }
   },
   "job-identity-conflict": {
@@ -270,8 +283,9 @@ const FEATURE_EFFECT_MATRIX = {
     "job-directory": { kind: "preserve" },
     "job-provider-selection": { kind: "preserve" },
     "job-description-update": { kind: "preserve" },
-    "analysis-results": { kind: "affected", order: 2 },
-    "execution-attempts": { kind: "affected", order: 1 },
+    "job-state-update": { kind: "affected", order: 1 },
+    "analysis-results": { kind: "affected", order: 3 },
+    "execution-attempts": { kind: "affected", order: 2 },
     "job-cancellation": { kind: "preserve" },
     "job-deletion": { kind: "preserve" },
     "job-create": { kind: "preserve" }
@@ -413,6 +427,7 @@ function workspaceContextConsequenceFeature(
   if (consequence.kind === "reset-job-description-update" || consequence.kind === "clear-resolved-job-description-update") {
     return "job-description-update";
   }
+  if (consequence.kind === "reset-job-state-update") return "job-state-update";
   if (consequence.kind === "reset-analysis-results") return "analysis-results";
   if (consequence.kind === "reset-execution-attempts") return "execution-attempts";
   if (consequence.kind === "reset-job-cancellation" || consequence.kind === "clear-job-cancellation-feedback-outside-current-scope") return "job-cancellation";
@@ -451,6 +466,7 @@ export function planCredentialChange(credentialInstalled: boolean): WorkspaceCon
     { kind: "reset-job-directory" },
     { kind: "reset-job-provider-selection", reason: "credential-change" },
     { kind: "reset-job-description-update", reason: "credential-change" },
+    { kind: "reset-job-state-update", reason: "credential-change" },
     { kind: "reset-analysis-results" },
     { kind: "reset-execution-attempts" },
     { kind: "reset-job-cancellation" },
@@ -474,6 +490,7 @@ export function planApiOriginChange(): WorkspaceContextActivePlan {
     { kind: "reset-job-directory" },
     { kind: "reset-job-provider-selection", reason: "origin-change" },
     { kind: "reset-job-description-update", reason: "origin-change" },
+    { kind: "reset-job-state-update", reason: "origin-change" },
     { kind: "reset-analysis-results" },
     { kind: "reset-execution-attempts" },
     { kind: "reset-job-cancellation" },
@@ -503,6 +520,7 @@ export function planProjectChange(input: Readonly<{
     { kind: "reset-job-directory" },
     { kind: "reset-job-provider-selection", reason: "project-change" },
     { kind: "clear-resolved-job-description-update" },
+    { kind: "reset-job-state-update", reason: "project-change" },
     { kind: "reset-analysis-results" },
     { kind: "reset-execution-attempts" },
     { kind: "clear-job-cancellation-feedback-outside-current-scope" },
@@ -560,6 +578,7 @@ export function planSelectedJobChange(input: Readonly<{
     return plan(transition, context, [
       { kind: "reset-job-provider-selection", reason: "job-change" },
       { kind: "clear-resolved-job-description-update" },
+      { kind: "reset-job-state-update", reason: "job-change" },
       { kind: "clear-job-cancellation-feedback-outside-current-scope" },
       { kind: "reset-analysis-results" },
       { kind: "reset-execution-attempts" },
@@ -571,6 +590,7 @@ export function planSelectedJobChange(input: Readonly<{
     const transition: WorkspaceContextTransition = "job-identity-conflict";
     const context = transitionContext(transition, {});
     return plan(transition, context, [
+      { kind: "reset-job-state-update", reason: "job-change" },
       { kind: "reset-execution-attempts" },
       { kind: "reset-analysis-results" }
     ]);

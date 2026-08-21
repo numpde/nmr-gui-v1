@@ -38,6 +38,11 @@ export type WorkspaceContextTransitionExecutorPorts = Readonly<{
       ) => unknown;
       clearResolvedFeedback: () => unknown;
     }>;
+    jobStateUpdateController: Readonly<{
+      resetForContext: (
+        reason: "credential-change" | "origin-change" | "project-change" | "job-change"
+      ) => unknown;
+    }>;
     analysisResultController: Readonly<{ reset: () => unknown }>;
     executionAttemptController: Readonly<{ reset: () => unknown }>;
     jobCancellationController: Readonly<{
@@ -115,6 +120,12 @@ function executeConsequence(
   }
   if (consequence.kind === "clear-resolved-job-description-update") {
     ports.consequenceControllers.jobDescriptionUpdateController.clearResolvedFeedback();
+    return;
+  }
+  if (consequence.kind === "reset-job-state-update") {
+    ports.consequenceControllers.jobStateUpdateController.resetForContext(
+      consequence.reason
+    );
     return;
   }
   if (consequence.kind === "reset-analysis-results") {

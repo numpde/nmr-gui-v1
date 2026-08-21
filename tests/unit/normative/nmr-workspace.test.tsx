@@ -41,6 +41,11 @@ import type {
   SignedJobDescriptionUpdateRequest
 } from "../../../src/api/job-description-update";
 import type {
+  JobStateUpdateResult,
+  SignedJobStateUpdateRequest
+} from "../../../src/api/job-state-update";
+import { JOB_STATE_UPDATE_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import type {
   JobDeletionResult,
   SignedJobDeletionRequest
 } from "../../../src/api/job-deletion";
@@ -5845,6 +5850,119 @@ describe("NMR workspace credential and signed workflows", () => {
       '"url": "https://api.example.test/v1/jobs/[redacted]"'
     );
     expect(developerDetails).toContain('"status": 204');
+  });
+
+  it("closes and reopens the selected Job through one reversible control", async () => {
+    const user = userEvent.setup();
+    const listed = jobItem("job:first");
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [listed])
+    }));
+    const runJobStateUpdate = vi.fn(
+      async (request: SignedJobStateUpdateRequest): Promise<JobStateUpdateResult> => {
+        const desiredState = JSON.parse(request.signedRequest.body).state as "open" | "closed";
+        return {
+          status: "committed",
+          httpStatus: 200,
+          response: {
+            schemaId: JOB_STATE_UPDATE_RESPONSE_SCHEMA_ID,
+            job: { ...listed, state: desiredState }
+          }
+        };
+      }
+    );
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobStateUpdate
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await findJobListRadio("job:first"));
+
+    await user.click(screen.getByRole("button", { name: "Close Job" }));
+    await waitFor(() => expect(runJobStateUpdate).toHaveBeenCalledOnce());
+    expect(await screen.findByRole("button", { name: "Reopen Job" })).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Selected Job" }))
+      .getByText(/Closed/)).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Reopen Job" }));
+    await waitFor(() => expect(runJobStateUpdate).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("button", { name: "Close Job" })).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Selected Job" }))
+      .getByText(/Open/)).toBeTruthy();
+  });
+
+  it("reads the Job before offering to send an uncertain state update again", async () => {
+    const user = userEvent.setup();
+    const listed = jobItem("job:first");
+    const specification = testJobSpecification("State-update recovery fixture");
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [listed])
+    }));
+    const jobReadResult: JobReadResult = {
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
+        job: listed,
+        specification
+      }
+    };
+    let finishRefresh!: (result: JobReadResult) => void;
+    const runJobRead = vi.fn()
+      .mockResolvedValueOnce(jobReadResult)
+      .mockImplementationOnce(() => new Promise<JobReadResult>((resolve) => {
+        finishRefresh = resolve;
+      }));
+    const runJobStateUpdate = vi
+      .fn<(request: SignedJobStateUpdateRequest) => Promise<JobStateUpdateResult>>()
+      .mockResolvedValueOnce({
+        status: "unconfirmed",
+        cause: "network-error",
+        message: "The close outcome is not confirmed."
+      })
+      .mockResolvedValueOnce({
+        status: "committed",
+        httpStatus: 200,
+        response: {
+          schemaId: JOB_STATE_UPDATE_RESPONSE_SCHEMA_ID,
+          job: { ...listed, state: "closed" }
+        }
+      });
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobRead,
+      runJobStateUpdate
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await findJobListRadio("job:first"));
+    await screen.findByDisplayValue("State-update recovery fixture");
+    expect(runJobRead).toHaveBeenCalledOnce();
+    runJobRead.mockClear();
+
+    await user.click(screen.getByRole("button", { name: "Close Job" }));
+    const selectedJob = screen.getByRole("region", { name: "Selected Job" });
+    expect((await within(selectedJob).findByRole("alert")).textContent)
+      .toBe("The close outcome is not confirmed.");
+    expect(screen.queryByRole("button", { name: "Close Job" })).toBeNull();
+    expect(runJobStateUpdate).toHaveBeenCalledOnce();
+
+    await user.click(screen.getByRole("button", { name: "Refresh Job" }));
+    await waitFor(() => expect(runJobRead).toHaveBeenCalledOnce());
+    finishRefresh(jobReadResult);
+    expect(await screen.findByRole("button", { name: "Close Job" }))
+      .toBeTruthy();
+    expect(runJobStateUpdate).toHaveBeenCalledOnce();
+
+    await user.click(screen.getByRole("button", { name: "Close Job" }));
+    await waitFor(() => expect(runJobStateUpdate).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("button", { name: "Reopen Job" }))
+      .toBeTruthy();
   });
 
   it("keeps a committed deletion authoritative over a late Jobs refresh", async () => {

@@ -21,7 +21,11 @@ import {
   jobListRequestScope,
   type JobListState
 } from "./job-list-state";
-import { jobSelectionTarget } from "./job-request-scope";
+import {
+  jobRequestScope,
+  jobSelectionTarget,
+  type JobRequestScope
+} from "./job-request-scope";
 import {
   sameProjectRequestScope,
   type ProjectRequestScope
@@ -38,7 +42,10 @@ export type JobDirectoryConsequenceExecutor = Readonly<{
     committed: Extract<JobCreateWorkflow, { tag: "committed" }>,
     response: JobReadSuccess
   ) => void;
-  applyDescriptionUpdateSnapshot: (snapshot: JobListItem) => void;
+  applyVerifiedJobSnapshot: (
+    scope: JobRequestScope,
+    snapshot: JobListItem
+  ) => void;
   applyCancellationConsequence: (
     consequence: JobCancellationConsequence
   ) => void;
@@ -64,6 +71,12 @@ export type JobDirectoryConsequenceExecutorPorts = Readonly<{
     import("./job-cancellation-controller").JobCancellationController,
     "reconcileListObservation"
   >;
+  stateUpdateController: Readonly<{
+    observe: (
+      scope: JobRequestScope,
+      snapshot: JobListItem
+    ) => unknown;
+  }>;
   readCurrentProjectScope: () => ProjectRequestScope | undefined;
   readJobCreate: () => JobCreateWorkflow;
   readJobList: () => JobListState;
@@ -85,8 +98,16 @@ export function createJobDirectoryConsequenceExecutor(
     }));
   }
 
-  function applyDescriptionUpdateSnapshot(snapshot: JobListItem): void {
+  function applyVerifiedJobSnapshot(
+    scope: JobRequestScope,
+    snapshot: JobListItem
+  ): void {
+    if (
+      scope.projectRef !== snapshot.projectRef ||
+      scope.jobRef !== snapshot.jobRef
+    ) return;
     applySelectionChange(ports.controller.mergeJobSnapshot(snapshot));
+    ports.stateUpdateController.observe(scope, snapshot);
   }
 
   function applyCommittedJobSelection(
@@ -118,8 +139,10 @@ export function createJobDirectoryConsequenceExecutor(
     ) {
       ports.cancelJobList();
     }
-    applySelectionChange(
-      ports.controller.mergeJobSnapshot(consequence.snapshot)
+    applySelectionChange(ports.controller.mergeJobSnapshot(consequence.snapshot));
+    ports.stateUpdateController.observe(
+      jobRequestScope(consequence.scope, consequence.snapshot.jobRef),
+      consequence.snapshot
     );
   }
 
@@ -167,6 +190,12 @@ export function createJobDirectoryConsequenceExecutor(
       observedJobs,
       settlement.fullRefreshComplete
     );
+    for (const observedJob of observedJobs) {
+      ports.stateUpdateController.observe(
+        jobRequestScope(scope, observedJob.jobRef),
+        observedJob
+      );
+    }
     const soleSelection = ports.controller.selectSoleCompleteJob();
     if (soleSelection !== undefined) applySelectionChange(soleSelection);
   }
@@ -174,7 +203,7 @@ export function createJobDirectoryConsequenceExecutor(
   return Object.freeze({
     applySelectionChange,
     applyCommittedJobSelection,
-    applyDescriptionUpdateSnapshot,
+    applyVerifiedJobSnapshot,
     applyCancellationConsequence,
     applyCommittedDeletion,
     applyJobListSettlement

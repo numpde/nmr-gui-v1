@@ -371,6 +371,7 @@ describe("Job-description-update coordinator", () => {
     expect(test.begin).toHaveBeenCalledOnce();
     await vi.waitFor(() => expect(test.runJobDescriptionUpdate).toHaveBeenCalledOnce());
     await vi.waitFor(() => expect(test.applySuccessfulSnapshot).toHaveBeenCalledWith(
+      SCOPE,
       successResult().response.job
     ));
   });
@@ -936,7 +937,8 @@ describe("Job-description-update coordinator", () => {
       description: UPDATED_DESCRIPTION
     });
     expect(test.applySuccessfulSnapshot).toHaveBeenCalledOnce();
-    expect(test.applySuccessfulSnapshot.mock.calls[0]?.[0]).toBe(
+    expect(test.applySuccessfulSnapshot.mock.calls[0]?.[0]).toBe(SCOPE);
+    expect(test.applySuccessfulSnapshot.mock.calls[0]?.[1]).toBe(
       result.response.job
     );
     expect(order).toEqual(["developer-settlement", "snapshot"]);

@@ -62,6 +62,7 @@ function ports(
   return {
     descriptionUpdateController: { reconcileObservation: vi.fn() },
     cancellationController: { reconcileListObservation: vi.fn() },
+    stateUpdateController: { observe: vi.fn() },
     readCurrentProjectScope: unused,
     readJobCreate: unused,
     readJobList: unused,
@@ -109,27 +110,60 @@ describe("Job-directory consequence executor", () => {
     });
   });
 
-  it("merges the exact description snapshot before applying its selection change", () => {
+  it("merges a verified snapshot before its transition and workflow observation", () => {
     const events: string[] = [];
-    const snapshot = Object.freeze({}) as JobListItem;
+    const snapshot = SNAPSHOT;
     const mergeJobSnapshot = vi.fn((candidate: JobListItem) => {
       events.push("merge");
       expect(candidate).toBe(snapshot);
       return CHANGE;
     });
     const executeContextTransition = vi.fn(() => events.push("transition"));
+    const observe = vi.fn(() => events.push("observe"));
     const executor = createJobDirectoryConsequenceExecutor(ports({
       controller: {
         mergeJobSnapshot,
         selectCandidate: vi.fn(() => CHANGE),
         selectSoleCompleteJob: vi.fn(() => undefined)
       },
-      executeContextTransition
+      executeContextTransition,
+      stateUpdateController: { observe },
+      readCurrentProjectScope: () => SCOPE
     }));
 
-    executor.applyDescriptionUpdateSnapshot(snapshot);
+    executor.applyVerifiedJobSnapshot(
+      { ...SCOPE, jobRef: snapshot.jobRef },
+      snapshot
+    );
 
-    expect(events).toEqual(["merge", "transition"]);
+    expect(events).toEqual(["merge", "transition", "observe"]);
+  });
+
+  it("ignores a snapshot outside the request scope that verified it", () => {
+    const mergeJobSnapshot = vi.fn(() => CHANGE);
+    const executeContextTransition = vi.fn();
+    const observe = vi.fn();
+    const executor = createJobDirectoryConsequenceExecutor(ports({
+      controller: {
+        mergeJobSnapshot,
+        selectCandidate: vi.fn(() => CHANGE),
+        selectSoleCompleteJob: vi.fn(() => undefined)
+      },
+      executeContextTransition,
+      stateUpdateController: { observe }
+    }));
+
+    executor.applyVerifiedJobSnapshot(
+      {
+        ...SCOPE,
+        jobRef: requireJobRef("another Job", "job:another")
+      },
+      SNAPSHOT
+    );
+
+    expect(mergeJobSnapshot).not.toHaveBeenCalled();
+    expect(executeContextTransition).not.toHaveBeenCalled();
+    expect(observe).not.toHaveBeenCalled();
   });
 
   it("admits an exact committed workflow and cancels the list before selection", () => {
@@ -188,6 +222,7 @@ describe("Job-directory consequence executor", () => {
       expect(snapshot).toBe(SNAPSHOT);
       return CHANGE;
     });
+    const observe = vi.fn(() => order.push("observe"));
     const executor = createJobDirectoryConsequenceExecutor(ports({
       controller: {
         mergeJobSnapshot,
@@ -201,7 +236,8 @@ describe("Job-directory consequence executor", () => {
         cursorHistory: []
       }),
       cancelJobList: vi.fn(() => order.push("cancel")),
-      executeContextTransition: vi.fn(() => order.push("transition"))
+      executeContextTransition: vi.fn(() => order.push("transition")),
+      stateUpdateController: { observe }
     }));
 
     executor.applyCancellationConsequence({
@@ -210,7 +246,11 @@ describe("Job-directory consequence executor", () => {
       snapshot: SNAPSHOT
     });
 
-    expect(order).toEqual(["cancel", "merge", "transition"]);
+    expect(order).toEqual(["cancel", "merge", "transition", "observe"]);
+    expect(observe).toHaveBeenCalledWith(
+      { ...SCOPE, jobRef: SNAPSHOT.jobRef },
+      SNAPSHOT
+    );
 
     const crossProjectCancel = vi.fn();
     const crossProjectMerge = vi.fn(() => CHANGE);

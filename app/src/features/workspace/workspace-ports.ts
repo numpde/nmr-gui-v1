@@ -7,6 +7,7 @@ import type { runJobCancellation } from "../../api/job-cancellation";
 import type { runJobDeletion } from "../../api/job-deletion";
 import type { runJobCreate } from "../../api/job-create";
 import type { runJobDescriptionUpdate } from "../../api/job-description-update";
+import type { runJobStateUpdate } from "../../api/job-state-update";
 import type { runJobExecutionAttemptList } from "../../api/job-execution-attempt-list";
 import type { runJobList } from "../../api/job-list";
 import type { runJobRead } from "../../api/job-read";
@@ -54,6 +55,7 @@ export type WorkspacePorts = Readonly<{
   >;
   runJobCreate: WorkspaceRunner<typeof runJobCreate>;
   runJobDescriptionUpdate: WorkspaceRunner<typeof runJobDescriptionUpdate>;
+  runJobStateUpdate: WorkspaceRunner<typeof runJobStateUpdate>;
   runJobExecutionAttemptList: WorkspaceRunner<
     typeof runJobExecutionAttemptList
   >;

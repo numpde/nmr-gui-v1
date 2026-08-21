@@ -315,6 +315,7 @@ function makePorts(overrides: MakePortsOverrides = {}): WorkspaceContextTransiti
       resetForContext: vi.fn(),
       clearResolvedFeedback: vi.fn()
     },
+    jobStateUpdateController: { resetForContext: vi.fn() },
     analysisResultController: { reset: vi.fn() },
     executionAttemptController: { reset: vi.fn() },
     jobCancellationController: {

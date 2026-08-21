@@ -51,6 +51,7 @@ function expectedWorkspaceReset(reason: "credential-change" | "origin-change") {
     { kind: "reset-job-directory" },
     { kind: "reset-job-provider-selection", reason },
     { kind: "reset-job-description-update", reason },
+    { kind: "reset-job-state-update", reason },
     { kind: "reset-analysis-results" },
     { kind: "reset-execution-attempts" },
     { kind: "reset-job-cancellation" },
@@ -148,6 +149,7 @@ describe("workspace context transition planning", () => {
       "job-provider-selection-read",
       "job-provider-selection-update",
       "job-description-update",
+      "job-state-update",
       "analysis-kind-list",
       "analysis-provider-list",
       "job-create",
@@ -159,6 +161,7 @@ describe("workspace context transition planning", () => {
       { kind: "reset-job-directory" },
       { kind: "reset-job-provider-selection", reason: "project-change" },
       { kind: "clear-resolved-job-description-update" },
+      { kind: "reset-job-state-update", reason: "project-change" },
       { kind: "reset-analysis-results" },
       { kind: "reset-execution-attempts" },
       { kind: "clear-job-cancellation-feedback-outside-current-scope" },
@@ -265,6 +268,7 @@ describe("workspace context transition planning", () => {
       "job-provider-selection-read",
       "job-provider-selection-update",
       "job-description-update",
+      "job-state-update",
       "execution-attempt-list",
       "result-list",
       "result-read"
@@ -272,6 +276,7 @@ describe("workspace context transition planning", () => {
     expect(transition.consequences).toEqual([
       { kind: "reset-job-provider-selection", reason: "job-change" },
       { kind: "clear-resolved-job-description-update" },
+      { kind: "reset-job-state-update", reason: "job-change" },
       { kind: "clear-job-cancellation-feedback-outside-current-scope" },
       { kind: "reset-analysis-results" },
       { kind: "reset-execution-attempts" },
@@ -310,11 +315,13 @@ describe("workspace context transition planning", () => {
     }));
 
     expectExactOwners(transition.requestOwners, [
+      "job-state-update",
       "execution-attempt-list",
       "result-list",
       "result-read"
     ]);
     expect(transition.consequences).toEqual([
+      { kind: "reset-job-state-update", reason: "job-change" },
       { kind: "reset-execution-attempts" },
       { kind: "reset-analysis-results" }
     ]);

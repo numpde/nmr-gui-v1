@@ -85,6 +85,23 @@ function detail(jobSnapshot: JobListItem): JobReadSuccess {
 }
 
 describe("Job-directory controller", () => {
+  it("distinguishes an initial detail read from an explicit refresh", () => {
+    const selected = {
+      ...selectJobSnapshot(scope, job())!,
+      specification: testJobSpecification("Already loaded")
+    };
+    const controller = createJobDirectoryController({
+      ...listState([selected.snapshot]),
+      selected
+    });
+
+    expect(controller.beginDetailRead(selected)).toBeUndefined();
+    expect(controller.beginDetailRefresh(selected.target)).toMatchObject({
+      status: "running",
+      candidate: selected
+    });
+  });
+
   it("does not carry refresh recency into another Project scope", () => {
     const initial = listState([job()]);
     const controller = createJobDirectoryController({

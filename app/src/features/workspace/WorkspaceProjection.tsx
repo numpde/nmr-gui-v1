@@ -34,6 +34,12 @@ import { SelectedJobDetailsPanel } from "./SelectedJobDetailsPanel";
 import { selectedJobDetailsPanelModel } from "./selected-job-details-panel-model";
 import { JobCancellationPanel } from "./JobCancellationPanel";
 import { JobDeletionPanel } from "./JobDeletionPanel";
+import { JobStateUpdatePanel } from "./JobStateUpdatePanel";
+import type {
+  JobStateUpdatePreparing,
+  JobStateUpdateRunning,
+  JobStateUpdateState
+} from "./job-state-update-workflow";
 import { jobCancellationPanelModel } from "./job-cancellation-panel-model";
 import { JobProviderSelectionPanel } from "./JobProviderSelectionPanel";
 import { jobProviderSelectionPanelModel } from "./job-provider-selection-panel-model";
@@ -74,6 +80,7 @@ export type WorkspaceProjectionSnapshot = Readonly<{
     currentJobScope: import("./job-request-scope").JobRequestScope | undefined;
     cancellation: WorkspaceCancellationProjectionSnapshot;
     deletion: import("./job-deletion-state").JobDeletionState;
+    stateUpdate: JobStateUpdateState;
     providerSelection: Readonly<{
       state: import("./job-provider-selection-panel-model").JobProviderSelectionPanelModelInput["state"];
       availableProviders: readonly AnalysisProviderListItem[];
@@ -130,6 +137,13 @@ export type WorkspaceProjectionCommands = Readonly<{
     resumeRecovery: (candidate: JobDescriptionUpdateNotTracked) => void;
     discardRecovery: (candidate: JobDescriptionUpdateNotTracked) => void;
     readSpecification: (candidate: SelectedJob) => void;
+    refresh: (candidate: SelectedJob) => void;
+  }>;
+  stateUpdate: Readonly<{
+    update: (candidate: SelectedJob, desiredState: import("../../api/job-state").JobAdmissionState) => void;
+    cancelPreparation: (candidate: JobStateUpdatePreparing) => boolean;
+    stopWaiting: (candidate: JobStateUpdateRunning) => boolean;
+    discard: (candidate: JobStateUpdateState) => boolean;
   }>;
   deletion: Readonly<{
     delete: (candidate: SelectedJob) => void;
@@ -334,6 +348,17 @@ export function WorkspaceProjection({ snapshot, commands }: WorkspaceProjectionP
       <JobListPanel model={jobListPanel.model} actions={jobListPanel.actions} />
       <section className="workspace-panel" aria-label="Selected Job">
         <SelectedJobDetailsPanel model={selectedJobDetailsPanel.model} actions={selectedJobDetailsPanel.actions} />
+        <JobStateUpdatePanel
+          state={snapshot.jobScoped.stateUpdate}
+          selectedJob={selectedJob}
+          actions={{
+            onUpdate: commands.stateUpdate.update,
+            onRefresh: commands.selectedJob.refresh,
+            onCancelPreparation: commands.stateUpdate.cancelPreparation,
+            onStopWaiting: commands.stateUpdate.stopWaiting,
+            onDiscard: commands.stateUpdate.discard
+          }}
+        />
         <JobDeletionPanel
           state={snapshot.jobScoped.deletion}
           selectedJob={selectedJob}

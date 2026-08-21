@@ -6,6 +6,7 @@ import type { JobAnalysisResultReadResult } from "../../api/job-analysis-result-
 import type { JobCancellationResult } from "../../api/job-cancellation";
 import type { JobCreateResult } from "../../api/job-create";
 import type { JobDescriptionUpdateResult } from "../../api/job-description-update";
+import type { JobStateUpdateResult } from "../../api/job-state-update";
 import type { JobDeletionResult } from "../../api/job-deletion";
 import type { JobExecutionAttemptListResult } from "../../api/job-execution-attempt-list";
 import type { JobListResult } from "../../api/job-list";
@@ -90,6 +91,8 @@ export type JobCancellationDeveloperSnapshot =
   DeveloperSnapshot<"job-cancellation">;
 export type JobDescriptionUpdateDeveloperSnapshot =
   DeveloperSnapshot<"job-description-update">;
+export type JobStateUpdateDeveloperSnapshot =
+  DeveloperSnapshot<"job-state-update">;
 export type JobDeletionDeveloperSnapshot = DeveloperSnapshot<"job-deletion">;
 export type ReadFailureContext = Readonly<{
   snapshot: ReadDeveloperSnapshot;
@@ -129,6 +132,51 @@ export function developerSnapshotFromJobDescriptionUpdateResult(
       message: redactText(result.message, secrets)
     }
   };
+}
+
+export function developerSnapshotFromJobStateUpdateResult(
+  result: JobStateUpdateResult,
+  secrets: readonly string[]
+): Pick<DeveloperSnapshot, "outcome"> {
+  if (result.status === "committed") {
+    return { outcome: { kind: "response", status: result.httpStatus } };
+  }
+  if (result.status === "rejected") {
+    return developerResponseOutcome(result.httpStatus, result, secrets);
+  }
+  switch (result.cause) {
+    case "network-error":
+    case "timeout":
+      return {
+        outcome: {
+          kind: "transport",
+          cause: result.cause,
+          message: redactText(result.message, secrets)
+        }
+      };
+    case "problem":
+      return developerResponseOutcome(
+        result.httpStatus,
+        result,
+        secrets,
+        {
+          certainty: "unconfirmed",
+          message: redactText(result.message, secrets)
+        }
+      );
+    case "response-too-large":
+    case "malformed-success":
+      return {
+        outcome: {
+          kind: "client",
+          cause: result.cause === "response-too-large"
+            ? "response-too-large"
+            : "malformed-response",
+          responseStatus: result.httpStatus,
+          message: redactText(result.message, secrets)
+        }
+      };
+  }
 }
 
 /** Preserves effect certainty while keeping provider refs out of diagnostics. */
