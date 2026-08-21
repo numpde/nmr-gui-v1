@@ -7,8 +7,11 @@ export async function startApplication(rootElement: HTMLElement): Promise<void> 
 
   try {
     if (route === "columns") {
+      const { BROWSER_WORKSPACE_PORTS } = await import(
+        "./features/workspace/browser-workspace-ports"
+      );
       const { mountColumnWorkspace } = await import("./column-bootstrap");
-      mountColumnWorkspace(rootElement);
+      mountColumnWorkspace(rootElement, BROWSER_WORKSPACE_PORTS);
       return;
     }
     const { BROWSER_WORKSPACE_PORTS } = await import(

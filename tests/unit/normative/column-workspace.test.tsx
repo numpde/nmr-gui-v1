@@ -1,25 +1,205 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ColumnWorkspace } from "../../../src/features/workspace/ColumnWorkspace";
+import { requireJobRef } from "../../../src/api/job-ref";
+import {
+  ColumnWorkspaceView
+} from "../../../src/features/workspace/ColumnWorkspace";
+import type {
+  WorkspaceCommands,
+  WorkspaceSnapshot
+} from "../../../src/features/workspace/workspace-view";
+import {
+  analysisKindRef,
+  analysisResultRef,
+  executionAttemptRef,
+  principalRef,
+  projectRef,
+  providerRef
+} from "../helpers/public-api-refs";
 
 afterEach(cleanup);
 
 describe("ColumnWorkspace", () => {
-  it("renders every workspace column in order", () => {
-    render(<ColumnWorkspace />);
+  it("renders six live columns and sends selections to Workspace commands", () => {
+    const project = projectRef("project:alpha");
+    const analysis = analysisKindRef("reference");
+    const job = requireJobRef(
+      "column workspace test Job",
+      "job:00000000000000000000000000000001"
+    );
+    const provider = providerRef("provider:reference");
+    const attempt = executionAttemptRef(
+      `execution_attempt:sha256:${"a".repeat(64)}`
+    );
+    const result = analysisResultRef(
+      `analysis_result:sha256:${"b".repeat(64)}`
+    );
+    const principal = principalRef("principal:demo-user");
+    const projectScope = {
+      apiOrigin: "https://api.example.test",
+      credentialRevision: 1,
+      principalRef: principal,
+      projectRef: project
+    };
+    const jobScope = { ...projectScope, jobRef: job };
+    const selectProject = vi.fn();
+    const selectAnalysisKind = vi.fn();
+    const selectJob = vi.fn();
+    const snapshot = {
+      identity: {
+        credential: {
+          principalRef: principal,
+          credentialId: "credential:demo-user",
+          publicKeyFingerprint: "sha256:fixture",
+          ignoredDocumentKeys: []
+        },
+        rememberedCredentials: [],
+        importWorkflow: { status: "closed" },
+        persistence: { status: "session-only" },
+        credentialChangeLocked: false,
+        credentialLockedBySignedMutation: false,
+        authenticationVerification: { status: "idle" }
+      },
+      signingReadiness: "ready",
+      projectScope: {
+        projectDiscovery: {
+          status: "success",
+          ...projectScope,
+          projects: [{ projectRef: project }],
+          cursorHistory: [],
+          nextCursor: null,
+          httpStatus: 200
+        },
+        analysisKindDiscovery: {
+          status: "success",
+          ...projectScope,
+          analysisKinds: [{ analysisKindRef: analysis, name: "Reference analysis" }],
+          cursorHistory: [],
+          nextCursor: null,
+          httpStatus: 200
+        },
+        selectedProjectRef: project,
+        selectedAnalysisKindRef: analysis,
+        projectSelectionLocked: false,
+        analysisKindSelectionDisabled: false,
+        frozenRecoveryProjectRef: null
+      },
+      analysisProvider: {
+        currentScope: { ...projectScope, analysisKindRef: analysis },
+        state: {
+          status: "success",
+          ...projectScope,
+          analysisKindRef: analysis,
+          providers: [{
+            providerRef: provider,
+            displayName: "Reference provider",
+            providerDescription: "Provider description",
+            offeringDescription: "Reference offering",
+            lastHelloAt: "2026-08-21T10:00:00Z"
+          }],
+          cursorHistory: [],
+          nextCursor: null,
+          httpStatus: 200
+        }
+      },
+      jobList: {
+        currentScope: projectScope,
+        state: {
+          status: "success",
+          ...projectScope,
+          response: {
+            schemaId: "fixture",
+            projectRef: project,
+            jobs: [{
+              jobRef: job,
+              projectRef: project,
+              description: "Reference job",
+              analysisKindRef: analysis,
+              state: "draft"
+            }],
+            nextCursor: null
+          },
+          cursorHistory: [],
+          httpStatus: 200
+        },
+        selectedJobRef: job,
+        selectionDisabled: false,
+        selectedProjectRef: project,
+        refresh: { status: "ready" }
+      },
+      jobScoped: {
+        currentJobScope: jobScope,
+        executionAttempts: {
+          status: "success",
+          ...jobScope,
+          attempts: [{
+            executionAttemptRef: attempt,
+            providerRef: provider,
+            state: "succeeded",
+            startedAt: "2026-08-21T10:00:00Z",
+            updatedAt: "2026-08-21T10:01:00Z",
+            providerCondition: null
+          }],
+          cursorHistory: [],
+          nextCursor: null
+        },
+        analysisResults: {
+          list: {
+            status: "success",
+            ...jobScope,
+            results: [{
+              analysisResultRef: result,
+              executionAttemptRef: attempt,
+              providerRef: provider,
+              resultSchemaId: "result.reference.v1",
+              resultFingerprint: "sha256:fixture",
+              resultByteLength: 42,
+              createdAt: "2026-08-21T10:02:00Z"
+            }],
+            cursorHistory: [],
+            nextCursor: null
+          },
+          read: { status: "idle" }
+        }
+      }
+    } as unknown as WorkspaceSnapshot;
+    const commands = {
+      identity: {
+        beginReplacement: vi.fn(),
+        forget: vi.fn()
+      },
+      projectScope: { selectProject, selectAnalysisKind },
+      analysisProvider: { refresh: vi.fn() },
+      jobList: { select: selectJob },
+      executionAttempts: { refresh: vi.fn() }
+    } as unknown as WorkspaceCommands;
+
+    render(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
 
     expect(screen.getAllByRole("region").map((region) =>
       within(region).getByRole("heading").textContent
-    ))
-      .toEqual([
-        "Users",
-        "Projects",
-        "Jobs / Analyses",
-        "Providers",
-        "Attempts",
-        "Results"
-      ]);
+    )).toEqual([
+      "Users",
+      "Projects",
+      "Jobs / Analyses",
+      "Providers",
+      "Attempts",
+      "Results"
+    ]);
+    expect(screen.getByText(principal)).toBeTruthy();
+    expect(screen.getByText("Reference provider")).toBeTruthy();
+    expect(screen.getByText(attempt)).toBeTruthy();
+    expect(screen.getByText(result)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: project }));
+    fireEvent.click(screen.getByRole("button", { name: /Reference analysis/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Reference job/ }));
+
+    expect(selectProject).toHaveBeenCalledWith(project);
+    expect(selectAnalysisKind).toHaveBeenCalledWith(analysis);
+    expect(selectJob).toHaveBeenCalledWith(job);
   });
 });

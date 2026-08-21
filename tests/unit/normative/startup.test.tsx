@@ -83,13 +83,14 @@ describe("application startup", () => {
     expect(window.location.pathname).toBe("/v1a");
   });
 
-  it("loads the column workspace without evaluating the panel application", async () => {
+  it("passes browser ports to the column workspace without evaluating the panel application", async () => {
     window.history.replaceState(null, "", "/v1b/?view=wide#results");
     const panelBootstrapEvaluated = vi.fn();
     const mountColumnWorkspace = vi.fn();
-    vi.doMock(browserCompositionPath, () => {
-      throw new Error("Panel browser composition must remain unloaded.");
-    });
+    const browserWorkspacePorts = Object.freeze({ fixture: "browser ports" });
+    vi.doMock(browserCompositionPath, () => ({
+      BROWSER_WORKSPACE_PORTS: browserWorkspacePorts
+    }));
     vi.doMock(bootstrapPath, () => {
       panelBootstrapEvaluated();
       return { mountApplication: vi.fn() };
@@ -101,7 +102,10 @@ describe("application startup", () => {
     await startApplication(rootElement);
 
     expect(mountColumnWorkspace).toHaveBeenCalledOnce();
-    expect(mountColumnWorkspace).toHaveBeenCalledWith(rootElement);
+    expect(mountColumnWorkspace).toHaveBeenCalledWith(
+      rootElement,
+      browserWorkspacePorts
+    );
     expect(panelBootstrapEvaluated).not.toHaveBeenCalled();
     expect(window.location.pathname).toBe("/v1b");
     expect(window.location.search).toBe("?view=wide");

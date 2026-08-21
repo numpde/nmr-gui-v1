@@ -189,6 +189,9 @@ describe("workspace execution boundaries", () => {
     if (!columnGraph.has(COLUMN_WORKSPACE)) {
       violations.push("column bootstrap does not reach ColumnWorkspace");
     }
+    if (!columnGraph.has(WORKSPACE)) {
+      violations.push("column bootstrap does not reach Workspace");
+    }
     for (const forbidden of [
       APP,
       PANEL_BOOTSTRAP,

@@ -1,5 +1,7 @@
 body {
   margin: 0;
+  color: #172033;
+  font-family: system-ui, sans-serif;
 }
 
 .column-workspace {
@@ -23,4 +25,77 @@ body {
 .column-workspace__column h2 {
   margin: 0;
   font-size: 1rem;
+}
+
+.column-workspace__content {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.column-workspace__content button,
+.column-workspace__actions button {
+  min-height: 2rem;
+  border: 1px solid #cbd1dc;
+  border-radius: 0.35rem;
+  background: #fff;
+  color: inherit;
+  cursor: pointer;
+}
+
+.column-workspace__content button:disabled,
+.column-workspace__actions button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.column-workspace__item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.75rem;
+  overflow-wrap: anywhere;
+  border: 1px solid #d9dce3;
+  border-radius: 0.5rem;
+  background: #fff;
+}
+
+.column-workspace__choice {
+  width: 100%;
+  text-align: start;
+}
+
+.column-workspace__choice[aria-pressed="true"] {
+  border-color: #6655d9;
+  background: #f5f3ff;
+}
+
+.column-workspace__field {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.875rem;
+}
+
+.column-workspace__field textarea {
+  min-height: 7rem;
+  resize: vertical;
+}
+
+.column-workspace__actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.column-workspace__actions button {
+  padding-inline: 0.75rem;
+}
+
+.column-workspace__item small {
+  color: #596275;
+}
+
+.column-workspace__content p[role="alert"] {
+  margin: 0;
+  color: #9b1c1c;
+  font-size: 0.875rem;
 }
