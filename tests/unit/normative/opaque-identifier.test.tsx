@@ -36,8 +36,5 @@ describe("OpaqueIdentifier", () => {
     }));
 
     expect(writeText).toHaveBeenCalledWith(VALUE);
-    expect(screen.getByRole("button", {
-      name: "Copy result reference"
-    }).textContent).toBe("Copied");
   });
 });

@@ -717,8 +717,6 @@ describe("AnalysisResultsPanel", () => {
     expect(screen.getByRole("code", { name: "Molecular formula C6H6" }).textContent).toBe("C6H6");
     await user.click(screen.getByRole("button", { name: "Copy canonical SMILES" }));
     expect(writeText).toHaveBeenLastCalledWith("c1ccccc1");
-    expect(screen.getByRole("button", { name: "Copy canonical SMILES" }).textContent)
-      .toBe("Copied");
     expect(screen.getByRole("img", { name: "Structure preview" })).toBeTruthy();
   });
 

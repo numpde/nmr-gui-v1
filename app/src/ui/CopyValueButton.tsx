@@ -1,6 +1,10 @@
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 type CopyStatus = "idle" | "copied" | "failed";
+type CopyResult = Readonly<{
+  value: string;
+  status: Exclude<CopyStatus, "idle">;
+}>;
 
 export function CopyValueButton({
   value,
@@ -11,18 +15,30 @@ export function CopyValueButton({
   label: string;
   compact?: boolean;
 }) {
-  const [copyStatus, setCopyStatus] = useState<CopyStatus>("idle");
-  useEffect(() => setCopyStatus("idle"), [value]);
+  const latestAttemptRef = useRef(0);
+  const [copyResult, setCopyResult] = useState<CopyResult | null>(null);
+  const copyStatus: CopyStatus = copyResult?.value === value
+    ? copyResult.status
+    : "idle";
+  useLayoutEffect(() => {
+    latestAttemptRef.current += 1;
+  }, [value]);
 
   async function copyExactValue() {
+    const attempt = latestAttemptRef.current + 1;
+    latestAttemptRef.current = attempt;
     try {
       if (navigator.clipboard === undefined) {
         throw new Error("Clipboard API unavailable.");
       }
       await navigator.clipboard.writeText(value);
-      setCopyStatus("copied");
+      if (latestAttemptRef.current === attempt) {
+        setCopyResult({ value, status: "copied" });
+      }
     } catch {
-      setCopyStatus("failed");
+      if (latestAttemptRef.current === attempt) {
+        setCopyResult({ value, status: "failed" });
+      }
     }
   }
 
