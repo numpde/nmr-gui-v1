@@ -1404,6 +1404,7 @@ export function Workspace({
     tabLocalMutationRecovery,
     signingReadiness,
     projectScope: {
+      currentScope: currentProjectScope,
       projectDiscovery,
       analysisKindDiscovery,
       selectedProjectRef: projectRef,
@@ -1437,7 +1438,6 @@ export function Workspace({
     },
     jobList: {
       state: jobList,
-      currentScope: currentProjectScope,
       selectedJobRef: selectedJobState?.target.selection ?? null,
       selectionDisabled: selectedJobMutationLocksContext({
         descriptionUpdate: jobDescriptionUpdate,

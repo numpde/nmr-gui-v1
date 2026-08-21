@@ -176,6 +176,7 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
   const jobListPanel = {
     model: jobListPanelModel({
       ...snapshot.jobList,
+      currentScope: snapshot.projectScope.currentScope,
       refresh: jobListRefreshView(snapshot.jobList.refresh)
     }),
     actions: {

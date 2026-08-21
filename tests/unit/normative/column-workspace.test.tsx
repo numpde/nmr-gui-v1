@@ -84,6 +84,7 @@ describe("ColumnWorkspace", () => {
       },
       signingReadiness: "ready",
       projectScope: {
+        currentScope: projectScope,
         projectDiscovery: {
           status: "success",
           ...projectScope,
@@ -125,7 +126,6 @@ describe("ColumnWorkspace", () => {
         }
       },
       jobList: {
-        currentScope: projectScope,
         state: {
           status: "success",
           ...projectScope,

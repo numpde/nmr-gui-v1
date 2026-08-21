@@ -109,6 +109,7 @@ export type WorkspaceSnapshot = Readonly<{
   tabLocalMutationRecovery: boolean;
   signingReadiness: "credential-required" | "https-required" | "ready";
   projectScope: Readonly<{
+    currentScope: ProjectRequestScope | undefined;
     projectDiscovery: ProjectDiscoveryState;
     analysisKindDiscovery: AnalysisKindDiscoveryState;
     selectedProjectRef: ProjectRef | null;
@@ -130,7 +131,6 @@ export type WorkspaceSnapshot = Readonly<{
   }>;
   jobList: Readonly<{
     state: JobListState;
-    currentScope: ProjectRequestScope | undefined;
     selectedJobRef: JobRef | null;
     selectionDisabled: boolean;
     selectedProjectRef: ProjectRef | null;

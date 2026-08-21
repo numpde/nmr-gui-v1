@@ -201,7 +201,7 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
   const projects = projectDiscovery.status === "idle"
     ? []
     : projectDiscovery.projects;
-  const projectScope = snapshot.jobList.currentScope;
+  const projectScope = snapshot.projectScope.currentScope;
   const analysisKindState = snapshot.projectScope.analysisKindDiscovery;
   const analysisKinds = projectScope === undefined
     ? []
