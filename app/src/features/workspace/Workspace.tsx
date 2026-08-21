@@ -1474,15 +1474,7 @@ export function Workspace({
       },
       deletion: jobDeletion,
       stateUpdate: jobStateUpdate,
-      providerSelection: {
-        state: jobProviderSelectionState,
-        availableProviders:
-          currentAnalysisProviderScope === undefined ||
-          selectedJobState === undefined ||
-          selectedJobState.snapshot.analysisKindRef !== currentAnalysisProviderScope.analysisKindRef
-            ? []
-            : analysisProviderController.itemsForScope(currentAnalysisProviderScope)
-      },
+      providerSelection: jobProviderSelectionState,
       executionAttempts,
       analysisResults: analysisResultState
     },

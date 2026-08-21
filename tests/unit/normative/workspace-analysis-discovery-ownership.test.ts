@@ -13,7 +13,6 @@ describe("Workspace analysis-discovery ownership", () => {
   it("keeps AnalysisKind and AnalysisProvider state behind controllers", () => {
     expect(workspaceSource).toContain("useAnalysisKindController");
     expect(workspaceSource).toContain("useAnalysisProviderController");
-    expect(workspaceSource).toContain("analysisProviderController.itemsForScope");
     expect(workspaceSource).toContain("const currentAnalysisKindSelection =");
     expect(workspaceSource).toContain("analysisKindController.selectionTarget(");
     expect(workspaceSource).toMatch(
@@ -58,9 +57,6 @@ describe("Workspace analysis-discovery ownership", () => {
     expect(renderedScopeSource).not.toContain("readCurrentProjectScope()");
     expect(renderedScopeSource).toContain(
       "analysisKindController.selectionTarget("
-    );
-    expect(renderedScopeSource).toContain(
-      "analysisProviderController.itemsForScope("
     );
   });
 });

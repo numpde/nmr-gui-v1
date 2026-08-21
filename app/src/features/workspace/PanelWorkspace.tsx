@@ -19,6 +19,7 @@ import {
 } from "./job-create-panel-model";
 import { AnalysisProviderDirectoryPanel } from "./AnalysisProviderDirectoryPanel";
 import { analysisProviderDirectoryPanelModel } from "./analysis-provider-directory-panel-model";
+import { analysisProviderItemsForScope } from "./analysis-provider-discovery-state";
 import { JobListPanel } from "./JobListPanel";
 import { jobListPanelModel, jobListRefreshView } from "./job-list-panel-model";
 import { SelectedJobDetailsPanel } from "./SelectedJobDetailsPanel";
@@ -246,12 +247,22 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
       onDiscardRecovery: () => cancellationState.status === "not-tracked" ? commands.cancellation.discard(cancellationState) : false
     }
   };
-  const providerWorkflow = snapshot.jobScoped.providerSelection.state.workflow;
+  const providerSelection = snapshot.jobScoped.providerSelection;
+  const providerWorkflow = providerSelection.workflow;
+  const providerScope = snapshot.analysisProvider.currentScope;
+  const availableProviders = providerScope === undefined ||
+    selectedJob === undefined ||
+    selectedJob.snapshot.analysisKindRef !== providerScope.analysisKindRef
+    ? []
+    : analysisProviderItemsForScope(
+      snapshot.analysisProvider.state,
+      providerScope
+    );
   const providerPanel: JobProviderSelectionPanelProps = {
     model: jobProviderSelectionPanelModel({
-      state: snapshot.jobScoped.providerSelection.state,
+      state: providerSelection,
       selection: selectedResource,
-      availableProviders: snapshot.jobScoped.providerSelection.availableProviders,
+      availableProviders,
       jobDescription: selectedJobDescription
     }),
     actions: {

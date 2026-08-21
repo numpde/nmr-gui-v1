@@ -459,8 +459,6 @@ function checkDirectoryDiscoveryPorts(
   ports.analysisProviderController.reset;
   // @ts-expect-error Controller subscription remains hook authority.
   ports.analysisProviderController.subscribe;
-  // @ts-expect-error Provider projection remains composition authority.
-  ports.analysisProviderController.itemsForScope;
   // @ts-expect-error Full Job-create authority is not exposed.
   ports.jobCreateController;
   // @ts-expect-error Tab-local mutation recovery is not exposed.

@@ -1,7 +1,4 @@
-import type {
-  AnalysisProviderListItem,
-  AnalysisProviderListResult
-} from "../../api/analysis-provider-list";
+import type { AnalysisProviderListResult } from "../../api/analysis-provider-list";
 import {
   createPublishedStateController,
   type PublishedStateController
@@ -10,7 +7,6 @@ import type { DiscoveryAttemptFailure } from "./discovery-failure";
 import {
   completeAnalysisProviderDiscovery,
   analysisProviderDiscoveryScope,
-  analysisProviderItemsForScope,
   startAnalysisProviderDiscovery,
   type AnalysisProviderDiscoveryState,
   type AnalysisProviderReadTarget
@@ -51,9 +47,6 @@ export type AnalysisProviderController = PublicStateController & Readonly<{
       | Extract<AnalysisProviderListResult, { status: "success" }>
       | DiscoveryAttemptFailure
   ) => ReadUpdate<AnalysisProviderDiscoveryState> | undefined;
-  itemsForScope: (
-    scope: AnalysisProviderRequestScope
-  ) => readonly AnalysisProviderListItem[];
   reset: () => AnalysisProviderDiscoveryState;
 }>;
 
@@ -135,9 +128,6 @@ export function createAnalysisProviderController(
     return settled;
   };
 
-  const itemsForScope = (scope: AnalysisProviderRequestScope) =>
-    analysisProviderItemsForScope(state.read(), scope);
-
   const reset = () => {
     const current = state.read();
     if (current.status === "idle") return current;
@@ -151,7 +141,6 @@ export function createAnalysisProviderController(
     beginRead,
     ownsRead,
     completeRead,
-    itemsForScope,
     reset
   });
 }

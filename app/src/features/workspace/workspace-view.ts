@@ -3,7 +3,6 @@ import type { ForwardRefExoticComponent, RefAttributes } from "react";
 
 
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
-import type { AnalysisProviderListItem } from "../../api/analysis-provider-list";
 import type { AnalysisResultRef } from "../../api/analysis-result-ref";
 import type { JobRef } from "../../api/job-ref";
 import type { PrincipalRef } from "../../api/principal-ref";
@@ -143,10 +142,7 @@ export type WorkspaceSnapshot = Readonly<{
     cancellation: WorkspaceCancellationSnapshot;
     deletion: import("./job-deletion-state").JobDeletionState;
     stateUpdate: JobStateUpdateState;
-    providerSelection: Readonly<{
-      state: JobProviderSelectionState;
-      availableProviders: readonly AnalysisProviderListItem[];
-    }>;
+    providerSelection: JobProviderSelectionState;
     executionAttempts: ExecutionAttemptListState;
     analysisResults: AnalysisResultState;
   }>;

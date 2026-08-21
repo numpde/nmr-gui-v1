@@ -114,6 +114,15 @@ describe("analysis-provider discovery state", () => {
     expect(analysisProviderItemsForScope(update.state, SCOPE)).toEqual(
       update.state.status === "success" ? update.state.providers : []
     );
+    for (const drifted of [
+      { ...SCOPE, apiOrigin: "https://other.example.test" },
+      { ...SCOPE, credentialRevision: 2 },
+      { ...SCOPE, principalRef: principalRef("principal:other") },
+      { ...SCOPE, projectRef: projectRef("project:other") },
+      { ...SCOPE, analysisKindRef: analysisKindRef("other") }
+    ]) {
+      expect(analysisProviderItemsForScope(update.state, drifted)).toEqual([]);
+    }
   });
 
   it("appends unseen providers and advances the continuation lineage", () => {

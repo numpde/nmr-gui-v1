@@ -51,7 +51,6 @@ const shellAdditionalProjectionQueries: Readonly<
   Partial<Record<string, ReadonlySet<string>>>
 > = {
     useAnalysisKindController: new Set(["selectionTarget"]),
-    useAnalysisProviderController: new Set(["itemsForScope"]),
     useCredentialSessionController: new Set([
       "importIsOpen",
       "requestScope"

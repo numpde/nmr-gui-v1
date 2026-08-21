@@ -117,26 +117,6 @@ describe("AnalysisProviderController", () => {
     )).toBeDefined();
   });
 
-  it("projects providers only for the exact published scope", () => {
-    const controller = createAnalysisProviderController();
-    expect(controller.itemsForScope(SCOPE)).toEqual([]);
-    const attempt = controller.beginRead(SCOPE, refreshTarget(SCOPE))!;
-    controller.completeRead(attempt, SCOPE, success([provider("provider:one")]));
-    const published = controller.read();
-    expect(published.status).toBe("success");
-    if (published.status !== "success") throw new Error("Expected success.");
-    expect(controller.itemsForScope(SCOPE)).toBe(published.providers);
-    for (const drifted of [
-      { ...SCOPE, apiOrigin: "https://other.example.test" },
-      { ...SCOPE, credentialRevision: 2 },
-      { ...SCOPE, principalRef: principalRef("principal:other") },
-      { ...SCOPE, projectRef: projectRef("project:other") },
-      { ...SCOPE, analysisKindRef: analysisKindRef("other") }
-    ]) {
-      expect(controller.itemsForScope(drifted)).toEqual([]);
-    }
-  });
-
   it("ignores a malformed stale attempt before deriving its scope", () => {
     const controller = createAnalysisProviderController();
     controller.beginRead(SCOPE, refreshTarget(SCOPE));
