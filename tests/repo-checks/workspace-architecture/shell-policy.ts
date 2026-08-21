@@ -3,7 +3,7 @@ import * as ts from "typescript";
 
 import {
   COORDINATOR_ROOT,
-  NMR_WORKSPACE,
+  WORKSPACE,
   allCallOwnership,
   browserCapabilityReferences,
   callOwnershipFromSource,
@@ -543,7 +543,7 @@ export function workspaceShellViolationsFromSource(
 }
 
 export function workspaceShellViolations(
-  file: string = NMR_WORKSPACE
+  file: string = WORKSPACE
 ): readonly WorkspaceShellViolation[] {
   const coordinatorFactories = inspector.imports(file)
     .filter(
@@ -580,7 +580,7 @@ export function workspaceShellViolations(
 
 export function formatWorkspaceShellViolation(
   violation: WorkspaceShellViolation,
-  file: string = NMR_WORKSPACE
+  file: string = WORKSPACE
 ): string {
   return `${basename(file)}:${violation.line} [${violation.rule}] ${
     violation.entryPoint

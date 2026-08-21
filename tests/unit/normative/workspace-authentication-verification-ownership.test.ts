@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 
 const workspaceSource = readFileSync(
   new URL(
-    "../../../src/features/workspace/NmrWorkspace.tsx",
+    "../../../src/features/workspace/Workspace.tsx",
     import.meta.url
   ),
   "utf8"
 );
 
-describe("NmrWorkspace authentication-verification ownership", () => {
+describe("Workspace authentication-verification ownership", () => {
   it("composes the coordinator without owning its lifecycle", () => {
     expect(workspaceSource).toContain(
       "createAuthenticationVerificationCoordinator"

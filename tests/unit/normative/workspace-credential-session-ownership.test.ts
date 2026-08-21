@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const workspaceSource = readFileSync(
   new URL(
-    "../../../src/features/workspace/NmrWorkspace.tsx",
+    "../../../src/features/workspace/Workspace.tsx",
     import.meta.url
   ),
   "utf8"
@@ -16,7 +16,7 @@ const importRuntimeSource = readFileSync(
   "utf8"
 );
 
-describe("NmrWorkspace credential-session ownership", () => {
+describe("Workspace credential-session ownership", () => {
   it("keeps credential identity and import authority behind one controller", () => {
     expect(workspaceSource).toContain("useCredentialSessionController");
     expect(workspaceSource).toContain("credentialSessionRequestScope(");

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const workspaceSource = readFileSync(
   new URL(
-    "../../../src/features/workspace/NmrWorkspace.tsx",
+    "../../../src/features/workspace/Workspace.tsx",
     import.meta.url
   ),
   "utf8"
@@ -41,7 +41,7 @@ const jobCreateCoordinatorSource = readFileSync(
   "utf8"
 );
 
-describe("NmrWorkspace Job-create presentation ownership", () => {
+describe("Workspace Job-create presentation ownership", () => {
   it("delegates capability-free Job-create presentation", () => {
     expect(projectionSource).toContain("<JobCreatePanel");
     expect(projectionSource).toContain("jobCreatePanelModel(");

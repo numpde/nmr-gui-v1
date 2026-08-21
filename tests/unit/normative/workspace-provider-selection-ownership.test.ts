@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const workspaceSource = readFileSync(
   new URL(
-    "../../../src/features/workspace/NmrWorkspace.tsx",
+    "../../../src/features/workspace/Workspace.tsx",
     import.meta.url
   ),
   "utf8"
@@ -16,7 +16,7 @@ const coordinatorSource = readFileSync(
   "utf8"
 );
 
-describe("NmrWorkspace provider-selection ownership", () => {
+describe("Workspace provider-selection ownership", () => {
   it("keeps provider-selection state behind the feature controller", () => {
     expect(workspaceSource).toContain("useJobProviderSelectionController");
     expect(workspaceSource).not.toContain(

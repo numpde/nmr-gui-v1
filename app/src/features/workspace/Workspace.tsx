@@ -216,7 +216,7 @@ import {
 } from "./coordinators/authentication-verification-coordinator";
 import type { WorkspacePorts } from "./workspace-ports";
 
-type NmrWorkspaceProps = {
+type WorkspaceProps = {
   runtimeConfig: ApiRuntimeConfig;
   workspacePorts: WorkspacePorts;
 };
@@ -242,10 +242,10 @@ function selectedJobMutationLocksContext({
     jobProviderSelectionMutationLocksContext(providerSelection);
 }
 
-export function NmrWorkspace({
+export function Workspace({
   runtimeConfig,
   workspacePorts
-}: NmrWorkspaceProps) {
+}: WorkspaceProps) {
   const apiClient = useMemo(
     () => createApiClient(runtimeConfig),
     [runtimeConfig.nmrApiOrigin]

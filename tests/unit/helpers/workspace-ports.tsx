@@ -15,8 +15,8 @@ import {
 } from "../../../src/auth/rfc9421-signing";
 import type { ApiRuntimeConfig } from "../../../src/config/runtime-config";
 import {
-  NmrWorkspace as RuntimeNmrWorkspace
-} from "../../../src/features/workspace/NmrWorkspace";
+  Workspace as RuntimeWorkspace
+} from "../../../src/features/workspace/Workspace";
 import type { JobCreateIdentity } from "../../../src/features/workspace/job-create-workflow";
 import type { WorkspacePorts } from "../../../src/features/workspace/workspace-ports";
 import { analysisKindRef, projectRef } from "./public-api-refs";
@@ -151,7 +151,7 @@ export function testWorkspacePorts(): WorkspacePorts {
   return Object.freeze(baseTestWorkspacePorts());
 }
 
-export function NmrWorkspace({
+export function Workspace({
   runtimeConfig,
   workspacePorts = {}
 }: {
@@ -164,7 +164,7 @@ export function NmrWorkspace({
     [basePorts, workspacePorts]
   );
   return (
-    <RuntimeNmrWorkspace
+    <RuntimeWorkspace
       runtimeConfig={runtimeConfig}
       workspacePorts={ports}
     />

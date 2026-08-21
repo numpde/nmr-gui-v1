@@ -38,7 +38,7 @@ describe("application bootstrap", () => {
 
     const container = await mount();
 
-    expect(within(container).getByRole("heading", { name: "Molecular debugger" })).toBeTruthy();
+    expect(within(container).getByRole("heading", { name: "Workspace A" })).toBeTruthy();
   });
 
   it.each([
@@ -58,14 +58,14 @@ describe("application bootstrap", () => {
     const container = await mount();
 
     expect(
-      within(container).getByRole("heading", { name: "Molecular debugger unavailable" })
+      within(container).getByRole("heading", { name: "Workspace unavailable" })
     ).toBeTruthy();
     expect(within(container).getByRole("alert").textContent).toBe(
       "Runtime configuration is missing or invalid. Contact the application operator."
     );
     expect(container.textContent).not.toContain("https://api.example.test/v1");
     expect(consoleError).toHaveBeenCalledWith(
-      "NMR GUI runtime configuration is missing or invalid:",
+      "Workspace runtime configuration is missing or invalid:",
       runtimeConfig === undefined
         ? "Missing runtime config."
         : expect.stringContaining("nmrApiOrigin")

@@ -1,5 +1,5 @@
 {
-  "name": "nmr-gui-app",
+  "name": "workspace-app",
   "private": true,
   "packageManager": "npm@11.4.2",
   "type": "module",

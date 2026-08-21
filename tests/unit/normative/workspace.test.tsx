@@ -137,7 +137,7 @@ import { testJobSpecification } from "../helpers/job-specification";
 import { testCanonicalBase64 } from "../helpers/canonical-base64";
 import type { JobListCursorToken } from "../../../src/api/list-cursor-token";
 import {
-  NmrWorkspace
+  Workspace
 } from "../helpers/workspace-ports";
 
 const testProjectRef = (value: string) =>
@@ -180,7 +180,7 @@ function settlePendingCall<Value>(
   settle(value);
 }
 
-describe("NMR workspace credential and signed workflows", () => {
+describe("Workspace credential and signed workflows", () => {
   beforeEach(() => {
     window.localStorage.clear();
     vi.restoreAllMocks();
@@ -196,7 +196,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const user = userEvent.setup();
     const buildSigningMaterial = vi.fn<typeof buildRfc9421SigningMaterial>(buildRfc9421SigningMaterial);
     const { container } = render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ buildSigningMaterial }}
       />
@@ -241,7 +241,7 @@ describe("NMR workspace credential and signed workflows", () => {
       })
     );
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{
           signSigningMaterial,
@@ -261,7 +261,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("explains prerequisite-blocked actions without presenting them as busy", async () => {
     const user = userEvent.setup();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} />);
 
     await enterReadyCredential(user);
 
@@ -294,7 +294,7 @@ describe("NMR workspace credential and signed workflows", () => {
       () => new Promise<AuthenticationVerificationResult>(() => {})
     );
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ signSigningMaterial, runAuthenticationVerification }}
       />
@@ -319,7 +319,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("imports a credential from a selected JSON file and resets the file input", async () => {
     const user = userEvent.setup();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} />);
     const fileInput = screen.getByLabelText("API user signing credential JSON") as HTMLInputElement;
     const file = new File([CREDENTIAL_JSON], "signing.private.json", {
       type: "application/json"
@@ -353,7 +353,7 @@ describe("NMR workspace credential and signed workflows", () => {
       abort() {}
     }
     vi.stubGlobal("FileReader", ThrowingFileReader);
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} />);
     const credentialJson = screen.getByLabelText(
       "Credential JSON"
     ) as HTMLTextAreaElement;
@@ -378,7 +378,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const user = userEvent.setup();
     const importClientSigningJson = vi.fn(importClientSigningJsonImpl);
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ importClientSigningJson }}
       />
@@ -406,7 +406,7 @@ describe("NMR workspace credential and signed workflows", () => {
       principalRef: "not-a-principal-ref"
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ importClientSigningJson }}
       />
@@ -426,7 +426,7 @@ describe("NMR workspace credential and signed workflows", () => {
       () => new Promise<ImportedSigningCredential>(() => {})
     );
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ importClientSigningJson }}
       />
@@ -453,7 +453,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("retains invalid pasted JSON for inspection and correction", async () => {
     const user = userEvent.setup();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} />);
     const credentialJson = screen.getByLabelText(
       "Credential JSON"
     ) as HTMLTextAreaElement;
@@ -493,7 +493,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }
     vi.stubGlobal("FileReader", PendingFileReader);
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ importClientSigningJson }}
       />
@@ -541,7 +541,7 @@ describe("NMR workspace credential and signed workflows", () => {
       }
     }
     vi.stubGlobal("FileReader", PendingFileReader);
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} />);
     const fileInput = screen.getByLabelText(
       "API user signing credential JSON"
     ) as HTMLInputElement;
@@ -589,7 +589,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }
     vi.stubGlobal("FileReader", CompletedFileReader);
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ importClientSigningJson }}
       />
@@ -617,7 +617,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("retains the loaded credential until replacement succeeds or is cancelled", async () => {
     const user = userEvent.setup();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} />);
     await enterReadyCredential(user);
 
     await user.click(screen.getByRole("button", { name: "Replace" }));
@@ -638,7 +638,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const user = userEvent.setup();
     const importClientSigningJson = vi.fn(importClientSigningJsonImpl);
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ importClientSigningJson }}
       />
@@ -683,7 +683,7 @@ describe("NMR workspace credential and signed workflows", () => {
         })
     );
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ importClientSigningJson }}
       />
@@ -748,7 +748,7 @@ describe("NMR workspace credential and signed workflows", () => {
         signalAbortedAtParentLayout = requestSignal?.aborted === true;
       }, [origin]);
       return (
-        <NmrWorkspace
+        <Workspace
           runtimeConfig={{ nmrApiOrigin: origin }}
           workspacePorts={{ runJobCreate, runJobList }}
         />
@@ -793,7 +793,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("shows an explicit HTTPS-required state for local HTTP API origins", async () => {
     const user = userEvent.setup();
-    render(<NmrWorkspace runtimeConfig={{ nmrApiOrigin: "http://127.0.0.1:8000" }} />);
+    render(<Workspace runtimeConfig={{ nmrApiOrigin: "http://127.0.0.1:8000" }} />);
 
     await enterCredential(user);
 
@@ -805,7 +805,7 @@ describe("NMR workspace credential and signed workflows", () => {
   it("shows a safe import error without echoing importer exceptions", async () => {
     const user = userEvent.setup();
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{
           importClientSigningJson: async () => {
@@ -838,7 +838,7 @@ describe("NMR workspace credential and signed workflows", () => {
     });
     const importClientSigningJson = vi.fn(() => pendingImport);
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ importClientSigningJson }}
       />
@@ -871,7 +871,7 @@ describe("NMR workspace credential and signed workflows", () => {
         resolveInitial = resolve;
       }))
       .mockImplementationOnce(importClientSigningJsonImpl);
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       importClientSigningJson
     }} />);
 
@@ -908,7 +908,7 @@ describe("NMR workspace credential and signed workflows", () => {
         })
     );
     const { unmount } = render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ importClientSigningJson }}
       />
@@ -934,7 +934,7 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 204
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runAuthenticationVerification }}
       />
@@ -1001,7 +1001,7 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 204,
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runAuthenticationVerification }}
       />
@@ -1024,7 +1024,7 @@ describe("NMR workspace credential and signed workflows", () => {
       message: "Authentication-verification response did not match the API contract."
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runAuthenticationVerification }}
       />
@@ -1053,7 +1053,7 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 204
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runAuthenticationVerification }}
       />
@@ -1083,7 +1083,7 @@ describe("NMR workspace credential and signed workflows", () => {
         })
     );
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runAuthenticationVerification }}
       />
@@ -1129,7 +1129,7 @@ describe("NMR workspace credential and signed workflows", () => {
       }
     );
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runAuthenticationVerification }}
       />
@@ -1175,7 +1175,7 @@ describe("NMR workspace credential and signed workflows", () => {
       response: validJobListResponse("project:alpha", [])
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runAuthenticationVerification, runJobList }}
       />
@@ -1218,7 +1218,7 @@ describe("NMR workspace credential and signed workflows", () => {
       response: validJobListResponse("project:alpha", [])
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runAuthenticationVerification, runJobList }}
       />
@@ -1262,7 +1262,7 @@ describe("NMR workspace credential and signed workflows", () => {
       response: validJobListResponse("project:alpha", [])
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runAuthenticationVerification, runJobList }}
       />
@@ -1308,7 +1308,7 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 204
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runJobList, runAuthenticationVerification }}
       />
@@ -1345,7 +1345,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const privateFailure = "private job-list adapter failure";
     const runJobList = vi.fn().mockRejectedValue(new Error(privateFailure));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runJobList }}
       />
@@ -1383,7 +1383,7 @@ describe("NMR workspace credential and signed workflows", () => {
       }
     } as JobListResult;
     const runJobList = vi.fn(async () => result);
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList
     }} />);
 
@@ -1438,7 +1438,7 @@ describe("NMR workspace credential and signed workflows", () => {
       }
     );
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runAuthenticationVerification }}
       />
@@ -1482,7 +1482,7 @@ describe("NMR workspace credential and signed workflows", () => {
       })
     );
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runAuthenticationVerification }}
       />
@@ -1509,7 +1509,7 @@ describe("NMR workspace credential and signed workflows", () => {
       response: validJobListResponse("project:alpha", [])
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runJobList }}
       />
@@ -1561,7 +1561,7 @@ describe("NMR workspace credential and signed workflows", () => {
       ], testJobListCursor("page_two"))
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runJobList }}
       />
@@ -1590,7 +1590,7 @@ describe("NMR workspace credential and signed workflows", () => {
       })
       .mockImplementationOnce(() => new Promise<JobListResult>(() => {}));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runJobList }}
       />
@@ -1618,7 +1618,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("clears AnalysisKind scope when credential authority changes", async () => {
     const user = userEvent.setup();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} />);
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
     expect((screen.getByLabelText("Analysis kind") as HTMLSelectElement).value)
@@ -1647,7 +1647,7 @@ describe("NMR workspace credential and signed workflows", () => {
       }
     );
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runJobList }}
       />
@@ -1684,7 +1684,7 @@ describe("NMR workspace credential and signed workflows", () => {
       problemSource: "problem-json"
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runJobList }}
       />
@@ -1730,7 +1730,7 @@ describe("NMR workspace credential and signed workflows", () => {
       };
     });
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{
           buildSigningMaterial,
@@ -1831,7 +1831,7 @@ describe("NMR workspace credential and signed workflows", () => {
       response: validJobCreateResponse()
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ signSigningMaterial, runJobCreate }}
       />
@@ -1873,7 +1873,7 @@ describe("NMR workspace credential and signed workflows", () => {
       response: validJobCreateResponse()
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ signSigningMaterial, runJobCreate }}
       />
@@ -1898,7 +1898,7 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     const runJobRead = vi.fn(() => new Promise<JobReadResult>(() => undefined));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runJobCreate, runJobRead }}
       />
@@ -1926,7 +1926,7 @@ describe("NMR workspace credential and signed workflows", () => {
       problemSource: "problem-json"
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ signSigningMaterial, runJobCreate }}
       />
@@ -1958,7 +1958,7 @@ describe("NMR workspace credential and signed workflows", () => {
       response: validJobCreateResponse()
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ signSigningMaterial, runJobCreate }}
       />
@@ -1987,7 +1987,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("presents only the operation identity before the server assigns a Job reference", async () => {
     const user = userEvent.setup();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} />);
 
     await enterReadyCredential(user);
     expect(submissionIdentityValue("Operation reference")).not.toBe("Not assigned");
@@ -2000,7 +2000,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(signRfc9421SigningMaterial);
     const runJobCreate = vi.fn();
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ signSigningMaterial, runJobCreate }}
       />
@@ -2051,7 +2051,7 @@ describe("NMR workspace credential and signed workflows", () => {
       problemSource: "problem-json"
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ createJobSubmissionIdentity, runJobCreate }}
       />
@@ -2091,7 +2091,7 @@ describe("NMR workspace credential and signed workflows", () => {
       problemSource: "problem-json"
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ createJobSubmissionIdentity, runJobCreate }}
       />
@@ -2120,7 +2120,7 @@ describe("NMR workspace credential and signed workflows", () => {
       message: "The API did not confirm acceptance."
     }));
     const runJobRead = vi.fn();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobCreate,
       runJobRead
     }} />);
@@ -2171,7 +2171,7 @@ describe("NMR workspace credential and signed workflows", () => {
         response: validJobCreateResponse({ replayed: true })
       });
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runProjectList, runJobCreate }}
       />
@@ -2236,7 +2236,7 @@ describe("NMR workspace credential and signed workflows", () => {
       problemSource: "problem-json"
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{
           createJobSubmissionIdentity,
@@ -2284,7 +2284,7 @@ describe("NMR workspace credential and signed workflows", () => {
       problemSource: "problem-json"
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runJobCreate }}
       />
@@ -2318,7 +2318,7 @@ describe("NMR workspace credential and signed workflows", () => {
       response: validJobCreateResponse()
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runJobCreate }}
       />
@@ -2379,7 +2379,7 @@ describe("NMR workspace credential and signed workflows", () => {
       }
     );
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runJobList, runJobCreate, runJobRead }}
       />
@@ -2481,7 +2481,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const runJobRead = vi.fn(async (): Promise<JobReadResult> =>
       validJobReadForCreate()
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobCreate,
       runJobList,
       runJobRead,
@@ -2546,7 +2546,7 @@ describe("NMR workspace credential and signed workflows", () => {
       }
       return Promise.resolve(validJobReadForCreate());
     });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobCreate,
       runJobList,
       runJobRead
@@ -2623,7 +2623,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const runJobRead = vi.fn(async (): Promise<JobReadResult> =>
       validJobReadForCreate()
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobCreate,
       runJobList,
       runJobRead
@@ -2663,7 +2663,7 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: validJobCreateResponse({ replayed: true })
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobCreate,
       runJobList
     }} />);
@@ -2700,7 +2700,7 @@ describe("NMR workspace credential and signed workflows", () => {
       .mockImplementationOnce(() => new Promise(() => undefined));
     const runJobCreate = vi.fn();
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runProjectList, runJobCreate }}
       />
@@ -2738,7 +2738,7 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 201,
       response: validJobCreateResponse()
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runProjectList,
       runJobCreate
     }} />);
@@ -2774,7 +2774,7 @@ describe("NMR workspace credential and signed workflows", () => {
       };
     });
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runJobCreate }}
       />
@@ -2821,7 +2821,7 @@ describe("NMR workspace credential and signed workflows", () => {
       }
     );
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runJobCreate }}
       />
@@ -2911,7 +2911,7 @@ describe("NMR workspace credential and signed workflows", () => {
       });
 
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runJobCreate, runJobList }}
       />
@@ -2954,7 +2954,7 @@ describe("NMR workspace credential and signed workflows", () => {
       async (): Promise<JobCreateResult> => new Promise(() => undefined)
     );
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ importClientSigningJson, runJobCreate }}
       />
@@ -2988,7 +2988,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const importClientSigningJson = vi.fn(importClientSigningJsonImpl);
     const runJobCreate = vi.fn();
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ importClientSigningJson, runJobCreate }}
       />
@@ -3024,7 +3024,7 @@ describe("NMR workspace credential and signed workflows", () => {
       }
     );
     const { unmount } = render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runJobCreate }}
       />
@@ -3043,7 +3043,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("uses one selected project for create and list", async () => {
     const user = userEvent.setup();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} />);
 
     await enterReadyCredential(user);
     await selectProjectScope(user);
@@ -3058,7 +3058,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("admits AnalysisKind scope only from discovered options", async () => {
     const user = userEvent.setup();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} />);
 
     await enterReadyCredential(user);
     await selectProjectScope(user);
@@ -3123,7 +3123,7 @@ describe("NMR workspace credential and signed workflows", () => {
       };
     });
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runAnalysisProviderList }}
       />
@@ -3177,7 +3177,7 @@ describe("NMR workspace credential and signed workflows", () => {
       response: { providers: [], nextCursor: null }
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runAnalysisProviderList }}
       />
@@ -3232,7 +3232,7 @@ describe("NMR workspace credential and signed workflows", () => {
         }
       });
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runAnalysisProviderList }}
       />
@@ -3275,7 +3275,7 @@ describe("NMR workspace credential and signed workflows", () => {
       });
     });
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runAnalysisProviderList }}
       />
@@ -3332,7 +3332,7 @@ describe("NMR workspace credential and signed workflows", () => {
         status: "network-error",
         message: "Job-provider-selection read request failed."
       });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobProviderSelectionRead
     }} />);
@@ -3387,7 +3387,7 @@ describe("NMR workspace credential and signed workflows", () => {
         });
       }
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobProviderSelectionRead
     }} />);
@@ -3457,7 +3457,7 @@ describe("NMR workspace credential and signed workflows", () => {
         response: { providerRefs: [providerRef("provider:beta")] }
       };
     });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runAnalysisProviderList,
       runJobProviderSelectionRead,
@@ -3542,7 +3542,7 @@ describe("NMR workspace credential and signed workflows", () => {
       message:
         "The API may have received the update, but the connection failed before a response was received. The provider selection may already have changed. Load the current provider selection before making another change."
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobProviderSelectionRead,
       runJobProviderSelectionUpdate
@@ -3629,7 +3629,7 @@ describe("NMR workspace credential and signed workflows", () => {
       runJobProviderSelectionUpdate
     };
     const { rerender } = render(
-      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={ports} />
+      <Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={ports} />
     );
     await enterReadyCredential(user);
     await selectProjectScope(user);
@@ -3652,7 +3652,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
     await within(panel).findByText("Preparing provider selection update.");
 
-    rerender(<NmrWorkspace
+    rerender(<Workspace
       runtimeConfig={{ nmrApiOrigin: "https://next-api.example.test" }}
       workspacePorts={ports}
     />);
@@ -3692,7 +3692,7 @@ describe("NMR workspace credential and signed workflows", () => {
       runJobProviderSelectionUpdate
     };
     const { rerender } = render(
-      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={ports} />
+      <Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={ports} />
     );
     await enterReadyCredential(user);
     await selectProjectScope(user);
@@ -3714,7 +3714,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
     await waitFor(() => expect(runJobProviderSelectionUpdate).toHaveBeenCalledOnce());
 
-    rerender(<NmrWorkspace
+    rerender(<Workspace
       runtimeConfig={{ nmrApiOrigin: "https://next-api.example.test" }}
       workspacePorts={ports}
     />);
@@ -3750,7 +3750,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const runJobProviderSelectionUpdate = vi.fn(async () => {
       throw new Error("workspace port failed");
     });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobProviderSelectionRead,
       runJobProviderSelectionUpdate
@@ -3804,7 +3804,7 @@ describe("NMR workspace credential and signed workflows", () => {
           nextCursor: null
         }
       });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runAnalysisKindList }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runAnalysisKindList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     const stale = screen.getByLabelText("Analysis kind") as HTMLSelectElement;
@@ -3850,7 +3850,7 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: validJobListResponse("project:next", [])
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runProjectList,
       runAnalysisKindList,
       runJobList
@@ -3902,7 +3902,7 @@ describe("NMR workspace credential and signed workflows", () => {
       response: validJobListResponse("project:alpha", [jobItem("job:first")])
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runProjectList, runAnalysisKindList, runJobList }}
       />
@@ -3949,7 +3949,7 @@ describe("NMR workspace credential and signed workflows", () => {
         () => new Promise((resolve) => { resolveSecondPage = resolve; })
       );
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runProjectList }}
       />
@@ -3995,7 +3995,7 @@ describe("NMR workspace credential and signed workflows", () => {
         }
       })
       .mockImplementationOnce(() => new Promise(() => {}));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runProjectList
     }} />);
     await enterReadyCredential(user);
@@ -4034,7 +4034,7 @@ describe("NMR workspace credential and signed workflows", () => {
           nextCursor: null
         }
       });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runProjectList
     }} />);
     await enterReadyCredential(user);
@@ -4070,7 +4070,7 @@ describe("NMR workspace credential and signed workflows", () => {
         }
       });
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runAnalysisKindList }}
       />
@@ -4115,7 +4115,7 @@ describe("NMR workspace credential and signed workflows", () => {
         message: "Project-list request failed."
       });
     render(
-      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runProjectList }} />
+      <Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runProjectList }} />
     );
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Refresh projects" }));
@@ -4149,7 +4149,7 @@ describe("NMR workspace credential and signed workflows", () => {
       }
     }));
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runJobList, runJobRead }}
       />
@@ -4230,7 +4230,7 @@ describe("NMR workspace credential and signed workflows", () => {
           specification
         }
       });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobRead
     }} />);
@@ -4294,7 +4294,7 @@ describe("NMR workspace credential and signed workflows", () => {
         specification
       }
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobRead
     }} />);
@@ -4358,7 +4358,7 @@ describe("NMR workspace credential and signed workflows", () => {
         });
       }
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobRead,
       runJobAnalysisResultList
@@ -4445,7 +4445,7 @@ describe("NMR workspace credential and signed workflows", () => {
         }
       });
     });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobRead
     }} />);
@@ -4511,7 +4511,7 @@ describe("NMR workspace credential and signed workflows", () => {
       .mockImplementationOnce(() => {
         return new Promise((resolve) => { resolveSecond = resolve; });
       });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobRead
     }} />);
@@ -4587,7 +4587,7 @@ describe("NMR workspace credential and signed workflows", () => {
         job: { ...initial, description }
       }
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobDescriptionUpdate
     }} />);
@@ -4628,7 +4628,7 @@ describe("NMR workspace credential and signed workflows", () => {
       response: validJobListResponse("project:alpha", [jobItem("job:first")])
     }));
     const runJobDescriptionUpdate = vi.fn();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       signSigningMaterial,
       runJobList,
       runJobDescriptionUpdate
@@ -4688,7 +4688,7 @@ describe("NMR workspace credential and signed workflows", () => {
         httpStatus: 200,
         response: validJobListResponse("project:alpha", [laterRemotelyUpdated])
       });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList
     }} />);
     await enterReadyCredential(user);
@@ -4743,7 +4743,7 @@ describe("NMR workspace credential and signed workflows", () => {
         problemSource: "problem-json"
       })
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobDescriptionUpdate
     }} />);
@@ -4788,7 +4788,7 @@ describe("NMR workspace credential and signed workflows", () => {
         return new Promise((resolve) => { resolveUpdate = resolve; });
       }
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobDescriptionUpdate
     }} />);
@@ -4858,7 +4858,7 @@ describe("NMR workspace credential and signed workflows", () => {
         problem: { status: 403, title: "Authorization denied" },
         problemSource: "problem-json"
       });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobDescriptionUpdate
     }} />);
@@ -4928,7 +4928,7 @@ describe("NMR workspace credential and signed workflows", () => {
         message: "The description outcome is unknown."
       })
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobDescriptionUpdate
     }} />);
@@ -4987,7 +4987,7 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     const ports = { runJobList, runJobDescriptionUpdate };
     const { rerender } = render(
-      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={ports} />
+      <Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={ports} />
     );
     await enterReadyCredential(user);
     await selectProjectScope(user);
@@ -4999,7 +4999,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await screen.findByText("The description outcome is unknown.");
 
     rerender(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={{ nmrApiOrigin: "https://next-api.example.test" }}
         workspacePorts={ports}
       />
@@ -5057,7 +5057,7 @@ describe("NMR workspace credential and signed workflows", () => {
         message: "The description outcome is unknown."
       })
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobDescriptionUpdate
     }} />);
@@ -5114,7 +5114,7 @@ describe("NMR workspace credential and signed workflows", () => {
       runJobDescriptionUpdate
     };
     const { rerender } = render(
-      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={ports} />
+      <Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={ports} />
     );
     await enterReadyCredential(user);
     await selectProjectScope(user);
@@ -5126,7 +5126,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => expect(runJobDescriptionUpdate).toHaveBeenCalledOnce());
 
     rerender(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={{ nmrApiOrigin: "https://next-api.example.test" }}
         workspacePorts={ports}
       />
@@ -5155,7 +5155,7 @@ describe("NMR workspace credential and signed workflows", () => {
       runJobDescriptionUpdate
     };
     const { rerender } = render(
-      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={ports} />
+      <Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={ports} />
     );
     await enterReadyCredential(user);
     await selectProjectScope(user);
@@ -5191,7 +5191,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(runJobDescriptionUpdate).not.toHaveBeenCalled();
 
     rerender(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={{ nmrApiOrigin: "https://next-api.example.test" }}
         workspacePorts={ports}
       />
@@ -5236,7 +5236,7 @@ describe("NMR workspace credential and signed workflows", () => {
         message: "The description outcome is unknown."
       })
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobDescriptionUpdate
     }} />);
@@ -5289,7 +5289,7 @@ describe("NMR workspace credential and signed workflows", () => {
         () => new Promise((resolve) => { resolveSecondPage = resolve; })
       );
     const runJobDescriptionUpdate = vi.fn();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobDescriptionUpdate
     }} />);
@@ -5348,7 +5348,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const runJobList = vi.fn(
       () => new Promise<JobListResult>((resolve) => { resolveList = resolve; })
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     const refresh = screen.getByRole("button", { name: "Refresh jobs" });
@@ -5382,7 +5382,7 @@ describe("NMR workspace credential and signed workflows", () => {
           { ...jobItem("job:current"), projectRef: testProjectRef("project:next") }
         ])
       });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     const stale = await findJobListRadio("job:old");
@@ -5417,7 +5417,7 @@ describe("NMR workspace credential and signed workflows", () => {
         )
       });
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runJobList }}
       />
@@ -5461,7 +5461,7 @@ describe("NMR workspace credential and signed workflows", () => {
       ])
     });
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runJobList }}
       />
@@ -5491,7 +5491,7 @@ describe("NMR workspace credential and signed workflows", () => {
         problemSource: "problem-json"
       })
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [jobItem("job:second")], null) });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await screen.findByRole("button", { name: "Load more jobs" }));
@@ -5522,7 +5522,7 @@ describe("NMR workspace credential and signed workflows", () => {
         response: validJobListResponse("project:alpha", [jobItem("job:first")])
       })
       .mockResolvedValueOnce({ status: "network-error", message: "Job refresh failed." });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     const selectedJob = await findJobListRadio("job:first");
@@ -5560,7 +5560,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const runJobRead = vi.fn(() => new Promise<JobReadResult>((resolve) => {
       resolveDetail = resolve;
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobRead
     }} />);
@@ -5613,7 +5613,7 @@ describe("NMR workspace credential and signed workflows", () => {
         resolveRefresh = resolve;
       }));
     const runJobDescriptionUpdate = vi.fn();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       buildSigningMaterial,
       runJobList,
       runJobDescriptionUpdate
@@ -5651,7 +5651,7 @@ describe("NMR workspace credential and signed workflows", () => {
       response: validJobListResponse("project:alpha", [jobItem("job:first")])
     }));
     const runJobDescriptionUpdate = vi.fn();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       buildSigningMaterial,
       runJobList,
       runJobDescriptionUpdate
@@ -5691,7 +5691,7 @@ describe("NMR workspace credential and signed workflows", () => {
       .mockImplementationOnce(
         () => new Promise((resolve) => { resolveRefresh = resolve; })
       );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
@@ -5725,7 +5725,7 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: validJobCancellationResponse("job:first")
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobCancellation
     }} />);
@@ -5776,7 +5776,7 @@ describe("NMR workspace credential and signed workflows", () => {
         jobItem("job:second")
       ])
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList
     }} />);
     await enterReadyCredential(user);
@@ -5805,7 +5805,7 @@ describe("NMR workspace credential and signed workflows", () => {
       ])
     }));
     const runJobDeletion = vi.fn();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobDeletion
     }} />);
@@ -5841,7 +5841,7 @@ describe("NMR workspace credential and signed workflows", () => {
       async (_request: SignedJobDeletionRequest): Promise<JobDeletionResult> =>
         ({ status: "committed", httpStatus: 204 })
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobDeletion
     }} />);
@@ -5892,7 +5892,7 @@ describe("NMR workspace credential and signed workflows", () => {
         };
       }
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobStateUpdate
     }} />);
@@ -5927,7 +5927,7 @@ describe("NMR workspace credential and signed workflows", () => {
         finishUpdate = resolve;
       })
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobStateUpdate
     }} />);
@@ -5997,7 +5997,7 @@ describe("NMR workspace credential and signed workflows", () => {
           job: { ...listed, state: "closed" }
         }
       });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobRead,
       runJobStateUpdate
@@ -6050,7 +6050,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const runJobDeletion = vi.fn(() => new Promise<JobDeletionResult>((resolve) => {
       finishDeletion = resolve;
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobDeletion
     }} />);
@@ -6103,7 +6103,7 @@ describe("NMR workspace credential and signed workflows", () => {
         status: "committed",
         httpStatus: 204
       } satisfies JobDeletionResult);
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobDeletion
     }} />);
@@ -6153,7 +6153,7 @@ describe("NMR workspace credential and signed workflows", () => {
         status: "committed",
         httpStatus: 204
       } satisfies JobDeletionResult);
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobDeletion
     }} />);
@@ -6212,7 +6212,7 @@ describe("NMR workspace credential and signed workflows", () => {
       },
       problemSource: "problem-json"
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobDeletion
     }} />);
@@ -6256,7 +6256,7 @@ describe("NMR workspace credential and signed workflows", () => {
       status: "committed",
       httpStatus: 204
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       signSigningMaterial,
       runJobList,
       runJobDeletion
@@ -6307,7 +6307,7 @@ describe("NMR workspace credential and signed workflows", () => {
       response: validJobListResponse("project:alpha", [jobItem("job:first")])
     }));
     const runJobDeletion = vi.fn();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       signSigningMaterial,
       runJobList,
       runJobDeletion
@@ -6359,7 +6359,7 @@ describe("NMR workspace credential and signed workflows", () => {
         response: validJobListResponse("project:alpha", [])
       } satisfies JobListResult);
     const runJobDeletion = vi.fn();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       signSigningMaterial,
       runJobList,
       runJobDeletion
@@ -6415,7 +6415,7 @@ describe("NMR workspace credential and signed workflows", () => {
         response: validJobListResponse("project:alpha", [])
       } satisfies JobListResult);
     const runJobDeletion = vi.fn();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       signSigningMaterial,
       runJobList,
       runJobDeletion
@@ -6458,7 +6458,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const runJobDeletion = vi.fn(async (): Promise<JobDeletionResult> => {
       throw new Error("private deletion exception");
     });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobDeletion
     }} />);
@@ -6491,7 +6491,7 @@ describe("NMR workspace credential and signed workflows", () => {
         jobItem("job:second")
       ])
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList
     }} />);
     await enterReadyCredential(user);
@@ -6526,7 +6526,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const runJobCancellation = vi.fn(
       () => new Promise<JobCancellationResult>(() => {})
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       buildSigningMaterial,
       runJobList,
       runJobCancellation,
@@ -6577,7 +6577,7 @@ describe("NMR workspace credential and signed workflows", () => {
         response: validJobCancellationResponse("job:first")
       };
     });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobCancellation
     }} />);
@@ -6611,7 +6611,7 @@ describe("NMR workspace credential and signed workflows", () => {
         () => new Promise((resolve) => { resolveRefresh = resolve; })
       );
     const runJobCancellation = vi.fn();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobCancellation
     }} />);
@@ -6662,7 +6662,7 @@ describe("NMR workspace credential and signed workflows", () => {
         resolveCancellation = resolve;
       })
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobCancellation
     }} />);
@@ -6734,7 +6734,7 @@ describe("NMR workspace credential and signed workflows", () => {
         resolveCancellation = resolve;
       })
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobCancellation
     }} />);
@@ -6797,7 +6797,7 @@ describe("NMR workspace credential and signed workflows", () => {
       cause: "network-error",
       message: "The response was lost."
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       buildSigningMaterial,
       runJobList,
       runJobCancellation
@@ -6852,7 +6852,7 @@ describe("NMR workspace credential and signed workflows", () => {
         httpStatus: 200,
         response: validJobCancellationResponse("job:first")
       });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobCancellation
     }} />);
@@ -6911,7 +6911,7 @@ describe("NMR workspace credential and signed workflows", () => {
       cause: "network-error",
       message: "The response was lost."
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       signSigningMaterial,
       runJobList,
       runJobCancellation
@@ -6972,7 +6972,7 @@ describe("NMR workspace credential and signed workflows", () => {
       cause: "network-error",
       message: "The response was lost."
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobCancellation
     }} />);
@@ -7029,7 +7029,7 @@ describe("NMR workspace credential and signed workflows", () => {
       message: "The response was lost."
     }));
     const { rerender } = render(
-      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      <Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
         runJobList,
         runJobCancellation
       }} />
@@ -7047,7 +7047,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(getJobListRadio("job:second"));
 
     rerender(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={{ nmrApiOrigin: "https://next-api.example.test" }}
         workspacePorts={{ runJobList, runJobCancellation }}
       />
@@ -7085,7 +7085,7 @@ describe("NMR workspace credential and signed workflows", () => {
       runJobCancellation
     };
     const { rerender } = render(
-      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={ports} />
+      <Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={ports} />
     );
     await enterReadyCredential(user);
     await selectProjectScope(user);
@@ -7097,7 +7097,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => expect(runJobCancellation).toHaveBeenCalledOnce());
 
     rerender(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={{ nmrApiOrigin: "https://next-api.example.test" }}
         workspacePorts={ports}
       />
@@ -7124,7 +7124,7 @@ describe("NMR workspace credential and signed workflows", () => {
       response: validJobCancellationResponse("job:first")
     }));
     const { rerender } = render(
-      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      <Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
         runJobList,
         runJobCancellation
       }} />
@@ -7139,7 +7139,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const oldReceipt = await screen.findByRole("region", { name: "Cancellation attempt" });
 
     rerender(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={{ nmrApiOrigin: "https://next-api.example.test" }}
         workspacePorts={{ runJobList, runJobCancellation }}
       />
@@ -7180,7 +7180,7 @@ describe("NMR workspace credential and signed workflows", () => {
       cause: "network-error",
       message: "The response was lost."
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobCancellation
     }} />);
@@ -7228,7 +7228,7 @@ describe("NMR workspace credential and signed workflows", () => {
         message: "The first response was lost."
       })
       .mockImplementationOnce(() => new Promise(() => {}));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobCancellation
     }} />);
@@ -7280,7 +7280,7 @@ describe("NMR workspace credential and signed workflows", () => {
       cause: "network-error",
       message: "The response was lost."
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobCancellation
     }} />);
@@ -7328,7 +7328,7 @@ describe("NMR workspace credential and signed workflows", () => {
       cause: "network-error",
       message: "The response was lost."
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobCancellation
     }} />);
@@ -7389,7 +7389,7 @@ describe("NMR workspace credential and signed workflows", () => {
       message: "The response was lost."
     }));
     const { rerender } = render(
-      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      <Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
         runJobList,
         runJobCancellation
       }} />
@@ -7403,7 +7403,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
     await screen.findByRole("button", { name: "Retry same cancellation" });
     rerender(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={{ nmrApiOrigin: "https://other-api.example.test" }}
         workspacePorts={{ runJobList, runJobCancellation }}
       />
@@ -7416,7 +7416,7 @@ describe("NMR workspace credential and signed workflows", () => {
     })).toBeNull();
 
     rerender(
-      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      <Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
         runJobList,
         runJobCancellation
       }} />
@@ -7436,7 +7436,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const runJobCancellation = vi.fn(async () => {
       throw new Error("private transport detail");
     });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobCancellation
     }} />);
@@ -7481,7 +7481,7 @@ describe("NMR workspace credential and signed workflows", () => {
       cause: "network-error",
       message: "The response was lost."
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       importClientSigningJson,
       runJobList,
       runJobCancellation
@@ -7548,7 +7548,7 @@ describe("NMR workspace credential and signed workflows", () => {
         problem: { status: 401, title: "Authentication failed" },
         problemSource: "problem-json"
       });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobCancellation
     }} />);
@@ -7604,7 +7604,7 @@ describe("NMR workspace credential and signed workflows", () => {
       runJobCancellation
     };
     const { rerender } = render(
-      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={ports} />
+      <Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={ports} />
     );
     await enterReadyCredential(user);
     await selectProjectScope(user);
@@ -7619,7 +7619,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => expect(runJobCancellation).toHaveBeenCalledTimes(2));
 
     rerender(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={{ nmrApiOrigin: "https://next-api.example.test" }}
         workspacePorts={ports}
       />
@@ -7656,7 +7656,7 @@ describe("NMR workspace credential and signed workflows", () => {
         message: "The original response was lost."
       })
       .mockImplementationOnce(() => new Promise(() => {}));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobCancellation
     }} />);
@@ -7713,7 +7713,7 @@ describe("NMR workspace credential and signed workflows", () => {
       response: validJobListResponse("project:alpha", [jobItem("job:first")])
     }));
     const runJobCancellation = vi.fn();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       signSigningMaterial,
       runJobList,
       runJobCancellation
@@ -7772,7 +7772,7 @@ describe("NMR workspace credential and signed workflows", () => {
         startTransition(() => setOrigin("https://next-api.example.test"));
       };
       return (
-        <NmrWorkspace
+        <Workspace
           runtimeConfig={{ nmrApiOrigin: origin }}
           workspacePorts={{
             signSigningMaterial,
@@ -7833,7 +7833,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const runJobCancellation = vi.fn(
       () => new Promise<JobCancellationResult>(() => {})
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       signSigningMaterial,
       runJobList,
       runJobCancellation
@@ -7877,7 +7877,7 @@ describe("NMR workspace credential and signed workflows", () => {
         return new Promise<JobCancellationResult>(() => {});
       }
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobCancellation
     }} />);
@@ -7905,7 +7905,7 @@ describe("NMR workspace credential and signed workflows", () => {
         jobItem("job:second")
       ])
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
@@ -7943,7 +7943,7 @@ describe("NMR workspace credential and signed workflows", () => {
       problemSource: "problem-json",
       contractIssues: ["cache-control"]
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobCancellation
     }} />);
@@ -7986,7 +7986,7 @@ describe("NMR workspace credential and signed workflows", () => {
         resolveCancellation = resolve;
       })
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobCancellation
     }} />);
@@ -8030,7 +8030,7 @@ describe("NMR workspace credential and signed workflows", () => {
       .fn<() => Promise<JobListResult>>()
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [first], testJobListCursor("page_two")) })
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [{ ...first, analysisKindRef: testAnalysisKindRef("conflict") }], null) });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await screen.findByRole("button", { name: "Load more jobs" }));
@@ -8070,7 +8070,7 @@ describe("NMR workspace credential and signed workflows", () => {
           operationRef: first.operationRef
         }])
       });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList
     }} />);
     await enterReadyCredential(user);
@@ -8134,7 +8134,7 @@ describe("NMR workspace credential and signed workflows", () => {
         }
       })
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobRead,
       runJobAnalysisResultList,
@@ -8194,7 +8194,7 @@ describe("NMR workspace credential and signed workflows", () => {
         specification
       }
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList: async () => ({
         status: "success",
         httpStatus: 200,
@@ -8303,7 +8303,7 @@ describe("NMR workspace credential and signed workflows", () => {
         canonicalResultBase64: testCanonicalBase64("eyJ4IjoxfQ==")
       }
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobRead,
       runJobAnalysisResultList,
@@ -8382,7 +8382,7 @@ describe("NMR workspace credential and signed workflows", () => {
         message: "Read attempted."
       })
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobAnalysisResultList,
       runJobAnalysisResultRead
@@ -8444,7 +8444,7 @@ describe("NMR workspace credential and signed workflows", () => {
       resultSignals.push(request.signal);
       return new Promise((resolve) => { resultResolvers.push(resolve); });
     });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
@@ -8537,7 +8537,7 @@ describe("NMR workspace credential and signed workflows", () => {
         message: "Detached read must not run."
       })
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       buildSigningMaterial,
       runJobList,
       runJobAnalysisResultList,
@@ -8605,7 +8605,7 @@ describe("NMR workspace credential and signed workflows", () => {
         rejectRead = reject;
       })
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobAnalysisResultList,
       runJobAnalysisResultRead
@@ -8648,7 +8648,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const user = userEvent.setup();
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [jobItem("job:first")]) }));
     const runJobAnalysisResultList = vi.fn(async (): Promise<JobAnalysisResultListResult> => ({ status: "response-too-large", httpStatus: 200, message: "Job-analysis-result-list response exceeded the client limit." }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
@@ -8706,7 +8706,7 @@ describe("NMR workspace credential and signed workflows", () => {
         message: "Read failed."
       })
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       buildSigningMaterial,
       runJobList,
       runJobAnalysisResultList,
@@ -8796,7 +8796,7 @@ describe("NMR workspace credential and signed workflows", () => {
         });
       }
     );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobAnalysisResultList,
       runJobAnalysisResultRead
@@ -8850,7 +8850,7 @@ describe("NMR workspace credential and signed workflows", () => {
       .fn<() => Promise<JobAnalysisResultListResult>>()
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID, jobRef: TEST_JOB_REFS.first, results: [listedResult], nextCursor: null } })
       .mockResolvedValueOnce({ status: "network-error", message: "Refresh failed." });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
@@ -8870,7 +8870,7 @@ describe("NMR workspace credential and signed workflows", () => {
       .fn<() => Promise<JobAnalysisResultListResult>>()
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID, jobRef: TEST_JOB_REFS.first, results: [first], nextCursor: null } })
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID, jobRef: TEST_JOB_REFS.first, results: [{ ...first, resultFingerprint: testFingerprint("0".repeat(64)) }], nextCursor: null } });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
@@ -8898,7 +8898,7 @@ describe("NMR workspace credential and signed workflows", () => {
       .fn<() => Promise<JobAnalysisResultListResult>>()
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID, jobRef: TEST_JOB_REFS.first, results: [first], nextCursor: testAnalysisResultListCursor("page_two") } })
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID, jobRef: TEST_JOB_REFS.first, results: [{ ...first, providerRef: testProviderRef("provider:conflict") }], nextCursor: null } });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
@@ -8923,7 +8923,7 @@ describe("NMR workspace credential and signed workflows", () => {
       _request: unknown,
       _expected: unknown
     ): Promise<JobAnalysisResultReadResult> => ({ status: "problem", httpStatus: 502, problem: { status: 502, title: `Failed ${resultRef}` }, problemSource: "fallback" }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList, runJobAnalysisResultRead }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList, runJobAnalysisResultRead }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
@@ -8948,7 +8948,7 @@ describe("NMR workspace credential and signed workflows", () => {
         ? { ...signed, method: "POST" as const, url: `${signed.url}/drift` }
         : signed;
     });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ signSigningMaterial, runJobList }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ signSigningMaterial, runJobList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await waitFor(() => expect(screen.getByText("Job list could not be signed.")).toBeTruthy());
@@ -8962,7 +8962,7 @@ describe("NMR workspace credential and signed workflows", () => {
       const signed = await signRfc9421SigningMaterial(credential, material);
       return material.method === "POST" ? { ...signed, url: `${signed.url}/drift` } : signed;
     });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ signSigningMaterial, runJobCreate }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ signSigningMaterial, runJobCreate }} />);
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
     await user.click(screen.getByRole("button", { name: "Create job" }));
@@ -8979,7 +8979,7 @@ describe("NMR workspace credential and signed workflows", () => {
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID, projects: [{ projectRef: testProjectRef("project:alpha") }], nextCursor: testProjectListCursor("page_two") } })
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID, projects: [], nextCursor: testProjectListCursor("page_two") } })
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID, projects: [{ projectRef: testProjectRef("project:next") }], nextCursor: null } });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runProjectList }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runProjectList }} />);
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Refresh projects" }));
     await waitFor(() => expect(screen.getByLabelText("Project")).toBeTruthy());
@@ -9015,7 +9015,7 @@ describe("NMR workspace credential and signed workflows", () => {
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID, projects: [{ projectRef: testProjectRef("project:alpha") }], nextCursor: null } })
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID, projects: [{ projectRef: testProjectRef("project:next") }], nextCursor: testProjectListCursor("page_two") } })
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID, projects: [{ projectRef: testProjectRef("project:last") }], nextCursor: null } });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runProjectList }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runProjectList }} />);
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Refresh projects" }));
     await waitFor(() => expect(screen.getByLabelText("Project")).toBeTruthy());
@@ -9037,7 +9037,7 @@ describe("NMR workspace credential and signed workflows", () => {
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID, projectRef: testProjectRef("project:alpha"), analysisKinds: [{ analysisKindRef: testAnalysisKindRef("first"), name: "First" }], nextCursor: testAnalysisKindListCursor("a2luZA") } })
       .mockResolvedValueOnce({ status: "network-error", message: "Kind page failed." })
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID, projectRef: testProjectRef("project:alpha"), analysisKinds: [{ analysisKindRef: testAnalysisKindRef("second"), name: "Second" }], nextCursor: null } });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runAnalysisKindList }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runAnalysisKindList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await waitFor(() => expect(screen.getByRole("option", { name: "First (first)" })).toBeTruthy());
@@ -9075,7 +9075,7 @@ describe("NMR workspace credential and signed workflows", () => {
           nextCursor: null
         }
       });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runAnalysisKindList }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runAnalysisKindList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await screen.findByRole("button", { name: "Load more analysis kinds" }));
@@ -9115,7 +9115,7 @@ describe("NMR workspace credential and signed workflows", () => {
           nextCursor: null
         }
       });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runAnalysisKindList }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runAnalysisKindList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     const stale = await screen.findByRole("button", { name: "Load more analysis kinds" });
@@ -9153,7 +9153,7 @@ describe("NMR workspace credential and signed workflows", () => {
           nextCursor: null
         }
       });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runAnalysisKindList }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runAnalysisKindList }} />);
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Refresh projects" }));
     await user.selectOptions(await screen.findByLabelText("Project"), "project:alpha");
@@ -9193,7 +9193,7 @@ describe("NMR workspace credential and signed workflows", () => {
           nextCursor: null
         }
       });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runAnalysisKindList
     }} />);
     await enterReadyCredential(user);
@@ -9225,7 +9225,7 @@ describe("NMR workspace credential and signed workflows", () => {
         nextCursor: null
       }
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runAnalysisKindList
     }} />);
     await enterReadyCredential(user);

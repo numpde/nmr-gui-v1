@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 
 const workspaceSource = readFileSync(
   new URL(
-    "../../../src/features/workspace/NmrWorkspace.tsx",
+    "../../../src/features/workspace/Workspace.tsx",
     import.meta.url
   ),
   "utf8"
 );
 
-describe("NmrWorkspace cancellation ownership", () => {
+describe("Workspace cancellation ownership", () => {
   it("keeps cancellation state behind the feature controller", () => {
     expect(workspaceSource).toContain("useJobCancellationController");
     expect(workspaceSource).not.toContain(

@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 
 const workspaceSource = readFileSync(
   new URL(
-    "../../../src/features/workspace/NmrWorkspace.tsx",
+    "../../../src/features/workspace/Workspace.tsx",
     import.meta.url
   ),
   "utf8"
 );
 
-describe("NmrWorkspace analysis-discovery ownership", () => {
+describe("Workspace analysis-discovery ownership", () => {
   it("keeps AnalysisKind and AnalysisProvider state behind controllers", () => {
     expect(workspaceSource).toContain("useAnalysisKindController");
     expect(workspaceSource).toContain("useAnalysisProviderController");

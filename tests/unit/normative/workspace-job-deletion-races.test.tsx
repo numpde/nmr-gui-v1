@@ -28,7 +28,7 @@ import {
   analysisKindRef,
   projectRef
 } from "../helpers/public-api-refs";
-import { NmrWorkspace } from "../helpers/workspace-ports";
+import { Workspace } from "../helpers/workspace-ports";
 
 const INITIAL_API_ORIGIN = "https://api.example.test";
 const REPLACEMENT_API_ORIGIN = "https://next-api.example.test";
@@ -39,7 +39,7 @@ const FIXTURE_FINGERPRINT = requireSha256Fingerprint(
   `sha256:${"a".repeat(64)}`
 );
 
-describe("NMR workspace Job-deletion ownership races", () => {
+describe("Workspace Job-deletion ownership races", () => {
   afterEach(() => {
     cleanup();
     window.localStorage.clear();
@@ -58,7 +58,7 @@ describe("NMR workspace Job-deletion ownership races", () => {
     );
     const workspacePorts = { signSigningMaterial, runJobList, runJobDeletion };
     const { rerender } = render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={{ nmrApiOrigin: INITIAL_API_ORIGIN }}
         workspacePorts={workspacePorts}
       />
@@ -74,7 +74,7 @@ describe("NMR workspace Job-deletion ownership races", () => {
     await screen.findByText("Preparing Job deletion.");
 
     rerender(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={{ nmrApiOrigin: REPLACEMENT_API_ORIGIN }}
         workspacePorts={workspacePorts}
       />
@@ -100,7 +100,7 @@ describe("NMR workspace Job-deletion ownership races", () => {
     });
     const workspacePorts = { runJobList, runJobDeletion };
     const { rerender } = render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={{ nmrApiOrigin: INITIAL_API_ORIGIN }}
         workspacePorts={workspacePorts}
       />
@@ -111,7 +111,7 @@ describe("NMR workspace Job-deletion ownership races", () => {
     await screen.findByText("Waiting for the Job deletion response.");
 
     rerender(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={{ nmrApiOrigin: REPLACEMENT_API_ORIGIN }}
         workspacePorts={workspacePorts}
       />
@@ -159,7 +159,7 @@ describe("NMR workspace Job-deletion ownership races", () => {
       return pendingDeletionResult.promise;
     });
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={{ nmrApiOrigin: INITIAL_API_ORIGIN }}
         workspacePorts={{
           signSigningMaterial,
@@ -209,7 +209,7 @@ describe("NMR workspace Job-deletion ownership races", () => {
         ({ status: "committed", httpStatus: 204 })
     );
     const { unmount } = render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={{ nmrApiOrigin: INITIAL_API_ORIGIN }}
         workspacePorts={{ signSigningMaterial, runJobList, runJobDeletion }}
       />

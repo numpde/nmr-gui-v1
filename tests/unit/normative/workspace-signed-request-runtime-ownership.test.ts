@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 
 const workspaceSource = readFileSync(
   new URL(
-    "../../../src/features/workspace/NmrWorkspace.tsx",
+    "../../../src/features/workspace/Workspace.tsx",
     import.meta.url
   ),
   "utf8"
 );
 
-describe("NmrWorkspace signed-request runtime ownership", () => {
+describe("Workspace signed-request runtime ownership", () => {
   it("keeps request lifetimes and evidence behind the headless runtime", () => {
     expect(workspaceSource).toContain("useSignedRequestRuntime");
     expect(workspaceSource).not.toContain("createRequestLifetimeRegistry");

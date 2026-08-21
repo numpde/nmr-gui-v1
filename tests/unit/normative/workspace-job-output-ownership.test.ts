@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const workspaceSource = readFileSync(new URL("../../../src/features/workspace/NmrWorkspace.tsx", import.meta.url), "utf8");
+const workspaceSource = readFileSync(new URL("../../../src/features/workspace/Workspace.tsx", import.meta.url), "utf8");
 const projectionSource = readFileSync(new URL("../../../src/features/workspace/WorkspaceProjection.tsx", import.meta.url), "utf8");
 const executionPanelSource = readFileSync(new URL("../../../src/features/workspace/ExecutionAttemptsPanel.tsx", import.meta.url), "utf8");
 const resultsPanelSource = readFileSync(new URL("../../../src/features/workspace/AnalysisResultsPanel.tsx", import.meta.url), "utf8");

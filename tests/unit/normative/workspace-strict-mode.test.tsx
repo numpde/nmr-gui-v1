@@ -27,7 +27,7 @@ import {
   CLIENT_SIGNING_CREDENTIAL_ID,
   CLIENT_SIGNING_JSON
 } from "../helpers/client-signing-credential";
-import { NmrWorkspace } from "../helpers/workspace-ports";
+import { Workspace } from "../helpers/workspace-ports";
 
 const RUNTIME_CONFIG = {
   nmrApiOrigin: "https://api.example.test"
@@ -64,14 +64,14 @@ function credentialStore() {
 
 afterEach(cleanup);
 
-describe("NMR workspace Strict Mode lifecycle", () => {
+describe("Workspace Strict Mode lifecycle", () => {
   it("keeps credential import operational after the Effect lifecycle probe", async () => {
     const user = userEvent.setup();
     const importClientSigningJson = vi.fn(importClientSigningJsonImpl);
     const store = credentialStore();
     render(
       <StrictMode>
-        <NmrWorkspace
+        <Workspace
           runtimeConfig={RUNTIME_CONFIG}
           workspacePorts={{
             importClientSigningJson,
@@ -145,7 +145,7 @@ describe("NMR workspace Strict Mode lifecycle", () => {
           };
       return (
         <Suspense fallback={<p>Suspended candidate</p>}>
-          <NmrWorkspace
+          <Workspace
             runtimeConfig={RUNTIME_CONFIG}
             workspacePorts={workspacePorts}
           />

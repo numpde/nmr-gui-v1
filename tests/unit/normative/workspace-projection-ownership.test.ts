@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const workspace = readFileSync(new URL("../../../src/features/workspace/NmrWorkspace.tsx", import.meta.url), "utf8");
+const workspace = readFileSync(new URL("../../../src/features/workspace/Workspace.tsx", import.meta.url), "utf8");
 const projection = readFileSync(new URL("../../../src/features/workspace/WorkspaceProjection.tsx", import.meta.url), "utf8");
 
 describe("workspace projection ownership", () => {

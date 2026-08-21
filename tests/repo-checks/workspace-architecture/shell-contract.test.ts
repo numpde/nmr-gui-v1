@@ -1,4 +1,4 @@
-// NmrWorkspace assembles capabilities and consequences, while coordinators
+// Workspace assembles capabilities and consequences, while coordinators
 // own asynchronous runner lifecycles.
 
 import { describe, it } from "vitest";
@@ -52,7 +52,7 @@ const expectedRunnerOwners: Readonly<Record<string, readonly string[]>> =
   });
 
 describe("workspace shell architecture", () => {
-  it("NmrWorkspace owns no asynchronous workflow lifecycle", () => {
+  it("Workspace owns no asynchronous workflow lifecycle", () => {
     expectNoViolations(
       workspaceShellViolations().map((violation) =>
         formatWorkspaceShellViolation(violation)

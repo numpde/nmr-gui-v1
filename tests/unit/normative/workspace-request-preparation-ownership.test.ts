@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const workspace = readFileSync(new URL("../../../src/features/workspace/NmrWorkspace.tsx", import.meta.url), "utf8");
+const workspace = readFileSync(new URL("../../../src/features/workspace/Workspace.tsx", import.meta.url), "utf8");
 const signed = readFileSync(new URL("../../../src/features/workspace/signed-request-preparation.ts", import.meta.url), "utf8");
 const jobCreate = readFileSync(new URL("../../../src/features/workspace/job-create-request-preparation.ts", import.meta.url), "utf8");
 const jobCreateCoordinator = readFileSync(new URL("../../../src/features/workspace/coordinators/job-create-coordinator.ts", import.meta.url), "utf8");

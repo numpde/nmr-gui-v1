@@ -19,7 +19,7 @@ export { isAsyncFunction };
 export const APP_ROOT = process.cwd();
 export const APP_SOURCE_ROOT = resolve(APP_ROOT, "src");
 export const WORKSPACE_ROOT = resolve(APP_SOURCE_ROOT, "features/workspace");
-export const NMR_WORKSPACE = join(WORKSPACE_ROOT, "NmrWorkspace.tsx");
+export const WORKSPACE = join(WORKSPACE_ROOT, "Workspace.tsx");
 export const WORKSPACE_PROJECTION = join(
   WORKSPACE_ROOT,
   "WorkspaceProjection.tsx"

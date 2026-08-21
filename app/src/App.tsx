@@ -1,7 +1,7 @@
 import "./styles/app.css";
 
 import type { RuntimeConfig } from "./config/runtime-config";
-import { NmrWorkspace } from "./features/workspace/NmrWorkspace";
+import { Workspace } from "./features/workspace/Workspace";
 import type { WorkspacePorts } from "./features/workspace/workspace-ports";
 import { FeatureErrorBoundary } from "./ui/FeatureErrorBoundary";
 import ThemeToggle from "./ui/ThemeToggle";
@@ -20,17 +20,17 @@ export function App({ runtimeConfig, workspacePorts }: AppProps) {
       <main className="app-shell" aria-labelledby="app-title">
         <header className="app-header">
           <h1 id="app-title" className="app-title">
-            Molecular debugger
+            Workspace A
           </h1>
           <ThemeToggle />
         </header>
         {/* This last-resort boundary owns failures in the workspace state owner. */}
         <FeatureErrorBoundary
           failureMessage="Workspace state and unfinished recovery information were cleared. An API request may still have taken effect. Check the current API state before repeating an action."
-          label="Molecular debugger"
+          label="Workspace A"
           retryLabel="Restart workspace"
         >
-          <NmrWorkspace
+          <Workspace
             runtimeConfig={runtimeConfig}
             workspacePorts={workspacePorts}
           />

@@ -1443,7 +1443,7 @@ describe("repository shape", () => {
 
   it("keeps browser runtime assets local to the app bundle", () => {
     const allowedHttpLiterals = new Map([
-      ["app/src/features/workspace/NmrWorkspace.tsx", ['startsWith("http://")']],
+      ["app/src/features/workspace/Workspace.tsx", ['startsWith("http://")']],
       [
         "app/src/auth/user-signing-import-contract.ts",
         ['"https://json-schema.org/draft/2020-12/schema"']

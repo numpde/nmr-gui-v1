@@ -40,7 +40,7 @@ test("production startup contains a failed dynamic dependency", {
     assert.equal(indexResponse?.status(), 200);
     assert.equal(entryResponse.status(), 200);
     await page.getByRole("heading", {
-      name: "Molecular debugger unavailable",
+      name: "Workspace unavailable",
       exact: true
     }).waitFor({ state: "visible" });
 
@@ -52,9 +52,9 @@ test("production startup contains a failed dynamic dependency", {
       startupFailure.requestPaths[entryIndex + 1],
       startupFailure.failedDependencyPath
     );
-    assert.equal(await page.title(), "Molecular debugger unavailable");
+    assert.equal(await page.title(), "Workspace unavailable");
     assert.equal(await page.getByRole("heading", {
-      name: "Molecular debugger",
+      name: "Workspace A",
       exact: true
     }).count(), 0);
 

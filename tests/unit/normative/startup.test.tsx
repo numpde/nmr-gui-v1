@@ -12,6 +12,7 @@ describe("application startup", () => {
   afterEach(() => {
     document.body.replaceChildren();
     document.title = "";
+    window.history.replaceState(null, "", "/");
     vi.doUnmock(bootstrapPath);
     vi.doUnmock(browserCompositionPath);
     vi.resetModules();
@@ -77,6 +78,7 @@ describe("application startup", () => {
       rootElement,
       browserWorkspacePorts
     );
+    expect(window.location.pathname).toBe("/v1a");
   });
 
   it("explains an API-contract rejection without exposing its diagnostic", async () => {
@@ -103,7 +105,7 @@ describe("application startup", () => {
       contractDiagnostic
     );
     expect(consoleError).toHaveBeenCalledWith(
-      "NMR GUI application could not start:",
+      "Workspace application could not start:",
       contractDiagnostic
     );
   });
@@ -116,7 +118,7 @@ function expectSafeStartupFailure(
   diagnostic?: string
 ): void {
   expect(within(rootElement).getByRole("heading", {
-    name: "Molecular debugger unavailable"
+    name: "Workspace unavailable"
   })).toBeTruthy();
   const renderedFailure = rootElement.textContent ?? "";
   expect(within(rootElement).getByRole("alert").textContent).toContain(
@@ -132,16 +134,16 @@ function expectSafeStartupFailure(
       "installed application files do not agree about the API contract"
     );
     expect(renderedFailure).toContain(
-      "rebuild and redeploy the GUI from one revision"
+      "rebuild and redeploy the application from one revision"
     );
   } else {
     expect(renderedFailure).toContain("could not complete startup");
     expect(renderedFailure).not.toContain("API contract");
   }
-  expect(document.title).toBe("Molecular debugger unavailable");
+  expect(document.title).toBe("Workspace unavailable");
   expect(consoleError).toHaveBeenCalledOnce();
   expect(consoleError).toHaveBeenCalledWith(
-    "NMR GUI application could not start:",
+    "Workspace application could not start:",
     expect.any(String)
   );
 }

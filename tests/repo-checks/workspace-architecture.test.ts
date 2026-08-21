@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 const repoRoot = "/repo";
 const productionRoot = "app/src";
 const workspaceRoot = "app/src/features/workspace";
-const nmrWorkspace = `${workspaceRoot}/NmrWorkspace.tsx`;
+const workspaceShell = `${workspaceRoot}/Workspace.tsx`;
 const requestLifetime = `${workspaceRoot}/request-lifetime.ts`;
 const contextTransition = `${workspaceRoot}/workspace-context-transition.ts`;
 const contextTransitionExecutor = `${workspaceRoot}/workspace-context-transition-executor.ts`;
@@ -875,7 +875,7 @@ describe("workspace architecture", () => {
       /\/signed-request-runtime$/,
       /\/signed-request-preparation$/,
       /\/request-lifetime$/,
-      /\/NmrWorkspace$/,
+      /\/Workspace$/,
       /\/WorkspaceProjection$/,
       /\/client-signing-credential$/
     ];
@@ -892,7 +892,7 @@ describe("workspace architecture", () => {
       panelComponentModule,
       controllerModule,
       /\/WorkspaceProjection$/,
-      /\/NmrWorkspace$/,
+      /\/Workspace$/,
       workspacePortsModule,
       /\/signed-request-runtime$/,
       /\/signed-request-preparation$/,
@@ -927,7 +927,7 @@ describe("workspace architecture", () => {
       panelComponentModule,
       panelModelModule,
       /\/WorkspaceProjection$/,
-      /\/NmrWorkspace$/
+      /\/Workspace$/
     ];
     const violations: string[] = [];
     for (const file of requestPreparationFiles()) {
@@ -1039,7 +1039,7 @@ describe("workspace architecture", () => {
     expectNoViolations(violations);
   });
 
-  it("keeps production composition in NmrWorkspace", () => {
+  it("keeps production composition in Workspace", () => {
     const compositionTargets = new Set(
       controllerBindingFiles().map(moduleStem).concat([
         `${workspaceRoot}/use-signed-request-runtime`,
@@ -1052,9 +1052,9 @@ describe("workspace architecture", () => {
         !edge.typeOnly &&
         edge.target !== null &&
         compositionTargets.has(moduleStem(edge.target)) &&
-        edge.from !== nmrWorkspace
+        edge.from !== workspaceShell
       )
-      .map((edge) => importViolation(edge, "only NmrWorkspace may consume this composition authority"));
+      .map((edge) => importViolation(edge, "only Workspace may consume this composition authority"));
     expectNoViolations(violations);
   });
 
@@ -1101,15 +1101,15 @@ describe("workspace architecture", () => {
         !edge.typeOnly &&
         edge.target !== null &&
         edge.target.startsWith(`${coordinatorRoot}/`) &&
-        edge.from !== nmrWorkspace
-      ) violations.push(importViolation(edge, "only NmrWorkspace may runtime-import coordinators"));
+        edge.from !== workspaceShell
+      ) violations.push(importViolation(edge, "only Workspace may runtime-import coordinators"));
     }
     expectNoViolations(violations);
   });
 
   it("requires exact local coordinator Ports contracts and runtime projections", () => {
     const violations: string[] = [];
-    const workspaceSource = sourceFile(nmrWorkspace);
+    const workspaceSource = sourceFile(workspaceShell);
     const workspaceSatisfies = new Set<string>();
     const visitWorkspace = (node: ts.Node): void => {
       if (
@@ -1197,7 +1197,7 @@ describe("workspace architecture", () => {
       }
 
       if (!workspaceSatisfies.has(`${contract.factory}:${contract.ports}`)) {
-        violations.push(`${nmrWorkspace} does not satisfy ${contract.ports} at ${contract.factory}`);
+        violations.push(`${workspaceShell} does not satisfy ${contract.ports} at ${contract.factory}`);
       }
     }
     for (const binding of [
@@ -1214,7 +1214,7 @@ describe("workspace architecture", () => {
       'method: "PUT"'
     ]) {
       if (!workspaceSource.getText().includes(binding)) {
-        violations.push(`${nmrWorkspace} omits exact transport binding ${binding}`);
+        violations.push(`${workspaceShell} omits exact transport binding ${binding}`);
       }
     }
     expectNoViolations(violations);
@@ -1250,10 +1250,10 @@ describe("workspace architecture", () => {
       ["buildJobDeletionUrl", owner],
       ["runJobDeletion", owner]
     ]);
-    expect(sourceFile(nmrWorkspace).getText()).not.toContain(
+    expect(sourceFile(workspaceShell).getText()).not.toContain(
       "buildJobDeletionUrl("
     );
-    expect(sourceFile(nmrWorkspace).getText()).not.toContain(
+    expect(sourceFile(workspaceShell).getText()).not.toContain(
       "runJobDeletion("
     );
   });
@@ -1269,10 +1269,10 @@ describe("workspace architecture", () => {
       ["buildJobStateUpdateUrl", owner],
       ["runJobStateUpdate", owner]
     ]);
-    expect(sourceFile(nmrWorkspace).getText()).not.toContain(
+    expect(sourceFile(workspaceShell).getText()).not.toContain(
       "buildJobStateUpdateUrl("
     );
-    expect(sourceFile(nmrWorkspace).getText()).not.toContain(
+    expect(sourceFile(workspaceShell).getText()).not.toContain(
       "runJobStateUpdate("
     );
   });
@@ -1290,8 +1290,8 @@ describe("workspace architecture", () => {
     }
     expect(owners.get("runJobRead")).toEqual([...expected.keys()]);
     expect(owners.get("buildJobReadUrl")).toEqual([...expected.keys()]);
-    expect(sourceFile(nmrWorkspace).getText()).not.toContain("runJobRead(");
-    expect(sourceFile(nmrWorkspace).getText()).not.toContain("buildJobReadUrl(");
+    expect(sourceFile(workspaceShell).getText()).not.toContain("runJobRead(");
+    expect(sourceFile(workspaceShell).getText()).not.toContain("buildJobReadUrl(");
     for (const [file, owner] of expected) {
       const source = sourceFile(file).getText();
       expect(source).toContain(`\"${owner}\"`);
@@ -1300,7 +1300,7 @@ describe("workspace architecture", () => {
     const selectedImporters = allResolvedLocalImports()
       .filter((edge) => edge.target === `${coordinatorRoot}/selected-job-read-coordinator.ts` && !edge.typeOnly)
       .map((edge) => edge.from);
-    expect(selectedImporters).toEqual([nmrWorkspace]);
+    expect(selectedImporters).toEqual([workspaceShell]);
   });
 
   it("assigns AnalysisResult transport to its coupled coordinator", () => {
@@ -1314,8 +1314,8 @@ describe("workspace architecture", () => {
       const owners = callExpressionOwnership(new Set([name])).map((call) => call.owner);
       expect(owners).toEqual([expected]);
     }
-    expect(sourceFile(nmrWorkspace).getText()).not.toMatch(/runJobAnalysisResult(?:List|Read)\s*\(/);
-    expect(sourceFile(nmrWorkspace).getText()).not.toMatch(/buildJobAnalysisResult(?:List|Read)Url\s*\(/);
+    expect(sourceFile(workspaceShell).getText()).not.toMatch(/runJobAnalysisResult(?:List|Read)\s*\(/);
+    expect(sourceFile(workspaceShell).getText()).not.toMatch(/buildJobAnalysisResult(?:List|Read)Url\s*\(/);
   });
 
   it("assigns ExecutionAttempt transport to its exact coordinator", () => {
@@ -1327,7 +1327,7 @@ describe("workspace architecture", () => {
       expect(callExpressionOwnership(new Set([name])).map((call) => call.owner))
         .toEqual([expected]);
     }
-    const workspaceSource = sourceFile(nmrWorkspace).getText();
+    const workspaceSource = sourceFile(workspaceShell).getText();
     expect(workspaceSource).not.toMatch(/runJobExecutionAttemptList\s*\(/);
     expect(workspaceSource).not.toMatch(/buildJobExecutionAttemptListUrl\s*\(/);
   });
@@ -1339,8 +1339,8 @@ describe("workspace architecture", () => {
       expect(callExpressionOwnership(new Set([name])).map((call) => call.owner))
         .toEqual([expected]);
     }
-    expect(sourceFile(nmrWorkspace).getText()).not.toMatch(/runJobList\s*\(/);
-    expect(sourceFile(nmrWorkspace).getText()).not.toMatch(/buildJobListUrl\s*\(/);
+    expect(sourceFile(workspaceShell).getText()).not.toMatch(/runJobList\s*\(/);
+    expect(sourceFile(workspaceShell).getText()).not.toMatch(/buildJobListUrl\s*\(/);
     const ports = portsTypeDeclaration(
       coordinatorSource,
       "JobListReadCoordinatorPorts"
@@ -1366,7 +1366,7 @@ describe("workspace architecture", () => {
       expect(callExpressionOwnership(new Set([name])).map((call) => call.owner))
         .toEqual([expected]);
     }
-    const workspaceSource = sourceFile(nmrWorkspace).getText();
+    const workspaceSource = sourceFile(workspaceShell).getText();
     expect(workspaceSource).not.toMatch(/runProjectList\s*\(/);
     expect(workspaceSource).not.toMatch(/buildProjectListUrl\s*\(/);
     const ports = portsTypeDeclaration(
@@ -1388,7 +1388,7 @@ describe("workspace architecture", () => {
     const importers = allResolvedLocalImports()
       .filter((edge) => edge.target === expected && !edge.typeOnly)
       .map((edge) => edge.from);
-    expect(importers).toEqual([nmrWorkspace]);
+    expect(importers).toEqual([workspaceShell]);
   });
 
   it("assigns hierarchical directory discovery transport to its exact coordinator", () => {
@@ -1521,7 +1521,7 @@ describe("workspace architecture", () => {
     const violations: string[] = [];
     const importers = importOwners(moduleStem(contextTransitionExecutor));
     for (const importer of importers) {
-      if (importer !== nmrWorkspace) {
+      if (importer !== workspaceShell) {
         violations.push(`${importer} runtime-imports workspace-context-transition-executor`);
       }
     }
@@ -1542,7 +1542,7 @@ describe("workspace architecture", () => {
       /WorkspaceProjection$/,
       /use-.*-controller$/,
       /-controller$/,
-      /NmrWorkspace$/
+      /Workspace$/
     ];
     for (const edge of resolvedLocalImports(contextTransition)) {
       if (edge.target === null || edge.typeOnly) continue;
@@ -1667,8 +1667,8 @@ describe("workspace architecture", () => {
     }
     for (const target of [moduleStem(credentialImportRuntime), moduleStem(tabLocalRecoveryGuard)]) {
       for (const owner of importOwners(target)) {
-        if (owner !== nmrWorkspace) {
-          violations.push(`${owner} runtime-imports ${target}; only ${nmrWorkspace} may consume it`);
+        if (owner !== workspaceShell) {
+          violations.push(`${owner} runtime-imports ${target}; only ${workspaceShell} may consume it`);
         }
       }
     }

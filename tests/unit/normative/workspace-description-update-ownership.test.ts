@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 
 const workspaceSource = readFileSync(
   new URL(
-    "../../../src/features/workspace/NmrWorkspace.tsx",
+    "../../../src/features/workspace/Workspace.tsx",
     import.meta.url
   ),
   "utf8"
 );
 
-describe("NmrWorkspace description-update ownership", () => {
+describe("Workspace description-update ownership", () => {
   it("keeps description-update state behind the feature controller", () => {
     expect(workspaceSource).toContain("useJobDescriptionUpdateController");
     expect(workspaceSource).not.toContain(

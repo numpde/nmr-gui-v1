@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 
 const workspaceSource = readFileSync(
   new URL(
-    "../../../src/features/workspace/NmrWorkspace.tsx",
+    "../../../src/features/workspace/Workspace.tsx",
     import.meta.url
   ),
   "utf8"
 );
 
-describe("NmrWorkspace Signing presentation ownership", () => {
+describe("Workspace Signing presentation ownership", () => {
   it("keeps orchestration while delegating Signing and authentication JSX", () => {
     expect(workspaceSource).toContain("<SigningPanel");
     expect(workspaceSource).toContain("<AuthenticationVerificationPanel");

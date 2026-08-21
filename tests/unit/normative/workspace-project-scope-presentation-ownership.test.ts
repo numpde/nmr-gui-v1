@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const workspaceSource = readFileSync(
   new URL(
-    "../../../src/features/workspace/NmrWorkspace.tsx",
+    "../../../src/features/workspace/Workspace.tsx",
     import.meta.url
   ),
   "utf8"
@@ -19,7 +19,7 @@ const projectionSource = readFileSync(
   new URL("../../../src/features/workspace/WorkspaceProjection.tsx", import.meta.url),
   "utf8"
 );
-describe("NmrWorkspace Project-scope presentation ownership", () => {
+describe("Workspace Project-scope presentation ownership", () => {
   it("delegates Project and AnalysisKind rendering without target props", () => {
     expect(projectionSource).toContain("<ProjectScopePanel");
     expect(projectionSource).toContain("projectScopePanelModel(");

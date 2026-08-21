@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const workspaceSource = readFileSync(
-  new URL("../../../src/features/workspace/NmrWorkspace.tsx", import.meta.url),
+  new URL("../../../src/features/workspace/Workspace.tsx", import.meta.url),
   "utf8"
 );
 const coordinatorSource = readFileSync(
@@ -13,7 +13,7 @@ const coordinatorSource = readFileSync(
   "utf8"
 );
 
-describe("NmrWorkspace Job-create ownership", () => {
+describe("Workspace Job-create ownership", () => {
   it("keeps Job-create state transitions behind the feature controller/coordinator", () => {
     expect(workspaceSource).toContain("useJobCreateController");
     expect(workspaceSource).not.toContain("jobCreateController.beginSigning");

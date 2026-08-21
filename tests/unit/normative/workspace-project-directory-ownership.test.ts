@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 
 const workspaceSource = readFileSync(
   new URL(
-    "../../../src/features/workspace/NmrWorkspace.tsx",
+    "../../../src/features/workspace/Workspace.tsx",
     import.meta.url
   ),
   "utf8"
 );
 
-describe("NmrWorkspace Project-directory ownership", () => {
+describe("Workspace Project-directory ownership", () => {
   it("keeps Project discovery and selection behind one controller", () => {
     expect(workspaceSource).toContain("useProjectDirectoryController");
     expect(workspaceSource).not.toContain(

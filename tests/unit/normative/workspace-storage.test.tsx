@@ -25,7 +25,7 @@ import {
   credentialRef
 } from "../helpers/client-signing-credential";
 import {
-  NmrWorkspace
+  Workspace
 } from "../helpers/workspace-ports";
 
 const RUNTIME_CONFIG = {
@@ -33,7 +33,7 @@ const RUNTIME_CONFIG = {
 };
 const OTHER_CREDENTIAL_ID = credentialRef("credential:user:other-user:initial");
 
-describe("NMR workspace credential storage", () => {
+describe("Workspace credential storage", () => {
   beforeEach(() => {
     window.localStorage.clear();
     vi.restoreAllMocks();
@@ -43,7 +43,7 @@ describe("NMR workspace credential storage", () => {
 
   it("keeps imported credential material out of localStorage", async () => {
     const user = userEvent.setup();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} />);
 
     await enterReadyCredential(user);
 
@@ -59,7 +59,7 @@ describe("NMR workspace credential storage", () => {
       })
     );
     render(
-      <NmrWorkspace
+      <Workspace
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{ runAuthenticationVerification }}
       />
@@ -78,7 +78,7 @@ describe("NMR workspace credential storage", () => {
   it("remembers a non-extractable signing capability and restores it", async () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       rememberedSigningCredentialStore: store.port
     }} />);
 
@@ -94,7 +94,7 @@ describe("NMR workspace credential storage", () => {
     ]);
 
     cleanup();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       rememberedSigningCredentialStore: store.port
     }} />);
 
@@ -115,7 +115,7 @@ describe("NMR workspace credential storage", () => {
       }
     ]);
 
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       rememberedSigningCredentialStore: store.port
     }} />);
 
@@ -164,7 +164,7 @@ describe("NMR workspace credential storage", () => {
       abort() { this.onabort?.(); }
     }
     vi.stubGlobal("FileReader", PendingFileReader);
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       rememberedSigningCredentialStore: store.port
     }} />);
     await waitFor(() => expect(store.port.read).toHaveBeenCalledOnce());
@@ -204,7 +204,7 @@ describe("NMR workspace credential storage", () => {
     store.port.read.mockImplementationOnce(() => new Promise((resolve) => {
       resolveRead = resolve;
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       rememberedSigningCredentialStore: store.port
     }} />);
     await waitFor(() => expect(store.port.read).toHaveBeenCalledOnce());
@@ -227,7 +227,7 @@ describe("NMR workspace credential storage", () => {
   it("keeps the retention action mounted and focused while storage settles", async () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       rememberedSigningCredentialStore: store.port
     }} />);
     await enterReadyCredential(user);
@@ -259,7 +259,7 @@ describe("NMR workspace credential storage", () => {
   it("forgets durable and in-memory credential authority together", async () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       rememberedSigningCredentialStore: store.port
     }} />);
     await enterRememberedCredential(user);
@@ -274,7 +274,7 @@ describe("NMR workspace credential storage", () => {
   it("reconciles browser-wide retention on focus without replacing the live credential", async () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       rememberedSigningCredentialStore: store.port
     }} />);
     await enterRememberedCredential(user);
@@ -319,7 +319,7 @@ describe("NMR workspace credential storage", () => {
   it("requires an explicit retry after another tab wins credential retention", async () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       rememberedSigningCredentialStore: store.port
     }} />);
     await enterRememberedCredential(user);
@@ -361,7 +361,7 @@ describe("NMR workspace credential storage", () => {
   it("forgets the live credential without removing another tab's saved credential", async () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       rememberedSigningCredentialStore: store.port
     }} />);
     await enterRememberedCredential(user);
@@ -394,7 +394,7 @@ describe("NMR workspace credential storage", () => {
   it("accepts a Forget already completed by another tab", async () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       rememberedSigningCredentialStore: store.port
     }} />);
     await enterRememberedCredential(user);
@@ -420,13 +420,13 @@ describe("NMR workspace credential storage", () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
     const { rerender } = render(
-      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      <Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
         rememberedSigningCredentialStore: store.port
       }} />
     );
     await enterRememberedCredential(user);
 
-    rerender(<NmrWorkspace
+    rerender(<Workspace
       runtimeConfig={{ nmrApiOrigin: "https://other-api.example.test" }}
       workspacePorts={{ rememberedSigningCredentialStore: store.port }}
     />);
@@ -446,7 +446,7 @@ describe("NMR workspace credential storage", () => {
   it("keeps a failed remember explicit while retaining the session credential", async () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       rememberedSigningCredentialStore: store.port
     }} />);
     await enterReadyCredential(user);
@@ -465,7 +465,7 @@ describe("NMR workspace credential storage", () => {
   it("keeps a remembered credential loaded when durable deletion fails", async () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       rememberedSigningCredentialStore: store.port
     }} />);
     await enterRememberedCredential(user);
@@ -484,7 +484,7 @@ describe("NMR workspace credential storage", () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
     const { rerender } = render(
-      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      <Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
         rememberedSigningCredentialStore: store.port
       }} />
     );
@@ -500,7 +500,7 @@ describe("NMR workspace credential storage", () => {
     expect(button("Forget").disabled).toBe(true);
     expect(screen.queryByText(/Finish or resolve the current Job change/))
       .toBeNull();
-    rerender(<NmrWorkspace
+    rerender(<Workspace
       runtimeConfig={{ nmrApiOrigin: "https://other-api.example.test" }}
       workspacePorts={{ rememberedSigningCredentialStore: store.port }}
     />);
@@ -516,7 +516,7 @@ describe("NMR workspace credential storage", () => {
   it("removes an older remembered credential when its replacement is session-only", async () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       rememberedSigningCredentialStore: store.port
     }} />);
     await enterRememberedCredential(user);
@@ -533,13 +533,13 @@ describe("NMR workspace credential storage", () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
     const { rerender } = render(
-      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      <Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
         rememberedSigningCredentialStore: store.port
       }} />
     );
     await enterRememberedCredential(user);
 
-    rerender(<NmrWorkspace
+    rerender(<Workspace
       runtimeConfig={{ nmrApiOrigin: "https://other-api.example.test" }}
       workspacePorts={{ rememberedSigningCredentialStore: store.port }}
     />);
@@ -549,7 +549,7 @@ describe("NMR workspace credential storage", () => {
     );
 
     cleanup();
-    render(<NmrWorkspace
+    render(<Workspace
       runtimeConfig={{ nmrApiOrigin: "https://other-api.example.test" }}
       workspacePorts={{ rememberedSigningCredentialStore: store.port }}
     />);
@@ -561,13 +561,13 @@ describe("NMR workspace credential storage", () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
     const { rerender } = render(
-      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      <Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
         rememberedSigningCredentialStore: store.port
       }} />
     );
     await enterRememberedCredential(user);
 
-    rerender(<NmrWorkspace
+    rerender(<Workspace
       runtimeConfig={{ nmrApiOrigin: "https://other-api.example.test" }}
       workspacePorts={{ rememberedSigningCredentialStore: store.port }}
     />);
@@ -588,7 +588,7 @@ describe("NMR workspace credential storage", () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
     store.port.read.mockRejectedValueOnce(new Error("invalid record"));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       rememberedSigningCredentialStore: store.port
     }} />);
 
@@ -601,7 +601,7 @@ describe("NMR workspace credential storage", () => {
 
   it("forgets the imported credential from memory", async () => {
     const user = userEvent.setup();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} />);
 
     await enterReadyCredential(user);
     await screen.findByText("Credential ready for this session only.");
@@ -618,7 +618,7 @@ describe("NMR workspace credential storage", () => {
 
   it("keeps the current credential while a replacement is cancelled", async () => {
     const user = userEvent.setup();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} />);
 
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Replace" }));

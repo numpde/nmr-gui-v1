@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 
 const workspaceSource = readFileSync(
   new URL(
-    "../../../src/features/workspace/NmrWorkspace.tsx",
+    "../../../src/features/workspace/Workspace.tsx",
     import.meta.url
   ),
   "utf8"
 );
 
-describe("NmrWorkspace Job-directory ownership", () => {
+describe("Workspace Job-directory ownership", () => {
   it("keeps list, selection, and detail state behind one controller", () => {
     expect(workspaceSource).toContain("useJobDirectoryController");
     for (const cell of [

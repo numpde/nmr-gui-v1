@@ -6,7 +6,7 @@ import { describe, it } from "vitest";
 
 import {
   COORDINATOR_ROOT,
-  NMR_WORKSPACE,
+  WORKSPACE,
   WORKSPACE_PROJECTION,
   browserGlobalViolations,
   callOwnership,
@@ -109,11 +109,11 @@ describe("workspace execution boundaries", () => {
     }
 
     const projectionOwners = runtimeImportOwners(WORKSPACE_PROJECTION);
-    if (JSON.stringify(projectionOwners) !== JSON.stringify([NMR_WORKSPACE])) {
+    if (JSON.stringify(projectionOwners) !== JSON.stringify([WORKSPACE])) {
       violations.push(
         `WorkspaceProjection runtime importers ${JSON.stringify(
           projectionOwners.map((owner) => relativeWorkspace(owner))
-        )} do not equal ["NmrWorkspace.tsx"]`
+        )} do not equal ["Workspace.tsx"]`
       );
     }
 
@@ -131,7 +131,7 @@ describe("workspace execution boundaries", () => {
         callOwnership(new Set([constructor])).map((call) => call.owner)
       )].sort();
       const expected = basename(model) === "signing-panel-model.ts"
-        ? [NMR_WORKSPACE]
+        ? [WORKSPACE]
         : [WORKSPACE_PROJECTION];
       if (JSON.stringify(owners) !== JSON.stringify(expected)) {
         violations.push(
