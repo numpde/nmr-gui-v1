@@ -3,6 +3,7 @@ import { within } from "@testing-library/dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const bootstrapPath = "../../../src/bootstrap";
+const columnBootstrapPath = "../../../src/column-bootstrap";
 const browserCompositionPath =
   "../../../src/features/workspace/browser-workspace-ports";
 const contractDiagnostic =
@@ -14,6 +15,7 @@ describe("application startup", () => {
     document.title = "";
     window.history.replaceState(null, "", "/");
     vi.doUnmock(bootstrapPath);
+    vi.doUnmock(columnBootstrapPath);
     vi.doUnmock(browserCompositionPath);
     vi.resetModules();
   });
@@ -79,6 +81,31 @@ describe("application startup", () => {
       browserWorkspacePorts
     );
     expect(window.location.pathname).toBe("/v1a");
+  });
+
+  it("loads the column workspace without evaluating the panel application", async () => {
+    window.history.replaceState(null, "", "/v1b/?view=wide#results");
+    const panelBootstrapEvaluated = vi.fn();
+    const mountColumnWorkspace = vi.fn();
+    vi.doMock(browserCompositionPath, () => {
+      throw new Error("Panel browser composition must remain unloaded.");
+    });
+    vi.doMock(bootstrapPath, () => {
+      panelBootstrapEvaluated();
+      return { mountApplication: vi.fn() };
+    });
+    vi.doMock(columnBootstrapPath, () => ({ mountColumnWorkspace }));
+    const rootElement = appendRoot();
+    const { startApplication } = await import("../../../src/startup");
+
+    await startApplication(rootElement);
+
+    expect(mountColumnWorkspace).toHaveBeenCalledOnce();
+    expect(mountColumnWorkspace).toHaveBeenCalledWith(rootElement);
+    expect(panelBootstrapEvaluated).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe("/v1b");
+    expect(window.location.search).toBe("?view=wide");
+    expect(window.location.hash).toBe("#results");
   });
 
   it("explains an API-contract rejection without exposing its diagnostic", async () => {

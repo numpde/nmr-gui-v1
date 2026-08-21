@@ -1,10 +1,16 @@
 export async function startApplication(rootElement: HTMLElement): Promise<void> {
-  if (openApplicationRoute() === "not-found") {
+  const route = openApplicationRoute();
+  if (route === "not-found") {
     renderNotFound(rootElement);
     return;
   }
 
   try {
+    if (route === "columns") {
+      const { mountColumnWorkspace } = await import("./column-bootstrap");
+      mountColumnWorkspace(rootElement);
+      return;
+    }
     const { BROWSER_WORKSPACE_PORTS } = await import(
       "./features/workspace/browser-workspace-ports"
     );
@@ -20,7 +26,7 @@ export async function startApplication(rootElement: HTMLElement): Promise<void> 
   }
 }
 
-function openApplicationRoute(): "workspace" | "not-found" {
+function openApplicationRoute(): "panels" | "columns" | "not-found" {
   const { pathname, search, hash } = window.location;
   if (pathname === "/" || pathname === "/v1a/") {
     window.history.replaceState(
@@ -28,9 +34,18 @@ function openApplicationRoute(): "workspace" | "not-found" {
       "",
       `/v1a${search}${hash}`
     );
-    return "workspace";
+    return "panels";
   }
-  return pathname === "/v1a" ? "workspace" : "not-found";
+  if (pathname === "/v1a") return "panels";
+  if (pathname === "/v1b/") {
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `/v1b${search}${hash}`
+    );
+    return "columns";
+  }
+  return pathname === "/v1b" ? "columns" : "not-found";
 }
 
 function renderNotFound(rootElement: HTMLElement): void {

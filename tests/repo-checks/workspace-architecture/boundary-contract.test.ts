@@ -5,9 +5,15 @@ import { basename } from "node:path";
 import { describe, it } from "vitest";
 
 import {
+  APP,
+  COLUMN_BOOTSTRAP,
+  COLUMN_WORKSPACE,
   COORDINATOR_ROOT,
+  PANEL_BOOTSTRAP,
   WORKSPACE,
   PANEL_WORKSPACE,
+  appFiles,
+  appInspector,
   browserGlobalViolations,
   callOwnership,
   expectNoViolations,
@@ -26,6 +32,19 @@ import {
   exportedCallableNames,
   exportedSurfaceNames
 } from "./inspection";
+
+function runtimeClosure(root: string): ReadonlySet<string> {
+  const graph = appInspector.runtimeGraph(appFiles);
+  const reached = new Set<string>();
+  const pending = [root];
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (current === undefined || reached.has(current)) continue;
+    reached.add(current);
+    pending.push(...(graph.get(current) ?? []));
+  }
+  return reached;
+}
 
 function panelModelConstructor(file: string): string {
   return basename(file, ".ts").replace(
@@ -160,6 +179,30 @@ describe("workspace execution boundaries", () => {
         edge.source,
         "view contract imports presentation or execution authority"
       ));
+    expectNoViolations(violations);
+  });
+
+  it("keeps panel and column presentations isolated", () => {
+    const columnGraph = runtimeClosure(COLUMN_BOOTSTRAP);
+    const panelGraph = runtimeClosure(PANEL_BOOTSTRAP);
+    const violations: string[] = [];
+    if (!columnGraph.has(COLUMN_WORKSPACE)) {
+      violations.push("column bootstrap does not reach ColumnWorkspace");
+    }
+    for (const forbidden of [
+      APP,
+      PANEL_BOOTSTRAP,
+      PANEL_WORKSPACE
+    ]) {
+      if (columnGraph.has(forbidden)) {
+        violations.push(`column graph reaches ${appInspector.relative(forbidden)}`);
+      }
+    }
+    for (const forbidden of [COLUMN_BOOTSTRAP, COLUMN_WORKSPACE]) {
+      if (panelGraph.has(forbidden)) {
+        violations.push(`panel graph reaches ${appInspector.relative(forbidden)}`);
+      }
+    }
     expectNoViolations(violations);
   });
 

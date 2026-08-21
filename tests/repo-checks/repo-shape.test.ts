@@ -903,6 +903,7 @@ describe("repository shape", () => {
         expect([
           "App.tsx",
           "bootstrap.tsx",
+          "column-bootstrap.tsx",
           "main.tsx",
           "startup.ts",
           "vite-env.d.ts"

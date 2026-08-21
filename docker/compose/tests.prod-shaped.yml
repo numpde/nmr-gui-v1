@@ -13,3 +13,4 @@ services:
     command:
       - tests/e2e/csp-svg-presentation.test.mjs
       - tests/e2e/startup-containment.test.mjs
+      - tests/e2e/column-workspace-layout.test.mjs

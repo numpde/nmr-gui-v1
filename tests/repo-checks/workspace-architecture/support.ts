@@ -19,12 +19,20 @@ export { isAsyncFunction };
 export const APP_ROOT = process.cwd();
 export const APP_SOURCE_ROOT = resolve(APP_ROOT, "src");
 export const WORKSPACE_ROOT = resolve(APP_SOURCE_ROOT, "features/workspace");
+export const APP = join(APP_SOURCE_ROOT, "App.tsx");
+export const PANEL_BOOTSTRAP = join(APP_SOURCE_ROOT, "bootstrap.tsx");
+export const COLUMN_BOOTSTRAP = join(APP_SOURCE_ROOT, "column-bootstrap.tsx");
 export const WORKSPACE = join(WORKSPACE_ROOT, "Workspace.tsx");
 export const PANEL_WORKSPACE = join(
   WORKSPACE_ROOT,
   "PanelWorkspace.tsx"
 );
 export const WORKSPACE_VIEW = join(WORKSPACE_ROOT, "workspace-view.ts");
+export const COLUMN_WORKSPACE = join(WORKSPACE_ROOT, "ColumnWorkspace.tsx");
+export const BROWSER_WORKSPACE_PORTS = join(
+  WORKSPACE_ROOT,
+  "browser-workspace-ports.ts"
+);
 export const WORKSPACE_PORTS = join(WORKSPACE_ROOT, "workspace-ports.ts");
 export const REQUEST_LIFETIME = join(WORKSPACE_ROOT, "request-lifetime.ts");
 export const CONTEXT_TRANSITION = join(

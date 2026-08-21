@@ -239,6 +239,7 @@ def assert_production_browser(config: dict[str, Any]) -> None:
     if browser.get("command") != [
         "tests/e2e/csp-svg-presentation.test.mjs",
         "tests/e2e/startup-containment.test.mjs",
+        "tests/e2e/column-workspace-layout.test.mjs",
     ]:
         raise AssertionError("production browser proof inventory drifted")
     for name, service in (("web", web), ("browser probe", browser)):
