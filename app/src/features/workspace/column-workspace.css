@@ -128,6 +128,26 @@
   opacity: 0.5;
 }
 
+.column-workspace-root button:not(
+  .column-workspace__card-activation
+):not(:disabled):hover {
+  box-shadow: 0 2px 5px rgb(23 32 51 / 20%);
+}
+
+.column-workspace-root button:not(
+  .column-workspace__card-activation
+):not(:disabled):active {
+  box-shadow: inset 0 0 0 1px rgb(23 32 51 / 20%);
+  transform: translateY(1px);
+}
+
+.column-workspace-root button:not(
+  .column-workspace__card-activation
+):focus-visible {
+  outline: 2px solid #6655d9;
+  outline-offset: 2px;
+}
+
 .column-workspace__item,
 .column-workspace__card-content {
   display: flex;
@@ -163,6 +183,7 @@
   height: 100%;
   padding: 0;
   border: 0;
+  outline: 0;
   background: transparent;
   pointer-events: none;
 }
@@ -187,6 +208,8 @@
 
 .column-workspace__selectable-card:not(
   :has(.column-workspace__card-activation:disabled)
+):not(
+  :has(button:not(.column-workspace__card-activation):hover)
 ):hover {
   border-color: #5040c9;
   box-shadow: 0 2px 6px rgb(23 32 51 / 20%);
