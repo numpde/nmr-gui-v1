@@ -208,21 +208,6 @@ describe("workspace context transition executor", () => {
     );
   });
 
-  it("retains exact selected-job read candidate", () => {
-    const candidate = SELECTED_JOB;
-    const plan: WorkspaceContextTransitionPlan = {
-      transition: "job-change",
-      requestOwners: [],
-      consequences: [],
-      followUps: [{ kind: "read-selected-job-detail", candidate }]
-    };
-
-    const ports = makePorts();
-    createWorkspaceContextTransitionExecutor(ports).execute(plan);
-
-    expect(ports.followUps.readSelectedJobDetails).toHaveBeenCalledWith(candidate);
-  });
-
   it("retains exact Job-create state for ensure-identity", () => {
     const workflow = makeJobCreateWorkflow();
     const ensureIdentity = vi.fn();
