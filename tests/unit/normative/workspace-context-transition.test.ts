@@ -237,6 +237,9 @@ describe("workspace context transition planning", () => {
       expect(edit.candidate).toBe(candidate);
       expect(edit.analysisKindRef).toBe(ANALYSIS_KIND_REF);
       expect(input.jobCreate).toBe(candidate);
+      expect(transition.followUps).toEqual([
+        { kind: "refresh-selected-analysis-providers" }
+      ]);
     }
   );
 
@@ -282,12 +285,15 @@ describe("workspace context transition planning", () => {
       { kind: "reset-execution-attempts" },
       { kind: "clear-job-deletion-feedback-outside-current-scope" }
     ]);
-    expect(transition.followUps).toHaveLength(2);
+    expect(transition.followUps).toHaveLength(3);
     const detail = transition.followUps[0];
     expect(detail?.kind).toBe("read-selected-job-detail");
     if (detail?.kind !== "read-selected-job-detail") return;
     expect(detail.candidate).toBe(candidate);
     expect(transition.followUps[1]).toEqual({
+      kind: "refresh-selected-job-attempts"
+    });
+    expect(transition.followUps[2]).toEqual({
       kind: "refresh-selected-job-results"
     });
     expect(input.detailCandidate).toBe(candidate);
@@ -302,6 +308,7 @@ describe("workspace context transition planning", () => {
     }));
 
     expect(transition.followUps).toEqual([
+      { kind: "refresh-selected-job-attempts" },
       { kind: "refresh-selected-job-results" }
     ]);
   });

@@ -205,6 +205,7 @@ describe("workspace context transition executor", () => {
       requestOwners: [],
       consequences: [],
       followUps: [
+        { kind: "refresh-selected-job-attempts" },
         { kind: "refresh-selected-job-results" },
         { kind: "read-selected-job-detail", candidate }
       ]
@@ -219,6 +220,7 @@ describe("workspace context transition executor", () => {
     executor.execute(plan);
 
     expect(ports.followUps.refreshSelectedJobResults).not.toHaveBeenCalled();
+    expect(ports.followUps.refreshSelectedJobAttempts).toHaveBeenCalledOnce();
     expect(ports.followUps.readSelectedJobDetails).toHaveBeenCalledWith(candidate);
   });
 
@@ -335,7 +337,9 @@ function makePorts(overrides: MakePortsOverrides = {}): WorkspaceContextTransiti
   const followUpDefaults: WorkspaceContextTransitionExecutorPorts["followUps"] = {
     refreshAnalysisKinds: vi.fn(),
     refreshJobs: vi.fn(),
+    refreshSelectedAnalysisProviders: vi.fn(),
     readSelectedJobDetails: vi.fn(),
+    refreshSelectedJobAttempts: vi.fn(),
     refreshSelectedJobResults: vi.fn()
   };
 

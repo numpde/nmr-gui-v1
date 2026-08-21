@@ -3088,7 +3088,7 @@ describe("Workspace credential and signed workflows", () => {
     ).toBe(false);
   });
 
-  it("loads provider hello records only after an explicit operator action", async () => {
+  it("loads provider hello records on selection and permits a manual refresh", async () => {
     const user = userEvent.setup();
     const provider = {
       providerRef: providerRef("provider:alpha"),
@@ -3133,14 +3133,9 @@ describe("Workspace credential and signed workflows", () => {
     await selectProjectScope(user);
     await selectAnalysisKind(user);
 
-    expect(runAnalysisProviderList).not.toHaveBeenCalled();
     const directory = screen.getByRole("region", {
       name: "Analysis provider directory"
     });
-    await user.click(within(directory).getByRole("button", {
-      name: "Refresh providers"
-    }));
-
     await waitFor(() => expect(runAnalysisProviderList).toHaveBeenCalledOnce());
     expect(within(directory).getByText(/Alpha operator \(provider:alpha\)/)).toBeTruthy();
     expect(within(directory).getByText("NMR prediction")).toBeTruthy();
@@ -3244,9 +3239,6 @@ describe("Workspace credential and signed workflows", () => {
       name: "Analysis provider directory"
     });
 
-    await user.click(within(directory).getByRole("button", {
-      name: "Refresh providers"
-    }));
     await user.click(await within(directory).findByRole("button", {
       name: "Load more providers"
     }));
@@ -3264,14 +3256,16 @@ describe("Workspace credential and signed workflows", () => {
 
   it("aborts and ignores provider discovery after Analysis kind changes", async () => {
     const user = userEvent.setup();
-    let resolveProviders!: (result: AnalysisProviderListResult) => void;
-    let requestSignal: AbortSignal | undefined;
+    const providerReadResolvers: Array<
+      (result: AnalysisProviderListResult) => void
+    > = [];
+    const requestSignals: AbortSignal[] = [];
     const runAnalysisProviderList = vi.fn((
       request: SignedAnalysisProviderListRequest
     ) => {
-      requestSignal = request.signal;
+      requestSignals.push(request.signal);
       return new Promise<AnalysisProviderListResult>((resolve) => {
-        resolveProviders = resolve;
+        providerReadResolvers.push(resolve);
       });
     });
     render(
@@ -3286,16 +3280,16 @@ describe("Workspace credential and signed workflows", () => {
     const directory = screen.getByRole("region", {
       name: "Analysis provider directory"
     });
-    await user.click(within(directory).getByRole("button", {
-      name: "Refresh providers"
-    }));
     await waitFor(() => expect(runAnalysisProviderList).toHaveBeenCalledOnce());
 
     await selectAnalysisKind(user, "nmr_short");
 
-    expect(requestSignal?.aborted).toBe(true);
-    expect(within(directory).queryByRole("status")).toBeNull();
-    await act(async () => resolveProviders({
+    await waitFor(() => expect(runAnalysisProviderList).toHaveBeenCalledTimes(2));
+    expect(requestSignals[0]?.aborted).toBe(true);
+    expect(within(directory).getByRole("button", {
+      name: "Refresh providers"
+    }).getAttribute("aria-busy")).toBe("true");
+    await act(async () => providerReadResolvers[0]?.({
       status: "success",
       httpStatus: 200,
       response: {
@@ -3310,6 +3304,11 @@ describe("Workspace credential and signed workflows", () => {
       }
     }));
     expect(within(directory).queryByText("Late operator")).toBeNull();
+    await act(async () => providerReadResolvers[1]?.({
+      status: "success",
+      httpStatus: 200,
+      response: { providers: [], nextCursor: null }
+    }));
   });
 
   it("reads and refreshes the selected Job provider set only on explicit action", async () => {
@@ -8083,7 +8082,7 @@ describe("Workspace credential and signed workflows", () => {
     expect(queryJobListRadio("job:second")).toBeNull();
   });
 
-  it("reads execution attempts only after the explicit operator action", async () => {
+  it("reads execution attempts when a Job is selected", async () => {
     const user = userEvent.setup();
     const specification = testJobSpecification("13 C atoms; proton spectrum");
     const listed = await jobItemWithSpecification("job:first", specification);
@@ -8145,11 +8144,6 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(await findJobListRadio("job:first"));
 
     await waitFor(() => expect(runJobRead).toHaveBeenCalledOnce());
-    expect(runJobExecutionAttemptList).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", {
-      name: "Refresh execution attempts"
-    }));
-
     await waitFor(() => expect(runJobExecutionAttemptList).toHaveBeenCalledOnce());
     expect(runJobExecutionAttemptList).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -8177,12 +8171,14 @@ describe("Workspace credential and signed workflows", () => {
     const specification = testJobSpecification("13 C atoms; proton spectrum");
     const first = await jobItemWithSpecification("job:first", specification);
     const second = await jobItemWithSpecification("job:second", specification);
-    let settleAttempts!: (result: JobExecutionAttemptListResult) => void;
+    const attemptReadResolvers: Array<
+      (result: JobExecutionAttemptListResult) => void
+    > = [];
     const runJobExecutionAttemptList = vi.fn(
       (request: SignedJobExecutionAttemptListRequest) =>
         new Promise<JobExecutionAttemptListResult>((resolve) => {
           expect(request.signal.aborted).toBe(false);
-          settleAttempts = resolve;
+          attemptReadResolvers.push(resolve);
         })
     );
     const runJobRead = vi.fn(async (request: SignedJobReadRequest): Promise<JobReadResult> => ({
@@ -8216,18 +8212,16 @@ describe("Workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
-    await user.click(screen.getByRole("button", {
-      name: "Refresh execution attempts"
-    }));
     await waitFor(() => expect(runJobExecutionAttemptList).toHaveBeenCalledOnce());
     const request = runJobExecutionAttemptList.mock.calls[0]?.[0];
 
     await user.click(getJobListRadio("job:second"));
     expect(request?.signal.aborted).toBe(true);
+    await waitFor(() => expect(runJobExecutionAttemptList).toHaveBeenCalledTimes(2));
     expect(within(screen.getByRole("region", {
       name: "Execution attempts"
-    })).queryByRole("status")).toBeNull();
-    settleAttempts({
+    })).getByRole("status").textContent).toContain("Loading execution attempts");
+    attemptReadResolvers[0]?.({
       status: "success",
       httpStatus: 200,
       response: {
@@ -8248,6 +8242,12 @@ describe("Workspace credential and signed workflows", () => {
     expect(within(screen.getByRole("region", {
       name: "Execution attempts"
     })).queryByText("provider:late")).toBeNull();
+    attemptReadResolvers[1]?.({
+      status: "success",
+      httpStatus: 200,
+      response: { attempts: [], nextCursor: null }
+    });
+    await act(async () => Promise.resolve());
   });
 
   it("exposes result content only after the byte check succeeds", async () => {

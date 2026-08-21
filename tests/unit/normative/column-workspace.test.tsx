@@ -22,7 +22,7 @@ import {
 afterEach(cleanup);
 
 describe("ColumnWorkspace", () => {
-  it("renders six live columns and sends selections to Workspace commands", () => {
+  it("renders seven live columns and sends selections to Workspace commands", () => {
     const project = projectRef("project:alpha");
     const analysis = analysisKindRef("reference");
     const job = requireJobRef(
@@ -47,6 +47,12 @@ describe("ColumnWorkspace", () => {
     const selectProject = vi.fn();
     const selectAnalysisKind = vi.fn();
     const selectJob = vi.fn();
+    const refreshProjects = vi.fn();
+    const refreshAnalysisKinds = vi.fn();
+    const refreshJobs = vi.fn();
+    const refreshProviders = vi.fn();
+    const refreshAttempts = vi.fn();
+    const refreshResults = vi.fn();
     const snapshot = {
       identity: {
         credential: {
@@ -170,10 +176,16 @@ describe("ColumnWorkspace", () => {
         beginReplacement: vi.fn(),
         forget: vi.fn()
       },
-      projectScope: { selectProject, selectAnalysisKind },
-      analysisProvider: { refresh: vi.fn() },
-      jobList: { select: selectJob },
-      executionAttempts: { refresh: vi.fn() }
+      projectScope: {
+        refreshProjects,
+        refreshAnalysisKinds,
+        selectProject,
+        selectAnalysisKind
+      },
+      analysisProvider: { refresh: refreshProviders },
+      jobList: { refresh: refreshJobs, select: selectJob },
+      executionAttempts: { refresh: refreshAttempts },
+      analysisResults: { refresh: refreshResults }
     } as unknown as WorkspaceCommands;
 
     render(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
@@ -183,7 +195,8 @@ describe("ColumnWorkspace", () => {
     )).toEqual([
       "Users",
       "Projects",
-      "Jobs / Analyses",
+      "Analyses",
+      "Jobs",
       "Providers",
       "Attempts",
       "Results"
@@ -200,9 +213,21 @@ describe("ColumnWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: project }));
     fireEvent.click(screen.getByRole("button", { name: /Reference analysis/ }));
     fireEvent.click(screen.getByRole("button", { name: /Reference job/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh projects" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh analyses" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh jobs" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh providers" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh attempts" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh results" }));
 
     expect(selectProject).toHaveBeenCalledWith(project);
     expect(selectAnalysisKind).toHaveBeenCalledWith(analysis);
     expect(selectJob).toHaveBeenCalledWith(job);
+    expect(refreshProjects).toHaveBeenCalledOnce();
+    expect(refreshAnalysisKinds).toHaveBeenCalledOnce();
+    expect(refreshJobs).toHaveBeenCalledOnce();
+    expect(refreshProviders).toHaveBeenCalledOnce();
+    expect(refreshAttempts).toHaveBeenCalledOnce();
+    expect(refreshResults).toHaveBeenCalledOnce();
   });
 });

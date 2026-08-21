@@ -109,20 +109,24 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
 
   return (
     <>
-      <WorkspaceColumn id="projects" title="Projects">
+      <WorkspaceColumn
+        id="projects"
+        title="Projects"
+        actions={(
+          <button
+            type="button"
+            disabled={
+              snapshot.signingReadiness !== "ready" ||
+              projectDiscovery.status === "running" ||
+              snapshot.projectScope.projectSelectionLocked
+            }
+            onClick={commands.projectScope.refreshProjects}
+          >
+            Refresh projects
+          </button>
+        )}
+      >
         <div className="column-workspace__content">
-          {snapshot.signingReadiness === "ready" ? (
-            <button
-              type="button"
-              disabled={
-                projectDiscovery.status === "running" ||
-                snapshot.projectScope.projectSelectionLocked
-              }
-              onClick={commands.projectScope.refreshProjects}
-            >
-              Refresh projects
-            </button>
-          ) : null}
           {projects.map((project) => (
             <button
               type="button"
@@ -140,7 +144,23 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
           <FailureMessage state={projectDiscovery} visible />
         </div>
       </WorkspaceColumn>
-      <WorkspaceColumn id="jobs" title="Jobs / Analyses">
+      <WorkspaceColumn
+        id="analyses"
+        title="Analyses"
+        actions={(
+          <button
+            type="button"
+            disabled={
+              projectScope === undefined ||
+              analysisKindState.status === "running" ||
+              snapshot.projectScope.analysisKindSelectionDisabled
+            }
+            onClick={commands.projectScope.refreshAnalysisKinds}
+          >
+            Refresh analyses
+          </button>
+        )}
+      >
         <div className="column-workspace__content">
           {analysisKinds.map((analysisKind) => (
             <button
@@ -160,6 +180,26 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
               <small>{analysisKind.analysisKindRef}</small>
             </button>
           ))}
+          <FailureMessage
+            state={analysisKindState}
+            visible={analysisFailureIsCurrent}
+          />
+        </div>
+      </WorkspaceColumn>
+      <WorkspaceColumn
+        id="jobs"
+        title="Jobs"
+        actions={(
+          <button
+            type="button"
+            disabled={snapshot.jobList.refresh.status !== "ready"}
+            onClick={commands.jobList.refresh}
+          >
+            Refresh jobs
+          </button>
+        )}
+      >
+        <div className="column-workspace__content">
           {jobs.map((job) => (
             <button
               type="button"
@@ -174,24 +214,25 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
               <small>{job.analysisKindRef} · {job.state}</small>
             </button>
           ))}
-          <FailureMessage
-            state={analysisKindState}
-            visible={analysisFailureIsCurrent}
-          />
           <FailureMessage state={jobListState} visible={jobFailureIsCurrent} />
         </div>
       </WorkspaceColumn>
-      <WorkspaceColumn id="providers" title="Providers">
+      <WorkspaceColumn
+        id="providers"
+        title="Providers"
+        actions={(
+          <button
+            type="button"
+            disabled={
+              providerScope === undefined || providerState.status === "running"
+            }
+            onClick={commands.analysisProvider.refresh}
+          >
+            Refresh providers
+          </button>
+        )}
+      >
         <div className="column-workspace__content">
-          {providerScope === undefined ? null : (
-            <button
-              type="button"
-              disabled={providerState.status === "running"}
-              onClick={commands.analysisProvider.refresh}
-            >
-              Refresh providers
-            </button>
-          )}
           {providers.map((provider) => (
             <article className="column-workspace__item" key={provider.providerRef}>
               <strong>{provider.displayName}</strong>
@@ -202,17 +243,20 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
           <FailureMessage state={providerState} visible={providerFailureIsCurrent} />
         </div>
       </WorkspaceColumn>
-      <WorkspaceColumn id="attempts" title="Attempts">
+      <WorkspaceColumn
+        id="attempts"
+        title="Attempts"
+        actions={(
+          <button
+            type="button"
+            disabled={jobScope === undefined || attemptState.status === "running"}
+            onClick={commands.executionAttempts.refresh}
+          >
+            Refresh attempts
+          </button>
+        )}
+      >
         <div className="column-workspace__content">
-          {jobScope === undefined ? null : (
-            <button
-              type="button"
-              disabled={attemptState.status === "running"}
-              onClick={commands.executionAttempts.refresh}
-            >
-              Refresh attempts
-            </button>
-          )}
           {attempts.map((attempt) => (
             <article
               className="column-workspace__item"
@@ -228,7 +272,19 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
           ) : null}
         </div>
       </WorkspaceColumn>
-      <WorkspaceColumn id="results" title="Results">
+      <WorkspaceColumn
+        id="results"
+        title="Results"
+        actions={(
+          <button
+            type="button"
+            disabled={jobScope === undefined || resultList.status === "running"}
+            onClick={commands.analysisResults.refresh}
+          >
+            Refresh results
+          </button>
+        )}
+      >
         <div className="column-workspace__content">
           {results.map((result) => (
             <article
@@ -250,17 +306,28 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
 }
 
 function WorkspaceColumn({
+  actions,
   children,
   id,
   title
-}: Readonly<{ children: ReactNode; id: string; title: string }>) {
+}: Readonly<{
+  actions?: ReactNode;
+  children: ReactNode;
+  id: string;
+  title: string;
+}>) {
   const headingId = `column-${id}`;
   return (
     <section
       className="column-workspace__column"
       aria-labelledby={headingId}
     >
-      <h2 id={headingId}>{title}</h2>
+      <header className="column-workspace__header">
+        <h2 id={headingId}>{title}</h2>
+        {actions === undefined ? null : (
+          <div className="column-workspace__actions">{actions}</div>
+        )}
+      </header>
       {children}
     </section>
   );

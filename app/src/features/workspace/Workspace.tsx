@@ -520,8 +520,12 @@ export function Workspace({
       refreshAnalysisKinds: (scope) =>
         directoryDiscoveryReadCoordinator.analysisKinds.refreshForScope(scope),
       refreshJobs: (scope) => jobListReadCoordinator.refreshForScope(scope),
+      refreshSelectedAnalysisProviders: () =>
+        directoryDiscoveryReadCoordinator.analysisProviders.refresh(),
       readSelectedJobDetails: (candidate) =>
         selectedJobReadCoordinator.readExact(candidate),
+      refreshSelectedJobAttempts: () =>
+        executionAttemptReadCoordinator.refresh(),
       refreshSelectedJobResults: (scope) => {
         analysisResultReadCoordinator.list.refreshForScope(scope);
       }
