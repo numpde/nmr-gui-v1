@@ -6,9 +6,6 @@ import { requireJobRef } from "../../../src/api/job-ref";
 import {
   ColumnWorkspaceView
 } from "../../../src/features/workspace/ColumnWorkspace";
-import {
-  compactOpaqueIdentifier
-} from "../../../src/ui/OpaqueIdentifier";
 import type {
   WorkspaceCommands,
   WorkspaceSnapshot
@@ -224,7 +221,6 @@ describe("ColumnWorkspace", () => {
       "Attempts",
       "Results"
     ]);
-    expect(screen.getByText(principal)).toBeTruthy();
     const users = screen.getByRole("region", { name: "Users" });
     const activeUser = within(users).getByRole("button", {
       name: `Load projects for ${principal}`
@@ -294,8 +290,8 @@ describe("ColumnWorkspace", () => {
       .toEqual(["+", "↻", "↻", "↻", "↻", "↻", "↻"]);
     expect(headerActions.every((button) => button.closest("header") !== null))
       .toBe(true);
-    const compactJobRef = screen.getByText(compactOpaqueIdentifier(job));
-    const jobCard = compactJobRef.closest("article");
+    const jobRefValue = screen.getByLabelText(job);
+    const jobCard = jobRefValue.closest("article");
     if (jobCard === null) throw new Error("Missing selectable Job card.");
     fireEvent.click(within(jobCard).getByRole("button", {
       name: "Copy Job reference"
@@ -305,19 +301,19 @@ describe("ColumnWorkspace", () => {
     const jobSelection = within(jobCard).getByRole("button", {
       name: "Select Reference job"
     });
-    fireEvent.pointerDown(compactJobRef, {
+    fireEvent.pointerDown(jobRefValue, {
       button: 0,
       clientX: 10,
       clientY: 10,
       isPrimary: true,
       pointerId: 4
     });
-    fireEvent.pointerMove(compactJobRef, {
+    fireEvent.pointerMove(jobRefValue, {
       clientX: 20,
       clientY: 10,
       pointerId: 4
     });
-    fireEvent.click(compactJobRef, { clientX: 10, clientY: 10, detail: 1 });
+    fireEvent.click(jobRefValue, { clientX: 10, clientY: 10, detail: 1 });
     expect(selectJob).not.toHaveBeenCalled();
     fireEvent.click(headerActions[0]!);
     expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
@@ -422,7 +418,12 @@ describe("ColumnWorkspace", () => {
         commands={commands}
       />
     );
-    expect((activeUser as HTMLButtonElement).disabled).toBe(true);
-    expect((rememberedUser as HTMLButtonElement).disabled).toBe(true);
+    const currentUsers = screen.getByRole("region", { name: "Users" });
+    expect(within(currentUsers).getByRole<HTMLButtonElement>("button", {
+      name: `Load projects for ${principal}`
+    }).disabled).toBe(true);
+    expect(within(currentUsers).getByRole<HTMLButtonElement>("button", {
+      name: `Load projects for ${rememberedPrincipal}`
+    }).disabled).toBe(true);
   });
 });
