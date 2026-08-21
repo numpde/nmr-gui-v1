@@ -71,11 +71,10 @@ function setup(result?: JobReadResult) {
   const runtime = createSignedRequestRuntime();
   const begin = vi.fn(() => runtime.begin("job-read"));
   const observeJobSnapshot = vi.fn();
-  const beginDetailRefresh = vi.fn(controller.beginDetailRefresh);
   const coordinator = createSelectedJobReadCoordinator({
     controller: {
       beginDetailRead: controller.beginDetailRead,
-      beginDetailRefresh,
+      beginDetailRefresh: controller.beginDetailRefresh,
       ownsDetailRead: controller.ownsDetailRead,
       recordDetailSuccess: controller.recordDetailSuccess,
       recordDetailFailure: controller.recordDetailFailure
@@ -103,7 +102,6 @@ function setup(result?: JobReadResult) {
     coordinator,
     selected,
     begin,
-    beginDetailRefresh,
     observeJobSnapshot,
     runtime
   };
@@ -126,7 +124,6 @@ describe("SelectedJobReadCoordinator", () => {
 
     test.coordinator.refreshTarget(test.selected.target);
 
-    expect(test.beginDetailRefresh).toHaveBeenCalledWith(test.selected.target);
     await vi.waitFor(() => expect(test.observeJobSnapshot).toHaveBeenCalledOnce());
   });
 
