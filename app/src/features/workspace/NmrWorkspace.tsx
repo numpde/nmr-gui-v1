@@ -25,11 +25,13 @@ import { useJobDeletionController } from "./use-job-deletion-controller";
 import { useJobStateUpdateController } from "./use-job-state-update-controller";
 import {
   jobStateUpdateHasTabLocalRecovery,
-  jobStateUpdateLocksContext
+  jobStateUpdateLocksContext,
+  type JobStateUpdateState
 } from "./job-state-update-workflow";
 import {
   jobDeletionHasTabLocalRecovery,
-  jobDeletionLocksContext
+  jobDeletionLocksContext,
+  type JobDeletionState
 } from "./job-deletion-state";
 import {
   useJobCancellationReconciliation
@@ -135,6 +137,7 @@ import {
 import {
   jobDescriptionUpdateHasTabLocalRecovery,
   jobDescriptionUpdateLocksContext,
+  type JobDescriptionUpdateState,
   type JobDescriptionUpdateTarget
 } from "./job-description-update-workflow";
 import {
@@ -142,7 +145,8 @@ import {
 } from "./job-description-update-start-admission";
 import {
   jobProviderSelectionHasTabLocalRecovery,
-  jobProviderSelectionMutationLocksContext
+  jobProviderSelectionMutationLocksContext,
+  type JobProviderSelectionWorkflow
 } from "./job-provider-selection-workflow";
 import {
   useJobProviderSelectionController
@@ -218,6 +222,25 @@ type NmrWorkspaceProps = {
 };
 
 type SigningReadiness = "credential-required" | "https-required" | "ready";
+
+type JobSelectionMutationStates = Readonly<{
+  descriptionUpdate: JobDescriptionUpdateState;
+  deletion: JobDeletionState;
+  stateUpdate: JobStateUpdateState;
+  providerSelection: JobProviderSelectionWorkflow;
+}>;
+
+function jobSelectionIsLockedByMutation({
+  descriptionUpdate,
+  deletion,
+  stateUpdate,
+  providerSelection
+}: JobSelectionMutationStates): boolean {
+  return jobDescriptionUpdateLocksContext(descriptionUpdate) ||
+    jobDeletionLocksContext(deletion) ||
+    jobStateUpdateLocksContext(stateUpdate) ||
+    jobProviderSelectionMutationLocksContext(providerSelection);
+}
 
 export function NmrWorkspace({
   runtimeConfig,
@@ -653,10 +676,12 @@ export function NmrWorkspace({
   function selectRetainedJobRef(jobRef: JobRef) {
     const scope = readCurrentProjectScope();
     if (scope === undefined) return;
-    if (
-      jobDescriptionUpdateLocksContext(readJobDescriptionUpdate()) ||
-      jobProviderSelectionMutationLocksContext(readJobProviderSelection())
-    ) return;
+    if (jobSelectionIsLockedByMutation({
+      descriptionUpdate: readJobDescriptionUpdate(),
+      deletion: jobDeletionController.read(),
+      stateUpdate: jobStateUpdateController.read(),
+      providerSelection: readJobProviderSelection()
+    })) return;
     const change = jobDirectoryController.selectFromListRef(scope, jobRef);
     if (change !== undefined) {
       jobDirectoryConsequenceExecutor.applySelectionChange(change);
@@ -1311,11 +1336,12 @@ export function NmrWorkspace({
       state: jobList,
       currentScope: currentProjectScope,
       selectedJobRef: selectedJobState?.target.selection ?? null,
-      selectionDisabled:
-        jobDescriptionUpdateLocksContext(jobDescriptionUpdate) ||
-        jobDeletionLocksContext(jobDeletion) ||
-        jobStateUpdateLocksContext(jobStateUpdate) ||
-        jobProviderSelectionMutationLocksContext(jobProviderSelection),
+      selectionDisabled: jobSelectionIsLockedByMutation({
+        descriptionUpdate: jobDescriptionUpdate,
+        deletion: jobDeletion,
+        stateUpdate: jobStateUpdate,
+        providerSelection: jobProviderSelection
+      }),
       selectedProjectRef: projectRef,
       refresh: jobListRefreshView(jobListRefreshAdmission(
         jobList,

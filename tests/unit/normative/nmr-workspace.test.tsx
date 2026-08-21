@@ -5913,6 +5913,51 @@ describe("NMR workspace credential and signed workflows", () => {
       .getByText(/Open/)).toBeTruthy();
   });
 
+  it("keeps Job selection locked while a state update owns its context", async () => {
+    const user = userEvent.setup();
+    const listedJobs = [jobItem("job:first"), jobItem("job:second")];
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", listedJobs)
+    }));
+    let finishUpdate!: (result: JobStateUpdateResult) => void;
+    const runJobStateUpdate = vi.fn(() =>
+      new Promise<JobStateUpdateResult>((resolve) => {
+        finishUpdate = resolve;
+      })
+    );
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobStateUpdate
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    const firstJob = await findJobListRadio("job:first");
+    await user.click(firstJob);
+    const secondJob = getJobListRadio("job:second") as HTMLInputElement;
+
+    await user.click(screen.getByRole("button", { name: "Close Job" }));
+    await waitFor(() => expect(runJobStateUpdate).toHaveBeenCalledOnce());
+    expect(secondJob.disabled).toBe(true);
+
+    // Deliver an event captured before React committed the disabled projection.
+    secondJob.disabled = false;
+    fireEvent.click(secondJob);
+    await act(async () => finishUpdate({
+      status: "unconfirmed",
+      cause: "network-error",
+      message: "The close outcome is not confirmed."
+    }));
+
+    await waitFor(() => {
+      expect((getJobListRadio("job:first") as HTMLInputElement).checked)
+        .toBe(true);
+      expect((getJobListRadio("job:second") as HTMLInputElement).checked)
+        .toBe(false);
+    });
+  });
+
   it("reads the Job before offering to send an uncertain state update again", async () => {
     const user = userEvent.setup();
     const listed = jobItem("job:first");
