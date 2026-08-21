@@ -13,6 +13,11 @@ type JobStateUpdateAttempt = Readonly<{
   expectedJob: JobSnapshot;
   desiredState: JobAdmissionState;
 }>;
+type JobStateUpdateContextChange =
+  | "credential-change"
+  | "origin-change"
+  | "project-change"
+  | "job-change";
 
 export type JobStateUpdateState =
   | Readonly<{ status: "idle" }>
@@ -155,17 +160,21 @@ export function jobStateUpdateMatchesResource(
 
 export function resetJobStateUpdateForContext(
   state: JobStateUpdateState,
-  reason: "credential-change" | "origin-change" | "project-change" | "job-change"
+  reason: JobStateUpdateContextChange
 ): JobStateUpdateState {
-  if (state.status === "running") {
-    return unconfirmedJobStateUpdate(
-      state,
-      `The API may have received the Job-state update before the ${changedContext(reason)} changed. Refresh that Job before deciding whether to send another update.`
-    );
+  switch (state.status) {
+    case "running":
+      return unconfirmedJobStateUpdate(
+        state,
+        `The API may have received the Job-state update before the ${changedContext(reason)} changed. Refresh that Job before deciding whether to send another update.`
+      );
+    case "idle":
+    case "unconfirmed":
+      return state;
+    case "preparing":
+    case "failed":
+      return Object.freeze({ status: "idle" });
   }
-  return state.status === "idle" || state.status === "unconfirmed"
-    ? state
-    : Object.freeze({ status: "idle" });
 }
 
 function unconfirmedJobStateUpdate(
@@ -181,14 +190,12 @@ function unconfirmedJobStateUpdate(
 }
 
 function changedContext(
-  reason:
-    | "credential-change"
-    | "origin-change"
-    | "project-change"
-    | "job-change"
+  reason: JobStateUpdateContextChange
 ): "signing credential" | "API origin" | "Project" | "selected Job" {
-  if (reason === "credential-change") return "signing credential";
-  if (reason === "origin-change") return "API origin";
-  if (reason === "project-change") return "Project";
-  return "selected Job";
+  switch (reason) {
+    case "credential-change": return "signing credential";
+    case "origin-change": return "API origin";
+    case "project-change": return "Project";
+    case "job-change": return "selected Job";
+  }
 }

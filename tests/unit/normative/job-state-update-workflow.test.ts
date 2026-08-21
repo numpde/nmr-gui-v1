@@ -112,12 +112,19 @@ describe("Job-state update workflow", () => {
       scope,
       jobSnapshot({ state: "open" })
     )!;
+    const failed = failJobStateUpdatePreparation(
+      preparing,
+      preparing,
+      "Signing failed."
+    )!;
     const running = handOffJobStateUpdate(preparing, preparing)!;
     const unconfirmed = recordJobStateUpdateResult(running, running, {
       status: "unconfirmed",
       message: "Outcome unknown."
     })!;
     expect(resetJobStateUpdateForContext(preparing, "project-change"))
+      .toEqual({ status: "idle" });
+    expect(resetJobStateUpdateForContext(failed, "credential-change"))
       .toEqual({ status: "idle" });
     expect(resetJobStateUpdateForContext(running, "origin-change"))
       .toMatchObject({ status: "unconfirmed" });
