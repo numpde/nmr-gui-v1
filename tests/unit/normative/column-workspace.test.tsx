@@ -189,6 +189,9 @@ describe("ColumnWorkspace", () => {
       "Results"
     ]);
     expect(screen.getByText(principal)).toBeTruthy();
+    const users = screen.getByRole("region", { name: "Users" });
+    expect(within(users).getByRole("article").getAttribute("aria-current"))
+      .toBe("true");
     expect(screen.getByText("Reference provider")).toBeTruthy();
     expect(screen.getByText(attempt)).toBeTruthy();
     expect(screen.getByText(result)).toBeTruthy();

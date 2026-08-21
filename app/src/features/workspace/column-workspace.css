@@ -65,7 +65,8 @@ body {
   text-align: start;
 }
 
-.column-workspace__choice[aria-pressed="true"] {
+.column-workspace__choice[aria-pressed="true"],
+.column-workspace__item[aria-current="true"] {
   border-color: #6655d9;
   background: #f5f3ff;
 }

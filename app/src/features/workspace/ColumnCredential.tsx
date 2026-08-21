@@ -80,7 +80,7 @@ export const ColumnCredential = forwardRef<
         </button>
       )}
       {credential === null ? null : (
-        <article className="column-workspace__item">
+        <article className="column-workspace__item" aria-current="true">
           <strong>{credential.principalRef}</strong>
           <small>{credential.credentialId}</small>
           {!importOpen ? (
