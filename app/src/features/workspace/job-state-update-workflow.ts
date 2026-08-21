@@ -51,6 +51,11 @@ export type JobStateUpdateDismissible = Extract<
   JobStateUpdateState,
   { status: "failed" | "unconfirmed" }
 >;
+export type JobStateUpdateSettlement =
+  | Readonly<{ status: "committed" }>
+  | Readonly<{ status: "rejected"; message: string }>
+  | Readonly<{ status: "unconfirmed"; message: string }>;
+
 export function beginJobStateUpdate(
   current: JobStateUpdateState,
   scope: JobRequestScope,
@@ -93,10 +98,7 @@ export function failJobStateUpdatePreparation(
 export function recordJobStateUpdateResult(
   current: JobStateUpdateState,
   running: JobStateUpdateRunning,
-  result:
-    | Readonly<{ status: "committed" }>
-    | Readonly<{ status: "rejected"; message: string }>
-    | Readonly<{ status: "unconfirmed"; message: string }>
+  result: JobStateUpdateSettlement
 ): JobStateUpdateState | undefined {
   if (current !== running) return undefined;
   if (result.status === "committed") {

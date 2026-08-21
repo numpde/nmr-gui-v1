@@ -12,6 +12,7 @@ import {
   type JobStateUpdateDismissible,
   type JobStateUpdatePreparing,
   type JobStateUpdateRunning,
+  type JobStateUpdateSettlement,
   type JobStateUpdateState
 } from "./job-state-update-workflow";
 
@@ -48,7 +49,7 @@ export function createJobStateUpdateController(
       ),
     settle: (
       candidate: JobStateUpdateRunning,
-      result: Parameters<typeof recordJobStateUpdateResult>[2]
+      result: JobStateUpdateSettlement
     ) => transition((current) =>
       recordJobStateUpdateResult(current, candidate, result)
     ),

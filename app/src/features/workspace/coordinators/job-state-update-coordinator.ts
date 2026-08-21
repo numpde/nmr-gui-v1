@@ -20,6 +20,7 @@ import {
   type JobStateUpdateDismissible,
   type JobStateUpdatePreparing,
   type JobStateUpdateRunning,
+  type JobStateUpdateSettlement
 } from "../job-state-update-workflow";
 import { sameJobRequestScope, type JobRequestScope } from "../job-request-scope";
 import type { SelectedJob, SelectedJobState } from "../selected-job-state";
@@ -262,7 +263,7 @@ export function createJobStateUpdateCoordinator(
 function workflowResult(
   result: JobStateUpdateResult,
   secrets: readonly string[]
-): Parameters<JobStateUpdateController["settle"]>[1] {
+): JobStateUpdateSettlement {
   if (result.status === "committed") return { status: "committed" };
   if (result.status === "rejected") {
     return {
