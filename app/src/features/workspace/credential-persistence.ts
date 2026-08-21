@@ -375,7 +375,7 @@ export function useCredentialPersistence({
   function forget(): Promise<boolean> {
     return runPersistenceCommand(false, async () => {
       const current = credentialRef.current;
-      if (current === null || persistenceIsBusy(stateRef.current)) return false;
+      if (current === null) return false;
       const generation = generationRef.current + 1;
       generationRef.current = generation;
       publishState(busyPersistenceState("forgetting", stateRef.current));

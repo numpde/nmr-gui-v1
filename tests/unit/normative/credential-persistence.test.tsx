@@ -162,6 +162,8 @@ describe("credential persistence", () => {
       expect(result.current.commandIsActive()).toBe(true);
       void result.current.remember(credential);
     });
+    await expect(result.current.forget()).resolves.toBe(false);
+    expect(store.remove).not.toHaveBeenCalled();
     await waitFor(() => expect(store.remember).toHaveBeenCalledOnce());
     releaseRemember({
       kind: "applied",
