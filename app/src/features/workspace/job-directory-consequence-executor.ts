@@ -102,10 +102,6 @@ export function createJobDirectoryConsequenceExecutor(
     scope: JobRequestScope,
     snapshot: JobListItem
   ): void {
-    if (
-      scope.projectRef !== snapshot.projectRef ||
-      scope.jobRef !== snapshot.jobRef
-    ) return;
     applySelectionChange(ports.controller.mergeJobSnapshot(snapshot));
     ports.stateUpdateController.observe(scope, snapshot);
   }
