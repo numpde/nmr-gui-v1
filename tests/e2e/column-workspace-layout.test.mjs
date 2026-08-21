@@ -21,6 +21,17 @@ test("column workspace keeps fixed columns in the scrolling viewport", {
     assert.ok(narrowWidths[0] > 0);
     assert.ok(narrowWidths.every((width) => width === narrowWidths[0]));
 
+    await columns.last().evaluate((column) => {
+      const card = document.createElement("article");
+      card.className = "column-workspace__item";
+      card.textContent = `analysis_result:sha256:${"a".repeat(128)}`;
+      column.append(card);
+    });
+    const populatedWidths = await columns.evaluateAll((elements) =>
+      elements.map((element) => element.getBoundingClientRect().width)
+    );
+    assert.deepEqual(populatedWidths, narrowWidths);
+
     const narrowLayout = await page.evaluate(() => {
       const scrollingElement = document.scrollingElement;
       if (scrollingElement === null) return null;
