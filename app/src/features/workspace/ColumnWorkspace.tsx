@@ -36,23 +36,25 @@ export const ColumnWorkspaceView = forwardRef<
   WorkspaceViewProps
 >(function ColumnWorkspaceView({ snapshot, commands }, ref) {
   return (
-    <main className="column-workspace" aria-label="Workspace">
-      <WorkspaceColumn id="users" title="Users">
-        <ColumnCredential
-          ref={ref}
-          identity={snapshot.identity}
-          commands={commands.identity}
-        />
-        {snapshot.signingReadiness === "https-required" ? (
-          <p role="alert">Signed requests require an HTTPS API origin.</p>
-        ) : null}
-      </WorkspaceColumn>
-      <FeatureErrorBoundary
-        failureMessage="Any request already in progress continues, and recovery information is preserved."
-        label="Workspace columns"
-      >
-        <ColumnWorkspaceControls snapshot={snapshot} commands={commands} />
-      </FeatureErrorBoundary>
+    <main className="column-workspace-viewport" aria-label="Workspace">
+      <div className="column-workspace">
+        <WorkspaceColumn id="users" title="Users">
+          <ColumnCredential
+            ref={ref}
+            identity={snapshot.identity}
+            commands={commands.identity}
+          />
+          {snapshot.signingReadiness === "https-required" ? (
+            <p role="alert">Signed requests require an HTTPS API origin.</p>
+          ) : null}
+        </WorkspaceColumn>
+        <FeatureErrorBoundary
+          failureMessage="Any request already in progress continues, and recovery information is preserved."
+          label="Workspace columns"
+        >
+          <ColumnWorkspaceControls snapshot={snapshot} commands={commands} />
+        </FeatureErrorBoundary>
+      </div>
     </main>
   );
 });

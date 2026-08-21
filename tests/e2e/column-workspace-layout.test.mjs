@@ -33,18 +33,22 @@ test("column workspace keeps fixed columns in the scrolling viewport", {
     assert.deepEqual(populatedWidths, narrowWidths);
 
     const narrowLayout = await page.evaluate(() => {
-      const scrollingElement = document.scrollingElement;
-      if (scrollingElement === null) return null;
-      scrollingElement.scrollLeft = 100;
+      const viewport = document.querySelector(".column-workspace-viewport");
+      if (!(viewport instanceof HTMLElement)) return null;
+      viewport.scrollLeft = 100;
       return {
-        documentClientWidth: scrollingElement.clientWidth,
-        documentScrollWidth: scrollingElement.scrollWidth,
-        documentScrollLeft: scrollingElement.scrollLeft
+        overflowX: getComputedStyle(viewport).overflowX,
+        clientWidth: viewport.clientWidth,
+        scrollWidth: viewport.scrollWidth,
+        scrollLeft: viewport.scrollLeft,
+        hasFalseVerticalOverflow: viewport.scrollHeight > viewport.clientHeight
       };
     });
     assert.notEqual(narrowLayout, null);
-    assert.ok(narrowLayout.documentScrollWidth > narrowLayout.documentClientWidth);
-    assert.ok(narrowLayout.documentScrollLeft > 0);
+    assert.equal(narrowLayout.overflowX, "scroll");
+    assert.ok(narrowLayout.scrollWidth > narrowLayout.clientWidth);
+    assert.ok(narrowLayout.scrollLeft > 0);
+    assert.equal(narrowLayout.hasFalseVerticalOverflow, false);
 
     await page.setViewportSize({ width: 1000, height: 700 });
     const wideWidths = await columns.evaluateAll((elements) =>
