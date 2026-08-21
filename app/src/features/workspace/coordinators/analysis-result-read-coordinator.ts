@@ -24,11 +24,11 @@ import type {
 } from "../analysis-result-controller";
 import {
   analysisResultPageTarget,
-  analysisResultReadRequestScope,
   analysisResultReadRetryTarget,
   type AnalysisResultListReadTarget
 } from "../analysis-result-state";
 import {
+  jobRequestScope,
   sameJobRequestScope,
   type JobRequestScope
 } from "../job-request-scope";
@@ -216,10 +216,10 @@ export function createAnalysisResultReadCoordinator(
     ) return;
     const attempt = ports.controller.beginResultReadRef(scope, analysisResultRef);
     if (attempt === undefined) return;
-    const attemptScope = analysisResultReadRequestScope(attempt.running);
-    if (attemptScope === undefined) {
-      throw new Error("AnalysisResult read attempt lost its request scope.");
-    }
+    const attemptScope = jobRequestScope(
+      attempt.running,
+      attempt.running.jobRef
+    );
     const request = ports.resultRequests.begin();
     const expected: ExpectedAnalysisResultRead = {
       jobRef: attemptScope.jobRef,

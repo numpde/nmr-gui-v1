@@ -93,10 +93,8 @@ export function analysisKindItemsForScope(
   state: AnalysisKindDiscoveryState,
   scope: ProjectRequestScope
 ): readonly AnalysisKindListItem[] {
-  const publishedScope = analysisKindRequestScope(state);
   return state.status !== "idle" &&
-      publishedScope !== undefined &&
-      sameProjectRequestScope(publishedScope, scope)
+      sameProjectRequestScope(state, scope)
     ? state.analysisKinds
     : [];
 }
@@ -120,14 +118,16 @@ export function analysisKindPageTarget(
   state: AnalysisKindDiscoveryState
 ): AnalysisKindPageTarget | undefined {
   if (state.status === "idle" || state.status === "running") return undefined;
-  const scope = analysisKindRequestScope(state);
-  if (scope === undefined) return undefined;
   const cursor = state.status === "success"
     ? state.nextCursor
     : "retryCursor" in state
       ? state.retryCursor
       : undefined;
-  return pageTarget(scope, cursor, state.cursorHistory);
+  return pageTarget(
+    analysisKindRequestScope(state),
+    cursor,
+    state.cursorHistory
+  );
 }
 
 export function analysisKindSelectionTarget(
@@ -139,15 +139,13 @@ export function analysisKindSelectionTarget(
     state.status === "malformed-success" ||
     state.status === "aggregation-conflict"
   ) return undefined;
-  const scope = analysisKindRequestScope(state);
-  if (scope === undefined) return undefined;
   if (
     selection !== null &&
     !state.analysisKinds.some((kind) => kind.analysisKindRef === selection)
   ) {
     return undefined;
   }
-  return selectionTarget(scope, selection);
+  return selectionTarget(analysisKindRequestScope(state)!, selection);
 }
 
 export function admitAnalysisKindSelection(

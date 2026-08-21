@@ -248,26 +248,22 @@ export function createJobProviderSelectionController(
         : { state: { ...current, workflow: next }, result: next };
     });
 
-  const resetForContext = (reason: JobProviderSelectionContextChange) => {
-    let nextState = state.read();
+  const resetForContext = (reason: JobProviderSelectionContextChange) =>
     state.revise((current) => {
       const reset = resetJobProviderSelectionForContext(current.workflow, reason);
-      nextState = {
+      const next = {
         workflow: reset.workflow,
         recovery: reset.recovery ?? current.recovery
       };
-      if (current.workflow.status === "idle" &&
-          Object.is(nextState.recovery, current.recovery)) {
-        nextState = current;
-        return current;
-      }
-      return Object.is(nextState.workflow, current.workflow) &&
-          Object.is(nextState.recovery, current.recovery)
+      if (
+        current.workflow.status === "idle" &&
+        Object.is(next.recovery, current.recovery)
+      ) return current;
+      return Object.is(next.workflow, current.workflow) &&
+          Object.is(next.recovery, current.recovery)
         ? current
-        : nextState;
+        : next;
     });
-    return nextState;
-  };
 
   return Object.freeze({
     read: state.read,

@@ -91,7 +91,11 @@ describe("matchesMolecularFormulaFilter", () => {
   });
 
   it.each(["", "   ", "*"]) (
-    "treats %j as no filter",
-    (filter) => expect(matchesMolecularFormulaFilter("C13H11NO3", filter)).toBe(true)
+    "does not require a prepared formula when %j applies no filter",
+    (filter) => expect(matchesMolecularFormulaFilter(undefined, filter)).toBe(true)
   );
+
+  it("cannot match an unavailable formula against an active filter", () => {
+    expect(matchesMolecularFormulaFilter(undefined, "C13*")).toBe(false);
+  });
 });

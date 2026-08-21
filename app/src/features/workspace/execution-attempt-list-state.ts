@@ -80,15 +80,17 @@ export function executionAttemptPageTarget(
   state: ExecutionAttemptListState
 ): ExecutionAttemptPageTarget | undefined {
   if (state.status === "idle" || state.status === "running") return undefined;
-  const scope = executionAttemptRequestScope(state);
-  if (scope === undefined) return undefined;
   if (state.status === "error" && state.cause !== "request-failure") {
     return undefined;
   }
   const cursor = state.status === "success"
     ? state.nextCursor
     : state.retryCursor;
-  return pageTarget(scope, cursor, state.cursorHistory);
+  return pageTarget(
+    executionAttemptRequestScope(state),
+    cursor,
+    state.cursorHistory
+  );
 }
 
 export function executionAttemptsForScope(

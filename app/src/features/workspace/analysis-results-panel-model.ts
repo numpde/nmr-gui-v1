@@ -128,10 +128,9 @@ function itemView(
 
 function readView(
   list: AnalysisResultListState,
-  read: AnalysisResultReadState,
-  current: boolean
+  read: AnalysisResultReadState
 ): AnalysisResultReadView {
-  if (!current || read.status === "idle") return freeze({ kind: "idle" as const });
+  if (read.status === "idle") return freeze({ kind: "idle" as const });
   if (read.status === "running") {
     return freeze({ kind: "running" as const, message: "Loading and verifying result." as const });
   }
@@ -160,6 +159,7 @@ export function analysisResultsPanelModel(input: AnalysisResultsPanelModelInput)
   const readCurrent = currentScope !== undefined &&
     readScope !== undefined &&
     sameJobRequestScope(readScope, currentScope);
+  const visibleRead = readCurrent ? input.state.read : { status: "idle" as const };
   const header = freeze({
     blocked: currentScope === undefined,
     busy: visibleList.status === "running" && visibleList.loadingCursor === undefined,
@@ -167,7 +167,7 @@ export function analysisResultsPanelModel(input: AnalysisResultsPanelModelInput)
       ? null
       : visibleList.lastRefreshedAt ?? null
   });
-  const resultRead = readView(visibleList, readCurrent ? input.state.read : { status: "idle" }, readCurrent);
+  const resultRead = readView(visibleList, visibleRead);
   if (visibleList.status === "idle") {
     return freeze({ context, header, body: freeze({ kind: "idle" as const }), resultRead });
   }
@@ -175,7 +175,7 @@ export function analysisResultsPanelModel(input: AnalysisResultsPanelModelInput)
     const target = analysisResultReadTarget(visibleList, item);
     return itemView(item, target === undefined || resultRead.kind === "running");
   }));
-  const pageAvailable = listCurrent && analysisResultPageTarget(input.state.list) !== undefined;
+  const pageAvailable = analysisResultPageTarget(visibleList) !== undefined;
   const failure = visibleList.status === "error"
     ? freeze({
         message: visibleList.message,
@@ -183,9 +183,7 @@ export function analysisResultsPanelModel(input: AnalysisResultsPanelModelInput)
         label: visibleList.retryCursor === undefined
           ? "Load results again" as const
           : "Retry loading more results" as const,
-        disabled: visibleList.retryCursor === undefined
-          ? currentScope === undefined
-          : !pageAvailable
+        disabled: visibleList.retryCursor !== undefined && !pageAvailable
       })
     : null;
   const continuation = visibleList.status === "success" && visibleList.nextCursor !== null

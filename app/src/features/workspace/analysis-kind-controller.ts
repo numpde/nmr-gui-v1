@@ -6,7 +6,6 @@ import {
 } from "../../ui/published-state-controller";
 import type { DiscoveryAttemptFailure } from "./discovery-failure";
 import {
-  admitAnalysisKindSelection,
   analysisKindDiscoveryUpdateFromResult,
   analysisKindItemsForScope,
   analysisKindPageTarget,
@@ -74,10 +73,6 @@ export type AnalysisKindController = PublicStateController & Readonly<{
       allowSelectionChange: boolean;
     }>
   ) => AnalysisKindReadSettlement | undefined;
-  admitSelection: (
-    currentScope: ProjectRequestScope,
-    candidate: AnalysisKindSelectionTarget
-  ) => AnalysisKindSelectionTarget | undefined;
   selectionTarget: (
     currentScope: ProjectRequestScope,
     analysisKindRef: AnalysisKindRef | null
@@ -86,16 +81,6 @@ export type AnalysisKindController = PublicStateController & Readonly<{
 }>;
 
 const initialState: AnalysisKindDiscoveryState = { status: "idle" };
-
-function scopeFromRunning(
-  running: Extract<AnalysisKindDiscoveryState, { status: "running" }>
-): ProjectRequestScope {
-  const scope = analysisKindRequestScope(running);
-  if (scope === undefined) {
-    throw new Error("AnalysisKindController running state has no request scope.");
-  }
-  return scope;
-}
 
 export function createAnalysisKindController(
   initial: AnalysisKindDiscoveryState = initialState,
@@ -160,7 +145,7 @@ export function createAnalysisKindController(
     ) return false;
     return sameProjectRequestScope(
       currentScope,
-      scopeFromRunning(attempt.running)
+      analysisKindRequestScope(attempt.running)!
     );
   };
 
@@ -182,7 +167,7 @@ export function createAnalysisKindController(
         current !== attempt.running ||
         context.currentScope === undefined
       ) return current;
-      const attemptScope = scopeFromRunning(attempt.running);
+      const attemptScope = analysisKindRequestScope(attempt.running)!;
       if (!sameProjectRequestScope(context.currentScope, attemptScope)) {
         return current;
       }
@@ -239,14 +224,6 @@ export function createAnalysisKindController(
     return settled;
   };
 
-  const admitSelection = (
-    currentScope: ProjectRequestScope,
-    candidate: AnalysisKindSelectionTarget
-  ) => {
-    const current = state.read();
-    return admitAnalysisKindSelection(current, currentScope, candidate);
-  };
-
   const selectionTarget = (
     currentScope: ProjectRequestScope,
     analysisKindRef: AnalysisKindRef | null
@@ -272,7 +249,6 @@ export function createAnalysisKindController(
     beginRead,
     ownsRead,
     completeRead,
-    admitSelection,
     selectionTarget,
     reset
   });

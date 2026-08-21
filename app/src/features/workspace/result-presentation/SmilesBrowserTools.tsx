@@ -44,10 +44,6 @@ const CANDIDATE_GROUPINGS = {
 
 type CandidateGrouping = keyof typeof CANDIDATE_GROUPINGS;
 
-type VisibleCandidateGroup = Readonly<{
-  indexes: readonly number[];
-}>;
-
 type PreparationState =
   | Readonly<{ source: SmilesCandidateOccurrences; status: "loading" }>
   | Readonly<{ source: SmilesCandidateOccurrences; status: "unavailable" }>
@@ -85,15 +81,15 @@ export function SmilesBrowserTools({
     : undefined;
   const visibleCandidateIndexes = candidates === undefined
     ? []
-    : candidates.values.flatMap((_, index) => {
-        if (formulaFilter === "" || preparedOccurrences === undefined) {
-          return [index];
-        }
-        const formula = preparedOccurrences[index]!.canonicalized?.formula;
-        return formula !== undefined && matchesMolecularFormulaFilter(formula, formulaFilter)
-          ? [index]
-          : [];
-      });
+    : candidates.values
+        .map((_, index) => index)
+        .filter((index) => {
+          if (preparedOccurrences === undefined) return true;
+          return matchesMolecularFormulaFilter(
+            preparedOccurrences[index]!.canonicalized?.formula,
+            formulaFilter
+          );
+        });
   const selectedIndex = selection !== undefined &&
     selection.source === candidates &&
     visibleCandidateIndexes.includes(selection.index)
@@ -211,17 +207,17 @@ export function SmilesBrowserTools({
                 <p role="status">No candidates match molecular formula “{formulaFilter.trim()}”.</p>
               ) : (
                 <div className="smiles-candidate-list">
-                  {visibleCandidateGroups.map((group, groupIndex) => (
+                  {visibleCandidateGroups.map((indexes, groupIndex) => (
                     <section
                       className="smiles-candidate-group"
                       aria-label={candidateGroupLabel(
                         activeCandidateGrouping,
                         groupIndex
                       )}
-                      key={group.indexes[0]}
+                      key={indexes[0]}
                     >
                       <ol className="smiles-candidate-group-items">
-                        {group.indexes.map((index) => {
+                        {indexes.map((index) => {
                           const smiles = candidates.values[index]!;
                           const compared = preparedOccurrences === undefined
                             ? undefined
@@ -346,12 +342,10 @@ function groupVisibleCandidateIndexes(
   visibleCandidateIndexes: readonly number[],
   occurrences: readonly PreparedSmilesOccurrence[] | undefined,
   grouping: CandidateGrouping
-): readonly VisibleCandidateGroup[] {
+): readonly (readonly number[])[] {
   const definition = CANDIDATE_GROUPINGS[grouping];
   if (definition.identityKey === undefined || occurrences === undefined) {
-    return [{
-      indexes: visibleCandidateIndexes
-    }];
+    return [visibleCandidateIndexes];
   }
   const groups = new Map<string, number[]>();
   for (const index of visibleCandidateIndexes) {
@@ -367,8 +361,7 @@ function groupVisibleCandidateIndexes(
     }
   }
   return [...groups.values()]
-    .sort((left, right) => right.length - left.length)
-    .map((indexes) => ({ indexes }));
+    .sort((left, right) => right.length - left.length);
 }
 
 function candidateGroupLabel(
@@ -404,17 +397,17 @@ function prepareSmilesOccurrences(
 function summarizeVisibleMolecules(
   occurrences: readonly PreparedSmilesOccurrence[]
 ): VisibleMoleculeSummary {
-  const moleculeIdentities: string[] = [];
+  const moleculeIdentities = new Set<string>();
   let unparsedCandidateCount = 0;
   for (const { canonicalized } of occurrences) {
     if (canonicalized === undefined) {
       unparsedCandidateCount += 1;
     } else {
-      moleculeIdentities.push(canonicalized.withStereo);
+      moleculeIdentities.add(canonicalized.withStereo);
     }
   }
   return {
-    distinctMoleculeCount: new Set(moleculeIdentities).size,
+    distinctMoleculeCount: moleculeIdentities.size,
     unparsedCandidateCount
   };
 }

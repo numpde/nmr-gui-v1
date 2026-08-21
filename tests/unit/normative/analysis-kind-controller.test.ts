@@ -153,7 +153,7 @@ describe("AnalysisKindController", () => {
     expect(notifications).toBe(before);
   });
 
-  it("admits only current-scope directory selections and hides generic mutation", () => {
+  it("projects only current-scope directory selections and hides generic mutation", () => {
     const controller = createAnalysisKindController();
     const attempt = controller.beginRead(SCOPE, refreshTarget(SCOPE))!;
     controller.completeRead(attempt, success([kind()]), {
@@ -161,8 +161,7 @@ describe("AnalysisKindController", () => {
       selectedAnalysisKindRef: null,
       allowSelectionChange: false
     });
-    const candidate = controller.selectionTarget(SCOPE, KIND)!;
-    expect(candidate).toBeDefined();
+    expect(controller.selectionTarget(SCOPE, KIND)).toBeDefined();
     expect(controller.selectionTarget(SCOPE, null)).toEqual({
       scope: SCOPE,
       selection: null
@@ -176,15 +175,13 @@ describe("AnalysisKindController", () => {
     ]) {
       expect(controller.selectionTarget(drifted, KIND)).toBeUndefined();
     }
-    expect(controller.admitSelection(SCOPE, candidate)).toEqual(candidate);
-    expect(controller.admitSelection({ ...SCOPE, credentialRevision: 2 }, candidate)).toBeUndefined();
     const refresh = controller.beginRead(SCOPE, refreshTarget(SCOPE))!;
     controller.completeRead(refresh, success([kind(OTHER_KIND)]), {
       currentScope: SCOPE,
       selectedAnalysisKindRef: KIND,
       allowSelectionChange: false
     });
-    expect(controller.admitSelection(SCOPE, candidate)).toBeUndefined();
+    expect(controller.selectionTarget(SCOPE, KIND)).toBeUndefined();
     expect("publish" in controller).toBe(false);
     expect("revise" in controller).toBe(false);
   });

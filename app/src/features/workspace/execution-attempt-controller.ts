@@ -17,6 +17,7 @@ import {
 import { admitReadTarget } from "./page-target";
 import type { ReadUpdate } from "./read-update";
 import {
+  jobRequestScope,
   sameJobRequestScope,
   type JobRequestScope
 } from "./job-request-scope";
@@ -60,18 +61,6 @@ export type ExecutionAttemptController = PublicStateController & Readonly<{
 }>;
 
 const initialState: ExecutionAttemptListState = { status: "idle" };
-
-function scopeFromRunningExecutionAttempts(
-  running: Extract<ExecutionAttemptListState, { status: "running" }>
-): JobRequestScope {
-  const scope = executionAttemptRequestScope(running);
-  if (scope === undefined) {
-    throw new Error(
-      "ExecutionAttemptController running list has no request scope."
-    );
-  }
-  return scope;
-}
 
 export function createExecutionAttemptController(
   initial: ExecutionAttemptListState = initialState,
@@ -156,7 +145,7 @@ export function createExecutionAttemptController(
     const running = attempt.running;
     const update = executionAttemptListUpdateFromResult(
       result,
-      scopeFromRunningExecutionAttempts(running),
+      jobRequestScope(running, running.jobRef),
       running.attempts,
       running.cursorHistory,
       running.loadingCursor
@@ -171,10 +160,7 @@ export function createExecutionAttemptController(
     return { state: list, result: settled };
   });
 
-  const reset = () => {
-    state.revise(() => initialState);
-    return initialState;
-  };
+  const reset = () => state.revise(() => initialState);
 
   return Object.freeze({
     read: state.read,

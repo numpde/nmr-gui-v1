@@ -1,7 +1,6 @@
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import type { SignedRequestOwner } from "./request-lifetime";
 import {
-  assertWorkspaceContextTransitionPlan,
   type WorkspaceContextConsequence,
   type WorkspaceContextFollowUp,
   type WorkspaceContextTransitionPlan
@@ -53,15 +52,15 @@ export type WorkspaceContextTransitionExecutorPorts = Readonly<{
         scope: JobRequestScope | undefined
       ) => unknown;
     }>;
-  jobCreateController: Readonly<{
-    resetForContext: (
-      reason: "credential-change" | "origin-change",
-      createIdentity: () => JobCreateIdentity
-    ) => unknown;
-    ensureIdentity: (
-      current: JobCreateEditingWorkflow,
-      createIdentity: () => JobCreateIdentity
-    ) => unknown;
+    jobCreateController: Readonly<{
+      resetForContext: (
+        reason: "credential-change" | "origin-change",
+        createIdentity: () => JobCreateIdentity
+      ) => unknown;
+      ensureIdentity: (
+        current: JobCreateEditingWorkflow,
+        createIdentity: () => JobCreateIdentity
+      ) => unknown;
       setAnalysisKind: (
         candidate: JobCreateScopeEditCandidate,
         analysisKindRef: AnalysisKindRef | null,
@@ -217,7 +216,6 @@ export function createWorkspaceContextTransitionExecutor(
   }
 
   function execute(plan: WorkspaceContextTransitionPlan): void {
-    assertWorkspaceContextTransitionPlan(plan);
     if (plan.transition === null) {
       return;
     }

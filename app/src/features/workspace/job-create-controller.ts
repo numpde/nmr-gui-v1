@@ -425,30 +425,22 @@ export function createJobCreateController(
   const resetForContext = (
     reason: "credential-change" | "origin-change",
     createIdentity: () => JobCreateIdentity
-  ) => {
-    let result = state.read();
-    state.revise((current) => {
-      const workflow = resetJobCreateRuntimeForContext(
-        current.workflow,
-        reason,
-        createIdentity
+  ) => state.revise((current) => {
+    const workflow = resetJobCreateRuntimeForContext(
+      current.workflow,
+      reason,
+      createIdentity
+    );
+    const unchangedEditing =
+      workflow.tag === "editing" &&
+      current.workflow.tag === "editing" &&
+      sameJobCreateDraft(
+        jobCreateDraft(workflow),
+        jobCreateDraft(current.workflow)
       );
-      const unchangedEditing =
-        workflow.tag === "editing" &&
-        current.workflow.tag === "editing" &&
-        sameJobCreateDraft(
-          jobCreateDraft(workflow),
-          jobCreateDraft(current.workflow)
-        );
-      if (workflow === current.workflow || unchangedEditing) {
-        result = current;
-        return current;
-      }
-      result = withWorkflow(current, workflow);
-      return result;
-    });
-    return result;
-  };
+    if (workflow === current.workflow || unchangedEditing) return current;
+    return withWorkflow(current, workflow);
+  });
 
   const retryDecision = (
     context: Parameters<typeof jobCreateRetryDecision>[1]

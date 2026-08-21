@@ -65,12 +65,10 @@ function RenderedMoleculeStructure({
       if (!active) return;
       try {
         const outcome = depiction.depictSmiles(smiles, target);
-        if (active) {
-          setState({ status: outcome === "drawn" ? "visible" : outcome });
-        }
+        setState({ status: outcome === "drawn" ? "visible" : outcome });
       } catch {
         target.replaceChildren();
-        if (active) setState({ status: "renderer-error" });
+        setState({ status: "renderer-error" });
       }
     }
 

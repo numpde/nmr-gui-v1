@@ -10,7 +10,6 @@ import type {
   DiscoveryAttemptFailure
 } from "./discovery-failure";
 import {
-  admitProjectSelection,
   projectDiscoveryUpdateFromResult,
   projectItemsForScope,
   projectPageTarget,
@@ -73,10 +72,6 @@ export type ProjectDirectoryController = PublicStateController & Readonly<{
       | DiscoveryAttemptFailure,
     options: Readonly<{ allowAutomaticSelectionChange: boolean }>
   ) => ProjectDirectoryReadSettlement | undefined;
-  select: (
-    currentScope: CredentialRequestScope,
-    candidate: ProjectSelectionTarget
-  ) => ProjectDirectorySelectionChange | undefined;
   selectRef: (
     currentScope: CredentialRequestScope,
     projectRef: ProjectRef | null
@@ -88,18 +83,6 @@ const initialState: ProjectDirectoryState = {
   discovery: { status: "idle" },
   selection: undefined
 };
-
-function scopeFromRunningProjectDiscovery(
-  running: Extract<ProjectDiscoveryState, { status: "running" }>
-): CredentialRequestScope {
-  const scope = projectDiscoveryScope(running);
-  if (scope === undefined) {
-    throw new Error(
-      "ProjectDirectoryController running discovery has no request scope."
-    );
-  }
-  return scope;
-}
 
 function sameSelection(
   left: ProjectSelectionTarget | undefined,
@@ -209,7 +192,7 @@ export function createProjectDirectoryController(
     const settled = revise<ProjectDirectoryReadSettlement>((current) => {
       if (current.discovery !== attempt.running) return { state: current };
       const running = attempt.running;
-      const scope = scopeFromRunningProjectDiscovery(running);
+      const scope = projectDiscoveryScope(running)!;
       const update = projectDiscoveryUpdateFromResult(
         result,
         scope,
@@ -257,28 +240,6 @@ export function createProjectDirectoryController(
     return settled;
   };
 
-  const select = (
-    currentScope: CredentialRequestScope,
-    candidate: ProjectSelectionTarget
-  ) => revise<ProjectDirectorySelectionChange>((current) => {
-    const admitted = admitProjectSelection(
-      current.discovery,
-      currentScope,
-      candidate
-    );
-    if (
-      admitted === undefined ||
-      sameSelection(current.selection, admitted)
-    ) return { state: current };
-    return {
-      state: Object.freeze({
-        discovery: current.discovery,
-        selection: admitted
-      }),
-      result: selectionChange(current.selection, admitted)
-    };
-  });
-
   const selectRef = (
     currentScope: CredentialRequestScope,
     projectRef: ProjectRef | null
@@ -298,11 +259,7 @@ export function createProjectDirectoryController(
     };
   });
 
-  const reset = () => {
-    const next = Object.freeze(initialState);
-    state.revise(() => next);
-    return next;
-  };
+  const reset = () => state.revise(() => Object.freeze(initialState));
 
   return Object.freeze({
     read: state.read,
@@ -310,7 +267,6 @@ export function createProjectDirectoryController(
     beginRead,
     ownsRead,
     completeRead,
-    select,
     selectRef,
     reset
   });

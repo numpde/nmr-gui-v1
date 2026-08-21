@@ -164,10 +164,9 @@ export function createAuthenticationVerificationController(
     );
   };
 
-  const reset = () => {
-    state.revise((current) => current.status === "idle" ? current : idleState);
-    return state.read();
-  };
+  const reset = () => state.revise(
+    (current) => current.status === "idle" ? current : idleState
+  );
 
   return Object.freeze({
     read: state.read,

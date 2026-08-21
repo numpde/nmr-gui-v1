@@ -137,26 +137,6 @@ describe("AnalysisProviderController", () => {
     }
   });
 
-  it("throws when owned settlement disagrees with policy", () => {
-    const running = {
-      status: "running" as const,
-      ...SCOPE,
-      providers: [],
-      cursorHistory: [],
-      get attempt() {
-        return Object.freeze({ kind: "analysis-provider-discovery" as const });
-      }
-    };
-    const controller = createAnalysisProviderController(running);
-    expect(() => controller.completeRead(
-      { kind: "refresh", running },
-      SCOPE,
-      success([])
-    )).toThrow(
-      "AnalysisProviderController policy rejected an owned read settlement."
-    );
-  });
-
   it("ignores a malformed stale attempt before deriving its scope", () => {
     const controller = createAnalysisProviderController();
     controller.beginRead(SCOPE, refreshTarget(SCOPE));

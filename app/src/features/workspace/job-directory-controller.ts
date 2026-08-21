@@ -14,7 +14,6 @@ import {
 } from "./page-target";
 import type { ReadRejection } from "./read-update";
 import {
-  admitJobSelection,
   jobListResponseForScope,
   jobListRequestScope,
   jobListUpdateFromResult,
@@ -29,8 +28,7 @@ import {
   type JobListState
 } from "./job-list-state";
 import {
-  sameJobSelectionTarget,
-  type JobSelectionTarget
+  sameJobSelectionTarget
 } from "./job-request-scope";
 import {
   markSelectedJobCancelled,
@@ -108,10 +106,6 @@ export type JobDirectoryController = PublicStateController & Readonly<{
     result: Extract<JobListResult, { status: "success" }> | DiscoveryFailure
   ) => JobDirectoryListSettlement | undefined;
   selectSoleCompleteJob: () => JobDirectorySelectionChange | undefined;
-  selectFromList: (
-    scope: ProjectRequestScope,
-    target: JobSelectionTarget
-  ) => JobDirectorySelectionChange | undefined;
   selectFromListRef: (
     currentScope: ProjectRequestScope,
     jobRef: JobRef
@@ -149,16 +143,6 @@ const initialState: JobDirectoryState = {
   selected: undefined,
   detailRead: { status: "idle" }
 };
-
-function scopeFromRunningJobList(
-  running: Extract<JobListState, { status: "running" }>
-): ProjectRequestScope {
-  const scope = jobListRequestScope(running);
-  if (scope === undefined) {
-    throw new Error("JobDirectoryController running Job list has no request scope.");
-  }
-  return scope;
-}
 
 function soleItemWhenComplete<T>(
   items: readonly T[],
@@ -313,7 +297,7 @@ export function createJobDirectoryController(
   ) => revise<JobDirectoryListSettlement>((current) => {
     if (current.list !== attempt.running) return { state: current };
     const running = attempt.running;
-    const scope = scopeFromRunningJobList(running);
+    const scope = jobListRequestScope(running)!;
     let update = jobListUpdateFromResult(
       result,
       scope,
@@ -395,28 +379,6 @@ export function createJobDirectoryController(
       result: selected.change
     };
   })!;
-
-  const selectFromList = (
-    scope: ProjectRequestScope,
-    target: JobSelectionTarget
-  ) => revise<JobDirectorySelectionChange>((current) => {
-    const admitted = admitJobSelection(current.list, scope, target);
-    if (admitted === undefined) return { state: current };
-    const response = jobListResponseForScope(current.list, scope);
-    const snapshot = response?.jobs.find((job) =>
-      job.jobRef === admitted.selection
-    );
-    if (snapshot === undefined) return { state: current };
-    const selected = selectJobDirectoryCandidate(
-      current,
-      selectJobSnapshot(
-        scope,
-        snapshot,
-        retainedJobObservation(current.list, scope)
-      )
-    );
-    return { state: selected.state, result: selected.change };
-  });
 
   const selectFromListRef = (
     currentScope: ProjectRequestScope,
@@ -646,11 +608,7 @@ export function createJobDirectoryController(
       };
     })!;
 
-  const reset = () => {
-    const next = Object.freeze(initialState);
-    state.revise(() => next);
-    return next;
-  };
+  const reset = () => state.revise(() => Object.freeze(initialState));
 
   return Object.freeze({
     read: state.read,
@@ -659,7 +617,6 @@ export function createJobDirectoryController(
     ownsListRead,
     completeListRead,
     selectSoleCompleteJob,
-    selectFromList,
     selectFromListRef,
     selectCandidate,
     beginDetailRead,

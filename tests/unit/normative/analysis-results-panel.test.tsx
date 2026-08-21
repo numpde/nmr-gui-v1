@@ -114,33 +114,10 @@ function AnalysisResultsPanel(props: {
 function ProjectedAnalysisResultsPanel(props: Parameters<typeof AnalysisResultsPanel>[0]) {
   const { currentJobScope, listState, readState, onRefresh, onLoadMore, onOpen } = props;
   const selection = currentJobScope === undefined ? {} : { currentJobScope };
-  let model;
-  try {
-    model = analysisResultsPanelModel({
-      state: { list: listState, read: readState },
-      selection
-    });
-  } catch (error) {
-    if (readState.status !== "success") throw error;
-    const base = analysisResultsPanelModel({
-      state: { list: listState, read: { status: "idle" } },
-      selection
-    });
-    model = {
-      ...base,
-      resultRead: {
-        kind: "success" as const,
-        source: {
-          analysisResultRef: readState.response.analysisResultRef,
-          resultSchemaId: readState.response.resultSchemaId,
-          resultFingerprint: readState.response.resultFingerprint,
-          get canonicalResultBase64(): never {
-            throw error;
-          }
-        }
-      }
-    };
-  }
+  const model = analysisResultsPanelModel({
+    state: { list: listState, read: readState },
+    selection
+  });
   return (
     <DetachedAnalysisResultsPanel
       model={model}
@@ -624,10 +601,14 @@ describe("AnalysisResultsPanel", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const resultBytes = new TextEncoder().encode("healthy");
     const brokenResponse = readSuccess(resultBytes);
-    Object.defineProperty(brokenResponse, "canonicalResultBase64", {
+    const brokenCanonicalResult = { ...brokenResponse.canonicalResultBase64 };
+    Object.defineProperty(brokenCanonicalResult, "encoded", {
       get() {
         throw new Error("Result renderer failed");
       }
+    });
+    Object.defineProperty(brokenResponse, "canonicalResultBase64", {
+      value: brokenCanonicalResult
     });
     const props = {
       currentJobScope: JOB_SCOPE,
@@ -741,7 +722,7 @@ describe("AnalysisResultsPanel", () => {
     expect(screen.getByRole("img", { name: "Structure preview" })).toBeTruthy();
   });
 
-  it("filters by exact or carbon-count wildcard formulas and clears on Escape", async () => {
+  it("filters by subscript or carbon-count wildcard formulas and clears on Escape", async () => {
     const user = userEvent.setup();
     prepareSmiles.mockImplementationOnce(async (candidates: readonly string[]) =>
       candidates.map((smiles) => smiles === "N#CCCC"
@@ -1064,7 +1045,7 @@ describe("AnalysisResultsPanel", () => {
     expect(screen.getByRole("button", { name: "2. N#CCCC" })).toBeTruthy();
   });
 
-  it("keeps malformed SMILES-like candidates and explains depiction failure", async () => {
+  it("keeps malformed candidates through no-op filters and explains depiction failure", async () => {
     const user = userEvent.setup();
     render(
       <AnalysisResultsPanel
@@ -1085,6 +1066,12 @@ describe("AnalysisResultsPanel", () => {
       name: `1. ${UNPARSED_SMILES} Not compared`
     });
     expect(malformed.hasAttribute("data-molecule-color")).toBe(false);
+    await user.type(screen.getByRole("searchbox", {
+      name: "Filter by molecular formula"
+    }), "*");
+    expect(screen.getByRole("button", {
+      name: `1. ${UNPARSED_SMILES} Not compared`
+    })).toBe(malformed);
     await user.click(malformed);
 
     expect(screen.getByText(

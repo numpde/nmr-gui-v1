@@ -59,18 +59,6 @@ export type AnalysisProviderController = PublicStateController & Readonly<{
 
 const initialState: AnalysisProviderDiscoveryState = { status: "idle" };
 
-function scopeFromRunning(
-  running: Extract<AnalysisProviderDiscoveryState, { status: "running" }>
-): AnalysisProviderRequestScope {
-  const scope = analysisProviderDiscoveryScope(running);
-  if (scope === undefined) {
-    throw new Error(
-      "AnalysisProviderController running state has no request scope."
-    );
-  }
-  return scope;
-}
-
 export function createAnalysisProviderController(
   initial: AnalysisProviderDiscoveryState = initialState,
   now: RefreshClock = currentRefreshTimestamp
@@ -111,7 +99,7 @@ export function createAnalysisProviderController(
     if (current !== attempt.running || currentScope === undefined) return false;
     return sameAnalysisProviderRequestScope(
       currentScope,
-      scopeFromRunning(attempt.running)
+      analysisProviderDiscoveryScope(attempt.running)!
     );
   };
 
@@ -125,7 +113,7 @@ export function createAnalysisProviderController(
     if (state.read() !== attempt.running || currentScope === undefined) {
       return undefined;
     }
-    const attemptScope = scopeFromRunning(attempt.running);
+    const attemptScope = analysisProviderDiscoveryScope(attempt.running)!;
     if (!sameAnalysisProviderRequestScope(currentScope, attemptScope)) {
       return undefined;
     }
@@ -135,11 +123,7 @@ export function createAnalysisProviderController(
       attempt.running.attempt,
       result
     );
-    if (update === undefined) {
-      throw new Error(
-        "AnalysisProviderController policy rejected an owned read settlement."
-      );
-    }
+    if (update === undefined) return undefined;
     const discovery = settleRefreshRecency(
       update.state,
       attempt.running,

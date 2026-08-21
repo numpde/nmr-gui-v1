@@ -576,31 +576,22 @@ export function createJobDescriptionUpdateController(
       : { state: current };
   });
 
-  const clearResolvedFeedback = () => {
-    let result = state.read();
+  const clearResolvedFeedback = () =>
     state.revise((current) => {
-      if (current.status !== "saved" && current.status !== "observed" && current.status !== "invalid") {
-        result = current;
-        return current;
-      }
-      result = frozenState({ status: "idle" });
-      return result;
+      if (
+        current.status !== "saved" &&
+        current.status !== "observed" &&
+        current.status !== "invalid"
+      ) return current;
+      return frozenState({ status: "idle" });
     });
-    return result;
-  };
 
-  const resetForContext = (reason: JobDescriptionContextChangeReason) => {
-    let result = state.read();
-    if (result.status === "idle") {
-      return result;
-    }
+  const resetForContext = (reason: JobDescriptionContextChangeReason) =>
     state.revise((current) => {
+      if (current.status === "idle") return current;
       const next = resetJobDescriptionUpdateForContextChange(current, reason);
-      result = next === current ? current : frozenState(next);
-      return result;
+      return next === current ? current : frozenState(next);
     });
-    return result;
-  };
 
   return Object.freeze({
     read: state.read,

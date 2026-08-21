@@ -1524,12 +1524,6 @@ describe("workspace architecture", () => {
     if (!/export type WorkspaceContextTransition =/.test(sourceText)) {
       violations.push(`${contextTransition} no longer exports WorkspaceContextTransition`);
     }
-    if (!/export const REQUEST_TRANSITION_MATRIX/.test(sourceText)) {
-      violations.push(`${contextTransition} no longer exports REQUEST_TRANSITION_MATRIX`);
-    }
-    if (!/export const FEATURE_EFFECT_MATRIX/.test(sourceText)) {
-      violations.push(`${contextTransition} no longer exports FEATURE_EFFECT_MATRIX`);
-    }
     if (!/satisfies Readonly<Record<WorkspaceContextTransition, Readonly<Record<SignedRequestOwner, TransitionEffect>>>/.test(sourceText)) {
       violations.push(`${contextTransition} missing exhaustive request-matrix proof`);
     }

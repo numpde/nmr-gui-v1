@@ -204,22 +204,6 @@ describe("ProjectDirectoryController", () => {
     expect(controller.read().discovery).not.toHaveProperty("retryCursor");
   });
 
-  it("requires current scope and admitted directory evidence for explicit selection", () => {
-    const controller = createProjectDirectoryController();
-    expect(controller.select(SCOPE, { scope: SCOPE, selection: ALPHA })).toBeUndefined();
-    const attempt = controller.beginRead(SCOPE, refreshTarget(SCOPE));
-    expect(attempt).toBeDefined();
-    controller.completeRead(attempt!, success([{ projectRef: ALPHA }], null), {
-      allowAutomaticSelectionChange: false
-    });
-    const firstSelection = controller.select(SCOPE, { scope: SCOPE, selection: ALPHA });
-    expect(firstSelection?.changed).toBe(true);
-    const equivalent = controller.read().selection;
-    expect(controller.select(SCOPE, { scope: SCOPE, selection: ALPHA })).toBeUndefined();
-    expect(controller.select(OTHER_SCOPE, { scope: OTHER_SCOPE, selection: ALPHA })).toBeUndefined();
-    expect(controller.read().selection).toBe(equivalent);
-  });
-
   it("selects raw refs from one current directory snapshot", () => {
     const controller = createProjectDirectoryController(
       completeState([{ projectRef: ALPHA }, { projectRef: BETA }])
@@ -274,7 +258,7 @@ describe("ProjectDirectoryController", () => {
     controller.completeRead(attempt!, success([{ projectRef: ALPHA }], null), {
       allowAutomaticSelectionChange: false
     });
-    const change = controller.select(SCOPE, { scope: SCOPE, selection: null });
+    const change = controller.selectRef(SCOPE, null);
     expect(change?.changed).toBe(true);
     const refresh = controller.beginRead(SCOPE, refreshTarget(SCOPE));
     controller.completeRead(refresh!, success([{ projectRef: BETA }], null), {

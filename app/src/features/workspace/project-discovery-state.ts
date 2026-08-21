@@ -92,10 +92,8 @@ export function projectItemsForScope(
   state: ProjectDiscoveryState,
   scope: CredentialRequestScope
 ): readonly ProjectListItem[] {
-  const publishedScope = projectDiscoveryScope(state);
   return state.status !== "idle" &&
-      publishedScope !== undefined &&
-      sameCredentialRequestScope(publishedScope, scope)
+      sameCredentialRequestScope(state, scope)
     ? state.projects
     : [];
 }
@@ -125,14 +123,12 @@ export function projectPageTarget(
   state: ProjectDiscoveryState
 ): ProjectPageTarget | undefined {
   if (state.status === "idle" || state.status === "running") return undefined;
-  const scope = projectDiscoveryScope(state);
-  if (scope === undefined) return undefined;
   const cursor = state.status === "success"
     ? state.nextCursor
     : "retryCursor" in state
       ? state.retryCursor
       : undefined;
-  return pageTarget(scope, cursor, state.cursorHistory);
+  return pageTarget(projectDiscoveryScope(state), cursor, state.cursorHistory);
 }
 
 export function projectSelectionTarget(
@@ -140,13 +136,11 @@ export function projectSelectionTarget(
   selection: ProjectRef | null
 ): ProjectSelectionTarget | undefined {
   if (state.status === "idle") return undefined;
-  const scope = projectDiscoveryScope(state);
-  if (scope === undefined) return undefined;
   if (
     selection !== null &&
     !state.projects.some((project) => project.projectRef === selection)
   ) return undefined;
-  return selectionTarget(scope, selection);
+  return selectionTarget(projectDiscoveryScope(state)!, selection);
 }
 
 export function admitProjectSelection(

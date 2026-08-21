@@ -287,41 +287,6 @@ describe("workspace context transition executor", () => {
     expect(ensureIdentity).toHaveBeenCalledWith(workflow, expect.any(Function));
   });
 
-  it("rejects a forged no-op plan before executing effects", () => {
-    const plan = {
-      transition: null,
-      requestOwners: [],
-      consequences: [{ kind: "reset-analysis-results" }],
-      followUps: [{ kind: "refresh-selected-job-results" }]
-    } as unknown as WorkspaceContextTransitionPlan;
-    const ports = makePorts();
-    expect(() => createWorkspaceContextTransitionExecutor(ports).execute(plan)).toThrow(
-      "the no-op transition cannot carry effects"
-    );
-
-    expect(ports.consequenceControllers.analysisResultController.reset).not.toHaveBeenCalled();
-    expect(ports.followUps.refreshSelectedJobResults).not.toHaveBeenCalled();
-    expect(ports.cancelMany).not.toHaveBeenCalled();
-    expect(ports.readCurrentJobScope).not.toHaveBeenCalled();
-  });
-
-  it("rejects a forged effect-free active plan before executing effects", () => {
-    const plan = {
-      transition: "job-change",
-      requestOwners: [],
-      consequences: [],
-      followUps: []
-    } as unknown as WorkspaceContextTransitionPlan;
-    const ports = makePorts();
-
-    expect(() => createWorkspaceContextTransitionExecutor(ports).execute(plan)).toThrow(
-      "an active transition must carry an effect"
-    );
-    expect(ports.cancelMany).not.toHaveBeenCalled();
-    expect(ports.readCurrentProjectScope).not.toHaveBeenCalled();
-    expect(ports.readCurrentJobScope).not.toHaveBeenCalled();
-    expect(ports.createJobSubmissionIdentity).not.toHaveBeenCalled();
-  });
 });
 
 type MakePortsOverrides = Readonly<{

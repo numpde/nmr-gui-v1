@@ -6,19 +6,11 @@ import { SIGNED_REQUEST_OWNERS } from "../../../src/features/workspace/request-l
 import type { SelectedJob } from "../../../src/features/workspace/selected-job-state";
 import {
   NO_WORKSPACE_CONTEXT_TRANSITION,
-  FEATURE_EFFECT_MATRIX,
-  REQUEST_TRANSITION_MATRIX,
-  type WorkspaceContextTransition,
-  type WorkspaceContextConsequence,
-  workspaceContextConsequenceFeature,
-  requestOwnersForTransition,
-  featureRefsForTransition,
   planAnalysisKindChange,
   planApiOriginChange,
   planCredentialChange,
   planProjectChange,
-  planSelectedJobChange,
-  type WorkspaceContextTransitionPlan
+  planSelectedJobChange
 } from "../../../src/features/workspace/workspace-context-transition";
 
 const ANALYSIS_KIND_REF = "kind:1h" as AnalysisKindRef;
@@ -48,19 +40,6 @@ function expectExactOwners(
 ): void {
   expect(actual).toEqual(expected);
   expect(new Set(actual).size).toBe(actual.length);
-  expect(Object.isFrozen(actual)).toBe(true);
-}
-
-function expectImmutablePlan(plan: WorkspaceContextTransitionPlan): void {
-  expect(Object.isFrozen(plan)).toBe(true);
-  expect(Object.isFrozen(plan.consequences)).toBe(true);
-  expect(Object.isFrozen(plan.followUps)).toBe(true);
-  for (const consequence of plan.consequences) {
-    expect(Object.isFrozen(consequence)).toBe(true);
-  }
-  for (const followUp of plan.followUps) {
-    expect(Object.isFrozen(followUp)).toBe(true);
-  }
 }
 
 function expectedWorkspaceReset(reason: "credential-change" | "origin-change") {
@@ -82,18 +61,6 @@ function expectedWorkspaceReset(reason: "credential-change" | "origin-change") {
 
 describe("workspace context transition planning", () => {
   it("classifies each planning input as a concrete transition or no-op", () => {
-    const transitions: readonly WorkspaceContextTransition[] = [
-      "analysis-kind-change",
-      "credential-change",
-      "job-change",
-      "job-identity-conflict",
-      "origin-change",
-      "project-change"
-    ];
-    for (const transition of transitions) {
-      expect(typeof transition).toBe("string");
-    }
-
     expect(
       planCredentialChange(false).transition
     ).toBe("credential-change");
@@ -152,7 +119,6 @@ describe("workspace context transition planning", () => {
           : [])
       ]);
       expect(transition.followUps).toEqual([]);
-      expectImmutablePlan(transition);
     }
   );
 
@@ -164,7 +130,6 @@ describe("workspace context transition planning", () => {
       expectedWorkspaceReset("origin-change")
     );
     expect(transition.followUps).toEqual([]);
-    expectImmutablePlan(transition);
   });
 
   it("plans the exact Project-change topology and retains its candidate", () => {
@@ -216,10 +181,9 @@ describe("workspace context transition planning", () => {
     if (scopeEdit?.kind !== "set-job-create-analysis-kind") return;
     expect(scopeEdit.candidate).toBe(candidate);
     expect(input.jobCreate).toBe(candidate);
-    expectImmutablePlan(transition);
   });
 
-  it("makes unchanged Project selection an immutable no-op", () => {
+  it("makes unchanged Project selection a no-op", () => {
     const transition = planProjectChange({
       selectionChanged: false,
       projectSelected: true,
@@ -230,7 +194,6 @@ describe("workspace context transition planning", () => {
     expectExactOwners(transition.requestOwners, []);
     expect(transition.consequences).toEqual([]);
     expect(transition.followUps).toEqual([]);
-    expectImmutablePlan(transition);
   });
 
   it("does not invent Project work for an ineligible Job-create workflow", () => {
@@ -271,7 +234,6 @@ describe("workspace context transition planning", () => {
       expect(edit.candidate).toBe(candidate);
       expect(edit.analysisKindRef).toBe(ANALYSIS_KIND_REF);
       expect(input.jobCreate).toBe(candidate);
-      expectImmutablePlan(transition);
     }
   );
 
@@ -324,7 +286,6 @@ describe("workspace context transition planning", () => {
       kind: "refresh-selected-job-results"
     });
     expect(input.detailCandidate).toBe(candidate);
-    expectImmutablePlan(transition);
   });
 
   it("keeps a target change complete when no detail candidate exists", () => {
@@ -407,82 +368,4 @@ describe("workspace context transition planning", () => {
     expect(input.detailCandidate).toBeDefined();
   });
 
-  it("derives request owners from the transition matrix", () => {
-    const transition = planProjectChange({
-      selectionChanged: true,
-      projectSelected: true,
-      jobCreate: workflow("editing")
-    });
-
-    expect(
-      transition.requestOwners
-    ).toEqual(requestOwnersForTransition("project-change", {
-      jobCreateCanChangeScope: true
-    }));
-  });
-
-  it("derives feature order from the consequence matrix", () => {
-    const transition = planProjectChange({
-      selectionChanged: true,
-      projectSelected: true,
-      jobCreate: workflow("editing")
-    });
-
-    const expected = featureRefsForTransition("project-change", {
-      jobCreateCanChangeScope: true
-    });
-    const actual = deduplicateConsequenceFeatures(transition.consequences);
-
-    expect(actual).toEqual(expected);
-  });
-
-  it("checks all concrete transitions are typed literals", () => {
-    const transitions: readonly WorkspaceContextTransition[] = [
-      "analysis-kind-change",
-      "credential-change",
-      "job-change",
-      "job-identity-conflict",
-      "origin-change",
-      "project-change"
-    ];
-    expect(transitions.includes("analysis-kind-change")).toBe(true);
-    for (const transition of transitions) {
-      expect(transition).toEqual(expect.any(String));
-    }
-  });
-
-  it("deeply freezes the request and feature topology", () => {
-    expect(Object.isFrozen(REQUEST_TRANSITION_MATRIX)).toBe(true);
-    expect(Object.isFrozen(REQUEST_TRANSITION_MATRIX["project-change"])).toBe(true);
-    expect(Object.isFrozen(REQUEST_TRANSITION_MATRIX["project-change"]["job-list"])).toBe(true);
-    expect(Object.isFrozen(FEATURE_EFFECT_MATRIX)).toBe(true);
-    expect(Object.isFrozen(FEATURE_EFFECT_MATRIX["project-change"])).toBe(true);
-    expect(Object.isFrozen(FEATURE_EFFECT_MATRIX["project-change"]["job-directory"])).toBe(true);
-
-    const requestEffect = REQUEST_TRANSITION_MATRIX["project-change"]["job-list"] as unknown as { order: number };
-    const featureEffect = FEATURE_EFFECT_MATRIX["project-change"]["job-directory"] as unknown as { order: number };
-    expect(() => { requestEffect.order = 99; }).toThrow();
-    expect(() => { featureEffect.order = 99; }).toThrow();
-
-    expect(requestOwnersForTransition("project-change", {
-      jobCreateCanChangeScope: false
-    })[0]).toBe("job-list");
-    expect(featureRefsForTransition("project-change", {
-      jobCreateCanChangeScope: false
-    })[0]).toBe("job-directory");
-  });
 });
-
-function deduplicateConsequenceFeatures(
-  consequences: readonly WorkspaceContextConsequence[]
-): readonly string[] {
-  const seen = new Set<string>();
-  const ordered: string[] = [];
-  for (const consequence of consequences) {
-    const feature = workspaceContextConsequenceFeature(consequence);
-    if (seen.has(feature)) continue;
-    seen.add(feature);
-    ordered.push(feature);
-  }
-  return ordered;
-}

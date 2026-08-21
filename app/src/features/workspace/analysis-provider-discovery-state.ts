@@ -81,10 +81,8 @@ export function analysisProviderItemsForScope(
   state: AnalysisProviderDiscoveryState,
   scope: AnalysisProviderRequestScope
 ): readonly AnalysisProviderListItem[] {
-  const publishedScope = analysisProviderDiscoveryScope(state);
   return state.status !== "idle" &&
-      publishedScope !== undefined &&
-      sameAnalysisProviderRequestScope(publishedScope, scope)
+      sameAnalysisProviderRequestScope(state, scope)
     ? state.providers
     : [];
 }

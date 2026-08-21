@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   prepareResultPreview,
@@ -9,6 +9,8 @@ import { decodeUtf8ResultText } from "../../../src/features/workspace/result-pre
 const bytes = (value: string) => new TextEncoder().encode(value);
 const resultPreview = (value: Uint8Array) =>
   prepareResultPreview(decodeUtf8ResultText(value));
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("generic result preview", () => {
   it("offers original and lexeme-preserving formatted views for strict JSON", () => {
@@ -54,6 +56,18 @@ describe("generic result preview", () => {
     expect(resultPreview(new Uint8Array([0xff, 0x00, 0x61]))).toEqual({
       kind: "non-text"
     });
+  });
+
+  it("does not misclassify decoder infrastructure failure as non-text", () => {
+    const NativeTextDecoder = TextDecoder;
+    vi.stubGlobal("TextDecoder", class extends NativeTextDecoder {
+      override decode(): string {
+        throw new Error("test decoder failure");
+      }
+    });
+
+    expect(() => decodeUtf8ResultText(bytes("text")))
+      .toThrow("test decoder failure");
   });
 
   it("preserves Unicode while exposing non-printing direction controls", () => {

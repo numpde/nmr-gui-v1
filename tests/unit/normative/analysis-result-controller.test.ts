@@ -140,7 +140,10 @@ describe("AnalysisResult controller", () => {
       successfulState(),
       () => REFRESHED_AT
     );
-    const resultAttempt = controller.beginResultRead(scope, { scope, item })!;
+    const resultAttempt = controller.beginResultReadRef(
+      scope,
+      item.analysisResultRef
+    )!;
     let notifications = 0;
     controller.subscribe(() => notifications++);
 
@@ -220,7 +223,10 @@ describe("AnalysisResult controller", () => {
     const first = controller.beginListRead(scope, refreshTarget(scope))!;
     controller.completeListRead(first.attempt, listResult([item], cursor));
     expect(controller.ownsListRead(first.attempt)).toBe(false);
-    const resultAttempt = controller.beginResultRead(scope, { scope, item })!;
+    const resultAttempt = controller.beginResultReadRef(
+      scope,
+      item.analysisResultRef
+    )!;
     const nextTarget = pageTarget(scope, cursor, [])!;
     const second = controller.beginListRead(scope, nextTarget)!;
     const conflicting = {
@@ -243,10 +249,10 @@ describe("AnalysisResult controller", () => {
 
   it("does not clear the selected read on an ordinary continuation failure", () => {
     const controller = createAnalysisResultController(successfulState());
-    const readAttempt = controller.beginResultRead(scope, {
+    const readAttempt = controller.beginResultReadRef(
       scope,
-      item
-    })!;
+      item.analysisResultRef
+    )!;
     const listAttempt = controller.beginListRead(
       scope,
       pageTarget(scope, cursor, [])!
@@ -267,7 +273,7 @@ describe("AnalysisResult controller", () => {
       ...initial,
       list: { ...initial.list, lastRefreshedAt: REFRESHED_AT }
     });
-    const attempt = controller.beginResultRead(scope, { scope, item })!;
+    const attempt = controller.beginResultReadRef(scope, item.analysisResultRef)!;
     let notifications = 0;
     controller.subscribe(() => notifications++);
 
@@ -284,7 +290,7 @@ describe("AnalysisResult controller", () => {
 
   it("keeps stale result success and failure inert", () => {
     const controller = createAnalysisResultController(successfulState());
-    const attempt = controller.beginResultRead(scope, { scope, item })!;
+    const attempt = controller.beginResultReadRef(scope, item.analysisResultRef)!;
     controller.reset();
     let notifications = 0;
     controller.subscribe(() => notifications++);
@@ -299,7 +305,7 @@ describe("AnalysisResult controller", () => {
 
   it("rejects a forged result attempt with the same running state", () => {
     const controller = createAnalysisResultController(successfulState());
-    const attempt = controller.beginResultRead(scope, { scope, item })!;
+    const attempt = controller.beginResultReadRef(scope, item.analysisResultRef)!;
     const forged = Object.freeze({
       ...attempt,
       scope: { ...scope, credentialRevision: scope.credentialRevision + 1 }
@@ -311,7 +317,7 @@ describe("AnalysisResult controller", () => {
 
   it("reports mismatched result metadata as malformed response", () => {
     const controller = createAnalysisResultController(successfulState());
-    const attempt = controller.beginResultRead(scope, { scope, item })!;
+    const attempt = controller.beginResultReadRef(scope, item.analysisResultRef)!;
 
     const settlement = controller.completeResultRead(attempt, readResult({
       resultByteLength: item.resultByteLength + 1

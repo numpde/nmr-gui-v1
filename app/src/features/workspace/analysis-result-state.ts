@@ -118,12 +118,14 @@ export function analysisResultPageTarget(
   state: AnalysisResultListState
 ): AnalysisResultPageTarget | undefined {
   if (state.status === "idle" || state.status === "running") return undefined;
-  const scope = analysisResultRequestScope(state);
-  if (scope === undefined) return undefined;
   const cursor = state.status === "success"
     ? state.nextCursor
     : state.retryCursor;
-  return pageTarget(scope, cursor, state.cursorHistory);
+  return pageTarget(
+    analysisResultRequestScope(state),
+    cursor,
+    state.cursorHistory
+  );
 }
 
 export function analysisResultReadTarget(
@@ -134,17 +136,15 @@ export function analysisResultReadTarget(
     state.status === "idle" ||
     (state.status === "error" && state.cause !== "request-failure")
   ) return undefined;
-  const scope = analysisResultRequestScope(state);
-  if (
-    scope === undefined ||
-    (state.status === "running" && state.loadingCursor === undefined)
-  ) {
+  if (state.status === "running" && state.loadingCursor === undefined) {
     return undefined;
   }
   const known = state.results.find((candidate) =>
     sameAnalysisResultItem(candidate, item)
   );
-  return known === undefined ? undefined : { scope, item: known };
+  return known === undefined
+    ? undefined
+    : { scope: analysisResultRequestScope(state)!, item: known };
 }
 
 export function analysisResultReadRetryTarget(

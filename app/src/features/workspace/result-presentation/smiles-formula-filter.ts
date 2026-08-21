@@ -6,19 +6,18 @@ import {
 type ElementCounts = ReadonlyMap<string, number>;
 type FormulaConstraint = number | "any";
 
-const SUBSCRIPT_DIGITS = "₀₁₂₃₄₅₆₇₈₉";
-
 type FormulaFilterQuery = Readonly<{
   constraints: ReadonlyMap<string, FormulaConstraint>;
   allowsUnspecifiedElements: boolean;
 }>;
 
 export function matchesMolecularFormulaFilter(
-  formula: string,
+  formula: string | undefined,
   filter: string
 ): boolean {
   const normalizedFilter = normalizeFormulaFilter(filter);
   if (normalizedFilter === "" || normalizedFilter === "*") return true;
+  if (formula === undefined) return false;
 
   const formulaCounts = parseFormulaCounts(formula);
   const query = parseFormulaFilterQuery(normalizedFilter);
@@ -72,11 +71,25 @@ function parseFormulaFilterQuery(
   return Object.freeze({ constraints, allowsUnspecifiedElements });
 }
 
+const ASCII_DIGIT_BY_SUBSCRIPT: ReadonlyMap<string, string> = new Map([
+  ["₀", "0"],
+  ["₁", "1"],
+  ["₂", "2"],
+  ["₃", "3"],
+  ["₄", "4"],
+  ["₅", "5"],
+  ["₆", "6"],
+  ["₇", "7"],
+  ["₈", "8"],
+  ["₉", "9"]
+]);
+
 function normalizeFormulaFilter(value: string): string {
-  return value
-    .trim()
-    .replace(/\s+/gu, "")
-    .replace(/[₀-₉]/gu, (digit) => String(SUBSCRIPT_DIGITS.indexOf(digit)));
+  const compactFilter = value.replace(/\s+/gu, "");
+  return Array.from(
+    compactFilter,
+    (character) => ASCII_DIGIT_BY_SUBSCRIPT.get(character) ?? character
+  ).join("");
 }
 
 function parseFormulaCounts(value: string): ElementCounts | undefined {

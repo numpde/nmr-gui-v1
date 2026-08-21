@@ -196,14 +196,12 @@ export function jobListPageTarget(
   state: JobListState
 ): JobListPageTarget | undefined {
   if (state.status === "idle" || state.status === "running") return undefined;
-  const scope = jobListRequestScope(state);
-  if (scope === undefined) return undefined;
   const cursor = state.status === "success"
     ? state.response.nextCursor
     : "retryCursor" in state
       ? state.retryCursor
       : undefined;
-  return pageTarget(scope, cursor, state.cursorHistory);
+  return pageTarget(jobListRequestScope(state), cursor, state.cursorHistory);
 }
 
 export function retainedJobSelectionTarget(
