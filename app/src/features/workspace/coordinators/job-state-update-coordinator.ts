@@ -18,9 +18,9 @@ import {
 import { jsonRequestRenderSecrets } from "../developer-request-secrets";
 import type { JobStateUpdateController } from "../job-state-update-controller";
 import {
+  type JobStateUpdateDismissible,
   type JobStateUpdatePreparing,
   type JobStateUpdateRunning,
-  type JobStateUpdateState
 } from "../job-state-update-workflow";
 import { sameJobRequestScope, type JobRequestScope } from "../job-request-scope";
 import type { SelectedJob, SelectedJobState } from "../selected-job-state";
@@ -34,7 +34,7 @@ export type JobStateUpdateCoordinator = Readonly<{
   updateExact: (candidate: SelectedJob, desiredState: JobAdmissionState) => void;
   cancelPreparation: (candidate: JobStateUpdatePreparing) => boolean;
   stopWaiting: (candidate: JobStateUpdateRunning) => boolean;
-  discard: (candidate: JobStateUpdateState) => boolean;
+  discard: (candidate: JobStateUpdateDismissible) => boolean;
 }>;
 
 export type JobStateUpdateCoordinatorPorts = Readonly<{
@@ -104,13 +104,6 @@ export function createJobStateUpdateCoordinator(
       candidate.snapshot.state === "cancelled" ||
       candidate.snapshot.state === desiredState
     ) return;
-    admitAndExecute(candidate, desiredState);
-  }
-
-  function admitAndExecute(
-    candidate: SelectedJob,
-    desiredState: JobAdmissionState
-  ): void {
     const scope = ports.readCurrentJobScope();
     if (scope === undefined || !sameJobRequestScope(scope, {
       ...candidate.target.scope,
@@ -139,10 +132,7 @@ export function createJobStateUpdateCoordinator(
     ) !== undefined;
   }
 
-  function discard(candidate: JobStateUpdateState): boolean {
-    if (candidate.status === "preparing" || candidate.status === "running") {
-      return false;
-    }
+  function discard(candidate: JobStateUpdateDismissible): boolean {
     return ports.controller.discard(candidate) !== undefined;
   }
 
@@ -177,12 +167,14 @@ export function createJobStateUpdateCoordinator(
           expectedApiOrigin: preparing.scope.apiOrigin
         });
       } catch (error) {
-        if (ownsPreparation(preparing, authority.credential, request)) {
-          ports.controller.failPreparation(
-            preparing,
-            safeSignedActionError(error, "Job-state update could not be signed.")
-          );
-        } else ports.controller.cancelPreparation(preparing);
+        if (!ownsPreparation(preparing, authority.credential, request)) {
+          ports.controller.cancelPreparation(preparing);
+          return;
+        }
+        ports.controller.failPreparation(
+          preparing,
+          safeSignedActionError(error, "Job-state update could not be signed.")
+        );
         return;
       }
       if (!ownsPreparation(preparing, authority.credential, request)) {
@@ -197,7 +189,8 @@ export function createJobStateUpdateCoordinator(
         secrets
       });
       const running = ports.controller.handOff(preparing);
-      if (running === undefined || !ports.signedRequests.publishHandoff(snapshot, request)) return;
+      if (running === undefined) return;
+      if (!ports.signedRequests.publishHandoff(snapshot, request)) return;
       ports.armTabLocalRecovery();
       let result: JobStateUpdateResult;
       try {
@@ -253,8 +246,12 @@ export function createJobStateUpdateCoordinator(
     request: RequestRun,
     message: string
   ): void {
-    if (!ports.signedRequests.isCurrent(request) ||
-        ports.controller.settle(running, { status: "unconfirmed", message }) === undefined) return;
+    if (!ports.signedRequests.isCurrent(request)) return;
+    const unconfirmed = ports.controller.settle(running, {
+      status: "unconfirmed",
+      message
+    });
+    if (unconfirmed === undefined) return;
     ports.signedRequests.publishSettlement({
       ...snapshot,
       outcome: { kind: "client", cause: "port-failure", message }
@@ -277,7 +274,6 @@ function workflowResult(
   if (result.status === "rejected") {
     return {
       status: "rejected",
-      httpStatus: result.httpStatus,
       message: redactText(problemSummary(result.problem), secrets)
     };
   }

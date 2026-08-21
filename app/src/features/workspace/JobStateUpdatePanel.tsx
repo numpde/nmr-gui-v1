@@ -2,6 +2,7 @@ import type { JobAdmissionState } from "../../api/job-state";
 import type { ReactNode } from "react";
 import {
   jobStateUpdateMatchesResource,
+  type JobStateUpdateDismissible,
   type JobStateUpdatePreparing,
   type JobStateUpdateRunning,
   type JobStateUpdateState
@@ -16,7 +17,7 @@ export type JobStateUpdatePanelProps = Readonly<{
     onRefresh: (candidate: SelectedJob) => void;
     onCancelPreparation: (candidate: JobStateUpdatePreparing) => void;
     onStopWaiting: (candidate: JobStateUpdateRunning) => void;
-    onDiscard: (candidate: JobStateUpdateState) => void;
+    onDiscard: (candidate: JobStateUpdateDismissible) => void;
   }>;
 }>;
 
@@ -98,7 +99,7 @@ export function JobStateUpdatePanel({
       </button>
     </StateUpdateGroup>;
   }
-  if (state.status !== "idle" && state.status !== "committed") return null;
+  if (state.status !== "idle") return null;
   if (current === undefined || current.snapshot.state === "cancelled") return null;
   const desiredState = current.snapshot.state === "open" ? "closed" : "open";
   return <div className="workflow-actions">

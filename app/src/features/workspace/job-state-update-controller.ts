@@ -9,6 +9,8 @@ import {
   observeJobStateUpdate,
   recordJobStateUpdateResult,
   resetJobStateUpdateForContext,
+  stopWaitingForJobStateUpdate,
+  type JobStateUpdateDismissible,
   type JobStateUpdatePreparing,
   type JobStateUpdateRunning,
   type JobStateUpdateState
@@ -43,22 +45,32 @@ export function createJobStateUpdateController(
     handOff: (candidate: JobStateUpdatePreparing) =>
       transition((current) => handOffJobStateUpdate(current, candidate)),
     failPreparation: (candidate: JobStateUpdatePreparing, message: string) =>
-      transition((current) => failJobStateUpdatePreparation(current, candidate, message)),
+      transition((current) =>
+        failJobStateUpdatePreparation(current, candidate, message)
+      ),
     settle: (
       candidate: JobStateUpdateRunning,
       result: Parameters<typeof recordJobStateUpdateResult>[2]
-    ) => transition((current) => recordJobStateUpdateResult(current, candidate, result)),
+    ) => transition((current) =>
+      recordJobStateUpdateResult(current, candidate, result)
+    ),
     cancelPreparation: (candidate: JobStateUpdatePreparing) =>
-      transition((current) => current === candidate ? Object.freeze({ status: "idle" as const }) : undefined),
-    stopWaiting: (candidate: JobStateUpdateRunning, message: string) =>
       transition((current) => current === candidate
-        ? Object.freeze({ ...candidate, status: "unconfirmed" as const, message })
+        ? Object.freeze({ status: "idle" as const })
         : undefined),
+    stopWaiting: (candidate: JobStateUpdateRunning, message: string) =>
+      transition((current) =>
+        stopWaitingForJobStateUpdate(current, candidate, message)
+      ),
     observe: (scope: JobRequestScope, snapshot: JobSnapshot) =>
       transition((current) => observeJobStateUpdate(current, scope, snapshot)),
-    discard: (candidate: JobStateUpdateState) =>
-      transition((current) => current === candidate ? Object.freeze({ status: "idle" as const }) : undefined),
-    resetForContext: (reason: Parameters<typeof resetJobStateUpdateForContext>[1]) =>
+    discard: (candidate: JobStateUpdateDismissible) =>
+      transition((current) => current === candidate
+        ? Object.freeze({ status: "idle" as const })
+        : undefined),
+    resetForContext: (
+      reason: Parameters<typeof resetJobStateUpdateForContext>[1]
+    ) =>
       state.revise((current) => resetJobStateUpdateForContext(current, reason))
   });
 }

@@ -171,6 +171,7 @@ describe("Job-state update coordinator", () => {
       SCOPE,
       committedResult().response.job
     );
+    expect(test.controller.read()).toEqual({ status: "idle" });
     expect(test.events).toEqual([
       "admit",
       "allocate",

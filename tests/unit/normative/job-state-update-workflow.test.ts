@@ -19,6 +19,20 @@ const scope = {
 };
 
 describe("Job-state update workflow", () => {
+  it("returns to idle after a confirmed update", () => {
+    const preparing = beginJobStateUpdate(
+      { status: "idle" },
+      scope,
+      jobSnapshot({ state: "open" }),
+      "closed"
+    )!;
+    const running = handOffJobStateUpdate(preparing, preparing)!;
+
+    expect(recordJobStateUpdateResult(running, running, {
+      status: "committed"
+    })).toEqual({ status: "idle" });
+  });
+
   it("clears uncertainty only after an authoritative Job observation", () => {
     const startingJob = jobSnapshot({ state: "open" });
     const preparing = beginJobStateUpdate(
@@ -32,7 +46,12 @@ describe("Job-state update workflow", () => {
       status: "unconfirmed",
       message: "Outcome unknown."
     })!;
-    expect(unconfirmed.status).toBe("unconfirmed");
+    expect(unconfirmed).toEqual({
+      status: "unconfirmed",
+      scope,
+      expectedJob: startingJob,
+      message: "Outcome unknown."
+    });
 
     for (const state of ["open", "closed", "cancelled"] as const) {
       expect(observeJobStateUpdate(

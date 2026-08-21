@@ -63,7 +63,6 @@ describe("JobStateUpdatePanel", () => {
       status: "unconfirmed",
       scope,
       expectedJob: current.snapshot,
-      desiredState: "closed",
       message: "The close outcome is not confirmed."
     };
     const { rerender } = render(
@@ -84,7 +83,6 @@ describe("JobStateUpdatePanel", () => {
       status: "unconfirmed",
       scope: { ...current.target.scope, jobRef: current.target.selection },
       expectedJob: current.snapshot,
-      desiredState: "closed",
       message: "The close outcome is not confirmed."
     };
     const otherOrigin = {

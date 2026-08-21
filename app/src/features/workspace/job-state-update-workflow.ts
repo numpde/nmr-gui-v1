@@ -5,7 +5,7 @@ import {
 import type { JobAdmissionState } from "../../api/job-state";
 import type { JobRequestScope } from "./job-request-scope";
 
-export type JobStateUpdateAttempt = Readonly<{
+type JobStateUpdateAttempt = Readonly<{
   scope: JobRequestScope;
   expectedJob: JobSnapshot;
   desiredState: JobAdmissionState;
@@ -14,18 +14,23 @@ export type JobStateUpdateAttempt = Readonly<{
 export type JobStateUpdateState =
   | Readonly<{ status: "idle" }>
   | (JobStateUpdateAttempt & Readonly<{ status: "preparing" }>)
-  | (JobStateUpdateAttempt & Readonly<{ status: "preparation-failed"; message: string }>)
+  | Readonly<{
+      status: "preparation-failed";
+      scope: JobRequestScope;
+      message: string;
+    }>
   | (JobStateUpdateAttempt & Readonly<{ status: "running" }>)
-  | (JobStateUpdateAttempt & Readonly<{ status: "committed" }>)
-  | (JobStateUpdateAttempt & Readonly<{
+  | Readonly<{
       status: "rejected";
-      httpStatus: number;
+      scope: JobRequestScope;
       message: string;
-    }>)
-  | (JobStateUpdateAttempt & Readonly<{
+    }>
+  | Readonly<{
       status: "unconfirmed";
+      scope: JobRequestScope;
+      expectedJob: JobSnapshot;
       message: string;
-    }>);
+    }>;
 
 export type JobStateUpdatePreparing = Extract<
   JobStateUpdateState,
@@ -35,9 +40,13 @@ export type JobStateUpdateRunning = Extract<
   JobStateUpdateState,
   { status: "running" }
 >;
-export type JobStateUpdateUnconfirmed = Extract<
+type JobStateUpdateUnconfirmed = Extract<
   JobStateUpdateState,
   { status: "unconfirmed" }
+>;
+export type JobStateUpdateDismissible = Extract<
+  JobStateUpdateState,
+  { status: "preparation-failed" | "rejected" | "unconfirmed" }
 >;
 export function beginJobStateUpdate(
   current: JobStateUpdateState,
@@ -69,7 +78,11 @@ export function failJobStateUpdatePreparation(
   message: string
 ): JobStateUpdateState | undefined {
   return current === preparing
-    ? Object.freeze({ ...preparing, status: "preparation-failed", message })
+    ? Object.freeze({
+        status: "preparation-failed",
+        scope: preparing.scope,
+        message
+      })
     : undefined;
 }
 
@@ -78,11 +91,31 @@ export function recordJobStateUpdateResult(
   running: JobStateUpdateRunning,
   result:
     | Readonly<{ status: "committed" }>
-    | Readonly<{ status: "rejected"; httpStatus: number; message: string }>
+    | Readonly<{ status: "rejected"; message: string }>
     | Readonly<{ status: "unconfirmed"; message: string }>
 ): JobStateUpdateState | undefined {
   if (current !== running) return undefined;
-  return Object.freeze({ ...running, ...result });
+  if (result.status === "committed") {
+    return Object.freeze({ status: "idle" });
+  }
+  if (result.status === "rejected") {
+    return Object.freeze({
+      status: "rejected",
+      scope: running.scope,
+      message: result.message
+    });
+  }
+  return unconfirmedJobStateUpdate(running, result.message);
+}
+
+export function stopWaitingForJobStateUpdate(
+  current: JobStateUpdateState,
+  running: JobStateUpdateRunning,
+  message: string
+): JobStateUpdateState | undefined {
+  return current === running
+    ? unconfirmedJobStateUpdate(running, message)
+    : undefined;
 }
 
 export function observeJobStateUpdate(
@@ -126,15 +159,26 @@ export function resetJobStateUpdateForContext(
   reason: "credential-change" | "origin-change" | "project-change" | "job-change"
 ): JobStateUpdateState {
   if (state.status === "running") {
-    return Object.freeze({
-      ...state,
-      status: "unconfirmed",
-      message: `The API may have received the Job-state update before the ${changedContext(reason)} changed. Refresh that Job before deciding whether to send another update.`
-    });
+    return unconfirmedJobStateUpdate(
+      state,
+      `The API may have received the Job-state update before the ${changedContext(reason)} changed. Refresh that Job before deciding whether to send another update.`
+    );
   }
   return state.status === "idle" || state.status === "unconfirmed"
     ? state
     : Object.freeze({ status: "idle" });
+}
+
+function unconfirmedJobStateUpdate(
+  attempt: JobStateUpdateAttempt,
+  message: string
+): JobStateUpdateUnconfirmed {
+  return Object.freeze({
+    status: "unconfirmed",
+    scope: attempt.scope,
+    expectedJob: attempt.expectedJob,
+    message
+  });
 }
 
 function changedContext(

@@ -36,6 +36,7 @@ import { JobCancellationPanel } from "./JobCancellationPanel";
 import { JobDeletionPanel } from "./JobDeletionPanel";
 import { JobStateUpdatePanel } from "./JobStateUpdatePanel";
 import type {
+  JobStateUpdateDismissible,
   JobStateUpdatePreparing,
   JobStateUpdateRunning,
   JobStateUpdateState
@@ -143,7 +144,7 @@ export type WorkspaceProjectionCommands = Readonly<{
     update: (candidate: SelectedJob, desiredState: import("../../api/job-state").JobAdmissionState) => void;
     cancelPreparation: (candidate: JobStateUpdatePreparing) => boolean;
     stopWaiting: (candidate: JobStateUpdateRunning) => boolean;
-    discard: (candidate: JobStateUpdateState) => boolean;
+    discard: (candidate: JobStateUpdateDismissible) => boolean;
   }>;
   deletion: Readonly<{
     delete: (candidate: SelectedJob) => void;
