@@ -189,6 +189,32 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
         </div>
       </WorkspaceColumn>
       <WorkspaceColumn
+        id="providers"
+        title="Providers"
+        actions={(
+          <button
+            type="button"
+            disabled={
+              providerScope === undefined || providerState.status === "running"
+            }
+            onClick={commands.analysisProvider.refresh}
+          >
+            Refresh providers
+          </button>
+        )}
+      >
+        <div className="column-workspace__content">
+          {providers.map((provider) => (
+            <article className="column-workspace__item" key={provider.providerRef}>
+              <strong>{provider.displayName}</strong>
+              <span>{provider.offeringDescription}</span>
+              <small>{provider.providerRef}</small>
+            </article>
+          ))}
+          <FailureMessage state={providerState} visible={providerFailureIsCurrent} />
+        </div>
+      </WorkspaceColumn>
+      <WorkspaceColumn
         id="jobs"
         title="Jobs"
         actions={(
@@ -217,32 +243,6 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
             </button>
           ))}
           <FailureMessage state={jobListState} visible={jobFailureIsCurrent} />
-        </div>
-      </WorkspaceColumn>
-      <WorkspaceColumn
-        id="providers"
-        title="Providers"
-        actions={(
-          <button
-            type="button"
-            disabled={
-              providerScope === undefined || providerState.status === "running"
-            }
-            onClick={commands.analysisProvider.refresh}
-          >
-            Refresh providers
-          </button>
-        )}
-      >
-        <div className="column-workspace__content">
-          {providers.map((provider) => (
-            <article className="column-workspace__item" key={provider.providerRef}>
-              <strong>{provider.displayName}</strong>
-              <span>{provider.offeringDescription}</span>
-              <small>{provider.providerRef}</small>
-            </article>
-          ))}
-          <FailureMessage state={providerState} visible={providerFailureIsCurrent} />
         </div>
       </WorkspaceColumn>
       <WorkspaceColumn

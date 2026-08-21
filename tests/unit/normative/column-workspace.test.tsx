@@ -196,8 +196,8 @@ describe("ColumnWorkspace", () => {
       "Users",
       "Projects",
       "Analyses",
-      "Jobs",
       "Providers",
+      "Jobs",
       "Attempts",
       "Results"
     ]);
