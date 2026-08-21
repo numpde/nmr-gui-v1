@@ -109,8 +109,11 @@ describe("Workspace credential storage", () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
     const releaseRemember = pauseNextReplacement(store);
+    const basePorts = testWorkspacePorts();
+    const runProjectList = vi.fn(basePorts.runProjectList);
     const workspacePorts = Object.freeze({
-      ...testWorkspacePorts(),
+      ...basePorts,
+      runProjectList,
       rememberedSigningCredentialStore: store.port
     });
     const view = render(
@@ -143,9 +146,13 @@ describe("Workspace credential storage", () => {
     );
 
     const restoredUser = await screen.findByText("principal:user:test-user");
-    expect(restoredUser.closest("button")?.getAttribute("aria-pressed"))
-      .toBe("true");
+    const restoredUserCard = restoredUser.closest("button");
+    expect(restoredUserCard?.getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByLabelText("Credential JSON")).toBeNull();
+    if (restoredUserCard === null) throw new Error("Missing restored user card.");
+    await user.click(restoredUserCard);
+    await waitFor(() => expect(runProjectList).toHaveBeenCalledOnce());
+    expect(await screen.findByText("project:alpha")).toBeTruthy();
   });
 
   it("keeps an added column user visible when browser retention fails", async () => {
@@ -215,6 +222,46 @@ describe("Workspace credential storage", () => {
     await user.click(screen.getByRole("button", { name: "Use" }));
     await screen.findByText("principal:user:test-user");
     expect(store.all()).toHaveLength(2);
+  });
+
+  it("loads projects after activating a remembered column user", async () => {
+    const user = userEvent.setup();
+    const imported = await importClientSigningJson(CREDENTIAL_JSON);
+    const store = memoryCredentialStore();
+    await store.externalReplace(0, [
+      { apiOrigin: RUNTIME_CONFIG.nmrApiOrigin, credential: imported },
+      {
+        apiOrigin: RUNTIME_CONFIG.nmrApiOrigin,
+        credential: otherUserCredential(imported)
+      }
+    ]);
+    const basePorts = testWorkspacePorts();
+    const runProjectList = vi.fn(basePorts.runProjectList);
+    const signSigningMaterial = vi.fn(basePorts.signSigningMaterial);
+    render(
+      <ColumnWorkspaceApplication
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={Object.freeze({
+          ...basePorts,
+          rememberedSigningCredentialStore: store.port,
+          runProjectList,
+          signSigningMaterial
+        })}
+      />
+    );
+
+    const rememberedUser = await screen.findByText("principal:user:other-user");
+    const rememberedUserCard = rememberedUser.closest("button");
+    if (rememberedUserCard === null) throw new Error("Missing remembered user card.");
+    await user.click(rememberedUserCard);
+
+    await waitFor(() => expect(runProjectList).toHaveBeenCalledOnce());
+    expect(signSigningMaterial).toHaveBeenCalledWith(
+      expect.objectContaining({ credentialId: OTHER_CREDENTIAL_ID }),
+      expect.anything()
+    );
+    expect(rememberedUserCard.getAttribute("aria-pressed")).toBe("true");
+    expect(await screen.findByText("project:alpha")).toBeTruthy();
   });
 
   it("uses a superseded restore revision for file-import cleanup", async () => {

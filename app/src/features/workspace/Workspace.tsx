@@ -977,6 +977,23 @@ export function Workspace({
     projectSelectionChangeAllowed,
     applyProjectSelection: applyProjectDirectorySelection
   } satisfies ProjectReadCoordinatorPorts);
+  function loadProjectsForCredential(
+    credentialId: ImportedSigningCredential["credentialId"],
+    publicKeyFingerprint: ImportedSigningCredential["publicKeyFingerprint"]
+  ): boolean {
+    const current = readCredentialSession().credential;
+    const alreadyCurrent = current?.credentialId === credentialId &&
+      current.publicKeyFingerprint === publicKeyFingerprint;
+    if (
+      !alreadyCurrent &&
+      !credentialAuthorityRuntime.selectRemembered(
+        credentialId,
+        publicKeyFingerprint
+      )
+    ) return false;
+    projectReadCoordinator.refresh();
+    return true;
+  }
   const directoryDiscoveryReadCoordinator =
     createDirectoryDiscoveryReadCoordinator({
       analysisKindController: {
@@ -1401,6 +1418,7 @@ export function Workspace({
         if (current !== null) credentialAuthorityRuntime.removeSavedCopy(current);
       },
       useRememberedCredential: credentialAuthorityRuntime.selectRemembered,
+      loadProjectsForCredential,
       removeRememberedCredential: credentialAuthorityRuntime.removeRemembered,
       beginReplacement: beginCredentialImport,
       forget: () => void credentialAuthorityRuntime.forget(),

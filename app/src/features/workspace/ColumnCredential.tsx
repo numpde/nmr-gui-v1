@@ -19,15 +19,23 @@ import type {
 } from "./workspace-view";
 
 type ColumnCredentialProps = Readonly<{
+  activeUserProjectLoadLocked: boolean;
   addButtonRef: RefObject<HTMLButtonElement | null>;
   commands: WorkspaceIdentityCommands;
   identity: WorkspaceIdentitySnapshot;
+  projectLoadUnavailable: boolean;
 }>;
 
 export const ColumnCredential = forwardRef<
   CredentialImportViewHandle,
   ColumnCredentialProps
->(function ColumnCredential({ addButtonRef, commands, identity }, ref) {
+>(function ColumnCredential({
+  activeUserProjectLoadLocked,
+  addButtonRef,
+  commands,
+  identity,
+  projectLoadUnavailable
+}, ref) {
   const workflow = identity.importWorkflow;
   const importing = workflow.status === "importing";
   const importOpen = credentialImportIsOpen(workflow);
@@ -62,7 +70,7 @@ export const ColumnCredential = forwardRef<
     >
       {users.map(({ facts, selected }) => (
         <article
-          className="column-workspace__item"
+          className="column-workspace__item column-workspace__user-card"
           key={`${facts.credentialId}:${facts.publicKeyFingerprint}`}
           aria-current={selected ? "true" : undefined}
         >
@@ -70,14 +78,20 @@ export const ColumnCredential = forwardRef<
             className="column-workspace__user-selection"
             type="button"
             aria-pressed={selected}
-            disabled={importing || identity.credentialChangeLocked}
+            disabled={
+              importing ||
+              identity.credentialChangeLocked ||
+              projectLoadUnavailable ||
+              (selected && activeUserProjectLoadLocked)
+            }
             onClick={() => {
-              if (selected) return;
-              const changed = commands.useRememberedCredential(
+              const activated = commands.loadProjectsForCredential(
                 facts.credentialId,
                 facts.publicKeyFingerprint
               );
-              if (changed && importOpen) requestFocus("replace");
+              if (!selected && activated && importOpen) {
+                requestFocus("replace");
+              }
             }}
           >
             <strong>{facts.principalRef}</strong>

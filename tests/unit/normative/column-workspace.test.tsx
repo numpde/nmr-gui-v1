@@ -177,13 +177,13 @@ describe("ColumnWorkspace", () => {
         }
       }
     } as unknown as WorkspaceSnapshot;
-    const useRememberedCredential = vi.fn(() => true);
+    const loadProjectsForCredential = vi.fn(() => true);
     const beginReplacement = vi.fn();
     const commands = {
       identity: {
         beginReplacement,
         forget: vi.fn(),
-        useRememberedCredential
+        loadProjectsForCredential
       },
       projectScope: {
         refreshProjects,
@@ -197,7 +197,9 @@ describe("ColumnWorkspace", () => {
       analysisResults: { refresh: refreshResults }
     } as unknown as WorkspaceCommands;
 
-    render(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
+    const view = render(
+      <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
+    );
 
     expect(screen.getAllByRole("region").map((region) =>
       within(region).getByRole("heading").textContent
@@ -223,6 +225,7 @@ describe("ColumnWorkspace", () => {
     if (activeUserCard === null || rememberedUserCard === null) {
       throw new Error("User selection is not contained by its user card.");
     }
+    fireEvent.click(activeUser);
     fireEvent.click(rememberedUser);
     expect(screen.getByText("Reference provider")).toBeTruthy();
     expect(screen.getByText(attempt)).toBeTruthy();
@@ -248,10 +251,10 @@ describe("ColumnWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Refresh results" }));
 
     expect(selectProject).toHaveBeenCalledWith(project);
-    expect(useRememberedCredential).toHaveBeenCalledWith(
-      "credential:remembered-user",
-      "sha256:remembered-fixture"
-    );
+    expect(loadProjectsForCredential.mock.calls).toEqual([
+      ["credential:demo-user", "sha256:fixture"],
+      ["credential:remembered-user", "sha256:remembered-fixture"]
+    ]);
     expect(beginReplacement).toHaveBeenCalledOnce();
     expect(selectAnalysisKind).toHaveBeenCalledWith(analysis);
     expect(selectJob).toHaveBeenCalledWith(job);
@@ -261,5 +264,14 @@ describe("ColumnWorkspace", () => {
     expect(refreshProviders).toHaveBeenCalledOnce();
     expect(refreshAttempts).toHaveBeenCalledOnce();
     expect(refreshResults).toHaveBeenCalledOnce();
+
+    view.rerender(
+      <ColumnWorkspaceView
+        snapshot={{ ...snapshot, signingReadiness: "https-required" }}
+        commands={commands}
+      />
+    );
+    expect((activeUser as HTMLButtonElement).disabled).toBe(true);
+    expect((rememberedUser as HTMLButtonElement).disabled).toBe(true);
   });
 });

@@ -86,6 +86,10 @@ export type WorkspaceIdentityCommands = Readonly<{
     credentialId: SigningCredentialFacts["credentialId"],
     publicKeyFingerprint: SigningCredentialFacts["publicKeyFingerprint"]
   ) => boolean;
+  loadProjectsForCredential: (
+    credentialId: SigningCredentialFacts["credentialId"],
+    publicKeyFingerprint: SigningCredentialFacts["publicKeyFingerprint"]
+  ) => boolean;
   removeRememberedCredential: (
     credentialId: SigningCredentialFacts["credentialId"],
     publicKeyFingerprint: SigningCredentialFacts["publicKeyFingerprint"]

@@ -37,6 +37,7 @@ export const ColumnWorkspaceView = forwardRef<
   WorkspaceViewProps
 >(function ColumnWorkspaceView({ snapshot, commands }, ref) {
   const addCredentialButtonRef = useRef<HTMLButtonElement>(null);
+  const projectRefreshLocked = projectRefreshIsLocked(snapshot);
   const credentialImportOpen = credentialImportIsOpen(
     snapshot.identity.importWorkflow
   );
@@ -61,9 +62,11 @@ export const ColumnWorkspaceView = forwardRef<
         >
           <ColumnCredential
             ref={ref}
+            activeUserProjectLoadLocked={projectRefreshLocked}
             addButtonRef={addCredentialButtonRef}
             identity={snapshot.identity}
             commands={commands.identity}
+            projectLoadUnavailable={snapshot.signingReadiness === "https-required"}
           />
           {snapshot.signingReadiness === "https-required" ? (
             <p role="alert">Signed requests require an HTTPS API origin.</p>
@@ -81,6 +84,7 @@ export const ColumnWorkspaceView = forwardRef<
 });
 
 function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
+  const projectRefreshLocked = projectRefreshIsLocked(snapshot);
   const projectDiscovery = snapshot.projectScope.projectDiscovery;
   const projects = projectDiscovery.status === "idle"
     ? []
@@ -139,11 +143,7 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
           <button
             type="button"
             aria-label="Refresh projects"
-            disabled={
-              snapshot.signingReadiness !== "ready" ||
-              projectDiscovery.status === "running" ||
-              snapshot.projectScope.projectSelectionLocked
-            }
+            disabled={projectRefreshLocked}
             onClick={commands.projectScope.refreshProjects}
           >
             <span aria-hidden="true">↻</span>
@@ -332,6 +332,12 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
       </WorkspaceColumn>
     </>
   );
+}
+
+function projectRefreshIsLocked(snapshot: WorkspaceViewProps["snapshot"]): boolean {
+  return snapshot.signingReadiness !== "ready" ||
+    snapshot.projectScope.projectDiscovery.status === "running" ||
+    snapshot.projectScope.projectSelectionLocked;
 }
 
 function WorkspaceColumn({

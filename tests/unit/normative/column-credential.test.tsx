@@ -29,7 +29,7 @@ describe("ColumnCredential", () => {
       selectFile: vi.fn(),
       importDraft: vi.fn(),
       cancelImport: vi.fn(),
-      useRememberedCredential: vi.fn(),
+      loadProjectsForCredential: vi.fn(),
       removeRememberedCredential: vi.fn()
     } as unknown as WorkspaceIdentityCommands;
     const identity = (
@@ -52,6 +52,8 @@ describe("ColumnCredential", () => {
     const view = render(
       <ColumnCredential
         ref={ref}
+        activeUserProjectLoadLocked={false}
+        projectLoadUnavailable={false}
         addButtonRef={addButtonRef}
         identity={identity("importing", "saving")}
         commands={commands}
@@ -64,7 +66,7 @@ describe("ColumnCredential", () => {
     if (rememberedUser === null) throw new Error("Missing remembered user selection.");
     expect(rememberedUser.disabled).toBe(true);
     fireEvent.click(rememberedUser);
-    expect(commands.useRememberedCredential).not.toHaveBeenCalled();
+    expect(commands.loadProjectsForCredential).not.toHaveBeenCalled();
     Object.defineProperty(fileInput, "value", {
       configurable: true,
       value: "credential.json",
@@ -81,6 +83,8 @@ describe("ColumnCredential", () => {
     view.rerender(
       <ColumnCredential
         ref={ref}
+        activeUserProjectLoadLocked={false}
+        projectLoadUnavailable={false}
         addButtonRef={addButtonRef}
         identity={identity("editing", "saving")}
         commands={commands}
@@ -91,6 +95,8 @@ describe("ColumnCredential", () => {
     view.rerender(
       <ColumnCredential
         ref={ref}
+        activeUserProjectLoadLocked={false}
+        projectLoadUnavailable={false}
         addButtonRef={addButtonRef}
         identity={identity("editing", "session-only")}
         commands={commands}
@@ -101,11 +107,14 @@ describe("ColumnCredential", () => {
 
   it("keeps selection and Forget within each user card", () => {
     const forget = vi.fn();
+    const loadProjectsForCredential = vi.fn(() => true);
     const removeRememberedCredential = vi.fn();
     const remember = vi.fn();
     render(
       <ColumnCredential
         ref={createRef<CredentialImportViewHandle>()}
+        activeUserProjectLoadLocked
+        projectLoadUnavailable={false}
         addButtonRef={createRef<HTMLButtonElement>()}
         identity={{
           credential: {
@@ -132,16 +141,21 @@ describe("ColumnCredential", () => {
         } as unknown as WorkspaceIdentitySnapshot}
         commands={{
           forget,
+          loadProjectsForCredential,
           remember,
           removeRememberedCredential
         } as unknown as WorkspaceIdentityCommands}
       />
     );
 
-    const activeCard = screen.getByText("principal:user:active")
-      .closest("article");
-    const rememberedCard = screen.getByText("principal:user:remembered")
-      .closest("article");
+    const activeSelection = screen.getByText("principal:user:active")
+      .closest("button");
+    const rememberedSelection = screen.getByText("principal:user:remembered")
+      .closest("button");
+    expect(activeSelection?.disabled).toBe(true);
+    expect(rememberedSelection?.disabled).toBe(false);
+    const activeCard = activeSelection?.closest("article") ?? null;
+    const rememberedCard = rememberedSelection?.closest("article") ?? null;
     if (activeCard === null || rememberedCard === null) {
       throw new Error("User selection is not contained by its user card.");
     }
@@ -178,5 +192,6 @@ describe("ColumnCredential", () => {
       "credential:user:remembered",
       "sha256:remembered"
     );
+    expect(loadProjectsForCredential).not.toHaveBeenCalled();
   });
 });
