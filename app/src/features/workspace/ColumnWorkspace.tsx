@@ -481,9 +481,7 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
               attempts.length === 0
             }
           />
-          {attemptState.status === "error" && attemptStateIsCurrent ? (
-            <p role="alert">{attemptState.message}</p>
-          ) : null}
+          <FailureMessage state={attemptState} visible={attemptStateIsCurrent} />
         </div>
       </WorkspaceColumn>
       <WorkspaceColumn
@@ -537,9 +535,7 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
               results.length === 0
             }
           />
-          {resultList.status === "error" && resultListIsCurrent ? (
-            <p role="alert">{resultList.message}</p>
-          ) : null}
+          <FailureMessage state={resultList} visible={resultListIsCurrent} />
         </div>
       </WorkspaceColumn>
     </>
@@ -630,7 +626,9 @@ type FailureState =
   | WorkspaceViewProps["snapshot"]["projectScope"]["projectDiscovery"]
   | WorkspaceViewProps["snapshot"]["projectScope"]["analysisKindDiscovery"]
   | WorkspaceViewProps["snapshot"]["analysisProvider"]["state"]
-  | WorkspaceViewProps["snapshot"]["jobList"]["state"];
+  | WorkspaceViewProps["snapshot"]["jobList"]["state"]
+  | WorkspaceViewProps["snapshot"]["jobScoped"]["executionAttempts"]
+  | WorkspaceViewProps["snapshot"]["jobScoped"]["analysisResults"]["list"];
 
 function FailureMessage({
   state,
