@@ -38,14 +38,16 @@ export function ColumnWorkspaceApplication({
   workspacePorts: WorkspacePorts;
 }>) {
   return (
-    <WorkspaceRecoveryBoundary label="Workspace">
-      <Workspace
-        importedCredentialRetention="remember"
-        minimumReadDurationMs={MINIMUM_REFRESH_DURATION_MS}
-        runtimeConfig={runtimeConfig}
-        workspacePorts={workspacePorts}
-        view={ColumnWorkspaceView}
-      />
-    </WorkspaceRecoveryBoundary>
+    <div className="column-workspace-root">
+      <WorkspaceRecoveryBoundary label="Workspace">
+        <Workspace
+          importedCredentialRetention="remember"
+          minimumReadDurationMs={MINIMUM_REFRESH_DURATION_MS}
+          runtimeConfig={runtimeConfig}
+          workspacePorts={workspacePorts}
+          view={ColumnWorkspaceView}
+        />
+      </WorkspaceRecoveryBoundary>
+    </div>
   );
 }

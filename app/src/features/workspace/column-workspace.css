@@ -1,10 +1,15 @@
+.column-workspace-root {
+  color: #172033;
+  font-family: system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
 .column-workspace-viewport {
   position: fixed;
   inset: 0;
   overflow-x: scroll;
   overflow-y: hidden;
-  color: #172033;
-  font-family: system-ui, sans-serif;
 }
 
 .column-workspace-viewport,
@@ -28,6 +33,21 @@
   height: 100%;
 }
 
+.column-workspace-root :where(
+  button,
+  input,
+  textarea,
+  select,
+  .opaque-identifier-value
+),
+.column-workspace-root input::file-selector-button {
+  font: inherit;
+}
+
+.column-workspace-root :where(h2, p) {
+  margin: 0;
+}
+
 .column-workspace__column {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -49,15 +69,18 @@
   gap: 0.75rem;
 }
 
-.column-workspace__header h2 {
-  margin: 0;
-  font-size: 1rem;
+.column-workspace__header h2,
+.column-workspace__item strong {
+  font: inherit;
+  font-weight: 700;
 }
 
 .column-workspace__header > .column-workspace__actions button {
   width: 2rem;
+  height: 2rem;
   padding: 0;
   font-size: 1.125rem;
+  line-height: 1;
 }
 
 .column-workspace__refresh-symbol--loading {
@@ -91,8 +114,7 @@
   padding-top: 1rem;
 }
 
-.column-workspace__content button,
-.column-workspace__actions button {
+.column-workspace-root button {
   min-height: 2rem;
   border: 1px solid #cbd1dc;
   border-radius: 0.35rem;
@@ -101,8 +123,7 @@
   cursor: pointer;
 }
 
-.column-workspace__content button:disabled,
-.column-workspace__actions button:disabled {
+.column-workspace-root button:disabled {
   cursor: default;
   opacity: 0.5;
 }
@@ -220,7 +241,6 @@
 .column-workspace__field {
   display: grid;
   gap: 0.35rem;
-  font-size: 0.875rem;
 }
 
 .column-workspace__field textarea {
@@ -242,6 +262,16 @@
   color: #596275;
 }
 
+.column-workspace-root :where(
+  .column-workspace__field,
+  .column-workspace__item small,
+  button,
+  [role="alert"],
+  [role="status"]
+) {
+  font-size: 0.875rem;
+}
+
 .column-workspace .opaque-identifier {
   display: inline-flex;
   align-items: center;
@@ -252,8 +282,6 @@
 .column-workspace .opaque-identifier-value {
   min-width: 0;
   overflow: hidden;
-  color: inherit;
-  font: inherit;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -294,6 +322,7 @@
   margin: 0.75rem 0;
   color: #596275;
   font-size: 1.5rem;
+  line-height: 1;
 }
 
 .column-workspace__empty-label {
@@ -308,8 +337,6 @@
   border: 0;
 }
 
-.column-workspace__content p[role="alert"] {
-  margin: 0;
+.column-workspace-root :where(.message-error, p[role="alert"]) {
   color: #9b1c1c;
-  font-size: 0.875rem;
 }
