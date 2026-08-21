@@ -45,7 +45,7 @@ describe("JobStateUpdatePanel", () => {
       <JobStateUpdatePanel state={{ status: "idle" }} selectedJob={current} actions={ports} />
     );
     await user.click(screen.getByRole("button", { name: "Close Job" }));
-    expect(ports.onUpdate).toHaveBeenCalledWith(current, "closed");
+    expect(ports.onUpdate).toHaveBeenCalledWith(current);
 
     rerender(<JobStateUpdatePanel state={{ status: "idle" }} selectedJob={selected("closed")} actions={ports} />);
     expect(screen.getByRole("button", { name: "Reopen Job" })).toBeTruthy();
@@ -74,7 +74,7 @@ describe("JobStateUpdatePanel", () => {
 
     rerender(<JobStateUpdatePanel state={{ status: "idle" }} selectedJob={current} actions={ports} />);
     await user.click(screen.getByRole("button", { name: "Close Job" }));
-    expect(ports.onUpdate).toHaveBeenCalledWith(current, "closed");
+    expect(ports.onUpdate).toHaveBeenCalledWith(current);
   });
 
   it("does not offer recovery against the same Job reference at another origin", () => {

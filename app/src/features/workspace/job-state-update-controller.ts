@@ -1,5 +1,4 @@
 import type { JobSnapshot } from "../../api/job-snapshot";
-import type { JobAdmissionState } from "../../api/job-state";
 import { createPublishedStateController } from "../../ui/published-state-controller";
 import type { JobRequestScope } from "./job-request-scope";
 import {
@@ -37,10 +36,9 @@ export function createJobStateUpdateController(
     subscribe: state.subscribe,
     begin: (
       scope: JobRequestScope,
-      expectedJob: JobSnapshot,
-      desiredState: JobAdmissionState
+      expectedJob: JobSnapshot
     ) => transition((current) =>
-      beginJobStateUpdate(current, scope, expectedJob, desiredState)
+      beginJobStateUpdate(current, scope, expectedJob)
     ),
     handOff: (candidate: JobStateUpdatePreparing) =>
       transition((current) => handOffJobStateUpdate(current, candidate)),

@@ -2,7 +2,10 @@ import {
   sameJobSnapshotIdentity,
   type JobSnapshot
 } from "../../api/job-snapshot";
-import type { JobAdmissionState } from "../../api/job-state";
+import {
+  nextJobAdmissionState,
+  type JobAdmissionState
+} from "../../api/job-state";
 import type { JobRequestScope } from "./job-request-scope";
 
 type JobStateUpdateAttempt = Readonly<{
@@ -51,10 +54,11 @@ export type JobStateUpdateDismissible = Extract<
 export function beginJobStateUpdate(
   current: JobStateUpdateState,
   scope: JobRequestScope,
-  expectedJob: JobSnapshot,
-  desiredState: JobAdmissionState
+  expectedJob: JobSnapshot
 ): JobStateUpdatePreparing | undefined {
   if (jobStateUpdateLocksContext(current)) return undefined;
+  const desiredState = nextJobAdmissionState(expectedJob.state);
+  if (desiredState === undefined) return undefined;
   return Object.freeze({
     status: "preparing",
     scope,

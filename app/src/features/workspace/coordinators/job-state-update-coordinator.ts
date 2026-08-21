@@ -5,7 +5,6 @@ import {
   type JobStateUpdateResult,
   type SignedJobStateUpdateRequest
 } from "../../../api/job-state-update";
-import type { JobAdmissionState } from "../../../api/job-state";
 import { problemSummary } from "../../../api/problem-response";
 import type { ImportedSigningCredential } from "../../../auth/client-signing-credential";
 import type { Rfc9421SignedRequest } from "../../../auth/rfc9421-signing";
@@ -31,7 +30,7 @@ import { safeSignedActionError } from "../signed-action-error";
 type RequestRun = SignedRequestRun<"job-state-update">;
 
 export type JobStateUpdateCoordinator = Readonly<{
-  updateExact: (candidate: SelectedJob, desiredState: JobAdmissionState) => void;
+  updateExact: (candidate: SelectedJob) => void;
   cancelPreparation: (candidate: JobStateUpdatePreparing) => boolean;
   stopWaiting: (candidate: JobStateUpdateRunning) => boolean;
   discard: (candidate: JobStateUpdateDismissible) => boolean;
@@ -94,15 +93,10 @@ const STOPPED_WAITING_MESSAGE =
 export function createJobStateUpdateCoordinator(
   ports: JobStateUpdateCoordinatorPorts
 ): JobStateUpdateCoordinator {
-  function updateExact(
-    candidate: SelectedJob,
-    desiredState: JobAdmissionState
-  ): void {
+  function updateExact(candidate: SelectedJob): void {
     if (
       ports.readSelectedJob() !== candidate ||
-      candidate.observation !== "current" ||
-      candidate.snapshot.state === "cancelled" ||
-      candidate.snapshot.state === desiredState
+      candidate.observation !== "current"
     ) return;
     const scope = ports.readCurrentJobScope();
     if (scope === undefined || !sameJobRequestScope(scope, {
@@ -111,8 +105,7 @@ export function createJobStateUpdateCoordinator(
     })) return;
     const preparing = ports.controller.begin(
       scope,
-      candidate.snapshot,
-      desiredState
+      candidate.snapshot
     );
     if (preparing !== undefined) void execute(preparing);
   }

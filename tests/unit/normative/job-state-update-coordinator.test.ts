@@ -158,10 +158,10 @@ describe("Job-state update coordinator", () => {
   it("admits the exact selected Job before allocating its request", async () => {
     const test = setup();
 
-    test.coordinator.updateExact({ ...SELECTED }, "closed");
+    test.coordinator.updateExact({ ...SELECTED });
     expect(test.begin).not.toHaveBeenCalled();
 
-    test.coordinator.updateExact(SELECTED, "closed");
+    test.coordinator.updateExact(SELECTED);
     expect(test.events.slice(0, 2)).toEqual(["admit", "allocate"]);
     await vi.waitFor(() => expect(test.runJobStateUpdate).toHaveBeenCalledOnce());
 
@@ -183,7 +183,7 @@ describe("Job-state update coordinator", () => {
 
   it("does not apply a late committed snapshot after request ownership is lost", async () => {
     const test = setup();
-    test.coordinator.updateExact(SELECTED, "closed");
+    test.coordinator.updateExact(SELECTED);
     await vi.waitFor(() => expect(test.runJobStateUpdate).toHaveBeenCalledOnce());
 
     test.requests.cancel("job-state-update");

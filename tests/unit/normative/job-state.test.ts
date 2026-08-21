@@ -5,7 +5,8 @@ import {
   classifyJobStateObservation,
   isJobState,
   jobStateCanBeCancelled,
-  jobStateIsCancelled
+  jobStateIsCancelled,
+  nextJobAdmissionState
 } from "../../../src/api/job-state";
 
 describe("Job state", () => {
@@ -23,6 +24,12 @@ describe("Job state", () => {
     expect(jobStateIsCancelled("open")).toBe(false);
     expect(jobStateIsCancelled("closed")).toBe(false);
     expect(jobStateIsCancelled(CANCELLED_JOB_STATE)).toBe(true);
+  });
+
+  it("owns the reversible admission-state target", () => {
+    expect(nextJobAdmissionState("open")).toBe("closed");
+    expect(nextJobAdmissionState("closed")).toBe("open");
+    expect(nextJobAdmissionState(CANCELLED_JOB_STATE)).toBeUndefined();
   });
 
   it("treats cancellation as terminal against stale observations", () => {

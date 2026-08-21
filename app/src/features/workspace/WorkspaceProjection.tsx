@@ -141,7 +141,7 @@ export type WorkspaceProjectionCommands = Readonly<{
     refresh: (candidate: SelectedJob) => void;
   }>;
   stateUpdate: Readonly<{
-    update: (candidate: SelectedJob, desiredState: import("../../api/job-state").JobAdmissionState) => void;
+    update: (candidate: SelectedJob) => void;
     cancelPreparation: (candidate: JobStateUpdatePreparing) => boolean;
     stopWaiting: (candidate: JobStateUpdateRunning) => boolean;
     discard: (candidate: JobStateUpdateDismissible) => boolean;

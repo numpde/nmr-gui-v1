@@ -1,4 +1,7 @@
-import type { JobAdmissionState } from "../../api/job-state";
+import {
+  nextJobAdmissionState,
+  type JobAdmissionState
+} from "../../api/job-state";
 import type { ReactNode } from "react";
 import {
   jobStateUpdateMatchesResource,
@@ -13,7 +16,7 @@ export type JobStateUpdatePanelProps = Readonly<{
   state: JobStateUpdateState;
   selectedJob: SelectedJob | undefined;
   actions: Readonly<{
-    onUpdate: (candidate: SelectedJob, desiredState: JobAdmissionState) => void;
+    onUpdate: (candidate: SelectedJob) => void;
     onRefresh: (candidate: SelectedJob) => void;
     onCancelPreparation: (candidate: JobStateUpdatePreparing) => void;
     onStopWaiting: (candidate: JobStateUpdateRunning) => void;
@@ -100,13 +103,14 @@ export function JobStateUpdatePanel({
     </StateUpdateGroup>;
   }
   if (state.status !== "idle") return null;
-  if (current === undefined || current.snapshot.state === "cancelled") return null;
-  const desiredState = current.snapshot.state === "open" ? "closed" : "open";
+  if (current === undefined) return null;
+  const desiredState = nextJobAdmissionState(current.snapshot.state);
+  if (desiredState === undefined) return null;
   return <div className="workflow-actions">
     <button
       type="button"
       className="secondary-button"
-      onClick={() => actions.onUpdate(current, desiredState)}
+      onClick={() => actions.onUpdate(current)}
     >
       {actionLabel(desiredState)}
     </button>

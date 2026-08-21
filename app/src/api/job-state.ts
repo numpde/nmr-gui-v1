@@ -21,6 +21,14 @@ export function jobStateCanBeCancelled(state: JobState): boolean {
   return !jobStateIsCancelled(state);
 }
 
+export function nextJobAdmissionState(
+  state: JobState
+): JobAdmissionState | undefined {
+  if (state === "open") return "closed";
+  if (state === "closed") return "open";
+  return undefined;
+}
+
 /** Preserve terminal cancellation against older non-cancelled observations. */
 export function classifyJobStateObservation(
   known: JobState,

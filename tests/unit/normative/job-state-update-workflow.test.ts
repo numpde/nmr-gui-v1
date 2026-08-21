@@ -19,12 +19,29 @@ const scope = {
 };
 
 describe("Job-state update workflow", () => {
+  it("admits only the reversible target owned by the current Job state", () => {
+    expect(beginJobStateUpdate(
+      { status: "idle" },
+      scope,
+      jobSnapshot({ state: "open" })
+    )?.desiredState).toBe("closed");
+    expect(beginJobStateUpdate(
+      { status: "idle" },
+      scope,
+      jobSnapshot({ state: "closed" })
+    )?.desiredState).toBe("open");
+    expect(beginJobStateUpdate(
+      { status: "idle" },
+      scope,
+      jobSnapshot({ state: "cancelled" })
+    )).toBeUndefined();
+  });
+
   it("returns to idle after a confirmed update", () => {
     const preparing = beginJobStateUpdate(
       { status: "idle" },
       scope,
-      jobSnapshot({ state: "open" }),
-      "closed"
+      jobSnapshot({ state: "open" })
     )!;
     const running = handOffJobStateUpdate(preparing, preparing)!;
 
@@ -38,8 +55,7 @@ describe("Job-state update workflow", () => {
     const preparing = beginJobStateUpdate(
       { status: "idle" },
       scope,
-      startingJob,
-      "closed"
+      startingJob
     )!;
     const running = handOffJobStateUpdate(preparing, preparing)!;
     const unconfirmed = recordJobStateUpdateResult(running, running, {
@@ -66,8 +82,7 @@ describe("Job-state update workflow", () => {
     const preparing = beginJobStateUpdate(
       { status: "idle" },
       scope,
-      jobSnapshot({ state: "open" }),
-      "closed"
+      jobSnapshot({ state: "open" })
     )!;
     const running = handOffJobStateUpdate(preparing, preparing)!;
     const unconfirmed = recordJobStateUpdateResult(running, running, {
@@ -87,8 +102,7 @@ describe("Job-state update workflow", () => {
     const preparing = beginJobStateUpdate(
       { status: "idle" },
       scope,
-      expectedJob,
-      "closed"
+      expectedJob
     )!;
     const running = handOffJobStateUpdate(preparing, preparing)!;
     const unconfirmed = recordJobStateUpdateResult(running, running, {
