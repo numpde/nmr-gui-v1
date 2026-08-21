@@ -223,19 +223,19 @@ type NmrWorkspaceProps = {
 
 type SigningReadiness = "credential-required" | "https-required" | "ready";
 
-type JobSelectionMutationStates = Readonly<{
+type SelectedJobMutationStates = Readonly<{
   descriptionUpdate: JobDescriptionUpdateState;
   deletion: JobDeletionState;
   stateUpdate: JobStateUpdateState;
   providerSelection: JobProviderSelectionWorkflow;
 }>;
 
-function jobSelectionIsLockedByMutation({
+function selectedJobMutationLocksContext({
   descriptionUpdate,
   deletion,
   stateUpdate,
   providerSelection
-}: JobSelectionMutationStates): boolean {
+}: SelectedJobMutationStates): boolean {
   return jobDescriptionUpdateLocksContext(descriptionUpdate) ||
     jobDeletionLocksContext(deletion) ||
     jobStateUpdateLocksContext(stateUpdate) ||
@@ -392,10 +392,12 @@ export function NmrWorkspace({
   function signedMutationLocksCredential(): boolean {
     return jobCreateLocksCredential(readJobCreate()) ||
       jobCancellationLocksCredential(readJobCancellation()) ||
-      jobDeletionLocksContext(jobDeletionController.read()) ||
-      jobStateUpdateLocksContext(jobStateUpdateController.read()) ||
-      jobDescriptionUpdateLocksContext(readJobDescriptionUpdate()) ||
-      jobProviderSelectionMutationLocksContext(readJobProviderSelection());
+      selectedJobMutationLocksContext({
+        descriptionUpdate: readJobDescriptionUpdate(),
+        deletion: jobDeletionController.read(),
+        stateUpdate: jobStateUpdateController.read(),
+        providerSelection: readJobProviderSelection()
+      });
   }
   function credentialChangeIsLocked(): boolean {
     return signedMutationLocksCredential() || credentialPersistence.busy;
@@ -599,10 +601,12 @@ export function NmrWorkspace({
     if (
       !jobCreateCanChangeScope(readJobCreate()) ||
       jobCancellationLocksProjectScope(readJobCancellation()) ||
-      jobDeletionLocksContext(jobDeletionController.read()) ||
-      jobStateUpdateLocksContext(jobStateUpdateController.read()) ||
-      jobDescriptionUpdateLocksContext(readJobDescriptionUpdate()) ||
-      jobProviderSelectionMutationLocksContext(readJobProviderSelection())
+      selectedJobMutationLocksContext({
+        descriptionUpdate: readJobDescriptionUpdate(),
+        deletion: jobDeletionController.read(),
+        stateUpdate: jobStateUpdateController.read(),
+        providerSelection: readJobProviderSelection()
+      })
     ) {
       return false;
     }
@@ -676,7 +680,7 @@ export function NmrWorkspace({
   function selectRetainedJobRef(jobRef: JobRef) {
     const scope = readCurrentProjectScope();
     if (scope === undefined) return;
-    if (jobSelectionIsLockedByMutation({
+    if (selectedJobMutationLocksContext({
       descriptionUpdate: readJobDescriptionUpdate(),
       deletion: jobDeletionController.read(),
       stateUpdate: jobStateUpdateController.read(),
@@ -1310,10 +1314,12 @@ export function NmrWorkspace({
       projectSelectionLocked:
         !jobCreateCanChangeScope(jobCreate) ||
         jobCancellationLocksProjectScope(jobCancellation) ||
-        jobDeletionLocksContext(jobDeletion) ||
-        jobStateUpdateLocksContext(jobStateUpdate) ||
-        jobDescriptionUpdateLocksContext(jobDescriptionUpdate) ||
-        jobProviderSelectionMutationLocksContext(jobProviderSelection),
+        selectedJobMutationLocksContext({
+          descriptionUpdate: jobDescriptionUpdate,
+          deletion: jobDeletion,
+          stateUpdate: jobStateUpdate,
+          providerSelection: jobProviderSelection
+        }),
       analysisKindSelectionDisabled: !jobCreateCanEdit(jobCreate),
       frozenRecoveryProjectRef:
         jobCreate.tag === "unconfirmed" &&
@@ -1336,7 +1342,7 @@ export function NmrWorkspace({
       state: jobList,
       currentScope: currentProjectScope,
       selectedJobRef: selectedJobState?.target.selection ?? null,
-      selectionDisabled: jobSelectionIsLockedByMutation({
+      selectionDisabled: selectedJobMutationLocksContext({
         descriptionUpdate: jobDescriptionUpdate,
         deletion: jobDeletion,
         stateUpdate: jobStateUpdate,
