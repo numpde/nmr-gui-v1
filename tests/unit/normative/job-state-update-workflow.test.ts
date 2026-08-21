@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { jobSnapshot } from "../helpers/job-snapshot";
 import {
   beginJobStateUpdate,
+  failJobStateUpdatePreparation,
   handOffJobStateUpdate,
   observeJobStateUpdate,
   recordJobStateUpdateResult,
@@ -48,6 +49,33 @@ describe("Job-state update workflow", () => {
     expect(recordJobStateUpdateResult(running, running, {
       status: "committed"
     })).toEqual({ status: "idle" });
+  });
+
+  it("records known non-commitment as one dismissible failure", () => {
+    const preparing = beginJobStateUpdate(
+      { status: "idle" },
+      scope,
+      jobSnapshot({ state: "open" })
+    )!;
+    expect(failJobStateUpdatePreparation(
+      preparing,
+      preparing,
+      "Signing failed."
+    )).toEqual({
+      status: "failed",
+      scope,
+      message: "Signing failed."
+    });
+
+    const running = handOffJobStateUpdate(preparing, preparing)!;
+    expect(recordJobStateUpdateResult(running, running, {
+      status: "rejected",
+      message: "The API rejected the update."
+    })).toEqual({
+      status: "failed",
+      scope,
+      message: "The API rejected the update."
+    });
   });
 
   it("clears uncertainty only after an authoritative Job observation", () => {

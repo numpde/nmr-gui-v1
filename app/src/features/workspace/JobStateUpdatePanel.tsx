@@ -91,7 +91,7 @@ export function JobStateUpdatePanel({
       </button>
     </StateUpdateGroup>;
   }
-  if (state.status === "preparation-failed" || state.status === "rejected") {
+  if (state.status === "failed") {
     return <StateUpdateGroup alert={state.message}>
       <button
         type="button"

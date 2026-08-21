@@ -18,16 +18,11 @@ export type JobStateUpdateState =
   | Readonly<{ status: "idle" }>
   | (JobStateUpdateAttempt & Readonly<{ status: "preparing" }>)
   | Readonly<{
-      status: "preparation-failed";
+      status: "failed";
       scope: JobRequestScope;
       message: string;
     }>
   | (JobStateUpdateAttempt & Readonly<{ status: "running" }>)
-  | Readonly<{
-      status: "rejected";
-      scope: JobRequestScope;
-      message: string;
-    }>
   | Readonly<{
       status: "unconfirmed";
       scope: JobRequestScope;
@@ -49,7 +44,7 @@ type JobStateUpdateUnconfirmed = Extract<
 >;
 export type JobStateUpdateDismissible = Extract<
   JobStateUpdateState,
-  { status: "preparation-failed" | "rejected" | "unconfirmed" }
+  { status: "failed" | "unconfirmed" }
 >;
 export function beginJobStateUpdate(
   current: JobStateUpdateState,
@@ -83,7 +78,7 @@ export function failJobStateUpdatePreparation(
 ): JobStateUpdateState | undefined {
   return current === preparing
     ? Object.freeze({
-        status: "preparation-failed",
+        status: "failed",
         scope: preparing.scope,
         message
       })
@@ -104,7 +99,7 @@ export function recordJobStateUpdateResult(
   }
   if (result.status === "rejected") {
     return Object.freeze({
-      status: "rejected",
+      status: "failed",
       scope: running.scope,
       message: result.message
     });
