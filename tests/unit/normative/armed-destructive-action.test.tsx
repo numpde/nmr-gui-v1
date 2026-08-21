@@ -74,4 +74,36 @@ describe("ArmedDestructiveAction", () => {
     expect(screen.getByRole("button", { name: "Delete Job?" })).toBeTruthy();
     expect(onConfirm).not.toHaveBeenCalled();
   });
+
+  it("disarms when disabled", () => {
+    const onConfirm = vi.fn();
+    const view = render(
+      <ArmedDestructiveAction
+        label="Delete Job"
+        confirmationLabel="Delete Job?"
+        onConfirm={onConfirm}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete Job" }));
+
+    view.rerender(
+      <ArmedDestructiveAction
+        label="Delete Job"
+        confirmationLabel="Delete Job?"
+        disabled
+        onConfirm={onConfirm}
+      />
+    );
+    view.rerender(
+      <ArmedDestructiveAction
+        label="Delete Job"
+        confirmationLabel="Delete Job?"
+        onConfirm={onConfirm}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete Job" }));
+
+    expect(screen.getByRole("button", { name: "Delete Job?" })).toBeTruthy();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
 });

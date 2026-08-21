@@ -212,8 +212,12 @@ describe("ColumnWorkspace", () => {
     ]);
     expect(screen.getByText(principal)).toBeTruthy();
     const users = screen.getByRole("region", { name: "Users" });
-    const activeUser = within(users).getByRole("button", { pressed: true });
-    const rememberedUser = within(users).getByRole("button", { pressed: false });
+    const activeUser = within(users).getByText(principal).closest("button");
+    const rememberedUser = within(users).getByText(rememberedPrincipal)
+      .closest("button");
+    if (activeUser === null || rememberedUser === null) {
+      throw new Error("Missing user selection control.");
+    }
     const activeUserCard = activeUser.closest("article");
     const rememberedUserCard = rememberedUser.closest("article");
     if (activeUserCard === null || rememberedUserCard === null) {

@@ -12,6 +12,7 @@ import type {
   CredentialImportViewHandle
 } from "./credential-import-view";
 import { useCredentialImportViewHandle } from "./use-credential-import-view-handle";
+import { ArmedDestructiveAction } from "../../ui/ArmedDestructiveAction";
 import type {
   WorkspaceIdentityCommands,
   WorkspaceIdentitySnapshot
@@ -81,13 +82,13 @@ export const ColumnCredential = forwardRef<
             <small>{facts.credentialId}</small>
           </button>
           <div className="column-workspace__actions">
-            <button
-              type="button"
-              aria-label={`Forget ${facts.principalRef}`}
+            <ArmedDestructiveAction
+              label={`Forget ${facts.principalRef}`}
+              confirmationLabel={`Confirm forget ${facts.principalRef}`}
               disabled={
                 identity.credentialChangeLocked || (selected && importOpen)
               }
-              onClick={selected
+              onConfirm={selected
                 ? commands.forget
                 : () => commands.removeRememberedCredential(
                     facts.credentialId,
@@ -95,7 +96,7 @@ export const ColumnCredential = forwardRef<
                   )}
             >
               <span aria-hidden="true">×</span>
-            </button>
+            </ArmedDestructiveAction>
           </div>
         </article>
       ))}

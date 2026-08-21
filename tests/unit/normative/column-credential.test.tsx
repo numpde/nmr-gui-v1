@@ -59,8 +59,10 @@ describe("ColumnCredential", () => {
     );
     const fileInput = screen.getByLabelText("Credential file") as HTMLInputElement;
     const pasteInput = screen.getByLabelText("Credential JSON");
-    const rememberedUser = screen.getByRole("button", { pressed: false });
-    expect((rememberedUser as HTMLButtonElement).disabled).toBe(true);
+    const rememberedUser = screen.getByText("principal:user:remembered")
+      .closest("button");
+    if (rememberedUser === null) throw new Error("Missing remembered user selection.");
+    expect(rememberedUser.disabled).toBe(true);
     fireEvent.click(rememberedUser);
     expect(commands.useRememberedCredential).not.toHaveBeenCalled();
     Object.defineProperty(fileInput, "value", {
@@ -130,9 +132,9 @@ describe("ColumnCredential", () => {
       />
     );
 
-    const activeCard = screen.getByRole("button", { pressed: true })
+    const activeCard = screen.getByText("principal:user:active")
       .closest("article");
-    const rememberedCard = screen.getByRole("button", { pressed: false })
+    const rememberedCard = screen.getByText("principal:user:remembered")
       .closest("article");
     if (activeCard === null || rememberedCard === null) {
       throw new Error("User selection is not contained by its user card.");
@@ -146,8 +148,17 @@ describe("ColumnCredential", () => {
     expect(forgetActive.textContent).toBe("×");
     expect(forgetRemembered.textContent).toBe("×");
     fireEvent.click(forgetActive);
-    fireEvent.click(forgetRemembered);
+    expect(forget).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", {
+      name: "Confirm forget principal:user:active"
+    })).toBe(forgetActive);
+    expect(forgetActive.textContent).toBe("×");
+    fireEvent.click(forgetActive);
     expect(forget).toHaveBeenCalledOnce();
+
+    fireEvent.click(forgetRemembered);
+    expect(removeRememberedCredential).not.toHaveBeenCalled();
+    fireEvent.click(forgetRemembered);
     expect(removeRememberedCredential).toHaveBeenCalledWith(
       "credential:user:remembered",
       "sha256:remembered"
