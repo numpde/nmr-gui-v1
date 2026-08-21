@@ -312,6 +312,68 @@ describe("ColumnWorkspace", () => {
     expect(refreshProviders).toHaveBeenCalledOnce();
     expect(refreshAttempts).toHaveBeenCalledOnce();
     expect(refreshResults).toHaveBeenCalledOnce();
+    expect(screen.queryAllByRole("status")).toEqual([]);
+
+    const emptySnapshot = {
+      ...snapshot,
+      projectScope: {
+        ...snapshot.projectScope,
+        projectDiscovery: {
+          ...snapshot.projectScope.projectDiscovery,
+          projects: []
+        },
+        analysisKindDiscovery: {
+          ...snapshot.projectScope.analysisKindDiscovery,
+          analysisKinds: []
+        }
+      },
+      analysisProvider: {
+        ...snapshot.analysisProvider,
+        state: { ...snapshot.analysisProvider.state, providers: [] }
+      },
+      jobList: {
+        ...snapshot.jobList,
+        state: {
+          ...snapshot.jobList.state,
+          response: {
+            schemaId: "fixture",
+            projectRef: project,
+            jobs: [],
+            nextCursor: null
+          }
+        }
+      },
+      jobScoped: {
+        ...snapshot.jobScoped,
+        executionAttempts: {
+          ...snapshot.jobScoped.executionAttempts,
+          attempts: []
+        },
+        analysisResults: {
+          ...snapshot.jobScoped.analysisResults,
+          list: {
+            ...snapshot.jobScoped.analysisResults.list,
+            results: []
+          }
+        }
+      }
+    } as unknown as WorkspaceSnapshot;
+    view.rerender(
+      <ColumnWorkspaceView snapshot={emptySnapshot} commands={commands} />
+    );
+    for (const column of [
+      "Projects",
+      "Analyses",
+      "Providers",
+      "Jobs",
+      "Attempts",
+      "Results"
+    ]) {
+      const emptyState = within(
+        screen.getByRole("region", { name: column })
+      ).getByRole("status");
+      expect(within(emptyState).getByText("∅")).toBeTruthy();
+    }
 
     view.rerender(
       <ColumnWorkspaceView

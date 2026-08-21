@@ -224,15 +224,15 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
     : analysisResultItemsForScope(resultList, jobScope);
 
   const analysisFailureScope = analysisKindRequestScope(analysisKindState);
-  const analysisFailureIsCurrent = projectScope !== undefined &&
+  const analysisStateIsCurrent = projectScope !== undefined &&
     analysisFailureScope !== undefined &&
     sameProjectRequestScope(analysisFailureScope, projectScope);
   const jobFailureScope = jobListRequestScope(jobListState);
-  const jobFailureIsCurrent = projectScope !== undefined &&
+  const jobStateIsCurrent = projectScope !== undefined &&
     jobFailureScope !== undefined &&
     sameProjectRequestScope(jobFailureScope, projectScope);
   const providerFailureScope = analysisProviderDiscoveryScope(providerState);
-  const providerFailureIsCurrent = providerScope !== undefined &&
+  const providerStateIsCurrent = providerScope !== undefined &&
     providerFailureScope !== undefined &&
     sameAnalysisProviderRequestScope(providerFailureScope, providerScope);
   const attemptStateScope = executionAttemptRequestScope(attemptState);
@@ -279,6 +279,10 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
               <strong>{project.projectRef}</strong>
             </button>
           ))}
+          <SuccessfulEmptyColumn
+            label="No projects."
+            visible={projectDiscovery.status === "success" && projects.length === 0}
+          />
           <FailureMessage state={projectDiscovery} visible />
         </div>
       </WorkspaceColumn>
@@ -288,7 +292,7 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
         actions={(
           <ColumnRefreshButton
             label="Refresh analyses"
-            busy={analysisKindState.status === "running" && analysisFailureIsCurrent}
+            busy={analysisKindState.status === "running" && analysisStateIsCurrent}
             disabled={
               projectScope === undefined ||
               snapshot.projectScope.analysisKindSelectionDisabled
@@ -316,9 +320,17 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
               <small>{analysisKind.analysisKindRef}</small>
             </button>
           ))}
+          <SuccessfulEmptyColumn
+            label="No analyses."
+            visible={
+              analysisKindState.status === "success" &&
+              analysisStateIsCurrent &&
+              analysisKinds.length === 0
+            }
+          />
           <FailureMessage
             state={analysisKindState}
-            visible={analysisFailureIsCurrent}
+            visible={analysisStateIsCurrent}
           />
         </div>
       </WorkspaceColumn>
@@ -328,7 +340,7 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
         actions={(
           <ColumnRefreshButton
             label="Refresh providers"
-            busy={providerState.status === "running" && providerFailureIsCurrent}
+            busy={providerState.status === "running" && providerStateIsCurrent}
             disabled={providerScope === undefined}
             onClick={commands.analysisProvider.refresh}
           />
@@ -342,7 +354,15 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
               <small>{provider.providerRef}</small>
             </article>
           ))}
-          <FailureMessage state={providerState} visible={providerFailureIsCurrent} />
+          <SuccessfulEmptyColumn
+            label="No providers."
+            visible={
+              providerState.status === "success" &&
+              providerStateIsCurrent &&
+              providers.length === 0
+            }
+          />
+          <FailureMessage state={providerState} visible={providerStateIsCurrent} />
         </div>
       </WorkspaceColumn>
       <WorkspaceColumn
@@ -351,7 +371,7 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
         actions={(
           <ColumnRefreshButton
             label="Refresh jobs"
-            busy={jobListState.status === "running" && jobFailureIsCurrent}
+            busy={jobListState.status === "running" && jobStateIsCurrent}
             disabled={snapshot.jobList.refresh.status !== "ready"}
             onClick={commands.jobList.refresh}
           />
@@ -372,7 +392,15 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
               <small>{job.analysisKindRef} · {job.state}</small>
             </button>
           ))}
-          <FailureMessage state={jobListState} visible={jobFailureIsCurrent} />
+          <SuccessfulEmptyColumn
+            label="No jobs."
+            visible={
+              jobListState.status === "success" &&
+              jobStateIsCurrent &&
+              jobs.length === 0
+            }
+          />
+          <FailureMessage state={jobListState} visible={jobStateIsCurrent} />
         </div>
       </WorkspaceColumn>
       <WorkspaceColumn
@@ -402,6 +430,14 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
               <small>{attempt.providerRef}</small>
             </article>
           ))}
+          <SuccessfulEmptyColumn
+            label="No attempts."
+            visible={
+              attemptState.status === "success" &&
+              attemptStateIsCurrent &&
+              attempts.length === 0
+            }
+          />
           {attemptState.status === "error" && attemptStateIsCurrent ? (
             <p role="alert">{attemptState.message}</p>
           ) : null}
@@ -434,12 +470,33 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
               <small>{result.providerRef} · {result.resultByteLength} bytes</small>
             </article>
           ))}
+          <SuccessfulEmptyColumn
+            label="No results."
+            visible={
+              resultList.status === "success" &&
+              resultListIsCurrent &&
+              results.length === 0
+            }
+          />
           {resultList.status === "error" && resultListIsCurrent ? (
             <p role="alert">{resultList.message}</p>
           ) : null}
         </div>
       </WorkspaceColumn>
     </>
+  );
+}
+
+function SuccessfulEmptyColumn({
+  label,
+  visible
+}: Readonly<{ label: string; visible: boolean }>) {
+  if (!visible) return null;
+  return (
+    <p className="column-workspace__empty" role="status">
+      <span aria-hidden="true">∅</span>
+      <span className="column-workspace__empty-label">{label}</span>
+    </p>
   );
 }
 
