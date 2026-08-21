@@ -32,7 +32,7 @@ export function JobStateUpdatePanel({
   const current = selectedJob?.observation === "current"
     ? selectedJob
     : undefined;
-  const stateBelongsToSelection = current !== undefined &&
+  const currentSelectionOwnsState = current !== undefined &&
     state.status !== "idle" &&
     jobStateUpdateMatchesResource(state, {
       apiOrigin: current.target.scope.apiOrigin,
@@ -42,7 +42,7 @@ export function JobStateUpdatePanel({
   if (
     state.status !== "idle" &&
     current !== undefined &&
-    !stateBelongsToSelection
+    !currentSelectionOwnsState
   ) return null;
 
   if (state.status === "preparing") {
@@ -73,7 +73,7 @@ export function JobStateUpdatePanel({
   }
   if (state.status === "unconfirmed") {
     return <StateUpdateGroup alert={state.message}>
-      {current === undefined || !stateBelongsToSelection ? null : (
+      {current === undefined ? null : (
         <button
           type="button"
           className="primary-button"
