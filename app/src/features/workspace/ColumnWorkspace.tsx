@@ -1,5 +1,11 @@
 /** Renders live workspace facts in fixed-width columns without owning them. */
-import { forwardRef, type ReactNode, useRef } from "react";
+import {
+  forwardRef,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  useEffect,
+  useRef
+} from "react";
 
 import "./column-workspace.css";
 
@@ -37,14 +43,117 @@ export const ColumnWorkspaceView = forwardRef<
   WorkspaceViewProps
 >(function ColumnWorkspaceView({ snapshot, commands }, ref) {
   const addCredentialButtonRef = useRef<HTMLButtonElement>(null);
+  const horizontalPan = useRef<{
+    lastClientX: number;
+    lastEventTime: number;
+    pointerId: number;
+    velocity: number;
+  } | null>(null);
+  const horizontalInertiaFrame = useRef<number | null>(null);
   const projectRefreshLocked = projectRefreshIsLocked(snapshot);
   const credentialImportOpen = credentialImportIsOpen(
     snapshot.identity.importWorkflow
   );
 
+  function stopHorizontalInertia(): void {
+    if (horizontalInertiaFrame.current === null) return;
+    cancelAnimationFrame(horizontalInertiaFrame.current);
+    horizontalInertiaFrame.current = null;
+  }
+
+  useEffect(() => stopHorizontalInertia, []);
+
+  function beginHorizontalPan(event: ReactPointerEvent<HTMLElement>): void {
+    stopHorizontalInertia();
+    if (
+      event.button !== 0 ||
+      event.isPrimary === false ||
+      !(event.target instanceof Element) ||
+      !event.target.hasAttribute("data-horizontal-pan-background")
+    ) return;
+    horizontalPan.current = {
+      lastClientX: event.clientX,
+      lastEventTime: event.timeStamp,
+      pointerId: event.pointerId,
+      velocity: 0
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.dataset.panning = "true";
+  }
+
+  function continueHorizontalPan(event: ReactPointerEvent<HTMLElement>): void {
+    const pan = horizontalPan.current;
+    if (pan === null || pan.pointerId !== event.pointerId) return;
+    event.preventDefault();
+    const previousScrollLeft = event.currentTarget.scrollLeft;
+    event.currentTarget.scrollLeft += pan.lastClientX - event.clientX;
+    const elapsed = Math.max(1, event.timeStamp - pan.lastEventTime);
+    const instantaneousVelocity =
+      (event.currentTarget.scrollLeft - previousScrollLeft) / elapsed;
+    pan.velocity = Math.max(
+      -2.5,
+      Math.min(2.5, pan.velocity * 0.65 + instantaneousVelocity * 0.35)
+    );
+    pan.lastClientX = event.clientX;
+    pan.lastEventTime = event.timeStamp;
+  }
+
+  function finishHorizontalPan(event: ReactPointerEvent<HTMLElement>): void {
+    const pan = horizontalPan.current;
+    if (pan === null || pan.pointerId !== event.pointerId) return;
+    horizontalPan.current = null;
+    delete event.currentTarget.dataset.panning;
+    const releaseVelocity = pan.velocity * Math.pow(
+      0.92,
+      Math.max(0, event.timeStamp - pan.lastEventTime) / 16
+    );
+    startHorizontalInertia(event.currentTarget, releaseVelocity);
+  }
+
+  function cancelHorizontalPan(event: ReactPointerEvent<HTMLElement>): void {
+    if (horizontalPan.current?.pointerId !== event.pointerId) return;
+    horizontalPan.current = null;
+    delete event.currentTarget.dataset.panning;
+  }
+
+  function startHorizontalInertia(
+    viewport: HTMLElement,
+    initialVelocity: number
+  ): void {
+    if (Math.abs(initialVelocity) < 0.02) return;
+    let velocity = initialVelocity;
+    let previousFrameTime: number | null = null;
+    const advance = (frameTime: number) => {
+      const elapsed = previousFrameTime === null
+        ? 16
+        : Math.min(32, frameTime - previousFrameTime);
+      previousFrameTime = frameTime;
+      const previousScrollLeft = viewport.scrollLeft;
+      viewport.scrollLeft += velocity * elapsed;
+      velocity *= Math.pow(0.92, elapsed / 16);
+      if (
+        Math.abs(velocity) < 0.02 ||
+        viewport.scrollLeft === previousScrollLeft
+      ) {
+        horizontalInertiaFrame.current = null;
+        return;
+      }
+      horizontalInertiaFrame.current = requestAnimationFrame(advance);
+    };
+    horizontalInertiaFrame.current = requestAnimationFrame(advance);
+  }
+
   return (
-    <main className="column-workspace-viewport" aria-label="Workspace">
-      <div className="column-workspace">
+    <main
+      className="column-workspace-viewport"
+      aria-label="Workspace"
+      onPointerDown={beginHorizontalPan}
+      onPointerMove={continueHorizontalPan}
+      onPointerUp={finishHorizontalPan}
+      onPointerCancel={cancelHorizontalPan}
+      onLostPointerCapture={cancelHorizontalPan}
+    >
+      <div className="column-workspace" data-horizontal-pan-background>
         <WorkspaceColumn
           id="users"
           title="Users"
@@ -150,7 +259,7 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
           </button>
         )}
       >
-        <div className="column-workspace__content">
+        <div className="column-workspace__content" data-horizontal-pan-background>
           {projects.map((project) => (
             <button
               type="button"
@@ -186,7 +295,7 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
           </button>
         )}
       >
-        <div className="column-workspace__content">
+        <div className="column-workspace__content" data-horizontal-pan-background>
           {analysisKinds.map((analysisKind) => (
             <button
               type="button"
@@ -227,7 +336,7 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
           </button>
         )}
       >
-        <div className="column-workspace__content">
+        <div className="column-workspace__content" data-horizontal-pan-background>
           {providers.map((provider) => (
             <article className="column-workspace__item" key={provider.providerRef}>
               <strong>{provider.displayName}</strong>
@@ -252,7 +361,7 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
           </button>
         )}
       >
-        <div className="column-workspace__content">
+        <div className="column-workspace__content" data-horizontal-pan-background>
           {jobs.map((job) => (
             <button
               type="button"
@@ -284,7 +393,7 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
           </button>
         )}
       >
-        <div className="column-workspace__content">
+        <div className="column-workspace__content" data-horizontal-pan-background>
           {attempts.map((attempt) => (
             <article
               className="column-workspace__item"
@@ -314,7 +423,7 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
           </button>
         )}
       >
-        <div className="column-workspace__content">
+        <div className="column-workspace__content" data-horizontal-pan-background>
           {results.map((result) => (
             <article
               className="column-workspace__item"
@@ -356,14 +465,20 @@ function WorkspaceColumn({
     <section
       className="column-workspace__column"
       aria-labelledby={headingId}
+      data-horizontal-pan-background
     >
-      <header className="column-workspace__header">
+      <header
+        className="column-workspace__header"
+        data-horizontal-pan-background
+      >
         <h2 id={headingId}>{title}</h2>
         {actions === undefined ? null : (
           <div className="column-workspace__actions">{actions}</div>
         )}
       </header>
-      <div className="column-workspace__body">{children}</div>
+      <div className="column-workspace__body">
+        {children}
+      </div>
     </section>
   );
 }

@@ -7,6 +7,25 @@
   font-family: system-ui, sans-serif;
 }
 
+.column-workspace-viewport,
+.column-workspace-viewport * {
+  touch-action: pan-y pinch-zoom;
+}
+
+[data-horizontal-pan-background] {
+  cursor: grab;
+}
+
+[data-horizontal-pan-background] > :not([data-horizontal-pan-background]) {
+  cursor: auto;
+}
+
+.column-workspace-viewport[data-panning="true"],
+.column-workspace-viewport[data-panning="true"] * {
+  cursor: grabbing;
+  user-select: none;
+}
+
 .column-workspace {
   display: grid;
   grid-auto-flow: column;
@@ -54,8 +73,11 @@
 
 .column-workspace__content {
   display: grid;
+  align-content: start;
+  box-sizing: border-box;
   gap: 0.75rem;
-  margin-top: 1rem;
+  min-height: 100%;
+  padding-top: 1rem;
 }
 
 .column-workspace__content button,

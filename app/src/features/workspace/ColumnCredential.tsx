@@ -67,6 +67,7 @@ export const ColumnCredential = forwardRef<
     <div
       className="column-workspace__content"
       aria-busy={importing || persistenceBusy}
+      data-horizontal-pan-background
     >
       {users.map(({ facts, selected }) => (
         <article

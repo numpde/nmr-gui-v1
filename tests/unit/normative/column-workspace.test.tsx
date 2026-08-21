@@ -19,7 +19,10 @@ import {
   providerRef
 } from "../helpers/public-api-refs";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("ColumnWorkspace", () => {
   it("renders seven live columns and sends selections to Workspace commands", () => {
@@ -225,6 +228,50 @@ describe("ColumnWorkspace", () => {
     if (activeUserCard === null || rememberedUserCard === null) {
       throw new Error("User selection is not contained by its user card.");
     }
+    const viewport = screen.getByRole("main", { name: "Workspace" });
+    const setPointerCapture = vi.fn();
+    let advanceInertia: FrameRequestCallback | undefined;
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      advanceInertia = callback;
+      return 1;
+    });
+    const cancelAnimationFrame = vi
+      .spyOn(window, "cancelAnimationFrame")
+      .mockImplementation(() => undefined);
+    Object.defineProperty(viewport, "setPointerCapture", {
+      configurable: true,
+      value: setPointerCapture
+    });
+    fireEvent.pointerDown(users, {
+      button: 0,
+      clientX: 240,
+      isPrimary: true,
+      pointerId: 1
+    });
+    fireEvent.pointerMove(viewport, { clientX: 140, pointerId: 1 });
+    expect(viewport.scrollLeft).toBe(100);
+    fireEvent.pointerUp(viewport, { pointerId: 1 });
+    advanceInertia?.(performance.now());
+    expect(viewport.scrollLeft).toBeGreaterThan(100);
+    const inertialScrollLeft = viewport.scrollLeft;
+    fireEvent.pointerDown(activeUserCard, {
+      button: 0,
+      clientX: 240,
+      isPrimary: true,
+      pointerId: 2
+    });
+    fireEvent.pointerMove(viewport, { clientX: 40, pointerId: 2 });
+    expect(viewport.scrollLeft).toBe(inertialScrollLeft);
+    expect(cancelAnimationFrame).toHaveBeenCalledOnce();
+    fireEvent.pointerDown(viewport, {
+      button: 0,
+      clientX: 400,
+      isPrimary: true,
+      pointerId: 3
+    });
+    fireEvent.pointerMove(viewport, { clientX: 200, pointerId: 3 });
+    expect(viewport.scrollLeft).toBe(inertialScrollLeft);
+    expect(setPointerCapture).toHaveBeenCalledOnce();
     fireEvent.click(activeUser);
     fireEvent.click(rememberedUser);
     expect(screen.getByText("Reference provider")).toBeTruthy();
