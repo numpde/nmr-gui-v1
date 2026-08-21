@@ -44,6 +44,8 @@ export const ColumnCredential = forwardRef<
   });
 
   const credential = identity.credential;
+  const retryRemember = "retry" in identity.persistence &&
+    identity.persistence.retry === "remember";
   const users = credential === null
     ? identity.rememberedCredentials.map((facts) => ({ facts, selected: false }))
     : [
@@ -82,6 +84,16 @@ export const ColumnCredential = forwardRef<
             <small>{facts.credentialId}</small>
           </button>
           <div className="column-workspace__actions">
+            {selected && retryRemember ? (
+              <button
+                type="button"
+                aria-label={`Retry saving ${facts.principalRef}`}
+                disabled={identity.credentialChangeLocked}
+                onClick={commands.remember}
+              >
+                <span aria-hidden="true">↻</span>
+              </button>
+            ) : null}
             <ArmedDestructiveAction
               label={`Forget ${facts.principalRef}`}
               confirmationLabel={`Confirm forget ${facts.principalRef}`}
@@ -159,6 +171,13 @@ export const ColumnCredential = forwardRef<
       )}
       {identity.persistence.status === "error" ? (
         <p role="alert">{identity.persistence.message}</p>
+      ) : null}
+      {"conflict" in identity.persistence &&
+      identity.persistence.conflict !== undefined ? (
+        <p role="alert">{identity.persistence.conflict}</p>
+      ) : null}
+      {identity.persistence.status === "saving" ? (
+        <p role="status">Saving user in this browser…</p>
       ) : null}
     </div>
   );

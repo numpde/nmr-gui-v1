@@ -110,6 +110,33 @@ describe("credential persistence", () => {
     await waitFor(() => expect(result.current.state.status)
       .toBe("session-only"));
   });
+
+  it("marks an unresolved remember conflict for exact retry", async () => {
+    const credential = await importClientSigningJson(CLIENT_SIGNING_JSON);
+    const initial = { revision: 0, credentials: [] };
+    const conflicted = { revision: 1, credentials: [] };
+    const store = fixedStore(initial);
+    store.remember.mockResolvedValue({
+      kind: "conflict",
+      snapshot: conflicted
+    });
+    const { result } = renderHook(() => useCredentialPersistence({
+      apiOrigin: API_ORIGIN,
+      credential,
+      store,
+      onRestore: () => false
+    }));
+    await waitFor(() => expect(result.current.state.status)
+      .toBe("session-only"));
+
+    await act(async () => result.current.remember(credential));
+
+    expect(result.current.state).toMatchObject({
+      status: "session-only",
+      retry: "remember"
+    });
+    expect("conflict" in result.current.state).toBe(true);
+  });
 });
 
 function fixedStore(snapshot: RememberedSigningCredentialSnapshot) {

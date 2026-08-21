@@ -102,6 +102,7 @@ describe("ColumnCredential", () => {
   it("keeps selection and Forget within each user card", () => {
     const forget = vi.fn();
     const removeRememberedCredential = vi.fn();
+    const remember = vi.fn();
     render(
       <ColumnCredential
         ref={createRef<CredentialImportViewHandle>()}
@@ -120,13 +121,18 @@ describe("ColumnCredential", () => {
             ignoredDocumentKeys: []
           }],
           importWorkflow: { status: "closed" },
-          persistence: { status: "session-only" },
+          persistence: {
+            status: "another-credential-remembered",
+            conflict: "Browser retention changed.",
+            retry: "remember"
+          },
           credentialChangeLocked: false,
           credentialLockedBySignedMutation: false,
           authenticationVerification: { status: "idle" }
         } as unknown as WorkspaceIdentitySnapshot}
         commands={{
           forget,
+          remember,
           removeRememberedCredential
         } as unknown as WorkspaceIdentityCommands}
       />
@@ -142,11 +148,20 @@ describe("ColumnCredential", () => {
     const forgetActive = within(activeCard).getByRole("button", {
       name: "Forget principal:user:active"
     });
+    const retrySaving = within(activeCard).getByRole("button", {
+      name: "Retry saving principal:user:active"
+    });
     const forgetRemembered = within(rememberedCard).getByRole("button", {
       name: "Forget principal:user:remembered"
     });
     expect(forgetActive.textContent).toBe("×");
     expect(forgetRemembered.textContent).toBe("×");
+    expect(retrySaving.textContent).toBe("↻");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Browser retention changed."
+    );
+    fireEvent.click(retrySaving);
+    expect(remember).toHaveBeenCalledOnce();
     fireEvent.click(forgetActive);
     expect(forget).not.toHaveBeenCalled();
     expect(screen.getByRole("button", {

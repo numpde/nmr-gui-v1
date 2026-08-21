@@ -208,6 +208,7 @@ import {
 import type { WorkspacePorts } from "./workspace-ports";
 
 type WorkspaceProps = {
+  importedCredentialRetention: "session-only" | "remember";
   runtimeConfig: ApiRuntimeConfig;
   workspacePorts: WorkspacePorts;
   view: WorkspaceView;
@@ -235,6 +236,7 @@ function selectedJobMutationLocksContext({
 }
 
 export function Workspace({
+  importedCredentialRetention,
   runtimeConfig,
   workspacePorts,
   view: View
@@ -440,10 +442,14 @@ export function Workspace({
     return credentialAuthorityRuntime.restore(remembered);
   }
 
-  function keepImportedCredentialSessionOnly(
+  function retainImportedCredential(
     current: AdmittedSigningCredential
-  ): Promise<void> {
-    return credentialAuthorityRuntime.removeSavedCopy(current);
+  ): void {
+    if (importedCredentialRetention === "remember") {
+      void credentialPersistence.remember(current);
+      return;
+    }
+    void credentialAuthorityRuntime.removeSavedCopy(current);
   }
 
   const credentialPersistence = useCredentialPersistence({
@@ -460,7 +466,7 @@ export function Workspace({
     supersedeRestore: credentialPersistence.supersedeRestore,
     importClientSigningJson: ports.importClientSigningJson,
     applyCredentialSessionChange,
-    keepSessionOnly: keepImportedCredentialSessionOnly,
+    retainImportedCredential,
     resetFileInput: resetCredentialFileInput,
     requestFocus: requestCredentialFocus
   } as const;

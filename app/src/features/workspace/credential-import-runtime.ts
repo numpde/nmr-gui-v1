@@ -20,7 +20,7 @@ export type CredentialImportRuntimeCapabilities = Readonly<{
     jsonText: ByteBoundedClientSigningDocumentText
   ) => Promise<ImportedSigningCredential>;
   applyCredentialSessionChange: (change: CredentialSessionChange) => void;
-  keepSessionOnly: (credential: AdmittedSigningCredential) => Promise<void>;
+  retainImportedCredential: (credential: AdmittedSigningCredential) => void;
   resetFileInput: () => void;
   requestFocus: (target: CredentialImportFocusTarget) => void;
 }>;
@@ -138,7 +138,7 @@ export function createCredentialImportRuntime(
       if (current === null) return;
       current.applyCredentialSessionChange(change);
       resetAndFocus("replace");
-      void current.keepSessionOnly(change.credential);
+      current.retainImportedCredential(change.credential);
     } catch (error) {
       finishFailure(attempt, safeCredentialImportError(error));
     }

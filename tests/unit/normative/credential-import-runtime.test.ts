@@ -52,7 +52,7 @@ function setup({ credential = false, locked = false } = {}) {
     supersedeRestore: vi.fn(),
     importClientSigningJson: vi.fn(async () => imported()),
     applyCredentialSessionChange: vi.fn(),
-    keepSessionOnly: vi.fn(async () => undefined),
+    retainImportedCredential: vi.fn(),
     resetFileInput: vi.fn(),
     requestFocus: vi.fn()
   };
@@ -152,17 +152,17 @@ describe("credential import runtime", () => {
     });
     effects.resetFileInput.mockImplementation(() => order.push("reset"));
     effects.requestFocus.mockImplementation(() => order.push("focus"));
-    effects.keepSessionOnly.mockImplementation(async () => {
-      order.push("session-only");
+    effects.retainImportedCredential.mockImplementation(() => {
+      order.push("retention");
     });
 
     expect(runtime.paste("credential-json")).toBe(true);
     await vi.waitFor(() => {
-      expect(effects.keepSessionOnly).toHaveBeenCalledOnce();
+      expect(effects.retainImportedCredential).toHaveBeenCalledOnce();
     });
 
     expect(effects.importClientSigningJson).toHaveBeenCalledOnce();
-    expect(order).toEqual(["context", "reset", "focus", "session-only"]);
+    expect(order).toEqual(["context", "reset", "focus", "retention"]);
   });
 
   it("admits only one typed submission while import is pending", () => {
@@ -227,7 +227,7 @@ describe("credential import runtime", () => {
 
     for (const effects of [first.effects, second.effects]) {
       expect(effects.applyCredentialSessionChange).not.toHaveBeenCalled();
-      expect(effects.keepSessionOnly).not.toHaveBeenCalled();
+      expect(effects.retainImportedCredential).not.toHaveBeenCalled();
       expect(effects.resetFileInput).not.toHaveBeenCalled();
       expect(effects.requestFocus).not.toHaveBeenCalled();
     }
@@ -247,7 +247,7 @@ describe("credential import runtime", () => {
 
     expect(controller.read().credential).toBeNull();
     expect(effects.applyCredentialSessionChange).not.toHaveBeenCalled();
-    expect(effects.keepSessionOnly).not.toHaveBeenCalled();
+    expect(effects.retainImportedCredential).not.toHaveBeenCalled();
     expect(effects.requestFocus).not.toHaveBeenCalled();
   });
 
@@ -268,7 +268,7 @@ describe("credential import runtime", () => {
       draft: "pending"
     });
     expect(effects.applyCredentialSessionChange).not.toHaveBeenCalled();
-    expect(effects.keepSessionOnly).not.toHaveBeenCalled();
+    expect(effects.retainImportedCredential).not.toHaveBeenCalled();
     expect(effects.resetFileInput).not.toHaveBeenCalled();
     expect(effects.requestFocus).not.toHaveBeenCalled();
   });

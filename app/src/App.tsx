@@ -17,6 +17,7 @@ export function App({ runtimeConfig, workspacePorts }: AppProps) {
     <PanelWorkspace sourceCommit={runtimeConfig.sourceCommit}>
       <WorkspaceRecoveryBoundary label="Workspace A">
         <Workspace
+          importedCredentialRetention="session-only"
           runtimeConfig={runtimeConfig}
           workspacePorts={workspacePorts}
           view={PanelWorkspaceView}

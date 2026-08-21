@@ -1,7 +1,10 @@
 import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-import { readRuntimeConfig } from "./config/runtime-config";
+import {
+  readRuntimeConfig,
+  type ApiRuntimeConfig
+} from "./config/runtime-config";
 import { ColumnWorkspaceView } from "./features/workspace/ColumnWorkspace";
 import { Workspace } from "./features/workspace/Workspace";
 import { WorkspaceRecoveryBoundary } from "./features/workspace/WorkspaceRecoveryBoundary";
@@ -16,14 +19,30 @@ export function mountColumnWorkspace(
   const root = createRoot(rootElement);
   root.render(
     <StrictMode>
-      <WorkspaceRecoveryBoundary label="Workspace">
-        <Workspace
-          runtimeConfig={runtimeConfig}
-          workspacePorts={workspacePorts}
-          view={ColumnWorkspaceView}
-        />
-      </WorkspaceRecoveryBoundary>
+      <ColumnWorkspaceApplication
+        runtimeConfig={runtimeConfig}
+        workspacePorts={workspacePorts}
+      />
     </StrictMode>
   );
   return root;
+}
+
+export function ColumnWorkspaceApplication({
+  runtimeConfig,
+  workspacePorts
+}: Readonly<{
+  runtimeConfig: ApiRuntimeConfig;
+  workspacePorts: WorkspacePorts;
+}>) {
+  return (
+    <WorkspaceRecoveryBoundary label="Workspace">
+      <Workspace
+        importedCredentialRetention="remember"
+        runtimeConfig={runtimeConfig}
+        workspacePorts={workspacePorts}
+        view={ColumnWorkspaceView}
+      />
+    </WorkspaceRecoveryBoundary>
+  );
 }

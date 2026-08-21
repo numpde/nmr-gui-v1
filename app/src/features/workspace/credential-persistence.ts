@@ -242,7 +242,8 @@ export function useCredentialPersistence({
           knownRetentionState(result.snapshot, current, apiOrigin),
           "Browser credential retention changed in another tab. This " +
           "credential remains available for this session. Retry Remember " +
-          "only if it should override the newer browser-retention decision."
+          "only if it should override the newer browser-retention decision.",
+          "remember"
         ), result.snapshot.credentials);
         return;
       }
@@ -254,7 +255,8 @@ export function useCredentialPersistence({
           message:
             "The credential is available for this session, but browser " +
             "retention could not be confirmed. Retry Remember or Forget " +
-            "before leaving this device."
+            "before leaving this device.",
+          retry: "remember"
         });
       }
     }
@@ -447,9 +449,10 @@ function knownRetentionStateForOptionalCredential(
 
 function withConflict(
   state: KnownCredentialPersistenceState,
-  conflict: string
+  conflict: string,
+  retry?: "remember"
 ): KnownCredentialPersistenceState {
-  return { ...state, conflict };
+  return { ...state, conflict, ...(retry === undefined ? {} : { retry }) };
 }
 
 function busyPersistenceState(

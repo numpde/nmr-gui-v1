@@ -168,6 +168,7 @@ export function Workspace({
   );
   return (
     <RuntimeWorkspace
+      importedCredentialRetention="session-only"
       runtimeConfig={runtimeConfig}
       workspacePorts={ports}
       view={PanelWorkspaceView}

@@ -25,8 +25,10 @@ import {
   credentialRef
 } from "../helpers/client-signing-credential";
 import {
+  testWorkspacePorts,
   Workspace
 } from "../helpers/workspace-ports";
+import { ColumnWorkspaceApplication } from "../../../src/column-bootstrap";
 
 const RUNTIME_CONFIG = {
   nmrApiOrigin: "https://api.example.test"
@@ -101,6 +103,79 @@ describe("Workspace credential storage", () => {
     await screen.findByText("Credential ready and saved in this browser.");
     expect(screen.queryByLabelText("Credential JSON")).toBeNull();
     expect(store.port.read).toHaveBeenCalledWith();
+  });
+
+  it("retains a user added in the column workspace across reload", async () => {
+    const user = userEvent.setup();
+    const store = memoryCredentialStore();
+    const releaseRemember = pauseNextReplacement(store);
+    const workspacePorts = Object.freeze({
+      ...testWorkspacePorts(),
+      rememberedSigningCredentialStore: store.port
+    });
+    const view = render(
+      <ColumnWorkspaceApplication
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={workspacePorts}
+      />
+    );
+
+    await user.click(screen.getByLabelText("Credential JSON"));
+    await user.paste(CREDENTIAL_JSON);
+    const addedUser = await screen.findByText("principal:user:test-user");
+    expect((await screen.findByRole("status")).textContent).toContain(
+      "Saving user in this browser"
+    );
+    expect((addedUser.closest("button") as HTMLButtonElement).disabled)
+      .toBe(true);
+    releaseRemember();
+    await waitFor(() => expect(store.current()).not.toBeNull());
+    await waitFor(() => expect(
+      (addedUser.closest("button") as HTMLButtonElement).disabled
+    ).toBe(false));
+
+    view.unmount();
+    render(
+      <ColumnWorkspaceApplication
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={workspacePorts}
+      />
+    );
+
+    const restoredUser = await screen.findByText("principal:user:test-user");
+    expect(restoredUser.closest("button")?.getAttribute("aria-pressed"))
+      .toBe("true");
+    expect(screen.queryByLabelText("Credential JSON")).toBeNull();
+  });
+
+  it("keeps an added column user visible when browser retention fails", async () => {
+    const user = userEvent.setup();
+    const store = memoryCredentialStore();
+    store.port.remember.mockRejectedValueOnce(new Error("storage unavailable"));
+    const workspacePorts = Object.freeze({
+      ...testWorkspacePorts(),
+      rememberedSigningCredentialStore: store.port
+    });
+    render(
+      <ColumnWorkspaceApplication
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={workspacePorts}
+      />
+    );
+
+    await user.click(screen.getByLabelText("Credential JSON"));
+    await user.paste(CREDENTIAL_JSON);
+
+    expect(await screen.findByText("principal:user:test-user")).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "browser retention could not be confirmed"
+    );
+    expect(store.current()).toBeNull();
+    await user.click(screen.getByRole("button", {
+      name: "Retry saving principal:user:test-user"
+    }));
+    await waitFor(() => expect(store.current()).not.toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("asks which credential to use when several are saved for this API", async () => {

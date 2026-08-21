@@ -8,6 +8,7 @@ export type KnownCredentialRetentionStatus =
 export type KnownCredentialPersistenceState = Readonly<{
   status: KnownCredentialRetentionStatus;
   conflict?: string;
+  retry?: "remember";
 }>;
 
 export type CredentialPersistenceBusyState = Readonly<{
@@ -23,7 +24,7 @@ export type CredentialPersistenceState =
   | Readonly<{
       status: "error";
       message: string;
-      retry?: "remove-saved-copy";
+      retry?: "remember" | "remove-saved-copy";
     }>;
 
 export function persistenceIsBusy(
