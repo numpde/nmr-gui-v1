@@ -11,8 +11,7 @@ import { analysisKindRef, principalRef, projectRef } from "../helpers/public-api
 import type { WorkspaceContextTransitionPlan } from "../../../src/features/workspace/workspace-context-transition";
 import {
   planAnalysisKindChange,
-  planCredentialChange,
-  planProjectChange
+  planCredentialChange
 } from "../../../src/features/workspace/workspace-context-transition";
 import { createWorkspaceContextTransitionExecutor, type WorkspaceContextTransitionExecutorPorts } from "../../../src/features/workspace/workspace-context-transition-executor";
 import type { JobSnapshot } from "../../../src/api/job-snapshot";
@@ -177,25 +176,7 @@ describe("workspace context transition executor", () => {
 
     expect(ports.followUps.readSelectedJobDetails).toHaveBeenCalledOnce();
     expect(ports.followUps.readSelectedJobDetails).toHaveBeenCalledWith(candidate);
-    expect(ports.readCurrentProjectScope).not.toHaveBeenCalled();
     expect(ports.readCurrentJobScope).not.toHaveBeenCalled();
-  });
-
-  it("runs follow-ups only after scope read and after consequences", () => {
-    const plan = planProjectChange({
-      selectionChanged: true,
-      projectSelected: true,
-      jobCreate: makeJobCreateWorkflow()
-    });
-
-    const ports = makePorts();
-    const executor = createWorkspaceContextTransitionExecutor(ports);
-    executor.execute(plan);
-
-    expect(ports.readCurrentProjectScope).toHaveBeenCalledOnce();
-    expect(ports.followUps.refreshAnalysisKinds).toHaveBeenCalledWith(PROJECT_SCOPE);
-    expect(ports.followUps.refreshJobs).toHaveBeenCalledWith(PROJECT_SCOPE);
-    expect(ports.readCurrentJobScope).toHaveBeenCalledTimes(2);
   });
 
   it("retains exact Job-create candidate for set-analysis-kind", () => {
@@ -267,7 +248,6 @@ describe("workspace context transition executor", () => {
 
 type MakePortsOverrides = Readonly<{
   cancelMany?: WorkspaceContextTransitionExecutorPorts["cancelMany"];
-  readCurrentProjectScope?: WorkspaceContextTransitionExecutorPorts["readCurrentProjectScope"];
   readCurrentJobScope?: WorkspaceContextTransitionExecutorPorts["readCurrentJobScope"];
   readCurrentJobCreateWorkflow?: WorkspaceContextTransitionExecutorPorts["readCurrentJobCreateWorkflow"];
   createJobSubmissionIdentity?: WorkspaceContextTransitionExecutorPorts["createJobSubmissionIdentity"];
@@ -319,7 +299,6 @@ function makePorts(overrides: MakePortsOverrides = {}): WorkspaceContextTransiti
 
   return {
     cancelMany: overrides.cancelMany ?? vi.fn(),
-    readCurrentProjectScope: overrides.readCurrentProjectScope ?? vi.fn(() => PROJECT_SCOPE),
     readCurrentJobScope: overrides.readCurrentJobScope ?? vi.fn(() => JOB_SCOPE),
     readCurrentJobCreateWorkflow: overrides.readCurrentJobCreateWorkflow ?? vi.fn(() => makeJobCreateWorkflow()),
     createJobSubmissionIdentity: overrides.createJobSubmissionIdentity ?? createIdentity,

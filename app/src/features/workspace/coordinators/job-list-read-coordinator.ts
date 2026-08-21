@@ -26,10 +26,7 @@ import {
 import {
   jobListRefreshAdmission
 } from "../job-list-refresh-admission";
-import {
-  sameProjectRequestScope,
-  type ProjectRequestScope
-} from "../project-request-scope";
+import type { ProjectRequestScope } from "../project-request-scope";
 import type { SignedBodylessInput } from "../signed-request-preparation";
 import { safeSignedActionError } from "../signed-action-error";
 import { discoveryFailureFromResult } from "../discovery-failure";
@@ -52,7 +49,6 @@ type JobListRequestRun = SignedRequestRun<"job-list">;
 export type JobListReadCoordinator = Readonly<{
   refresh: () => void;
   continue: () => void;
-  refreshForScope: (scope: ProjectRequestScope) => void;
 }>;
 
 export type JobListReadSettlement = Readonly<{
@@ -188,19 +184,5 @@ export function createJobListReadCoordinator(
     if (admission.status === "ready") startRead(target, admission.scope);
   }
 
-  function refreshForScope(scope: ProjectRequestScope): void {
-    const currentScope = ports.readCurrentProjectScope();
-    if (
-      currentScope === undefined ||
-      !sameProjectRequestScope(currentScope, scope)
-    ) return;
-    const admission = jobListRefreshAdmission(
-      ports.readJobList(),
-      ports.readJobDescriptionUpdate(),
-      scope
-    );
-    if (admission.status === "ready") startRead(refreshTarget(scope), scope);
-  }
-
-  return Object.freeze({ refresh, continue: continueList, refreshForScope });
+  return Object.freeze({ refresh, continue: continueList });
 }

@@ -31,6 +31,7 @@ import {
   jobRequestScope,
   type JobRequestScope
 } from "../job-request-scope";
+import { refreshTarget } from "../page-target";
 import type { SignedBodylessInput } from "../signed-request-preparation";
 import { safeSignedActionError } from "../signed-action-error";
 import { redactedReadFailureMessage } from "../signed-read-failure-message";
@@ -286,8 +287,4 @@ export function createAnalysisResultReadCoordinator(
     list: Object.freeze(coordinator.list),
     result: Object.freeze(coordinator.result)
   });
-}
-
-function refreshTarget(scope: JobRequestScope): AnalysisResultListReadTarget {
-  return { kind: "refresh", scope };
 }

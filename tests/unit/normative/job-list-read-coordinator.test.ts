@@ -13,7 +13,6 @@ import type { AdmittedSigningCredential } from "../../../src/features/workspace/
 import { createJobDirectoryController } from "../../../src/features/workspace/job-directory-controller";
 import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
 import { createSignedRequestRuntime } from "../../../src/features/workspace/signed-request-runtime";
-import { refreshTarget } from "../../../src/features/workspace/page-target";
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
 import { principalRef, projectRef } from "../helpers/public-api-refs";
 
@@ -131,14 +130,4 @@ describe("Job-list read coordinator", () => {
     expect(harness.runJobList).not.toHaveBeenCalled();
   });
 
-  it("uses the exact supplied scope for a scoped refresh", () => {
-    const harness = createHarness();
-    const supplied = Object.freeze({ ...scope });
-    harness.coordinator.refreshForScope(supplied);
-
-    expect(harness.beginListRead).toHaveBeenCalledWith(
-      supplied,
-      refreshTarget(supplied)
-    );
-  });
 });

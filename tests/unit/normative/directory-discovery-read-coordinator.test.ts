@@ -465,25 +465,19 @@ describe("Directory discovery read coordinator AnalysisKind commands", () => {
     ]);
   });
 
-  it("scoped refresh bypasses only the manual gate", async () => {
+  it("automatic refresh bypasses only the manual gate", async () => {
     const harness = createHarness({
       manualReadAllowed: false,
       selectionChangeAllowed: () => false
     });
 
-    harness.coordinator.analysisKinds.refreshForScope(SCOPE);
+    harness.coordinator.analysisKinds.refreshAfterProjectSelection();
     await waitUntil(
       () => harness.controller.read().status === "success",
       "Scoped AnalysisKind refresh did not settle."
     );
     expect(harness.begin).toHaveBeenCalledTimes(1);
     expect(harness.applyAnalysisKindSelection).not.toHaveBeenCalled();
-
-    const stale = { ...SCOPE, projectRef: projectRef("project:stale") };
-    const staleHarness = createHarness({ manualReadAllowed: false });
-    staleHarness.coordinator.analysisKinds.refreshForScope(stale);
-    expect(staleHarness.beginRead).not.toHaveBeenCalled();
-    expect(staleHarness.begin).not.toHaveBeenCalled();
   });
 
   it("reads selection authority when the result arrives", async () => {

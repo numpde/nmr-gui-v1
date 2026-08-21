@@ -12,12 +12,10 @@ import type {
   JobCreateWorkflow
 } from "./job-create-workflow";
 import type { JobRequestScope } from "./job-request-scope";
-import type { ProjectRequestScope } from "./project-request-scope";
 import type { SelectedJob } from "./selected-job-state";
 
 export type WorkspaceContextTransitionExecutorPorts = Readonly<{
   cancelMany: (owners: readonly SignedRequestOwner[]) => void;
-  readCurrentProjectScope: () => ProjectRequestScope | undefined;
   readCurrentJobScope: () => JobRequestScope | undefined;
   readCurrentJobCreateWorkflow: () => JobCreateWorkflow;
   createJobSubmissionIdentity: () => JobCreateIdentity;
@@ -74,8 +72,8 @@ export type WorkspaceContextTransitionExecutorPorts = Readonly<{
     }>;
   }>;
   followUps: Readonly<{
-    refreshAnalysisKinds: (scope: ProjectRequestScope) => void;
-    refreshJobs: (scope: ProjectRequestScope) => void;
+    refreshAnalysisKinds: () => void;
+    refreshJobs: () => void;
     refreshSelectedAnalysisProviders: () => void;
     readSelectedJobDetails: (candidate: SelectedJob) => void;
     refreshSelectedJobAttempts: () => void;
@@ -188,20 +186,15 @@ function executeConsequence(
 
 function executeFollowUps(
   followUps: readonly WorkspaceContextFollowUp[],
-  followUpPorts: WorkspaceContextTransitionExecutorPorts["followUps"],
-  projectScope: ProjectRequestScope | undefined
+  followUpPorts: WorkspaceContextTransitionExecutorPorts["followUps"]
 ): void {
   for (const followUp of followUps) {
     if (followUp.kind === "refresh-analysis-kinds") {
-      if (projectScope !== undefined) {
-        followUpPorts.refreshAnalysisKinds(projectScope);
-      }
+      followUpPorts.refreshAnalysisKinds();
       continue;
     }
     if (followUp.kind === "refresh-jobs") {
-      if (projectScope !== undefined) {
-        followUpPorts.refreshJobs(projectScope);
-      }
+      followUpPorts.refreshJobs();
       continue;
     }
     if (followUp.kind === "refresh-selected-analysis-providers") {
@@ -242,14 +235,7 @@ export function createWorkspaceContextTransitionExecutor(
       );
     }
 
-    const projectScope = plan.followUps.some((followUp) =>
-      followUp.kind === "refresh-analysis-kinds" ||
-      followUp.kind === "refresh-jobs"
-    )
-      ? ports.readCurrentProjectScope()
-      : undefined;
-
-    executeFollowUps(plan.followUps, ports.followUps, projectScope);
+    executeFollowUps(plan.followUps, ports.followUps);
   }
 
   return Object.freeze({ execute });

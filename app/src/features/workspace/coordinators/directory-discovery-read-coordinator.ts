@@ -49,10 +49,7 @@ import {
   type DiscoveryAttemptFailure
 } from "../discovery-failure";
 import { refreshTarget } from "../page-target";
-import {
-  sameProjectRequestScope,
-  type ProjectRequestScope
-} from "../project-request-scope";
+import type { ProjectRequestScope } from "../project-request-scope";
 import type { SignedBodylessInput } from "../signed-request-preparation";
 import type {
   SignedReadOptions,
@@ -76,7 +73,7 @@ export type DirectoryDiscoveryReadCoordinator = Readonly<{
   analysisKinds: Readonly<{
     refresh: () => void;
     continue: () => void;
-    refreshForScope: (scope: ProjectRequestScope) => void;
+    refreshAfterProjectSelection: () => void;
   }>;
   analysisProviders: Readonly<{
     refresh: () => void;
@@ -243,13 +240,11 @@ export function createDirectoryDiscoveryReadCoordinator(
     if (scope !== undefined) startAnalysisKindRead(scope, target);
   }
 
-  function refreshAnalysisKindsForScope(scope: ProjectRequestScope): void {
-    const currentScope = ports.readCurrentProjectScope();
-    if (
-      currentScope === undefined ||
-      !sameProjectRequestScope(currentScope, scope)
-    ) return;
-    startAnalysisKindRead(currentScope, refreshTarget(scope));
+  function refreshAnalysisKindsAfterProjectSelection(): void {
+    const scope = ports.readCurrentProjectScope();
+    if (scope !== undefined) {
+      startAnalysisKindRead(scope, refreshTarget(scope));
+    }
   }
 
   function admittedCurrentAnalysisProviderScope():
@@ -371,7 +366,7 @@ export function createDirectoryDiscoveryReadCoordinator(
     analysisKinds: Object.freeze({
       refresh: refreshAnalysisKinds,
       continue: continueAnalysisKinds,
-      refreshForScope: refreshAnalysisKindsForScope
+      refreshAfterProjectSelection: refreshAnalysisKindsAfterProjectSelection
     }),
     analysisProviders: Object.freeze({
       refresh: refreshAnalysisProviders,

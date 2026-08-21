@@ -480,7 +480,6 @@ export function Workspace({
 
   const workspaceContextTransitionExecutor = createWorkspaceContextTransitionExecutor({
     cancelMany: signedRequests.cancelMany,
-    readCurrentProjectScope,
     readCurrentJobScope,
     readCurrentJobCreateWorkflow: readJobCreate,
     createJobSubmissionIdentity: ports.createJobSubmissionIdentity,
@@ -517,9 +516,10 @@ export function Workspace({
       }
     },
     followUps: {
-      refreshAnalysisKinds: (scope) =>
-        directoryDiscoveryReadCoordinator.analysisKinds.refreshForScope(scope),
-      refreshJobs: (scope) => jobListReadCoordinator.refreshForScope(scope),
+      refreshAnalysisKinds: () =>
+        directoryDiscoveryReadCoordinator.analysisKinds
+          .refreshAfterProjectSelection(),
+      refreshJobs: () => jobListReadCoordinator.refresh(),
       refreshSelectedAnalysisProviders: () =>
         directoryDiscoveryReadCoordinator.analysisProviders.refresh(),
       readSelectedJobDetails: (candidate) =>
