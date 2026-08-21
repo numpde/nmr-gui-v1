@@ -16,7 +16,7 @@
   cursor: grab;
 }
 
-[data-horizontal-pan-background] > :not([data-horizontal-pan-background]) {
+:where([data-horizontal-pan-background] > :not([data-horizontal-pan-background])) {
   cursor: auto;
 }
 
