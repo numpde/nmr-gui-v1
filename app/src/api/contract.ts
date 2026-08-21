@@ -35,6 +35,10 @@ import {
 } from "./job-ref";
 import { isProviderRef, type ProviderRef } from "./provider-ref";
 import {
+  isJobAdmissionState,
+  type JobAdmissionState
+} from "./job-state";
+import {
   jobDescriptionErrorKind,
   isJobDescription,
   type JobDescription
@@ -92,6 +96,7 @@ const JOB_CREATE_PATH_TEMPLATE = "/v1/jobs";
 const JOB_LIST_PATH_TEMPLATE = "/v1/jobs";
 const JOB_READ_PATH_TEMPLATE = "/v1/jobs/{job_ref}";
 const JOB_DESCRIPTION_UPDATE_PATH_TEMPLATE = "/v1/jobs/{job_ref}";
+const JOB_STATE_UPDATE_PATH_TEMPLATE = "/v1/jobs/{job_ref}/state";
 const JOB_DELETION_PATH_TEMPLATE = "/v1/jobs/{job_ref}";
 const JOB_CANCELLATION_PATH_TEMPLATE =
   "/v1/jobs/{job_ref}/cancellation";
@@ -116,6 +121,9 @@ const JOB_DESCRIPTION_UPDATE_REQUEST_SCHEMA =
   "JobDescriptionUpdateRequestV1";
 const JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA =
   "JobDescriptionUpdateResponseV1";
+const JOB_STATE_UPDATE_REQUEST_SCHEMA = "JobStateUpdateRequestV1";
+const JOB_STATE_UPDATE_RESPONSE_SCHEMA = "JobStateUpdateResponseV1";
+const JOB_ADMISSION_STATE_SCHEMA = "JobAdmissionState";
 const JOB_CANCELLATION_REQUEST_SCHEMA = "JobCancellationRequestV1";
 const JOB_CANCELLATION_RESPONSE_SCHEMA = "JobCancellationResponseV1";
 const JOB_SNAPSHOT_SCHEMA = "JobSnapshotV1";
@@ -213,6 +221,15 @@ export const JOB_DESCRIPTION_UPDATE_REQUEST_SCHEMA_ID =
   requirePublicComponentSchemaId(JOB_DESCRIPTION_UPDATE_REQUEST_SCHEMA);
 export const JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID =
   requirePublicComponentSchemaId(JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA);
+const JOB_STATE_UPDATE_REQUEST_KEYS = ["state"] as const;
+export const JOB_STATE_UPDATE_RESPONSE_KEYS = Object.freeze([
+  "schema_id",
+  "job"
+] as const);
+export const JOB_STATE_UPDATE_REQUEST_SCHEMA_ID =
+  requirePublicComponentSchemaId(JOB_STATE_UPDATE_REQUEST_SCHEMA);
+export const JOB_STATE_UPDATE_RESPONSE_SCHEMA_ID =
+  requirePublicComponentSchemaId(JOB_STATE_UPDATE_RESPONSE_SCHEMA);
 export const JOB_CANCELLATION_REQUEST_SCHEMA_ID =
   requirePublicComponentSchemaId(JOB_CANCELLATION_REQUEST_SCHEMA);
 const JOB_CANCELLATION_REQUEST_KEYS = ["job_ref"] as const;
@@ -518,6 +535,10 @@ export function getJobDescriptionUpdateOperation(): ApiOperation<"PATCH"> {
   return JOB_DESCRIPTION_UPDATE_CONTRACT.operation;
 }
 
+export function getJobStateUpdateOperation(): ApiOperation<"PUT"> {
+  return JOB_STATE_UPDATE_CONTRACT.operation;
+}
+
 export function getJobCancellationOperation(): ApiOperation<"PUT"> {
   return JOB_CANCELLATION_CONTRACT.operation;
 }
@@ -552,6 +573,12 @@ export function isDefinitiveJobDescriptionUpdateRejectionStatus(
   httpStatus: number
 ): boolean {
   return JOB_DESCRIPTION_UPDATE_CONTRACT.isDefinitiveRejectionStatus(httpStatus);
+}
+
+export function isDefinitiveJobStateUpdateRejectionStatus(
+  httpStatus: number
+): boolean {
+  return JOB_STATE_UPDATE_CONTRACT.isDefinitiveRejectionStatus(httpStatus);
 }
 
 export function getProjectListOperation(): ApiOperation<"GET"> {
@@ -1679,6 +1706,64 @@ function admitJobDescriptionUpdateContractOperation(): MutationApiContract<"PATC
   });
 }
 
+function admitJobStateUpdateContractOperation(): MutationApiContract<"PUT"> {
+  const operation = requirePublicApiOperation(
+    JOB_STATE_UPDATE_PATH_TEMPLATE,
+    "put"
+  );
+  readPublicOperationAuthorizationActions(
+    operation,
+    "API contract Job-state update operation"
+  );
+  if (
+    !operationRequiresNmrHttpSignatures(operation) ||
+    operation["x-nmr-route-name"] !== "job_state_update" ||
+    operation["x-nmr-request-schema-id"] !== JOB_STATE_UPDATE_REQUEST_SCHEMA_ID ||
+    operation["x-nmr-response-schema-id"] !== JOB_STATE_UPDATE_RESPONSE_SCHEMA_ID ||
+    operation["x-nmr-requires-content-digest"] !== true ||
+    !isPositiveInteger(operation["x-nmr-max-request-body-bytes"]) ||
+    operation["x-nmr-max-query-bytes"] !== 0 ||
+    !hasRequiredContentDigestHeader(operation.parameters) ||
+    !hasRequiredPathParameterSchemaRef(operation.parameters, "job_ref", "JobRef") ||
+    !hasJsonRequestBodySchema(operation, JOB_STATE_UPDATE_REQUEST_SCHEMA) ||
+    !hasStandardJsonSuccessResponse(operation, "200", JOB_STATE_UPDATE_RESPONSE_SCHEMA) ||
+    !isRecord(operation.responses) ||
+    !hasOnlySuccessResponseStatuses(operation.responses, ["200"]) ||
+    !hasClosedObjectSchema(JOB_STATE_UPDATE_REQUEST_SCHEMA, JOB_STATE_UPDATE_REQUEST_KEYS) ||
+    !hasPropertySchemaRef(JOB_STATE_UPDATE_REQUEST_SCHEMA, "state", "JobAdmissionState") ||
+    !hasJobAdmissionStateSchema() ||
+    !hasClosedObjectSchema(JOB_STATE_UPDATE_RESPONSE_SCHEMA, JOB_STATE_UPDATE_RESPONSE_KEYS) ||
+    !hasSchemaIdConst(
+      JOB_STATE_UPDATE_RESPONSE_SCHEMA,
+      JOB_STATE_UPDATE_RESPONSE_SCHEMA_ID
+    ) ||
+    !hasPropertySchemaRef(JOB_STATE_UPDATE_RESPONSE_SCHEMA, "job", JOB_SNAPSHOT_SCHEMA) ||
+    !hasJobSnapshotSchema()
+  ) {
+    throw new Error(
+      "API contract Job-state update must remain one exact signed PUT."
+    );
+  }
+  const admitted = admitPublicApiOperation(operation);
+  return Object.freeze({
+    contractOperation: admitted.operation,
+    ...createMutationExecutionContract(
+      "PUT",
+      JOB_STATE_UPDATE_PATH_TEMPLATE,
+      admitted,
+      "Job-state update",
+      [200]
+    )
+  });
+}
+
+function hasJobAdmissionStateSchema(): boolean {
+  const schema = PUBLIC_CONTRACT_SOURCE.getSchema(JOB_ADMISSION_STATE_SCHEMA);
+  return isRecord(schema) &&
+    Array.isArray(schema.enum) &&
+    hasSameStringSet(schema.enum, ["open", "closed"]);
+}
+
 type MutationOutcomeCertainty = Readonly<{
   rejectedStatuses: readonly number[];
 }>;
@@ -1930,6 +2015,10 @@ function getJobDescriptionUpdateContractOperation(): PublicApiOperation {
   return JOB_DESCRIPTION_UPDATE_CONTRACT.contractOperation;
 }
 
+function getJobStateUpdateContractOperation(): PublicApiOperation {
+  return JOB_STATE_UPDATE_CONTRACT.contractOperation;
+}
+
 function getJobProviderSelectionUpdateContractOperation(): PublicApiOperation {
   return JOB_PROVIDER_SELECTION_UPDATE_CONTRACT.contractOperation;
 }
@@ -2175,6 +2264,74 @@ function requireJobProviderSelectionBodyBudget(
 }
 
 export type JobDescriptionUpdatePath = { jobRef: JobRef };
+
+export type JobStateUpdatePath = { jobRef: JobRef };
+export type JobStateUpdateRequestBody = Readonly<{ state: JobAdmissionState }>;
+
+export function buildJobStateUpdatePath(
+  path: JobStateUpdatePath
+): `/${string}` {
+  getJobStateUpdateContractOperation();
+  return JOB_STATE_UPDATE_PATH_TEMPLATE.replace(
+    "{job_ref}",
+    requireJobRef("Job reference", path.jobRef)
+  ) as `/${string}`;
+}
+
+export function parseJobStateUpdateRequestUrl(
+  url: string
+): JobStateUpdatePath {
+  getJobStateUpdateContractOperation();
+  const parsed = new URL(url);
+  const jobRef = parseLiteralPathParameter(
+    parsed.pathname,
+    JOB_STATE_UPDATE_PATH_TEMPLATE,
+    "{job_ref}",
+    isJobRef
+  );
+  if (
+    parsed.search !== "" ||
+    parsed.hash !== "" ||
+    jobRef === undefined ||
+    parsed.pathname !== JOB_STATE_UPDATE_PATH_TEMPLATE.replace("{job_ref}", jobRef)
+  ) {
+    throw new Error(
+      "Signed Job-state update must contain valid literal Job path scope."
+    );
+  }
+  return { jobRef };
+}
+
+export function buildJobStateUpdateBody(
+  body: JobStateUpdateRequestBody
+): string {
+  if (!isJobAdmissionState(body.state)) {
+    throw new Error("Job-state update requires open or closed.");
+  }
+  return JSON.stringify({ state: body.state });
+}
+
+export function parseJobStateUpdateBody(
+  bodyText: string
+): JobStateUpdateRequestBody {
+  const maxBodyBytes = getJobStateUpdateContractOperation()[
+    "x-nmr-max-request-body-bytes"
+  ];
+  if (!isPositiveInteger(maxBodyBytes) || utf8ByteLength(bodyText) > maxBodyBytes) {
+    throw new Error("Signed Job-state update body exceeds its contract budget.");
+  }
+  const value = parseJsonWithUniqueObjectNames(bodyText);
+  if (
+    !isRecord(value) ||
+    !hasSameStringSet(Object.keys(value), JOB_STATE_UPDATE_REQUEST_KEYS) ||
+    !isJobAdmissionState(value.state)
+  ) {
+    throw new Error(
+      "Signed Job-state update body must match JobStateUpdateRequestV1."
+    );
+  }
+  return Object.freeze({ state: value.state });
+}
 
 export type JobDescriptionUpdateRequestBody = {
   description: JobDescription;
@@ -3776,5 +3933,6 @@ const JOB_ANALYSIS_RESULT_READ_CONTRACT_OPERATION =
 const JOB_CREATE_CONTRACT = admitJobCreateContractOperation();
 const JOB_DESCRIPTION_UPDATE_CONTRACT =
   admitJobDescriptionUpdateContractOperation();
+const JOB_STATE_UPDATE_CONTRACT = admitJobStateUpdateContractOperation();
 const JOB_LIST_CONTRACT_OPERATION = admitJobListContractOperation();
 const JOB_READ_CONTRACT_OPERATION = admitJobReadContractOperation();
