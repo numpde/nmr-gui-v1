@@ -357,7 +357,7 @@ function WorkspaceColumn({
           <div className="column-workspace__actions">{actions}</div>
         )}
       </header>
-      {children}
+      <div className="column-workspace__body">{children}</div>
     </section>
   );
 }

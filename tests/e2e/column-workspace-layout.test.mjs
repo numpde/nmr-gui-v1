@@ -22,10 +22,15 @@ test("column workspace keeps fixed columns in the scrolling viewport", {
     assert.ok(narrowWidths.every((width) => width === narrowWidths[0]));
 
     await columns.last().evaluate((column) => {
+      const content = column.querySelector(".column-workspace__content");
+      if (!(content instanceof HTMLElement)) {
+        throw new Error("Results column content is missing.");
+      }
       const card = document.createElement("article");
       card.className = "column-workspace__item";
       card.textContent = `analysis_result:sha256:${"a".repeat(128)}`;
-      column.append(card);
+      card.style.minHeight = "900px";
+      content.append(card);
     });
     const populatedWidths = await columns.evaluateAll((elements) =>
       elements.map((element) => element.getBoundingClientRect().width)
@@ -49,6 +54,21 @@ test("column workspace keeps fixed columns in the scrolling viewport", {
     assert.ok(narrowLayout.scrollWidth > narrowLayout.clientWidth);
     assert.ok(narrowLayout.scrollLeft > 0);
     assert.equal(narrowLayout.hasFalseVerticalOverflow, false);
+
+    const resultColumnScroll = await columns.last()
+      .locator(".column-workspace__body")
+      .evaluate((body) => {
+        body.scrollTop = 100;
+        return {
+          overflowY: getComputedStyle(body).overflowY,
+          clientHeight: body.clientHeight,
+          scrollHeight: body.scrollHeight,
+          scrollTop: body.scrollTop
+        };
+      });
+    assert.equal(resultColumnScroll.overflowY, "auto");
+    assert.ok(resultColumnScroll.scrollHeight > resultColumnScroll.clientHeight);
+    assert.ok(resultColumnScroll.scrollTop > 0);
 
     await page.setViewportSize({ width: 1000, height: 700 });
     const wideWidths = await columns.evaluateAll((elements) =>
