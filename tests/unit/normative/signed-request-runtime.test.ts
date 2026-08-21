@@ -300,4 +300,32 @@ describe("signed request runtime", () => {
     });
     expect(runtime.isCurrent(failed)).toBe(true);
   });
+
+  it("holds fast read settlement until its configured minimum duration", async () => {
+    vi.useFakeTimers();
+    try {
+      const runtime = createSignedRequestRuntime(undefined, 300);
+      const request = runtime.begin("job-list");
+      const accept = vi.fn(() => ({}));
+      const execution = runtime.executeRead({
+        request,
+        renderSecrets: [],
+        prepare: async () => signed(),
+        invoke: async () => ({ ok: true }),
+        accept,
+        fail: vi.fn()
+      });
+
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(accept).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(299);
+      expect(accept).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await execution;
+      expect(accept).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

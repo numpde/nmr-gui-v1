@@ -1,0 +1,90 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { requireJobRef } from "../../../src/api/job-ref";
+import {
+  registerSelectedJobReadSettlement,
+  startSelectedJobLoad
+} from "../../../src/features/workspace/coordinators/selected-job-load-coordinator";
+import type {
+  JobRequestScope
+} from "../../../src/features/workspace/job-request-scope";
+import { principalRef, projectRef } from "../helpers/public-api-refs";
+
+const SCOPE: JobRequestScope = {
+  apiOrigin: "https://api.example.test",
+  credentialRevision: 1,
+  principalRef: principalRef("principal:user:test"),
+  projectRef: projectRef("project:test"),
+  jobRef: requireJobRef("test Job", "job:test")
+};
+
+describe("selected Job loading", () => {
+  it("does not advance a superseded sequence", async () => {
+    const state = {
+      generation: 0,
+      pendingScope: undefined as JobRequestScope | undefined,
+      settlement: Promise.resolve()
+    };
+    let finishFirst!: () => void;
+    let finishSecond!: () => void;
+    const refreshAttempts = vi
+      .fn<() => Promise<void>>()
+      .mockImplementationOnce(() => new Promise<void>((resolve) => {
+        finishFirst = resolve;
+      }))
+      .mockImplementationOnce(() => new Promise<void>((resolve) => {
+        finishSecond = resolve;
+      }));
+    const refreshResults = vi.fn(async () => undefined);
+    const ports = {
+      state,
+      candidate: null,
+      readCurrentJobScope: () => SCOPE,
+      readDetails: vi.fn(async () => undefined),
+      refreshAttempts,
+      refreshResults
+    };
+
+    startSelectedJobLoad(ports);
+    await vi.waitFor(() => expect(refreshAttempts).toHaveBeenCalledOnce());
+    startSelectedJobLoad(ports);
+    expect(refreshAttempts).toHaveBeenCalledOnce();
+    expect(state.pendingScope).toEqual(SCOPE);
+    finishFirst();
+    await vi.waitFor(() => expect(refreshAttempts).toHaveBeenCalledTimes(2));
+    expect(refreshResults).not.toHaveBeenCalled();
+
+    finishSecond();
+    await state.settlement;
+    expect(refreshResults).toHaveBeenCalledOnce();
+    expect(state.pendingScope).toBeUndefined();
+  });
+
+  it("waits for a registered manual read before starting an automatic load", async () => {
+    let finishManual!: () => void;
+    const state = {
+      generation: 0,
+      pendingScope: undefined as JobRequestScope | undefined,
+      settlement: Promise.resolve()
+    };
+    registerSelectedJobReadSettlement(state, new Promise<void>((resolve) => {
+      finishManual = resolve;
+    }));
+    const refreshAttempts = vi.fn(async () => undefined);
+
+    startSelectedJobLoad({
+      state,
+      candidate: null,
+      readCurrentJobScope: () => SCOPE,
+      readDetails: vi.fn(async () => undefined),
+      refreshAttempts,
+      refreshResults: vi.fn(async () => undefined)
+    });
+    await Promise.resolve();
+    expect(refreshAttempts).not.toHaveBeenCalled();
+
+    finishManual();
+    await state.settlement;
+    expect(refreshAttempts).toHaveBeenCalledOnce();
+  });
+});

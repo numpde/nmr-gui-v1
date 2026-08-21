@@ -25,7 +25,12 @@ export function useBoundSignedRequestRuntime(
   return { history, runtime };
 }
 
-export function useSignedRequestRuntime(): SignedRequestRuntimeBinding {
-  const [runtime] = useState(createSignedRequestRuntime);
+export function useSignedRequestRuntime(
+  minimumReadDurationMs = 0
+): SignedRequestRuntimeBinding {
+  const [runtime] = useState(() => createSignedRequestRuntime(
+    undefined,
+    minimumReadDurationMs
+  ));
   return useBoundSignedRequestRuntime(runtime);
 }

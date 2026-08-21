@@ -96,7 +96,8 @@ import {
   admittedAnalysisProviderRequestScope
 } from "./analysis-provider-request-scope";
 import {
-  selectedJobRequestTarget
+  selectedJobRequestTarget,
+  type SelectedJob
 } from "./selected-job-state";
 import { useJobDirectoryController } from "./use-job-directory-controller";
 import { useAnalysisResultController } from "./use-analysis-result-controller";
@@ -108,6 +109,11 @@ import {
   createExecutionAttemptReadCoordinator,
   type ExecutionAttemptReadCoordinatorPorts
 } from "./coordinators/execution-attempt-read-coordinator";
+import {
+  registerSelectedJobReadSettlement,
+  startSelectedJobLoad,
+  type SelectedJobLoadState
+} from "./coordinators/selected-job-load-coordinator";
 import {
   createJobListReadCoordinator,
   type JobListReadCoordinatorPorts
@@ -123,6 +129,8 @@ import {
 import { useExecutionAttemptController } from "./use-execution-attempt-controller";
 import {
   admittedJobRequestScope,
+  jobRequestScope,
+  sameJobRequestScope,
   type JobRequestScope
 } from "./job-request-scope";
 import {
@@ -209,6 +217,7 @@ import type { WorkspacePorts } from "./workspace-ports";
 
 type WorkspaceProps = {
   importedCredentialRetention: "session-only" | "remember";
+  minimumReadDurationMs?: number;
   runtimeConfig: ApiRuntimeConfig;
   workspacePorts: WorkspacePorts;
   view: WorkspaceView;
@@ -237,6 +246,7 @@ function selectedJobMutationLocksContext({
 
 export function Workspace({
   importedCredentialRetention,
+  minimumReadDurationMs = 0,
   runtimeConfig,
   workspacePorts,
   view: View
@@ -253,6 +263,14 @@ export function Workspace({
     [workspacePorts]
   );
   const apiClientRef = useRef(apiClient);
+  const selectedJobOutputLoad = useRef<SelectedJobLoadState>({
+    generation: 0,
+    pendingScope: undefined,
+    settlement: Promise.resolve()
+  });
+  useEffect(() => () => {
+    selectedJobOutputLoad.current.generation += 1;
+  }, []);
   const {
     state: credentialSession,
     controller: credentialSessionController
@@ -400,7 +418,7 @@ export function Workspace({
   const {
     history: developerRequestHistory,
     runtime: signedRequests
-  } = useSignedRequestRuntime();
+  } = useSignedRequestRuntime(minimumReadDurationMs);
   const previousApiOrigin = useRef(apiClient.origin);
   const ports = workspacePorts;
 
@@ -484,6 +502,64 @@ export function Workspace({
     [credentialImportRuntime]
   );
 
+  function selectedJobReadActivity() {
+    const scope = readCurrentJobScope();
+    const detail = jobDirectoryController.read().detailRead;
+    const attempts = executionAttemptController.read();
+    const results = analysisResultController.read().list;
+    return {
+      details: scope !== undefined && detail.status === "running" &&
+        sameJobRequestScope(
+          jobRequestScope(detail.target.scope, detail.target.selection),
+          scope
+        ),
+      attempts: scope !== undefined && attempts.status === "running" &&
+        sameJobRequestScope(attempts, scope),
+      results: scope !== undefined && results.status === "running" &&
+        sameJobRequestScope(results, scope)
+    };
+  }
+
+  function selectedJobLoadIsPending(): boolean {
+    const scope = readCurrentJobScope();
+    const pendingScope = selectedJobOutputLoad.current.pendingScope;
+    return scope !== undefined && pendingScope !== undefined &&
+      sameJobRequestScope(pendingScope, scope);
+  }
+
+  function startManualSelectedJobRead(read: () => Promise<void>): void {
+    const activity = selectedJobReadActivity();
+    if (
+      selectedJobLoadIsPending() ||
+      activity.details ||
+      activity.attempts ||
+      activity.results
+    ) return;
+    registerSelectedJobReadSettlement(selectedJobOutputLoad.current, read());
+  }
+
+  function readSelectedJobDetails(
+    candidate: SelectedJob
+  ): Promise<void> {
+    const activity = selectedJobReadActivity();
+    return activity.attempts || activity.results
+      ? Promise.resolve()
+      : selectedJobReadCoordinator.readExact(candidate);
+  }
+
+  function refreshExecutionAttempts(): Promise<void> {
+    const activity = selectedJobReadActivity();
+    return activity.details || activity.results
+      ? Promise.resolve()
+      : executionAttemptReadCoordinator.refresh();
+  }
+
+  function refreshAnalysisResults(): Promise<void> {
+    const activity = selectedJobReadActivity();
+    if (activity.details || activity.attempts) return Promise.resolve();
+    return analysisResultReadCoordinator.list.refresh();
+  }
+
   const workspaceContextTransitionExecutor = createWorkspaceContextTransitionExecutor({
     cancelMany: signedRequests.cancelMany,
     readCurrentJobScope,
@@ -528,12 +604,14 @@ export function Workspace({
       refreshJobs: () => jobListReadCoordinator.refresh(),
       refreshSelectedAnalysisProviders: () =>
         directoryDiscoveryReadCoordinator.analysisProviders.refresh(),
-      readSelectedJobDetails: (candidate) =>
-        selectedJobReadCoordinator.readExact(candidate),
-      refreshSelectedJobAttempts: () =>
-        executionAttemptReadCoordinator.refresh(),
-      refreshSelectedJobResults: () =>
-        analysisResultReadCoordinator.list.refreshAfterJobSelection()
+      loadSelectedJob: (candidate) => startSelectedJobLoad({
+        state: selectedJobOutputLoad.current,
+        candidate,
+        readCurrentJobScope,
+        readDetails: readSelectedJobDetails,
+        refreshAttempts: refreshExecutionAttempts,
+        refreshResults: refreshAnalysisResults
+      })
     }
   });
   const jobDirectoryConsequenceExecutor =
@@ -1464,9 +1542,12 @@ export function Workspace({
       pauseRecovery: jobDescriptionUpdateCoordinator.pauseRecovery,
       resumeRecovery: jobDescriptionUpdateCoordinator.resumeRecovery,
       discardRecovery: jobDescriptionUpdateCoordinator.discardRecovery,
-      readSpecification: (candidate) => selectedJobReadCoordinator.readExact(candidate),
-      refresh: (candidate) =>
-        selectedJobReadCoordinator.refreshTarget(candidate.target)
+      readSpecification: (candidate) => startManualSelectedJobRead(
+        () => readSelectedJobDetails(candidate)
+      ),
+      refresh: (candidate) => startManualSelectedJobRead(
+        () => selectedJobReadCoordinator.refreshTarget(candidate.target)
+      )
     },
     stateUpdate: {
       update: jobStateUpdateCoordinator.updateExact,
@@ -1507,11 +1588,11 @@ export function Workspace({
       confirm: jobProviderSelectionCoordinator.confirm
     },
     executionAttempts: {
-      refresh: executionAttemptReadCoordinator.refresh,
+      refresh: () => startManualSelectedJobRead(refreshExecutionAttempts),
       continue: executionAttemptReadCoordinator.continue
     },
     analysisResults: {
-      refresh: analysisResultReadCoordinator.list.refresh,
+      refresh: () => startManualSelectedJobRead(refreshAnalysisResults),
       continue: analysisResultReadCoordinator.list.continue,
       open: analysisResultReadCoordinator.result.open,
       retryRead: analysisResultReadCoordinator.result.retry

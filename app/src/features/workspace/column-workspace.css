@@ -66,6 +66,23 @@
   font-size: 1.125rem;
 }
 
+.column-workspace__refresh-symbol--loading {
+  display: inline-block;
+  animation: column-workspace-refresh 0.8s linear infinite;
+}
+
+@keyframes column-workspace-refresh {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .column-workspace__refresh-symbol--loading {
+    animation: none;
+  }
+}
+
 .column-workspace__body {
   min-height: 0;
   overflow-y: auto;

@@ -167,15 +167,15 @@ describe("workspace context transition executor", () => {
       transition: "job-change",
       requestOwners: [],
       consequences: [],
-      followUps: [{ kind: "read-selected-job-detail", candidate }]
+      followUps: [{ kind: "load-selected-job", candidate }]
     };
 
     const ports = makePorts();
     const executor = createWorkspaceContextTransitionExecutor(ports);
     executor.execute(plan);
 
-    expect(ports.followUps.readSelectedJobDetails).toHaveBeenCalledOnce();
-    expect(ports.followUps.readSelectedJobDetails).toHaveBeenCalledWith(candidate);
+    expect(ports.followUps.loadSelectedJob).toHaveBeenCalledOnce();
+    expect(ports.followUps.loadSelectedJob).toHaveBeenCalledWith(candidate);
     expect(ports.readCurrentJobScope).not.toHaveBeenCalled();
   });
 
@@ -277,9 +277,7 @@ function makePorts(overrides: MakePortsOverrides = {}): WorkspaceContextTransiti
     refreshAnalysisKinds: vi.fn(),
     refreshJobs: vi.fn(),
     refreshSelectedAnalysisProviders: vi.fn(),
-    readSelectedJobDetails: vi.fn(),
-    refreshSelectedJobAttempts: vi.fn(),
-    refreshSelectedJobResults: vi.fn()
+    loadSelectedJob: vi.fn()
   };
 
   return {

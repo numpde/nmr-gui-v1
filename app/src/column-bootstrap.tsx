@@ -10,6 +10,8 @@ import { Workspace } from "./features/workspace/Workspace";
 import { WorkspaceRecoveryBoundary } from "./features/workspace/WorkspaceRecoveryBoundary";
 import type { WorkspacePorts } from "./features/workspace/workspace-ports";
 
+const MINIMUM_REFRESH_DURATION_MS = 300;
+
 export function mountColumnWorkspace(
   rootElement: HTMLElement,
   workspacePorts: WorkspacePorts
@@ -39,6 +41,7 @@ export function ColumnWorkspaceApplication({
     <WorkspaceRecoveryBoundary label="Workspace">
       <Workspace
         importedCredentialRetention="remember"
+        minimumReadDurationMs={MINIMUM_REFRESH_DURATION_MS}
         runtimeConfig={runtimeConfig}
         workspacePorts={workspacePorts}
         view={ColumnWorkspaceView}

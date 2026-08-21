@@ -43,8 +43,8 @@ type JobReadRunner = (
 type SelectedJobReadRequestRun = SignedRequestRun<"job-read">;
 
 export type SelectedJobReadCoordinator = Readonly<{
-  readExact: (candidate: SelectedJob) => void;
-  refreshTarget: (target: JobSelectionTarget) => void;
+  readExact: (candidate: SelectedJob) => Promise<void>;
+  refreshTarget: (target: JobSelectionTarget) => Promise<void>;
 }>;
 
 export type SelectedJobReadCoordinatorPorts = Readonly<{
@@ -99,20 +99,20 @@ export function createSelectedJobReadCoordinator(
     applyJobSelectionChange
   } = ports;
 
-  function readExact(candidate: SelectedJob): void {
+  function readExact(candidate: SelectedJob): Promise<void> {
     const authority = currentReadAuthority(candidate.target);
-    if (authority === undefined) return;
+    if (authority === undefined) return Promise.resolve();
     const attempt = controller.beginDetailRead(candidate);
-    if (attempt === undefined) return;
-    executeRead(attempt, authority);
+    if (attempt === undefined) return Promise.resolve();
+    return executeRead(attempt, authority);
   }
 
-  function refreshTarget(target: JobSelectionTarget): void {
+  function refreshTarget(target: JobSelectionTarget): Promise<void> {
     const authority = currentReadAuthority(target);
-    if (authority === undefined) return;
+    if (authority === undefined) return Promise.resolve();
     const attempt = controller.beginDetailRefresh(target);
-    if (attempt === undefined) return;
-    executeRead(attempt, authority);
+    if (attempt === undefined) return Promise.resolve();
+    return executeRead(attempt, authority);
   }
 
   function currentReadAuthority(target: JobSelectionTarget) {
@@ -132,14 +132,14 @@ export function createSelectedJobReadCoordinator(
   function executeRead(
     attempt: SelectedJobDetailReadAttempt,
     authority: NonNullable<ReturnType<typeof currentReadAuthority>>
-  ): void {
+  ): Promise<void> {
     const { credential, apiClient } = authority;
     const request = signedRequests.begin();
     const renderSecrets = bodylessRequestRenderSecrets(
       credential.credentialId,
       [attempt.target.selection]
     );
-    void signedRequests.executeRead({
+    return signedRequests.executeRead({
       request,
       renderSecrets,
       ownsRequest: () => controller.ownsDetailRead(attempt),

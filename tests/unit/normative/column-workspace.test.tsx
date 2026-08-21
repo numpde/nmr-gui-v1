@@ -146,6 +146,7 @@ describe("ColumnWorkspace", () => {
       },
       jobScoped: {
         currentJobScope: jobScope,
+        selectedJobRead: { status: "idle" },
         executionAttempts: {
           status: "success",
           ...jobScope,

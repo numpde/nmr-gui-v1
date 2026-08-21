@@ -73,7 +73,8 @@ export type SignedRequestRuntime = Readonly<{
 }>;
 
 export function createSignedRequestRuntime(
-  now?: () => string
+  now?: () => string,
+  minimumReadDurationMs = 0
 ): SignedRequestRuntime {
   const lifetimes = createRequestLifetimeRegistry();
   const ledger = createDeveloperRequestLedgerController<DeveloperSnapshot>(now);
@@ -155,6 +156,11 @@ export function createSignedRequestRuntime(
     ownsRequest,
     fail
   }: SignedReadOptions<Owner, Result>): Promise<void> {
+    const minimumDuration = minimumReadDurationMs === 0
+      ? null
+      : new Promise<void>((resolve) => {
+          setTimeout(resolve, minimumReadDurationMs);
+        });
     const evidenceSecrets = Object.freeze([...renderSecrets]);
     const requestIsCurrent = () =>
       isCurrent(request) && (ownsRequest?.() ?? true);
@@ -177,10 +183,12 @@ export function createSignedRequestRuntime(
         snapshot: requestSnapshot,
         phase: "response-processing"
       };
+      if (minimumDuration !== null) await minimumDuration;
       if (!requestIsCurrent()) return;
       const outcome = accept(result, evidenceSecrets);
       publishSettlement({ ...requestSnapshot, ...outcome }, request);
     } catch (error) {
+      if (minimumDuration !== null) await minimumDuration;
       if (!requestIsCurrent()) return;
       fail(failureContext?.phase ?? "preparation", error);
       if (failureContext !== null) {
@@ -190,6 +198,7 @@ export function createSignedRequestRuntime(
         );
       }
     } finally {
+      if (minimumDuration !== null) await minimumDuration;
       release(request);
     }
   }

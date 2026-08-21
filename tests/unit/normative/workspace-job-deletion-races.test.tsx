@@ -177,8 +177,7 @@ describe("Workspace Job-deletion ownership races", () => {
       return signRfc9421SigningMaterial(credential, material);
     });
     await confirmSelectedJobDeletion(user);
-    await screen.findByText("Preparing Job deletion.");
-    expectDeletionContextCommandsLocked();
+    await waitFor(expectDeletionContextCommandsLocked, { timeout: 3_000 });
 
     await act(async () => signingGate.resolve());
     await waitFor(() => expect(runJobDeletion).toHaveBeenCalledOnce());

@@ -285,17 +285,10 @@ describe("workspace context transition planning", () => {
       { kind: "reset-execution-attempts" },
       { kind: "clear-job-deletion-feedback-outside-current-scope" }
     ]);
-    expect(transition.followUps).toHaveLength(3);
-    const detail = transition.followUps[0];
-    expect(detail?.kind).toBe("read-selected-job-detail");
-    if (detail?.kind !== "read-selected-job-detail") return;
-    expect(detail.candidate).toBe(candidate);
-    expect(transition.followUps[1]).toEqual({
-      kind: "refresh-selected-job-attempts"
-    });
-    expect(transition.followUps[2]).toEqual({
-      kind: "refresh-selected-job-results"
-    });
+    expect(transition.followUps).toEqual([{
+      kind: "load-selected-job",
+      candidate
+    }]);
     expect(input.detailCandidate).toBe(candidate);
   });
 
@@ -308,8 +301,7 @@ describe("workspace context transition planning", () => {
     }));
 
     expect(transition.followUps).toEqual([
-      { kind: "refresh-selected-job-attempts" },
-      { kind: "refresh-selected-job-results" }
+      { kind: "load-selected-job", candidate: null }
     ]);
   });
 
@@ -349,8 +341,8 @@ describe("workspace context transition planning", () => {
     expect(transition.consequences).toEqual([]);
     expect(transition.followUps).toHaveLength(1);
     const detail = transition.followUps[0];
-    expect(detail?.kind).toBe("read-selected-job-detail");
-    if (detail?.kind !== "read-selected-job-detail") return;
+    expect(detail?.kind).toBe("load-selected-job");
+    if (detail?.kind !== "load-selected-job") return;
     expect(detail.candidate).toBe(candidate);
     expect(input.detailCandidate).toBe(candidate);
   });

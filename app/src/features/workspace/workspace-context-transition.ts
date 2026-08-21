@@ -62,9 +62,7 @@ export type WorkspaceContextFollowUp =
   | Readonly<{ kind: "refresh-analysis-kinds" }>
   | Readonly<{ kind: "refresh-jobs" }>
   | Readonly<{ kind: "refresh-selected-analysis-providers" }>
-  | Readonly<{ kind: "read-selected-job-detail"; candidate: SelectedJob; }>
-  | Readonly<{ kind: "refresh-selected-job-attempts" }>
-  | Readonly<{ kind: "refresh-selected-job-results" }>;
+  | Readonly<{ kind: "load-selected-job"; candidate: SelectedJob | null; }>;
 
 export type WorkspaceContextNoopPlan = Readonly<{
   transition: null;
@@ -572,17 +570,10 @@ export function planSelectedJobChange(input: Readonly<{
     const context = transitionContext(transition, {
       selectedJobTargetChanged: true
     });
-    const followUps: WorkspaceContextFollowUp[] = [];
-    if (input.detailCandidate !== null) {
-      followUps.push({
-        kind: "read-selected-job-detail",
-        candidate: input.detailCandidate
-      });
-    }
-    followUps.push(
-      { kind: "refresh-selected-job-attempts" },
-      { kind: "refresh-selected-job-results" }
-    );
+    const followUps: WorkspaceContextFollowUp[] = [{
+      kind: "load-selected-job",
+      candidate: input.detailCandidate
+    }];
     return plan(transition, context, [
       { kind: "reset-job-provider-selection", reason: "job-change" },
       { kind: "clear-resolved-job-description-update" },
@@ -613,9 +604,9 @@ export function planSelectedJobChange(input: Readonly<{
     selectedJobTargetChanged: false
   });
 
-    return plan(transition, context, [],
+  return plan(transition, context, [],
     input.detailCandidate === null
       ? NO_FOLLOW_UPS
-      : [{ kind: "read-selected-job-detail", candidate: input.detailCandidate }]
+      : [{ kind: "load-selected-job", candidate: input.detailCandidate }]
   );
 }

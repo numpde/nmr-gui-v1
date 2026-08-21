@@ -33,7 +33,7 @@ import {
   jobListResponseForScope
 } from "./job-list-state";
 import { sameAnalysisProviderRequestScope } from "./analysis-provider-request-scope";
-import { sameJobRequestScope } from "./job-request-scope";
+import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
 import { sameProjectRequestScope } from "./project-request-scope";
 import type { WorkspaceViewProps } from "./workspace-view";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
@@ -213,6 +213,7 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
     ? []
     : analysisProviderItemsForScope(providerState, providerScope);
   const jobScope = snapshot.jobScoped.currentJobScope;
+  const detailRead = snapshot.jobScoped.selectedJobRead;
   const attemptState = snapshot.jobScoped.executionAttempts;
   const attempts = jobScope === undefined
     ? []
@@ -234,14 +235,20 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
   const providerFailureIsCurrent = providerScope !== undefined &&
     providerFailureScope !== undefined &&
     sameAnalysisProviderRequestScope(providerFailureScope, providerScope);
-  const attemptFailureScope = executionAttemptRequestScope(attemptState);
-  const attemptFailureIsCurrent = jobScope !== undefined &&
-    attemptFailureScope !== undefined &&
-    sameJobRequestScope(attemptFailureScope, jobScope);
-  const resultFailureScope = analysisResultRequestScope(resultList);
-  const resultFailureIsCurrent = jobScope !== undefined &&
-    resultFailureScope !== undefined &&
-    sameJobRequestScope(resultFailureScope, jobScope);
+  const attemptStateScope = executionAttemptRequestScope(attemptState);
+  const attemptStateIsCurrent = jobScope !== undefined &&
+    attemptStateScope !== undefined &&
+    sameJobRequestScope(attemptStateScope, jobScope);
+  const resultListScope = analysisResultRequestScope(resultList);
+  const resultListIsCurrent = jobScope !== undefined &&
+    resultListScope !== undefined &&
+    sameJobRequestScope(resultListScope, jobScope);
+  const detailReadIsCurrent = jobScope !== undefined &&
+    detailRead.status === "running" &&
+    sameJobRequestScope(
+      jobRequestScope(detailRead.target.scope, detailRead.target.selection),
+      jobScope
+    );
 
   return (
     <>
@@ -249,14 +256,12 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
         id="projects"
         title="Projects"
         actions={(
-          <button
-            type="button"
-            aria-label="Refresh projects"
+          <ColumnRefreshButton
+            label="Refresh projects"
+            busy={projectDiscovery.status === "running"}
             disabled={projectRefreshLocked}
             onClick={commands.projectScope.refreshProjects}
-          >
-            <span aria-hidden="true">↻</span>
-          </button>
+          />
         )}
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
@@ -281,18 +286,15 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
         id="analyses"
         title="Analyses"
         actions={(
-          <button
-            type="button"
-            aria-label="Refresh analyses"
+          <ColumnRefreshButton
+            label="Refresh analyses"
+            busy={analysisKindState.status === "running" && analysisFailureIsCurrent}
             disabled={
               projectScope === undefined ||
-              analysisKindState.status === "running" ||
               snapshot.projectScope.analysisKindSelectionDisabled
             }
             onClick={commands.projectScope.refreshAnalysisKinds}
-          >
-            <span aria-hidden="true">↻</span>
-          </button>
+          />
         )}
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
@@ -324,16 +326,12 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
         id="providers"
         title="Providers"
         actions={(
-          <button
-            type="button"
-            aria-label="Refresh providers"
-            disabled={
-              providerScope === undefined || providerState.status === "running"
-            }
+          <ColumnRefreshButton
+            label="Refresh providers"
+            busy={providerState.status === "running" && providerFailureIsCurrent}
+            disabled={providerScope === undefined}
             onClick={commands.analysisProvider.refresh}
-          >
-            <span aria-hidden="true">↻</span>
-          </button>
+          />
         )}
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
@@ -351,14 +349,12 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
         id="jobs"
         title="Jobs"
         actions={(
-          <button
-            type="button"
-            aria-label="Refresh jobs"
+          <ColumnRefreshButton
+            label="Refresh jobs"
+            busy={jobListState.status === "running" && jobFailureIsCurrent}
             disabled={snapshot.jobList.refresh.status !== "ready"}
             onClick={commands.jobList.refresh}
-          >
-            <span aria-hidden="true">↻</span>
-          </button>
+          />
         )}
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
@@ -383,14 +379,16 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
         id="attempts"
         title="Attempts"
         actions={(
-          <button
-            type="button"
-            aria-label="Refresh attempts"
-            disabled={jobScope === undefined || attemptState.status === "running"}
+          <ColumnRefreshButton
+            label="Refresh attempts"
+            busy={attemptState.status === "running" && attemptStateIsCurrent}
+            disabled={
+              jobScope === undefined ||
+              detailReadIsCurrent ||
+              (resultList.status === "running" && resultListIsCurrent)
+            }
             onClick={commands.executionAttempts.refresh}
-          >
-            <span aria-hidden="true">↻</span>
-          </button>
+          />
         )}
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
@@ -404,7 +402,7 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
               <small>{attempt.providerRef}</small>
             </article>
           ))}
-          {attemptState.status === "error" && attemptFailureIsCurrent ? (
+          {attemptState.status === "error" && attemptStateIsCurrent ? (
             <p role="alert">{attemptState.message}</p>
           ) : null}
         </div>
@@ -413,14 +411,16 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
         id="results"
         title="Results"
         actions={(
-          <button
-            type="button"
-            aria-label="Refresh results"
-            disabled={jobScope === undefined || resultList.status === "running"}
+          <ColumnRefreshButton
+            label="Refresh results"
+            busy={resultList.status === "running" && resultListIsCurrent}
+            disabled={
+              jobScope === undefined ||
+              detailReadIsCurrent ||
+              (attemptState.status === "running" && attemptStateIsCurrent)
+            }
             onClick={commands.analysisResults.refresh}
-          >
-            <span aria-hidden="true">↻</span>
-          </button>
+          />
         )}
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
@@ -434,12 +434,39 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
               <small>{result.providerRef} · {result.resultByteLength} bytes</small>
             </article>
           ))}
-          {resultList.status === "error" && resultFailureIsCurrent ? (
+          {resultList.status === "error" && resultListIsCurrent ? (
             <p role="alert">{resultList.message}</p>
           ) : null}
         </div>
       </WorkspaceColumn>
     </>
+  );
+}
+
+function ColumnRefreshButton({
+  label,
+  busy,
+  disabled,
+  onClick
+}: Readonly<{
+  label: string;
+  busy: boolean;
+  disabled: boolean;
+  onClick: () => void;
+}>) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-busy={busy}
+      disabled={busy || disabled}
+      onClick={onClick}
+    >
+      <span
+        aria-hidden="true"
+        className={busy ? "column-workspace__refresh-symbol--loading" : undefined}
+      >↻</span>
+    </button>
   );
 }
 

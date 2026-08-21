@@ -53,8 +53,7 @@ type AnalysisResultDetailRequestRun = SignedRequestRun<"result-read">;
 
 export type AnalysisResultReadCoordinator = Readonly<{
   list: Readonly<{
-    refresh: () => void;
-    refreshAfterJobSelection: () => void;
+    refresh: () => Promise<void>;
     continue: () => void;
   }>;
   result: Readonly<{
@@ -107,9 +106,8 @@ export function createAnalysisResultReadCoordinator(
   ports: AnalysisResultReadCoordinatorPorts
 ): AnalysisResultReadCoordinator {
   function startList(
-    target: AnalysisResultListReadTarget,
-    retryUnavailableOnce: boolean = false
-  ): void {
+    target: AnalysisResultListReadTarget
+  ): Promise<void> {
     const credential = ports.readCredential();
     const scope = ports.readCurrentJobScope();
     const apiClient = ports.readApiClient();
@@ -118,10 +116,10 @@ export function createAnalysisResultReadCoordinator(
       scope === undefined ||
       apiClient.origin !== scope.apiOrigin ||
       !ports.credentialIsUsable(credential, apiClient.origin)
-    ) return;
+    ) return Promise.resolve();
 
     const started = ports.controller.beginListRead(scope, target);
-    if (started === undefined) return;
+    if (started === undefined) return Promise.resolve();
     const request = ports.listRequests.begin();
     const cursor = started.attempt.running.loadingCursor;
     const renderSecrets = bodylessRequestRenderSecrets(
@@ -131,7 +129,7 @@ export function createAnalysisResultReadCoordinator(
     if (started.resultReadInvalidated) {
       ports.resultRequests.cancelCurrent();
     }
-    void ports.listRequests.executeRead({
+    return ports.listRequests.executeRead({
       request,
       renderSecrets,
       ownsRequest: () => ports.controller.ownsListRead(started.attempt),
@@ -163,15 +161,6 @@ export function createAnalysisResultReadCoordinator(
           throw new Error("AnalysisResult-list success lost its active read attempt.");
         }
         if (update.resultReadInvalidated) ports.resultRequests.cancelCurrent();
-        if (
-          retryUnavailableOnce &&
-          result.status === "problem" &&
-          result.httpStatus === 503
-        ) {
-          // Job selection starts several safe reads together. Retry this third
-          // read once after its refused request has fully settled and released.
-          queueMicrotask(() => startList(refreshTarget(scope)));
-        }
         return developerSnapshotFromReadUpdate(
           result,
           update.rejection,
@@ -192,19 +181,16 @@ export function createAnalysisResultReadCoordinator(
     });
   }
 
-  function refresh(): void {
+  function refresh(): Promise<void> {
     const scope = ports.readCurrentJobScope();
-    if (scope !== undefined) startList(refreshTarget(scope));
-  }
-
-  function refreshAfterJobSelection(): void {
-    const scope = ports.readCurrentJobScope();
-    if (scope !== undefined) startList(refreshTarget(scope), true);
+    return scope === undefined
+      ? Promise.resolve()
+      : startList(refreshTarget(scope));
   }
 
   function continueList(): void {
     const target = analysisResultPageTarget(ports.controller.read().list);
-    if (target !== undefined) startList(target);
+    if (target !== undefined) void startList(target);
   }
 
   function open(analysisResultRef: AnalysisResultRef): void {
@@ -298,7 +284,7 @@ export function createAnalysisResultReadCoordinator(
   }
 
   const coordinator = {
-    list: { refresh, refreshAfterJobSelection, continue: continueList },
+    list: { refresh, continue: continueList },
     result: { open, retry }
   } as const;
   return Object.freeze({

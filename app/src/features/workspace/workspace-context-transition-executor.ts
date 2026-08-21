@@ -75,9 +75,7 @@ export type WorkspaceContextTransitionExecutorPorts = Readonly<{
     refreshAnalysisKinds: () => void;
     refreshJobs: () => void;
     refreshSelectedAnalysisProviders: () => void;
-    readSelectedJobDetails: (candidate: SelectedJob) => void;
-    refreshSelectedJobAttempts: () => void;
-    refreshSelectedJobResults: () => void;
+    loadSelectedJob: (candidate: SelectedJob | null) => void;
   }>;
 }>;
 
@@ -201,17 +199,7 @@ function executeFollowUps(
       followUpPorts.refreshSelectedAnalysisProviders();
       continue;
     }
-    if (followUp.kind === "read-selected-job-detail") {
-      followUpPorts.readSelectedJobDetails(followUp.candidate);
-      continue;
-    }
-    if (followUp.kind === "refresh-selected-job-attempts") {
-      followUpPorts.refreshSelectedJobAttempts();
-      continue;
-    }
-    if (followUp.kind === "refresh-selected-job-results") {
-      followUpPorts.refreshSelectedJobResults();
-    }
+    followUpPorts.loadSelectedJob(followUp.candidate);
   }
 }
 

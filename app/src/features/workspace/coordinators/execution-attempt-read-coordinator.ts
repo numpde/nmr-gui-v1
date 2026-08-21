@@ -38,7 +38,7 @@ type ExecutionAttemptListRequestRun =
   SignedRequestRun<"execution-attempt-list">;
 
 export type ExecutionAttemptReadCoordinator = Readonly<{
-  refresh: () => void;
+  refresh: () => Promise<void>;
   continue: () => void;
 }>;
 
@@ -74,7 +74,7 @@ export type ExecutionAttemptReadCoordinatorPorts = Readonly<{
 export function createExecutionAttemptReadCoordinator(
   ports: ExecutionAttemptReadCoordinatorPorts
 ): ExecutionAttemptReadCoordinator {
-  function readTarget(target: ExecutionAttemptListReadTarget): void {
+  function readTarget(target: ExecutionAttemptListReadTarget): Promise<void> {
     const credential = ports.readCredential();
     const scope = ports.readCurrentJobScope();
     const apiClient = ports.readApiClient();
@@ -83,17 +83,17 @@ export function createExecutionAttemptReadCoordinator(
       scope === undefined ||
       apiClient.origin !== scope.apiOrigin ||
       !ports.credentialIsUsable(credential, scope.apiOrigin)
-    ) return;
+    ) return Promise.resolve();
 
     const attempt = ports.controller.beginRead(scope, target);
-    if (attempt === undefined) return;
+    if (attempt === undefined) return Promise.resolve();
     const request = ports.requests.begin();
     const cursor = attempt.running.loadingCursor;
     const evidenceSecrets = bodylessRequestRenderSecrets(
       credential.credentialId,
       paginationRenderSecrets([scope.jobRef], cursor)
     );
-    void ports.requests.executeRead({
+    return ports.requests.executeRead({
       request,
       renderSecrets: evidenceSecrets,
       ownsRequest: () => ports.controller.ownsRead(attempt),
@@ -162,16 +162,18 @@ export function createExecutionAttemptReadCoordinator(
     });
   }
 
-  function refresh(): void {
+  function refresh(): Promise<void> {
     const scope = ports.readCurrentJobScope();
-    if (scope !== undefined) readTarget(refreshTarget(scope));
+    return scope === undefined
+      ? Promise.resolve()
+      : readTarget(refreshTarget(scope));
   }
 
   function continueList(): void {
     const current = ports.controller.read();
     const target = executionAttemptPageTarget(current);
     if (target !== undefined) {
-      readTarget(target);
+      void readTarget(target);
       return;
     }
     if (current.status === "error" && current.retryCursor !== undefined) {

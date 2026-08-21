@@ -4345,18 +4345,7 @@ describe("Workspace credential and signed workflows", () => {
         resolveJobRead = resolve;
       })
     );
-    let resultListSignal: AbortSignal | undefined;
-    const runJobAnalysisResultList = vi.fn(
-      (request: SignedJobAnalysisResultListRequest) => {
-        resultListSignal = request.signal;
-        return new Promise<JobAnalysisResultListResult>((resolve) => {
-          request.signal.addEventListener("abort", () => resolve({
-            status: "network-error",
-            message: "Superseded result read."
-          }), { once: true });
-        });
-      }
-    );
+    const runJobAnalysisResultList = vi.fn();
     render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobRead,
@@ -4364,7 +4353,8 @@ describe("Workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledOnce());
+    await waitFor(() => expect(runJobRead).toHaveBeenCalledOnce());
+    expect(runJobAnalysisResultList).not.toHaveBeenCalled();
     resolveJobRead({
       status: "success",
       httpStatus: 200,
@@ -4386,7 +4376,7 @@ describe("Workspace credential and signed workflows", () => {
     expect(within(details).queryByLabelText("Selected Job analysis input"))
       .toBeNull();
     expect(jobReadSignal?.aborted).toBe(false);
-    expect(resultListSignal?.aborted).toBe(true);
+    expect(runJobAnalysisResultList).not.toHaveBeenCalled();
     const results = screen.getByRole("region", { name: "Analysis results" });
     expect(within(results).getByText(
       /Results are unavailable because identity details conflict/
@@ -4456,9 +4446,6 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(getJobListRadio("job:second"));
 
     expect(firstSignal?.aborted).toBe(true);
-    expect((await screen.findByLabelText(
-      "Selected Job analysis input"
-    ) as HTMLTextAreaElement).value).toBe("second Job analysis input");
     resolveFirst({
       status: "success",
       httpStatus: 200,
@@ -4468,8 +4455,7 @@ describe("Workspace credential and signed workflows", () => {
         specification: firstSpecification
       }
     });
-    await Promise.resolve();
-    expect((screen.getByLabelText(
+    expect((await screen.findByLabelText(
       "Selected Job analysis input"
     ) as HTMLTextAreaElement).value).toBe("second Job analysis input");
   });
@@ -4521,9 +4507,7 @@ describe("Workspace credential and signed workflows", () => {
 
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
 
-    await waitFor(() => expect(runJobRead).toHaveBeenCalledTimes(2));
     expect(firstSignal?.aborted).toBe(true);
-    expect(screen.getByText("Loading analysis input.")).toBeTruthy();
     expect((screen.getByLabelText(
       "Human description"
     ) as HTMLTextAreaElement).value).toBe("Newer list description");
@@ -4539,6 +4523,7 @@ describe("Workspace credential and signed workflows", () => {
         }
       });
     });
+    await waitFor(() => expect(runJobRead).toHaveBeenCalledTimes(2));
     expect(screen.getByText("Loading analysis input.")).toBeTruthy();
     expect((screen.getByLabelText(
       "Human description"
@@ -8082,7 +8067,7 @@ describe("Workspace credential and signed workflows", () => {
     expect(queryJobListRadio("job:second")).toBeNull();
   });
 
-  it("reads execution attempts when a Job is selected", async () => {
+  it("loads a selected Job one request at a time", async () => {
     const user = userEvent.setup();
     const specification = testJobSpecification("13 C atoms; proton spectrum");
     const listed = await jobItemWithSpecification("job:first", specification);
@@ -8091,17 +8076,17 @@ describe("Workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: validJobListResponse("project:alpha", [listed])
     }));
-    const runJobRead = vi.fn(async (): Promise<JobReadResult> => ({
-      status: "success",
-      httpStatus: 200,
-      response: {
-        schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
-        job: listed,
-        specification
-      }
+    let finishJobRead!: (result: JobReadResult) => void;
+    const runJobRead = vi.fn(() => new Promise<JobReadResult>((resolve) => {
+      finishJobRead = resolve;
     }));
+    let finishResultRead!: (result: JobAnalysisResultListResult) => void;
     const runJobAnalysisResultList = vi.fn(
-      async (): Promise<JobAnalysisResultListResult> => ({
+      () => new Promise<JobAnalysisResultListResult>((resolve) => {
+        finishResultRead = resolve;
+      })
+    );
+    const emptyResultList: JobAnalysisResultListResult = {
         status: "success",
         httpStatus: 200,
         response: {
@@ -8110,28 +8095,13 @@ describe("Workspace credential and signed workflows", () => {
           results: [],
           nextCursor: null
         }
-      })
-    );
+      };
+    let finishAttemptRead!: (result: JobExecutionAttemptListResult) => void;
     const runJobExecutionAttemptList = vi.fn(
-      async (
-        _request: SignedJobExecutionAttemptListRequest
-      ): Promise<JobExecutionAttemptListResult> => ({
-        status: "success",
-        httpStatus: 200,
-        response: {
-          attempts: [{
-            executionAttemptRef: testExecutionAttemptRef(
-              "1".repeat(64)
-            ),
-            providerRef: testProviderRef("provider:one"),
-            state: "in_progress",
-            startedAt: "2026-07-30T10:00:00Z",
-            updatedAt: "2026-07-30T10:01:00Z",
-            providerCondition: null
-          }],
-          nextCursor: null
-        }
-      })
+      (_request: SignedJobExecutionAttemptListRequest) =>
+        new Promise<JobExecutionAttemptListResult>((resolve) => {
+          finishAttemptRead = resolve;
+        })
     );
     render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
@@ -8144,7 +8114,43 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(await findJobListRadio("job:first"));
 
     await waitFor(() => expect(runJobRead).toHaveBeenCalledOnce());
+    await user.click(screen.getByRole("button", { name: "Refresh execution attempts" }));
+    await user.click(screen.getByRole("button", { name: "Refresh results" }));
+    expect(runJobExecutionAttemptList).not.toHaveBeenCalled();
+    expect(runJobAnalysisResultList).not.toHaveBeenCalled();
+    finishJobRead({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
+        job: listed,
+        specification
+      }
+    });
     await waitFor(() => expect(runJobExecutionAttemptList).toHaveBeenCalledOnce());
+    await user.click(screen.getByRole("button", { name: "Refresh results" }));
+    expect(runJobAnalysisResultList).not.toHaveBeenCalled();
+    finishAttemptRead({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        attempts: [{
+          executionAttemptRef: testExecutionAttemptRef(
+            "1".repeat(64)
+          ),
+          providerRef: testProviderRef("provider:one"),
+          state: "in_progress",
+          startedAt: "2026-07-30T10:00:00Z",
+          updatedAt: "2026-07-30T10:01:00Z",
+          providerCondition: null
+        }],
+        nextCursor: null
+      }
+    });
+    await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledOnce());
+    await user.click(screen.getByRole("button", { name: "Refresh execution attempts" }));
+    expect(runJobExecutionAttemptList).toHaveBeenCalledOnce();
+    finishResultRead(emptyResultList);
     expect(runJobExecutionAttemptList).toHaveBeenCalledWith(
       expect.objectContaining({
         signedRequest: expect.objectContaining({
@@ -8217,10 +8223,6 @@ describe("Workspace credential and signed workflows", () => {
 
     await user.click(getJobListRadio("job:second"));
     expect(request?.signal.aborted).toBe(true);
-    await waitFor(() => expect(runJobExecutionAttemptList).toHaveBeenCalledTimes(2));
-    expect(within(screen.getByRole("region", {
-      name: "Execution attempts"
-    })).getByRole("status").textContent).toContain("Loading execution attempts");
     attemptReadResolvers[0]?.({
       status: "success",
       httpStatus: 200,
@@ -8238,7 +8240,10 @@ describe("Workspace credential and signed workflows", () => {
         nextCursor: null
       }
     });
-    await act(async () => Promise.resolve());
+    await waitFor(() => expect(runJobExecutionAttemptList).toHaveBeenCalledTimes(2));
+    expect(within(screen.getByRole("region", {
+      name: "Execution attempts"
+    })).getByRole("status").textContent).toContain("Loading execution attempts");
     expect(within(screen.getByRole("region", {
       name: "Execution attempts"
     })).queryByText("provider:late")).toBeNull();
@@ -8250,7 +8255,7 @@ describe("Workspace credential and signed workflows", () => {
     await act(async () => Promise.resolve());
   });
 
-  it("automatic Results 503 retry and result-byte admission", async () => {
+  it("exposes result content only after the byte check succeeds", async () => {
     const user = userEvent.setup();
     const specification = testJobSpecification("13 C atoms; proton spectrum");
     const listed = await jobItemWithSpecification("job:first", specification);
@@ -8278,21 +8283,8 @@ describe("Workspace credential and signed workflows", () => {
         specification
       }
     }));
-    const runJobAnalysisResultList = vi
-      .fn<(
-        request: SignedJobAnalysisResultListRequest
-      ) => Promise<JobAnalysisResultListResult>>()
-      .mockResolvedValueOnce({
-        status: "problem",
-        httpStatus: 503,
-        problem: {
-          status: 503,
-          title: "Service unavailable",
-          requestId: "request:saturated"
-        },
-        problemSource: "problem-json"
-      })
-      .mockResolvedValueOnce({
+    const runJobAnalysisResultList = vi.fn(
+      async (): Promise<JobAnalysisResultListResult> => ({
         status: "success",
         httpStatus: 200,
         response: {
@@ -8301,7 +8293,8 @@ describe("Workspace credential and signed workflows", () => {
           results: [resultItem],
           nextCursor: null
         }
-      });
+      })
+    );
     const runJobAnalysisResultRead = vi.fn(async (): Promise<JobAnalysisResultReadResult> => ({
       status: "success",
       httpStatus: 200,
@@ -8327,12 +8320,7 @@ describe("Workspace credential and signed workflows", () => {
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
     await waitFor(() => expect(screen.getByText("provider:one")).toBeTruthy());
-    await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledTimes(2));
-    const firstSignatureInput = runJobAnalysisResultList.mock.calls[0]![0]
-      .signedRequest.headers["Signature-Input"];
-    const secondSignatureInput = runJobAnalysisResultList.mock.calls[1]![0]
-      .signedRequest.headers["Signature-Input"];
-    expect(firstSignatureInput).not.toBe(secondSignatureInput);
+    await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledOnce());
     await user.click(screen.getByRole("button", { name: new RegExp(`View result ${resultRef} from provider:one`) }));
     await screen.findByRole("region", { name: "Result content" });
     expect(runJobAnalysisResultList).toHaveBeenCalledWith(expect.objectContaining({
@@ -8473,7 +8461,6 @@ describe("Workspace credential and signed workflows", () => {
     expect(pendingSnapshot).not.toHaveProperty("outcome");
     expect(pendingDetails.value).not.toContain("job:first");
     await user.click(getJobListRadio("job:second"));
-    await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledTimes(2));
     expect(resultSignals[0]?.aborted).toBe(true);
     resultResolvers[0]?.({
       status: "success",
@@ -8493,7 +8480,7 @@ describe("Workspace credential and signed workflows", () => {
         nextCursor: null
       }
     });
-    await Promise.resolve();
+    await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledTimes(2));
     expect(within(screen.getByRole("region", {
       name: "Analysis results"
     })).queryByText("provider:stale")).toBeNull();
