@@ -95,7 +95,6 @@ export function SelectableCard({
     <article
       className="column-workspace__item column-workspace__selectable-card"
       aria-current={selected ? "true" : undefined}
-      data-disabled={disabled ? "true" : undefined}
       data-pressed={pressed ? "true" : undefined}
     >
       <button
