@@ -96,6 +96,7 @@ import {
   admittedAnalysisProviderRequestScope
 } from "./analysis-provider-request-scope";
 import {
+  selectedJobDetailReadIsRunningFor,
   selectedJobRequestTarget,
   type SelectedJob
 } from "./selected-job-state";
@@ -129,7 +130,6 @@ import {
 import { useExecutionAttemptController } from "./use-execution-attempt-controller";
 import {
   admittedJobRequestScope,
-  jobRequestScope,
   sameJobRequestScope,
   type JobRequestScope
 } from "./job-request-scope";
@@ -508,11 +508,7 @@ export function Workspace({
     const attempts = executionAttemptController.read();
     const results = analysisResultController.read().list;
     return {
-      details: scope !== undefined && detail.status === "running" &&
-        sameJobRequestScope(
-          jobRequestScope(detail.target.scope, detail.target.selection),
-          scope
-        ),
+      details: selectedJobDetailReadIsRunningFor(detail, scope),
       attempts: scope !== undefined && attempts.status === "running" &&
         sameJobRequestScope(attempts, scope),
       results: scope !== undefined && results.status === "running" &&

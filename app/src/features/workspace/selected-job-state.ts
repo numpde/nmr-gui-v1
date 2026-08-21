@@ -7,7 +7,9 @@ import {
   reconcileJobSnapshot
 } from "../../api/job-snapshot";
 import {
+  jobRequestScope,
   jobSelectionTarget,
+  sameJobRequestScope,
   sameJobSelectionTarget,
   type JobRequestScope,
   type JobSelectionTarget
@@ -35,6 +37,16 @@ export type SelectedJobDetailReadAttempt = Extract<
   SelectedJobDetailReadState,
   { status: "running" }
 >;
+
+export function selectedJobDetailReadIsRunningFor(
+  state: SelectedJobDetailReadState,
+  scope: JobRequestScope | undefined
+): boolean {
+  return state.status === "running" && scope !== undefined &&
+    sameJobRequestScope(
+      jobRequestScope(state.target.scope, state.target.selection), scope
+    );
+}
 
 /** One selected-Job authority is shared by every Job-scoped read panel. */
 export type SelectedJobResourceSelection =

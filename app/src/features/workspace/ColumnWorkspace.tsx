@@ -34,8 +34,9 @@ import {
   jobListResponseForScope
 } from "./job-list-state";
 import { sameAnalysisProviderRequestScope } from "./analysis-provider-request-scope";
-import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
+import { sameJobRequestScope } from "./job-request-scope";
 import { sameProjectRequestScope } from "./project-request-scope";
+import { selectedJobDetailReadIsRunningFor } from "./selected-job-state";
 import type { WorkspaceViewProps } from "./workspace-view";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
@@ -245,12 +246,10 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
   const resultListIsCurrent = jobScope !== undefined &&
     resultListScope !== undefined &&
     sameJobRequestScope(resultListScope, jobScope);
-  const detailReadIsCurrent = jobScope !== undefined &&
-    detailRead.status === "running" &&
-    sameJobRequestScope(
-      jobRequestScope(detailRead.target.scope, detailRead.target.selection),
-      jobScope
-    );
+  const detailReadIsCurrent = selectedJobDetailReadIsRunningFor(
+    detailRead,
+    jobScope
+  );
 
   return (
     <>
