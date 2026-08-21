@@ -180,9 +180,6 @@ export const ColumnWorkspaceView = forwardRef<
             commands={commands.identity}
             projectLoadUnavailable={snapshot.signingReadiness === "https-required"}
           />
-          {snapshot.signingReadiness === "https-required" ? (
-            <p role="alert">Signed requests require an HTTPS API origin.</p>
-          ) : null}
         </WorkspaceColumn>
         <FeatureErrorBoundary
           failureMessage="Any request already in progress continues, and recovery information is preserved."

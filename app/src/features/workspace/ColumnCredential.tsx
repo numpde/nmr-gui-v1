@@ -137,6 +137,9 @@ export const ColumnCredential = forwardRef<
           </small>
         </SelectableCard>
       ))}
+      {projectLoadUnavailable ? (
+        <p role="alert">Signed requests require an HTTPS API origin.</p>
+      ) : null}
       {credential !== null && !importOpen ? null : (
         <>
           <label className="column-workspace__field">
