@@ -75,7 +75,7 @@ export function SelectableCard({
   }
 
   function activateUnlessDragging(event: MouseEvent<HTMLDivElement>): void {
-    if (disabled || targetIsInteractive(event.target)) return;
+    if (targetIsInteractive(event.target)) return;
     const gesture = pointerGesture.current;
     pointerGesture.current = null;
     const moved = gesture !== null && (
@@ -88,7 +88,7 @@ export function SelectableCard({
       return;
     }
     activationButton.current?.focus({ preventScroll: true });
-    onActivate();
+    activationButton.current?.click();
   }
 
   return (
