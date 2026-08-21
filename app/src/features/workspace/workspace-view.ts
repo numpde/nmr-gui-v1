@@ -122,8 +122,6 @@ export type WorkspaceSnapshot = Readonly<{
     workflow: JobCreateWorkflow;
     retry: JobCreateRetryDecision;
     start: JobCreateStartAdmission;
-    selectedProjectRef: ProjectRef | null;
-    currentProjectRef: ProjectRef | null;
   }>;
   analysisProvider: Readonly<{
     state: AnalysisProviderDiscoveryState;
@@ -133,7 +131,6 @@ export type WorkspaceSnapshot = Readonly<{
     state: JobListState;
     selectedJobRef: JobRef | null;
     selectionDisabled: boolean;
-    selectedProjectRef: ProjectRef | null;
     refresh: JobListRefreshAdmission;
   }>;
   jobScoped: Readonly<{

@@ -146,7 +146,6 @@ describe("ColumnWorkspace", () => {
         },
         selectedJobRef: job,
         selectionDisabled: false,
-        selectedProjectRef: project,
         refresh: { status: "ready" }
       },
       jobScoped: {

@@ -1435,9 +1435,7 @@ export function Workspace({
     jobCreate: {
       workflow: jobCreate,
       retry: jobCreateRetry,
-      start: jobCreateStart,
-      selectedProjectRef: projectRef,
-      currentProjectRef: currentProjectScope?.projectRef ?? null
+      start: jobCreateStart
     },
     analysisProvider: {
       state: analysisProviderDiscovery,
@@ -1452,7 +1450,6 @@ export function Workspace({
         stateUpdate: jobStateUpdate,
         providerSelection: jobProviderSelection
       }),
-      selectedProjectRef: projectRef,
       refresh: jobListRefreshAdmission(
         jobList,
         jobDescriptionUpdate,

@@ -147,6 +147,8 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
   const jobCreatePanel: Readonly<{ model: ReturnType<typeof jobCreatePanelModel>; actions: JobCreatePanelActions }> = {
     model: jobCreatePanelModel({
       ...snapshot.jobCreate,
+      selectedProjectRef: project.selectedProjectRef,
+      currentProjectRef: project.currentScope?.projectRef ?? null,
       start: jobCreateStartView(snapshot.jobCreate.start)
     }),
     actions: {
@@ -176,7 +178,8 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
   const jobListPanel = {
     model: jobListPanelModel({
       ...snapshot.jobList,
-      currentScope: snapshot.projectScope.currentScope,
+      currentScope: project.currentScope,
+      selectedProjectRef: project.selectedProjectRef,
       refresh: jobListRefreshView(snapshot.jobList.refresh)
     }),
     actions: {
