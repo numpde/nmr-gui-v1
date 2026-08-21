@@ -29,7 +29,6 @@ import {
 } from "../analysis-result-state";
 import {
   jobRequestScope,
-  sameJobRequestScope,
   type JobRequestScope
 } from "../job-request-scope";
 import type { SignedBodylessInput } from "../signed-request-preparation";
@@ -55,7 +54,6 @@ export type AnalysisResultReadCoordinator = Readonly<{
   list: Readonly<{
     refresh: () => void;
     continue: () => void;
-    refreshForScope: (scope: JobRequestScope) => void;
   }>;
   result: Readonly<{
     open: (analysisResultRef: AnalysisResultRef) => void;
@@ -185,20 +183,6 @@ export function createAnalysisResultReadCoordinator(
     if (scope !== undefined) startList(refreshTarget(scope));
   }
 
-  function refreshForScope(scope: JobRequestScope): void {
-    const currentScope = ports.readCurrentJobScope();
-    const credential = ports.readCredential();
-    const apiClient = ports.readApiClient();
-    if (
-      currentScope === undefined ||
-      !sameJobRequestScope(currentScope, scope) ||
-      credential === null ||
-      apiClient.origin !== scope.apiOrigin ||
-      !ports.credentialIsUsable(credential, apiClient.origin)
-    ) return;
-    startList(refreshTarget(scope));
-  }
-
   function continueList(): void {
     const target = analysisResultPageTarget(ports.controller.read().list);
     if (target !== undefined) startList(target);
@@ -295,7 +279,7 @@ export function createAnalysisResultReadCoordinator(
   }
 
   const coordinator = {
-    list: { refresh, continue: continueList, refreshForScope },
+    list: { refresh, continue: continueList },
     result: { open, retry }
   } as const;
   return Object.freeze({

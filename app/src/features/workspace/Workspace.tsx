@@ -526,9 +526,8 @@ export function Workspace({
         selectedJobReadCoordinator.readExact(candidate),
       refreshSelectedJobAttempts: () =>
         executionAttemptReadCoordinator.refresh(),
-      refreshSelectedJobResults: (scope) => {
-        analysisResultReadCoordinator.list.refreshForScope(scope);
-      }
+      refreshSelectedJobResults: () =>
+        analysisResultReadCoordinator.list.refresh()
     }
   });
   const jobDirectoryConsequenceExecutor =

@@ -79,7 +79,7 @@ export type WorkspaceContextTransitionExecutorPorts = Readonly<{
     refreshSelectedAnalysisProviders: () => void;
     readSelectedJobDetails: (candidate: SelectedJob) => void;
     refreshSelectedJobAttempts: () => void;
-    refreshSelectedJobResults: (scope: JobRequestScope) => void;
+    refreshSelectedJobResults: () => void;
   }>;
 }>;
 
@@ -189,21 +189,18 @@ function executeConsequence(
 function executeFollowUps(
   followUps: readonly WorkspaceContextFollowUp[],
   followUpPorts: WorkspaceContextTransitionExecutorPorts["followUps"],
-  scopes: Readonly<{
-    project: ProjectRequestScope | undefined;
-    job: JobRequestScope | undefined;
-  }>
+  projectScope: ProjectRequestScope | undefined
 ): void {
   for (const followUp of followUps) {
     if (followUp.kind === "refresh-analysis-kinds") {
-      if (scopes.project !== undefined) {
-        followUpPorts.refreshAnalysisKinds(scopes.project);
+      if (projectScope !== undefined) {
+        followUpPorts.refreshAnalysisKinds(projectScope);
       }
       continue;
     }
     if (followUp.kind === "refresh-jobs") {
-      if (scopes.project !== undefined) {
-        followUpPorts.refreshJobs(scopes.project);
+      if (projectScope !== undefined) {
+        followUpPorts.refreshJobs(projectScope);
       }
       continue;
     }
@@ -220,9 +217,7 @@ function executeFollowUps(
       continue;
     }
     if (followUp.kind === "refresh-selected-job-results") {
-      if (scopes.job !== undefined) {
-        followUpPorts.refreshSelectedJobResults(scopes.job);
-      }
+      followUpPorts.refreshSelectedJobResults();
     }
   }
 }
@@ -230,16 +225,6 @@ function executeFollowUps(
 export function createWorkspaceContextTransitionExecutor(
   ports: WorkspaceContextTransitionExecutorPorts
 ): WorkspaceContextTransitionExecutor {
-  function scopeForFollowUp(followUp: WorkspaceContextFollowUp): "project" | "job" | undefined {
-    if (
-      followUp.kind === "read-selected-job-detail" ||
-      followUp.kind === "refresh-selected-analysis-providers" ||
-      followUp.kind === "refresh-selected-job-attempts"
-    ) return undefined;
-    if (followUp.kind === "refresh-selected-job-results") return "job";
-    return "project";
-  }
-
   function execute(plan: WorkspaceContextTransitionPlan): void {
     if (plan.transition === null) {
       return;
@@ -257,14 +242,14 @@ export function createWorkspaceContextTransitionExecutor(
       );
     }
 
-    const needProjectScope = plan.followUps.some((followUp) => scopeForFollowUp(followUp) === "project");
-    const needJobScope = plan.followUps.some((followUp) => scopeForFollowUp(followUp) === "job");
-    const scopes = {
-      project: needProjectScope ? ports.readCurrentProjectScope() : undefined,
-      job: needJobScope ? ports.readCurrentJobScope() : undefined
-    };
+    const projectScope = plan.followUps.some((followUp) =>
+      followUp.kind === "refresh-analysis-kinds" ||
+      followUp.kind === "refresh-jobs"
+    )
+      ? ports.readCurrentProjectScope()
+      : undefined;
 
-    executeFollowUps(plan.followUps, ports.followUps, scopes);
+    executeFollowUps(plan.followUps, ports.followUps, projectScope);
   }
 
   return Object.freeze({ execute });

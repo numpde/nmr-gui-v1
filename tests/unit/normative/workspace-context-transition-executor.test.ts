@@ -198,32 +198,6 @@ describe("workspace context transition executor", () => {
     expect(ports.readCurrentJobScope).toHaveBeenCalledTimes(2);
   });
 
-  it("skips scope-requiring follow-ups when scope is missing", () => {
-    const candidate = SELECTED_JOB;
-    const plan: WorkspaceContextTransitionPlan = {
-      transition: "job-change",
-      requestOwners: [],
-      consequences: [],
-      followUps: [
-        { kind: "refresh-selected-job-attempts" },
-        { kind: "refresh-selected-job-results" },
-        { kind: "read-selected-job-detail", candidate }
-      ]
-    };
-
-    const ports = makePorts({
-      readCurrentProjectScope: vi.fn(() => undefined),
-      readCurrentJobScope: vi.fn(() => undefined)
-    });
-
-    const executor = createWorkspaceContextTransitionExecutor(ports);
-    executor.execute(plan);
-
-    expect(ports.followUps.refreshSelectedJobResults).not.toHaveBeenCalled();
-    expect(ports.followUps.refreshSelectedJobAttempts).toHaveBeenCalledOnce();
-    expect(ports.followUps.readSelectedJobDetails).toHaveBeenCalledWith(candidate);
-  });
-
   it("retains exact Job-create candidate for set-analysis-kind", () => {
     const nextAnalysisKind = analysisKindRef("updated");
     const workflow = makeJobCreateWorkflow();
