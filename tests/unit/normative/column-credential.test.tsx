@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within
+} from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -22,20 +29,26 @@ describe("ColumnCredential", () => {
       selectFile: vi.fn(),
       importDraft: vi.fn(),
       cancelImport: vi.fn(),
-      useRememberedCredential: vi.fn()
+      useRememberedCredential: vi.fn(),
+      removeRememberedCredential: vi.fn()
     } as unknown as WorkspaceIdentityCommands;
     const identity = (
       importStatus: "importing" | "editing",
       persistenceStatus: "saving" | "session-only"
     ) => ({
       credential: null,
-      rememberedCredentials: [],
+      rememberedCredentials: [{
+        principalRef: "principal:user:remembered",
+        credentialId: "credential:user:remembered",
+        publicKeyFingerprint: "sha256:remembered",
+        ignoredDocumentKeys: []
+      }],
       importWorkflow: { status: importStatus, draft: "{}" },
       persistence: { status: persistenceStatus },
       credentialChangeLocked: false,
       credentialLockedBySignedMutation: false,
       authenticationVerification: { status: "idle" }
-    }) as WorkspaceIdentitySnapshot;
+    }) as unknown as WorkspaceIdentitySnapshot;
     const view = render(
       <ColumnCredential
         ref={ref}
@@ -46,6 +59,10 @@ describe("ColumnCredential", () => {
     );
     const fileInput = screen.getByLabelText("Credential file") as HTMLInputElement;
     const pasteInput = screen.getByLabelText("Credential JSON");
+    const rememberedUser = screen.getByRole("button", { pressed: false });
+    expect((rememberedUser as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(rememberedUser);
+    expect(commands.useRememberedCredential).not.toHaveBeenCalled();
     Object.defineProperty(fileInput, "value", {
       configurable: true,
       value: "credential.json",
@@ -78,5 +95,62 @@ describe("ColumnCredential", () => {
       />
     );
     expect(document.activeElement).toBe(pasteInput);
+  });
+
+  it("keeps selection and Forget within each user card", () => {
+    const forget = vi.fn();
+    const removeRememberedCredential = vi.fn();
+    render(
+      <ColumnCredential
+        ref={createRef<CredentialImportViewHandle>()}
+        addButtonRef={createRef<HTMLButtonElement>()}
+        identity={{
+          credential: {
+            principalRef: "principal:user:active",
+            credentialId: "credential:user:active",
+            publicKeyFingerprint: "sha256:active",
+            ignoredDocumentKeys: []
+          },
+          rememberedCredentials: [{
+            principalRef: "principal:user:remembered",
+            credentialId: "credential:user:remembered",
+            publicKeyFingerprint: "sha256:remembered",
+            ignoredDocumentKeys: []
+          }],
+          importWorkflow: { status: "closed" },
+          persistence: { status: "session-only" },
+          credentialChangeLocked: false,
+          credentialLockedBySignedMutation: false,
+          authenticationVerification: { status: "idle" }
+        } as unknown as WorkspaceIdentitySnapshot}
+        commands={{
+          forget,
+          removeRememberedCredential
+        } as unknown as WorkspaceIdentityCommands}
+      />
+    );
+
+    const activeCard = screen.getByRole("button", { pressed: true })
+      .closest("article");
+    const rememberedCard = screen.getByRole("button", { pressed: false })
+      .closest("article");
+    if (activeCard === null || rememberedCard === null) {
+      throw new Error("User selection is not contained by its user card.");
+    }
+    const forgetActive = within(activeCard).getByRole("button", {
+      name: "Forget principal:user:active"
+    });
+    const forgetRemembered = within(rememberedCard).getByRole("button", {
+      name: "Forget principal:user:remembered"
+    });
+    expect(forgetActive.textContent).toBe("×");
+    expect(forgetRemembered.textContent).toBe("×");
+    fireEvent.click(forgetActive);
+    fireEvent.click(forgetRemembered);
+    expect(forget).toHaveBeenCalledOnce();
+    expect(removeRememberedCredential).toHaveBeenCalledWith(
+      "credential:user:remembered",
+      "sha256:remembered"
+    );
   });
 });

@@ -90,6 +90,19 @@
   text-align: start;
 }
 
+.column-workspace__content .column-workspace__user-selection {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: start;
+}
+
 .column-workspace__choice[aria-pressed="true"],
 .column-workspace__item[aria-current="true"] {
   border-color: #6655d9;

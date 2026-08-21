@@ -43,47 +43,64 @@ export const ColumnCredential = forwardRef<
   });
 
   const credential = identity.credential;
+  const users = credential === null
+    ? identity.rememberedCredentials.map((facts) => ({ facts, selected: false }))
+    : [
+        { facts: credential, selected: true },
+        ...identity.rememberedCredentials.map((facts) => ({
+          facts,
+          selected: false
+        }))
+      ];
   return (
     <div
       className="column-workspace__content"
       aria-busy={importing || persistenceBusy}
     >
-      {credential === null ? null : (
-        <article className="column-workspace__item" aria-current="true">
-          <strong>{credential.principalRef}</strong>
-          <small>{credential.credentialId}</small>
-          {!importOpen ? (
-            <div className="column-workspace__actions">
-              <button
-                type="button"
-                onClick={commands.forget}
-                disabled={identity.credentialChangeLocked}
-              >
-                Forget
-              </button>
-            </div>
-          ) : null}
+      {users.map(({ facts, selected }) => (
+        <article
+          className="column-workspace__item"
+          key={`${facts.credentialId}:${facts.publicKeyFingerprint}`}
+          aria-current={selected ? "true" : undefined}
+        >
+          <button
+            className="column-workspace__user-selection"
+            type="button"
+            aria-pressed={selected}
+            disabled={importing || identity.credentialChangeLocked}
+            onClick={() => {
+              if (selected) return;
+              const changed = commands.useRememberedCredential(
+                facts.credentialId,
+                facts.publicKeyFingerprint
+              );
+              if (changed && importOpen) requestFocus("replace");
+            }}
+          >
+            <strong>{facts.principalRef}</strong>
+            <small>{facts.credentialId}</small>
+          </button>
+          <div className="column-workspace__actions">
+            <button
+              type="button"
+              aria-label={`Forget ${facts.principalRef}`}
+              disabled={
+                identity.credentialChangeLocked || (selected && importOpen)
+              }
+              onClick={selected
+                ? commands.forget
+                : () => commands.removeRememberedCredential(
+                    facts.credentialId,
+                    facts.publicKeyFingerprint
+                  )}
+            >
+              <span aria-hidden="true">×</span>
+            </button>
+          </div>
         </article>
-      )}
+      ))}
       {credential !== null && !importOpen ? null : (
         <>
-          {identity.rememberedCredentials.map((remembered) => (
-            <button
-              className="column-workspace__item column-workspace__choice"
-              type="button"
-              key={`${remembered.credentialId}:${remembered.publicKeyFingerprint}`}
-              disabled={identity.credentialChangeLocked}
-              onClick={() => {
-                if (commands.useRememberedCredential(
-                  remembered.credentialId,
-                  remembered.publicKeyFingerprint
-                )) requestFocus("replace");
-              }}
-            >
-              <strong>{remembered.principalRef}</strong>
-              <small>{remembered.credentialId}</small>
-            </button>
-          ))}
           <label className="column-workspace__field">
             <span>Credential file</span>
             <input

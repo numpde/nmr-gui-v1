@@ -37,6 +37,7 @@ describe("ColumnWorkspace", () => {
       `analysis_result:sha256:${"b".repeat(64)}`
     );
     const principal = principalRef("principal:demo-user");
+    const rememberedPrincipal = principalRef("principal:remembered-user");
     const projectScope = {
       apiOrigin: "https://api.example.test",
       credentialRevision: 1,
@@ -61,7 +62,12 @@ describe("ColumnWorkspace", () => {
           publicKeyFingerprint: "sha256:fixture",
           ignoredDocumentKeys: []
         },
-        rememberedCredentials: [],
+        rememberedCredentials: [{
+          principalRef: rememberedPrincipal,
+          credentialId: "credential:remembered-user",
+          publicKeyFingerprint: "sha256:remembered-fixture",
+          ignoredDocumentKeys: []
+        }],
         importWorkflow: { status: "closed" },
         persistence: { status: "session-only" },
         credentialChangeLocked: false,
@@ -171,10 +177,13 @@ describe("ColumnWorkspace", () => {
         }
       }
     } as unknown as WorkspaceSnapshot;
+    const useRememberedCredential = vi.fn(() => true);
+    const beginReplacement = vi.fn();
     const commands = {
       identity: {
-        beginReplacement: vi.fn(),
-        forget: vi.fn()
+        beginReplacement,
+        forget: vi.fn(),
+        useRememberedCredential
       },
       projectScope: {
         refreshProjects,
@@ -203,8 +212,14 @@ describe("ColumnWorkspace", () => {
     ]);
     expect(screen.getByText(principal)).toBeTruthy();
     const users = screen.getByRole("region", { name: "Users" });
-    expect(within(users).getByRole("article").getAttribute("aria-current"))
-      .toBe("true");
+    const activeUser = within(users).getByRole("button", { pressed: true });
+    const rememberedUser = within(users).getByRole("button", { pressed: false });
+    const activeUserCard = activeUser.closest("article");
+    const rememberedUserCard = rememberedUser.closest("article");
+    if (activeUserCard === null || rememberedUserCard === null) {
+      throw new Error("User selection is not contained by its user card.");
+    }
+    fireEvent.click(rememberedUser);
     expect(screen.getByText("Reference provider")).toBeTruthy();
     expect(screen.getByText(attempt)).toBeTruthy();
     expect(screen.getByText(result)).toBeTruthy();
@@ -216,6 +231,7 @@ describe("ColumnWorkspace", () => {
       .toEqual(["+", "↻", "↻", "↻", "↻", "↻", "↻"]);
     expect(headerActions.every((button) => button.closest("header") !== null))
       .toBe(true);
+    fireEvent.click(headerActions[0]!);
     expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: project }));
     fireEvent.click(screen.getByRole("button", { name: /Reference analysis/ }));
@@ -228,6 +244,11 @@ describe("ColumnWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Refresh results" }));
 
     expect(selectProject).toHaveBeenCalledWith(project);
+    expect(useRememberedCredential).toHaveBeenCalledWith(
+      "credential:remembered-user",
+      "sha256:remembered-fixture"
+    );
+    expect(beginReplacement).toHaveBeenCalledOnce();
     expect(selectAnalysisKind).toHaveBeenCalledWith(analysis);
     expect(selectJob).toHaveBeenCalledWith(job);
     expect(refreshProjects).toHaveBeenCalledOnce();
