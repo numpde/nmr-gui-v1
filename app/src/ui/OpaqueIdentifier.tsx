@@ -2,17 +2,22 @@ import { CopyValueButton } from "./CopyValueButton";
 
 export function OpaqueIdentifier({
   value,
-  label
+  label,
+  copy = "always"
 }: {
   value: string;
   label: string;
+  copy?: "always" | "when-compacted";
 }) {
+  const compactValue = compactOpaqueIdentifier(value);
   return (
     <span className="opaque-identifier">
-      <code title={value} aria-label={value}>
-        {compactOpaqueIdentifier(value)}
+      <code className="opaque-identifier-value" title={value} aria-label={value}>
+        {compactValue}
       </code>
-      <CopyValueButton value={value} label={label} />
+      {copy === "always" || compactValue !== value ? (
+        <CopyValueButton value={value} label={label} />
+      ) : null}
     </span>
   );
 }

@@ -61,9 +61,9 @@ describe("ColumnCredential", () => {
     );
     const fileInput = screen.getByLabelText("Credential file") as HTMLInputElement;
     const pasteInput = screen.getByLabelText("Credential JSON");
-    const rememberedUser = screen.getByText("principal:user:remembered")
-      .closest("button");
-    if (rememberedUser === null) throw new Error("Missing remembered user selection.");
+    const rememberedUser = screen.getByRole("button", {
+      name: "Load projects for principal:user:remembered"
+    }) as HTMLButtonElement;
     expect(rememberedUser.disabled).toBe(true);
     fireEvent.click(rememberedUser);
     expect(commands.loadProjectsForCredential).not.toHaveBeenCalled();
@@ -148,10 +148,12 @@ describe("ColumnCredential", () => {
       />
     );
 
-    const activeSelection = screen.getByText("principal:user:active")
-      .closest("button");
-    const rememberedSelection = screen.getByText("principal:user:remembered")
-      .closest("button");
+    const activeSelection = screen.getByRole("button", {
+      name: "Load projects for principal:user:active"
+    }) as HTMLButtonElement;
+    const rememberedSelection = screen.getByRole("button", {
+      name: "Load projects for principal:user:remembered"
+    }) as HTMLButtonElement;
     expect(activeSelection?.disabled).toBe(true);
     expect(rememberedSelection?.disabled).toBe(false);
     const activeCard = activeSelection?.closest("article") ?? null;

@@ -21,7 +21,7 @@ test("column workspace keeps fixed columns in the scrolling viewport", {
     assert.ok(narrowWidths[0] > 0);
     assert.ok(narrowWidths.every((width) => width === narrowWidths[0]));
 
-    await columns.last().evaluate((column) => {
+    const longCardLayout = await columns.last().evaluate((column) => {
       const content = column.querySelector(".column-workspace__content");
       if (!(content instanceof HTMLElement)) {
         throw new Error("Results column content is missing.");
@@ -31,7 +31,12 @@ test("column workspace keeps fixed columns in the scrolling viewport", {
       card.textContent = `analysis_result:sha256:${"a".repeat(128)}`;
       card.style.minHeight = "900px";
       content.append(card);
+      return {
+        cardWidth: card.getBoundingClientRect().width,
+        contentWidth: content.getBoundingClientRect().width
+      };
     });
+    assert.ok(longCardLayout.cardWidth <= longCardLayout.contentWidth);
     const populatedWidths = await columns.evaluateAll((elements) =>
       elements.map((element) => element.getBoundingClientRect().width)
     );

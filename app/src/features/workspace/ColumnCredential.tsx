@@ -13,6 +13,8 @@ import type {
 } from "./credential-import-view";
 import { useCredentialImportViewHandle } from "./use-credential-import-view-handle";
 import { ArmedDestructiveAction } from "../../ui/ArmedDestructiveAction";
+import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
+import { SelectableCard } from "./SelectableCard";
 import type {
   WorkspaceIdentityCommands,
   WorkspaceIdentitySnapshot
@@ -70,62 +72,70 @@ export const ColumnCredential = forwardRef<
       data-horizontal-pan-background
     >
       {users.map(({ facts, selected }) => (
-        <article
-          className="column-workspace__item column-workspace__user-card"
+        <SelectableCard
           key={`${facts.credentialId}:${facts.publicKeyFingerprint}`}
-          aria-current={selected ? "true" : undefined}
-        >
-          <button
-            className="column-workspace__user-selection"
-            type="button"
-            aria-pressed={selected}
-            disabled={
-              importing ||
-              identity.credentialChangeLocked ||
-              projectLoadUnavailable ||
-              (selected && activeUserProjectLoadLocked)
+          activationLabel={`Load projects for ${facts.principalRef}`}
+          selected={selected}
+          disabled={
+            importing ||
+            identity.credentialChangeLocked ||
+            projectLoadUnavailable ||
+            (selected && activeUserProjectLoadLocked)
+          }
+          onActivate={() => {
+            const activated = commands.loadProjectsForCredential(
+              facts.credentialId,
+              facts.publicKeyFingerprint
+            );
+            if (!selected && activated && importOpen) {
+              requestFocus("replace");
             }
-            onClick={() => {
-              const activated = commands.loadProjectsForCredential(
-                facts.credentialId,
-                facts.publicKeyFingerprint
-              );
-              if (!selected && activated && importOpen) {
-                requestFocus("replace");
-              }
-            }}
-          >
-            <strong>{facts.principalRef}</strong>
-            <small>{facts.credentialId}</small>
-          </button>
-          <div className="column-workspace__actions">
-            {selected && retryRemember ? (
-              <button
-                type="button"
-                aria-label={`Retry saving ${facts.principalRef}`}
-                disabled={identity.credentialChangeLocked}
-                onClick={commands.remember}
+          }}
+          actions={(
+            <>
+              {selected && retryRemember ? (
+                <button
+                  type="button"
+                  aria-label={`Retry saving ${facts.principalRef}`}
+                  disabled={identity.credentialChangeLocked}
+                  onClick={commands.remember}
+                >
+                  <span aria-hidden="true">↻</span>
+                </button>
+              ) : null}
+              <ArmedDestructiveAction
+                label={`Forget ${facts.principalRef}`}
+                confirmationLabel={`Confirm forget ${facts.principalRef}`}
+                disabled={
+                  identity.credentialChangeLocked || (selected && importOpen)
+                }
+                onConfirm={selected
+                  ? commands.forget
+                  : () => commands.removeRememberedCredential(
+                      facts.credentialId,
+                      facts.publicKeyFingerprint
+                    )}
               >
-                <span aria-hidden="true">↻</span>
-              </button>
-            ) : null}
-            <ArmedDestructiveAction
-              label={`Forget ${facts.principalRef}`}
-              confirmationLabel={`Confirm forget ${facts.principalRef}`}
-              disabled={
-                identity.credentialChangeLocked || (selected && importOpen)
-              }
-              onConfirm={selected
-                ? commands.forget
-                : () => commands.removeRememberedCredential(
-                    facts.credentialId,
-                    facts.publicKeyFingerprint
-                  )}
-            >
-              <span aria-hidden="true">×</span>
-            </ArmedDestructiveAction>
-          </div>
-        </article>
+                <span aria-hidden="true">×</span>
+              </ArmedDestructiveAction>
+            </>
+          )}
+        >
+          <strong>
+            <OpaqueIdentifier
+              value={facts.principalRef}
+              label="principal reference"
+              copy="when-compacted"
+            />
+          </strong>
+          <small>
+            <OpaqueIdentifier
+              value={facts.credentialId}
+              label="credential ID"
+              copy="when-compacted"
+            />
+          </small>
+        </SelectableCard>
       ))}
       {credential !== null && !importOpen ? null : (
         <>

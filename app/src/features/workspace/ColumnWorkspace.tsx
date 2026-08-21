@@ -22,6 +22,7 @@ import {
   analysisResultRequestScope
 } from "./analysis-result-state";
 import { ColumnCredential } from "./ColumnCredential";
+import { SelectableCard } from "./SelectableCard";
 import { credentialImportIsOpen } from "./credential-import-workflow";
 import type { CredentialImportViewHandle } from "./credential-import-view";
 import {
@@ -37,6 +38,7 @@ import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
 import { sameProjectRequestScope } from "./project-request-scope";
 import type { WorkspaceViewProps } from "./workspace-view";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
+import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 
 export const ColumnWorkspaceView = forwardRef<
   CredentialImportViewHandle,
@@ -266,18 +268,25 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
           {projects.map((project) => (
-            <button
-              type="button"
-              className="column-workspace__item column-workspace__choice"
-              aria-pressed={
+            <SelectableCard
+              activationLabel={`Select Project ${project.projectRef}`}
+              selected={
                 snapshot.projectScope.selectedProjectRef === project.projectRef
               }
               disabled={snapshot.projectScope.projectSelectionLocked}
               key={project.projectRef}
-              onClick={() => commands.projectScope.selectProject(project.projectRef)}
+              onActivate={() => commands.projectScope.selectProject(
+                project.projectRef
+              )}
             >
-              <strong>{project.projectRef}</strong>
-            </button>
+              <strong>
+                <OpaqueIdentifier
+                  value={project.projectRef}
+                  label="Project reference"
+                  copy="when-compacted"
+                />
+              </strong>
+            </SelectableCard>
           ))}
           <SuccessfulEmptyColumn
             label="No projects."
@@ -303,22 +312,27 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
           {analysisKinds.map((analysisKind) => (
-            <button
-              type="button"
-              className="column-workspace__item column-workspace__choice"
-              aria-pressed={
+            <SelectableCard
+              activationLabel={`Select ${analysisKind.name}`}
+              selected={
                 snapshot.projectScope.selectedAnalysisKindRef ===
                   analysisKind.analysisKindRef
               }
               disabled={snapshot.projectScope.analysisKindSelectionDisabled}
               key={analysisKind.analysisKindRef}
-              onClick={() => commands.projectScope.selectAnalysisKind(
+              onActivate={() => commands.projectScope.selectAnalysisKind(
                 analysisKind.analysisKindRef
               )}
             >
               <strong>{analysisKind.name}</strong>
-              <small>{analysisKind.analysisKindRef}</small>
-            </button>
+              <small>
+                <OpaqueIdentifier
+                  value={analysisKind.analysisKindRef}
+                  label="Analysis kind reference"
+                  copy="when-compacted"
+                />
+              </small>
+            </SelectableCard>
           ))}
           <SuccessfulEmptyColumn
             label="No analyses."
@@ -351,7 +365,13 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
             <article className="column-workspace__item" key={provider.providerRef}>
               <strong>{provider.displayName}</strong>
               <span>{provider.offeringDescription}</span>
-              <small>{provider.providerRef}</small>
+              <small>
+                <OpaqueIdentifier
+                  value={provider.providerRef}
+                  label="Provider reference"
+                  copy="when-compacted"
+                />
+              </small>
             </article>
           ))}
           <SuccessfulEmptyColumn
@@ -379,18 +399,29 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
           {jobs.map((job) => (
-            <button
-              type="button"
-              className="column-workspace__item column-workspace__choice"
-              aria-pressed={snapshot.jobList.selectedJobRef === job.jobRef}
+            <SelectableCard
+              activationLabel={`Select ${job.description}`}
+              selected={snapshot.jobList.selectedJobRef === job.jobRef}
               disabled={snapshot.jobList.selectionDisabled}
               key={job.jobRef}
-              onClick={() => commands.jobList.select(job.jobRef)}
+              onActivate={() => commands.jobList.select(job.jobRef)}
             >
               <strong>{job.description}</strong>
-              <small>{job.jobRef}</small>
-              <small>{job.analysisKindRef} · {job.state}</small>
-            </button>
+              <small>
+                <OpaqueIdentifier
+                  value={job.jobRef}
+                  label="Job reference"
+                  copy="when-compacted"
+                />
+              </small>
+              <small>
+                <OpaqueIdentifier
+                  value={job.analysisKindRef}
+                  label="Analysis kind reference"
+                  copy="when-compacted"
+                /> · {job.state}
+              </small>
+            </SelectableCard>
           ))}
           <SuccessfulEmptyColumn
             label="No jobs."
@@ -425,9 +456,21 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
               className="column-workspace__item"
               key={attempt.executionAttemptRef}
             >
-              <strong>{attempt.executionAttemptRef}</strong>
+              <strong>
+                <OpaqueIdentifier
+                  value={attempt.executionAttemptRef}
+                  label="Execution attempt reference"
+                  copy="when-compacted"
+                />
+              </strong>
               <span>{attempt.state.replace("_", " ")}</span>
-              <small>{attempt.providerRef}</small>
+              <small>
+                <OpaqueIdentifier
+                  value={attempt.providerRef}
+                  label="Provider reference"
+                  copy="when-compacted"
+                />
+              </small>
             </article>
           ))}
           <SuccessfulEmptyColumn
@@ -465,9 +508,25 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
               className="column-workspace__item"
               key={result.analysisResultRef}
             >
-              <strong>{result.analysisResultRef}</strong>
-              <span>{result.resultSchemaId}</span>
-              <small>{result.providerRef} · {result.resultByteLength} bytes</small>
+              <strong>
+                <OpaqueIdentifier
+                  value={result.analysisResultRef}
+                  label="Result reference"
+                  copy="when-compacted"
+                />
+              </strong>
+              <OpaqueIdentifier
+                value={result.resultSchemaId}
+                label="Result schema ID"
+                copy="when-compacted"
+              />
+              <small>
+                <OpaqueIdentifier
+                  value={result.providerRef}
+                  label="Provider reference"
+                  copy="when-compacted"
+                /> · {result.resultByteLength} bytes
+              </small>
             </article>
           ))}
           <SuccessfulEmptyColumn

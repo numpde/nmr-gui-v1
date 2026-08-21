@@ -6,6 +6,9 @@ import { requireJobRef } from "../../../src/api/job-ref";
 import {
   ColumnWorkspaceView
 } from "../../../src/features/workspace/ColumnWorkspace";
+import {
+  compactOpaqueIdentifier
+} from "../../../src/ui/OpaqueIdentifier";
 import type {
   WorkspaceCommands,
   WorkspaceSnapshot
@@ -57,6 +60,11 @@ describe("ColumnWorkspace", () => {
     const refreshProviders = vi.fn();
     const refreshAttempts = vi.fn();
     const refreshResults = vi.fn();
+    const writeText = vi.fn(() => new Promise<void>(() => undefined));
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText }
+    });
     const snapshot = {
       identity: {
         credential: {
@@ -218,12 +226,12 @@ describe("ColumnWorkspace", () => {
     ]);
     expect(screen.getByText(principal)).toBeTruthy();
     const users = screen.getByRole("region", { name: "Users" });
-    const activeUser = within(users).getByText(principal).closest("button");
-    const rememberedUser = within(users).getByText(rememberedPrincipal)
-      .closest("button");
-    if (activeUser === null || rememberedUser === null) {
-      throw new Error("Missing user selection control.");
-    }
+    const activeUser = within(users).getByRole("button", {
+      name: `Load projects for ${principal}`
+    });
+    const rememberedUser = within(users).getByRole("button", {
+      name: `Load projects for ${rememberedPrincipal}`
+    });
     const activeUserCard = activeUser.closest("article");
     const rememberedUserCard = rememberedUser.closest("article");
     if (activeUserCard === null || rememberedUserCard === null) {
@@ -273,11 +281,11 @@ describe("ColumnWorkspace", () => {
     fireEvent.pointerMove(viewport, { clientX: 200, pointerId: 3 });
     expect(viewport.scrollLeft).toBe(inertialScrollLeft);
     expect(setPointerCapture).toHaveBeenCalledOnce();
-    fireEvent.click(activeUser);
-    fireEvent.click(rememberedUser);
+    fireEvent.click(within(activeUserCard).getByText(principal));
+    fireEvent.click(within(rememberedUserCard).getByText(rememberedPrincipal));
     expect(screen.getByText("Reference provider")).toBeTruthy();
-    expect(screen.getByText(attempt)).toBeTruthy();
-    expect(screen.getByText(result)).toBeTruthy();
+    expect(screen.getByLabelText(attempt)).toBeTruthy();
+    expect(screen.getByLabelText(result)).toBeTruthy();
     const headerActions = [
       screen.getByRole("button", { name: "Add" }),
       ...screen.getAllByRole("button", { name: /^Refresh / })
@@ -286,11 +294,44 @@ describe("ColumnWorkspace", () => {
       .toEqual(["+", "↻", "↻", "↻", "↻", "↻", "↻"]);
     expect(headerActions.every((button) => button.closest("header") !== null))
       .toBe(true);
+    const compactJobRef = screen.getByText(compactOpaqueIdentifier(job));
+    const jobCard = compactJobRef.closest("article");
+    if (jobCard === null) throw new Error("Missing selectable Job card.");
+    fireEvent.click(within(jobCard).getByRole("button", {
+      name: "Copy Job reference"
+    }));
+    expect(writeText).toHaveBeenCalledWith(job);
+    expect(selectJob).not.toHaveBeenCalled();
+    const jobSelection = within(jobCard).getByRole("button", {
+      name: "Select Reference job"
+    });
+    fireEvent.pointerDown(compactJobRef, {
+      button: 0,
+      clientX: 10,
+      clientY: 10,
+      isPrimary: true,
+      pointerId: 4
+    });
+    fireEvent.pointerMove(compactJobRef, {
+      clientX: 20,
+      clientY: 10,
+      pointerId: 4
+    });
+    fireEvent.click(compactJobRef, { clientX: 10, clientY: 10, detail: 1 });
+    expect(selectJob).not.toHaveBeenCalled();
     fireEvent.click(headerActions[0]!);
     expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: project }));
-    fireEvent.click(screen.getByRole("button", { name: /Reference analysis/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Reference job/ }));
+    const projectSelection = screen.getByRole("button", {
+      name: `Select Project ${project}`
+    });
+    const projectCard = projectSelection.closest("article");
+    if (projectCard === null) throw new Error("Missing selectable Project card.");
+    expect(within(projectCard).queryByRole("button", {
+      name: "Copy Project reference"
+    })).toBeNull();
+    fireEvent.click(projectSelection);
+    fireEvent.click(screen.getByRole("button", { name: "Select Reference analysis" }));
+    fireEvent.click(jobSelection);
     fireEvent.click(screen.getByRole("button", { name: "Refresh projects" }));
     fireEvent.click(screen.getByRole("button", { name: "Refresh analyses" }));
     fireEvent.click(screen.getByRole("button", { name: "Refresh jobs" }));
