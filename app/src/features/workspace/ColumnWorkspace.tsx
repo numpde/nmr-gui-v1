@@ -1,5 +1,5 @@
 /** Renders live workspace facts in fixed-width columns without owning them. */
-import { forwardRef, type ReactNode } from "react";
+import { forwardRef, type ReactNode, useRef } from "react";
 
 import "./column-workspace.css";
 
@@ -16,6 +16,7 @@ import {
   analysisResultRequestScope
 } from "./analysis-result-state";
 import { ColumnCredential } from "./ColumnCredential";
+import { credentialImportIsOpen } from "./credential-import-workflow";
 import type { CredentialImportViewHandle } from "./credential-import-view";
 import {
   executionAttemptRequestScope,
@@ -35,12 +36,32 @@ export const ColumnWorkspaceView = forwardRef<
   CredentialImportViewHandle,
   WorkspaceViewProps
 >(function ColumnWorkspaceView({ snapshot, commands }, ref) {
+  const addCredentialButtonRef = useRef<HTMLButtonElement>(null);
+  const credentialImportOpen = credentialImportIsOpen(
+    snapshot.identity.importWorkflow
+  );
+
   return (
     <main className="column-workspace-viewport" aria-label="Workspace">
       <div className="column-workspace">
-        <WorkspaceColumn id="users" title="Users">
+        <WorkspaceColumn
+          id="users"
+          title="Users"
+          actions={credentialImportOpen ? undefined : (
+            <button
+              ref={addCredentialButtonRef}
+              type="button"
+              aria-label="Add"
+              disabled={snapshot.identity.credentialChangeLocked}
+              onClick={commands.identity.beginReplacement}
+            >
+              <span aria-hidden="true">+</span>
+            </button>
+          )}
+        >
           <ColumnCredential
             ref={ref}
+            addButtonRef={addCredentialButtonRef}
             identity={snapshot.identity}
             commands={commands.identity}
           />
@@ -117,6 +138,7 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
         actions={(
           <button
             type="button"
+            aria-label="Refresh projects"
             disabled={
               snapshot.signingReadiness !== "ready" ||
               projectDiscovery.status === "running" ||
@@ -124,7 +146,7 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
             }
             onClick={commands.projectScope.refreshProjects}
           >
-            Refresh projects
+            <span aria-hidden="true">↻</span>
           </button>
         )}
       >
@@ -152,6 +174,7 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
         actions={(
           <button
             type="button"
+            aria-label="Refresh analyses"
             disabled={
               projectScope === undefined ||
               analysisKindState.status === "running" ||
@@ -159,7 +182,7 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
             }
             onClick={commands.projectScope.refreshAnalysisKinds}
           >
-            Refresh analyses
+            <span aria-hidden="true">↻</span>
           </button>
         )}
       >
@@ -194,12 +217,13 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
         actions={(
           <button
             type="button"
+            aria-label="Refresh providers"
             disabled={
               providerScope === undefined || providerState.status === "running"
             }
             onClick={commands.analysisProvider.refresh}
           >
-            Refresh providers
+            <span aria-hidden="true">↻</span>
           </button>
         )}
       >
@@ -220,10 +244,11 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
         actions={(
           <button
             type="button"
+            aria-label="Refresh jobs"
             disabled={snapshot.jobList.refresh.status !== "ready"}
             onClick={commands.jobList.refresh}
           >
-            Refresh jobs
+            <span aria-hidden="true">↻</span>
           </button>
         )}
       >
@@ -251,10 +276,11 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
         actions={(
           <button
             type="button"
+            aria-label="Refresh attempts"
             disabled={jobScope === undefined || attemptState.status === "running"}
             onClick={commands.executionAttempts.refresh}
           >
-            Refresh attempts
+            <span aria-hidden="true">↻</span>
           </button>
         )}
       >
@@ -280,10 +306,11 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
         actions={(
           <button
             type="button"
+            aria-label="Refresh results"
             disabled={jobScope === undefined || resultList.status === "running"}
             onClick={commands.analysisResults.refresh}
           >
-            Refresh results
+            <span aria-hidden="true">↻</span>
           </button>
         )}
       >

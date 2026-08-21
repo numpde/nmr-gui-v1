@@ -208,7 +208,14 @@ describe("ColumnWorkspace", () => {
     expect(screen.getByText("Reference provider")).toBeTruthy();
     expect(screen.getByText(attempt)).toBeTruthy();
     expect(screen.getByText(result)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Add" })).toBeTruthy();
+    const headerActions = [
+      screen.getByRole("button", { name: "Add" }),
+      ...screen.getAllByRole("button", { name: /^Refresh / })
+    ];
+    expect(headerActions.map((button) => button.textContent))
+      .toEqual(["+", "↻", "↻", "↻", "↻", "↻", "↻"]);
+    expect(headerActions.every((button) => button.closest("header") !== null))
+      .toBe(true);
     expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: project }));
     fireEvent.click(screen.getByRole("button", { name: /Reference analysis/ }));

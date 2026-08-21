@@ -33,12 +33,20 @@ body {
 
 .column-workspace__header {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: 0.75rem;
 }
 
 .column-workspace__header h2 {
   margin: 0;
   font-size: 1rem;
+}
+
+.column-workspace__header > .column-workspace__actions button {
+  width: 2rem;
+  padding: 0;
+  font-size: 1.125rem;
 }
 
 .column-workspace__content {

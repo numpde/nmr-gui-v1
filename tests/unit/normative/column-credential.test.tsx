@@ -15,6 +15,7 @@ afterEach(cleanup);
 describe("ColumnCredential", () => {
   it("resets its file input and waits for import and persistence before focusing", () => {
     const ref = createRef<CredentialImportViewHandle>();
+    const addButtonRef = createRef<HTMLButtonElement>();
     const commands = {
       changeDraft: vi.fn(),
       pasteCredentialText: vi.fn(),
@@ -38,6 +39,7 @@ describe("ColumnCredential", () => {
     const view = render(
       <ColumnCredential
         ref={ref}
+        addButtonRef={addButtonRef}
         identity={identity("importing", "saving")}
         commands={commands}
       />
@@ -60,6 +62,7 @@ describe("ColumnCredential", () => {
     view.rerender(
       <ColumnCredential
         ref={ref}
+        addButtonRef={addButtonRef}
         identity={identity("editing", "saving")}
         commands={commands}
       />
@@ -69,6 +72,7 @@ describe("ColumnCredential", () => {
     view.rerender(
       <ColumnCredential
         ref={ref}
+        addButtonRef={addButtonRef}
         identity={identity("editing", "session-only")}
         commands={commands}
       />

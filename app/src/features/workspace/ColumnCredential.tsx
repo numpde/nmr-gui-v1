@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  type RefObject,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -21,6 +22,7 @@ import type {
 } from "./workspace-view";
 
 type ColumnCredentialProps = Readonly<{
+  addButtonRef: RefObject<HTMLButtonElement | null>;
   commands: WorkspaceIdentityCommands;
   identity: WorkspaceIdentitySnapshot;
 }>;
@@ -28,10 +30,9 @@ type ColumnCredentialProps = Readonly<{
 export const ColumnCredential = forwardRef<
   CredentialImportViewHandle,
   ColumnCredentialProps
->(function ColumnCredential({ commands, identity }, ref) {
+>(function ColumnCredential({ addButtonRef, commands, identity }, ref) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pasteInputRef = useRef<HTMLTextAreaElement>(null);
-  const addButtonRef = useRef<HTMLButtonElement>(null);
   const pendingFocusRef = useRef<CredentialImportFocusTarget | null>("paste");
   const [focusRequestRevision, setFocusRequestRevision] = useState(0);
   const workflow = identity.importWorkflow;
@@ -69,16 +70,6 @@ export const ColumnCredential = forwardRef<
       className="column-workspace__content"
       aria-busy={importing || persistenceBusy}
     >
-      {importOpen ? null : (
-        <button
-          ref={addButtonRef}
-          type="button"
-          onClick={commands.beginReplacement}
-          disabled={identity.credentialChangeLocked}
-        >
-          Add
-        </button>
-      )}
       {credential === null ? null : (
         <article className="column-workspace__item" aria-current="true">
           <strong>{credential.principalRef}</strong>
