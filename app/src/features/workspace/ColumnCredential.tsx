@@ -11,9 +11,9 @@ import { persistenceIsBusy } from "./credential-persistence-state";
 import type {
   CredentialImportViewHandle
 } from "./credential-import-view";
+import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { useCredentialImportViewHandle } from "./use-credential-import-view-handle";
 import { ArmedDestructiveAction } from "../../ui/ArmedDestructiveAction";
-import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { SelectableCard } from "./SelectableCard";
 import type {
   WorkspaceIdentityCommands,
@@ -124,17 +124,15 @@ export const ColumnCredential = forwardRef<
           )}
         >
           <strong>
-            <OpaqueIdentifier
+            <ColumnOpaqueIdentifier
               value={facts.principalRef}
               label="principal reference"
-              copy="when-compacted"
             />
           </strong>
           <small>
-            <OpaqueIdentifier
+            <ColumnOpaqueIdentifier
               value={facts.credentialId}
               label="credential ID"
-              copy="when-compacted"
             />
           </small>
         </SelectableCard>

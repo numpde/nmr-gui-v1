@@ -22,6 +22,7 @@ import {
   analysisResultRequestScope
 } from "./analysis-result-state";
 import { ColumnCredential } from "./ColumnCredential";
+import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { SelectableCard } from "./SelectableCard";
 import { credentialImportIsOpen } from "./credential-import-workflow";
 import type { CredentialImportViewHandle } from "./credential-import-view";
@@ -39,7 +40,6 @@ import { sameProjectRequestScope } from "./project-request-scope";
 import { selectedJobDetailReadIsRunningFor } from "./selected-job-state";
 import type { WorkspaceViewProps } from "./workspace-view";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
-import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 
 export const ColumnWorkspaceView = forwardRef<
   CredentialImportViewHandle,
@@ -226,18 +226,18 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
     ? []
     : analysisResultItemsForScope(resultList, jobScope);
 
-  const analysisFailureScope = analysisKindRequestScope(analysisKindState);
+  const analysisStateScope = analysisKindRequestScope(analysisKindState);
   const analysisStateIsCurrent = projectScope !== undefined &&
-    analysisFailureScope !== undefined &&
-    sameProjectRequestScope(analysisFailureScope, projectScope);
-  const jobFailureScope = jobListRequestScope(jobListState);
+    analysisStateScope !== undefined &&
+    sameProjectRequestScope(analysisStateScope, projectScope);
+  const jobStateScope = jobListRequestScope(jobListState);
   const jobStateIsCurrent = projectScope !== undefined &&
-    jobFailureScope !== undefined &&
-    sameProjectRequestScope(jobFailureScope, projectScope);
-  const providerFailureScope = analysisProviderDiscoveryScope(providerState);
+    jobStateScope !== undefined &&
+    sameProjectRequestScope(jobStateScope, projectScope);
+  const providerStateScope = analysisProviderDiscoveryScope(providerState);
   const providerStateIsCurrent = providerScope !== undefined &&
-    providerFailureScope !== undefined &&
-    sameAnalysisProviderRequestScope(providerFailureScope, providerScope);
+    providerStateScope !== undefined &&
+    sameAnalysisProviderRequestScope(providerStateScope, providerScope);
   const attemptStateScope = executionAttemptRequestScope(attemptState);
   const attemptStateIsCurrent = jobScope !== undefined &&
     attemptStateScope !== undefined &&
@@ -279,10 +279,9 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
               )}
             >
               <strong>
-                <OpaqueIdentifier
+                <ColumnOpaqueIdentifier
                   value={project.projectRef}
                   label="Project reference"
-                  copy="when-compacted"
                 />
               </strong>
             </SelectableCard>
@@ -325,10 +324,9 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
             >
               <strong>{analysisKind.name}</strong>
               <small>
-                <OpaqueIdentifier
+                <ColumnOpaqueIdentifier
                   value={analysisKind.analysisKindRef}
                   label="Analysis kind reference"
-                  copy="when-compacted"
                 />
               </small>
             </SelectableCard>
@@ -365,10 +363,9 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
               <strong>{provider.displayName}</strong>
               <span>{provider.offeringDescription}</span>
               <small>
-                <OpaqueIdentifier
+                <ColumnOpaqueIdentifier
                   value={provider.providerRef}
                   label="Provider reference"
-                  copy="when-compacted"
                 />
               </small>
             </article>
@@ -407,17 +404,15 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
             >
               <strong>{job.description}</strong>
               <small>
-                <OpaqueIdentifier
+                <ColumnOpaqueIdentifier
                   value={job.jobRef}
                   label="Job reference"
-                  copy="when-compacted"
                 />
               </small>
               <small>
-                <OpaqueIdentifier
+                <ColumnOpaqueIdentifier
                   value={job.analysisKindRef}
                   label="Analysis kind reference"
-                  copy="when-compacted"
                 /> · {job.state}
               </small>
             </SelectableCard>
@@ -456,18 +451,16 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
               key={attempt.executionAttemptRef}
             >
               <strong>
-                <OpaqueIdentifier
+                <ColumnOpaqueIdentifier
                   value={attempt.executionAttemptRef}
                   label="Execution attempt reference"
-                  copy="when-compacted"
                 />
               </strong>
               <span>{attempt.state.replace("_", " ")}</span>
               <small>
-                <OpaqueIdentifier
+                <ColumnOpaqueIdentifier
                   value={attempt.providerRef}
                   label="Provider reference"
-                  copy="when-compacted"
                 />
               </small>
             </article>
@@ -506,22 +499,19 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
               key={result.analysisResultRef}
             >
               <strong>
-                <OpaqueIdentifier
+                <ColumnOpaqueIdentifier
                   value={result.analysisResultRef}
                   label="Result reference"
-                  copy="when-compacted"
                 />
               </strong>
-              <OpaqueIdentifier
+              <ColumnOpaqueIdentifier
                 value={result.resultSchemaId}
                 label="Result schema ID"
-                copy="when-compacted"
               />
               <small>
-                <OpaqueIdentifier
+                <ColumnOpaqueIdentifier
                   value={result.providerRef}
                   label="Provider reference"
-                  copy="when-compacted"
                 /> · {result.resultByteLength} bytes
               </small>
             </article>
