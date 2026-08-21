@@ -54,6 +54,7 @@ type AnalysisResultDetailRequestRun = SignedRequestRun<"result-read">;
 export type AnalysisResultReadCoordinator = Readonly<{
   list: Readonly<{
     refresh: () => void;
+    refreshAfterJobSelection: () => void;
     continue: () => void;
   }>;
   result: Readonly<{
@@ -105,7 +106,10 @@ export type AnalysisResultReadCoordinatorPorts = Readonly<{
 export function createAnalysisResultReadCoordinator(
   ports: AnalysisResultReadCoordinatorPorts
 ): AnalysisResultReadCoordinator {
-  function startList(target: AnalysisResultListReadTarget): void {
+  function startList(
+    target: AnalysisResultListReadTarget,
+    retryUnavailableOnce: boolean = false
+  ): void {
     const credential = ports.readCredential();
     const scope = ports.readCurrentJobScope();
     const apiClient = ports.readApiClient();
@@ -159,6 +163,15 @@ export function createAnalysisResultReadCoordinator(
           throw new Error("AnalysisResult-list success lost its active read attempt.");
         }
         if (update.resultReadInvalidated) ports.resultRequests.cancelCurrent();
+        if (
+          retryUnavailableOnce &&
+          result.status === "problem" &&
+          result.httpStatus === 503
+        ) {
+          // Job selection starts several safe reads together. Retry this third
+          // read once after its refused request has fully settled and released.
+          queueMicrotask(() => startList(refreshTarget(scope)));
+        }
         return developerSnapshotFromReadUpdate(
           result,
           update.rejection,
@@ -182,6 +195,11 @@ export function createAnalysisResultReadCoordinator(
   function refresh(): void {
     const scope = ports.readCurrentJobScope();
     if (scope !== undefined) startList(refreshTarget(scope));
+  }
+
+  function refreshAfterJobSelection(): void {
+    const scope = ports.readCurrentJobScope();
+    if (scope !== undefined) startList(refreshTarget(scope), true);
   }
 
   function continueList(): void {
@@ -280,7 +298,7 @@ export function createAnalysisResultReadCoordinator(
   }
 
   const coordinator = {
-    list: { refresh, continue: continueList },
+    list: { refresh, refreshAfterJobSelection, continue: continueList },
     result: { open, retry }
   } as const;
   return Object.freeze({

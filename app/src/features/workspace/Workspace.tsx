@@ -533,7 +533,7 @@ export function Workspace({
       refreshSelectedJobAttempts: () =>
         executionAttemptReadCoordinator.refresh(),
       refreshSelectedJobResults: () =>
-        analysisResultReadCoordinator.list.refresh()
+        analysisResultReadCoordinator.list.refreshAfterJobSelection()
     }
   });
   const jobDirectoryConsequenceExecutor =

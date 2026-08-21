@@ -8250,7 +8250,7 @@ describe("Workspace credential and signed workflows", () => {
     await act(async () => Promise.resolve());
   });
 
-  it("exposes result content only after the byte check succeeds", async () => {
+  it("automatic Results 503 retry and result-byte admission", async () => {
     const user = userEvent.setup();
     const specification = testJobSpecification("13 C atoms; proton spectrum");
     const listed = await jobItemWithSpecification("job:first", specification);
@@ -8278,16 +8278,30 @@ describe("Workspace credential and signed workflows", () => {
         specification
       }
     }));
-    const runJobAnalysisResultList = vi.fn(async (): Promise<JobAnalysisResultListResult> => ({
-      status: "success",
-      httpStatus: 200,
-      response: {
-        schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
-        jobRef: TEST_JOB_REFS.first,
-        results: [resultItem],
-        nextCursor: null
-      }
-    }));
+    const runJobAnalysisResultList = vi
+      .fn<(
+        request: SignedJobAnalysisResultListRequest
+      ) => Promise<JobAnalysisResultListResult>>()
+      .mockResolvedValueOnce({
+        status: "problem",
+        httpStatus: 503,
+        problem: {
+          status: 503,
+          title: "Service unavailable",
+          requestId: "request:saturated"
+        },
+        problemSource: "problem-json"
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
+          jobRef: TEST_JOB_REFS.first,
+          results: [resultItem],
+          nextCursor: null
+        }
+      });
     const runJobAnalysisResultRead = vi.fn(async (): Promise<JobAnalysisResultReadResult> => ({
       status: "success",
       httpStatus: 200,
@@ -8313,10 +8327,12 @@ describe("Workspace credential and signed workflows", () => {
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
     await waitFor(() => expect(screen.getByText("provider:one")).toBeTruthy());
-    await waitFor(() => {
-      expect(runJobRead).toHaveBeenCalledOnce();
-      expect(runJobAnalysisResultList).toHaveBeenCalledOnce();
-    });
+    await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledTimes(2));
+    const firstSignatureInput = runJobAnalysisResultList.mock.calls[0]![0]
+      .signedRequest.headers["Signature-Input"];
+    const secondSignatureInput = runJobAnalysisResultList.mock.calls[1]![0]
+      .signedRequest.headers["Signature-Input"];
+    expect(firstSignatureInput).not.toBe(secondSignatureInput);
     await user.click(screen.getByRole("button", { name: new RegExp(`View result ${resultRef} from provider:one`) }));
     await screen.findByRole("region", { name: "Result content" });
     expect(runJobAnalysisResultList).toHaveBeenCalledWith(expect.objectContaining({
