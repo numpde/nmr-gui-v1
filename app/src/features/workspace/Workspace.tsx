@@ -1443,7 +1443,6 @@ export function Workspace({
     },
     jobList: {
       state: jobList,
-      selectedJobRef: selectedJobState?.target.selection ?? null,
       selectionDisabled: selectedJobMutationLocksContext({
         descriptionUpdate: jobDescriptionUpdate,
         deletion: jobDeletion,

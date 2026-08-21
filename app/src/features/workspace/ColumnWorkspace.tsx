@@ -204,6 +204,7 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
     ? []
     : analysisKindItemsForScope(analysisKindState, projectScope);
   const jobListState = snapshot.jobList.state;
+  const selectedJobRef = snapshot.jobScoped.selectedJob?.target.selection ?? null;
   const jobs = projectScope === undefined
     ? []
     : jobListResponseForScope(jobListState, projectScope)?.jobs ?? [];
@@ -394,7 +395,7 @@ function ColumnWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
           {jobs.map((job) => (
             <SelectableCard
               activationLabel={`Select ${job.description}`}
-              selected={snapshot.jobList.selectedJobRef === job.jobRef}
+              selected={selectedJobRef === job.jobRef}
               disabled={snapshot.jobList.selectionDisabled}
               key={job.jobRef}
               onActivate={() => commands.jobList.select(job.jobRef)}

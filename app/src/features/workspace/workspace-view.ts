@@ -128,7 +128,6 @@ export type WorkspaceSnapshot = Readonly<{
   }>;
   jobList: Readonly<{
     state: JobListState;
-    selectedJobRef: JobRef | null;
     selectionDisabled: boolean;
     refresh: JobListRefreshAdmission;
   }>;

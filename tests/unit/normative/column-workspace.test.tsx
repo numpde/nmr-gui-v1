@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { requireJobRef } from "../../../src/api/job-ref";
+import { requireJobDescription } from "../../../src/api/job-description";
 import {
   ColumnWorkspaceView
 } from "../../../src/features/workspace/ColumnWorkspace";
@@ -10,6 +11,8 @@ import type {
   WorkspaceCommands,
   WorkspaceSnapshot
 } from "../../../src/features/workspace/workspace-view";
+import { selectJobSnapshot } from "../../../src/features/workspace/selected-job-state";
+import { jobSnapshot } from "../helpers/job-snapshot";
 import {
   analysisKindRef,
   analysisResultRef,
@@ -48,6 +51,17 @@ describe("ColumnWorkspace", () => {
       projectRef: project
     };
     const jobScope = { ...projectScope, jobRef: job };
+    const jobFacts = jobSnapshot({
+      submitterRef: principal,
+      jobRef: job,
+      projectRef: project,
+      description: requireJobDescription(
+        "column workspace Job description",
+        "Reference job"
+      ),
+      analysisKindRef: analysis,
+      state: "open"
+    });
     const selectProject = vi.fn();
     const selectAnalysisKind = vi.fn();
     const selectJob = vi.fn();
@@ -132,23 +146,17 @@ describe("ColumnWorkspace", () => {
           response: {
             schemaId: "fixture",
             projectRef: project,
-            jobs: [{
-              jobRef: job,
-              projectRef: project,
-              description: "Reference job",
-              analysisKindRef: analysis,
-              state: "draft"
-            }],
+            jobs: [jobFacts],
             nextCursor: null
           },
           cursorHistory: [],
           httpStatus: 200
         },
-        selectedJobRef: job,
         selectionDisabled: false,
         refresh: { status: "ready" }
       },
       jobScoped: {
+        selectedJob: selectJobSnapshot(projectScope, jobFacts),
         currentJobScope: jobScope,
         selectedJobRead: { status: "idle" },
         executionAttempts: {
@@ -300,6 +308,7 @@ describe("ColumnWorkspace", () => {
     const jobSelection = within(jobCard).getByRole("button", {
       name: "Select Reference job"
     });
+    expect(jobCard.getAttribute("aria-current")).toBe("true");
     fireEvent.pointerDown(jobRefValue, {
       button: 0,
       clientX: 10,

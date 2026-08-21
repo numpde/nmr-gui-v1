@@ -176,11 +176,13 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
       onContinue: commands.analysisProvider.continue
     }
   };
+  const selectedJob = snapshot.jobScoped.selectedJob;
   const jobListPanel = {
     model: jobListPanelModel({
       ...snapshot.jobList,
       currentScope: project.currentScope,
       selectedProjectRef: project.selectedProjectRef,
+      selectedJobRef: selectedJob?.target.selection ?? null,
       refresh: jobListRefreshView(snapshot.jobList.refresh)
     }),
     actions: {
@@ -189,7 +191,6 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
       onSelect: commands.jobList.select
     }
   };
-  const selectedJob = snapshot.jobScoped.selectedJob;
   const selectedJobDescription = selectedJob?.observation === "conflicted"
     ? undefined
     : selectedJob?.snapshot.description;
