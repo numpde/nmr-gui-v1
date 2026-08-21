@@ -1,10 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 type CopyStatus = "idle" | "copied" | "failed";
-type CopyResult = Readonly<{
-  value: string;
-  status: Exclude<CopyStatus, "idle">;
-}>;
 
 export function CopyValueButton({
   value,
@@ -16,13 +12,10 @@ export function CopyValueButton({
   compact?: boolean;
 }) {
   const latestAttemptRef = useRef(0);
-  const [copyResult, setCopyResult] = useState<CopyResult | null>(null);
-  const copyStatus: CopyStatus = copyResult?.value === value
-    ? copyResult.status
-    : "idle";
+  const [copyStatus, setCopyStatus] = useState<CopyStatus>("idle");
   useLayoutEffect(() => {
     latestAttemptRef.current += 1;
-    setCopyResult(null);
+    setCopyStatus("idle");
   }, [value]);
 
   async function copyExactValue() {
@@ -34,11 +27,11 @@ export function CopyValueButton({
       }
       await navigator.clipboard.writeText(value);
       if (latestAttemptRef.current === attempt) {
-        setCopyResult({ value, status: "copied" });
+        setCopyStatus("copied");
       }
     } catch {
       if (latestAttemptRef.current === attempt) {
-        setCopyResult({ value, status: "failed" });
+        setCopyStatus("failed");
       }
     }
   }

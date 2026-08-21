@@ -414,7 +414,6 @@ export function Workspace({
   }
   function credentialChangeIsLocked(): boolean {
     return signedMutationLocksCredential() ||
-      credentialPersistence.busy ||
       credentialPersistence.commandIsActive();
   }
   function activeCredentialPersistenceIsLocked(): boolean {
