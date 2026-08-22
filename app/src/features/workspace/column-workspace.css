@@ -227,8 +227,9 @@
   height: 1em;
   margin-inline-start: 0.3em;
   color: #596275;
+  font-weight: 700;
   line-height: 1;
-  vertical-align: middle;
+  vertical-align: calc(0.5cap - 0.5em);
   cursor: help;
 }
 
