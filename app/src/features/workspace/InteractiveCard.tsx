@@ -14,18 +14,12 @@ type PointerGesture = {
 };
 
 type CardActivation =
-  | Readonly<{
-      kind: "selection";
-      label: string;
-      disabled: boolean;
-      selected: boolean;
-      onActivate: () => void;
-    }>
-  | Readonly<{
-      kind: "new-tab";
-      label: string;
-      href: string;
-    }>;
+  Readonly<{
+    label: string;
+    disabled: boolean;
+    selected: boolean;
+    onActivate: () => void;
+  }>;
 
 export function InteractiveCard({
   actions,
@@ -37,10 +31,9 @@ export function InteractiveCard({
   children: ReactNode;
 }>) {
   const activationButton = useRef<HTMLButtonElement>(null);
-  const activationLink = useRef<HTMLAnchorElement>(null);
   const pointerGesture = useRef<PointerGesture | null>(null);
   const [pressed, setPressed] = useState(false);
-  const disabled = activation.kind === "selection" && activation.disabled;
+  const disabled = activation.disabled;
 
   function rememberPointerOrigin(event: PointerEvent<HTMLElement>): void {
     if (
@@ -97,21 +90,14 @@ export function InteractiveCard({
       event.preventDefault();
       return;
     }
-    const control = activation.kind === "selection"
-      ? activationButton.current
-      : activationLink.current;
-    control?.focus({ preventScroll: true });
-    control?.click();
+    activationButton.current?.focus({ preventScroll: true });
+    activationButton.current?.click();
   }
 
   return (
     <article
       className="column-workspace__item column-workspace__interactive-card"
-      aria-current={
-        activation.kind === "selection" && activation.selected
-          ? "true"
-          : undefined
-      }
+      aria-current={activation.selected ? "true" : undefined}
       data-pressed={pressed ? "true" : undefined}
       onClick={activateUnlessDragging}
       onPointerCancel={cancelPointerGesture}
@@ -120,30 +106,18 @@ export function InteractiveCard({
       onPointerMove={rememberPointerMovement}
       onPointerUp={releasePointerPress}
     >
-      {activation.kind === "selection" ? (
-        <button
-          ref={activationButton}
-          className="column-workspace__card-activation"
-          type="button"
-          aria-label={activation.label}
-          aria-pressed={activation.selected}
-          disabled={activation.disabled}
-          onClick={(event) => {
-            event.stopPropagation();
-            activation.onActivate();
-          }}
-        />
-      ) : (
-        <a
-          ref={activationLink}
-          className="column-workspace__card-activation"
-          href={activation.href}
-          target="_blank"
-          rel="noopener"
-          aria-label={activation.label}
-          onClick={(event) => event.stopPropagation()}
-        />
-      )}
+      <button
+        ref={activationButton}
+        className="column-workspace__card-activation"
+        type="button"
+        aria-label={activation.label}
+        aria-pressed={activation.selected}
+        disabled={activation.disabled}
+        onClick={(event) => {
+          event.stopPropagation();
+          activation.onActivate();
+        }}
+      />
       <div className="column-workspace__card-content">{children}</div>
       {actions === undefined ? null : (
         <div className="column-workspace__actions">{actions}</div>

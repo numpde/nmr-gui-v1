@@ -79,7 +79,6 @@ export const ColumnCredential = forwardRef<
         <InteractiveCard
           key={`${facts.credentialId}:${facts.publicKeyFingerprint}`}
           activation={{
-            kind: "selection",
             label: `Load projects for ${facts.principalRef}`,
             selected,
             disabled: credentialInputLocked ||

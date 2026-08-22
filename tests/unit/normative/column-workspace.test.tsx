@@ -856,31 +856,14 @@ describe("ColumnWorkspace", () => {
     );
     expect(resultLink.target).toBe("_blank");
     expect(resultLink.rel).toBe("noopener");
+    expect(resultLink.draggable).toBe(false);
     const resultCard = resultLink.closest("article");
     if (resultCard === null) throw new Error("Missing linked Result card.");
-    const activateResult = vi.spyOn(resultLink, "click")
-      .mockImplementation(() => undefined);
-    fireEvent.click(within(resultCard).getByText("result.reference.v1"));
-    expect(activateResult).toHaveBeenCalledOnce();
-    fireEvent.click(within(resultCard).getByRole("button", {
+    expect(within(resultLink).getByText("result.reference.v1")).toBeTruthy();
+    const copyResultReference = within(resultCard).getByRole("button", {
       name: "Copy Result reference"
-    }));
-    expect(activateResult).toHaveBeenCalledOnce();
-    const resultRefValue = within(resultCard).getByLabelText(result);
-    fireEvent.pointerDown(resultRefValue, {
-      button: 0,
-      clientX: 10,
-      clientY: 10,
-      isPrimary: true,
-      pointerId: 5
     });
-    fireEvent.pointerMove(resultRefValue, {
-      clientX: 20,
-      clientY: 10,
-      pointerId: 5
-    });
-    fireEvent.click(resultRefValue, { clientX: 10, clientY: 10, detail: 1 });
-    expect(activateResult).toHaveBeenCalledOnce();
+    expect(resultLink.contains(copyResultReference)).toBe(false);
     const headerActions = [
       screen.getByRole("button", { name: "Add" }),
       screen.getByRole("button", { name: "Add job" }),

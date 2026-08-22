@@ -2,12 +2,14 @@ import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 
 export function ColumnOpaqueIdentifier({
   value,
-  label
+  label,
+  copy = "when-compacted"
 }: {
   value: string;
   label: string;
+  copy?: "when-compacted" | "never";
 }) {
   return (
-    <OpaqueIdentifier value={value} label={label} copy="when-compacted" />
+    <OpaqueIdentifier value={value} label={label} copy={copy} />
   );
 }

@@ -10,6 +10,7 @@ import {
 
 import "./column-workspace.css";
 
+import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
 import { buildResultViewerHref } from "../result-viewer/result-viewer-route";
 import { RelativeTime } from "../RelativeTime";
 import {
@@ -59,6 +60,7 @@ import {
 import { columnJobProviderSelection } from "./column-job-provider-selection";
 import type { JobCreatePanelMode } from "./job-create-panel-model";
 import type { WorkspaceViewProps } from "./workspace-view";
+import { CopyValueButton } from "../../ui/CopyValueButton";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 
 const JOB_SUBMISSION_STATE_LABEL: Readonly<Record<
@@ -401,7 +403,6 @@ function ColumnWorkspaceControls({
           {projects.map((project) => (
             <InteractiveCard
               activation={{
-                kind: "selection",
                 label: `Select Project ${project.projectRef}`,
                 selected: snapshot.projectScope.selectedProjectRef ===
                   project.projectRef,
@@ -453,7 +454,6 @@ function ColumnWorkspaceControls({
           {analysisKinds.map((analysisKind) => (
             <InteractiveCard
               activation={{
-                kind: "selection",
                 label: `Select ${analysisKind.name}`,
                 selected: snapshot.projectScope.selectedAnalysisKindRef ===
                   analysisKind.analysisKindRef,
@@ -656,7 +656,6 @@ function ColumnWorkspaceControls({
           {jobCreateCardVisible ? (
             <InteractiveCard
               activation={{
-                kind: "selection",
                 label: "Select Job submission",
                 selected: jobDetailsTarget === "job-create",
                 disabled: false,
@@ -707,7 +706,6 @@ function ColumnWorkspaceControls({
           {jobs.map((job) => (
             <InteractiveCard
               activation={{
-                kind: "selection",
                 label: `Select ${job.description}`,
                 selected: jobDetailsTarget === "selected-job" &&
                   selectedJobRef === job.jobRef,
@@ -860,54 +858,19 @@ function ColumnWorkspaceControls({
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
           {results.map((result) => {
-            const content = (
-              <>
-                <strong>
-                  <ColumnOpaqueIdentifier
-                    value={result.analysisResultRef}
-                    label="Result reference"
-                  />
-                </strong>
-                <ColumnOpaqueIdentifier
-                  value={result.resultSchemaId}
-                  label="Result schema ID"
-                />
-                <small className="column-workspace__metadata">
-                  <ColumnOpaqueIdentifier
-                    value={result.providerRef}
-                    label="Provider reference"
-                  />
-                  <span>·</span>
-                  <span>{result.resultByteLength} bytes</span>
-                </small>
-              </>
-            );
             const credentialRef = snapshot.identity.credential?.credentialId;
-            if (jobScope === undefined || credentialRef === undefined) {
-              return (
-                <article
-                  className="column-workspace__item"
-                  key={result.analysisResultRef}
-                >
-                  {content}
-                </article>
-              );
-            }
             return (
-              <InteractiveCard
+              <ColumnAnalysisResultCard
                 key={result.analysisResultRef}
-                activation={{
-                  kind: "new-tab",
-                  label: `Open Result ${result.analysisResultRef}`,
-                  href: buildResultViewerHref({
-                    jobRef: jobScope.jobRef,
-                    analysisResultRef: result.analysisResultRef,
-                    credentialRef
-                  })
-                }}
-              >
-                {content}
-              </InteractiveCard>
+                result={result}
+                href={jobScope === undefined || credentialRef === undefined
+                  ? undefined
+                  : buildResultViewerHref({
+                      jobRef: jobScope.jobRef,
+                      analysisResultRef: result.analysisResultRef,
+                      credentialRef
+                    })}
+              />
             );
           })}
           <ColumnCollectionState
@@ -925,6 +888,64 @@ function ColumnWorkspaceControls({
         </div>
       </WorkspaceColumn>
     </>
+  );
+}
+
+function ColumnAnalysisResultCard({
+  result,
+  href
+}: Readonly<{
+  result: AnalysisResultListItem;
+  href: string | undefined;
+}>) {
+  const content = (
+    <>
+      <strong>
+        <ColumnOpaqueIdentifier
+          value={result.analysisResultRef}
+          label="Result reference"
+          copy="never"
+        />
+      </strong>
+      <ColumnOpaqueIdentifier
+        value={result.resultSchemaId}
+        label="Result schema ID"
+        copy="never"
+      />
+      <small className="column-workspace__metadata">
+        <ColumnOpaqueIdentifier
+          value={result.providerRef}
+          label="Provider reference"
+          copy="never"
+        />
+        <span>·</span>
+        <span>{result.resultByteLength} bytes</span>
+      </small>
+    </>
+  );
+  return (
+    <article className={`column-workspace__item column-result-card${
+      href === undefined ? "" : " column-result-card--linked"
+    }`}>
+      {href === undefined ? (
+        <div className="column-result-card__body">{content}</div>
+      ) : (
+        <a
+          className="column-result-card__body column-result-card__link"
+          href={href}
+          target="_blank"
+          rel="noopener"
+          draggable={false}
+          aria-label={`Open Result ${result.analysisResultRef}`}
+        >
+          {content}
+        </a>
+      )}
+      <CopyValueButton
+        value={result.analysisResultRef}
+        label="Result reference"
+      />
+    </article>
   );
 }
 
