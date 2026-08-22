@@ -54,7 +54,6 @@
   box-sizing: border-box;
   min-width: 0;
   min-height: 0;
-  padding: 1rem;
   border-inline-end: 1px solid #d9d9d9;
 }
 
@@ -68,6 +67,7 @@
   align-items: center;
   gap: 0.75rem;
   min-height: 2rem;
+  padding: 1rem 1rem 0;
 }
 
 .column-workspace__header h2,
@@ -103,7 +103,8 @@
 
 .column-workspace__body {
   min-height: 0;
-  overflow-y: auto;
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
 }
 
 .column-workspace__content {
@@ -112,7 +113,7 @@
   box-sizing: border-box;
   gap: 0.75rem;
   min-height: 100%;
-  padding-top: 1rem;
+  padding: 1rem;
 }
 
 .column-workspace-root button {

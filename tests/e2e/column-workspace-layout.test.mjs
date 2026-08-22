@@ -21,6 +21,25 @@ test("column workspace keeps fixed columns in the scrolling viewport", {
     assert.ok(narrowWidths[0] > 0);
     assert.ok(narrowWidths.every((width) => width === narrowWidths[0]));
 
+    const initialResultLayout = await columns.last().evaluate((column) => {
+      const body = column.querySelector(".column-workspace__body");
+      const content = column.querySelector(".column-workspace__content");
+      if (!(body instanceof HTMLElement) || !(content instanceof HTMLElement)) {
+        throw new Error("Results column layout is incomplete.");
+      }
+      return {
+        rightInset: column.getBoundingClientRect().right -
+          body.getBoundingClientRect().right,
+        contentWidth: content.getBoundingClientRect().width,
+        overflowY: getComputedStyle(body).overflowY,
+        scrollbarGutter: getComputedStyle(body).scrollbarGutter
+      };
+    });
+    assert.ok(initialResultLayout.rightInset >= 0);
+    assert.ok(initialResultLayout.rightInset <= 1);
+    assert.equal(initialResultLayout.overflowY, "scroll");
+    assert.equal(initialResultLayout.scrollbarGutter, "stable");
+
     const longCardLayout = await columns.last().evaluate((column) => {
       const content = column.querySelector(".column-workspace__content");
       if (!(content instanceof HTMLElement)) {
@@ -37,6 +56,7 @@ test("column workspace keeps fixed columns in the scrolling viewport", {
       };
     });
     assert.ok(longCardLayout.cardWidth <= longCardLayout.contentWidth);
+    assert.equal(longCardLayout.contentWidth, initialResultLayout.contentWidth);
     const populatedWidths = await columns.evaluateAll((elements) =>
       elements.map((element) => element.getBoundingClientRect().width)
     );
@@ -71,7 +91,7 @@ test("column workspace keeps fixed columns in the scrolling viewport", {
           scrollTop: body.scrollTop
         };
       });
-    assert.equal(resultColumnScroll.overflowY, "auto");
+    assert.equal(resultColumnScroll.overflowY, "scroll");
     assert.ok(resultColumnScroll.scrollHeight > resultColumnScroll.clientHeight);
     assert.ok(resultColumnScroll.scrollTop > 0);
 
