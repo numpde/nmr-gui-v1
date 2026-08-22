@@ -345,6 +345,7 @@ describe("ColumnWorkspace", () => {
     fireEvent.pointerMove(viewport, { clientX: 40, pointerId: 2 });
     expect(viewport.scrollLeft).toBe(inertialScrollLeft);
     expect(cancelAnimationFrame).toHaveBeenCalledOnce();
+    fireEvent.pointerCancel(activeUserCard, { pointerId: 2 });
     fireEvent.pointerDown(viewport, {
       button: 0,
       clientX: 400,

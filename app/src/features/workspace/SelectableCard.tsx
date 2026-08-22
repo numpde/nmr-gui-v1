@@ -32,7 +32,7 @@ export function SelectableCard({
   const pointerGesture = useRef<PointerGesture | null>(null);
   const [pressed, setPressed] = useState(false);
 
-  function rememberPointerOrigin(event: PointerEvent<HTMLDivElement>): void {
+  function rememberPointerOrigin(event: PointerEvent<HTMLElement>): void {
     if (
       event.button !== 0 ||
       event.isPrimary === false ||
@@ -48,7 +48,7 @@ export function SelectableCard({
     setPressed(true);
   }
 
-  function rememberPointerMovement(event: PointerEvent<HTMLDivElement>): void {
+  function rememberPointerMovement(event: PointerEvent<HTMLElement>): void {
     const gesture = pointerGesture.current;
     if (gesture === null || gesture.pointerId !== event.pointerId) return;
     if (
@@ -57,24 +57,24 @@ export function SelectableCard({
     ) gesture.moved = true;
   }
 
-  function rememberPointerLeave(event: PointerEvent<HTMLDivElement>): void {
+  function rememberPointerLeave(event: PointerEvent<HTMLElement>): void {
     if (pointerGesture.current?.pointerId === event.pointerId) {
       pointerGesture.current.moved = true;
       setPressed(false);
     }
   }
 
-  function cancelPointerGesture(event: PointerEvent<HTMLDivElement>): void {
+  function cancelPointerGesture(event: PointerEvent<HTMLElement>): void {
     if (pointerGesture.current?.pointerId !== event.pointerId) return;
     pointerGesture.current = null;
     setPressed(false);
   }
 
-  function releasePointerPress(event: PointerEvent<HTMLDivElement>): void {
+  function releasePointerPress(event: PointerEvent<HTMLElement>): void {
     if (pointerGesture.current?.pointerId === event.pointerId) setPressed(false);
   }
 
-  function activateUnlessDragging(event: MouseEvent<HTMLDivElement>): void {
+  function activateUnlessDragging(event: MouseEvent<HTMLElement>): void {
     if (targetIsInteractive(event.target)) return;
     const gesture = pointerGesture.current;
     pointerGesture.current = null;
@@ -96,6 +96,12 @@ export function SelectableCard({
       className="column-workspace__item column-workspace__selectable-card"
       aria-current={selected ? "true" : undefined}
       data-pressed={pressed ? "true" : undefined}
+      onClick={activateUnlessDragging}
+      onPointerCancel={cancelPointerGesture}
+      onPointerDown={rememberPointerOrigin}
+      onPointerLeave={rememberPointerLeave}
+      onPointerMove={rememberPointerMovement}
+      onPointerUp={releasePointerPress}
     >
       <button
         ref={activationButton}
@@ -111,12 +117,6 @@ export function SelectableCard({
       />
       <div
         className="column-workspace__card-content"
-        onClick={activateUnlessDragging}
-        onPointerCancel={cancelPointerGesture}
-        onPointerDown={rememberPointerOrigin}
-        onPointerLeave={rememberPointerLeave}
-        onPointerMove={rememberPointerMovement}
-        onPointerUp={releasePointerPress}
       >
         {children}
       </div>

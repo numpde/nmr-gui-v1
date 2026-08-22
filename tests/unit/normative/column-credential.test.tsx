@@ -174,6 +174,14 @@ describe("ColumnCredential", () => {
     const forgetRemembered = within(rememberedCard).getByRole("button", {
       name: "Forget principal:user:remembered"
     });
+    const rememberedActions = forgetRemembered.parentElement;
+    expect(rememberedActions).not.toBeNull();
+    fireEvent.click(rememberedActions!);
+    expect(loadProjectsForCredential).toHaveBeenCalledWith(
+      "credential:user:remembered",
+      "sha256:remembered"
+    );
+    loadProjectsForCredential.mockClear();
     expect(forgetActive.textContent).toBe("×");
     expect(forgetRemembered.textContent).toBe("×");
     expect(retrySaving.textContent).toBe("↻");

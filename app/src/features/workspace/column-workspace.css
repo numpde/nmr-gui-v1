@@ -170,6 +170,8 @@
 
 .column-workspace__selectable-card {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   padding: 0;
   transition:
     border-color 100ms ease,
@@ -242,8 +244,9 @@
 .column-workspace__selectable-card > .column-workspace__actions {
   position: relative;
   z-index: 1;
+  align-self: start;
   justify-content: flex-end;
-  padding: 0 0.5rem 0.5rem;
+  padding: 0.75rem 0.75rem 0.75rem 0;
 }
 
 .column-workspace-viewport[data-panning="true"],
