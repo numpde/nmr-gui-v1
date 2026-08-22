@@ -9,6 +9,10 @@ import type {
 import type { SelectedJobDetailsPanelProps } from "./SelectedJobDetailsPanel";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { ColumnStateIndicator } from "./ColumnStateIndicator";
+import {
+  JOB_ANALYSIS_INPUT_HINT,
+  JOB_DESCRIPTION_HINT
+} from "./job-input-hints";
 import { RelativeTime } from "../RelativeTime";
 import { AdmittedButton } from "../../ui/AdmittedButton";
 
@@ -69,6 +73,7 @@ function JobCreateDetails({
         <span>Description</span>
         <textarea
           aria-label="Job description"
+          placeholder={JOB_DESCRIPTION_HINT}
           value={model.draft.description}
           readOnly={model.draft.locked}
           onChange={(event) => actions.onDescriptionChange(
@@ -80,6 +85,7 @@ function JobCreateDetails({
         <span>Analysis input</span>
         <textarea
           aria-label="Analysis input"
+          placeholder={JOB_ANALYSIS_INPUT_HINT}
           value={model.draft.specification}
           readOnly={model.draft.locked}
           onChange={(event) => actions.onSpecificationChange(

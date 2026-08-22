@@ -4,15 +4,15 @@ import { AdmittedButton } from "../../ui/AdmittedButton";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { useFocusOwnership } from "../focus-ownership";
 import { JobCreateUnconfirmedRecovery } from "./JobCreateUnconfirmedRecovery";
+import {
+  JOB_ANALYSIS_INPUT_HINT,
+  JOB_DESCRIPTION_HINT
+} from "./job-input-hints";
 import { PreviewFacts } from "./PreviewFacts";
 import type {
   JobCreatePanelMode,
   JobCreatePanelModel
 } from "./job-create-panel-model";
-
-const JOB_DESCRIPTION_HINT = "Describe this analysis job briefly.";
-const JOB_ANALYSIS_INPUT_HINT =
-  "Type/paste the data here. It will be sent to the analysis provider as-is.";
 
 export type JobCreatePanelActions = Readonly<{
   onDescriptionChange: (description: string) => void;

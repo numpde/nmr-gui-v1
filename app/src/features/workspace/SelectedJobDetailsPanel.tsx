@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
+import { JOB_DESCRIPTION_HINT } from "./job-input-hints";
 import { PreviewFacts } from "./PreviewFacts";
 import {
   formatTimestampForDisplay,
@@ -12,8 +13,6 @@ import type {
   SelectedJobDetailsPanelModel,
   SelectedJobDetailsView
 } from "./selected-job-details-panel-model";
-
-const JOB_UPDATE_DESCRIPTION_HINT = "Describe this analysis job briefly.";
 
 export type SelectedJobDetailsPanelActions = Readonly<{
   onSaveDescription: (description: string) => void;
@@ -194,7 +193,7 @@ function SelectedJobDescriptionEditor({
             aria-label="Human description"
             value={draft}
             readOnly={busy}
-            placeholder={JOB_UPDATE_DESCRIPTION_HINT}
+            placeholder={JOB_DESCRIPTION_HINT}
             aria-describedby="job-description-status"
             onChange={(event) => {
               const nextDraft = event.currentTarget.value;
