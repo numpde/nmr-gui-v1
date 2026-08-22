@@ -298,6 +298,92 @@ describe("ColumnWorkspace", () => {
     const jobDetails = screen.getByRole("region", { name: "Job details" });
     expect(within(jobDetails).getByText("Reference job")).toBeTruthy();
     expect(within(jobDetails).getByText("Reference analysis input")).toBeTruthy();
+    const selectedWithoutInput = selectJobSnapshot(projectScope, jobFacts)!;
+    const missingInputSnapshot = {
+      ...snapshot,
+      jobScoped: {
+        ...snapshot.jobScoped,
+        selectedJob: selectedWithoutInput
+      }
+    } as unknown as WorkspaceSnapshot;
+    view.rerender(
+      <ColumnWorkspaceView snapshot={missingInputSnapshot} commands={commands} />
+    );
+    const analysisInput = within(jobDetails).getByRole("region", {
+      name: "Analysis input"
+    });
+    expect(within(analysisInput).getByText("?")).toBeTruthy();
+    view.rerender(
+      <ColumnWorkspaceView
+        snapshot={{
+          ...missingInputSnapshot,
+          jobScoped: {
+            ...missingInputSnapshot.jobScoped,
+            selectedJobRead: {
+              status: "running",
+              target: selectedWithoutInput.target,
+              candidate: selectedWithoutInput
+            }
+          }
+        }}
+        commands={commands}
+      />
+    );
+    expect(within(analysisInput).getByText("↻")).toBeTruthy();
+    const changedUserSnapshot = {
+      ...snapshot,
+      projectScope: {
+        ...snapshot.projectScope,
+        currentScope: undefined,
+        projectDiscovery: { status: "idle" },
+        selectedProjectRef: null,
+        selectedAnalysisKindRef: null
+      },
+      analysisProvider: {
+        ...snapshot.analysisProvider,
+        currentScope: undefined
+      },
+      jobList: {
+        ...snapshot.jobList,
+        refresh: { status: "blocked", reason: "project-required" }
+      },
+      jobScoped: {
+        ...snapshot.jobScoped,
+        currentJobScope: undefined
+      }
+    } as unknown as WorkspaceSnapshot;
+    view.rerender(
+      <ColumnWorkspaceView snapshot={changedUserSnapshot} commands={commands} />
+    );
+    for (const column of [
+      "Projects",
+      "Analyses",
+      "Providers",
+      "Jobs",
+      "Job details",
+      "Attempts",
+      "Results"
+    ]) {
+      const state = within(screen.getByRole("region", { name: column }))
+        .getByRole("status");
+      expect(within(state).getByText("?")).toBeTruthy();
+      expect(within(state).queryByText("∅")).toBeNull();
+    }
+    const staleJobRefresh = within(
+      screen.getByRole("region", { name: "Job details" })
+    ).getByRole<HTMLButtonElement>("button", {
+      name: "Refresh job details"
+    });
+    expect(staleJobRefresh.disabled).toBe(true);
+    expect(staleJobRefresh.getAttribute("aria-busy")).toBe("false");
+    fireEvent.click(staleJobRefresh);
+    expect(refreshJobDetails).not.toHaveBeenCalled();
+    expect(within(screen.getByRole("region", { name: "Jobs" }))
+      .getByRole<HTMLButtonElement>("button", { name: "Refresh jobs" })
+      .disabled).toBe(true);
+    view.rerender(
+      <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
+    );
     const users = screen.getByRole("region", { name: "Users" });
     const activeUser = within(users).getByRole("button", {
       name: `Load projects for ${principal}`

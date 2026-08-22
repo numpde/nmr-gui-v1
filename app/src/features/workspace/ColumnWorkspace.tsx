@@ -28,7 +28,7 @@ import {
   type ColumnJobDetailsTarget
 } from "./ColumnJobDetails";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
-import { ColumnStateIndicator } from "./ColumnStateIndicator";
+import { ColumnCollectionState } from "./ColumnStateIndicator";
 import { SelectableCard } from "./SelectableCard";
 import { credentialImportIsOpen } from "./credential-import-workflow";
 import type { CredentialImportViewHandle } from "./credential-import-view";
@@ -323,6 +323,11 @@ function ColumnWorkspaceControls({
   const resultListIsCurrent = jobScope !== undefined &&
     resultListScope !== undefined &&
     sameJobRequestScope(resultListScope, jobScope);
+  const selectedJobIsCurrent = selectedJob !== undefined &&
+    projectScope !== undefined &&
+    sameProjectRequestScope(selectedJob.target.scope, projectScope);
+  const selectedJobInputIsLoading = selectedJobIsCurrent &&
+    selectedJobDetailReadIsRunningFor(detailRead, selectedJobScope);
   const detailReadIsCurrent = selectedJobDetailReadIsRunningFor(
     detailRead,
     jobScope
@@ -392,15 +397,16 @@ function ColumnWorkspaceControls({
               </strong>
             </SelectableCard>
           ))}
-          <ColumnStateIndicator
-            kind="loading"
-            label="Loading projects."
-            visible={projectsLoading && projects.length === 0}
-          />
-          <ColumnStateIndicator
-            kind="empty"
-            label="No projects."
-            visible={projectDiscovery.status === "success" && projects.length === 0}
+          <ColumnCollectionState
+            current={projectDiscovery.status !== "idle"}
+            loading={projectsLoading}
+            succeeded={projectDiscovery.status === "success"}
+            shownCount={projects.length}
+            labels={{
+              unknown: "Projects unknown.",
+              loading: "Loading projects.",
+              empty: "No projects."
+            }}
           />
           <FailureMessage state={projectDiscovery} visible />
         </div>
@@ -443,19 +449,16 @@ function ColumnWorkspaceControls({
               </small>
             </SelectableCard>
           ))}
-          <ColumnStateIndicator
-            kind="loading"
-            label="Loading analyses."
-            visible={analysesLoading && analysisKinds.length === 0}
-          />
-          <ColumnStateIndicator
-            kind="empty"
-            label="No analyses."
-            visible={
-              analysisKindState.status === "success" &&
-              analysisStateIsCurrent &&
-              analysisKinds.length === 0
-            }
+          <ColumnCollectionState
+            current={analysisStateIsCurrent}
+            loading={analysesLoading}
+            succeeded={analysisKindState.status === "success"}
+            shownCount={analysisKinds.length}
+            labels={{
+              unknown: "Analyses unknown.",
+              loading: "Loading analyses.",
+              empty: "No analyses."
+            }}
           />
           <FailureMessage
             state={analysisKindState}
@@ -488,19 +491,16 @@ function ColumnWorkspaceControls({
               </small>
             </article>
           ))}
-          <ColumnStateIndicator
-            kind="loading"
-            label="Loading providers."
-            visible={providersLoading && providers.length === 0}
-          />
-          <ColumnStateIndicator
-            kind="empty"
-            label="No providers."
-            visible={
-              providerState.status === "success" &&
-              providerStateIsCurrent &&
-              providers.length === 0
-            }
+          <ColumnCollectionState
+            current={providerStateIsCurrent}
+            loading={providersLoading}
+            succeeded={providerState.status === "success"}
+            shownCount={providers.length}
+            labels={{
+              unknown: "Providers unknown.",
+              loading: "Loading providers.",
+              empty: "No providers."
+            }}
           />
           <FailureMessage state={providerState} visible={providerStateIsCurrent} />
         </div>
@@ -617,20 +617,16 @@ function ColumnWorkspaceControls({
               </small>
             </SelectableCard>
           ))}
-          <ColumnStateIndicator
-            kind="loading"
-            label="Loading jobs."
-            visible={jobsLoading && jobs.length === 0}
-          />
-          <ColumnStateIndicator
-            kind="empty"
-            label="No jobs."
-            visible={
-              jobListState.status === "success" &&
-              jobStateIsCurrent &&
-              !jobCreateCardVisible &&
-              jobs.length === 0
-            }
+          <ColumnCollectionState
+            current={jobStateIsCurrent}
+            loading={jobsLoading}
+            succeeded={jobListState.status === "success"}
+            shownCount={jobs.length + (jobCreateCardVisible ? 1 : 0)}
+            labels={{
+              unknown: "Jobs unknown.",
+              loading: "Loading jobs.",
+              empty: "No jobs."
+            }}
           />
           <FailureMessage state={jobListState} visible={jobStateIsCurrent} />
         </div>
@@ -641,21 +637,16 @@ function ColumnWorkspaceControls({
         actions={(
           <ColumnRefreshButton
             label="Refresh job details"
-            busy={
-              jobDetailsTarget === "selected-job" &&
-              selectedJobDetailReadIsRunningFor(
-                detailRead,
-                selectedJobScope
-              )
-            }
+            busy={jobDetailsTarget === "selected-job" &&
+              selectedJobInputIsLoading}
             disabled={
               jobDetailsTarget !== "selected-job" ||
-              selectedJob === undefined ||
+              !selectedJobIsCurrent ||
               (attemptState.status === "running" && attemptStateIsCurrent) ||
               (resultList.status === "running" && resultListIsCurrent)
             }
             onClick={() => {
-              if (selectedJob !== undefined) {
+              if (selectedJob !== undefined && selectedJobIsCurrent) {
                 commands.selectedJob.refresh(selectedJob);
               }
             }}
@@ -666,6 +657,8 @@ function ColumnWorkspaceControls({
           target={jobDetailsTarget}
           jobCreate={jobCreatePanel}
           selectedJob={selectedJobDetailsPanel}
+          selectedJobIsCurrent={selectedJobIsCurrent}
+          selectedJobInputIsLoading={selectedJobInputIsLoading}
           cancellation={jobCancellationPanel}
           onOpenCreatedJob={() => {
             if (!jobCreatePanel.actions.onOpenCreatedJob()) return;
@@ -710,19 +703,16 @@ function ColumnWorkspaceControls({
               </small>
             </article>
           ))}
-          <ColumnStateIndicator
-            kind="loading"
-            label="Loading attempts."
-            visible={attemptsLoading && attempts.length === 0}
-          />
-          <ColumnStateIndicator
-            kind="empty"
-            label="No attempts."
-            visible={
-              attemptState.status === "success" &&
-              attemptStateIsCurrent &&
-              attempts.length === 0
-            }
+          <ColumnCollectionState
+            current={attemptStateIsCurrent}
+            loading={attemptsLoading}
+            succeeded={attemptState.status === "success"}
+            shownCount={attempts.length}
+            labels={{
+              unknown: "Attempts unknown.",
+              loading: "Loading attempts.",
+              empty: "No attempts."
+            }}
           />
           <FailureMessage state={attemptState} visible={attemptStateIsCurrent} />
         </div>
@@ -769,19 +759,16 @@ function ColumnWorkspaceControls({
               </small>
             </article>
           ))}
-          <ColumnStateIndicator
-            kind="loading"
-            label="Loading results."
-            visible={resultsLoading && results.length === 0}
-          />
-          <ColumnStateIndicator
-            kind="empty"
-            label="No results."
-            visible={
-              resultList.status === "success" &&
-              resultListIsCurrent &&
-              results.length === 0
-            }
+          <ColumnCollectionState
+            current={resultListIsCurrent}
+            loading={resultsLoading}
+            succeeded={resultList.status === "success"}
+            shownCount={results.length}
+            labels={{
+              unknown: "Results unknown.",
+              loading: "Loading results.",
+              empty: "No results."
+            }}
           />
           <FailureMessage state={resultList} visible={resultListIsCurrent} />
         </div>

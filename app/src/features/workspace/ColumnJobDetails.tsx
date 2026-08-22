@@ -24,16 +24,22 @@ export function ColumnJobDetails({
   target,
   jobCreate,
   selectedJob,
+  selectedJobIsCurrent,
+  selectedJobInputIsLoading,
   cancellation,
   onOpenCreatedJob
 }: Readonly<{
   target: ColumnJobDetailsTarget;
   jobCreate: JobCreatePanelProps;
   selectedJob: SelectedJobDetailsPanelProps;
+  selectedJobIsCurrent: boolean;
+  selectedJobInputIsLoading: boolean;
   cancellation: JobCancellationPanelProps;
   onOpenCreatedJob: () => void;
 }>) {
-  const selected = selectedJob.model.selected;
+  const selected = selectedJobIsCurrent ? selectedJob.model.selected : null;
+  const unrelatedRecovery = selectedJob.model.unrelatedRecovery;
+  const cancellationVisible = cancellation.model.cancellation.kind !== "idle";
   return (
     <div className="column-workspace__content" data-horizontal-pan-background>
       {target === "job-create" ? (
@@ -44,26 +50,30 @@ export function ColumnJobDetails({
         />
       ) : (
         <>
-          {selectedJob.model.unrelatedRecovery === null ? null : (
+          {unrelatedRecovery === null ? null : (
             <JobDescriptionRecovery
-              recovery={selectedJob.model.unrelatedRecovery}
+              recovery={unrelatedRecovery}
               actions={selectedJob.actions}
             />
           )}
-          {selected === null ? (
-            <ColumnStateIndicator kind="empty" label="No job selected." />
+          {selected === null && unrelatedRecovery === null &&
+            !cancellationVisible ? (
+            <ColumnStateIndicator kind="unknown" label="Job details unknown." />
           ) : (
-            <SelectedJobDetails
-              selected={selected}
-              actions={selectedJob.actions}
-            />
+            selected === null ? null : (
+              <SelectedJobDetails
+                selected={selected}
+                inputIsLoading={selectedJobInputIsLoading}
+                actions={selectedJob.actions}
+              />
+            )
           )}
         </>
       )}
       <ColumnJobCancellation
         model={cancellation.model}
         actions={cancellation.actions}
-        showSelectedAction={target === "selected-job"}
+        showSelectedAction={target === "selected-job" && selectedJobIsCurrent}
       />
     </div>
   );
@@ -275,9 +285,11 @@ function JobCreateActions({
 
 function SelectedJobDetails({
   selected,
+  inputIsLoading,
   actions
 }: Readonly<{
   selected: SelectedJobDetailsView;
+  inputIsLoading: boolean;
   actions: SelectedJobDetailsPanelProps["actions"];
 }>) {
   return (
@@ -322,7 +334,11 @@ function SelectedJobDetails({
         className="column-workspace__item"
         aria-label="Analysis input"
       >
-        <SelectedJobSpecification selected={selected} actions={actions} />
+        <SelectedJobSpecification
+          selected={selected}
+          inputIsLoading={inputIsLoading}
+          actions={actions}
+        />
       </section>
     </>
   );
@@ -330,9 +346,11 @@ function SelectedJobDetails({
 
 function SelectedJobSpecification({
   selected,
+  inputIsLoading,
   actions
 }: Readonly<{
   selected: SelectedJobDetailsView;
+  inputIsLoading: boolean;
   actions: SelectedJobDetailsPanelProps["actions"];
 }>) {
   switch (selected.specification.kind) {
@@ -353,8 +371,10 @@ function SelectedJobSpecification({
       </div>;
     case "loading":
       return <ColumnStateIndicator
-        kind="loading"
-        label={selected.specification.message}
+        kind={inputIsLoading ? "loading" : "unknown"}
+        label={inputIsLoading
+          ? selected.specification.message
+          : "Analysis input unknown."}
       />;
   }
 }

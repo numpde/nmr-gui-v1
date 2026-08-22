@@ -1,17 +1,60 @@
 type ColumnStateIndicatorProps = Readonly<{
-  kind: "empty" | "loading";
+  kind: "empty" | "loading" | "unknown";
   label: string;
-  visible?: boolean;
 }>;
+
+type ColumnCollectionStateKind = "empty" | "loading" | "unknown" | null;
+
+/** Maps a collection's read evidence to one mutually exclusive placeholder. */
+export function columnCollectionState({
+  current,
+  loading,
+  succeeded,
+  shownCount
+}: Readonly<{
+  current: boolean;
+  loading: boolean;
+  succeeded: boolean;
+  shownCount: number;
+}>): ColumnCollectionStateKind {
+  if (shownCount > 0) return null;
+  if (!current) return "unknown";
+  if (loading) return "loading";
+  if (succeeded) return "empty";
+  return null;
+}
+
+export function ColumnCollectionState({
+  current,
+  loading,
+  succeeded,
+  shownCount,
+  labels
+}: Readonly<{
+  current: boolean;
+  loading: boolean;
+  succeeded: boolean;
+  shownCount: number;
+  labels: Readonly<Record<Exclude<ColumnCollectionStateKind, null>, string>>;
+}>) {
+  const kind = columnCollectionState({
+    current,
+    loading,
+    succeeded,
+    shownCount
+  });
+  return kind === null
+    ? null
+    : <ColumnStateIndicator kind={kind} label={labels[kind]} />;
+}
 
 /** Presents a column's non-content state without displaying explanatory prose. */
 export function ColumnStateIndicator({
   kind,
-  label,
-  visible = true
+  label
 }: ColumnStateIndicatorProps) {
-  if (!visible) return null;
   const loading = kind === "loading";
+  const symbol = loading ? "↻" : kind === "empty" ? "∅" : "?";
   return (
     <p className="column-workspace__state-indicator" role="status">
       <span
@@ -19,7 +62,7 @@ export function ColumnStateIndicator({
         className={loading
           ? "column-workspace__loading-symbol"
           : undefined}
-      >{loading ? "↻" : "∅"}</span>
+      >{symbol}</span>
       <span className="column-workspace__state-label">{label}</span>
     </p>
   );
