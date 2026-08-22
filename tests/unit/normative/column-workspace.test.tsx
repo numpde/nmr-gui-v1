@@ -294,15 +294,28 @@ describe("ColumnWorkspace", () => {
     const renderStateUpdate = (
       state: WorkspaceSnapshot["jobScoped"]["stateUpdate"],
       selectedJob = snapshot.jobScoped.selectedJob
-    ) => view.rerender(
-      <ColumnWorkspaceView
-        snapshot={{
-          ...snapshot,
-          jobScoped: { ...snapshot.jobScoped, selectedJob, stateUpdate: state }
-        }}
-        commands={commands}
-      />
-    );
+    ) => {
+      const currentJobScope = selectedJob === undefined
+        ? undefined
+        : {
+            ...selectedJob.target.scope,
+            jobRef: selectedJob.target.selection
+          };
+      view.rerender(
+        <ColumnWorkspaceView
+          snapshot={{
+            ...snapshot,
+            jobScoped: {
+              ...snapshot.jobScoped,
+              selectedJob,
+              currentJobScope,
+              stateUpdate: state
+            }
+          }}
+          commands={commands}
+        />
+      );
+    };
 
     expect(screen.getAllByRole("heading", { level: 2 }).map((heading) =>
       heading.textContent
@@ -317,8 +330,45 @@ describe("ColumnWorkspace", () => {
       "Results"
     ]);
     const jobDetails = screen.getByRole("region", { name: "Job details" });
-    expect(within(jobDetails).getByText("Reference job")).toBeTruthy();
+    const selectedJobCard = within(jobDetails).getByText("Reference job")
+      .closest("article");
+    if (selectedJobCard === null) throw new Error("Missing selected Job card.");
+    const primaryFacts = selectedJobCard.querySelector<HTMLElement>(
+      ":scope > .column-job-details__facts"
+    );
+    if (primaryFacts === null) throw new Error("Missing primary Job facts.");
+    expect(within(primaryFacts).getAllByRole("term").map((term) =>
+      term.textContent
+    )).toEqual(["State", "Analysis", "Reference", "Created"]);
     expect(within(jobDetails).getByText("Reference analysis input")).toBeTruthy();
+    const additionalJobDetails = within(jobDetails).getByLabelText(
+      "Additional Job details"
+    ).closest("details");
+    if (additionalJobDetails === null) {
+      throw new Error("Additional Job details must use a native disclosure.");
+    }
+    expect(additionalJobDetails.open).toBe(false);
+    fireEvent.click(within(additionalJobDetails).getByLabelText(
+      "Additional Job details"
+    ));
+    expect(additionalJobDetails.open).toBe(true);
+    expect(within(additionalJobDetails).getAllByRole("term").map((term) =>
+      term.textContent
+    )).toEqual([
+      "Project",
+      "Submitter",
+      "Operation",
+      "Request fingerprint",
+      "Input fingerprint"
+    ]);
+    renderStateUpdate({ status: "idle" }, {
+      ...(selectJobSnapshot(projectScope, createdJobFacts)!),
+      specification: testJobSpecification("Created analysis input")
+    });
+    expect(within(jobDetails).getByText("Created reference job")).toBeTruthy();
+    expect(within(jobDetails).getByLabelText("Additional Job details")
+      .closest("details")?.open).toBe(false);
+    renderStateUpdate({ status: "idle" });
     const pauseJob = within(jobDetails).getByRole<HTMLButtonElement>(
       "button",
       { name: "Pause Job" }

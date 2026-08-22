@@ -326,33 +326,46 @@ function SelectedJobDetails({
             Showing the last successful Jobs refresh. Refresh Jobs before acting.
           </small>
         ) : null}
-        <dl className="column-job-details__facts">
+        <dl className="column-job-details__facts column-job-details__selected-facts">
+          <JobFact
+            label="State"
+            value={columnJobStateSentence(selected.facts.state)}
+          />
+          <JobFact label="Analysis" value={selected.facts.analysisKindRef} identifierLabel="Analysis kind reference" />
           <JobFact
             label="Reference"
             value={selected.facts.jobRef}
             identifierLabel="Job reference"
           />
-          <JobFact
-            label="State"
-            value={columnJobStateSentence(selected.facts.state)}
-          />
-          <JobFact label="Project" value={selected.facts.projectRef} identifierLabel="Project reference" />
-          <JobFact label="Analysis" value={selected.facts.analysisKindRef} identifierLabel="Analysis kind reference" />
-          <JobFact label="Submitter" value={selected.facts.submitterRef} identifierLabel="Submitter reference" />
-          <JobFact label="Operation" value={selected.facts.operationRef} identifierLabel="Operation reference" />
-          <JobFact
-            label="Request fingerprint"
-            value={selected.facts.requestFingerprint}
-            identifierLabel="Request fingerprint"
-          />
-          <JobFact
-            label="Input fingerprint"
-            value={selected.facts.specificationFingerprint}
-            identifierLabel="Specification fingerprint"
-          />
           <dt>Created</dt>
           <dd><RelativeTime timestamp={selected.facts.createdAt} /></dd>
         </dl>
+        <details
+          key={selected.resourceKey}
+          className="column-job-details__secondary-facts"
+        >
+          <summary
+            className="column-workspace__symbol-summary"
+            aria-label="Additional Job details"
+          >
+            <span aria-hidden="true">…</span>
+          </summary>
+          <dl className="column-job-details__facts column-job-details__selected-facts">
+            <JobFact label="Project" value={selected.facts.projectRef} identifierLabel="Project reference" />
+            <JobFact label="Submitter" value={selected.facts.submitterRef} identifierLabel="Submitter reference" />
+            <JobFact label="Operation" value={selected.facts.operationRef} identifierLabel="Operation reference" />
+            <JobFact
+              label="Request fingerprint"
+              value={selected.facts.requestFingerprint}
+              identifierLabel="Request fingerprint"
+            />
+            <JobFact
+              label="Input fingerprint"
+              value={selected.facts.specificationFingerprint}
+              identifierLabel="Specification fingerprint"
+            />
+          </dl>
+        </details>
         <SelectedJobDescriptionUpdate
           update={selected.descriptionUpdate}
           actions={actions}
