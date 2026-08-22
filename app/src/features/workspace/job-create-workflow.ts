@@ -106,6 +106,7 @@ type JobCreateRetryableWorkflow = Extract<
 >;
 
 export type JobCreateRetryBlock =
+  | "invalid-api-origin"
   | "api-origin"
   | "actor"
   | "credential-import";
@@ -484,7 +485,9 @@ export function jobCreateRetryDecision(
   }
   const attemptOrigin = jobCreateAttemptOrigin(workflow.attempt.url);
   const reason =
-    attemptOrigin === undefined || attemptOrigin !== context.apiOrigin
+    attemptOrigin === undefined
+      ? "invalid-api-origin"
+      : attemptOrigin !== context.apiOrigin
       ? "api-origin"
       : workflow.attempt.actorRef !== context.actorRef
         ? "actor"
@@ -502,10 +505,10 @@ export function jobCreateRetryBlockedMessage(
   const { workflow } = decision;
   const attemptOrigin = jobCreateAttemptOrigin(workflow.attempt.url);
   switch (decision.reason) {
+    case "invalid-api-origin":
+      return "This preserved submission has invalid API-origin information. Start a new submission.";
     case "api-origin":
-      return attemptOrigin === undefined
-        ? "This preserved submission has invalid API-origin information. Start a new submission."
-        : `This submission targets a different API origin. Restore ${attemptOrigin} to retry the preserved submission.`;
+      return `This submission targets a different API origin. Restore ${attemptOrigin} to retry the preserved submission.`;
     case "actor":
       return `Select or add ${workflow.attempt.actorRef} to retry the preserved submission.`;
     case "credential-import":

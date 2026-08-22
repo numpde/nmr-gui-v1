@@ -9,9 +9,11 @@ import {
   jobCreatePanelModel,
   type JobCreatePanelModelInput
 } from "../../../src/features/workspace/job-create-panel-model";
-import type {
-  JobCreateWorkflow,
-  PreparedJobCreateAttempt
+import {
+  jobCreateRetryBlockedMessage,
+  jobCreateRetryDecision,
+  type JobCreateWorkflow,
+  type PreparedJobCreateAttempt
 } from "../../../src/features/workspace/job-create-workflow";
 import { analysisKindRef, principalRef, projectRef } from "../helpers/public-api-refs";
 import { testJobSpecification } from "../helpers/job-specification";
@@ -156,13 +158,22 @@ describe("Job-create panel model", () => {
       attempt: { ...ATTEMPT, url: "not-a-url" },
       uncertainty: { cause: "network-error", message: "Outcome unknown." }
     };
-    const model = jobCreatePanelModel(input(workflow, {
-      retry: { status: "ready", workflow }
-    }));
+    const retry = jobCreateRetryDecision(workflow, {
+      apiOrigin: "https://api.example.test",
+      actorRef: ACTOR,
+      credentialImportRunning: false
+    });
+    if (retry.status !== "blocked") throw new Error("Expected blocked retry.");
+    const invalidMessage = jobCreateRetryBlockedMessage(retry);
+    const model = jobCreatePanelModel(input(workflow, { retry }));
 
     expect(model.mode).toMatchObject({
       kind: "unconfirmed",
-      recovery: { canRetrySubmission: false },
+      recovery: {
+        outcomeMessage: invalidMessage,
+        retryBlockedMessage: undefined,
+        canRetrySubmission: false
+      },
       focusStatus: true
     });
   });

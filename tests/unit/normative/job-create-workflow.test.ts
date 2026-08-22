@@ -174,6 +174,15 @@ describe("Job-create workflow", () => {
       actorRef: ACTOR,
       credentialImportRunning: false
     })).toMatchObject({ status: "blocked", reason: "api-origin" });
+    const invalidOriginWorkflow = {
+      ...workflow,
+      attempt: { ...workflow.attempt, url: "not-a-url" }
+    };
+    expect(jobCreateRetryDecision(invalidOriginWorkflow, {
+      apiOrigin: "https://api.example.test",
+      actorRef: ACTOR,
+      credentialImportRunning: false
+    })).toMatchObject({ status: "blocked", reason: "invalid-api-origin" });
     expect(jobCreateRetryDecision(workflow, {
       apiOrigin: "https://api.example.test",
       actorRef: principalRef("principal:two"),

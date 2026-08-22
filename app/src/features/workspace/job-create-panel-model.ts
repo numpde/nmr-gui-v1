@@ -14,9 +14,6 @@ import type {
   JobCreateStartBlockReason
 } from "./job-create-start-admission";
 
-const INVALID_RECOVERY_MESSAGE =
-  "This preserved submission has invalid API-origin information. Start a new submission.";
-
 export type JobCreateStartView =
   | Readonly<{ status: "ready" }>
   | Readonly<{ status: "blocked"; reason: JobCreateStartBlockReason }>;
@@ -198,30 +195,29 @@ function projectMode({
         statusMessage: jobCreateMessage(workflow)
       });
     case "unconfirmed": {
-      const invalid = projectedOrigin(workflow.attempt.url) === undefined;
-      const outcomeMessage = invalid
-        ? INVALID_RECOVERY_MESSAGE
-        : jobCreateMessage(workflow);
+      const invalidMessage = invalidRetryMessage(retry);
       return Object.freeze({
         kind: "unconfirmed",
         recovery: Object.freeze({
-          outcomeMessage,
-          retryBlockedMessage: invalid ? undefined : retryMessage(retry),
-          canRetrySubmission: !invalid && retry.status === "ready"
+          outcomeMessage: invalidMessage ?? jobCreateMessage(workflow),
+          retryBlockedMessage: invalidMessage === undefined
+            ? retryMessage(retry)
+            : undefined,
+          canRetrySubmission: retry.status === "ready"
         }),
-        focusStatus: invalid || retry.status === "blocked"
+        focusStatus: retry.status === "blocked"
       });
     }
     case "rejected": {
-      const valid = projectedOrigin(workflow.attempt.url) !== undefined;
+      const invalidMessage = invalidRetryMessage(retry);
       return Object.freeze({
         kind: "rejected",
-        outcomeMessage: valid
-          ? jobCreateMessage(workflow)
-          : INVALID_RECOVERY_MESSAGE,
-        retryBlockedMessage: valid ? retryMessage(retry) : undefined,
-        retryAllowed: valid && retry.status === "ready",
-        focusStatus: !valid || retry.status === "blocked"
+        outcomeMessage: invalidMessage ?? jobCreateMessage(workflow),
+        retryBlockedMessage: invalidMessage === undefined
+          ? retryMessage(retry)
+          : undefined,
+        retryAllowed: retry.status === "ready",
+        focusStatus: retry.status === "blocked"
       });
     }
     case "committed":
@@ -262,10 +258,11 @@ function retryMessage(decision: JobCreateRetryDecision): string | undefined {
     : undefined;
 }
 
-function projectedOrigin(url: string): string | undefined {
-  try {
-    return new URL(url).origin;
-  } catch {
-    return undefined;
-  }
+function invalidRetryMessage(
+  decision: JobCreateRetryDecision
+): string | undefined {
+  return decision.status === "blocked" &&
+    decision.reason === "invalid-api-origin"
+    ? jobCreateRetryBlockedMessage(decision)
+    : undefined;
 }
