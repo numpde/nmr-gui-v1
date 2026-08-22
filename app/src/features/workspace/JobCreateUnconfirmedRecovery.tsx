@@ -24,7 +24,7 @@ export function JobCreateUnconfirmedRecovery({
         ref={statusRef}
         tabIndex={-1}
       >
-        {view.statusMessage}
+        {view.retryBlockedMessage ?? view.outcomeMessage}
       </p>
       {view.canRetrySubmission ? (
         <div className="workflow-actions">

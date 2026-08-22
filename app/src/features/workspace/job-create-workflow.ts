@@ -498,9 +498,9 @@ export function jobCreateRetryBlockedMessage(
         ? "This preserved submission has invalid API-origin information. Start a new submission."
         : `This submission targets a different API origin. Restore ${attemptOrigin} to retry the preserved submission.`;
     case "actor":
-      return `This submission was signed as ${workflow.attempt.actorRef}. Import a credential for that principal to retry the preserved submission.`;
+      return `Select or add ${workflow.attempt.actorRef} to retry the preserved submission.`;
     case "credential-import":
-      return `${jobCreateMessage(workflow)} — Finish or cancel credential replacement before retrying.`;
+      return "Finish or cancel adding the user before retrying.";
   }
 }
 

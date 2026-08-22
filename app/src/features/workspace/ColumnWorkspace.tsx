@@ -45,11 +45,25 @@ import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
 import { sameProjectRequestScope } from "./project-request-scope";
 import { selectedJobDetailReadIsRunningFor } from "./selected-job-state";
 import {
+  jobCancellationPanelProps,
   jobCreatePanelProps,
   selectedJobDetailsPanelProps
 } from "./job-panel-bindings";
+import type { JobCreatePanelMode } from "./job-create-panel-model";
 import type { WorkspaceViewProps } from "./workspace-view";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
+
+const JOB_SUBMISSION_STATE_LABEL: Readonly<Record<
+  JobCreatePanelMode["kind"],
+  string
+>> = {
+  editing: "draft",
+  signing: "signing",
+  "awaiting-confirmation": "awaiting confirmation",
+  unconfirmed: "unconfirmed",
+  rejected: "rejected",
+  committed: "created"
+};
 
 export const ColumnWorkspaceView = forwardRef<
   CredentialImportViewHandle,
@@ -323,6 +337,21 @@ function ColumnWorkspaceControls({
     attemptStateIsCurrent;
   const resultsLoading = resultList.status === "running" && resultListIsCurrent;
   const jobCreatePanel = jobCreatePanelProps({ snapshot, commands });
+  const jobCancellationPanel = jobCancellationPanelProps({
+    snapshot,
+    commands
+  });
+  const jobCreateMode = jobCreatePanel.model.mode;
+  const createdJob = jobCreateMode.kind === "committed"
+    ? jobCreateMode.result
+    : undefined;
+  const jobSubmissionIdentity = createdJob?.jobRef ??
+    jobCreatePanel.model.draft.operationRef;
+  const jobSubmissionAnalysis = createdJob?.analysisKindRef ??
+    jobCreatePanel.model.draft.analysisKindRef;
+  const jobSubmissionState = createdJob?.replayed === true
+    ? "replayed"
+    : JOB_SUBMISSION_STATE_LABEL[jobCreateMode.kind];
   const selectedJobDetailsPanel = selectedJobDetailsPanelProps({
     snapshot,
     commands
@@ -520,6 +549,40 @@ function ColumnWorkspaceControls({
               <strong>
                 {jobCreatePanel.model.draft.description.trim() || "New job"}
               </strong>
+              <small>
+                {jobSubmissionIdentity === null ? (
+                  <>
+                    <span aria-hidden="true">—</span>
+                    <span className="column-workspace__state-label">
+                      Operation reference not assigned
+                    </span>
+                  </>
+                ) : (
+                  <ColumnOpaqueIdentifier
+                    value={jobSubmissionIdentity}
+                    label={createdJob === undefined
+                      ? "Operation reference"
+                      : "Job reference"}
+                  />
+                )}
+              </small>
+              <small className="column-workspace__metadata">
+                {jobSubmissionAnalysis === null ? (
+                  <>
+                    <span aria-hidden="true">—</span>
+                    <span className="column-workspace__state-label">
+                      Analysis kind not selected
+                    </span>
+                  </>
+                ) : (
+                  <ColumnOpaqueIdentifier
+                    value={jobSubmissionAnalysis}
+                    label="Analysis kind reference"
+                  />
+                )}
+                <span>·</span>
+                <span>{jobSubmissionState}</span>
+              </small>
             </SelectableCard>
           ) : null}
           {jobs.map((job) => (
@@ -603,6 +666,7 @@ function ColumnWorkspaceControls({
           target={jobDetailsTarget}
           jobCreate={jobCreatePanel}
           selectedJob={selectedJobDetailsPanel}
+          cancellation={jobCancellationPanel}
           onOpenCreatedJob={() => {
             if (!jobCreatePanel.actions.onOpenCreatedJob()) return;
             setOpeningCreatedJob(true);

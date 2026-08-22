@@ -314,6 +314,11 @@ function CancellationAttempt({
               credential for that principal to resume it.
             </p>
           ) : null}
+          {view.resume.kind === "blocked" && view.resume.addingUser ? (
+            <p role="status">
+              Finish or cancel adding the user to resume this cancellation.
+            </p>
+          ) : null}
           <button
             type="button"
             className="secondary-button"
@@ -350,7 +355,7 @@ function RetryBlock({ view }: Readonly<{ view: JobCancellationRetryBlockView }>)
       </p>;
     case "credential-import":
       return <p role="status">
-        Finish or cancel credential replacement before retrying.
+        Finish or cancel adding the user before retrying.
       </p>;
     case "credential-not-ready":
       return <p role="status">

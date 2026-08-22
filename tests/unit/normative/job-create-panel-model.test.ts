@@ -93,7 +93,11 @@ describe("Job-create panel model", () => {
   });
 
   it("projects blocked create admission as an editing status", () => {
-    const workflow: JobCreateWorkflow = { tag: "editing", draft: ATTEMPT.draft };
+    const workflow: JobCreateWorkflow = {
+      tag: "editing",
+      draft: ATTEMPT.draft,
+      issue: "Preparation failed. No request was sent."
+    };
     const model = jobCreatePanelModel(input(workflow, {
       start: { status: "blocked", reason: "project-required" }
     }));
@@ -101,7 +105,8 @@ describe("Job-create panel model", () => {
     expect(model.mode).toEqual({
       kind: "editing",
       start: { status: "blocked", reason: "project-required" },
-      statusMessage: "No project selected."
+      admissionMessage: "No project selected.",
+      issueMessage: "Preparation failed. No request was sent."
     });
   });
 
@@ -134,7 +139,12 @@ describe("Job-create panel model", () => {
 
     expect(model.mode).toMatchObject({
       kind: "unconfirmed",
-      recovery: { canRetrySubmission: false },
+      recovery: {
+        outcomeMessage: "Outcome unknown.",
+        retryBlockedMessage:
+          `Select or add ${ACTOR} to retry the preserved submission.`,
+        canRetrySubmission: false
+      },
       focusStatus: true
     });
   });

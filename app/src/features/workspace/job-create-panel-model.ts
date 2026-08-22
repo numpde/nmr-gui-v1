@@ -31,14 +31,16 @@ export type JobCreateDraftView = Readonly<{
 }>;
 
 export type JobCreateUnconfirmedRecoveryView = Readonly<{
-  statusMessage: string;
+  outcomeMessage: string;
+  retryBlockedMessage: string | undefined;
   canRetrySubmission: boolean;
 }>;
 
 export type JobCreateEditingView = Readonly<{
   kind: "editing";
   start: JobCreateStartView;
-  statusMessage: string | undefined;
+  admissionMessage: string | undefined;
+  issueMessage: string | undefined;
 }>;
 
 export type JobCreateSigningView = Readonly<{
@@ -56,14 +58,14 @@ export type JobCreateAwaitingView = Readonly<{
 
 export type JobCreateUnconfirmedView = Readonly<{
   kind: "unconfirmed";
-  statusMessage: string;
   recovery: JobCreateUnconfirmedRecoveryView;
   focusStatus: boolean;
 }>;
 
 export type JobCreateRejectedView = Readonly<{
   kind: "rejected";
-  statusMessage: string;
+  outcomeMessage: string;
+  retryBlockedMessage: string | undefined;
   retryAllowed: boolean;
   focusStatus: boolean;
 }>;
@@ -120,9 +122,9 @@ export function jobCreateStartBlockedMessage(
 ): string {
   switch (reason) {
     case "credential-import":
-      return "Finish or cancel credential import before creating a Job.";
+      return "Finish or cancel adding the user before creating a Job.";
     case "credential-required":
-      return "Import a signing credential under an HTTPS API origin before creating a Job.";
+      return "Add or select a user with signing access under an HTTPS API origin before creating a Job.";
     case "project-loading":
       return "Wait for Project loading to finish before creating a Job.";
     case "project-required":
@@ -173,9 +175,10 @@ function projectMode({
       return Object.freeze({
         kind: "editing",
         start: copyStartView(start),
-        statusMessage: start.status === "blocked"
+        admissionMessage: start.status === "blocked"
           ? jobCreateStartBlockedMessage(start.reason)
-          : jobCreateMessage(workflow)
+          : undefined,
+        issueMessage: jobCreateMessage(workflow)
       });
     case "signing":
       return Object.freeze({
@@ -194,14 +197,14 @@ function projectMode({
       });
     case "unconfirmed": {
       const invalid = projectedOrigin(workflow.attempt.url) === undefined;
-      const statusMessage = invalid
+      const outcomeMessage = invalid
         ? INVALID_RECOVERY_MESSAGE
-        : retryMessage(retry) ?? jobCreateMessage(workflow);
+        : jobCreateMessage(workflow);
       return Object.freeze({
         kind: "unconfirmed",
-        statusMessage,
         recovery: Object.freeze({
-          statusMessage,
+          outcomeMessage,
+          retryBlockedMessage: invalid ? undefined : retryMessage(retry),
           canRetrySubmission: !invalid && retry.status === "ready"
         }),
         focusStatus: invalid || retry.status === "blocked"
@@ -211,9 +214,10 @@ function projectMode({
       const valid = projectedOrigin(workflow.attempt.url) !== undefined;
       return Object.freeze({
         kind: "rejected",
-        statusMessage: valid
-          ? retryMessage(retry) ?? jobCreateMessage(workflow)
+        outcomeMessage: valid
+          ? jobCreateMessage(workflow)
           : INVALID_RECOVERY_MESSAGE,
+        retryBlockedMessage: valid ? retryMessage(retry) : undefined,
         retryAllowed: valid && retry.status === "ready",
         focusStatus: !valid || retry.status === "blocked"
       });

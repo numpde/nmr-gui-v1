@@ -1,5 +1,6 @@
 /** Renders either the selected persisted Job or the current Job submission. */
 import type { JobCreatePanelProps } from "./JobCreatePanel";
+import type { JobCancellationPanelProps } from "./JobCancellationPanel";
 import type { JobCreatePanelMode } from "./job-create-panel-model";
 import type {
   JobDescriptionRecoveryView,
@@ -8,6 +9,7 @@ import type {
 } from "./selected-job-details-panel-model";
 import type { SelectedJobDetailsPanelProps } from "./SelectedJobDetailsPanel";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
+import { ColumnJobCancellation } from "./ColumnJobCancellation";
 import { ColumnStateIndicator } from "./ColumnStateIndicator";
 import {
   JOB_ANALYSIS_INPUT_HINT,
@@ -22,11 +24,13 @@ export function ColumnJobDetails({
   target,
   jobCreate,
   selectedJob,
+  cancellation,
   onOpenCreatedJob
 }: Readonly<{
   target: ColumnJobDetailsTarget;
   jobCreate: JobCreatePanelProps;
   selectedJob: SelectedJobDetailsPanelProps;
+  cancellation: JobCancellationPanelProps;
   onOpenCreatedJob: () => void;
 }>) {
   const selected = selectedJob.model.selected;
@@ -56,6 +60,11 @@ export function ColumnJobDetails({
           )}
         </>
       )}
+      <ColumnJobCancellation
+        model={cancellation.model}
+        actions={cancellation.actions}
+        showSelectedAction={target === "selected-job"}
+      />
     </div>
   );
 }
@@ -67,68 +76,70 @@ function JobCreateDetails({
 }: JobCreatePanelProps & Readonly<{ onOpenCreatedJob: () => void }>) {
   const committed = model.mode.kind === "committed" ? model.mode : null;
   return (
-    <article className="column-workspace__item">
-      <strong>New job</strong>
-      <label className="column-workspace__field">
-        <span>Description</span>
-        <textarea
-          aria-label="Job description"
-          placeholder={JOB_DESCRIPTION_HINT}
-          value={model.draft.description}
-          readOnly={model.draft.locked}
-          onChange={(event) => actions.onDescriptionChange(
-            event.currentTarget.value
-          )}
-        />
-      </label>
-      <label className="column-workspace__field">
-        <span>Analysis input</span>
-        <textarea
-          aria-label="Analysis input"
-          placeholder={JOB_ANALYSIS_INPUT_HINT}
-          value={model.draft.specification}
-          readOnly={model.draft.locked}
-          onChange={(event) => actions.onSpecificationChange(
-            event.currentTarget.value
-          )}
-        />
-      </label>
+    <>
+      <article className="column-workspace__item">
+        <div className="column-workspace__field">
+          <textarea
+            aria-label="Job description"
+            placeholder={JOB_DESCRIPTION_HINT}
+            value={model.draft.description}
+            readOnly={model.draft.locked}
+            onChange={(event) => actions.onDescriptionChange(
+              event.currentTarget.value
+            )}
+          />
+        </div>
+        <dl className="column-job-details__facts">
+          <JobFact
+            label="Project"
+            value={committed?.result.projectRef ?? model.draft.displayedProjectRef}
+            identifierLabel="Project reference"
+          />
+          <JobFact
+            label="Analysis"
+            value={committed?.result.analysisKindRef ?? model.draft.analysisKindRef}
+            identifierLabel="Analysis kind reference"
+          />
+          <JobFact
+            label="Operation"
+            value={model.draft.operationRef}
+            identifierLabel="Operation reference"
+          />
+          {committed === null ? null : <>
+            <JobFact
+              label="Job"
+              value={committed.result.jobRef}
+              identifierLabel="Created Job reference"
+            />
+            <JobFact label="HTTP status" value={String(committed.result.httpStatus)} />
+            <JobFact
+              label="Input fingerprint"
+              value={committed.result.specificationFingerprint}
+              identifierLabel="Specification fingerprint"
+            />
+          </>}
+        </dl>
+      </article>
+      <div className="column-workspace__item">
+        <div className="column-workspace__field">
+          <textarea
+            className="column-job-details__expanding-input"
+            aria-label="Analysis input"
+            placeholder={JOB_ANALYSIS_INPUT_HINT}
+            value={model.draft.specification}
+            readOnly={model.draft.locked}
+            onChange={(event) => actions.onSpecificationChange(
+              event.currentTarget.value
+            )}
+          />
+        </div>
+      </div>
       <JobCreateActions
         mode={model.mode}
         actions={actions}
         onOpenCreatedJob={onOpenCreatedJob}
       />
-      <dl className="column-job-details__facts">
-        <JobFact
-          label="Project"
-          value={committed?.result.projectRef ?? model.draft.displayedProjectRef}
-          identifierLabel="Project reference"
-        />
-        <JobFact
-          label="Analysis"
-          value={committed?.result.analysisKindRef ?? model.draft.analysisKindRef}
-          identifierLabel="Analysis kind reference"
-        />
-        <JobFact
-          label="Operation"
-          value={model.draft.operationRef}
-          identifierLabel="Operation reference"
-        />
-        {committed === null ? null : <>
-          <JobFact
-            label="Job"
-            value={committed.result.jobRef}
-            identifierLabel="Created Job reference"
-          />
-          <JobFact label="HTTP status" value={String(committed.result.httpStatus)} />
-          <JobFact
-            label="Input fingerprint"
-            value={committed.result.specificationFingerprint}
-            identifierLabel="Specification fingerprint"
-          />
-        </>}
-      </dl>
-    </article>
+    </>
   );
 }
 
@@ -146,17 +157,20 @@ function JobCreateActions({
       return <div className="column-workspace__actions">
         <AdmittedButton
           blocked={mode.start.status === "blocked"}
-          aria-describedby={mode.statusMessage === undefined
+          aria-describedby={mode.admissionMessage === undefined
             ? undefined
             : "column-job-create-admission-status"}
           onClick={actions.onSubmit}
         >Create job</AdmittedButton>
-        {mode.statusMessage === undefined
+        {mode.admissionMessage === undefined
           ? null
           : <span
+              className="column-workspace__state-label"
               id="column-job-create-admission-status"
-              role="status"
-            >{mode.statusMessage}</span>}
+            >{mode.admissionMessage}</span>}
+        {mode.issueMessage === undefined
+          ? null
+          : <span role="alert">{mode.issueMessage}</span>}
       </div>;
     case "signing":
       return <div className="column-workspace__actions">
@@ -183,26 +197,39 @@ function JobCreateActions({
         <button
           type="button"
           disabled={!mode.recovery.canRetrySubmission}
+          aria-describedby={mode.recovery.retryBlockedMessage === undefined
+            ? undefined
+            : "column-job-create-retry-status"}
           onClick={actions.onRetrySameSubmission}
         >Retry same submission</button>
-        <span role="status">{mode.statusMessage}</span>
+        <span role="status">{mode.recovery.outcomeMessage}</span>
+        {mode.recovery.retryBlockedMessage === undefined ? null : (
+          <span
+            className="column-workspace__state-label"
+            id="column-job-create-retry-status"
+          >{mode.recovery.retryBlockedMessage}</span>
+        )}
       </div>;
     case "rejected":
       return <div className="column-workspace__actions">
         <button
           type="button"
           disabled={!mode.retryAllowed}
+          aria-describedby={mode.retryBlockedMessage === undefined
+            ? undefined
+            : "column-job-create-retry-status"}
           onClick={actions.onRetrySameSubmission}
         >Try same submission again</button>
-        <span role="status">{mode.statusMessage}</span>
+        <span role="status">{mode.outcomeMessage}</span>
+        {mode.retryBlockedMessage === undefined ? null : (
+          <span
+            className="column-workspace__state-label"
+            id="column-job-create-retry-status"
+          >{mode.retryBlockedMessage}</span>
+        )}
       </div>;
     case "committed":
       return <div className="column-workspace__actions">
-        <span role="status">
-          {mode.result.replayed
-            ? "Existing job returned from an exact replay."
-            : "Job created."}
-        </span>
         <button
           type="button"
           disabled={!mode.openCreatedJobAllowed}
@@ -211,6 +238,11 @@ function JobCreateActions({
         <button type="button" onClick={actions.onStartNewSubmission}>
           Start new job
         </button>
+        <span role="status">
+          {mode.result.replayed
+            ? "Existing job returned from an exact replay."
+            : "Job created."}
+        </span>
       </div>;
   }
 }
@@ -223,43 +255,50 @@ function SelectedJobDetails({
   actions: SelectedJobDetailsPanelProps["actions"];
 }>) {
   return (
-    <article className="column-workspace__item">
-      <strong>{selected.currentDescription}</strong>
-      {selected.retained ? (
-        <small role="status">
-          Showing the last successful Jobs refresh. Refresh Jobs before acting.
-        </small>
-      ) : null}
-      <dl className="column-job-details__facts">
-        <JobFact
-          label="Reference"
-          value={selected.facts.jobRef}
-          identifierLabel="Job reference"
+    <>
+      <article className="column-workspace__item">
+        <strong>{selected.currentDescription}</strong>
+        {selected.retained ? (
+          <small role="status">
+            Showing the last successful Jobs refresh. Refresh Jobs before acting.
+          </small>
+        ) : null}
+        <dl className="column-job-details__facts">
+          <JobFact
+            label="Reference"
+            value={selected.facts.jobRef}
+            identifierLabel="Job reference"
+          />
+          <JobFact label="State" value={selected.facts.state} />
+          <JobFact label="Project" value={selected.facts.projectRef} identifierLabel="Project reference" />
+          <JobFact label="Analysis" value={selected.facts.analysisKindRef} identifierLabel="Analysis kind reference" />
+          <JobFact label="Submitter" value={selected.facts.submitterRef} identifierLabel="Submitter reference" />
+          <JobFact label="Operation" value={selected.facts.operationRef} identifierLabel="Operation reference" />
+          <JobFact
+            label="Request fingerprint"
+            value={selected.facts.requestFingerprint}
+            identifierLabel="Request fingerprint"
+          />
+          <JobFact
+            label="Input fingerprint"
+            value={selected.facts.specificationFingerprint}
+            identifierLabel="Specification fingerprint"
+          />
+          <dt>Created</dt>
+          <dd><RelativeTime timestamp={selected.facts.createdAt} /></dd>
+        </dl>
+        <SelectedJobDescriptionUpdate
+          update={selected.descriptionUpdate}
+          actions={actions}
         />
-        <JobFact label="State" value={selected.facts.state} />
-        <JobFact label="Project" value={selected.facts.projectRef} identifierLabel="Project reference" />
-        <JobFact label="Analysis" value={selected.facts.analysisKindRef} identifierLabel="Analysis kind reference" />
-        <JobFact label="Submitter" value={selected.facts.submitterRef} identifierLabel="Submitter reference" />
-        <JobFact label="Operation" value={selected.facts.operationRef} identifierLabel="Operation reference" />
-        <JobFact
-          label="Request fingerprint"
-          value={selected.facts.requestFingerprint}
-          identifierLabel="Request fingerprint"
-        />
-        <JobFact
-          label="Input fingerprint"
-          value={selected.facts.specificationFingerprint}
-          identifierLabel="Specification fingerprint"
-        />
-        <dt>Created</dt>
-        <dd><RelativeTime timestamp={selected.facts.createdAt} /></dd>
-      </dl>
-      <SelectedJobDescriptionUpdate
-        update={selected.descriptionUpdate}
-        actions={actions}
-      />
-      <SelectedJobSpecification selected={selected} actions={actions} />
-    </article>
+      </article>
+      <section
+        className="column-workspace__item"
+        aria-label="Analysis input"
+      >
+        <SelectedJobSpecification selected={selected} actions={actions} />
+      </section>
+    </>
   );
 }
 
@@ -272,10 +311,9 @@ function SelectedJobSpecification({
 }>) {
   switch (selected.specification.kind) {
     case "loaded":
-      return <label className="column-workspace__field">
-        <span>Analysis input</span>
-        <textarea readOnly value={selected.specification.specification} />
-      </label>;
+      return <pre className="column-job-details__specification">{
+        selected.specification.specification
+      }</pre>;
     case "conflicted":
       return <p role="alert">{selected.specification.message}</p>;
     case "error":

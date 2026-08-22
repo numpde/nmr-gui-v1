@@ -217,6 +217,18 @@ describe("Job-cancellation panel model", () => {
       .toMatchObject({ kind: "not-tracked", resume: { kind: "ready" } });
     expect(jobCancellationPanelModel(input({
       state: stopped,
+      credentialImportRunning: true
+    })).cancellation).toMatchObject({
+      kind: "not-tracked",
+      resume: {
+        kind: "blocked",
+        restoreApiOrigin: null,
+        restoreActorRef: null,
+        addingUser: true
+      }
+    });
+    expect(jobCancellationPanelModel(input({
+      state: stopped,
       currentApiOrigin: "https://other.example.test",
       currentPrincipalRef: principalRef("principal:other"),
       credentialImportRunning: true
@@ -225,7 +237,8 @@ describe("Job-cancellation panel model", () => {
       resume: {
         kind: "blocked",
         restoreApiOrigin: ATTEMPT.apiOrigin,
-        restoreActorRef: ACTOR
+        restoreActorRef: ACTOR,
+        addingUser: true
       }
     });
   });

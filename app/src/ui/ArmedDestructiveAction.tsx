@@ -2,13 +2,27 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 
 const ARMING_DURATION_MS = 2500;
 
-export type ArmedDestructiveActionProps = Readonly<{
+type ArmedDestructiveActionSharedProps = Readonly<{
   onConfirm: () => void;
   label: string;
   confirmationLabel: string;
   children?: ReactNode;
   disabled?: boolean;
+  "aria-describedby"?: string | undefined;
 }>;
+
+export type ArmedDestructiveActionProps = ArmedDestructiveActionSharedProps & (
+  | Readonly<{
+      armed?: undefined;
+      onArm?: undefined;
+      onDisarm?: undefined;
+    }>
+  | Readonly<{
+      armed: boolean;
+      onArm: () => void;
+      onDisarm: () => void;
+    }>
+);
 
 /** Require a second activation of the same focused control for destructive work. */
 export function ArmedDestructiveAction({
@@ -16,35 +30,67 @@ export function ArmedDestructiveAction({
   label,
   confirmationLabel,
   children,
-  disabled = false
+  disabled = false,
+  "aria-describedby": ariaDescribedBy,
+  ...control
 }: ArmedDestructiveActionProps) {
-  const [armed, setArmed] = useState(false);
+  const [localArmed, setLocalArmed] = useState(false);
+  const controlled = control.armed !== undefined;
+  const armed = controlled ? control.armed : localArmed;
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onDisarmRef = useRef(control.onDisarm);
+  const controlledDisarmRequestedRef = useRef(false);
+  onDisarmRef.current = control.onDisarm;
 
   useEffect(() => () => {
     if (timeoutRef.current !== null) clearTimeout(timeoutRef.current);
   }, []);
 
-  function disarm() {
+  function clearDisarmTimer() {
     if (timeoutRef.current !== null) {
       clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
     }
-    setArmed(false);
+  }
+
+  function disarm() {
+    clearDisarmTimer();
+    if (controlled) {
+      if (!armed) return;
+      if (controlledDisarmRequestedRef.current) return;
+      controlledDisarmRequestedRef.current = true;
+      onDisarmRef.current?.();
+    } else {
+      setLocalArmed(false);
+    }
   }
 
   useEffect(() => {
-    if (disabled) disarm();
-  }, [disabled]);
+    if (disabled && !controlled) disarm();
+  }, [disabled, controlled]);
+
+  useEffect(() => {
+    if (!controlled) return;
+    clearDisarmTimer();
+    controlledDisarmRequestedRef.current = false;
+    if (armed) {
+      timeoutRef.current = setTimeout(disarm, ARMING_DURATION_MS);
+    }
+    return clearDisarmTimer;
+  }, [armed, controlled]);
 
   function handleClick() {
     if (armed) {
-      disarm();
+      if (!controlled) disarm();
       onConfirm();
       return;
     }
-    setArmed(true);
-    timeoutRef.current = setTimeout(disarm, ARMING_DURATION_MS);
+    if (controlled) {
+      control.onArm();
+    } else {
+      setLocalArmed(true);
+      timeoutRef.current = setTimeout(disarm, ARMING_DURATION_MS);
+    }
   }
 
   return (
@@ -52,6 +98,7 @@ export function ArmedDestructiveAction({
       type="button"
       className={armed ? "secondary-button armed-destructive-action" : "secondary-button"}
       aria-label={armed ? confirmationLabel : label}
+      aria-describedby={ariaDescribedBy}
       aria-pressed={armed}
       disabled={disabled}
       onBlur={disarm}

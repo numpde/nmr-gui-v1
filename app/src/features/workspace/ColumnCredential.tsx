@@ -215,7 +215,7 @@ function userLoadingLabel(
   identity: WorkspaceIdentitySnapshot,
   importing: boolean
 ): string | null {
-  if (importing) return "Importing user.";
+  if (importing) return "Adding user.";
   switch (identity.persistence.status) {
     case "checking":
       return "Loading users.";

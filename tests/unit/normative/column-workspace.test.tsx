@@ -197,6 +197,15 @@ describe("ColumnWorkspace", () => {
         descriptionUpdate: { status: "idle" },
         descriptionTarget: null,
         descriptionUpdateBlocked: false,
+        cancellation: {
+          state: { status: "idle" },
+          target: undefined,
+          confirmationAllowed: false,
+          retryBlock: null,
+          observation: undefined,
+          currentApiOrigin: projectScope.apiOrigin,
+          currentPrincipalRef: principal
+        },
         executionAttempts: {
           status: "success",
           ...jobScope,
@@ -422,6 +431,44 @@ describe("ColumnWorkspace", () => {
     expect(within(jobDetails).getByRole("textbox", {
       name: "Job description"
     })).toBeTruthy();
+    const missingAnalysisSnapshot = {
+      ...snapshot,
+      projectScope: {
+        ...snapshot.projectScope,
+        selectedAnalysisKindRef: null
+      },
+      jobCreate: {
+        ...snapshot.jobCreate,
+        workflow: {
+          tag: "editing",
+          draft: {
+            identity: null,
+            analysisKindRef: null,
+            description: "",
+            specification: ""
+          }
+        },
+        start: { status: "blocked", reason: "analysis-kind-required" }
+      }
+    } as unknown as WorkspaceSnapshot;
+    view.rerender(
+      <ColumnWorkspaceView
+        snapshot={missingAnalysisSnapshot}
+        commands={commands}
+      />
+    );
+    const createJob = within(jobDetails).getByRole("button", {
+      name: "Create job"
+    });
+    expect(createJob.getAttribute("aria-disabled")).toBe("true");
+    const createDescription = createJob.getAttribute("aria-describedby");
+    expect(createDescription).not.toBeNull();
+    const createReason = document.getElementById(createDescription!);
+    expect(createReason?.textContent).toBe("No Analysis kind selected.");
+    expect(createReason?.getAttribute("role")).toBeNull();
+    view.rerender(
+      <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
+    );
     expect(within(screen.getByRole("region", { name: "Attempts" }))
       .queryByLabelText(attempt)).toBeNull();
     fireEvent.click(jobSelection);

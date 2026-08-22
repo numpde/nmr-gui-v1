@@ -1,0 +1,273 @@
+import type { ReactNode } from "react";
+
+import type { JobCancellationPanelProps } from "./JobCancellationPanel";
+import type {
+  JobCancellationAttemptView,
+  JobCancellationRetryBlockView,
+  SelectedJobCancellationActionView
+} from "./job-cancellation-panel-model";
+import { ArmedDestructiveAction } from "../../ui/ArmedDestructiveAction";
+
+type ColumnJobCancellationProps = JobCancellationPanelProps & Readonly<{
+  showSelectedAction: boolean;
+}>;
+
+/** Presents the shared cancellation workflow within the column layout. */
+export function ColumnJobCancellation({
+  model,
+  actions,
+  showSelectedAction
+}: ColumnJobCancellationProps) {
+  const selectedAction = showSelectedAction
+    ? model.selectedAction
+    : { kind: "hidden" as const };
+  const confirming = model.cancellation.kind === "confirming"
+    ? model.cancellation
+    : null;
+  const canBegin = selectedAction.kind === "begin";
+
+  if (
+    selectedAction.kind === "hidden" &&
+    model.cancellation.kind === "idle"
+  ) return null;
+
+  return (
+    <div className="column-job-cancellation">
+      {canBegin || confirming !== null ? (
+        <div className="column-workspace__actions">
+          <ArmedDestructiveAction
+            armed={confirming !== null}
+            label="Cancel Job"
+            confirmationLabel="Cancel Job?"
+            disabled={confirming !== null && !confirming.confirmationAllowed}
+            aria-describedby={confirming !== null && !confirming.confirmationAllowed
+              ? "column-job-cancellation-confirmation-status"
+              : undefined}
+            onArm={actions.onBegin}
+            onDisarm={actions.onKeep}
+            onConfirm={actions.onConfirm}
+          />
+          {confirming !== null && !confirming.confirmationAllowed ? (
+            <span
+              className="column-workspace__state-label"
+              id="column-job-cancellation-confirmation-status"
+            >
+              The selected Job or signing context changed. Dismiss this
+              confirmation and start again from a current Job.
+            </span>
+          ) : null}
+        </div>
+      ) : (
+        <SelectedAction view={selectedAction} />
+      )}
+      <CancellationAttempt
+        view={model.cancellation}
+        actions={actions}
+      />
+    </div>
+  );
+}
+
+function SelectedAction({
+  view
+}: Readonly<{ view: SelectedJobCancellationActionView }>) {
+  switch (view.kind) {
+    case "conflicted":
+      return <div className="column-workspace__actions">
+        <button type="button" disabled>Cancel Job</button>
+        <span role="alert">{view.alertMessage}</span>
+      </div>;
+    case "retained":
+      return <UnavailableCancellationAction message={view.message} />;
+    case "blocked-by-credential-import":
+      return <UnavailableCancellationAction message={view.message} />;
+    case "blocked-by-attempt":
+      return <UnavailableCancellationAction
+        message={`Resolve the cancellation for ${view.relatedJobRef} before cancelling this Job.`}
+      />;
+    case "hidden":
+    case "empty":
+    case "begin":
+      return null;
+  }
+}
+
+function UnavailableCancellationAction({
+  message
+}: Readonly<{ message: string }>) {
+  return <div className="column-workspace__actions">
+    <button
+      type="button"
+      disabled
+      aria-describedby="column-job-cancellation-unavailable"
+    >Cancel Job</button>
+    <span
+      className="column-workspace__state-label"
+      id="column-job-cancellation-unavailable"
+    >{message}</span>
+  </div>;
+}
+
+function CancellationAttempt({
+  view,
+  actions
+}: Readonly<{
+  view: JobCancellationAttemptView;
+  actions: JobCancellationPanelProps["actions"];
+}>) {
+  switch (view.kind) {
+    case "idle":
+    case "confirming":
+      return null;
+    case "preparing":
+      return <ActionGroup status={view.message}>
+        <button type="button" onClick={actions.onCancelPreparation}>
+          {view.cancelLabel}
+        </button>
+      </ActionGroup>;
+    case "running":
+      return <ActionGroup status={view.message}>
+        <button type="button" onClick={actions.onStopWaiting}>
+          Stop waiting
+        </button>
+      </ActionGroup>;
+    case "unconfirmed":
+      return <ActionGroup alert={view.message}>
+        <button
+          type="button"
+          disabled={view.retry.kind === "blocked"}
+          aria-describedby={view.retry.kind === "blocked"
+            ? "column-job-cancellation-retry-status"
+            : undefined}
+          onClick={actions.onRetry}
+        >
+          {view.retry.label}
+        </button>
+        <button
+          type="button"
+          onClick={view.secondary.kind === "accept-observed"
+            ? actions.onAcceptObservedCancellation
+            : actions.onPauseRecovery}
+        >
+          {view.secondary.kind === "accept-observed"
+            ? "Accept observed cancellation"
+            : "Pause cancellation recovery"}
+        </button>
+        {view.retry.kind === "blocked" ? (
+          <RetryBlock view={view.retry.reason} />
+        ) : null}
+        {view.secondary.kind === "accept-observed" ? (
+          <span role="status">{view.secondary.help}</span>
+        ) : null}
+      </ActionGroup>;
+    case "committed":
+      return <ActionGroup
+        status={`Job cancelled (${view.state}, HTTP ${view.httpStatus}).`}
+      />;
+    case "not-tracked":
+      return <ActionGroup alert={view.message}>
+        <button
+          type="button"
+          disabled={view.resume.kind === "blocked"}
+          aria-describedby={view.resume.kind === "blocked"
+            ? "column-job-cancellation-resume-status"
+            : undefined}
+          onClick={actions.onResumeRecovery}
+        >
+          Resume cancellation recovery
+        </button>
+        <button type="button" onClick={actions.onDiscardRecovery}>
+          Discard cancellation recovery
+        </button>
+        {view.resume.kind === "blocked" ? (
+          <span
+            className="column-workspace__state-label"
+            id="column-job-cancellation-resume-status"
+          >
+            {cancellationResumeBlockMessage(view.resume)}
+          </span>
+        ) : null}
+      </ActionGroup>;
+    case "rejected":
+    case "invalid":
+      return <ActionGroup alert={view.message} />;
+  }
+}
+
+function cancellationResumeBlockMessage(
+  view: Extract<JobCancellationAttemptView, { kind: "not-tracked" }>["resume"]
+): string {
+  if (view.kind === "ready") return "";
+  const requirements = [
+    view.restoreApiOrigin === null
+      ? null
+      : `restore API origin ${view.restoreApiOrigin}`,
+    view.restoreActorRef === null
+      ? null
+      : `select or add ${view.restoreActorRef}`,
+    view.addingUser ? "finish or cancel adding the user" : null
+  ].filter((requirement): requirement is string => requirement !== null);
+  const last = requirements.pop();
+  const joined = requirements.length === 0
+    ? last
+    : `${requirements.join(", ")} and ${last}`;
+  return `Before resuming, ${joined}.`;
+}
+
+function ActionGroup({
+  status,
+  alert,
+  children
+}: Readonly<{
+  status?: string;
+  alert?: string;
+  children?: ReactNode;
+}>) {
+  return <div className="column-workspace__actions">
+    {children}
+    {status === undefined ? null : <span role="status">{status}</span>}
+    {alert === undefined ? null : <span role="alert">{alert}</span>}
+  </div>;
+}
+
+function RetryBlock({
+  view
+}: Readonly<{ view: JobCancellationRetryBlockView }>) {
+  switch (view.kind) {
+    case "api-origin":
+      return <span
+        className="column-workspace__state-label"
+        id="column-job-cancellation-retry-status"
+      >
+        Restore API origin {view.origin} before retrying.
+      </span>;
+    case "actor":
+      return <span
+        className="column-workspace__state-label"
+        id="column-job-cancellation-retry-status"
+      >
+        Select or add {view.actorRef} before retrying.
+      </span>;
+    case "project":
+      return <span
+        className="column-workspace__state-label"
+        id="column-job-cancellation-retry-status"
+      >
+        Restore Project {view.projectRef} before retrying.
+      </span>;
+    case "credential-import":
+      return <span
+        className="column-workspace__state-label"
+        id="column-job-cancellation-retry-status"
+      >
+        Finish or cancel adding the user before retrying.
+      </span>;
+    case "credential-not-ready":
+      return <span
+        className="column-workspace__state-label"
+        id="column-job-cancellation-retry-status"
+      >
+        Restore the required signing credential before retrying.
+      </span>;
+  }
+}

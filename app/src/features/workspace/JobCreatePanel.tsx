@@ -43,7 +43,11 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
     mode.focusStatus;
   const statusMessage = mode.kind === "committed" || mode.kind === "unconfirmed"
     ? undefined
-    : mode.statusMessage;
+    : mode.kind === "rejected"
+      ? mode.retryBlockedMessage ?? mode.outcomeMessage
+      : mode.kind === "editing"
+        ? mode.admissionMessage ?? mode.issueMessage
+        : mode.statusMessage;
 
   useEffect(() => {
     const previous = previousTag.current;

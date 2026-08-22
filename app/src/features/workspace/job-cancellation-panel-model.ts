@@ -57,6 +57,7 @@ export type JobCancellationResumeView =
       kind: "blocked";
       restoreApiOrigin: string | null;
       restoreActorRef: PrincipalRef | null;
+      addingUser: boolean;
     }>;
 
 export type JobCancellationAttemptView =
@@ -154,7 +155,7 @@ function selectedActionView({
     return Object.freeze({
       kind: "blocked-by-credential-import",
       message:
-        "Finish or cancel credential replacement before cancelling this Job."
+        "Finish or cancel adding the user before cancelling this Job."
     });
   }
   return Object.freeze({ kind: "empty" });
@@ -227,7 +228,8 @@ function cancellationView(
         : Object.freeze({
             kind: "blocked" as const,
             restoreApiOrigin,
-            restoreActorRef
+            restoreActorRef,
+            addingUser: input.credentialImportRunning
           });
       return Object.freeze({
         kind: "not-tracked",

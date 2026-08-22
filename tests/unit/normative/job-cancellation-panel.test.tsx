@@ -109,7 +109,7 @@ describe("JobCancellationPanel", () => {
       secondary: { kind: "pause" }
     })} actions={bound} />);
     expect(screen.getByText(
-      "Finish or cancel credential replacement before retrying."
+      "Finish or cancel adding the user before retrying."
     )).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Pause cancellation recovery" }));
     expect(bound.onPauseRecovery).toHaveBeenCalledOnce();
@@ -148,7 +148,8 @@ describe("JobCancellationPanel", () => {
       resume: {
         kind: "blocked",
         restoreApiOrigin: "https://api.example.test",
-        restoreActorRef: principalRef("principal:owner")
+        restoreActorRef: principalRef("principal:owner"),
+        addingUser: false
       }
     })} actions={bound} />);
     expect((screen.getByRole("button", {

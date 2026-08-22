@@ -106,4 +106,59 @@ describe("ArmedDestructiveAction", () => {
     expect(screen.getByRole("button", { name: "Delete Job?" })).toBeTruthy();
     expect(onConfirm).not.toHaveBeenCalled();
   });
+
+  it("uses an external armed state without duplicating it locally", () => {
+    vi.useFakeTimers();
+    const onArm = vi.fn();
+    const onDisarm = vi.fn();
+    const onConfirm = vi.fn();
+    const view = render(
+      <ArmedDestructiveAction
+        armed={false}
+        label="Cancel Job"
+        confirmationLabel="Cancel Job?"
+        onArm={onArm}
+        onDisarm={onDisarm}
+        onConfirm={onConfirm}
+      />
+    );
+
+    const button = screen.getByRole("button", { name: "Cancel Job" });
+    fireEvent.blur(button);
+    fireEvent.keyDown(button, { key: "Escape" });
+    expect(onDisarm).not.toHaveBeenCalled();
+
+    fireEvent.click(button);
+    expect(onArm).toHaveBeenCalledOnce();
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    view.rerender(
+      <ArmedDestructiveAction
+        armed
+        disabled
+        label="Cancel Job"
+        confirmationLabel="Cancel Job?"
+        onArm={onArm}
+        onDisarm={onDisarm}
+        onConfirm={onConfirm}
+      />
+    );
+    expect(onDisarm).not.toHaveBeenCalled();
+
+    view.rerender(
+      <ArmedDestructiveAction
+        armed
+        label="Cancel Job"
+        confirmationLabel="Cancel Job?"
+        onArm={onArm}
+        onDisarm={onDisarm}
+        onConfirm={onConfirm}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cancel Job?" }));
+    expect(onConfirm).toHaveBeenCalledOnce();
+
+    act(() => vi.advanceTimersByTime(2500));
+    expect(onDisarm).toHaveBeenCalledOnce();
+  });
 });

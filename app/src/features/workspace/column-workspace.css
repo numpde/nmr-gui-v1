@@ -263,12 +263,36 @@
   gap: 0.35rem;
 }
 
-.column-workspace__field textarea {
+.column-workspace__field :where(textarea) {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
   min-height: 7rem;
   resize: vertical;
+}
+
+@supports (field-sizing: content) {
+  .column-job-details__expanding-input {
+    field-sizing: content;
+    overflow-y: hidden;
+    resize: none;
+  }
+}
+
+.column-job-details__specification {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: inherit;
+  white-space: pre-wrap;
+}
+
+.column-job-cancellation {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .column-workspace__actions {
@@ -295,6 +319,7 @@
 .column-workspace-root :where(
   .column-workspace__field,
   .column-workspace__item small,
+  .column-job-details__specification,
   .column-job-details__facts dt,
   button,
   [role="alert"],
@@ -381,6 +406,8 @@
 }
 
 .column-workspace__actions > :where([role="alert"], [role="status"]) {
+  flex: 1 0 100%;
+  order: 1;
   min-width: 0;
   overflow-wrap: anywhere;
 }
