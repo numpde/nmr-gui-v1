@@ -1441,7 +1441,8 @@ export function Workspace({
           stateUpdate: jobStateUpdate,
           providerSelection: jobProviderSelection
         }),
-      analysisKindSelectionDisabled: !jobCreateCanEdit(jobCreate),
+      analysisKindSelectionDisabled: !jobCreateCanChangeScope(jobCreate),
+      analysisKindReadDisabled: !jobCreateCanEdit(jobCreate),
       frozenRecoveryProjectRef:
         jobCreate.tag === "unconfirmed" &&
         projectRef === null

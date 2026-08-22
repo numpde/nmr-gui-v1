@@ -140,6 +140,7 @@ describe("ColumnWorkspace", () => {
         selectedAnalysisKindRef: analysis,
         projectSelectionLocked: false,
         analysisKindSelectionDisabled: false,
+        analysisKindReadDisabled: false,
         frozenRecoveryProjectRef: null
       },
       analysisProvider: {
@@ -717,6 +718,11 @@ describe("ColumnWorkspace", () => {
     } as const;
     const committedSnapshot = {
       ...snapshot,
+      projectScope: {
+        ...snapshot.projectScope,
+        analysisKindSelectionDisabled: false,
+        analysisKindReadDisabled: true
+      },
       jobCreate: {
         ...snapshot.jobCreate,
         workflow: committedWorkflow
@@ -728,6 +734,13 @@ describe("ColumnWorkspace", () => {
     expect(screen.getByRole("button", {
       name: "Select Job submission"
     })).toBeTruthy();
+    const committedAnalysis = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Select Reference analysis"
+    });
+    expect(committedAnalysis.disabled).toBe(false);
+    expect(screen.getByRole<HTMLButtonElement>("button", {
+      name: "Refresh analyses"
+    }).disabled).toBe(true);
     expect(addJobButton.disabled).toBe(true);
     expect(within(jobDetails).getByRole("status").textContent)
       .toContain("Loading Job details.");

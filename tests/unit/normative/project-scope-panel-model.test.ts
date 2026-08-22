@@ -44,6 +44,7 @@ function input(
     selectedAnalysisKindRef: null,
     projectSelectionLocked: false,
     analysisKindSelectionDisabled: false,
+    analysisKindReadDisabled: false,
     frozenRecoveryProjectRef: null,
     ...overrides
   };
@@ -227,12 +228,31 @@ describe("projectScopePanelModel", () => {
       projectDiscovery: projectSuccess(),
       selectedProjectRef: ALPHA,
       analysisKindDiscovery: kindSuccess([]),
-      analysisKindSelectionDisabled: true
+      analysisKindReadDisabled: true
     }))).toMatchObject({
       analysisKinds: {
         kind: "empty",
         message: "No analysis kinds are available for this project.",
         actionDisabled: true
+      }
+    });
+    expect(projectScopePanelModel(input({
+      projectDiscovery: projectSuccess(),
+      selectedProjectRef: ALPHA,
+      analysisKindDiscovery: {
+        status: "network-error",
+        ...KIND_SCOPE,
+        message: "Offline",
+        analysisKinds: [{ analysisKindRef: KIND, name: "Prediction" }],
+        cursorHistory: []
+      },
+      analysisKindSelectionDisabled: false,
+      analysisKindReadDisabled: true
+    }))).toMatchObject({
+      analysisKinds: {
+        kind: "populated",
+        selectionDisabled: false,
+        retainedFailure: { retryState: "disabled" }
       }
     });
     expect(projectScopePanelModel(input({

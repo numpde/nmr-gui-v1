@@ -111,6 +111,7 @@ export type ProjectScopePanelModelInput = Readonly<{
   selectedAnalysisKindRef: AnalysisKindRef | null;
   projectSelectionLocked: boolean;
   analysisKindSelectionDisabled: boolean;
+  analysisKindReadDisabled: boolean;
   frozenRecoveryProjectRef: ProjectRef | null;
 }>;
 
@@ -228,7 +229,8 @@ function analysisKindOptions(
 function analysisKindDirectoryView(
   state: AnalysisKindDiscoveryState,
   selectedAnalysisKindRef: AnalysisKindRef | null,
-  disabled: boolean
+  selectionDisabled: boolean,
+  readDisabled: boolean
 ): AnalysisKindDirectoryView {
   const lastRefreshedAt = state.status === "idle"
     ? null
@@ -238,7 +240,7 @@ function analysisKindDirectoryView(
     return Object.freeze({
       lastRefreshedAt,
       kind: "idle",
-      actionDisabled: disabled
+      actionDisabled: readDisabled
     });
   }
   if (state.status !== "success" && state.status !== "running" && kinds.length === 0) {
@@ -246,7 +248,7 @@ function analysisKindDirectoryView(
       lastRefreshedAt,
       kind: "failure",
       message: discoveryMessage(state, "Analysis-kind discovery failed"),
-      actionDisabled: disabled
+      actionDisabled: readDisabled
     });
   }
   if (state.status === "running" && kinds.length === 0) {
@@ -261,7 +263,7 @@ function analysisKindDirectoryView(
       lastRefreshedAt,
       kind: "empty",
       message: "No analysis kinds are available for this project.",
-      actionDisabled: disabled
+      actionDisabled: readDisabled
     });
   }
   const page = analysisKindPageTarget(state);
@@ -269,7 +271,7 @@ function analysisKindDirectoryView(
     ? Object.freeze({
         message: discoveryMessage(state, "Analysis-kind discovery failed"),
         retryAction: page === undefined ? "refresh" as const : "continue" as const,
-        retryState: disabled ? "disabled" as const : "ready" as const
+        retryState: readDisabled ? "disabled" as const : "ready" as const
       })
     : null;
   const continuation: ContinuationActionView = state.status === "running" &&
@@ -277,13 +279,13 @@ function analysisKindDirectoryView(
     ? Object.freeze({ state: "busy" })
     : page?.cursor === undefined
       ? null
-      : Object.freeze({ state: disabled ? "disabled" : "ready" });
+      : Object.freeze({ state: readDisabled ? "disabled" : "ready" });
   return Object.freeze({
     lastRefreshedAt,
     kind: "populated",
     selectedAnalysisKindRef,
     options: analysisKindOptions(state, selectedAnalysisKindRef),
-    selectionDisabled: disabled,
+    selectionDisabled,
     retainedFailure,
     continuation
   });
@@ -310,7 +312,8 @@ export function projectScopePanelModel(
       : analysisKindDirectoryView(
           input.analysisKindDiscovery,
           input.selectedAnalysisKindRef,
-          input.analysisKindSelectionDisabled
+          input.analysisKindSelectionDisabled,
+          input.analysisKindReadDisabled
         )
   });
 }

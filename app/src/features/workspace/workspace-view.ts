@@ -115,6 +115,7 @@ export type WorkspaceSnapshot = Readonly<{
     selectedAnalysisKindRef: AnalysisKindRef | null;
     projectSelectionLocked: boolean;
     analysisKindSelectionDisabled: boolean;
+    analysisKindReadDisabled: boolean;
     frozenRecoveryProjectRef: ProjectRef | null;
   }>;
   jobCreate: Readonly<{

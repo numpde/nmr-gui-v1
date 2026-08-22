@@ -2323,6 +2323,8 @@ describe("Workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(screen.getByText(/Submitted \(201\):/)).toBeTruthy();
     });
+    expect((screen.getByLabelText("Analysis kind") as HTMLSelectElement).disabled)
+      .toBe(false);
     const createJob = screen.getByRole("region", { name: "Create job" });
     expect(within(createJob).queryByText("project_ref")).toBeNull();
     expect(within(createJob).queryByText("analysis_kind_ref")).toBeNull();

@@ -414,7 +414,7 @@ function ColumnWorkspaceControls({
             busy={analysesLoading}
             disabled={
               projectScope === undefined ||
-              snapshot.projectScope.analysisKindSelectionDisabled
+              snapshot.projectScope.analysisKindReadDisabled
             }
             onClick={commands.projectScope.refreshAnalysisKinds}
           />
