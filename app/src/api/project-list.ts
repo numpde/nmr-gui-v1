@@ -2,6 +2,7 @@ import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
 import { isProjectRef, type ProjectRef } from "./project-ref";
+import { isProjectDescription } from "./project-description";
 import {
   isProjectListCursorTokenOrNull,
   type ProjectListCursorToken
@@ -118,7 +119,8 @@ function parseProjectListItem(value: unknown): ProjectListItem | undefined {
   if (
     !isRecord(value) ||
     !hasExactKeys(value, PROJECT_ITEM_KEYS) ||
-    !isProjectRef(value.project_ref)
+    !isProjectRef(value.project_ref) ||
+    !isProjectDescription(value.description)
   ) {
     return undefined;
   }

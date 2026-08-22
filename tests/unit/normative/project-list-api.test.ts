@@ -22,7 +22,7 @@ function request(): SignedProjectListRequest {
 function body(overrides: Record<string, unknown> = {}): string {
   return JSON.stringify({
     schema_id: PROJECT_LIST_RESPONSE_SCHEMA_ID,
-    projects: [{ project_ref: "project:alpha" }],
+    projects: [{ project_ref: "project:alpha", description: "Alpha" }],
     next_cursor: null,
     ...overrides
   });
@@ -60,8 +60,8 @@ describe("project-list API boundary", () => {
   it("rejects a response larger than the signed page limit", async () => {
     const responseBody = body({
       projects: [
-        { project_ref: "project:alpha" },
-        { project_ref: "project:beta" }
+        { project_ref: "project:alpha", description: "Alpha" },
+        { project_ref: "project:beta", description: "Beta" }
       ]
     });
     await expect(
@@ -96,24 +96,36 @@ describe("project-list API boundary", () => {
     [
       "oversized page",
       body({
-        projects: Array.from({ length: 101 }, (_, index) => ({
-          project_ref: `project:item-${index}`
+        projects: Array.from({ length: 26 }, (_, index) => ({
+          project_ref: `project:item-${index}`,
+          description: ""
         }))
       })
     ],
-    ["invalid ProjectRef", body({ projects: [{ project_ref: "alpha" }] })],
+    ["invalid ProjectRef", body({
+      projects: [{ project_ref: "alpha", description: "Alpha" }]
+    })],
+    ["invalid description", body({
+      projects: [{ project_ref: "project:alpha", description: "\0" }]
+    })],
     [
       "duplicate Project identity",
       body({
         projects: [
-          { project_ref: "project:alpha" },
-          { project_ref: "project:alpha" }
+          { project_ref: "project:alpha", description: "Alpha" },
+          { project_ref: "project:alpha", description: "Alpha again" }
         ]
       })
     ],
     [
       "extra item key",
-      body({ projects: [{ project_ref: "project:alpha", name: "Alpha" }] })
+      body({
+        projects: [{
+          project_ref: "project:alpha",
+          description: "Alpha",
+          name: "Alpha"
+        }]
+      })
     ]
   ])("rejects malformed success: %s", async (_name, responseBody) => {
     const fetchImpl = vi.fn(

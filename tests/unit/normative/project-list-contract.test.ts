@@ -13,7 +13,7 @@ describe("project-list API contract helper", () => {
     expect(getProjectListOperation()).toMatchObject({
       method: "GET",
       pathTemplate: "/v1/projects",
-      maxResponseBytes: 262_144
+      maxResponseBytes: 1_048_576
     });
   });
 
@@ -36,7 +36,7 @@ describe("project-list API contract helper", () => {
     )).toThrow("query exceeds the API contract query budget");
   });
 
-  it.each([0, 101, 1.5, Number.NaN])("rejects invalid limit %s", (limit) => {
+  it.each([0, 26, 1.5, Number.NaN])("rejects invalid limit %s", (limit) => {
     expect(() => buildProjectListPath({ limit })).toThrow(
       "Project-list limit must match the API contract bounds."
     );

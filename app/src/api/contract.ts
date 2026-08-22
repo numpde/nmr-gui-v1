@@ -128,7 +128,7 @@ const JOB_CANCELLATION_REQUEST_SCHEMA = "JobCancellationRequestV1";
 const JOB_CANCELLATION_RESPONSE_SCHEMA = "JobCancellationResponseV1";
 const JOB_SNAPSHOT_SCHEMA = "JobSnapshotV1";
 const PROJECT_LIST_RESPONSE_SCHEMA = "ProjectListResponseV1";
-const PROJECT_ITEM_SCHEMA = "ProjectItemV1";
+const PROJECT_ITEM_SCHEMA = "ProjectSnapshotV1";
 const ANALYSIS_KIND_LIST_RESPONSE_SCHEMA = "AnalysisKindListResponseV1";
 const ANALYSIS_KIND_ITEM_SCHEMA = "AnalysisKindItemV1";
 const ANALYSIS_PROVIDER_LIST_REQUEST_SCHEMA =
@@ -259,7 +259,10 @@ export const PROJECT_LIST_RESPONSE_KEYS = Object.freeze([
   "projects",
   "next_cursor"
 ] as const);
-export const PROJECT_ITEM_KEYS = Object.freeze(["project_ref"] as const);
+export const PROJECT_ITEM_KEYS = Object.freeze([
+  "project_ref",
+  "description"
+] as const);
 const PROJECT_LIST_PAGINATION = requireListPaginationContract(
   PROJECT_LIST_PATH_TEMPLATE,
   "project-list"
@@ -743,6 +746,11 @@ function admitProjectListContractOperation(): AdmittedPublicApiOperation {
     ) ||
     !hasClosedObjectSchema(PROJECT_ITEM_SCHEMA, PROJECT_ITEM_KEYS) ||
     !hasPropertySchemaRef(PROJECT_ITEM_SCHEMA, "project_ref", "ProjectRef") ||
+    !hasPropertySchemaRef(
+      PROJECT_ITEM_SCHEMA,
+      "description",
+      "ProjectDescription"
+    ) ||
     !hasNullablePropertySchemaRef(
       PROJECT_LIST_RESPONSE_SCHEMA,
       "next_cursor",
