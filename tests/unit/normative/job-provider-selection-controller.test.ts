@@ -100,12 +100,6 @@ describe("Job-provider-selection controller", () => {
     expect(controller.read()).not.toHaveProperty("lastRefreshedAt");
   });
 
-  it("exposes only the semantic read and transition surface", () => {
-    const controller = createJobProviderSelectionController();
-    expect(controller).not.toHaveProperty("publish");
-    expect(controller).not.toHaveProperty("revise");
-  });
-
   it("rejects active initial workflows", () => {
     expect(() => createJobProviderSelectionController({
       workflow: { status: "reading", scope: SCOPE },

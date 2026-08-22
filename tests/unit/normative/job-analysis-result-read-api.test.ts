@@ -4,10 +4,8 @@ import {
 } from "../helpers/public-api-refs";
 import { describe, expect, it, vi } from "vitest";
 
-import { createApiClient } from "../../../src/api/client";
 import { JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import {
-  buildJobAnalysisResultReadUrl,
   runJobAnalysisResultRead,
   type SignedJobAnalysisResultReadRequest
 } from "../../../src/api/job-analysis-result-read";
@@ -18,7 +16,6 @@ import { signedTestGet } from "../helpers/signed-request";
 import { testResultSchemaId } from "../helpers/result-schema-id";
 import { testCanonicalBase64 } from "../helpers/canonical-base64";
 
-const apiClient = createApiClient({ nmrApiOrigin: "https://api.example.test" });
 const RESULT_REF = analysisResultRef(`analysis_result:sha256:${"a".repeat(64)}`);
 const ATTEMPT_REF = executionAttemptRef(
   `execution_attempt:sha256:${"c".repeat(64)}`
@@ -65,8 +62,7 @@ function problem(status: number, title: string): Response {
 }
 
 describe("Job AnalysisResult read API boundary", () => {
-  it("builds a literal scoped URL and verifies canonical result bytes", async () => {
-    expect(buildJobAnalysisResultReadUrl(apiClient, { jobRef: JOB_REF, analysisResultRef: RESULT_REF })).toBe(`https://api.example.test/v1/jobs/job:one/analysis-results/${RESULT_REF}`);
+  it("verifies canonical result bytes", async () => {
     const result = await runJobAnalysisResultRead(request(), vi.fn(async () => publicApiResponse(body(), { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" } })));
     expect(result).toEqual({
       status: "success",

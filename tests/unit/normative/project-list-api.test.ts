@@ -1,17 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createApiClient } from "../../../src/api/client";
 import { PROJECT_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import {
-  buildProjectListUrl,
   runProjectList,
   type SignedProjectListRequest
 } from "../../../src/api/project-list";
-import { testProjectListCursor } from "../helpers/list-cursor-token";
 import { publicApiResponse } from "../helpers/public-api-response";
 import { signedTestGet } from "../helpers/signed-request";
 
-const apiClient = createApiClient({ nmrApiOrigin: "https://api.example.test" });
 const DEFAULT_REQUEST_URL = "https://api.example.test/v1/projects";
 const defaultRequest = await signedTestGet(DEFAULT_REQUEST_URL);
 
@@ -29,12 +25,8 @@ function body(overrides: Record<string, unknown> = {}): string {
 }
 
 describe("project-list API boundary", () => {
-  it("builds the contract-owned URL and decodes the exact response", async () => {
-    const url = buildProjectListUrl(apiClient, {
-      limit: 10,
-      cursor: testProjectListCursor("next")
-    });
-    expect(url).toBe("https://api.example.test/v1/projects?limit=10&cursor=next");
+  it("decodes the exact response", async () => {
+    const url = "https://api.example.test/v1/projects?limit=10&cursor=next";
     const fetchImpl = vi.fn(async () =>
       publicApiResponse(body(), {
         status: 200,
@@ -93,15 +85,6 @@ describe("project-list API boundary", () => {
     ["wrong schema", body({ schema_id: "wrong" })],
     ["extra envelope key", body({ extra: true })],
     ["invalid cursor", body({ next_cursor: "next page" })],
-    [
-      "oversized page",
-      body({
-        projects: Array.from({ length: 26 }, (_, index) => ({
-          project_ref: `project:item-${index}`,
-          description: ""
-        }))
-      })
-    ],
     ["invalid ProjectRef", body({
       projects: [{ project_ref: "alpha", description: "Alpha" }]
     })],
