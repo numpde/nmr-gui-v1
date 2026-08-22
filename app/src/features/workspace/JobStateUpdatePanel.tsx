@@ -1,83 +1,52 @@
-import {
-  nextJobAdmissionState,
-  type JobAdmissionState
-} from "../../api/job-state";
+import type { JobAdmissionState } from "../../api/job-state";
 import type { ReactNode } from "react";
 import {
-  jobStateUpdateMatchesResource,
-  type JobStateUpdateDismissible,
-  type JobStateUpdatePreparing,
-  type JobStateUpdateRunning,
-  type JobStateUpdateState
-} from "./job-state-update-workflow";
-import type { SelectedJob } from "./selected-job-state";
+  jobStateUpdatePanelModel,
+  type JobStateUpdateBinding
+} from "./job-state-update-panel-model";
 
-export type JobStateUpdatePanelProps = Readonly<{
-  state: JobStateUpdateState;
-  selectedJob: SelectedJob | undefined;
-  actions: Readonly<{
-    onUpdate: (candidate: SelectedJob) => void;
-    onRefresh: (candidate: SelectedJob) => void;
-    onCancelPreparation: (candidate: JobStateUpdatePreparing) => void;
-    onStopWaiting: (candidate: JobStateUpdateRunning) => void;
-    onDiscard: (candidate: JobStateUpdateDismissible) => void;
-  }>;
-}>;
+export type JobStateUpdatePanelProps = JobStateUpdateBinding;
 
 export function JobStateUpdatePanel({
   state,
   selectedJob,
   actions
 }: JobStateUpdatePanelProps) {
-  const current = selectedJob?.observation === "current"
-    ? selectedJob
-    : undefined;
-  const currentSelectionOwnsState = current !== undefined &&
-    state.status !== "idle" &&
-    jobStateUpdateMatchesResource(state, {
-      apiOrigin: current.target.scope.apiOrigin,
-      projectRef: current.target.scope.projectRef,
-      jobRef: current.target.selection
-    });
-  if (
-    state.status !== "idle" &&
-    current !== undefined &&
-    !currentSelectionOwnsState
-  ) return null;
-
-  if (state.status === "preparing") {
+  const model = jobStateUpdatePanelModel(state, selectedJob);
+  if (model.kind === "preparing") {
     return <StateUpdateGroup
-      status={`Preparing to ${verb(state.desiredState)} the Job.`}
+      status={`Preparing to ${verb(model.operation.desiredState)} the Job.`}
     >
       <button
         type="button"
         className="secondary-button"
-        onClick={() => actions.onCancelPreparation(state)}
+        onClick={() => actions.onCancelPreparation(model.operation)}
       >
         Cancel preparation
       </button>
     </StateUpdateGroup>;
   }
-  if (state.status === "running") {
+  if (model.kind === "running") {
     return <StateUpdateGroup
-      status={`Waiting for the Job to ${verb(state.desiredState)}.`}
+      status={`Waiting for the Job to ${verb(model.operation.desiredState)}.`}
     >
       <button
         type="button"
         className="secondary-button"
-        onClick={() => actions.onStopWaiting(state)}
+        onClick={() => actions.onStopWaiting(model.operation)}
       >
         Stop waiting
       </button>
     </StateUpdateGroup>;
   }
-  if (state.status === "unconfirmed") {
-    return <StateUpdateGroup alert={state.message}>
-      {current === undefined ? null : (
+  if (model.kind === "unconfirmed") {
+    const refreshCandidate = model.refreshCandidate;
+    return <StateUpdateGroup alert={model.recovery.message}>
+      {refreshCandidate === undefined ? null : (
         <button
           type="button"
           className="primary-button"
-          onClick={() => actions.onRefresh(current)}
+          onClick={() => actions.onRefresh(refreshCandidate)}
         >
           Refresh Job
         </button>
@@ -85,34 +54,31 @@ export function JobStateUpdatePanel({
       <button
         type="button"
         className="secondary-button"
-        onClick={() => actions.onDiscard(state)}
+        onClick={() => actions.onDiscard(model.recovery)}
       >
         Discard state-update recovery
       </button>
     </StateUpdateGroup>;
   }
-  if (state.status === "failed") {
-    return <StateUpdateGroup alert={state.message}>
+  if (model.kind === "failed") {
+    return <StateUpdateGroup alert={model.recovery.message}>
       <button
         type="button"
         className="secondary-button"
-        onClick={() => actions.onDiscard(state)}
+        onClick={() => actions.onDiscard(model.recovery)}
       >
         Dismiss
       </button>
     </StateUpdateGroup>;
   }
-  if (state.status !== "idle") return null;
-  if (current === undefined) return null;
-  const desiredState = nextJobAdmissionState(current.snapshot.state);
-  if (desiredState === undefined) return null;
+  if (model.kind !== "action") return null;
   return <div className="workflow-actions">
     <button
       type="button"
       className="secondary-button"
-      onClick={() => actions.onUpdate(current)}
+      onClick={() => actions.onUpdate(model.candidate)}
     >
-      {actionLabel(desiredState)}
+      {actionLabel(model.desiredState)}
     </button>
   </div>;
 }

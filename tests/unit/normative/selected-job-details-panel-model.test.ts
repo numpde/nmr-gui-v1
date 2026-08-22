@@ -115,7 +115,7 @@ describe("selected Job details panel model", () => {
       currentDescription: "Original",
       facts: {
         jobRef: JOB,
-        state: "⏳ Open",
+        state: "open",
         projectRef: PROJECT,
         submitterRef: SUBMITTER
       },

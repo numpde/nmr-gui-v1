@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { JOB_DESCRIPTION_HINT } from "./job-input-hints";
+import { stateSentence } from "./state-display";
 import { PreviewFacts } from "./PreviewFacts";
 import {
   formatTimestampForDisplay,
@@ -271,7 +272,7 @@ function SelectedJobDescriptionEditor({
           label: "Reference",
           value: <OpaqueIdentifier value={selected.facts.jobRef} label="Job reference" />
         },
-        { label: "State", value: selected.facts.state },
+        { label: "State", value: stateSentence(selected.facts.state) },
         {
           label: "Created",
           value: <>

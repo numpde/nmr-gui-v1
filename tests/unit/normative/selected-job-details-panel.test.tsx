@@ -41,7 +41,7 @@ function selected(
     specification: { kind: "loading", message: "Loading analysis input." },
     facts: {
       jobRef: JOB,
-      state: "Submitted",
+      state: "open",
       createdAt: "2026-08-02T10:00:00Z",
       projectRef: PROJECT,
       analysisKindRef: analysisKindRef("nmr"),

@@ -292,7 +292,8 @@
   white-space: pre-wrap;
 }
 
-.column-job-cancellation {
+.column-job-cancellation,
+.column-job-state-update {
   display: grid;
   gap: 0.5rem;
   min-width: 0;

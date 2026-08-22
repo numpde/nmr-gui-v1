@@ -14,6 +14,7 @@ import type {
 import { runningAnalysisResultList } from "../../../src/features/workspace/analysis-result-state";
 import { selectJobSnapshot } from "../../../src/features/workspace/selected-job-state";
 import { jobSnapshot } from "../helpers/job-snapshot";
+import { testJobSpecification } from "../helpers/job-specification";
 import {
   analysisKindRef,
   analysisResultRef,
@@ -88,6 +89,7 @@ describe("ColumnWorkspace", () => {
     const refreshAttempts = vi.fn();
     const refreshResults = vi.fn();
     const refreshJobDetails = vi.fn();
+    const updateJobState = vi.fn();
     const startNewJob = vi.fn();
     const openCommittedJob = vi.fn(() => true);
     const writeText = vi.fn(() => new Promise<void>(() => undefined));
@@ -197,6 +199,7 @@ describe("ColumnWorkspace", () => {
         descriptionUpdate: { status: "idle" },
         descriptionTarget: null,
         descriptionUpdateBlocked: false,
+        stateUpdate: { status: "idle" },
         cancellation: {
           state: { status: "idle" },
           target: undefined,
@@ -275,12 +278,30 @@ describe("ColumnWorkspace", () => {
         readSpecification: vi.fn(),
         refresh: refreshJobDetails
       },
+      stateUpdate: {
+        update: updateJobState,
+        cancelPreparation: vi.fn(),
+        stopWaiting: vi.fn(),
+        discard: vi.fn()
+      },
       executionAttempts: { refresh: refreshAttempts },
       analysisResults: { refresh: refreshResults }
     } as unknown as WorkspaceCommands;
 
     const view = render(
       <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
+    );
+    const renderStateUpdate = (
+      state: WorkspaceSnapshot["jobScoped"]["stateUpdate"],
+      selectedJob = snapshot.jobScoped.selectedJob
+    ) => view.rerender(
+      <ColumnWorkspaceView
+        snapshot={{
+          ...snapshot,
+          jobScoped: { ...snapshot.jobScoped, selectedJob, stateUpdate: state }
+        }}
+        commands={commands}
+      />
     );
 
     expect(screen.getAllByRole("heading", { level: 2 }).map((heading) =>
@@ -298,6 +319,59 @@ describe("ColumnWorkspace", () => {
     const jobDetails = screen.getByRole("region", { name: "Job details" });
     expect(within(jobDetails).getByText("Reference job")).toBeTruthy();
     expect(within(jobDetails).getByText("Reference analysis input")).toBeTruthy();
+    const pauseJob = within(jobDetails).getByRole<HTMLButtonElement>(
+      "button",
+      { name: "Pause Job" }
+    );
+    fireEvent.click(pauseJob);
+    expect(updateJobState).toHaveBeenCalledWith(snapshot.jobScoped.selectedJob);
+    for (const status of ["preparing", "running"] as const) {
+      renderStateUpdate({
+        status,
+        scope: jobScope,
+        expectedJob: jobFacts,
+        desiredState: "closed"
+      });
+      const pendingPause = within(jobDetails).getByRole<HTMLButtonElement>(
+        "button",
+        { name: "Pause Job" }
+      );
+      expect(pendingPause).toBe(pauseJob);
+      expect(pendingPause.disabled).toBe(true);
+      expect(pendingPause.getAttribute("aria-busy")).toBe("true");
+      expect(within(within(jobDetails).getByRole("region", {
+        name: "Job admission state"
+      })).queryByRole("status")).toBeNull();
+    }
+    renderStateUpdate({
+      status: "unconfirmed",
+      scope: jobScope,
+      expectedJob: jobFacts,
+      message: "The pause outcome is not confirmed."
+    });
+    const uncertainPause = within(jobDetails).getByRole<HTMLButtonElement>(
+      "button",
+      { name: "Pause Job" }
+    );
+    expect(uncertainPause).toBe(pauseJob);
+    expect(uncertainPause.disabled).toBe(true);
+    expect(within(jobDetails).getByRole("alert")).toBeTruthy();
+    expect(within(jobDetails).getByRole("button", { name: "Refresh Job" }))
+      .toBeTruthy();
+    expect(within(jobDetails).getByRole("button", {
+      name: "Discard state-update recovery"
+    })).toBeTruthy();
+    expect(within(jobDetails).queryByText("?")).toBeNull();
+    const closedJobFacts = { ...jobFacts, state: "closed" as const };
+    renderStateUpdate({ status: "idle" }, {
+      ...(selectJobSnapshot(projectScope, closedJobFacts)!),
+      specification: testJobSpecification("Reference analysis input")
+    });
+    const resumeJob = within(jobDetails).getByRole<HTMLButtonElement>("button", {
+      name: "Resume Job"
+    });
+    expect(resumeJob).toBe(pauseJob);
+    expect(resumeJob.disabled).toBe(false);
     const selectedWithoutInput = selectJobSnapshot(projectScope, jobFacts)!;
     const missingInputSnapshot = {
       ...snapshot,
@@ -369,6 +443,8 @@ describe("ColumnWorkspace", () => {
       expect(within(state).getByText("?")).toBeTruthy();
       expect(within(state).queryByText("∅")).toBeNull();
     }
+    expect(within(screen.getByRole("region", { name: "Job details" }))
+      .queryByRole("button", { name: "Pause Job" })).toBeNull();
     const staleJobRefresh = within(
       screen.getByRole("region", { name: "Job details" })
     ).getByRole<HTMLButtonElement>("button", {

@@ -1,5 +1,6 @@
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import type { JobRef } from "../../api/job-ref";
+import type { JobState } from "../../api/job-state";
 import type { OperationRef } from "../../api/operation-ref";
 import type { PrincipalRef } from "../../api/principal-ref";
 import type { ProjectRef } from "../../api/project-ref";
@@ -15,7 +16,6 @@ import type {
   SelectedJobDetailReadState,
   SelectedJobState
 } from "./selected-job-state";
-import { stateSentence } from "./state-display";
 
 export type SelectedJobDetailsPanelModelInput = Readonly<{
   selectedJob: SelectedJobState;
@@ -45,7 +45,7 @@ export type JobDescriptionRecoveryView =
 
 export type SelectedJobFactsView = Readonly<{
   jobRef: JobRef;
-  state: string;
+  state: JobState;
   createdAt: string;
   projectRef: ProjectRef;
   analysisKindRef: AnalysisKindRef;
@@ -178,7 +178,7 @@ function selectedView(
     specification: specificationView(selectedJob, detailRead),
     facts: Object.freeze({
       jobRef: snapshot.jobRef,
-      state: stateSentence(snapshot.state),
+      state: snapshot.state,
       createdAt: snapshot.createdAt,
       projectRef: snapshot.projectRef,
       analysisKindRef: snapshot.analysisKindRef,

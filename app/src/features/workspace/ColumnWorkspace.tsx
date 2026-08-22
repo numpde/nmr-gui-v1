@@ -28,6 +28,7 @@ import {
   type ColumnJobDetailsTarget
 } from "./ColumnJobDetails";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
+import { columnJobStateSentence } from "./column-job-state-display";
 import { ColumnCollectionState } from "./ColumnStateIndicator";
 import { SelectableCard } from "./SelectableCard";
 import { credentialImportIsOpen } from "./credential-import-workflow";
@@ -613,7 +614,7 @@ function ColumnWorkspaceControls({
                   label="Analysis kind reference"
                 />
                 <span>·</span>
-                <span>{job.state}</span>
+                <span>{columnJobStateSentence(job.state)}</span>
               </small>
             </SelectableCard>
           ))}
@@ -659,6 +660,17 @@ function ColumnWorkspaceControls({
           selectedJob={selectedJobDetailsPanel}
           selectedJobIsCurrent={selectedJobIsCurrent}
           selectedJobInputIsLoading={selectedJobInputIsLoading}
+          stateUpdate={{
+            state: snapshot.jobScoped.stateUpdate,
+            selectedJob,
+            actions: {
+              onUpdate: commands.stateUpdate.update,
+              onRefresh: commands.selectedJob.refresh,
+              onCancelPreparation: commands.stateUpdate.cancelPreparation,
+              onStopWaiting: commands.stateUpdate.stopWaiting,
+              onDiscard: commands.stateUpdate.discard
+            }
+          }}
           cancellation={jobCancellationPanel}
           onOpenCreatedJob={() => {
             if (!jobCreatePanel.actions.onOpenCreatedJob()) return;

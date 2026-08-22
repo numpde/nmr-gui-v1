@@ -8,6 +8,15 @@ import type {
   SelectedJobDetailsView
 } from "./selected-job-details-panel-model";
 import type { SelectedJobDetailsPanelProps } from "./SelectedJobDetailsPanel";
+import {
+  ColumnJobStateUpdate,
+  columnJobStateUpdateIsVisible
+} from "./ColumnJobStateUpdate";
+import { columnJobStateSentence } from "./column-job-state-display";
+import {
+  jobStateUpdatePanelModel,
+  type JobStateUpdateBinding
+} from "./job-state-update-panel-model";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { ColumnJobCancellation } from "./ColumnJobCancellation";
 import { ColumnStateIndicator } from "./ColumnStateIndicator";
@@ -26,6 +35,7 @@ export function ColumnJobDetails({
   selectedJob,
   selectedJobIsCurrent,
   selectedJobInputIsLoading,
+  stateUpdate,
   cancellation,
   onOpenCreatedJob
 }: Readonly<{
@@ -34,12 +44,22 @@ export function ColumnJobDetails({
   selectedJob: SelectedJobDetailsPanelProps;
   selectedJobIsCurrent: boolean;
   selectedJobInputIsLoading: boolean;
+  stateUpdate: JobStateUpdateBinding;
   cancellation: JobCancellationPanelProps;
   onOpenCreatedJob: () => void;
 }>) {
   const selected = selectedJobIsCurrent ? selectedJob.model.selected : null;
   const unrelatedRecovery = selectedJob.model.unrelatedRecovery;
   const cancellationVisible = cancellation.model.cancellation.kind !== "idle";
+  const stateUpdateModel = jobStateUpdatePanelModel(
+    stateUpdate.state,
+    stateUpdate.selectedJob
+  );
+  const showSelectedAction = target === "selected-job" && selectedJobIsCurrent;
+  const stateUpdateVisible = columnJobStateUpdateIsVisible(
+    stateUpdateModel,
+    showSelectedAction
+  );
   return (
     <div className="column-workspace__content" data-horizontal-pan-background>
       {target === "job-create" ? (
@@ -57,7 +77,7 @@ export function ColumnJobDetails({
             />
           )}
           {selected === null && unrelatedRecovery === null &&
-            !cancellationVisible ? (
+            !cancellationVisible && !stateUpdateVisible ? (
             <ColumnStateIndicator kind="unknown" label="Job details unknown." />
           ) : (
             selected === null ? null : (
@@ -70,6 +90,11 @@ export function ColumnJobDetails({
           )}
         </>
       )}
+      <ColumnJobStateUpdate
+        model={stateUpdateModel}
+        showSelectedAction={showSelectedAction}
+        actions={stateUpdate.actions}
+      />
       <ColumnJobCancellation
         model={cancellation.model}
         actions={cancellation.actions}
@@ -307,7 +332,10 @@ function SelectedJobDetails({
             value={selected.facts.jobRef}
             identifierLabel="Job reference"
           />
-          <JobFact label="State" value={selected.facts.state} />
+          <JobFact
+            label="State"
+            value={columnJobStateSentence(selected.facts.state)}
+          />
           <JobFact label="Project" value={selected.facts.projectRef} identifierLabel="Project reference" />
           <JobFact label="Analysis" value={selected.facts.analysisKindRef} identifierLabel="Analysis kind reference" />
           <JobFact label="Submitter" value={selected.facts.submitterRef} identifierLabel="Submitter reference" />
