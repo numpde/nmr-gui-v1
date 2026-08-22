@@ -375,7 +375,7 @@
   .column-workspace__field,
   .column-workspace__item small,
   .column-job-details__specification,
-  .column-job-details__facts dt,
+  .column-workspace__facts dt,
   button,
   [role="alert"],
   [role="status"]
@@ -455,7 +455,7 @@
   color: #9b1c1c;
 }
 
-.column-job-details__facts {
+.column-workspace__facts {
   display: grid;
   grid-template-columns: minmax(4.5rem, auto) minmax(0, 1fr);
   gap: 0.35rem 0.75rem;
@@ -478,11 +478,11 @@
     minmax(0, 1fr);
 }
 
-.column-job-details__facts dt {
+.column-workspace__facts dt {
   color: #596275;
 }
 
-.column-job-details__facts dd {
+.column-workspace__facts dd {
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;

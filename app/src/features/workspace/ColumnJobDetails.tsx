@@ -163,7 +163,7 @@ function JobCreateDetails({
               }</span>
             : null}
         </div>
-        <dl className="column-job-details__facts">
+        <dl className="column-workspace__facts column-job-details__facts">
           <JobFact
             label="Project"
             value={model.draft.displayedProjectRef}
@@ -319,7 +319,7 @@ function SelectedJobDetails({
             Showing the last successful Jobs refresh. Refresh Jobs before acting.
           </small>
         ) : null}
-        <dl className="column-job-details__facts column-job-details__selected-facts">
+        <dl className="column-workspace__facts column-job-details__facts column-job-details__selected-facts">
           <JobFact
             label="State"
             value={columnJobStateSentence(selected.facts.state)}
@@ -379,7 +379,7 @@ function AdditionalJobDetails({
     aria-label="Additional Job details"
     tabIndex={-1}
   >
-    <dl className="column-job-details__facts column-job-details__selected-facts">
+    <dl className="column-workspace__facts column-job-details__facts column-job-details__selected-facts">
       <JobFact label="Project" value={facts.projectRef} identifierLabel="Project reference" />
       <JobFact label="Submitter" value={facts.submitterRef} identifierLabel="Submitter reference" />
       <JobFact label="Operation" value={facts.operationRef} identifierLabel="Operation reference" />
@@ -444,7 +444,7 @@ function JobDescriptionRecovery({
     <article className="column-workspace__item">
       <strong>Description recovery</strong>
       <span role="status">{recovery.message}</span>
-      <dl className="column-job-details__facts">
+      <dl className="column-workspace__facts column-job-details__facts">
         <JobFact label="Job" value={recovery.jobRef} identifierLabel="Job reference" />
         <JobFact label="Project" value={recovery.projectRef} identifierLabel="Project reference" />
         <JobFact label="Principal" value={recovery.actorRef} identifierLabel="Principal reference" />

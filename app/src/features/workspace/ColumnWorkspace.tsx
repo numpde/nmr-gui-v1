@@ -10,6 +10,7 @@ import {
 
 import "./column-workspace.css";
 
+import { RelativeTime } from "../RelativeTime";
 import {
   analysisKindItemsForScope,
   analysisKindRequestScope
@@ -480,12 +481,19 @@ function ColumnWorkspaceControls({
             <article className="column-workspace__item" key={provider.providerRef}>
               <strong>{provider.displayName}</strong>
               <span>{provider.offeringDescription}</span>
-              <small>
-                <ColumnOpaqueIdentifier
-                  value={provider.providerRef}
-                  label="Provider reference"
-                />
-              </small>
+              <dl className="column-workspace__facts">
+                <dt>Last hello</dt>
+                <dd><RelativeTime timestamp={provider.lastHelloAt} /></dd>
+                <dt>About</dt>
+                <dd>{provider.providerDescription}</dd>
+                <dt>Reference</dt>
+                <dd>
+                  <ColumnOpaqueIdentifier
+                    value={provider.providerRef}
+                    label="Provider reference"
+                  />
+                </dd>
+              </dl>
             </article>
           ))}
           <ColumnCollectionState

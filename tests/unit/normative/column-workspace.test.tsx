@@ -619,7 +619,14 @@ describe("ColumnWorkspace", () => {
     expect(setPointerCapture).toHaveBeenCalledOnce();
     fireEvent.click(within(activeUserCard).getByText(principal));
     fireEvent.click(within(rememberedUserCard).getByText(rememberedPrincipal));
-    expect(screen.getByText("Reference provider")).toBeTruthy();
+    const providerCard = within(screen.getByRole("region", {
+      name: "Providers"
+    })).getByRole("article");
+    expect(within(providerCard).getByText("Reference provider")).toBeTruthy();
+    expect(within(providerCard).getByText("Provider description")).toBeTruthy();
+    expect(within(providerCard).getByText("Last hello")).toBeTruthy();
+    expect(within(providerCard).getByRole("time").getAttribute("datetime"))
+      .toBe("2026-08-21T10:00:00Z");
     expect(screen.getByLabelText(attempt)).toBeTruthy();
     expect(screen.getByLabelText(result)).toBeTruthy();
     const headerActions = [
