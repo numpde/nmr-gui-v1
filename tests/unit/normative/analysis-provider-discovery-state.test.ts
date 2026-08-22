@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { AnalysisProviderListItem } from "../../../src/api/analysis-provider-list";
 import {
+  analysisProviderItemsAreCompleteForScope,
   analysisProviderItemsForScope,
   analysisProviderPageTarget,
   completeAnalysisProviderDiscovery,
@@ -98,8 +99,19 @@ describe("analysis-provider discovery state", () => {
     expect(started.state).toMatchObject({
       status: "running",
       providers: [{ providerRef: "provider:old" }],
-      cursorHistory: []
+      cursorHistory: [],
+      retainedCompleteProviders: true
     });
+    const failedRefresh = completeAnalysisProviderDiscovery(
+      started.state,
+      SCOPE,
+      started.attempt,
+      { status: "network-error", message: "Request failed." }
+    )!;
+    expect(analysisProviderItemsAreCompleteForScope(
+      failedRefresh.state,
+      SCOPE
+    )).toBe(true);
     const update = completeAnalysisProviderDiscovery(
       started.state,
       SCOPE,
@@ -114,6 +126,7 @@ describe("analysis-provider discovery state", () => {
     expect(analysisProviderItemsForScope(update.state, SCOPE)).toEqual(
       update.state.status === "success" ? update.state.providers : []
     );
+    expect(analysisProviderItemsAreCompleteForScope(update.state, SCOPE)).toBe(true);
     for (const drifted of [
       { ...SCOPE, apiOrigin: "https://other.example.test" },
       { ...SCOPE, credentialRevision: 2 },
@@ -122,6 +135,10 @@ describe("analysis-provider discovery state", () => {
       { ...SCOPE, analysisKindRef: analysisKindRef("other") }
     ]) {
       expect(analysisProviderItemsForScope(update.state, drifted)).toEqual([]);
+      expect(analysisProviderItemsAreCompleteForScope(
+        update.state,
+        drifted
+      )).toBe(false);
     }
   });
 
@@ -156,6 +173,7 @@ describe("analysis-provider discovery state", () => {
       cursorHistory: [cursor],
       nextCursor: next
     });
+    expect(analysisProviderItemsAreCompleteForScope(update.state, SCOPE)).toBe(false);
   });
 
   it("retains continuation evidence and retry authority on failure", () => {

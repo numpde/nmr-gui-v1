@@ -33,7 +33,7 @@ describe("columnJobProviderSelection", () => {
       state: { workflow: { status: "idle" }, recovery: null },
       selection: { currentJobScope: SCOPE },
       availableProviders: [ADVERTISED]
-    }), [ADVERTISED], { kind: "applicable", providers: [ADVERTISED] });
+    }), { kind: "complete", providers: [ADVERTISED] });
     const empty = columnJobProviderSelection(jobProviderSelectionPanelModel({
       state: {
         workflow: { status: "ready", scope: SCOPE, currentProviderRefs: [] },
@@ -41,7 +41,7 @@ describe("columnJobProviderSelection", () => {
       },
       selection: { currentJobScope: SCOPE },
       availableProviders: [ADVERTISED]
-    }), [ADVERTISED], { kind: "applicable", providers: [ADVERTISED] });
+    }), { kind: "complete", providers: [ADVERTISED] });
 
     expect(unknown.state.kind).toBe("unknown");
     expect(empty.state).toMatchObject({ kind: "ready", selectedCount: 0 });
@@ -60,7 +60,7 @@ describe("columnJobProviderSelection", () => {
       },
       selection: { currentJobScope: SCOPE },
       availableProviders: [ADVERTISED]
-    }), [ADVERTISED], { kind: "applicable", providers: [ADVERTISED] });
+    }), { kind: "complete", providers: [ADVERTISED] });
 
     expect(view.state).toMatchObject({
       kind: "editing",
@@ -97,7 +97,7 @@ describe("columnJobProviderSelection", () => {
       },
       selection: { currentJobScope: SCOPE },
       availableProviders: [ADVERTISED]
-    }), [ADVERTISED], { kind: "applicable", providers: [ADVERTISED] });
+    }), { kind: "complete", providers: [ADVERTISED] });
     const retainedRecovery = columnJobProviderSelection(
       jobProviderSelectionPanelModel({
         state: {
@@ -116,8 +116,7 @@ describe("columnJobProviderSelection", () => {
         selection: { currentJobScope: SCOPE },
         availableProviders: [ADVERTISED]
       }),
-      [ADVERTISED],
-      { kind: "applicable", providers: [ADVERTISED] }
+      { kind: "complete", providers: [ADVERTISED] }
     );
     const reconcilableRecovery = columnJobProviderSelection(
       jobProviderSelectionPanelModel({
@@ -138,8 +137,7 @@ describe("columnJobProviderSelection", () => {
         selection: { currentJobScope: SCOPE },
         availableProviders: [ADVERTISED]
       }),
-      [ADVERTISED],
-      { kind: "applicable", providers: [ADVERTISED] }
+      { kind: "complete", providers: [ADVERTISED] }
     );
 
     expect(reading.state).toMatchObject({ kind: "unknown", loading: true });
@@ -167,7 +165,7 @@ describe("columnJobProviderSelection", () => {
       },
       selection: { currentJobScope: SCOPE },
       availableProviders: []
-    }), [ADVERTISED], { kind: "other-analysis" });
+    }), { kind: "other-analysis", providers: [ADVERTISED] });
 
     expect(view.cards.map((card) => card.providerRef)).toEqual([
       ADVERTISED.providerRef
@@ -177,6 +175,55 @@ describe("columnJobProviderSelection", () => {
       kind: "ready",
       editDisabled: true,
       message: "Select this Job's Analysis, then refresh Providers."
+    });
+  });
+
+  it("does not invent a Provider card before directory absence is proven", () => {
+    const view = columnJobProviderSelection(jobProviderSelectionPanelModel({
+      state: {
+        workflow: {
+          status: "ready",
+          scope: SCOPE,
+          currentProviderRefs: [UNADVERTISED]
+        },
+        recovery: null
+      },
+      selection: { currentJobScope: SCOPE },
+      availableProviders: []
+    }), { kind: "incomplete", providers: [] });
+
+    expect(view.cards).toEqual([]);
+    expect(view.state).toMatchObject({
+      kind: "ready",
+      selectedCount: 1,
+      editDisabled: true
+    });
+
+    const draft = columnJobProviderSelection(jobProviderSelectionPanelModel({
+      state: {
+        workflow: {
+          status: "draft",
+          scope: SCOPE,
+          currentProviderRefs: [UNADVERTISED],
+          draftProviderRefs: [ADVERTISED.providerRef]
+        },
+        recovery: null
+      },
+      selection: { currentJobScope: SCOPE },
+      availableProviders: [ADVERTISED]
+    }), { kind: "incomplete", providers: [ADVERTISED] });
+
+    expect(draft.cards).toEqual([
+      expect.objectContaining({
+        provider: ADVERTISED,
+        selected: true,
+        editable: false,
+        unadvertised: false
+      })
+    ]);
+    expect(draft.state).toMatchObject({
+      kind: "editing",
+      saveDisabled: true
     });
   });
 });

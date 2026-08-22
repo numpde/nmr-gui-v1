@@ -15,7 +15,10 @@ import {
 } from "./selected-job-details-panel-model";
 import type { WorkspaceViewProps } from "./workspace-view";
 import { credentialImportIsRunning } from "./credential-import-workflow";
-import { analysisProviderItemsForScope } from "./analysis-provider-discovery-state";
+import {
+  analysisProviderItemsAreCompleteForScope,
+  analysisProviderItemsForScope
+} from "./analysis-provider-discovery-state";
 import { jobProviderSelectionPanelModel } from "./job-provider-selection-panel-model";
 import type { SelectedJobResourceSelection } from "./selected-job-state";
 import type { AnalysisProviderListItem } from "../../api/analysis-provider-list";
@@ -27,10 +30,13 @@ export type JobProviderSelectionEditActions = Readonly<{
 
 export type JobProviderSelectionDirectory =
   | Readonly<{
-      kind: "applicable";
+      kind: "complete" | "incomplete";
       providers: readonly AnalysisProviderListItem[];
     }>
-  | Readonly<{ kind: "other-analysis" }>;
+  | Readonly<{
+      kind: "other-analysis";
+      providers: readonly AnalysisProviderListItem[];
+    }>;
 
 export type JobProviderSelectionBinding = JobProviderSelectionPanelProps &
   Readonly<{
@@ -214,19 +220,25 @@ export function jobProviderSelectionPanelProps({
   const directoryApplicable = providerScope !== undefined &&
     selectedJob !== undefined &&
     selectedJob.snapshot.analysisKindRef === providerScope.analysisKindRef;
+  const directoryProviders = providerScope === undefined
+    ? []
+    : analysisProviderItemsForScope(
+        snapshot.analysisProvider.state,
+        providerScope
+      );
   const providerDirectory: JobProviderSelectionDirectory =
     directoryApplicable && providerScope !== undefined
       ? {
-          kind: "applicable",
-          providers: analysisProviderItemsForScope(
+          kind: analysisProviderItemsAreCompleteForScope(
             snapshot.analysisProvider.state,
             providerScope
-          )
+          ) ? "complete" : "incomplete",
+          providers: directoryProviders
         }
-      : { kind: "other-analysis" };
-  const availableProviders = providerDirectory.kind === "applicable"
-    ? providerDirectory.providers
-    : [];
+      : { kind: "other-analysis", providers: directoryProviders };
+  const availableProviders = providerDirectory.kind === "other-analysis"
+    ? []
+    : providerDirectory.providers;
   return {
     providerDirectory,
     model: jobProviderSelectionPanelModel({

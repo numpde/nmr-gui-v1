@@ -17,7 +17,8 @@ import {
 } from "./analysis-kind-discovery-state";
 import {
   analysisProviderDiscoveryScope,
-  analysisProviderItemsForScope
+  analysisProviderItemsAreCompleteForScope,
+  analysisProviderPageTarget
 } from "./analysis-provider-discovery-state";
 import {
   analysisResultItemsForScope,
@@ -282,9 +283,6 @@ function ColumnWorkspaceControls({
     : jobListResponseForScope(jobListState, projectScope)?.jobs ?? [];
   const providerScope = snapshot.analysisProvider.currentScope;
   const providerState = snapshot.analysisProvider.state;
-  const providers = providerScope === undefined
-    ? []
-    : analysisProviderItemsForScope(providerState, providerScope);
   const jobScope = jobDetailsTarget === "selected-job"
     ? snapshot.jobScoped.currentJobScope
     : undefined;
@@ -310,6 +308,8 @@ function ColumnWorkspaceControls({
   const providerStateIsCurrent = providerScope !== undefined &&
     providerStateScope !== undefined &&
     sameAnalysisProviderRequestScope(providerStateScope, providerScope);
+  const providerDirectoryComplete = providerScope !== undefined &&
+    analysisProviderItemsAreCompleteForScope(providerState, providerScope);
   const attemptStateScope = executionAttemptRequestScope(attemptState);
   const attemptStateIsCurrent = jobScope !== undefined &&
     attemptStateScope !== undefined &&
@@ -332,6 +332,11 @@ function ColumnWorkspaceControls({
     analysisStateIsCurrent;
   const providersLoading = providerState.status === "running" &&
     providerStateIsCurrent;
+  const providersContinuing = providerState.status === "running" &&
+    providerStateIsCurrent &&
+    providerState.loadingCursor !== undefined;
+  const providerContinuationAvailable = providerStateIsCurrent &&
+    analysisProviderPageTarget(providerState) !== undefined;
   const jobsLoading = jobListState.status === "running" && jobStateIsCurrent;
   const attemptsLoading = attemptState.status === "running" &&
     attemptStateIsCurrent;
@@ -367,9 +372,12 @@ function ColumnWorkspaceControls({
   });
   const providerSelection = columnJobProviderSelection(
     providerSelectionPanel.model,
-    providers,
     providerSelectionPanel.providerDirectory
   );
+  const providerDirectoryLockedBySelection =
+    providerSelectionPanel.providerDirectory.kind !== "other-analysis" &&
+    (providerSelection.state.kind === "editing" ||
+      providerSelection.state.kind === "saving");
 
   return (
     <>
@@ -479,12 +487,28 @@ function ColumnWorkspaceControls({
         id="providers"
         title="Providers"
         actions={(
-          <ColumnRefreshButton
-            label="Refresh providers"
-            busy={providersLoading}
-            disabled={providerScope === undefined}
-            onClick={commands.analysisProvider.refresh}
-          />
+          <>
+            <ColumnRefreshButton
+              label="Refresh providers"
+              busy={providersLoading && !providersContinuing}
+              disabled={
+                providerScope === undefined ||
+                providersContinuing ||
+                providerDirectoryLockedBySelection
+              }
+              onClick={commands.analysisProvider.refresh}
+            />
+            <ColumnSymbolButton
+              label="Load more providers"
+              symbol="↓"
+              busy={providersContinuing}
+              disabled={
+                !providerContinuationAvailable ||
+                providerDirectoryLockedBySelection
+              }
+              onClick={commands.analysisProvider.continue}
+            />
+          </>
         )}
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
@@ -578,7 +602,9 @@ function ColumnWorkspaceControls({
           <ColumnCollectionState
             current={providerStateIsCurrent}
             loading={providersLoading}
-            succeeded={providerState.status === "success"}
+            succeeded={
+              providerState.status === "success" && providerDirectoryComplete
+            }
             shownCount={providerSelection.cards.length}
             labels={{
               unknown: "Providers unknown.",
@@ -890,6 +916,30 @@ function ColumnRefreshButton({
   onClick: () => void;
 }>) {
   return (
+    <ColumnSymbolButton
+      label={label}
+      symbol="↻"
+      busy={busy}
+      disabled={disabled}
+      onClick={onClick}
+    />
+  );
+}
+
+function ColumnSymbolButton({
+  label,
+  symbol,
+  busy,
+  disabled,
+  onClick
+}: Readonly<{
+  label: string;
+  symbol: string;
+  busy: boolean;
+  disabled: boolean;
+  onClick: () => void;
+}>) {
+  return (
     <button
       className="column-workspace__symbol-action"
       type="button"
@@ -901,7 +951,7 @@ function ColumnRefreshButton({
       <span
         aria-hidden="true"
         className={busy ? "column-workspace__loading-symbol" : undefined}
-      >↻</span>
+      >{busy ? "↻" : symbol}</span>
     </button>
   );
 }

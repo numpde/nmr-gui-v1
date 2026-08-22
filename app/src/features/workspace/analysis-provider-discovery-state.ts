@@ -41,9 +41,14 @@ type ProviderEvidence = Readonly<{
   cursorHistory: readonly AnalysisProviderListCursorToken[];
 }>;
 
+type RetainedCompleteProviderEvidence = Readonly<{
+  retainedCompleteProviders?: true;
+}>;
+
 type ProviderFailure = AnalysisProviderRequestScope &
   DiscoveryAttemptFailure &
-  ProviderEvidence & {
+  ProviderEvidence &
+  RetainedCompleteProviderEvidence & {
     retryCursor?: AnalysisProviderListCursorToken;
   };
 
@@ -54,7 +59,7 @@ export type AnalysisProviderDiscoveryState =
           status: "running";
           attempt: AnalysisProviderDiscoveryAttempt;
           loadingCursor?: AnalysisProviderListCursorToken;
-        })
+        } & RetainedCompleteProviderEvidence)
       | (AnalysisProviderRequestScope & ProviderEvidence & {
           status: "success";
           httpStatus: 200;
@@ -87,6 +92,19 @@ export function analysisProviderItemsForScope(
     : [];
 }
 
+export function analysisProviderItemsAreCompleteForScope(
+  state: AnalysisProviderDiscoveryState,
+  scope: AnalysisProviderRequestScope
+): boolean {
+  const publishedScope = analysisProviderDiscoveryScope(state);
+  return state.status !== "idle" &&
+    publishedScope !== undefined &&
+    sameAnalysisProviderRequestScope(publishedScope, scope) &&
+    (state.status === "success"
+      ? state.nextCursor === null
+      : state.retainedCompleteProviders === true);
+}
+
 export function analysisProviderPageTarget(
   state: AnalysisProviderDiscoveryState
 ): AnalysisProviderPageTarget | undefined {
@@ -115,6 +133,10 @@ export function startAnalysisProviderDiscovery(
   );
   if (admitted === undefined) return undefined;
   const providers = analysisProviderItemsForScope(state, currentScope);
+  const providersComplete = analysisProviderItemsAreCompleteForScope(
+    state,
+    currentScope
+  );
   const cursorHistory = admitted.kind === "refresh" || state.status === "idle"
     ? []
     : state.cursorHistory;
@@ -127,6 +149,7 @@ export function startAnalysisProviderDiscovery(
       providers,
       cursorHistory,
       attempt,
+      ...(providersComplete ? { retainedCompleteProviders: true as const } : {}),
       ...(admitted.kind === "continuation"
         ? { loadingCursor: admitted.cursor }
         : {})
@@ -149,6 +172,9 @@ export function completeAnalysisProviderDiscovery(
         ...currentScope,
         providers: state.providers,
         cursorHistory: state.cursorHistory,
+        ...(state.retainedCompleteProviders === true
+          ? { retainedCompleteProviders: true as const }
+          : {}),
         ...(requestedCursor === undefined ? {} : { retryCursor: requestedCursor })
       },
       rejection: null

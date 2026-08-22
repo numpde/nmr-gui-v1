@@ -29,13 +29,12 @@ export type ColumnJobProviderSelection = Readonly<{
 
 export function columnJobProviderSelection(
   model: JobProviderSelectionPanelModel,
-  directoryProviders: readonly AnalysisProviderListItem[],
   providerDirectory: JobProviderSelectionDirectory
 ): ColumnJobProviderSelection {
   if (model.kind === "hidden" || model.context.kind !== "job") {
     return {
       visible: false,
-      cards: directoryCards(directoryProviders),
+      cards: directoryCards(providerDirectory.providers),
       state: { kind: "unknown", message: "Provider selection unknown.", loading: false }
     };
   }
@@ -43,7 +42,8 @@ export function columnJobProviderSelection(
   const current = model.currentSelection;
   const currentRefs = refs(current ?? []);
   const editor = model.editor;
-  const directoryApplicable = providerDirectory.kind === "applicable";
+  const directoryApplicable = providerDirectory.kind !== "other-analysis";
+  const directoryComplete = providerDirectory.kind === "complete";
   const availableProviders = directoryApplicable
     ? providerDirectory.providers
     : [];
@@ -60,10 +60,10 @@ export function columnJobProviderSelection(
   }
 
   const cards = !directoryApplicable
-    ? directoryCards(directoryProviders)
+    ? directoryCards(providerDirectory.providers)
     : editor.kind === "draft"
-      ? draftCards(availableProviders, editor.candidates)
-      : selectionCards(availableProviders, intended);
+      ? draftCards(availableProviders, editor.candidates, directoryComplete)
+      : selectionCards(availableProviders, intended, directoryComplete);
   if (model.uncertainty !== null) {
     return {
       visible: true,
@@ -99,9 +99,9 @@ export function columnJobProviderSelection(
         selectedCount: intendedRefs.size,
         addedCount: differenceSize(intendedRefs, currentRefs),
         removedCount: differenceSize(currentRefs, intendedRefs),
-        saveDisabled: editor.kind === "draft" &&
+        saveDisabled: !directoryComplete || (editor.kind === "draft" &&
           differenceSize(intendedRefs, currentRefs) === 0 &&
-          differenceSize(currentRefs, intendedRefs) === 0,
+          differenceSize(currentRefs, intendedRefs) === 0),
         message: editor.kind === "preparation-failed" ? editor.message : null
       }
     };
@@ -139,7 +139,7 @@ export function columnJobProviderSelection(
     state: {
       kind: "ready",
       selectedCount: current.length,
-      editDisabled: !directoryApplicable || editDisabled,
+      editDisabled: !directoryComplete || editDisabled,
       message: !directoryApplicable
         ? "Select this Job's Analysis, then refresh Providers."
         : editor.kind === "rejected" || editor.kind === "observed"
@@ -165,7 +165,8 @@ function uncertaintyMessage(
 
 function draftCards(
   providers: readonly AnalysisProviderListItem[],
-  candidates: readonly ProviderSelectionCandidateView[]
+  candidates: readonly ProviderSelectionCandidateView[],
+  directoryComplete: boolean
 ): readonly ColumnProviderCard[] {
   const providersByRef = new Map(providers.map((provider) => [
     provider.providerRef,
@@ -182,7 +183,7 @@ function draftCards(
       candidatesByRef.delete(provider.providerRef);
       return [candidate];
     }),
-    ...candidatesByRef.values()
+    ...(directoryComplete ? candidatesByRef.values() : [])
   ];
   return orderedCandidates.map((candidate) => {
     const provider = providersByRef.get(candidate.providerRef);
@@ -191,8 +192,8 @@ function draftCards(
       ...(provider === undefined ? {} : { provider }),
       label: provider?.displayName ?? candidate.label,
       selected: candidate.selected,
-      editable: true,
-      unadvertised: !candidate.advertised
+      editable: directoryComplete,
+      unadvertised: provider === undefined
     };
   });
 }
@@ -212,7 +213,8 @@ function directoryCards(
 
 function selectionCards(
   providers: readonly AnalysisProviderListItem[],
-  selection: readonly ProviderSelectionDisplayItem[] | null
+  selection: readonly ProviderSelectionDisplayItem[] | null,
+  directoryComplete: boolean
 ): readonly ColumnProviderCard[] {
   const selectedRefs = selection === null ? null : refs(selection);
   const cards = new Map<ProviderRef, ColumnProviderCard>();
@@ -226,7 +228,7 @@ function selectionCards(
       unadvertised: false
     });
   }
-  for (const selected of selection ?? []) {
+  for (const selected of directoryComplete ? selection ?? [] : []) {
     if (cards.has(selected.providerRef)) continue;
     cards.set(selected.providerRef, {
       providerRef: selected.providerRef,

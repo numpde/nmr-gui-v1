@@ -15,6 +15,7 @@ import { runningAnalysisResultList } from "../../../src/features/workspace/analy
 import { selectJobSnapshot } from "../../../src/features/workspace/selected-job-state";
 import { jobSnapshot } from "../helpers/job-snapshot";
 import { testJobSpecification } from "../helpers/job-specification";
+import { testAnalysisProviderListCursor } from "../helpers/list-cursor-token";
 import {
   analysisKindRef,
   analysisResultRef,
@@ -86,6 +87,7 @@ describe("ColumnWorkspace", () => {
     const refreshAnalysisKinds = vi.fn();
     const refreshJobs = vi.fn();
     const refreshProviders = vi.fn();
+    const continueProviders = vi.fn();
     const refreshAttempts = vi.fn();
     const refreshResults = vi.fn();
     const refreshJobDetails = vi.fn();
@@ -272,7 +274,10 @@ describe("ColumnWorkspace", () => {
         selectProject,
         selectAnalysisKind
       },
-      analysisProvider: { refresh: refreshProviders },
+      analysisProvider: {
+        refresh: refreshProviders,
+        continue: continueProviders
+      },
       jobList: { refresh: refreshJobs, select: selectJob },
       jobCreate: {
         editDescription: vi.fn(),
@@ -708,6 +713,33 @@ describe("ColumnWorkspace", () => {
       .toEqual(["+", "+", "↻", "↻", "↻", "↻", "↻", "↻", "↻"]);
     expect(headerActions.every((button) => button.closest("header") !== null))
       .toBe(true);
+    const loadMoreProviders = screen.getByRole("button", {
+      name: "Load more providers"
+    });
+    expect(loadMoreProviders.textContent).toBe("↓");
+    expect(loadMoreProviders.closest("header")).not.toBeNull();
+    expect((loadMoreProviders as HTMLButtonElement).disabled).toBe(true);
+    view.rerender(<ColumnWorkspaceView
+      snapshot={{
+        ...snapshot,
+        analysisProvider: {
+          ...snapshot.analysisProvider,
+          state: {
+            ...(snapshot.analysisProvider.state as Extract<
+              WorkspaceSnapshot["analysisProvider"]["state"],
+              { status: "success" }
+            >),
+            nextCursor: testAnalysisProviderListCursor("bmV4dA")
+          }
+        }
+      }}
+      commands={commands}
+    />);
+    fireEvent.click(screen.getByRole("button", { name: "Load more providers" }));
+    expect(continueProviders).toHaveBeenCalledOnce();
+    view.rerender(
+      <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
+    );
     const jobsColumn = screen.getByRole("region", { name: "Jobs" });
     const jobRefValue = within(jobsColumn).getByLabelText(job);
     const jobCard = jobRefValue.closest("article");
