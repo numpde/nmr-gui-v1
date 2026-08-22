@@ -24,6 +24,7 @@ import {
   analysisProviderItemsForScope
 } from "./analysis-provider-discovery-state";
 import { jobProviderSelectionPanelModel } from "./job-provider-selection-panel-model";
+import { jobProviderSelectionEditIsCancelable } from "./job-provider-selection-workflow";
 import type { SelectedJobResourceSelection } from "./selected-job-state";
 import type { AnalysisProviderListItem } from "../../api/analysis-provider-list";
 
@@ -303,12 +304,9 @@ export function jobProviderSelectionPanelProps({
         }
       },
       onCancelEdit: () => {
-        if (
-          workflow.status === "draft" ||
-          workflow.status === "preview-replace" ||
-          workflow.status === "preview-clear" ||
-          workflow.status === "preparation-failed"
-        ) commands.providerSelection.cancel(workflow);
+        if (jobProviderSelectionEditIsCancelable(workflow)) {
+          commands.providerSelection.cancel(workflow);
+        }
       },
       onConfirm: () => {
         if (
@@ -322,23 +320,14 @@ export function jobProviderSelectionPanelProps({
     },
     editActions: {
       onApplyEdit: () => {
-        if (
-          mutationAllowed &&
-          (
-            workflow.status === "draft" ||
-            workflow.status === "preview-replace" ||
-            workflow.status === "preview-clear" ||
-            workflow.status === "preparation-failed"
-          )
-        ) commands.providerSelection.applyEdit(workflow);
+        if (mutationAllowed && jobProviderSelectionEditIsCancelable(workflow)) {
+          commands.providerSelection.applyEdit(workflow);
+        }
       },
       onDiscardEdit: () => {
-        if (
-          workflow.status === "draft" ||
-          workflow.status === "preview-replace" ||
-          workflow.status === "preview-clear" ||
-          workflow.status === "preparation-failed"
-        ) commands.providerSelection.discardEdit(workflow);
+        if (jobProviderSelectionEditIsCancelable(workflow)) {
+          commands.providerSelection.discardEdit(workflow);
+        }
       }
     }
   };

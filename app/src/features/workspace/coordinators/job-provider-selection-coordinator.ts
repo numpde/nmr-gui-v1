@@ -25,7 +25,17 @@ import {
   jsonRequestRenderSecrets
 } from "../developer-request-secrets";
 import type { JobProviderSelectionController } from "../job-provider-selection-controller";
-import type { JobProviderSelectionWorkflow } from "../job-provider-selection-workflow";
+import {
+  jobProviderSelectionEditIsCancelable,
+  type JobProviderSelectionCancelableEdit,
+  type JobProviderSelectionDraft,
+  type JobProviderSelectionPreparing,
+  type JobProviderSelectionPreview,
+  type JobProviderSelectionReadyToEdit,
+  type JobProviderSelectionReading,
+  type JobProviderSelectionRunning,
+  type JobProviderSelectionWorkflow,
+} from "../job-provider-selection-workflow";
 import {
   sameJobRequestScope,
   type JobRequestScope
@@ -47,22 +57,13 @@ import { redactedReadFailureMessage } from "../signed-read-failure-message";
  * signs transport, and publishes the matching evidence entry.
  */
 
-type Reading = Extract<JobProviderSelectionWorkflow, { status: "reading" }>;
-type Preview = Extract<
-  JobProviderSelectionWorkflow,
-  { status: "preview-replace" | "preview-clear" }
->;
-type Preparing = Extract<JobProviderSelectionWorkflow, { status: "preparing" }>;
-type Running = Extract<JobProviderSelectionWorkflow, { status: "running" }>;
-type ReadyToEdit = Extract<
-  JobProviderSelectionWorkflow,
-  { status: "ready" | "committed" | "rejected" | "observed" }
->;
-type Draft = Extract<JobProviderSelectionWorkflow, { status: "draft" }>;
-type CancelableEdit = Extract<
-  JobProviderSelectionWorkflow,
-  { status: "draft" | "preview-replace" | "preview-clear" | "preparation-failed" }
->;
+type Reading = JobProviderSelectionReading;
+type Preview = JobProviderSelectionPreview;
+type Preparing = JobProviderSelectionPreparing;
+type Running = JobProviderSelectionRunning;
+type ReadyToEdit = JobProviderSelectionReadyToEdit;
+type Draft = JobProviderSelectionDraft;
+type CancelableEdit = JobProviderSelectionCancelableEdit;
 
 type ProviderSelectionReadRunner = (
   request: SignedJobProviderSelectionReadRequest
@@ -270,12 +271,7 @@ export function createJobProviderSelectionCoordinator(
   function discardEdit(candidate: CancelableEdit): boolean {
     if (controller.read().workflow !== candidate) return false;
     let current: JobProviderSelectionWorkflow = candidate;
-    while (
-      current.status === "draft" ||
-      current.status === "preview-replace" ||
-      current.status === "preview-clear" ||
-      current.status === "preparation-failed"
-    ) {
+    while (jobProviderSelectionEditIsCancelable(current)) {
       const next = controller.cancelEdit(current);
       if (next === undefined) return false;
       current = next;

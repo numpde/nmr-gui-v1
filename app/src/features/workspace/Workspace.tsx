@@ -153,7 +153,7 @@ import {
 import {
   useJobProviderSelectionController
 } from "./use-job-provider-selection-controller";
-import type { ReadyToEdit } from "./job-provider-selection-controller";
+import type { JobProviderSelectionReadyToEdit as ReadyToEdit } from "./job-provider-selection-workflow";
 import { useJobDescriptionUpdateController } from "./use-job-description-update-controller";
 import {
   admittedProjectRequestScope

@@ -23,7 +23,15 @@ import {
   jobProviderSelectionRecovery,
   jobProviderSelectionWorkflowScope,
   sameJobProviderSelectionResource,
+  type JobProviderSelectionCancelableEdit,
   type JobProviderSelectionContextChange,
+  type JobProviderSelectionDraft,
+  type JobProviderSelectionPreparationFailed,
+  type JobProviderSelectionPreparing,
+  type JobProviderSelectionPreview,
+  type JobProviderSelectionReadyToEdit,
+  type JobProviderSelectionReading,
+  type JobProviderSelectionRunning,
   type JobProviderSelectionState,
   type JobProviderSelectionUnconfirmed,
   type JobProviderSelectionWorkflow
@@ -42,23 +50,14 @@ type PublicStateController = Pick<
   PublishedStateController<JobProviderSelectionState>,
   "read" | "subscribe"
 >;
-type Reading = Extract<JobProviderSelectionWorkflow, { status: "reading" }>;
-type Preparing = Extract<JobProviderSelectionWorkflow, { status: "preparing" }>;
-type Running = Extract<JobProviderSelectionWorkflow, { status: "running" }>;
-export type ReadyToEdit = Extract<
-  JobProviderSelectionWorkflow,
-  { status: "ready" | "committed" | "rejected" | "observed" }
->;
-export type Draft = Extract<JobProviderSelectionWorkflow, { status: "draft" }>;
-export type Preview = Extract<
-  JobProviderSelectionWorkflow,
-  { status: "preview-replace" | "preview-clear" }
->;
-export type PreparationFailed = Extract<
-  JobProviderSelectionWorkflow,
-  { status: "preparation-failed" }
->;
-export type CancelableEdit = Draft | Preview | PreparationFailed;
+type Reading = JobProviderSelectionReading;
+type Preparing = JobProviderSelectionPreparing;
+type Running = JobProviderSelectionRunning;
+type ReadyToEdit = JobProviderSelectionReadyToEdit;
+type Draft = JobProviderSelectionDraft;
+type Preview = JobProviderSelectionPreview;
+type PreparationFailed = JobProviderSelectionPreparationFailed;
+type CancelableEdit = JobProviderSelectionCancelableEdit;
 type ReadOutcome = Extract<
   JobProviderSelectionReadResult,
   { status: "success" }

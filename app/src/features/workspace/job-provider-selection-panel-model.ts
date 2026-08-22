@@ -5,6 +5,7 @@ import {
   jobProviderSelectionComparison,
   jobProviderSelectionWorkflowScope,
   sameJobProviderSelectionResource,
+  type JobProviderSelectionDraft,
   type JobProviderSelectionUnconfirmed,
   type JobProviderSelectionWorkflow
 } from "./job-provider-selection-workflow";
@@ -145,7 +146,7 @@ function currentWorkflow(
 }
 
 function candidateViews(
-  workflow: Extract<JobProviderSelectionWorkflow, { status: "draft" }>,
+  workflow: JobProviderSelectionDraft,
   providers: ReadonlyMap<ProviderRef, AnalysisProviderListItem>
 ): readonly ProviderSelectionCandidateView[] {
   const refs = new Set<ProviderRef>([

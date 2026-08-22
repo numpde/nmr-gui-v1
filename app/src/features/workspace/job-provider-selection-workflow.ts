@@ -90,29 +90,63 @@ export type JobProviderSelectionState = RefreshRecency & Readonly<{
   recovery: JobProviderSelectionUnconfirmed | null;
 }>;
 
-type Reading = Extract<JobProviderSelectionWorkflow, { status: "reading" }>;
-type ReadyToDraft = Extract<
+export type JobProviderSelectionReading = Extract<
+  JobProviderSelectionWorkflow,
+  { status: "reading" }
+>;
+export type JobProviderSelectionReadyToEdit = Extract<
   JobProviderSelectionWorkflow,
   { status: "ready" | "committed" | "rejected" | "observed" }
 >;
-type Draft = Extract<JobProviderSelectionWorkflow, { status: "draft" }>;
-type ReplacePreview = Extract<
+export type JobProviderSelectionDraft = Extract<
+  JobProviderSelectionWorkflow,
+  { status: "draft" }
+>;
+export type JobProviderSelectionReplacePreview = Extract<
   JobProviderSelectionWorkflow,
   { status: "preview-replace" }
 >;
-type ClearPreview = Extract<
+export type JobProviderSelectionClearPreview = Extract<
   JobProviderSelectionWorkflow,
   { status: "preview-clear" }
 >;
-type Preparing = Extract<
+export type JobProviderSelectionPreview =
+  | JobProviderSelectionReplacePreview
+  | JobProviderSelectionClearPreview;
+export type JobProviderSelectionPreparing = Extract<
   JobProviderSelectionWorkflow,
   { status: "preparing" }
 >;
-type Running = Extract<JobProviderSelectionWorkflow, { status: "running" }>;
-type PreparationFailed = Extract<
+export type JobProviderSelectionRunning = Extract<
+  JobProviderSelectionWorkflow,
+  { status: "running" }
+>;
+export type JobProviderSelectionPreparationFailed = Extract<
   JobProviderSelectionWorkflow,
   { status: "preparation-failed" }
 >;
+export type JobProviderSelectionCancelableEdit =
+  | JobProviderSelectionDraft
+  | JobProviderSelectionPreview
+  | JobProviderSelectionPreparationFailed;
+
+type Reading = JobProviderSelectionReading;
+type ReadyToDraft = JobProviderSelectionReadyToEdit;
+type Draft = JobProviderSelectionDraft;
+type ReplacePreview = JobProviderSelectionReplacePreview;
+type ClearPreview = JobProviderSelectionClearPreview;
+type Preparing = JobProviderSelectionPreparing;
+type Running = JobProviderSelectionRunning;
+type PreparationFailed = JobProviderSelectionPreparationFailed;
+
+export function jobProviderSelectionEditIsCancelable(
+  workflow: JobProviderSelectionWorkflow
+): workflow is JobProviderSelectionCancelableEdit {
+  return workflow.status === "draft" ||
+    workflow.status === "preview-replace" ||
+    workflow.status === "preview-clear" ||
+    workflow.status === "preparation-failed";
+}
 
 /**
  * Starts an explicit read unless an edit or update owns the workflow. An
@@ -126,12 +160,7 @@ export function beginJobProviderSelectionRead(
   if (state.status === "preparing" || state.status === "running") {
     return undefined;
   }
-  if (
-    state.status === "draft" ||
-    state.status === "preview-replace" ||
-    state.status === "preview-clear" ||
-    state.status === "preparation-failed"
-  ) {
+  if (jobProviderSelectionEditIsCancelable(state)) {
     return undefined;
   }
   if (

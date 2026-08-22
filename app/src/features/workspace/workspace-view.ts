@@ -39,7 +39,13 @@ import type {
 } from "./job-description-update-workflow";
 import type { JobListRefreshAdmission } from "./job-list-refresh-admission";
 import type { JobListState } from "./job-list-state";
-import type { JobProviderSelectionState, JobProviderSelectionWorkflow } from "./job-provider-selection-workflow";
+import type {
+  JobProviderSelectionCancelableEdit,
+  JobProviderSelectionDraft,
+  JobProviderSelectionPreview,
+  JobProviderSelectionReadyToEdit,
+  JobProviderSelectionState
+} from "./job-provider-selection-workflow";
 import type { JobRequestScope } from "./job-request-scope";
 import type {
   JobStateUpdateDismissible,
@@ -57,10 +63,10 @@ import type {
 import type { SigningCredentialFacts } from "./signing-credential-facts";
 import type { CredentialImportViewHandle } from "./credential-import-view";
 
-type ReadyToEdit = Extract<JobProviderSelectionWorkflow, { status: "ready" | "committed" | "rejected" | "observed" }>;
-type Draft = Extract<JobProviderSelectionWorkflow, { status: "draft" }>;
-type Preview = Extract<JobProviderSelectionWorkflow, { status: "preview-replace" | "preview-clear" }>;
-type CancelableEdit = Draft | Preview | Extract<JobProviderSelectionWorkflow, { status: "preparation-failed" }>;
+type ReadyToEdit = JobProviderSelectionReadyToEdit;
+type Draft = JobProviderSelectionDraft;
+type Preview = JobProviderSelectionPreview;
+type CancelableEdit = JobProviderSelectionCancelableEdit;
 type JobCreateUserEditCandidate = Extract<JobCreateWorkflow, { tag: "editing" | "rejected" }>;
 type JobCreateRetryCandidate = Extract<JobCreateWorkflow, { tag: "rejected" | "unconfirmed" }>;
 type JobCreateStartNewCandidate = Extract<JobCreateWorkflow, { tag: "committed" }>;
