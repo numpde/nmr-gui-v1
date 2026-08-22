@@ -685,7 +685,15 @@ describe("ColumnWorkspace", () => {
       name: "Providers"
     })).getByRole("article");
     expect(within(providerCard).getByText("Reference provider")).toBeTruthy();
-    expect(within(providerCard).getByText("Provider description")).toBeTruthy();
+    const providerInfo = within(providerCard).getByRole("img", {
+      name: "About Reference provider"
+    });
+    const providerTooltip = within(providerCard).getByRole("tooltip");
+    expect(providerInfo.tabIndex).toBe(0);
+    expect(providerInfo.getAttribute("aria-describedby"))
+      .toBe(providerTooltip.id);
+    expect(providerTooltip.textContent).toBe("Provider description");
+    expect(within(providerCard).queryByText("About")).toBeNull();
     expect(within(providerCard).getByText("Last hello")).toBeTruthy();
     expect(within(providerCard).getByRole("time").getAttribute("datetime"))
       .toBe("2026-08-21T10:00:00Z");

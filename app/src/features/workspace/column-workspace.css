@@ -213,6 +213,71 @@
   min-width: 0;
 }
 
+.column-provider-card__heading {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+.column-provider-card__info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1em;
+  height: 1em;
+  margin-inline-start: 0.3em;
+  color: #596275;
+  line-height: 1;
+  vertical-align: middle;
+  cursor: help;
+}
+
+.column-provider-card__info svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.column-provider-card__info-dot {
+  fill: currentcolor;
+  stroke: none;
+}
+
+.column-provider-card__info:focus-visible {
+  border-radius: 50%;
+  outline: 2px solid #6655d9;
+  outline-offset: 2px;
+}
+
+.column-provider-card__tooltip {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: calc(100% + 0.3rem);
+  inset-inline: 0;
+  box-sizing: border-box;
+  padding: 0.45rem 0.55rem;
+  border-radius: 0.35rem;
+  background: #172033;
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.column-provider-card__info:is(:hover, :focus) +
+.column-provider-card__tooltip {
+  opacity: 1;
+  visibility: visible;
+}
+
 .column-provider-card__availability {
   color: #596275;
 }

@@ -494,7 +494,36 @@ function ColumnWorkspaceControls({
               key={card.providerRef}
             >
               <div className="column-provider-card__body">
-                <strong>{card.label}</strong>
+                <span className="column-provider-card__heading">
+                  <strong>{card.label}</strong>
+                  {card.provider === undefined ? null : (
+                    <>
+                      <span
+                        className="column-provider-card__info"
+                        role="img"
+                        tabIndex={0}
+                        aria-label={`About ${card.label}`}
+                        aria-describedby={`provider-about-${card.providerRef}`}
+                      >
+                        <svg viewBox="0 0 16 16" aria-hidden="true">
+                          <circle cx="8" cy="8" r="6.25" />
+                          <path d="M8 7v4" />
+                          <circle
+                            className="column-provider-card__info-dot"
+                            cx="8"
+                            cy="4.75"
+                            r="0.75"
+                          />
+                        </svg>
+                      </span>
+                      <span
+                        className="column-provider-card__tooltip"
+                        id={`provider-about-${card.providerRef}`}
+                        role="tooltip"
+                      >{card.provider.providerDescription}</span>
+                    </>
+                  )}
+                </span>
                 {card.unadvertised ? (
                   <small className="column-provider-card__availability">
                     Not currently advertised
@@ -507,8 +536,6 @@ function ColumnWorkspaceControls({
                       <dd>
                         <RelativeTime timestamp={card.provider.lastHelloAt} />
                       </dd>
-                      <dt>About</dt>
-                      <dd>{card.provider.providerDescription}</dd>
                       <dt>Reference</dt>
                       <dd>
                         <ColumnOpaqueIdentifier
