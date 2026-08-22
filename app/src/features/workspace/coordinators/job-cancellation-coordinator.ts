@@ -203,7 +203,7 @@ export function createJobCancellationCoordinator(
     return controller.resumeTracking(candidate, {
       apiOrigin: context.apiOrigin,
       actorRef: context.actorRef,
-      credentialImportOpen: context.credentialImportOpen
+      credentialImportRunning: context.credentialImportRunning
     }) !== undefined;
   }
 
@@ -335,7 +335,7 @@ export function createJobCancellationCoordinator(
     const context = readContext();
     const currentCredential = readCredentialAuthority();
     return controller.admitPrepared(context, preparing) === preparing &&
-      !context.credentialImportOpen &&
+      !context.credentialImportRunning &&
       readApiClient().origin === apiOrigin &&
       currentCredential.credential === credential &&
       currentCredential.credentialRevision === credentialRevision &&
@@ -456,7 +456,7 @@ function preHandoffFailureMessages(): Readonly<{
   retry: string;
 }> {
   return {
-    initial: "The selected Job or signing credential changed before the cancellation was sent. No request was sent. Refresh jobs and start again.",
-    retry: "The earlier cancellation remains unconfirmed. Its retry was not sent because the selected Job or signing credential changed."
+    initial: "The selected Job or signing credential changed, or a user import started, before the cancellation was sent. No request was sent. Refresh jobs and start again.",
+    retry: "The earlier cancellation remains unconfirmed. Its retry was not sent because the selected Job or signing credential changed, or a user import started."
   };
 }

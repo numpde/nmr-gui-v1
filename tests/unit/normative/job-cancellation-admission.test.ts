@@ -90,7 +90,7 @@ function authority(
     selectedJob: CURRENT_SELECTED_JOB,
     cancellation: { status: "idle" },
     credentialReady: true,
-    credentialImportOpen: false,
+    credentialImportRunning: false,
     ...overrides
   };
 }
@@ -112,7 +112,7 @@ describe("Job-cancellation admission", () => {
   it.each<Partial<JobCancellationAuthority>>([
     { scope: undefined },
     { credentialReady: false },
-    { credentialImportOpen: true },
+    { credentialImportRunning: true },
     { selectedJob: selectedJob("cancelled") },
     { selectedJob: Object.freeze({
         ...selectedJob()!,
@@ -185,7 +185,7 @@ describe("Job-cancellation admission", () => {
     for (const overrides of [
       { scope: { ...SCOPE, credentialRevision: 2 } },
       { credentialReady: false },
-      { credentialImportOpen: true }
+      { credentialImportRunning: true }
     ] satisfies ReadonlyArray<Partial<JobCancellationAuthority>>) {
       expect(admitPreparedJobCancellation(authority({
         cancellation: preparing,
@@ -245,7 +245,7 @@ describe("Job-cancellation admission", () => {
     }))).toBe("project");
     expect(currentJobCancellationRetryBlock(authority({
       cancellation,
-      credentialImportOpen: true
+      credentialImportRunning: true
     }))).toBe("credential-import");
     expect(prepareCurrentJobCancellationRetry(authority({
       cancellation,

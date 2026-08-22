@@ -81,7 +81,7 @@ function context(
     scope: SCOPE,
     selectedJob: selectedJob(),
     credentialReady: true,
-    credentialImportOpen: false,
+    credentialImportRunning: false,
     ...overrides
   };
 }

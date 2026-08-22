@@ -49,7 +49,7 @@ function admission(
     workflow: WORKFLOW,
     currentWorkflow: WORKFLOW,
     credential,
-    credentialImportOpen: false,
+    credentialImportRunning: false,
     apiOrigin: API_ORIGIN,
     projectLoading: false,
     scope: SCOPE,
@@ -79,7 +79,7 @@ describe("Job-create start admission", () => {
 
   it.each([
     ["workflow-unavailable", { currentWorkflow: { ...WORKFLOW } }],
-    ["credential-import", { credentialImportOpen: true }],
+    ["credential-import", { credentialImportRunning: true }],
     ["credential-required", { credential: null }],
     ["project-loading", { projectLoading: true }],
     ["project-required", { scope: undefined }],

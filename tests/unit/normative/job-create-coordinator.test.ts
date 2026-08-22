@@ -201,7 +201,7 @@ function setup(
     return Object.freeze({ operationRef: NEXT_OPERATION });
   });
   let currentCredential: AdmittedSigningCredential | null = credential;
-  let credentialImportOpen = false;
+  let credentialImportRunning = false;
   let currentApiClient = API_CLIENT;
   let currentScope: ProjectRequestScope | undefined = SCOPE;
   let projectRefreshRunning = false;
@@ -255,7 +255,7 @@ function setup(
     readCredentialAuthority: () => ({
       credential: currentCredential,
       credentialRevision: 1,
-      credentialImportOpen
+      credentialImportRunning
     }),
     readApiClient: () => currentApiClient,
     readCurrentProjectScope: () => currentScope,
@@ -285,8 +285,8 @@ function setup(
     setCredential(next: AdmittedSigningCredential | null) {
       currentCredential = next;
     },
-    setCredentialImportOpen(next: boolean) {
-      credentialImportOpen = next;
+    setCredentialImportRunning(next: boolean) {
+      credentialImportRunning = next;
     },
     setApiClient(next: typeof API_CLIENT) {
       currentApiClient = next;
@@ -523,7 +523,7 @@ describe("Job-create coordinator", () => {
         );
       },
       (test: ReturnType<typeof setup>) => test.setCredential(null),
-      (test: ReturnType<typeof setup>) => test.setCredentialImportOpen(true),
+      (test: ReturnType<typeof setup>) => test.setCredentialImportRunning(true),
       (test: ReturnType<typeof setup>) => test.setScope(undefined),
       (test: ReturnType<typeof setup>) => test.setProjectRefreshRunning(true),
       (test: ReturnType<typeof setup>) => test.setAnalysisKindAdmitted(false)

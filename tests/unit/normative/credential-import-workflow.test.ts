@@ -4,6 +4,7 @@ import {
   cancelCredentialImportWorkflow,
   completeCredentialImport,
   credentialImportIsOpen,
+  credentialImportIsRunning,
   editCredentialImportDraft,
   failCredentialImport,
   openCredentialImport,
@@ -17,6 +18,9 @@ describe("credential-import workflow", () => {
     const importing = startCredentialImport(editing, "not-json");
     const failed = failCredentialImport(importing, "Invalid JSON.");
 
+    expect(credentialImportIsRunning(editing)).toBe(false);
+    expect(credentialImportIsRunning(importing)).toBe(true);
+    expect(credentialImportIsRunning(failed)).toBe(false);
     expect(failed).toEqual({
       status: "editing",
       draft: "not-json",

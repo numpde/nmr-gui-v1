@@ -180,7 +180,7 @@ describe("Job-cancellation workflow", () => {
       apiOrigin: ATTEMPT.apiOrigin,
       actorRef: ATTEMPT.actorRef,
       projectRef: ATTEMPT.projectRef,
-      credentialImportOpen: false,
+      credentialImportRunning: false,
       credentialReady: true
     };
 
@@ -199,7 +199,7 @@ describe("Job-cancellation workflow", () => {
     })).toBe("project");
     expect(jobCancellationRetryBlock(ATTEMPT, {
       ...context,
-      credentialImportOpen: true
+      credentialImportRunning: true
     })).toBe("credential-import");
     expect(jobCancellationRetryBlock(ATTEMPT, {
       ...context,

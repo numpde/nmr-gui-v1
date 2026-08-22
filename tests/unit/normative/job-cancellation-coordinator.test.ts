@@ -88,7 +88,7 @@ function context(
     scope: SCOPE,
     selectedJob: SELECTED,
     credentialReady: true,
-    credentialImportOpen: false,
+    credentialImportRunning: false,
     ...overrides
   };
 }
@@ -408,7 +408,7 @@ describe("Job-cancellation coordinator", () => {
     expect(confirm(blockedInitial)).toBeUndefined();
 
     const blockedRetry = setup(unconfirmedState());
-    blockedRetry.setContext(context({ credentialImportOpen: true }));
+    blockedRetry.setContext(context({ credentialImportRunning: true }));
     expect(retry(blockedRetry)).toBeUndefined();
     expect(blockedInitial.begin).not.toHaveBeenCalled();
     expect(blockedRetry.begin).not.toHaveBeenCalled();
@@ -421,7 +421,7 @@ describe("Job-cancellation coordinator", () => {
       ...SCOPE,
       projectRef: projectRef("project:other")
     } }],
-    ["credential import", { credentialImportOpen: true }],
+    ["credential import", { credentialImportRunning: true }],
     ["credential readiness", { credentialReady: false }]
   ] satisfies readonly [string, Partial<JobCancellationContext>][])(
     "blocks retry for changed %s authority without request allocation",
@@ -573,7 +573,7 @@ describe("Job-cancellation coordinator", () => {
     ["credential revision", (test: ReturnType<typeof setup>) =>
       test.setCredentialRevision(2)],
     ["credential import", (test: ReturnType<typeof setup>) =>
-      test.setContext(context({ credentialImportOpen: true }))],
+      test.setContext(context({ credentialImportRunning: true }))],
     ["actor", (test: ReturnType<typeof setup>) =>
       test.setContext(context({ actorRef: principalRef("principal:other") }))],
     ["API origin", (test: ReturnType<typeof setup>) =>

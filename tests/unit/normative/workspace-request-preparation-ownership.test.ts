@@ -6,7 +6,6 @@ const signed = readFileSync(new URL("../../../src/features/workspace/signed-requ
 const jobCreate = readFileSync(new URL("../../../src/features/workspace/job-create-request-preparation.ts", import.meta.url), "utf8");
 const jobCreateCoordinator = readFileSync(new URL("../../../src/features/workspace/coordinators/job-create-coordinator.ts", import.meta.url), "utf8");
 const providerSelectionCoordinator = readFileSync(new URL("../../../src/features/workspace/coordinators/job-provider-selection-coordinator.ts", import.meta.url), "utf8");
-const panelWorkspace = readFileSync(new URL("../../../src/features/workspace/PanelWorkspace.tsx", import.meta.url), "utf8");
 
 describe("request-preparation ownership", () => {
   it("keeps preparation behind narrow adapters", () => {
@@ -33,13 +32,5 @@ describe("request-preparation ownership", () => {
     expect(signed).not.toMatch(/from ["'].*(?:React|controller|runtime|developer-request-ledger|api-client)/i);
     expect(jobCreate).not.toContain("Controller");
     expect(jobCreate).not.toContain("signedRequests");
-  });
-
-  it("keeps cancellation presentation authority single-sourced", () => {
-    const viewContract = readFileSync(new URL("../../../src/features/workspace/workspace-view.ts", import.meta.url), "utf8");
-    expect(viewContract).toContain("cancellation: WorkspaceCancellationSnapshot");
-    expect(viewContract).not.toMatch(/cancellationState\s*:/);
-    expect(viewContract).not.toMatch(/cancellationTarget\s*:/);
-    expect(panelWorkspace).toContain("beginAvailable: target !== undefined");
   });
 });

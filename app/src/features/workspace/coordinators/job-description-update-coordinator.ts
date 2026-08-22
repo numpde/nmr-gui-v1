@@ -117,7 +117,7 @@ export type JobDescriptionUpdateCoordinatorPorts = Readonly<{
   readCredentialAuthority: () => Readonly<{
     credential: ImportedSigningCredential | null;
     credentialRevision: number;
-    credentialImportOpen: boolean;
+    credentialImportRunning: boolean;
   }>;
   readApiClient: () => ApiClient;
   credentialIsUsable: (
@@ -166,7 +166,7 @@ export function createJobDescriptionUpdateCoordinator(
     const apiClient = readApiClient();
     const admission = jobDescriptionUpdateStartAdmission({
       credential: authority.credential,
-      credentialImportOpen: authority.credentialImportOpen,
+      credentialImportRunning: authority.credentialImportRunning,
       apiOrigin: apiClient.origin,
       scope: readCurrentJobScope(),
       selectedJob,
@@ -288,8 +288,8 @@ export function createJobDescriptionUpdateCoordinator(
         const failure = controller.recordPreparationFailure(
           preparing,
           retryAnchor === null
-            ? "The selected Job or signing credential changed before the description update was sent. No request was sent."
-            : "The selected Job or signing credential changed before the retry was sent. No request was sent."
+            ? "The selected Job or signing credential changed, or a user import started, before the description update was sent. No request was sent."
+            : "The selected Job or signing credential changed, or a user import started, before the retry was sent. No request was sent."
         );
         if (failure === undefined) {
           throw new Error("Description preparation lost its active candidate.");
@@ -398,7 +398,7 @@ export function createJobDescriptionUpdateCoordinator(
     const credentialAuthority = readCredentialAuthority();
     const apiClient = readApiClient();
     const currentScope = readCurrentJobScope();
-    return !credentialAuthority.credentialImportOpen &&
+    return !credentialAuthority.credentialImportRunning &&
       credentialAuthority.credential === admission.credential &&
       credentialAuthority.credentialRevision === admission.credentialRevision &&
       credentialAuthority.credential?.principalRef === admission.scope.principalRef &&

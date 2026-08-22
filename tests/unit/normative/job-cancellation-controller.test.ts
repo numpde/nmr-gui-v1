@@ -75,7 +75,7 @@ function context(): JobCancellationContext {
     scope: SCOPE,
     selectedJob: undefined,
     credentialReady: true,
-    credentialImportOpen: false
+    credentialImportRunning: false
   };
 }
 
@@ -159,12 +159,12 @@ describe("Job-cancellation controller", () => {
     expect(recoveryController.resumeTracking(paused, {
       apiOrigin: ATTEMPT.apiOrigin,
       actorRef: ATTEMPT.actorRef,
-      credentialImportOpen: true
+      credentialImportRunning: true
     })).toBeUndefined();
     const resumed = recoveryController.resumeTracking(paused, {
       apiOrigin: ATTEMPT.apiOrigin,
       actorRef: ATTEMPT.actorRef,
-      credentialImportOpen: false
+      credentialImportRunning: false
     });
     expect(resumed?.status).toBe("unconfirmed");
 
@@ -251,7 +251,7 @@ describe("Job-cancellation controller", () => {
     expect(controller.resumeTracking(staleNotTracked, {
       apiOrigin: ATTEMPT.apiOrigin,
       actorRef: ATTEMPT.actorRef,
-      credentialImportOpen: false
+      credentialImportRunning: false
     })).toBeUndefined();
     expect(controller.acceptObservedCancellation(
       staleUnconfirmed,

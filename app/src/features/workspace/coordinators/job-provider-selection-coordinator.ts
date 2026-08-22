@@ -148,7 +148,7 @@ export type JobProviderSelectionCoordinatorPorts = Readonly<{
   readCredentialAuthority: () => Readonly<{
     credential: ImportedSigningCredential | null;
     credentialRevision: number;
-    credentialImportOpen: boolean;
+    credentialImportRunning: boolean;
   }>;
   readApiClient: () => ApiClient;
   readCurrentJobScope: () => JobRequestScope | undefined;
@@ -163,7 +163,7 @@ const READ_PORT_FAILURE = "Provider selection could not be loaded.";
 const UPDATE_PREPARATION_FAILURE =
   "Provider selection could not be prepared. No request was sent.";
 const UPDATE_AUTHORITY_FAILURE =
-  "The selected Job or signing credential changed before the provider selection update was sent. No request was sent.";
+  "The selected Job or signing credential changed, or a user import started, before the provider selection update was sent. No request was sent.";
 const UPDATE_PORT_FAILURE =
   "The API may have received the provider selection update, but no outcome was received. The provider selection may already have changed. Load the current provider selection before making another change.";
 const UPDATE_PORT_FAILURE_EVIDENCE =
@@ -190,7 +190,7 @@ export function createJobProviderSelectionCoordinator(
     const apiClient = readApiClient();
     const scope = readCurrentJobScope();
     if (
-      authority.credentialImportOpen ||
+      authority.credentialImportRunning ||
       authority.credential === null ||
       scope === undefined ||
       apiClient.origin !== scope.apiOrigin ||
@@ -308,7 +308,7 @@ export function createJobProviderSelectionCoordinator(
     const apiClient = readApiClient();
     const scope = readCurrentJobScope();
     if (
-      authority.credentialImportOpen ||
+      authority.credentialImportRunning ||
       credential === null ||
       scope === undefined ||
       !credentialIsUsable(credential, apiClient.origin) ||
@@ -411,7 +411,7 @@ export function createJobProviderSelectionCoordinator(
     const authority = readCredentialAuthority();
     const currentScope = readCurrentJobScope();
     const apiClient = readApiClient();
-    return !authority.credentialImportOpen &&
+    return !authority.credentialImportRunning &&
       authority.credential === credential &&
       authority.credentialRevision === credentialRevision &&
       currentScope !== undefined &&

@@ -30,7 +30,7 @@ export function jobCreateStartAdmission({
   workflow,
   currentWorkflow,
   credential,
-  credentialImportOpen,
+  credentialImportRunning,
   apiOrigin,
   projectLoading,
   scope,
@@ -40,7 +40,7 @@ export function jobCreateStartAdmission({
   workflow: JobCreateWorkflow;
   currentWorkflow: JobCreateWorkflow;
   credential: AdmittedSigningCredential | null;
-  credentialImportOpen: boolean;
+  credentialImportRunning: boolean;
   apiOrigin: string;
   projectLoading: boolean;
   scope: ProjectRequestScope | undefined;
@@ -53,7 +53,7 @@ export function jobCreateStartAdmission({
   if (workflow !== currentWorkflow || workflow.tag !== "editing") {
     return Object.freeze({ status: "blocked", reason: "workflow-unavailable" });
   }
-  if (credentialImportOpen) {
+  if (credentialImportRunning) {
     return Object.freeze({ status: "blocked", reason: "credential-import" });
   }
   if (credential === null || !credentialIsUsable(credential, apiOrigin)) {

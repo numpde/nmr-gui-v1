@@ -24,7 +24,7 @@ export type JobCancellationPanelModelInput = Readonly<{
   observation: JobCancellationObservation | undefined;
   currentApiOrigin: string;
   currentPrincipalRef: PrincipalRef | null;
-  credentialImportOpen: boolean;
+  credentialImportRunning: boolean;
 }>;
 
 export type SelectedJobCancellationActionView =
@@ -111,7 +111,7 @@ function selectedActionView({
   selectedJob,
   state,
   beginAvailable,
-  credentialImportOpen
+  credentialImportRunning
 }: JobCancellationPanelModelInput): SelectedJobCancellationActionView {
   if (selectedJob === undefined) return Object.freeze({ kind: "hidden" });
   if (selectedJob.observation === "conflicted") {
@@ -150,7 +150,7 @@ function selectedActionView({
           relatedJobRef: attempt.jobRef
         });
   }
-  if (jobStateCanBeCancelled(selectedJob.snapshot.state) && credentialImportOpen) {
+  if (jobStateCanBeCancelled(selectedJob.snapshot.state) && credentialImportRunning) {
     return Object.freeze({
       kind: "blocked-by-credential-import",
       message:
@@ -222,7 +222,7 @@ function cancellationView(
       ) ? null : state.actorRef;
       const resume = restoreApiOrigin === null &&
           restoreActorRef === null &&
-          !input.credentialImportOpen
+          !input.credentialImportRunning
         ? Object.freeze({ kind: "ready" } as const)
         : Object.freeze({
             kind: "blocked" as const,

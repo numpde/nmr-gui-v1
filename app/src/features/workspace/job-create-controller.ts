@@ -91,7 +91,7 @@ export type JobCreateController = PublicStateController & Readonly<{
     context: Readonly<{
       apiOrigin: string;
       actorRef: PrincipalRef | null;
-      credentialImportOpen: boolean;
+      credentialImportRunning: boolean;
     }>
   ) => JobCreateSigningWorkflow | undefined;
   recordSigningFailure: (
@@ -318,7 +318,7 @@ export function createJobCreateController(
     context: Readonly<{
       apiOrigin: string;
       actorRef: PrincipalRef | null;
-      credentialImportOpen: boolean;
+      credentialImportRunning: boolean;
     }>
   ) => revise<JobCreateSigningWorkflow>((current) => {
     if (current.workflow !== candidate) return { state: current };

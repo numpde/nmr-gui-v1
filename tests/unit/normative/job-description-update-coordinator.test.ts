@@ -206,7 +206,7 @@ function setup(
   let currentScope: JobRequestScope | undefined = SCOPE;
   let currentCredential: ImportedSigningCredential | null = credential;
   let credentialRevision = 1;
-  let credentialImportOpen = false;
+  let credentialImportRunning = false;
   let credentialUsable = true;
   let currentApiClient = API_CLIENT;
   let currentJobList: JobListState = { status: "idle" };
@@ -238,7 +238,7 @@ function setup(
     readCredentialAuthority: () => ({
       credential: currentCredential,
       credentialRevision,
-      credentialImportOpen
+      credentialImportRunning
     }),
     readApiClient: () => currentApiClient,
     credentialIsUsable: (candidate, origin) =>
@@ -312,8 +312,8 @@ function setup(
       currentCredential = next;
       credentialRevision = revision;
     },
-    setCredentialImportOpen(next: boolean) {
-      credentialImportOpen = next;
+    setCredentialImportRunning(next: boolean) {
+      credentialImportRunning = next;
     },
     setCredentialUsable(next: boolean) {
       credentialUsable = next;
@@ -399,7 +399,7 @@ describe("Job-description-update coordinator", () => {
   ] as const)("keeps blocked public save admission inert for %s", async (block) => {
     const test = setup();
     if (block === "missing credential") test.setCredential(null, 1);
-    if (block === "credential import") test.setCredentialImportOpen(true);
+    if (block === "credential import") test.setCredentialImportRunning(true);
     if (block === "missing scope") test.setScope(undefined);
     if (block === "origin mismatch") {
       test.setApiClient(createApiClient({
@@ -648,7 +648,7 @@ describe("Job-description-update coordinator", () => {
         readCredentialAuthority: () => ({
           credential,
           credentialRevision: 1,
-          credentialImportOpen: false
+          credentialImportRunning: false
         }),
         readApiClient: () => API_CLIENT,
         credentialIsUsable: () => true,
@@ -735,7 +735,7 @@ describe("Job-description-update coordinator", () => {
     } else if (change === "credential-revision") {
       test.setCredential(credential, 2);
     } else if (change === "credential-import") {
-      test.setCredentialImportOpen(true);
+      test.setCredentialImportRunning(true);
     } else if (change === "credential-unusable") {
       test.setCredentialUsable(false);
     } else if (change === "actor") {
@@ -760,7 +760,7 @@ describe("Job-description-update coordinator", () => {
     expect(test.runJobDescriptionUpdate).not.toHaveBeenCalled();
     expect(test.controller.read()).toMatchObject({
       status: "invalid",
-      message: expect.stringContaining("changed before")
+      message: expect.stringContaining("No request was sent")
     });
     expect(test.release).toHaveBeenCalledOnce();
   });
@@ -836,7 +836,7 @@ describe("Job-description-update coordinator", () => {
       readCredentialAuthority: () => ({
         credential,
         credentialRevision: 1,
-        credentialImportOpen: false
+        credentialImportRunning: false
       }),
       readApiClient: () => API_CLIENT,
       credentialIsUsable: () => true,

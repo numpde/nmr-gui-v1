@@ -19,7 +19,7 @@ export type JobDescriptionUpdateStartAdmission =
 /** Admit one description update against the complete current Job authority. */
 export function jobDescriptionUpdateStartAdmission({
   credential,
-  credentialImportOpen,
+  credentialImportRunning,
   apiOrigin,
   scope,
   selectedJob,
@@ -28,7 +28,7 @@ export function jobDescriptionUpdateStartAdmission({
   credentialIsUsable
 }: Readonly<{
   credential: ImportedSigningCredential | null;
-  credentialImportOpen: boolean;
+  credentialImportRunning: boolean;
   apiOrigin: string;
   scope: JobRequestScope | undefined;
   selectedJob: SelectedJobState;
@@ -41,7 +41,7 @@ export function jobDescriptionUpdateStartAdmission({
 }>): JobDescriptionUpdateStartAdmission {
   if (
     credential === null ||
-    credentialImportOpen ||
+    credentialImportRunning ||
     scope === undefined ||
     apiOrigin !== scope.apiOrigin ||
     selectedJob === undefined ||

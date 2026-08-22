@@ -72,7 +72,7 @@ function setup(initial: JobProviderSelectionState = {
   const runtime = createSignedRequestRuntime(() => "2026-08-03T00:00:00Z");
   let currentCredential: ImportedSigningCredential | null = credential;
   let currentScope: JobRequestScope | undefined = SCOPE;
-  let importOpen = false;
+  let importRunning = false;
   let usable = true;
   let currentApiClient = API_CLIENT;
   const runRead = vi.fn(async (): Promise<JobProviderSelectionReadResult> => ({
@@ -115,7 +115,7 @@ function setup(initial: JobProviderSelectionState = {
     readCredentialAuthority: () => ({
       credential: currentCredential,
       credentialRevision: currentScope?.credentialRevision ?? 1,
-      credentialImportOpen: importOpen
+      credentialImportRunning: importRunning
     }),
     readApiClient: () => currentApiClient,
     readCurrentJobScope: () => currentScope,
@@ -132,7 +132,7 @@ function setup(initial: JobProviderSelectionState = {
     arm,
     setCredential(next: ImportedSigningCredential | null) { currentCredential = next; },
     setScope(next: JobRequestScope | undefined) { currentScope = next; },
-    setImportOpen(next: boolean) { importOpen = next; },
+    setImportRunning(next: boolean) { importRunning = next; },
     setUsable(next: boolean) { usable = next; },
     setApiClient(next: typeof API_CLIENT) { currentApiClient = next; }
   };

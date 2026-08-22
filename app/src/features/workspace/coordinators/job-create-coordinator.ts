@@ -151,7 +151,7 @@ export type JobCreateCoordinatorPorts = Readonly<{
   readCredentialAuthority: () => Readonly<{
     credential: AdmittedSigningCredential | null;
     credentialRevision: number;
-    credentialImportOpen: boolean;
+    credentialImportRunning: boolean;
   }>;
   readApiClient: () => ApiClient;
   readCurrentProjectScope: () => ProjectRequestScope | undefined;
@@ -261,7 +261,7 @@ export function createJobCreateCoordinator(
       workflow: candidate,
       currentWorkflow: controller.read().workflow,
       credential: credentialAuthority.credential,
-      credentialImportOpen: credentialAuthority.credentialImportOpen,
+      credentialImportRunning: credentialAuthority.credentialImportRunning,
       apiOrigin: apiClient.origin,
       projectLoading: projectRefreshIsRunning(),
       scope,
@@ -319,7 +319,7 @@ export function createJobCreateCoordinator(
     const retryContext = {
       apiOrigin: apiClient.origin,
       actorRef: credentialAuthority.credential?.principalRef ?? null,
-      credentialImportOpen: credentialAuthority.credentialImportOpen
+      credentialImportRunning: credentialAuthority.credentialImportRunning
     };
     const decision = controller.retryDecision(retryContext);
     if (decision.status !== "ready" || decision.workflow !== candidate) return;
@@ -447,7 +447,7 @@ export function createJobCreateCoordinator(
     const currentCredential = readCredentialAuthority();
     const currentApiClient = readApiClient();
     if (
-      currentCredential.credentialImportOpen ||
+      currentCredential.credentialImportRunning ||
       currentCredential.credential !== authority.credential ||
       currentCredential.credentialRevision !== authority.credentialRevision ||
       !credentialIsUsable(currentCredential.credential, currentApiClient.origin) ||
@@ -476,7 +476,7 @@ export function createJobCreateCoordinator(
     if (
       credential === null ||
       scope === undefined ||
-      authority.credentialImportOpen ||
+      authority.credentialImportRunning ||
       !credentialIsUsable(credential, apiClient.origin) ||
       apiClient.origin !== scope.apiOrigin ||
       scope.projectRef !== candidate.response.projectRef

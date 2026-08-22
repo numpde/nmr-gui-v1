@@ -467,7 +467,7 @@ export function jobCreateRetryDecision(
   context: Readonly<{
     apiOrigin: string;
     actorRef: PrincipalRef | null;
-    credentialImportOpen: boolean;
+    credentialImportRunning: boolean;
   }>
 ): JobCreateRetryDecision {
   if (workflow.tag !== "rejected" && workflow.tag !== "unconfirmed") {
@@ -479,7 +479,7 @@ export function jobCreateRetryDecision(
       ? "api-origin"
       : workflow.attempt.actorRef !== context.actorRef
         ? "actor"
-        : context.credentialImportOpen
+        : context.credentialImportRunning
           ? "credential-import"
           : null;
   return reason === null

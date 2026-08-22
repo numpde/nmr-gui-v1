@@ -167,22 +167,22 @@ describe("Job-create workflow", () => {
     expect(jobCreateRetryDecision(workflow, {
       apiOrigin: "https://api.example.test",
       actorRef: ACTOR,
-      credentialImportOpen: false
+      credentialImportRunning: false
     })).toEqual({ status: "ready", workflow });
     expect(jobCreateRetryDecision(workflow, {
       apiOrigin: "https://other.example.test",
       actorRef: ACTOR,
-      credentialImportOpen: false
+      credentialImportRunning: false
     })).toMatchObject({ status: "blocked", reason: "api-origin" });
     expect(jobCreateRetryDecision(workflow, {
       apiOrigin: "https://api.example.test",
       actorRef: principalRef("principal:two"),
-      credentialImportOpen: false
+      credentialImportRunning: false
     })).toMatchObject({ status: "blocked", reason: "actor" });
     expect(jobCreateRetryDecision(workflow, {
       apiOrigin: "https://api.example.test",
       actorRef: ACTOR,
-      credentialImportOpen: true
+      credentialImportRunning: true
     })).toMatchObject({ status: "blocked", reason: "credential-import" });
   });
 

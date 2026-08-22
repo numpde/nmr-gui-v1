@@ -75,6 +75,12 @@ export function credentialImportIsOpen(
   return workflow.status !== "closed";
 }
 
+export function credentialImportIsRunning(
+  workflow: CredentialImportWorkflow
+): boolean {
+  return workflow.status === "importing";
+}
+
 export function credentialImportDraftForSubmission(
   workflow: CredentialImportWorkflow
 ): string | undefined {

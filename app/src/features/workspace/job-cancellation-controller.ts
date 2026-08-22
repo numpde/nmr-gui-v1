@@ -329,14 +329,14 @@ export function jobCancellationRetryBlock(
     apiOrigin: string;
     actorRef: PrincipalRef | null;
     projectRef: ProjectRequestScope["projectRef"] | null;
-    credentialImportOpen: boolean;
+    credentialImportRunning: boolean;
     credentialReady: boolean;
   }>
 ): JobCancellationRetryBlock | null {
   if (attempt.apiOrigin !== context.apiOrigin) return "api-origin";
   if (attempt.actorRef !== context.actorRef) return "actor";
   if (attempt.projectRef !== context.projectRef) return "project";
-  if (context.credentialImportOpen) return "credential-import";
+  if (context.credentialImportRunning) return "credential-import";
   return context.credentialReady ? null : "credential-not-ready";
 }
 
@@ -380,7 +380,7 @@ export type JobCancellationContext = Readonly<{
   scope: ProjectRequestScope | undefined;
   selectedJob: SelectedJobState;
   credentialReady: boolean;
-  credentialImportOpen: boolean;
+  credentialImportRunning: boolean;
 }>;
 
 export type JobCancellationAuthority = Readonly<
@@ -412,7 +412,7 @@ export function currentJobCancellationRetryBlock(
         apiOrigin: authority.apiOrigin,
         actorRef: authority.actorRef,
         projectRef: authority.scope?.projectRef ?? null,
-        credentialImportOpen: authority.credentialImportOpen,
+        credentialImportRunning: authority.credentialImportRunning,
         credentialReady: authority.credentialReady
       })
     : null;
@@ -457,7 +457,7 @@ function cancellableJobTarget(
   if (
     authority.scope === undefined ||
     !authority.credentialReady ||
-    authority.credentialImportOpen ||
+    authority.credentialImportRunning ||
     authority.selectedJob === undefined ||
     authority.selectedJob.observation !== "current" ||
     !sameProjectRequestScope(
@@ -538,7 +538,7 @@ export function admitPreparedJobCancellation(
     authority.cancellation !== candidate ||
     authority.scope === undefined ||
     !authority.credentialReady ||
-    authority.credentialImportOpen ||
+    authority.credentialImportRunning ||
     !sameProjectRequestScope(
       authority.scope,
       jobCancellationProjectScope(candidate)
@@ -679,7 +679,7 @@ export type JobCancellationController =
       context: Readonly<{
         apiOrigin: string;
         actorRef: PrincipalRef | null;
-        credentialImportOpen: boolean;
+        credentialImportRunning: boolean;
       }>
     ) => UnconfirmedWorkflow | undefined;
     acceptObservedCancellation: (
@@ -837,10 +837,10 @@ export function createJobCancellationController(
     context: Readonly<{
       apiOrigin: string;
       actorRef: PrincipalRef | null;
-      credentialImportOpen: boolean;
+      credentialImportRunning: boolean;
     }>
   ) => reviseExact(candidate, (current) => {
-    if (context.credentialImportOpen) return undefined;
+    if (context.credentialImportRunning) return undefined;
     const next = resumeTrackingJobCancellation(
       current,
       context.apiOrigin,

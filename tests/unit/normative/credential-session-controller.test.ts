@@ -51,7 +51,6 @@ describe("CredentialSessionController", () => {
       revision: 0,
       importWorkflow: { status: "editing", draft: "" }
     });
-    expect(controller.importIsOpen()).toBe(true);
     expect(controller.draftForSubmission()).toBeUndefined();
   });
 

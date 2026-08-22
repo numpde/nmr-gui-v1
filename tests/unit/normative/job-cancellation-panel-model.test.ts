@@ -63,7 +63,7 @@ function input(
     observation: undefined,
     currentApiOrigin: ATTEMPT.apiOrigin,
     currentPrincipalRef: ACTOR,
-    credentialImportOpen: false,
+    credentialImportRunning: false,
     ...changes
   };
 }
@@ -106,7 +106,7 @@ describe("Job-cancellation panel model", () => {
     expect(jobCancellationPanelModel(input({
       state: { ...ATTEMPT, status: "unconfirmed", message: "Unknown." }
     })).selectedAction.kind).toBe("empty");
-    expect(jobCancellationPanelModel(input({ credentialImportOpen: true }))
+    expect(jobCancellationPanelModel(input({ credentialImportRunning: true }))
       .selectedAction.kind).toBe("blocked-by-credential-import");
     expect(jobCancellationPanelModel(input({
       selectedJob: selected("current", "cancelled"),
@@ -219,7 +219,7 @@ describe("Job-cancellation panel model", () => {
       state: stopped,
       currentApiOrigin: "https://other.example.test",
       currentPrincipalRef: principalRef("principal:other"),
-      credentialImportOpen: true
+      credentialImportRunning: true
     })).cancellation).toMatchObject({
       kind: "not-tracked",
       resume: {

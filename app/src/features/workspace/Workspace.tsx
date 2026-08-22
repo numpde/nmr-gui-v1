@@ -77,7 +77,10 @@ import type {
   CredentialImportFocusTarget,
   CredentialImportViewHandle
 } from "./credential-import-view";
-import { credentialImportIsOpen } from "./credential-import-workflow";
+import {
+  credentialImportIsOpen,
+  credentialImportIsRunning
+} from "./credential-import-workflow";
 import {
   jobListRefreshAdmission,
 } from "./job-list-refresh-admission";
@@ -282,9 +285,6 @@ export function Workspace({
   function readCredentialSession() {
     return credentialSessionController.read();
   }
-  function readCredentialImportOpen() {
-    return credentialSessionController.importIsOpen();
-  }
   const viewRef = useRef<CredentialImportViewHandle>(null);
   const {
     state: authenticationVerificationState,
@@ -382,7 +382,9 @@ export function Workspace({
         currentCredential.credential,
         currentApiOrigin
       ),
-      credentialImportOpen: readCredentialImportOpen()
+      credentialImportRunning: credentialImportIsRunning(
+        currentCredential.importWorkflow
+      )
     };
   }
   const {
@@ -816,7 +818,7 @@ export function Workspace({
   const credentialLockedBySignedMutation = signedMutationLocksCredential();
   const credentialChangeLocked = credentialLockedBySignedMutation ||
     credentialPersistence.busy;
-  const credentialImportOpen = credentialImportIsOpen(
+  const credentialImportRunning = credentialImportIsRunning(
     credentialSession.importWorkflow
   );
   const currentProjectScope = admittedProjectRequestScope(
@@ -833,7 +835,7 @@ export function Workspace({
     scope: currentProjectScope,
     selectedJob: selectedJobState,
     credentialReady: credentialCanSign(credential, apiClient.origin),
-    credentialImportOpen
+    credentialImportRunning
   };
   const cancellationTarget = jobCancellationController.target(
     currentCancellationContext
@@ -844,7 +846,7 @@ export function Workspace({
   const jobCreateRetry = jobCreateController.retryDecision({
     apiOrigin: apiClient.origin,
     actorRef: credential?.principalRef ?? null,
-    credentialImportOpen
+    credentialImportRunning
   });
   const cancellationRetryBlock = jobCancellationController.retryBlock(
     currentCancellationContext
@@ -925,7 +927,9 @@ export function Workspace({
       return {
         credential: current.credential,
         credentialRevision: current.revision,
-        credentialImportOpen: readCredentialImportOpen()
+        credentialImportRunning: credentialImportIsRunning(
+          current.importWorkflow
+        )
       };
     },
     readApiClient: () => apiClientRef.current,
@@ -1159,7 +1163,9 @@ export function Workspace({
       return {
         credential: current.credential,
         credentialRevision: current.revision,
-        credentialImportOpen: readCredentialImportOpen()
+        credentialImportRunning: credentialImportIsRunning(
+          current.importWorkflow
+        )
       };
     },
     readApiClient: () => apiClientRef.current,
@@ -1350,7 +1356,9 @@ export function Workspace({
       return {
         credential: current.credential,
         credentialRevision: current.revision,
-        credentialImportOpen: readCredentialImportOpen()
+        credentialImportRunning: credentialImportIsRunning(
+          current.importWorkflow
+        )
       };
     },
     readApiClient: () => apiClientRef.current,
@@ -1377,7 +1385,7 @@ export function Workspace({
     workflow: jobCreate,
     currentWorkflow: jobCreate,
     credential,
-    credentialImportOpen,
+    credentialImportRunning,
     apiOrigin: apiClient.origin,
     projectLoading: projectDiscoveryRefreshRunning(projectDiscovery),
     scope: currentProjectScope,
@@ -1386,7 +1394,7 @@ export function Workspace({
   });
   const descriptionUpdateDisabled = jobDescriptionUpdateStartAdmission({
     credential,
-    credentialImportOpen,
+    credentialImportRunning,
     apiOrigin: apiClient.origin,
     scope: currentJobScope,
     selectedJob: selectedJobState,

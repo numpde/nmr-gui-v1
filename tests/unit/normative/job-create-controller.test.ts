@@ -123,7 +123,7 @@ describe("Job-create controller", () => {
     const retry = controller.beginRetry(uncertain, {
       apiOrigin: "https://api.example.test",
       actorRef: ACTOR,
-      credentialImportOpen: false
+      credentialImportRunning: false
     });
     expect(retry?.tag).toBe("signing");
     expect(retry?.attempt).toStrictEqual(uncertain.attempt);
@@ -142,7 +142,7 @@ describe("Job-create controller", () => {
     expect(controller.beginRetry(current, {
       apiOrigin: "https://other.example.test",
       actorRef: ACTOR,
-      credentialImportOpen: false
+      credentialImportRunning: false
     })).toBeUndefined();
     expect(controller.read().workflow).toBe(current);
   });

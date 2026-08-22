@@ -1,15 +1,18 @@
 /** Binds shared Job workflow state and commands to their existing panels. */
 import type { JobCreatePanelProps } from "./JobCreatePanel";
+import type { JobCancellationPanelProps } from "./JobCancellationPanel";
 import {
   jobCreatePanelModel,
   jobCreateStartView
 } from "./job-create-panel-model";
+import { jobCancellationPanelModel } from "./job-cancellation-panel-model";
 import type { SelectedJobDetailsPanelProps } from "./SelectedJobDetailsPanel";
 import {
   selectedJobDetailsPanelModel,
   type SelectedJobDetailsPanelModel
 } from "./selected-job-details-panel-model";
 import type { WorkspaceViewProps } from "./workspace-view";
+import { credentialImportIsRunning } from "./credential-import-workflow";
 
 export function jobCreatePanelProps({
   snapshot,
@@ -116,6 +119,58 @@ export function selectedJobDetailsPanelProps({
           commands.selectedJob.readSpecification(selectedJob);
         }
       }
+    }
+  };
+}
+
+export function jobCancellationPanelProps({
+  snapshot,
+  commands
+}: WorkspaceViewProps): JobCancellationPanelProps {
+  const cancellation = snapshot.jobScoped.cancellation;
+  const state = cancellation.state;
+  const { target, ...modelInput } = cancellation;
+  return {
+    model: jobCancellationPanelModel({
+      ...modelInput,
+      selectedJob: snapshot.jobScoped.selectedJob,
+      state,
+      beginAvailable: target !== undefined,
+      credentialImportRunning: credentialImportIsRunning(
+        snapshot.identity.importWorkflow
+      )
+    }),
+    actions: {
+      onBegin: () => target === undefined
+        ? false
+        : commands.cancellation.begin(target),
+      onKeep: () => state.status === "confirming"
+        ? commands.cancellation.keep(state)
+        : false,
+      onConfirm: () => state.status === "confirming"
+        ? commands.cancellation.confirm(state)
+        : false,
+      onRetry: () => state.status === "unconfirmed"
+        ? commands.cancellation.retry(state)
+        : false,
+      onCancelPreparation: () => state.status === "preparing"
+        ? commands.cancellation.cancelPreparation(state)
+        : false,
+      onStopWaiting: () => state.status === "running"
+        ? commands.cancellation.stopWaiting(state)
+        : false,
+      onPauseRecovery: () => state.status === "unconfirmed"
+        ? commands.cancellation.pause(state)
+        : false,
+      onAcceptObservedCancellation: () => state.status === "unconfirmed"
+        ? commands.cancellation.acceptObserved(state)
+        : false,
+      onResumeRecovery: () => state.status === "not-tracked"
+        ? commands.cancellation.resume(state)
+        : false,
+      onDiscardRecovery: () => state.status === "not-tracked"
+        ? commands.cancellation.discard(state)
+        : false
     }
   };
 }

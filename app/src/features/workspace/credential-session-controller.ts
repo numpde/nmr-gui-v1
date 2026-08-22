@@ -11,7 +11,6 @@ import {
   cancelCredentialImportWorkflow,
   completeCredentialImport,
   credentialImportDraftForSubmission,
-  credentialImportIsOpen,
   editCredentialImportDraft,
   failCredentialImport,
   openCredentialImport,
@@ -92,7 +91,6 @@ export type CredentialSessionController = PublicStateController & Readonly<{
     candidate: AdmittedSigningCredential
   ) => CredentialSessionChange | undefined;
   requestScope: (apiOrigin: string) => CredentialRequestScope | undefined;
-  importIsOpen: () => boolean;
   draftForSubmission: () => string | undefined;
 }>;
 
@@ -348,9 +346,6 @@ export function createCredentialSessionController(
 
   const requestScope = (apiOrigin: string) =>
     credentialSessionRequestScope(state.read(), apiOrigin);
-  const importIsOpen = () => credentialImportIsOpen(
-    state.read().importWorkflow
-  );
   const draftForSubmission = () => credentialImportDraftForSubmission(
     state.read().importWorkflow
   );
@@ -373,7 +368,6 @@ export function createCredentialSessionController(
     selectRememberedCredential,
     forgetCredential,
     requestScope,
-    importIsOpen,
     draftForSubmission
   });
 }

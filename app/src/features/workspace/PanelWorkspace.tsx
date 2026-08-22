@@ -4,7 +4,6 @@ import { forwardRef, type ReactNode } from "react";
 import "../../styles/app.css";
 
 import type { JobProviderSelectionPanelProps } from "./JobProviderSelectionPanel";
-import type { JobCancellationPanelProps } from "./JobCancellationPanel";
 import type { ExecutionAttemptsPanelProps } from "./ExecutionAttemptsPanel";
 import type { AnalysisResultsPanelProps } from "./AnalysisResultsPanel";
 import type { SelectedJobResourceSelection } from "./selected-job-state";
@@ -18,13 +17,13 @@ import { JobListPanel } from "./JobListPanel";
 import { jobListPanelModel, jobListRefreshView } from "./job-list-panel-model";
 import { SelectedJobDetailsPanel } from "./SelectedJobDetailsPanel";
 import {
+  jobCancellationPanelProps,
   jobCreatePanelProps,
   selectedJobDetailsPanelProps
 } from "./job-panel-bindings";
 import { JobCancellationPanel } from "./JobCancellationPanel";
 import { JobDeletionPanel } from "./JobDeletionPanel";
 import { JobStateUpdatePanel } from "./JobStateUpdatePanel";
-import { jobCancellationPanelModel } from "./job-cancellation-panel-model";
 import { JobProviderSelectionPanel } from "./JobProviderSelectionPanel";
 import { jobProviderSelectionPanelModel } from "./job-provider-selection-panel-model";
 import { ExecutionAttemptsPanel } from "./ExecutionAttemptsPanel";
@@ -36,7 +35,6 @@ import { developerDetailsPanelModel } from "./developer-details-panel-model";
 import { AuthenticationVerificationPanel } from "./AuthenticationVerificationPanel";
 import { SigningPanel } from "./SigningPanel";
 import { signingPanelModel } from "./signing-panel-model";
-import { credentialImportIsOpen } from "./credential-import-workflow";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import ThemeToggle from "../../ui/ThemeToggle";
 import type {
@@ -174,32 +172,10 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
     snapshot,
     commands
   });
-  const cancellation = snapshot.jobScoped.cancellation;
-  const cancellationState = cancellation.state;
-  const { target, ...cancellationInput } = cancellation;
-  const jobCancellationPanel: JobCancellationPanelProps = {
-    model: jobCancellationPanelModel({
-      ...cancellationInput,
-      selectedJob,
-      state: cancellationState,
-      beginAvailable: target !== undefined,
-      credentialImportOpen: credentialImportIsOpen(
-        snapshot.identity.importWorkflow
-      )
-    }),
-    actions: {
-      onBegin: () => target === undefined ? false : commands.cancellation.begin(target),
-      onKeep: () => cancellationState.status === "confirming" ? commands.cancellation.keep(cancellationState) : false,
-      onConfirm: () => cancellationState.status === "confirming" ? commands.cancellation.confirm(cancellationState) : false,
-      onRetry: () => cancellationState.status === "unconfirmed" ? commands.cancellation.retry(cancellationState) : false,
-      onCancelPreparation: () => cancellationState.status === "preparing" ? commands.cancellation.cancelPreparation(cancellationState) : false,
-      onStopWaiting: () => cancellationState.status === "running" ? commands.cancellation.stopWaiting(cancellationState) : false,
-      onPauseRecovery: () => cancellationState.status === "unconfirmed" ? commands.cancellation.pause(cancellationState) : false,
-      onAcceptObservedCancellation: () => cancellationState.status === "unconfirmed" ? commands.cancellation.acceptObserved(cancellationState) : false,
-      onResumeRecovery: () => cancellationState.status === "not-tracked" ? commands.cancellation.resume(cancellationState) : false,
-      onDiscardRecovery: () => cancellationState.status === "not-tracked" ? commands.cancellation.discard(cancellationState) : false
-    }
-  };
+  const jobCancellationPanel = jobCancellationPanelProps({
+    snapshot,
+    commands
+  });
   const providerSelection = snapshot.jobScoped.providerSelection;
   const providerWorkflow = providerSelection.workflow;
   const providerScope = snapshot.analysisProvider.currentScope;

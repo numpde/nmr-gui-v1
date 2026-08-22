@@ -60,7 +60,7 @@ function admission(overrides: Partial<Parameters<
   const credentialIsUsable = vi.fn(() => true);
   const input = {
     credential,
-    credentialImportOpen: false,
+    credentialImportRunning: false,
     apiOrigin: SCOPE.apiOrigin,
     scope: SCOPE,
     selectedJob: SELECTED,
@@ -101,7 +101,7 @@ describe("Job-description-update start admission", () => {
 
   it.each([
     ["missing credential", { credential: null }],
-    ["open credential import", { credentialImportOpen: true }],
+    ["running credential import", { credentialImportRunning: true }],
     ["different API origin", { apiOrigin: "https://other-api.example.test" }],
     ["missing scope", { scope: undefined }],
     ["missing selection", { selectedJob: undefined }],

@@ -2275,7 +2275,7 @@ describe("Workspace credential and signed workflows", () => {
     expect(runJobCreate).toHaveBeenCalledOnce();
   });
 
-  it("explains and clears the credential-replacement retry gate", async () => {
+  it("keeps a rejected Job retry available while the Add-user draft is open", async () => {
     const user = userEvent.setup();
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
       status: "rejected",
@@ -2298,14 +2298,6 @@ describe("Workspace credential and signed workflows", () => {
     }) as HTMLButtonElement;
     await user.click(screen.getByRole("button", { name: "Replace" }));
 
-    expect(retry.disabled).toBe(true);
-    expect(
-      screen.getByText(
-        "Not accepted (409): Operation conflict — Finish or cancel credential replacement before retrying."
-      )
-    ).toBeTruthy();
-
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(retry.disabled).toBe(false);
     expect(screen.getByText("Not accepted (409): Operation conflict")).toBeTruthy();
   });
@@ -2947,7 +2939,7 @@ describe("Workspace credential and signed workflows", () => {
     expect(runJobCreate).toHaveBeenCalledOnce();
   });
 
-  it("requires an open credential replacement to be cancelled before job creation", async () => {
+  it("keeps Job creation available while the Add-user draft is open", async () => {
     const user = userEvent.setup();
     const importClientSigningJson = vi.fn(importClientSigningJsonImpl);
     const runJobCreate = vi.fn(
@@ -2971,13 +2963,7 @@ describe("Workspace credential and signed workflows", () => {
     const create = screen.getByRole("button", {
       name: "Create job"
     }) as HTMLButtonElement;
-    expect(create.getAttribute("aria-disabled")).toBe("true");
-    await user.click(create);
-    expect(runJobCreate).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByLabelText("Credential JSON")).toBeNull();
-    expect(create.disabled).toBe(false);
+    expect(create.getAttribute("aria-disabled")).toBeNull();
     await user.click(create);
     await waitFor(() => expect(runJobCreate).toHaveBeenCalledOnce());
     expect(importClientSigningJson).not.toHaveBeenCalled();
@@ -5624,7 +5610,7 @@ describe("Workspace credential and signed workflows", () => {
     await screen.findByText("Network error: Refresh failed.");
   });
 
-  it("rejects a detached description command while credential replacement is open", async () => {
+  it("keeps description updates available while the Add-user draft is open", async () => {
     const user = userEvent.setup();
     const buildSigningMaterial = vi.fn<typeof buildRfc9421SigningMaterial>(
       buildRfc9421SigningMaterial
@@ -5650,13 +5636,7 @@ describe("Workspace credential and signed workflows", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "Replace" }));
-    expect((detachedSave as HTMLButtonElement).disabled).toBe(true);
-    buildSigningMaterial.mockClear();
-    (detachedSave as HTMLButtonElement).disabled = false;
-    fireEvent.click(detachedSave);
-
-    expect(buildSigningMaterial).not.toHaveBeenCalled();
-    expect(runJobDescriptionUpdate).not.toHaveBeenCalled();
+    expect((detachedSave as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("does not clear a newer Job selection when an older refresh completes", async () => {
@@ -6766,7 +6746,7 @@ describe("Workspace credential and signed workflows", () => {
     expect(screen.queryByRole("button", { name: "Retry loading more jobs" })).toBeNull();
   });
 
-  it("blocks cancellation retry throughout credential replacement", async () => {
+  it("keeps cancellation retry available while the Add-user draft is open", async () => {
     const user = userEvent.setup();
     const buildSigningMaterial = vi.fn<typeof buildRfc9421SigningMaterial>(
       buildRfc9421SigningMaterial
@@ -6798,21 +6778,8 @@ describe("Workspace credential and signed workflows", () => {
     }) as HTMLButtonElement;
 
     await user.click(screen.getByRole("button", { name: "Replace" }));
-    expect(retry.disabled).toBe(true);
-    expect(screen.getByText(
-      "Finish or cancel credential replacement before retrying."
-    )).toBeTruthy();
-    buildSigningMaterial.mockClear();
-    retry.removeAttribute("disabled");
-    fireEvent.click(retry);
-    expect(buildSigningMaterial).not.toHaveBeenCalled();
-    expect(runJobCancellation).toHaveBeenCalledOnce();
-    expect(screen.getByText(
-      "Finish or cancel credential replacement before retrying."
-    )).toBeTruthy();
-
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(retry.disabled).toBe(false);
+    buildSigningMaterial.mockClear();
     await user.click(retry);
     await waitFor(() => expect(runJobCancellation).toHaveBeenCalledTimes(2));
   });
@@ -7997,9 +7964,9 @@ describe("Workspace credential and signed workflows", () => {
     });
     expect(within(lifecycle).queryByRole("button", { name: "Cancel Job" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Replace" }));
-    expect(within(lifecycle).getByText(
-      "Finish or cancel credential replacement before cancelling this Job."
-    )).toBeTruthy();
+    expect(within(lifecycle).getByRole("button", {
+      name: "Cancel Job"
+    })).toBeTruthy();
     expect(lifecycle.textContent).not.toContain(
       "Resolve the cancellation for job:first"
     );
