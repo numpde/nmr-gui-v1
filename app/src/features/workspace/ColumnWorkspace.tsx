@@ -544,11 +544,13 @@ function ColumnWorkspaceControls({
                   label="Job reference"
                 />
               </small>
-              <small>
+              <small className="column-workspace__metadata">
                 <ColumnOpaqueIdentifier
                   value={job.analysisKindRef}
                   label="Analysis kind reference"
-                /> · {job.state}
+                />
+                <span>·</span>
+                <span>{job.state}</span>
               </small>
             </SelectableCard>
           ))}
@@ -693,11 +695,13 @@ function ColumnWorkspaceControls({
                 value={result.resultSchemaId}
                 label="Result schema ID"
               />
-              <small>
+              <small className="column-workspace__metadata">
                 <ColumnOpaqueIdentifier
                   value={result.providerRef}
                   label="Provider reference"
-                /> · {result.resultByteLength} bytes
+                />
+                <span>·</span>
+                <span>{result.resultByteLength} bytes</span>
               </small>
             </article>
           ))}
