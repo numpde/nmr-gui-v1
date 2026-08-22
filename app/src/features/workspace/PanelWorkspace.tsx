@@ -3,7 +3,6 @@ import { forwardRef, type ReactNode } from "react";
 
 import "../../styles/app.css";
 
-import type { JobProviderSelectionPanelProps } from "./JobProviderSelectionPanel";
 import type { ExecutionAttemptsPanelProps } from "./ExecutionAttemptsPanel";
 import type { AnalysisResultsPanelProps } from "./AnalysisResultsPanel";
 import type { SelectedJobResourceSelection } from "./selected-job-state";
@@ -12,7 +11,6 @@ import { projectScopePanelModel } from "./project-scope-panel-model";
 import { JobCreatePanel } from "./JobCreatePanel";
 import { AnalysisProviderDirectoryPanel } from "./AnalysisProviderDirectoryPanel";
 import { analysisProviderDirectoryPanelModel } from "./analysis-provider-directory-panel-model";
-import { analysisProviderItemsForScope } from "./analysis-provider-discovery-state";
 import { JobListPanel } from "./JobListPanel";
 import { jobListPanelModel, jobListRefreshView } from "./job-list-panel-model";
 import { SelectedJobDetailsPanel } from "./SelectedJobDetailsPanel";
@@ -20,13 +18,13 @@ import {
   jobCancellationPanelProps,
   jobCreatePanelProps,
   jobDeletionBinding,
+  jobProviderSelectionPanelProps,
   selectedJobDetailsPanelProps
 } from "./job-panel-bindings";
 import { JobCancellationPanel } from "./JobCancellationPanel";
 import { JobDeletionPanel } from "./JobDeletionPanel";
 import { JobStateUpdatePanel } from "./JobStateUpdatePanel";
 import { JobProviderSelectionPanel } from "./JobProviderSelectionPanel";
-import { jobProviderSelectionPanelModel } from "./job-provider-selection-panel-model";
 import { ExecutionAttemptsPanel } from "./ExecutionAttemptsPanel";
 import { executionAttemptsPanelModel } from "./execution-attempts-panel-model";
 import { AnalysisResultsPanel } from "./AnalysisResultsPanel";
@@ -178,34 +176,7 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
     commands
   });
   const jobDeletion = jobDeletionBinding({ snapshot, commands });
-  const providerSelection = snapshot.jobScoped.providerSelection;
-  const providerWorkflow = providerSelection.workflow;
-  const providerScope = snapshot.analysisProvider.currentScope;
-  const availableProviders = providerScope === undefined ||
-    selectedJob === undefined ||
-    selectedJob.snapshot.analysisKindRef !== providerScope.analysisKindRef
-    ? []
-    : analysisProviderItemsForScope(
-      snapshot.analysisProvider.state,
-      providerScope
-    );
-  const providerPanel: JobProviderSelectionPanelProps = {
-    model: jobProviderSelectionPanelModel({
-      state: providerSelection,
-      selection: selectedResource,
-      availableProviders,
-      jobDescription: selectedJobDescription
-    }),
-    actions: {
-      onRead: commands.providerSelection.read,
-      onBeginEdit: () => { if (providerWorkflow.status === "ready" || providerWorkflow.status === "committed" || providerWorkflow.status === "rejected" || providerWorkflow.status === "observed") commands.providerSelection.beginEdit(providerWorkflow); },
-      onToggleProvider: (ref, selected) => { if (providerWorkflow.status === "draft") commands.providerSelection.toggle(providerWorkflow, ref, selected); },
-      onClearDraft: () => { if (providerWorkflow.status === "draft") commands.providerSelection.clear(providerWorkflow); },
-      onPreview: () => { if (providerWorkflow.status === "draft") commands.providerSelection.preview(providerWorkflow); },
-      onCancelEdit: () => { if (providerWorkflow.status === "draft" || providerWorkflow.status === "preview-replace" || providerWorkflow.status === "preview-clear" || providerWorkflow.status === "preparation-failed") commands.providerSelection.cancel(providerWorkflow); },
-      onConfirm: () => { if (providerWorkflow.status === "preview-replace" || providerWorkflow.status === "preview-clear") commands.providerSelection.confirm(providerWorkflow); }
-    }
-  };
+  const providerPanel = jobProviderSelectionPanelProps({ snapshot, commands });
   const executionPanel: ExecutionAttemptsPanelProps = {
     model: executionAttemptsPanelModel({
       state: snapshot.jobScoped.executionAttempts,

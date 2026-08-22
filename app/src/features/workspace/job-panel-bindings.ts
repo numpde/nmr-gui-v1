@@ -1,6 +1,7 @@
 /** Binds shared Job workflow state and commands to their existing panels. */
 import type { JobCreatePanelProps } from "./JobCreatePanel";
 import type { JobCancellationPanelProps } from "./JobCancellationPanel";
+import type { JobProviderSelectionPanelProps } from "./JobProviderSelectionPanel";
 import type { JobDeletionBinding } from "./job-deletion-view";
 import {
   jobCreatePanelModel,
@@ -14,6 +15,9 @@ import {
 } from "./selected-job-details-panel-model";
 import type { WorkspaceViewProps } from "./workspace-view";
 import { credentialImportIsRunning } from "./credential-import-workflow";
+import { analysisProviderItemsForScope } from "./analysis-provider-discovery-state";
+import { jobProviderSelectionPanelModel } from "./job-provider-selection-panel-model";
+import type { SelectedJobResourceSelection } from "./selected-job-state";
 
 export function jobCreatePanelProps({
   snapshot,
@@ -172,6 +176,76 @@ export function jobCancellationPanelProps({
       onDiscardRecovery: () => state.status === "not-tracked"
         ? commands.cancellation.discard(state)
         : false
+    }
+  };
+}
+
+export function jobProviderSelectionPanelProps({
+  snapshot,
+  commands
+}: WorkspaceViewProps): JobProviderSelectionPanelProps {
+  const selectedJob = snapshot.jobScoped.selectedJob;
+  const currentJobScope = snapshot.jobScoped.currentJobScope;
+  const workflow = snapshot.jobScoped.providerSelection.workflow;
+  const selectedResource: SelectedJobResourceSelection =
+    selectedJob?.observation === "conflicted"
+      ? { identityConflictJobRef: selectedJob.target.selection }
+      : currentJobScope === undefined ? {} : { currentJobScope };
+  const providerScope = snapshot.analysisProvider.currentScope;
+  const availableProviders = providerScope === undefined ||
+      selectedJob === undefined ||
+      selectedJob.snapshot.analysisKindRef !== providerScope.analysisKindRef
+    ? []
+    : analysisProviderItemsForScope(
+      snapshot.analysisProvider.state,
+      providerScope
+    );
+  return {
+    model: jobProviderSelectionPanelModel({
+      state: snapshot.jobScoped.providerSelection,
+      selection: selectedResource,
+      availableProviders,
+      jobDescription: selectedJob?.observation === "conflicted"
+        ? undefined
+        : selectedJob?.snapshot.description
+    }),
+    actions: {
+      onRead: commands.providerSelection.read,
+      onBeginEdit: () => {
+        if (
+          workflow.status === "ready" || workflow.status === "committed" ||
+          workflow.status === "rejected" || workflow.status === "observed"
+        ) commands.providerSelection.beginEdit(workflow);
+      },
+      onToggleProvider: (providerRef, selected) => {
+        if (workflow.status === "draft") {
+          commands.providerSelection.toggle(workflow, providerRef, selected);
+        }
+      },
+      onClearDraft: () => {
+        if (workflow.status === "draft") {
+          commands.providerSelection.clear(workflow);
+        }
+      },
+      onPreview: () => {
+        if (workflow.status === "draft") {
+          commands.providerSelection.preview(workflow);
+        }
+      },
+      onCancelEdit: () => {
+        if (
+          workflow.status === "draft" ||
+          workflow.status === "preview-replace" ||
+          workflow.status === "preview-clear" ||
+          workflow.status === "preparation-failed"
+        ) commands.providerSelection.cancel(workflow);
+      },
+      onConfirm: () => {
+        if (
+          workflow.status === "preview-replace" ||
+          workflow.status === "preview-clear"
+        ) commands.providerSelection.confirm(workflow);
+      }
     }
   };
 }
