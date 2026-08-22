@@ -1,4 +1,6 @@
 /** Renders either the selected persisted Job or the current Job submission. */
+import { useLayoutEffect, useRef, useState } from "react";
+
 import type { JobCreatePanelProps } from "./JobCreatePanel";
 import type { JobCancellationPanelProps } from "./JobCancellationPanel";
 import { ColumnJobDeletion } from "./ColumnJobDeletion";
@@ -331,32 +333,10 @@ function SelectedJobDetails({
           <dt>Created</dt>
           <dd><RelativeTime timestamp={selected.facts.createdAt} /></dd>
         </dl>
-        <details
+        <AdditionalJobDetails
           key={selected.resourceKey}
-          className="column-job-details__secondary-facts"
-        >
-          <summary
-            className="column-workspace__symbol-action column-workspace__symbol-summary"
-            aria-label="Additional Job details"
-          >
-            <span aria-hidden="true">…</span>
-          </summary>
-          <dl className="column-job-details__facts column-job-details__selected-facts">
-            <JobFact label="Project" value={selected.facts.projectRef} identifierLabel="Project reference" />
-            <JobFact label="Submitter" value={selected.facts.submitterRef} identifierLabel="Submitter reference" />
-            <JobFact label="Operation" value={selected.facts.operationRef} identifierLabel="Operation reference" />
-            <JobFact
-              label="Request fingerprint"
-              value={selected.facts.requestFingerprint}
-              identifierLabel="Request fingerprint"
-            />
-            <JobFact
-              label="Input fingerprint"
-              value={selected.facts.specificationFingerprint}
-              identifierLabel="Specification fingerprint"
-            />
-          </dl>
-        </details>
+          facts={selected.facts}
+        />
         <SelectedJobDescriptionUpdate
           update={selected.descriptionUpdate}
           actions={actions}
@@ -374,6 +354,47 @@ function SelectedJobDetails({
       </section>
     </>
   );
+}
+
+function AdditionalJobDetails({
+  facts
+}: Readonly<{ facts: SelectedJobDetailsView["facts"] }>) {
+  const [revealed, setRevealed] = useState(false);
+  const revealedRegion = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (revealed) revealedRegion.current?.focus();
+  }, [revealed]);
+
+  if (!revealed) {
+    return <button
+      type="button"
+      className="column-job-details__reveal column-workspace__symbol-action"
+      aria-label="Additional Job details"
+      onClick={() => setRevealed(true)}
+    ><span aria-hidden="true">…</span></button>;
+  }
+  return <section
+    ref={revealedRegion}
+    className="column-job-details__secondary-facts"
+    aria-label="Additional Job details"
+    tabIndex={-1}
+  >
+    <dl className="column-job-details__facts column-job-details__selected-facts">
+      <JobFact label="Project" value={facts.projectRef} identifierLabel="Project reference" />
+      <JobFact label="Submitter" value={facts.submitterRef} identifierLabel="Submitter reference" />
+      <JobFact label="Operation" value={facts.operationRef} identifierLabel="Operation reference" />
+      <JobFact
+        label="Request fingerprint"
+        value={facts.requestFingerprint}
+        identifierLabel="Request fingerprint"
+      />
+      <JobFact
+        label="Input fingerprint"
+        value={facts.specificationFingerprint}
+        identifierLabel="Specification fingerprint"
+      />
+    </dl>
+  </section>;
 }
 
 function SelectedJobSpecification({

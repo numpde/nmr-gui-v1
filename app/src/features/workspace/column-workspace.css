@@ -38,7 +38,6 @@
 
 .column-workspace-root :where(
   button,
-  summary.column-workspace__symbol-summary,
   input,
   textarea,
   select,
@@ -131,8 +130,7 @@
 }
 
 .column-workspace-root :where(
-  button,
-  summary.column-workspace__symbol-summary
+  button
 ) {
   min-height: var(--column-control-size);
   border: 1px solid #cbd1dc;
@@ -147,14 +145,12 @@
   opacity: 0.5;
 }
 
-.column-workspace-root summary.column-workspace__symbol-summary:hover,
 .column-workspace-root button:not(
   .column-workspace__card-activation
 ):not(:disabled):not([aria-disabled="true"]):hover {
   box-shadow: 0 2px 5px rgb(23 32 51 / 20%);
 }
 
-.column-workspace-root summary.column-workspace__symbol-summary:active,
 .column-workspace-root button:not(
   .column-workspace__card-activation
 ):not(:disabled):not([aria-disabled="true"]):active {
@@ -162,7 +158,6 @@
   transform: translateY(1px);
 }
 
-.column-workspace-root summary.column-workspace__symbol-summary:focus-visible,
 .column-workspace-root button:not(
   .column-workspace__card-activation
 ):focus-visible,
@@ -472,7 +467,7 @@
 }
 
 .column-job-details__selected-card:has(
-  > .column-job-details__secondary-facts[open]
+  > .column-job-details__secondary-facts
 ) {
   --column-job-details-label-width: 8rem;
 }
@@ -493,22 +488,18 @@
   overflow-wrap: anywhere;
 }
 
+.column-job-details__reveal {
+  margin-inline-start: auto;
+}
+
 .column-job-details__secondary-facts {
   min-width: 0;
   max-width: 100%;
 }
 
-.column-job-details__secondary-facts > summary {
-  margin-inline-start: auto;
-  list-style: none;
-}
-
-.column-job-details__secondary-facts > summary::-webkit-details-marker {
-  display: none;
-}
-
-.column-job-details__secondary-facts[open] > summary {
-  display: none;
+.column-job-details__secondary-facts:focus {
+  outline: 2px solid #6655d9;
+  outline-offset: 2px;
 }
 
 .column-workspace__actions > :where([role="alert"], [role="status"]) {
