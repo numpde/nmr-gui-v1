@@ -388,6 +388,25 @@ describe("ColumnWorkspace", () => {
     expect(selectJob).not.toHaveBeenCalled();
     fireEvent.click(headerActions[0]!);
     expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
+    view.rerender(
+      <ColumnWorkspaceView
+        snapshot={{
+          ...snapshot,
+          identity: {
+            ...snapshot.identity,
+            importWorkflow: { status: "editing", draft: "" }
+          }
+        }}
+        commands={commands}
+      />
+    );
+    const openAddUserButton = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Add"
+    });
+    expect(openAddUserButton.disabled).toBe(true);
+    view.rerender(
+      <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
+    );
     fireEvent.click(screen.getByRole("button", { name: "Add job" }));
     expect(within(jobDetails).getByRole("textbox", {
       name: "Job description"

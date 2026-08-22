@@ -190,12 +190,14 @@ export const ColumnWorkspaceView = forwardRef<
         <WorkspaceColumn
           id="users"
           title="Users"
-          actions={credentialImportOpen ? undefined : (
+          actions={(
             <button
               ref={addCredentialButtonRef}
               type="button"
               aria-label="Add"
-              disabled={snapshot.identity.credentialChangeLocked}
+              disabled={
+                credentialImportOpen || snapshot.identity.credentialChangeLocked
+              }
               onClick={commands.identity.beginReplacement}
             >
               <span aria-hidden="true">+</span>
