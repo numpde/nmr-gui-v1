@@ -3408,9 +3408,9 @@ describe("Workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: validJobListResponse("project:alpha", [jobItem("job:first")])
     }));
-    const runAnalysisProviderList = vi.fn(async (): Promise<
-      AnalysisProviderListResult
-    > => ({
+    const runAnalysisProviderList = vi.fn(async (
+      _request: SignedAnalysisProviderListRequest
+    ): Promise<AnalysisProviderListResult> => ({
       status: "success",
       httpStatus: 200,
       response: {
@@ -3451,8 +3451,10 @@ describe("Workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await selectAnalysisKind(user);
-    await user.click(screen.getByRole("button", { name: "Refresh providers" }));
+    await selectAnalysisKind(user, "nmr_short");
+    await waitFor(() => expect(runAnalysisProviderList).toHaveBeenCalledOnce());
+    expect(runAnalysisProviderList.mock.calls[0]?.[0].signedRequest.url)
+      .toContain("analysis_kind_ref=nmr_short");
     await user.click(await findJobListRadio("job:first"));
     const panel = screen.getByRole("region", { name: "Selected Analysis providers" });
     await within(panel).findByText("provider:alpha");
@@ -3460,6 +3462,11 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(within(panel).getByRole("button", {
       name: "Edit provider selection"
     }));
+    await waitFor(() => expect(runAnalysisProviderList).toHaveBeenCalledTimes(2));
+    expect((screen.getByLabelText("Analysis kind") as HTMLSelectElement).value)
+      .toBe("nmr");
+    expect(runAnalysisProviderList.mock.calls[1]?.[0].signedRequest.url)
+      .toContain("analysis_kind_ref=nmr");
     await user.click(within(panel).getByLabelText(/provider:alpha/));
     await user.click(within(panel).getByLabelText(/Beta operator/));
     expect(runJobProviderSelectionUpdate).not.toHaveBeenCalled();

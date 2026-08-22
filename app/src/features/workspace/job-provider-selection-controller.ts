@@ -67,6 +67,7 @@ type ReadOutcome = Extract<
 export type JobProviderSelectionController = PublicStateController & Readonly<{
   beginRead: (scope: JobRequestScope) => Reading | undefined;
   recordRead: (reading: Reading, result: ReadOutcome) => JobProviderSelectionWorkflow | undefined;
+  admitEdit: (candidate: ReadyToEdit) => ReadyToEdit | undefined;
   beginEdit: (candidate: ReadyToEdit) => Draft | undefined;
   replaceDraft: (candidate: Draft, providerRefs: readonly unknown[]) => Draft | undefined;
   previewDraft: (candidate: Draft) => Preview | undefined;
@@ -116,6 +117,15 @@ export function createJobProviderSelectionController(
 ): JobProviderSelectionController {
   validateInitialState(initial);
   const state = createPublishedStateController(initial);
+
+  function admittedEdit(
+    current: JobProviderSelectionState,
+    candidate: ReadyToEdit
+  ): ReadyToEdit | undefined {
+    return current.workflow === candidate && current.recovery === null
+      ? candidate
+      : undefined;
+  }
 
   const reviseWorkflow = <Result>(
     operation: (
@@ -171,11 +181,12 @@ export function createJobProviderSelectionController(
       };
     });
 
+  const admitEdit = (candidate: ReadyToEdit) =>
+    admittedEdit(state.read(), candidate);
+
   const beginEdit = (candidate: ReadyToEdit) =>
     reviseWorkflow<Draft>((current) => {
-      if (current.workflow !== candidate || current.recovery !== null) {
-        return { state: current };
-      }
+      if (admittedEdit(current, candidate) === undefined) return { state: current };
       const next = beginJobProviderSelectionDraft(candidate);
       return { state: { ...current, workflow: next }, result: next };
     });
@@ -270,6 +281,7 @@ export function createJobProviderSelectionController(
     subscribe: state.subscribe,
     beginRead,
     recordRead,
+    admitEdit,
     beginEdit,
     replaceDraft,
     previewDraft,

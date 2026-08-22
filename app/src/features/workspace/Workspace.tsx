@@ -153,6 +153,7 @@ import {
 import {
   useJobProviderSelectionController
 } from "./use-job-provider-selection-controller";
+import type { ReadyToEdit } from "./job-provider-selection-controller";
 import { useJobDescriptionUpdateController } from "./use-job-description-update-controller";
 import {
   admittedProjectRequestScope
@@ -1338,6 +1339,7 @@ export function Workspace({
       read: jobProviderSelectionController.read,
       beginRead: jobProviderSelectionController.beginRead,
       recordRead: jobProviderSelectionController.recordRead,
+      admitEdit: jobProviderSelectionController.admitEdit,
       beginEdit: jobProviderSelectionController.beginEdit,
       replaceDraft: jobProviderSelectionController.replaceDraft,
       previewDraft: jobProviderSelectionController.previewDraft,
@@ -1387,6 +1389,25 @@ export function Workspace({
     readCurrentJobScope,
     credentialIsUsable: credentialCanSign
   } satisfies JobProviderSelectionCoordinatorPorts);
+  function beginJobProviderSelectionEdit(
+    candidate: ReadyToEdit
+  ): boolean {
+    const admitted = jobProviderSelectionCoordinator.admitEdit(candidate);
+    if (admitted === undefined) return false;
+    const selectedJob = readSelectedJobState();
+    const currentJobScope = readCurrentJobScope();
+    if (
+      selectedJob?.observation !== "current" ||
+      currentJobScope === undefined ||
+      !sameJobRequestScope(candidate.scope, currentJobScope)
+    ) return false;
+    const analysisKindRef = selectedJob.snapshot.analysisKindRef;
+    if (readSelectedAnalysisKindRef() !== analysisKindRef) {
+      selectAnalysisKindRef(analysisKindRef);
+      if (readSelectedAnalysisKindRef() !== analysisKindRef) return false;
+    }
+    return jobProviderSelectionCoordinator.beginEdit(admitted);
+  }
   const currentJobCreateDraft = jobCreateDraft(jobCreate);
   const currentAnalysisKindSelection =
     currentProjectScope === undefined ||
@@ -1608,7 +1629,7 @@ export function Workspace({
     },
     providerSelection: {
       read: () => startManualSelectedJobRead(refreshJobProviderSelection),
-      beginEdit: jobProviderSelectionCoordinator.beginEdit,
+      beginEdit: beginJobProviderSelectionEdit,
       toggle: jobProviderSelectionCoordinator.toggle,
       clear: jobProviderSelectionCoordinator.clear,
       preview: jobProviderSelectionCoordinator.preview,

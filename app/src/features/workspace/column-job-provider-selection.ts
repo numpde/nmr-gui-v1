@@ -146,12 +146,12 @@ export function columnJobProviderSelection(
     state: {
       kind: "ready",
       selectedCount: current.length,
-      editDisabled: !directoryComplete || editDisabled,
-      message: !directoryApplicable
-        ? "Select this Job's Analysis, then refresh Providers."
-        : editor.kind === "rejected" || editor.kind === "observed"
-          ? editor.message
-          : null
+      editDisabled: editDisabled || (providerDirectory.kind === "other-analysis"
+        ? !providerDirectory.jobAnalysisSelectable
+        : !directoryComplete),
+      message: editor.kind === "rejected" || editor.kind === "observed"
+        ? editor.message
+        : null
     }
   };
 }

@@ -16,6 +16,10 @@ import {
 import type { WorkspaceViewProps } from "./workspace-view";
 import { credentialImportIsRunning } from "./credential-import-workflow";
 import {
+  admitAnalysisKindSelection,
+  analysisKindSelectionTarget
+} from "./analysis-kind-discovery-state";
+import {
   analysisProviderItemsAreCompleteForScope,
   analysisProviderItemsForScope
 } from "./analysis-provider-discovery-state";
@@ -36,6 +40,7 @@ export type JobProviderSelectionDirectory =
   | Readonly<{
       kind: "other-analysis";
       providers: readonly AnalysisProviderListItem[];
+      jobAnalysisSelectable: boolean;
     }>;
 
 export type JobProviderSelectionBinding = JobProviderSelectionPanelProps &
@@ -227,6 +232,22 @@ export function jobProviderSelectionPanelProps({
         snapshot.analysisProvider.state,
         providerScope
       );
+  const projectScope = snapshot.projectScope.currentScope;
+  const jobAnalysisSelectionTarget = selectedJob === undefined ||
+      projectScope === undefined
+    ? undefined
+    : analysisKindSelectionTarget(
+        snapshot.projectScope.analysisKindDiscovery,
+        selectedJob.snapshot.analysisKindRef
+      );
+  const jobAnalysisSelectable = projectScope !== undefined &&
+    jobAnalysisSelectionTarget !== undefined &&
+    !snapshot.projectScope.analysisKindSelectionDisabled &&
+    admitAnalysisKindSelection(
+      snapshot.projectScope.analysisKindDiscovery,
+      projectScope,
+      jobAnalysisSelectionTarget
+    ) !== undefined;
   const providerDirectory: JobProviderSelectionDirectory =
     directoryApplicable && providerScope !== undefined
       ? {
@@ -236,7 +257,11 @@ export function jobProviderSelectionPanelProps({
           ) ? "complete" : "incomplete",
           providers: directoryProviders
         }
-      : { kind: "other-analysis", providers: directoryProviders };
+      : {
+          kind: "other-analysis",
+          providers: directoryProviders,
+          jobAnalysisSelectable
+        };
   const availableProviders = providerDirectory.kind === "other-analysis"
     ? []
     : providerDirectory.providers;

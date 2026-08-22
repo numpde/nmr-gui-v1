@@ -105,6 +105,7 @@ type ProviderSelectionSignedRequests = Readonly<{
 
 export type JobProviderSelectionCoordinator = Readonly<{
   readCurrent: () => Promise<void>;
+  admitEdit: (candidate: ReadyToEdit) => ReadyToEdit | undefined;
   beginEdit: (candidate: ReadyToEdit) => boolean;
   replaceDraft: (
     candidate: Draft,
@@ -129,6 +130,7 @@ export type JobProviderSelectionCoordinatorPorts = Readonly<{
     | "read"
     | "beginRead"
     | "recordRead"
+    | "admitEdit"
     | "beginEdit"
     | "replaceDraft"
     | "previewDraft"
@@ -473,6 +475,7 @@ export function createJobProviderSelectionCoordinator(
 
   return Object.freeze({
     readCurrent,
+    admitEdit: controller.admitEdit,
     beginEdit,
     replaceDraft,
     toggle,

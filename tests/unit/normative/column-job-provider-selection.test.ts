@@ -160,7 +160,7 @@ describe("columnJobProviderSelection", () => {
   });
 
   it("does not mix a different Analysis directory into Job candidates", () => {
-    const view = columnJobProviderSelection(jobProviderSelectionPanelModel({
+    const model = jobProviderSelectionPanelModel({
       state: {
         workflow: {
           status: "ready",
@@ -172,7 +172,12 @@ describe("columnJobProviderSelection", () => {
       selection: { currentJobScope: SCOPE },
       availableProviders: [],
       mutationAllowed: true
-    }), { kind: "other-analysis", providers: [ADVERTISED] });
+    });
+    const view = columnJobProviderSelection(model, {
+      kind: "other-analysis",
+      providers: [ADVERTISED],
+      jobAnalysisSelectable: true
+    });
 
     expect(view.cards.map((card) => card.providerRef)).toEqual([
       ADVERTISED.providerRef
@@ -180,9 +185,15 @@ describe("columnJobProviderSelection", () => {
     expect(view.cards[0]).toMatchObject({ selected: null });
     expect(view.state).toMatchObject({
       kind: "ready",
-      editDisabled: true,
-      message: "Select this Job's Analysis, then refresh Providers."
+      editDisabled: false,
+      message: null
     });
+
+    expect(columnJobProviderSelection(model, {
+      kind: "other-analysis",
+      providers: [ADVERTISED],
+      jobAnalysisSelectable: false
+    }).state).toMatchObject({ kind: "ready", editDisabled: true });
   });
 
   it("does not invent a Provider card before directory absence is proven", () => {
