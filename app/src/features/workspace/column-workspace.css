@@ -1,4 +1,7 @@
 .column-workspace-root {
+  --column-control-size: 2rem;
+  --column-text-action-padding-inline: 0.75rem;
+
   color: #172033;
   font-family: system-ui, sans-serif;
   font-size: 1rem;
@@ -67,7 +70,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.75rem;
-  min-height: 2rem;
+  min-height: var(--column-control-size);
   padding: 1rem 0.7rem 0;
 }
 
@@ -77,9 +80,19 @@
   font-weight: 700;
 }
 
-.column-workspace__header > .column-workspace__actions button {
-  width: 2rem;
-  height: 2rem;
+.column-workspace-root button {
+  width: fit-content;
+  padding-inline: var(--column-text-action-padding-inline);
+}
+
+.column-workspace-root .column-workspace__symbol-action {
+  display: inline-flex;
+  flex: 0 0 var(--column-control-size);
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--column-control-size);
+  height: var(--column-control-size);
   padding: 0;
   font-size: 1.125rem;
   line-height: 1;
@@ -121,7 +134,7 @@
   button,
   summary.column-workspace__symbol-summary
 ) {
-  min-height: 2rem;
+  min-height: var(--column-control-size);
   border: 1px solid #cbd1dc;
   border-radius: 0.35rem;
   background: #fff;
@@ -352,10 +365,6 @@
   gap: 0.5rem;
 }
 
-.column-workspace__actions button {
-  padding-inline: 0.75rem;
-}
-
 .column-workspace__item small {
   color: #596275;
 }
@@ -405,6 +414,9 @@
 
 .column-workspace__content .copy-value-button {
   flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 1.5rem;
+  height: 1.5rem;
   min-height: 0;
   padding: 0.2rem;
   border: 0;
@@ -487,17 +499,8 @@
 }
 
 .column-job-details__secondary-facts > summary {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: 2rem;
-  height: 2rem;
   margin-inline-start: auto;
-  padding: 0;
   list-style: none;
-  font-size: 1.125rem;
-  line-height: 1;
 }
 
 .column-job-details__secondary-facts > summary::-webkit-details-marker {

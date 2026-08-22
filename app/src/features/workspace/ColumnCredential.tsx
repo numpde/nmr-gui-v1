@@ -98,6 +98,7 @@ export const ColumnCredential = forwardRef<
             <>
               {selected && retryRemember ? (
                 <button
+                  className="column-workspace__symbol-action"
                   type="button"
                   aria-label={`Retry saving ${facts.principalRef}`}
                   disabled={activeCredentialPersistenceLocked}
@@ -107,6 +108,7 @@ export const ColumnCredential = forwardRef<
                 </button>
               ) : null}
               <ArmedDestructiveAction
+                className="column-workspace__symbol-action"
                 label={`Forget ${facts.principalRef}`}
                 confirmationLabel={`Confirm forget ${facts.principalRef}`}
                 disabled={selected

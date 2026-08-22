@@ -1,0 +1,12 @@
+.armed-destructive-action__labels {
+  display: inline-grid;
+}
+
+.armed-destructive-action__labels > span {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+
+.armed-destructive-action__labels > span[data-visible="true"] {
+  visibility: visible;
+}

@@ -1,5 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
+import "./armed-destructive-action.css";
+
 const ARMING_DURATION_MS = 2500;
 
 type ArmedDestructiveActionSharedProps = Readonly<{
@@ -8,6 +10,7 @@ type ArmedDestructiveActionSharedProps = Readonly<{
   confirmationLabel: string;
   children?: ReactNode;
   disabled?: boolean;
+  className?: string;
   "aria-describedby"?: string | undefined;
 }>;
 
@@ -31,6 +34,7 @@ export function ArmedDestructiveAction({
   confirmationLabel,
   children,
   disabled = false,
+  className,
   "aria-describedby": ariaDescribedBy,
   ...control
 }: ArmedDestructiveActionProps) {
@@ -96,7 +100,11 @@ export function ArmedDestructiveAction({
   return (
     <button
       type="button"
-      className={armed ? "secondary-button armed-destructive-action" : "secondary-button"}
+      className={[
+        "secondary-button",
+        className,
+        armed ? "armed-destructive-action" : undefined
+      ].filter((value) => value !== undefined).join(" ")}
       aria-label={armed ? confirmationLabel : label}
       aria-describedby={ariaDescribedBy}
       aria-pressed={armed}
@@ -110,7 +118,12 @@ export function ArmedDestructiveAction({
         }
       }}
     >
-      {children ?? (armed ? confirmationLabel : label)}
+      {children ?? (
+        <span className="armed-destructive-action__labels" aria-hidden="true">
+          <span data-visible={!armed}>{label}</span>
+          <span data-visible={armed}>{confirmationLabel}</span>
+        </span>
+      )}
     </button>
   );
 }

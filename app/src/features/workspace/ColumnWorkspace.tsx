@@ -203,6 +203,7 @@ export const ColumnWorkspaceView = forwardRef<
           actions={(
             <button
               ref={addCredentialButtonRef}
+              className="column-workspace__symbol-action"
               type="button"
               aria-label="Add"
               disabled={
@@ -507,6 +508,7 @@ function ColumnWorkspaceControls({
         actions={(
           <>
             <button
+              className="column-workspace__symbol-action"
               type="button"
               aria-label="Add job"
               disabled={
@@ -799,6 +801,7 @@ function ColumnRefreshButton({
 }>) {
   return (
     <button
+      className="column-workspace__symbol-action"
       type="button"
       aria-label={label}
       aria-busy={busy}

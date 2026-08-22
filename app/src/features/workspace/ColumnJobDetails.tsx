@@ -338,7 +338,7 @@ function SelectedJobDetails({
           className="column-job-details__secondary-facts"
         >
           <summary
-            className="column-workspace__symbol-summary"
+            className="column-workspace__symbol-action column-workspace__symbol-summary"
             aria-label="Additional Job details"
           >
             <span aria-hidden="true">…</span>
@@ -398,6 +398,7 @@ function SelectedJobSpecification({
       return <div className="column-workspace__actions">
         <p role="alert">{selected.specification.message}</p>
         <button
+          className="column-workspace__symbol-action"
           type="button"
           aria-label="Retry loading analysis input"
           onClick={actions.onReadSpecification}
