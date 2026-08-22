@@ -213,17 +213,17 @@ function JobCreateActions({
       return <div className="column-workspace__actions">
         <AdmittedButton
           blocked={mode.start.status === "blocked"}
-          aria-describedby={mode.admissionMessage === undefined
+          aria-describedby={mode.start.status === "ready"
             ? undefined
             : "column-job-create-admission-status"}
           onClick={actions.onSubmit}
         >Create job</AdmittedButton>
-        {mode.admissionMessage === undefined
+        {mode.start.status === "ready"
           ? null
           : <span
               className="column-workspace__state-label"
               id="column-job-create-admission-status"
-            >{mode.admissionMessage}</span>}
+            >{mode.start.message}</span>}
         {mode.issue === undefined || mode.issue.target !== undefined
           ? null
           : <span id="column-job-create-input-issue" role="alert">{

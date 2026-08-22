@@ -12,12 +12,13 @@ import {
   type JobCreateWorkflow
 } from "./job-create-workflow";
 import type {
+  JobCreateStartAdmission,
   JobCreateStartBlockReason
 } from "./job-create-start-admission";
 
 export type JobCreateStartView =
   | Readonly<{ status: "ready" }>
-  | Readonly<{ status: "blocked"; reason: JobCreateStartBlockReason }>;
+  | Readonly<{ status: "blocked"; message: string }>;
 
 export type JobCreateDraftView = Readonly<{
   displayedProjectRef: ProjectRef | null;
@@ -37,7 +38,6 @@ export type JobCreateUnconfirmedRecoveryView = Readonly<{
 export type JobCreateEditingView = Readonly<{
   kind: "editing";
   start: JobCreateStartView;
-  admissionMessage: string | undefined;
   issue: JobCreateEditingIssue | undefined;
 }>;
 
@@ -105,17 +105,17 @@ export type JobCreatePanelModelInput = Readonly<{
 }>;
 
 export function jobCreateStartView(
-  admission: Readonly<{ status: "ready" }> | Readonly<{
-    status: "blocked";
-    reason: JobCreateStartBlockReason;
-  }>
+  admission: JobCreateStartAdmission
 ): JobCreateStartView {
   return admission.status === "ready"
     ? Object.freeze({ status: "ready" })
-    : Object.freeze({ status: "blocked", reason: admission.reason });
+    : Object.freeze({
+        status: "blocked",
+        message: jobCreateStartBlockedMessage(admission.reason)
+      });
 }
 
-export function jobCreateStartBlockedMessage(
+function jobCreateStartBlockedMessage(
   reason: JobCreateStartBlockReason
 ): string {
   switch (reason) {
@@ -172,10 +172,7 @@ function projectMode({
     case "editing":
       return Object.freeze({
         kind: "editing",
-        start: copyStartView(start),
-        admissionMessage: start.status === "blocked"
-          ? jobCreateStartBlockedMessage(start.reason)
-          : undefined,
+        start,
         issue: workflow.issue
       });
     case "signing":
@@ -233,12 +230,6 @@ function projectMode({
         })
       });
   }
-}
-
-function copyStartView(start: JobCreateStartView): JobCreateStartView {
-  return start.status === "ready"
-    ? Object.freeze({ status: "ready" })
-    : Object.freeze({ status: "blocked", reason: start.reason });
 }
 
 function commandLabel(

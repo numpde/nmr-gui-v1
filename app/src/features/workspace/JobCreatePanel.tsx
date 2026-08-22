@@ -46,7 +46,9 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
     : mode.kind === "rejected"
       ? mode.retryBlockedMessage ?? mode.outcomeMessage
       : mode.kind === "editing"
-        ? mode.admissionMessage
+        ? mode.start.status === "blocked"
+          ? mode.start.message
+          : undefined
         : mode.statusMessage;
   const editingIssue = mode.kind === "editing" ? mode.issue : undefined;
   const issueTarget = editingIssue?.target;

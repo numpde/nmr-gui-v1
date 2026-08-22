@@ -7,6 +7,7 @@ import { requireOperationRef } from "../../../src/api/operation-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import {
   jobCreatePanelModel,
+  jobCreateStartView,
   type JobCreatePanelModelInput
 } from "../../../src/features/workspace/job-create-panel-model";
 import {
@@ -101,13 +102,15 @@ describe("Job-create panel model", () => {
       issue: { message: "Preparation failed. No request was sent." }
     };
     const model = jobCreatePanelModel(input(workflow, {
-      start: { status: "blocked", reason: "project-required" }
+      start: jobCreateStartView({
+        status: "blocked",
+        reason: "project-required"
+      })
     }));
 
     expect(model.mode).toEqual({
       kind: "editing",
-      start: { status: "blocked", reason: "project-required" },
-      admissionMessage: "No project selected.",
+      start: { status: "blocked", message: "No project selected." },
       issue: { message: "Preparation failed. No request was sent." }
     });
   });
