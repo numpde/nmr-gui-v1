@@ -368,8 +368,7 @@ function ColumnWorkspaceControls({
   const providerSelection = columnJobProviderSelection(
     providerSelectionPanel.model,
     providers,
-    providerSelectionPanel.availableProviders,
-    providerSelectionPanel.directoryApplicable
+    providerSelectionPanel.providerDirectory
   );
 
   return (

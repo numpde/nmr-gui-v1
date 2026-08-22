@@ -25,11 +25,17 @@ export type JobProviderSelectionEditActions = Readonly<{
   onDiscardEdit: () => void;
 }>;
 
+export type JobProviderSelectionDirectory =
+  | Readonly<{
+      kind: "applicable";
+      providers: readonly AnalysisProviderListItem[];
+    }>
+  | Readonly<{ kind: "other-analysis" }>;
+
 export type JobProviderSelectionBinding = JobProviderSelectionPanelProps &
   Readonly<{
     editActions: JobProviderSelectionEditActions;
-    availableProviders: readonly AnalysisProviderListItem[];
-    directoryApplicable: boolean;
+    providerDirectory: JobProviderSelectionDirectory;
   }>;
 
 export function jobCreatePanelProps({
@@ -208,12 +214,21 @@ export function jobProviderSelectionPanelProps({
   const directoryApplicable = providerScope !== undefined &&
     selectedJob !== undefined &&
     selectedJob.snapshot.analysisKindRef === providerScope.analysisKindRef;
-  const availableProviders = directoryApplicable && providerScope !== undefined
-    ? analysisProviderItemsForScope(snapshot.analysisProvider.state, providerScope)
+  const providerDirectory: JobProviderSelectionDirectory =
+    directoryApplicable && providerScope !== undefined
+      ? {
+          kind: "applicable",
+          providers: analysisProviderItemsForScope(
+            snapshot.analysisProvider.state,
+            providerScope
+          )
+        }
+      : { kind: "other-analysis" };
+  const availableProviders = providerDirectory.kind === "applicable"
+    ? providerDirectory.providers
     : [];
   return {
-    availableProviders,
-    directoryApplicable,
+    providerDirectory,
     model: jobProviderSelectionPanelModel({
       state: snapshot.jobScoped.providerSelection,
       selection: selectedResource,

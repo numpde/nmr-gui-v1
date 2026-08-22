@@ -5,6 +5,7 @@ import type {
   ProviderSelectionDisplayItem,
   ProviderSelectionCandidateView
 } from "./job-provider-selection-panel-model";
+import type { JobProviderSelectionDirectory } from "./job-panel-bindings";
 
 export type ColumnProviderCard = Readonly<{
   providerRef: ProviderRef;
@@ -17,7 +18,6 @@ export type ColumnProviderCard = Readonly<{
 
 export type ColumnJobProviderSelection = Readonly<{
   visible: boolean;
-  directoryApplicable: boolean;
   cards: readonly ColumnProviderCard[];
   state:
     | Readonly<{ kind: "unknown"; message: string; loading: boolean }>
@@ -30,13 +30,11 @@ export type ColumnJobProviderSelection = Readonly<{
 export function columnJobProviderSelection(
   model: JobProviderSelectionPanelModel,
   directoryProviders: readonly AnalysisProviderListItem[],
-  availableProviders: readonly AnalysisProviderListItem[],
-  directoryApplicable: boolean
+  providerDirectory: JobProviderSelectionDirectory
 ): ColumnJobProviderSelection {
   if (model.kind === "hidden" || model.context.kind !== "job") {
     return {
       visible: false,
-      directoryApplicable: true,
       cards: directoryCards(directoryProviders),
       state: { kind: "unknown", message: "Provider selection unknown.", loading: false }
     };
@@ -45,6 +43,10 @@ export function columnJobProviderSelection(
   const current = model.currentSelection;
   const currentRefs = refs(current ?? []);
   const editor = model.editor;
+  const directoryApplicable = providerDirectory.kind === "applicable";
+  const availableProviders = directoryApplicable
+    ? providerDirectory.providers
+    : [];
   let intended: readonly ProviderSelectionDisplayItem[] | null = current;
   if (editor.kind === "draft") {
     intended = editor.candidates.filter((candidate) => candidate.selected);
@@ -65,7 +67,6 @@ export function columnJobProviderSelection(
   if (model.uncertainty !== null) {
     return {
       visible: true,
-      directoryApplicable,
       cards,
       state: {
         kind: "unconfirmed",
@@ -77,7 +78,6 @@ export function columnJobProviderSelection(
   if (editor.kind === "preparing" || editor.kind === "running") {
     return {
       visible: true,
-      directoryApplicable,
       cards,
       state: {
         kind: "saving",
@@ -93,7 +93,6 @@ export function columnJobProviderSelection(
     const intendedRefs = refs(intended ?? []);
     return {
       visible: true,
-      directoryApplicable,
       cards,
       state: {
         kind: "editing",
@@ -110,7 +109,6 @@ export function columnJobProviderSelection(
   if (model.readAction.state === "busy" || model.failureMessage !== null) {
     return {
       visible: true,
-      directoryApplicable,
       cards,
       state: {
         kind: "unknown",
@@ -122,7 +120,6 @@ export function columnJobProviderSelection(
   if (current === null) {
     return {
       visible: true,
-      directoryApplicable,
       cards,
       state: {
         kind: "unknown",
@@ -138,7 +135,6 @@ export function columnJobProviderSelection(
       : true;
   return {
     visible: true,
-    directoryApplicable,
     cards,
     state: {
       kind: "ready",
