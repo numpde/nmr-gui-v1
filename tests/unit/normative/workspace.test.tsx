@@ -8305,11 +8305,6 @@ describe("Workspace credential and signed workflows", () => {
           method: "GET",
           url: `https://api.example.test/v1/jobs/job:first/analysis-results/${resultRef}`
         })
-      }),
-      expect.objectContaining({
-        jobRef: TEST_JOB_REFS.first,
-        analysisResultRef: resultRef,
-        executionAttemptRef: resultItem.executionAttemptRef
       })
     );
     expect(screen.getByRole("region", { name: "Result content" })).toBeTruthy();
@@ -8383,11 +8378,6 @@ describe("Workspace credential and signed workflows", () => {
           method: "GET",
           url: `https://api.example.test/v1/jobs/job:first/analysis-results/${listedResult.analysisResultRef}`
         })
-      }),
-      expect.objectContaining({
-        jobRef: TEST_JOB_REFS.first,
-        analysisResultRef: listedResult.analysisResultRef,
-        executionAttemptRef: listedResult.executionAttemptRef
       })
     );
 
@@ -8886,15 +8876,14 @@ describe("Workspace credential and signed workflows", () => {
     );
   });
 
-  it("redacts result-read errors and retries the exact selected metadata", async () => {
+  it("redacts result-read errors and retries the selected result route", async () => {
     const user = userEvent.setup();
     const resultRef = testAnalysisResultRef("f".repeat(64));
     const listedResult = { analysisResultRef: resultRef, executionAttemptRef: testExecutionAttemptRef("1".repeat(64)), providerRef: testProviderRef("provider:one"), resultSchemaId: testResultSchemaId("nmr.result.v1"), resultFingerprint: FINGERPRINT, resultByteLength: 7, createdAt: "2026-07-13T10:00:00Z" };
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [jobItem("job:first")]) }));
     const runJobAnalysisResultList = vi.fn(async (): Promise<JobAnalysisResultListResult> => ({ status: "success", httpStatus: 200, response: { schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID, jobRef: TEST_JOB_REFS.first, results: [listedResult], nextCursor: null } }));
     const runJobAnalysisResultRead = vi.fn(async (
-      _request: unknown,
-      _expected: unknown
+      _request: unknown
     ): Promise<JobAnalysisResultReadResult> => ({ status: "problem", httpStatus: 502, problem: { status: 502, title: `Failed ${resultRef}` }, problemSource: "fallback" }));
     render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList, runJobAnalysisResultRead }} />);
     await enterReadyCredential(user);
@@ -8909,7 +8898,11 @@ describe("Workspace credential and signed workflows", () => {
     })).getByRole("alert").textContent).not.toContain(resultRef);
     await user.click(screen.getByRole("button", { name: "Retry selected result" }));
     await waitFor(() => expect(runJobAnalysisResultRead).toHaveBeenCalledTimes(2));
-    expect(runJobAnalysisResultRead.mock.calls[1]?.[1]).toEqual(runJobAnalysisResultRead.mock.calls[0]?.[1]);
+    expect(runJobAnalysisResultRead.mock.calls[1]?.[0]).toMatchObject({
+      signedRequest: {
+        url: `https://api.example.test/v1/jobs/job:first/analysis-results/${resultRef}`
+      }
+    });
   });
 
   it("rejects signed GET method and URL drift before transport", async () => {

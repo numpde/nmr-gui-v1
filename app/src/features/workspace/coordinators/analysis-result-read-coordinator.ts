@@ -7,7 +7,6 @@ import {
 } from "../../../api/job-analysis-result-list";
 import {
   buildJobAnalysisResultReadUrl,
-  type ExpectedAnalysisResultRead,
   type JobAnalysisResultReadResult,
   type SignedJobAnalysisResultReadRequest
 } from "../../../api/job-analysis-result-read";
@@ -44,8 +43,7 @@ type AnalysisResultListRunner = (
   request: SignedJobAnalysisResultListRequest
 ) => Promise<JobAnalysisResultListResult>;
 type AnalysisResultReadRunner = (
-  request: SignedJobAnalysisResultReadRequest,
-  expected: ExpectedAnalysisResultRead
+  request: SignedJobAnalysisResultReadRequest
 ) => Promise<JobAnalysisResultReadResult>;
 
 type AnalysisResultListRequestRun = SignedRequestRun<"result-list">;
@@ -210,15 +208,6 @@ export function createAnalysisResultReadCoordinator(
       attempt.running.jobRef
     );
     const request = ports.resultRequests.begin();
-    const expected: ExpectedAnalysisResultRead = {
-      jobRef: attemptScope.jobRef,
-      analysisResultRef: attempt.item.analysisResultRef,
-      executionAttemptRef: attempt.item.executionAttemptRef,
-      resultSchemaId: attempt.item.resultSchemaId,
-      resultFingerprint: attempt.item.resultFingerprint,
-      resultByteLength: attempt.item.resultByteLength,
-      createdAt: attempt.item.createdAt
-    };
     const renderSecrets = bodylessRequestRenderSecrets(
       credential.credentialId,
       [
@@ -241,8 +230,7 @@ export function createAnalysisResultReadCoordinator(
         expectedApiOrigin: attemptScope.apiOrigin
       }),
       invoke: (signedRequest, signal) => ports.runJobAnalysisResultRead(
-        { signedRequest, expectedApiOrigin: attemptScope.apiOrigin, signal },
-        expected
+        { signedRequest, expectedApiOrigin: attemptScope.apiOrigin, signal }
       ),
       accept: (result, evidenceSecrets) => {
         const update = ports.controller.completeResultRead(

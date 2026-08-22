@@ -31,12 +31,6 @@ type WorkspaceRunner<Runner> = Runner extends (
   ? (request: Arguments[0]) => Result
   : never;
 
-type WorkspaceBinaryRunner<Runner> = Runner extends (
-  ...arguments_: infer Arguments
-) => infer Result
-  ? (request: Arguments[0], expected: Arguments[1]) => Result
-  : never;
-
 export type WorkspacePorts = Readonly<{
   importClientSigningJson: (
     jsonText: ByteBoundedClientSigningDocumentText
@@ -73,7 +67,5 @@ export type WorkspacePorts = Readonly<{
     typeof runJobProviderSelectionUpdate
   >;
   runJobAnalysisResultList: WorkspaceRunner<typeof runJobAnalysisResultList>;
-  runJobAnalysisResultRead: WorkspaceBinaryRunner<
-    typeof runJobAnalysisResultRead
-  >;
+  runJobAnalysisResultRead: WorkspaceRunner<typeof runJobAnalysisResultRead>;
 }>;

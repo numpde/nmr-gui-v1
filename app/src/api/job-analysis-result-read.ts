@@ -10,7 +10,7 @@ import type { ApiClient } from "./client";
 import {
   isSafeIntegerInRange
 } from "./api-scalars";
-import type { ResultSchemaId } from "./result-schema-id";
+import { isResultSchemaId, type ResultSchemaId } from "./result-schema-id";
 import type { AnalysisResultRef } from "./analysis-result-ref";
 import {
   buildJobAnalysisResultReadPath,
@@ -34,20 +34,24 @@ import {
   type SignedReadFailureMessages
 } from "./signed-read-failure";
 import {
+  isSha256Fingerprint,
   sha256Fingerprint,
   Sha256FingerprintUnavailableError,
   type Sha256Fingerprint
 } from "./sha256-fingerprint";
 import type { JobRef } from "./job-ref";
-import type { ExecutionAttemptRef } from "./execution-attempt-ref";
+import {
+  isExecutionAttemptRef,
+  type ExecutionAttemptRef
+} from "./execution-attempt-ref";
+import { isPublicDateTimeString } from "./public-date-time";
 
 export type { JobAnalysisResultReadPath } from "./contract";
 
 export type SignedJobAnalysisResultReadRequest = SignedGetRequest;
 
-// The API derives result identity. The client preserves its disclosed origin
-// attempt and requires a direct read to match the metadata selected from a list.
-export type ExpectedAnalysisResultRead = Readonly<{
+export type JobAnalysisResultReadSuccess = Readonly<{
+  schemaId: typeof JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID;
   jobRef: JobRef;
   analysisResultRef: AnalysisResultRef;
   executionAttemptRef: ExecutionAttemptRef;
@@ -55,10 +59,6 @@ export type ExpectedAnalysisResultRead = Readonly<{
   resultFingerprint: Sha256Fingerprint;
   resultByteLength: number;
   createdAt: string;
-}>;
-
-export type JobAnalysisResultReadSuccess = Readonly<ExpectedAnalysisResultRead & {
-  schemaId: typeof JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID;
   canonicalResultBase64: CanonicalBase64;
 }>;
 
@@ -88,27 +88,17 @@ export function buildJobAnalysisResultReadUrl(
 
 export async function runJobAnalysisResultRead(
   request: SignedJobAnalysisResultReadRequest,
-  expected: ExpectedAnalysisResultRead,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobAnalysisResultReadResult> {
   const operation = getJobAnalysisResultReadOperation();
   const requestScope = parseJobAnalysisResultReadRequestUrl(request.signedRequest.url);
-  const expectedResult = Object.freeze({ ...expected });
-  if (
-    requestScope.jobRef !== expectedResult.jobRef ||
-    requestScope.analysisResultRef !== expectedResult.analysisResultRef
-  ) {
-    throw new Error(
-      "Selected AnalysisResult metadata must match the signed read request scope."
-    );
-  }
   const result = await executeSignedJsonFetch(
     request,
     operation,
     fetchImpl
   );
   if (result.kind === "response") {
-    return decodeSuccess(result.httpStatus, result.bodyText, expectedResult);
+    return decodeSuccess(result.httpStatus, result.bodyText, requestScope);
   }
   return mapSignedReadFailure(result, FAILURE_MESSAGES);
 }
@@ -116,7 +106,7 @@ export async function runJobAnalysisResultRead(
 async function decodeSuccess(
   httpStatus: number,
   bodyText: string,
-  expected: ExpectedAnalysisResultRead
+  requestScope: JobAnalysisResultReadPath
 ): Promise<JobAnalysisResultReadResult> {
   if (httpStatus !== 200) return malformedSuccess(httpStatus);
   const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
@@ -127,21 +117,20 @@ async function decodeSuccess(
     !isRecord(value) ||
     !hasExactKeys(value, JOB_ANALYSIS_RESULT_READ_RESPONSE_KEYS) ||
     value.schema_id !== JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID ||
-    value.job_ref !== expected.jobRef ||
-    value.analysis_result_ref !== expected.analysisResultRef ||
-    value.execution_attempt_ref !== expected.executionAttemptRef ||
-    value.result_schema_id !== expected.resultSchemaId ||
-    value.result_fingerprint !== expected.resultFingerprint ||
+    value.job_ref !== requestScope.jobRef ||
+    value.analysis_result_ref !== requestScope.analysisResultRef ||
+    !isExecutionAttemptRef(value.execution_attempt_ref) ||
+    !isResultSchemaId(value.result_schema_id) ||
+    !isSha256Fingerprint(value.result_fingerprint) ||
     !isSafeIntegerInRange(value.result_byte_length, 1, maxResultBytes) ||
-    value.result_byte_length !== expected.resultByteLength ||
-    value.created_at !== expected.createdAt
+    !isPublicDateTimeString(value.created_at)
   ) {
     return malformedSuccess(httpStatus);
   }
   const canonicalResult = parseCanonicalBase64(
     value.canonical_result_base64
   );
-  if (canonicalResult?.decodedByteLength !== expected.resultByteLength) {
+  if (canonicalResult?.decodedByteLength !== value.result_byte_length) {
     return malformedSuccess(httpStatus);
   }
   let canonicalResultBytes: Uint8Array;
@@ -157,7 +146,7 @@ async function decodeSuccess(
     }
     throw error;
   }
-  if (fingerprint !== expected.resultFingerprint) {
+  if (fingerprint !== value.result_fingerprint) {
     return malformedSuccess(httpStatus);
   }
   return Object.freeze({
@@ -165,7 +154,13 @@ async function decodeSuccess(
     httpStatus,
     response: Object.freeze({
       schemaId: JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
-      ...expected,
+      jobRef: requestScope.jobRef,
+      analysisResultRef: requestScope.analysisResultRef,
+      executionAttemptRef: value.execution_attempt_ref,
+      resultSchemaId: value.result_schema_id,
+      resultFingerprint: value.result_fingerprint,
+      resultByteLength: value.result_byte_length,
+      createdAt: value.created_at,
       canonicalResultBase64: canonicalResult
     })
   });
