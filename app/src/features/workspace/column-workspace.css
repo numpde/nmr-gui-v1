@@ -152,7 +152,11 @@
 .column-workspace-root summary.column-workspace__symbol-summary:focus-visible,
 .column-workspace-root button:not(
   .column-workspace__card-activation
-):focus-visible {
+):focus-visible,
+.column-workspace__selectable-card:has(
+  .column-workspace__card-activation:focus-visible
+),
+.column-job-create__field-card:has(textarea:focus-visible) {
   outline: 2px solid #6655d9;
   outline-offset: 2px;
 }
@@ -234,13 +238,6 @@
   transform: translateY(1px);
 }
 
-.column-workspace__selectable-card:has(
-  .column-workspace__card-activation:focus-visible
-) {
-  outline: 2px solid #6655d9;
-  outline-offset: 2px;
-}
-
 .column-workspace__item > strong,
 .column-workspace__item > span,
 .column-workspace__item > small,
@@ -278,8 +275,11 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: 7rem;
   resize: vertical;
+}
+
+.column-credential__json-input {
+  min-height: 7rem;
 }
 
 .column-job-create__field-card {
@@ -289,18 +289,13 @@
     background-color 100ms ease;
 }
 
-.column-job-create__field-card:has(textarea:focus-visible) {
-  outline: 2px solid #6655d9;
-  outline-offset: 2px;
-}
-
 .column-job-create__field-card:has(textarea[aria-invalid="true"]) {
   border-color: #b42318;
   box-shadow: 0 0 0 1px #b42318;
 }
 
 .column-job-create__field-card:has(textarea:read-only) {
-  background: #f7f8fa;
+  background-color: #f7f8fa;
 }
 
 .column-job-create__textarea {
@@ -310,7 +305,6 @@
   outline: 0;
   background: transparent;
   color: inherit;
-  line-height: 1.5;
 }
 
 .column-job-create__textarea::placeholder {

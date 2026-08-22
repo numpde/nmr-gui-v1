@@ -161,6 +161,7 @@ export const ColumnCredential = forwardRef<
           <label className="column-workspace__field">
             <span>Credential JSON</span>
             <textarea
+              className="column-credential__json-input"
               ref={pasteInputRef}
               autoComplete="off"
               value={workflow.status === "closed" ? "" : workflow.draft}
