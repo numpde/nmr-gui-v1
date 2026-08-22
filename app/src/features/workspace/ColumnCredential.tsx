@@ -7,11 +7,11 @@ import {
   credentialImportDraftForSubmission,
   credentialImportIsOpen
 } from "./credential-import-workflow";
-import { persistenceIsBusy } from "./credential-persistence-state";
 import type {
   CredentialImportViewHandle
 } from "./credential-import-view";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
+import { ColumnStateIndicator } from "./ColumnStateIndicator";
 import { useCredentialImportViewHandle } from "./use-credential-import-view-handle";
 import { ArmedDestructiveAction } from "../../ui/ArmedDestructiveAction";
 import { SelectableCard } from "./SelectableCard";
@@ -41,7 +41,7 @@ export const ColumnCredential = forwardRef<
   const workflow = identity.importWorkflow;
   const importing = workflow.status === "importing";
   const importOpen = credentialImportIsOpen(workflow);
-  const persistenceBusy = persistenceIsBusy(identity.persistence);
+  const loadingLabel = userLoadingLabel(identity, importing);
   const credentialInputLocked = importing || identity.credentialChangeLocked;
   const activeCredentialPersistenceLocked =
     identity.credentialChangeLocked || importOpen;
@@ -71,7 +71,6 @@ export const ColumnCredential = forwardRef<
   return (
     <div
       className="column-workspace__content"
-      aria-busy={importing || persistenceBusy}
       data-horizontal-pan-background
     >
       {users.map(({ facts, selected }) => (
@@ -137,6 +136,9 @@ export const ColumnCredential = forwardRef<
           </small>
         </SelectableCard>
       ))}
+      {loadingLabel === null ? null : (
+        <ColumnStateIndicator kind="loading" label={loadingLabel} />
+      )}
       {projectLoadUnavailable ? (
         <p role="alert">Signed requests require an HTTPS API origin.</p>
       ) : null}
@@ -203,9 +205,25 @@ export const ColumnCredential = forwardRef<
       identity.persistence.conflict !== undefined ? (
         <p role="alert">{identity.persistence.conflict}</p>
       ) : null}
-      {identity.persistence.status === "saving" ? (
-        <p role="status">Saving user in this browser…</p>
-      ) : null}
     </div>
   );
 });
+
+function userLoadingLabel(
+  identity: WorkspaceIdentitySnapshot,
+  importing: boolean
+): string | null {
+  if (importing) return "Importing user.";
+  switch (identity.persistence.status) {
+    case "checking":
+      return "Loading users.";
+    case "saving":
+      return "Saving user in this browser.";
+    case "removing-saved-copy":
+      return "Removing saved copy from this browser.";
+    case "forgetting":
+      return "Forgetting user.";
+    default:
+      return null;
+  }
+}

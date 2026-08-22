@@ -28,6 +28,7 @@ import {
   type ColumnJobDetailsTarget
 } from "./ColumnJobDetails";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
+import { ColumnStateIndicator } from "./ColumnStateIndicator";
 import { SelectableCard } from "./SelectableCard";
 import { credentialImportIsOpen } from "./credential-import-workflow";
 import type { CredentialImportViewHandle } from "./credential-import-view";
@@ -302,6 +303,15 @@ function ColumnWorkspaceControls({
     detailRead,
     jobScope
   );
+  const projectsLoading = projectDiscovery.status === "running";
+  const analysesLoading = analysisKindState.status === "running" &&
+    analysisStateIsCurrent;
+  const providersLoading = providerState.status === "running" &&
+    providerStateIsCurrent;
+  const jobsLoading = jobListState.status === "running" && jobStateIsCurrent;
+  const attemptsLoading = attemptState.status === "running" &&
+    attemptStateIsCurrent;
+  const resultsLoading = resultList.status === "running" && resultListIsCurrent;
   const jobCreatePanel = jobCreatePanelProps({ snapshot, commands });
   const selectedJobDetailsPanel = selectedJobDetailsPanelProps({
     snapshot,
@@ -316,7 +326,7 @@ function ColumnWorkspaceControls({
         actions={(
           <ColumnRefreshButton
             label="Refresh projects"
-            busy={projectDiscovery.status === "running"}
+            busy={projectsLoading}
             disabled={projectRefreshLocked}
             onClick={commands.projectScope.refreshProjects}
           />
@@ -343,7 +353,13 @@ function ColumnWorkspaceControls({
               </strong>
             </SelectableCard>
           ))}
-          <SuccessfulEmptyColumn
+          <ColumnStateIndicator
+            kind="loading"
+            label="Loading projects."
+            visible={projectsLoading && projects.length === 0}
+          />
+          <ColumnStateIndicator
+            kind="empty"
             label="No projects."
             visible={projectDiscovery.status === "success" && projects.length === 0}
           />
@@ -356,7 +372,7 @@ function ColumnWorkspaceControls({
         actions={(
           <ColumnRefreshButton
             label="Refresh analyses"
-            busy={analysisKindState.status === "running" && analysisStateIsCurrent}
+            busy={analysesLoading}
             disabled={
               projectScope === undefined ||
               snapshot.projectScope.analysisKindSelectionDisabled
@@ -388,7 +404,13 @@ function ColumnWorkspaceControls({
               </small>
             </SelectableCard>
           ))}
-          <SuccessfulEmptyColumn
+          <ColumnStateIndicator
+            kind="loading"
+            label="Loading analyses."
+            visible={analysesLoading && analysisKinds.length === 0}
+          />
+          <ColumnStateIndicator
+            kind="empty"
             label="No analyses."
             visible={
               analysisKindState.status === "success" &&
@@ -408,7 +430,7 @@ function ColumnWorkspaceControls({
         actions={(
           <ColumnRefreshButton
             label="Refresh providers"
-            busy={providerState.status === "running" && providerStateIsCurrent}
+            busy={providersLoading}
             disabled={providerScope === undefined}
             onClick={commands.analysisProvider.refresh}
           />
@@ -427,7 +449,13 @@ function ColumnWorkspaceControls({
               </small>
             </article>
           ))}
-          <SuccessfulEmptyColumn
+          <ColumnStateIndicator
+            kind="loading"
+            label="Loading providers."
+            visible={providersLoading && providers.length === 0}
+          />
+          <ColumnStateIndicator
+            kind="empty"
             label="No providers."
             visible={
               providerState.status === "success" &&
@@ -456,7 +484,7 @@ function ColumnWorkspaceControls({
             </button>
             <ColumnRefreshButton
               label="Refresh jobs"
-              busy={jobListState.status === "running" && jobStateIsCurrent}
+              busy={jobsLoading}
               disabled={snapshot.jobList.refresh.status !== "ready"}
               onClick={commands.jobList.refresh}
             />
@@ -494,7 +522,13 @@ function ColumnWorkspaceControls({
               </small>
             </SelectableCard>
           ))}
-          <SuccessfulEmptyColumn
+          <ColumnStateIndicator
+            kind="loading"
+            label="Loading jobs."
+            visible={jobsLoading && jobs.length === 0}
+          />
+          <ColumnStateIndicator
+            kind="empty"
             label="No jobs."
             visible={
               jobListState.status === "success" &&
@@ -548,7 +582,7 @@ function ColumnWorkspaceControls({
         actions={(
           <ColumnRefreshButton
             label="Refresh attempts"
-            busy={attemptState.status === "running" && attemptStateIsCurrent}
+            busy={attemptsLoading}
             disabled={
               jobScope === undefined ||
               detailReadIsCurrent ||
@@ -579,7 +613,13 @@ function ColumnWorkspaceControls({
               </small>
             </article>
           ))}
-          <SuccessfulEmptyColumn
+          <ColumnStateIndicator
+            kind="loading"
+            label="Loading attempts."
+            visible={attemptsLoading && attempts.length === 0}
+          />
+          <ColumnStateIndicator
+            kind="empty"
             label="No attempts."
             visible={
               attemptState.status === "success" &&
@@ -596,7 +636,7 @@ function ColumnWorkspaceControls({
         actions={(
           <ColumnRefreshButton
             label="Refresh results"
-            busy={resultList.status === "running" && resultListIsCurrent}
+            busy={resultsLoading}
             disabled={
               jobScope === undefined ||
               detailReadIsCurrent ||
@@ -630,7 +670,13 @@ function ColumnWorkspaceControls({
               </small>
             </article>
           ))}
-          <SuccessfulEmptyColumn
+          <ColumnStateIndicator
+            kind="loading"
+            label="Loading results."
+            visible={resultsLoading && results.length === 0}
+          />
+          <ColumnStateIndicator
+            kind="empty"
             label="No results."
             visible={
               resultList.status === "success" &&
@@ -642,19 +688,6 @@ function ColumnWorkspaceControls({
         </div>
       </WorkspaceColumn>
     </>
-  );
-}
-
-function SuccessfulEmptyColumn({
-  label,
-  visible
-}: Readonly<{ label: string; visible: boolean }>) {
-  if (!visible) return null;
-  return (
-    <p className="column-workspace__empty" role="status">
-      <span aria-hidden="true">∅</span>
-      <span className="column-workspace__empty-label">{label}</span>
-    </p>
   );
 }
 
@@ -679,7 +712,7 @@ function ColumnRefreshButton({
     >
       <span
         aria-hidden="true"
-        className={busy ? "column-workspace__refresh-symbol--loading" : undefined}
+        className={busy ? "column-workspace__loading-symbol" : undefined}
       >↻</span>
     </button>
   );

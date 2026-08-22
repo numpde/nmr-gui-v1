@@ -84,19 +84,19 @@
   line-height: 1;
 }
 
-.column-workspace__refresh-symbol--loading {
+.column-workspace__loading-symbol {
   display: inline-block;
-  animation: column-workspace-refresh 0.8s linear infinite;
+  animation: column-workspace-loading 0.8s linear infinite;
 }
 
-@keyframes column-workspace-refresh {
+@keyframes column-workspace-loading {
   to {
     transform: rotate(1turn);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .column-workspace__refresh-symbol--loading {
+  .column-workspace__loading-symbol {
     animation: none;
   }
 }
@@ -333,7 +333,7 @@
 }
 
 .column-workspace .copy-value-button-status,
-.column-workspace__empty-label {
+.column-workspace__state-label {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -342,7 +342,8 @@
   white-space: nowrap;
 }
 
-.column-workspace__empty {
+.column-workspace__state-indicator {
+  align-self: center;
   justify-self: center;
   margin: 0.75rem 0;
   color: #596275;
@@ -369,10 +370,6 @@
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
-}
-
-.column-job-details__loading {
-  align-self: flex-start;
 }
 
 .column-workspace__actions > :where([role="alert"], [role="status"]) {

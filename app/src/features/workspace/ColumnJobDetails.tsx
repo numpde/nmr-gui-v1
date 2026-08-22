@@ -8,6 +8,7 @@ import type {
 } from "./selected-job-details-panel-model";
 import type { SelectedJobDetailsPanelProps } from "./SelectedJobDetailsPanel";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
+import { ColumnStateIndicator } from "./ColumnStateIndicator";
 import { RelativeTime } from "../RelativeTime";
 import { AdmittedButton } from "../../ui/AdmittedButton";
 
@@ -42,12 +43,7 @@ export function ColumnJobDetails({
             />
           )}
           {selected === null ? (
-            <p className="column-workspace__empty" role="status">
-              <span aria-hidden="true">∅</span>
-              <span className="column-workspace__empty-label">
-                No job selected.
-              </span>
-            </p>
+            <ColumnStateIndicator kind="empty" label="No job selected." />
           ) : (
             <SelectedJobDetails
               selected={selected}
@@ -286,11 +282,10 @@ function SelectedJobSpecification({
         ><span aria-hidden="true">↻</span></button>
       </div>;
     case "loading":
-      return <span
-        className="column-job-details__loading column-workspace__refresh-symbol--loading"
-        role="status"
-        aria-label={selected.specification.message}
-      >↻</span>;
+      return <ColumnStateIndicator
+        kind="loading"
+        label={selected.specification.message}
+      />;
   }
 }
 

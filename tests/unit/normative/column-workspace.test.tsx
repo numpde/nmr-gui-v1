@@ -11,6 +11,7 @@ import type {
   WorkspaceCommands,
   WorkspaceSnapshot
 } from "../../../src/features/workspace/workspace-view";
+import { runningAnalysisResultList } from "../../../src/features/workspace/analysis-result-state";
 import { selectJobSnapshot } from "../../../src/features/workspace/selected-job-state";
 import { jobSnapshot } from "../helpers/job-snapshot";
 import {
@@ -548,6 +549,34 @@ describe("ColumnWorkspace", () => {
       ).getByRole("status");
       expect(within(emptyState).getByText("∅")).toBeTruthy();
     }
+
+    const loadingResultsSnapshot = {
+      ...emptySnapshot,
+      jobScoped: {
+        ...emptySnapshot.jobScoped,
+        analysisResults: {
+          ...emptySnapshot.jobScoped.analysisResults,
+          list: runningAnalysisResultList(jobScope, [], [])
+        }
+      }
+    } as unknown as WorkspaceSnapshot;
+    view.rerender(
+      <ColumnWorkspaceView
+        snapshot={loadingResultsSnapshot}
+        commands={commands}
+      />
+    );
+    const loadingResults = screen.getByRole("region", { name: "Results" });
+    const loadingResultsStatus = within(loadingResults).getByRole("status");
+    expect(within(loadingResultsStatus).getByText("Loading results.")).toBeTruthy();
+    expect(within(loadingResultsStatus).getByText("↻").getAttribute("aria-hidden"))
+      .toBe("true");
+    const resultsRefresh = within(loadingResults).getByRole<HTMLButtonElement>(
+      "button",
+      { name: "Refresh results" }
+    );
+    expect(resultsRefresh.getAttribute("aria-busy")).toBe("true");
+    expect(resultsRefresh.disabled).toBe(true);
 
     view.rerender(
       <ColumnWorkspaceView
