@@ -3299,7 +3299,7 @@ describe("Workspace credential and signed workflows", () => {
     }));
   });
 
-  it("reads and refreshes the selected Job provider set only on explicit action", async () => {
+  it("loads and refreshes the selected Job provider set", async () => {
     const user = userEvent.setup();
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
@@ -3328,11 +3328,6 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(await findJobListRadio("job:first"));
     const panel = screen.getByRole("region", { name: "Selected Analysis providers" });
 
-    expect(runJobProviderSelectionRead).not.toHaveBeenCalled();
-    await user.click(within(panel).getByRole("button", {
-      name: "Refresh provider selection"
-    }));
-
     await waitFor(() => expect(runJobProviderSelectionRead).toHaveBeenCalledOnce());
     expect(runJobProviderSelectionRead).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -3356,8 +3351,10 @@ describe("Workspace credential and signed workflows", () => {
 
   it("aborts a provider-selection read when another Job is selected", async () => {
     const user = userEvent.setup();
-    let requestSignal: AbortSignal | undefined;
-    let resolveRead!: (result: JobProviderSelectionReadResult) => void;
+    const providerReads: Array<Readonly<{
+      request: SignedJobProviderSelectionReadRequest;
+      resolve: (result: JobProviderSelectionReadResult) => void;
+    }>> = [];
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
       httpStatus: 200,
@@ -3368,9 +3365,8 @@ describe("Workspace credential and signed workflows", () => {
     }));
     const runJobProviderSelectionRead = vi.fn(
       (request: SignedJobProviderSelectionReadRequest) => {
-        requestSignal = request.signal;
         return new Promise<JobProviderSelectionReadResult>((resolve) => {
-          resolveRead = resolve;
+          providerReads.push({ request, resolve });
         });
       }
     );
@@ -3382,23 +3378,26 @@ describe("Workspace credential and signed workflows", () => {
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
     const panel = screen.getByRole("region", { name: "Selected Analysis providers" });
-    await user.click(within(panel).getByRole("button", {
-      name: "Refresh provider selection"
-    }));
     await waitFor(() => expect(runJobProviderSelectionRead).toHaveBeenCalledOnce());
 
     await user.click(getJobListRadio("job:second"));
 
-    expect(requestSignal?.aborted).toBe(true);
-    expect(within(panel).queryByRole("status")).toBeNull();
-    expect(within(panel).getByRole("button", {
-      name: "Refresh provider selection"
-    })).toBeTruthy();
-    await act(async () => resolveRead({
+    expect(providerReads[0]?.request.signal.aborted).toBe(true);
+    await act(async () => providerReads[0]?.resolve({
       status: "success",
       httpStatus: 200,
       response: { providerRefs: [providerRef("provider:late")] }
     }));
+    await waitFor(() => expect(runJobProviderSelectionRead).toHaveBeenCalledTimes(2));
+    expect(providerReads[1]?.request.signedRequest.url).toBe(
+      "https://api.example.test/v1/jobs/job:second/providers"
+    );
+    await act(async () => providerReads[1]?.resolve({
+      status: "success",
+      httpStatus: 200,
+      response: { providerRefs: [providerRef("provider:current")] }
+    }));
+    expect(await within(panel).findByText("provider:current")).toBeTruthy();
     expect(within(panel).queryByText("provider:late")).toBeNull();
   });
 
@@ -3456,9 +3455,6 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Refresh providers" }));
     await user.click(await findJobListRadio("job:first"));
     const panel = screen.getByRole("region", { name: "Selected Analysis providers" });
-    await user.click(within(panel).getByRole("button", {
-      name: "Refresh provider selection"
-    }));
     await within(panel).findByText("provider:alpha");
 
     await user.click(within(panel).getByRole("button", {
@@ -3538,9 +3534,6 @@ describe("Workspace credential and signed workflows", () => {
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
     const panel = screen.getByRole("region", { name: "Selected Analysis providers" });
-    await user.click(within(panel).getByRole("button", {
-      name: "Refresh provider selection"
-    }));
     await within(panel).findByText("provider:alpha");
     await user.click(within(panel).getByRole("button", {
       name: "Edit provider selection"
@@ -3571,9 +3564,6 @@ describe("Workspace credential and signed workflows", () => {
       name: "Unconfirmed provider selection"
     });
     expect(within(recovery).getByLabelText("job:first")).toBeTruthy();
-    await user.click(within(panel).getByRole("button", {
-      name: "Refresh provider selection"
-    }));
     expect(await within(panel).findByText("provider:beta")).toBeTruthy();
     expect(runJobProviderSelectionUpdate).toHaveBeenCalledOnce();
     expect((within(panel).getByRole("button", {
@@ -3581,9 +3571,6 @@ describe("Workspace credential and signed workflows", () => {
     }) as HTMLButtonElement).disabled).toBe(true);
 
     await user.click(getJobListRadio("job:first"));
-    await user.click(within(panel).getByRole("button", {
-      name: "Refresh provider selection"
-    }));
     expect(await within(panel).findByText(
       "Current selection matches the requested update."
     )).toBeTruthy();
@@ -8049,6 +8036,12 @@ describe("Workspace credential and signed workflows", () => {
     const runJobRead = vi.fn(() => new Promise<JobReadResult>((resolve) => {
       finishJobRead = resolve;
     }));
+    let finishProviderRead!: (result: JobProviderSelectionReadResult) => void;
+    const runJobProviderSelectionRead = vi.fn(
+      () => new Promise<JobProviderSelectionReadResult>((resolve) => {
+        finishProviderRead = resolve;
+      })
+    );
     let finishResultRead!: (result: JobAnalysisResultListResult) => void;
     const runJobAnalysisResultList = vi.fn(
       () => new Promise<JobAnalysisResultListResult>((resolve) => {
@@ -8075,6 +8068,7 @@ describe("Workspace credential and signed workflows", () => {
     render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runJobRead,
+      runJobProviderSelectionRead,
       runJobAnalysisResultList,
       runJobExecutionAttemptList
     }} />);
@@ -8095,6 +8089,13 @@ describe("Workspace credential and signed workflows", () => {
         job: listed,
         specification
       }
+    });
+    await waitFor(() => expect(runJobProviderSelectionRead).toHaveBeenCalledOnce());
+    expect(runJobExecutionAttemptList).not.toHaveBeenCalled();
+    finishProviderRead({
+      status: "success",
+      httpStatus: 200,
+      response: { providerRefs: [] }
     });
     await waitFor(() => expect(runJobExecutionAttemptList).toHaveBeenCalledOnce());
     await user.click(screen.getByRole("button", { name: "Refresh results" }));

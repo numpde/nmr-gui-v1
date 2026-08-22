@@ -104,7 +104,7 @@ type ProviderSelectionSignedRequests = Readonly<{
 }>;
 
 export type JobProviderSelectionCoordinator = Readonly<{
-  readCurrent: () => void;
+  readCurrent: () => Promise<void>;
   beginEdit: (candidate: ReadyToEdit) => boolean;
   replaceDraft: (
     candidate: Draft,
@@ -187,7 +187,7 @@ export function createJobProviderSelectionCoordinator(
     credentialIsUsable
   } = ports;
 
-  function readCurrent(): void {
+  function readCurrent(): Promise<void> {
     const authority = readCredentialAuthority();
     const apiClient = readApiClient();
     const scope = readCurrentJobScope();
@@ -197,16 +197,16 @@ export function createJobProviderSelectionCoordinator(
       scope === undefined ||
       apiClient.origin !== scope.apiOrigin ||
       !credentialIsUsable(authority.credential, apiClient.origin)
-    ) return;
+    ) return Promise.resolve();
     const reading = controller.beginRead(scope);
-    if (reading !== undefined) {
-      void executeRead(
-        reading,
-        authority.credential,
-        authority.credentialRevision,
-        apiClient
-      );
-    }
+    return reading === undefined
+      ? Promise.resolve()
+      : executeRead(
+          reading,
+          authority.credential,
+          authority.credentialRevision,
+          apiClient
+        );
   }
 
   function beginEdit(candidate: ReadyToEdit): boolean {

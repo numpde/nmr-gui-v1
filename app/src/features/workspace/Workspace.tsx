@@ -515,10 +515,14 @@ export function Workspace({
   function selectedJobReadActivity() {
     const scope = readCurrentJobScope();
     const detail = jobDirectoryController.read().detailRead;
+    const providerSelection = jobProviderSelectionController.read().workflow;
     const attempts = executionAttemptController.read();
     const results = analysisResultController.read().list;
     return {
       details: selectedJobDetailReadIsRunningFor(detail, scope),
+      providers: scope !== undefined &&
+        providerSelection.status === "reading" &&
+        sameJobRequestScope(providerSelection.scope, scope),
       attempts: scope !== undefined && attempts.status === "running" &&
         sameJobRequestScope(attempts, scope),
       results: scope !== undefined && results.status === "running" &&
@@ -538,6 +542,7 @@ export function Workspace({
     if (
       selectedJobLoadIsPending() ||
       activity.details ||
+      activity.providers ||
       activity.attempts ||
       activity.results
     ) return;
@@ -551,6 +556,13 @@ export function Workspace({
     return activity.attempts || activity.results
       ? Promise.resolve()
       : selectedJobReadCoordinator.readExact(candidate);
+  }
+
+  function refreshJobProviderSelection(): Promise<void> {
+    const activity = selectedJobReadActivity();
+    return activity.details || activity.attempts || activity.results
+      ? Promise.resolve()
+      : jobProviderSelectionCoordinator.readCurrent();
   }
 
   function refreshExecutionAttempts(): Promise<void> {
@@ -615,6 +627,7 @@ export function Workspace({
         candidate,
         readCurrentJobScope,
         readDetails: readSelectedJobDetails,
+        refreshProviderSelection: refreshJobProviderSelection,
         refreshAttempts: refreshExecutionAttempts,
         refreshResults: refreshAnalysisResults
       })
@@ -1594,7 +1607,7 @@ export function Workspace({
       discard: jobCancellationCoordinator.discard
     },
     providerSelection: {
-      read: jobProviderSelectionCoordinator.readCurrent,
+      read: () => startManualSelectedJobRead(refreshJobProviderSelection),
       beginEdit: jobProviderSelectionCoordinator.beginEdit,
       toggle: jobProviderSelectionCoordinator.toggle,
       clear: jobProviderSelectionCoordinator.clear,

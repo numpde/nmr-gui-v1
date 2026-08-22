@@ -13,6 +13,7 @@ export type SelectedJobLoadPorts = Readonly<{
   candidate: SelectedJob | null;
   readCurrentJobScope: () => JobRequestScope | undefined;
   readDetails: (candidate: SelectedJob) => Promise<void>;
+  refreshProviderSelection: () => Promise<void>;
   refreshAttempts: () => Promise<void>;
   refreshResults: () => Promise<void>;
 }>;
@@ -53,6 +54,8 @@ async function loadSelectedJob(
     await ports.readDetails(ports.candidate);
     if (!loadIsCurrent(ports, scope, generation)) return;
   }
+  await ports.refreshProviderSelection();
+  if (!loadIsCurrent(ports, scope, generation)) return;
   await ports.refreshAttempts();
   if (!loadIsCurrent(ports, scope, generation)) return;
   await ports.refreshResults();

@@ -156,10 +156,10 @@ function preview(controller: JobProviderSelectionController) {
 }
 
 describe("Job-provider-selection coordinator", () => {
-  it("constructs without effects and makes missing authority a no-op", () => {
+  it("constructs without effects and makes missing authority a no-op", async () => {
     const test = setup();
     test.setCredential(null);
-    expect(test.coordinator.readCurrent()).toBeUndefined();
+    await expect(test.coordinator.readCurrent()).resolves.toBeUndefined();
     expect(test.runRead).not.toHaveBeenCalled();
     expect(test.runtime.readHistory()).toEqual([]);
     expect(Object.isFrozen(test.coordinator)).toBe(true);
@@ -175,11 +175,11 @@ describe("Job-provider-selection coordinator", () => {
 
   it("settles an explicit read through the exact controller candidate", async () => {
     const test = setup({ workflow: { status: "idle" }, recovery: null });
-    test.coordinator.readCurrent();
-    await vi.waitFor(() => expect(test.runRead).toHaveBeenCalledOnce());
-    await vi.waitFor(() => expect(test.controller.read().workflow).toMatchObject({
+    await test.coordinator.readCurrent();
+    expect(test.runRead).toHaveBeenCalledOnce();
+    expect(test.controller.read().workflow).toMatchObject({
       status: "ready"
-    }));
+    });
     expect(test.controller.read().workflow).toMatchObject({
       status: "ready",
       currentProviderRefs: [BETA, ALPHA]

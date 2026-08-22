@@ -27,7 +27,7 @@ describe("selected Job loading", () => {
     };
     let finishFirst!: () => void;
     let finishSecond!: () => void;
-    const refreshAttempts = vi
+    const refreshProviderSelection = vi
       .fn<() => Promise<void>>()
       .mockImplementationOnce(() => new Promise<void>((resolve) => {
         finishFirst = resolve;
@@ -35,27 +35,31 @@ describe("selected Job loading", () => {
       .mockImplementationOnce(() => new Promise<void>((resolve) => {
         finishSecond = resolve;
       }));
+    const refreshAttempts = vi.fn(async () => undefined);
     const refreshResults = vi.fn(async () => undefined);
     const ports = {
       state,
       candidate: null,
       readCurrentJobScope: () => SCOPE,
       readDetails: vi.fn(async () => undefined),
+      refreshProviderSelection,
       refreshAttempts,
       refreshResults
     };
 
     startSelectedJobLoad(ports);
-    await vi.waitFor(() => expect(refreshAttempts).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(refreshProviderSelection).toHaveBeenCalledOnce());
     startSelectedJobLoad(ports);
-    expect(refreshAttempts).toHaveBeenCalledOnce();
+    expect(refreshProviderSelection).toHaveBeenCalledOnce();
     expect(state.pendingScope).toEqual(SCOPE);
     finishFirst();
-    await vi.waitFor(() => expect(refreshAttempts).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(refreshProviderSelection).toHaveBeenCalledTimes(2));
+    expect(refreshAttempts).not.toHaveBeenCalled();
     expect(refreshResults).not.toHaveBeenCalled();
 
     finishSecond();
     await state.settlement;
+    expect(refreshAttempts).toHaveBeenCalledOnce();
     expect(refreshResults).toHaveBeenCalledOnce();
     expect(state.pendingScope).toBeUndefined();
   });
@@ -71,12 +75,14 @@ describe("selected Job loading", () => {
       finishManual = resolve;
     }));
     const refreshAttempts = vi.fn(async () => undefined);
+    const refreshProviderSelection = vi.fn(async () => undefined);
 
     startSelectedJobLoad({
       state,
       candidate: null,
       readCurrentJobScope: () => SCOPE,
       readDetails: vi.fn(async () => undefined),
+      refreshProviderSelection,
       refreshAttempts,
       refreshResults: vi.fn(async () => undefined)
     });
@@ -85,6 +91,7 @@ describe("selected Job loading", () => {
 
     finishManual();
     await state.settlement;
+    expect(refreshProviderSelection).toHaveBeenCalledOnce();
     expect(refreshAttempts).toHaveBeenCalledOnce();
   });
 });
