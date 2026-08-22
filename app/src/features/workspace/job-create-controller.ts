@@ -19,6 +19,7 @@ import {
   stopWaitingForJobCreate,
   retryJobCreateUnchanged,
   type JobCreateDraft,
+  type JobCreateEditingIssue,
   type JobCreateIdentity,
   type JobCreateRetryDecision,
   type JobCreateSettledWorkflow,
@@ -80,7 +81,7 @@ export type JobCreateController = PublicStateController & Readonly<{
   ) => JobCreateEditingWorkflow | undefined;
   recordPreparationFailure: (
     candidate: JobCreateEditingWorkflow,
-    message: string
+    issue: JobCreateEditingIssue
   ) => JobCreateEditingWorkflow | undefined;
   beginSigning: (
     candidate: JobCreateEditingWorkflow,
@@ -294,10 +295,10 @@ export function createJobCreateController(
 
   const recordPreparationFailure = (
     candidate: JobCreateEditingWorkflow,
-    message: string
+    issue: JobCreateEditingIssue
   ) => revise<JobCreateEditingWorkflow>((current) => {
     if (current.workflow !== candidate) return { state: current };
-    const workflow = recordJobCreatePreparationFailure(candidate, message);
+    const workflow = recordJobCreatePreparationFailure(candidate, issue);
     return { state: withWorkflow(current, workflow), result: workflow };
   });
 

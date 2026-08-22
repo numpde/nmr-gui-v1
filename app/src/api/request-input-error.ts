@@ -69,7 +69,7 @@ function requestInputMessage(issue: RequestInputIssue): string {
     return jobDescriptionErrorMessage("Job description", issue.reason);
   }
   if (issue.code === "job-create-specification-invalid") {
-    return jobSpecificationErrorMessage("Analysis input", issue.reason);
+    return jobSpecificationErrorMessage(issue.reason);
   }
   return FIXED_MESSAGES[issue.code];
 }

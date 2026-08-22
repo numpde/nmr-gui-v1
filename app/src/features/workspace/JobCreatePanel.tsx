@@ -46,8 +46,10 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
     : mode.kind === "rejected"
       ? mode.retryBlockedMessage ?? mode.outcomeMessage
       : mode.kind === "editing"
-        ? mode.admissionMessage ?? mode.issueMessage
+        ? mode.admissionMessage
         : mode.statusMessage;
+  const editingIssue = mode.kind === "editing" ? mode.issueMessage : undefined;
+  const issueTarget = mode.kind === "editing" ? mode.issueTarget : undefined;
 
   useEffect(() => {
     const previous = previousTag.current;
@@ -95,6 +97,10 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
         <textarea
           className="job-description-input"
           aria-label="Job description"
+          aria-invalid={issueTarget === "description" || undefined}
+          aria-describedby={issueTarget === "description"
+            ? "job-create-input-issue"
+            : undefined}
           value={draft.description}
           readOnly={draft.locked}
           placeholder={JOB_DESCRIPTION_HINT}
@@ -102,11 +108,20 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
             actions.onDescriptionChange(event.currentTarget.value);
           }}
         />
+        {issueTarget === "description"
+          ? <span id="job-create-input-issue" role="alert">{
+              editingIssue
+            }</span>
+          : null}
       </div>
       <div className="preview-block">
         <textarea
           className="job-analysis-input"
           aria-label="Analysis input"
+          aria-invalid={issueTarget === "analysis-input" || undefined}
+          aria-describedby={issueTarget === "analysis-input"
+            ? "job-create-input-issue"
+            : undefined}
           ref={editingRef}
           value={draft.specification}
           readOnly={draft.locked}
@@ -115,6 +130,11 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
             actions.onSpecificationChange(event.currentTarget.value);
           }}
         />
+        {issueTarget === "analysis-input"
+          ? <span id="job-create-input-issue" role="alert">{
+              editingIssue
+            }</span>
+          : null}
       </div>
       <div className="workflow-actions" ref={actionGroupRef}>
         {mode.kind === "unconfirmed" ? (
@@ -220,6 +240,9 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
                 {statusMessage}
               </span>
             )}
+        {editingIssue === undefined || issueTarget !== undefined
+          ? null
+          : <span id="job-create-input-issue" role="alert">{editingIssue}</span>}
       </div>
       <JobCreateResultView mode={mode} />
     </section>

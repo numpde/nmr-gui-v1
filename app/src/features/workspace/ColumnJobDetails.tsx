@@ -81,6 +81,12 @@ function JobCreateDetails({
         <div className="column-workspace__field">
           <textarea
             aria-label="Job description"
+            aria-invalid={(model.mode.kind === "editing" &&
+              model.mode.issueTarget === "description") || undefined}
+            aria-describedby={model.mode.kind === "editing" &&
+              model.mode.issueTarget === "description"
+              ? "column-job-create-input-issue"
+              : undefined}
             placeholder={JOB_DESCRIPTION_HINT}
             value={model.draft.description}
             readOnly={model.draft.locked}
@@ -88,6 +94,12 @@ function JobCreateDetails({
               event.currentTarget.value
             )}
           />
+          {model.mode.kind === "editing" &&
+            model.mode.issueTarget === "description"
+            ? <span id="column-job-create-input-issue" role="alert">{
+                model.mode.issueMessage
+              }</span>
+            : null}
         </div>
         <dl className="column-job-details__facts">
           <JobFact
@@ -125,6 +137,12 @@ function JobCreateDetails({
           <textarea
             className="column-job-details__expanding-input"
             aria-label="Analysis input"
+            aria-invalid={(model.mode.kind === "editing" &&
+              model.mode.issueTarget === "analysis-input") || undefined}
+            aria-describedby={model.mode.kind === "editing" &&
+              model.mode.issueTarget === "analysis-input"
+              ? "column-job-create-input-issue"
+              : undefined}
             placeholder={JOB_ANALYSIS_INPUT_HINT}
             value={model.draft.specification}
             readOnly={model.draft.locked}
@@ -132,6 +150,12 @@ function JobCreateDetails({
               event.currentTarget.value
             )}
           />
+          {model.mode.kind === "editing" &&
+            model.mode.issueTarget === "analysis-input"
+            ? <span id="column-job-create-input-issue" role="alert">{
+                model.mode.issueMessage
+              }</span>
+            : null}
         </div>
       </div>
       <JobCreateActions
@@ -168,9 +192,11 @@ function JobCreateActions({
               className="column-workspace__state-label"
               id="column-job-create-admission-status"
             >{mode.admissionMessage}</span>}
-        {mode.issueMessage === undefined
+        {mode.issueMessage === undefined || mode.issueTarget !== undefined
           ? null
-          : <span role="alert">{mode.issueMessage}</span>}
+          : <span id="column-job-create-input-issue" role="alert">{
+              mode.issueMessage
+            }</span>}
       </div>;
     case "signing":
       return <div className="column-workspace__actions">

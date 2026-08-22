@@ -22,6 +22,11 @@ export type JobCreateDraftPatch = Partial<
   Pick<JobCreateDraft, "analysisKindRef" | "description" | "specification">
 >;
 
+export type JobCreateEditingIssue = Readonly<{
+  message: string;
+  target?: "description" | "analysis-input";
+}>;
+
 type PreparedJobCreateDraft = Readonly<Omit<
   JobCreateDraft,
   "identity" | "analysisKindRef" | "specification"
@@ -65,7 +70,7 @@ type SigningResume =
   | { tag: "unconfirmed"; uncertainty: JobCreateUncertainty };
 
 export type JobCreateWorkflow =
-  | { tag: "editing"; draft: JobCreateDraft; issue?: string }
+  | { tag: "editing"; draft: JobCreateDraft; issue?: JobCreateEditingIssue }
   | {
       tag: "signing";
       attempt: PreparedJobCreateAttempt;
@@ -276,12 +281,12 @@ export function resetJobCreateForOriginChange(
 
 export function recordJobCreatePreparationFailure(
   workflow: JobCreateWorkflow,
-  message: string
+  issue: JobCreateEditingIssue
 ): JobCreateEditingWorkflow {
   if (workflow.tag !== "editing") {
     throw new Error(`Cannot record preparation failure while ${workflow.tag}.`);
   }
-  return { tag: "editing", draft: workflow.draft, issue: message };
+  return { tag: "editing", draft: workflow.draft, issue };
 }
 
 export function beginJobCreateSigning(
@@ -325,7 +330,11 @@ export function recordJobCreatePreHandoffFailure(
     throw new Error(`Cannot record signing failure while ${workflow.tag}.`);
   }
   if (workflow.resume.tag === "editing") {
-    return { tag: "editing", draft: workflow.attempt.draft, issue: message };
+    return {
+      tag: "editing",
+      draft: workflow.attempt.draft,
+      issue: { message }
+    };
   }
   if (workflow.resume.tag === "rejected") {
     return {
@@ -525,7 +534,7 @@ export function jobCreateMessage(workflow: JobCreateWorkflow): string | undefine
 export function jobCreateMessage(workflow: JobCreateWorkflow): string | undefined {
   switch (workflow.tag) {
     case "editing":
-      return workflow.issue;
+      return workflow.issue?.message;
     case "signing":
       return workflow.resume.tag === "editing"
         ? "Preparing submission."

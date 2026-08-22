@@ -1979,7 +1979,7 @@ describe("Workspace credential and signed workflows", () => {
       (screen.getByLabelText("Job description") as HTMLTextAreaElement).value
     ).toBe("invalid\u0000description");
     await screen.findByText(
-      "Job description is invalid. Enter at least one Unicode character; null and invalid Unicode characters are not allowed. No request was sent."
+      "Job description is invalid. Enter at least one Unicode character; null and invalid Unicode characters are not allowed."
     );
     expect(signSigningMaterial).not.toHaveBeenCalled();
     expect(runJobCreate).not.toHaveBeenCalled();

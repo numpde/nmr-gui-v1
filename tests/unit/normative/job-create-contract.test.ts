@@ -10,7 +10,11 @@ import {
   requireJobCreateSpecification,
   type JobCreateRequestBody
 } from "../../../src/api/contract";
-import { isJobSpecification } from "../../../src/api/job-specification";
+import {
+  isJobSpecification,
+  type JobSpecificationErrorKind
+} from "../../../src/api/job-specification";
+import { RequestInputError } from "../../../src/api/request-input-error";
 import {
   JOB_DESCRIPTION_INPUT_MAX_LENGTH,
   requireJobDescription
@@ -93,16 +97,41 @@ describe("job-create API contract helper", () => {
   });
 
   it.each([
-    ["empty", ""],
-    ["lone high surrogate", "bad\ud800input"],
-    ["lone low surrogate", "bad\udc00input"],
-    ["too many scalars", "a".repeat(65_537)],
-    ["too many UTF-8 bytes", "😀".repeat(16_385)]
-  ])("rejects %s analysis input before signing", (_name, value) => {
-    expect(() => buildJobCreateBody({
-      ...request(requireJobCreateSpecification("valid")),
-      specification: value
-    } as unknown as JobCreateRequestBody)).toThrow(/Analysis input/u);
+    ["empty", "", "empty"],
+    ["lone high surrogate", "bad\ud800input", "invalid-unicode"],
+    ["lone low surrogate", "bad\udc00input", "invalid-unicode"],
+    ["too many scalars", "a".repeat(65_537), "too-many-scalars"],
+    ["too many UTF-8 bytes", "😀".repeat(16_385), "too-many-bytes"]
+  ] satisfies readonly (readonly [string, string, JobSpecificationErrorKind])[])(
+    "rejects %s analysis input before signing",
+    (_name, value, reason) => {
+      try {
+        buildJobCreateBody({
+          ...request(requireJobCreateSpecification("valid")),
+          specification: value
+        } as unknown as JobCreateRequestBody);
+        expect.unreachable("Invalid analysis input was admitted.");
+      } catch (error) {
+        expect(error).toBeInstanceOf(RequestInputError);
+        expect((error as RequestInputError).issue).toEqual({
+          code: "job-create-specification-invalid",
+          reason
+        });
+      }
+    }
+  );
+
+  it("classifies non-text analysis input at the owning boundary", () => {
+    try {
+      requireJobCreateSpecification({});
+      expect.unreachable("Non-text analysis input was admitted.");
+    } catch (error) {
+      expect(error).toBeInstanceOf(RequestInputError);
+      expect((error as RequestInputError).issue).toEqual({
+        code: "job-create-specification-invalid",
+        reason: "invalid-text"
+      });
+    }
   });
 
   it("rejects a non-string specification in an external signed body", () => {

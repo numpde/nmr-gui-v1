@@ -41,6 +41,7 @@ export type JobCreateEditingView = Readonly<{
   start: JobCreateStartView;
   admissionMessage: string | undefined;
   issueMessage: string | undefined;
+  issueTarget: "description" | "analysis-input" | undefined;
 }>;
 
 export type JobCreateSigningView = Readonly<{
@@ -178,7 +179,8 @@ function projectMode({
         admissionMessage: start.status === "blocked"
           ? jobCreateStartBlockedMessage(start.reason)
           : undefined,
-        issueMessage: jobCreateMessage(workflow)
+        issueMessage: jobCreateMessage(workflow),
+        issueTarget: workflow.issue?.target
       });
     case "signing":
       return Object.freeze({

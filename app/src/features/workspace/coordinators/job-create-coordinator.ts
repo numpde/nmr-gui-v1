@@ -34,6 +34,7 @@ import {
   committedJobCreateMatchesRead,
   jobCreateAttemptOrigin,
   type JobCreateAwaitingWorkflow,
+  type JobCreateEditingIssue,
   type JobCreateEditingWorkflow,
   type JobCreateIdentity,
   type JobCreateSigningWorkflow,
@@ -292,7 +293,7 @@ export function createJobCreateCoordinator(
     } catch (error) {
       controller.recordPreparationFailure(
         admission.workflow,
-        safeJobCreateActionError(error)
+        safeJobCreatePreparationIssue(error)
       );
       return;
     }
@@ -537,8 +538,20 @@ export function createJobCreateCoordinator(
 }
 
 function safeJobCreateActionError(error: unknown): string {
-  const message = error instanceof RequestInputError
-    ? error.message
-    : "Job creation could not be prepared.";
-  return `${message} No request was sent.`;
+  if (error instanceof RequestInputError) return error.message;
+  return "Job creation could not be prepared. No request was sent.";
+}
+
+function safeJobCreatePreparationIssue(
+  error: unknown
+): JobCreateEditingIssue {
+  const message = safeJobCreateActionError(error);
+  if (!(error instanceof RequestInputError)) return { message };
+  if (error.issue.code === "job-create-description-invalid") {
+    return { message, target: "description" };
+  }
+  if (error.issue.code === "job-create-specification-invalid") {
+    return { message, target: "analysis-input" };
+  }
+  return { message };
 }
