@@ -15,7 +15,7 @@ import { ColumnStateIndicator } from "./ColumnStateIndicator";
 import { sameSigningCredentialIdentity } from "./signing-credential-facts";
 import { useCredentialImportViewHandle } from "./use-credential-import-view-handle";
 import { ArmedDestructiveAction } from "../../ui/ArmedDestructiveAction";
-import { SelectableCard } from "./SelectableCard";
+import { InteractiveCard } from "./InteractiveCard";
 import type {
   WorkspaceIdentityCommands,
   WorkspaceIdentitySnapshot
@@ -76,22 +76,23 @@ export const ColumnCredential = forwardRef<
       data-horizontal-pan-background
     >
       {users.map(({ facts, selected }) => (
-        <SelectableCard
+        <InteractiveCard
           key={`${facts.credentialId}:${facts.publicKeyFingerprint}`}
-          activationLabel={`Load projects for ${facts.principalRef}`}
-          selected={selected}
-          disabled={
-            credentialInputLocked ||
-            projectLoadUnavailable ||
-            (selected && activeUserProjectLoadLocked)
-          }
-          onActivate={() => {
-            const activated = commands.loadProjectsForCredential(
-              facts.credentialId,
-              facts.publicKeyFingerprint
-            );
-            if (!selected && activated && importOpen) {
-              requestFocus("replace");
+          activation={{
+            kind: "selection",
+            label: `Load projects for ${facts.principalRef}`,
+            selected,
+            disabled: credentialInputLocked ||
+              projectLoadUnavailable ||
+              (selected && activeUserProjectLoadLocked),
+            onActivate: () => {
+              const activated = commands.loadProjectsForCredential(
+                facts.credentialId,
+                facts.publicKeyFingerprint
+              );
+              if (!selected && activated && importOpen) {
+                requestFocus("replace");
+              }
             }
           }}
           actions={(
@@ -138,7 +139,7 @@ export const ColumnCredential = forwardRef<
               label="credential ID"
             />
           </small>
-        </SelectableCard>
+        </InteractiveCard>
       ))}
       {loadingLabel === null ? null : (
         <ColumnStateIndicator kind="loading" label={loadingLabel} />

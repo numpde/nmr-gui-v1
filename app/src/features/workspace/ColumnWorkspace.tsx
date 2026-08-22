@@ -10,6 +10,7 @@ import {
 
 import "./column-workspace.css";
 
+import { buildResultViewerHref } from "../result-viewer/result-viewer-route";
 import { RelativeTime } from "../RelativeTime";
 import {
   analysisKindItemsForScope,
@@ -33,7 +34,7 @@ import {
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { columnJobStateSentence } from "./column-job-state-display";
 import { ColumnCollectionState } from "./ColumnStateIndicator";
-import { SelectableCard } from "./SelectableCard";
+import { InteractiveCard } from "./InteractiveCard";
 import { credentialImportIsOpen } from "./credential-import-workflow";
 import type { CredentialImportViewHandle } from "./credential-import-view";
 import {
@@ -398,16 +399,18 @@ function ColumnWorkspaceControls({
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
           {projects.map((project) => (
-            <SelectableCard
-              activationLabel={`Select Project ${project.projectRef}`}
-              selected={
-                snapshot.projectScope.selectedProjectRef === project.projectRef
-              }
-              disabled={snapshot.projectScope.projectSelectionLocked}
+            <InteractiveCard
+              activation={{
+                kind: "selection",
+                label: `Select Project ${project.projectRef}`,
+                selected: snapshot.projectScope.selectedProjectRef ===
+                  project.projectRef,
+                disabled: snapshot.projectScope.projectSelectionLocked,
+                onActivate: () => commands.projectScope.selectProject(
+                  project.projectRef
+                )
+              }}
               key={project.projectRef}
-              onActivate={() => commands.projectScope.selectProject(
-                project.projectRef
-              )}
             >
               <strong>
                 <ColumnOpaqueIdentifier
@@ -415,7 +418,7 @@ function ColumnWorkspaceControls({
                   label="Project reference"
                 />
               </strong>
-            </SelectableCard>
+            </InteractiveCard>
           ))}
           <ColumnCollectionState
             current={projectDiscovery.status !== "idle"}
@@ -448,17 +451,18 @@ function ColumnWorkspaceControls({
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
           {analysisKinds.map((analysisKind) => (
-            <SelectableCard
-              activationLabel={`Select ${analysisKind.name}`}
-              selected={
-                snapshot.projectScope.selectedAnalysisKindRef ===
+            <InteractiveCard
+              activation={{
+                kind: "selection",
+                label: `Select ${analysisKind.name}`,
+                selected: snapshot.projectScope.selectedAnalysisKindRef ===
+                  analysisKind.analysisKindRef,
+                disabled: snapshot.projectScope.analysisKindSelectionDisabled,
+                onActivate: () => commands.projectScope.selectAnalysisKind(
                   analysisKind.analysisKindRef
-              }
-              disabled={snapshot.projectScope.analysisKindSelectionDisabled}
+                )
+              }}
               key={analysisKind.analysisKindRef}
-              onActivate={() => commands.projectScope.selectAnalysisKind(
-                analysisKind.analysisKindRef
-              )}
             >
               <strong>{analysisKind.name}</strong>
               <small>
@@ -467,7 +471,7 @@ function ColumnWorkspaceControls({
                   label="Analysis kind reference"
                 />
               </small>
-            </SelectableCard>
+            </InteractiveCard>
           ))}
           <ColumnCollectionState
             current={analysisStateIsCurrent}
@@ -650,12 +654,15 @@ function ColumnWorkspaceControls({
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
           {jobCreateCardVisible ? (
-            <SelectableCard
-              activationLabel="Select Job submission"
-              selected={jobDetailsTarget === "job-create"}
-              disabled={false}
-              onActivate={() => {
-                setJobDetailsTarget("job-create");
+            <InteractiveCard
+              activation={{
+                kind: "selection",
+                label: "Select Job submission",
+                selected: jobDetailsTarget === "job-create",
+                disabled: false,
+                onActivate: () => {
+                  setJobDetailsTarget("job-create");
+                }
               }}
             >
               <strong>
@@ -695,21 +702,22 @@ function ColumnWorkspaceControls({
                 <span>·</span>
                 <span>{jobSubmissionState}</span>
               </small>
-            </SelectableCard>
+            </InteractiveCard>
           ) : null}
           {jobs.map((job) => (
-            <SelectableCard
-              activationLabel={`Select ${job.description}`}
-              selected={
-                jobDetailsTarget === "selected-job" &&
-                selectedJobRef === job.jobRef
-              }
-              disabled={snapshot.jobList.selectionDisabled}
-              key={job.jobRef}
-              onActivate={() => {
-                setJobDetailsTarget("selected-job");
-                commands.jobList.select(job.jobRef);
+            <InteractiveCard
+              activation={{
+                kind: "selection",
+                label: `Select ${job.description}`,
+                selected: jobDetailsTarget === "selected-job" &&
+                  selectedJobRef === job.jobRef,
+                disabled: snapshot.jobList.selectionDisabled,
+                onActivate: () => {
+                  setJobDetailsTarget("selected-job");
+                  commands.jobList.select(job.jobRef);
+                }
               }}
+              key={job.jobRef}
             >
               <strong>{job.description}</strong>
               <small>
@@ -726,7 +734,7 @@ function ColumnWorkspaceControls({
                 <span>·</span>
                 <span>{columnJobStateSentence(job.state)}</span>
               </small>
-            </SelectableCard>
+            </InteractiveCard>
           ))}
           <ColumnCollectionState
             current={jobStateIsCurrent}
@@ -851,31 +859,57 @@ function ColumnWorkspaceControls({
         )}
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
-          {results.map((result) => (
-            <article
-              className="column-workspace__item"
-              key={result.analysisResultRef}
-            >
-              <strong>
+          {results.map((result) => {
+            const content = (
+              <>
+                <strong>
+                  <ColumnOpaqueIdentifier
+                    value={result.analysisResultRef}
+                    label="Result reference"
+                  />
+                </strong>
                 <ColumnOpaqueIdentifier
-                  value={result.analysisResultRef}
-                  label="Result reference"
+                  value={result.resultSchemaId}
+                  label="Result schema ID"
                 />
-              </strong>
-              <ColumnOpaqueIdentifier
-                value={result.resultSchemaId}
-                label="Result schema ID"
-              />
-              <small className="column-workspace__metadata">
-                <ColumnOpaqueIdentifier
-                  value={result.providerRef}
-                  label="Provider reference"
-                />
-                <span>·</span>
-                <span>{result.resultByteLength} bytes</span>
-              </small>
-            </article>
-          ))}
+                <small className="column-workspace__metadata">
+                  <ColumnOpaqueIdentifier
+                    value={result.providerRef}
+                    label="Provider reference"
+                  />
+                  <span>·</span>
+                  <span>{result.resultByteLength} bytes</span>
+                </small>
+              </>
+            );
+            const credentialRef = snapshot.identity.credential?.credentialId;
+            if (jobScope === undefined || credentialRef === undefined) {
+              return (
+                <article
+                  className="column-workspace__item"
+                  key={result.analysisResultRef}
+                >
+                  {content}
+                </article>
+              );
+            }
+            return (
+              <InteractiveCard
+                key={result.analysisResultRef}
+                activation={{
+                  kind: "new-tab",
+                  label: `Open Result ${result.analysisResultRef}`,
+                  href: buildResultViewerHref({
+                    jobRef: jobScope.jobRef,
+                    analysisResultRef: result.analysisResultRef,
+                    credentialRef
+                  })
+                }}
+              >
+                {content}
+              </InteractiveCard>
+            );
+          })}
           <ColumnCollectionState
             current={resultListIsCurrent}
             loading={resultsLoading}

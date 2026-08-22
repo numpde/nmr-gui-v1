@@ -114,13 +114,13 @@ describe("ColumnWorkspace", () => {
       identity: {
         credential: {
           principalRef: principal,
-          credentialId: "credential:demo-user",
+          credentialId: "credential:user:demo-user:initial",
           publicKeyFingerprint: "sha256:fixture",
           ignoredDocumentKeys: []
         },
         rememberedCredentials: [{
           principalRef: rememberedPrincipal,
-          credentialId: "credential:remembered-user",
+          credentialId: "credential:user:remembered-user:initial",
           publicKeyFingerprint: "sha256:remembered-fixture",
           ignoredDocumentKeys: []
         }],
@@ -845,7 +845,42 @@ describe("ColumnWorkspace", () => {
       .getByText("Progress updated");
     expect(progressUpdated.nextElementSibling?.querySelector("time")
       ?.getAttribute("datetime")).toBe("2026-08-21T10:04:30Z");
-    expect(screen.getByLabelText(result)).toBeTruthy();
+    const resultsColumn = screen.getByRole("region", { name: "Results" });
+    const resultLink = within(resultsColumn).getByRole<HTMLAnchorElement>(
+      "link",
+      { name: `Open Result ${result}` }
+    );
+    expect(resultLink.getAttribute("href")).toBe(
+      `/v1b/jobs/${job}/analysis-results/${result}` +
+      "#credential=credential:user:demo-user:initial"
+    );
+    expect(resultLink.target).toBe("_blank");
+    expect(resultLink.rel).toBe("noopener");
+    const resultCard = resultLink.closest("article");
+    if (resultCard === null) throw new Error("Missing linked Result card.");
+    const activateResult = vi.spyOn(resultLink, "click")
+      .mockImplementation(() => undefined);
+    fireEvent.click(within(resultCard).getByText("result.reference.v1"));
+    expect(activateResult).toHaveBeenCalledOnce();
+    fireEvent.click(within(resultCard).getByRole("button", {
+      name: "Copy Result reference"
+    }));
+    expect(activateResult).toHaveBeenCalledOnce();
+    const resultRefValue = within(resultCard).getByLabelText(result);
+    fireEvent.pointerDown(resultRefValue, {
+      button: 0,
+      clientX: 10,
+      clientY: 10,
+      isPrimary: true,
+      pointerId: 5
+    });
+    fireEvent.pointerMove(resultRefValue, {
+      clientX: 20,
+      clientY: 10,
+      pointerId: 5
+    });
+    fireEvent.click(resultRefValue, { clientX: 10, clientY: 10, detail: 1 });
+    expect(activateResult).toHaveBeenCalledOnce();
     const headerActions = [
       screen.getByRole("button", { name: "Add" }),
       screen.getByRole("button", { name: "Add job" }),
@@ -1158,8 +1193,8 @@ describe("ColumnWorkspace", () => {
 
     expect(selectProject).toHaveBeenCalledWith(project);
     expect(loadProjectsForCredential.mock.calls).toEqual([
-      ["credential:demo-user", "sha256:fixture"],
-      ["credential:remembered-user", "sha256:remembered-fixture"]
+      ["credential:user:demo-user:initial", "sha256:fixture"],
+      ["credential:user:remembered-user:initial", "sha256:remembered-fixture"]
     ]);
     expect(beginReplacement).toHaveBeenCalledOnce();
     expect(selectAnalysisKind).toHaveBeenCalledWith(analysis);

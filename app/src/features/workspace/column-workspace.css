@@ -161,7 +161,7 @@
 .column-workspace-root button:not(
   .column-workspace__card-activation
 ):focus-visible,
-.column-workspace__selectable-card:has(
+.column-workspace__interactive-card:has(
   .column-workspace__card-activation:focus-visible
 ),
 .column-job-create__field-card:has(textarea:focus-visible) {
@@ -288,7 +288,7 @@
   overflow: hidden;
 }
 
-.column-workspace__selectable-card {
+.column-workspace__interactive-card {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -320,7 +320,7 @@
   user-select: text;
 }
 
-.column-workspace__selectable-card:has(.column-workspace__card-activation:disabled)
+.column-workspace__interactive-card:has(.column-workspace__card-activation:disabled)
   .column-workspace__card-content {
   cursor: default;
 }
@@ -330,7 +330,7 @@
   background: #f5f3ff;
 }
 
-.column-workspace__selectable-card:not(
+.column-workspace__interactive-card:not(
   :has(.column-workspace__card-activation:disabled)
 ):not(
   :has(button:not(.column-workspace__card-activation):hover)
@@ -339,7 +339,7 @@
   box-shadow: 0 2px 6px rgb(23 32 51 / 20%);
 }
 
-.column-workspace__selectable-card:not(
+.column-workspace__interactive-card:not(
   :has(.column-workspace__card-activation:disabled)
 )[data-pressed="true"] {
   background: #e3defb;
@@ -355,7 +355,7 @@
   max-width: 100%;
 }
 
-.column-workspace__selectable-card > .column-workspace__actions {
+.column-workspace__interactive-card > .column-workspace__actions {
   position: relative;
   z-index: 1;
   align-self: start;
