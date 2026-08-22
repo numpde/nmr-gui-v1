@@ -407,12 +407,32 @@ describe("ColumnWorkspace", () => {
     view.rerender(
       <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
     );
-    fireEvent.click(screen.getByRole("button", { name: "Add job" }));
+    const addJobButton = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Add job"
+    });
+    expect(screen.queryByRole("button", {
+      name: "Select Job submission"
+    })).toBeNull();
+    fireEvent.click(addJobButton);
+    expect(addJobButton.disabled).toBe(true);
+    const newJobSelection = screen.getByRole("button", {
+      name: "Select Job submission"
+    });
+    expect(newJobSelection.getAttribute("aria-pressed")).toBe("true");
     expect(within(jobDetails).getByRole("textbox", {
       name: "Job description"
     })).toBeTruthy();
     expect(within(screen.getByRole("region", { name: "Attempts" }))
       .queryByLabelText(attempt)).toBeNull();
+    fireEvent.click(jobSelection);
+    expect(screen.getByRole("button", { name: "Select Job submission" })
+      .getAttribute("aria-pressed")).toBe("false");
+    expect(within(jobDetails).getByText("Reference analysis input")).toBeTruthy();
+    fireEvent.click(newJobSelection);
+    expect(selectJob).toHaveBeenCalledTimes(1);
+    expect(within(jobDetails).getByRole("textbox", {
+      name: "Job description"
+    })).toBeTruthy();
     const committedWorkflow = {
       tag: "committed",
       attempt: {
@@ -444,6 +464,10 @@ describe("ColumnWorkspace", () => {
     view.rerender(
       <ColumnWorkspaceView snapshot={committedSnapshot} commands={commands} />
     );
+    expect(screen.getByRole("button", {
+      name: "Select Job submission"
+    })).toBeTruthy();
+    expect(addJobButton.disabled).toBe(false);
     fireEvent.click(within(jobDetails).getByRole("button", {
       name: "Open created job"
     }));
@@ -464,6 +488,9 @@ describe("ColumnWorkspace", () => {
       <ColumnWorkspaceView snapshot={openedSnapshot} commands={commands} />
     );
     expect(within(jobDetails).getByText("Created reference job")).toBeTruthy();
+    expect(screen.queryByRole("button", {
+      name: "Select Job submission"
+    })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Add job" }));
     expect(startNewJob).toHaveBeenCalledWith(committedWorkflow);
     view.rerender(
@@ -559,7 +586,6 @@ describe("ColumnWorkspace", () => {
       "Projects",
       "Analyses",
       "Providers",
-      "Jobs",
       "Attempts",
       "Results"
     ]) {
@@ -568,6 +594,11 @@ describe("ColumnWorkspace", () => {
       ).getByRole("status");
       expect(within(emptyState).getByText("∅")).toBeTruthy();
     }
+    const emptyJobsColumn = screen.getByRole("region", { name: "Jobs" });
+    expect(within(emptyJobsColumn).getByRole("button", {
+      name: "Select Job submission"
+    })).toBeTruthy();
+    expect(within(emptyJobsColumn).queryByRole("status")).toBeNull();
 
     const loadingResultsSnapshot = {
       ...emptySnapshot,

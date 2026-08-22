@@ -58,6 +58,7 @@ export const ColumnWorkspaceView = forwardRef<
   const addCredentialButtonRef = useRef<HTMLButtonElement>(null);
   const [jobDetailsTarget, setJobDetailsTarget] =
     useState<ColumnJobDetailsTarget>("selected-job");
+  const [jobCreateCardVisible, setJobCreateCardVisible] = useState(false);
   const [openingCreatedJob, setOpeningCreatedJob] = useState(false);
   const horizontalPan = useRef<{
     lastClientX: number;
@@ -91,6 +92,7 @@ export const ColumnWorkspaceView = forwardRef<
       workflow.response.jobRef
     ) {
       setJobDetailsTarget("selected-job");
+      setJobCreateCardVisible(false);
       setOpeningCreatedJob(false);
     }
   }, [openingCreatedJob, snapshot.jobCreate.workflow,
@@ -220,7 +222,9 @@ export const ColumnWorkspaceView = forwardRef<
           <ColumnWorkspaceControls
             snapshot={snapshot}
             commands={commands}
+            jobCreateCardVisible={jobCreateCardVisible}
             jobDetailsTarget={jobDetailsTarget}
+            setJobCreateCardVisible={setJobCreateCardVisible}
             setOpeningCreatedJob={setOpeningCreatedJob}
             setJobDetailsTarget={setJobDetailsTarget}
           />
@@ -233,11 +237,15 @@ export const ColumnWorkspaceView = forwardRef<
 function ColumnWorkspaceControls({
   snapshot,
   commands,
+  jobCreateCardVisible,
   jobDetailsTarget,
+  setJobCreateCardVisible,
   setOpeningCreatedJob,
   setJobDetailsTarget
 }: WorkspaceViewProps & Readonly<{
   jobDetailsTarget: ColumnJobDetailsTarget;
+  jobCreateCardVisible: boolean;
+  setJobCreateCardVisible: (visible: boolean) => void;
   setOpeningCreatedJob: (opening: boolean) => void;
   setJobDetailsTarget: (target: ColumnJobDetailsTarget) => void;
 }>) {
@@ -476,9 +484,14 @@ function ColumnWorkspaceControls({
             <button
               type="button"
               aria-label="Add job"
+              disabled={
+                jobCreateCardVisible &&
+                jobCreatePanel.model.mode.kind !== "committed"
+              }
               onClick={() => {
                 setOpeningCreatedJob(false);
                 jobCreatePanel.actions.onStartNewSubmission();
+                setJobCreateCardVisible(true);
                 setJobDetailsTarget("job-create");
               }}
             >
@@ -494,6 +507,21 @@ function ColumnWorkspaceControls({
         )}
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
+          {jobCreateCardVisible ? (
+            <SelectableCard
+              activationLabel="Select Job submission"
+              selected={jobDetailsTarget === "job-create"}
+              disabled={false}
+              onActivate={() => {
+                setOpeningCreatedJob(false);
+                setJobDetailsTarget("job-create");
+              }}
+            >
+              <strong>
+                {jobCreatePanel.model.draft.description.trim() || "New job"}
+              </strong>
+            </SelectableCard>
+          ) : null}
           {jobs.map((job) => (
             <SelectableCard
               activationLabel={`Select ${job.description}`}
@@ -535,6 +563,7 @@ function ColumnWorkspaceControls({
             visible={
               jobListState.status === "success" &&
               jobStateIsCurrent &&
+              !jobCreateCardVisible &&
               jobs.length === 0
             }
           />
