@@ -316,7 +316,7 @@ function SelectedJobDetails({
 }>) {
   return (
     <>
-      <article className="column-workspace__item">
+      <article className="column-workspace__item column-job-details__selected-card">
         <strong>{selected.currentDescription}</strong>
         {selected.retained ? (
           <small role="status">

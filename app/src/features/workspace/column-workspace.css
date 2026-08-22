@@ -454,8 +454,20 @@
   margin: 0;
 }
 
+.column-job-details__selected-card {
+  --column-job-details-label-width: max-content;
+}
+
+.column-job-details__selected-card:has(
+  > .column-job-details__secondary-facts[open]
+) {
+  --column-job-details-label-width: 8rem;
+}
+
 .column-job-details__selected-facts {
-  grid-template-columns: 8rem minmax(0, 1fr);
+  grid-template-columns:
+    var(--column-job-details-label-width)
+    minmax(0, 1fr);
 }
 
 .column-job-details__facts dt {
