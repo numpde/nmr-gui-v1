@@ -293,6 +293,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   padding: 0;
+  box-shadow: 0 1px 3px rgb(23 32 51 / 12%);
   transition:
     border-color 100ms ease,
     box-shadow 100ms ease,
