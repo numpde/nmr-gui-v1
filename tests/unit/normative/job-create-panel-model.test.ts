@@ -108,8 +108,7 @@ describe("Job-create panel model", () => {
       kind: "editing",
       start: { status: "blocked", reason: "project-required" },
       admissionMessage: "No project selected.",
-      issueMessage: "Preparation failed. No request was sent.",
-      issueTarget: undefined
+      issue: { message: "Preparation failed. No request was sent." }
     });
   });
 

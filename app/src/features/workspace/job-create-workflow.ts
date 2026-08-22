@@ -529,15 +529,8 @@ type JobCreateNonEditingWorkflow = Exclude<
   JobCreateEditingWorkflow
 >;
 
-export function jobCreateMessage(
-  workflow: JobCreateEditingWorkflow
-): string | undefined;
-export function jobCreateMessage(workflow: JobCreateNonEditingWorkflow): string;
-export function jobCreateMessage(workflow: JobCreateWorkflow): string | undefined;
-export function jobCreateMessage(workflow: JobCreateWorkflow): string | undefined {
+export function jobCreateMessage(workflow: JobCreateNonEditingWorkflow): string {
   switch (workflow.tag) {
-    case "editing":
-      return workflow.issue?.message;
     case "signing":
       return workflow.resume.tag === "editing"
         ? "Preparing submission."

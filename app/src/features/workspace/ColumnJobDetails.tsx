@@ -110,6 +110,10 @@ function JobCreateDetails({
   onOpenCreatedJob
 }: JobCreatePanelProps & Readonly<{ onOpenCreatedJob: () => void }>) {
   const committed = model.mode.kind === "committed" ? model.mode : null;
+  const editingIssue = model.mode.kind === "editing"
+    ? model.mode.issue
+    : undefined;
+  const issueTarget = editingIssue?.target;
   return (
     <>
       <article className="column-workspace__item column-job-create__field-card">
@@ -117,10 +121,8 @@ function JobCreateDetails({
           <textarea
             className="column-job-create__textarea column-job-create__description"
             aria-label="Job description"
-            aria-invalid={(model.mode.kind === "editing" &&
-              model.mode.issueTarget === "description") || undefined}
-            aria-describedby={model.mode.kind === "editing" &&
-              model.mode.issueTarget === "description"
+            aria-invalid={issueTarget === "description" || undefined}
+            aria-describedby={issueTarget === "description"
               ? "column-job-create-input-issue"
               : undefined}
             placeholder={JOB_DESCRIPTION_HINT}
@@ -130,10 +132,9 @@ function JobCreateDetails({
               event.currentTarget.value
             )}
           />
-          {model.mode.kind === "editing" &&
-            model.mode.issueTarget === "description"
+          {issueTarget === "description"
             ? <span id="column-job-create-input-issue" role="alert">{
-                model.mode.issueMessage
+                editingIssue?.message
               }</span>
             : null}
         </div>
@@ -173,10 +174,8 @@ function JobCreateDetails({
           <textarea
             className="column-job-create__textarea column-job-create__analysis-input"
             aria-label="Analysis input"
-            aria-invalid={(model.mode.kind === "editing" &&
-              model.mode.issueTarget === "analysis-input") || undefined}
-            aria-describedby={model.mode.kind === "editing" &&
-              model.mode.issueTarget === "analysis-input"
+            aria-invalid={issueTarget === "analysis-input" || undefined}
+            aria-describedby={issueTarget === "analysis-input"
               ? "column-job-create-input-issue"
               : undefined}
             placeholder={JOB_ANALYSIS_INPUT_HINT}
@@ -186,10 +185,9 @@ function JobCreateDetails({
               event.currentTarget.value
             )}
           />
-          {model.mode.kind === "editing" &&
-            model.mode.issueTarget === "analysis-input"
+          {issueTarget === "analysis-input"
             ? <span id="column-job-create-input-issue" role="alert">{
-                model.mode.issueMessage
+                editingIssue?.message
               }</span>
             : null}
         </div>
@@ -228,10 +226,10 @@ function JobCreateActions({
               className="column-workspace__state-label"
               id="column-job-create-admission-status"
             >{mode.admissionMessage}</span>}
-        {mode.issueMessage === undefined || mode.issueTarget !== undefined
+        {mode.issue === undefined || mode.issue.target !== undefined
           ? null
           : <span id="column-job-create-input-issue" role="alert">{
-              mode.issueMessage
+              mode.issue.message
             }</span>}
       </div>;
     case "signing":

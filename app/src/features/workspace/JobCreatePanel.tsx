@@ -48,8 +48,8 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
       : mode.kind === "editing"
         ? mode.admissionMessage
         : mode.statusMessage;
-  const editingIssue = mode.kind === "editing" ? mode.issueMessage : undefined;
-  const issueTarget = mode.kind === "editing" ? mode.issueTarget : undefined;
+  const editingIssue = mode.kind === "editing" ? mode.issue : undefined;
+  const issueTarget = editingIssue?.target;
 
   useEffect(() => {
     const previous = previousTag.current;
@@ -110,7 +110,7 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
         />
         {issueTarget === "description"
           ? <span id="job-create-input-issue" role="alert">{
-              editingIssue
+              editingIssue?.message
             }</span>
           : null}
       </div>
@@ -132,7 +132,7 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
         />
         {issueTarget === "analysis-input"
           ? <span id="job-create-input-issue" role="alert">{
-              editingIssue
+              editingIssue?.message
             }</span>
           : null}
       </div>
@@ -242,7 +242,9 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
             )}
         {editingIssue === undefined || issueTarget !== undefined
           ? null
-          : <span id="job-create-input-issue" role="alert">{editingIssue}</span>}
+          : <span id="job-create-input-issue" role="alert">{
+              editingIssue.message
+            }</span>}
       </div>
       <JobCreateResultView mode={mode} />
     </section>

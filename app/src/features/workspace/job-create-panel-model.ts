@@ -7,6 +7,7 @@ import {
   jobCreateDraft,
   jobCreateMessage,
   jobCreateRetryBlockedMessage,
+  type JobCreateEditingIssue,
   type JobCreateRetryDecision,
   type JobCreateWorkflow
 } from "./job-create-workflow";
@@ -37,8 +38,7 @@ export type JobCreateEditingView = Readonly<{
   kind: "editing";
   start: JobCreateStartView;
   admissionMessage: string | undefined;
-  issueMessage: string | undefined;
-  issueTarget: "description" | "analysis-input" | undefined;
+  issue: JobCreateEditingIssue | undefined;
 }>;
 
 export type JobCreateSigningView = Readonly<{
@@ -176,8 +176,7 @@ function projectMode({
         admissionMessage: start.status === "blocked"
           ? jobCreateStartBlockedMessage(start.reason)
           : undefined,
-        issueMessage: jobCreateMessage(workflow),
-        issueTarget: workflow.issue?.target
+        issue: workflow.issue
       });
     case "signing":
       return Object.freeze({
