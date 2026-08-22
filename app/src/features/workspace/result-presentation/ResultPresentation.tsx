@@ -11,12 +11,17 @@ import { FeatureErrorBoundary } from "../../../ui/FeatureErrorBoundary";
 import { decodeUtf8ResultText } from "./result-text";
 import { SmilesBrowserTools } from "./SmilesBrowserTools";
 import type { ResultPresentationSource } from "./result-presentation-source";
+import "./result-presentation.css";
 
 export function ResultPresentation({
-  source
+  source,
+  headingLevel = 4
 }: {
   source: ResultPresentationSource;
+  headingLevel?: 2 | 4;
 }) {
+  const Heading = headingLevel === 2 ? "h2" : "h4";
+  const previewHeadingLevel = headingLevel === 2 ? 3 : 5;
   const resultEncoding = source.canonicalResultBase64.encoded;
   const bytes = useMemo(
     () => canonicalBase64Bytes(source.canonicalResultBase64),
@@ -67,10 +72,11 @@ export function ResultPresentation({
         aria-label="Result content"
         className="result-read-view"
       >
-        <h4>Result content</h4>
+        <Heading>Result content</Heading>
         <ResultPreview
           preview={preview}
           chosenKind={chosenKind}
+          headingLevel={previewHeadingLevel}
           onChoose={(kind) => setChoice({ sourceKey, kind })}
         />
         {downloadUrl === null ? (
@@ -91,7 +97,7 @@ export function ResultPresentation({
         label="Browser tools"
         retryLabel="Retry browser tools"
       >
-        <SmilesBrowserTools text={resultText} />
+        <SmilesBrowserTools text={resultText} headingLevel={headingLevel} />
       </FeatureErrorBoundary>
     </>
   );
@@ -100,17 +106,20 @@ export function ResultPresentation({
 function ResultPreview({
   preview,
   chosenKind,
+  headingLevel,
   onChoose
 }: {
   preview: PreparedResultPreview;
   chosenKind: ResultPreviewKind | undefined;
+  headingLevel: 3 | 5;
   onChoose: (kind: ResultPreviewKind) => void;
 }) {
   const tabsId = useId();
+  const Heading = headingLevel === 3 ? "h3" : "h5";
   if (preview.kind === "non-text") {
     return (
       <section className="result-preview" aria-label="Result preview">
-        <h5>Preview unavailable</h5>
+        <Heading>Preview unavailable</Heading>
         <p>
           This result is not valid UTF-8 text. Download the result bytes to open
           it with another tool.

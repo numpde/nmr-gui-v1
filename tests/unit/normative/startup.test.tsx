@@ -4,6 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const bootstrapPath = "../../../src/bootstrap";
 const columnBootstrapPath = "../../../src/column-bootstrap";
+const resultViewerBootstrapPath = "../../../src/result-viewer-bootstrap";
+const resultViewerRoutePath =
+  "../../../src/features/result-viewer/result-viewer-route";
 const browserCompositionPath =
   "../../../src/features/workspace/browser-workspace-ports";
 const contractDiagnostic =
@@ -16,6 +19,8 @@ describe("application startup", () => {
     window.history.replaceState(null, "", "/");
     vi.doUnmock(bootstrapPath);
     vi.doUnmock(columnBootstrapPath);
+    vi.doUnmock(resultViewerBootstrapPath);
+    vi.doUnmock(resultViewerRoutePath);
     vi.doUnmock(browserCompositionPath);
     vi.resetModules();
   });
@@ -110,6 +115,59 @@ describe("application startup", () => {
     expect(window.location.pathname).toBe("/v1b");
     expect(window.location.search).toBe("?view=wide");
     expect(window.location.hash).toBe("#results");
+  });
+
+  it("passes an admitted result route to the isolated viewer bootstrap", async () => {
+    const resultRef = `analysis_result:sha256:${"a".repeat(64)}`;
+    window.history.replaceState(
+      null,
+      "",
+      `/v1b/jobs/job:one/analysis-results/${resultRef}` +
+        "#credential=credential:user:test-user:initial"
+    );
+    const mountResultViewer = vi.fn();
+    const browserWorkspacePorts = Object.freeze({ fixture: "browser ports" });
+    vi.doMock(browserCompositionPath, () => ({
+      BROWSER_WORKSPACE_PORTS: browserWorkspacePorts
+    }));
+    vi.doMock(resultViewerBootstrapPath, () => ({ mountResultViewer }));
+    vi.doMock(bootstrapPath, () => ({ mountApplication: vi.fn() }));
+    vi.doMock(columnBootstrapPath, () => ({ mountColumnWorkspace: vi.fn() }));
+    const rootElement = appendRoot();
+    const { startApplication } = await import("../../../src/startup");
+
+    await startApplication(rootElement);
+
+    expect(mountResultViewer).toHaveBeenCalledWith(
+      rootElement,
+      browserWorkspacePorts,
+      {
+        jobRef: "job:one",
+        analysisResultRef: resultRef,
+        credentialRef: "credential:user:test-user:initial"
+      }
+    );
+  });
+
+  it("contains a viewer-route contract failure", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      `/v1b/jobs/job:one/analysis-results/analysis_result:sha256:${"a".repeat(64)}` +
+        "#credential=credential:user:test-user:initial"
+    );
+    vi.doMock(resultViewerRoutePath, () => {
+      throw new Error(contractDiagnostic);
+    });
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const rootElement = appendRoot();
+    const { startApplication } = await import("../../../src/startup");
+
+    await startApplication(rootElement);
+
+    expectSafeStartupFailure(rootElement, consoleError, "generic");
   });
 
   it("explains an API-contract rejection without exposing its diagnostic", async () => {

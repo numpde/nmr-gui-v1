@@ -56,11 +56,14 @@ type PreparationState =
 const MOLECULE_COLOR_COUNT = 8;
 
 export function SmilesBrowserTools({
-  text
+  text,
+  headingLevel = 4
 }: {
   text: string | undefined;
+  headingLevel?: 2 | 4;
 }) {
   const headingId = useId();
+  const Heading = headingLevel === 2 ? "h2" : "h4";
   const candidates = useMemo(
     () => text === undefined ? undefined : findResultSmilesCandidates(text),
     [text]
@@ -153,7 +156,7 @@ export function SmilesBrowserTools({
 
   return (
     <section className="result-postprocessing" aria-labelledby={headingId}>
-      <h4 id={headingId}>Browser tools</h4>
+      <Heading id={headingId}>Browser tools</Heading>
       {candidates === undefined ? (
         <p>SMILES-like text can only be detected in UTF-8 text results.</p>
       ) : candidates.values.length === 0 ? (

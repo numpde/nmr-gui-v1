@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import "./copy-value-button.css";
 
 type CopyStatus = "idle" | "copied" | "failed";
 

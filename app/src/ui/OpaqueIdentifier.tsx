@@ -1,4 +1,5 @@
 import { CopyValueButton } from "./CopyValueButton";
+import "./opaque-identifier.css";
 
 export function OpaqueIdentifier({
   value,

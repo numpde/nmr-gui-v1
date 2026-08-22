@@ -1,11 +1,24 @@
-export async function startApplication(rootElement: HTMLElement): Promise<void> {
-  const route = openApplicationRoute();
-  if (route === "not-found") {
-    renderNotFound(rootElement);
-    return;
-  }
+import type { ResultViewerRoute } from "./features/result-viewer/result-viewer-route";
 
+export async function startApplication(rootElement: HTMLElement): Promise<void> {
   try {
+    const route = openApplicationRoute();
+    if (route === "viewer-candidate") {
+      const { parseResultViewerRoute } = await import(
+        "./features/result-viewer/result-viewer-route"
+      );
+      const viewerRoute = parseResultViewerRoute(window.location);
+      if (viewerRoute === undefined) {
+        renderNotFound(rootElement);
+        return;
+      }
+      await mountViewer(rootElement, viewerRoute);
+      return;
+    }
+    if (route === "not-found") {
+      renderNotFound(rootElement);
+      return;
+    }
     if (route === "columns") {
       const { BROWSER_WORKSPACE_PORTS } = await import(
         "./features/workspace/browser-workspace-ports"
@@ -29,7 +42,11 @@ export async function startApplication(rootElement: HTMLElement): Promise<void> 
   }
 }
 
-function openApplicationRoute(): "panels" | "columns" | "not-found" {
+function openApplicationRoute():
+  | "panels"
+  | "columns"
+  | "viewer-candidate"
+  | "not-found" {
   const { pathname, search, hash } = window.location;
   if (pathname === "/" || pathname === "/v1a/") {
     window.history.replaceState(
@@ -48,7 +65,23 @@ function openApplicationRoute(): "panels" | "columns" | "not-found" {
     );
     return "columns";
   }
-  return pathname === "/v1b" ? "columns" : "not-found";
+  if (pathname === "/v1b") return "columns";
+  if (
+    pathname.startsWith("/v1b/jobs/") &&
+    pathname.includes("/analysis-results/")
+  ) return "viewer-candidate";
+  return "not-found";
+}
+
+async function mountViewer(
+  rootElement: HTMLElement,
+  route: ResultViewerRoute
+): Promise<void> {
+  const { BROWSER_WORKSPACE_PORTS } = await import(
+    "./features/workspace/browser-workspace-ports"
+  );
+  const { mountResultViewer } = await import("./result-viewer-bootstrap");
+  mountResultViewer(rootElement, BROWSER_WORKSPACE_PORTS, route);
 }
 
 function renderNotFound(rootElement: HTMLElement): void {

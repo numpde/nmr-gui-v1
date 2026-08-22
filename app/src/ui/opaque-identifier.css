@@ -1,0 +1,15 @@
+.opaque-identifier {
+  display: inline-flex;
+  max-width: 100%;
+  gap: 8px;
+  align-items: center;
+}
+
+.opaque-identifier code {
+  min-width: 0;
+  overflow: hidden;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
