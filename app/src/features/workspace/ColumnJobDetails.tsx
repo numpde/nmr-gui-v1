@@ -112,9 +112,10 @@ function JobCreateDetails({
   const committed = model.mode.kind === "committed" ? model.mode : null;
   return (
     <>
-      <article className="column-workspace__item">
+      <article className="column-workspace__item column-job-create__field-card">
         <div className="column-workspace__field">
           <textarea
+            className="column-job-create__textarea column-job-create__description"
             aria-label="Job description"
             aria-invalid={(model.mode.kind === "editing" &&
               model.mode.issueTarget === "description") || undefined}
@@ -167,10 +168,10 @@ function JobCreateDetails({
           </>}
         </dl>
       </article>
-      <div className="column-workspace__item">
+      <div className="column-workspace__item column-job-create__field-card">
         <div className="column-workspace__field">
           <textarea
-            className="column-job-details__expanding-input"
+            className="column-job-create__textarea column-job-create__analysis-input"
             aria-label="Analysis input"
             aria-invalid={(model.mode.kind === "editing" &&
               model.mode.issueTarget === "analysis-input") || undefined}

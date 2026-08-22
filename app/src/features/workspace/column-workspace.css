@@ -282,8 +282,52 @@
   resize: vertical;
 }
 
+.column-job-create__field-card {
+  transition:
+    border-color 100ms ease,
+    box-shadow 100ms ease,
+    background-color 100ms ease;
+}
+
+.column-job-create__field-card:has(textarea:focus-visible) {
+  outline: 2px solid #6655d9;
+  outline-offset: 2px;
+}
+
+.column-job-create__field-card:has(textarea[aria-invalid="true"]) {
+  border-color: #b42318;
+  box-shadow: 0 0 0 1px #b42318;
+}
+
+.column-job-create__field-card:has(textarea:read-only) {
+  background: #f7f8fa;
+}
+
+.column-job-create__textarea {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  line-height: 1.5;
+}
+
+.column-job-create__textarea::placeholder {
+  color: #6b7486;
+  opacity: 1;
+}
+
+.column-job-create__description {
+  min-height: 4.5rem;
+}
+
+.column-job-create__analysis-input {
+  min-height: 9rem;
+}
+
 @supports (field-sizing: content) {
-  .column-job-details__expanding-input {
+  .column-job-create__textarea {
     field-sizing: content;
     overflow-y: hidden;
     resize: none;
