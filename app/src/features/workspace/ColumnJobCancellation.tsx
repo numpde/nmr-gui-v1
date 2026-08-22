@@ -7,6 +7,7 @@ import type {
   SelectedJobCancellationActionView
 } from "./job-cancellation-panel-model";
 import { ArmedDestructiveAction } from "../../ui/ArmedDestructiveAction";
+import { AdmittedButton } from "../../ui/AdmittedButton";
 
 type ColumnJobCancellationProps = JobCancellationPanelProps & Readonly<{
   showSelectedAction: boolean;
@@ -39,7 +40,7 @@ export function ColumnJobCancellation({
             armed={confirming !== null}
             label="Cancel Job"
             confirmationLabel="Cancel Job?"
-            disabled={confirming !== null && !confirming.confirmationAllowed}
+            blocked={confirming !== null && !confirming.confirmationAllowed}
             aria-describedby={confirming !== null && !confirming.confirmationAllowed
               ? "column-job-cancellation-confirmation-status"
               : undefined}
@@ -96,11 +97,10 @@ function UnavailableCancellationAction({
   message
 }: Readonly<{ message: string }>) {
   return <div className="column-workspace__actions">
-    <button
-      type="button"
-      disabled
+    <AdmittedButton
+      blocked
       aria-describedby="column-job-cancellation-unavailable"
-    >Cancel Job</button>
+    >Cancel Job</AdmittedButton>
     <span
       className="column-workspace__state-label"
       id="column-job-cancellation-unavailable"
@@ -133,16 +133,15 @@ function CancellationAttempt({
       </ActionGroup>;
     case "unconfirmed":
       return <ActionGroup alert={view.message}>
-        <button
-          type="button"
-          disabled={view.retry.kind === "blocked"}
+        <AdmittedButton
+          blocked={view.retry.kind === "blocked"}
           aria-describedby={view.retry.kind === "blocked"
             ? "column-job-cancellation-retry-status"
             : undefined}
           onClick={actions.onRetry}
         >
           {view.retry.label}
-        </button>
+        </AdmittedButton>
         <button
           type="button"
           onClick={view.secondary.kind === "accept-observed"
@@ -166,16 +165,15 @@ function CancellationAttempt({
       />;
     case "not-tracked":
       return <ActionGroup alert={view.message}>
-        <button
-          type="button"
-          disabled={view.resume.kind === "blocked"}
+        <AdmittedButton
+          blocked={view.resume.kind === "blocked"}
           aria-describedby={view.resume.kind === "blocked"
             ? "column-job-cancellation-resume-status"
             : undefined}
           onClick={actions.onResumeRecovery}
         >
           Resume cancellation recovery
-        </button>
+        </AdmittedButton>
         <button type="button" onClick={actions.onDiscardRecovery}>
           Discard cancellation recovery
         </button>

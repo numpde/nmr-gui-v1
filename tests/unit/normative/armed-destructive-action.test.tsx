@@ -107,6 +107,36 @@ describe("ArmedDestructiveAction", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it("disarms locally when blocked and stays focusable", () => {
+    const onConfirm = vi.fn();
+    const view = render(
+      <ArmedDestructiveAction
+        label="Delete Job"
+        confirmationLabel="Delete Job?"
+        onConfirm={onConfirm}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete Job" }));
+    view.rerender(
+      <ArmedDestructiveAction
+        blocked
+        label="Delete Job"
+        confirmationLabel="Delete Job?"
+        onConfirm={onConfirm}
+      />
+    );
+    const button = screen.getByRole("button", { name: "Delete Job" });
+    button.focus();
+    fireEvent.click(button);
+
+    expect(button).toBe(document.activeElement);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.hasAttribute("disabled")).toBe(false);
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
   it("uses an external armed state without duplicating it locally", () => {
     vi.useFakeTimers();
     const onArm = vi.fn();
@@ -135,7 +165,7 @@ describe("ArmedDestructiveAction", () => {
     view.rerender(
       <ArmedDestructiveAction
         armed
-        disabled
+        blocked
         label="Cancel Job"
         confirmationLabel="Cancel Job?"
         onArm={onArm}
@@ -143,7 +173,14 @@ describe("ArmedDestructiveAction", () => {
         onConfirm={onConfirm}
       />
     );
+    const blocked = screen.getByRole("button", { name: "Cancel Job?" });
+    expect(blocked.getAttribute("aria-disabled")).toBe("true");
+    expect(blocked.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(blocked);
+    expect(onConfirm).not.toHaveBeenCalled();
     expect(onDisarm).not.toHaveBeenCalled();
+    fireEvent.keyDown(blocked, { key: "Escape" });
+    expect(onDisarm).toHaveBeenCalledOnce();
 
     view.rerender(
       <ArmedDestructiveAction

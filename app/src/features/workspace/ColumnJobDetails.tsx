@@ -262,14 +262,13 @@ function JobCreateActions({
       </div>;
     case "unconfirmed":
       return <div className="column-workspace__actions">
-        <button
-          type="button"
-          disabled={!mode.recovery.canRetrySubmission}
+        <AdmittedButton
+          blocked={!mode.recovery.canRetrySubmission}
           aria-describedby={mode.recovery.retryBlockedMessage === undefined
             ? undefined
             : "column-job-create-retry-status"}
           onClick={actions.onRetrySameSubmission}
-        >Retry same submission</button>
+        >Retry same submission</AdmittedButton>
         <span role="status">{mode.recovery.outcomeMessage}</span>
         {mode.recovery.retryBlockedMessage === undefined ? null : (
           <span
@@ -280,14 +279,13 @@ function JobCreateActions({
       </div>;
     case "rejected":
       return <div className="column-workspace__actions">
-        <button
-          type="button"
-          disabled={!mode.retryAllowed}
+        <AdmittedButton
+          blocked={!mode.retryAllowed}
           aria-describedby={mode.retryBlockedMessage === undefined
             ? undefined
             : "column-job-create-retry-status"}
           onClick={actions.onRetrySameSubmission}
-        >Try same submission again</button>
+        >Try same submission again</AdmittedButton>
         <span role="status">{mode.outcomeMessage}</span>
         {mode.retryBlockedMessage === undefined ? null : (
           <span

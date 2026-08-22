@@ -9,6 +9,7 @@ type ArmedDestructiveActionSharedProps = Readonly<{
   label: string;
   confirmationLabel: string;
   children?: ReactNode;
+  blocked?: boolean;
   disabled?: boolean;
   className?: string;
   "aria-describedby"?: string | undefined;
@@ -33,6 +34,7 @@ export function ArmedDestructiveAction({
   label,
   confirmationLabel,
   children,
+  blocked = false,
   disabled = false,
   className,
   "aria-describedby": ariaDescribedBy,
@@ -70,8 +72,8 @@ export function ArmedDestructiveAction({
   }
 
   useEffect(() => {
-    if (disabled && !controlled) disarm();
-  }, [disabled, controlled]);
+    if ((blocked || disabled) && !controlled) disarm();
+  }, [blocked, disabled, controlled]);
 
   useEffect(() => {
     if (!controlled) return;
@@ -84,6 +86,7 @@ export function ArmedDestructiveAction({
   }, [armed, controlled]);
 
   function handleClick() {
+    if (blocked) return;
     if (armed) {
       if (!controlled) disarm();
       onConfirm();
@@ -107,6 +110,7 @@ export function ArmedDestructiveAction({
       ].filter((value) => value !== undefined).join(" ")}
       aria-label={armed ? confirmationLabel : label}
       aria-describedby={ariaDescribedBy}
+      aria-disabled={blocked || undefined}
       aria-pressed={armed}
       disabled={disabled}
       onBlur={disarm}
