@@ -13,7 +13,6 @@ import type {
   JobDescriptionRecoveryView,
   SelectedJobDescriptionUpdateView,
   SelectedJobDetailsPanelModel,
-  SelectedJobDetailsResourceKey,
   SelectedJobDetailsView,
   SelectedJobSpecificationView
 } from "../../../src/features/workspace/selected-job-details-panel-model";
@@ -27,7 +26,7 @@ const JOB = requireJobRef("test Job", "job:one");
 const OTHER_JOB = requireJobRef("other Job", "job:other");
 const PROJECT = projectRef("project:one");
 const ACTOR = principalRef("principal:owner");
-const RESOURCE_KEY = "resource:one" as SelectedJobDetailsResourceKey;
+const RESOURCE_KEY = "resource:one" as SelectedJobDetailsView["resourceKey"];
 
 function selected(
   changes: Partial<SelectedJobDetailsView> = {}
@@ -257,7 +256,8 @@ describe("SelectedJobDetailsPanel", () => {
     });
 
     const next = selected({
-      resourceKey: "resource:other-scope" as SelectedJobDetailsResourceKey,
+      resourceKey: "resource:other-scope" as
+        SelectedJobDetailsView["resourceKey"],
       currentDescription: "Other resource description"
     });
     rerender(<SelectedJobDetailsPanel model={model(next)} actions={actions()} />);

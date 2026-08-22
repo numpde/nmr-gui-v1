@@ -48,6 +48,7 @@ import { selectedJobDetailReadIsRunningFor } from "./selected-job-state";
 import {
   jobCancellationPanelProps,
   jobCreatePanelProps,
+  jobDeletionBinding,
   selectedJobDetailsPanelProps
 } from "./job-panel-bindings";
 import type { JobCreatePanelMode } from "./job-create-panel-model";
@@ -336,6 +337,7 @@ function ColumnWorkspaceControls({
     snapshot,
     commands
   });
+  const jobDeletion = jobDeletionBinding({ snapshot, commands });
   const jobCreateMode = jobCreatePanel.model.mode;
   const createdJob = jobCreateMode.kind === "committed"
     ? jobCreateMode.result
@@ -670,6 +672,7 @@ function ColumnWorkspaceControls({
             }
           }}
           cancellation={jobCancellationPanel}
+          deletion={jobDeletion}
         />
       </WorkspaceColumn>
       <WorkspaceColumn

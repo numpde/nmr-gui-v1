@@ -90,6 +90,7 @@ describe("ColumnWorkspace", () => {
     const refreshResults = vi.fn();
     const refreshJobDetails = vi.fn();
     const updateJobState = vi.fn();
+    const deleteJob = vi.fn();
     const startNewJob = vi.fn();
     const readCommittedJob = vi.fn(() => true);
     const writeText = vi.fn(() => new Promise<void>(() => undefined));
@@ -200,6 +201,7 @@ describe("ColumnWorkspace", () => {
         descriptionUpdate: { status: "idle" },
         descriptionTarget: null,
         descriptionUpdateBlocked: false,
+        deletion: { status: "idle" },
         stateUpdate: { status: "idle" },
         cancellation: {
           state: { status: "idle" },
@@ -284,6 +286,13 @@ describe("ColumnWorkspace", () => {
         cancelPreparation: vi.fn(),
         stopWaiting: vi.fn(),
         discard: vi.fn()
+      },
+      deletion: {
+        delete: deleteJob,
+        retry: vi.fn(),
+        cancelPreparation: vi.fn(),
+        stopWaiting: vi.fn(),
+        discardRecovery: vi.fn()
       },
       executionAttempts: { refresh: refreshAttempts },
       analysisResults: { refresh: refreshResults }
@@ -423,6 +432,45 @@ describe("ColumnWorkspace", () => {
     });
     expect(resumeJob).toBe(pauseJob);
     expect(resumeJob.disabled).toBe(false);
+    expect(within(jobDetails).queryByRole("button", { name: "Delete Job" }))
+      .toBeNull();
+    const cancelledJobFacts = { ...jobFacts, state: "cancelled" as const };
+    const cancelledSelectedJob = {
+      ...(selectJobSnapshot(projectScope, cancelledJobFacts)!),
+      specification: testJobSpecification("Reference analysis input")
+    };
+    renderStateUpdate({ status: "idle" }, cancelledSelectedJob);
+    fireEvent.click(within(jobDetails).getByRole("button", {
+      name: "Delete Job"
+    }));
+    fireEvent.click(within(jobDetails).getByRole("button", {
+      name: "Delete Job?"
+    }));
+    expect(deleteJob).toHaveBeenCalledWith(cancelledSelectedJob);
+    view.rerender(
+      <ColumnWorkspaceView
+        snapshot={{
+          ...snapshot,
+          jobScoped: {
+            ...snapshot.jobScoped,
+            selectedJob: undefined,
+            currentJobScope: undefined,
+            deletion: {
+              status: "committed",
+              actorRef: principal,
+              apiOrigin: projectScope.apiOrigin,
+              credentialRevision: projectScope.credentialRevision,
+              projectRef: project,
+              jobRef: job
+            }
+          }
+        }}
+        commands={commands}
+      />
+    );
+    expect(within(jobDetails).getByText("Job deleted.")).toBeTruthy();
+    expect(within(jobDetails).queryByText("Job details unknown.")).toBeNull();
+    renderStateUpdate({ status: "idle" });
     const selectedWithoutInput = selectJobSnapshot(projectScope, jobFacts)!;
     const missingInputSnapshot = {
       ...snapshot,

@@ -1,6 +1,12 @@
 /** Renders either the selected persisted Job or the current Job submission. */
 import type { JobCreatePanelProps } from "./JobCreatePanel";
 import type { JobCancellationPanelProps } from "./JobCancellationPanel";
+import { ColumnJobDeletion } from "./ColumnJobDeletion";
+import {
+  jobDeletionView,
+  type JobDeletionBinding
+} from "./job-deletion-view";
+import { jobStateIsCancelled } from "../../api/job-state";
 import type { JobCreatePanelMode } from "./job-create-panel-model";
 import type {
   JobDescriptionRecoveryView,
@@ -33,7 +39,8 @@ export function ColumnJobDetails({
   selectedJobIsCurrent,
   selectedJobInputIsLoading,
   stateUpdate,
-  cancellation
+  cancellation,
+  deletion
 }: Readonly<{
   target: ColumnJobDetailsTarget;
   jobCreate: JobCreatePanelProps;
@@ -42,6 +49,7 @@ export function ColumnJobDetails({
   selectedJobInputIsLoading: boolean;
   stateUpdate: JobStateUpdateBinding;
   cancellation: JobCancellationPanelProps;
+  deletion: JobDeletionBinding;
 }>) {
   const selected = selectedJobIsCurrent ? selectedJob.model.selected : null;
   const unrelatedRecovery = selectedJob.model.unrelatedRecovery;
@@ -51,6 +59,15 @@ export function ColumnJobDetails({
     stateUpdate.selectedJob
   );
   const showSelectedAction = target === "selected-job" && selectedJobIsCurrent;
+  const deletionCandidate = showSelectedAction &&
+      deletion.candidate !== undefined &&
+      jobStateIsCancelled(deletion.candidate.snapshot.state)
+    ? deletion.candidate
+    : undefined;
+  const deletionModel = jobDeletionView(
+    deletion.state,
+    deletionCandidate
+  );
   const visibleStateUpdate = stateUpdateModel.kind === "hidden" ||
     (stateUpdateModel.kind === "action" && !showSelectedAction)
     ? null
@@ -71,7 +88,8 @@ export function ColumnJobDetails({
             />
           )}
           {selected === null && unrelatedRecovery === null &&
-            !cancellationVisible && visibleStateUpdate === null ? (
+            !cancellationVisible && deletionModel.kind === "hidden" &&
+            visibleStateUpdate === null ? (
             <ColumnStateIndicator kind="unknown" label="Job details unknown." />
           ) : (
             selected === null ? null : (
@@ -95,6 +113,7 @@ export function ColumnJobDetails({
         actions={cancellation.actions}
         showSelectedAction={showSelectedAction}
       />
+      <ColumnJobDeletion model={deletionModel} actions={deletion.actions} />
     </div>
   );
 }

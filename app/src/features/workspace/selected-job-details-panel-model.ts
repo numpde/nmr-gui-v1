@@ -11,10 +11,11 @@ import {
   type JobDescriptionUpdateTarget
 } from "./job-description-update-state";
 import { sameJobSelectionTarget } from "./job-request-scope";
-import type {
-  SelectedJob,
-  SelectedJobDetailReadState,
-  SelectedJobState
+import {
+  selectedJobResourceKey,
+  type SelectedJob,
+  type SelectedJobDetailReadState,
+  type SelectedJobState
 } from "./selected-job-state";
 
 export type SelectedJobDetailsPanelModelInput = Readonly<{
@@ -55,10 +56,6 @@ export type SelectedJobFactsView = Readonly<{
   specificationFingerprint: string;
 }>;
 
-export type SelectedJobDetailsResourceKey = string & Readonly<{
-  __selectedJobDetailsResourceKey: never;
-}>;
-
 export type SelectedJobSpecificationView =
   | Readonly<{
       kind: "conflicted";
@@ -91,7 +88,7 @@ export type SelectedJobDescriptionUpdateView =
     }>;
 
 export type SelectedJobDetailsView = Readonly<{
-  resourceKey: SelectedJobDetailsResourceKey;
+  resourceKey: ReturnType<typeof selectedJobResourceKey>;
   retained: boolean;
   currentDescription: string;
   descriptionUpdateBlocked: boolean;
@@ -188,19 +185,6 @@ function selectedView(
       specificationFingerprint: snapshot.specificationFingerprint
     })
   });
-}
-
-function selectedJobResourceKey(
-  selectedJob: SelectedJob
-): SelectedJobDetailsResourceKey {
-  const { scope, selection } = selectedJob.target;
-  return JSON.stringify([
-    scope.apiOrigin,
-    scope.credentialRevision,
-    scope.principalRef,
-    scope.projectRef,
-    selection
-  ]) as SelectedJobDetailsResourceKey;
 }
 
 function descriptionUpdateView(

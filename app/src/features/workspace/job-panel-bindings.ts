@@ -1,6 +1,7 @@
 /** Binds shared Job workflow state and commands to their existing panels. */
 import type { JobCreatePanelProps } from "./JobCreatePanel";
 import type { JobCancellationPanelProps } from "./JobCancellationPanel";
+import type { JobDeletionBinding } from "./job-deletion-view";
 import {
   jobCreatePanelModel,
   jobCreateStartView
@@ -171,6 +172,25 @@ export function jobCancellationPanelProps({
       onDiscardRecovery: () => state.status === "not-tracked"
         ? commands.cancellation.discard(state)
         : false
+    }
+  };
+}
+
+export function jobDeletionBinding({
+  snapshot,
+  commands
+}: WorkspaceViewProps): JobDeletionBinding {
+  return {
+    state: snapshot.jobScoped.deletion,
+    candidate: snapshot.jobScoped.selectedJob?.observation === "current"
+      ? snapshot.jobScoped.selectedJob
+      : undefined,
+    actions: {
+      onDelete: commands.deletion.delete,
+      onRetry: commands.deletion.retry,
+      onCancelPreparation: commands.deletion.cancelPreparation,
+      onStopWaiting: commands.deletion.stopWaiting,
+      onDiscardRecovery: commands.deletion.discardRecovery
     }
   };
 }

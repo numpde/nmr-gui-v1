@@ -1,124 +1,88 @@
 import type { ReactNode } from "react";
 
-import { ArmedDestructiveAction } from "../../ui/ArmedDestructiveAction";
-import type {
-  JobDeletionPreparing,
-  JobDeletionRunning,
-  JobDeletionState,
-  JobDeletionUnconfirmed
-} from "./job-deletion-state";
-import type { SelectedJob } from "./selected-job-state";
-
-export type JobDeletionPanelActions = Readonly<{
-  onDelete: (candidate: SelectedJob) => void;
-  onRetry: (candidate: JobDeletionUnconfirmed) => void;
-  onCancelPreparation: (candidate: JobDeletionPreparing) => void;
-  onStopWaiting: (candidate: JobDeletionRunning) => void;
-  onDiscardRecovery: (candidate: JobDeletionUnconfirmed) => void;
-}>;
-
-export type JobDeletionPanelProps = Readonly<{
-  state: JobDeletionState;
-  selectedJob: SelectedJob | undefined;
-  actions: JobDeletionPanelActions;
-}>;
+import { JobDeletionAction } from "./JobDeletionAction";
+import {
+  jobDeletionView,
+  type JobDeletionBinding
+} from "./job-deletion-view";
 
 export function JobDeletionPanel({
   state,
-  selectedJob,
+  candidate,
   actions
-}: JobDeletionPanelProps) {
-  const deletionCandidate = selectedJob?.observation === "current"
-    ? selectedJob
-    : undefined;
-
-  if (state.status === "idle") {
-    return deletionCandidate === undefined ? null : (
+}: JobDeletionBinding) {
+  const model = jobDeletionView(state, candidate);
+  if (model.kind === "hidden") return null;
+  if (model.kind === "delete") {
+    return (
       <div className="workflow-actions">
-        <DeletionAction candidate={deletionCandidate} onDelete={actions.onDelete} />
+        <JobDeletionAction candidate={model.candidate} onDelete={actions.onDelete} />
       </div>
     );
   }
-  if (state.status === "preparing") {
+  if (model.kind === "preparing") {
     return (
       <DeletionAttempt>
-        <p role="status">Preparing Job deletion.</p>
+        <p role="status">{model.message}</p>
         <button
           type="button"
           className="secondary-button"
-          onClick={() => actions.onCancelPreparation(state)}
+          onClick={() => actions.onCancelPreparation(model.attempt)}
         >
-          Cancel preparation
+          {model.actionLabel}
         </button>
       </DeletionAttempt>
     );
   }
-  if (state.status === "running") {
+  if (model.kind === "running") {
     return (
       <DeletionAttempt>
-        <p role="status">Waiting for the Job deletion response.</p>
+        <p role="status">{model.message}</p>
         <button
           type="button"
           className="secondary-button"
-          onClick={() => actions.onStopWaiting(state)}
+          onClick={() => actions.onStopWaiting(model.attempt)}
         >
-          Stop waiting
+          {model.actionLabel}
         </button>
       </DeletionAttempt>
     );
   }
-  if (state.status === "unconfirmed") {
+  if (model.kind === "unconfirmed") {
     return (
       <DeletionAttempt>
-        <p role="alert">{state.message}</p>
+        <p role="alert">{model.attempt.message}</p>
         <button
           type="button"
           className="primary-button"
-          onClick={() => actions.onRetry(state)}
+          onClick={() => actions.onRetry(model.attempt)}
         >
-          Retry same deletion
+          {model.retryLabel}
         </button>
         <button
           type="button"
           className="secondary-button"
-          onClick={() => actions.onDiscardRecovery(state)}
+          onClick={() => actions.onDiscardRecovery(model.attempt)}
         >
-          Discard deletion recovery
+          {model.discardLabel}
         </button>
       </DeletionAttempt>
     );
   }
-  if (state.status === "committed") {
+  if (model.kind === "committed") {
     return (
       <DeletionAttempt>
-        <p role="status">Job deleted.</p>
+        <p role="status">{model.message}</p>
       </DeletionAttempt>
     );
   }
   return (
     <DeletionAttempt>
-      <p role="alert">{state.message}</p>
-      {deletionCandidate === undefined ? null : (
-        <DeletionAction candidate={deletionCandidate} onDelete={actions.onDelete} />
+      <p role="alert">{model.message}</p>
+      {model.candidate === undefined ? null : (
+        <JobDeletionAction candidate={model.candidate} onDelete={actions.onDelete} />
       )}
     </DeletionAttempt>
-  );
-}
-
-function DeletionAction({
-  candidate,
-  onDelete
-}: Readonly<{
-  candidate: SelectedJob;
-  onDelete: (candidate: SelectedJob) => void;
-}>) {
-  return (
-    <ArmedDestructiveAction
-      key={candidate.target.selection}
-      label="Delete Job"
-      confirmationLabel="Delete Job?"
-      onConfirm={() => onDelete(candidate)}
-    />
   );
 }
 

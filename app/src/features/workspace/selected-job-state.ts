@@ -26,7 +26,25 @@ export type SelectedJob = Readonly<{
   observation: "current" | "retained" | "conflicted";
 }>;
 
+export type SelectedJobResourceKey = string & Readonly<{
+  __selectedJobResourceKey: never;
+}>;
+
 export type SelectedJobState = SelectedJob | undefined;
+
+/** Identifies the complete authority context behind one selected Job. */
+export function selectedJobResourceKey(
+  selectedJob: SelectedJob
+): SelectedJobResourceKey {
+  const { scope, selection } = selectedJob.target;
+  return JSON.stringify([
+    scope.apiOrigin,
+    scope.credentialRevision,
+    scope.principalRef,
+    scope.projectRef,
+    selection
+  ]) as SelectedJobResourceKey;
+}
 
 export type SelectedJobDetailReadState =
   | { status: "idle" }

@@ -338,6 +338,7 @@
 }
 
 .column-job-cancellation,
+.column-job-deletion,
 .column-job-state-update {
   display: grid;
   gap: 0.5rem;

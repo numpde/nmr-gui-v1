@@ -19,6 +19,7 @@ import { SelectedJobDetailsPanel } from "./SelectedJobDetailsPanel";
 import {
   jobCancellationPanelProps,
   jobCreatePanelProps,
+  jobDeletionBinding,
   selectedJobDetailsPanelProps
 } from "./job-panel-bindings";
 import { JobCancellationPanel } from "./JobCancellationPanel";
@@ -176,6 +177,7 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
     snapshot,
     commands
   });
+  const jobDeletion = jobDeletionBinding({ snapshot, commands });
   const providerSelection = snapshot.jobScoped.providerSelection;
   const providerWorkflow = providerSelection.workflow;
   const providerScope = snapshot.analysisProvider.currentScope;
@@ -249,17 +251,7 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
             onDiscard: commands.stateUpdate.discard
           }}
         />
-        <JobDeletionPanel
-          state={snapshot.jobScoped.deletion}
-          selectedJob={selectedJob}
-          actions={{
-            onDelete: commands.deletion.delete,
-            onRetry: commands.deletion.retry,
-            onCancelPreparation: commands.deletion.cancelPreparation,
-            onStopWaiting: commands.deletion.stopWaiting,
-            onDiscardRecovery: commands.deletion.discardRecovery
-          }}
-        />
+        <JobDeletionPanel {...jobDeletion} />
         <JobCancellationPanel model={jobCancellationPanel.model} actions={jobCancellationPanel.actions} />
       </section>
       <JobProviderSelectionPanel model={providerPanel.model} actions={providerPanel.actions} />

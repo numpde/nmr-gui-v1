@@ -1,0 +1,81 @@
+import type { ReactNode } from "react";
+
+import { JobDeletionAction } from "./JobDeletionAction";
+import type {
+  JobDeletionActions,
+  JobDeletionView
+} from "./job-deletion-view";
+
+export function ColumnJobDeletion({
+  model,
+  actions
+}: Readonly<{
+  model: JobDeletionView;
+  actions: JobDeletionActions;
+}>) {
+  if (model.kind === "hidden") return null;
+  if (model.kind === "delete") {
+    return <ActionGroup>
+      <JobDeletionAction
+        candidate={model.candidate}
+        onDelete={actions.onDelete}
+      />
+    </ActionGroup>;
+  }
+  if (model.kind === "preparing") {
+    return <ActionGroup status={model.message}>
+      <button
+        type="button"
+        onClick={() => actions.onCancelPreparation(model.attempt)}
+      >{model.actionLabel}</button>
+    </ActionGroup>;
+  }
+  if (model.kind === "running") {
+    return <ActionGroup status={model.message}>
+      <button
+        type="button"
+        onClick={() => actions.onStopWaiting(model.attempt)}
+      >{model.actionLabel}</button>
+    </ActionGroup>;
+  }
+  if (model.kind === "unconfirmed") {
+    return <ActionGroup alert={model.attempt.message}>
+      <button type="button" onClick={() => actions.onRetry(model.attempt)}>
+        {model.retryLabel}
+      </button>
+      <button
+        type="button"
+        onClick={() => actions.onDiscardRecovery(model.attempt)}
+      >{model.discardLabel}</button>
+    </ActionGroup>;
+  }
+  if (model.kind === "committed") {
+    return <ActionGroup status={model.message} />;
+  }
+  return <ActionGroup alert={model.message}>
+    {model.candidate === undefined ? null : (
+      <JobDeletionAction
+        candidate={model.candidate}
+        onDelete={actions.onDelete}
+      />
+    )}
+  </ActionGroup>;
+}
+
+function ActionGroup({
+  status,
+  alert,
+  children
+}: Readonly<{
+  status?: string;
+  alert?: string;
+  children?: ReactNode;
+}>) {
+  return <div className="column-job-deletion">
+    <div className="column-workspace__actions">
+      {children}
+      {status === undefined ? null : <span role="status">{status}</span>}
+      {alert === undefined ? null : <span role="alert">{alert}</span>}
+    </div>
+  </div>;
+}
