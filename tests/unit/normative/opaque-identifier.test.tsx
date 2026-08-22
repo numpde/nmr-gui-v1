@@ -37,4 +37,31 @@ describe("OpaqueIdentifier", () => {
 
     expect(writeText).toHaveBeenCalledWith(VALUE);
   });
+
+  it("offers copy only when its displayed value is compacted", () => {
+    const view = render(
+      <OpaqueIdentifier
+        value="job:short"
+        label="Job reference"
+        copy="when-compacted"
+      />
+    );
+
+    expect(screen.getByLabelText("job:short").parentElement?.dataset)
+      .not.toHaveProperty("valueCompacted");
+    expect(screen.queryByRole("button", { name: "Copy Job reference" }))
+      .toBeNull();
+
+    view.rerender(
+      <OpaqueIdentifier
+        value={VALUE}
+        label="result reference"
+        copy="when-compacted"
+      />
+    );
+    expect(screen.getByLabelText(VALUE).parentElement?.dataset.valueCompacted)
+      .toBe("true");
+    expect(screen.getByRole("button", { name: "Copy result reference" }))
+      .toBeTruthy();
+  });
 });

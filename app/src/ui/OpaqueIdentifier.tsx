@@ -10,12 +10,16 @@ export function OpaqueIdentifier({
   copy?: "always" | "when-compacted";
 }) {
   const compactValue = compactOpaqueIdentifier(value);
+  const compacted = compactValue !== value;
   return (
-    <span className="opaque-identifier">
+    <span
+      className="opaque-identifier"
+      data-value-compacted={compacted ? "true" : undefined}
+    >
       <code className="opaque-identifier-value" title={value} aria-label={value}>
         {compactValue}
       </code>
-      {copy === "always" || compactValue !== value ? (
+      {copy === "always" || compacted ? (
         <CopyValueButton value={value} label={label} />
       ) : null}
     </span>

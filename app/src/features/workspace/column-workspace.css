@@ -341,7 +341,16 @@
 
 .column-workspace .opaque-identifier-value {
   min-width: 0;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.column-workspace .opaque-identifier[data-value-compacted="true"]
+  .opaque-identifier-value {
   overflow: hidden;
+  overflow-wrap: normal;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
