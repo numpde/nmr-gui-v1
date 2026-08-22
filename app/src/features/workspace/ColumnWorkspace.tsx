@@ -25,6 +25,7 @@ import {
   analysisResultRequestScope
 } from "./analysis-result-state";
 import { ColumnCredential } from "./ColumnCredential";
+import { ColumnExecutionAttempt } from "./ColumnExecutionAttempt";
 import {
   ColumnJobDetails,
   type ColumnJobDetailsTarget
@@ -811,24 +812,10 @@ function ColumnWorkspaceControls({
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
           {attempts.map((attempt) => (
-            <article
-              className="column-workspace__item"
+            <ColumnExecutionAttempt
               key={attempt.executionAttemptRef}
-            >
-              <strong>
-                <ColumnOpaqueIdentifier
-                  value={attempt.executionAttemptRef}
-                  label="Execution attempt reference"
-                />
-              </strong>
-              <span>{attempt.state.replace("_", " ")}</span>
-              <small>
-                <ColumnOpaqueIdentifier
-                  value={attempt.providerRef}
-                  label="Provider reference"
-                />
-              </small>
-            </article>
+              attempt={attempt}
+            />
           ))}
           <ColumnCollectionState
             current={attemptStateIsCurrent}

@@ -46,6 +46,12 @@ describe("ColumnWorkspace", () => {
     const attempt = executionAttemptRef(
       `execution_attempt:sha256:${"a".repeat(64)}`
     );
+    const failedAttempt = executionAttemptRef(
+      `execution_attempt:sha256:${"c".repeat(64)}`
+    );
+    const progressAttempt = executionAttemptRef(
+      `execution_attempt:sha256:${"d".repeat(64)}`
+    );
     const result = analysisResultRef(
       `analysis_result:sha256:${"b".repeat(64)}`
     );
@@ -229,14 +235,39 @@ describe("ColumnWorkspace", () => {
         executionAttempts: {
           status: "success",
           ...jobScope,
-          attempts: [{
-            executionAttemptRef: attempt,
-            providerRef: provider,
-            state: "succeeded",
-            startedAt: "2026-08-21T10:00:00Z",
-            updatedAt: "2026-08-21T10:01:00Z",
-            providerCondition: null
-          }],
+          attempts: [
+            {
+              executionAttemptRef: attempt,
+              providerRef: provider,
+              state: "succeeded",
+              startedAt: "2026-08-21T10:00:00Z",
+              updatedAt: "2026-08-21T10:01:00Z",
+              providerCondition: null
+            },
+            {
+              executionAttemptRef: failedAttempt,
+              providerRef: provider,
+              state: "failed",
+              startedAt: "2026-08-21T10:02:00Z",
+              updatedAt: "2026-08-21T10:03:00Z",
+              providerCondition: null,
+              providerFailure: {
+                code: "input_rejected",
+                message: "Input does not contain the required spectra."
+              }
+            },
+            {
+              executionAttemptRef: progressAttempt,
+              providerRef: provider,
+              state: "in_progress",
+              startedAt: "2026-08-21T10:04:00Z",
+              updatedAt: "2026-08-21T10:05:00Z",
+              providerCondition: {
+                code: "capacity_wait",
+                observedAt: "2026-08-21T10:04:30Z"
+              }
+            }
+          ],
           cursorHistory: [],
           nextCursor: null
         },
@@ -702,7 +733,38 @@ describe("ColumnWorkspace", () => {
     expect(within(providerCard).getByText("Last hello")).toBeTruthy();
     expect(within(providerCard).getByRole("time").getAttribute("datetime"))
       .toBe("2026-08-21T10:00:00Z");
-    expect(screen.getByLabelText(attempt)).toBeTruthy();
+    const attemptsColumn = screen.getByRole("region", { name: "Attempts" });
+    const succeededAttemptCard = within(attemptsColumn)
+      .getByText("✅ Succeeded").closest("article");
+    if (succeededAttemptCard === null) {
+      throw new Error("Missing succeeded Attempt card.");
+    }
+    expect(within(succeededAttemptCard).getByText("Provider")).toBeTruthy();
+    expect(within(succeededAttemptCard).getByText("Updated")).toBeTruthy();
+    expect(within(succeededAttemptCard).getByLabelText(attempt)).toBeTruthy();
+    expect(within(succeededAttemptCard).getByText("Started")).toBeTruthy();
+
+    const failedAttemptCard = within(attemptsColumn)
+      .getByText("❌ Failed").closest("article");
+    if (failedAttemptCard === null) {
+      throw new Error("Missing failed Attempt card.");
+    }
+    expect(within(failedAttemptCard).getByText("input_rejected")).toBeTruthy();
+    expect(within(failedAttemptCard).getByText(
+      "Input does not contain the required spectra."
+    )).toBeTruthy();
+
+    const progressAttemptCard = within(attemptsColumn)
+      .getByText("⏳ In progress").closest("article");
+    if (progressAttemptCard === null) {
+      throw new Error("Missing in-progress Attempt card.");
+    }
+    expect(within(progressAttemptCard).getByText("Condition code")).toBeTruthy();
+    expect(within(progressAttemptCard).getByText("capacity_wait")).toBeTruthy();
+    const progressUpdated = within(progressAttemptCard)
+      .getByText("Progress updated");
+    expect(progressUpdated.nextElementSibling?.querySelector("time")
+      ?.getAttribute("datetime")).toBe("2026-08-21T10:04:30Z");
     expect(screen.getByLabelText(result)).toBeTruthy();
     const headerActions = [
       screen.getByRole("button", { name: "Add" }),

@@ -601,6 +601,15 @@
   outline-offset: 2px;
 }
 
+.column-execution-attempt__failure-label,
+.column-execution-attempt__failure {
+  grid-column: 1 / -1;
+}
+
+.column-execution-attempt__failure {
+  white-space: pre-wrap;
+}
+
 .column-workspace__actions > :where([role="alert"], [role="status"]) {
   flex: 1 0 100%;
   order: 1;
