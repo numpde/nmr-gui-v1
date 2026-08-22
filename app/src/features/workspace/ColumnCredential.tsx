@@ -12,6 +12,7 @@ import type {
 } from "./credential-import-view";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { ColumnStateIndicator } from "./ColumnStateIndicator";
+import { sameSigningCredentialIdentity } from "./signing-credential-facts";
 import { useCredentialImportViewHandle } from "./use-credential-import-view-handle";
 import { ArmedDestructiveAction } from "../../ui/ArmedDestructiveAction";
 import { SelectableCard } from "./SelectableCard";
@@ -59,15 +60,16 @@ export const ColumnCredential = forwardRef<
   const credential = identity.credential;
   const retryRemember = "retry" in identity.persistence &&
     identity.persistence.retry === "remember";
-  const users = credential === null
-    ? identity.rememberedCredentials.map((facts) => ({ facts, selected: false }))
-    : [
-        { facts: credential, selected: true },
-        ...identity.rememberedCredentials.map((facts) => ({
-          facts,
-          selected: false
-        }))
-      ];
+  const rememberedUsers = identity.rememberedCredentials.map((facts) => {
+    const selected = credential !== null &&
+      sameSigningCredentialIdentity(facts, credential);
+    return { facts: selected ? credential : facts, selected };
+  });
+  const users = credential === null || rememberedUsers.some(({ selected }) =>
+    selected
+  )
+    ? rememberedUsers
+    : [...rememberedUsers, { facts: credential, selected: true }];
   return (
     <div
       className="column-workspace__content"

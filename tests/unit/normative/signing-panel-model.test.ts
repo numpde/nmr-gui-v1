@@ -7,7 +7,10 @@ import {
   signingPanelModel
 } from "../../../src/features/workspace/signing-panel-model";
 import { principalRef } from "../helpers/public-api-refs";
-import { CLIENT_SIGNING_CREDENTIAL_ID } from "../helpers/client-signing-credential";
+import {
+  CLIENT_SIGNING_CREDENTIAL_ID,
+  credentialRef
+} from "../helpers/client-signing-credential";
 import type { SigningCredentialFacts } from "../../../src/features/workspace/signing-credential-facts";
 
 const fingerprint = "A".repeat(43);
@@ -147,6 +150,22 @@ describe("signingPanelModel", () => {
       persistenceError: "Browser storage failed.",
       primaryRetentionAction: "remember"
     });
+  });
+
+  it("excludes the active credential from remembered replacement choices", () => {
+    const otherCredential = Object.freeze({
+      ...credential,
+      credentialId: credentialRef("credential:user:other:initial"),
+      principalRef: principalRef("principal:user:other")
+    });
+    expect(signingPanelModel({
+      credential,
+      rememberedCredentials: [credential, otherCredential],
+      importWorkflow: { status: "closed" },
+      persistence: { status: "remembered" },
+      credentialChangeLocked: false,
+      credentialLockedBySignedMutation: false
+    }).rememberedCredentials).toEqual([otherCredential]);
   });
 
   it("projects busy operations and locks independently", () => {

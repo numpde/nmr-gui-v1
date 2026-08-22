@@ -1399,8 +1399,7 @@ export function Workspace({
     identity: {
       credential: signingCredentialFacts(credential),
       rememberedCredentials: rememberedSigningCredentialFacts(
-        credentialPersistence.rememberedCredentials,
-        credential
+        credentialPersistence.rememberedCredentials
       ),
       importWorkflow: credentialSession.importWorkflow,
       persistence: credentialPersistence.state,

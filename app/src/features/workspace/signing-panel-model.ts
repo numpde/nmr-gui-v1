@@ -8,7 +8,10 @@ import {
   credentialImportIsOpen
 } from "./credential-import-workflow";
 import type { CredentialImportWorkflow } from "./credential-import-workflow";
-import type { SigningCredentialFacts } from "./signing-credential-facts";
+import {
+  sameSigningCredentialIdentity,
+  type SigningCredentialFacts
+} from "./signing-credential-facts";
 
 export type SigningPanelModelInput = Readonly<{
   credential: SigningCredentialFacts | null;
@@ -80,7 +83,10 @@ export function signingPanelModel({
     : "remember";
   return Object.freeze({
     credential,
-    rememberedCredentials: Object.freeze([...rememberedCredentials]),
+    rememberedCredentials: Object.freeze(rememberedCredentials.filter(
+      (remembered) => credential === null ||
+        !sameSigningCredentialIdentity(remembered, credential)
+    )),
     importOpen: credentialImportIsOpen(importWorkflow),
     importing: importWorkflow.status === "importing",
     credentialJsonDraft: importWorkflow.status === "closed"

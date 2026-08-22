@@ -24,16 +24,11 @@ export function signingCredentialFacts(
 }
 
 export function rememberedSigningCredentialFacts(
-  credentials: readonly RememberedSigningCredential[],
-  active: AdmittedSigningCredential | null
+  credentials: readonly RememberedSigningCredential[]
 ): readonly SigningCredentialFacts[] {
-  return Object.freeze(credentials.flatMap((remembered) => {
+  return Object.freeze(credentials.map((remembered) => {
     const credential = remembered.credential;
-    if (
-      credential.credentialId === active?.credentialId &&
-      credential.publicKeyFingerprint === active.publicKeyFingerprint
-    ) return [];
-    return [Object.freeze({
+    return Object.freeze({
       credentialId: credential.credentialId,
       ignoredDocumentKeys: Object.freeze([]),
       principalRef: requirePrincipalRef(
@@ -41,6 +36,14 @@ export function rememberedSigningCredentialFacts(
         credential.principalRef
       ),
       publicKeyFingerprint: credential.publicKeyFingerprint
-    })];
+    });
   }));
+}
+
+export function sameSigningCredentialIdentity(
+  left: SigningCredentialFacts,
+  right: SigningCredentialFacts
+): boolean {
+  return left.credentialId === right.credentialId &&
+    left.publicKeyFingerprint === right.publicKeyFingerprint;
 }

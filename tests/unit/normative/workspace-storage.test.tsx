@@ -265,11 +265,13 @@ describe("Workspace credential storage", () => {
     );
 
     const rememberedUserCard = await screen.findByRole<HTMLButtonElement>(
-      "button",
-      {
-        name: "Load projects for principal:user:other-user"
-      }
+      "button", { name: "Load projects for principal:user:other-user" }
     );
+    const usersColumn = screen.getByRole("region", { name: "Users" });
+    const userOrder = () => within(usersColumn).getAllByRole("button", {
+      name: /^Load projects for /
+    }).map((button) => button.getAttribute("aria-label"));
+    const initialUserOrder = userOrder();
     await user.click(rememberedUserCard);
 
     await waitFor(() => expect(runProjectList).toHaveBeenCalledOnce());
@@ -277,6 +279,7 @@ describe("Workspace credential storage", () => {
       expect.objectContaining({ credentialId: OTHER_CREDENTIAL_ID }),
       expect.anything()
     );
+    expect(userOrder()).toEqual(initialUserOrder);
     expect(rememberedUserCard.getAttribute("aria-pressed")).toBe("true");
     expect(await screen.findByText("project:alpha")).toBeTruthy();
   });
