@@ -605,7 +605,11 @@ function safeJobCreatePreparationIssue(
     return { message, target: "description" };
   }
   if (error.issue.code === "job-create-specification-invalid") {
-    return { message, target: "analysis-input" };
+    return {
+      message,
+      target: "analysis-input",
+      reason: error.issue.reason
+    };
   }
   return { message };
 }

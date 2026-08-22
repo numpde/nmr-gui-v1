@@ -114,6 +114,10 @@ function JobCreateDetails({
     ? model.mode.issue
     : undefined;
   const issueTarget = editingIssue?.target;
+  const issueMessage = editingIssue?.target === "analysis-input" &&
+      editingIssue.reason === "empty"
+    ? undefined
+    : editingIssue?.message;
   return (
     <>
       <article className="column-workspace__item column-job-create__field-card">
@@ -162,7 +166,8 @@ function JobCreateDetails({
             className="column-job-create__textarea column-job-create__analysis-input"
             aria-label="Analysis input"
             aria-invalid={issueTarget === "analysis-input" || undefined}
-            aria-describedby={issueTarget === "analysis-input"
+            aria-describedby={issueTarget === "analysis-input" &&
+                issueMessage !== undefined
               ? "column-job-create-input-issue"
               : undefined}
             placeholder={JOB_ANALYSIS_INPUT_HINT}
@@ -172,9 +177,9 @@ function JobCreateDetails({
               event.currentTarget.value
             )}
           />
-          {issueTarget === "analysis-input"
+          {issueTarget === "analysis-input" && issueMessage !== undefined
             ? <span id="column-job-create-input-issue" role="alert">{
-                editingIssue?.message
+                issueMessage
               }</span>
             : null}
         </div>

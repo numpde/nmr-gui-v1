@@ -1,4 +1,7 @@
-import type { JobSpecification } from "../../api/job-specification";
+import type {
+  JobSpecification,
+  JobSpecificationErrorKind
+} from "../../api/job-specification";
 import type { JobCreateResult, JobCreateSuccess } from "../../api/job-create";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import type { JobReadSuccess } from "../../api/job-read";
@@ -22,10 +25,14 @@ export type JobCreateDraftPatch = Partial<
   Pick<JobCreateDraft, "analysisKindRef" | "description" | "specification">
 >;
 
-export type JobCreateEditingIssue = Readonly<{
-  message: string;
-  target?: "description" | "analysis-input";
-}>;
+export type JobCreateEditingIssue =
+  | Readonly<{ message: string; target?: undefined }>
+  | Readonly<{ message: string; target: "description" }>
+  | Readonly<{
+      message: string;
+      target: "analysis-input";
+      reason: JobSpecificationErrorKind;
+    }>;
 
 type PreparedJobCreateDraft = Readonly<Omit<
   JobCreateDraft,

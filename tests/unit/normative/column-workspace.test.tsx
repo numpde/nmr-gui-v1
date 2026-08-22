@@ -645,6 +645,52 @@ describe("ColumnWorkspace", () => {
     expect(within(jobDetails).getByRole("textbox", {
       name: "Job description"
     })).toBeTruthy();
+    const initialJobCreate = snapshot.jobCreate.workflow;
+    if (initialJobCreate.tag !== "editing") {
+      throw new Error("Expected editing Job-create fixture.");
+    }
+    const showAnalysisInputIssue = (
+      reason: "empty" | "invalid-unicode",
+      message: string
+    ) => {
+      view.rerender(<ColumnWorkspaceView
+        snapshot={{
+          ...snapshot,
+          jobCreate: {
+            ...snapshot.jobCreate,
+            workflow: {
+              tag: "editing",
+              draft: initialJobCreate.draft,
+              issue: { target: "analysis-input", reason, message }
+            }
+          }
+        } as unknown as WorkspaceSnapshot}
+        commands={commands}
+      />);
+      return within(jobDetails).getByRole("textbox", {
+        name: "Analysis input"
+      });
+    };
+    const emptyAnalysisInput = showAnalysisInputIssue(
+      "empty",
+      "Enter analysis input."
+    );
+    expect(emptyAnalysisInput.getAttribute("aria-invalid")).toBe("true");
+    expect(emptyAnalysisInput.getAttribute("aria-describedby")).toBeNull();
+    expect(within(jobDetails).queryByRole("alert")).toBeNull();
+    const invalidInputMessage = "Analysis input contains an invalid character.";
+    const describedAnalysisInput = showAnalysisInputIssue(
+      "invalid-unicode",
+      invalidInputMessage
+    );
+    const issueDescription = describedAnalysisInput.getAttribute(
+      "aria-describedby"
+    );
+    expect(issueDescription).not.toBeNull();
+    expect(document.getElementById(issueDescription!)?.textContent)
+      .toBe(invalidInputMessage);
+    expect(within(jobDetails).getByRole("alert").textContent)
+      .toBe(invalidInputMessage);
     const missingAnalysisSnapshot = {
       ...snapshot,
       projectScope: {

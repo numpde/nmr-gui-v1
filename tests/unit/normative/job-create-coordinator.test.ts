@@ -522,6 +522,26 @@ describe("Job-create coordinator", () => {
     });
   });
 
+  it("preserves an empty analysis-input reason without signing", () => {
+    const controller = createJobCreateController({
+      workflow: createJobCreateWorkflow({ ...DRAFT, specification: "" })
+    });
+    const test = setup(controller);
+    const candidate = controller.read().workflow;
+    if (candidate.tag !== "editing") throw new Error("Expected editing workflow.");
+
+    test.coordinator.submit(candidate);
+
+    expect(controller.read().workflow).toMatchObject({
+      tag: "editing",
+      issue: {
+        target: "analysis-input",
+        reason: "empty"
+      }
+    });
+    expect(test.signPost).not.toHaveBeenCalled();
+  });
+
   it("blocks stale or unauthorized initial submission before preparation", () => {
     const cases: Array<(
       test: ReturnType<typeof setup>,
