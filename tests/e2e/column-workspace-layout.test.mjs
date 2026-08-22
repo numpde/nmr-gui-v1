@@ -38,24 +38,34 @@ test("column workspace keeps fixed columns in the scrolling viewport", {
     assert.ok(initialResultLayout.rightInset >= 0);
     assert.ok(initialResultLayout.rightInset <= 1);
     assert.equal(initialResultLayout.overflowY, "scroll");
-    assert.equal(initialResultLayout.scrollbarGutter, "stable");
+    assert.equal(initialResultLayout.scrollbarGutter, "stable both-edges");
 
     const longCardLayout = await columns.last().evaluate((column) => {
+      const body = column.querySelector(".column-workspace__body");
       const content = column.querySelector(".column-workspace__content");
-      if (!(content instanceof HTMLElement)) {
-        throw new Error("Results column content is missing.");
+      if (!(body instanceof HTMLElement) || !(content instanceof HTMLElement)) {
+        throw new Error("Results column layout is incomplete.");
       }
       const card = document.createElement("article");
       card.className = "column-workspace__item";
       card.textContent = `analysis_result:sha256:${"a".repeat(128)}`;
       card.style.minHeight = "900px";
       content.append(card);
+      const bodyBounds = body.getBoundingClientRect();
+      const cardBounds = card.getBoundingClientRect();
       return {
-        cardWidth: card.getBoundingClientRect().width,
-        contentWidth: content.getBoundingClientRect().width
+        cardWidth: cardBounds.width,
+        contentWidth: content.getBoundingClientRect().width,
+        startInset: cardBounds.left - bodyBounds.left,
+        endInset: bodyBounds.right - cardBounds.right
       };
     });
     assert.ok(longCardLayout.cardWidth <= longCardLayout.contentWidth);
+    assert.ok(longCardLayout.startInset >= 0);
+    assert.ok(longCardLayout.endInset >= 0);
+    assert.ok(Math.abs(
+      longCardLayout.startInset - longCardLayout.endInset
+    ) <= 1);
     assert.equal(longCardLayout.contentWidth, initialResultLayout.contentWidth);
     const populatedWidths = await columns.evaluateAll((elements) =>
       elements.map((element) => element.getBoundingClientRect().width)

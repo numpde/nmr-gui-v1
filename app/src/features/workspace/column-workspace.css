@@ -67,7 +67,7 @@
   align-items: center;
   gap: 0.75rem;
   min-height: 2rem;
-  padding: 1rem 1rem 0;
+  padding: 1rem 0.7rem 0;
 }
 
 .column-workspace__header h2,
@@ -104,7 +104,7 @@
 .column-workspace__body {
   min-height: 0;
   overflow-y: scroll;
-  scrollbar-gutter: stable;
+  scrollbar-gutter: stable both-edges;
 }
 
 .column-workspace__content {
@@ -113,7 +113,7 @@
   box-sizing: border-box;
   gap: 0.75rem;
   min-height: 100%;
-  padding: 1rem;
+  padding: 1rem 0.7rem;
 }
 
 .column-workspace-root button {
