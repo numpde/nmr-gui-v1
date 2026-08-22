@@ -7,14 +7,16 @@ import { forwardRef } from "react";
 type AdmittedButtonBaseProps = Omit<
   ButtonHTMLAttributes<HTMLButtonElement>,
   "aria-disabled" | "disabled" | "onClick"
-> & {
-  blocked: boolean;
-  busy?: boolean;
-};
+>;
 
 type AdmittedButtonProps = AdmittedButtonBaseProps & (
-  | { blocked: true; onClick?: never }
-  | { blocked: boolean; onClick: MouseEventHandler<HTMLButtonElement> }
+  | { blocked: true; busy?: boolean; onClick?: never }
+  | { blocked?: boolean; busy: true; onClick?: never }
+  | {
+      blocked: boolean;
+      busy?: boolean;
+      onClick: MouseEventHandler<HTMLButtonElement>;
+    }
 );
 
 export const AdmittedButton = forwardRef<

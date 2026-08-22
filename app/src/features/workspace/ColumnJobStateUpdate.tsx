@@ -2,6 +2,8 @@ import type {
   JobStateUpdateActions,
   JobStateUpdatePanelModel
 } from "./job-state-update-panel-model";
+import { AdmittedButton } from "../../ui/AdmittedButton";
+import { StableButtonLabel } from "../../ui/StableButtonLabel";
 import { columnJobStateActionLabel } from "./column-job-state-display";
 
 export function ColumnJobStateUpdate({
@@ -30,8 +32,6 @@ export function ColumnJobStateUpdate({
     : model.kind === "unconfirmed"
       ? model.desiredState
       : model.operation.desiredState;
-  const pending = model.kind === "preparing" || model.kind === "running";
-  const disabled = pending || model.kind === "unconfirmed";
   const refreshCandidate = model.kind === "unconfirmed"
     ? model.refreshCandidate
     : undefined;
@@ -41,20 +41,31 @@ export function ColumnJobStateUpdate({
   >
     {desiredState === undefined ? null : (
       <div className="column-workspace__actions">
-        <button
-          type="button"
-          disabled={disabled}
-          aria-busy={pending}
-          onClick={model.kind === "action"
-            ? () => actions.onUpdate(model.candidate)
-            : undefined}
-        >
-          {columnJobStateActionLabel(desiredState)}
-        </button>
+        {model.kind === "action" ? (
+          <AdmittedButton
+            blocked={false}
+            onClick={() => actions.onUpdate(model.candidate)}
+          >
+            <JobStateActionLabel desiredState={desiredState} />
+          </AdmittedButton>
+        ) : model.kind === "unconfirmed" ? (
+          <AdmittedButton
+            blocked
+            aria-describedby="column-job-state-update-unconfirmed"
+          >
+            <JobStateActionLabel desiredState={desiredState} />
+          </AdmittedButton>
+        ) : (
+          <AdmittedButton busy blocked={false}>
+            <JobStateActionLabel desiredState={desiredState} />
+          </AdmittedButton>
+        )}
       </div>
     )}
     {model.kind === "unconfirmed" ? <>
-      <p role="alert">{model.recovery.message}</p>
+      <p id="column-job-state-update-unconfirmed" role="alert">
+        {model.recovery.message}
+      </p>
       <div className="column-workspace__actions">
         {refreshCandidate === undefined ? null : (
           <button
@@ -70,4 +81,15 @@ export function ColumnJobStateUpdate({
       </div>
     </> : null}
   </section>;
+}
+
+function JobStateActionLabel({
+  desiredState
+}: Readonly<{ desiredState: "open" | "closed" }>) {
+  const label = columnJobStateActionLabel(desiredState);
+  return <StableButtonLabel alternatives={[
+    columnJobStateActionLabel(desiredState === "open" ? "closed" : "open")
+  ]}>
+    {label}
+  </StableButtonLabel>;
 }

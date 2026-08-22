@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import "./armed-destructive-action.css";
+import { StableButtonLabel } from "./StableButtonLabel";
 
 const ARMING_DURATION_MS = 2500;
 
@@ -12,6 +12,7 @@ type ArmedDestructiveActionSharedProps = Readonly<{
   blocked?: boolean;
   disabled?: boolean;
   className?: string;
+  reserveLabelWidth?: boolean;
   "aria-describedby"?: string | undefined;
 }>;
 
@@ -37,6 +38,7 @@ export function ArmedDestructiveAction({
   blocked = false,
   disabled = false,
   className,
+  reserveLabelWidth = false,
   "aria-describedby": ariaDescribedBy,
   ...control
 }: ArmedDestructiveActionProps) {
@@ -122,12 +124,13 @@ export function ArmedDestructiveAction({
         }
       }}
     >
-      {children ?? (
-        <span className="armed-destructive-action__labels" aria-hidden="true">
-          <span data-visible={!armed}>{label}</span>
-          <span data-visible={armed}>{confirmationLabel}</span>
-        </span>
-      )}
+      {children ?? (reserveLabelWidth
+        ? <StableButtonLabel alternatives={[
+            armed ? label : confirmationLabel
+          ]}>
+            {armed ? confirmationLabel : label}
+          </StableButtonLabel>
+        : armed ? confirmationLabel : label)}
     </button>
   );
 }

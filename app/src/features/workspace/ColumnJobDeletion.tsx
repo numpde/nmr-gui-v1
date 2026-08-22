@@ -19,6 +19,7 @@ export function ColumnJobDeletion({
       <JobDeletionAction
         candidate={model.candidate}
         onDelete={actions.onDelete}
+        reserveLabelWidth
       />
     </ActionGroup>;
   }
@@ -57,6 +58,7 @@ export function ColumnJobDeletion({
       <JobDeletionAction
         candidate={model.candidate}
         onDelete={actions.onDelete}
+        reserveLabelWidth
       />
     )}
   </ActionGroup>;

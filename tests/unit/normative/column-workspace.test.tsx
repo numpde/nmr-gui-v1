@@ -414,7 +414,8 @@ describe("ColumnWorkspace", () => {
       { name: "Pause Job" }
     );
     expect(uncertainPause).toBe(pauseJob);
-    expect(uncertainPause.disabled).toBe(true);
+    expect(uncertainPause.disabled).toBe(false);
+    expect(uncertainPause.getAttribute("aria-disabled")).toBe("true");
     expect(within(jobDetails).getByRole("alert")).toBeTruthy();
     expect(within(jobDetails).getByRole("button", { name: "Refresh Job" }))
       .toBeTruthy();

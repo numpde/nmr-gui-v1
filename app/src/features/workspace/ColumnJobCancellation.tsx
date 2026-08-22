@@ -40,6 +40,7 @@ export function ColumnJobCancellation({
             armed={confirming !== null}
             label="Cancel Job"
             confirmationLabel="Cancel Job?"
+            reserveLabelWidth
             blocked={confirming !== null && !confirming.confirmationAllowed}
             aria-describedby={confirming !== null && !confirming.confirmationAllowed
               ? "column-job-cancellation-confirmation-status"
@@ -75,8 +76,13 @@ function SelectedAction({
   switch (view.kind) {
     case "conflicted":
       return <div className="column-workspace__actions">
-        <button type="button" disabled>Cancel Job</button>
-        <span role="alert">{view.alertMessage}</span>
+        <AdmittedButton
+          blocked
+          aria-describedby="column-job-cancellation-conflict"
+        >Cancel Job</AdmittedButton>
+        <span id="column-job-cancellation-conflict" role="alert">
+          {view.alertMessage}
+        </span>
       </div>;
     case "retained":
       return <UnavailableCancellationAction message={view.message} />;
