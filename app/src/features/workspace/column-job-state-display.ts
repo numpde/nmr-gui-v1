@@ -1,7 +1,7 @@
 import type { JobAdmissionState, JobState } from "../../api/job-state";
 
 const JOB_STATE_DISPLAY = {
-  open: { glyph: "⏳", label: "Open" },
+  open: { glyph: "▶", label: "Open" },
   closed: { glyph: "⏸", label: "Paused" },
   cancelled: { glyph: "❌", label: "Cancelled" }
 } as const satisfies Readonly<Record<JobState, {
