@@ -53,17 +53,27 @@ export function ColumnStateIndicator({
   kind,
   label
 }: ColumnStateIndicatorProps) {
-  const loading = kind === "loading";
-  const symbol = loading ? "↻" : kind === "empty" ? "∅" : "?";
   return (
     <p className="column-workspace__state-indicator" role="status">
+      <ColumnStateSymbol kind={kind} label={label} />
+    </p>
+  );
+}
+
+export function ColumnStateSymbol({
+  kind,
+  label
+}: ColumnStateIndicatorProps) {
+  const loading = kind === "loading";
+  return (
+    <>
       <span
         aria-hidden="true"
         className={loading
           ? "column-workspace__loading-symbol"
           : undefined}
-      >{symbol}</span>
+      >{loading ? "↻" : kind === "empty" ? "∅" : "?"}</span>
       <span className="column-workspace__state-label">{label}</span>
-    </p>
+    </>
   );
 }

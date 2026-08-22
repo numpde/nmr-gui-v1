@@ -58,9 +58,21 @@ export type JobProviderSelectionEditorView =
       confirmation: "replace-all" | "clear-all";
       intendedProviders: readonly ProviderSelectionDisplayItem[];
     }>
-  | Readonly<{ kind: "preparing"; message: "Preparing provider selection update." }>
-  | Readonly<{ kind: "running"; message: "Updating provider selection." }>
-  | Readonly<{ kind: "preparation-failed"; message: string }>
+  | Readonly<{
+      kind: "preparing";
+      message: "Preparing provider selection update.";
+      intendedProviders: readonly ProviderSelectionDisplayItem[];
+    }>
+  | Readonly<{
+      kind: "running";
+      message: "Updating provider selection.";
+      intendedProviders: readonly ProviderSelectionDisplayItem[];
+    }>
+  | Readonly<{
+      kind: "preparation-failed";
+      message: string;
+      intendedProviders: readonly ProviderSelectionDisplayItem[];
+    }>
   | Readonly<{ kind: "rejected"; message: string; editDisabled: boolean }>
   | Readonly<{ kind: "observed"; message: string; editDisabled: boolean }>;
 
@@ -69,6 +81,7 @@ export type JobProviderSelectionUncertaintyView = Readonly<{
   heading: "Update unconfirmed" | "Previous update unconfirmed";
   message: string;
   latestReadFailure: string | null;
+  canReconcile: boolean;
   jobRef: string;
   intendedProviders: readonly ProviderSelectionDisplayItem[];
   retainedContext: Readonly<{
@@ -166,6 +179,7 @@ function uncertaintyView(
     heading: retained ? "Previous update unconfirmed" : "Update unconfirmed",
     message: value.outcome.message,
     latestReadFailure: value.lastReadFailure?.message ?? null,
+    canReconcile: selected,
     jobRef: value.scope.jobRef,
     intendedProviders: displayItems(value.intendedProviderRefs, providers),
     retainedContext: retained ? freeze({
@@ -258,13 +272,25 @@ export function jobProviderSelectionPanelModel(
         });
         break;
       case "preparing":
-        editor = freeze({ kind: "preparing", message: "Preparing provider selection update." as const });
+        editor = freeze({
+          kind: "preparing",
+          message: "Preparing provider selection update." as const,
+          intendedProviders: displayItems(workflow.intendedProviderRefs, providers)
+        });
         break;
       case "running":
-        editor = freeze({ kind: "running", message: "Updating provider selection." as const });
+        editor = freeze({
+          kind: "running",
+          message: "Updating provider selection." as const,
+          intendedProviders: displayItems(workflow.intendedProviderRefs, providers)
+        });
         break;
       case "preparation-failed":
-        editor = freeze({ kind: "preparation-failed", message: workflow.message });
+        editor = freeze({
+          kind: "preparation-failed",
+          message: workflow.message,
+          intendedProviders: displayItems(workflow.intendedProviderRefs, providers)
+        });
         break;
       case "rejected":
         editor = freeze({

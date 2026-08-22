@@ -188,6 +188,40 @@
   background: #fff;
 }
 
+.column-provider-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+
+.column-provider-card__selection {
+  display: grid;
+  place-items: center;
+  width: var(--column-control-size);
+  height: var(--column-control-size);
+}
+
+.column-provider-card__selection-marker {
+  color: #5040c9;
+  font-weight: 700;
+}
+
+.column-provider-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.column-provider-card__availability {
+  color: #596275;
+}
+
+.column-job-providers__summary {
+  height: 3em;
+  overflow: hidden;
+}
+
 .column-workspace__selectable-card {
   position: relative;
   display: grid;

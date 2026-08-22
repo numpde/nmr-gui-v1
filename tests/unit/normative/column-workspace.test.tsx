@@ -93,6 +93,10 @@ describe("ColumnWorkspace", () => {
     const deleteJob = vi.fn();
     const startNewJob = vi.fn();
     const readCommittedJob = vi.fn(() => true);
+    const beginProviderEdit = vi.fn();
+    const toggleProvider = vi.fn();
+    const applyProviderEdit = vi.fn();
+    const discardProviderEdit = vi.fn();
     const writeText = vi.fn(() => new Promise<void>(() => undefined));
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
@@ -203,6 +207,14 @@ describe("ColumnWorkspace", () => {
         descriptionUpdateBlocked: false,
         deletion: { status: "idle" },
         stateUpdate: { status: "idle" },
+        providerSelection: {
+          workflow: {
+            status: "ready",
+            scope: jobScope,
+            currentProviderRefs: [provider]
+          },
+          recovery: null
+        },
         cancellation: {
           state: { status: "idle" },
           target: undefined,
@@ -294,6 +306,17 @@ describe("ColumnWorkspace", () => {
         stopWaiting: vi.fn(),
         discardRecovery: vi.fn()
       },
+      providerSelection: {
+        read: vi.fn(),
+        beginEdit: beginProviderEdit,
+        toggle: toggleProvider,
+        clear: vi.fn(),
+        preview: vi.fn(),
+        cancel: vi.fn(),
+        confirm: vi.fn(),
+        applyEdit: applyProviderEdit,
+        discardEdit: discardProviderEdit
+      },
       executionAttempts: { refresh: refreshAttempts },
       analysisResults: { refresh: refreshResults }
     } as unknown as WorkspaceCommands;
@@ -340,6 +363,45 @@ describe("ColumnWorkspace", () => {
       "Results"
     ]);
     const jobDetails = screen.getByRole("region", { name: "Job details" });
+    const providerSelectionRegion = within(jobDetails).getByRole("region", {
+      name: "Job providers"
+    });
+    fireEvent.click(within(providerSelectionRegion).getByRole("button", {
+      name: "Edit"
+    }));
+    expect(beginProviderEdit).toHaveBeenCalledWith(
+      snapshot.jobScoped.providerSelection.workflow
+    );
+    const providerDraft = {
+      status: "draft" as const,
+      scope: jobScope,
+      currentProviderRefs: [provider],
+      draftProviderRefs: []
+    };
+    view.rerender(<ColumnWorkspaceView
+      snapshot={{
+        ...snapshot,
+        jobScoped: {
+          ...snapshot.jobScoped,
+          providerSelection: {
+            workflow: providerDraft,
+            recovery: null
+          }
+        }
+      }}
+      commands={commands}
+    />);
+    fireEvent.click(within(screen.getByRole("region", {
+      name: "Providers"
+    })).getByRole("checkbox"));
+    expect(toggleProvider).toHaveBeenCalledWith(providerDraft, provider, true);
+    fireEvent.click(within(jobDetails).getByRole("button", { name: "Save" }));
+    expect(applyProviderEdit).toHaveBeenCalledWith(providerDraft);
+    fireEvent.click(within(jobDetails).getByRole("button", { name: "Cancel" }));
+    expect(discardProviderEdit).toHaveBeenCalledWith(providerDraft);
+    view.rerender(
+      <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
+    );
     const selectedJobCard = within(jobDetails).getByText("Reference job")
       .closest("article");
     if (selectedJobCard === null) throw new Error("Missing selected Job card.");
@@ -962,6 +1024,14 @@ describe("ColumnWorkspace", () => {
       },
       jobScoped: {
         ...snapshot.jobScoped,
+        providerSelection: {
+          workflow: {
+            status: "ready",
+            scope: jobScope,
+            currentProviderRefs: []
+          },
+          recovery: null
+        },
         executionAttempts: {
           ...snapshot.jobScoped.executionAttempts,
           attempts: []

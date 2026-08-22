@@ -24,13 +24,19 @@ import {
 } from "./job-state-update-panel-model";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { ColumnJobCancellation } from "./ColumnJobCancellation";
-import { ColumnStateIndicator } from "./ColumnStateIndicator";
+import {
+  ColumnStateIndicator,
+  ColumnStateSymbol
+} from "./ColumnStateIndicator";
 import {
   JOB_ANALYSIS_INPUT_HINT,
   JOB_DESCRIPTION_HINT
 } from "./job-input-hints";
 import { RelativeTime } from "../RelativeTime";
 import { AdmittedButton } from "../../ui/AdmittedButton";
+import type { JobProviderSelectionPanelActions } from "./JobProviderSelectionPanel";
+import type { ColumnJobProviderSelection } from "./column-job-provider-selection";
+import type { JobProviderSelectionEditActions } from "./job-panel-bindings";
 
 export type ColumnJobDetailsTarget = "job-create" | "selected-job";
 
@@ -40,6 +46,9 @@ export function ColumnJobDetails({
   selectedJob,
   selectedJobIsCurrent,
   selectedJobInputIsLoading,
+  providerSelection,
+  providerSelectionActions,
+  providerSelectionEditActions,
   stateUpdate,
   cancellation,
   deletion
@@ -49,6 +58,9 @@ export function ColumnJobDetails({
   selectedJob: SelectedJobDetailsPanelProps;
   selectedJobIsCurrent: boolean;
   selectedJobInputIsLoading: boolean;
+  providerSelection: ColumnJobProviderSelection;
+  providerSelectionActions: JobProviderSelectionPanelActions;
+  providerSelectionEditActions: JobProviderSelectionEditActions;
   stateUpdate: JobStateUpdateBinding;
   cancellation: JobCancellationPanelProps;
   deletion: JobDeletionBinding;
@@ -99,6 +111,9 @@ export function ColumnJobDetails({
                 selected={selected}
                 inputIsLoading={selectedJobInputIsLoading}
                 actions={selectedJob.actions}
+                providerSelection={providerSelection}
+                providerSelectionActions={providerSelectionActions}
+                providerSelectionEditActions={providerSelectionEditActions}
               />
             )
           )}
@@ -304,11 +319,17 @@ function JobCreateActions({
 function SelectedJobDetails({
   selected,
   inputIsLoading,
-  actions
+  actions,
+  providerSelection,
+  providerSelectionActions,
+  providerSelectionEditActions
 }: Readonly<{
   selected: SelectedJobDetailsView;
   inputIsLoading: boolean;
   actions: SelectedJobDetailsPanelProps["actions"];
+  providerSelection: ColumnJobProviderSelection;
+  providerSelectionActions: JobProviderSelectionPanelActions;
+  providerSelectionEditActions: JobProviderSelectionEditActions;
 }>) {
   return (
     <>
@@ -342,6 +363,11 @@ function SelectedJobDetails({
           actions={actions}
         />
       </article>
+      <JobProviderSelection
+        selection={providerSelection}
+        actions={providerSelectionActions}
+        editActions={providerSelectionEditActions}
+      />
       <section
         className="column-workspace__item"
         aria-label="Analysis input"
@@ -354,6 +380,110 @@ function SelectedJobDetails({
       </section>
     </>
   );
+}
+
+function JobProviderSelection({
+  selection,
+  actions,
+  editActions
+}: Readonly<{
+  selection: ColumnJobProviderSelection;
+  actions: JobProviderSelectionPanelActions;
+  editActions: JobProviderSelectionEditActions;
+}>) {
+  if (!selection.visible) return null;
+  const state = selection.state;
+  const summary = providerSelectionSummary(state);
+  return (
+    <section
+      className="column-workspace__item column-job-providers"
+      aria-label="Job providers"
+    >
+      <strong>Providers</strong>
+      <div
+        className="column-job-providers__summary"
+        aria-live="polite"
+        title={summary}
+      >
+        {state.kind === "unknown" ? (
+          <ColumnStateSymbol
+            kind={state.loading ? "loading" : "unknown"}
+            label={summary}
+          />
+        ) : (
+          <span>{summary}</span>
+        )}
+      </div>
+      <div className="column-workspace__actions column-job-providers__actions">
+        {state.kind === "unknown" || state.kind === "unconfirmed" ? (
+          <button
+            type="button"
+            disabled={state.kind === "unknown"
+              ? state.loading
+              : !state.canLoad}
+            aria-busy={state.kind === "unknown" && state.loading}
+            onClick={actions.onRead}
+          >Load</button>
+        ) : state.kind === "ready" ? (
+          <button
+            type="button"
+            disabled={state.editDisabled}
+            onClick={actions.onBeginEdit}
+          >Edit</button>
+        ) : state.kind === "saving" ? (
+          <>
+            <button type="button" disabled aria-busy="true">Save</button>
+            <button type="button" disabled>Cancel</button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              disabled={state.saveDisabled}
+              onClick={editActions.onApplyEdit}
+            >Save</button>
+            <button type="button" onClick={editActions.onDiscardEdit}>Cancel</button>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function providerSelectionSummary(
+  state: ColumnJobProviderSelection["state"]
+): string {
+  switch (state.kind) {
+    case "unknown":
+    case "unconfirmed":
+      return state.message;
+    case "editing":
+      return providerStatus(providerDelta(state), state.message);
+    case "ready":
+      return providerStatus(providerCount(state.selectedCount), state.message);
+    case "saving":
+      return `${providerCount(state.selectedCount)} · ${state.message}`;
+  }
+}
+
+function providerStatus(summary: string, message: string | null): string {
+  return message === null ? summary : `${summary} · ${message}`;
+}
+
+function providerCount(count: number): string {
+  return `${count} ${count === 1 ? "provider" : "providers"} selected`;
+}
+
+function providerDelta(
+  state: Extract<ColumnJobProviderSelection["state"], { kind: "editing" }>
+): string {
+  const changes = [
+    state.addedCount === 0 ? null : `${state.addedCount} added`,
+    state.removedCount === 0 ? null : `${state.removedCount} removed`
+  ].filter((value): value is string => value !== null);
+  return `${providerCount(state.selectedCount)}${
+    changes.length === 0 ? " · no changes" : ` · ${changes.join(" · ")}`
+  }`;
 }
 
 function AdditionalJobDetails({

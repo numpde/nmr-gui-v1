@@ -50,8 +50,10 @@ import {
   jobCancellationPanelProps,
   jobCreatePanelProps,
   jobDeletionBinding,
+  jobProviderSelectionPanelProps,
   selectedJobDetailsPanelProps
 } from "./job-panel-bindings";
+import { columnJobProviderSelection } from "./column-job-provider-selection";
 import type { JobCreatePanelMode } from "./job-create-panel-model";
 import type { WorkspaceViewProps } from "./workspace-view";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
@@ -359,6 +361,16 @@ function ColumnWorkspaceControls({
     snapshot,
     commands
   });
+  const providerSelectionPanel = jobProviderSelectionPanelProps({
+    snapshot,
+    commands
+  });
+  const providerSelection = columnJobProviderSelection(
+    providerSelectionPanel.model,
+    providers,
+    providerSelectionPanel.availableProviders,
+    providerSelectionPanel.directoryApplicable
+  );
 
   return (
     <>
@@ -477,30 +489,71 @@ function ColumnWorkspaceControls({
         )}
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
-          {providers.map((provider) => (
-            <article className="column-workspace__item" key={provider.providerRef}>
-              <strong>{provider.displayName}</strong>
-              <span>{provider.offeringDescription}</span>
-              <dl className="column-workspace__facts">
-                <dt>Last hello</dt>
-                <dd><RelativeTime timestamp={provider.lastHelloAt} /></dd>
-                <dt>About</dt>
-                <dd>{provider.providerDescription}</dd>
-                <dt>Reference</dt>
-                <dd>
-                  <ColumnOpaqueIdentifier
-                    value={provider.providerRef}
-                    label="Provider reference"
+          {providerSelection.cards.map((card) => (
+            <article
+              className="column-workspace__item column-provider-card"
+              key={card.providerRef}
+            >
+              <div className="column-provider-card__body">
+                <strong>{card.label}</strong>
+                {card.unadvertised ? (
+                  <small className="column-provider-card__availability">
+                    Not currently advertised
+                  </small>
+                ) : card.provider === undefined ? null : (
+                  <>
+                    <span>{card.provider.offeringDescription}</span>
+                    <dl className="column-workspace__facts">
+                      <dt>Last hello</dt>
+                      <dd>
+                        <RelativeTime timestamp={card.provider.lastHelloAt} />
+                      </dd>
+                      <dt>About</dt>
+                      <dd>{card.provider.providerDescription}</dd>
+                      <dt>Reference</dt>
+                      <dd>
+                        <ColumnOpaqueIdentifier
+                          value={card.providerRef}
+                          label="Provider reference"
+                        />
+                      </dd>
+                    </dl>
+                  </>
+                )}
+              </div>
+              <span className="column-provider-card__selection">
+                {!providerSelection.visible || card.selected === null ? null :
+                  card.editable ? (
+                  <input
+                    type="checkbox"
+                    aria-label={`${card.label} selected for Job${
+                      card.unadvertised ? "; not currently advertised" : ""
+                    }`}
+                    checked={card.selected}
+                    onChange={(event) => providerSelectionPanel.actions
+                      .onToggleProvider(
+                        card.providerRef,
+                        event.currentTarget.checked
+                      )}
                   />
-                </dd>
-              </dl>
+                ) : (
+                  <span className="column-provider-card__selection-marker">
+                    <span aria-hidden="true">{card.selected ? "✓" : "○"}</span>
+                    <span className="column-workspace__state-label">
+                      {card.label} is {card.selected
+                        ? "selected"
+                        : "not selected"} for Job
+                    </span>
+                  </span>
+                )}
+              </span>
             </article>
           ))}
           <ColumnCollectionState
             current={providerStateIsCurrent}
             loading={providersLoading}
             succeeded={providerState.status === "success"}
-            shownCount={providers.length}
+            shownCount={providerSelection.cards.length}
             labels={{
               unknown: "Providers unknown.",
               loading: "Loading providers.",
@@ -670,6 +723,9 @@ function ColumnWorkspaceControls({
           selectedJob={selectedJobDetailsPanel}
           selectedJobIsCurrent={selectedJobIsCurrent}
           selectedJobInputIsLoading={selectedJobInputIsLoading}
+          providerSelection={providerSelection}
+          providerSelectionActions={providerSelectionPanel.actions}
+          providerSelectionEditActions={providerSelectionPanel.editActions}
           stateUpdate={{
             state: snapshot.jobScoped.stateUpdate,
             selectedJob,

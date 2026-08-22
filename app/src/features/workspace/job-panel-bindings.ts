@@ -18,6 +18,19 @@ import { credentialImportIsRunning } from "./credential-import-workflow";
 import { analysisProviderItemsForScope } from "./analysis-provider-discovery-state";
 import { jobProviderSelectionPanelModel } from "./job-provider-selection-panel-model";
 import type { SelectedJobResourceSelection } from "./selected-job-state";
+import type { AnalysisProviderListItem } from "../../api/analysis-provider-list";
+
+export type JobProviderSelectionEditActions = Readonly<{
+  onApplyEdit: () => void;
+  onDiscardEdit: () => void;
+}>;
+
+export type JobProviderSelectionBinding = JobProviderSelectionPanelProps &
+  Readonly<{
+    editActions: JobProviderSelectionEditActions;
+    availableProviders: readonly AnalysisProviderListItem[];
+    directoryApplicable: boolean;
+  }>;
 
 export function jobCreatePanelProps({
   snapshot,
@@ -183,7 +196,7 @@ export function jobCancellationPanelProps({
 export function jobProviderSelectionPanelProps({
   snapshot,
   commands
-}: WorkspaceViewProps): JobProviderSelectionPanelProps {
+}: WorkspaceViewProps): JobProviderSelectionBinding {
   const selectedJob = snapshot.jobScoped.selectedJob;
   const currentJobScope = snapshot.jobScoped.currentJobScope;
   const workflow = snapshot.jobScoped.providerSelection.workflow;
@@ -192,15 +205,15 @@ export function jobProviderSelectionPanelProps({
       ? { identityConflictJobRef: selectedJob.target.selection }
       : currentJobScope === undefined ? {} : { currentJobScope };
   const providerScope = snapshot.analysisProvider.currentScope;
-  const availableProviders = providerScope === undefined ||
-      selectedJob === undefined ||
-      selectedJob.snapshot.analysisKindRef !== providerScope.analysisKindRef
-    ? []
-    : analysisProviderItemsForScope(
-      snapshot.analysisProvider.state,
-      providerScope
-    );
+  const directoryApplicable = providerScope !== undefined &&
+    selectedJob !== undefined &&
+    selectedJob.snapshot.analysisKindRef === providerScope.analysisKindRef;
+  const availableProviders = directoryApplicable && providerScope !== undefined
+    ? analysisProviderItemsForScope(snapshot.analysisProvider.state, providerScope)
+    : [];
   return {
+    availableProviders,
+    directoryApplicable,
     model: jobProviderSelectionPanelModel({
       state: snapshot.jobScoped.providerSelection,
       selection: selectedResource,
@@ -245,6 +258,24 @@ export function jobProviderSelectionPanelProps({
           workflow.status === "preview-replace" ||
           workflow.status === "preview-clear"
         ) commands.providerSelection.confirm(workflow);
+      }
+    },
+    editActions: {
+      onApplyEdit: () => {
+        if (
+          workflow.status === "draft" ||
+          workflow.status === "preview-replace" ||
+          workflow.status === "preview-clear" ||
+          workflow.status === "preparation-failed"
+        ) commands.providerSelection.applyEdit(workflow);
+      },
+      onDiscardEdit: () => {
+        if (
+          workflow.status === "draft" ||
+          workflow.status === "preview-replace" ||
+          workflow.status === "preview-clear" ||
+          workflow.status === "preparation-failed"
+        ) commands.providerSelection.discardEdit(workflow);
       }
     }
   };
