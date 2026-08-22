@@ -8,10 +8,7 @@ import type {
   SelectedJobDetailsView
 } from "./selected-job-details-panel-model";
 import type { SelectedJobDetailsPanelProps } from "./SelectedJobDetailsPanel";
-import {
-  ColumnJobStateUpdate,
-  columnJobStateUpdateIsVisible
-} from "./ColumnJobStateUpdate";
+import { ColumnJobStateUpdate } from "./ColumnJobStateUpdate";
 import { columnJobStateSentence } from "./column-job-state-display";
 import {
   jobStateUpdatePanelModel,
@@ -56,10 +53,10 @@ export function ColumnJobDetails({
     stateUpdate.selectedJob
   );
   const showSelectedAction = target === "selected-job" && selectedJobIsCurrent;
-  const stateUpdateVisible = columnJobStateUpdateIsVisible(
-    stateUpdateModel,
-    showSelectedAction
-  );
+  const visibleStateUpdate = stateUpdateModel.kind === "hidden" ||
+    (stateUpdateModel.kind === "action" && !showSelectedAction)
+    ? null
+    : stateUpdateModel;
   return (
     <div className="column-workspace__content" data-horizontal-pan-background>
       {target === "job-create" ? (
@@ -77,7 +74,7 @@ export function ColumnJobDetails({
             />
           )}
           {selected === null && unrelatedRecovery === null &&
-            !cancellationVisible && !stateUpdateVisible ? (
+            !cancellationVisible && visibleStateUpdate === null ? (
             <ColumnStateIndicator kind="unknown" label="Job details unknown." />
           ) : (
             selected === null ? null : (
@@ -90,15 +87,16 @@ export function ColumnJobDetails({
           )}
         </>
       )}
-      <ColumnJobStateUpdate
-        model={stateUpdateModel}
-        showSelectedAction={showSelectedAction}
-        actions={stateUpdate.actions}
-      />
+      {visibleStateUpdate === null ? null : (
+        <ColumnJobStateUpdate
+          model={visibleStateUpdate}
+          actions={stateUpdate.actions}
+        />
+      )}
       <ColumnJobCancellation
         model={cancellation.model}
         actions={cancellation.actions}
-        showSelectedAction={target === "selected-job" && selectedJobIsCurrent}
+        showSelectedAction={showSelectedAction}
       />
     </div>
   );

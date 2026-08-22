@@ -6,14 +6,11 @@ import { columnJobStateActionLabel } from "./column-job-state-display";
 
 export function ColumnJobStateUpdate({
   model,
-  showSelectedAction,
   actions
 }: Readonly<{
-  model: JobStateUpdatePanelModel;
-  showSelectedAction: boolean;
+  model: Exclude<JobStateUpdatePanelModel, { kind: "hidden" }>;
   actions: JobStateUpdateActions;
 }>) {
-  if (!columnJobStateUpdateIsVisible(model, showSelectedAction)) return null;
   if (model.kind === "failed") {
     return <section
       className="column-job-state-update"
@@ -73,12 +70,4 @@ export function ColumnJobStateUpdate({
       </div>
     </> : null}
   </section>;
-}
-
-export function columnJobStateUpdateIsVisible(
-  model: JobStateUpdatePanelModel,
-  showSelectedAction: boolean
-): model is Exclude<JobStateUpdatePanelModel, { kind: "hidden" }> {
-  return model.kind !== "hidden" &&
-    (model.kind !== "action" || showSelectedAction);
 }
