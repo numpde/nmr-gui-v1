@@ -138,13 +138,18 @@ function setup(initial: JobProviderSelectionState = {
   };
 }
 
-function preview(controller: JobProviderSelectionController) {
+function draft(controller: JobProviderSelectionController) {
   const ready = controller.read().workflow;
   if (ready.status !== "ready") throw new Error("Expected ready provider selection.");
   const draft = controller.beginEdit(ready);
   if (draft === undefined) throw new Error("Expected draft.");
   const replaced = controller.replaceDraft(draft, [BETA]);
   if (replaced === undefined) throw new Error("Expected replacement draft.");
+  return replaced;
+}
+
+function preview(controller: JobProviderSelectionController) {
+  const replaced = draft(controller);
   const candidate = controller.previewDraft(replaced);
   if (candidate === undefined) throw new Error("Expected preview.");
   return candidate;
@@ -286,5 +291,60 @@ describe("Job-provider-selection coordinator", () => {
     expect(test.coordinator.cancel({ ...candidate })).toBe(false);
     expect(test.coordinator.cancel(candidate)).toBe(true);
     expect(test.controller.read().workflow.status).toBe("draft");
+  });
+
+  it("applies draft, preview, and preparation-failed edits directly", async () => {
+    const draftTest = setup();
+    const draftCandidate = draft(draftTest.controller);
+    expect(draftTest.coordinator.applyEdit({ ...draftCandidate })).toBe(false);
+    expect(draftTest.coordinator.applyEdit(draftCandidate)).toBe(true);
+
+    const previewTest = setup();
+    const previewCandidate = preview(previewTest.controller);
+    expect(previewTest.coordinator.applyEdit(previewCandidate)).toBe(true);
+
+    const failedTest = setup();
+    const failedPreview = preview(failedTest.controller);
+    failedTest.setImportRunning(true);
+    expect(failedTest.coordinator.confirm(failedPreview)).toBe(true);
+    const failedCandidate = failedTest.controller.read().workflow;
+    if (failedCandidate.status !== "preparation-failed") {
+      throw new Error("Expected preparation failure.");
+    }
+    failedTest.setImportRunning(false);
+    expect(failedTest.coordinator.applyEdit(failedCandidate)).toBe(true);
+
+    await vi.waitFor(() => expect(draftTest.runUpdate).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(previewTest.runUpdate).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(failedTest.runUpdate).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect([
+      draftTest.controller.read().workflow.status,
+      previewTest.controller.read().workflow.status,
+      failedTest.controller.read().workflow.status
+    ]).toEqual(["committed", "committed", "committed"]));
+  });
+
+  it("discards every edit depth back to the confirmed selection", () => {
+    const draftTest = setup();
+    const draftCandidate = draft(draftTest.controller);
+    expect(draftTest.coordinator.discardEdit({ ...draftCandidate })).toBe(false);
+    expect(draftTest.coordinator.discardEdit(draftCandidate)).toBe(true);
+    expect(draftTest.controller.read().workflow.status).toBe("ready");
+
+    const previewTest = setup();
+    const previewCandidate = preview(previewTest.controller);
+    expect(previewTest.coordinator.discardEdit(previewCandidate)).toBe(true);
+    expect(previewTest.controller.read().workflow.status).toBe("ready");
+
+    const failedTest = setup();
+    const failedPreview = preview(failedTest.controller);
+    failedTest.setImportRunning(true);
+    expect(failedTest.coordinator.confirm(failedPreview)).toBe(true);
+    const failedCandidate = failedTest.controller.read().workflow;
+    if (failedCandidate.status !== "preparation-failed") {
+      throw new Error("Expected preparation failure.");
+    }
+    expect(failedTest.coordinator.discardEdit(failedCandidate)).toBe(true);
+    expect(failedTest.controller.read().workflow.status).toBe("ready");
   });
 });

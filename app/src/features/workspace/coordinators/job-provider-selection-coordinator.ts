@@ -119,6 +119,8 @@ export type JobProviderSelectionCoordinator = Readonly<{
   preview: (candidate: Draft) => boolean;
   cancel: (candidate: CancelableEdit) => boolean;
   confirm: (candidate: Preview) => boolean;
+  applyEdit: (candidate: CancelableEdit) => boolean;
+  discardEdit: (candidate: CancelableEdit) => boolean;
 }>;
 
 export type JobProviderSelectionCoordinatorPorts = Readonly<{
@@ -246,6 +248,36 @@ export function createJobProviderSelectionCoordinator(
     const preparing = controller.confirmPreview(candidate);
     if (preparing === undefined) return false;
     void executeUpdate(preparing);
+    return true;
+  }
+
+  function applyEdit(candidate: CancelableEdit): boolean {
+    if (controller.read().workflow !== candidate) return false;
+    const previewCandidate = candidate.status === "draft"
+      ? controller.previewDraft(candidate)
+      : candidate.status === "preparation-failed"
+        ? controller.cancelEdit(candidate)
+        : candidate;
+    if (
+      previewCandidate?.status !== "preview-replace" &&
+      previewCandidate?.status !== "preview-clear"
+    ) return false;
+    return confirm(previewCandidate);
+  }
+
+  function discardEdit(candidate: CancelableEdit): boolean {
+    if (controller.read().workflow !== candidate) return false;
+    let current: JobProviderSelectionWorkflow = candidate;
+    while (
+      current.status === "draft" ||
+      current.status === "preview-replace" ||
+      current.status === "preview-clear" ||
+      current.status === "preparation-failed"
+    ) {
+      const next = controller.cancelEdit(current);
+      if (next === undefined) return false;
+      current = next;
+    }
     return true;
   }
 
@@ -447,7 +479,9 @@ export function createJobProviderSelectionCoordinator(
     clear,
     preview,
     cancel,
-    confirm
+    confirm,
+    applyEdit,
+    discardEdit
   });
 }
 

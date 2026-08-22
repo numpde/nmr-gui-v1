@@ -230,6 +230,8 @@ export type WorkspaceCommands = Readonly<{
     preview: (candidate: Draft) => void;
     cancel: (candidate: CancelableEdit) => void;
     confirm: (candidate: Preview) => void;
+    applyEdit: (candidate: CancelableEdit) => void;
+    discardEdit: (candidate: CancelableEdit) => void;
   }>;
   executionAttempts: Readonly<{ refresh: () => void; continue: () => void }>;
   analysisResults: Readonly<{

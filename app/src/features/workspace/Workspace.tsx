@@ -1600,7 +1600,9 @@ export function Workspace({
       clear: jobProviderSelectionCoordinator.clear,
       preview: jobProviderSelectionCoordinator.preview,
       cancel: jobProviderSelectionCoordinator.cancel,
-      confirm: jobProviderSelectionCoordinator.confirm
+      confirm: jobProviderSelectionCoordinator.confirm,
+      applyEdit: jobProviderSelectionCoordinator.applyEdit,
+      discardEdit: jobProviderSelectionCoordinator.discardEdit
     },
     executionAttempts: {
       refresh: () => startManualSelectedJobRead(refreshExecutionAttempts),
