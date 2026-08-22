@@ -5,6 +5,7 @@ import { requireJobRef } from "../../../src/api/job-ref";
 import type { JobListItem } from "../../../src/api/job-list";
 import type { JobCreateWorkflow } from "../../../src/features/workspace/job-create-workflow";
 import type { JobDirectorySelectionChange } from "../../../src/features/workspace/job-directory-controller";
+import { jobSelectionTarget } from "../../../src/features/workspace/job-request-scope";
 import {
   createJobDirectoryConsequenceExecutor,
   type JobDirectoryConsequenceExecutorPorts
@@ -64,6 +65,7 @@ function ports(
     cancellationController: { reconcileListObservation: vi.fn() },
     stateUpdateController: { observe: vi.fn() },
     readCurrentProjectScope: unused,
+    readSelectedJobTarget: () => undefined,
     readJobCreate: unused,
     readJobList: unused,
     readJobDescriptionUpdate: unused,
@@ -141,10 +143,19 @@ describe("Job-directory consequence executor", () => {
 
   it("admits an exact committed workflow and cancels the list before selection", () => {
     const events: string[] = [];
+    const expectedSelection = jobSelectionTarget(
+      SCOPE,
+      requireJobRef("previous Job", "job:previous")
+    );
     const selectCandidate = vi.fn((candidate) => {
       events.push("select");
       expect(candidate?.snapshot).toBe(SNAPSHOT);
-      return CHANGE;
+      return {
+        ...CHANGE,
+        current: candidate,
+        changed: true,
+        targetChanged: true
+      };
     });
     const executor = createJobDirectoryConsequenceExecutor(ports({
       controller: {
@@ -154,11 +165,20 @@ describe("Job-directory consequence executor", () => {
       },
       readJobCreate: () => COMMITTED,
       readCurrentProjectScope: () => SCOPE,
+      readSelectedJobTarget: () => ({
+        ...expectedSelection,
+        scope: { ...expectedSelection.scope }
+      }),
       cancelJobList: vi.fn(() => events.push("cancel")),
       executeContextTransition: vi.fn(() => events.push("transition"))
     }));
 
-    executor.applyCommittedJobSelection(COMMITTED, RESPONSE);
+    expect(executor.applyCommittedJobSelection(
+      COMMITTED,
+      RESPONSE,
+      expectedSelection
+    ))
+      .toBe("applied");
 
     expect(events).toEqual(["cancel", "select", "transition"]);
     expect(selectCandidate).toHaveBeenCalledOnce();
@@ -181,10 +201,37 @@ describe("Job-directory consequence executor", () => {
       cancelJobList
     }));
 
-    executor.applyCommittedJobSelection({ ...COMMITTED }, RESPONSE);
-    executor.applyCommittedJobSelection(COMMITTED, RESPONSE);
+    executor.applyCommittedJobSelection({ ...COMMITTED }, RESPONSE, undefined);
+    executor.applyCommittedJobSelection(COMMITTED, RESPONSE, undefined);
 
     expect(cancelJobList).not.toHaveBeenCalled();
+    expect(selectCandidate).not.toHaveBeenCalled();
+  });
+
+  it("does not replace a Job selection changed during the committed read", () => {
+    const originalSelection = undefined;
+    const changedSelection = {
+      target: { scope: SCOPE, selection: requireJobRef("other Job", "job:other") },
+      snapshot: { ...SNAPSHOT, jobRef: requireJobRef("other Job", "job:other") },
+      observation: "current" as const
+    };
+    const selectCandidate = vi.fn(() => CHANGE);
+    const executor = createJobDirectoryConsequenceExecutor(ports({
+      controller: {
+        mergeJobSnapshot: vi.fn(() => CHANGE),
+        selectCandidate,
+        selectSoleCompleteJob: vi.fn(() => undefined)
+      },
+      readJobCreate: () => COMMITTED,
+      readSelectedJobTarget: () => changedSelection.target,
+      readCurrentProjectScope: () => SCOPE
+    }));
+
+    expect(executor.applyCommittedJobSelection(
+      COMMITTED,
+      RESPONSE,
+      originalSelection
+    )).toBe("selection-changed");
     expect(selectCandidate).not.toHaveBeenCalled();
   });
 

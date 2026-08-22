@@ -41,6 +41,7 @@ const ATTEMPT: PreparedJobCreateAttempt = Object.freeze({
 });
 const COMMITTED: Extract<JobCreateWorkflow, { tag: "committed" }> = {
   tag: "committed",
+  jobRead: { status: "pending" },
   attempt: ATTEMPT,
   httpStatus: 201,
   response: {
@@ -184,7 +185,7 @@ describe("Job-create panel model", () => {
     const model = jobCreatePanelModel(input(COMMITTED));
     expect(model.mode).toMatchObject({
       kind: "committed",
-      openCreatedJobAllowed: true,
+      committedReadAllowed: true,
       result: {
         httpStatus: 201,
         replayed: false,
@@ -194,11 +195,18 @@ describe("Job-create panel model", () => {
       }
     });
     expect("statusMessage" in model.mode).toBe(false);
+    expect(jobCreatePanelModel(input({
+      ...COMMITTED,
+      jobRead: { status: "succeeded" }
+    })).mode).toMatchObject({
+      kind: "committed",
+      committedReadAllowed: true
+    });
     expect(jobCreatePanelModel(input(COMMITTED, {
       currentProjectRef: OTHER_PROJECT
     })).mode).toMatchObject({
       kind: "committed",
-      openCreatedJobAllowed: false
+      committedReadAllowed: false
     });
   });
 

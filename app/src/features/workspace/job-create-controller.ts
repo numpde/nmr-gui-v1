@@ -29,6 +29,7 @@ import {
   type JobCreateScopeEditCandidate,
   type JobCreateSigningWorkflow,
   type JobCreateAwaitingWorkflow,
+  type JobCreateCommittedWorkflow,
   type JobCreateUnconfirmedWorkflow
 } from "./job-create-workflow";
 import {
@@ -110,6 +111,16 @@ export type JobCreateController = PublicStateController & Readonly<{
     candidate: JobCreateAwaitingWorkflow,
     result: JobCreateResult
   ) => JobCreateSettledWorkflow | undefined;
+  beginCommittedRead: (
+    candidate: JobCreateCommittedWorkflow
+  ) => JobCreateCommittedWorkflow | undefined;
+  recordCommittedReadFailure: (
+    candidate: JobCreateCommittedWorkflow,
+    message: string
+  ) => JobCreateCommittedWorkflow | undefined;
+  recordCommittedReadSuccess: (
+    candidate: JobCreateCommittedWorkflow
+  ) => JobCreateCommittedWorkflow | undefined;
   stopWaiting: (
     candidate: JobCreateAwaitingWorkflow
   ) => JobCreateUnconfirmedWorkflow | undefined;
@@ -170,7 +181,8 @@ function freezeWorkflow(workflow: JobCreateWorkflow): JobCreateWorkflow {
     return Object.freeze({
       ...workflow,
       attempt: freezeAttempt(workflow.attempt),
-      response: Object.freeze({ ...workflow.response })
+      response: Object.freeze({ ...workflow.response }),
+      jobRead: Object.freeze({ ...workflow.jobRead })
     });
   }
   if (workflow.tag === "rejected") {
@@ -414,6 +426,47 @@ export function createJobCreateController(
           };
     });
 
+  const beginCommittedRead = (candidate: JobCreateCommittedWorkflow) =>
+    revise<JobCreateCommittedWorkflow>((current) => {
+      if (
+        current.workflow !== candidate ||
+        candidate.jobRead.status === "running"
+      ) return { state: current };
+      const workflow: JobCreateCommittedWorkflow = {
+        ...candidate,
+        jobRead: { status: "running" }
+      };
+      return { state: withWorkflow(current, workflow), result: workflow };
+    });
+
+  const recordCommittedReadFailure = (
+    candidate: JobCreateCommittedWorkflow,
+    message: string
+  ) => revise<JobCreateCommittedWorkflow>((current) => {
+    if (
+      current.workflow !== candidate ||
+      candidate.jobRead.status !== "running"
+    ) return { state: current };
+    const workflow: JobCreateCommittedWorkflow = {
+      ...candidate,
+      jobRead: { status: "failed", message }
+    };
+    return { state: withWorkflow(current, workflow), result: workflow };
+  });
+
+  const recordCommittedReadSuccess = (candidate: JobCreateCommittedWorkflow) =>
+    revise<JobCreateCommittedWorkflow>((current) => {
+      if (
+        current.workflow !== candidate ||
+        candidate.jobRead.status !== "running"
+      ) return { state: current };
+      const workflow: JobCreateCommittedWorkflow = {
+        ...candidate,
+        jobRead: { status: "succeeded" }
+      };
+      return { state: withWorkflow(current, workflow), result: workflow };
+    });
+
   const startNew = (
     candidate: JobCreateStartNewCandidate,
     identity: JobCreateIdentity
@@ -460,6 +513,9 @@ export function createJobCreateController(
     recordHandoff,
     recordPortFailure,
     recordSettled,
+    beginCommittedRead,
+    recordCommittedReadFailure,
+    recordCommittedReadSuccess,
     stopWaiting,
     startNew,
     resetForContext,

@@ -21,6 +21,7 @@ import type { AdmittedSigningCredential } from "../../../src/features/workspace/
 import {
   createJobCreateCoordinator
 } from "../../../src/features/workspace/coordinators/job-create-coordinator";
+import type { CommittedJobSelectionOutcome } from "../../../src/features/workspace/job-directory-consequence-executor";
 import {
   createJobCreateController,
   type JobCreateController,
@@ -114,6 +115,7 @@ function committedController(): JobCreateController {
   return createJobCreateController({
     workflow: {
       tag: "committed",
+      jobRead: { status: "pending" },
       attempt: prepared,
       httpStatus: result.httpStatus,
       response: result.response
@@ -158,8 +160,10 @@ function signedGet(url: string): Rfc9421SignedRequest<"GET", undefined> {
 function setup(
   controller: JobCreateController = editingController(),
   options: Readonly<{
+    automaticallyReadCommittedJob?: boolean;
     runJobCreate?: (request: SignedJobCreateRequest) => Promise<JobCreateResult>;
     runJobRead?: (request: unknown) => Promise<JobReadResult>;
+    committedSelectionOutcome?: CommittedJobSelectionOutcome;
   }> = {}
 ) {
   const runtime = createSignedRequestRuntime(() => "2026-08-07T10:00:00Z");
@@ -229,6 +233,9 @@ function setup(
       recordHandoff: controller.recordHandoff,
       recordPortFailure: controller.recordPortFailure,
       recordSettled: controller.recordSettled,
+      beginCommittedRead: controller.beginCommittedRead,
+      recordCommittedReadFailure: controller.recordCommittedReadFailure,
+      recordCommittedReadSuccess: controller.recordCommittedReadSuccess,
       stopWaiting: (...args) => {
         commandOrder.push("stop-waiting");
         return controller.stopWaiting(...args);
@@ -259,12 +266,18 @@ function setup(
     }),
     readApiClient: () => currentApiClient,
     readCurrentProjectScope: () => currentScope,
+    readSelectedJobTarget: () => undefined,
     projectRefreshIsRunning: () => projectRefreshRunning,
     credentialIsUsable: (candidate, origin) =>
       candidate !== null && origin.startsWith("https://"),
     analysisKindIsAdmitted: () => analysisKindAdmitted,
     createIdentity,
-    applyCommittedJobSelection
+    applyCommittedJobSelection: (...args) => {
+      applyCommittedJobSelection(...args);
+      return options.committedSelectionOutcome ?? "applied";
+    },
+    automaticallyReadCommittedJob:
+      options.automaticallyReadCommittedJob ?? false
   });
 
   return {
@@ -587,12 +600,18 @@ describe("Job-create coordinator", () => {
     const candidate = controller.read().workflow;
     if (candidate.tag !== "committed") throw new Error("Expected committed workflow.");
 
-    expect(test.coordinator.openCommitted(candidate)).toBe(true);
+    expect(test.coordinator.readCommitted(candidate)).toBe(true);
     await vi.waitFor(() => expect(test.runJobRead).toHaveBeenCalledOnce());
-    await vi.waitFor(() => expect(test.applyCommittedJobSelection).toHaveBeenCalledWith(
-      candidate,
-      read.response
-    ));
+    await vi.waitFor(() => expect(test.applyCommittedJobSelection)
+      .toHaveBeenCalledWith(
+        expect.objectContaining({ jobRead: { status: "running" } }),
+        read.response,
+        undefined
+      ));
+    expect(controller.read().workflow).toMatchObject({
+      tag: "committed",
+      jobRead: { status: "succeeded" }
+    });
     expect(test.signGet).toHaveBeenCalledWith(expect.objectContaining({
       url: `${API_CLIENT.origin}/v1/jobs/${JOB}`
     }));
@@ -614,9 +633,64 @@ describe("Job-create coordinator", () => {
     const candidate = controller.read().workflow;
     if (candidate.tag !== "committed") throw new Error("Expected committed workflow.");
 
-    expect(test.coordinator.openCommitted(candidate)).toBe(true);
+    expect(test.coordinator.readCommitted(candidate)).toBe(true);
     await vi.waitFor(() => expect(test.runJobRead).toHaveBeenCalledOnce());
     expect(test.applyCommittedJobSelection).not.toHaveBeenCalled();
+    expect(controller.read().workflow).toMatchObject({
+      tag: "committed",
+      jobRead: {
+        status: "failed",
+        message: "The created Job details do not match the creation receipt."
+      }
+    });
+  });
+
+  it("keeps a newer Job selection when the created Job read succeeds", async () => {
+    const controller = committedController();
+    const read = matchingRead(controller);
+    const test = setup(controller, {
+      runJobRead: async () => read,
+      committedSelectionOutcome: "selection-changed"
+    });
+    const candidate = controller.read().workflow;
+    if (candidate.tag !== "committed") throw new Error("Expected committed workflow.");
+
+    expect(test.coordinator.readCommitted(candidate)).toBe(true);
+    await vi.waitFor(() => expect(controller.read().workflow).toMatchObject({
+      tag: "committed",
+      jobRead: { status: "succeeded" }
+    }));
+  });
+
+  it("automatically reads a committed Job and retries an honest read failure", async () => {
+    const controller = editingController();
+    let attempts = 0;
+    const test = setup(controller, {
+      automaticallyReadCommittedJob: true,
+      runJobRead: async () => {
+        attempts += 1;
+        if (attempts === 1) throw new Error("offline");
+        return matchingRead(controller);
+      }
+    });
+    const candidate = controller.read().workflow;
+    if (candidate.tag !== "editing") throw new Error("Expected editing workflow.");
+
+    test.coordinator.submit(candidate);
+    await vi.waitFor(() => expect(controller.read().workflow).toMatchObject({
+      tag: "committed",
+      jobRead: { status: "failed", message: "Job details could not be loaded." }
+    }));
+    const failed = controller.read().workflow;
+    if (failed.tag !== "committed") throw new Error("Expected committed workflow.");
+    expect(test.coordinator.readCommitted(failed)).toBe(true);
+    await vi.waitFor(() => expect(test.applyCommittedJobSelection)
+      .toHaveBeenCalledOnce());
+    expect(test.runJobRead).toHaveBeenCalledTimes(2);
+    expect(controller.read().workflow).toMatchObject({
+      tag: "committed",
+      jobRead: { status: "succeeded" }
+    });
   });
 
   it("rejects stale committed candidates without allocating a read", () => {
@@ -625,7 +699,7 @@ describe("Job-create coordinator", () => {
     const candidate = controller.read().workflow;
     if (candidate.tag !== "committed") throw new Error("Expected committed workflow.");
 
-    expect(test.coordinator.openCommitted({ ...candidate })).toBe(false);
+    expect(test.coordinator.readCommitted({ ...candidate })).toBe(false);
     expect(test.runJobRead).not.toHaveBeenCalled();
   });
 });

@@ -98,6 +98,11 @@ export type JobCreateWorkflow =
       attempt: PreparedJobCreateAttempt;
       httpStatus: 200 | 201;
       response: JobCreateSuccess;
+      jobRead:
+        | { status: "pending" }
+        | { status: "running" }
+        | { status: "failed"; message: string }
+        | { status: "succeeded" };
     };
 
 type JobCreateRetryableWorkflow = Extract<
@@ -140,6 +145,10 @@ export type JobCreateSettledWorkflow = Extract<
   JobCreateWorkflow,
   { tag: "unconfirmed" | "rejected" | "committed" }
 >;
+export type JobCreateCommittedWorkflow = Extract<
+  JobCreateWorkflow,
+  { tag: "committed" }
+>;
 export type JobCreateScopeEditCandidate = Extract<
   JobCreateWorkflow,
   { tag: "editing" | "rejected" | "committed" }
@@ -147,7 +156,7 @@ export type JobCreateScopeEditCandidate = Extract<
 
 /** Bind a current Job read to the immutable facts in a committed create receipt. */
 export function committedJobCreateMatchesRead(
-  workflow: Extract<JobCreateWorkflow, { tag: "committed" }>,
+  workflow: JobCreateCommittedWorkflow,
   response: JobReadSuccess
 ): boolean {
   const receipt = workflow.response;
@@ -378,7 +387,8 @@ export function recordJobCreateResult(
       tag: "committed",
       attempt: workflow.attempt,
       httpStatus: result.httpStatus,
-      response: result.response
+      response: result.response,
+      jobRead: { status: "pending" }
     };
   }
   if (result.status === "rejected") {

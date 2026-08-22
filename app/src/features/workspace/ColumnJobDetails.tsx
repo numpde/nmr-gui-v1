@@ -33,8 +33,7 @@ export function ColumnJobDetails({
   selectedJobIsCurrent,
   selectedJobInputIsLoading,
   stateUpdate,
-  cancellation,
-  onOpenCreatedJob
+  cancellation
 }: Readonly<{
   target: ColumnJobDetailsTarget;
   jobCreate: JobCreatePanelProps;
@@ -43,7 +42,6 @@ export function ColumnJobDetails({
   selectedJobInputIsLoading: boolean;
   stateUpdate: JobStateUpdateBinding;
   cancellation: JobCancellationPanelProps;
-  onOpenCreatedJob: () => void;
 }>) {
   const selected = selectedJobIsCurrent ? selectedJob.model.selected : null;
   const unrelatedRecovery = selectedJob.model.unrelatedRecovery;
@@ -63,7 +61,6 @@ export function ColumnJobDetails({
         <JobCreateDetails
           model={jobCreate.model}
           actions={jobCreate.actions}
-          onOpenCreatedJob={onOpenCreatedJob}
         />
       ) : (
         <>
@@ -104,10 +101,15 @@ export function ColumnJobDetails({
 
 function JobCreateDetails({
   model,
-  actions,
-  onOpenCreatedJob
-}: JobCreatePanelProps & Readonly<{ onOpenCreatedJob: () => void }>) {
-  const committed = model.mode.kind === "committed" ? model.mode : null;
+  actions
+}: JobCreatePanelProps) {
+  if (model.mode.kind === "committed") {
+    const failed = model.mode.jobRead.status === "failed";
+    return <ColumnStateIndicator
+      kind={failed ? "unknown" : "loading"}
+      label={failed ? model.mode.jobRead.message : "Loading Job details."}
+    />;
+  }
   const editingIssue = model.mode.kind === "editing"
     ? model.mode.issue
     : undefined;
@@ -139,12 +141,12 @@ function JobCreateDetails({
         <dl className="column-job-details__facts">
           <JobFact
             label="Project"
-            value={committed?.result.projectRef ?? model.draft.displayedProjectRef}
+            value={model.draft.displayedProjectRef}
             identifierLabel="Project reference"
           />
           <JobFact
             label="Analysis"
-            value={committed?.result.analysisKindRef ?? model.draft.analysisKindRef}
+            value={model.draft.analysisKindRef}
             identifierLabel="Analysis kind reference"
           />
           <JobFact
@@ -152,19 +154,6 @@ function JobCreateDetails({
             value={model.draft.operationRef}
             identifierLabel="Operation reference"
           />
-          {committed === null ? null : <>
-            <JobFact
-              label="Job"
-              value={committed.result.jobRef}
-              identifierLabel="Created Job reference"
-            />
-            <JobFact label="HTTP status" value={String(committed.result.httpStatus)} />
-            <JobFact
-              label="Input fingerprint"
-              value={committed.result.specificationFingerprint}
-              identifierLabel="Specification fingerprint"
-            />
-          </>}
         </dl>
       </article>
       <div className="column-workspace__item column-job-create__field-card">
@@ -193,7 +182,6 @@ function JobCreateDetails({
       <JobCreateActions
         mode={model.mode}
         actions={actions}
-        onOpenCreatedJob={onOpenCreatedJob}
       />
     </>
   );
@@ -201,12 +189,10 @@ function JobCreateDetails({
 
 function JobCreateActions({
   mode,
-  actions,
-  onOpenCreatedJob
+  actions
 }: Readonly<{
   mode: JobCreatePanelMode;
   actions: JobCreatePanelProps["actions"];
-  onOpenCreatedJob: () => void;
 }>) {
   switch (mode.kind) {
     case "editing":
@@ -287,21 +273,7 @@ function JobCreateActions({
         )}
       </div>;
     case "committed":
-      return <div className="column-workspace__actions">
-        <button
-          type="button"
-          disabled={!mode.openCreatedJobAllowed}
-          onClick={onOpenCreatedJob}
-        >Open created job</button>
-        <button type="button" onClick={actions.onStartNewSubmission}>
-          Start new job
-        </button>
-        <span role="status">
-          {mode.result.replayed
-            ? "Existing job returned from an exact replay."
-            : "Job created."}
-        </span>
-      </div>;
+      return null;
   }
 }
 

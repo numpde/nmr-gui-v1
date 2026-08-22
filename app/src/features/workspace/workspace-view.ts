@@ -184,7 +184,7 @@ export type WorkspaceCommands = Readonly<{
     cancelPreparation: (candidate: JobCreateSigningWorkflow) => void;
     stopWaiting: (candidate: JobCreateAwaitingWorkflow) => void;
     startNew: (candidate: JobCreateStartNewCandidate) => void;
-    openCommitted: (candidate: Extract<JobCreateWorkflow, { tag: "committed" }>) => boolean;
+    readCommitted: (candidate: Extract<JobCreateWorkflow, { tag: "committed" }>) => boolean;
     submit: (candidate: JobCreateEditingWorkflow) => void;
   }>;
   selectedJob: Readonly<{

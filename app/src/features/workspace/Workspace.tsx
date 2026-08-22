@@ -219,6 +219,7 @@ import {
 import type { WorkspacePorts } from "./workspace-ports";
 
 type WorkspaceProps = {
+  automaticallyReadCreatedJob?: boolean;
   importedCredentialRetention: "session-only" | "remember";
   minimumReadDurationMs?: number;
   runtimeConfig: ApiRuntimeConfig;
@@ -248,6 +249,7 @@ function selectedJobMutationLocksContext({
 }
 
 export function Workspace({
+  automaticallyReadCreatedJob = false,
   importedCredentialRetention,
   minimumReadDurationMs = 0,
   runtimeConfig,
@@ -637,6 +639,7 @@ export function Workspace({
         observe: jobStateUpdateController.observe
       },
       readCurrentProjectScope,
+      readSelectedJobTarget: () => readSelectedJobState()?.target,
       readJobCreate,
       readJobList,
       readJobDescriptionUpdate,
@@ -890,6 +893,10 @@ export function Workspace({
       recordHandoff: jobCreatePortRecordHandoff,
       recordPortFailure: jobCreatePortRecordPortFailure,
       recordSettled: jobCreatePortRecordSettled,
+      beginCommittedRead: jobCreateController.beginCommittedRead,
+      recordCommittedReadFailure:
+        jobCreateController.recordCommittedReadFailure,
+      recordCommittedReadSuccess: jobCreateController.recordCommittedReadSuccess,
       stopWaiting: jobCreateController.stopWaiting
     },
     signedRequests: {
@@ -934,6 +941,7 @@ export function Workspace({
     },
     readApiClient: () => apiClientRef.current,
     readCurrentProjectScope,
+    readSelectedJobTarget: () => readSelectedJobState()?.target,
     projectRefreshIsRunning: () =>
       projectDiscoveryRefreshRunning(readProjectDiscovery()),
     credentialIsUsable: credentialCanSign,
@@ -942,7 +950,8 @@ export function Workspace({
         undefined,
     createIdentity: ports.createJobSubmissionIdentity,
     applyCommittedJobSelection:
-      jobDirectoryConsequenceExecutor.applyCommittedJobSelection
+      jobDirectoryConsequenceExecutor.applyCommittedJobSelection,
+    automaticallyReadCommittedJob: automaticallyReadCreatedJob
   } satisfies JobCreateCoordinatorPorts);
   const selectedJobReadCoordinator = createSelectedJobReadCoordinator({
     controller: {
@@ -1538,7 +1547,7 @@ export function Workspace({
       cancelPreparation: jobCreateCoordinator.cancelPreparation,
       stopWaiting: jobCreateCoordinator.stopWaiting,
       startNew: jobCreateCoordinator.startNew,
-      openCommitted: jobCreateCoordinator.openCommitted,
+      readCommitted: jobCreateCoordinator.readCommitted,
       submit: jobCreateCoordinator.submit
     },
     selectedJob: {

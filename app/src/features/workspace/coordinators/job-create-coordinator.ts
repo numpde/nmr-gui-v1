@@ -10,8 +10,8 @@ import {
   type SignedJobReadRequest
 } from "../../../api/job-read";
 import type { AnalysisKindRef } from "../../../api/analysis-kind-ref";
-import type { Rfc9421SignedRequest } from "../../../auth/rfc9421-signing";
 import { RequestInputError } from "../../../api/request-input-error";
+import type { Rfc9421SignedRequest } from "../../../auth/rfc9421-signing";
 import type { AdmittedSigningCredential } from "../credential-session-controller";
 import {
   developerRequestSnapshot,
@@ -33,12 +33,12 @@ import type {
 import {
   committedJobCreateMatchesRead,
   jobCreateAttemptOrigin,
+  type JobCreateCommittedWorkflow,
   type JobCreateAwaitingWorkflow,
   type JobCreateEditingIssue,
   type JobCreateEditingWorkflow,
   type JobCreateIdentity,
   type JobCreateSigningWorkflow,
-  type JobCreateWorkflow,
   type PreparedJobCreateAttempt
 } from "../job-create-workflow";
 import { jobCreateStartAdmission } from "../job-create-start-admission";
@@ -55,6 +55,10 @@ import type {
   SignedReadOptions,
   SignedRequestRun
 } from "../signed-request-runtime";
+import { redactedReadFailureMessage } from "../signed-read-failure-message";
+import { safeSignedActionError } from "../signed-action-error";
+import type { CommittedJobSelectionOutcome } from "../job-directory-consequence-executor";
+import type { JobSelectionTarget } from "../job-request-scope";
 
 type JobCreateRunner = (
   request: SignedJobCreateRequest
@@ -117,8 +121,8 @@ export type JobCreateCoordinator = Readonly<{
   stopWaiting: (candidate: JobCreateAwaitingWorkflow) => void;
   submit: (candidate: JobCreateEditingWorkflow) => void;
   retry: (candidate: JobCreateRetryCandidate) => void;
-  openCommitted: (
-    candidate: Extract<JobCreateWorkflow, { tag: "committed" }>
+  readCommitted: (
+    candidate: JobCreateCommittedWorkflow
   ) => boolean;
 }>;
 
@@ -136,6 +140,9 @@ export type JobCreateCoordinatorPorts = Readonly<{
     | "recordHandoff"
     | "recordPortFailure"
     | "recordSettled"
+    | "beginCommittedRead"
+    | "recordCommittedReadFailure"
+    | "recordCommittedReadSuccess"
     | "stopWaiting"
   >;
   signedRequests: JobCreateSignedRequests;
@@ -156,6 +163,7 @@ export type JobCreateCoordinatorPorts = Readonly<{
   }>;
   readApiClient: () => ApiClient;
   readCurrentProjectScope: () => ProjectRequestScope | undefined;
+  readSelectedJobTarget: () => JobSelectionTarget | undefined;
   projectRefreshIsRunning: () => boolean;
   credentialIsUsable: (
     credential: AdmittedSigningCredential | null,
@@ -167,9 +175,11 @@ export type JobCreateCoordinatorPorts = Readonly<{
   ) => boolean;
   createIdentity: () => JobCreateIdentity;
   applyCommittedJobSelection: (
-    committed: Extract<JobCreateWorkflow, { tag: "committed" }>,
-    response: JobReadSuccess
-  ) => void;
+    committed: JobCreateCommittedWorkflow,
+    response: JobReadSuccess,
+    expectedSelection: JobSelectionTarget | undefined
+  ) => CommittedJobSelectionOutcome;
+  automaticallyReadCommittedJob: boolean;
 }>;
 
 type SigningMode =
@@ -196,11 +206,13 @@ export function createJobCreateCoordinator(
     readCredentialAuthority,
     readApiClient,
     readCurrentProjectScope,
+    readSelectedJobTarget,
     projectRefreshIsRunning,
     credentialIsUsable,
     analysisKindIsAdmitted,
     createIdentity,
-    applyCommittedJobSelection
+    applyCommittedJobSelection,
+    automaticallyReadCommittedJob
   } = ports;
 
   function editDraft(
@@ -434,6 +446,9 @@ export function createJobCreateCoordinator(
         },
         request
       );
+      if (settled.tag === "committed" && automaticallyReadCommittedJob) {
+        readCommitted(settled);
+      }
     } finally {
       signedRequests.release(request);
     }
@@ -466,10 +481,12 @@ export function createJobCreateCoordinator(
       );
   }
 
-  function openCommitted(
-    candidate: Extract<JobCreateWorkflow, { tag: "committed" }>
+  function readCommitted(
+    candidate: JobCreateCommittedWorkflow
   ): boolean {
-    if (controller.read().workflow !== candidate) return false;
+    const running = controller.beginCommittedRead(candidate);
+    if (running === undefined) return false;
+    const expectedSelection = readSelectedJobTarget();
     const authority = readCredentialAuthority();
     const credential = authority.credential;
     const apiClient = readApiClient();
@@ -481,7 +498,13 @@ export function createJobCreateCoordinator(
       !credentialIsUsable(credential, apiClient.origin) ||
       apiClient.origin !== scope.apiOrigin ||
       scope.projectRef !== candidate.response.projectRef
-    ) return false;
+    ) {
+      controller.recordCommittedReadFailure(
+        running,
+        "Job details cannot be loaded with the current user and Project."
+      );
+      return true;
+    }
 
     const request = readRequests.begin();
     const renderSecrets = bodylessRequestRenderSecrets(
@@ -491,7 +514,7 @@ export function createJobCreateCoordinator(
     void readRequests.executeRead({
       request,
       renderSecrets,
-      ownsRequest: () => controller.read().workflow === candidate,
+      ownsRequest: () => controller.read().workflow === running,
       prepare: () => readRequestPreparer.sign({
         credential,
         url: buildJobReadUrl(apiClient, { jobRef: candidate.response.jobRef }),
@@ -504,9 +527,17 @@ export function createJobCreateCoordinator(
       }),
       accept: (result, evidenceSecrets) => {
         if (result.status !== "success") {
+          controller.recordCommittedReadFailure(
+            running,
+            redactedReadFailureMessage(result, evidenceSecrets)
+          );
           return developerSnapshotFromResult(result, evidenceSecrets);
         }
-        if (!committedJobCreateMatchesRead(candidate, result.response)) {
+        if (!committedJobCreateMatchesRead(running, result.response)) {
+          controller.recordCommittedReadFailure(
+            running,
+            "The created Job details do not match the creation receipt."
+          );
           return developerSnapshotFromReadUpdate(
             result,
             {
@@ -517,10 +548,33 @@ export function createJobCreateCoordinator(
             evidenceSecrets
           );
         }
-        applyCommittedJobSelection(candidate, result.response);
+        const selectionOutcome = applyCommittedJobSelection(
+          running,
+          result.response,
+          expectedSelection
+        );
+        if (selectionOutcome === "selection-changed") {
+          controller.recordCommittedReadSuccess(running);
+          return developerSnapshotFromResult(result, evidenceSecrets);
+        }
+        if (selectionOutcome === "unavailable-or-conflicted") {
+          controller.recordCommittedReadFailure(
+            running,
+            "The created Job is no longer available in the current Project."
+          );
+          return developerSnapshotFromResult(result, evidenceSecrets);
+        }
+        controller.recordCommittedReadSuccess(running);
         return developerSnapshotFromResult(result, evidenceSecrets);
       },
-      fail: () => undefined
+      fail: (phase, error) => {
+        controller.recordCommittedReadFailure(
+          running,
+          phase === "preparation"
+            ? safeSignedActionError(error, "Job details could not be signed.")
+            : "Job details could not be loaded."
+        );
+      }
     });
     return true;
   }
@@ -533,7 +587,7 @@ export function createJobCreateCoordinator(
     stopWaiting,
     submit,
     retry,
-    openCommitted
+    readCommitted
   });
 }
 

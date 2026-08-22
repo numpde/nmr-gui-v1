@@ -46,6 +46,7 @@ const ATTEMPT: PreparedJobCreateAttempt = Object.freeze({
 });
 const COMMITTED: Extract<JobCreateWorkflow, { tag: "committed" }> = {
   tag: "committed",
+  jobRead: { status: "pending" },
   attempt: ATTEMPT,
   httpStatus: 201,
   response: {
@@ -90,7 +91,7 @@ function actions(changes: Partial<JobCreatePanelActions> = {}): JobCreatePanelAc
     onCancelPreparation: vi.fn(),
     onStopWaiting: vi.fn(),
     onStartNewSubmission: vi.fn(),
-    onOpenCreatedJob: vi.fn(),
+    onReadCommittedJob: vi.fn(),
     onSubmit: vi.fn(),
     ...changes
   };
@@ -231,11 +232,11 @@ describe("JobCreatePanel", () => {
 
   it("shows the server-assigned Job only for a committed receipt", async () => {
     const user = userEvent.setup();
-    const onOpenCreatedJob = vi.fn();
+    const onReadCommittedJob = vi.fn();
     const onStartNewSubmission = vi.fn();
     render(<JobCreatePanel
       model={model(COMMITTED)}
-      actions={actions({ onOpenCreatedJob, onStartNewSubmission })}
+      actions={actions({ onReadCommittedJob, onStartNewSubmission })}
     />);
 
     expect(screen.getByText(/Submitted \(201\):/)).toBeTruthy();
@@ -244,7 +245,7 @@ describe("JobCreatePanel", () => {
     expect(screen.getByLabelText(JOB)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Open created Job" }));
     await user.click(screen.getByRole("button", { name: "Start new submission" }));
-    expect(onOpenCreatedJob).toHaveBeenCalledOnce();
+    expect(onReadCommittedJob).toHaveBeenCalledOnce();
     expect(onStartNewSubmission).toHaveBeenCalledOnce();
   });
 });

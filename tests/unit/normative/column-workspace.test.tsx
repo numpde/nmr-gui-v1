@@ -91,7 +91,7 @@ describe("ColumnWorkspace", () => {
     const refreshJobDetails = vi.fn();
     const updateJobState = vi.fn();
     const startNewJob = vi.fn();
-    const openCommittedJob = vi.fn(() => true);
+    const readCommittedJob = vi.fn(() => true);
     const writeText = vi.fn(() => new Promise<void>(() => undefined));
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
@@ -266,7 +266,7 @@ describe("ColumnWorkspace", () => {
         cancelPreparation: vi.fn(),
         stopWaiting: vi.fn(),
         startNew: startNewJob,
-        openCommitted: openCommittedJob,
+        readCommitted: readCommittedJob,
         submit: vi.fn()
       },
       selectedJob: {
@@ -695,6 +695,7 @@ describe("ColumnWorkspace", () => {
     })).toBeTruthy();
     const committedWorkflow = {
       tag: "committed",
+      jobRead: { status: "running" },
       attempt: {
         actorRef: principal,
         draft: {
@@ -727,14 +728,34 @@ describe("ColumnWorkspace", () => {
     expect(screen.getByRole("button", {
       name: "Select Job submission"
     })).toBeTruthy();
-    expect(addJobButton.disabled).toBe(false);
-    fireEvent.click(within(jobDetails).getByRole("button", {
-      name: "Open created job"
-    }));
-    expect(openCommittedJob).toHaveBeenCalledWith(committedWorkflow);
-    expect(within(jobDetails).getByText("Job created.")).toBeTruthy();
+    expect(addJobButton.disabled).toBe(true);
+    expect(within(jobDetails).getByRole("status").textContent)
+      .toContain("Loading Job details.");
+    expect(screen.getByRole("button", { name: "Refresh job details" })
+      .getAttribute("aria-busy")).toBe("true");
+    const failedWorkflow = {
+      ...committedWorkflow,
+      jobRead: { status: "failed", message: "Job details could not be loaded." }
+    } as const;
+    view.rerender(<ColumnWorkspaceView
+      snapshot={{
+        ...committedSnapshot,
+        jobCreate: { ...committedSnapshot.jobCreate, workflow: failedWorkflow }
+      } as unknown as WorkspaceSnapshot}
+      commands={commands}
+    />);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh job details" }));
+    expect(readCommittedJob).toHaveBeenCalledWith(failedWorkflow);
+    const succeededWorkflow = {
+      ...committedWorkflow,
+      jobRead: { status: "succeeded" }
+    } as const;
     const openedSnapshot = {
       ...committedSnapshot,
+      jobCreate: {
+        ...committedSnapshot.jobCreate,
+        workflow: succeededWorkflow
+      },
       jobScoped: {
         ...snapshot.jobScoped,
         selectedJob: {
@@ -752,7 +773,7 @@ describe("ColumnWorkspace", () => {
       name: "Select Job submission"
     })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Add job" }));
-    expect(startNewJob).toHaveBeenCalledWith(committedWorkflow);
+    expect(startNewJob).toHaveBeenCalledWith(succeededWorkflow);
     view.rerender(
       <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
     );
@@ -846,6 +867,7 @@ describe("ColumnWorkspace", () => {
       "Projects",
       "Analyses",
       "Providers",
+      "Jobs",
       "Attempts",
       "Results"
     ]) {
@@ -854,12 +876,6 @@ describe("ColumnWorkspace", () => {
       ).getByRole("status");
       expect(within(emptyState).getByText("∅")).toBeTruthy();
     }
-    const emptyJobsColumn = screen.getByRole("region", { name: "Jobs" });
-    expect(within(emptyJobsColumn).getByRole("button", {
-      name: "Select Job submission"
-    })).toBeTruthy();
-    expect(within(emptyJobsColumn).queryByRole("status")).toBeNull();
-
     const loadingResultsSnapshot = {
       ...emptySnapshot,
       jobScoped: {

@@ -110,6 +110,9 @@ function createHarness(
       selectSoleCompleteJob
     },
     readCurrentProjectScope: vi.fn(() => SCOPE),
+    readSelectedJobTarget: vi.fn(() => {
+      throw new Error("Selected Job is not read by list settlement.");
+    }),
     readJobCreate: vi.fn(() => {
       throw new Error("Job-create state is not read by list settlement.");
     }),

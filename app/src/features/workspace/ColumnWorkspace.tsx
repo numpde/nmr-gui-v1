@@ -74,7 +74,6 @@ export const ColumnWorkspaceView = forwardRef<
   const [jobDetailsTarget, setJobDetailsTarget] =
     useState<ColumnJobDetailsTarget>("selected-job");
   const [jobCreateCardVisible, setJobCreateCardVisible] = useState(false);
-  const [openingCreatedJob, setOpeningCreatedJob] = useState(false);
   const horizontalPan = useRef<{
     lastClientX: number;
     lastEventTime: number;
@@ -96,22 +95,15 @@ export const ColumnWorkspaceView = forwardRef<
   useEffect(() => stopHorizontalInertia, []);
 
   useEffect(() => {
-    if (!openingCreatedJob) return;
     const workflow = snapshot.jobCreate.workflow;
-    if (workflow.tag !== "committed") {
-      setOpeningCreatedJob(false);
-      return;
-    }
     if (
-      snapshot.jobScoped.selectedJob?.target.selection ===
-      workflow.response.jobRef
-    ) {
-      setJobDetailsTarget("selected-job");
-      setJobCreateCardVisible(false);
-      setOpeningCreatedJob(false);
-    }
-  }, [openingCreatedJob, snapshot.jobCreate.workflow,
-    snapshot.jobScoped.selectedJob]);
+      !jobCreateCardVisible ||
+      workflow.tag !== "committed" ||
+      workflow.jobRead.status !== "succeeded"
+    ) return;
+    setJobDetailsTarget("selected-job");
+    setJobCreateCardVisible(false);
+  }, [jobCreateCardVisible, snapshot.jobCreate.workflow]);
 
   function beginHorizontalPan(event: ReactPointerEvent<HTMLElement>): void {
     stopHorizontalInertia();
@@ -240,7 +232,6 @@ export const ColumnWorkspaceView = forwardRef<
             jobCreateCardVisible={jobCreateCardVisible}
             jobDetailsTarget={jobDetailsTarget}
             setJobCreateCardVisible={setJobCreateCardVisible}
-            setOpeningCreatedJob={setOpeningCreatedJob}
             setJobDetailsTarget={setJobDetailsTarget}
           />
         </FeatureErrorBoundary>
@@ -255,13 +246,11 @@ function ColumnWorkspaceControls({
   jobCreateCardVisible,
   jobDetailsTarget,
   setJobCreateCardVisible,
-  setOpeningCreatedJob,
   setJobDetailsTarget
 }: WorkspaceViewProps & Readonly<{
   jobDetailsTarget: ColumnJobDetailsTarget;
   jobCreateCardVisible: boolean;
   setJobCreateCardVisible: (visible: boolean) => void;
-  setOpeningCreatedJob: (opening: boolean) => void;
   setJobDetailsTarget: (target: ColumnJobDetailsTarget) => void;
 }>) {
   const projectRefreshLocked = projectRefreshIsLocked(snapshot);
@@ -358,6 +347,10 @@ function ColumnWorkspaceControls({
   const jobSubmissionState = createdJob?.replayed === true
     ? "replayed"
     : JOB_SUBMISSION_STATE_LABEL[jobCreateMode.kind];
+  const createdJobRead = jobDetailsTarget === "job-create" &&
+    jobCreateMode.kind === "committed"
+    ? jobCreateMode.jobRead
+    : undefined;
   const selectedJobDetailsPanel = selectedJobDetailsPanelProps({
     snapshot,
     commands
@@ -515,11 +508,9 @@ function ColumnWorkspaceControls({
               type="button"
               aria-label="Add job"
               disabled={
-                jobCreateCardVisible &&
-                jobCreatePanel.model.mode.kind !== "committed"
+                jobCreateCardVisible
               }
               onClick={() => {
-                setOpeningCreatedJob(false);
                 jobCreatePanel.actions.onStartNewSubmission();
                 setJobCreateCardVisible(true);
                 setJobDetailsTarget("job-create");
@@ -543,7 +534,6 @@ function ColumnWorkspaceControls({
               selected={jobDetailsTarget === "job-create"}
               disabled={false}
               onActivate={() => {
-                setOpeningCreatedJob(false);
                 setJobDetailsTarget("job-create");
               }}
             >
@@ -596,7 +586,6 @@ function ColumnWorkspaceControls({
               disabled={snapshot.jobList.selectionDisabled}
               key={job.jobRef}
               onActivate={() => {
-                setOpeningCreatedJob(false);
                 setJobDetailsTarget("selected-job");
                 commands.jobList.select(job.jobRef);
               }}
@@ -638,15 +627,24 @@ function ColumnWorkspaceControls({
         actions={(
           <ColumnRefreshButton
             label="Refresh job details"
-            busy={jobDetailsTarget === "selected-job" &&
-              selectedJobInputIsLoading}
+            busy={createdJobRead?.status === "pending" ||
+              createdJobRead?.status === "running" ||
+              (jobDetailsTarget === "selected-job" &&
+                selectedJobInputIsLoading)}
             disabled={
-              jobDetailsTarget !== "selected-job" ||
-              !selectedJobIsCurrent ||
-              (attemptState.status === "running" && attemptStateIsCurrent) ||
-              (resultList.status === "running" && resultListIsCurrent)
+              createdJobRead === undefined
+                ? jobDetailsTarget !== "selected-job" ||
+                  !selectedJobIsCurrent ||
+                  (attemptState.status === "running" && attemptStateIsCurrent) ||
+                  (resultList.status === "running" && resultListIsCurrent)
+                : jobCreateMode.kind !== "committed" ||
+                  !jobCreateMode.committedReadAllowed
             }
             onClick={() => {
+              if (createdJobRead?.status === "failed") {
+                jobCreatePanel.actions.onReadCommittedJob();
+                return;
+              }
               if (selectedJob !== undefined && selectedJobIsCurrent) {
                 commands.selectedJob.refresh(selectedJob);
               }
@@ -672,10 +670,6 @@ function ColumnWorkspaceControls({
             }
           }}
           cancellation={jobCancellationPanel}
-          onOpenCreatedJob={() => {
-            if (!jobCreatePanel.actions.onOpenCreatedJob()) return;
-            setOpeningCreatedJob(true);
-          }}
         />
       </WorkspaceColumn>
       <WorkspaceColumn

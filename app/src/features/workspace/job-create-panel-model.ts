@@ -7,6 +7,7 @@ import {
   jobCreateDraft,
   jobCreateMessage,
   jobCreateRetryBlockedMessage,
+  type JobCreateCommittedWorkflow,
   type JobCreateEditingIssue,
   type JobCreateRetryDecision,
   type JobCreateWorkflow
@@ -79,7 +80,8 @@ export type JobCreateCommittedResultView = Readonly<{
 
 export type JobCreateCommittedView = Readonly<{
   kind: "committed";
-  openCreatedJobAllowed: boolean;
+  committedReadAllowed: boolean;
+  jobRead: JobCreateCommittedWorkflow["jobRead"];
   result: JobCreateCommittedResultView;
 }>;
 
@@ -219,7 +221,10 @@ function projectMode({
     case "committed":
       return Object.freeze({
         kind: "committed",
-        openCreatedJobAllowed: currentProjectRef === workflow.response.projectRef,
+        committedReadAllowed:
+          currentProjectRef === workflow.response.projectRef &&
+          workflow.jobRead.status !== "running",
+        jobRead: Object.freeze({ ...workflow.jobRead }),
         result: Object.freeze({
           replayed: workflow.response.replayed,
           httpStatus: workflow.httpStatus,

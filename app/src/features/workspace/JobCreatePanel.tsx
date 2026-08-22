@@ -21,7 +21,7 @@ export type JobCreatePanelActions = Readonly<{
   onCancelPreparation: () => void;
   onStopWaiting: () => void;
   onStartNewSubmission: () => void;
-  onOpenCreatedJob: () => boolean;
+  onReadCommittedJob: () => boolean;
   onSubmit: () => void;
 }>;
 
@@ -152,8 +152,9 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
               type="button"
               className="secondary-button"
               ref={nextActionRef}
-              onClick={actions.onOpenCreatedJob}
-              disabled={!mode.openCreatedJobAllowed}
+              onClick={actions.onReadCommittedJob}
+              disabled={!mode.committedReadAllowed}
+              aria-busy={mode.jobRead.status === "running"}
             >
               Open created Job
             </button>

@@ -75,6 +75,7 @@ const ATTEMPT: PreparedJobCreateAttempt = Object.freeze({
 function committed(replayed = false): Extract<JobCreateWorkflow, { tag: "committed" }> {
   return {
     tag: "committed",
+    jobRead: { status: "pending" },
     attempt: ATTEMPT,
     httpStatus: replayed ? 200 : 201,
     response: {

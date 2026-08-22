@@ -58,9 +58,9 @@ export function jobCreatePanelProps({
           commands.jobCreate.startNew(workflow);
         }
       },
-      onOpenCreatedJob: () => {
+      onReadCommittedJob: () => {
         if (workflow.tag === "committed") {
-          return commands.jobCreate.openCommitted(workflow);
+          return commands.jobCreate.readCommitted(workflow);
         }
         return false;
       },

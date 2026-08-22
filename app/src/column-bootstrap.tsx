@@ -41,6 +41,7 @@ export function ColumnWorkspaceApplication({
     <div className="column-workspace-root">
       <WorkspaceRecoveryBoundary label="Workspace">
         <Workspace
+          automaticallyReadCreatedJob
           importedCredentialRetention="remember"
           minimumReadDurationMs={MINIMUM_REFRESH_DURATION_MS}
           runtimeConfig={runtimeConfig}
