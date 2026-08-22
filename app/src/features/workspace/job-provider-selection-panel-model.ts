@@ -19,6 +19,7 @@ export type JobProviderSelectionPanelModelInput = Readonly<{
   state: JobProviderSelectionState;
   selection: SelectedJobResourceSelection;
   availableProviders: readonly AnalysisProviderListItem[];
+  mutationAllowed: boolean;
   jobDescription?: string | undefined;
 }>;
 
@@ -97,6 +98,7 @@ export type JobProviderSelectionPanelModel =
   | Readonly<{
       kind: "visible";
       context: JobProviderSelectionContextView;
+      mutationAllowed: boolean;
       lastRefreshedAt: string | null;
       readAction: JobProviderSelectionReadActionView;
       currentSelection: readonly ProviderSelectionDisplayItem[] | null;
@@ -248,7 +250,10 @@ export function jobProviderSelectionPanelModel(
     switch (workflow.status) {
       case "ready":
       case "committed":
-        editor = freeze({ kind: "edit", disabled: recovery !== null });
+        editor = freeze({
+          kind: "edit",
+          disabled: !input.mutationAllowed || recovery !== null
+        });
         break;
       case "reading":
         editor = freeze({ kind: "edit", disabled: true });
@@ -296,14 +301,14 @@ export function jobProviderSelectionPanelModel(
         editor = freeze({
           kind: "rejected",
           message: `Provider selection was not changed (HTTP ${workflow.outcome.httpStatus}).`,
-          editDisabled: recovery !== null
+          editDisabled: !input.mutationAllowed || recovery !== null
         });
         break;
       case "observed":
         editor = freeze({
           kind: "observed",
           message: `Current selection ${jobProviderSelectionComparison(workflow) === "matches-intended" ? "matches the requested update" : "differs from the requested update"}.`,
-          editDisabled: recovery !== null
+          editDisabled: !input.mutationAllowed || recovery !== null
         });
         break;
       case "read-failed":
@@ -321,6 +326,7 @@ export function jobProviderSelectionPanelModel(
   return freeze({
     kind: "visible",
     context,
+    mutationAllowed: input.mutationAllowed,
     lastRefreshedAt: workflow === undefined
       ? null
       : state.lastRefreshedAt ?? null,

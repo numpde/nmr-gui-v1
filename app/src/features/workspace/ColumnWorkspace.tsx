@@ -322,6 +322,8 @@ function ColumnWorkspaceControls({
   const selectedJobIsCurrent = selectedJob !== undefined &&
     projectScope !== undefined &&
     sameProjectRequestScope(selectedJob.target.scope, projectScope);
+  const selectedJobActionsAdmitted = selectedJobIsCurrent &&
+    selectedJob.observation === "current";
   const selectedJobInputIsLoading = selectedJobIsCurrent &&
     selectedJobDetailReadIsRunningFor(detailRead, selectedJobScope);
   const detailReadIsCurrent = selectedJobDetailReadIsRunningFor(
@@ -581,6 +583,7 @@ function ColumnWorkspaceControls({
                       card.unadvertised ? "; not currently advertised" : ""
                     }`}
                     checked={card.selected}
+                    disabled={card.editDisabled}
                     onChange={(event) => providerSelectionPanel.actions
                       .onToggleProvider(
                         card.providerRef,
@@ -752,7 +755,7 @@ function ColumnWorkspaceControls({
             disabled={
               createdJobRead === undefined
                 ? jobDetailsTarget !== "selected-job" ||
-                  !selectedJobIsCurrent ||
+                  !selectedJobActionsAdmitted ||
                   (attemptState.status === "running" && attemptStateIsCurrent) ||
                   (resultList.status === "running" && resultListIsCurrent)
                 : jobCreateMode.kind !== "committed" ||
@@ -763,7 +766,7 @@ function ColumnWorkspaceControls({
                 jobCreatePanel.actions.onReadCommittedJob();
                 return;
               }
-              if (selectedJob !== undefined && selectedJobIsCurrent) {
+              if (selectedJob !== undefined && selectedJobActionsAdmitted) {
                 commands.selectedJob.refresh(selectedJob);
               }
             }}

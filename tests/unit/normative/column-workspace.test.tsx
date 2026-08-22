@@ -449,6 +449,86 @@ describe("ColumnWorkspace", () => {
       term.textContent
     )).toEqual(["State", "Analysis", "Reference", "Created"]);
     expect(within(jobDetails).getByText("Reference analysis input")).toBeTruthy();
+    const retainedRefreshSnapshot = {
+      ...snapshot,
+      jobList: {
+        ...snapshot.jobList,
+        state: {
+          ...projectScope,
+          status: "running",
+          response: snapshot.jobList.state.response,
+          cursorHistory: []
+        }
+      },
+      jobScoped: {
+        ...snapshot.jobScoped,
+        selectedJob: {
+          ...snapshot.jobScoped.selectedJob,
+          observation: "retained"
+        }
+      }
+    } as unknown as WorkspaceSnapshot;
+    view.rerender(<ColumnWorkspaceView
+      snapshot={retainedRefreshSnapshot}
+      commands={commands}
+    />);
+    const retainedJobCard = within(jobDetails).getByText("Reference job")
+      .closest("article");
+    if (retainedJobCard === null) throw new Error("Missing retained Job card.");
+    expect(retainedJobCard.querySelector(":scope > [role='status']")).toBeNull();
+    expect(screen.getByRole("button", { name: "Refresh jobs" })
+      .getAttribute("aria-busy")).toBe("true");
+    expect(within(jobDetails).getByRole("button", { name: "Pause Job" })
+      .getAttribute("aria-disabled")).toBe("true");
+    expect(within(jobDetails).getByRole("button", { name: "Cancel Job" })
+      .getAttribute("aria-disabled")).toBe("true");
+    const retainedProviderEdit = within(jobDetails)
+      .getByRole<HTMLButtonElement>("button", {
+        name: "Edit"
+      });
+    expect(retainedProviderEdit.disabled).toBe(true);
+    fireEvent.click(retainedProviderEdit);
+    expect(beginProviderEdit).toHaveBeenCalledOnce();
+    expect(within(jobDetails).getByRole<HTMLButtonElement>("button", {
+      name: "Refresh job details"
+    }).disabled).toBe(true);
+    view.rerender(<ColumnWorkspaceView
+      snapshot={{
+        ...retainedRefreshSnapshot,
+        jobScoped: {
+          ...retainedRefreshSnapshot.jobScoped,
+          providerSelection: { workflow: providerDraft, recovery: null }
+        }
+      } as unknown as WorkspaceSnapshot}
+      commands={commands}
+    />);
+    expect(within(screen.getByRole("region", { name: "Providers" }))
+      .getByRole<HTMLInputElement>("checkbox").disabled).toBe(true);
+    expect(within(jobDetails).getByRole<HTMLButtonElement>("button", {
+      name: "Save"
+    }).disabled).toBe(true);
+    expect(within(jobDetails).getByRole<HTMLButtonElement>("button", {
+      name: "Cancel"
+    }).disabled).toBe(false);
+    view.rerender(<ColumnWorkspaceView
+      snapshot={{
+        ...retainedRefreshSnapshot,
+        jobScoped: {
+          ...retainedRefreshSnapshot.jobScoped,
+          selectedJob: {
+            ...retainedRefreshSnapshot.jobScoped.selectedJob,
+            snapshot: {
+              ...retainedRefreshSnapshot.jobScoped.selectedJob?.snapshot,
+              state: "cancelled"
+            }
+          }
+        }
+      } as unknown as WorkspaceSnapshot}
+      commands={commands}
+    />);
+    expect(within(jobDetails).getByRole("button", { name: "Delete Job" })
+      .getAttribute("aria-disabled")).toBe("true");
+    view.rerender(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
     fireEvent.click(within(jobDetails).getByRole("button", {
       name: "Additional Job details"
     }));

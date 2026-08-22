@@ -32,7 +32,8 @@ describe("columnJobProviderSelection", () => {
     const unknown = columnJobProviderSelection(jobProviderSelectionPanelModel({
       state: { workflow: { status: "idle" }, recovery: null },
       selection: { currentJobScope: SCOPE },
-      availableProviders: [ADVERTISED]
+      availableProviders: [ADVERTISED],
+      mutationAllowed: true
     }), { kind: "complete", providers: [ADVERTISED] });
     const empty = columnJobProviderSelection(jobProviderSelectionPanelModel({
       state: {
@@ -40,7 +41,8 @@ describe("columnJobProviderSelection", () => {
         recovery: null
       },
       selection: { currentJobScope: SCOPE },
-      availableProviders: [ADVERTISED]
+      availableProviders: [ADVERTISED],
+      mutationAllowed: true
     }), { kind: "complete", providers: [ADVERTISED] });
 
     expect(unknown.state.kind).toBe("unknown");
@@ -59,7 +61,8 @@ describe("columnJobProviderSelection", () => {
         recovery: null
       },
       selection: { currentJobScope: SCOPE },
-      availableProviders: [ADVERTISED]
+      availableProviders: [ADVERTISED],
+      mutationAllowed: true
     }), { kind: "complete", providers: [ADVERTISED] });
 
     expect(view.state).toMatchObject({
@@ -96,7 +99,8 @@ describe("columnJobProviderSelection", () => {
         recovery: null
       },
       selection: { currentJobScope: SCOPE },
-      availableProviders: [ADVERTISED]
+      availableProviders: [ADVERTISED],
+      mutationAllowed: true
     }), { kind: "complete", providers: [ADVERTISED] });
     const retainedRecovery = columnJobProviderSelection(
       jobProviderSelectionPanelModel({
@@ -114,7 +118,8 @@ describe("columnJobProviderSelection", () => {
           }
         },
         selection: { currentJobScope: SCOPE },
-        availableProviders: [ADVERTISED]
+        availableProviders: [ADVERTISED],
+        mutationAllowed: true
       }),
       { kind: "complete", providers: [ADVERTISED] }
     );
@@ -135,7 +140,8 @@ describe("columnJobProviderSelection", () => {
           }
         },
         selection: { currentJobScope: SCOPE },
-        availableProviders: [ADVERTISED]
+        availableProviders: [ADVERTISED],
+        mutationAllowed: true
       }),
       { kind: "complete", providers: [ADVERTISED] }
     );
@@ -164,7 +170,8 @@ describe("columnJobProviderSelection", () => {
         recovery: null
       },
       selection: { currentJobScope: SCOPE },
-      availableProviders: []
+      availableProviders: [],
+      mutationAllowed: true
     }), { kind: "other-analysis", providers: [ADVERTISED] });
 
     expect(view.cards.map((card) => card.providerRef)).toEqual([
@@ -189,7 +196,8 @@ describe("columnJobProviderSelection", () => {
         recovery: null
       },
       selection: { currentJobScope: SCOPE },
-      availableProviders: []
+      availableProviders: [],
+      mutationAllowed: true
     }), { kind: "incomplete", providers: [] });
 
     expect(view.cards).toEqual([]);
@@ -210,7 +218,8 @@ describe("columnJobProviderSelection", () => {
         recovery: null
       },
       selection: { currentJobScope: SCOPE },
-      availableProviders: [ADVERTISED]
+      availableProviders: [ADVERTISED],
+      mutationAllowed: true
     }), { kind: "incomplete", providers: [ADVERTISED] });
 
     expect(draft.cards).toEqual([

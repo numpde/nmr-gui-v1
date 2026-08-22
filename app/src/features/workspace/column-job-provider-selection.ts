@@ -13,6 +13,7 @@ export type ColumnProviderCard = Readonly<{
   label: string;
   selected: boolean | null;
   editable: boolean;
+  editDisabled: boolean;
   unadvertised: boolean;
 }>;
 
@@ -62,7 +63,12 @@ export function columnJobProviderSelection(
   const cards = !directoryApplicable
     ? directoryCards(providerDirectory.providers)
     : editor.kind === "draft"
-      ? draftCards(availableProviders, editor.candidates, directoryComplete)
+      ? draftCards(
+          availableProviders,
+          editor.candidates,
+          directoryComplete,
+          model.mutationAllowed
+        )
       : selectionCards(availableProviders, intended, directoryComplete);
   if (model.uncertainty !== null) {
     return {
@@ -99,9 +105,10 @@ export function columnJobProviderSelection(
         selectedCount: intendedRefs.size,
         addedCount: differenceSize(intendedRefs, currentRefs),
         removedCount: differenceSize(currentRefs, intendedRefs),
-        saveDisabled: !directoryComplete || (editor.kind === "draft" &&
-          differenceSize(intendedRefs, currentRefs) === 0 &&
-          differenceSize(currentRefs, intendedRefs) === 0),
+        saveDisabled: !directoryComplete || !model.mutationAllowed ||
+          (editor.kind === "draft" &&
+            differenceSize(intendedRefs, currentRefs) === 0 &&
+            differenceSize(currentRefs, intendedRefs) === 0),
         message: editor.kind === "preparation-failed" ? editor.message : null
       }
     };
@@ -166,7 +173,8 @@ function uncertaintyMessage(
 function draftCards(
   providers: readonly AnalysisProviderListItem[],
   candidates: readonly ProviderSelectionCandidateView[],
-  directoryComplete: boolean
+  directoryComplete: boolean,
+  mutationAllowed: boolean
 ): readonly ColumnProviderCard[] {
   const providersByRef = new Map(providers.map((provider) => [
     provider.providerRef,
@@ -193,6 +201,7 @@ function draftCards(
       label: provider?.displayName ?? candidate.label,
       selected: candidate.selected,
       editable: directoryComplete,
+      editDisabled: !mutationAllowed,
       unadvertised: provider === undefined
     };
   });
@@ -207,6 +216,7 @@ function directoryCards(
     label: provider.displayName,
     selected: null,
     editable: false,
+    editDisabled: true,
     unadvertised: false
   }));
 }
@@ -225,6 +235,7 @@ function selectionCards(
       label: provider.displayName,
       selected: selectedRefs?.has(provider.providerRef) ?? null,
       editable: false,
+      editDisabled: true,
       unadvertised: false
     });
   }
@@ -235,6 +246,7 @@ function selectionCards(
       label: selected.label,
       selected: true,
       editable: false,
+      editDisabled: true,
       unadvertised: true
     });
   }

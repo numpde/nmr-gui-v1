@@ -2,17 +2,34 @@ import type {
   JobStateUpdateActions,
   JobStateUpdatePanelModel
 } from "./job-state-update-panel-model";
+import type { JobAdmissionState } from "../../api/job-state";
 import { AdmittedButton } from "../../ui/AdmittedButton";
 import { StableButtonLabel } from "../../ui/StableButtonLabel";
 import { columnJobStateActionLabel } from "./column-job-state-display";
 
 export function ColumnJobStateUpdate({
   model,
-  actions
+  actions,
+  retainedDesiredState
 }: Readonly<{
-  model: Exclude<JobStateUpdatePanelModel, { kind: "hidden" }>;
+  model: JobStateUpdatePanelModel;
   actions: JobStateUpdateActions;
+  retainedDesiredState?: JobAdmissionState;
 }>) {
+  if (model.kind === "hidden") {
+    return retainedDesiredState === undefined ? null : (
+      <section
+        className="column-job-state-update"
+        aria-label="Job admission state"
+      >
+        <div className="column-workspace__actions">
+          <AdmittedButton blocked>
+            <JobStateActionLabel desiredState={retainedDesiredState} />
+          </AdmittedButton>
+        </div>
+      </section>
+    );
+  }
   if (model.kind === "failed") {
     return <section
       className="column-job-state-update"

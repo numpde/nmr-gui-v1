@@ -8,12 +8,23 @@ import type {
 
 export function ColumnJobDeletion({
   model,
-  actions
+  actions,
+  blockedCandidate
 }: Readonly<{
   model: JobDeletionView;
   actions: JobDeletionActions;
+  blockedCandidate?: Extract<JobDeletionView, { kind: "delete" }>["candidate"];
 }>) {
-  if (model.kind === "hidden") return null;
+  if (model.kind === "hidden") {
+    return blockedCandidate === undefined ? null : <ActionGroup>
+      <JobDeletionAction
+        candidate={blockedCandidate}
+        onDelete={actions.onDelete}
+        blocked
+        reserveLabelWidth
+      />
+    </ActionGroup>;
+  }
   if (model.kind === "delete") {
     return <ActionGroup>
       <JobDeletionAction

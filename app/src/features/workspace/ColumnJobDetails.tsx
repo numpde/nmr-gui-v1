@@ -8,7 +8,10 @@ import {
   jobDeletionView,
   type JobDeletionBinding
 } from "./job-deletion-view";
-import { jobStateIsCancelled } from "../../api/job-state";
+import {
+  jobStateIsCancelled,
+  nextJobAdmissionState
+} from "../../api/job-state";
 import type { JobCreatePanelMode } from "./job-create-panel-model";
 import type {
   JobDescriptionRecoveryView,
@@ -86,6 +89,17 @@ export function ColumnJobDetails({
     (stateUpdateModel.kind === "action" && !showSelectedAction)
     ? null
     : stateUpdateModel;
+  const retainedSelectedJob = showSelectedAction &&
+      stateUpdate.selectedJob?.observation === "retained"
+    ? stateUpdate.selectedJob
+    : undefined;
+  const retainedDesiredState = retainedSelectedJob === undefined
+    ? undefined
+    : nextJobAdmissionState(retainedSelectedJob.snapshot.state);
+  const blockedDeletionCandidate = retainedSelectedJob !== undefined &&
+      jobStateIsCancelled(retainedSelectedJob.snapshot.state)
+    ? retainedSelectedJob
+    : undefined;
   return (
     <div className="column-workspace__content" data-horizontal-pan-background>
       {target === "job-create" ? (
@@ -119,10 +133,11 @@ export function ColumnJobDetails({
           )}
         </>
       )}
-      {visibleStateUpdate === null ? null : (
+      {visibleStateUpdate === null && retainedDesiredState === undefined ? null : (
         <ColumnJobStateUpdate
-          model={visibleStateUpdate}
+          model={visibleStateUpdate ?? { kind: "hidden" }}
           actions={stateUpdate.actions}
+          retainedDesiredState={retainedDesiredState}
         />
       )}
       <ColumnJobCancellation
@@ -130,7 +145,11 @@ export function ColumnJobDetails({
         actions={cancellation.actions}
         showSelectedAction={showSelectedAction}
       />
-      <ColumnJobDeletion model={deletionModel} actions={deletion.actions} />
+      <ColumnJobDeletion
+        model={deletionModel}
+        actions={deletion.actions}
+        blockedCandidate={blockedDeletionCandidate}
+      />
     </div>
   );
 }
@@ -335,11 +354,6 @@ function SelectedJobDetails({
     <>
       <article className="column-workspace__item column-job-details__selected-card">
         <strong>{selected.currentDescription}</strong>
-        {selected.retained ? (
-          <small role="status">
-            Showing the last successful Jobs refresh. Refresh Jobs before acting.
-          </small>
-        ) : null}
         <dl className="column-workspace__facts column-job-details__facts column-job-details__selected-facts">
           <JobFact
             label="State"

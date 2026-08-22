@@ -7,10 +7,12 @@ import {
 export function JobDeletionAction({
   candidate,
   onDelete,
+  blocked = false,
   reserveLabelWidth = false
 }: Readonly<{
   candidate: SelectedJob;
   onDelete: (candidate: SelectedJob) => void;
+  blocked?: boolean;
   reserveLabelWidth?: boolean;
 }>) {
   return (
@@ -18,6 +20,7 @@ export function JobDeletionAction({
       key={selectedJobResourceKey(candidate)}
       label="Delete Job"
       confirmationLabel="Delete Job?"
+      blocked={blocked}
       reserveLabelWidth={reserveLabelWidth}
       onConfirm={() => onDelete(candidate)}
     />

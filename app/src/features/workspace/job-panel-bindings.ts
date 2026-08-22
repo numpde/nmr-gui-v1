@@ -210,6 +210,7 @@ export function jobProviderSelectionPanelProps({
   commands
 }: WorkspaceViewProps): JobProviderSelectionBinding {
   const selectedJob = snapshot.jobScoped.selectedJob;
+  const mutationAllowed = selectedJob?.observation === "current";
   const currentJobScope = snapshot.jobScoped.currentJobScope;
   const workflow = snapshot.jobScoped.providerSelection.workflow;
   const selectedResource: SelectedJobResourceSelection =
@@ -245,6 +246,7 @@ export function jobProviderSelectionPanelProps({
       state: snapshot.jobScoped.providerSelection,
       selection: selectedResource,
       availableProviders,
+      mutationAllowed,
       jobDescription: selectedJob?.observation === "conflicted"
         ? undefined
         : selectedJob?.snapshot.description
@@ -253,22 +255,25 @@ export function jobProviderSelectionPanelProps({
       onRead: commands.providerSelection.read,
       onBeginEdit: () => {
         if (
-          workflow.status === "ready" || workflow.status === "committed" ||
-          workflow.status === "rejected" || workflow.status === "observed"
+          mutationAllowed &&
+          (
+            workflow.status === "ready" || workflow.status === "committed" ||
+            workflow.status === "rejected" || workflow.status === "observed"
+          )
         ) commands.providerSelection.beginEdit(workflow);
       },
       onToggleProvider: (providerRef, selected) => {
-        if (workflow.status === "draft") {
+        if (mutationAllowed && workflow.status === "draft") {
           commands.providerSelection.toggle(workflow, providerRef, selected);
         }
       },
       onClearDraft: () => {
-        if (workflow.status === "draft") {
+        if (mutationAllowed && workflow.status === "draft") {
           commands.providerSelection.clear(workflow);
         }
       },
       onPreview: () => {
-        if (workflow.status === "draft") {
+        if (mutationAllowed && workflow.status === "draft") {
           commands.providerSelection.preview(workflow);
         }
       },
@@ -282,18 +287,24 @@ export function jobProviderSelectionPanelProps({
       },
       onConfirm: () => {
         if (
-          workflow.status === "preview-replace" ||
-          workflow.status === "preview-clear"
+          mutationAllowed &&
+          (
+            workflow.status === "preview-replace" ||
+            workflow.status === "preview-clear"
+          )
         ) commands.providerSelection.confirm(workflow);
       }
     },
     editActions: {
       onApplyEdit: () => {
         if (
-          workflow.status === "draft" ||
-          workflow.status === "preview-replace" ||
-          workflow.status === "preview-clear" ||
-          workflow.status === "preparation-failed"
+          mutationAllowed &&
+          (
+            workflow.status === "draft" ||
+            workflow.status === "preview-replace" ||
+            workflow.status === "preview-clear" ||
+            workflow.status === "preparation-failed"
+          )
         ) commands.providerSelection.applyEdit(workflow);
       },
       onDiscardEdit: () => {

@@ -35,13 +35,15 @@ describe("jobProviderSelectionPanelModel", () => {
     expect(jobProviderSelectionPanelModel({
       state: state({ status: "idle" }),
       selection: {},
-      availableProviders: []
+      availableProviders: [],
+      mutationAllowed: true
     })).toEqual({ kind: "hidden" });
 
     const reading = jobProviderSelectionPanelModel({
       state: state({ status: "reading", scope: SCOPE }),
       selection: { currentJobScope: SCOPE },
-      availableProviders: [PROVIDER]
+      availableProviders: [PROVIDER],
+      mutationAllowed: true
     });
     expect(reading).toMatchObject({
       kind: "visible",
@@ -58,7 +60,8 @@ describe("jobProviderSelectionPanelModel", () => {
     const draft = jobProviderSelectionPanelModel({
       state: draftState,
       selection: { currentJobScope: SCOPE },
-      availableProviders: [PROVIDER]
+      availableProviders: [PROVIDER],
+      mutationAllowed: true
     });
     expect(draft).toMatchObject({
       kind: "visible",
@@ -75,7 +78,8 @@ describe("jobProviderSelectionPanelModel", () => {
         intendedProviderRefs: [PROVIDER.providerRef]
       }),
       selection: { currentJobScope: SCOPE },
-      availableProviders: [PROVIDER]
+      availableProviders: [PROVIDER],
+      mutationAllowed: true
     });
     expect(preview).toMatchObject({ editor: { kind: "preview", confirmation: "replace-all" } });
   });
@@ -91,7 +95,8 @@ describe("jobProviderSelectionPanelModel", () => {
     const model = jobProviderSelectionPanelModel({
       state: state(workflow),
       selection: { currentJobScope: SCOPE },
-      availableProviders: [PROVIDER]
+      availableProviders: [PROVIDER],
+      mutationAllowed: true
     });
     if (model.kind !== "visible" || model.editor.kind !== "draft") {
       throw new Error("Expected a detached draft view.");

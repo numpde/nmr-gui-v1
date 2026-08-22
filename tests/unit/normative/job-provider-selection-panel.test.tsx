@@ -16,6 +16,7 @@ describe("JobProviderSelectionPanel", () => {
     render(<JobProviderSelectionPanel model={{
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
+      mutationAllowed: true,
       lastRefreshedAt: null,
       readAction: { state: "ready" },
       currentSelection: [{ providerRef: providerRef("provider:one"), label: "Provider (provider:one)" }],
@@ -33,6 +34,7 @@ describe("JobProviderSelectionPanel", () => {
     render(<JobProviderSelectionPanel model={{
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
+      mutationAllowed: true,
       lastRefreshedAt: "2026-08-08T09:00:00Z",
       readAction: { state: "ready" },
       currentSelection: [],
@@ -49,6 +51,7 @@ describe("JobProviderSelectionPanel", () => {
     render(<JobProviderSelectionPanel model={{
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
+      mutationAllowed: true,
       lastRefreshedAt: null,
       readAction: { state: "ready" },
       currentSelection: [],
@@ -65,6 +68,7 @@ describe("JobProviderSelectionPanel", () => {
     render(<JobProviderSelectionPanel model={{
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
+      mutationAllowed: true,
       lastRefreshedAt: null,
       readAction: { state: "ready" },
       currentSelection: [{ providerRef: ref, label: "Provider (provider:one)" }],
@@ -89,6 +93,7 @@ describe("JobProviderSelectionPanel", () => {
     render(<JobProviderSelectionPanel model={{
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
+      mutationAllowed: true,
       lastRefreshedAt: null,
       readAction: { state: "ready" },
       currentSelection: [{ providerRef: currentRef, label: "Magnet provider" }],
@@ -114,6 +119,7 @@ describe("JobProviderSelectionPanel", () => {
     const panel: JobProviderSelectionPanelModel = {
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
+      mutationAllowed: true,
       lastRefreshedAt: null,
       readAction: { state: "ready" },
       currentSelection: [],
@@ -131,6 +137,7 @@ describe("JobProviderSelectionPanel", () => {
     render(<JobProviderSelectionPanel model={{
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
+      mutationAllowed: true,
       lastRefreshedAt: null,
       readAction: { state: "busy" },
       currentSelection: null,
@@ -147,6 +154,7 @@ describe("JobProviderSelectionPanel", () => {
     render(<JobProviderSelectionPanel model={{
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
+      mutationAllowed: true,
       lastRefreshedAt: null,
       readAction: { state: "busy" },
       currentSelection: [],

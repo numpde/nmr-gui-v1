@@ -66,7 +66,11 @@ export function JobProviderSelectionPanel({ model, actions }: JobProviderSelecti
             editor={editor}
             onBeginEdit={actions.onBeginEdit}
           />
-          <ProviderEditor editor={editor} actions={actions} />
+          <ProviderEditor
+            editor={editor}
+            mutationAllowed={model.mutationAllowed}
+            actions={actions}
+          />
         </div>
       )}
       {uncertainty === null ? null : (
@@ -96,9 +100,11 @@ export function JobProviderSelectionPanel({ model, actions }: JobProviderSelecti
 
 function ProviderEditor({
   editor,
+  mutationAllowed,
   actions
 }: {
   editor: JobProviderSelectionEditorView;
+  mutationAllowed: boolean;
   actions: JobProviderSelectionPanelActions;
 }) {
   switch (editor.kind) {
@@ -112,12 +118,17 @@ function ProviderEditor({
         {editor.candidates.length === 0 ? <p>Load the provider directory before choosing a provider.</p> : (
           <fieldset className="provider-selection-options">
             <legend className="sr-only">Intended provider selection</legend>
-            {editor.candidates.map((candidate) => <ProviderCheckbox key={candidate.providerRef} candidate={candidate} onToggle={actions.onToggleProvider} />)}
+            {editor.candidates.map((candidate) => <ProviderCheckbox
+              key={candidate.providerRef}
+              candidate={candidate}
+              disabled={!mutationAllowed}
+              onToggle={actions.onToggleProvider}
+            />)}
           </fieldset>
         )}
         <div className="workflow-actions">
-          <button type="button" className="secondary-button" disabled={editor.clearDisabled} onClick={actions.onClearDraft}>Clear all</button>
-          <button type="button" className="primary-button" disabled={editor.reviewDisabled} onClick={actions.onPreview}>Review changes</button>
+          <button type="button" className="secondary-button" disabled={!mutationAllowed || editor.clearDisabled} onClick={actions.onClearDraft}>Clear all</button>
+          <button type="button" className="primary-button" disabled={!mutationAllowed || editor.reviewDisabled} onClick={actions.onPreview}>Review changes</button>
           <button type="button" className="secondary-button" onClick={actions.onCancelEdit}>Cancel editing</button>
         </div>
       </section>;
@@ -126,7 +137,7 @@ function ProviderEditor({
         <h4>Review provider selection</h4>
         <ProviderList providers={editor.intendedProviders} />
         <div className="workflow-actions">
-          <button type="button" className="primary-button" onClick={actions.onConfirm}>{editor.confirmation === "clear-all" ? "Confirm no providers" : "Confirm changes"}</button>
+          <button type="button" className="primary-button" disabled={!mutationAllowed} onClick={actions.onConfirm}>{editor.confirmation === "clear-all" ? "Confirm no providers" : "Confirm changes"}</button>
           <button type="button" className="secondary-button" onClick={actions.onCancelEdit}>Back to editing</button>
         </div>
       </section>;
@@ -183,15 +194,18 @@ function CurrentProviderSelection({
 
 function ProviderCheckbox({
   candidate,
+  disabled,
   onToggle
 }: {
   candidate: ProviderSelectionCandidateView;
+  disabled: boolean;
   onToggle: (providerRef: ProviderRef, selected: boolean) => void;
 }) {
   return <label className="job-list-option">
     <input
       type="checkbox"
       checked={candidate.selected}
+      disabled={disabled}
       onChange={(event) => onToggle(candidate.providerRef, event.target.checked)}
     />
     <span>{candidate.label}{candidate.unadvertisedSelectionSuffix}</span>
