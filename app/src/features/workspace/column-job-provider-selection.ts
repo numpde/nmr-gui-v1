@@ -30,7 +30,8 @@ export type ColumnJobProviderSelection = Readonly<{
 
 export function columnJobProviderSelection(
   model: JobProviderSelectionPanelModel,
-  providerDirectory: JobProviderSelectionDirectory
+  providerDirectory: JobProviderSelectionDirectory,
+  beginEditAllowed: boolean
 ): ColumnJobProviderSelection {
   if (model.kind === "hidden" || model.context.kind !== "job") {
     return {
@@ -146,9 +147,10 @@ export function columnJobProviderSelection(
     state: {
       kind: "ready",
       selectedCount: current.length,
-      editDisabled: editDisabled || (providerDirectory.kind === "other-analysis"
-        ? !providerDirectory.jobAnalysisSelectable
-        : !directoryComplete),
+      editDisabled: editDisabled || !beginEditAllowed ||
+        (providerDirectory.kind === "other-analysis"
+          ? !providerDirectory.jobAnalysisSelectable
+          : !directoryComplete),
       message: editor.kind === "rejected" || editor.kind === "observed"
         ? editor.message
         : null

@@ -94,6 +94,7 @@ import {
 import { jobCreateStartAdmission } from "./job-create-start-admission";
 import { useJobCreateController } from "./use-job-create-controller";
 import { useAnalysisKindController } from "./use-analysis-kind-controller";
+import { analysisKindSelectionIsSettled } from "./analysis-kind-discovery-state";
 import { useAnalysisProviderController } from "./use-analysis-provider-controller";
 import {
   admittedAnalysisProviderRequestScope
@@ -146,6 +147,7 @@ import {
   jobDescriptionUpdateStartAdmission
 } from "./job-description-update-start-admission";
 import {
+  jobProviderSelectionEditIsActive,
   jobProviderSelectionHasTabLocalRecovery,
   jobProviderSelectionMutationLocksContext,
   type JobProviderSelectionWorkflow
@@ -1339,7 +1341,6 @@ export function Workspace({
       read: jobProviderSelectionController.read,
       beginRead: jobProviderSelectionController.beginRead,
       recordRead: jobProviderSelectionController.recordRead,
-      admitEdit: jobProviderSelectionController.admitEdit,
       beginEdit: jobProviderSelectionController.beginEdit,
       replaceDraft: jobProviderSelectionController.replaceDraft,
       previewDraft: jobProviderSelectionController.previewDraft,
@@ -1389,10 +1390,13 @@ export function Workspace({
     readCurrentJobScope,
     credentialIsUsable: credentialCanSign
   } satisfies JobProviderSelectionCoordinatorPorts);
-  function beginJobProviderSelectionEdit(
+  function beginJobProviderSelectionEditForJobAnalysis(
     candidate: ReadyToEdit
   ): boolean {
-    const admitted = jobProviderSelectionCoordinator.admitEdit(candidate);
+    if (!analysisKindSelectionIsSettled(analysisKindController.read())) {
+      return false;
+    }
+    const admitted = jobProviderSelectionController.admitEdit(candidate);
     if (admitted === undefined) return false;
     const selectedJob = readSelectedJobState();
     const currentJobScope = readCurrentJobScope();
@@ -1562,9 +1566,17 @@ export function Workspace({
       selectProject: selectDiscoveredProjectRef,
       refreshAnalysisKinds:
         directoryDiscoveryReadCoordinator.analysisKinds.refresh,
+      refreshAnalysisKindsPreservingProviderEdit: () => {
+        if (jobProviderSelectionEditIsActive(readJobProviderSelection())) return;
+        directoryDiscoveryReadCoordinator.analysisKinds.refresh();
+      },
       continueAnalysisKinds:
         directoryDiscoveryReadCoordinator.analysisKinds.continue,
-      selectAnalysisKind: selectAnalysisKindRef
+      selectAnalysisKind: selectAnalysisKindRef,
+      selectAnalysisKindPreservingProviderEdit: (analysisKindRef) => {
+        if (jobProviderSelectionEditIsActive(readJobProviderSelection())) return;
+        selectAnalysisKindRef(analysisKindRef);
+      }
     },
     analysisProvider: {
       refresh: directoryDiscoveryReadCoordinator.analysisProviders.refresh,
@@ -1629,7 +1641,8 @@ export function Workspace({
     },
     providerSelection: {
       read: () => startManualSelectedJobRead(refreshJobProviderSelection),
-      beginEdit: beginJobProviderSelectionEdit,
+      beginEdit: jobProviderSelectionCoordinator.beginEdit,
+      beginEditForJobAnalysis: beginJobProviderSelectionEditForJobAnalysis,
       toggle: jobProviderSelectionCoordinator.toggle,
       clear: jobProviderSelectionCoordinator.clear,
       preview: jobProviderSelectionCoordinator.preview,

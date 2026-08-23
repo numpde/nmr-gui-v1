@@ -16,8 +16,7 @@ import {
 import type { WorkspaceViewProps } from "./workspace-view";
 import { credentialImportIsRunning } from "./credential-import-workflow";
 import {
-  admitAnalysisKindSelection,
-  analysisKindSelectionTarget
+  scopedAnalysisKindSelectionTarget
 } from "./analysis-kind-discovery-state";
 import {
   analysisProviderItemsAreCompleteForScope,
@@ -49,6 +48,9 @@ export type JobProviderSelectionBinding = JobProviderSelectionPanelProps &
     editActions: JobProviderSelectionEditActions;
     providerDirectory: JobProviderSelectionDirectory;
   }>;
+
+type BeginJobProviderSelectionEdit =
+  WorkspaceViewProps["commands"]["providerSelection"]["beginEdit"];
 
 export function jobCreatePanelProps({
   snapshot,
@@ -213,8 +215,13 @@ export function jobCancellationPanelProps({
 
 export function jobProviderSelectionPanelProps({
   snapshot,
-  commands
-}: WorkspaceViewProps): JobProviderSelectionBinding {
+  commands,
+  beginEdit,
+  beginEditAllowed
+}: WorkspaceViewProps & Readonly<{
+  beginEdit: BeginJobProviderSelectionEdit;
+  beginEditAllowed: boolean;
+}>): JobProviderSelectionBinding {
   const selectedJob = snapshot.jobScoped.selectedJob;
   const mutationAllowed = selectedJob?.observation === "current";
   const currentJobScope = snapshot.jobScoped.currentJobScope;
@@ -237,18 +244,13 @@ export function jobProviderSelectionPanelProps({
   const jobAnalysisSelectionTarget = selectedJob === undefined ||
       projectScope === undefined
     ? undefined
-    : analysisKindSelectionTarget(
+    : scopedAnalysisKindSelectionTarget(
         snapshot.projectScope.analysisKindDiscovery,
+        projectScope,
         selectedJob.snapshot.analysisKindRef
       );
-  const jobAnalysisSelectable = projectScope !== undefined &&
-    jobAnalysisSelectionTarget !== undefined &&
-    !snapshot.projectScope.analysisKindSelectionDisabled &&
-    admitAnalysisKindSelection(
-      snapshot.projectScope.analysisKindDiscovery,
-      projectScope,
-      jobAnalysisSelectionTarget
-    ) !== undefined;
+  const jobAnalysisSelectable = jobAnalysisSelectionTarget !== undefined &&
+    !snapshot.projectScope.analysisKindSelectionDisabled;
   const providerDirectory: JobProviderSelectionDirectory =
     directoryApplicable && providerScope !== undefined
       ? {
@@ -281,12 +283,12 @@ export function jobProviderSelectionPanelProps({
       onRead: commands.providerSelection.read,
       onBeginEdit: () => {
         if (
-          mutationAllowed &&
+          mutationAllowed && beginEditAllowed &&
           (
             workflow.status === "ready" || workflow.status === "committed" ||
             workflow.status === "rejected" || workflow.status === "observed"
           )
-        ) commands.providerSelection.beginEdit(workflow);
+        ) beginEdit(workflow);
       },
       onToggleProvider: (providerRef, selected) => {
         if (mutationAllowed && workflow.status === "draft") {

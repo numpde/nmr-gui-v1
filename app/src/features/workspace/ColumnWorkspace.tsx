@@ -15,6 +15,7 @@ import { buildResultViewerHref } from "../result-viewer/result-viewer-route";
 import { RelativeTime } from "../RelativeTime";
 import {
   analysisKindItemsForScope,
+  analysisKindSelectionIsSettled,
   analysisKindRequestScope
 } from "./analysis-kind-discovery-state";
 import {
@@ -50,6 +51,7 @@ import { sameAnalysisProviderRequestScope } from "./analysis-provider-request-sc
 import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
 import { sameProjectRequestScope } from "./project-request-scope";
 import { selectedJobDetailReadIsRunningFor } from "./selected-job-state";
+import { jobProviderSelectionEditIsActive } from "./job-provider-selection-workflow";
 import {
   jobCancellationPanelProps,
   jobCreatePanelProps,
@@ -372,18 +374,23 @@ function ColumnWorkspaceControls({
     snapshot,
     commands
   });
+  const beginProviderEditAllowed = analysisKindSelectionIsSettled(
+    analysisKindState
+  );
   const providerSelectionPanel = jobProviderSelectionPanelProps({
     snapshot,
-    commands
+    commands,
+    beginEdit: commands.providerSelection.beginEditForJobAnalysis,
+    beginEditAllowed: beginProviderEditAllowed
   });
   const providerSelection = columnJobProviderSelection(
     providerSelectionPanel.model,
-    providerSelectionPanel.providerDirectory
+    providerSelectionPanel.providerDirectory,
+    beginProviderEditAllowed
   );
-  const providerDirectoryLockedBySelection =
-    providerSelectionPanel.providerDirectory.kind !== "other-analysis" &&
-    (providerSelection.state.kind === "editing" ||
-      providerSelection.state.kind === "saving");
+  const providerEditKeepsJobAnalysis = jobProviderSelectionEditIsActive(
+    snapshot.jobScoped.providerSelection.workflow
+  );
 
   return (
     <>
@@ -444,9 +451,12 @@ function ColumnWorkspaceControls({
             busy={analysesLoading}
             disabled={
               projectScope === undefined ||
-              snapshot.projectScope.analysisKindReadDisabled
+              snapshot.projectScope.analysisKindReadDisabled ||
+              providerEditKeepsJobAnalysis
             }
-            onClick={commands.projectScope.refreshAnalysisKinds}
+            onClick={
+              commands.projectScope.refreshAnalysisKindsPreservingProviderEdit
+            }
           />
         )}
       >
@@ -457,10 +467,13 @@ function ColumnWorkspaceControls({
                 label: `Select ${analysisKind.name}`,
                 selected: snapshot.projectScope.selectedAnalysisKindRef ===
                   analysisKind.analysisKindRef,
-                disabled: snapshot.projectScope.analysisKindSelectionDisabled,
-                onActivate: () => commands.projectScope.selectAnalysisKind(
-                  analysisKind.analysisKindRef
-                )
+                disabled:
+                  snapshot.projectScope.analysisKindSelectionDisabled ||
+                  providerEditKeepsJobAnalysis,
+                onActivate: () =>
+                  commands.projectScope.selectAnalysisKindPreservingProviderEdit(
+                    analysisKind.analysisKindRef
+                  )
               }}
               key={analysisKind.analysisKindRef}
             >
@@ -500,8 +513,7 @@ function ColumnWorkspaceControls({
               busy={providersLoading && !providersContinuing}
               disabled={
                 providerScope === undefined ||
-                providersContinuing ||
-                providerDirectoryLockedBySelection
+                providersContinuing
               }
               onClick={commands.analysisProvider.refresh}
             />
@@ -509,10 +521,7 @@ function ColumnWorkspaceControls({
               label="Load more providers"
               symbol="↓"
               busy={providersContinuing}
-              disabled={
-                !providerContinuationAvailable ||
-                providerDirectoryLockedBySelection
-              }
+              disabled={!providerContinuationAvailable}
               onClick={commands.analysisProvider.continue}
             />
           </>

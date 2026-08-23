@@ -34,7 +34,7 @@ describe("columnJobProviderSelection", () => {
       selection: { currentJobScope: SCOPE },
       availableProviders: [ADVERTISED],
       mutationAllowed: true
-    }), { kind: "complete", providers: [ADVERTISED] });
+    }), { kind: "complete", providers: [ADVERTISED] }, true);
     const empty = columnJobProviderSelection(jobProviderSelectionPanelModel({
       state: {
         workflow: { status: "ready", scope: SCOPE, currentProviderRefs: [] },
@@ -43,7 +43,7 @@ describe("columnJobProviderSelection", () => {
       selection: { currentJobScope: SCOPE },
       availableProviders: [ADVERTISED],
       mutationAllowed: true
-    }), { kind: "complete", providers: [ADVERTISED] });
+    }), { kind: "complete", providers: [ADVERTISED] }, true);
 
     expect(unknown.state.kind).toBe("unknown");
     expect(empty.state).toMatchObject({ kind: "ready", selectedCount: 0 });
@@ -63,7 +63,7 @@ describe("columnJobProviderSelection", () => {
       selection: { currentJobScope: SCOPE },
       availableProviders: [ADVERTISED],
       mutationAllowed: true
-    }), { kind: "complete", providers: [ADVERTISED] });
+    }), { kind: "complete", providers: [ADVERTISED] }, true);
 
     expect(view.state).toMatchObject({
       kind: "editing",
@@ -101,7 +101,7 @@ describe("columnJobProviderSelection", () => {
       selection: { currentJobScope: SCOPE },
       availableProviders: [ADVERTISED],
       mutationAllowed: true
-    }), { kind: "complete", providers: [ADVERTISED] });
+    }), { kind: "complete", providers: [ADVERTISED] }, true);
     const retainedRecovery = columnJobProviderSelection(
       jobProviderSelectionPanelModel({
         state: {
@@ -121,7 +121,8 @@ describe("columnJobProviderSelection", () => {
         availableProviders: [ADVERTISED],
         mutationAllowed: true
       }),
-      { kind: "complete", providers: [ADVERTISED] }
+      { kind: "complete", providers: [ADVERTISED] },
+      true
     );
     const reconcilableRecovery = columnJobProviderSelection(
       jobProviderSelectionPanelModel({
@@ -143,7 +144,8 @@ describe("columnJobProviderSelection", () => {
         availableProviders: [ADVERTISED],
         mutationAllowed: true
       }),
-      { kind: "complete", providers: [ADVERTISED] }
+      { kind: "complete", providers: [ADVERTISED] },
+      true
     );
 
     expect(reading.state).toMatchObject({ kind: "unknown", loading: true });
@@ -177,7 +179,7 @@ describe("columnJobProviderSelection", () => {
       kind: "other-analysis",
       providers: [ADVERTISED],
       jobAnalysisSelectable: true
-    });
+    }, true);
 
     expect(view.cards.map((card) => card.providerRef)).toEqual([
       ADVERTISED.providerRef
@@ -193,7 +195,7 @@ describe("columnJobProviderSelection", () => {
       kind: "other-analysis",
       providers: [ADVERTISED],
       jobAnalysisSelectable: false
-    }).state).toMatchObject({ kind: "ready", editDisabled: true });
+    }, true).state).toMatchObject({ kind: "ready", editDisabled: true });
   });
 
   it("does not invent a Provider card before directory absence is proven", () => {
@@ -209,7 +211,7 @@ describe("columnJobProviderSelection", () => {
       selection: { currentJobScope: SCOPE },
       availableProviders: [],
       mutationAllowed: true
-    }), { kind: "incomplete", providers: [] });
+    }), { kind: "incomplete", providers: [] }, true);
 
     expect(view.cards).toEqual([]);
     expect(view.state).toMatchObject({
@@ -231,7 +233,7 @@ describe("columnJobProviderSelection", () => {
       selection: { currentJobScope: SCOPE },
       availableProviders: [ADVERTISED],
       mutationAllowed: true
-    }), { kind: "incomplete", providers: [ADVERTISED] });
+    }), { kind: "incomplete", providers: [ADVERTISED] }, true);
 
     expect(draft.cards).toEqual([
       expect.objectContaining({

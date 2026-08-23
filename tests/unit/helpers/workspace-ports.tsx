@@ -20,6 +20,7 @@ import {
 import {
   PanelWorkspaceView
 } from "../../../src/features/workspace/PanelWorkspace";
+import type { WorkspaceView } from "../../../src/features/workspace/workspace-view";
 import type { JobCreateIdentity } from "../../../src/features/workspace/job-create-workflow";
 import type { WorkspacePorts } from "../../../src/features/workspace/workspace-ports";
 import { analysisKindRef, projectRef } from "./public-api-refs";
@@ -156,10 +157,12 @@ export function testWorkspacePorts(): WorkspacePorts {
 
 export function Workspace({
   runtimeConfig,
-  workspacePorts = {}
+  workspacePorts = {},
+  view = PanelWorkspaceView
 }: {
   runtimeConfig: ApiRuntimeConfig;
   workspacePorts?: Partial<WorkspacePorts>;
+  view?: WorkspaceView;
 }) {
   const [basePorts] = useState(testWorkspacePorts);
   const ports = useMemo(
@@ -171,7 +174,7 @@ export function Workspace({
       importedCredentialRetention="session-only"
       runtimeConfig={runtimeConfig}
       workspacePorts={ports}
-      view={PanelWorkspaceView}
+      view={view}
     />
   );
 }

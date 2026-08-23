@@ -26,7 +26,6 @@ import {
   type JobProviderSelectionCancelableEdit,
   type JobProviderSelectionContextChange,
   type JobProviderSelectionDraft,
-  type JobProviderSelectionPreparationFailed,
   type JobProviderSelectionPreparing,
   type JobProviderSelectionPreview,
   type JobProviderSelectionReadyToEdit,
@@ -56,7 +55,6 @@ type Running = JobProviderSelectionRunning;
 type ReadyToEdit = JobProviderSelectionReadyToEdit;
 type Draft = JobProviderSelectionDraft;
 type Preview = JobProviderSelectionPreview;
-type PreparationFailed = JobProviderSelectionPreparationFailed;
 type CancelableEdit = JobProviderSelectionCancelableEdit;
 type ReadOutcome = Extract<
   JobProviderSelectionReadResult,

@@ -259,9 +259,7 @@ describe("Job-provider-selection coordinator", () => {
     const ready = test.controller.read().workflow;
     if (ready.status !== "ready") throw new Error("Expected ready selection.");
 
-    expect(test.coordinator.admitEdit({ ...ready })).toBeUndefined();
     expect(test.coordinator.beginEdit({ ...ready })).toBe(false);
-    expect(test.coordinator.admitEdit(ready)).toBe(ready);
     expect(test.coordinator.beginEdit(ready)).toBe(true);
     const draft = test.controller.read().workflow;
     if (draft.status !== "draft") throw new Error("Expected draft selection.");

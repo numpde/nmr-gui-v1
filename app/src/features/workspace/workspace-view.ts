@@ -172,8 +172,12 @@ export type WorkspaceCommands = Readonly<{
     continueProjects: () => void;
     selectProject: (projectRef: ProjectRef | null) => void;
     refreshAnalysisKinds: () => void;
+    refreshAnalysisKindsPreservingProviderEdit: () => void;
     continueAnalysisKinds: () => void;
     selectAnalysisKind: (analysisKindRef: AnalysisKindRef | null) => void;
+    selectAnalysisKindPreservingProviderEdit: (
+      analysisKindRef: AnalysisKindRef | null
+    ) => void;
   }>;
   analysisProvider: Readonly<{
     refresh: () => void;
@@ -231,6 +235,7 @@ export type WorkspaceCommands = Readonly<{
   providerSelection: Readonly<{
     read: () => void;
     beginEdit: (candidate: ReadyToEdit) => void;
+    beginEditForJobAnalysis: (candidate: ReadyToEdit) => void;
     toggle: (candidate: Draft, providerRef: ProviderRef, selected: boolean) => void;
     clear: (candidate: Draft) => void;
     preview: (candidate: Draft) => void;

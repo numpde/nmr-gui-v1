@@ -176,7 +176,12 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
     commands
   });
   const jobDeletion = jobDeletionBinding({ snapshot, commands });
-  const providerPanel = jobProviderSelectionPanelProps({ snapshot, commands });
+  const providerPanel = jobProviderSelectionPanelProps({
+    snapshot,
+    commands,
+    beginEdit: commands.providerSelection.beginEdit,
+    beginEditAllowed: true
+  });
   const executionPanel: ExecutionAttemptsPanelProps = {
     model: executionAttemptsPanelModel({
       state: snapshot.jobScoped.executionAttempts,

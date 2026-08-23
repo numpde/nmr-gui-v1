@@ -7,6 +7,7 @@ import { requireJobDescription } from "../../../src/api/job-description";
 import {
   ColumnWorkspaceView
 } from "../../../src/features/workspace/ColumnWorkspace";
+import { runningAnalysisKindDiscovery } from "../../../src/features/workspace/analysis-kind-discovery-state";
 import type {
   WorkspaceCommands,
   WorkspaceSnapshot
@@ -102,6 +103,7 @@ describe("ColumnWorkspace", () => {
     const startNewJob = vi.fn();
     const readCommittedJob = vi.fn(() => true);
     const beginProviderEdit = vi.fn();
+    const beginProviderEditForJobAnalysis = vi.fn();
     const toggleProvider = vi.fn();
     const applyProviderEdit = vi.fn();
     const discardProviderEdit = vi.fn();
@@ -302,8 +304,10 @@ describe("ColumnWorkspace", () => {
       projectScope: {
         refreshProjects,
         refreshAnalysisKinds,
+        refreshAnalysisKindsPreservingProviderEdit: refreshAnalysisKinds,
         selectProject,
-        selectAnalysisKind
+        selectAnalysisKind,
+        selectAnalysisKindPreservingProviderEdit: selectAnalysisKind
       },
       analysisProvider: {
         refresh: refreshProviders,
@@ -345,6 +349,7 @@ describe("ColumnWorkspace", () => {
       providerSelection: {
         read: vi.fn(),
         beginEdit: beginProviderEdit,
+        beginEditForJobAnalysis: beginProviderEditForJobAnalysis,
         toggle: toggleProvider,
         clear: vi.fn(),
         preview: vi.fn(),
@@ -402,31 +407,85 @@ describe("ColumnWorkspace", () => {
     const providerSelectionRegion = within(jobDetails).getByRole("region", {
       name: "Job providers"
     });
-    fireEvent.click(within(providerSelectionRegion).getByRole("button", {
+    const analysisCard = screen.getByRole("button", {
+      name: "Select Reference analysis"
+    });
+    const refreshAnalyses = screen.getByRole("button", {
+      name: "Refresh analyses"
+    });
+    expect((analysisCard as HTMLButtonElement).disabled).toBe(false);
+    expect((refreshAnalyses as HTMLButtonElement).disabled).toBe(false);
+    view.rerender(<ColumnWorkspaceView
+      snapshot={{
+        ...snapshot,
+        projectScope: {
+          ...snapshot.projectScope,
+          analysisKindDiscovery: runningAnalysisKindDiscovery(
+            projectScope,
+            [{ analysisKindRef: analysis, name: "Reference analysis" }],
+            []
+          )
+        }
+      }}
+      commands={commands}
+    />);
+    expect(within(providerSelectionRegion).getByRole<HTMLButtonElement>(
+      "button",
+      { name: "Edit" }
+    ).disabled).toBe(true);
+    view.rerender(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
+    const settledProviderSelectionRegion = within(jobDetails).getByRole(
+      "region",
+      { name: "Job providers" }
+    );
+    fireEvent.click(within(settledProviderSelectionRegion).getByRole("button", {
       name: "Edit"
     }));
-    expect(beginProviderEdit).toHaveBeenCalledWith(
+    expect(beginProviderEditForJobAnalysis).toHaveBeenCalledWith(
       snapshot.jobScoped.providerSelection.workflow
     );
+    expect(beginProviderEdit).not.toHaveBeenCalled();
     const providerDraft = {
       status: "draft" as const,
       scope: jobScope,
       currentProviderRefs: [provider],
       draftProviderRefs: []
     };
+    const providerDraftSnapshot = {
+      ...snapshot,
+      jobScoped: {
+        ...snapshot.jobScoped,
+        providerSelection: {
+          workflow: providerDraft,
+          recovery: null
+        }
+      }
+    } satisfies WorkspaceSnapshot;
     view.rerender(<ColumnWorkspaceView
       snapshot={{
-        ...snapshot,
-        jobScoped: {
-          ...snapshot.jobScoped,
-          providerSelection: {
-            workflow: providerDraft,
-            recovery: null
+        ...providerDraftSnapshot,
+        analysisProvider: {
+          ...providerDraftSnapshot.analysisProvider,
+          state: {
+            ...providerDraftSnapshot.analysisProvider.state,
+            nextCursor: testAnalysisProviderListCursor("a2luZA")
           }
         }
       }}
       commands={commands}
     />);
+    expect(screen.getByRole<HTMLButtonElement>("button", {
+      name: "Refresh providers"
+    }).disabled).toBe(false);
+    expect(screen.getByRole<HTMLButtonElement>("button", {
+      name: "Load more providers"
+    }).disabled).toBe(false);
+    view.rerender(<ColumnWorkspaceView
+      snapshot={providerDraftSnapshot}
+      commands={commands}
+    />);
+    expect((analysisCard as HTMLButtonElement).disabled).toBe(true);
+    expect((refreshAnalyses as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(screen.getByRole("region", {
       name: "Providers"
     })).getByRole("checkbox"));
@@ -438,6 +497,8 @@ describe("ColumnWorkspace", () => {
     view.rerender(
       <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
     );
+    expect((analysisCard as HTMLButtonElement).disabled).toBe(false);
+    expect((refreshAnalyses as HTMLButtonElement).disabled).toBe(false);
     const selectedJobCard = within(jobDetails).getByText("Reference job")
       .closest("article");
     if (selectedJobCard === null) throw new Error("Missing selected Job card.");
@@ -488,7 +549,8 @@ describe("ColumnWorkspace", () => {
       });
     expect(retainedProviderEdit.disabled).toBe(true);
     fireEvent.click(retainedProviderEdit);
-    expect(beginProviderEdit).toHaveBeenCalledOnce();
+    expect(beginProviderEditForJobAnalysis).toHaveBeenCalledOnce();
+    expect(beginProviderEdit).not.toHaveBeenCalled();
     expect(within(jobDetails).getByRole<HTMLButtonElement>("button", {
       name: "Refresh job details"
     }).disabled).toBe(true);

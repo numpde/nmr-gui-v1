@@ -148,6 +148,13 @@ export function jobProviderSelectionEditIsCancelable(
     workflow.status === "preparation-failed";
 }
 
+export function jobProviderSelectionEditIsActive(
+  workflow: JobProviderSelectionWorkflow
+): boolean {
+  return jobProviderSelectionEditIsCancelable(workflow) ||
+    jobProviderSelectionMutationLocksContext(workflow);
+}
+
 /**
  * Starts an explicit read unless an edit or update owns the workflow. An
  * uncertain outcome can be observed by an authorized credential reading the
@@ -157,10 +164,7 @@ export function beginJobProviderSelectionRead(
   state: JobProviderSelectionWorkflow,
   scope: JobRequestScope
 ): Reading | undefined {
-  if (state.status === "preparing" || state.status === "running") {
-    return undefined;
-  }
-  if (jobProviderSelectionEditIsCancelable(state)) {
+  if (jobProviderSelectionEditIsActive(state)) {
     return undefined;
   }
   if (

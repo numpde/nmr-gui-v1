@@ -10,7 +10,7 @@ import {
   analysisKindItemsForScope,
   analysisKindPageTarget,
   analysisKindRequestScope,
-  analysisKindSelectionTarget,
+  scopedAnalysisKindSelectionTarget,
   runningAnalysisKindDiscovery,
   type AnalysisKindDiscoveryState,
   type AnalysisKindReadTarget,
@@ -227,13 +227,11 @@ export function createAnalysisKindController(
   const selectionTarget = (
     currentScope: ProjectRequestScope,
     analysisKindRef: AnalysisKindRef | null
-  ) => {
-    const candidate = analysisKindSelectionTarget(state.read(), analysisKindRef);
-    return candidate !== undefined &&
-      sameProjectRequestScope(candidate.scope, currentScope)
-      ? candidate
-      : undefined;
-  };
+  ) => scopedAnalysisKindSelectionTarget(
+    state.read(),
+    currentScope,
+    analysisKindRef
+  );
 
   const reset = () => {
     const current = state.read();

@@ -19,7 +19,6 @@ import type {
   DiscoveryFailure
 } from "./discovery-failure";
 import {
-  admitSelectionTarget,
   selectionTarget,
   type SelectionTarget
 } from "./selection-target";
@@ -130,7 +129,7 @@ export function analysisKindPageTarget(
   );
 }
 
-export function analysisKindSelectionTarget(
+function discoveredAnalysisKindSelectionTarget(
   state: AnalysisKindDiscoveryState,
   selection: AnalysisKindRef | null
 ): AnalysisKindSelectionTarget | undefined {
@@ -148,17 +147,22 @@ export function analysisKindSelectionTarget(
   return selectionTarget(analysisKindRequestScope(state)!, selection);
 }
 
-export function admitAnalysisKindSelection(
+export function scopedAnalysisKindSelectionTarget(
   state: AnalysisKindDiscoveryState,
   currentScope: ProjectRequestScope,
-  candidate: AnalysisKindSelectionTarget
+  selection: AnalysisKindRef | null
 ): AnalysisKindSelectionTarget | undefined {
-  return admitSelectionTarget(
-    analysisKindSelectionTarget(state, candidate.selection),
-    currentScope,
-    candidate,
-    sameProjectRequestScope
-  );
+  const candidate = discoveredAnalysisKindSelectionTarget(state, selection);
+  return candidate !== undefined &&
+      sameProjectRequestScope(candidate.scope, currentScope)
+    ? candidate
+    : undefined;
+}
+
+export function analysisKindSelectionIsSettled(
+  state: AnalysisKindDiscoveryState
+): boolean {
+  return state.status !== "running";
 }
 
 export function analysisKindDiscoveryUpdateFromResult(

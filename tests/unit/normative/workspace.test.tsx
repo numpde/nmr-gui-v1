@@ -7,6 +7,7 @@ import {
   providerRef
 } from "../helpers/public-api-refs";
 import {
+  forwardRef,
   startTransition,
   useLayoutEffect,
   useState
@@ -139,6 +140,10 @@ import type { JobListCursorToken } from "../../../src/api/list-cursor-token";
 import {
   Workspace
 } from "../helpers/workspace-ports";
+import { PanelWorkspaceView } from "../../../src/features/workspace/PanelWorkspace";
+import { jobProviderSelectionPanelProps } from "../../../src/features/workspace/job-panel-bindings";
+import type { WorkspaceViewProps } from "../../../src/features/workspace/workspace-view";
+import type { CredentialImportViewHandle } from "../../../src/features/workspace/credential-import-view";
 
 const testProjectRef = (value: string) =>
   projectRef(value);
@@ -3299,8 +3304,26 @@ describe("Workspace credential and signed workflows", () => {
     }));
   });
 
-  it("loads and refreshes the selected Job provider set", async () => {
+  it("loads and refreshes the selected Job provider set without changing Analysis", async () => {
     const user = userEvent.setup();
+    let staleCompoundEdit: (() => void) | undefined;
+    const ProviderEditAuditView = forwardRef<
+      CredentialImportViewHandle,
+      WorkspaceViewProps
+    >((props, ref) => {
+      const binding = jobProviderSelectionPanelProps({
+        ...props,
+        beginEdit: props.commands.providerSelection.beginEditForJobAnalysis,
+        beginEditAllowed: true
+      });
+      if (
+        staleCompoundEdit === undefined &&
+        binding.model.kind === "visible" &&
+        binding.model.editor.kind === "edit" &&
+        !binding.model.editor.disabled
+      ) staleCompoundEdit = binding.actions.onBeginEdit;
+      return <PanelWorkspaceView ref={ref} {...props} />;
+    });
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
       httpStatus: 200,
@@ -3316,15 +3339,33 @@ describe("Workspace credential and signed workflows", () => {
         response: { providerRefs: [providerRef("provider:alpha")] }
       })
       .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: { providerRefs: [providerRef("provider:alpha")] }
+      })
+      .mockResolvedValueOnce({
         status: "network-error",
         message: "Job-provider-selection read request failed."
       });
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      runJobList,
-      runJobProviderSelectionRead
-    }} />);
+    const runAnalysisProviderList = vi.fn(async (): Promise<
+      AnalysisProviderListResult
+    > => ({
+      status: "success",
+      httpStatus: 200,
+      response: { providers: [], nextCursor: null }
+    }));
+    render(<Workspace
+      runtimeConfig={RUNTIME_CONFIG}
+      view={ProviderEditAuditView}
+      workspacePorts={{
+        runJobList,
+        runAnalysisProviderList,
+        runJobProviderSelectionRead
+      }}
+    />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
+    await selectAnalysisKind(user, "nmr_short");
     await user.click(await findJobListRadio("job:first"));
     const panel = screen.getByRole("region", { name: "Selected Analysis providers" });
 
@@ -3340,6 +3381,39 @@ describe("Workspace credential and signed workflows", () => {
     expect(within(panel).getByText("provider:alpha")).toBeTruthy();
     expect(developerRequestSnapshot("job-provider-selection-read").url)
       .not.toContain("job:first");
+
+    const providerDirectoryReads = runAnalysisProviderList.mock.calls.length;
+    await user.click(within(panel).getByRole("button", {
+      name: "Edit provider selection"
+    }));
+    expect((screen.getByLabelText("Analysis kind") as HTMLSelectElement).value)
+      .toBe("nmr_short");
+    expect(runAnalysisProviderList).toHaveBeenCalledOnce();
+    expect(runAnalysisProviderList).toHaveBeenCalledTimes(providerDirectoryReads);
+    await user.click(within(panel).getByRole("button", {
+      name: "Cancel editing"
+    }));
+
+    await user.click(within(panel).getByRole("button", {
+      name: "Refresh provider selection"
+    }));
+    await waitFor(() => expect(runJobProviderSelectionRead).toHaveBeenCalledTimes(2));
+    expect(within(panel).getByRole("button", {
+      name: "Edit provider selection"
+    })).toBeTruthy();
+    if (staleCompoundEdit === undefined) {
+      throw new Error("Expected a captured provider Edit command.");
+    }
+    act(staleCompoundEdit);
+    expect((screen.getByLabelText("Analysis kind") as HTMLSelectElement).value)
+      .toBe("nmr_short");
+    expect(runAnalysisProviderList).toHaveBeenCalledTimes(providerDirectoryReads);
+    expect(within(panel).getByRole("button", {
+      name: "Edit provider selection"
+    })).toBeTruthy();
+    expect(within(panel).queryByRole("button", {
+      name: "Cancel editing"
+    })).toBeNull();
 
     await user.click(within(panel).getByRole("button", {
       name: "Refresh provider selection"
@@ -3401,8 +3475,45 @@ describe("Workspace credential and signed workflows", () => {
     expect(within(panel).queryByText("provider:late")).toBeNull();
   });
 
-  it("replaces the provider set only after an explicit preview and confirmation", async () => {
+  it("selects the Job Analysis before editing its providers", async () => {
     const user = userEvent.setup();
+    let staleCompoundEdit: (() => void) | undefined;
+    let staleAnalysisRefresh: (() => void) | undefined;
+    let staleAnalysisSelection: (() => void) | undefined;
+    const JobAnalysisProviderEditView = forwardRef<
+      CredentialImportViewHandle,
+      WorkspaceViewProps
+    >((props, ref) => {
+      const commands = {
+        ...props.commands,
+        providerSelection: {
+          ...props.commands.providerSelection,
+          beginEdit:
+            props.commands.providerSelection.beginEditForJobAnalysis
+        }
+      };
+      const binding = jobProviderSelectionPanelProps({
+        ...props,
+        commands,
+        beginEdit: commands.providerSelection.beginEdit,
+        beginEditAllowed: true
+      });
+      if (
+        staleCompoundEdit === undefined &&
+        binding.model.kind === "visible" &&
+        binding.model.editor.kind === "edit" &&
+        !binding.model.editor.disabled
+      ) {
+        staleCompoundEdit = binding.actions.onBeginEdit;
+        staleAnalysisRefresh =
+          commands.projectScope.refreshAnalysisKindsPreservingProviderEdit;
+        staleAnalysisSelection = () =>
+          commands.projectScope.selectAnalysisKindPreservingProviderEdit(
+            testAnalysisKindRef("nmr_short")
+          );
+      }
+      return <PanelWorkspaceView {...props} ref={ref} commands={commands} />;
+    });
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
       httpStatus: 200,
@@ -3424,6 +3535,30 @@ describe("Workspace credential and signed workflows", () => {
         nextCursor: null
       }
     }));
+    let settleAnalysisRefresh: ((result: AnalysisKindListResult) => void) |
+      undefined;
+    const analysisKindsResponse: AnalysisKindListResult = {
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
+        projectRef: testProjectRef("project:alpha"),
+        analysisKinds: [
+          { analysisKindRef: testAnalysisKindRef("nmr"), name: "NMR" },
+          {
+            analysisKindRef: testAnalysisKindRef("nmr_short"),
+            name: "NMR short"
+          }
+        ],
+        nextCursor: testAnalysisKindListCursor("a2luZA")
+      }
+    };
+    const runAnalysisKindList = vi
+      .fn<() => Promise<AnalysisKindListResult>>()
+      .mockResolvedValueOnce(analysisKindsResponse)
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        settleAnalysisRefresh = resolve;
+      }));
     const runJobProviderSelectionRead = vi.fn(async (): Promise<
       JobProviderSelectionReadResult
     > => ({
@@ -3443,12 +3578,17 @@ describe("Workspace credential and signed workflows", () => {
         response: { providerRefs: [providerRef("provider:beta")] }
       };
     });
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      runJobList,
-      runAnalysisProviderList,
-      runJobProviderSelectionRead,
-      runJobProviderSelectionUpdate
-    }} />);
+    render(<Workspace
+      runtimeConfig={RUNTIME_CONFIG}
+      view={JobAnalysisProviderEditView}
+      workspacePorts={{
+        runJobList,
+        runAnalysisKindList,
+        runAnalysisProviderList,
+        runJobProviderSelectionRead,
+        runJobProviderSelectionUpdate
+      }}
+    />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await selectAnalysisKind(user, "nmr_short");
@@ -3456,8 +3596,32 @@ describe("Workspace credential and signed workflows", () => {
     expect(runAnalysisProviderList.mock.calls[0]?.[0].signedRequest.url)
       .toContain("analysis_kind_ref=nmr_short");
     await user.click(await findJobListRadio("job:first"));
-    const panel = screen.getByRole("region", { name: "Selected Analysis providers" });
+    const panel = screen.getByRole("region", {
+      name: "Selected Analysis providers"
+    });
     await within(panel).findByText("provider:alpha");
+
+    if (
+      staleCompoundEdit === undefined || staleAnalysisRefresh === undefined ||
+      staleAnalysisSelection === undefined
+    ) throw new Error("Expected captured v1b Analysis/provider commands.");
+    await user.click(screen.getByRole("button", {
+      name: "Load more analysis kinds"
+    }));
+    expect(runAnalysisKindList).toHaveBeenCalledTimes(2);
+    act(staleCompoundEdit);
+    expect(within(panel).queryByRole("button", {
+      name: "Cancel editing"
+    })).toBeNull();
+    expect((screen.getByLabelText("Analysis kind") as HTMLSelectElement).value)
+      .toBe("nmr_short");
+    await act(async () => settleAnalysisRefresh?.({
+      ...analysisKindsResponse,
+      response: {
+        ...analysisKindsResponse.response,
+        nextCursor: null
+      }
+    }));
 
     await user.click(within(panel).getByRole("button", {
       name: "Edit provider selection"
@@ -3467,6 +3631,11 @@ describe("Workspace credential and signed workflows", () => {
       .toBe("nmr");
     expect(runAnalysisProviderList.mock.calls[1]?.[0].signedRequest.url)
       .toContain("analysis_kind_ref=nmr");
+    act(staleAnalysisRefresh);
+    act(staleAnalysisSelection);
+    expect(runAnalysisKindList).toHaveBeenCalledTimes(2);
+    expect((screen.getByLabelText("Analysis kind") as HTMLSelectElement).value)
+      .toBe("nmr");
     await user.click(within(panel).getByLabelText(/provider:alpha/));
     await user.click(within(panel).getByLabelText(/Beta operator/));
     expect(runJobProviderSelectionUpdate).not.toHaveBeenCalled();

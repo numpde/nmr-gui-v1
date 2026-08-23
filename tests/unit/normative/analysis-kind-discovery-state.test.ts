@@ -3,10 +3,9 @@ import { describe, expect, it } from "vitest";
 
 import { ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import {
-  admitAnalysisKindSelection,
   analysisKindDiscoveryUpdateFromResult,
   analysisKindItemsForScope,
-  analysisKindSelectionTarget,
+  scopedAnalysisKindSelectionTarget,
   type AnalysisKindDiscoveryState
 } from "../../../src/features/workspace/analysis-kind-discovery-state";
 import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
@@ -38,30 +37,37 @@ function state(): AnalysisKindSuccessState {
 
 describe("AnalysisKind selection authority", () => {
   it("issues known membership and scoped clearing", () => {
-    expect(analysisKindSelectionTarget(state(), KNOWN)).toEqual({
+    expect(scopedAnalysisKindSelectionTarget(state(), SCOPE, KNOWN)).toEqual({
       scope: SCOPE,
       selection: KNOWN
     });
-    expect(analysisKindSelectionTarget(state(), null)).toEqual({
+    expect(scopedAnalysisKindSelectionTarget(state(), SCOPE, null)).toEqual({
       scope: SCOPE,
       selection: null
     });
-    expect(analysisKindSelectionTarget(
+    expect(scopedAnalysisKindSelectionTarget(
       state(),
+      SCOPE,
       analysisKindRef("missing")
     )).toBeUndefined();
+    expect(scopedAnalysisKindSelectionTarget(state(), {
+      ...SCOPE,
+      projectRef: projectRef("project:other")
+    }, KNOWN)).toBeUndefined();
   });
 
   it("rejects selection removed from live evidence", () => {
-    const target = analysisKindSelectionTarget(state(), KNOWN)!;
     expect(analysisKindItemsForScope(state(), SCOPE)).toEqual(
       state().analysisKinds
     );
-    expect(admitAnalysisKindSelection(state(), SCOPE, target)).toEqual(target);
-    expect(admitAnalysisKindSelection({
+    expect(scopedAnalysisKindSelectionTarget(state(), SCOPE, KNOWN)).toEqual({
+      scope: SCOPE,
+      selection: KNOWN
+    });
+    expect(scopedAnalysisKindSelectionTarget({
       ...state(),
       analysisKinds: []
-    }, SCOPE, target)).toBeUndefined();
+    }, SCOPE, KNOWN)).toBeUndefined();
     expect(analysisKindItemsForScope(state(), {
       ...SCOPE,
       projectRef: projectRef("project:other")
@@ -83,18 +89,22 @@ describe("AnalysisKind selection authority", () => {
     expect(update.state.status).toBe("aggregation-conflict");
     expect(update.state).toMatchObject({ retryCursor: cursor });
     expect(update.rejection?.cause).toBe("aggregation-conflict");
-    expect(analysisKindSelectionTarget(update.state, KNOWN)).toBeUndefined();
+    expect(scopedAnalysisKindSelectionTarget(
+      update.state,
+      SCOPE,
+      KNOWN
+    )).toBeUndefined();
   });
 
   it("does not issue selection authority from malformed retained evidence", () => {
-    expect(analysisKindSelectionTarget({
+    expect(scopedAnalysisKindSelectionTarget({
       status: "malformed-success",
       ...SCOPE,
       httpStatus: 200,
       title: "Project mismatch",
       analysisKinds: state().analysisKinds,
       cursorHistory: []
-    }, KNOWN)).toBeUndefined();
+    }, SCOPE, KNOWN)).toBeUndefined();
   });
 
   it("rejects a cursor already present in the consumed lineage", () => {
