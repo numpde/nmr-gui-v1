@@ -26,6 +26,10 @@ import { jobProviderSelectionPanelModel } from "./job-provider-selection-panel-m
 import { jobProviderSelectionEditIsCancelable } from "./job-provider-selection-workflow";
 import type { SelectedJobResourceSelection } from "./selected-job-state";
 import type { AnalysisProviderListItem } from "../../api/analysis-provider-list";
+import {
+  jobStateUpdatePanelModel,
+  type JobStateUpdateBinding
+} from "./job-state-update-panel-model";
 
 export type JobProviderSelectionEditActions = Readonly<{
   onApplyEdit: () => void;
@@ -350,6 +354,26 @@ export function jobDeletionBinding({
       onCancelPreparation: commands.deletion.cancelPreparation,
       onStopWaiting: commands.deletion.stopWaiting,
       onDiscardRecovery: commands.deletion.discardRecovery
+    }
+  };
+}
+
+export function jobStateUpdateBinding({
+  snapshot,
+  commands
+}: WorkspaceViewProps): JobStateUpdateBinding {
+  const selectedJob = snapshot.jobScoped.selectedJob;
+  return {
+    model: jobStateUpdatePanelModel(
+      snapshot.jobScoped.stateUpdate,
+      selectedJob
+    ),
+    actions: {
+      onUpdate: commands.stateUpdate.update,
+      onRefresh: commands.selectedJob.refresh,
+      onCancelPreparation: commands.stateUpdate.cancelPreparation,
+      onStopWaiting: commands.stateUpdate.stopWaiting,
+      onDiscard: commands.stateUpdate.discard
     }
   };
 }

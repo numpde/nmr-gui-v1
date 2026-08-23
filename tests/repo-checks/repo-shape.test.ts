@@ -905,6 +905,7 @@ describe("repository shape", () => {
           "bootstrap.tsx",
           "column-bootstrap.tsx",
           "main.tsx",
+          "result-viewer-bootstrap.tsx",
           "startup.ts",
           "vite-env.d.ts"
         ]).toContain(

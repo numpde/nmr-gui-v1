@@ -1039,7 +1039,8 @@ describe("workspace architecture", () => {
     expectNoViolations(violations);
   });
 
-  it("keeps production composition in Workspace", () => {
+  it("keeps production composition in its entrypoint owners", () => {
+    const resultViewerBootstrap = "app/src/result-viewer-bootstrap.tsx";
     const compositionTargets = new Set(
       controllerBindingFiles().map(moduleStem).concat([
         `${workspaceRoot}/use-signed-request-runtime`,
@@ -1052,9 +1053,16 @@ describe("workspace architecture", () => {
         !edge.typeOnly &&
         edge.target !== null &&
         compositionTargets.has(moduleStem(edge.target)) &&
-        edge.from !== workspaceShell
+        edge.from !== workspaceShell &&
+        !(
+          moduleStem(edge.target) === `${workspaceRoot}/signed-request-preparation` &&
+          edge.from === resultViewerBootstrap
+        )
       )
-      .map((edge) => importViolation(edge, "only Workspace may consume this composition authority"));
+      .map((edge) => importViolation(
+        edge,
+        "only an owning application entrypoint may consume this composition authority"
+      ));
     expectNoViolations(violations);
   });
 
@@ -1303,18 +1311,15 @@ describe("workspace architecture", () => {
     expect(selectedImporters).toEqual([workspaceShell]);
   });
 
-  it("assigns AnalysisResult transport to its coupled coordinator", () => {
-    const expected = `${coordinatorRoot}/analysis-result-read-coordinator.ts`;
-    for (const name of [
-      "runJobAnalysisResultList",
-      "runJobAnalysisResultRead",
-      "buildJobAnalysisResultListUrl",
-      "buildJobAnalysisResultReadUrl"
-    ]) {
-      const owners = callExpressionOwnership(new Set([name])).map((call) => call.owner);
-      expect(owners).toEqual([expected]);
-    }
-    expect(sourceFile(workspaceShell).getText()).not.toMatch(/runJobAnalysisResult(?:List|Read)\s*\(/);
+  it("assigns AnalysisResult URL construction to its exact owners", () => {
+    const workspaceOwner = `${coordinatorRoot}/analysis-result-read-coordinator.ts`;
+    const viewerOwner = "app/src/features/result-viewer/result-viewer-loader.ts";
+    expect(callExpressionOwnership(
+      new Set(["buildJobAnalysisResultListUrl"])
+    ).map((call) => call.owner)).toEqual([workspaceOwner]);
+    expect(callExpressionOwnership(
+      new Set(["buildJobAnalysisResultReadUrl"])
+    ).map((call) => call.owner)).toEqual([viewerOwner, workspaceOwner]);
     expect(sourceFile(workspaceShell).getText()).not.toMatch(/buildJobAnalysisResult(?:List|Read)Url\s*\(/);
   });
 

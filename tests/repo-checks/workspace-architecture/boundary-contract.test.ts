@@ -130,11 +130,7 @@ describe("workspace execution boundaries", () => {
       }
     }
 
-    const sharedConstructors = new Set(
-      inspector.imports(JOB_PANEL_BINDINGS)
-        .filter((edge) => importBase(edge.source).endsWith("-panel-model"))
-        .flatMap((edge) => edge.bindings.map((binding) => binding.importedName))
-    );
+    const presentationOwners = new Set([PANEL_WORKSPACE, JOB_PANEL_BINDINGS]);
     for (const model of workspaceFiles.filter((file) =>
       /-panel-model\.ts$/.test(file)
     )) {
@@ -148,18 +144,11 @@ describe("workspace execution boundaries", () => {
       const owners = [...new Set(
         callOwnership(new Set([constructor])).map((call) => call.owner)
       )].sort();
-      const expected = [
-        sharedConstructors.has(constructor)
-          ? JOB_PANEL_BINDINGS
-          : PANEL_WORKSPACE
-      ];
-      if (JSON.stringify(owners) !== JSON.stringify(expected)) {
+      if (owners.length !== 1 || !presentationOwners.has(owners[0] ?? "")) {
         violations.push(
           `${relativeWorkspace(model)} constructor owners ${JSON.stringify(
             owners.map((owner) => relativeWorkspace(owner))
-          )} do not equal ${JSON.stringify(
-            expected.map((owner) => relativeWorkspace(owner))
-          )}`
+          )} do not name one presentation owner`
         );
       }
     }

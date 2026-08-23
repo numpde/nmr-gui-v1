@@ -20,8 +20,7 @@ export type JobStateUpdateActions = Readonly<{
 }>;
 
 export type JobStateUpdateBinding = Readonly<{
-  state: JobStateUpdateState;
-  selectedJob: SelectedJob | undefined;
+  model: JobStateUpdatePanelModel;
   actions: JobStateUpdateActions;
 }>;
 

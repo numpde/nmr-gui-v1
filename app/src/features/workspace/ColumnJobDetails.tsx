@@ -10,7 +10,7 @@ import {
 } from "./job-deletion-view";
 import {
   jobStateIsCancelled,
-  nextJobAdmissionState
+  type JobAdmissionState
 } from "../../api/job-state";
 import type { JobCreatePanelMode } from "./job-create-panel-model";
 import type {
@@ -21,10 +21,7 @@ import type {
 import type { SelectedJobDetailsPanelProps } from "./SelectedJobDetailsPanel";
 import { ColumnJobStateUpdate } from "./ColumnJobStateUpdate";
 import { columnJobStateSentence } from "./column-job-state-display";
-import {
-  jobStateUpdatePanelModel,
-  type JobStateUpdateBinding
-} from "./job-state-update-panel-model";
+import type { JobStateUpdateBinding } from "./job-state-update-panel-model";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { ColumnJobCancellation } from "./ColumnJobCancellation";
 import {
@@ -40,6 +37,7 @@ import { AdmittedButton } from "../../ui/AdmittedButton";
 import type { JobProviderSelectionPanelActions } from "./JobProviderSelectionPanel";
 import type { ColumnJobProviderSelection } from "./column-job-provider-selection";
 import type { JobProviderSelectionEditActions } from "./job-panel-bindings";
+import type { SelectedJob } from "./selected-job-state";
 
 export type ColumnJobDetailsTarget = "job-create" | "selected-job";
 
@@ -53,6 +51,8 @@ export function ColumnJobDetails({
   providerSelectionActions,
   providerSelectionEditActions,
   stateUpdate,
+  retainedDesiredState,
+  blockedDeletionCandidate,
   cancellation,
   deletion
 }: Readonly<{
@@ -65,16 +65,15 @@ export function ColumnJobDetails({
   providerSelectionActions: JobProviderSelectionPanelActions;
   providerSelectionEditActions: JobProviderSelectionEditActions;
   stateUpdate: JobStateUpdateBinding;
+  retainedDesiredState?: JobAdmissionState;
+  blockedDeletionCandidate?: SelectedJob;
   cancellation: JobCancellationPanelProps;
   deletion: JobDeletionBinding;
 }>) {
   const selected = selectedJobIsCurrent ? selectedJob.model.selected : null;
   const unrelatedRecovery = selectedJob.model.unrelatedRecovery;
   const cancellationVisible = cancellation.model.cancellation.kind !== "idle";
-  const stateUpdateModel = jobStateUpdatePanelModel(
-    stateUpdate.state,
-    stateUpdate.selectedJob
-  );
+  const stateUpdateModel = stateUpdate.model;
   const showSelectedAction = target === "selected-job" && selectedJobIsCurrent;
   const deletionCandidate = showSelectedAction &&
       deletion.candidate !== undefined &&
@@ -89,17 +88,6 @@ export function ColumnJobDetails({
     (stateUpdateModel.kind === "action" && !showSelectedAction)
     ? null
     : stateUpdateModel;
-  const retainedSelectedJob = showSelectedAction &&
-      stateUpdate.selectedJob?.observation === "retained"
-    ? stateUpdate.selectedJob
-    : undefined;
-  const retainedDesiredState = retainedSelectedJob === undefined
-    ? undefined
-    : nextJobAdmissionState(retainedSelectedJob.snapshot.state);
-  const blockedDeletionCandidate = retainedSelectedJob !== undefined &&
-      jobStateIsCancelled(retainedSelectedJob.snapshot.state)
-    ? retainedSelectedJob
-    : undefined;
   return (
     <div className="column-workspace__content" data-horizontal-pan-background>
       {target === "job-create" ? (

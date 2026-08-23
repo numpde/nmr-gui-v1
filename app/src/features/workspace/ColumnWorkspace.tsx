@@ -11,6 +11,10 @@ import {
 import "./column-workspace.css";
 
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
+import {
+  jobStateIsCancelled,
+  nextJobAdmissionState
+} from "../../api/job-state";
 import { buildResultViewerHref } from "../result-viewer/result-viewer-route";
 import { RelativeTime } from "../RelativeTime";
 import {
@@ -57,6 +61,7 @@ import {
   jobCreatePanelProps,
   jobDeletionBinding,
   jobProviderSelectionPanelProps,
+  jobStateUpdateBinding,
   selectedJobDetailsPanelProps
 } from "./job-panel-bindings";
 import { columnJobProviderSelection } from "./column-job-provider-selection";
@@ -355,6 +360,19 @@ function ColumnWorkspaceControls({
     commands
   });
   const jobDeletion = jobDeletionBinding({ snapshot, commands });
+  const stateUpdate = jobStateUpdateBinding({ snapshot, commands });
+  const retainedSelectedJob = jobDetailsTarget === "selected-job" &&
+      selectedJobIsCurrent &&
+      selectedJob?.observation === "retained"
+    ? selectedJob
+    : undefined;
+  const retainedDesiredState = retainedSelectedJob === undefined
+    ? undefined
+    : nextJobAdmissionState(retainedSelectedJob.snapshot.state);
+  const blockedDeletionCandidate = retainedSelectedJob !== undefined &&
+      jobStateIsCancelled(retainedSelectedJob.snapshot.state)
+    ? retainedSelectedJob
+    : undefined;
   const jobCreateMode = jobCreatePanel.model.mode;
   const createdJob = jobCreateMode.kind === "committed"
     ? jobCreateMode.result
@@ -815,17 +833,13 @@ function ColumnWorkspaceControls({
           providerSelection={providerSelection}
           providerSelectionActions={providerSelectionPanel.actions}
           providerSelectionEditActions={providerSelectionPanel.editActions}
-          stateUpdate={{
-            state: snapshot.jobScoped.stateUpdate,
-            selectedJob,
-            actions: {
-              onUpdate: commands.stateUpdate.update,
-              onRefresh: commands.selectedJob.refresh,
-              onCancelPreparation: commands.stateUpdate.cancelPreparation,
-              onStopWaiting: commands.stateUpdate.stopWaiting,
-              onDiscard: commands.stateUpdate.discard
-            }
-          }}
+          stateUpdate={stateUpdate}
+          {...(retainedDesiredState === undefined
+            ? {}
+            : { retainedDesiredState })}
+          {...(blockedDeletionCandidate === undefined
+            ? {}
+            : { blockedDeletionCandidate })}
           cancellation={jobCancellationPanel}
           deletion={jobDeletion}
         />

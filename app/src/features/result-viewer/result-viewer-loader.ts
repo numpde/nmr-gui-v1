@@ -1,21 +1,24 @@
 import {
   buildJobAnalysisResultReadUrl,
-  type JobAnalysisResultReadSuccess
+  type JobAnalysisResultReadSuccess,
+  type runJobAnalysisResultRead
 } from "../../api/job-analysis-result-read";
 import { createApiClient } from "../../api/client";
+import type {
+  RememberedSigningCredentialStore
+} from "../../auth/remembered-signing-credential";
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
-import { createSignedRequestPreparer } from "../workspace/signed-request-preparation";
+import type { SignedRequestPreparer } from "../workspace/signed-request-preparation";
 import { redactedReadFailureMessage } from "../workspace/signed-read-failure-message";
-import type { WorkspacePorts } from "../workspace/workspace-ports";
 import type { ResultViewerRoute } from "./result-viewer-route";
 
-export type ResultViewerPorts = Pick<
-  WorkspacePorts,
-  | "buildSigningMaterial"
-  | "rememberedSigningCredentialStore"
-  | "runJobAnalysisResultRead"
-  | "signSigningMaterial"
->;
+export type ResultViewerPorts = Readonly<{
+  rememberedSigningCredentialStore: RememberedSigningCredentialStore;
+  runJobAnalysisResultRead: (
+    request: Parameters<typeof runJobAnalysisResultRead>[0]
+  ) => ReturnType<typeof runJobAnalysisResultRead>;
+  signedRequestPreparer: Pick<SignedRequestPreparer, "get">;
+}>;
 
 export type ResultViewerLoadResult =
   | Readonly<{ status: "success"; response: JobAnalysisResultReadSuccess }>
@@ -43,7 +46,7 @@ export async function loadResultViewer(
   if (signal.aborted) return abortedLoad();
   const credential = matches[0]!.credential;
   const apiClient = createApiClient(runtimeConfig);
-  const signedRequest = await createSignedRequestPreparer(ports).get({
+  const signedRequest = await ports.signedRequestPreparer.get({
     credential,
     url: buildJobAnalysisResultReadUrl(apiClient, route),
     expectedApiOrigin: apiClient.origin

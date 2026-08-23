@@ -19,6 +19,7 @@ import {
   jobCreatePanelProps,
   jobDeletionBinding,
   jobProviderSelectionPanelProps,
+  jobStateUpdateBinding,
   selectedJobDetailsPanelProps
 } from "./job-panel-bindings";
 import { JobCancellationPanel } from "./JobCancellationPanel";
@@ -176,6 +177,7 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
     commands
   });
   const jobDeletion = jobDeletionBinding({ snapshot, commands });
+  const stateUpdate = jobStateUpdateBinding({ snapshot, commands });
   const providerPanel = jobProviderSelectionPanelProps({
     snapshot,
     commands,
@@ -217,15 +219,8 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
       <section className="workspace-panel" aria-label="Selected Job">
         <SelectedJobDetailsPanel model={selectedJobDetailsPanel.model} actions={selectedJobDetailsPanel.actions} />
         <JobStateUpdatePanel
-          state={snapshot.jobScoped.stateUpdate}
-          selectedJob={selectedJob}
-          actions={{
-            onUpdate: commands.stateUpdate.update,
-            onRefresh: commands.selectedJob.refresh,
-            onCancelPreparation: commands.stateUpdate.cancelPreparation,
-            onStopWaiting: commands.stateUpdate.stopWaiting,
-            onDiscard: commands.stateUpdate.discard
-          }}
+          model={stateUpdate.model}
+          actions={stateUpdate.actions}
         />
         <JobDeletionPanel {...jobDeletion} />
         <JobCancellationPanel model={jobCancellationPanel.model} actions={jobCancellationPanel.actions} />

@@ -1,18 +1,16 @@
 import type { JobAdmissionState } from "../../api/job-state";
 import type { ReactNode } from "react";
-import {
-  jobStateUpdatePanelModel,
-  type JobStateUpdateBinding
-} from "./job-state-update-panel-model";
+import type { JobStateUpdateBinding } from "./job-state-update-panel-model";
 
-export type JobStateUpdatePanelProps = JobStateUpdateBinding;
+export type JobStateUpdatePanelProps = Pick<
+  JobStateUpdateBinding,
+  "model" | "actions"
+>;
 
 export function JobStateUpdatePanel({
-  state,
-  selectedJob,
+  model,
   actions
 }: JobStateUpdatePanelProps) {
-  const model = jobStateUpdatePanelModel(state, selectedJob);
   if (model.kind === "preparing") {
     return <StateUpdateGroup
       status={`Preparing to ${verb(model.operation.desiredState)} the Job.`}

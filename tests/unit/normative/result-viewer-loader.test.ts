@@ -21,6 +21,7 @@ import {
   executionAttemptRef
 } from "../helpers/public-api-refs";
 import { testResultSchemaId } from "../helpers/result-schema-id";
+import { signedTestGet } from "../helpers/signed-request";
 import { testWorkspacePorts } from "../helpers/workspace-ports";
 
 const API_ORIGIN = "https://api.example.test";
@@ -39,9 +40,13 @@ describe("result viewer loading", () => {
     const runJobAnalysisResultRead = vi.fn(
       async (): Promise<JobAnalysisResultReadResult> => response
     );
+    const get = vi.fn<
+      ResultViewerPorts["signedRequestPreparer"]["get"]
+    >(async (input) => (await signedTestGet(input.url)).signedRequest);
     const ports = viewerPorts({
       credentials: [{ apiOrigin: API_ORIGIN, credential }],
-      runJobAnalysisResultRead
+      runJobAnalysisResultRead,
+      get
     });
 
     await expect(loadResultViewer(
@@ -50,6 +55,11 @@ describe("result viewer loading", () => {
       ports,
       new AbortController().signal
     )).resolves.toEqual(response);
+    expect(get).toHaveBeenCalledWith({
+      credential,
+      url: `${API_ORIGIN}/v1/jobs/job:one/analysis-results/${route.analysisResultRef}`,
+      expectedApiOrigin: API_ORIGIN
+    });
     expect(runJobAnalysisResultRead).toHaveBeenCalledWith(
       expect.objectContaining({
         expectedApiOrigin: API_ORIGIN,
@@ -112,17 +122,18 @@ describe("result viewer loading", () => {
 
 function viewerPorts({
   credentials,
-  runJobAnalysisResultRead
+  runJobAnalysisResultRead,
+  get = async (input) => (await signedTestGet(input.url)).signedRequest
 }: {
   credentials: Awaited<ReturnType<
     ResultViewerPorts["rememberedSigningCredentialStore"]["read"]
   >>["credentials"];
   runJobAnalysisResultRead: ResultViewerPorts["runJobAnalysisResultRead"];
+  get?: ResultViewerPorts["signedRequestPreparer"]["get"];
 }): ResultViewerPorts {
   const base = testWorkspacePorts();
   return {
-    buildSigningMaterial: base.buildSigningMaterial,
-    signSigningMaterial: base.signSigningMaterial,
+    signedRequestPreparer: { get },
     rememberedSigningCredentialStore: {
       ...base.rememberedSigningCredentialStore,
       read: async () => ({ revision: 1, credentials })

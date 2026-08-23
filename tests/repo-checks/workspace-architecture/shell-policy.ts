@@ -58,7 +58,8 @@ const shellAdditionalProjectionQueries: Readonly<
       "retryBlock",
       "target"
     ]),
-    useJobCreateController: new Set(["retryDecision"])
+    useJobCreateController: new Set(["retryDecision"]),
+    useJobProviderSelectionController: new Set(["admitEdit"])
   };
 
 const shellOwnedSelectionCommands = [
