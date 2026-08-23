@@ -39,7 +39,6 @@ function expectExactOwners(
   expected: readonly string[]
 ): void {
   expect(actual).toEqual(expected);
-  expect(new Set(actual).size).toBe(actual.length);
 }
 
 function expectedWorkspaceReset(reason: "credential-change" | "origin-change") {

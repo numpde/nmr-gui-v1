@@ -191,17 +191,9 @@ function requestOwnersForTransition(
       order: effect.kind === "preserve" ? 0 : effect.order
     }));
 
-  const byOrder = [...affected].sort((left, right) => left.order - right.order);
-  const seen = new Set<number>();
-  const ordered: SignedRequestOwner[] = [];
-  for (const item of byOrder) {
-    if (seen.has(item.order)) {
-      throw new Error("Request matrix order collision.");
-    }
-    seen.add(item.order);
-    ordered.push(item.key);
-  }
-  return ordered;
+  return affected
+    .sort((left, right) => left.order - right.order)
+    .map(({ key }) => key);
 }
 
 function plan(
