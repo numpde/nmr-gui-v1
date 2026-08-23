@@ -245,7 +245,6 @@ export function createJobProviderSelectionCoordinator(
   }
 
   function confirm(candidate: Preview): boolean {
-    if (controller.read().workflow !== candidate) return false;
     const preparing = controller.confirmPreview(candidate);
     if (preparing === undefined) return false;
     void executeUpdate(preparing);
@@ -253,7 +252,6 @@ export function createJobProviderSelectionCoordinator(
   }
 
   function applyEdit(candidate: CancelableEdit): boolean {
-    if (controller.read().workflow !== candidate) return false;
     const previewCandidate = candidate.status === "draft"
       ? controller.previewDraft(candidate)
       : candidate.status === "preparation-failed"
@@ -267,7 +265,6 @@ export function createJobProviderSelectionCoordinator(
   }
 
   function discardEdit(candidate: CancelableEdit): boolean {
-    if (controller.read().workflow !== candidate) return false;
     let current: JobProviderSelectionWorkflow = candidate;
     while (jobProviderSelectionEditIsCancelable(current)) {
       const next = controller.cancelEdit(current);
