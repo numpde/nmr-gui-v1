@@ -189,7 +189,6 @@ describe("workspace context transition planning", () => {
       { kind: "refresh-jobs" }
     ]);
     const scopeEdit = transition.consequences.at(-1);
-    expect(scopeEdit).toMatchObject({ candidate });
     expect(scopeEdit?.kind).toBe("set-job-create-analysis-kind");
     if (scopeEdit?.kind !== "set-job-create-analysis-kind") return;
     expect(scopeEdit.candidate).toBe(candidate);
@@ -203,9 +202,6 @@ describe("workspace context transition planning", () => {
     });
 
     expect(transition).toBe(NO_WORKSPACE_CONTEXT_TRANSITION);
-    expectExactOwners(transition.requestOwners, []);
-    expect(transition.consequences).toEqual([]);
-    expect(transition.followUps).toEqual([]);
   });
 
   it("does not invent Project work for an ineligible Job-create workflow", () => {
