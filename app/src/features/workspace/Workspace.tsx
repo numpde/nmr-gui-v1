@@ -87,7 +87,6 @@ import {
   credentialImportIsOpen,
   credentialImportIsRunning
 } from "./credential-import-workflow";
-import { jobListReadAdmission } from "./job-list-read-admission";
 import {
   jobCreateCanChangeScope,
   jobCreateCanEdit,
@@ -1708,12 +1707,7 @@ export function Workspace({
         deletion: jobDeletion,
         stateUpdate: jobStateUpdate,
         providerSelection: jobProviderSelection
-      }),
-      readAdmission: jobListReadAdmission(
-        jobList,
-        jobDescriptionUpdate,
-        currentProjectScope
-      )
+      })
     },
     jobScoped: {
       manualReadStatus: selectedJobManualReadStatus(),

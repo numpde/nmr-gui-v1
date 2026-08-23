@@ -223,8 +223,7 @@ describe("ColumnWorkspace", () => {
           httpStatus: 200
         },
         items: jobListResponse.jobs,
-        selectionDisabled: false,
-        readAdmission: { status: "ready", scope: projectScope }
+        selectionDisabled: false
       },
       jobScoped: {
         manualReadStatus: "ready",
@@ -851,8 +850,7 @@ describe("ColumnWorkspace", () => {
       },
       jobList: {
         ...snapshot.jobList,
-        items: [],
-        readAdmission: { status: "blocked", reason: "project-required" }
+        items: []
       },
       jobScoped: {
         ...snapshot.jobScoped,
@@ -1122,11 +1120,15 @@ describe("ColumnWorkspace", () => {
     view.rerender(<ColumnWorkspaceView
       snapshot={{
         ...paginatedSnapshot,
-        jobList: {
-          ...paginatedSnapshot.jobList,
-          readAdmission: {
-            status: "blocked",
-            reason: "description-mutating"
+        jobScoped: {
+          ...paginatedSnapshot.jobScoped,
+          descriptionUpdate: {
+            status: "preparing",
+            apiOrigin: jobScope.apiOrigin,
+            actorRef: jobScope.principalRef,
+            projectRef: jobScope.projectRef,
+            jobRef: jobScope.jobRef,
+            description: jobFacts.description
           }
         }
       }}

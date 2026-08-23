@@ -17,6 +17,18 @@ const scope = {
   principalRef: principalRef("principal:owner"),
   projectRef: projectRef("project:one")
 } satisfies ProjectRequestScope;
+const idleDescriptionUpdate = { status: "idle" } as const;
+const preparingDescriptionUpdate = {
+  status: "preparing" as const,
+  apiOrigin: scope.apiOrigin,
+  actorRef: scope.principalRef,
+  projectRef: scope.projectRef,
+  jobRef: requireJobRef("description update Job", "job:description"),
+  description: requireJobDescription(
+    "description update",
+    "Updated description"
+  )
+};
 
 function job(index = 1): JobListItem {
   const digit = String(index);
@@ -69,7 +81,7 @@ function model(state: JobListState) {
     selectedJobRef: null,
     selectionDisabled: false,
     selectedProjectRef: scope.projectRef,
-    read: { status: "ready", scope }
+    descriptionUpdate: idleDescriptionUpdate
   });
 }
 
@@ -92,37 +104,49 @@ describe("Job-list panel model", () => {
   });
 
   it("projects blocked header messages without replacing stable project scope", () => {
-    const reasons = [
-      ["project-required", "No project selected."],
-      [
-        "description-mutating",
-        "Finish updating the description before loading Jobs."
-      ]
-    ] as const;
-    for (const [reason, message] of reasons) {
-      const projected = jobListPanelModel({
-        state: { status: "idle" },
-        currentScope: undefined,
-        selectedJobRef: null,
-        selectionDisabled: false,
-        selectedProjectRef: null,
-        read: { status: "blocked", reason }
-      });
-      expect(projected).toMatchObject({
-        readBlocked: true,
-        header: {
-          context: { kind: "message", message }
-        }
-      });
-    }
-
-    const running = jobListPanelModel({
+    const noProject = jobListPanelModel({
       state: { status: "idle" },
       currentScope: undefined,
       selectedJobRef: null,
       selectionDisabled: false,
+      selectedProjectRef: null,
+      descriptionUpdate: idleDescriptionUpdate
+    });
+    expect(noProject).toMatchObject({
+      readBlocked: true,
+      header: { context: { kind: "message", message: "No project selected." } }
+    });
+
+    const descriptionMutating = jobListPanelModel({
+      state: { status: "idle" },
+      currentScope: scope,
+      selectedJobRef: null,
+      selectionDisabled: false,
       selectedProjectRef: scope.projectRef,
-      read: { status: "blocked", reason: "list-running" }
+      descriptionUpdate: preparingDescriptionUpdate
+    });
+    expect(descriptionMutating).toMatchObject({
+      readBlocked: true,
+      header: {
+        context: {
+          kind: "message",
+          message: "Finish updating the description before loading Jobs."
+        }
+      }
+    });
+
+    const running = jobListPanelModel({
+      state: {
+        status: "running",
+        ...scope,
+        response: null,
+        cursorHistory: []
+      },
+      currentScope: scope,
+      selectedJobRef: null,
+      selectionDisabled: false,
+      selectedProjectRef: scope.projectRef,
+      descriptionUpdate: idleDescriptionUpdate
     });
     expect(running).toMatchObject({
       readBlocked: true,
@@ -232,7 +256,7 @@ describe("Job-list panel model", () => {
       selectedJobRef: snapshot.jobRef,
       selectionDisabled: true,
       selectedProjectRef: scope.projectRef,
-      read: { status: "ready", scope }
+      descriptionUpdate: idleDescriptionUpdate
     });
     expect(projected.body).toMatchObject({
       kind: "content",
@@ -257,7 +281,7 @@ describe("Job-list panel model", () => {
         selectedJobRef: null,
         selectionDisabled: false,
         selectedProjectRef: currentScope.projectRef,
-        read: { status: "ready", scope: currentScope }
+        descriptionUpdate: idleDescriptionUpdate
       });
       expect(projected).toMatchObject({
         header: { busy: false },

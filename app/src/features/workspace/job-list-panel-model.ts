@@ -11,7 +11,11 @@ import {
   sameProjectRequestScope,
   type ProjectRequestScope
 } from "./project-request-scope";
-import type { JobListReadAdmission } from "./job-list-read-admission";
+import type { JobDescriptionUpdateState } from "./job-description-update-state";
+import {
+  jobListReadAdmission,
+  type JobListReadAdmission
+} from "./job-list-read-admission";
 import { stateSentence } from "./state-display";
 
 export type JobListItemView = Readonly<{
@@ -59,7 +63,7 @@ export type JobListPanelModelInput = Readonly<{
   selectedJobRef: JobRef | null;
   selectionDisabled: boolean;
   selectedProjectRef: ProjectRef | null;
-  read: JobListReadAdmission;
+  descriptionUpdate: JobDescriptionUpdateState;
 }>;
 
 function failureMessage(
@@ -143,8 +147,9 @@ export function jobListPanelModel({
   selectedJobRef,
   selectionDisabled,
   selectedProjectRef,
-  read
+  descriptionUpdate
 }: JobListPanelModelInput): JobListPanelModel {
+  const read = jobListReadAdmission(state, descriptionUpdate, currentScope);
   const publishedScope = jobListRequestScope(state);
   const visibleState = state.status === "idle" ||
       (publishedScope !== undefined &&

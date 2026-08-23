@@ -38,7 +38,6 @@ import type {
   JobDescriptionUpdateState,
   JobDescriptionUpdateTarget
 } from "./job-description-update-workflow";
-import type { JobListReadAdmission } from "./job-list-read-admission";
 import type { JobListState } from "./job-list-state";
 import type {
   JobProviderSelectionCancelableEdit,
@@ -139,7 +138,6 @@ export type WorkspaceSnapshot = Readonly<{
     state: JobListState;
     items: readonly JobListItem[];
     selectionDisabled: boolean;
-    readAdmission: JobListReadAdmission;
   }>;
   jobScoped: Readonly<{
     manualReadStatus: SelectedJobManualReadStatus;

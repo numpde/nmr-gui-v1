@@ -154,7 +154,7 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
       currentScope: project.currentScope,
       selectedProjectRef: project.selectedProjectRef,
       selectedJobRef: selectedJob?.target.selection ?? null,
-      read: snapshot.jobList.readAdmission
+      descriptionUpdate: snapshot.jobScoped.descriptionUpdate
     }),
     actions: {
       onRefresh: commands.jobList.refresh,

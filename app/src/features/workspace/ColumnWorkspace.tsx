@@ -55,6 +55,7 @@ import {
   jobListPageTarget,
   jobListRequestScope
 } from "./job-list-state";
+import { jobListReadAdmission } from "./job-list-read-admission";
 import { projectPageTarget } from "./project-discovery-state";
 import { sameAnalysisProviderRequestScope } from "./analysis-provider-request-scope";
 import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
@@ -302,6 +303,11 @@ function ColumnWorkspaceControls({
     ? []
     : analysisKindItemsForScope(analysisKindState, projectScope);
   const jobListState = snapshot.jobList.state;
+  const jobListRead = jobListReadAdmission(
+    jobListState,
+    snapshot.jobScoped.descriptionUpdate,
+    projectScope
+  );
   const selectedJob = snapshot.jobScoped.selectedJob;
   const selectedJobScope = selectedJob === undefined
     ? undefined
@@ -743,7 +749,7 @@ function ColumnWorkspaceControls({
               label="Refresh jobs"
               busy={jobsLoading && !jobsContinuing}
               disabled={
-                snapshot.jobList.readAdmission.status !== "ready" ||
+                jobListRead.status !== "ready" ||
                 jobsContinuing
               }
               onClick={commands.jobList.refresh}
@@ -849,7 +855,7 @@ function ColumnWorkspaceControls({
             label="Load more jobs"
             busy={jobsContinuing}
             available={jobContinuationAvailable}
-            blocked={snapshot.jobList.readAdmission.status !== "ready"}
+            blocked={jobListRead.status !== "ready"}
             onClick={commands.jobList.continue}
           />
         </div>
