@@ -292,9 +292,9 @@ export function planProjectChange(input: Readonly<{
     : NO_FOLLOW_UPS;
   const consequences: WorkspaceContextConsequence[] = [
     { kind: "reset-job-directory" },
-    { kind: "reset-job-provider-selection", reason: "project-change" },
+    { kind: "reset-job-provider-selection", reason: transition },
     { kind: "clear-resolved-job-description-update" },
-    { kind: "reset-job-state-update", reason: "project-change" },
+    { kind: "reset-job-state-update", reason: transition },
     { kind: "reset-analysis-results" },
     { kind: "reset-execution-attempts" },
     { kind: "clear-job-cancellation-feedback-outside-current-scope" },
@@ -349,9 +349,9 @@ export function planSelectedJobChange(input: Readonly<{
       candidate: input.detailCandidate
     }];
     return plan(transition, context, [
-      { kind: "reset-job-provider-selection", reason: "job-change" },
+      { kind: "reset-job-provider-selection", reason: transition },
       { kind: "clear-resolved-job-description-update" },
-      { kind: "reset-job-state-update", reason: "job-change" },
+      { kind: "reset-job-state-update", reason: transition },
       { kind: "clear-job-cancellation-feedback-outside-current-scope" },
       { kind: "reset-analysis-results" },
       { kind: "reset-execution-attempts" },
