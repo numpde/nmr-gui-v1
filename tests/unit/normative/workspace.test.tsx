@@ -130,6 +130,7 @@ import {
   testAnalysisKindListCursor,
   testAnalysisProviderListCursor,
   testAnalysisResultListCursor,
+  testExecutionAttemptListCursor,
   testJobListCursor,
   testProjectListCursor
 } from "../helpers/list-cursor-token";
@@ -3333,6 +3334,35 @@ describe("Workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: validJobListResponse("project:alpha", [jobItem("job:first")])
     }));
+    const analysisKinds = [
+      { analysisKindRef: testAnalysisKindRef("nmr"), name: "NMR" },
+      {
+        analysisKindRef: testAnalysisKindRef("nmr_short"),
+        name: "NMR short"
+      }
+    ];
+    const runAnalysisKindList = vi
+      .fn<() => Promise<AnalysisKindListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
+          projectRef: testProjectRef("project:alpha"),
+          analysisKinds,
+          nextCursor: testAnalysisKindListCursor("a2luZA")
+        }
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
+          projectRef: testProjectRef("project:alpha"),
+          analysisKinds: [],
+          nextCursor: null
+        }
+      });
     const runJobProviderSelectionRead = vi
       .fn<(request: SignedJobProviderSelectionReadRequest) => Promise<
         JobProviderSelectionReadResult
@@ -3363,6 +3393,7 @@ describe("Workspace credential and signed workflows", () => {
       view={ProviderEditAuditView}
       workspacePorts={{
         runJobList,
+        runAnalysisKindList,
         runAnalysisProviderList,
         runJobProviderSelectionRead
       }}
@@ -3390,6 +3421,10 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(within(panel).getByRole("button", {
       name: "Edit provider selection"
     }));
+    await user.click(screen.getByRole("button", {
+      name: "Load more analysis kinds"
+    }));
+    expect(runAnalysisKindList).toHaveBeenCalledTimes(2);
     expect((screen.getByLabelText("Analysis kind") as HTMLSelectElement).value)
       .toBe("nmr_short");
     expect(runAnalysisProviderList).toHaveBeenCalledOnce();
@@ -3513,7 +3548,7 @@ describe("Workspace credential and signed workflows", () => {
         staleAnalysisRefresh =
           commands.projectScope.refreshAnalysisKindsPreservingProviderEdit;
         staleAnalysisContinuation =
-          commands.projectScope.continueAnalysisKinds;
+          commands.projectScope.continueAnalysisKindsPreservingProviderEdit;
         staleAnalysisSelection = () =>
           commands.projectScope.selectAnalysisKindPreservingProviderEdit(
             testAnalysisKindRef("nmr_short")
@@ -5313,7 +5348,7 @@ describe("Workspace credential and signed workflows", () => {
     expect(screen.getByRole("button", { name: "Refresh jobs" })
       .getAttribute("aria-disabled")).toBe("true");
     expect(screen.getByText(
-      "Finish preparing the description update before refreshing Jobs."
+      "Finish updating the description before loading Jobs."
     )).toBeTruthy();
     const detachedCancel = screen.getByRole("button", {
       name: "Cancel description preparation"
@@ -8325,6 +8360,164 @@ describe("Workspace credential and signed workflows", () => {
       "https://api.example.test/v1/jobs/[redacted]/execution-attempts?limit=100"
     );
     expect(JSON.stringify(evidence)).not.toContain("provider:one");
+  });
+
+  it("waits for paginated Job output before loading another Job", async () => {
+    const user = userEvent.setup();
+    const specification = testJobSpecification("13 C atoms; proton spectrum");
+    const first = await jobItemWithSpecification("job:first", specification);
+    const second = await jobItemWithSpecification("job:second", specification);
+    const third = await jobItemWithSpecification("job:third", specification);
+    const jobs = [first, second, third];
+    const order: string[] = [];
+    const observeSigningMaterialBuild: typeof buildRfc9421SigningMaterial =
+      async (input) => {
+        const jobReadPath = new URL(input.url).pathname.match(
+          /^\/v1\/jobs\/([^/]+)$/
+        );
+        if (jobReadPath?.[1] !== undefined) {
+          order.push(`prepare:${decodeURIComponent(jobReadPath[1])}`);
+        }
+        return buildRfc9421SigningMaterial(input);
+      };
+    const runJobRead = vi.fn(async (
+      request: SignedJobReadRequest
+    ): Promise<JobReadResult> => {
+      const job = jobs.find((candidate) =>
+        request.signedRequest.url.endsWith(`/jobs/${candidate.jobRef}`)
+      );
+      if (job === undefined) throw new Error("Expected a listed Job read.");
+      return {
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
+          job,
+          specification
+        }
+      };
+    });
+    let finishAttemptPage!: (result: JobExecutionAttemptListResult) => void;
+    const runJobExecutionAttemptList = vi
+      .fn<() => Promise<JobExecutionAttemptListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          attempts: [],
+          nextCursor: testExecutionAttemptListCursor("attempt_page")
+        }
+      })
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        finishAttemptPage = resolve;
+      }))
+      .mockResolvedValue({
+        status: "success",
+        httpStatus: 200,
+        response: { attempts: [], nextCursor: null }
+      });
+    let finishResultPage!: (result: JobAnalysisResultListResult) => void;
+    const runJobAnalysisResultList = vi
+      .fn<() => Promise<JobAnalysisResultListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
+          jobRef: first.jobRef,
+          results: [],
+          nextCursor: null
+        }
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
+          jobRef: second.jobRef,
+          results: [],
+          nextCursor: testAnalysisResultListCursor("page_two")
+        }
+      })
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        finishResultPage = resolve;
+      }))
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
+          jobRef: third.jobRef,
+          results: [],
+          nextCursor: null
+        }
+      });
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      buildSigningMaterial: observeSigningMaterialBuild,
+      runJobList: async () => ({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", jobs)
+      }),
+      runJobRead,
+      runJobProviderSelectionRead: async () => ({
+        status: "success",
+        httpStatus: 200,
+        response: { providerRefs: [] }
+      }),
+      runJobExecutionAttemptList,
+      runJobAnalysisResultList
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await findJobListRadio("job:first"));
+    await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledOnce());
+
+    await user.click(screen.getByRole("button", {
+      name: "Load more execution attempts"
+    }));
+    await waitFor(() => {
+      expect(runJobExecutionAttemptList).toHaveBeenCalledTimes(2);
+    });
+    await user.click(getJobListRadio("job:second"));
+
+    order.push("release:attempt-page");
+    finishAttemptPage({
+      status: "success",
+      httpStatus: 200,
+      response: { attempts: [], nextCursor: null }
+    });
+    await waitFor(() => expect(runJobRead).toHaveBeenCalledTimes(2));
+    await waitFor(() => {
+      expect(runJobAnalysisResultList).toHaveBeenCalledTimes(2);
+    });
+
+    await user.click(screen.getByRole("button", { name: "Load more results" }));
+    await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledTimes(3));
+    await user.click(getJobListRadio("job:third"));
+
+    order.push("release:result-page");
+    finishResultPage({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
+        jobRef: second.jobRef,
+        results: [],
+        nextCursor: null
+      }
+    });
+    await waitFor(() => expect(runJobRead).toHaveBeenCalledTimes(3));
+    await waitFor(() => {
+      expect(runJobAnalysisResultList).toHaveBeenCalledTimes(4);
+    });
+    expect(order).toEqual([
+      "prepare:job:first",
+      "release:attempt-page",
+      "prepare:job:second",
+      "release:result-page",
+      "prepare:job:third"
+    ]);
   });
 
   it("aborts and clears an execution-attempt read when another Job is selected", async () => {

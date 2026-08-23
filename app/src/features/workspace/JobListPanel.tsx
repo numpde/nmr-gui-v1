@@ -20,7 +20,7 @@ export type JobListPanelProps = Readonly<{
 }>;
 
 export function JobListPanel({ model, actions }: JobListPanelProps) {
-  const { header, body } = model;
+  const { readBlocked, header, body } = model;
   return (
     <section className="workspace-panel" aria-label="Job list">
       <div className="job-list-controls">
@@ -39,7 +39,7 @@ export function JobListPanel({ model, actions }: JobListPanelProps) {
         <AdmittedButton
           className="secondary-button"
           onClick={actions.onRefresh}
-          blocked={header.blocked}
+          blocked={readBlocked}
           aria-label="Refresh jobs"
           aria-describedby="job-list-scope-status"
           busy={header.busy}
@@ -54,15 +54,15 @@ export function JobListPanel({ model, actions }: JobListPanelProps) {
           {body.failure !== null ? (
             <div>
               <p role="alert">{body.failure.message}</p>
-              <button
-                type="button"
+              <AdmittedButton
                 className="secondary-button"
+                blocked={readBlocked}
                 onClick={body.failure.command === "continue"
                   ? actions.onContinue
                   : actions.onRefresh}
               >
                 {body.failure.label}
-              </button>
+              </AdmittedButton>
             </div>
           ) : null}
           <p role="status">{body.summaryMessage}</p>
@@ -104,15 +104,14 @@ export function JobListPanel({ model, actions }: JobListPanelProps) {
             </ul>
           ) : null}
           {body.continuation !== null ? (
-            <button
-              type="button"
+            <AdmittedButton
               className="secondary-button"
+              blocked={readBlocked}
+              busy={body.continuation.state === "busy"}
               onClick={actions.onContinue}
-              disabled={body.continuation.state === "busy"}
-              aria-busy={body.continuation.state === "busy"}
             >
               Load more jobs
-            </button>
+            </AdmittedButton>
           ) : null}
         </div>
       )}

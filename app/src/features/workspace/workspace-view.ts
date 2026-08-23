@@ -38,7 +38,7 @@ import type {
   JobDescriptionUpdateState,
   JobDescriptionUpdateTarget
 } from "./job-description-update-workflow";
-import type { JobListRefreshAdmission } from "./job-list-refresh-admission";
+import type { JobListReadAdmission } from "./job-list-read-admission";
 import type { JobListState } from "./job-list-state";
 import type {
   JobProviderSelectionCancelableEdit,
@@ -139,7 +139,7 @@ export type WorkspaceSnapshot = Readonly<{
     state: JobListState;
     items: readonly JobListItem[];
     selectionDisabled: boolean;
-    refresh: JobListRefreshAdmission;
+    readAdmission: JobListReadAdmission;
   }>;
   jobScoped: Readonly<{
     manualReadStatus: SelectedJobManualReadStatus;
@@ -184,6 +184,7 @@ export type WorkspaceCommands = Readonly<{
     refreshAnalysisKinds: () => void;
     refreshAnalysisKindsPreservingProviderEdit: () => void;
     continueAnalysisKinds: () => void;
+    continueAnalysisKindsPreservingProviderEdit: () => void;
     selectAnalysisKind: (analysisKindRef: AnalysisKindRef | null) => void;
     selectAnalysisKindPreservingProviderEdit: (
       analysisKindRef: AnalysisKindRef | null

@@ -103,7 +103,7 @@ export const ColumnWorkspaceView = forwardRef<
     velocity: number;
   } | null>(null);
   const horizontalInertiaFrame = useRef<number | null>(null);
-  const projectRefreshLocked = projectRefreshIsLocked(snapshot);
+  const projectReadLocked = projectReadIsLocked(snapshot);
   const credentialImportOpen = credentialImportIsOpen(
     snapshot.identity.importWorkflow
   );
@@ -253,7 +253,7 @@ export const ColumnWorkspaceView = forwardRef<
         >
           <ColumnCredential
             ref={ref}
-            activeUserProjectLoadLocked={projectRefreshLocked}
+            activeUserProjectLoadLocked={projectReadLocked}
             addButtonRef={addCredentialButtonRef}
             identity={snapshot.identity}
             commands={commands.identity}
@@ -291,7 +291,7 @@ function ColumnWorkspaceControls({
   setJobCreateCardVisible: (visible: boolean) => void;
   setJobDetailsTarget: (target: ColumnJobDetailsTarget) => void;
 }>) {
-  const projectRefreshLocked = projectRefreshIsLocked(snapshot);
+  const projectReadLocked = projectReadIsLocked(snapshot);
   const projectDiscovery = snapshot.projectScope.projectDiscovery;
   const projects = projectDiscovery.status === "idle"
     ? []
@@ -458,7 +458,7 @@ function ColumnWorkspaceControls({
           <ColumnRefreshButton
             label="Refresh projects"
             busy={projectsLoading && !projectsContinuing}
-            disabled={projectRefreshLocked}
+            disabled={projectReadLocked}
             onClick={commands.projectScope.refreshProjects}
           />
         )}
@@ -519,7 +519,7 @@ function ColumnWorkspaceControls({
             label="Load more projects"
             busy={projectsContinuing}
             available={projectContinuationAvailable}
-            blocked={projectRefreshLocked}
+            blocked={projectReadLocked}
             onClick={commands.projectScope.continueProjects}
           />
         </div>
@@ -592,7 +592,9 @@ function ColumnWorkspaceControls({
               snapshot.projectScope.analysisKindReadDisabled ||
               providerEditKeepsJobAnalysis
             }
-            onClick={commands.projectScope.continueAnalysisKinds}
+            onClick={
+              commands.projectScope.continueAnalysisKindsPreservingProviderEdit
+            }
           />
         </div>
       </WorkspaceColumn>
@@ -746,7 +748,8 @@ function ColumnWorkspaceControls({
               label="Refresh jobs"
               busy={jobsLoading && !jobsContinuing}
               disabled={
-                snapshot.jobList.refresh.status !== "ready" || jobsContinuing
+                snapshot.jobList.readAdmission.status !== "ready" ||
+                jobsContinuing
               }
               onClick={commands.jobList.refresh}
             />
@@ -851,7 +854,7 @@ function ColumnWorkspaceControls({
             label="Load more jobs"
             busy={jobsContinuing}
             available={jobContinuationAvailable}
-            blocked={snapshot.jobList.refresh.status !== "ready"}
+            blocked={snapshot.jobList.readAdmission.status !== "ready"}
             onClick={commands.jobList.continue}
           />
         </div>
@@ -1113,7 +1116,7 @@ function ColumnContinuationButton({
       label={label}
       symbol="↓"
       busy={busy}
-      disabled={!available || blocked}
+      disabled={blocked}
       onClick={onClick}
     />
   );
@@ -1149,7 +1152,7 @@ function ColumnSymbolButton({
   );
 }
 
-function projectRefreshIsLocked(snapshot: WorkspaceViewProps["snapshot"]): boolean {
+function projectReadIsLocked(snapshot: WorkspaceViewProps["snapshot"]): boolean {
   return snapshot.signingReadiness !== "ready" ||
     snapshot.projectScope.projectDiscovery.status === "running" ||
     snapshot.projectScope.projectSelectionLocked;

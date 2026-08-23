@@ -123,6 +123,7 @@ describe("ColumnWorkspace", () => {
     const continueProjects = vi.fn();
     const refreshAnalysisKinds = vi.fn();
     const continueAnalysisKinds = vi.fn();
+    const continueAnalysisKindsPreservingProviderEdit = vi.fn();
     const refreshJobs = vi.fn();
     const continueJobs = vi.fn();
     const refreshProviders = vi.fn();
@@ -224,7 +225,7 @@ describe("ColumnWorkspace", () => {
         },
         items: jobListResponse.jobs,
         selectionDisabled: false,
-        refresh: { status: "ready" }
+        readAdmission: { status: "ready", scope: projectScope }
       },
       jobScoped: {
         manualReadStatus: "ready",
@@ -328,6 +329,7 @@ describe("ColumnWorkspace", () => {
         continueProjects,
         refreshAnalysisKinds,
         continueAnalysisKinds,
+        continueAnalysisKindsPreservingProviderEdit,
         refreshAnalysisKindsPreservingProviderEdit: refreshAnalysisKinds,
         selectProject,
         selectAnalysisKind,
@@ -444,11 +446,12 @@ describe("ColumnWorkspace", () => {
     columnBodies.forEach((body) => {
       body.scrollTop = 30;
     });
+    const credentialChangedSnapshot = {
+      ...snapshot,
+      identity: { ...snapshot.identity, contextKey: "credential-b" }
+    } satisfies WorkspaceSnapshot;
     view.rerender(<ColumnWorkspaceView
-      snapshot={{
-        ...snapshot,
-        identity: { ...snapshot.identity, contextKey: "credential-b" }
-      }}
+      snapshot={credentialChangedSnapshot}
       commands={commands}
     />);
     expect(columnBodies[0]?.scrollTop).toBe(30);
@@ -838,7 +841,7 @@ describe("ColumnWorkspace", () => {
       jobList: {
         ...snapshot.jobList,
         items: [],
-        refresh: { status: "blocked", reason: "project-required" }
+        readAdmission: { status: "blocked", reason: "project-required" }
       },
       jobScoped: {
         ...snapshot.jobScoped,
@@ -1016,89 +1019,118 @@ describe("ColumnWorkspace", () => {
       .toBe(true);
     expect(screen.queryByRole("button", { name: /^Load more / })).toBeNull();
     const cursor = "bmV4dA";
-    view.rerender(<ColumnWorkspaceView
-      snapshot={{
-        ...snapshot,
-        projectScope: {
-          ...snapshot.projectScope,
-          projectDiscovery: {
-            ...(snapshot.projectScope.projectDiscovery as Extract<
-              WorkspaceSnapshot["projectScope"]["projectDiscovery"],
-              { status: "success" }
-            >),
-            nextCursor: testProjectListCursor(cursor)
-          },
-          analysisKindDiscovery: {
-            ...(snapshot.projectScope.analysisKindDiscovery as Extract<
-              WorkspaceSnapshot["projectScope"]["analysisKindDiscovery"],
-              { status: "success" }
-            >),
-            nextCursor: testAnalysisKindListCursor(cursor)
-          }
+    const paginatedSnapshot = {
+      ...snapshot,
+      projectScope: {
+        ...snapshot.projectScope,
+        projectDiscovery: {
+          ...(snapshot.projectScope.projectDiscovery as Extract<
+            WorkspaceSnapshot["projectScope"]["projectDiscovery"],
+            { status: "success" }
+          >),
+          nextCursor: testProjectListCursor(cursor)
         },
-        analysisProvider: {
-          ...snapshot.analysisProvider,
-          state: {
-            ...(snapshot.analysisProvider.state as Extract<
-              WorkspaceSnapshot["analysisProvider"]["state"],
-              { status: "success" }
-            >),
-            nextCursor: testAnalysisProviderListCursor(cursor)
-          }
-        },
-        jobList: {
-          ...snapshot.jobList,
-          state: {
+        analysisKindDiscovery: {
+          ...(snapshot.projectScope.analysisKindDiscovery as Extract<
+            WorkspaceSnapshot["projectScope"]["analysisKindDiscovery"],
+            { status: "success" }
+          >),
+          nextCursor: testAnalysisKindListCursor(cursor)
+        }
+      },
+      analysisProvider: {
+        ...snapshot.analysisProvider,
+        state: {
+          ...(snapshot.analysisProvider.state as Extract<
+            WorkspaceSnapshot["analysisProvider"]["state"],
+            { status: "success" }
+          >),
+          nextCursor: testAnalysisProviderListCursor(cursor)
+        }
+      },
+      jobList: {
+        ...snapshot.jobList,
+        state: {
+          ...(snapshot.jobList.state as Extract<
+            WorkspaceSnapshot["jobList"]["state"],
+            { status: "success" }
+          >),
+          response: {
             ...(snapshot.jobList.state as Extract<
               WorkspaceSnapshot["jobList"]["state"],
               { status: "success" }
-            >),
-            response: {
-              ...(snapshot.jobList.state as Extract<
-                WorkspaceSnapshot["jobList"]["state"],
-                { status: "success" }
-              >).response,
-              nextCursor: testJobListCursor(cursor)
-            }
-          }
-        },
-        jobScoped: {
-          ...snapshot.jobScoped,
-          executionAttempts: {
-            ...(snapshot.jobScoped.executionAttempts as Extract<
-              WorkspaceSnapshot["jobScoped"]["executionAttempts"],
-              { status: "success" }
-            >),
-            nextCursor: testExecutionAttemptListCursor(cursor)
-          },
-          analysisResults: {
-            ...snapshot.jobScoped.analysisResults,
-            list: {
-              ...(snapshot.jobScoped.analysisResults.list as Extract<
-                WorkspaceSnapshot["jobScoped"]["analysisResults"]["list"],
-                { status: "success" }
-              >),
-              nextCursor: testAnalysisResultListCursor(cursor)
-            }
+            >).response,
+            nextCursor: testJobListCursor(cursor)
           }
         }
-      }}
+      },
+      jobScoped: {
+        ...snapshot.jobScoped,
+        executionAttempts: {
+          ...(snapshot.jobScoped.executionAttempts as Extract<
+            WorkspaceSnapshot["jobScoped"]["executionAttempts"],
+            { status: "success" }
+          >),
+          nextCursor: testExecutionAttemptListCursor(cursor)
+        },
+        analysisResults: {
+          ...snapshot.jobScoped.analysisResults,
+          list: {
+            ...(snapshot.jobScoped.analysisResults.list as Extract<
+              WorkspaceSnapshot["jobScoped"]["analysisResults"]["list"],
+              { status: "success" }
+            >),
+            nextCursor: testAnalysisResultListCursor(cursor)
+          }
+        }
+      }
+    } satisfies WorkspaceSnapshot;
+    view.rerender(<ColumnWorkspaceView
+      snapshot={paginatedSnapshot}
       commands={commands}
     />);
     const continuationButtons = [
       ["Load more projects", continueProjects],
-      ["Load more analyses", continueAnalysisKinds],
+      [
+        "Load more analyses",
+        continueAnalysisKindsPreservingProviderEdit
+      ],
       ["Load more providers", continueProviders],
       ["Load more jobs", continueJobs],
       ["Load more attempts", continueAttempts],
       ["Load more results", continueResults]
     ] as const;
-    continuationButtons.forEach(([name, command]) => {
+    continuationButtons.forEach(([name, command], index) => {
       const button = screen.getByRole("button", { name });
-      expect(button.textContent).toBe("↓");
+      if (index === 0) expect(button.textContent).toBe("↓");
+      expect(button.closest("header")).toBeNull();
+      expect(button.parentElement?.classList).toContain(
+        "column-workspace__content"
+      );
+      expect(button.nextElementSibling).toBeNull();
       fireEvent.click(button);
       expect(command).toHaveBeenCalledOnce();
     });
+    view.rerender(<ColumnWorkspaceView
+      snapshot={{
+        ...paginatedSnapshot,
+        jobList: {
+          ...paginatedSnapshot.jobList,
+          readAdmission: {
+            status: "blocked",
+            reason: "description-mutating"
+          }
+        }
+      }}
+      commands={commands}
+    />);
+    const blockedJobContinuation = screen.getByRole<HTMLButtonElement>(
+      "button",
+      { name: "Load more jobs" }
+    );
+    expect(blockedJobContinuation.disabled).toBe(true);
+    fireEvent.click(blockedJobContinuation);
+    expect(continueJobs).toHaveBeenCalledOnce();
     view.rerender(<ColumnWorkspaceView
       snapshot={{
         ...snapshot,

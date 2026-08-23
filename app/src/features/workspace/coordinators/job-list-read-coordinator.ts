@@ -23,9 +23,7 @@ import {
   type JobListReadTarget,
   type JobListState
 } from "../job-list-state";
-import {
-  jobListRefreshAdmission
-} from "../job-list-refresh-admission";
+import { jobListReadAdmission } from "../job-list-read-admission";
 import type { ProjectRequestScope } from "../project-request-scope";
 import type { SignedBodylessInput } from "../signed-request-preparation";
 import { safeSignedActionError } from "../signed-action-error";
@@ -162,7 +160,7 @@ export function createJobListReadCoordinator(
 
   function refresh(): void {
     const scope = ports.readCurrentProjectScope();
-    const admission = jobListRefreshAdmission(
+    const admission = jobListReadAdmission(
       ports.readJobList(),
       ports.readJobDescriptionUpdate(),
       scope
@@ -176,7 +174,7 @@ export function createJobListReadCoordinator(
     const currentList = ports.readJobList();
     const target = jobListPageTarget(currentList);
     if (target === undefined) return;
-    const admission = jobListRefreshAdmission(
+    const admission = jobListReadAdmission(
       currentList,
       ports.readJobDescriptionUpdate(),
       ports.readCurrentProjectScope()

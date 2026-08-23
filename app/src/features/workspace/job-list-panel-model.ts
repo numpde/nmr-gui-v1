@@ -11,28 +11,8 @@ import {
   sameProjectRequestScope,
   type ProjectRequestScope
 } from "./project-request-scope";
-import type { JobListRefreshBlockReason } from "./job-list-refresh-admission";
+import type { JobListReadAdmission } from "./job-list-read-admission";
 import { stateSentence } from "./state-display";
-
-export type JobListRefreshView =
-  | Readonly<{ status: "ready" }>
-  | Readonly<{
-      status: "blocked";
-      reason: JobListRefreshBlockReason;
-    }>;
-
-export function jobListRefreshView(
-  admission:
-    | Readonly<{ status: "ready" }>
-    | Readonly<{
-        status: "blocked";
-        reason: JobListRefreshBlockReason;
-      }>
-): JobListRefreshView {
-  return admission.status === "ready"
-    ? Object.freeze({ status: "ready" })
-    : Object.freeze({ status: "blocked", reason: admission.reason });
-}
 
 export type JobListItemView = Readonly<{
   jobRef: JobRef;
@@ -53,8 +33,8 @@ type JobListFailureView = Readonly<{
 }>;
 
 export type JobListPanelModel = Readonly<{
+  readBlocked: boolean;
   header: Readonly<{
-    blocked: boolean;
     busy: boolean;
     lastRefreshedAt: string | null;
     context: JobListHeaderScopeView;
@@ -79,7 +59,7 @@ export type JobListPanelModelInput = Readonly<{
   selectedJobRef: JobRef | null;
   selectionDisabled: boolean;
   selectedProjectRef: ProjectRef | null;
-  refresh: JobListRefreshView;
+  read: JobListReadAdmission;
 }>;
 
 function failureMessage(
@@ -106,14 +86,14 @@ function failureMessage(
 }
 
 function headerScope(
-  refresh: JobListRefreshView,
+  read: JobListReadAdmission,
   selectedProjectRef: ProjectRef | null
 ): JobListHeaderScopeView {
-  if (refresh.status === "blocked") {
-    if (refresh.reason === "description-mutating") {
+  if (read.status === "blocked") {
+    if (read.reason === "description-mutating") {
       return Object.freeze({
         kind: "message",
-        message: "Finish preparing the description update before refreshing Jobs."
+        message: "Finish updating the description before loading Jobs."
       });
     }
   }
@@ -163,7 +143,7 @@ export function jobListPanelModel({
   selectedJobRef,
   selectionDisabled,
   selectedProjectRef,
-  refresh
+  read
 }: JobListPanelModelInput): JobListPanelModel {
   const publishedScope = jobListRequestScope(state);
   const visibleState = state.status === "idle" ||
@@ -173,19 +153,24 @@ export function jobListPanelModel({
     ? state
     : { status: "idle" as const };
   const header = Object.freeze({
-    blocked: refresh.status === "blocked",
     busy: visibleState.status === "running" &&
       visibleState.loadingCursor === undefined,
     lastRefreshedAt: visibleState.status === "idle"
       ? null
       : visibleState.lastRefreshedAt ?? null,
-    context: headerScope(refresh, selectedProjectRef)
+    context: headerScope(read, selectedProjectRef)
   });
+  const readBlocked = read.status === "blocked";
   if (visibleState.status === "idle") {
-    return Object.freeze({ header, body: Object.freeze({ kind: "idle" }) });
+    return Object.freeze({
+      readBlocked,
+      header,
+      body: Object.freeze({ kind: "idle" })
+    });
   }
   if (visibleState.status === "running" && visibleState.response === null) {
     return Object.freeze({
+      readBlocked,
       header,
       body: Object.freeze({
         kind: "initial-loading",
@@ -224,6 +209,7 @@ export function jobListPanelModel({
       ? Object.freeze({ state: "busy" as const })
       : null;
   return Object.freeze({
+    readBlocked,
     header,
     body: Object.freeze({
       kind: "content" as const,

@@ -12,7 +12,7 @@ import { JobCreatePanel } from "./JobCreatePanel";
 import { AnalysisProviderDirectoryPanel } from "./AnalysisProviderDirectoryPanel";
 import { analysisProviderDirectoryPanelModel } from "./analysis-provider-directory-panel-model";
 import { JobListPanel } from "./JobListPanel";
-import { jobListPanelModel, jobListRefreshView } from "./job-list-panel-model";
+import { jobListPanelModel } from "./job-list-panel-model";
 import { SelectedJobDetailsPanel } from "./SelectedJobDetailsPanel";
 import {
   jobCancellationPanelProps,
@@ -154,7 +154,7 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
       currentScope: project.currentScope,
       selectedProjectRef: project.selectedProjectRef,
       selectedJobRef: selectedJob?.target.selection ?? null,
-      refresh: jobListRefreshView(snapshot.jobList.refresh)
+      read: snapshot.jobList.readAdmission
     }),
     actions: {
       onRefresh: commands.jobList.refresh,

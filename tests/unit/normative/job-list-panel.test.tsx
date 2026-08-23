@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { requireJobRef } from "../../../src/api/job-ref";
@@ -27,8 +32,8 @@ function actions(): JobListPanelActions {
 
 function contentModel(): JobListPanelModel {
   return {
+    readBlocked: false,
     header: {
-      blocked: false,
       busy: false,
       lastRefreshedAt: null,
       context: {
@@ -101,8 +106,8 @@ describe("Job-list panel", () => {
   it("preserves blocked and busy header behavior", () => {
     const callbacks = actions();
     const model: JobListPanelModel = {
+      readBlocked: true,
       header: {
-        blocked: true,
         busy: true,
         lastRefreshedAt: null,
         context: {
@@ -141,6 +146,44 @@ describe("Job-list panel", () => {
       name: "Retry loading more jobs"
     }));
     expect(callbacks.onContinue).toHaveBeenCalledTimes(1);
+    expect(callbacks.onRefresh).not.toHaveBeenCalled();
+  });
+
+  it("blocks continuation and its retry with the shared read admission", () => {
+    const callbacks = actions();
+    const base = contentModel();
+    const blocked = {
+      ...base,
+      readBlocked: true
+    } satisfies JobListPanelModel;
+    const { rerender } = render(
+      <JobListPanel model={blocked} actions={callbacks} />
+    );
+
+    const continuation = screen.getByRole("button", {
+      name: "Load more jobs"
+    });
+    expect(continuation.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(continuation);
+
+    rerender(<JobListPanel model={{
+      ...blocked,
+      body: blocked.body.kind === "content" ? {
+        ...blocked.body,
+        failure: {
+          message: "offline",
+          command: "continue",
+          label: "Retry loading more jobs"
+        },
+        continuation: null
+      } : blocked.body
+    }} actions={callbacks} />);
+    const retry = screen.getByRole("button", {
+      name: "Retry loading more jobs"
+    });
+    expect(retry.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(retry);
+    expect(callbacks.onContinue).not.toHaveBeenCalled();
     expect(callbacks.onRefresh).not.toHaveBeenCalled();
   });
 

@@ -87,9 +87,7 @@ import {
   credentialImportIsOpen,
   credentialImportIsRunning
 } from "./credential-import-workflow";
-import {
-  jobListRefreshAdmission,
-} from "./job-list-refresh-admission";
+import { jobListReadAdmission } from "./job-list-read-admission";
 import {
   jobCreateCanChangeScope,
   jobCreateCanEdit,
@@ -1682,15 +1680,7 @@ export function Workspace({
       analysisKindDiscovery,
       selectedProjectRef: projectRef,
       selectedAnalysisKindRef: currentJobCreateDraft.analysisKindRef,
-      projectSelectionLocked:
-        !jobCreateCanChangeScope(jobCreate) ||
-        jobCancellationLocksProjectScope(jobCancellation) ||
-        selectedJobMutationLocksContext({
-          descriptionUpdate: jobDescriptionUpdate,
-          deletion: jobDeletion,
-          stateUpdate: jobStateUpdate,
-          providerSelection: jobProviderSelection
-        }),
+      projectSelectionLocked: !projectSelectionChangeAllowed(),
       analysisKindSelectionDisabled: !jobCreateCanChangeScope(jobCreate),
       analysisKindReadDisabled: !jobCreateCanEdit(jobCreate),
       frozenRecoveryProjectRef:
@@ -1719,7 +1709,7 @@ export function Workspace({
         stateUpdate: jobStateUpdate,
         providerSelection: jobProviderSelection
       }),
-      refresh: jobListRefreshAdmission(
+      readAdmission: jobListReadAdmission(
         jobList,
         jobDescriptionUpdate,
         currentProjectScope
@@ -1786,7 +1776,9 @@ export function Workspace({
         if (jobProviderSelectionEditIsActive(readJobProviderSelection())) return;
         directoryDiscoveryReadCoordinator.analysisKinds.refresh();
       },
-      continueAnalysisKinds: () => {
+      continueAnalysisKinds:
+        directoryDiscoveryReadCoordinator.analysisKinds.continue,
+      continueAnalysisKindsPreservingProviderEdit: () => {
         if (jobProviderSelectionEditIsActive(readJobProviderSelection())) return;
         directoryDiscoveryReadCoordinator.analysisKinds.continue();
       },

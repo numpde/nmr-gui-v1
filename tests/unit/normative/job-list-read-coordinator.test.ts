@@ -2,7 +2,9 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
 import { JOB_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import { requireJobDescription } from "../../../src/api/job-description";
 import type { JobListResult } from "../../../src/api/job-list";
+import { requireJobRef } from "../../../src/api/job-ref";
 import type { Rfc9421SignedRequest } from "../../../src/auth/rfc9421-signing";
 import { importClientSigningJson } from "../../../src/auth/client-signing-credential";
 import {
@@ -11,9 +13,12 @@ import {
 } from "../../../src/features/workspace/coordinators/job-list-read-coordinator";
 import type { AdmittedSigningCredential } from "../../../src/features/workspace/credential-session-controller";
 import { createJobDirectoryController } from "../../../src/features/workspace/job-directory-controller";
+import type { JobDescriptionUpdateState } from "../../../src/features/workspace/job-description-update-state";
+import type { JobListState } from "../../../src/features/workspace/job-list-state";
 import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
 import { createSignedRequestRuntime } from "../../../src/features/workspace/signed-request-runtime";
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
+import { testJobListCursor } from "../helpers/list-cursor-token";
 import { principalRef, projectRef } from "../helpers/public-api-refs";
 
 const scope = {
@@ -52,8 +57,17 @@ function signedGet(
   return { method: "GET", url, headers: {} } as unknown as Rfc9421SignedRequest<"GET", undefined>;
 }
 
-function createHarness(rejectAdmission = false) {
-  const controller = createJobDirectoryController();
+function createHarness(options: Readonly<{
+  rejectSemanticAdmission?: boolean;
+  initialList?: JobListState;
+  descriptionUpdate?: JobDescriptionUpdateState;
+}> = {}) {
+  const controller = createJobDirectoryController({
+    list: options.initialList ?? { status: "idle" },
+    createdJobs: [],
+    selected: undefined,
+    detailRead: { status: "idle" }
+  });
   const runtime = createSignedRequestRuntime();
   const order: string[] = [];
   const beginListRead = vi.fn((
@@ -61,7 +75,7 @@ function createHarness(rejectAdmission = false) {
     target: Parameters<typeof controller.beginListRead>[1]
   ) => {
     order.push("semantic");
-    if (rejectAdmission) return undefined;
+    if (options.rejectSemanticAdmission === true) return undefined;
     return controller.beginListRead(currentScope, target);
   });
   const begin = vi.fn(() => {
@@ -84,7 +98,8 @@ function createHarness(rejectAdmission = false) {
     signedRequestPreparer: { sign },
     runJobList,
     readJobList: () => controller.read().list,
-    readJobDescriptionUpdate: () => ({ status: "idle" as const }),
+    readJobDescriptionUpdate: () =>
+      options.descriptionUpdate ?? { status: "idle" as const },
     readCurrentProjectScope: () => scope,
     readCredential: () => credential,
     readApiClient: () => createApiClient({ nmrApiOrigin: scope.apiOrigin }),
@@ -122,12 +137,43 @@ describe("Job-list read coordinator", () => {
   });
 
   it("does not allocate a request when semantic admission rejects the target", () => {
-    const harness = createHarness(true);
+    const harness = createHarness({ rejectSemanticAdmission: true });
     harness.coordinator.refresh();
 
     expect(harness.begin).not.toHaveBeenCalled();
     expect(harness.sign).not.toHaveBeenCalled();
     expect(harness.runJobList).not.toHaveBeenCalled();
+  });
+
+  it("does not allocate a continuation while a description update is active", () => {
+    const harness = createHarness({
+      initialList: {
+        status: "success",
+        ...scope,
+        httpStatus: 200,
+        response: {
+          ...result().response,
+          nextCursor: testJobListCursor("page-two")
+        },
+        cursorHistory: []
+      },
+      descriptionUpdate: {
+        status: "preparing",
+        apiOrigin: scope.apiOrigin,
+        actorRef: scope.principalRef,
+        projectRef: scope.projectRef,
+        jobRef: requireJobRef("description update Job", "job:first"),
+        description: requireJobDescription(
+          "description update",
+          "Updated description"
+        )
+      }
+    });
+
+    harness.coordinator.continue();
+
+    expect(harness.beginListRead).not.toHaveBeenCalled();
+    expect(harness.begin).not.toHaveBeenCalled();
   });
 
 });

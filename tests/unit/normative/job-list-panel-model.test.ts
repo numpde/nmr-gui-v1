@@ -5,10 +5,7 @@ import { requireJobDescription } from "../../../src/api/job-description";
 import type { JobListItem, JobListSuccess } from "../../../src/api/job-list";
 import { requireJobRef } from "../../../src/api/job-ref";
 import type { JobListCursorToken } from "../../../src/api/list-cursor-token";
-import {
-  jobListPanelModel,
-  jobListRefreshView
-} from "../../../src/features/workspace/job-list-panel-model";
+import { jobListPanelModel } from "../../../src/features/workspace/job-list-panel-model";
 import type { JobListState } from "../../../src/features/workspace/job-list-state";
 import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
 import { principalRef, projectRef } from "../helpers/public-api-refs";
@@ -72,14 +69,15 @@ function model(state: JobListState) {
     selectedJobRef: null,
     selectionDisabled: false,
     selectedProjectRef: scope.projectRef,
-    refresh: jobListRefreshView({ status: "ready" })
+    read: { status: "ready", scope }
   });
 }
 
 describe("Job-list panel model", () => {
   it("projects idle and initial loading", () => {
     expect(model({ status: "idle" })).toMatchObject({
-      header: { blocked: false, busy: false },
+      readBlocked: false,
+      header: { busy: false },
       body: { kind: "idle" }
     });
     expect(model({
@@ -88,7 +86,8 @@ describe("Job-list panel model", () => {
       response: null,
       cursorHistory: []
     })).toMatchObject({
-      header: { blocked: false, busy: true },
+      readBlocked: false,
+      header: { busy: true },
       body: { kind: "initial-loading", message: "Loading jobs." }
     });
   });
@@ -98,7 +97,7 @@ describe("Job-list panel model", () => {
       ["project-required", "No project selected."],
       [
         "description-mutating",
-        "Finish preparing the description update before refreshing Jobs."
+        "Finish updating the description before loading Jobs."
       ]
     ] as const;
     for (const [reason, message] of reasons) {
@@ -108,11 +107,13 @@ describe("Job-list panel model", () => {
         selectedJobRef: null,
         selectionDisabled: false,
         selectedProjectRef: null,
-        refresh: jobListRefreshView({ status: "blocked", reason })
+        read: { status: "blocked", reason }
       });
-      expect(projected.header).toMatchObject({
-        blocked: true,
-        context: { kind: "message", message }
+      expect(projected).toMatchObject({
+        readBlocked: true,
+        header: {
+          context: { kind: "message", message }
+        }
       });
     }
 
@@ -122,11 +123,13 @@ describe("Job-list panel model", () => {
       selectedJobRef: null,
       selectionDisabled: false,
       selectedProjectRef: scope.projectRef,
-      refresh: jobListRefreshView({ status: "blocked", reason: "list-running" })
+      read: { status: "blocked", reason: "list-running" }
     });
-    expect(running.header).toMatchObject({
-      blocked: true,
-      context: { kind: "selected-project", projectRef: scope.projectRef }
+    expect(running).toMatchObject({
+      readBlocked: true,
+      header: {
+        context: { kind: "selected-project", projectRef: scope.projectRef }
+      }
     });
   });
 
@@ -230,7 +233,7 @@ describe("Job-list panel model", () => {
       selectedJobRef: snapshot.jobRef,
       selectionDisabled: true,
       selectedProjectRef: scope.projectRef,
-      refresh: jobListRefreshView({ status: "ready" })
+      read: { status: "ready", scope }
     });
     expect(projected.body).toMatchObject({
       kind: "content",
@@ -255,7 +258,7 @@ describe("Job-list panel model", () => {
         selectedJobRef: null,
         selectionDisabled: false,
         selectedProjectRef: currentScope.projectRef,
-        refresh: jobListRefreshView({ status: "ready" })
+        read: { status: "ready", scope: currentScope }
       });
       expect(projected).toMatchObject({
         header: { busy: false },
