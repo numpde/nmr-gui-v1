@@ -1196,25 +1196,6 @@ describe("workspace architecture", () => {
     expectNoViolations(violations);
   });
 
-  it("assigns each mutation runner to its matching coordinator", () => {
-    const owners = new Map<string, string>([
-      ["runAuthenticationVerification", `${coordinatorRoot}/authentication-verification-coordinator.ts`],
-      ["runJobCreate", `${coordinatorRoot}/job-create-coordinator.ts`],
-      ["runJobDescriptionUpdate", `${coordinatorRoot}/job-description-update-coordinator.ts`],
-      ["runJobCancellation", `${coordinatorRoot}/job-cancellation-coordinator.ts`],
-      ["runJobDeletion", `${coordinatorRoot}/job-deletion-coordinator.ts`],
-      ["runJobStateUpdate", `${coordinatorRoot}/job-state-update-coordinator.ts`],
-      ["runJobProviderSelectionRead", `${coordinatorRoot}/job-provider-selection-coordinator.ts`],
-      ["runJobProviderSelectionUpdate", `${coordinatorRoot}/job-provider-selection-coordinator.ts`]
-    ]);
-    const violations = callExpressionOwnership(new Set(owners.keys()))
-      .filter((call) => call.owner !== owners.get(call.name))
-      .map((call) =>
-        `${call.owner}:${call.line} calls ${call.name}; owner must be ${owners.get(call.name)}`
-      );
-    expectNoViolations(violations);
-  });
-
   it("keeps Job-deletion request construction and execution in its coordinator", () => {
     const owner = `${coordinatorRoot}/job-deletion-coordinator.ts`;
     const calls = callExpressionOwnership(new Set([

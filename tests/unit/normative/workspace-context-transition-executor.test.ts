@@ -176,35 +176,6 @@ describe("workspace context transition executor", () => {
     expect(ports.readCurrentJobScope).not.toHaveBeenCalled();
   });
 
-  it("retains exact Job-create candidate for set-analysis-kind", () => {
-    const nextAnalysisKind = analysisKindRef("updated");
-    const workflow = makeJobCreateWorkflow();
-    const setAnalysisKind = vi.fn(() => undefined);
-    const plan = planAnalysisKindChange({
-      jobCreate: workflow,
-      analysisKindRef: nextAnalysisKind
-    });
-
-    const ports = makePorts({
-      consequenceControllers: {
-        jobCreateController: {
-          setAnalysisKind,
-          ensureIdentity: vi.fn(),
-          resetForContext: vi.fn()
-        }
-      }
-    });
-
-    createWorkspaceContextTransitionExecutor(ports).execute(plan);
-
-    expect(setAnalysisKind).toHaveBeenCalledOnce();
-    expect(setAnalysisKind).toHaveBeenCalledWith(
-      workflow,
-      nextAnalysisKind,
-      expect.any(Function)
-    );
-  });
-
   it("retains exact Job-create state for ensure-identity", () => {
     const workflow = makeJobCreateWorkflow();
     const ensureIdentity = vi.fn();

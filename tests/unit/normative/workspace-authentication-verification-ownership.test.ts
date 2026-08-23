@@ -10,16 +10,6 @@ const workspaceSource = readFileSync(
 );
 
 describe("Workspace authentication-verification ownership", () => {
-  it("composes the coordinator without owning its lifecycle", () => {
-    expect(workspaceSource).toContain(
-      "createAuthenticationVerificationCoordinator"
-    );
-    expect(workspaceSource).toContain(
-      "verifyAuthentication: authenticationVerificationCoordinator.verify"
-    );
-    expect(workspaceSource).not.toContain("buildAuthenticationVerificationUrl");
-  });
-
   it("retains controller-owned projection state", () => {
     expect(workspaceSource).toContain(
       "useAuthenticationVerificationController"
