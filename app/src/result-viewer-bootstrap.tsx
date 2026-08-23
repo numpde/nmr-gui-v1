@@ -17,6 +17,7 @@ export function mountResultViewer(
   const ports: ResultViewerPorts = {
     rememberedSigningCredentialStore:
       workspacePorts.rememberedSigningCredentialStore,
+    runJobRead: workspacePorts.runJobRead,
     runJobAnalysisResultRead: workspacePorts.runJobAnalysisResultRead,
     signedRequestPreparer: createSignedRequestPreparer(workspacePorts)
   };

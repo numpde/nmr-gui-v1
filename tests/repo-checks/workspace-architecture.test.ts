@@ -1234,22 +1234,24 @@ describe("workspace architecture", () => {
     );
   });
 
-  it("assigns Job-read transport to its two semantic coordinators", () => {
-    const expected = new Map([
+  it("assigns Job-read transport to its exact semantic owners", () => {
+    const coordinators = new Map([
       ["app/src/features/workspace/coordinators/job-create-coordinator.ts", "job-create-read"],
       ["app/src/features/workspace/coordinators/selected-job-read-coordinator.ts", "job-read"]
     ]);
+    const viewer = "app/src/features/result-viewer/result-viewer-loader.ts";
+    const expectedOwners = [viewer, ...coordinators.keys()];
     const owners = new Map<string, string[]>();
     for (const call of callExpressionOwnership(new Set(["runJobRead", "buildJobReadUrl"]))) {
       const list = owners.get(call.name) ?? [];
       list.push(call.owner);
       owners.set(call.name, list);
     }
-    expect(owners.get("runJobRead")).toEqual([...expected.keys()]);
-    expect(owners.get("buildJobReadUrl")).toEqual([...expected.keys()]);
+    expect(owners.get("runJobRead")).toEqual(expectedOwners);
+    expect(owners.get("buildJobReadUrl")).toEqual(expectedOwners);
     expect(sourceFile(workspaceShell).getText()).not.toContain("runJobRead(");
     expect(sourceFile(workspaceShell).getText()).not.toContain("buildJobReadUrl(");
-    for (const [file, owner] of expected) {
+    for (const [file, owner] of coordinators) {
       const source = sourceFile(file).getText();
       expect(source).toContain(`\"${owner}\"`);
       expect(source).toContain('Rfc9421SignedRequest<"GET", undefined>');

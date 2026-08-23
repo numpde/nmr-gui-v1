@@ -46,6 +46,7 @@ const expectedRunnerOwners: Readonly<Record<string, readonly string[]>> =
       "coordinators/job-provider-selection-coordinator.ts"
     ],
     runJobRead: [
+      "../result-viewer/result-viewer-loader.ts",
       "coordinators/job-create-coordinator.ts",
       "coordinators/selected-job-read-coordinator.ts"
     ],
