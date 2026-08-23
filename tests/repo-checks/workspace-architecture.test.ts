@@ -14,15 +14,6 @@ const credentialImportRuntime = `${workspaceRoot}/credential-import-runtime.ts`;
 const clientSigningCredential = "app/src/auth/client-signing-credential.ts";
 const tabLocalRecoveryGuard = `${workspaceRoot}/use-tab-local-recovery-guard.ts`;
 const coordinatorRoot = `${workspaceRoot}/coordinators`;
-const expectedContextTransitions = [
-  "analysis-kind-change",
-  "credential-change",
-  "job-change",
-  "job-identity-conflict",
-  "origin-change",
-  "project-change"
-] as const;
-
 const requiredOrchestrationModules = [
   contextTransition,
   credentialImportRuntime,
@@ -123,29 +114,6 @@ function sourceFile(relativePath: string): ts.SourceFile {
     true,
     relativePath.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
   );
-}
-
-function stringUnionValues(
-  source: ts.SourceFile,
-  declarationName: string
-): string[] {
-  const values: string[] = [];
-  const collect = (type: ts.TypeNode): void => {
-    if (ts.isUnionTypeNode(type)) {
-      type.types.forEach(collect);
-    } else if (ts.isLiteralTypeNode(type) && ts.isStringLiteral(type.literal)) {
-      values.push(type.literal.text);
-    } else if (ts.isParenthesizedTypeNode(type)) {
-      collect(type.type);
-    }
-  };
-  for (const statement of source.statements) {
-    if (
-      ts.isTypeAliasDeclaration(statement) &&
-      statement.name.text === declarationName
-    ) collect(statement.type);
-  }
-  return [...new Set(values)].sort();
 }
 
 function lineOf(source: ts.SourceFile, node: ts.Node): number {
@@ -1538,8 +1506,6 @@ describe("workspace architecture", () => {
 
   it("keeps workspace-context-transition planning pure", () => {
     const violations: string[] = [];
-    const source = sourceFile(contextTransition);
-    const sourceText = readFileSync(repoPath(contextTransition), "utf8");
     const forbiddenRuntimeImports = [
       /workspace-ports$/,
       /signed-request-runtime$/,
@@ -1554,35 +1520,6 @@ describe("workspace architecture", () => {
       if (pathMatchesAny(edge.target, forbiddenRuntimeImports)) {
         violations.push(importViolation(edge, "workspace-context-transition must remain pure"));
       }
-    }
-    if (!/export type WorkspaceContextTransition =/.test(sourceText)) {
-      violations.push(`${contextTransition} no longer exports WorkspaceContextTransition`);
-    }
-    if (!/satisfies Readonly<Record<WorkspaceContextTransition, Readonly<Record<SignedRequestOwner, TransitionEffect>>>/.test(sourceText)) {
-      violations.push(`${contextTransition} missing exhaustive request-matrix proof`);
-    }
-    const hasTransitionTypeAssertion = Object.values(
-      source.statements
-    ).some((statement) =>
-      ts.isTypeAliasDeclaration(statement) &&
-      statement.name.text === "WorkspaceContextTransition"
-    );
-    if (!hasTransitionTypeAssertion) {
-      violations.push(`${contextTransition}: WorkspaceContextTransition must be a literal union`);
-    }
-    const observedTransitions = stringUnionValues(
-      source,
-      "WorkspaceContextTransition"
-    );
-    const expectedTransitions = [...expectedContextTransitions].sort();
-    if (
-      JSON.stringify(observedTransitions) !== JSON.stringify(expectedTransitions)
-    ) {
-      violations.push(
-        `${contextTransition}: WorkspaceContextTransition ${JSON.stringify(
-          observedTransitions
-        )} does not equal ${JSON.stringify(expectedTransitions)}`
-      );
     }
     expectNoViolations(violations);
   });

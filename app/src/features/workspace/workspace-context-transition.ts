@@ -11,6 +11,11 @@ export type WorkspaceContextTransition =
   | "origin-change"
   | "project-change";
 
+type SelectiveWorkspaceContextTransition = Exclude<
+  WorkspaceContextTransition,
+  "credential-change" | "origin-change"
+>;
+
 type TransitionEffect =
   | Readonly<{ kind: "preserve"; }>
   | Readonly<{ kind: "affected"; order: number; }>
@@ -69,44 +74,6 @@ export type WorkspaceContextTransitionPlan =
   | WorkspaceContextActivePlan;
 
 const REQUEST_TRANSITION_MATRIX = {
-  "credential-change": {
-    "authentication-verification": { kind: "affected", order: 1 },
-    "project-list": { kind: "affected", order: 2 },
-    "analysis-kind-list": { kind: "affected", order: 3 },
-    "analysis-provider-list": { kind: "affected", order: 4 },
-    "job-list": { kind: "affected", order: 5 },
-    "job-read": { kind: "affected", order: 6 },
-    "job-provider-selection-read": { kind: "affected", order: 7 },
-    "job-provider-selection-update": { kind: "affected", order: 8 },
-    "job-create-read": { kind: "affected", order: 9 },
-    "job-description-update": { kind: "affected", order: 10 },
-    "job-state-update": { kind: "affected", order: 11 },
-    "job-cancellation": { kind: "affected", order: 12 },
-    "job-deletion": { kind: "affected", order: 13 },
-    "job-create": { kind: "affected", order: 14 },
-    "execution-attempt-list": { kind: "affected", order: 15 },
-    "result-list": { kind: "affected", order: 16 },
-    "result-read": { kind: "affected", order: 17 }
-  },
-  "origin-change": {
-    "authentication-verification": { kind: "affected", order: 1 },
-    "project-list": { kind: "affected", order: 2 },
-    "analysis-kind-list": { kind: "affected", order: 3 },
-    "analysis-provider-list": { kind: "affected", order: 4 },
-    "job-list": { kind: "affected", order: 5 },
-    "job-read": { kind: "affected", order: 6 },
-    "job-provider-selection-read": { kind: "affected", order: 7 },
-    "job-provider-selection-update": { kind: "affected", order: 8 },
-    "job-create-read": { kind: "affected", order: 9 },
-    "job-description-update": { kind: "affected", order: 10 },
-    "job-state-update": { kind: "affected", order: 11 },
-    "job-cancellation": { kind: "affected", order: 12 },
-    "job-deletion": { kind: "affected", order: 13 },
-    "job-create": { kind: "affected", order: 14 },
-    "execution-attempt-list": { kind: "affected", order: 15 },
-    "result-list": { kind: "affected", order: 16 },
-    "result-read": { kind: "affected", order: 17 }
-  },
   "project-change": {
     "authentication-verification": { kind: "preserve" },
     "project-list": { kind: "preserve" },
@@ -183,7 +150,7 @@ const REQUEST_TRANSITION_MATRIX = {
     "result-list": { kind: "affected", order: 3 },
     "result-read": { kind: "affected", order: 4 }
   }
-} as const satisfies Readonly<Record<WorkspaceContextTransition, Readonly<Record<SignedRequestOwner, TransitionEffect>>> >;
+} as const satisfies Readonly<Record<SelectiveWorkspaceContextTransition, Readonly<Record<SignedRequestOwner, TransitionEffect>>> >;
 
 const NO_FOLLOW_UPS = [] as const;
 
@@ -225,6 +192,9 @@ function requestOwnersForTransition(
   transition: WorkspaceContextTransition,
   context: TransitionEffectContext
 ): readonly SignedRequestOwner[] {
+  if (transition === "credential-change" || transition === "origin-change") {
+    return SIGNED_REQUEST_OWNERS;
+  }
   const row = REQUEST_TRANSITION_MATRIX[transition];
   const affected = SIGNED_REQUEST_OWNERS
     .map((key) => ({ key, effect: row[key] }))
