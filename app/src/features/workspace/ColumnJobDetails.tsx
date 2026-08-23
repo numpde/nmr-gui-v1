@@ -23,7 +23,7 @@ import type {
   SelectedJobDetailsPanelBinding
 } from "./SelectedJobDetailsPanel";
 import { ColumnJobStateUpdate } from "./ColumnJobStateUpdate";
-import { columnJobStateSentence } from "./column-job-state-display";
+import { JobSummaryFacts } from "../job-details/JobSummaryFacts";
 import type { JobStateUpdateBinding } from "./job-state-update-panel-model";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { ColumnJobCancellation } from "./ColumnJobCancellation";
@@ -35,7 +35,6 @@ import {
   JOB_ANALYSIS_INPUT_HINT,
   JOB_DESCRIPTION_HINT
 } from "./job-input-hints";
-import { RelativeTime } from "../RelativeTime";
 import { AdmittedButton } from "../../ui/AdmittedButton";
 import { StableButtonLabel } from "../../ui/StableButtonLabel";
 import type { JobProviderSelectionPanelActions } from "./JobProviderSelectionPanel";
@@ -363,20 +362,10 @@ function SelectedJobDetails({
           selected={selected}
           actions={actions}
         />
-        <dl className="column-workspace__facts column-job-details__facts column-job-details__selected-facts">
-          <JobFact
-            label="State"
-            value={columnJobStateSentence(selected.facts.state)}
-          />
-          <JobFact label="Analysis" value={selected.facts.analysisKindRef} identifierLabel="Analysis kind reference" />
-          <JobFact
-            label="Reference"
-            value={selected.facts.jobRef}
-            identifierLabel="Job reference"
-          />
-          <dt>Created</dt>
-          <dd><RelativeTime timestamp={selected.facts.createdAt} /></dd>
-        </dl>
+        <JobSummaryFacts
+          facts={selected.facts}
+          className="column-workspace__facts column-job-details__facts column-job-details__selected-facts"
+        />
         <AdditionalJobDetails
           key={selected.resourceKey}
           facts={selected.facts}

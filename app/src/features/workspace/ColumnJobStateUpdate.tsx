@@ -5,7 +5,6 @@ import type {
 import type { JobAdmissionState } from "../../api/job-state";
 import { AdmittedButton } from "../../ui/AdmittedButton";
 import { StableButtonLabel } from "../../ui/StableButtonLabel";
-import { columnJobStateActionLabel } from "./column-job-state-display";
 import type { SelectedJobManualReadStatus } from "./workspace-view";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 
@@ -113,10 +112,16 @@ export function ColumnJobStateUpdate({
 function JobStateActionLabel({
   desiredState
 }: Readonly<{ desiredState: "open" | "closed" }>) {
-  const label = columnJobStateActionLabel(desiredState);
+  const label = jobStateActionLabel(desiredState);
   return <StableButtonLabel alternatives={[
-    columnJobStateActionLabel(desiredState === "open" ? "closed" : "open")
+    jobStateActionLabel(desiredState === "open" ? "closed" : "open")
   ]}>
     {label}
   </StableButtonLabel>;
+}
+
+function jobStateActionLabel(
+  desiredState: JobAdmissionState
+): "Pause Job" | "Resume Job" {
+  return desiredState === "closed" ? "Pause Job" : "Resume Job";
 }

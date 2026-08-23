@@ -1,4 +1,4 @@
-import type { JobAdmissionState, JobState } from "../../api/job-state";
+import type { JobState } from "../../api/job-state";
 
 const JOB_STATE_DISPLAY = {
   open: { glyph: "▶", label: "Open" },
@@ -9,13 +9,7 @@ const JOB_STATE_DISPLAY = {
   label: string;
 }>>;
 
-export function columnJobStateSentence(state: JobState): string {
+export function jobStateSentence(state: JobState): string {
   const display = JOB_STATE_DISPLAY[state];
   return `${display.glyph} ${display.label}`;
-}
-
-export function columnJobStateActionLabel(
-  desiredState: JobAdmissionState
-): "Pause Job" | "Resume Job" {
-  return desiredState === "closed" ? "Pause Job" : "Resume Job";
 }
