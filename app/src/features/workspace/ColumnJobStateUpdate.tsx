@@ -7,6 +7,7 @@ import { AdmittedButton } from "../../ui/AdmittedButton";
 import { StableButtonLabel } from "../../ui/StableButtonLabel";
 import { columnJobStateActionLabel } from "./column-job-state-display";
 import type { SelectedJobManualReadStatus } from "./workspace-view";
+import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 
 export function ColumnJobStateUpdate({
   model,
@@ -55,6 +56,10 @@ export function ColumnJobStateUpdate({
   const refreshCandidate = model.kind === "unconfirmed"
     ? model.refreshCandidate
     : undefined;
+  const refreshAction = selectedJobManualReadAction(manualReadStatus, {
+    blocked: false,
+    busy: false
+  });
   return <section
     className="column-job-state-update"
     aria-label="Job admission state"
@@ -90,8 +95,8 @@ export function ColumnJobStateUpdate({
         {refreshCandidate === undefined ? null : (
           <button
             type="button"
-            disabled={manualReadStatus !== "ready"}
-            aria-busy={manualReadStatus === "automatic-loading"}
+            disabled={refreshAction.blocked}
+            aria-busy={refreshAction.busy}
             onClick={() => actions.onRefresh(refreshCandidate)}
           >
             Refresh Job

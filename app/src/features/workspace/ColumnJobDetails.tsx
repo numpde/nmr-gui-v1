@@ -44,6 +44,7 @@ import type { JobProviderSelectionEditActions } from "./job-panel-bindings";
 import type { SelectedJob } from "./selected-job-state";
 import { useSelectedJobDescriptionEditor } from "./use-selected-job-description-editor";
 import type { SelectedJobManualReadStatus } from "./workspace-view";
+import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 
 export type ColumnJobDetailsTarget = "job-create" | "selected-job";
 
@@ -489,6 +490,17 @@ function JobProviderSelection({
   if (!selection.visible) return null;
   const state = selection.state;
   const summary = providerSelectionSummary(state);
+  const loadAction = selectedJobManualReadAction(
+    state.kind === "unconfirmed" && !state.canLoad
+      ? "unavailable"
+      : manualReadStatus,
+    {
+      blocked: state.kind === "unknown"
+        ? state.loading
+        : state.kind === "unconfirmed" && !state.canLoad,
+      busy: state.kind === "unknown" && state.loading
+    }
+  );
   return (
     <section
       className="column-workspace__item column-job-providers"
@@ -513,11 +525,8 @@ function JobProviderSelection({
         {state.kind === "unknown" || state.kind === "unconfirmed" ? (
           <button
             type="button"
-            disabled={state.kind === "unknown"
-              ? state.loading || manualReadStatus !== "ready"
-              : !state.canLoad || manualReadStatus !== "ready"}
-            aria-busy={manualReadStatus === "automatic-loading" ||
-              (state.kind === "unknown" && state.loading)}
+            disabled={loadAction.blocked}
+            aria-busy={loadAction.busy}
             onClick={actions.onRead}
           >Load</button>
         ) : state.kind === "ready" ? (
@@ -634,6 +643,10 @@ function SelectedJobSpecification({
   manualReadStatus: SelectedJobManualReadStatus;
   actions: SelectedJobDetailsPanelActions;
 }>) {
+  const readAction = selectedJobManualReadAction(manualReadStatus, {
+    blocked: false,
+    busy: false
+  });
   switch (selected.specification.kind) {
     case "loaded":
       return <pre className="column-job-details__specification">{
@@ -648,8 +661,8 @@ function SelectedJobSpecification({
           className="column-workspace__symbol-action"
           type="button"
           aria-label="Retry loading analysis input"
-          disabled={manualReadStatus !== "ready"}
-          aria-busy={manualReadStatus === "automatic-loading"}
+          disabled={readAction.blocked}
+          aria-busy={readAction.busy}
           onClick={actions.onReadSpecification}
         ><span aria-hidden="true">↻</span></button>
       </div>;

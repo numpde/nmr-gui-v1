@@ -1123,6 +1123,40 @@ describe("ColumnWorkspace", () => {
         ...paginatedSnapshot,
         jobScoped: {
           ...paginatedSnapshot.jobScoped,
+          manualReadStatus: "automatic-loading"
+        }
+      }}
+      commands={commands}
+    />);
+    for (const name of ["Load more attempts", "Load more results"]) {
+      const continuation = screen.getByRole<HTMLButtonElement>("button", {
+        name
+      });
+      expect(continuation.disabled).toBe(true);
+      expect(continuation.getAttribute("aria-busy")).toBe("true");
+    }
+    view.rerender(<ColumnWorkspaceView
+      snapshot={{
+        ...paginatedSnapshot,
+        jobScoped: {
+          ...paginatedSnapshot.jobScoped,
+          manualReadStatus: "blocked"
+        }
+      }}
+      commands={commands}
+    />);
+    for (const name of ["Load more attempts", "Load more results"]) {
+      const continuation = screen.getByRole<HTMLButtonElement>("button", {
+        name
+      });
+      expect(continuation.disabled).toBe(true);
+      expect(continuation.getAttribute("aria-busy")).toBe("false");
+    }
+    view.rerender(<ColumnWorkspaceView
+      snapshot={{
+        ...paginatedSnapshot,
+        jobScoped: {
+          ...paginatedSnapshot.jobScoped,
           descriptionUpdate: {
             status: "preparing",
             apiOrigin: jobScope.apiOrigin,
@@ -1537,6 +1571,30 @@ describe("ColumnWorkspace", () => {
       expect(refresh.disabled).toBe(true);
       expect(refresh.getAttribute("aria-busy")).toBe("false");
     }
+    view.rerender(<ColumnWorkspaceView
+      snapshot={{
+        ...snapshot,
+        jobScoped: {
+          ...snapshot.jobScoped,
+          manualReadStatus: "automatic-loading",
+          providerSelection: {
+            ...snapshot.jobScoped.providerSelection,
+            recovery: {
+              status: "unconfirmed",
+              scope: { ...jobScope, jobRef: createdJob },
+              intendedProviderRefs: [provider],
+              outcome: { message: "Another Job update is unconfirmed." }
+            }
+          }
+        }
+      }}
+      commands={commands}
+    />);
+    const unavailableProviderLoad = within(jobDetails).getByRole<
+      HTMLButtonElement
+    >("button", { name: "Load" });
+    expect(unavailableProviderLoad.disabled).toBe(true);
+    expect(unavailableProviderLoad.getAttribute("aria-busy")).toBe("false");
 
     const emptySnapshot = {
       ...snapshot,

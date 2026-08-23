@@ -56,6 +56,7 @@ import {
   jobListRequestScope
 } from "./job-list-state";
 import { jobListReadAdmission } from "./job-list-read-admission";
+import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 import { projectPageTarget } from "./project-discovery-state";
 import { sameAnalysisProviderRequestScope } from "./analysis-provider-request-scope";
 import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
@@ -332,7 +333,6 @@ function ColumnWorkspaceControls({
   const results = jobScope === undefined
     ? []
     : analysisResultItemsForScope(resultList, jobScope);
-
   const analysisStateScope = analysisKindRequestScope(analysisKindState);
   const analysisStateIsCurrent = projectScope !== undefined &&
     analysisStateScope !== undefined &&
@@ -396,6 +396,39 @@ function ColumnWorkspaceControls({
     resultList.loadingCursor !== undefined;
   const resultContinuationAvailable = resultListIsCurrent &&
     analysisResultPageTarget(resultList) !== undefined;
+  const selectedJobDetailsReadAction = selectedJobManualReadAction(
+    jobDetailsTarget === "selected-job" ? manualReadStatus : "unavailable",
+    {
+      blocked: !selectedJobActionsAdmitted,
+      busy: jobDetailsTarget === "selected-job" && selectedJobInputIsLoading
+    }
+  );
+  const attemptsRefreshAction = selectedJobManualReadAction(
+    jobScope === undefined ? "unavailable" : manualReadStatus,
+    {
+      blocked: attemptsContinuing,
+      busy: jobScope !== undefined && attemptsLoading && !attemptsContinuing
+    }
+  );
+  const attemptsContinuationAction = selectedJobManualReadAction(
+    attemptContinuationAvailable || attemptsContinuing
+      ? manualReadStatus
+      : "unavailable",
+    { blocked: false, busy: attemptsContinuing }
+  );
+  const resultsRefreshAction = selectedJobManualReadAction(
+    jobScope === undefined ? "unavailable" : manualReadStatus,
+    {
+      blocked: resultsContinuing,
+      busy: jobScope !== undefined && resultsLoading && !resultsContinuing
+    }
+  );
+  const resultsContinuationAction = selectedJobManualReadAction(
+    resultContinuationAvailable || resultsContinuing
+      ? manualReadStatus
+      : "unavailable",
+    { blocked: false, busy: resultsContinuing }
+  );
   const jobCreatePanel = jobCreatePanelProps({ snapshot, commands });
   const jobCancellationPanel = jobCancellationPanelProps({
     snapshot,
@@ -865,14 +898,11 @@ function ColumnWorkspaceControls({
             label="Refresh job details"
             busy={createdJobRead?.status === "pending" ||
               createdJobRead?.status === "running" ||
-              (jobDetailsTarget === "selected-job" &&
-                (selectedJobInputIsLoading ||
-                  manualReadStatus === "automatic-loading"))}
+              (createdJobRead === undefined &&
+                selectedJobDetailsReadAction.busy)}
             disabled={
               createdJobRead === undefined
-                ? jobDetailsTarget !== "selected-job" ||
-                  !selectedJobActionsAdmitted ||
-                  manualReadStatus !== "ready"
+                ? selectedJobDetailsReadAction.blocked
                 : jobCreateMode.kind !== "committed" ||
                   !jobCreateMode.committedReadAllowed
             }
@@ -915,14 +945,8 @@ function ColumnWorkspaceControls({
         actions={(
           <ColumnRefreshButton
             label="Refresh attempts"
-            busy={jobScope !== undefined &&
-              ((attemptsLoading && !attemptsContinuing) ||
-                manualReadStatus === "automatic-loading")}
-            disabled={
-              jobScope === undefined ||
-              manualReadStatus !== "ready" ||
-              attemptsContinuing
-            }
+            busy={attemptsRefreshAction.busy}
+            disabled={attemptsRefreshAction.blocked}
             onClick={commands.executionAttempts.refresh}
           />
         )}
@@ -948,9 +972,9 @@ function ColumnWorkspaceControls({
           <FailureMessage state={attemptState} visible={attemptStateIsCurrent} />
           <ColumnContinuationButton
             label="Load more attempts"
-            busy={attemptsContinuing}
+            busy={attemptsContinuationAction.busy}
             available={attemptContinuationAvailable}
-            blocked={manualReadStatus !== "ready"}
+            blocked={attemptsContinuationAction.blocked}
             onClick={commands.executionAttempts.continue}
           />
         </div>
@@ -961,14 +985,8 @@ function ColumnWorkspaceControls({
         actions={(
           <ColumnRefreshButton
             label="Refresh results"
-            busy={jobScope !== undefined &&
-              ((resultsLoading && !resultsContinuing) ||
-                manualReadStatus === "automatic-loading")}
-            disabled={
-              jobScope === undefined ||
-              manualReadStatus !== "ready" ||
-              resultsContinuing
-            }
+            busy={resultsRefreshAction.busy}
+            disabled={resultsRefreshAction.blocked}
             onClick={commands.analysisResults.refresh}
           />
         )}
@@ -1004,9 +1022,9 @@ function ColumnWorkspaceControls({
           <FailureMessage state={resultList} visible={resultListIsCurrent} />
           <ColumnContinuationButton
             label="Load more results"
-            busy={resultsContinuing}
+            busy={resultsContinuationAction.busy}
             available={resultContinuationAvailable}
-            blocked={manualReadStatus !== "ready"}
+            blocked={resultsContinuationAction.blocked}
             onClick={commands.analysisResults.continue}
           />
         </div>
