@@ -73,8 +73,7 @@ function freeze<T extends object>(value: T): Readonly<T> {
 }
 
 function contextForSelection(
-  selection: SelectedJobResourceSelection,
-  description?: string
+  selection: SelectedJobResourceSelection
 ): AnalysisResultsContextView {
   if (selection.identityConflictJobRef !== undefined) {
     return freeze({
@@ -86,7 +85,9 @@ function contextForSelection(
   return freeze({
     kind: "job" as const,
     jobRef: selection.currentJobScope.jobRef,
-    ...(description === undefined ? {} : { description })
+    ...(selection.description === undefined
+      ? {}
+      : { description: selection.description })
   });
 }
 
@@ -144,11 +145,10 @@ function readView(
 export type AnalysisResultsPanelModelInput = Readonly<{
   state: AnalysisResultState;
   selection: SelectedJobResourceSelection;
-  jobDescription?: string | undefined;
 }>;
 
 export function analysisResultsPanelModel(input: AnalysisResultsPanelModelInput): AnalysisResultsPanelModel {
-  const context = contextForSelection(input.selection, input.jobDescription);
+  const context = contextForSelection(input.selection);
   const currentScope = input.selection.currentJobScope;
   const listScope = analysisResultRequestScope(input.state.list);
   const listCurrent = currentScope !== undefined &&

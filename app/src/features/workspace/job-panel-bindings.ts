@@ -279,10 +279,7 @@ export function jobProviderSelectionPanelProps({
       state: snapshot.jobScoped.providerSelection,
       selection: selectedResource,
       availableProviders,
-      mutationAllowed,
-      jobDescription: selectedJob?.observation === "conflicted"
-        ? undefined
-        : selectedJob?.snapshot.description
+      mutationAllowed
     }),
     actions: {
       onRead: commands.providerSelection.read,

@@ -161,9 +161,6 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
       onSelect: commands.jobList.select
     }
   };
-  const selectedJobDescription = selectedJob?.observation === "conflicted"
-    ? undefined
-    : selectedJob?.snapshot.description;
   const selectedResource = selectedJobResourceSelection(
     selectedJob,
     currentJobScope
@@ -188,8 +185,7 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
     manualReadStatus: snapshot.jobScoped.manualReadStatus,
     model: executionAttemptsPanelModel({
       state: snapshot.jobScoped.executionAttempts,
-      selection: selectedResource,
-      jobDescription: selectedJobDescription
+      selection: selectedResource
     }),
     actions: {
       onRefresh: commands.executionAttempts.refresh,
@@ -200,8 +196,7 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
     manualReadStatus: snapshot.jobScoped.manualReadStatus,
     model: analysisResultsPanelModel({
       state: snapshot.jobScoped.analysisResults,
-      selection: selectedResource,
-      jobDescription: selectedJobDescription
+      selection: selectedResource
     }),
     actions: {
       onRefresh: commands.analysisResults.refresh,

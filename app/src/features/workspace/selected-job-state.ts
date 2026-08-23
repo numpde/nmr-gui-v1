@@ -70,14 +70,17 @@ export function selectedJobDetailReadIsRunningFor(
 export type SelectedJobResourceSelection =
   | {
       currentJobScope: JobRequestScope;
+      description?: JobListItem["description"];
       identityConflictJobRef?: never;
     }
   | {
       currentJobScope?: undefined;
+      description?: never;
       identityConflictJobRef?: undefined;
     }
   | {
       currentJobScope?: undefined;
+      description?: never;
       identityConflictJobRef: JobRef;
     };
 
@@ -88,7 +91,15 @@ export function selectedJobResourceSelection(
   if (selectedJob?.observation === "conflicted") {
     return { identityConflictJobRef: selectedJob.target.selection };
   }
-  return currentJobScope === undefined ? {} : { currentJobScope };
+  if (currentJobScope === undefined) return {};
+  if (selectedJob === undefined) return { currentJobScope };
+  const selectedJobScope = jobRequestScope(
+    selectedJob.target.scope,
+    selectedJob.target.selection
+  );
+  return sameJobRequestScope(selectedJobScope, currentJobScope)
+    ? { currentJobScope, description: selectedJob.snapshot.description }
+    : { currentJobScope };
 }
 
 export type SelectedJobReconciliation = Readonly<{

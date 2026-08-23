@@ -21,7 +21,6 @@ export type JobProviderSelectionPanelModelInput = Readonly<{
   selection: SelectedJobResourceSelection;
   availableProviders: readonly AnalysisProviderListItem[];
   mutationAllowed: boolean;
-  jobDescription?: string | undefined;
 }>;
 
 export type JobProviderSelectionContextView =
@@ -225,7 +224,9 @@ export function jobProviderSelectionPanelModel(
       : freeze({
           kind: "job",
           jobRef: currentScope.jobRef,
-          ...(input.jobDescription === undefined ? {} : { description: input.jobDescription })
+          ...(selection.description === undefined
+            ? {}
+            : { description: selection.description })
         });
 
   const providerRefs = workflow !== undefined && "currentProviderRefs" in workflow

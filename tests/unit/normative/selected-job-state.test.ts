@@ -192,8 +192,19 @@ describe("selected Job state", () => {
       conflicted.target.selection
     );
 
+    expect(selectedJobResourceSelection(selected, currentJobScope)).toEqual({
+      currentJobScope,
+      description: selected?.snapshot.description
+    });
     expect(selectedJobResourceSelection(conflicted, currentJobScope)).toEqual({
       identityConflictJobRef: conflicted.target.selection
+    });
+    const mismatchedScope = {
+      ...currentJobScope,
+      credentialRevision: currentJobScope.credentialRevision + 1
+    };
+    expect(selectedJobResourceSelection(selected, mismatchedScope)).toEqual({
+      currentJobScope: mismatchedScope
     });
   });
 

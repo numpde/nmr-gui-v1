@@ -64,8 +64,7 @@ function freeze<T extends object>(value: T): Readonly<T> {
 }
 
 function contextForSelection(
-  selection: SelectedJobResourceSelection,
-  description?: string
+  selection: SelectedJobResourceSelection
 ): ExecutionAttemptsContextView {
   if (selection.identityConflictJobRef !== undefined) {
     return freeze({
@@ -77,7 +76,9 @@ function contextForSelection(
   return freeze({
     kind: "job" as const,
     jobRef: selection.currentJobScope.jobRef,
-    ...(description === undefined ? {} : { description })
+    ...(selection.description === undefined
+      ? {}
+      : { description: selection.description })
   });
 }
 
@@ -134,10 +135,9 @@ export function executionAttemptsPanelModel(
   input: Readonly<{
     state: ExecutionAttemptListState;
     selection: SelectedJobResourceSelection;
-    jobDescription?: string | undefined;
   }>
 ): ExecutionAttemptsPanelModel {
-  const context = contextForSelection(input.selection, input.jobDescription);
+  const context = contextForSelection(input.selection);
   const currentSelection = input.selection.currentJobScope === undefined
     ? undefined
     : input.selection as CurrentSelection;
