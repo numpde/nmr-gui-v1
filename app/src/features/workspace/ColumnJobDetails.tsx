@@ -34,10 +34,12 @@ import {
 } from "./job-input-hints";
 import { RelativeTime } from "../RelativeTime";
 import { AdmittedButton } from "../../ui/AdmittedButton";
+import { StableButtonLabel } from "../../ui/StableButtonLabel";
 import type { JobProviderSelectionPanelActions } from "./JobProviderSelectionPanel";
 import type { ColumnJobProviderSelection } from "./column-job-provider-selection";
 import type { JobProviderSelectionEditActions } from "./job-panel-bindings";
 import type { SelectedJob } from "./selected-job-state";
+import { useSelectedJobDescriptionEditor } from "./use-selected-job-description-editor";
 
 export type ColumnJobDetailsTarget = "job-create" | "selected-job";
 
@@ -170,7 +172,7 @@ function JobCreateDetails({
       <article className="column-workspace__item column-job-create__field-card">
         <div className="column-workspace__field">
           <textarea
-            className="column-job-create__textarea column-job-create__description"
+            className="column-workspace__plain-textarea column-job-create__description"
             aria-label="Job description"
             aria-invalid={issueTarget === "description" || undefined}
             aria-describedby={issueTarget === "description"
@@ -210,7 +212,7 @@ function JobCreateDetails({
       <div className="column-workspace__item column-job-create__field-card">
         <div className="column-workspace__field">
           <textarea
-            className="column-job-create__textarea column-job-create__analysis-input"
+            className="column-workspace__plain-textarea column-job-create__analysis-input"
             aria-label="Analysis input"
             aria-invalid={issueTarget === "analysis-input" || undefined}
             aria-describedby={issueTarget === "analysis-input" &&
@@ -345,7 +347,11 @@ function SelectedJobDetails({
   return (
     <>
       <article className="column-workspace__item column-job-details__selected-card">
-        <strong>{selected.currentDescription}</strong>
+        <ColumnJobDescriptionEditor
+          key={`description:${selected.resourceKey}`}
+          selected={selected}
+          actions={actions}
+        />
         <dl className="column-workspace__facts column-job-details__facts column-job-details__selected-facts">
           <JobFact
             label="State"
@@ -364,10 +370,6 @@ function SelectedJobDetails({
           key={selected.resourceKey}
           facts={selected.facts}
         />
-        <SelectedJobDescriptionUpdate
-          update={selected.descriptionUpdate}
-          actions={actions}
-        />
       </article>
       <section
         className="column-workspace__item"
@@ -385,6 +387,79 @@ function SelectedJobDetails({
         editActions={providerSelectionEditActions}
       />
     </>
+  );
+}
+
+function ColumnJobDescriptionEditor({
+  selected,
+  actions
+}: Readonly<{
+  selected: SelectedJobDetailsView;
+  actions: SelectedJobDetailsPanelProps["actions"];
+}>) {
+  const editor = useSelectedJobDescriptionEditor(selected);
+  return (
+    <div className="column-job-description-editor">
+      <textarea
+        className="column-workspace__plain-textarea column-job-description-editor__input"
+        aria-label="Job description"
+        aria-describedby="column-job-description-status"
+        placeholder={JOB_DESCRIPTION_HINT}
+        value={editor.draft}
+        readOnly={editor.busy}
+        onChange={(event) => editor.changeDraft(event.currentTarget.value)}
+      />
+      {editor.remoteChanged ? (
+        <span role="alert">
+          The current description changed while you were editing. Your draft
+          is preserved; reset it to use the newly loaded value.
+        </span>
+      ) : null}
+      <div className="column-workspace__actions column-job-description-editor__actions">
+        <button
+          type="button"
+          disabled={editor.saveDisabled}
+          aria-busy={editor.busy}
+          onClick={() => actions.onSaveDescription(editor.draft)}
+        >
+          <StableButtonLabel alternatives={[
+            editor.saveLabel === "Save description"
+              ? "Retry same description"
+              : "Save description"
+          ]}>{editor.saveLabel}</StableButtonLabel>
+        </button>
+        <button
+          type="button"
+          disabled={selected.descriptionUpdate.kind === "preparing"
+            ? false
+            : !editor.changed || editor.busy}
+          onClick={selected.descriptionUpdate.kind === "preparing"
+            ? actions.onCancelDescriptionPreparation
+            : editor.resetDraft}
+        >
+          <StableButtonLabel alternatives={[
+            selected.descriptionUpdate.kind === "preparing"
+              ? "Reset"
+              : "Cancel preparation"
+          ]}>
+            {selected.descriptionUpdate.kind === "preparing"
+              ? "Cancel preparation"
+              : "Reset"}
+          </StableButtonLabel>
+        </button>
+      </div>
+      <span
+        id="column-job-description-status"
+        className="column-workspace__state-label"
+        aria-live="polite"
+        aria-atomic="true"
+      >{editor.statusMessage}</span>
+      <SelectedJobDescriptionUpdate
+        update={selected.descriptionUpdate}
+        statusMessage={editor.statusMessage}
+        actions={actions}
+      />
+    </div>
   );
 }
 
@@ -593,32 +668,28 @@ function JobDescriptionRecovery({
 
 function SelectedJobDescriptionUpdate({
   update,
+  statusMessage,
   actions
 }: Readonly<{
   update: SelectedJobDescriptionUpdateView;
+  statusMessage: string;
   actions: SelectedJobDetailsPanelProps["actions"];
 }>) {
   switch (update.kind) {
     case "none":
     case "saved":
-      return null;
     case "preparing":
-      return <div className="column-workspace__actions">
-        <span role="status">Preparing description update.</span>
-        <button
-          type="button"
-          onClick={actions.onCancelDescriptionPreparation}
-        >Cancel preparation</button>
-      </div>;
     case "running":
-      return <span role="status">Saving description.</span>;
+      return null;
     case "observed":
     case "invalid":
-      return <span role="status">{update.message}</span>;
+      return statusMessage === ""
+        ? null
+        : <span aria-hidden="true">{statusMessage}</span>;
     case "unconfirmed":
     case "not-tracked":
       return <div className="column-workspace__actions">
-        <span role="status">{update.message}</span>
+        <span aria-hidden="true">{statusMessage}</span>
         <JobRecoveryActions recovery={update} actions={actions} />
       </div>;
   }

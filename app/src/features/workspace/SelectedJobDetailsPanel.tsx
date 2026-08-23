@@ -1,5 +1,3 @@
-import { useEffect, useState } from "react";
-
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { JOB_DESCRIPTION_HINT } from "./job-input-hints";
 import { stateSentence } from "./state-display";
@@ -14,6 +12,7 @@ import type {
   SelectedJobDetailsPanelModel,
   SelectedJobDetailsView
 } from "./selected-job-details-panel-model";
+import { useSelectedJobDescriptionEditor } from "./use-selected-job-description-editor";
 
 export type SelectedJobDetailsPanelActions = Readonly<{
   onSaveDescription: (description: string) => void;
@@ -139,40 +138,9 @@ function SelectedJobDescriptionEditor({
   selected: SelectedJobDetailsView;
   actions: SelectedJobDetailsPanelActions;
 }>) {
-  const currentDescription = selected.currentDescription;
-  const [editor, setEditor] = useState<{
-    draft: string;
-    editBase: string | null;
-  }>(() => ({ draft: currentDescription, editBase: null }));
-  const { draft, editBase } = editor;
-
-  useEffect(() => {
-    setEditor((current) => {
-      if (current.editBase === null) {
-        return current.draft === currentDescription
-          ? current
-          : { draft: currentDescription, editBase: null };
-      }
-      return current.draft === currentDescription
-        ? { draft: currentDescription, editBase: null }
-        : current;
-    });
-  }, [currentDescription]);
-
+  const editor = useSelectedJobDescriptionEditor(selected);
   const update = selected.descriptionUpdate;
-  const unconfirmed = update.kind === "unconfirmed" ? update : null;
-  const notTracked = update.kind === "not-tracked" ? update : null;
-  const recovery = unconfirmed ?? notTracked;
   const preparing = update.kind === "preparing";
-  const running = update.kind === "running";
-  const busy = preparing || running;
-  const draftChanged = draft !== currentDescription;
-  const retryingSameDescription = unconfirmed !== null &&
-    draft === unconfirmed.description;
-  const remoteChanged = editBase !== null &&
-    currentDescription !== editBase &&
-    draftChanged;
-  const statusMessage = descriptionStatus(update, draft);
 
   return (
     <section
@@ -192,22 +160,14 @@ function SelectedJobDescriptionEditor({
           <textarea
             className="job-description-input"
             aria-label="Human description"
-            value={draft}
-            readOnly={busy}
+            value={editor.draft}
+            readOnly={editor.busy}
             placeholder={JOB_DESCRIPTION_HINT}
             aria-describedby="job-description-status"
-            onChange={(event) => {
-              const nextDraft = event.currentTarget.value;
-              setEditor((current) => ({
-                draft: nextDraft,
-                editBase: nextDraft === currentDescription
-                  ? null
-                  : current.editBase ?? currentDescription
-              }));
-            }}
+            onChange={(event) => editor.changeDraft(event.currentTarget.value)}
           />
         </div>
-        {remoteChanged ? (
+        {editor.remoteChanged ? (
           <p role="alert">
             The current description changed while you were editing. Your
             draft is preserved; reset it to use the newly loaded value.
@@ -217,28 +177,17 @@ function SelectedJobDescriptionEditor({
           <button
             type="button"
             className="primary-button"
-            disabled={
-              selected.descriptionUpdateBlocked ||
-              busy ||
-              notTracked !== null ||
-              !draftChanged ||
-              (unconfirmed !== null && !retryingSameDescription)
-            }
-            aria-busy={busy}
-            onClick={() => actions.onSaveDescription(draft)}
+            disabled={editor.saveDisabled}
+            aria-busy={editor.busy}
+            onClick={() => actions.onSaveDescription(editor.draft)}
           >
-            {retryingSameDescription
-              ? "Retry same description"
-              : "Save description"}
+            {editor.saveLabel}
           </button>
-          {draftChanged && !busy ? (
+          {editor.changed && !editor.busy ? (
             <button
               type="button"
               className="secondary-button"
-              onClick={() => setEditor({
-                draft: currentDescription,
-                editBase: null
-              })}
+              onClick={editor.resetDraft}
             >
               Reset draft
             </button>
@@ -253,13 +202,11 @@ function SelectedJobDescriptionEditor({
             </button>
           ) : null}
           <span id="job-description-status" role="status">
-            {unconfirmed !== null && !retryingSameDescription
-              ? "Retry the unconfirmed value exactly, or refresh jobs before sending a different edit."
-              : statusMessage}
+            {editor.statusMessage}
           </span>
-          {recovery !== null ? (
+          {editor.recovery !== null ? (
             <JobDescriptionRecoveryAction
-              view={recovery}
+              view={editor.recovery}
               onResume={actions.onResumeDescriptionRecovery}
               actions={actions}
             />
@@ -296,28 +243,6 @@ function SelectedJobDescriptionEditor({
       ]} />
     </section>
   );
-}
-
-function descriptionStatus(
-  update: SelectedJobDescriptionUpdateView,
-  draft: string
-): string {
-  switch (update.kind) {
-    case "preparing":
-      return "Preparing description update.";
-    case "running":
-      return "Saving description.";
-    case "unconfirmed":
-    case "not-tracked":
-    case "observed":
-      return update.message;
-    case "saved":
-      return draft === update.description ? "Description saved." : "";
-    case "invalid":
-      return draft === update.attemptedDescription ? update.message : "";
-    case "none":
-      return "";
-  }
 }
 
 function SpecificationView({

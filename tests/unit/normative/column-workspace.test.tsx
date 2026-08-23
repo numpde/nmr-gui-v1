@@ -120,6 +120,7 @@ describe("ColumnWorkspace", () => {
     const refreshAttempts = vi.fn();
     const refreshResults = vi.fn();
     const refreshJobDetails = vi.fn();
+    const saveJobDescription = vi.fn();
     const updateJobState = vi.fn();
     const deleteJob = vi.fn();
     const startNewJob = vi.fn();
@@ -331,7 +332,7 @@ describe("ColumnWorkspace", () => {
         submit: vi.fn()
       },
       selectedJob: {
-        saveDescription: vi.fn(),
+        saveDescription: saveJobDescription,
         cancelPreparation: vi.fn(),
         pauseRecovery: vi.fn(),
         resumeRecovery: vi.fn(),
@@ -418,6 +419,21 @@ describe("ColumnWorkspace", () => {
       name: "Copy Project reference"
     })).toBeTruthy();
     const jobDetails = screen.getByRole("region", { name: "Job details" });
+    const descriptionEditor = within(jobDetails).getByRole("textbox", {
+      name: "Job description"
+    });
+    fireEvent.change(descriptionEditor, {
+      target: { value: "Revised reference job" }
+    });
+    fireEvent.click(within(jobDetails).getByRole("button", {
+      name: "Save description"
+    }));
+    expect(saveJobDescription).toHaveBeenCalledWith(
+      snapshot.jobScoped.selectedJob,
+      snapshot.jobScoped.descriptionUpdate,
+      "Revised reference job"
+    );
+    fireEvent.click(within(jobDetails).getByRole("button", { name: "Reset" }));
     const providerSelectionRegion = within(jobDetails).getByRole("region", {
       name: "Job providers"
     });

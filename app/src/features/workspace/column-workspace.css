@@ -164,7 +164,10 @@
 .column-workspace__interactive-card:has(
   .column-workspace__card-activation:focus-visible
 ),
-.column-job-create__field-card:has(textarea:focus-visible) {
+.column-job-create__field-card:has(textarea:focus-visible),
+.column-job-details__selected-card:has(
+  .column-job-description-editor__input:focus-visible
+) {
   outline: 2px solid #6655d9;
   outline-offset: 2px;
 }
@@ -477,7 +480,7 @@
   background-color: #f7f8fa;
 }
 
-.column-job-create__textarea {
+.column-workspace__plain-textarea {
   appearance: none;
   padding: 0;
   border: 0;
@@ -486,7 +489,7 @@
   color: inherit;
 }
 
-.column-job-create__textarea::placeholder {
+.column-workspace__plain-textarea::placeholder {
   color: #6b7486;
   opacity: 1;
 }
@@ -500,7 +503,7 @@
 }
 
 @supports (field-sizing: content) {
-  .column-job-create__textarea {
+  .column-workspace__plain-textarea {
     field-sizing: content;
     overflow-y: hidden;
     resize: none;
@@ -514,6 +517,24 @@
   overflow-wrap: anywhere;
   font: inherit;
   white-space: pre-wrap;
+}
+
+.column-job-description-editor {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.column-job-description-editor__input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 3.5rem;
+  font-weight: 700;
+}
+
+.column-job-description-editor__actions {
+  min-height: var(--column-control-size);
 }
 
 .column-job-cancellation,
