@@ -748,10 +748,7 @@ function ColumnWorkspaceControls({
             <ColumnRefreshButton
               label="Refresh jobs"
               busy={jobsLoading && !jobsContinuing}
-              disabled={
-                jobListRead.status !== "ready" ||
-                jobsContinuing
-              }
+              disabled={jobListRead.status !== "ready"}
               onClick={commands.jobList.refresh}
             />
           </>
