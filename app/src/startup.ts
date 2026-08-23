@@ -48,7 +48,7 @@ function openApplicationRoute():
   | "viewer-candidate"
   | "not-found" {
   const { pathname, search, hash } = window.location;
-  if (pathname === "/" || pathname === "/v1a/") {
+  if (pathname === "/v1a/") {
     window.history.replaceState(
       window.history.state,
       "",
@@ -57,7 +57,7 @@ function openApplicationRoute():
     return "panels";
   }
   if (pathname === "/v1a") return "panels";
-  if (pathname === "/v1b/") {
+  if (pathname === "/" || pathname === "/v1b/") {
     window.history.replaceState(
       window.history.state,
       "",
@@ -93,7 +93,7 @@ function renderNotFound(rootElement: HTMLElement): void {
   message.textContent = "This page does not exist.";
 
   const workspaceLink = document.createElement("a");
-  workspaceLink.href = "/v1a";
+  workspaceLink.href = "/";
   workspaceLink.textContent = "Open the workspace";
 
   const main = document.createElement("main");

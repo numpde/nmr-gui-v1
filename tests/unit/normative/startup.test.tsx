@@ -26,16 +26,15 @@ describe("application startup", () => {
   });
 
   it("contains a browser-composition load failure without loading React", async () => {
-    const bootstrapEvaluated = vi.fn();
-    const mountApplication = vi.fn();
+    const columnBootstrapEvaluated = vi.fn();
     vi.doMock(browserCompositionPath, () => {
       throw new Error(
         "API contract job-execution-attempt-list operation and schemas must keep the reviewed shapes."
       );
     });
-    vi.doMock(bootstrapPath, () => {
-      bootstrapEvaluated();
-      return { mountApplication };
+    vi.doMock(columnBootstrapPath, () => {
+      columnBootstrapEvaluated();
+      return { mountColumnWorkspace: vi.fn() };
     });
     const consoleError = vi
       .spyOn(console, "error")
@@ -46,11 +45,11 @@ describe("application startup", () => {
     await startApplication(rootElement);
 
     expectSafeStartupFailure(rootElement, consoleError, "generic");
-    expect(bootstrapEvaluated).not.toHaveBeenCalled();
-    expect(mountApplication).not.toHaveBeenCalled();
+    expect(columnBootstrapEvaluated).not.toHaveBeenCalled();
   });
 
   it("contains a React-bootstrap load failure", async () => {
+    window.history.replaceState(null, "", "/v1a");
     vi.doMock(browserCompositionPath, () => ({
       BROWSER_WORKSPACE_PORTS: Object.freeze({ fixture: "browser ports" })
     }));
@@ -68,7 +67,8 @@ describe("application startup", () => {
     expectSafeStartupFailure(rootElement, consoleError, "generic");
   });
 
-  it("passes the exact root and browser ports to the bootstrap", async () => {
+  it("passes the exact root and browser ports to the v1a bootstrap", async () => {
+    window.history.replaceState(null, "", "/v1a");
     const browserWorkspacePorts = Object.freeze({ fixture: "browser ports" });
     const mountApplication = vi.fn();
     vi.doMock(browserCompositionPath, () => ({
@@ -86,6 +86,25 @@ describe("application startup", () => {
       browserWorkspacePorts
     );
     expect(window.location.pathname).toBe("/v1a");
+  });
+
+  it("forwards the root route to v1b", async () => {
+    const browserWorkspacePorts = Object.freeze({ fixture: "browser ports" });
+    const mountColumnWorkspace = vi.fn();
+    vi.doMock(browserCompositionPath, () => ({
+      BROWSER_WORKSPACE_PORTS: browserWorkspacePorts
+    }));
+    vi.doMock(columnBootstrapPath, () => ({ mountColumnWorkspace }));
+    const rootElement = appendRoot();
+    const { startApplication } = await import("../../../src/startup");
+
+    await startApplication(rootElement);
+
+    expect(window.location.pathname).toBe("/v1b");
+    expect(mountColumnWorkspace).toHaveBeenCalledWith(
+      rootElement,
+      browserWorkspacePorts
+    );
   });
 
   it("passes browser ports to the column workspace without evaluating the panel application", async () => {
@@ -185,6 +204,7 @@ describe("application startup", () => {
   });
 
   it("explains an API-contract rejection without exposing its diagnostic", async () => {
+    window.history.replaceState(null, "", "/v1a");
     vi.doMock(browserCompositionPath, () => ({
       BROWSER_WORKSPACE_PORTS: Object.freeze({ fixture: "browser ports" })
     }));
