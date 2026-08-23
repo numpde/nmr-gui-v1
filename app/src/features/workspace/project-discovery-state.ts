@@ -188,14 +188,35 @@ export function projectDiscoveryUpdateFromResult(
         rejection
       };
     }
+    const projects = appendExactProjects(
+      retryCursor === undefined ? [] : previousProjects,
+      result.response.projects
+    );
+    if (projects === undefined) {
+      const rejection = {
+        cause: "aggregation-conflict" as const,
+        responseStatus: result.httpStatus,
+        message: "Conflicting Project metadata was returned."
+      };
+      return {
+        state: {
+          status: "aggregation-conflict",
+          ...scope,
+          httpStatus: result.httpStatus,
+          title: rejection.message,
+          projects: previousProjects,
+          cursorHistory,
+          ...(retryCursor === undefined ? {} : { retryCursor })
+        },
+        rejection
+      };
+    }
     return {
       state: {
         status: "success",
         ...scope,
         httpStatus: result.httpStatus,
-        projects: retryCursor === undefined
-          ? result.response.projects
-          : appendUniqueProjects(previousProjects, result.response.projects),
+        projects,
         cursorHistory: advancedHistory,
         nextCursor: result.response.nextCursor
       },
@@ -214,15 +235,20 @@ export function projectDiscoveryUpdateFromResult(
   };
 }
 
-function appendUniqueProjects(
+function appendExactProjects(
   existing: readonly ProjectListItem[],
   incoming: readonly ProjectListItem[]
-): readonly ProjectListItem[] {
-  const seen = new Set(existing.map((item) => item.projectRef));
-  const appended = incoming.filter((item) => {
-    if (seen.has(item.projectRef)) return false;
-    seen.add(item.projectRef);
-    return true;
-  });
-  return Object.freeze([...existing, ...appended]);
+): readonly ProjectListItem[] | undefined {
+  const byRef = new Map(existing.map((item) => [item.projectRef, item]));
+  const appended = [...existing];
+  for (const item of incoming) {
+    const previous = byRef.get(item.projectRef);
+    if (previous !== undefined) {
+      if (previous.description !== item.description) return undefined;
+      continue;
+    }
+    byRef.set(item.projectRef, item);
+    appended.push(item);
+  }
+  return Object.freeze(appended);
 }

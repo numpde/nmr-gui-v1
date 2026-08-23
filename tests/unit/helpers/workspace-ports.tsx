@@ -94,8 +94,8 @@ function baseTestWorkspacePorts(): WorkspacePorts {
       response: {
         schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
         projects: [
-          { projectRef: projectRef("project:alpha") },
-          { projectRef: projectRef("project:next") }
+          { projectRef: projectRef("project:alpha"), description: "Alpha" },
+          { projectRef: projectRef("project:next"), description: "Next" }
         ],
         nextCursor: null
       }

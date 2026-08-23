@@ -535,6 +535,13 @@
   color: #596275;
 }
 
+.column-project-card__title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .column-workspace__metadata {
   display: flex;
   align-items: center;

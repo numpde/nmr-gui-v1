@@ -39,7 +39,7 @@ describe("project-list API boundary", () => {
       httpStatus: 200,
       response: {
         schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
-        projects: [{ projectRef: "project:alpha" }],
+        projects: [{ projectRef: "project:alpha", description: "Alpha" }],
         nextCursor: null
       }
     });

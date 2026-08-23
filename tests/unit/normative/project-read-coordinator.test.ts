@@ -41,6 +41,10 @@ const SCOPE = Object.freeze({
   principalRef: principalRef("principal:operator")
 }) satisfies CredentialRequestScope;
 const PROJECT = projectRef("project:alpha");
+const PROJECT_ITEM = Object.freeze({
+  projectRef: PROJECT,
+  description: "Alpha"
+});
 const CURSOR = testProjectListCursor("page-two");
 
 let credential: AdmittedSigningCredential;
@@ -61,7 +65,7 @@ function successResult(
     httpStatus: 200,
     response: {
       schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
-      projects: Object.freeze([{ projectRef: PROJECT }]),
+      projects: Object.freeze([PROJECT_ITEM]),
       nextCursor
     }
   };
@@ -73,7 +77,7 @@ function successState(nextCursor: typeof CURSOR | null): ProjectDirectoryState {
       status: "success",
       ...SCOPE,
       httpStatus: 200,
-      projects: Object.freeze([{ projectRef: PROJECT }]),
+      projects: Object.freeze([PROJECT_ITEM]),
       cursorHistory: Object.freeze([]),
       nextCursor
     },

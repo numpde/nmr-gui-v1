@@ -28,7 +28,7 @@ function state(): Extract<ProjectDiscoveryState, { status: "success" }> {
     status: "success",
     ...SCOPE,
     httpStatus: 200,
-    projects: [{ projectRef: PROJECT_REF }],
+    projects: [{ projectRef: PROJECT_REF, description: "Alpha" }],
     cursorHistory: [],
     nextCursor: CURSOR
   };
@@ -86,8 +86,8 @@ describe("Project discovery authority", () => {
       response: {
         schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
         projects: [
-          { projectRef: PROJECT_REF },
-          { projectRef: projectRef("project:next") }
+          { projectRef: PROJECT_REF, description: "Alpha" },
+          { projectRef: projectRef("project:next"), description: "Next" }
         ],
         nextCursor: null
       }
@@ -95,8 +95,8 @@ describe("Project discovery authority", () => {
       state: {
         status: "success",
         projects: [
-          { projectRef: PROJECT_REF },
-          { projectRef: "project:next" }
+          { projectRef: PROJECT_REF, description: "Alpha" },
+          { projectRef: "project:next", description: "Next" }
         ]
       },
       rejection: null
@@ -111,6 +111,31 @@ describe("Project discovery authority", () => {
         retryCursor: CURSOR
       },
       rejection: null
+    });
+  });
+
+  it("rejects conflicting metadata for a Project retained across pages", () => {
+    expect(projectDiscoveryUpdateFromResult({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
+        projects: [{
+          projectRef: PROJECT_REF,
+          description: "Conflicting Alpha"
+        }],
+        nextCursor: null
+      }
+    }, SCOPE, state().projects, [], CURSOR)).toMatchObject({
+      state: {
+        status: "aggregation-conflict",
+        projects: state().projects,
+        retryCursor: CURSOR
+      },
+      rejection: {
+        cause: "aggregation-conflict",
+        responseStatus: 200
+      }
     });
   });
 

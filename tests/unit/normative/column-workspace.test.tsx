@@ -34,6 +34,7 @@ afterEach(() => {
 describe("ColumnWorkspace", () => {
   it("renders eight live columns and sends selections to Workspace commands", () => {
     const project = projectRef("project:alpha");
+    const undescribedProject = projectRef(`project:${"x".repeat(40)}`);
     const analysis = analysisKindRef("reference");
     const job = requireJobRef(
       "column workspace test Job",
@@ -159,7 +160,10 @@ describe("ColumnWorkspace", () => {
         projectDiscovery: {
           status: "success",
           ...projectScope,
-          projects: [{ projectRef: project }],
+          projects: [
+            { projectRef: project, description: "Reference project" },
+            { projectRef: undescribedProject, description: "   " }
+          ],
           cursorHistory: [],
           nextCursor: null,
           httpStatus: 200
@@ -405,6 +409,14 @@ describe("ColumnWorkspace", () => {
       "Attempts",
       "Results"
     ]);
+    const projectsColumn = screen.getByRole("region", { name: "Projects" });
+    expect(within(projectsColumn).getByText("Reference project")).toBeTruthy();
+    expect(within(projectsColumn).getByText(project)).toBeTruthy();
+    expect(within(projectsColumn).getByLabelText(undescribedProject).textContent)
+      .toContain("…");
+    expect(within(projectsColumn).getByRole("button", {
+      name: "Copy Project reference"
+    })).toBeTruthy();
     const jobDetails = screen.getByRole("region", { name: "Job details" });
     const providerSelectionRegion = within(jobDetails).getByRole("region", {
       name: "Job providers"

@@ -51,7 +51,7 @@ function input(
 }
 
 function projectSuccess(
-  projects = [{ projectRef: ALPHA }],
+  projects = [{ projectRef: ALPHA, description: "Alpha" }],
   nextCursor: typeof PROJECT_CURSOR | null = null
 ): ProjectDiscoveryState {
   return {
@@ -137,7 +137,7 @@ describe("projectScopePanelModel", () => {
   });
 
   it("preserves Project options through refresh, continuation, and retained failure", () => {
-    const retained = [{ projectRef: ALPHA }];
+    const retained = [{ projectRef: ALPHA, description: "Alpha" }];
     expect(projectScopePanelModel(input({
       projectDiscovery: {
         status: "running",
@@ -180,7 +180,9 @@ describe("projectScopePanelModel", () => {
 
   it("retains synthetic selected options only while directories are incomplete", () => {
     const model = projectScopePanelModel(input({
-      projectDiscovery: projectSuccess([{ projectRef: ALPHA }], PROJECT_CURSOR),
+      projectDiscovery: projectSuccess([
+        { projectRef: ALPHA, description: "Alpha" }
+      ], PROJECT_CURSOR),
       selectedProjectRef: BETA,
       analysisKindDiscovery: kindSuccess([
         { analysisKindRef: KIND, name: "Prediction" }
@@ -297,7 +299,7 @@ describe("projectScopePanelModel", () => {
   });
 
   it("returns a deeply detached frozen graph without authority-shaped keys", () => {
-    const projectItem = { projectRef: ALPHA };
+    const projectItem = { projectRef: ALPHA, description: "Alpha" };
     const kindItem = { analysisKindRef: KIND, name: "Prediction" };
     const projectItems = [projectItem];
     const kindItems = [kindItem];

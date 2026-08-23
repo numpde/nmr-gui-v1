@@ -24,6 +24,8 @@ const SCOPE = {
 const OTHER_SCOPE = { ...SCOPE, credentialRevision: 2 };
 const ALPHA = projectRef("project:alpha");
 const BETA = projectRef("project:beta");
+const ALPHA_ITEM = { projectRef: ALPHA, description: "Alpha" };
+const BETA_ITEM = { projectRef: BETA, description: "Beta" };
 const CURSOR = testProjectListCursor("page_two");
 
 function success(
@@ -62,7 +64,7 @@ describe("ProjectDirectoryController", () => {
         status: "success",
         ...SCOPE,
         httpStatus: 200,
-        projects: [{ projectRef: ALPHA }],
+        projects: [{ projectRef: ALPHA, description: "Alpha" }],
         cursorHistory: [],
         nextCursor: null,
         lastRefreshedAt: REFRESHED_AT
@@ -89,7 +91,7 @@ describe("ProjectDirectoryController", () => {
 
     const settlement = controller.completeRead(
       attempt!,
-      success([{ projectRef: ALPHA }], null),
+      success([ALPHA_ITEM], null),
       { allowAutomaticSelectionChange: true }
     );
 
@@ -98,7 +100,7 @@ describe("ProjectDirectoryController", () => {
     expect(controller.ownsRead(attempt!)).toBe(false);
     expect(controller.completeRead(
       attempt!,
-      success([{ projectRef: ALPHA }], null),
+      success([ALPHA_ITEM], null),
       { allowAutomaticSelectionChange: true }
     )).toBeUndefined();
     expect(notifications).toBe(2);
@@ -112,16 +114,16 @@ describe("ProjectDirectoryController", () => {
   });
 
   it("preserves selection on incomplete discovery and when automatic changes are disabled", () => {
-    const selected = projectSelectionTarget(completeState([{ projectRef: ALPHA }]).discovery, ALPHA)!;
+    const selected = projectSelectionTarget(completeState([ALPHA_ITEM]).discovery, ALPHA)!;
     const controller = createProjectDirectoryController({
-      ...completeState([{ projectRef: ALPHA }]),
+      ...completeState([ALPHA_ITEM]),
       selection: selected
     });
     const attempt = controller.beginRead(SCOPE, refreshTarget(SCOPE));
     expect(attempt).toBeDefined();
     expect(controller.completeRead(
       attempt!,
-      success([{ projectRef: BETA }], CURSOR),
+      success([BETA_ITEM], CURSOR),
       { allowAutomaticSelectionChange: true }
     )?.selection.changed).toBe(false);
     expect(controller.read().selection).toBe(selected);
@@ -135,7 +137,7 @@ describe("ProjectDirectoryController", () => {
     expect(continuation).toBeDefined();
     const second = controller.completeRead(
       continuation!,
-      success([{ projectRef: BETA }], null),
+      success([BETA_ITEM], null),
       { allowAutomaticSelectionChange: false }
     );
     expect(second?.selection.changed).toBe(false);
@@ -143,16 +145,16 @@ describe("ProjectDirectoryController", () => {
   });
 
   it("clears a missing non-null selection only after complete discovery", () => {
-    const selected = projectSelectionTarget(completeState([{ projectRef: ALPHA }]).discovery, ALPHA)!;
+    const selected = projectSelectionTarget(completeState([ALPHA_ITEM]).discovery, ALPHA)!;
     const controller = createProjectDirectoryController({
-      ...completeState([{ projectRef: ALPHA }]),
+      ...completeState([ALPHA_ITEM]),
       selection: selected
     });
     const attempt = controller.beginRead(SCOPE, refreshTarget(SCOPE));
     expect(attempt).toBeDefined();
     expect(controller.completeRead(
       attempt!,
-      success([{ projectRef: BETA }], null),
+      success([BETA_ITEM], null),
       { allowAutomaticSelectionChange: true }
     )?.selection.current).toEqual({ scope: SCOPE, selection: null });
   });
@@ -169,7 +171,7 @@ describe("ProjectDirectoryController", () => {
     const before = notifications;
     expect(controller.completeRead(
       { ...first!, running: { ...first!.running } },
-      success([{ projectRef: ALPHA }], null),
+      success([ALPHA_ITEM], null),
       { allowAutomaticSelectionChange: true }
     )).toBeUndefined();
     expect(notifications).toBe(before);
@@ -179,13 +181,13 @@ describe("ProjectDirectoryController", () => {
 
   it("settles coherent wrappers from running-state evidence only", () => {
     const controller = createProjectDirectoryController(
-      completeState([{ projectRef: ALPHA }])
+      completeState([ALPHA_ITEM])
     );
     const attempt = controller.beginRead(SCOPE, refreshTarget(SCOPE))!;
     const forged = {
       ...attempt,
       scope: OTHER_SCOPE,
-      previousProjects: [{ projectRef: BETA }],
+      previousProjects: [BETA_ITEM],
       cursorHistory: [CURSOR],
       loadingCursor: CURSOR
     } as ProjectDirectoryReadAttempt;
@@ -198,7 +200,7 @@ describe("ProjectDirectoryController", () => {
     expect(controller.read().discovery).toMatchObject({
       status: "network-error",
       ...SCOPE,
-      projects: [{ projectRef: ALPHA }],
+      projects: [{ projectRef: ALPHA, description: "Alpha" }],
       cursorHistory: []
     });
     expect(controller.read().discovery).not.toHaveProperty("retryCursor");
@@ -206,7 +208,10 @@ describe("ProjectDirectoryController", () => {
 
   it("selects raw refs from one current directory snapshot", () => {
     const controller = createProjectDirectoryController(
-      completeState([{ projectRef: ALPHA }, { projectRef: BETA }])
+      completeState([
+        { projectRef: ALPHA, description: "Alpha" },
+        { projectRef: BETA, description: "Beta" }
+      ])
     );
     let notifications = 0;
     controller.subscribe(() => notifications++);
@@ -242,7 +247,7 @@ describe("ProjectDirectoryController", () => {
         status: "success",
         ...SCOPE,
         httpStatus: 200,
-        projects: [{ projectRef: ALPHA }],
+        projects: [{ projectRef: ALPHA, description: "Alpha" }],
         cursorHistory: [],
         nextCursor: CURSOR
       },
@@ -255,13 +260,13 @@ describe("ProjectDirectoryController", () => {
   it("preserves an explicit null selection instead of auto-selecting", () => {
     const controller = createProjectDirectoryController();
     const attempt = controller.beginRead(SCOPE, refreshTarget(SCOPE));
-    controller.completeRead(attempt!, success([{ projectRef: ALPHA }], null), {
+    controller.completeRead(attempt!, success([ALPHA_ITEM], null), {
       allowAutomaticSelectionChange: false
     });
     const change = controller.selectRef(SCOPE, null);
     expect(change?.changed).toBe(true);
     const refresh = controller.beginRead(SCOPE, refreshTarget(SCOPE));
-    controller.completeRead(refresh!, success([{ projectRef: BETA }], null), {
+    controller.completeRead(refresh!, success([BETA_ITEM], null), {
       allowAutomaticSelectionChange: true
     });
     expect(controller.read().selection).toEqual({
@@ -275,7 +280,7 @@ describe("ProjectDirectoryController", () => {
     let notifications = 0;
     controller.subscribe(() => notifications++);
     const attempt = controller.beginRead(SCOPE, refreshTarget(SCOPE));
-    controller.completeRead(attempt!, success([{ projectRef: ALPHA }], null), {
+    controller.completeRead(attempt!, success([ALPHA_ITEM], null), {
       allowAutomaticSelectionChange: true
     });
     const beforeReset = notifications;

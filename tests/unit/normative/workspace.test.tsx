@@ -147,6 +147,10 @@ import type { CredentialImportViewHandle } from "../../../src/features/workspace
 
 const testProjectRef = (value: string) =>
   projectRef(value);
+const testProject = (value: string) => ({
+  projectRef: testProjectRef(value),
+  description: value
+});
 const testOperationRef = (value: string) =>
   requireOperationRef("test operation", value);
 const testJobCreateIdentity = (operationRef: string) => ({
@@ -2152,7 +2156,7 @@ describe("Workspace credential and signed workflows", () => {
         httpStatus: 200,
         response: {
           schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
-          projects: [{ projectRef: testProjectRef("project:alpha") }],
+          projects: [testProject("project:alpha")],
           nextCursor: null
         }
       })
@@ -2205,7 +2209,7 @@ describe("Workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: {
         schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
-        projects: [{ projectRef: testProjectRef("project:alpha") }],
+        projects: [testProject("project:alpha")],
         nextCursor: null
       }
     }, "Project refresh");
@@ -2224,7 +2228,7 @@ describe("Workspace credential and signed workflows", () => {
         httpStatus: 200,
         response: {
           schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
-          projects: [{ projectRef: testProjectRef("project:alpha") }],
+          projects: [testProject("project:alpha")],
           nextCursor: null
         }
       })
@@ -2264,7 +2268,7 @@ describe("Workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: {
         schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
-        projects: [{ projectRef: testProjectRef("project:next") }],
+        projects: [testProject("project:next")],
         nextCursor: null
       }
     }, "Project refresh");
@@ -2692,7 +2696,7 @@ describe("Workspace credential and signed workflows", () => {
         httpStatus: 200,
         response: {
           schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
-          projects: [{ projectRef: testProjectRef("project:alpha") }],
+          projects: [testProject("project:alpha")],
           nextCursor: null
         }
       })
@@ -2727,7 +2731,7 @@ describe("Workspace credential and signed workflows", () => {
         httpStatus: 200,
         response: {
           schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
-          projects: [{ projectRef: testProjectRef("project:alpha") }],
+          projects: [testProject("project:alpha")],
           nextCursor: testProjectListCursor("page_two")
         }
       })
@@ -3977,8 +3981,8 @@ describe("Workspace credential and signed workflows", () => {
       response: {
         schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
         projects: [
-          { projectRef: testProjectRef("project:alpha") },
-          { projectRef: testProjectRef("project:next") }
+          testProject("project:alpha"),
+          testProject("project:next")
         ],
         nextCursor: null
       }
@@ -4028,7 +4032,7 @@ describe("Workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: {
         schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
-        projects: [{ projectRef: testProjectRef("project:alpha") }],
+        projects: [testProject("project:alpha")],
         nextCursor: null
       }
     }));
@@ -4091,7 +4095,7 @@ describe("Workspace credential and signed workflows", () => {
         httpStatus: 200,
         response: {
           schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
-          projects: [{ projectRef: testProjectRef("project:first") }],
+          projects: [testProject("project:first")],
           nextCursor: testProjectListCursor("page_two")
         }
       })
@@ -4120,7 +4124,7 @@ describe("Workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: {
         schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
-        projects: [{ projectRef: testProjectRef("project:second") }],
+        projects: [testProject("project:second")],
         nextCursor: null
       }
     });
@@ -4140,7 +4144,7 @@ describe("Workspace credential and signed workflows", () => {
         httpStatus: 200,
         response: {
           schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
-          projects: [{ projectRef: testProjectRef("project:first") }],
+          projects: [testProject("project:first")],
           nextCursor: testProjectListCursor("page_two")
         }
       })
@@ -4171,7 +4175,7 @@ describe("Workspace credential and signed workflows", () => {
         httpStatus: 200,
         response: {
           schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
-          projects: [{ projectRef: testProjectRef("project:old") }],
+          projects: [testProject("project:old")],
           nextCursor: null
         }
       })
@@ -4180,7 +4184,7 @@ describe("Workspace credential and signed workflows", () => {
         httpStatus: 200,
         response: {
           schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
-          projects: [{ projectRef: testProjectRef("project:current") }],
+          projects: [testProject("project:current")],
           nextCursor: null
         }
       });
@@ -9118,9 +9122,9 @@ describe("Workspace credential and signed workflows", () => {
     const user = userEvent.setup();
     const runProjectList = vi
       .fn<() => Promise<ProjectListResult>>()
-      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID, projects: [{ projectRef: testProjectRef("project:alpha") }], nextCursor: testProjectListCursor("page_two") } })
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID, projects: [testProject("project:alpha")], nextCursor: testProjectListCursor("page_two") } })
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID, projects: [], nextCursor: testProjectListCursor("page_two") } })
-      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID, projects: [{ projectRef: testProjectRef("project:next") }], nextCursor: null } });
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID, projects: [testProject("project:next")], nextCursor: null } });
     render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runProjectList }} />);
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Refresh projects" }));
@@ -9154,9 +9158,9 @@ describe("Workspace credential and signed workflows", () => {
     const user = userEvent.setup();
     const runProjectList = vi
       .fn<() => Promise<ProjectListResult>>()
-      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID, projects: [{ projectRef: testProjectRef("project:alpha") }], nextCursor: null } })
-      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID, projects: [{ projectRef: testProjectRef("project:next") }], nextCursor: testProjectListCursor("page_two") } })
-      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID, projects: [{ projectRef: testProjectRef("project:last") }], nextCursor: null } });
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID, projects: [testProject("project:alpha")], nextCursor: null } })
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID, projects: [testProject("project:next")], nextCursor: testProjectListCursor("page_two") } })
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID, projects: [testProject("project:last")], nextCursor: null } });
     render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runProjectList }} />);
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Refresh projects" }));

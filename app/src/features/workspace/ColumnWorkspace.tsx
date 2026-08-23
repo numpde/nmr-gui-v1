@@ -407,8 +407,9 @@ function ColumnWorkspaceControls({
         )}
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
-          {projects.map((project) => (
-            <InteractiveCard
+          {projects.map((project) => {
+            const hasVisibleDescription = project.description.trim() !== "";
+            return <InteractiveCard
               activation={{
                 label: `Select Project ${project.projectRef}`,
                 selected: snapshot.projectScope.selectedProjectRef ===
@@ -420,14 +421,31 @@ function ColumnWorkspaceControls({
               }}
               key={project.projectRef}
             >
-              <strong>
-                <ColumnOpaqueIdentifier
-                  value={project.projectRef}
-                  label="Project reference"
-                />
-              </strong>
-            </InteractiveCard>
-          ))}
+              {!hasVisibleDescription ? (
+                <strong>
+                  <ColumnOpaqueIdentifier
+                    value={project.projectRef}
+                    label="Project reference"
+                  />
+                </strong>
+              ) : (
+                <>
+                  <strong
+                    className="column-project-card__title"
+                    title={project.description}
+                  >
+                    {project.description}
+                  </strong>
+                  <small>
+                    <ColumnOpaqueIdentifier
+                      value={project.projectRef}
+                      label="Project reference"
+                    />
+                  </small>
+                </>
+              )}
+            </InteractiveCard>;
+          })}
           <ColumnCollectionState
             current={projectDiscovery.status !== "idle"}
             loading={projectsLoading}

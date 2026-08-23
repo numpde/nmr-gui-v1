@@ -36,7 +36,10 @@ export type { ProjectListQuery } from "./contract";
 
 export type SignedProjectListRequest = SignedGetRequest;
 
-export type ProjectListItem = Readonly<{ projectRef: ProjectRef }>;
+export type ProjectListItem = Readonly<{
+  projectRef: ProjectRef;
+  description: string;
+}>;
 
 type ProjectListSuccess = {
   schemaId: typeof PROJECT_LIST_RESPONSE_SCHEMA_ID;
@@ -124,7 +127,10 @@ function parseProjectListItem(value: unknown): ProjectListItem | undefined {
   ) {
     return undefined;
   }
-  return Object.freeze({ projectRef: value.project_ref });
+  return Object.freeze({
+    projectRef: value.project_ref,
+    description: value.description
+  });
 }
 
 function malformedSuccess(httpStatus: number): ProjectListResult {
