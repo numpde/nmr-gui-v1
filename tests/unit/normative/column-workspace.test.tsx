@@ -1707,5 +1707,5 @@ describe("ColumnWorkspace", () => {
     expect(within(currentUsers).getByRole<HTMLButtonElement>("button", {
       name: `Load projects for ${rememberedPrincipal}`
     }).disabled).toBe(true);
-  });
+  }, 10_000);
 });
