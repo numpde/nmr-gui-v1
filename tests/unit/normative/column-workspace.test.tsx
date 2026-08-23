@@ -16,7 +16,14 @@ import { runningAnalysisResultList } from "../../../src/features/workspace/analy
 import { selectJobSnapshot } from "../../../src/features/workspace/selected-job-state";
 import { jobSnapshot } from "../helpers/job-snapshot";
 import { testJobSpecification } from "../helpers/job-specification";
-import { testAnalysisProviderListCursor } from "../helpers/list-cursor-token";
+import {
+  testAnalysisKindListCursor,
+  testAnalysisProviderListCursor,
+  testAnalysisResultListCursor,
+  testExecutionAttemptListCursor,
+  testJobListCursor,
+  testProjectListCursor
+} from "../helpers/list-cursor-token";
 import {
   analysisKindRef,
   analysisResultRef,
@@ -113,12 +120,17 @@ describe("ColumnWorkspace", () => {
     const selectAnalysisKind = vi.fn();
     const selectJob = vi.fn();
     const refreshProjects = vi.fn();
+    const continueProjects = vi.fn();
     const refreshAnalysisKinds = vi.fn();
+    const continueAnalysisKinds = vi.fn();
     const refreshJobs = vi.fn();
+    const continueJobs = vi.fn();
     const refreshProviders = vi.fn();
     const continueProviders = vi.fn();
     const refreshAttempts = vi.fn();
+    const continueAttempts = vi.fn();
     const refreshResults = vi.fn();
+    const continueResults = vi.fn();
     const refreshJobDetails = vi.fn();
     const saveJobDescription = vi.fn();
     const updateJobState = vi.fn();
@@ -313,7 +325,9 @@ describe("ColumnWorkspace", () => {
       },
       projectScope: {
         refreshProjects,
+        continueProjects,
         refreshAnalysisKinds,
+        continueAnalysisKinds,
         refreshAnalysisKindsPreservingProviderEdit: refreshAnalysisKinds,
         selectProject,
         selectAnalysisKind,
@@ -323,7 +337,11 @@ describe("ColumnWorkspace", () => {
         refresh: refreshProviders,
         continue: continueProviders
       },
-      jobList: { refresh: refreshJobs, select: selectJob },
+      jobList: {
+        refresh: refreshJobs,
+        continue: continueJobs,
+        select: selectJob
+      },
       jobCreate: {
         activateDraft: vi.fn(),
         editDescription: vi.fn(),
@@ -369,8 +387,14 @@ describe("ColumnWorkspace", () => {
         applyEdit: applyProviderEdit,
         discardEdit: discardProviderEdit
       },
-      executionAttempts: { refresh: refreshAttempts },
-      analysisResults: { refresh: refreshResults }
+      executionAttempts: {
+        refresh: refreshAttempts,
+        continue: continueAttempts
+      },
+      analysisResults: {
+        refresh: refreshResults,
+        continue: continueResults
+      }
     } as unknown as WorkspaceCommands;
 
     const view = render(
@@ -990,15 +1014,28 @@ describe("ColumnWorkspace", () => {
       .toEqual(["+", "+", "↻", "↻", "↻", "↻", "↻", "↻", "↻"]);
     expect(headerActions.every((button) => button.closest("header") !== null))
       .toBe(true);
-    const loadMoreProviders = screen.getByRole("button", {
-      name: "Load more providers"
-    });
-    expect(loadMoreProviders.textContent).toBe("↓");
-    expect(loadMoreProviders.closest("header")).not.toBeNull();
-    expect((loadMoreProviders as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /^Load more / })).toBeNull();
+    const cursor = "bmV4dA";
     view.rerender(<ColumnWorkspaceView
       snapshot={{
         ...snapshot,
+        projectScope: {
+          ...snapshot.projectScope,
+          projectDiscovery: {
+            ...(snapshot.projectScope.projectDiscovery as Extract<
+              WorkspaceSnapshot["projectScope"]["projectDiscovery"],
+              { status: "success" }
+            >),
+            nextCursor: testProjectListCursor(cursor)
+          },
+          analysisKindDiscovery: {
+            ...(snapshot.projectScope.analysisKindDiscovery as Extract<
+              WorkspaceSnapshot["projectScope"]["analysisKindDiscovery"],
+              { status: "success" }
+            >),
+            nextCursor: testAnalysisKindListCursor(cursor)
+          }
+        },
         analysisProvider: {
           ...snapshot.analysisProvider,
           state: {
@@ -1006,14 +1043,91 @@ describe("ColumnWorkspace", () => {
               WorkspaceSnapshot["analysisProvider"]["state"],
               { status: "success" }
             >),
-            nextCursor: testAnalysisProviderListCursor("bmV4dA")
+            nextCursor: testAnalysisProviderListCursor(cursor)
+          }
+        },
+        jobList: {
+          ...snapshot.jobList,
+          state: {
+            ...(snapshot.jobList.state as Extract<
+              WorkspaceSnapshot["jobList"]["state"],
+              { status: "success" }
+            >),
+            response: {
+              ...(snapshot.jobList.state as Extract<
+                WorkspaceSnapshot["jobList"]["state"],
+                { status: "success" }
+              >).response,
+              nextCursor: testJobListCursor(cursor)
+            }
+          }
+        },
+        jobScoped: {
+          ...snapshot.jobScoped,
+          executionAttempts: {
+            ...(snapshot.jobScoped.executionAttempts as Extract<
+              WorkspaceSnapshot["jobScoped"]["executionAttempts"],
+              { status: "success" }
+            >),
+            nextCursor: testExecutionAttemptListCursor(cursor)
+          },
+          analysisResults: {
+            ...snapshot.jobScoped.analysisResults,
+            list: {
+              ...(snapshot.jobScoped.analysisResults.list as Extract<
+                WorkspaceSnapshot["jobScoped"]["analysisResults"]["list"],
+                { status: "success" }
+              >),
+              nextCursor: testAnalysisResultListCursor(cursor)
+            }
           }
         }
       }}
       commands={commands}
     />);
-    fireEvent.click(screen.getByRole("button", { name: "Load more providers" }));
-    expect(continueProviders).toHaveBeenCalledOnce();
+    const continuationButtons = [
+      ["Load more projects", continueProjects],
+      ["Load more analyses", continueAnalysisKinds],
+      ["Load more providers", continueProviders],
+      ["Load more jobs", continueJobs],
+      ["Load more attempts", continueAttempts],
+      ["Load more results", continueResults]
+    ] as const;
+    continuationButtons.forEach(([name, command]) => {
+      const button = screen.getByRole("button", { name });
+      expect(button.textContent).toBe("↓");
+      fireEvent.click(button);
+      expect(command).toHaveBeenCalledOnce();
+    });
+    view.rerender(<ColumnWorkspaceView
+      snapshot={{
+        ...snapshot,
+        analysisProvider: {
+          ...snapshot.analysisProvider,
+          state: {
+            status: "running",
+            ...projectScope,
+            analysisKindRef: analysis,
+            providers: providerDirectoryState.providers,
+            cursorHistory: [],
+            loadingCursor: testAnalysisProviderListCursor(cursor),
+            attempt: { kind: "analysis-provider-discovery" }
+          }
+        }
+      }}
+      commands={commands}
+    />);
+    const busyLoadMoreProviders = screen.getByRole<HTMLButtonElement>(
+      "button",
+      { name: "Load more providers" }
+    );
+    expect(busyLoadMoreProviders.disabled).toBe(true);
+    expect(busyLoadMoreProviders.getAttribute("aria-busy")).toBe("true");
+    const providerRefresh = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Refresh providers"
+    });
+    expect(providerRefresh.disabled).toBe(true);
+    expect(providerRefresh.getAttribute("aria-busy")).toBe("false");
     view.rerender(
       <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
     );

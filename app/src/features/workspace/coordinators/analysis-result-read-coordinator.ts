@@ -52,7 +52,7 @@ type AnalysisResultDetailRequestRun = SignedRequestRun<"result-read">;
 export type AnalysisResultReadCoordinator = Readonly<{
   list: Readonly<{
     refresh: () => Promise<void>;
-    continue: () => void;
+    continue: () => Promise<void>;
   }>;
   result: Readonly<{
     open: (analysisResultRef: AnalysisResultRef) => void;
@@ -186,9 +186,9 @@ export function createAnalysisResultReadCoordinator(
       : startList(refreshTarget(scope));
   }
 
-  function continueList(): void {
+  function continueList(): Promise<void> {
     const target = analysisResultPageTarget(ports.controller.read().list);
-    if (target !== undefined) void startList(target);
+    return target === undefined ? Promise.resolve() : startList(target);
   }
 
   function open(analysisResultRef: AnalysisResultRef): void {

@@ -20,6 +20,7 @@ import { buildResultViewerHref } from "../result-viewer/result-viewer-route";
 import { RelativeTime } from "../RelativeTime";
 import {
   analysisKindItemsForScope,
+  analysisKindPageTarget,
   analysisKindSelectionIsSettled,
   analysisKindRequestScope
 } from "./analysis-kind-discovery-state";
@@ -29,6 +30,7 @@ import {
   analysisProviderPageTarget
 } from "./analysis-provider-discovery-state";
 import {
+  analysisResultPageTarget,
   analysisResultItemsForScope,
   analysisResultRequestScope
 } from "./analysis-result-state";
@@ -45,12 +47,15 @@ import { InteractiveCard } from "./InteractiveCard";
 import { credentialImportIsOpen } from "./credential-import-workflow";
 import type { CredentialImportViewHandle } from "./credential-import-view";
 import {
+  executionAttemptPageTarget,
   executionAttemptRequestScope,
   executionAttemptsForScope
 } from "./execution-attempt-list-state";
 import {
+  jobListPageTarget,
   jobListRequestScope
 } from "./job-list-state";
+import { projectPageTarget } from "./project-discovery-state";
 import { sameAnalysisProviderRequestScope } from "./analysis-provider-request-scope";
 import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
 import { sameProjectRequestScope } from "./project-request-scope";
@@ -352,8 +357,16 @@ function ColumnWorkspaceControls({
   const selectedJobInputIsLoading = selectedJobIsCurrent &&
     selectedJobDetailReadIsRunningFor(detailRead, selectedJobScope);
   const projectsLoading = projectDiscovery.status === "running";
+  const projectsContinuing = projectsLoading &&
+    projectDiscovery.loadingCursor !== undefined;
+  const projectContinuationAvailable = projectPageTarget(projectDiscovery) !==
+    undefined;
   const analysesLoading = analysisKindState.status === "running" &&
     analysisStateIsCurrent;
+  const analysesContinuing = analysesLoading &&
+    analysisKindState.loadingCursor !== undefined;
+  const analysisContinuationAvailable = analysisStateIsCurrent &&
+    analysisKindPageTarget(analysisKindState) !== undefined;
   const providersLoading = providerState.status === "running" &&
     providerStateIsCurrent;
   const providersContinuing = providerState.status === "running" &&
@@ -362,9 +375,21 @@ function ColumnWorkspaceControls({
   const providerContinuationAvailable = providerStateIsCurrent &&
     analysisProviderPageTarget(providerState) !== undefined;
   const jobsLoading = jobListState.status === "running" && jobStateIsCurrent;
+  const jobsContinuing = jobsLoading &&
+    jobListState.loadingCursor !== undefined;
+  const jobContinuationAvailable = jobStateIsCurrent &&
+    jobListPageTarget(jobListState) !== undefined;
   const attemptsLoading = attemptState.status === "running" &&
     attemptStateIsCurrent;
+  const attemptsContinuing = attemptsLoading &&
+    attemptState.loadingCursor !== undefined;
+  const attemptContinuationAvailable = attemptStateIsCurrent &&
+    executionAttemptPageTarget(attemptState) !== undefined;
   const resultsLoading = resultList.status === "running" && resultListIsCurrent;
+  const resultsContinuing = resultsLoading &&
+    resultList.loadingCursor !== undefined;
+  const resultContinuationAvailable = resultListIsCurrent &&
+    analysisResultPageTarget(resultList) !== undefined;
   const jobCreatePanel = jobCreatePanelProps({ snapshot, commands });
   const jobCancellationPanel = jobCancellationPanelProps({
     snapshot,
@@ -432,7 +457,7 @@ function ColumnWorkspaceControls({
         actions={(
           <ColumnRefreshButton
             label="Refresh projects"
-            busy={projectsLoading}
+            busy={projectsLoading && !projectsContinuing}
             disabled={projectRefreshLocked}
             onClick={commands.projectScope.refreshProjects}
           />
@@ -490,6 +515,13 @@ function ColumnWorkspaceControls({
             }}
           />
           <FailureMessage state={projectDiscovery} visible />
+          <ColumnContinuationButton
+            label="Load more projects"
+            busy={projectsContinuing}
+            available={projectContinuationAvailable}
+            blocked={projectRefreshLocked}
+            onClick={commands.projectScope.continueProjects}
+          />
         </div>
       </WorkspaceColumn>
       <WorkspaceColumn
@@ -498,11 +530,12 @@ function ColumnWorkspaceControls({
         actions={(
           <ColumnRefreshButton
             label="Refresh analyses"
-            busy={analysesLoading}
+            busy={analysesLoading && !analysesContinuing}
             disabled={
               projectScope === undefined ||
               snapshot.projectScope.analysisKindReadDisabled ||
-              providerEditKeepsJobAnalysis
+              providerEditKeepsJobAnalysis ||
+              analysesContinuing
             }
             onClick={
               commands.projectScope.refreshAnalysisKindsPreservingProviderEdit
@@ -551,30 +584,31 @@ function ColumnWorkspaceControls({
             state={analysisKindState}
             visible={analysisStateIsCurrent}
           />
+          <ColumnContinuationButton
+            label="Load more analyses"
+            busy={analysesContinuing}
+            available={analysisContinuationAvailable}
+            blocked={
+              snapshot.projectScope.analysisKindReadDisabled ||
+              providerEditKeepsJobAnalysis
+            }
+            onClick={commands.projectScope.continueAnalysisKinds}
+          />
         </div>
       </WorkspaceColumn>
       <WorkspaceColumn
         id="providers"
         title="Providers"
         actions={(
-          <>
-            <ColumnRefreshButton
-              label="Refresh providers"
-              busy={providersLoading && !providersContinuing}
-              disabled={
-                providerScope === undefined ||
-                providersContinuing
-              }
-              onClick={commands.analysisProvider.refresh}
-            />
-            <ColumnSymbolButton
-              label="Load more providers"
-              symbol="↓"
-              busy={providersContinuing}
-              disabled={!providerContinuationAvailable}
-              onClick={commands.analysisProvider.continue}
-            />
-          </>
+          <ColumnRefreshButton
+            label="Refresh providers"
+            busy={providersLoading && !providersContinuing}
+            disabled={
+              providerScope === undefined ||
+              providersContinuing
+            }
+            onClick={commands.analysisProvider.refresh}
+          />
         )}
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
@@ -680,6 +714,12 @@ function ColumnWorkspaceControls({
             }}
           />
           <FailureMessage state={providerState} visible={providerStateIsCurrent} />
+          <ColumnContinuationButton
+            label="Load more providers"
+            busy={providersContinuing}
+            available={providerContinuationAvailable}
+            onClick={commands.analysisProvider.continue}
+          />
         </div>
       </WorkspaceColumn>
       <WorkspaceColumn
@@ -704,8 +744,10 @@ function ColumnWorkspaceControls({
             </button>
             <ColumnRefreshButton
               label="Refresh jobs"
-              busy={jobsLoading}
-              disabled={snapshot.jobList.refresh.status !== "ready"}
+              busy={jobsLoading && !jobsContinuing}
+              disabled={
+                snapshot.jobList.refresh.status !== "ready" || jobsContinuing
+              }
               onClick={commands.jobList.refresh}
             />
           </>
@@ -805,6 +847,13 @@ function ColumnWorkspaceControls({
             }}
           />
           <FailureMessage state={jobListState} visible={jobStateIsCurrent} />
+          <ColumnContinuationButton
+            label="Load more jobs"
+            busy={jobsContinuing}
+            available={jobContinuationAvailable}
+            blocked={snapshot.jobList.refresh.status !== "ready"}
+            onClick={commands.jobList.continue}
+          />
         </div>
       </WorkspaceColumn>
       <WorkspaceColumn
@@ -866,8 +915,13 @@ function ColumnWorkspaceControls({
           <ColumnRefreshButton
             label="Refresh attempts"
             busy={jobScope !== undefined &&
-              (attemptsLoading || manualReadStatus === "automatic-loading")}
-            disabled={jobScope === undefined || manualReadStatus !== "ready"}
+              ((attemptsLoading && !attemptsContinuing) ||
+                manualReadStatus === "automatic-loading")}
+            disabled={
+              jobScope === undefined ||
+              manualReadStatus !== "ready" ||
+              attemptsContinuing
+            }
             onClick={commands.executionAttempts.refresh}
           />
         )}
@@ -891,6 +945,13 @@ function ColumnWorkspaceControls({
             }}
           />
           <FailureMessage state={attemptState} visible={attemptStateIsCurrent} />
+          <ColumnContinuationButton
+            label="Load more attempts"
+            busy={attemptsContinuing}
+            available={attemptContinuationAvailable}
+            blocked={manualReadStatus !== "ready"}
+            onClick={commands.executionAttempts.continue}
+          />
         </div>
       </WorkspaceColumn>
       <WorkspaceColumn
@@ -900,8 +961,13 @@ function ColumnWorkspaceControls({
           <ColumnRefreshButton
             label="Refresh results"
             busy={jobScope !== undefined &&
-              (resultsLoading || manualReadStatus === "automatic-loading")}
-            disabled={jobScope === undefined || manualReadStatus !== "ready"}
+              ((resultsLoading && !resultsContinuing) ||
+                manualReadStatus === "automatic-loading")}
+            disabled={
+              jobScope === undefined ||
+              manualReadStatus !== "ready" ||
+              resultsContinuing
+            }
             onClick={commands.analysisResults.refresh}
           />
         )}
@@ -935,6 +1001,13 @@ function ColumnWorkspaceControls({
             }}
           />
           <FailureMessage state={resultList} visible={resultListIsCurrent} />
+          <ColumnContinuationButton
+            label="Load more results"
+            busy={resultsContinuing}
+            available={resultContinuationAvailable}
+            blocked={manualReadStatus !== "ready"}
+            onClick={commands.analysisResults.continue}
+          />
         </div>
       </WorkspaceColumn>
     </>
@@ -1016,6 +1089,31 @@ function ColumnRefreshButton({
       symbol="↻"
       busy={busy}
       disabled={disabled}
+      onClick={onClick}
+    />
+  );
+}
+
+function ColumnContinuationButton({
+  label,
+  available,
+  busy,
+  blocked = false,
+  onClick
+}: Readonly<{
+  label: string;
+  available: boolean;
+  busy: boolean;
+  blocked?: boolean;
+  onClick: () => void;
+}>) {
+  if (!available && !busy) return null;
+  return (
+    <ColumnSymbolButton
+      label={label}
+      symbol="↓"
+      busy={busy}
+      disabled={!available || blocked}
       onClick={onClick}
     />
   );

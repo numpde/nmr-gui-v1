@@ -39,7 +39,7 @@ type ExecutionAttemptListRequestRun =
 
 export type ExecutionAttemptReadCoordinator = Readonly<{
   refresh: () => Promise<void>;
-  continue: () => void;
+  continue: () => Promise<void>;
 }>;
 
 export type ExecutionAttemptReadCoordinatorPorts = Readonly<{
@@ -169,16 +169,9 @@ export function createExecutionAttemptReadCoordinator(
       : readTarget(refreshTarget(scope));
   }
 
-  function continueList(): void {
-    const current = ports.controller.read();
-    const target = executionAttemptPageTarget(current);
-    if (target !== undefined) {
-      void readTarget(target);
-      return;
-    }
-    if (current.status === "error" && current.retryCursor !== undefined) {
-      refresh();
-    }
+  function continueList(): Promise<void> {
+    const target = executionAttemptPageTarget(ports.controller.read());
+    return target === undefined ? Promise.resolve() : readTarget(target);
   }
 
   return Object.freeze({ refresh, continue: continueList });

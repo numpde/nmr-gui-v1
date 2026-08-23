@@ -1786,8 +1786,10 @@ export function Workspace({
         if (jobProviderSelectionEditIsActive(readJobProviderSelection())) return;
         directoryDiscoveryReadCoordinator.analysisKinds.refresh();
       },
-      continueAnalysisKinds:
-        directoryDiscoveryReadCoordinator.analysisKinds.continue,
+      continueAnalysisKinds: () => {
+        if (jobProviderSelectionEditIsActive(readJobProviderSelection())) return;
+        directoryDiscoveryReadCoordinator.analysisKinds.continue();
+      },
       selectAnalysisKind: selectAnalysisKindRef,
       selectAnalysisKindPreservingProviderEdit: (analysisKindRef) => {
         if (jobProviderSelectionEditIsActive(readJobProviderSelection())) return;
@@ -1888,11 +1890,15 @@ export function Workspace({
     },
     executionAttempts: {
       refresh: () => startManualSelectedJobRead(refreshExecutionAttempts),
-      continue: executionAttemptReadCoordinator.continue
+      continue: () => startManualSelectedJobRead(
+        executionAttemptReadCoordinator.continue
+      )
     },
     analysisResults: {
       refresh: () => startManualSelectedJobRead(refreshAnalysisResults),
-      continue: analysisResultReadCoordinator.list.continue,
+      continue: () => startManualSelectedJobRead(
+        analysisResultReadCoordinator.list.continue
+      ),
       open: analysisResultReadCoordinator.result.open,
       retryRead: analysisResultReadCoordinator.result.retry
     }

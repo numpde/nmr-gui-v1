@@ -129,6 +129,10 @@
   padding: 1rem 0.7rem;
 }
 
+.column-workspace__content > .column-workspace__symbol-action {
+  justify-self: center;
+}
+
 .column-workspace-root :where(
   button
 ) {
