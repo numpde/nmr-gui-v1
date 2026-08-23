@@ -1,37 +1,47 @@
 import type { ResultViewerRoute } from "./features/result-viewer/result-viewer-route";
 
+type ApplicationRoute =
+  | "v1a-workspace"
+  | "v1b-workspace"
+  | "v1b-result-viewer-candidate"
+  | "not-found";
+
 export async function startApplication(rootElement: HTMLElement): Promise<void> {
   try {
-    const route = openApplicationRoute();
-    if (route === "viewer-candidate") {
-      const { parseResultViewerRoute } = await import(
-        "./features/result-viewer/result-viewer-route"
-      );
-      const viewerRoute = parseResultViewerRoute(window.location);
-      if (viewerRoute === undefined) {
-        renderNotFound(rootElement);
+    const route = resolveAndCanonicalizeApplicationRoute();
+    switch (route) {
+      case "v1b-result-viewer-candidate": {
+        const { parseResultViewerRoute } = await import(
+          "./features/result-viewer/result-viewer-route"
+        );
+        const viewerRoute = parseResultViewerRoute(window.location);
+        if (viewerRoute === undefined) {
+          renderNotFound(rootElement);
+          return;
+        }
+        await mountViewer(rootElement, viewerRoute);
         return;
       }
-      await mountViewer(rootElement, viewerRoute);
-      return;
+      case "not-found":
+        renderNotFound(rootElement);
+        return;
+      case "v1b-workspace": {
+        const { BROWSER_WORKSPACE_PORTS } = await import(
+          "./features/workspace/browser-workspace-ports"
+        );
+        const { mountColumnWorkspace } = await import("./column-bootstrap");
+        mountColumnWorkspace(rootElement, BROWSER_WORKSPACE_PORTS);
+        return;
+      }
+      case "v1a-workspace": {
+        const { BROWSER_WORKSPACE_PORTS } = await import(
+          "./features/workspace/browser-workspace-ports"
+        );
+        const { mountApplication } = await import("./bootstrap");
+        mountApplication(rootElement, BROWSER_WORKSPACE_PORTS);
+        return;
+      }
     }
-    if (route === "not-found") {
-      renderNotFound(rootElement);
-      return;
-    }
-    if (route === "columns") {
-      const { BROWSER_WORKSPACE_PORTS } = await import(
-        "./features/workspace/browser-workspace-ports"
-      );
-      const { mountColumnWorkspace } = await import("./column-bootstrap");
-      mountColumnWorkspace(rootElement, BROWSER_WORKSPACE_PORTS);
-      return;
-    }
-    const { BROWSER_WORKSPACE_PORTS } = await import(
-      "./features/workspace/browser-workspace-ports"
-    );
-    const { mountApplication } = await import("./bootstrap");
-    mountApplication(rootElement, BROWSER_WORKSPACE_PORTS);
   } catch (error) {
     const diagnostic = error instanceof Error ? error.message : undefined;
     console.error(
@@ -42,32 +52,37 @@ export async function startApplication(rootElement: HTMLElement): Promise<void> 
   }
 }
 
-function openApplicationRoute():
-  | "panels"
-  | "columns"
-  | "viewer-candidate"
-  | "not-found" {
-  const { pathname, search, hash } = window.location;
+function resolveAndCanonicalizeApplicationRoute(): ApplicationRoute {
+  const { pathname } = window.location;
+  if (pathname === "/") {
+    replacePathnamePreservingSearchAndHash("/v1b");
+    return "v1b-workspace";
+  }
   if (pathname === "/v1a/") {
-    window.history.replaceState(
-      window.history.state,
-      "",
-      `/v1a${search}${hash}`
-    );
-    return "panels";
+    replacePathnamePreservingSearchAndHash("/v1a");
+    return "v1a-workspace";
   }
-  if (pathname === "/v1a") return "panels";
-  if (pathname === "/" || pathname === "/v1b/") {
-    window.history.replaceState(
-      window.history.state,
-      "",
-      `/v1b${search}${hash}`
-    );
-    return "columns";
+  if (pathname === "/v1a") return "v1a-workspace";
+  if (pathname === "/v1b/") {
+    replacePathnamePreservingSearchAndHash("/v1b");
+    return "v1b-workspace";
   }
-  if (pathname === "/v1b") return "columns";
-  if (pathname.startsWith("/v1b/")) return "viewer-candidate";
+  if (pathname === "/v1b") return "v1b-workspace";
+  if (pathname.startsWith("/v1b/")) {
+    return "v1b-result-viewer-candidate";
+  }
   return "not-found";
+}
+
+function replacePathnamePreservingSearchAndHash(
+  pathname: "/v1a" | "/v1b"
+): void {
+  const { search, hash } = window.location;
+  window.history.replaceState(
+    window.history.state,
+    "",
+    `${pathname}${search}${hash}`
+  );
 }
 
 async function mountViewer(

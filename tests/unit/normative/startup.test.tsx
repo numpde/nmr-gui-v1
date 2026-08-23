@@ -48,7 +48,7 @@ describe("application startup", () => {
     expect(columnBootstrapEvaluated).not.toHaveBeenCalled();
   });
 
-  it("contains a React-bootstrap load failure", async () => {
+  it("contains a v1a workspace bootstrap load failure", async () => {
     window.history.replaceState(null, "", "/v1a");
     vi.doMock(browserCompositionPath, () => ({
       BROWSER_WORKSPACE_PORTS: Object.freeze({ fixture: "browser ports" })
@@ -67,7 +67,7 @@ describe("application startup", () => {
     expectSafeStartupFailure(rootElement, consoleError, "generic");
   });
 
-  it("passes the exact root and browser ports to the v1a bootstrap", async () => {
+  it("opens v1a with its workspace bootstrap", async () => {
     window.history.replaceState(null, "", "/v1a");
     const browserWorkspacePorts = Object.freeze({ fixture: "browser ports" });
     const mountApplication = vi.fn();
@@ -110,7 +110,7 @@ describe("application startup", () => {
     );
   });
 
-  it("passes browser ports to the column workspace without evaluating the panel application", async () => {
+  it("canonicalizes /v1b/ and isolates the v1b workspace bootstrap", async () => {
     window.history.replaceState(null, "", "/v1b/");
     const panelBootstrapEvaluated = vi.fn();
     const mountColumnWorkspace = vi.fn();
