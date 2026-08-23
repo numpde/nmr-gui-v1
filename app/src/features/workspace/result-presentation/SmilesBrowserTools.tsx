@@ -16,7 +16,6 @@ import { matchesMolecularFormulaFilter } from "./smiles-formula-filter";
 
 type PreparedSmilesOccurrence = Readonly<{
   canonicalized: CanonicalizedSmiles | undefined;
-  moleculeColorIndex: number | undefined;
 }>;
 
 type VisibleMoleculeSummary = Readonly<{
@@ -113,6 +112,9 @@ export function SmilesBrowserTools({
     preparedOccurrences,
     activeCandidateGrouping
   );
+  const moleculeColorIndexes = preparedOccurrences === undefined
+    ? []
+    : assignMoleculeColorIndexes(preparedOccurrences, activeCandidateGrouping);
   const visibleMoleculeSummary = preparedOccurrences === undefined
     ? undefined
     : summarizeVisibleMolecules(visibleOccurrences);
@@ -230,6 +232,7 @@ export function SmilesBrowserTools({
                               compared={compared}
                               index={index}
                               key={`${index}:${smiles}`}
+                              moleculeColorIndex={moleculeColorIndexes[index]}
                               onSelect={() => setSelection({
                                 source: candidates,
                                 index
@@ -301,12 +304,14 @@ export function SmilesBrowserTools({
 function SmilesCandidateOccurrence({
   compared,
   index,
+  moleculeColorIndex,
   onSelect,
   selected,
   smiles
 }: Readonly<{
   compared: PreparedSmilesOccurrence | undefined;
   index: number;
+  moleculeColorIndex: number | undefined;
   onSelect: () => void;
   selected: boolean;
   smiles: string;
@@ -322,7 +327,7 @@ function SmilesCandidateOccurrence({
       <button
         type="button"
         className="smiles-candidate-select"
-        data-molecule-color={compared?.moleculeColorIndex}
+        data-molecule-color={moleculeColorIndex}
         aria-label={accessibleLabel}
         aria-pressed={selected}
         onClick={onSelect}
@@ -353,9 +358,8 @@ function groupVisibleCandidateIndexes(
   const groups = new Map<string, number[]>();
   for (const index of visibleCandidateIndexes) {
     const canonicalized = occurrences[index]!.canonicalized;
-    const identity = canonicalized === undefined
-      ? `unparsed:${index}`
-      : canonicalized[definition.identityKey];
+    const identity = moleculeIdentity(canonicalized, grouping) ??
+      `unparsed:${index}`;
     const group = groups.get(identity);
     if (group === undefined) {
       groups.set(identity, [index]);
@@ -380,21 +384,35 @@ function candidateGroupLabel(
 function prepareSmilesOccurrences(
   canonicalized: readonly (CanonicalizedSmiles | undefined)[]
 ): readonly PreparedSmilesOccurrence[] {
+  return Object.freeze(canonicalized.map((candidate) => Object.freeze({
+    canonicalized: candidate
+  })));
+}
+
+function assignMoleculeColorIndexes(
+  occurrences: readonly PreparedSmilesOccurrence[],
+  grouping: CandidateGrouping
+): readonly (number | undefined)[] {
   const colorByIdentity = new Map<string, number>();
-  return Object.freeze(canonicalized.map((candidate) => {
-    let moleculeColorIndex: number | undefined;
-    if (candidate !== undefined) {
-      moleculeColorIndex = colorByIdentity.get(candidate.withStereo);
-      if (moleculeColorIndex === undefined) {
-        moleculeColorIndex = colorByIdentity.size % MOLECULE_COLOR_COUNT;
-        colorByIdentity.set(candidate.withStereo, moleculeColorIndex);
-      }
+  return occurrences.map(({ canonicalized }) => {
+    const identity = moleculeIdentity(canonicalized, grouping);
+    if (identity === undefined) return undefined;
+    let colorIndex = colorByIdentity.get(identity);
+    if (colorIndex === undefined) {
+      colorIndex = colorByIdentity.size % MOLECULE_COLOR_COUNT;
+      colorByIdentity.set(identity, colorIndex);
     }
-    return Object.freeze({
-      canonicalized: candidate,
-      moleculeColorIndex
-    });
-  }));
+    return colorIndex;
+  });
+}
+
+function moleculeIdentity(
+  canonicalized: CanonicalizedSmiles | undefined,
+  grouping: CandidateGrouping
+): string | undefined {
+  if (canonicalized === undefined) return undefined;
+  const identityKey = CANDIDATE_GROUPINGS[grouping].identityKey ?? "withStereo";
+  return canonicalized[identityKey];
 }
 
 function summarizeVisibleMolecules(

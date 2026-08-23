@@ -11,6 +11,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
   waitFor
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -35,6 +36,7 @@ import {
   type AnalysisResultReadState
 } from "../../../src/features/workspace/analysis-result-state";
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
+import { canonicalizeSmiles } from "../../../src/features/workspace/result-presentation/smiles-canonicalization";
 
 const depictSmiles = vi.hoisted(() => vi.fn());
 const loadSmilesDepictionFont = vi.hoisted(() => vi.fn());
@@ -809,7 +811,7 @@ describe("AnalysisResultsPanel", () => {
     });
   });
 
-  it("keeps molecule identity colors and selection without relation annotations", async () => {
+  it("colors candidates by the active grouping identity", async () => {
     prepareSmiles.mockImplementation(async (candidates: readonly string[]) =>
       candidates.map((smiles) => {
         if (smiles === "c1ccccc1" || smiles === "C1=CC=CC=C1") {
@@ -882,12 +884,24 @@ describe("AnalysisResultsPanel", () => {
       expect(candidate.textContent).not.toMatch(/#\d+\b/);
       expect(candidate.getAttribute("aria-label")).not.toMatch(/#\d+\b/);
     }
-    expect(seventh.dataset.moleculeColor).not.toBe(
+    expect(seventh.dataset.moleculeColor).toBe(
       screen.getByRole("button", {
         name: "4. C[C@H](O)C(=O)O"
       }).dataset.moleculeColor
     );
     expect(screen.getByText("5 distinct molecules shown")).toBeTruthy();
+
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Group candidates" }),
+      "stereo-identity"
+    );
+    expect(screen.getByRole("button", {
+      name: "7. C[C@@H](O)C(=O)O"
+    }).dataset.moleculeColor).not.toBe(
+      screen.getByRole("button", {
+        name: "4. C[C@H](O)C(=O)O"
+      }).dataset.moleculeColor
+    );
 
     await user.click(third);
 
@@ -971,6 +985,50 @@ describe("AnalysisResultsPanel", () => {
 
     await user.selectOptions(grouping, "none");
     expect(occurrenceOrder()).toEqual([1, 2, 3, 4]);
+  });
+
+  it("groups alternate ring encodings as stereoisomers", async () => {
+    const first =
+      "[C@@H]12[C@@H]([C@@H]3OC(O[C@H]3CN1S(=O)(=O)OCC1OC(C)(OC1)C)(C)C)OC(C)(O2)C";
+    const second =
+      "[C@H]12[C@H]([C@@H]3OC(C)(C)O[C@H]3CN1S(OCC1OC(C)(OC1)C)(=O)=O)OC(C)(C)O2";
+    prepareSmiles.mockImplementationOnce(async (candidates: readonly string[]) =>
+      candidates.map(canonicalizeSmiles)
+    );
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          ...JOB_SCOPE,
+          response: readSuccess(new TextEncoder().encode(`${first}\n${second}`))
+        }}
+        {...handlers}
+      />
+    );
+
+    const group = await screen.findByRole("region", {
+      name: "Stereo-isomerism group 1"
+    });
+    expect(screen.getAllByRole("region", { name: /Stereo-isomerism group/ }))
+      .toHaveLength(1);
+    const candidates = within(group).getAllByRole("button", { name: /^\d+\. / });
+    expect(candidates).toHaveLength(2);
+    expect(candidates[0]!.dataset.moleculeColor).toBe(
+      candidates[1]!.dataset.moleculeColor
+    );
+
+    await userEvent.setup().selectOptions(
+      screen.getByRole("combobox", { name: "Group candidates" }),
+      "stereo-identity"
+    );
+    expect(screen.getAllByRole("region", { name: /Stereo identity group/ }))
+      .toHaveLength(2);
+    const exactStereoCandidates = screen.getAllByRole("button", { name: /^\d+\. / });
+    expect(exactStereoCandidates[0]!.dataset.moleculeColor).not.toBe(
+      exactStereoCandidates[1]!.dataset.moleculeColor
+    );
   });
 
   it("never applies prepared identities to a replacement candidate source", async () => {
