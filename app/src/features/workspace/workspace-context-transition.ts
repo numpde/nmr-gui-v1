@@ -236,31 +236,41 @@ function planCandidate(workflow: JobCreateWorkflow): JobCreateScopeEditCandidate
   return jobCreateCanChangeScope(workflow) ? workflow : null;
 }
 
+function fullWorkspaceResetConsequences(
+  reason: "credential-change" | "origin-change",
+  discardJobCreateDraft: boolean
+): WorkspaceContextConsequence[] {
+  return [
+    { kind: "reset-authentication-verification" },
+    { kind: "reset-project-directory" },
+    { kind: "reset-analysis-kind-discovery" },
+    { kind: "reset-analysis-provider-discovery" },
+    { kind: "reset-job-directory" },
+    { kind: "reset-job-provider-selection", reason },
+    { kind: "reset-job-description-update", reason },
+    { kind: "reset-job-state-update", reason },
+    { kind: "reset-analysis-results" },
+    { kind: "reset-execution-attempts" },
+    { kind: "reset-job-cancellation" },
+    { kind: "reset-job-deletion", reason },
+    {
+      kind: "reset-job-create",
+      reason,
+      discardUserDraft: discardJobCreateDraft
+    }
+  ];
+}
+
 export function planCredentialChange(
   credentialInstalled: boolean,
   discardJobCreateDraft = false
 ): WorkspaceContextActivePlan {
   const transition: WorkspaceContextTransition = "credential-change";
   const context = transitionContext(transition, {});
-  const consequences: WorkspaceContextConsequence[] = [
-    { kind: "reset-authentication-verification" },
-    { kind: "reset-project-directory" },
-    { kind: "reset-analysis-kind-discovery" },
-    { kind: "reset-analysis-provider-discovery" },
-    { kind: "reset-job-directory" },
-    { kind: "reset-job-provider-selection", reason: "credential-change" },
-    { kind: "reset-job-description-update", reason: "credential-change" },
-    { kind: "reset-job-state-update", reason: "credential-change" },
-    { kind: "reset-analysis-results" },
-    { kind: "reset-execution-attempts" },
-    { kind: "reset-job-cancellation" },
-    { kind: "reset-job-deletion", reason: "credential-change" },
-    {
-      kind: "reset-job-create",
-      reason: "credential-change",
-      discardUserDraft: discardJobCreateDraft
-    }
-  ];
+  const consequences = fullWorkspaceResetConsequences(
+    transition,
+    discardJobCreateDraft
+  );
   if (credentialInstalled) {
     consequences.push({ kind: "ensure-job-create-identity-if-editing" });
   }
@@ -270,25 +280,11 @@ export function planCredentialChange(
 export function planApiOriginChange(): WorkspaceContextActivePlan {
   const transition: WorkspaceContextTransition = "origin-change";
   const context = transitionContext(transition, {});
-  return plan(transition, context, [
-    { kind: "reset-authentication-verification" },
-    { kind: "reset-project-directory" },
-    { kind: "reset-analysis-kind-discovery" },
-    { kind: "reset-analysis-provider-discovery" },
-    { kind: "reset-job-directory" },
-    { kind: "reset-job-provider-selection", reason: "origin-change" },
-    { kind: "reset-job-description-update", reason: "origin-change" },
-    { kind: "reset-job-state-update", reason: "origin-change" },
-    { kind: "reset-analysis-results" },
-    { kind: "reset-execution-attempts" },
-    { kind: "reset-job-cancellation" },
-    { kind: "reset-job-deletion", reason: "origin-change" },
-    {
-      kind: "reset-job-create",
-      reason: "origin-change",
-      discardUserDraft: false
-    }
-  ]);
+  return plan(
+    transition,
+    context,
+    fullWorkspaceResetConsequences(transition, false)
+  );
 }
 
 export function planProjectChange(input: Readonly<{
