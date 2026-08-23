@@ -12,6 +12,7 @@ import { testJobListCursor } from "../helpers/list-cursor-token";
 import { testJobSpecification } from "../helpers/job-specification";
 import {
   createJobDirectoryController,
+  jobDirectoryItemsForScope,
   type JobDirectoryState,
   type JobListReadAttempt
 } from "../../../src/features/workspace/job-directory-controller";
@@ -71,6 +72,7 @@ function listState(
       response: list(jobs, nextCursor),
       cursorHistory: []
     },
+    createdJobs: [],
     selected: undefined,
     detailRead: { status: "idle" as const }
   } satisfies JobDirectoryState;
@@ -446,6 +448,200 @@ describe("Job-directory controller", () => {
     expect(notifications).toBe(1);
   });
 
+  it("keeps a created Job switchable while pagination catches up", () => {
+    const existing = job();
+    const created = job({
+      jobRef: requireJobRef(
+        "created Job",
+        "job:22222222222222222222222222222222"
+      ),
+      operationRef: requireOperationRef(
+        "created operation",
+        "operation:22222222-2222-4222-8222-222222222222"
+      )
+    });
+    const cursor = testJobListCursor("page-two");
+    const controller = createJobDirectoryController(
+      listState([existing], cursor)
+    );
+    const attempt = controller.beginListRead(scope, {
+      kind: "continuation",
+      scope,
+      cursor,
+      consumedCursors: []
+    })!;
+    const runningList = controller.read().list;
+    const candidate = {
+      ...selectJobSnapshot(scope, created)!,
+      specification: testJobSpecification("created Job")
+    };
+
+    expect(controller.recordCreatedJob(scope, candidate, "select")?.current?.snapshot)
+      .toBe(created);
+    expect(controller.read().list).toBe(runningList);
+    expect(controller.ownsListRead(attempt)).toBe(true);
+    expect(jobDirectoryItemsForScope(controller.read(), scope))
+      .toEqual([created, existing]);
+    const updatedCreated = {
+      ...created,
+      description: requireJobDescription("updated", "Updated created Job")
+    };
+    controller.mergeJobSnapshot(scope, updatedCreated);
+    expect(controller.read().list).toBe(runningList);
+    expect(controller.ownsListRead(attempt)).toBe(true);
+    expect(jobDirectoryItemsForScope(controller.read(), scope))
+      .toEqual([updatedCreated, existing]);
+
+    controller.completeListRead(attempt, {
+      status: "success",
+      httpStatus: 200,
+      response: list([updatedCreated])
+    });
+
+    expect(jobDirectoryItemsForScope(controller.read(), scope))
+      .toEqual([updatedCreated, existing]);
+    expect(controller.read().createdJobs).toEqual([{
+      kind: "pin",
+      scope,
+      jobRef: updatedCreated.jobRef
+    }]);
+    controller.selectFromListRef(scope, existing.jobRef);
+    expect(controller.selectFromListRef(
+      scope,
+      updatedCreated.jobRef
+    )?.current?.snapshot).toBe(updatedCreated);
+  });
+
+  it("keeps an unlisted created Job current across a stale full refresh", () => {
+    const existing = job();
+    const created = job({
+      jobRef: requireJobRef(
+        "created Job",
+        "job:22222222222222222222222222222222"
+      ),
+      operationRef: requireOperationRef(
+        "created operation",
+        "operation:22222222-2222-4222-8222-222222222222"
+      )
+    });
+    const selected = selectJobSnapshot(scope, existing)!;
+    const controller = createJobDirectoryController({
+      ...listState([existing]),
+      selected
+    });
+    const attempt = controller.beginListRead(scope, refreshTarget(scope))!;
+    const selectionBeforeRecord = controller.read().selected;
+    controller.recordCreatedJob(scope, {
+      ...selectJobSnapshot(scope, created)!,
+      specification: testJobSpecification("created Job")
+    }, "preserve");
+
+    expect(controller.read().selected).toBe(selectionBeforeRecord);
+    expect(controller.selectFromListRef(scope, created.jobRef)?.current)
+      .toMatchObject({ snapshot: created, observation: "current" });
+    const staleCursor = testJobListCursor("page-two");
+    controller.completeListRead(attempt, {
+      status: "success",
+      httpStatus: 200,
+      response: list([], staleCursor)
+    });
+    const staleContinuation = controller.beginListRead(scope, {
+      kind: "continuation",
+      scope,
+      cursor: staleCursor,
+      consumedCursors: []
+    })!;
+    controller.completeListRead(staleContinuation, {
+      status: "success",
+      httpStatus: 200,
+      response: list([])
+    });
+
+    expect(controller.read().selected).toMatchObject({
+      snapshot: created,
+      observation: "current"
+    });
+    expect(jobDirectoryItemsForScope(controller.read(), scope))
+      .toEqual([created]);
+
+    const laterRefresh = controller.beginListRead(
+      scope,
+      refreshTarget(scope)
+    )!;
+    const laterCursor = testJobListCursor("page-two");
+    controller.completeListRead(laterRefresh, {
+      status: "success",
+      httpStatus: 200,
+      response: list([], laterCursor)
+    });
+    const laterContinuation = controller.beginListRead(scope, {
+      kind: "continuation",
+      scope,
+      cursor: laterCursor,
+      consumedCursors: []
+    })!;
+    controller.completeListRead(laterContinuation, {
+      status: "success",
+      httpStatus: 200,
+      response: list([])
+    });
+
+    expect(controller.read().selected?.observation).toBe("retained");
+    expect(controller.selectFromListRef(scope, created.jobRef)?.current)
+      .toMatchObject({ snapshot: created, observation: "retained" });
+  });
+
+  it.each([
+    ["the same reference changes identity", job({
+      jobRef: requireJobRef(
+        "created Job",
+        "job:22222222222222222222222222222222"
+      ),
+      operationRef: requireOperationRef(
+        "conflicting operation",
+        "operation:33333333-3333-4333-8333-333333333333"
+      )
+    })],
+    ["another reference claims its operation", job({
+      jobRef: requireJobRef(
+        "conflicting Job",
+        "job:33333333333333333333333333333333"
+      ),
+      operationRef: requireOperationRef(
+        "created operation",
+        "operation:22222222-2222-4222-8222-222222222222"
+      )
+    })]
+  ])("rejects created-Job list conflict when %s", (_reason, conflicting) => {
+    const existing = job();
+    const created = job({
+      jobRef: requireJobRef(
+        "created Job",
+        "job:22222222222222222222222222222222"
+      ),
+      operationRef: requireOperationRef(
+        "created operation",
+        "operation:22222222-2222-4222-8222-222222222222"
+      )
+    });
+    const controller = createJobDirectoryController(listState([existing]));
+    controller.recordCreatedJob(scope, {
+      ...selectJobSnapshot(scope, created)!,
+      specification: testJobSpecification("created Job")
+    }, "preserve");
+    const attempt = controller.beginListRead(scope, refreshTarget(scope))!;
+
+    controller.completeListRead(attempt, {
+      status: "success",
+      httpStatus: 200,
+      response: list([conflicting])
+    });
+
+    expect(controller.read().list.status).toBe("aggregation-conflict");
+    expect(jobDirectoryItemsForScope(controller.read(), scope))
+      .toEqual([created, existing]);
+  });
+
   it("derives retained observation for raw selection during refresh", () => {
     const snapshot = job();
     const controller = createJobDirectoryController(listState([snapshot]));
@@ -457,7 +653,7 @@ describe("Job-directory controller", () => {
     expect(change?.current?.observation).toBe("retained");
   });
 
-  it("reselects the same raw Job without reporting a new context", () => {
+  it("keeps the same raw selection stable while exposing its detail candidate", () => {
     const snapshot = job();
     const selected = selectJobSnapshot(scope, snapshot)!;
     const controller = createJobDirectoryController({
@@ -470,11 +666,12 @@ describe("Job-directory controller", () => {
     const change = controller.selectFromListRef(scope, snapshot.jobRef);
 
     expect(change).toEqual(expect.objectContaining({
-      changed: true,
+      changed: false,
       targetChanged: false,
-      detailReadInvalidated: false
+      detailReadInvalidated: false,
+      detailCandidate: selected
     }));
-    expect(notifications).toBe(1);
+    expect(notifications).toBe(0);
   });
 
   it("keeps rejected raw selections inert", () => {
@@ -580,7 +777,7 @@ describe("Job-directory controller", () => {
     expect(conflictSettlement?.rejection?.cause).toBe("aggregation-conflict");
   });
 
-  it("merges description snapshots and cancellation atomically", () => {
+  it("merges a verified snapshot atomically", () => {
     const selected = selectJobSnapshot(scope, job())!;
     const controller = createJobDirectoryController({
       ...listState([selected.snapshot]),
@@ -589,7 +786,7 @@ describe("Job-directory controller", () => {
     const updated = job({
       description: requireJobDescription("updated", "Updated")
     });
-    const merge = controller.mergeJobSnapshot(updated);
+    const merge = controller.mergeJobSnapshot(scope, updated);
     expect(merge.changed).toBe(true);
     const mergedList = controller.read().list;
     if (mergedList.status !== "success") {
@@ -597,15 +794,6 @@ describe("Job-directory controller", () => {
     }
     expect(mergedList.response.jobs[0]).toBe(updated);
     expect(controller.read().selected?.snapshot).toBe(updated);
-
-    const cancelled = controller.markJobCancelled(scope, updated.jobRef);
-    expect(cancelled.changed).toBe(true);
-    expect(controller.read().selected?.snapshot.state).toBe("cancelled");
-    const cancelledList = controller.read().list;
-    if (cancelledList.status !== "success") {
-      throw new Error("Expected a successful retained Job list.");
-    }
-    expect(cancelledList.response.jobs[0]?.state).toBe("cancelled");
   });
 
   it("resets the compound model in one publication", () => {
@@ -618,6 +806,7 @@ describe("Job-directory controller", () => {
     expect(notifications).toBe(1);
     expect(reset).toEqual({
       list: { status: "idle" },
+      createdJobs: [],
       selected: undefined,
       detailRead: { status: "idle" }
     });

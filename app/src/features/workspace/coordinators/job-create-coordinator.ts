@@ -177,6 +177,7 @@ export type JobCreateCoordinatorPorts = Readonly<{
   applyCommittedJobSelection: (
     committed: JobCreateCommittedWorkflow,
     response: JobReadSuccess,
+    expectedScope: ProjectRequestScope,
     expectedSelection: JobSelectionTarget | undefined
   ) => CommittedJobSelectionOutcome;
   automaticallyReadCommittedJob: boolean;
@@ -551,6 +552,7 @@ export function createJobCreateCoordinator(
         const selectionOutcome = applyCommittedJobSelection(
           running,
           result.response,
+          scope,
           expectedSelection
         );
         if (selectionOutcome === "selection-changed") {

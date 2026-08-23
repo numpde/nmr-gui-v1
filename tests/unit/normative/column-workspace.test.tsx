@@ -210,6 +210,7 @@ describe("ColumnWorkspace", () => {
           cursorHistory: [],
           httpStatus: 200
         },
+        items: jobListResponse.jobs,
         selectionDisabled: false,
         refresh: { status: "ready" }
       },
@@ -812,6 +813,7 @@ describe("ColumnWorkspace", () => {
       },
       jobList: {
         ...snapshot.jobList,
+        items: [],
         refresh: { status: "blocked", reason: "project-required" }
       },
       jobScoped: {
@@ -1248,6 +1250,10 @@ describe("ColumnWorkspace", () => {
         ...committedSnapshot.jobCreate,
         workflow: succeededWorkflow
       },
+      jobList: {
+        ...committedSnapshot.jobList,
+        items: [createdJobFacts, ...committedSnapshot.jobList.items]
+      },
       jobScoped: {
         ...snapshot.jobScoped,
         selectedJob: {
@@ -1261,6 +1267,10 @@ describe("ColumnWorkspace", () => {
       <ColumnWorkspaceView snapshot={openedSnapshot} commands={commands} />
     );
     expect(within(jobDetails).getByText("Created reference job")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Jobs" })).getAllByRole(
+      "button",
+      { name: "Select Created reference job" }
+    )).toHaveLength(1);
     expect(screen.queryByRole("button", {
       name: "Select Job submission"
     })).toBeNull();
@@ -1366,6 +1376,7 @@ describe("ColumnWorkspace", () => {
       },
       jobList: {
         ...snapshot.jobList,
+        items: [],
         state: {
           ...snapshot.jobList.state,
           response: {

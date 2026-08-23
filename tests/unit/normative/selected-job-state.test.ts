@@ -144,10 +144,13 @@ describe("selected Job state", () => {
       )
     });
 
+    expect(replaceSelectedJobSnapshot(selected, selected!.snapshot)).toBe(selected);
     expect(replaceSelectedJobSnapshot(selected, updated)?.snapshot).toBe(updated);
     expect(replaceSelectedJobSnapshot(selected, other)).toBe(selected);
     const conflicted = replaceSelectedJobSnapshot(selected, conflicting);
     expect(conflicted?.observation).toBe("conflicted");
+    expect(replaceSelectedJobSnapshot(conflicted, selected!.snapshot)?.observation)
+      .toBe("current");
     expect(retainSelectedJobObservation(conflicted, scope)?.observation)
       .toBe("conflicted");
     expect(markSelectedJobCancelled(selected, job().jobRef)?.snapshot?.state)

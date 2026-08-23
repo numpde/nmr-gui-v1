@@ -106,6 +106,7 @@ function createHarness(
     controller: {
       mergeJobSnapshot: vi.fn(() => selectionChange()),
       removeJob: vi.fn(() => selectionChange()),
+      recordCreatedJob: vi.fn(() => selectionChange()),
       selectCandidate: vi.fn(() => selectionChange()),
       selectSoleCompleteJob
     },
@@ -116,7 +117,8 @@ function createHarness(
     readJobCreate: vi.fn(() => {
       throw new Error("Job-create state is not read by list settlement.");
     }),
-    cancelJobList: vi.fn(),
+      cancelJobList: vi.fn(),
+      retainCreatedJobs: true,
     executeContextTransition
   } satisfies JobDirectoryConsequenceExecutorPorts;
   const consequence = createJobDirectoryConsequenceExecutor(ports);

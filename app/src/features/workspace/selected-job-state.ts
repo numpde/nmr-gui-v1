@@ -200,6 +200,10 @@ export function replaceSelectedJobSnapshot(
   ) return current;
   const reconciled = reconcileJobSnapshot(current.snapshot, snapshot);
   if (reconciled === undefined) return conflictSelectedJob(current);
+  if (
+    reconciled === current.snapshot &&
+    current.observation === "current"
+  ) return current;
   return Object.freeze({
     ...current,
     snapshot: reconciled,

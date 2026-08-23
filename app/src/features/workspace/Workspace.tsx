@@ -113,6 +113,7 @@ import {
   type SelectedJob
 } from "./selected-job-state";
 import { useJobDirectoryController } from "./use-job-directory-controller";
+import { jobDirectoryItemsForScope } from "./job-directory-controller";
 import { useAnalysisResultController } from "./use-analysis-result-controller";
 import {
   createAnalysisResultReadCoordinator,
@@ -239,6 +240,7 @@ type WorkspaceProps = {
   automaticallyReadCreatedJob?: boolean;
   importedCredentialRetention: "session-only" | "remember";
   minimumReadDurationMs?: number;
+  retainCreatedJobs?: boolean;
   restoreNavigationByCredential?: boolean;
   runtimeConfig: ApiRuntimeConfig;
   workspacePorts: WorkspacePorts;
@@ -270,6 +272,7 @@ export function Workspace({
   automaticallyReadCreatedJob = false,
   importedCredentialRetention,
   minimumReadDurationMs = 0,
+  retainCreatedJobs = false,
   restoreNavigationByCredential = false,
   runtimeConfig,
   workspacePorts,
@@ -754,6 +757,7 @@ export function Workspace({
       controller: {
         mergeJobSnapshot: jobDirectoryController.mergeJobSnapshot,
         removeJob: jobDirectoryController.removeJob,
+        recordCreatedJob: jobDirectoryController.recordCreatedJob,
         selectCandidate: jobDirectoryController.selectCandidate,
         selectSoleCompleteJob: jobDirectoryController.selectSoleCompleteJob
       },
@@ -773,6 +777,7 @@ export function Workspace({
       readJobList,
       readJobDescriptionUpdate,
       cancelJobList: () => signedRequests.cancel("job-list"),
+      retainCreatedJobs,
       executeContextTransition: workspaceContextTransitionExecutor.execute
     } satisfies JobDirectoryConsequenceExecutorPorts);
   const credentialAuthorityRuntime = createCredentialAuthorityRuntime({
@@ -1705,6 +1710,9 @@ export function Workspace({
     },
     jobList: {
       state: jobList,
+      items: currentProjectScope === undefined
+        ? []
+        : jobDirectoryItemsForScope(jobDirectory, currentProjectScope),
       selectionDisabled: selectedJobMutationLocksContext({
         descriptionUpdate: jobDescriptionUpdate,
         deletion: jobDeletion,

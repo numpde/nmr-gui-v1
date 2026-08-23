@@ -5,6 +5,7 @@ import type { ForwardRefExoticComponent, RefAttributes } from "react";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import type { AnalysisResultRef } from "../../api/analysis-result-ref";
 import type { JobRef } from "../../api/job-ref";
+import type { JobListItem } from "../../api/job-list";
 import type { PrincipalRef } from "../../api/principal-ref";
 import type { ProjectRef } from "../../api/project-ref";
 import type { ProviderRef } from "../../api/provider-ref";
@@ -136,6 +137,7 @@ export type WorkspaceSnapshot = Readonly<{
   }>;
   jobList: Readonly<{
     state: JobListState;
+    items: readonly JobListItem[];
     selectionDisabled: boolean;
     refresh: JobListRefreshAdmission;
   }>;

@@ -4,6 +4,7 @@ import type {
 } from "../../api/job-list";
 import type { JobReadSuccess } from "../../api/job-read";
 import type { JobRef } from "../../api/job-ref";
+import { reconcileJobSnapshot } from "../../api/job-snapshot";
 import {
   createPublishedStateController,
   type PublishedStateController
@@ -21,7 +22,6 @@ import {
   markRetainedJobCancelled,
   mergeRetainedJobSnapshot,
   removeRetainedJob,
-  retainedJobSelectionTarget,
   retainedJobObservation,
   runningJobList,
   type JobListReadTarget,
@@ -32,7 +32,6 @@ import {
   type JobSelectionTarget
 } from "./job-request-scope";
 import {
-  markSelectedJobCancelled,
   reconcileSelectedJob,
   reselectJobSnapshot,
   replaceSelectedJobSnapshot,
@@ -57,12 +56,30 @@ import {
 
 const SELECTED_JOB_IDENTITY_CONFLICT_MESSAGE =
   "The selected Job was returned with conflicting identity details.";
+const CREATED_JOB_IDENTITY_CONFLICT_MESSAGE =
+  "A newly created Job conflicts with the Jobs returned by the API.";
 
 export type JobDirectoryState = Readonly<{
   list: JobListState;
+  createdJobs: readonly CreatedJobObservation[];
   selected: SelectedJobState;
   detailRead: SelectedJobDetailReadState;
 }>;
+
+export type CreatedJobObservation =
+  | Readonly<{
+      kind: "pin";
+      scope: ProjectRequestScope;
+      jobRef: JobRef;
+    }>
+  | Readonly<{
+      kind: "unlisted";
+      scope: ProjectRequestScope;
+      jobRef: JobRef;
+      snapshot: JobListItem;
+      observation: "current" | "retained";
+      supersededList?: JobListState;
+    }>;
 
 export type JobDirectorySelectionChange = Readonly<{
   previous: SelectedJobState;
@@ -115,6 +132,11 @@ export type JobDirectoryController = PublicStateController & Readonly<{
     candidate: SelectedJobState,
     options?: Readonly<{ resetList?: boolean }>
   ) => JobDirectorySelectionChange;
+  recordCreatedJob: (
+    scope: ProjectRequestScope,
+    candidate: SelectedJob,
+    selection: "select" | "preserve"
+  ) => JobDirectorySelectionChange | undefined;
   beginDetailRead: (
     candidate: SelectedJob
   ) => SelectedJobDetailReadAttempt | undefined;
@@ -130,10 +152,9 @@ export type JobDirectoryController = PublicStateController & Readonly<{
     attempt: SelectedJobDetailReadAttempt,
     message: string
   ) => SelectedJobDetailReadState | undefined;
-  mergeJobSnapshot: (snapshot: JobListItem) => JobDirectorySelectionChange;
-  markJobCancelled: (
+  mergeJobSnapshot: (
     scope: ProjectRequestScope,
-    jobRef: JobRef
+    snapshot: JobListItem
   ) => JobDirectorySelectionChange;
   removeJob: (
     scope: ProjectRequestScope,
@@ -144,6 +165,7 @@ export type JobDirectoryController = PublicStateController & Readonly<{
 
 const initialState: JobDirectoryState = {
   list: { status: "idle" },
+  createdJobs: [],
   selected: undefined,
   detailRead: { status: "idle" }
 };
@@ -192,6 +214,85 @@ function selectedJobOwnsDetailAttempt(
     sameJobSelectionTarget(selected.target, attempt.candidate.target);
 }
 
+function reconcileCreatedJobObservations(
+  createdJobs: readonly CreatedJobObservation[],
+  scope: ProjectRequestScope,
+  snapshots: readonly JobListItem[],
+  forgetAbsentPins: boolean,
+  attempt: JobListReadAttempt
+): Readonly<{
+  observations: readonly CreatedJobObservation[];
+  conflict: boolean;
+}> {
+  let conflict = false;
+  const observations = createdJobs.flatMap((observation) => {
+    if (!sameProjectRequestScope(observation.scope, scope)) return [observation];
+    if (observation.kind === "pin") {
+      return forgetAbsentPins && !snapshots.some(
+        (snapshot) => snapshot.jobRef === observation.jobRef
+      ) ? [] : [observation];
+    }
+    const operationOwner = snapshots.find(
+      (candidate) =>
+        candidate.operationRef === observation.snapshot.operationRef &&
+        candidate.jobRef !== observation.jobRef
+    );
+    if (operationOwner !== undefined) {
+      conflict = true;
+      return [observation];
+    }
+    const snapshot = snapshots.find(
+      (candidate) => candidate.jobRef === observation.jobRef
+    );
+    if (snapshot === undefined) {
+      if (observation.supersededList === attempt.running) {
+        if (!forgetAbsentPins) return [observation];
+        const { supersededList: _supersededList, ...settled } = observation;
+        return [Object.freeze(settled)];
+      }
+      if (forgetAbsentPins && observation.observation === "current") {
+        const { supersededList: _supersededList, ...retained } = observation;
+        return [Object.freeze({
+          ...retained,
+          observation: "retained" as const
+        })];
+      }
+      return [observation];
+    }
+    const reconciled = reconcileJobSnapshot(observation.snapshot, snapshot);
+    if (reconciled === undefined) {
+      conflict = true;
+      return [observation];
+    }
+    return [Object.freeze({
+      kind: "pin" as const,
+      scope: observation.scope,
+      jobRef: observation.jobRef
+    })];
+  });
+  return Object.freeze({ observations: Object.freeze(observations), conflict });
+}
+
+export function jobDirectoryItemsForScope(
+  directory: Pick<JobDirectoryState, "list" | "createdJobs">,
+  scope: ProjectRequestScope
+): readonly JobListItem[] {
+  const listed = jobListResponseForScope(directory.list, scope)?.jobs ?? [];
+  const created = directory.createdJobs.flatMap((observation) => {
+    if (!sameProjectRequestScope(observation.scope, scope)) return [];
+    const listedSnapshot = listed.find((job) => job.jobRef === observation.jobRef);
+    const snapshot = listedSnapshot ?? (
+      observation.kind === "unlisted" ? observation.snapshot : undefined
+    );
+    return snapshot === undefined ? [] : [snapshot];
+  });
+  const createdRefs = new Set(created.map((job) => job.jobRef));
+  return Object.freeze([
+    ...created,
+    ...listed.filter((job) => !createdRefs.has(job.jobRef))
+  ]);
+}
+
 function selectJobDirectoryCandidate(
   current: JobDirectoryState,
   candidate: SelectedJobState,
@@ -214,7 +315,12 @@ function selectJobDirectoryCandidate(
       nextSelected === current.selected &&
       detailRead === current.detailRead
     ? current
-    : Object.freeze({ list, selected: nextSelected, detailRead });
+    : Object.freeze({
+        list,
+        createdJobs: current.createdJobs,
+        selected: nextSelected,
+        detailRead
+      });
   return {
     state,
     change: selectionChange(
@@ -284,6 +390,14 @@ export function createJobDirectoryController(
     return {
       state: Object.freeze({
         list: running,
+        createdJobs: admitted.kind === "continuation"
+          ? current.createdJobs.map((observation) =>
+              observation.kind === "unlisted" &&
+                observation.supersededList === current.list
+                ? Object.freeze({ ...observation, supersededList: running })
+                : observation
+            )
+          : current.createdJobs,
         selected,
         detailRead: current.detailRead
       }),
@@ -312,21 +426,60 @@ export function createJobDirectoryController(
     let detailRead = current.detailRead;
     const previousSelected = current.selected;
     const previousDetail = current.detailRead;
+    const reconciliationSnapshots = result.status === "success" &&
+        update.state.status === "success"
+      ? update.state.response.jobs
+      : result.status === "success"
+        ? result.response.jobs
+        : [];
+    const exhaustiveList = result.status === "success" &&
+      update.state.status === "success" &&
+      update.state.response.nextCursor === null;
+    const createdReconciliation = result.status === "success"
+      ? reconcileCreatedJobObservations(
+          current.createdJobs,
+          scope,
+          reconciliationSnapshots,
+          exhaustiveList,
+          attempt
+        )
+      : Object.freeze({ observations: current.createdJobs, conflict: false });
     if (result.status === "success") {
+      const createdFallbacks = createdReconciliation.conflict
+        ? []
+        : current.createdJobs.flatMap((observation) =>
+            sameProjectRequestScope(observation.scope, scope) &&
+              observation.kind === "unlisted" &&
+              observation.supersededList === attempt.running &&
+              !result.response.jobs.some((job) =>
+                job.jobRef === observation.jobRef
+              )
+              ? [observation.snapshot]
+              : []
+          );
+      const selectedRef = current.selected?.target.selection;
+      const selectedAppearsOnCurrentPage = selectedRef !== undefined &&
+        result.response.jobs.some((job) => job.jobRef === selectedRef);
+      const selectedAppearsInAggregate = selectedRef !== undefined &&
+        reconciliationSnapshots.some((job) => job.jobRef === selectedRef);
       const reconciliation = reconcileSelectedJob(
         current.selected,
         scope,
-        result.response.jobs,
-        running.loadingCursor === undefined
+        selectedAppearsInAggregate && !selectedAppearsOnCurrentPage
+          ? createdFallbacks
+          : [...result.response.jobs, ...createdFallbacks],
+        exhaustiveList && !selectedAppearsInAggregate
       );
       selected = reconciliation.state;
       if (selected !== current.selected) detailRead = { status: "idle" };
-      if (reconciliation.conflict) {
+      if (reconciliation.conflict || createdReconciliation.conflict) {
         update = jobListUpdateFromResult(
           {
             status: "aggregation-conflict",
             httpStatus: result.httpStatus,
-            title: SELECTED_JOB_IDENTITY_CONFLICT_MESSAGE
+            title: reconciliation.conflict
+              ? SELECTED_JOB_IDENTITY_CONFLICT_MESSAGE
+              : CREATED_JOB_IDENTITY_CONFLICT_MESSAGE
           },
           scope,
           running.response,
@@ -343,6 +496,15 @@ export function createJobDirectoryController(
     );
     const next = Object.freeze({
       list,
+      createdJobs: createdReconciliation.conflict
+        ? current.createdJobs
+        : createdReconciliation.observations.map((observation) =>
+            observation.kind === "unlisted" &&
+              observation.supersededList === attempt.running &&
+              !exhaustiveList
+              ? Object.freeze({ ...observation, supersededList: list })
+              : observation
+          ),
       selected,
       detailRead
     });
@@ -383,24 +545,87 @@ export function createJobDirectoryController(
     };
   })!;
 
+  const recordCreatedJob = (
+    scope: ProjectRequestScope,
+    candidate: SelectedJob,
+    selection: "select" | "preserve"
+  ) => revise<JobDirectorySelectionChange>((current) => {
+    if (
+      !sameProjectRequestScope(candidate.target.scope, scope) ||
+      candidate.snapshot.projectRef !== scope.projectRef
+    ) return { state: current };
+    const visibleJobs = jobDirectoryItemsForScope(current, scope);
+    const sameRef = visibleJobs.find(
+      (known) => known.jobRef === candidate.snapshot.jobRef
+    );
+    if (visibleJobs.some((known) =>
+      known.operationRef === candidate.snapshot.operationRef &&
+      known.jobRef !== candidate.snapshot.jobRef
+    )) return { state: current };
+    const snapshot = sameRef === undefined
+      ? candidate.snapshot
+      : reconcileJobSnapshot(sameRef, candidate.snapshot);
+    if (snapshot === undefined) return { state: current };
+    const selected = selection === "select"
+      ? selectJobDirectoryCandidate(current, Object.freeze({
+          ...candidate,
+          snapshot
+        }))
+      : {
+          state: current,
+          change: selectionChange(
+            current.selected,
+            current.selected,
+            current.detailRead,
+            current.detailRead
+          )
+        };
+    const supersededList = current.list.status === "running" &&
+        sameProjectRequestScope(current.list, scope)
+      ? current.list
+      : undefined;
+    const observation: CreatedJobObservation = Object.freeze({
+      kind: "unlisted" as const,
+      scope,
+      jobRef: snapshot.jobRef,
+      observation: "current" as const,
+      ...(supersededList === undefined ? {} : { supersededList }),
+      snapshot
+    });
+    const createdJobs = Object.freeze([
+      observation,
+      ...current.createdJobs.filter((known) =>
+        !sameProjectRequestScope(known.scope, scope) ||
+        known.jobRef !== snapshot.jobRef
+      )
+    ]);
+    return {
+      state: Object.freeze({ ...selected.state, createdJobs }),
+      result: selected.change
+    };
+  });
+
   const selectFromListRef = (
     currentScope: ProjectRequestScope,
     jobRef: JobRef
   ) => revise<JobDirectorySelectionChange>((current) => {
-    const target = retainedJobSelectionTarget(current.list, jobRef);
-    if (
-      target === undefined ||
-      !sameProjectRequestScope(target.scope, currentScope)
-    ) return { state: current };
-    const response = jobListResponseForScope(current.list, currentScope);
-    const snapshot = response?.jobs.find((job) => job.jobRef === jobRef);
+    const snapshot = jobDirectoryItemsForScope(current, currentScope).find(
+      (job) => job.jobRef === jobRef
+    );
     if (snapshot === undefined) return { state: current };
+    const unlistedCreatedJob = current.createdJobs.find((observation) =>
+      sameProjectRequestScope(observation.scope, currentScope) &&
+      observation.jobRef === jobRef &&
+      observation.kind === "unlisted"
+    );
     const selected = selectJobDirectoryCandidate(
       current,
       selectJobSnapshot(
         currentScope,
         snapshot,
-        retainedJobObservation(current.list, currentScope)
+        unlistedCreatedJob?.kind === "unlisted"
+          ? unlistedCreatedJob.observation
+          : retainedJobObservation(current.list, currentScope)
       )
     );
     return { state: selected.state, result: selected.change };
@@ -546,51 +771,59 @@ export function createJobDirectoryController(
     };
   });
 
-  const mergeJobSnapshot = (snapshot: JobListItem) =>
+  const mergeJobSnapshot = (
+    scope: ProjectRequestScope,
+    snapshot: JobListItem
+  ) =>
     revise<JobDirectorySelectionChange>((current) => {
+      const createdJobKnown = current.createdJobs.some((observation) =>
+        sameProjectRequestScope(observation.scope, scope) &&
+        observation.jobRef === snapshot.jobRef &&
+        observation.kind === "unlisted"
+      );
+      const listedJobKnown = jobListResponseForScope(current.list, scope)?.jobs
+        .some((known) => known.jobRef === snapshot.jobRef) ?? false;
+      const currentListScope = jobListRequestScope(current.list);
+      const sameListScope = currentListScope !== undefined &&
+        sameProjectRequestScope(currentListScope, scope);
       const interruptedList = snapshot.state === "cancelled" &&
-          current.list.status === "running"
+          current.list.status === "running" &&
+          sameListScope &&
+          (listedJobKnown || !createdJobKnown)
         ? markRetainedJobCancelled(current.list, snapshot.jobRef)
         : current.list;
-      const list = mergeRetainedJobSnapshot(interruptedList, snapshot) ??
-        (interruptedList === current.list
-          ? { status: "idle" as const }
-          : interruptedList);
-      const selected = replaceSelectedJobSnapshot(current.selected, snapshot);
-      const detailRead = selected === current.selected
-        ? current.detailRead
-        : { status: "idle" as const };
-      return {
-        state: Object.freeze({ list, selected, detailRead }),
-        result: selectionChange(
-          current.selected,
-          selected,
-          current.detailRead,
-          detailRead
-        )
-      };
-    })!;
-
-  const markJobCancelled = (scope: ProjectRequestScope, jobRef: JobRef) =>
-    revise<JobDirectorySelectionChange>((current) => {
-      const listScope = jobListRequestScope(current.list);
-      const list = listScope !== undefined &&
-          sameProjectRequestScope(listScope, scope)
-        ? markRetainedJobCancelled(current.list, jobRef)
-        : current.list;
+      const list = listedJobKnown
+        ? mergeRetainedJobSnapshot(interruptedList, snapshot) ?? interruptedList
+        : createdJobKnown || !sameListScope
+          ? interruptedList
+          : { status: "idle" as const };
       const selected = current.selected !== undefined &&
           sameProjectRequestScope(current.selected.target.scope, scope)
-        ? markSelectedJobCancelled(current.selected, jobRef)
+        ? replaceSelectedJobSnapshot(current.selected, snapshot)
         : current.selected;
+      const createdJobs = current.createdJobs.map((observation) => {
+        if (
+          !sameProjectRequestScope(observation.scope, scope) ||
+          observation.jobRef !== snapshot.jobRef ||
+          observation.kind !== "unlisted"
+        ) return observation;
+        const reconciled = reconcileJobSnapshot(
+          observation.snapshot,
+          snapshot
+        );
+        return reconciled === undefined ||
+            reconciled === observation.snapshot
+          ? observation
+          : Object.freeze({
+              ...observation,
+              snapshot: reconciled
+            });
+      });
       const detailRead = selected === current.selected
         ? current.detailRead
         : { status: "idle" as const };
       return {
-        state: Object.freeze({
-          list,
-          selected,
-          detailRead
-        }),
+        state: Object.freeze({ list, createdJobs, selected, detailRead }),
         result: selectionChange(
           current.selected,
           selected,
@@ -616,7 +849,15 @@ export function createJobDirectoryController(
         ? current.detailRead
         : { status: "idle" as const };
       return {
-        state: Object.freeze({ list, selected, detailRead }),
+        state: Object.freeze({
+          list,
+          createdJobs: current.createdJobs.filter((observation) =>
+            !sameProjectRequestScope(observation.scope, scope) ||
+            observation.jobRef !== jobRef
+          ),
+          selected,
+          detailRead
+        }),
         result: selectionChange(
           current.selected,
           selected,
@@ -637,13 +878,13 @@ export function createJobDirectoryController(
     selectSoleCompleteJob,
     selectFromListRef,
     selectCandidate,
+    recordCreatedJob,
     beginDetailRead,
     beginDetailRefresh,
     ownsDetailRead,
     recordDetailSuccess,
     recordDetailFailure,
     mergeJobSnapshot,
-    markJobCancelled,
     removeJob,
     reset
   });

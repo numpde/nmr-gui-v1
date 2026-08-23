@@ -65,6 +65,7 @@ function setup(result?: JobReadResult) {
   const selected = selectJobSnapshot(scope, snapshot())!;
   const controller = createJobDirectoryController({
     list: { status: "idle" },
+    createdJobs: [],
     selected,
     detailRead: { status: "idle" }
   });

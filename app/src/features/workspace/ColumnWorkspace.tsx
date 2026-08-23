@@ -49,8 +49,7 @@ import {
   executionAttemptsForScope
 } from "./execution-attempt-list-state";
 import {
-  jobListRequestScope,
-  jobListResponseForScope
+  jobListRequestScope
 } from "./job-list-state";
 import { sameAnalysisProviderRequestScope } from "./analysis-provider-request-scope";
 import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
@@ -126,7 +125,7 @@ export const ColumnWorkspaceView = forwardRef<
     });
   }, [snapshot.identity.contextKey]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const workflow = snapshot.jobCreate.workflow;
     if (
       !jobCreateCardVisible ||
@@ -306,9 +305,7 @@ function ColumnWorkspaceControls({
         selectedJob.target.selection
       );
   const selectedJobRef = snapshot.jobScoped.selectedJob?.target.selection ?? null;
-  const jobs = projectScope === undefined
-    ? []
-    : jobListResponseForScope(jobListState, projectScope)?.jobs ?? [];
+  const directoryJobs = snapshot.jobList.items;
   const providerScope = snapshot.analysisProvider.currentScope;
   const providerState = snapshot.analysisProvider.state;
   const jobScope = jobDetailsTarget === "selected-job"
@@ -391,6 +388,9 @@ function ColumnWorkspaceControls({
   const createdJob = jobCreateMode.kind === "committed"
     ? jobCreateMode.result
     : undefined;
+  const jobs = jobCreateCardVisible && createdJob !== undefined
+    ? directoryJobs.filter((job) => job.jobRef !== createdJob.jobRef)
+    : directoryJobs;
   const jobSubmissionIdentity = createdJob?.jobRef ??
     jobCreatePanel.model.draft.operationRef;
   const jobSubmissionAnalysis = createdJob?.analysisKindRef ??

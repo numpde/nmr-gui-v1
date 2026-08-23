@@ -19,6 +19,7 @@ import type {
 import type { JobDescriptionUpdateState } from "./job-description-update-state";
 import {
   jobListRequestScope,
+  jobListResponseForScope,
   type JobListState
 } from "./job-list-state";
 import {
@@ -43,6 +44,7 @@ export type JobDirectoryConsequenceExecutor = Readonly<{
   applyCommittedJobSelection: (
     committed: Extract<JobCreateWorkflow, { tag: "committed" }>,
     response: JobReadSuccess,
+    expectedScope: ProjectRequestScope,
     expectedSelection: JobSelectionTarget | undefined
   ) => CommittedJobSelectionOutcome;
   applyVerifiedJobSnapshot: (
@@ -68,6 +70,7 @@ export type JobDirectoryConsequenceExecutorPorts = Readonly<{
     JobDirectoryController,
     | "mergeJobSnapshot"
     | "removeJob"
+    | "recordCreatedJob"
     | "selectCandidate"
     | "selectSoleCompleteJob"
   >;
@@ -91,6 +94,7 @@ export type JobDirectoryConsequenceExecutorPorts = Readonly<{
   readJobList: () => JobListState;
   readJobDescriptionUpdate: () => JobDescriptionUpdateState;
   cancelJobList: () => void;
+  retainCreatedJobs: boolean;
   executeContextTransition: (plan: WorkspaceContextTransitionPlan) => void;
 }>;
 
@@ -111,38 +115,52 @@ export function createJobDirectoryConsequenceExecutor(
     scope: JobRequestScope,
     snapshot: JobListItem
   ): void {
-    applySelectionChange(ports.controller.mergeJobSnapshot(snapshot));
+    applySelectionChange(ports.controller.mergeJobSnapshot(scope, snapshot));
     ports.stateUpdateController.observe(scope, snapshot);
   }
 
   function applyCommittedJobSelection(
     committed: Extract<JobCreateWorkflow, { tag: "committed" }>,
     response: JobReadSuccess,
+    expectedScope: ProjectRequestScope,
     expectedSelection: JobSelectionTarget | undefined
   ): CommittedJobSelectionOutcome {
     if (ports.readJobCreate() !== committed) {
       return "unavailable-or-conflicted";
     }
     const currentSelection = ports.readSelectedJobTarget();
-    if (
+    const selectionChanged = (
       currentSelection === undefined
         ? expectedSelection !== undefined
         : expectedSelection === undefined ||
           !sameJobSelectionTarget(currentSelection, expectedSelection)
-    ) {
-      return "selection-changed";
-    }
+    );
     const scope = ports.readCurrentProjectScope();
-    if (scope === undefined || scope.projectRef !== response.job.projectRef) {
+    if (
+      scope === undefined ||
+      !sameProjectRequestScope(scope, expectedScope) ||
+      response.job.projectRef !== expectedScope.projectRef
+    ) {
       return "unavailable-or-conflicted";
     }
     const selected = selectJobRead(
-      jobSelectionTarget(scope, response.job.jobRef),
+      jobSelectionTarget(expectedScope, response.job.jobRef),
       response
     );
     if (selected === undefined) return "unavailable-or-conflicted";
-    ports.cancelJobList();
-    const change = ports.controller.selectCandidate(selected);
+    if (selectionChanged && !ports.retainCreatedJobs) {
+      return "selection-changed";
+    }
+    if (!ports.retainCreatedJobs) ports.cancelJobList();
+    const change = ports.retainCreatedJobs
+      ? ports.controller.recordCreatedJob(
+          expectedScope,
+          selected,
+          selectionChanged ? "preserve" : "select"
+        )
+      : ports.controller.selectCandidate(selected);
+    if (change === undefined) return "unavailable-or-conflicted";
+    if (selectionChanged) return "selection-changed";
     applySelectionChange(change);
     return change.current !== undefined &&
       change.current.observation !== "conflicted" &&
@@ -156,17 +174,32 @@ export function createJobDirectoryConsequenceExecutor(
     consequence: JobCancellationConsequence
   ): void {
     if (consequence.kind !== "merge-job-snapshot") return;
-    const currentListScope = jobListRequestScope(ports.readJobList());
-    if (
-      currentListScope !== undefined &&
-      sameProjectRequestScope(currentListScope, consequence.scope)
-    ) {
+    if (shouldCancelJobList(consequence.scope, consequence.snapshot.jobRef)) {
       ports.cancelJobList();
     }
-    applySelectionChange(ports.controller.mergeJobSnapshot(consequence.snapshot));
+    applySelectionChange(ports.controller.mergeJobSnapshot(
+      consequence.scope,
+      consequence.snapshot
+    ));
     ports.stateUpdateController.observe(
       jobRequestScope(consequence.scope, consequence.snapshot.jobRef),
       consequence.snapshot
+    );
+  }
+
+  function shouldCancelJobList(
+    scope: ProjectRequestScope,
+    jobRef: JobRef
+  ): boolean {
+    const currentList = ports.readJobList();
+    const currentListScope = jobListRequestScope(currentList);
+    return (
+      currentListScope !== undefined &&
+      sameProjectRequestScope(currentListScope, scope) &&
+      (!ports.retainCreatedJobs ||
+        (jobListResponseForScope(currentList, scope)?.jobs.some(
+          (job) => job.jobRef === jobRef
+        ) ?? false))
     );
   }
 
@@ -174,11 +207,7 @@ export function createJobDirectoryConsequenceExecutor(
     committed: Extract<JobDeletionState, { status: "committed" }>
   ): void {
     const scope = jobDeletionProjectScope(committed);
-    const currentListScope = jobListRequestScope(ports.readJobList());
-    if (
-      currentListScope !== undefined &&
-      sameProjectRequestScope(currentListScope, scope)
-    ) ports.cancelJobList();
+    if (shouldCancelJobList(scope, committed.jobRef)) ports.cancelJobList();
     applySelectionChange(
       ports.controller.removeJob(scope, committed.jobRef)
     );

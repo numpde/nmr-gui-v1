@@ -626,6 +626,7 @@ describe("Job-create coordinator", () => {
       .toHaveBeenCalledWith(
         expect.objectContaining({ jobRead: { status: "running" } }),
         read.response,
+        SCOPE,
         undefined
       ));
     expect(controller.read().workflow).toMatchObject({
