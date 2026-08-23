@@ -13,6 +13,7 @@ import type {
   WorkspaceSnapshot
 } from "../../../src/features/workspace/workspace-view";
 import { runningAnalysisResultList } from "../../../src/features/workspace/analysis-result-state";
+import { runningJobList } from "../../../src/features/workspace/job-list-state";
 import { selectJobSnapshot } from "../../../src/features/workspace/selected-job-state";
 import { jobSnapshot } from "../helpers/job-snapshot";
 import { testJobSpecification } from "../helpers/job-specification";
@@ -1236,6 +1237,28 @@ describe("ColumnWorkspace", () => {
     expect(within(jobDetails).getByRole("textbox", {
       name: "Job description"
     })).toBeTruthy();
+    view.rerender(
+      <ColumnWorkspaceView
+        snapshot={{
+          ...snapshot,
+          jobList: {
+            ...snapshot.jobList,
+            state: runningJobList(projectScope, null, []),
+            items: []
+          }
+        }}
+        commands={commands}
+      />
+    );
+    const loadingJobsColumn = screen.getByRole("region", { name: "Jobs" });
+    expect(within(loadingJobsColumn).getByRole("button", {
+      name: "Select Job submission"
+    })).toBeTruthy();
+    expect(within(loadingJobsColumn).getByRole("status").textContent)
+      .toContain("Loading jobs.");
+    view.rerender(
+      <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
+    );
     const initialJobCreate = snapshot.jobCreate.workflow;
     if (initialJobCreate.tag !== "editing") {
       throw new Error("Expected editing Job-create fixture.");
@@ -1322,7 +1345,9 @@ describe("ColumnWorkspace", () => {
     );
     expect(within(screen.getByRole("region", { name: "Attempts" }))
       .queryByLabelText(attempt)).toBeNull();
-    fireEvent.click(jobSelection);
+    fireEvent.click(screen.getByRole("button", {
+      name: "Select Reference job"
+    }));
     expect(screen.getByRole("button", { name: "Select Job submission" })
       .getAttribute("aria-pressed")).toBe("false");
     expect(within(jobDetails).getByText("Reference analysis input")).toBeTruthy();

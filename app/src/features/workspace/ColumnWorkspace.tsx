@@ -840,7 +840,7 @@ function ColumnWorkspaceControls({
             current={jobStateIsCurrent}
             loading={jobsLoading}
             succeeded={jobListState.status === "success"}
-            shownCount={jobs.length + (jobCreateCardVisible ? 1 : 0)}
+            shownCount={directoryJobs.length}
             labels={{
               unknown: "Jobs unknown.",
               loading: "Loading jobs.",
