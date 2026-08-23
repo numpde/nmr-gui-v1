@@ -58,7 +58,8 @@ export type WorkspaceContextTransitionExecutorPorts = Readonly<{
     jobCreateController: Readonly<{
       resetForContext: (
         reason: "credential-change" | "origin-change",
-        createIdentity: () => JobCreateIdentity
+        createIdentity: () => JobCreateIdentity,
+        options: Readonly<{ discardUserDraft: boolean }>
       ) => unknown;
       ensureIdentity: (
         current: JobCreateEditingWorkflow,
@@ -159,7 +160,8 @@ function executeConsequence(
   if (consequence.kind === "reset-job-create") {
     ports.consequenceControllers.jobCreateController.resetForContext(
       consequence.reason,
-      createJobSubmissionIdentity
+      createJobSubmissionIdentity,
+      { discardUserDraft: consequence.discardUserDraft }
     );
     return;
   }

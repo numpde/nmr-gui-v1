@@ -54,7 +54,11 @@ export type WorkspaceContextConsequence =
       reason: "credential-change" | "origin-change";
     }>
   | Readonly<{ kind: "clear-job-deletion-feedback-outside-current-scope" }>
-  | Readonly<{ kind: "reset-job-create"; reason: "credential-change" | "origin-change"; }>
+  | Readonly<{
+      kind: "reset-job-create";
+      reason: "credential-change" | "origin-change";
+      discardUserDraft: boolean;
+    }>
   | Readonly<{ kind: "ensure-job-create-identity-if-editing" }>
   | Readonly<{ kind: "set-job-create-analysis-kind"; candidate: JobCreateScopeEditCandidate; analysisKindRef: AnalysisKindRef | null; }>;
 
@@ -455,7 +459,10 @@ function planCandidate(workflow: JobCreateWorkflow): JobCreateScopeEditCandidate
   return jobCreateCanChangeScope(workflow) ? workflow : null;
 }
 
-export function planCredentialChange(credentialInstalled: boolean): WorkspaceContextActivePlan {
+export function planCredentialChange(
+  credentialInstalled: boolean,
+  discardJobCreateDraft = false
+): WorkspaceContextActivePlan {
   const transition: WorkspaceContextTransition = "credential-change";
   const context = transitionContext(transition, {});
   const consequences: WorkspaceContextConsequence[] = [
@@ -471,7 +478,11 @@ export function planCredentialChange(credentialInstalled: boolean): WorkspaceCon
     { kind: "reset-execution-attempts" },
     { kind: "reset-job-cancellation" },
     { kind: "reset-job-deletion", reason: "credential-change" },
-    { kind: "reset-job-create", reason: "credential-change" }
+    {
+      kind: "reset-job-create",
+      reason: "credential-change",
+      discardUserDraft: discardJobCreateDraft
+    }
   ];
   if (credentialInstalled) {
     consequences.push({ kind: "ensure-job-create-identity-if-editing" });
@@ -495,7 +506,11 @@ export function planApiOriginChange(): WorkspaceContextActivePlan {
     { kind: "reset-execution-attempts" },
     { kind: "reset-job-cancellation" },
     { kind: "reset-job-deletion", reason: "origin-change" },
-    { kind: "reset-job-create", reason: "origin-change" }
+    {
+      kind: "reset-job-create",
+      reason: "origin-change",
+      discardUserDraft: false
+    }
   ]);
 }
 

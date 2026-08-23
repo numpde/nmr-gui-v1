@@ -137,6 +137,7 @@ describe("ColumnWorkspace", () => {
     });
     const snapshot = {
       identity: {
+        contextKey: "credential-a",
         credential: {
           principalRef: principal,
           credentialId: "credential:user:demo-user:initial",
@@ -323,6 +324,7 @@ describe("ColumnWorkspace", () => {
       },
       jobList: { refresh: refreshJobs, select: selectJob },
       jobCreate: {
+        activateDraft: vi.fn(),
         editDescription: vi.fn(),
         editSpecification: vi.fn(),
         retry: vi.fn(),
@@ -411,6 +413,22 @@ describe("ColumnWorkspace", () => {
       "Attempts",
       "Results"
     ]);
+    const columnBodies = Array.from(
+      view.container.querySelectorAll<HTMLElement>(".column-workspace__body")
+    );
+    columnBodies.forEach((body) => {
+      body.scrollTop = 30;
+    });
+    view.rerender(<ColumnWorkspaceView
+      snapshot={{
+        ...snapshot,
+        identity: { ...snapshot.identity, contextKey: "credential-b" }
+      }}
+      commands={commands}
+    />);
+    expect(columnBodies[0]?.scrollTop).toBe(30);
+    expect(columnBodies.slice(1).every((body) => body.scrollTop === 0)).toBe(true);
+    view.rerender(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
     const projectsColumn = screen.getByRole("region", { name: "Projects" });
     expect(within(projectsColumn).getByText("Reference project")).toBeTruthy();
     expect(within(projectsColumn).getByText(project)).toBeTruthy();

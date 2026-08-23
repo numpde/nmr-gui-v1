@@ -223,6 +223,24 @@ export function editJobCreateDraft(
   throw new Error(`Cannot edit Job-create while ${workflow.tag}.`);
 }
 
+export function discardJobCreateDraft(
+  workflow: JobCreateWorkflow,
+  createIdentity: () => JobCreateIdentity
+): JobCreateEditingWorkflow {
+  if (workflow.tag !== "editing") {
+    throw new Error(`Cannot discard Job-create draft while ${workflow.tag}.`);
+  }
+  return {
+    tag: "editing",
+    draft: {
+      identity: createIdentity(),
+      analysisKindRef: null,
+      description: "",
+      specification: ""
+    }
+  };
+}
+
 export function startNewJobCreate(
   workflow: JobCreateWorkflow,
   nextIdentity: JobCreateIdentity

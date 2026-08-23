@@ -96,6 +96,7 @@ export function jobCreatePanelProps({
         }
       },
       onStartNewSubmission: () => {
+        commands.jobCreate.activateDraft();
         if (workflow.tag === "committed") {
           commands.jobCreate.startNew(workflow);
         }

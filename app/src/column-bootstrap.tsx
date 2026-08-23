@@ -44,6 +44,7 @@ export function ColumnWorkspaceApplication({
           automaticallyReadCreatedJob
           importedCredentialRetention="remember"
           minimumReadDurationMs={MINIMUM_REFRESH_DURATION_MS}
+          restoreNavigationByCredential
           runtimeConfig={runtimeConfig}
           workspacePorts={workspacePorts}
           view={ColumnWorkspaceView}

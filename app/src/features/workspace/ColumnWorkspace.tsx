@@ -4,6 +4,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState
 } from "react";
@@ -90,6 +91,7 @@ export const ColumnWorkspaceView = forwardRef<
   const [jobDetailsTarget, setJobDetailsTarget] =
     useState<ColumnJobDetailsTarget>("selected-job");
   const [jobCreateCardVisible, setJobCreateCardVisible] = useState(false);
+  const workspaceViewportRef = useRef<HTMLElement>(null);
   const horizontalPan = useRef<{
     lastClientX: number;
     lastEventTime: number;
@@ -109,6 +111,20 @@ export const ColumnWorkspaceView = forwardRef<
   }
 
   useEffect(() => stopHorizontalInertia, []);
+
+  useLayoutEffect(() => {
+    setJobCreateCardVisible(false);
+    setJobDetailsTarget("selected-job");
+    const downstreamBodies = workspaceViewportRef.current?.querySelectorAll<
+      HTMLElement
+    >(
+      '[data-workspace-column]:not([data-workspace-column="users"]) ' +
+      ".column-workspace__body"
+    );
+    downstreamBodies?.forEach((body) => {
+      body.scrollTop = 0;
+    });
+  }, [snapshot.identity.contextKey]);
 
   useEffect(() => {
     const workflow = snapshot.jobCreate.workflow;
@@ -203,6 +219,7 @@ export const ColumnWorkspaceView = forwardRef<
 
   return (
     <main
+      ref={workspaceViewportRef}
       className="column-workspace-viewport"
       aria-label="Workspace"
       onPointerDown={beginHorizontalPan}
@@ -1056,6 +1073,7 @@ function WorkspaceColumn({
     <section
       className="column-workspace__column"
       aria-labelledby={headingId}
+      data-workspace-column={id}
       data-horizontal-pan-background
     >
       <header

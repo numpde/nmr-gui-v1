@@ -284,6 +284,81 @@ describe("Workspace credential storage", () => {
     expect(await screen.findByText("project:alpha")).toBeTruthy();
   });
 
+  it("restores a remembered user's Project only after its fresh response", async () => {
+    const user = userEvent.setup();
+    const imported = await importClientSigningJson(CREDENTIAL_JSON);
+    const store = memoryCredentialStore();
+    await store.externalReplace(0, [
+      { apiOrigin: RUNTIME_CONFIG.nmrApiOrigin, credential: imported },
+      {
+        apiOrigin: RUNTIME_CONFIG.nmrApiOrigin,
+        credential: otherUserCredential(imported)
+      }
+    ]);
+    const basePorts = testWorkspacePorts();
+    let releaseReturn!: () => void;
+    const returnGate = new Promise<void>((resolve) => {
+      releaseReturn = resolve;
+    });
+    const runProjectList = vi.fn(async (...args: Parameters<
+      typeof basePorts.runProjectList
+    >) => {
+      if (runProjectList.mock.calls.length === 3) await returnGate;
+      return basePorts.runProjectList(...args);
+    });
+    const signSigningMaterial = vi.fn(basePorts.signSigningMaterial);
+    render(
+      <ColumnWorkspaceApplication
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={{
+          ...basePorts,
+          rememberedSigningCredentialStore: store.port,
+          runProjectList,
+          signSigningMaterial
+        }}
+      />
+    );
+
+    await user.click(await screen.findByRole("button", {
+      name: "Load projects for principal:user:test-user"
+    }));
+    await user.click(await screen.findByRole("button", {
+      name: "Select Project project:next"
+    }));
+    await user.click(screen.getByRole("button", { name: "Add job" }));
+    const firstUserDraft = screen.getByPlaceholderText(
+      "Describe this analysis job briefly."
+    );
+    await user.type(firstUserDraft, "First user's private draft");
+    await user.click(screen.getByRole("button", {
+      name: "Load projects for principal:user:other-user"
+    }));
+    await waitFor(() => expect(runProjectList).toHaveBeenCalledTimes(2));
+    expect(screen.queryByDisplayValue("First user's private draft")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Add job" }));
+    expect((screen.getByPlaceholderText(
+      "Describe this analysis job briefly."
+    ) as HTMLTextAreaElement).value).toBe("");
+
+    await user.click(screen.getByRole("button", {
+      name: "Load projects for principal:user:test-user"
+    }));
+    await waitFor(() => expect(runProjectList).toHaveBeenCalledTimes(3));
+    expect(screen.queryByRole("button", {
+      name: "Select Project project:next"
+    })).toBeNull();
+
+    releaseReturn();
+    const restored = await screen.findByRole("button", {
+      name: "Select Project project:next"
+    });
+    await waitFor(() => expect(restored.getAttribute("aria-pressed")).toBe("true"));
+    expect(signSigningMaterial).toHaveBeenLastCalledWith(
+      expect.objectContaining({ credentialId: CREDENTIAL_ID }),
+      expect.anything()
+    );
+  });
+
   it("uses a superseded restore revision for file-import cleanup", async () => {
     const remembered = await importClientSigningJson(CREDENTIAL_JSON);
     const store = memoryCredentialStore();

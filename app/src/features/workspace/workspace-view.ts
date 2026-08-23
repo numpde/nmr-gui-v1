@@ -75,6 +75,7 @@ type JobDescriptionUpdateStartCandidate = Extract<JobDescriptionUpdateState, { s
 type JobDescriptionUpdateUnconfirmed = Extract<JobDescriptionUpdateState, { status: "unconfirmed" }>;
 type JobDescriptionUpdateNotTracked = Extract<JobDescriptionUpdateState, { status: "not-tracked" }>;
 export type WorkspaceIdentitySnapshot = Readonly<{
+  contextKey: string;
   credential: SigningCredentialFacts | null;
   rememberedCredentials: readonly SigningCredentialFacts[];
   importWorkflow: CredentialImportWorkflow;
@@ -196,6 +197,7 @@ export type WorkspaceCommands = Readonly<{
     select: (jobRef: JobRef) => void;
   }>;
   jobCreate: Readonly<{
+    activateDraft: () => void;
     editDescription: (candidate: JobCreateUserEditCandidate, value: string) => void;
     editSpecification: (candidate: JobCreateUserEditCandidate, value: string) => void;
     retry: (candidate: JobCreateRetryCandidate) => void;

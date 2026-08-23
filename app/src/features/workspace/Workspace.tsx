@@ -8,6 +8,10 @@ import {
 import {
   type ImportedSigningCredential
 } from "../../auth/client-signing-credential";
+import {
+  rememberedSigningCredentialIdentity,
+  type RememberedSigningCredentialIdentity
+} from "../../auth/remembered-signing-credential";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import { createApiClient } from "../../api/client";
 import {
@@ -96,7 +100,9 @@ import {
 import { jobCreateStartAdmission } from "./job-create-start-admission";
 import { useJobCreateController } from "./use-job-create-controller";
 import { useAnalysisKindController } from "./use-analysis-kind-controller";
-import { analysisKindSelectionIsSettled } from "./analysis-kind-discovery-state";
+import {
+  analysisKindSelectionIsSettled
+} from "./analysis-kind-discovery-state";
 import { useAnalysisProviderController } from "./use-analysis-provider-controller";
 import {
   admittedAnalysisProviderRequestScope
@@ -222,11 +228,18 @@ import {
   type AuthenticationVerificationCoordinatorPorts
 } from "./coordinators/authentication-verification-coordinator";
 import type { WorkspacePorts } from "./workspace-ports";
+import {
+  createCredentialNavigationRetention,
+  navigationIdentitiesForRememberedCredentials,
+  planCredentialNavigationResume,
+  type CredentialNavigationResume
+} from "./credential-navigation-retention";
 
 type WorkspaceProps = {
   automaticallyReadCreatedJob?: boolean;
   importedCredentialRetention: "session-only" | "remember";
   minimumReadDurationMs?: number;
+  restoreNavigationByCredential?: boolean;
   runtimeConfig: ApiRuntimeConfig;
   workspacePorts: WorkspacePorts;
   view: WorkspaceView;
@@ -257,6 +270,7 @@ export function Workspace({
   automaticallyReadCreatedJob = false,
   importedCredentialRetention,
   minimumReadDurationMs = 0,
+  restoreNavigationByCredential = false,
   runtimeConfig,
   workspacePorts,
   view: View
@@ -280,6 +294,12 @@ export function Workspace({
   const selectedJobPendingLoad = usePublishedState<
     JobRequestScope | undefined
   >(undefined);
+  const credentialNavigationRetention = useRef(
+    createCredentialNavigationRetention()
+  ).current;
+  const pendingCredentialNavigationResume = useRef<
+    CredentialNavigationResume | null
+  >(null);
   useEffect(() => () => {
     selectedJobOutputLoad.current.generation += 1;
   }, []);
@@ -466,9 +486,79 @@ export function Workspace({
     } satisfies AuthenticationVerificationCoordinatorPorts);
 
   function applyCredentialSessionChange(change: CredentialSessionChange) {
+    if (restoreNavigationByCredential) {
+      const previousIdentity = change.previousCredential === null
+        ? null
+        : credentialNavigationIdentity(change.previousCredential);
+      if (previousIdentity !== null) {
+        if (change.reason !== "forget") {
+          const pending = pendingCredentialNavigationResume.current;
+          if (pending !== null && pending.credentialRevision === change.revision - 1) {
+            credentialNavigationRetention.remember(
+              previousIdentity,
+              pending.navigation
+            );
+          } else {
+            credentialNavigationRetention.remember(
+              previousIdentity,
+              readCredentialNavigation()
+            );
+          }
+        } else {
+          credentialNavigationRetention.remove(previousIdentity);
+        }
+      }
+      pendingCredentialNavigationResume.current = change.credential === null
+        ? null
+        : credentialNavigationRetention.recall(
+            credentialNavigationIdentity(change.credential),
+            change.revision
+          );
+    }
     workspaceContextTransitionExecutor.execute(
-      planCredentialChange(change.credential !== null)
+      planCredentialChange(
+        change.credential !== null,
+        restoreNavigationByCredential
+      )
     );
+  }
+
+  function credentialNavigationIdentity(
+    candidate: AdmittedSigningCredential
+  ): RememberedSigningCredentialIdentity {
+    return rememberedSigningCredentialIdentity({
+      apiOrigin: apiClientRef.current.origin,
+      credential: candidate
+    });
+  }
+
+  function readCredentialNavigation() {
+    const projectState = projectDirectoryController.read();
+    const projectRef = projectState.selection?.selection ?? null;
+    const workflow = jobCreateController.read().workflow;
+    const analysisKindState = analysisKindController.read();
+    const jobState = jobDirectoryController.read();
+    const selectedJob = jobState.selected;
+    return {
+      projectRef,
+      projectPageCount: projectState.discovery.status === "idle"
+        ? 0
+        : projectState.discovery.cursorHistory.length + 1,
+      analysisKindRef: projectRef !== null && jobCreateCanChangeScope(workflow)
+        ? jobCreateDraft(workflow).analysisKindRef
+        : null,
+      analysisKindPageCount: analysisKindState.status === "idle"
+        ? 0
+        : analysisKindState.cursorHistory.length + 1,
+      jobRef: projectRef !== null &&
+          selectedJob?.observation !== "conflicted" &&
+          selectedJob?.target.scope.projectRef === projectRef
+        ? selectedJob.target.selection
+        : null,
+      jobPageCount: jobState.list.status === "idle"
+        ? 0
+        : jobState.list.cursorHistory.length + 1
+    };
   }
 
   function restoreRememberedCredential(
@@ -493,6 +583,19 @@ export function Workspace({
     store: ports.rememberedSigningCredentialStore,
     onRestore: restoreRememberedCredential
   });
+  useEffect(() => {
+    if (!restoreNavigationByCredential) return;
+    credentialNavigationRetention.retainOnlyForOrigin(
+      apiClient.origin,
+      navigationIdentitiesForRememberedCredentials(
+        credentialPersistence.rememberedCredentials
+      )
+    );
+  }, [
+    credentialPersistence.rememberedCredentials,
+    credentialNavigationRetention,
+    restoreNavigationByCredential
+  ]);
   const credentialImportRuntimeRef = useRef<CredentialImportRuntime | null>(
     null
   );
@@ -699,9 +802,12 @@ export function Workspace({
   } satisfies CredentialAuthorityRuntimePorts);
 
   useLayoutEffect(() => {
+    const previousOrigin = previousApiOrigin.current;
     apiClientRef.current = apiClient;
-    if (previousApiOrigin.current === apiClient.origin) return;
+    if (previousOrigin === apiClient.origin) return;
     previousApiOrigin.current = apiClient.origin;
+    pendingCredentialNavigationResume.current = null;
+    credentialNavigationRetention.clear();
     workspaceContextTransitionExecutor.execute(planApiOriginChange());
   }, [apiClient.origin]);
 
@@ -737,7 +843,15 @@ export function Workspace({
     }));
   }
 
-  function selectDiscoveredProjectRef(projectRef: ProjectRef | null) {
+  function cancelPendingCredentialNavigationResume(): void {
+    pendingCredentialNavigationResume.current = null;
+  }
+
+  function selectDiscoveredProjectRef(
+    projectRef: ProjectRef | null,
+    preserveNavigationResume = false
+  ) {
+    if (!preserveNavigationResume) cancelPendingCredentialNavigationResume();
     if (!projectSelectionChangeAllowed()) return;
     const scope = readCurrentCredentialScope();
     if (scope === undefined) return;
@@ -752,7 +866,11 @@ export function Workspace({
     }));
   }
 
-  function selectAnalysisKindRef(analysisKindRef: AnalysisKindRef | null) {
+  function selectAnalysisKindRef(
+    analysisKindRef: AnalysisKindRef | null,
+    preserveNavigationResume = false
+  ) {
+    if (!preserveNavigationResume) cancelPendingCredentialNavigationResume();
     const scope = readCurrentProjectScope();
     if (scope === undefined) return;
     const target = analysisKindController.selectionTarget(scope, analysisKindRef);
@@ -791,7 +909,11 @@ export function Workspace({
     credentialImportRuntime.submitDraft();
   }
 
-  function selectRetainedJobRef(jobRef: JobRef) {
+  function selectRetainedJobRef(
+    jobRef: JobRef,
+    preserveNavigationResume = false
+  ) {
+    if (!preserveNavigationResume) cancelPendingCredentialNavigationResume();
     const scope = readCurrentProjectScope();
     if (scope === undefined) return;
     if (selectedJobMutationLocksContext({
@@ -1422,6 +1544,80 @@ export function Workspace({
     }
     return jobProviderSelectionCoordinator.beginEdit(admitted);
   }
+
+  useEffect(() => {
+    if (!restoreNavigationByCredential) return;
+    const resume = pendingCredentialNavigationResume.current;
+    if (resume === null) return;
+    const action = planCredentialNavigationResume({
+      currentIdentity: credential === null
+        ? null
+        : credentialNavigationIdentity(credential),
+      credentialRevision,
+      resume,
+      projects: projectDirectoryController.read(),
+      projectScope: readCurrentProjectScope(),
+      analysisKinds: analysisKindController.read(),
+      selectedAnalysisKindRef: readSelectedAnalysisKindRef(),
+      analysisKindSelectionAllowed: jobCreateCanChangeScope(readJobCreate()),
+      jobs: jobDirectoryController.read()
+    });
+    switch (action.kind) {
+      case "wait": return;
+      case "complete":
+      case "dismiss":
+        pendingCredentialNavigationResume.current = null;
+        return;
+      case "continue-projects":
+        projectReadCoordinator.continue();
+        return;
+      case "select-project":
+        selectDiscoveredProjectRef(action.projectRef, true);
+        return;
+      case "continue-analysis-kinds":
+        directoryDiscoveryReadCoordinator.analysisKinds.continue();
+        return;
+      case "select-analysis-kind":
+        selectAnalysisKindRef(action.analysisKindRef, true);
+        return;
+      case "continue-jobs":
+        jobListReadCoordinator.continue();
+        return;
+      case "select-job":
+        selectRetainedJobRef(action.jobRef, true);
+        return;
+    }
+  }, [
+    analysisKindDiscovery,
+    credential,
+    credentialRevision,
+    jobCreate,
+    jobDirectory,
+    projectDirectory,
+    restoreNavigationByCredential
+  ]);
+
+  useEffect(() => {
+    if (
+      !restoreNavigationByCredential ||
+      credential === null ||
+      pendingCredentialNavigationResume.current !== null
+    ) return;
+    credentialNavigationRetention.remember(
+      credentialNavigationIdentity(credential),
+      readCredentialNavigation()
+    );
+  }, [
+    analysisKindDiscovery,
+    credential,
+    credentialRevision,
+    credentialNavigationRetention,
+    jobCreate,
+    jobDirectory,
+    projectDirectory,
+    restoreNavigationByCredential
+  ]);
+
   const currentJobCreateDraft = jobCreateDraft(jobCreate);
   const currentAnalysisKindSelection =
     currentProjectScope === undefined ||
@@ -1462,6 +1658,7 @@ export function Workspace({
   const currentDescriptionTarget = jobDescriptionUpdateTarget(currentJobScope);
   const workspaceSnapshot: WorkspaceSnapshot = {
     identity: {
+      contextKey: JSON.stringify([apiClient.origin, credentialRevision]),
       credential: signingCredentialFacts(credential),
       rememberedCredentials: rememberedSigningCredentialFacts(
         credentialPersistence.rememberedCredentials
@@ -1599,14 +1796,33 @@ export function Workspace({
       select: selectRetainedJobRef
     },
     jobCreate: {
-      editDescription: jobCreateCoordinator.editDescription,
-      editSpecification: jobCreateCoordinator.editSpecification,
-      retry: jobCreateCoordinator.retry,
+      activateDraft: cancelPendingCredentialNavigationResume,
+      editDescription: (candidate, value) => {
+        cancelPendingCredentialNavigationResume();
+        jobCreateCoordinator.editDescription(candidate, value);
+      },
+      editSpecification: (candidate, value) => {
+        cancelPendingCredentialNavigationResume();
+        jobCreateCoordinator.editSpecification(candidate, value);
+      },
+      retry: (candidate) => {
+        cancelPendingCredentialNavigationResume();
+        jobCreateCoordinator.retry(candidate);
+      },
       cancelPreparation: jobCreateCoordinator.cancelPreparation,
       stopWaiting: jobCreateCoordinator.stopWaiting,
-      startNew: jobCreateCoordinator.startNew,
-      readCommitted: jobCreateCoordinator.readCommitted,
-      submit: jobCreateCoordinator.submit
+      startNew: (candidate) => {
+        cancelPendingCredentialNavigationResume();
+        jobCreateCoordinator.startNew(candidate);
+      },
+      readCommitted: (candidate) => {
+        cancelPendingCredentialNavigationResume();
+        return jobCreateCoordinator.readCommitted(candidate);
+      },
+      submit: (candidate) => {
+        cancelPendingCredentialNavigationResume();
+        jobCreateCoordinator.submit(candidate);
+      }
     },
     selectedJob: {
       saveDescription: jobDescriptionUpdateCoordinator.save,

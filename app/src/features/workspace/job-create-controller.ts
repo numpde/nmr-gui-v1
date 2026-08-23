@@ -5,6 +5,7 @@ import {
 } from "../../ui/published-state-controller";
 import {
   beginJobCreateSigning,
+  discardJobCreateDraft,
   editJobCreateDraft,
   ensureJobCreateIdentity,
   jobCreateDraft,
@@ -130,7 +131,8 @@ export type JobCreateController = PublicStateController & Readonly<{
   ) => JobCreateEditingWorkflow | undefined;
   resetForContext: (
     reason: "credential-change" | "origin-change",
-    createIdentity: () => JobCreateIdentity
+    createIdentity: () => JobCreateIdentity,
+    options?: Readonly<{ discardUserDraft: boolean }>
   ) => JobCreateControllerState;
   retryDecision: (
     context: Parameters<typeof jobCreateRetryDecision>[1]
@@ -478,13 +480,19 @@ export function createJobCreateController(
 
   const resetForContext = (
     reason: "credential-change" | "origin-change",
-    createIdentity: () => JobCreateIdentity
+    createIdentity: () => JobCreateIdentity,
+    { discardUserDraft = false }: Readonly<{
+      discardUserDraft?: boolean;
+    }> = {}
   ) => state.revise((current) => {
-    const workflow = resetJobCreateRuntimeForContext(
+    const resetWorkflow = resetJobCreateRuntimeForContext(
       current.workflow,
       reason,
       createIdentity
     );
+    const workflow = discardUserDraft && resetWorkflow.tag === "editing"
+      ? discardJobCreateDraft(resetWorkflow, createIdentity)
+      : resetWorkflow;
     const unchangedEditing =
       workflow.tag === "editing" &&
       current.workflow.tag === "editing" &&
