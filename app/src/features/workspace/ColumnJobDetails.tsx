@@ -137,7 +137,9 @@ export function ColumnJobDetails({
         <ColumnJobStateUpdate
           model={visibleStateUpdate ?? { kind: "hidden" }}
           actions={stateUpdate.actions}
-          retainedDesiredState={retainedDesiredState}
+          {...(retainedDesiredState === undefined
+            ? {}
+            : { retainedDesiredState })}
         />
       )}
       <ColumnJobCancellation
@@ -148,7 +150,9 @@ export function ColumnJobDetails({
       <ColumnJobDeletion
         model={deletionModel}
         actions={deletion.actions}
-        blockedCandidate={blockedDeletionCandidate}
+        {...(blockedDeletionCandidate === undefined
+          ? {}
+          : { blockedCandidate: blockedDeletionCandidate })}
       />
     </div>
   );

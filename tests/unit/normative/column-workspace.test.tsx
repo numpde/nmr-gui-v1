@@ -76,6 +76,27 @@ describe("ColumnWorkspace", () => {
       analysisKindRef: analysis,
       state: "open"
     });
+    const jobListResponse = {
+      schemaId: "fixture",
+      projectRef: project,
+      jobs: [jobFacts],
+      nextCursor: null
+    };
+    const providerDirectoryState = {
+      status: "success" as const,
+      ...projectScope,
+      analysisKindRef: analysis,
+      providers: [{
+        providerRef: provider,
+        displayName: "Reference provider",
+        providerDescription: "Provider description",
+        offeringDescription: "Reference offering",
+        lastHelloAt: "2026-08-21T10:00:00Z"
+      }],
+      cursorHistory: [],
+      nextCursor: null,
+      httpStatus: 200 as const
+    };
     const createdJobFacts = jobSnapshot({
       submitterRef: principal,
       jobRef: createdJob,
@@ -160,21 +181,7 @@ describe("ColumnWorkspace", () => {
       },
       analysisProvider: {
         currentScope: { ...projectScope, analysisKindRef: analysis },
-        state: {
-          status: "success",
-          ...projectScope,
-          analysisKindRef: analysis,
-          providers: [{
-            providerRef: provider,
-            displayName: "Reference provider",
-            providerDescription: "Provider description",
-            offeringDescription: "Reference offering",
-            lastHelloAt: "2026-08-21T10:00:00Z"
-          }],
-          cursorHistory: [],
-          nextCursor: null,
-          httpStatus: 200
-        }
+        state: providerDirectoryState
       },
       jobCreate: {
         workflow: {
@@ -193,12 +200,7 @@ describe("ColumnWorkspace", () => {
         state: {
           status: "success",
           ...projectScope,
-          response: {
-            schemaId: "fixture",
-            projectRef: project,
-            jobs: [jobFacts],
-            nextCursor: null
-          },
+          response: jobListResponse,
           cursorHistory: [],
           httpStatus: 200
         },
@@ -467,7 +469,7 @@ describe("ColumnWorkspace", () => {
         analysisProvider: {
           ...providerDraftSnapshot.analysisProvider,
           state: {
-            ...providerDraftSnapshot.analysisProvider.state,
+            ...providerDirectoryState,
             nextCursor: testAnalysisProviderListCursor("a2luZA")
           }
         }
@@ -517,7 +519,7 @@ describe("ColumnWorkspace", () => {
         state: {
           ...projectScope,
           status: "running",
-          response: snapshot.jobList.state.response,
+          response: jobListResponse,
           cursorHistory: []
         }
       },
