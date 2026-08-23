@@ -768,9 +768,6 @@ describe("AnalysisResultsPanel", () => {
     const firstColor = screen.getByRole("button", {
       name: "1. c1ccccc1"
     }).dataset.moleculeColor;
-    const thirdColor = screen.getByRole("button", {
-      name: "3. N#CCCC"
-    }).dataset.moleculeColor;
     await user.selectOptions(grouping, "stereo-identity");
     expect(screen.queryByText(/^Stereo identity ·/)).toBeNull();
     await user.type(filter, "C 6 *");
@@ -805,8 +802,48 @@ describe("AnalysisResultsPanel", () => {
       expect(screen.queryByRole("button", { name: /2\. C1=CC=CC=C1/ })).toBeNull();
       expect(screen.getByRole("button", {
         name: "3. N#CCCC"
-      }).dataset.moleculeColor).toBe(thirdColor);
+      }).dataset.moleculeColor).toBe("0");
     });
+  });
+
+  it("keeps neighboring groups distinct after filtering", async () => {
+    const candidates = [
+      "CCO", "CCN", "CCC", "CCF", "CCCl",
+      "CCBr", "CCI", "CCS", "CCP"
+    ];
+    prepareSmiles.mockImplementationOnce(async (values: readonly string[]) =>
+      values.map((smiles, index) => ({
+        smiles,
+        formula: index === 0 || index === 8 ? "C6H6" : "C7H8",
+        withStereo: smiles,
+        withoutStereo: smiles
+      }))
+    );
+    const user = userEvent.setup();
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          ...JOB_SCOPE,
+          response: readSuccess(new TextEncoder().encode(JSON.stringify(
+            candidates.map((smiles) => ({ smiles }))
+          )))
+        }}
+        {...handlers}
+      />
+    );
+
+    const filter = await screen.findByRole("searchbox", {
+      name: "Filter by molecular formula"
+    });
+    await user.type(filter, "C6H6");
+
+    const visibleCandidates = screen.getAllByRole("button", { name: /^\d+\. / });
+    expect(visibleCandidates).toHaveLength(2);
+    expect(visibleCandidates[0]!.dataset.moleculeColor).toBe("0");
+    expect(visibleCandidates[1]!.dataset.moleculeColor).toBe("1");
   });
 
   it("colors candidates by the active grouping identity", async () => {

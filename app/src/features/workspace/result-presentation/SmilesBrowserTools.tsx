@@ -114,7 +114,11 @@ export function SmilesBrowserTools({
   );
   const moleculeColorIndexes = preparedOccurrences === undefined
     ? []
-    : assignMoleculeColorIndexes(preparedOccurrences, activeCandidateGrouping);
+    : assignVisibleMoleculeColorIndexes(
+        preparedOccurrences,
+        visibleCandidateGroups,
+        activeCandidateGrouping
+      );
   const visibleMoleculeSummary = preparedOccurrences === undefined
     ? undefined
     : summarizeVisibleMolecules(visibleOccurrences);
@@ -389,10 +393,25 @@ function prepareSmilesOccurrences(
   })));
 }
 
-function assignMoleculeColorIndexes(
+function assignVisibleMoleculeColorIndexes(
   occurrences: readonly PreparedSmilesOccurrence[],
+  visibleGroups: readonly (readonly number[])[],
   grouping: CandidateGrouping
 ): readonly (number | undefined)[] {
+  if (grouping !== "none") {
+    const colorIndexes = Array<number | undefined>(occurrences.length)
+      .fill(undefined);
+    visibleGroups.forEach((indexes, groupIndex) => {
+      const colorIndex = groupIndex % MOLECULE_COLOR_COUNT;
+      for (const index of indexes) {
+        if (occurrences[index]!.canonicalized !== undefined) {
+          colorIndexes[index] = colorIndex;
+        }
+      }
+    });
+    return colorIndexes;
+  }
+
   const colorByIdentity = new Map<string, number>();
   return occurrences.map(({ canonicalized }) => {
     const identity = moleculeIdentity(canonicalized, grouping);
