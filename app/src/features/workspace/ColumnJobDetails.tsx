@@ -369,11 +369,6 @@ function SelectedJobDetails({
           actions={actions}
         />
       </article>
-      <JobProviderSelection
-        selection={providerSelection}
-        actions={providerSelectionActions}
-        editActions={providerSelectionEditActions}
-      />
       <section
         className="column-workspace__item"
         aria-label="Analysis input"
@@ -384,6 +379,11 @@ function SelectedJobDetails({
           actions={actions}
         />
       </section>
+      <JobProviderSelection
+        selection={providerSelection}
+        actions={providerSelectionActions}
+        editActions={providerSelectionEditActions}
+      />
     </>
   );
 }

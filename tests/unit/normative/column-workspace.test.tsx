@@ -421,6 +421,10 @@ describe("ColumnWorkspace", () => {
     const providerSelectionRegion = within(jobDetails).getByRole("region", {
       name: "Job providers"
     });
+    const analysisInputRegion = within(jobDetails).getByRole("region", {
+      name: "Analysis input"
+    });
+    expect(analysisInputRegion.nextElementSibling).toBe(providerSelectionRegion);
     const analysisCard = screen.getByRole("button", {
       name: "Select Reference analysis"
     });
