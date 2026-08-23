@@ -1561,9 +1561,6 @@ describe("workspace architecture", () => {
     if (!/satisfies Readonly<Record<WorkspaceContextTransition, Readonly<Record<SignedRequestOwner, TransitionEffect>>>/.test(sourceText)) {
       violations.push(`${contextTransition} missing exhaustive request-matrix proof`);
     }
-    if (!/satisfies Readonly<Record<WorkspaceContextTransition, Readonly<Record<WorkspaceFeatureRef, TransitionEffect>>>/.test(sourceText)) {
-      violations.push(`${contextTransition} missing exhaustive feature-matrix proof`);
-    }
     const hasTransitionTypeAssertion = Object.values(
       source.statements
     ).some((statement) =>

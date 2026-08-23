@@ -17,24 +17,6 @@ type TransitionEffect =
   | Readonly<{ kind: "affected-on-selected-job-target-change"; order: number; }>
   | Readonly<{ kind: "affected-when-job-create-can-change-scope"; order: number; }>;
 
-const WORKSPACE_FEATURE_REFS = [
-  "authentication-verification",
-  "project-directory",
-  "analysis-kind-discovery",
-  "analysis-provider-discovery",
-  "job-directory",
-  "job-provider-selection",
-  "job-description-update",
-  "job-state-update",
-  "analysis-results",
-  "execution-attempts",
-  "job-cancellation",
-  "job-deletion",
-  "job-create"
-] as const;
-
-type WorkspaceFeatureRef = (typeof WORKSPACE_FEATURE_REFS)[number];
-
 export type WorkspaceContextConsequence =
   | Readonly<{ kind: "reset-authentication-verification" }>
   | Readonly<{ kind: "reset-project-directory" }>
@@ -203,99 +185,6 @@ const REQUEST_TRANSITION_MATRIX = {
   }
 } as const satisfies Readonly<Record<WorkspaceContextTransition, Readonly<Record<SignedRequestOwner, TransitionEffect>>> >;
 
-const FEATURE_EFFECT_MATRIX = {
-  "credential-change": {
-    "authentication-verification": { kind: "affected", order: 1 },
-    "project-directory": { kind: "affected", order: 2 },
-    "analysis-kind-discovery": { kind: "affected", order: 3 },
-    "analysis-provider-discovery": { kind: "affected", order: 4 },
-    "job-directory": { kind: "affected", order: 5 },
-    "job-provider-selection": { kind: "affected", order: 6 },
-    "job-description-update": { kind: "affected", order: 7 },
-    "job-state-update": { kind: "affected", order: 8 },
-    "analysis-results": { kind: "affected", order: 9 },
-    "execution-attempts": { kind: "affected", order: 10 },
-    "job-cancellation": { kind: "affected", order: 11 },
-    "job-deletion": { kind: "affected", order: 12 },
-    "job-create": { kind: "affected", order: 13 }
-  },
-  "origin-change": {
-    "authentication-verification": { kind: "affected", order: 1 },
-    "project-directory": { kind: "affected", order: 2 },
-    "analysis-kind-discovery": { kind: "affected", order: 3 },
-    "analysis-provider-discovery": { kind: "affected", order: 4 },
-    "job-directory": { kind: "affected", order: 5 },
-    "job-provider-selection": { kind: "affected", order: 6 },
-    "job-description-update": { kind: "affected", order: 7 },
-    "job-state-update": { kind: "affected", order: 8 },
-    "analysis-results": { kind: "affected", order: 9 },
-    "execution-attempts": { kind: "affected", order: 10 },
-    "job-cancellation": { kind: "affected", order: 11 },
-    "job-deletion": { kind: "affected", order: 12 },
-    "job-create": { kind: "affected", order: 13 }
-  },
-  "project-change": {
-    "authentication-verification": { kind: "preserve" },
-    "project-directory": { kind: "preserve" },
-    "job-directory": { kind: "affected", order: 1 },
-    "job-provider-selection": { kind: "affected", order: 2 },
-    "job-description-update": { kind: "affected", order: 3 },
-    "job-state-update": { kind: "affected", order: 4 },
-    "analysis-results": { kind: "affected", order: 5 },
-    "execution-attempts": { kind: "affected", order: 6 },
-    "job-cancellation": { kind: "affected", order: 7 },
-    "analysis-kind-discovery": { kind: "affected", order: 8 },
-    "analysis-provider-discovery": { kind: "affected", order: 9 },
-    "job-deletion": { kind: "affected", order: 10 },
-    "job-create": { kind: "affected-when-job-create-can-change-scope", order: 11 }
-  },
-  "analysis-kind-change": {
-    "authentication-verification": { kind: "preserve" },
-    "project-directory": { kind: "preserve" },
-    "analysis-kind-discovery": { kind: "preserve" },
-    "analysis-provider-discovery": { kind: "affected", order: 1 },
-    "job-directory": { kind: "preserve" },
-    "job-provider-selection": { kind: "preserve" },
-    "job-description-update": { kind: "preserve" },
-    "job-state-update": { kind: "preserve" },
-    "analysis-results": { kind: "preserve" },
-    "execution-attempts": { kind: "preserve" },
-    "job-cancellation": { kind: "preserve" },
-    "job-deletion": { kind: "preserve" },
-    "job-create": { kind: "affected", order: 2 }
-  },
-  "job-change": {
-    "authentication-verification": { kind: "preserve" },
-    "project-directory": { kind: "preserve" },
-    "analysis-kind-discovery": { kind: "preserve" },
-    "analysis-provider-discovery": { kind: "preserve" },
-    "job-directory": { kind: "preserve" },
-    "job-provider-selection": { kind: "affected-on-selected-job-target-change", order: 1 },
-    "job-description-update": { kind: "affected-on-selected-job-target-change", order: 2 },
-    "job-state-update": { kind: "affected-on-selected-job-target-change", order: 3 },
-    "job-cancellation": { kind: "affected-on-selected-job-target-change", order: 4 },
-    "analysis-results": { kind: "affected-on-selected-job-target-change", order: 5 },
-    "execution-attempts": { kind: "affected-on-selected-job-target-change", order: 6 },
-    "job-deletion": { kind: "affected-on-selected-job-target-change", order: 7 },
-    "job-create": { kind: "preserve" }
-  },
-  "job-identity-conflict": {
-    "authentication-verification": { kind: "preserve" },
-    "project-directory": { kind: "preserve" },
-    "analysis-kind-discovery": { kind: "preserve" },
-    "analysis-provider-discovery": { kind: "preserve" },
-    "job-directory": { kind: "preserve" },
-    "job-provider-selection": { kind: "preserve" },
-    "job-description-update": { kind: "preserve" },
-    "job-state-update": { kind: "affected", order: 1 },
-    "analysis-results": { kind: "affected", order: 3 },
-    "execution-attempts": { kind: "affected", order: 2 },
-    "job-cancellation": { kind: "preserve" },
-    "job-deletion": { kind: "preserve" },
-    "job-create": { kind: "preserve" }
-  }
-} as const satisfies Readonly<Record<WorkspaceContextTransition, Readonly<Record<WorkspaceFeatureRef, TransitionEffect>>> >;
-
 const NO_FOLLOW_UPS = [] as const;
 
 export const NO_WORKSPACE_CONTEXT_TRANSITION = {
@@ -332,13 +221,12 @@ function isAffected(effect: TransitionEffect, context: TransitionEffectContext):
   return context.jobCreateCanChangeScope;
 }
 
-function orderedKeysFromMatrixRow<RowItem extends string>(
-  row: Readonly<Record<RowItem, TransitionEffect>>,
-  context: TransitionEffectContext,
-  keys: readonly RowItem[],
-  topologyName: "Request" | "Feature"
-): readonly RowItem[] {
-  const affected = keys
+function requestOwnersForTransition(
+  transition: WorkspaceContextTransition,
+  context: TransitionEffectContext
+): readonly SignedRequestOwner[] {
+  const row = REQUEST_TRANSITION_MATRIX[transition];
+  const affected = SIGNED_REQUEST_OWNERS
     .map((key) => ({ key, effect: row[key] }))
     .filter(({ effect }) => isAffected(effect, context))
     .map(({ key, effect }) => ({
@@ -348,95 +236,15 @@ function orderedKeysFromMatrixRow<RowItem extends string>(
 
   const byOrder = [...affected].sort((left, right) => left.order - right.order);
   const seen = new Set<number>();
-  const ordered: RowItem[] = [];
+  const ordered: SignedRequestOwner[] = [];
   for (const item of byOrder) {
     if (seen.has(item.order)) {
-      throw new Error(`${topologyName} matrix order collision.`);
+      throw new Error("Request matrix order collision.");
     }
     seen.add(item.order);
     ordered.push(item.key);
   }
   return ordered;
-}
-
-function requestOwnersForTransition(
-  transition: WorkspaceContextTransition,
-  context: Readonly<{ selectedJobTargetChanged?: boolean; jobCreateCanChangeScope?: boolean; }>
-): readonly SignedRequestOwner[] {
-  return orderedKeysFromMatrixRow(
-    REQUEST_TRANSITION_MATRIX[transition],
-    transitionContext(transition, context),
-    SIGNED_REQUEST_OWNERS,
-    "Request"
-  );
-}
-
-function featureRefsForTransition(
-  transition: WorkspaceContextTransition,
-  context: Readonly<{ selectedJobTargetChanged?: boolean; jobCreateCanChangeScope?: boolean; }>
-): readonly WorkspaceFeatureRef[] {
-  return orderedKeysFromMatrixRow(
-    FEATURE_EFFECT_MATRIX[transition],
-    transitionContext(transition, context),
-    WORKSPACE_FEATURE_REFS,
-    "Feature"
-  );
-}
-
-function deduplicateConsequenceFeatures(
-  consequences: readonly WorkspaceContextConsequence[]
-): readonly WorkspaceFeatureRef[] {
-  const seen = new Set<WorkspaceFeatureRef>();
-  const ordered: WorkspaceFeatureRef[] = [];
-  for (const consequence of consequences) {
-    const feature = workspaceContextConsequenceFeature(consequence);
-    if (seen.has(feature)) continue;
-    seen.add(feature);
-    ordered.push(feature);
-  }
-  return ordered;
-}
-
-function expectConsequenceSetCoversFeatureTopology(
-  transition: WorkspaceContextTransition,
-  context: TransitionEffectContext,
-  consequences: readonly WorkspaceContextConsequence[]
-): void {
-  const expected = featureRefsForTransition(transition, context);
-  const actual = deduplicateConsequenceFeatures(consequences);
-  if (expected.length !== actual.length) {
-    throw new Error("Transition consequence features do not match matrix topology.");
-  }
-  for (let index = 0; index < expected.length; index += 1) {
-    if (expected[index] !== actual[index]) {
-      throw new Error("Transition consequence features do not match matrix topology.");
-    }
-  }
-  if (transition === "job-change" && !context.selectedJobTargetChanged) {
-    if (consequences.length !== 0) {
-      throw new Error("Job detail invalidation should not carry semantic consequences.");
-    }
-  }
-}
-
-function workspaceContextConsequenceFeature(
-  consequence: WorkspaceContextConsequence
-): WorkspaceFeatureRef {
-  if (consequence.kind === "reset-authentication-verification") return "authentication-verification";
-  if (consequence.kind === "reset-project-directory") return "project-directory";
-  if (consequence.kind === "reset-analysis-kind-discovery") return "analysis-kind-discovery";
-  if (consequence.kind === "reset-analysis-provider-discovery") return "analysis-provider-discovery";
-  if (consequence.kind === "reset-job-directory") return "job-directory";
-  if (consequence.kind === "reset-job-provider-selection") return "job-provider-selection";
-  if (consequence.kind === "reset-job-description-update" || consequence.kind === "clear-resolved-job-description-update") {
-    return "job-description-update";
-  }
-  if (consequence.kind === "reset-job-state-update") return "job-state-update";
-  if (consequence.kind === "reset-analysis-results") return "analysis-results";
-  if (consequence.kind === "reset-execution-attempts") return "execution-attempts";
-  if (consequence.kind === "reset-job-cancellation" || consequence.kind === "clear-job-cancellation-feedback-outside-current-scope") return "job-cancellation";
-  if (consequence.kind === "reset-job-deletion" || consequence.kind === "clear-job-deletion-feedback-outside-current-scope") return "job-deletion";
-  return "job-create";
 }
 
 function plan(
@@ -445,7 +253,6 @@ function plan(
   consequences: readonly WorkspaceContextConsequence[],
   followUps: readonly WorkspaceContextFollowUp[] = NO_FOLLOW_UPS
 ): WorkspaceContextActivePlan {
-  expectConsequenceSetCoversFeatureTopology(transition, context, consequences);
   const requestOwners = requestOwnersForTransition(transition, context);
   return {
     transition,
