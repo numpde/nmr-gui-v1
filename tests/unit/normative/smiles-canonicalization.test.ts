@@ -35,6 +35,20 @@ describe("SMILES browser canonicalization", () => {
     expect(clockwise?.withoutStereo).toBe(anticlockwise?.withoutStereo);
   });
 
+  it("canonicalizes alternate ring encodings by stereo mode", () => {
+    const first = canonicalizeSmiles(
+      "[C@@H]12[C@@H]([C@@H]3OC(O[C@H]3CN1S(=O)(=O)OCC1OC(C)(OC1)C)(C)C)OC(C)(O2)C"
+    );
+    const second = canonicalizeSmiles(
+      "[C@H]12[C@H]([C@@H]3OC(C)(C)O[C@H]3CN1S(OCC1OC(C)(OC1)C)(=O)=O)OC(C)(C)O2"
+    );
+
+    expect(first).toBeDefined();
+    expect(second).toBeDefined();
+    expect(first?.withStereo).not.toBe(second?.withStereo);
+    expect(first?.withoutStereo).toBe(second?.withoutStereo);
+  });
+
   it("leaves malformed candidates unclassified", () => {
     expect(canonicalizeSmiles("C1CCC")).toBeUndefined();
   });
