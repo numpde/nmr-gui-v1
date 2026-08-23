@@ -133,7 +133,6 @@ export function createJobDeletionCoordinator(
   }
 
   function retryExact(candidate: JobDeletionUnconfirmed): void {
-    if (ports.controller.read() !== candidate) return;
     const selectedJob = ports.readSelectedJob();
     if (
       selectedJob === undefined ||
