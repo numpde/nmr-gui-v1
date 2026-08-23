@@ -89,6 +89,7 @@ describe("application startup", () => {
   });
 
   it("forwards the root route to v1b", async () => {
+    window.history.replaceState(null, "", "/?view=wide#results");
     const browserWorkspacePorts = Object.freeze({ fixture: "browser ports" });
     const mountColumnWorkspace = vi.fn();
     vi.doMock(browserCompositionPath, () => ({
@@ -101,6 +102,8 @@ describe("application startup", () => {
     await startApplication(rootElement);
 
     expect(window.location.pathname).toBe("/v1b");
+    expect(window.location.search).toBe("?view=wide");
+    expect(window.location.hash).toBe("#results");
     expect(mountColumnWorkspace).toHaveBeenCalledWith(
       rootElement,
       browserWorkspacePorts
@@ -108,7 +111,7 @@ describe("application startup", () => {
   });
 
   it("passes browser ports to the column workspace without evaluating the panel application", async () => {
-    window.history.replaceState(null, "", "/v1b/?view=wide#results");
+    window.history.replaceState(null, "", "/v1b/");
     const panelBootstrapEvaluated = vi.fn();
     const mountColumnWorkspace = vi.fn();
     const browserWorkspacePorts = Object.freeze({ fixture: "browser ports" });
@@ -132,8 +135,6 @@ describe("application startup", () => {
     );
     expect(panelBootstrapEvaluated).not.toHaveBeenCalled();
     expect(window.location.pathname).toBe("/v1b");
-    expect(window.location.search).toBe("?view=wide");
-    expect(window.location.hash).toBe("#results");
   });
 
   it("passes an admitted result route to the isolated viewer bootstrap", async () => {
