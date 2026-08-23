@@ -84,6 +84,15 @@ export type SelectedJobResourceSelection =
       identityConflictJobRef: JobRef;
     };
 
+export type SelectedJobResourceContext =
+  | Readonly<{ kind: "identity-conflict"; jobRef: JobRef }>
+  | Readonly<{ kind: "no-job" }>
+  | Readonly<{
+      kind: "job";
+      jobRef: JobRef;
+      description?: JobListItem["description"];
+    }>;
+
 export function selectedJobResourceSelection(
   selectedJob: SelectedJobState,
   currentJobScope: JobRequestScope | undefined
@@ -100,6 +109,27 @@ export function selectedJobResourceSelection(
   return sameJobRequestScope(selectedJobScope, currentJobScope)
     ? { currentJobScope, description: selectedJob.snapshot.description }
     : { currentJobScope };
+}
+
+export function selectedJobResourceContext(
+  selection: SelectedJobResourceSelection
+): SelectedJobResourceContext {
+  if (selection.identityConflictJobRef !== undefined) {
+    return Object.freeze({
+      kind: "identity-conflict",
+      jobRef: selection.identityConflictJobRef
+    });
+  }
+  if (selection.currentJobScope === undefined) {
+    return Object.freeze({ kind: "no-job" });
+  }
+  return Object.freeze({
+    kind: "job",
+    jobRef: selection.currentJobScope.jobRef,
+    ...(selection.description === undefined
+      ? {}
+      : { description: selection.description })
+  });
 }
 
 export type SelectedJobReconciliation = Readonly<{

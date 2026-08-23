@@ -14,7 +14,11 @@ import {
   sameJobRequestScope,
   type JobRequestScope
 } from "./job-request-scope";
-import type { SelectedJobResourceSelection } from "./selected-job-state";
+import {
+  selectedJobResourceContext,
+  type SelectedJobResourceContext,
+  type SelectedJobResourceSelection
+} from "./selected-job-state";
 
 export type JobProviderSelectionPanelModelInput = Readonly<{
   state: JobProviderSelectionState;
@@ -22,11 +26,6 @@ export type JobProviderSelectionPanelModelInput = Readonly<{
   availableProviders: readonly AnalysisProviderListItem[];
   mutationAllowed: boolean;
 }>;
-
-export type JobProviderSelectionContextView =
-  | Readonly<{ kind: "identity-conflict"; jobRef: string; message: string }>
-  | Readonly<{ kind: "no-job"; message: "No job selected." }>
-  | Readonly<{ kind: "job"; jobRef: string; description?: string | undefined }>;
 
 export type JobProviderSelectionReadActionView = Readonly<{
   state: "ready" | "disabled" | "busy";
@@ -97,7 +96,7 @@ export type JobProviderSelectionPanelModel =
   | Readonly<{ kind: "hidden" }>
   | Readonly<{
       kind: "visible";
-      context: JobProviderSelectionContextView;
+      context: SelectedJobResourceContext;
       mutationAllowed: boolean;
       lastRefreshedAt: string | null;
       readAction: JobProviderSelectionReadActionView;
@@ -204,30 +203,15 @@ export function jobProviderSelectionPanelModel(
     provider
   ]));
   const currentScope = selection.currentJobScope;
+  const context = selectedJobResourceContext(selection);
   const workflow = currentWorkflow(state, currentScope);
   const recovery = state.recovery;
-  const selectedJobRef = selection.identityConflictJobRef ?? currentScope?.jobRef;
+  const selectedJobRef = context.kind === "no-job" ? undefined : context.jobRef;
   if (
     selectedJobRef === undefined &&
     state.workflow.status === "idle" &&
     recovery === null
   ) return freeze({ kind: "hidden" });
-
-  const context: JobProviderSelectionContextView = selection.identityConflictJobRef !== undefined
-    ? freeze({
-        kind: "identity-conflict",
-        jobRef: selection.identityConflictJobRef,
-        message: `Provider selection is unavailable because identity details conflict for ${selection.identityConflictJobRef}.`
-      })
-    : currentScope === undefined
-      ? freeze({ kind: "no-job", message: "No job selected." as const })
-      : freeze({
-          kind: "job",
-          jobRef: currentScope.jobRef,
-          ...(selection.description === undefined
-            ? {}
-            : { description: selection.description })
-        });
 
   const providerRefs = workflow !== undefined && "currentProviderRefs" in workflow
     ? workflow.currentProviderRefs
@@ -238,7 +222,7 @@ export function jobProviderSelectionPanelModel(
     "preparation-failed", "running"
   ].includes(workflow.status);
   const readAction = freeze({
-    state: currentScope === undefined || selection.identityConflictJobRef !== undefined
+    state: currentScope === undefined
       ? "disabled"
       : reading
         ? "busy"

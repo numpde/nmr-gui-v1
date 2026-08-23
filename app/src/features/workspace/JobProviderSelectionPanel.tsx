@@ -49,7 +49,7 @@ export function JobProviderSelectionPanel({
             {context.kind === "identity-conflict"
               ? <p>Provider selection is unavailable because identity details conflict for <strong>{context.jobRef}</strong>.</p>
               : context.kind === "no-job"
-                ? <p>{context.message}</p>
+                ? <p>No job selected.</p>
                 : <PreviewFacts facts={[{
                   label: "Job",
                   value: <OpaqueIdentifier value={context.jobRef} label="Job reference" />

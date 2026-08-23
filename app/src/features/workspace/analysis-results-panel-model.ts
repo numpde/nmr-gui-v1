@@ -1,11 +1,14 @@
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
 import type { AnalysisResultRef } from "../../api/analysis-result-ref";
 import type { ExecutionAttemptRef } from "../../api/execution-attempt-ref";
-import type { JobRef } from "../../api/job-ref";
 import type { ProviderRef } from "../../api/provider-ref";
 import type { ResultSchemaId } from "../../api/result-schema-id";
 import type { Sha256Fingerprint } from "../../api/sha256-fingerprint";
-import type { SelectedJobResourceSelection } from "./selected-job-state";
+import {
+  selectedJobResourceContext,
+  type SelectedJobResourceContext,
+  type SelectedJobResourceSelection
+} from "./selected-job-state";
 import {
   analysisResultPageTarget,
   analysisResultReadTarget,
@@ -19,11 +22,6 @@ import {
 import { sameJobRequestScope } from "./job-request-scope";
 import { formatByteCount } from "../../ui/format-byte-count";
 import { resultPresentationSource, type ResultPresentationSource } from "./result-presentation/result-presentation-source";
-
-export type AnalysisResultsContextView =
-  | Readonly<{ kind: "identity-conflict"; jobRef: JobRef }>
-  | Readonly<{ kind: "no-job" }>
-  | Readonly<{ kind: "job"; jobRef: JobRef; description?: string | undefined }>;
 
 export type AnalysisResultsHeaderView = Readonly<{
   blocked: boolean;
@@ -49,7 +47,7 @@ export type AnalysisResultReadView =
   | Readonly<{ kind: "success"; source: ResultPresentationSource }>;
 
 export type AnalysisResultsPanelModel = Readonly<{
-  context: AnalysisResultsContextView;
+  context: SelectedJobResourceContext;
   header: AnalysisResultsHeaderView;
   body:
     | Readonly<{ kind: "idle" }>
@@ -70,25 +68,6 @@ export type AnalysisResultsPanelModel = Readonly<{
 
 function freeze<T extends object>(value: T): Readonly<T> {
   return Object.freeze(value);
-}
-
-function contextForSelection(
-  selection: SelectedJobResourceSelection
-): AnalysisResultsContextView {
-  if (selection.identityConflictJobRef !== undefined) {
-    return freeze({
-      kind: "identity-conflict" as const,
-      jobRef: selection.identityConflictJobRef
-    });
-  }
-  if (selection.currentJobScope === undefined) return freeze({ kind: "no-job" as const });
-  return freeze({
-    kind: "job" as const,
-    jobRef: selection.currentJobScope.jobRef,
-    ...(selection.description === undefined
-      ? {}
-      : { description: selection.description })
-  });
 }
 
 function listSummary(
@@ -148,7 +127,7 @@ export type AnalysisResultsPanelModelInput = Readonly<{
 }>;
 
 export function analysisResultsPanelModel(input: AnalysisResultsPanelModelInput): AnalysisResultsPanelModel {
-  const context = contextForSelection(input.selection);
+  const context = selectedJobResourceContext(input.selection);
   const currentScope = input.selection.currentJobScope;
   const listScope = analysisResultRequestScope(input.state.list);
   const listCurrent = currentScope !== undefined &&

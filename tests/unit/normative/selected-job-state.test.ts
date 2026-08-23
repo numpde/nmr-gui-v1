@@ -18,6 +18,7 @@ import {
   selectJobRead,
   selectedJobRequestTarget,
   selectedJobResourceSelection,
+  selectedJobResourceContext,
   selectJobSnapshot
 } from "../../../src/features/workspace/selected-job-state";
 import {
@@ -192,12 +193,29 @@ describe("selected Job state", () => {
       conflicted.target.selection
     );
 
-    expect(selectedJobResourceSelection(selected, currentJobScope)).toEqual({
+    const currentSelection = selectedJobResourceSelection(
+      selected,
+      currentJobScope
+    );
+    expect(currentSelection).toEqual({
       currentJobScope,
       description: selected?.snapshot.description
     });
-    expect(selectedJobResourceSelection(conflicted, currentJobScope)).toEqual({
+    expect(selectedJobResourceContext(currentSelection)).toEqual({
+      kind: "job",
+      jobRef: currentJobScope.jobRef,
+      description: selected?.snapshot.description
+    });
+    const conflictSelection = selectedJobResourceSelection(
+      conflicted,
+      currentJobScope
+    );
+    expect(conflictSelection).toEqual({
       identityConflictJobRef: conflicted.target.selection
+    });
+    expect(selectedJobResourceContext(conflictSelection)).toEqual({
+      kind: "identity-conflict",
+      jobRef: conflicted.target.selection
     });
     const mismatchedScope = {
       ...currentJobScope,
@@ -206,6 +224,7 @@ describe("selected Job state", () => {
     expect(selectedJobResourceSelection(selected, mismatchedScope)).toEqual({
       currentJobScope: mismatchedScope
     });
+    expect(selectedJobResourceContext({})).toEqual({ kind: "no-job" });
   });
 
   it("reconciles current re-selection instead of replacing identity", () => {

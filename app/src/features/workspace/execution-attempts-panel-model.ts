@@ -1,8 +1,11 @@
 import type { ExecutionAttemptListItem } from "../../api/job-execution-attempt-list";
 import type { ExecutionAttemptRef } from "../../api/execution-attempt-ref";
-import type { JobRef } from "../../api/job-ref";
 import type { ProviderRef } from "../../api/provider-ref";
-import type { SelectedJobResourceSelection } from "./selected-job-state";
+import {
+  selectedJobResourceContext,
+  type SelectedJobResourceContext,
+  type SelectedJobResourceSelection
+} from "./selected-job-state";
 import {
   executionAttemptPageTarget,
   executionAttemptRequestScope,
@@ -10,11 +13,6 @@ import {
 } from "./execution-attempt-list-state";
 import { sameJobRequestScope } from "./job-request-scope";
 import { stateSentence } from "./state-display";
-
-export type ExecutionAttemptsContextView =
-  | Readonly<{ kind: "identity-conflict"; jobRef: JobRef }>
-  | Readonly<{ kind: "no-job" }>
-  | Readonly<{ kind: "job"; jobRef: JobRef; description?: string | undefined }>;
 
 export type ExecutionAttemptsHeaderView = Readonly<{
   blocked: boolean;
@@ -36,7 +34,7 @@ export type ExecutionAttemptItemView = Readonly<{
 }>;
 
 export type ExecutionAttemptsPanelModel = Readonly<{
-  context: ExecutionAttemptsContextView;
+  context: SelectedJobResourceContext;
   header: ExecutionAttemptsHeaderView;
   body:
     | Readonly<{ kind: "idle" }>
@@ -61,25 +59,6 @@ type CurrentSelection = Extract<
 
 function freeze<T extends object>(value: T): Readonly<T> {
   return Object.freeze(value);
-}
-
-function contextForSelection(
-  selection: SelectedJobResourceSelection
-): ExecutionAttemptsContextView {
-  if (selection.identityConflictJobRef !== undefined) {
-    return freeze({
-      kind: "identity-conflict" as const,
-      jobRef: selection.identityConflictJobRef
-    });
-  }
-  if (selection.currentJobScope === undefined) return freeze({ kind: "no-job" as const });
-  return freeze({
-    kind: "job" as const,
-    jobRef: selection.currentJobScope.jobRef,
-    ...(selection.description === undefined
-      ? {}
-      : { description: selection.description })
-  });
 }
 
 function itemView(item: ExecutionAttemptListItem): ExecutionAttemptItemView {
@@ -137,7 +116,7 @@ export function executionAttemptsPanelModel(
     selection: SelectedJobResourceSelection;
   }>
 ): ExecutionAttemptsPanelModel {
-  const context = contextForSelection(input.selection);
+  const context = selectedJobResourceContext(input.selection);
   const currentSelection = input.selection.currentJobScope === undefined
     ? undefined
     : input.selection as CurrentSelection;

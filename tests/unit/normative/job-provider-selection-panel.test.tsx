@@ -2,6 +2,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { requireJobRef } from "../../../src/api/job-ref";
 import {
   JobProviderSelectionPanel as DetachedJobProviderSelectionPanel,
   type JobProviderSelectionPanelActions,
@@ -10,6 +11,8 @@ import {
 import type { JobProviderSelectionPanelModel } from "../../../src/features/workspace/job-provider-selection-panel-model";
 import type { SelectedJobManualReadStatus } from "../../../src/features/workspace/workspace-view";
 import { providerRef } from "../helpers/public-api-refs";
+
+const JOB_REF = requireJobRef("provider selection panel Job", "job:first");
 
 function actions(overrides: Partial<JobProviderSelectionPanelActions> = {}): JobProviderSelectionPanelActions {
   return { onRead: vi.fn(), onBeginEdit: vi.fn(), onToggleProvider: vi.fn(), onClearDraft: vi.fn(), onPreview: vi.fn(), onCancelEdit: vi.fn(), onConfirm: vi.fn(), ...overrides };
@@ -31,7 +34,7 @@ describe("JobProviderSelectionPanel", () => {
   it("renders the current provider selection in its semantic region", () => {
     render(<JobProviderSelectionPanel model={{
       kind: "visible",
-      context: { kind: "job", jobRef: "job:first" },
+      context: { kind: "job", jobRef: JOB_REF },
       mutationAllowed: true,
       lastRefreshedAt: null,
       readAction: { state: "ready" },
@@ -49,7 +52,7 @@ describe("JobProviderSelectionPanel", () => {
   it("shows when the current provider selection was refreshed", () => {
     render(<JobProviderSelectionPanel model={{
       kind: "visible",
-      context: { kind: "job", jobRef: "job:first" },
+      context: { kind: "job", jobRef: JOB_REF },
       mutationAllowed: true,
       lastRefreshedAt: "2026-08-08T09:00:00Z",
       readAction: { state: "ready" },
@@ -66,7 +69,7 @@ describe("JobProviderSelectionPanel", () => {
   it("renders a loaded empty selection instead of leaving the current region blank", () => {
     render(<JobProviderSelectionPanel model={{
       kind: "visible",
-      context: { kind: "job", jobRef: "job:first" },
+      context: { kind: "job", jobRef: JOB_REF },
       mutationAllowed: true,
       lastRefreshedAt: null,
       readAction: { state: "ready" },
@@ -83,7 +86,7 @@ describe("JobProviderSelectionPanel", () => {
     const ref = providerRef("provider:one");
     render(<JobProviderSelectionPanel model={{
       kind: "visible",
-      context: { kind: "job", jobRef: "job:first" },
+      context: { kind: "job", jobRef: JOB_REF },
       mutationAllowed: true,
       lastRefreshedAt: null,
       readAction: { state: "ready" },
@@ -108,7 +111,7 @@ describe("JobProviderSelectionPanel", () => {
     const currentRef = providerRef("provider:dev");
     render(<JobProviderSelectionPanel model={{
       kind: "visible",
-      context: { kind: "job", jobRef: "job:first" },
+      context: { kind: "job", jobRef: JOB_REF },
       mutationAllowed: true,
       lastRefreshedAt: null,
       readAction: { state: "ready" },
@@ -134,7 +137,7 @@ describe("JobProviderSelectionPanel", () => {
     const ref = providerRef("provider:one");
     const panel: JobProviderSelectionPanelModel = {
       kind: "visible",
-      context: { kind: "job", jobRef: "job:first" },
+      context: { kind: "job", jobRef: JOB_REF },
       mutationAllowed: true,
       lastRefreshedAt: null,
       readAction: { state: "ready" },
@@ -152,7 +155,7 @@ describe("JobProviderSelectionPanel", () => {
     const onBeginEdit = vi.fn();
     render(<JobProviderSelectionPanel model={{
       kind: "visible",
-      context: { kind: "job", jobRef: "job:first" },
+      context: { kind: "job", jobRef: JOB_REF },
       mutationAllowed: true,
       lastRefreshedAt: null,
       readAction: { state: "busy" },
@@ -169,7 +172,7 @@ describe("JobProviderSelectionPanel", () => {
     const onRead = vi.fn();
     render(<JobProviderSelectionPanel model={{
       kind: "visible",
-      context: { kind: "job", jobRef: "job:first" },
+      context: { kind: "job", jobRef: JOB_REF },
       mutationAllowed: true,
       lastRefreshedAt: null,
       readAction: { state: "busy" },
