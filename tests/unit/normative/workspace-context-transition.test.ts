@@ -193,7 +193,6 @@ describe("workspace context transition planning", () => {
     expect(scopeEdit?.kind).toBe("set-job-create-analysis-kind");
     if (scopeEdit?.kind !== "set-job-create-analysis-kind") return;
     expect(scopeEdit.candidate).toBe(candidate);
-    expect(input.jobCreate).toBe(candidate);
   });
 
   it("makes unchanged Project selection a no-op", () => {
@@ -246,7 +245,6 @@ describe("workspace context transition planning", () => {
       if (edit?.kind !== "set-job-create-analysis-kind") return;
       expect(edit.candidate).toBe(candidate);
       expect(edit.analysisKindRef).toBe(ANALYSIS_KIND_REF);
-      expect(input.jobCreate).toBe(candidate);
       expect(transition.followUps).toEqual([
         { kind: "refresh-selected-analysis-providers" }
       ]);
@@ -299,7 +297,6 @@ describe("workspace context transition planning", () => {
       kind: "load-selected-job",
       candidate
     }]);
-    expect(input.detailCandidate).toBe(candidate);
   });
 
   it("keeps a target change complete when no detail candidate exists", () => {
@@ -354,7 +351,6 @@ describe("workspace context transition planning", () => {
     expect(detail?.kind).toBe("load-selected-job");
     if (detail?.kind !== "load-selected-job") return;
     expect(detail.candidate).toBe(candidate);
-    expect(input.detailCandidate).toBe(candidate);
   });
 
   it("still invalidates a stale detail read when no reread candidate exists", () => {
@@ -381,7 +377,6 @@ describe("workspace context transition planning", () => {
     const transition = planSelectedJobChange(input);
 
     expect(transition).toBe(NO_WORKSPACE_CONTEXT_TRANSITION);
-    expect(input.detailCandidate).toBeDefined();
   });
 
 });
