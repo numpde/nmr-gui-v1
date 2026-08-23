@@ -66,10 +66,7 @@ function openApplicationRoute():
     return "columns";
   }
   if (pathname === "/v1b") return "columns";
-  if (
-    pathname.startsWith("/v1b/jobs/") &&
-    pathname.includes("/analysis-results/")
-  ) return "viewer-candidate";
+  if (pathname.startsWith("/v1b/")) return "viewer-candidate";
   return "not-found";
 }
 

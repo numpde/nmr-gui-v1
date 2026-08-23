@@ -119,16 +119,19 @@ describe("application startup", () => {
 
   it("passes an admitted result route to the isolated viewer bootstrap", async () => {
     const resultRef = `analysis_result:sha256:${"a".repeat(64)}`;
-    window.history.replaceState(
-      null,
-      "",
-      `/v1b/jobs/job:one/analysis-results/${resultRef}` +
-        "#credential=credential:user:test-user:initial"
-    );
+    window.history.replaceState(null, "", "/v1b/future/viewer-shape");
+    const viewerRoute = {
+      jobRef: "job:one",
+      analysisResultRef: resultRef,
+      credentialRef: "credential:user:test-user:initial"
+    };
     const mountResultViewer = vi.fn();
     const browserWorkspacePorts = Object.freeze({ fixture: "browser ports" });
     vi.doMock(browserCompositionPath, () => ({
       BROWSER_WORKSPACE_PORTS: browserWorkspacePorts
+    }));
+    vi.doMock(resultViewerRoutePath, () => ({
+      parseResultViewerRoute: vi.fn(() => viewerRoute)
     }));
     vi.doMock(resultViewerBootstrapPath, () => ({ mountResultViewer }));
     vi.doMock(bootstrapPath, () => ({ mountApplication: vi.fn() }));
@@ -141,12 +144,23 @@ describe("application startup", () => {
     expect(mountResultViewer).toHaveBeenCalledWith(
       rootElement,
       browserWorkspacePorts,
-      {
-        jobRef: "job:one",
-        analysisResultRef: resultRef,
-        credentialRef: "credential:user:test-user:initial"
-      }
+      viewerRoute
     );
+  });
+
+  it("rejects a nested v1b path not admitted by the result route", async () => {
+    window.history.replaceState(null, "", "/v1b/not-a-result");
+    const mountResultViewer = vi.fn();
+    vi.doMock(resultViewerBootstrapPath, () => ({ mountResultViewer }));
+    const rootElement = appendRoot();
+    const { startApplication } = await import("../../../src/startup");
+
+    await startApplication(rootElement);
+
+    expect(within(rootElement).getByRole("heading", {
+      name: "Page not found"
+    })).toBeTruthy();
+    expect(mountResultViewer).not.toHaveBeenCalled();
   });
 
   it("contains a viewer-route contract failure", async () => {
