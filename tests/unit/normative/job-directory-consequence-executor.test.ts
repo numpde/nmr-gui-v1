@@ -111,7 +111,6 @@ describe("Job-directory consequence executor", () => {
 
     expect(executeContextTransition).toHaveBeenCalledOnce();
     expect(executeContextTransition.mock.calls[0]?.[0]).toMatchObject({
-      transition: null,
       requestOwners: [],
       consequences: [],
       followUps: []

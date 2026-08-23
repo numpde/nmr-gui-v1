@@ -212,7 +212,6 @@ describe("Job-directory list-settlement consequence", () => {
 
     const plan = harness.executeContextTransition.mock.calls[0]?.[0];
     expect(plan).toMatchObject({
-      transition: "job-change",
       consequences: expect.arrayContaining([
         { kind: "reset-job-provider-selection", reason: "job-change" },
         { kind: "clear-resolved-job-description-update" },

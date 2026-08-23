@@ -73,7 +73,6 @@ function makeJobCreateWorkflow(): JobCreateScopeEditCandidate {
 describe("workspace context transition executor", () => {
   it("does nothing for empty no-op plans", () => {
     const plan: WorkspaceContextTransitionPlan = {
-      transition: null,
       requestOwners: [],
       consequences: [],
       followUps: []
@@ -126,7 +125,6 @@ describe("workspace context transition executor", () => {
     const nextAnalysisKind = analysisKindRef("updated");
     const workflow = makeJobCreateWorkflow();
     const plan: WorkspaceContextTransitionPlan = {
-      transition: "analysis-kind-change",
       requestOwners: [],
       consequences: [
         { kind: "reset-analysis-provider-discovery" },
@@ -164,7 +162,6 @@ describe("workspace context transition executor", () => {
   it("executes follow-up-only plans", () => {
     const candidate = SELECTED_JOB;
     const plan: WorkspaceContextTransitionPlan = {
-      transition: "job-change",
       requestOwners: [],
       consequences: [],
       followUps: [{ kind: "load-selected-job", candidate }]

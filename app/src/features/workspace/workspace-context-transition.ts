@@ -3,7 +3,7 @@ import { SIGNED_REQUEST_OWNERS, type SignedRequestOwner } from "./request-lifeti
 import type { SelectedJob } from "./selected-job-state";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 
-export type WorkspaceContextTransition =
+type WorkspaceContextTransition =
   | "analysis-kind-change"
   | "credential-change"
   | "job-change"
@@ -55,23 +55,11 @@ export type WorkspaceContextFollowUp =
   | Readonly<{ kind: "refresh-selected-analysis-providers" }>
   | Readonly<{ kind: "load-selected-job"; candidate: SelectedJob | null; }>;
 
-export type WorkspaceContextNoopPlan = Readonly<{
-  transition: null;
-  requestOwners: readonly [];
-  consequences: readonly [];
-  followUps: readonly [];
-}>;
-
-export type WorkspaceContextActivePlan = Readonly<{
-  transition: WorkspaceContextTransition;
+export type WorkspaceContextTransitionPlan = Readonly<{
   requestOwners: readonly SignedRequestOwner[];
   consequences: readonly WorkspaceContextConsequence[];
   followUps: readonly WorkspaceContextFollowUp[];
 }>;
-
-export type WorkspaceContextTransitionPlan =
-  | WorkspaceContextNoopPlan
-  | WorkspaceContextActivePlan;
 
 const REQUEST_TRANSITION_MATRIX = {
   "project-change": {
@@ -154,12 +142,11 @@ const REQUEST_TRANSITION_MATRIX = {
 
 const NO_FOLLOW_UPS = [] as const;
 
-export const NO_WORKSPACE_CONTEXT_TRANSITION = {
-  transition: null,
+const NO_WORKSPACE_CONTEXT_TRANSITION = {
   requestOwners: [],
   consequences: [],
   followUps: NO_FOLLOW_UPS
-} as const satisfies WorkspaceContextNoopPlan;
+} as const satisfies WorkspaceContextTransitionPlan;
 
 type TransitionEffectContext = Readonly<{
   selectedJobTargetChanged: boolean;
@@ -222,10 +209,9 @@ function plan(
   context: TransitionEffectContext,
   consequences: readonly WorkspaceContextConsequence[],
   followUps: readonly WorkspaceContextFollowUp[] = NO_FOLLOW_UPS
-): WorkspaceContextActivePlan {
+): WorkspaceContextTransitionPlan {
   const requestOwners = requestOwnersForTransition(transition, context);
   return {
-    transition,
     requestOwners,
     consequences,
     followUps
@@ -264,7 +250,7 @@ function fullWorkspaceResetConsequences(
 export function planCredentialChange(
   credentialInstalled: boolean,
   discardJobCreateDraft = false
-): WorkspaceContextActivePlan {
+): WorkspaceContextTransitionPlan {
   const transition: WorkspaceContextTransition = "credential-change";
   const context = transitionContext(transition, {});
   const consequences = fullWorkspaceResetConsequences(
@@ -277,7 +263,7 @@ export function planCredentialChange(
   return plan(transition, context, consequences);
 }
 
-export function planApiOriginChange(): WorkspaceContextActivePlan {
+export function planApiOriginChange(): WorkspaceContextTransitionPlan {
   const transition: WorkspaceContextTransition = "origin-change";
   const context = transitionContext(transition, {});
   return plan(

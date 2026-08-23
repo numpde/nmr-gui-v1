@@ -5,12 +5,12 @@ import type { JobCreateWorkflow } from "../../../src/features/workspace/job-crea
 import { SIGNED_REQUEST_OWNERS } from "../../../src/features/workspace/request-lifetime";
 import type { SelectedJob } from "../../../src/features/workspace/selected-job-state";
 import {
-  NO_WORKSPACE_CONTEXT_TRANSITION,
   planAnalysisKindChange,
   planApiOriginChange,
   planCredentialChange,
   planProjectChange,
-  planSelectedJobChange
+  planSelectedJobChange,
+  type WorkspaceContextTransitionPlan
 } from "../../../src/features/workspace/workspace-context-transition";
 
 const ANALYSIS_KIND_REF = "kind:1h" as AnalysisKindRef;
@@ -60,53 +60,15 @@ function expectedWorkspaceReset(reason: "credential-change" | "origin-change") {
   ];
 }
 
-describe("workspace context transition planning", () => {
-  it("classifies each planning input as a concrete transition or no-op", () => {
-    expect(
-      planCredentialChange(false).transition
-    ).toBe("credential-change");
-    expect(
-      planApiOriginChange().transition
-    ).toBe("origin-change");
-    expect(
-      planProjectChange({
-        selectionChanged: true,
-        projectSelected: true,
-        jobCreate: workflow("editing")
-      }).transition
-    ).toBe("project-change");
-    expect(
-      planAnalysisKindChange({
-        jobCreate: workflow("editing"),
-        analysisKindRef: null
-      }).transition
-    ).toBe("analysis-kind-change");
-    expect(
-      planSelectedJobChange({
-        targetChanged: true,
-        enteredConflict: false,
-        detailReadInvalidated: false,
-        detailCandidate: null
-      }).transition
-    ).toBe("job-change");
-    expect(
-      planSelectedJobChange({
-        targetChanged: false,
-        enteredConflict: true,
-        detailReadInvalidated: false,
-        detailCandidate: null
-      }).transition
-    ).toBe("job-identity-conflict");
-
-    expect(
-      planProjectChange({
-        selectionChanged: false,
-        projectSelected: true,
-        jobCreate: workflow("editing")
-      }).transition
-    ).toBe(null);
+function expectNoContextEffects(plan: WorkspaceContextTransitionPlan): void {
+  expect(plan).toEqual({
+    requestOwners: [],
+    consequences: [],
+    followUps: []
   });
+}
 
+describe("workspace context transition planning", () => {
   it.each([true, false])(
     "plans credential change with credentialInstalled=%s over every owner",
     (credentialInstalled) => {
@@ -201,7 +163,7 @@ describe("workspace context transition planning", () => {
       jobCreate: workflow("editing")
     });
 
-    expect(transition).toBe(NO_WORKSPACE_CONTEXT_TRANSITION);
+    expectNoContextEffects(transition);
   });
 
   it("does not invent Project work for an ineligible Job-create workflow", () => {
@@ -257,7 +219,7 @@ describe("workspace context transition planning", () => {
       analysisKindRef: null
     });
 
-    expect(transition).toBe(NO_WORKSPACE_CONTEXT_TRANSITION);
+    expectNoContextEffects(transition);
   });
 
   it("gives selected-Job target change precedence and retains its candidate", () => {
@@ -372,7 +334,7 @@ describe("workspace context transition planning", () => {
 
     const transition = planSelectedJobChange(input);
 
-    expect(transition).toBe(NO_WORKSPACE_CONTEXT_TRANSITION);
+    expectNoContextEffects(transition);
   });
 
 });

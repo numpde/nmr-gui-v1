@@ -209,10 +209,6 @@ export function createWorkspaceContextTransitionExecutor(
   ports: WorkspaceContextTransitionExecutorPorts
 ): WorkspaceContextTransitionExecutor {
   function execute(plan: WorkspaceContextTransitionPlan): void {
-    if (plan.transition === null) {
-      return;
-    }
-
     if (plan.requestOwners.length > 0) {
       ports.cancelMany(plan.requestOwners);
     }
