@@ -62,14 +62,18 @@ button {
   margin: 0;
 }
 
-.result-viewer__job {
-  display: grid;
-  gap: 0.75rem;
+.result-viewer__job,
+.result-viewer__job-input {
   min-width: 0;
   padding: 1rem;
   border: 1px solid var(--color-border-strong);
   border-radius: 0.5rem;
   background: var(--color-secondary-bg);
+}
+
+.result-viewer__job {
+  display: grid;
+  gap: 0.75rem;
 }
 
 .result-viewer__job-description {

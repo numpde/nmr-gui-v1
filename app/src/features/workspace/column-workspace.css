@@ -514,15 +514,6 @@
   }
 }
 
-.column-job-details__specification {
-  min-width: 0;
-  max-width: 100%;
-  margin: 0;
-  overflow-wrap: anywhere;
-  font: inherit;
-  white-space: pre-wrap;
-}
-
 .column-job-description-editor {
   display: grid;
   gap: 0.5rem;
@@ -577,7 +568,7 @@
 .column-workspace-root :where(
   .column-workspace__field,
   .column-workspace__item small,
-  .column-job-details__specification,
+  .read-only-job-input,
   .column-workspace__facts dt,
   button,
   [role="alert"],

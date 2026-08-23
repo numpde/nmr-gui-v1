@@ -1,0 +1,8 @@
+:where(.read-only-job-input) {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: inherit;
+  white-space: pre-wrap;
+}

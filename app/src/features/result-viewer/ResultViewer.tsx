@@ -6,6 +6,7 @@ import type { ApiRuntimeConfig } from "../../config/runtime-config";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { JobSummaryFacts } from "../job-details/JobSummaryFacts";
+import { ReadOnlyJobInput } from "../job-details/ReadOnlyJobInput";
 import { ResultPresentation } from "../workspace/result-presentation/ResultPresentation";
 import { resultPresentationSource } from "../workspace/result-presentation/result-presentation-source";
 import {
@@ -221,24 +222,37 @@ function JobContext({
   resource
 }: Readonly<{ resource: ViewerResource<JobReadSuccess> | undefined }>) {
   return (
-    <section className="result-viewer__job" aria-labelledby="result-viewer-job-title">
-      <h2 id="result-viewer-job-title">Job details</h2>
-      {resource === undefined ? (
-        <LoadingResource label="Loading Job details" />
-      ) : resource.status === "error" ? (
-        <p className="message-error" role="alert">{resource.message}</p>
-      ) : (
-        <>
-          <p className="result-viewer__job-description">
-            {resource.response.job.description}
-          </p>
-          <JobSummaryFacts
-            facts={resource.response.job}
-            className="result-viewer__job-facts"
-          />
-        </>
-      )}
-    </section>
+    <>
+      <section
+        className="result-viewer__job"
+        aria-labelledby="result-viewer-job-title"
+      >
+        <h2 id="result-viewer-job-title">Job details</h2>
+        {resource === undefined ? (
+          <LoadingResource label="Loading Job details" />
+        ) : resource.status === "error" ? (
+          <p className="message-error" role="alert">{resource.message}</p>
+        ) : (
+          <>
+            <p className="result-viewer__job-description">
+              {resource.response.job.description}
+            </p>
+            <JobSummaryFacts
+              facts={resource.response.job}
+              className="result-viewer__job-facts"
+            />
+          </>
+        )}
+      </section>
+      {resource?.status === "success" ? (
+        <section
+          className="result-viewer__job-input"
+          aria-label="Analysis input"
+        >
+          <ReadOnlyJobInput specification={resource.response.specification} />
+        </section>
+      ) : null}
+    </>
   );
 }
 

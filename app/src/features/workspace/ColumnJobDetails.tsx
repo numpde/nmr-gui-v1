@@ -24,6 +24,7 @@ import type {
 } from "./SelectedJobDetailsPanel";
 import { ColumnJobStateUpdate } from "./ColumnJobStateUpdate";
 import { JobSummaryFacts } from "../job-details/JobSummaryFacts";
+import { ReadOnlyJobInput } from "../job-details/ReadOnlyJobInput";
 import type { JobStateUpdateBinding } from "./job-state-update-panel-model";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { ColumnJobCancellation } from "./ColumnJobCancellation";
@@ -638,9 +639,9 @@ function SelectedJobSpecification({
   });
   switch (selected.specification.kind) {
     case "loaded":
-      return <pre className="column-job-details__specification">{
-        selected.specification.specification
-      }</pre>;
+      return <ReadOnlyJobInput
+        specification={selected.specification.specification}
+      />;
     case "conflicted":
       return <p role="alert">{selected.specification.message}</p>;
     case "error":

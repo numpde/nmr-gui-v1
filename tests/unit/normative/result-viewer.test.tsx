@@ -72,6 +72,9 @@ describe("ResultViewer", () => {
     expect(within(jobDetails).queryByRole("button", {
       name: "Copy Job reference"
     })).toBeNull();
+    expect(within(screen.getByRole("region", {
+      name: "Analysis input"
+    })).getByText("Reference analysis input")).toBeTruthy();
     expect(screen.getByRole("status", { name: "Loading result" })).toBeTruthy();
     finishResult(successfulResultResource());
     expect(await screen.findByText("hello")).toBeTruthy();
