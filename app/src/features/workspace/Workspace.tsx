@@ -69,10 +69,12 @@ import type { JobRef } from "../../api/job-ref";
 import type { ProjectRef } from "../../api/project-ref";
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
 import type {
+  SelectedJobManualReadStatus,
   WorkspaceCommands,
   WorkspaceSnapshot,
   WorkspaceView
 } from "./workspace-view";
+import { usePublishedState } from "../../ui/use-published-state";
 import type {
   CredentialImportFocusTarget,
   CredentialImportViewHandle
@@ -273,9 +275,11 @@ export function Workspace({
   const apiClientRef = useRef(apiClient);
   const selectedJobOutputLoad = useRef<SelectedJobLoadState>({
     generation: 0,
-    pendingScope: undefined,
     settlement: Promise.resolve()
   });
+  const selectedJobPendingLoad = usePublishedState<
+    JobRequestScope | undefined
+  >(undefined);
   useEffect(() => () => {
     selectedJobOutputLoad.current.generation += 1;
   }, []);
@@ -535,20 +539,25 @@ export function Workspace({
 
   function selectedJobLoadIsPending(): boolean {
     const scope = readCurrentJobScope();
-    const pendingScope = selectedJobOutputLoad.current.pendingScope;
+    const pendingScope = selectedJobPendingLoad.read();
     return scope !== undefined && pendingScope !== undefined &&
       sameJobRequestScope(pendingScope, scope);
   }
 
-  function startManualSelectedJobRead(read: () => Promise<void>): void {
+  function selectedJobManualReadStatus(): SelectedJobManualReadStatus {
+    if (readCurrentJobScope() === undefined) return "unavailable";
+    if (selectedJobLoadIsPending()) return "automatic-loading";
     const activity = selectedJobReadActivity();
-    if (
-      selectedJobLoadIsPending() ||
-      activity.details ||
+    return activity.details ||
       activity.providers ||
       activity.attempts ||
       activity.results
-    ) return;
+      ? "blocked"
+      : "ready";
+  }
+
+  function startManualSelectedJobRead(read: () => Promise<void>): void {
+    if (selectedJobManualReadStatus() !== "ready") return;
     registerSelectedJobReadSettlement(selectedJobOutputLoad.current, read());
   }
 
@@ -627,6 +636,7 @@ export function Workspace({
         directoryDiscoveryReadCoordinator.analysisProviders.refresh(),
       loadSelectedJob: (candidate) => startSelectedJobLoad({
         state: selectedJobOutputLoad.current,
+        publishPendingScope: selectedJobPendingLoad.publish,
         candidate,
         readCurrentJobScope,
         readDetails: readSelectedJobDetails,
@@ -1511,6 +1521,7 @@ export function Workspace({
       )
     },
     jobScoped: {
+      manualReadStatus: selectedJobManualReadStatus(),
       selectedJob: selectedJobState,
       selectedJobRead: selectedJobRead,
       descriptionUpdate: jobDescriptionUpdate,

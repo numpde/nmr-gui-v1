@@ -139,6 +139,7 @@ export type WorkspaceSnapshot = Readonly<{
     refresh: JobListRefreshAdmission;
   }>;
   jobScoped: Readonly<{
+    manualReadStatus: SelectedJobManualReadStatus;
     selectedJob: SelectedJobState;
     selectedJobRead: SelectedJobDetailReadState;
     descriptionUpdate: JobDescriptionUpdateState;
@@ -154,6 +155,12 @@ export type WorkspaceSnapshot = Readonly<{
   }>;
   developerRequestHistory: readonly DeveloperRequestHistoryEntry<DeveloperSnapshot>[];
 }>;
+
+export type SelectedJobManualReadStatus =
+  | "unavailable"
+  | "automatic-loading"
+  | "blocked"
+  | "ready";
 
 export type WorkspaceCancellationSnapshot = Readonly<{
   state: JobCancellationState;

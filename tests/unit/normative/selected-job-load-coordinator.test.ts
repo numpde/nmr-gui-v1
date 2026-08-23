@@ -22,9 +22,9 @@ describe("selected Job loading", () => {
   it("does not advance a superseded sequence", async () => {
     const state = {
       generation: 0,
-      pendingScope: undefined as JobRequestScope | undefined,
       settlement: Promise.resolve()
     };
+    let pendingScope: JobRequestScope | undefined;
     let finishFirst!: () => void;
     let finishSecond!: () => void;
     const refreshProviderSelection = vi
@@ -39,6 +39,9 @@ describe("selected Job loading", () => {
     const refreshResults = vi.fn(async () => undefined);
     const ports = {
       state,
+      publishPendingScope: (scope: JobRequestScope | undefined) => {
+        pendingScope = scope;
+      },
       candidate: null,
       readCurrentJobScope: () => SCOPE,
       readDetails: vi.fn(async () => undefined),
@@ -51,7 +54,7 @@ describe("selected Job loading", () => {
     await vi.waitFor(() => expect(refreshProviderSelection).toHaveBeenCalledOnce());
     startSelectedJobLoad(ports);
     expect(refreshProviderSelection).toHaveBeenCalledOnce();
-    expect(state.pendingScope).toEqual(SCOPE);
+    expect(pendingScope).toEqual(SCOPE);
     finishFirst();
     await vi.waitFor(() => expect(refreshProviderSelection).toHaveBeenCalledTimes(2));
     expect(refreshAttempts).not.toHaveBeenCalled();
@@ -61,14 +64,13 @@ describe("selected Job loading", () => {
     await state.settlement;
     expect(refreshAttempts).toHaveBeenCalledOnce();
     expect(refreshResults).toHaveBeenCalledOnce();
-    expect(state.pendingScope).toBeUndefined();
+    expect(pendingScope).toBeUndefined();
   });
 
   it("waits for a registered manual read before starting an automatic load", async () => {
     let finishManual!: () => void;
     const state = {
       generation: 0,
-      pendingScope: undefined as JobRequestScope | undefined,
       settlement: Promise.resolve()
     };
     registerSelectedJobReadSettlement(state, new Promise<void>((resolve) => {
@@ -79,6 +81,7 @@ describe("selected Job loading", () => {
 
     startSelectedJobLoad({
       state,
+      publishPendingScope: vi.fn(),
       candidate: null,
       readCurrentJobScope: () => SCOPE,
       readDetails: vi.fn(async () => undefined),

@@ -297,6 +297,7 @@ function ColumnWorkspaceControls({
   const jobScope = jobDetailsTarget === "selected-job"
     ? snapshot.jobScoped.currentJobScope
     : undefined;
+  const manualReadStatus = snapshot.jobScoped.manualReadStatus;
   const detailRead = snapshot.jobScoped.selectedJobRead;
   const attemptState = snapshot.jobScoped.executionAttempts;
   const attempts = jobScope === undefined
@@ -336,10 +337,6 @@ function ColumnWorkspaceControls({
     selectedJob.observation === "current";
   const selectedJobInputIsLoading = selectedJobIsCurrent &&
     selectedJobDetailReadIsRunningFor(detailRead, selectedJobScope);
-  const detailReadIsCurrent = selectedJobDetailReadIsRunningFor(
-    detailRead,
-    jobScope
-  );
   const projectsLoading = projectDiscovery.status === "running";
   const analysesLoading = analysisKindState.status === "running" &&
     analysisStateIsCurrent;
@@ -802,13 +799,13 @@ function ColumnWorkspaceControls({
             busy={createdJobRead?.status === "pending" ||
               createdJobRead?.status === "running" ||
               (jobDetailsTarget === "selected-job" &&
-                selectedJobInputIsLoading)}
+                (selectedJobInputIsLoading ||
+                  manualReadStatus === "automatic-loading"))}
             disabled={
               createdJobRead === undefined
                 ? jobDetailsTarget !== "selected-job" ||
                   !selectedJobActionsAdmitted ||
-                  (attemptState.status === "running" && attemptStateIsCurrent) ||
-                  (resultList.status === "running" && resultListIsCurrent)
+                  manualReadStatus !== "ready"
                 : jobCreateMode.kind !== "committed" ||
                   !jobCreateMode.committedReadAllowed
             }
@@ -830,6 +827,7 @@ function ColumnWorkspaceControls({
           selectedJob={selectedJobDetailsPanel}
           selectedJobIsCurrent={selectedJobIsCurrent}
           selectedJobInputIsLoading={selectedJobInputIsLoading}
+          manualReadStatus={manualReadStatus}
           providerSelection={providerSelection}
           providerSelectionActions={providerSelectionPanel.actions}
           providerSelectionEditActions={providerSelectionPanel.editActions}
@@ -850,12 +848,9 @@ function ColumnWorkspaceControls({
         actions={(
           <ColumnRefreshButton
             label="Refresh attempts"
-            busy={attemptsLoading}
-            disabled={
-              jobScope === undefined ||
-              detailReadIsCurrent ||
-              (resultList.status === "running" && resultListIsCurrent)
-            }
+            busy={jobScope !== undefined &&
+              (attemptsLoading || manualReadStatus === "automatic-loading")}
+            disabled={jobScope === undefined || manualReadStatus !== "ready"}
             onClick={commands.executionAttempts.refresh}
           />
         )}
@@ -887,12 +882,9 @@ function ColumnWorkspaceControls({
         actions={(
           <ColumnRefreshButton
             label="Refresh results"
-            busy={resultsLoading}
-            disabled={
-              jobScope === undefined ||
-              detailReadIsCurrent ||
-              (attemptState.status === "running" && attemptStateIsCurrent)
-            }
+            busy={jobScope !== undefined &&
+              (resultsLoading || manualReadStatus === "automatic-loading")}
+            disabled={jobScope === undefined || manualReadStatus !== "ready"}
             onClick={commands.analysisResults.refresh}
           />
         )}

@@ -32,7 +32,6 @@ describe("Workspace authentication-verification ownership", () => {
     expect(workspaceSource).toContain(
       "owns: authenticationVerificationController.owns"
     );
-    expect(workspaceSource).not.toContain("usePublishedState");
     expect(workspaceSource).not.toContain(
       "type AuthenticationVerificationState"
     );

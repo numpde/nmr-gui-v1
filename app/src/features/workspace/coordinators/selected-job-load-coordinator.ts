@@ -4,12 +4,12 @@ import type { SelectedJob } from "../selected-job-state";
 
 export type SelectedJobLoadState = {
   generation: number;
-  pendingScope: JobRequestScope | undefined;
   settlement: Promise<void>;
 };
 
 export type SelectedJobLoadPorts = Readonly<{
   state: SelectedJobLoadState;
+  publishPendingScope: (scope: JobRequestScope | undefined) => void;
   candidate: SelectedJob | null;
   readCurrentJobScope: () => JobRequestScope | undefined;
   readDetails: (candidate: SelectedJob) => Promise<void>;
@@ -22,7 +22,7 @@ export function startSelectedJobLoad(ports: SelectedJobLoadPorts): void {
   const generation = ports.state.generation + 1;
   ports.state.generation = generation;
   const scope = ports.readCurrentJobScope();
-  ports.state.pendingScope = scope;
+  ports.publishPendingScope(scope);
   if (scope === undefined) return;
   const run = ports.state.settlement.then(async () => {
     if (!loadIsCurrent(ports, scope, generation)) return;
@@ -30,7 +30,7 @@ export function startSelectedJobLoad(ports: SelectedJobLoadPorts): void {
       await loadSelectedJob(ports, scope, generation);
     } finally {
       if (ports.state.generation === generation) {
-        ports.state.pendingScope = undefined;
+        ports.publishPendingScope(undefined);
       }
     }
   });

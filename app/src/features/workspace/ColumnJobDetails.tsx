@@ -40,6 +40,7 @@ import type { ColumnJobProviderSelection } from "./column-job-provider-selection
 import type { JobProviderSelectionEditActions } from "./job-panel-bindings";
 import type { SelectedJob } from "./selected-job-state";
 import { useSelectedJobDescriptionEditor } from "./use-selected-job-description-editor";
+import type { SelectedJobManualReadStatus } from "./workspace-view";
 
 export type ColumnJobDetailsTarget = "job-create" | "selected-job";
 
@@ -49,6 +50,7 @@ export function ColumnJobDetails({
   selectedJob,
   selectedJobIsCurrent,
   selectedJobInputIsLoading,
+  manualReadStatus,
   providerSelection,
   providerSelectionActions,
   providerSelectionEditActions,
@@ -63,6 +65,7 @@ export function ColumnJobDetails({
   selectedJob: SelectedJobDetailsPanelProps;
   selectedJobIsCurrent: boolean;
   selectedJobInputIsLoading: boolean;
+  manualReadStatus: SelectedJobManualReadStatus;
   providerSelection: ColumnJobProviderSelection;
   providerSelectionActions: JobProviderSelectionPanelActions;
   providerSelectionEditActions: JobProviderSelectionEditActions;
@@ -114,6 +117,7 @@ export function ColumnJobDetails({
               <SelectedJobDetails
                 selected={selected}
                 inputIsLoading={selectedJobInputIsLoading}
+                manualReadStatus={manualReadStatus}
                 actions={selectedJob.actions}
                 providerSelection={providerSelection}
                 providerSelectionActions={providerSelectionActions}
@@ -127,6 +131,7 @@ export function ColumnJobDetails({
         <ColumnJobStateUpdate
           model={visibleStateUpdate ?? { kind: "hidden" }}
           actions={stateUpdate.actions}
+          manualReadStatus={manualReadStatus}
           {...(retainedDesiredState === undefined
             ? {}
             : { retainedDesiredState })}
@@ -332,6 +337,7 @@ function JobCreateActions({
 function SelectedJobDetails({
   selected,
   inputIsLoading,
+  manualReadStatus,
   actions,
   providerSelection,
   providerSelectionActions,
@@ -339,6 +345,7 @@ function SelectedJobDetails({
 }: Readonly<{
   selected: SelectedJobDetailsView;
   inputIsLoading: boolean;
+  manualReadStatus: SelectedJobManualReadStatus;
   actions: SelectedJobDetailsPanelProps["actions"];
   providerSelection: ColumnJobProviderSelection;
   providerSelectionActions: JobProviderSelectionPanelActions;
@@ -378,11 +385,13 @@ function SelectedJobDetails({
         <SelectedJobSpecification
           selected={selected}
           inputIsLoading={inputIsLoading}
+          manualReadStatus={manualReadStatus}
           actions={actions}
         />
       </section>
       <JobProviderSelection
         selection={providerSelection}
+        manualReadStatus={manualReadStatus}
         actions={providerSelectionActions}
         editActions={providerSelectionEditActions}
       />
@@ -465,10 +474,12 @@ function ColumnJobDescriptionEditor({
 
 function JobProviderSelection({
   selection,
+  manualReadStatus,
   actions,
   editActions
 }: Readonly<{
   selection: ColumnJobProviderSelection;
+  manualReadStatus: SelectedJobManualReadStatus;
   actions: JobProviderSelectionPanelActions;
   editActions: JobProviderSelectionEditActions;
 }>) {
@@ -500,9 +511,10 @@ function JobProviderSelection({
           <button
             type="button"
             disabled={state.kind === "unknown"
-              ? state.loading
-              : !state.canLoad}
-            aria-busy={state.kind === "unknown" && state.loading}
+              ? state.loading || manualReadStatus !== "ready"
+              : !state.canLoad || manualReadStatus !== "ready"}
+            aria-busy={manualReadStatus === "automatic-loading" ||
+              (state.kind === "unknown" && state.loading)}
             onClick={actions.onRead}
           >Load</button>
         ) : state.kind === "ready" ? (
@@ -611,10 +623,12 @@ function AdditionalJobDetails({
 function SelectedJobSpecification({
   selected,
   inputIsLoading,
+  manualReadStatus,
   actions
 }: Readonly<{
   selected: SelectedJobDetailsView;
   inputIsLoading: boolean;
+  manualReadStatus: SelectedJobManualReadStatus;
   actions: SelectedJobDetailsPanelProps["actions"];
 }>) {
   switch (selected.specification.kind) {
@@ -631,6 +645,8 @@ function SelectedJobSpecification({
           className="column-workspace__symbol-action"
           type="button"
           aria-label="Retry loading analysis input"
+          disabled={manualReadStatus !== "ready"}
+          aria-busy={manualReadStatus === "automatic-loading"}
           onClick={actions.onReadSpecification}
         ><span aria-hidden="true">↻</span></button>
       </div>;

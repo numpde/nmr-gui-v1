@@ -6,14 +6,17 @@ import type { JobAdmissionState } from "../../api/job-state";
 import { AdmittedButton } from "../../ui/AdmittedButton";
 import { StableButtonLabel } from "../../ui/StableButtonLabel";
 import { columnJobStateActionLabel } from "./column-job-state-display";
+import type { SelectedJobManualReadStatus } from "./workspace-view";
 
 export function ColumnJobStateUpdate({
   model,
   actions,
+  manualReadStatus,
   retainedDesiredState
 }: Readonly<{
   model: JobStateUpdatePanelModel;
   actions: JobStateUpdateActions;
+  manualReadStatus: SelectedJobManualReadStatus;
   retainedDesiredState?: JobAdmissionState;
 }>) {
   if (model.kind === "hidden") {
@@ -87,6 +90,8 @@ export function ColumnJobStateUpdate({
         {refreshCandidate === undefined ? null : (
           <button
             type="button"
+            disabled={manualReadStatus !== "ready"}
+            aria-busy={manualReadStatus === "automatic-loading"}
             onClick={() => actions.onRefresh(refreshCandidate)}
           >
             Refresh Job
