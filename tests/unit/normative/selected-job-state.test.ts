@@ -17,9 +17,13 @@ import {
   retainSelectedJobObservation,
   selectJobRead,
   selectedJobRequestTarget,
+  selectedJobResourceSelection,
   selectJobSnapshot
 } from "../../../src/features/workspace/selected-job-state";
-import { jobSelectionTarget } from "../../../src/features/workspace/job-request-scope";
+import {
+  jobRequestScope,
+  jobSelectionTarget
+} from "../../../src/features/workspace/job-request-scope";
 import { testJobSpecification } from "../helpers/job-specification";
 
 const scope = {
@@ -173,6 +177,24 @@ describe("selected Job state", () => {
     expect(reselectJobSnapshot(conflicted, retained)).toBe(conflicted);
     expect(selectedJobRequestTarget(retained)).toBe(retained?.target);
     expect(selectedJobRequestTarget(conflicted)).toBeUndefined();
+  });
+
+  it("keeps identity conflict authoritative over an admitted Job scope", () => {
+    const selected = selectJobSnapshot(scope, job());
+    const conflicted = replaceSelectedJobSnapshot(selected, job({
+      operationRef: requireOperationRef(
+        "test operation",
+        "operation:22222222-2222-4222-8222-222222222222"
+      )
+    }))!;
+    const currentJobScope = jobRequestScope(
+      scope,
+      conflicted.target.selection
+    );
+
+    expect(selectedJobResourceSelection(conflicted, currentJobScope)).toEqual({
+      identityConflictJobRef: conflicted.target.selection
+    });
   });
 
   it("reconciles current re-selection instead of replacing identity", () => {

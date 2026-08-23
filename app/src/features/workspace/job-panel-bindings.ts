@@ -24,7 +24,7 @@ import {
 } from "./analysis-provider-discovery-state";
 import { jobProviderSelectionPanelModel } from "./job-provider-selection-panel-model";
 import { jobProviderSelectionEditIsCancelable } from "./job-provider-selection-workflow";
-import type { SelectedJobResourceSelection } from "./selected-job-state";
+import { selectedJobResourceSelection } from "./selected-job-state";
 import type { AnalysisProviderListItem } from "../../api/analysis-provider-list";
 import {
   jobStateUpdatePanelModel,
@@ -231,10 +231,10 @@ export function jobProviderSelectionPanelProps({
   const mutationAllowed = selectedJob?.observation === "current";
   const currentJobScope = snapshot.jobScoped.currentJobScope;
   const workflow = snapshot.jobScoped.providerSelection.workflow;
-  const selectedResource: SelectedJobResourceSelection =
-    selectedJob?.observation === "conflicted"
-      ? { identityConflictJobRef: selectedJob.target.selection }
-      : currentJobScope === undefined ? {} : { currentJobScope };
+  const selectedResource = selectedJobResourceSelection(
+    selectedJob,
+    currentJobScope
+  );
   const providerScope = snapshot.analysisProvider.currentScope;
   const directoryApplicable = providerScope !== undefined &&
     selectedJob !== undefined &&

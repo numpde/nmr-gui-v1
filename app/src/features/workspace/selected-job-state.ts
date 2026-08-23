@@ -81,6 +81,16 @@ export type SelectedJobResourceSelection =
       identityConflictJobRef: JobRef;
     };
 
+export function selectedJobResourceSelection(
+  selectedJob: SelectedJobState,
+  currentJobScope: JobRequestScope | undefined
+): SelectedJobResourceSelection {
+  if (selectedJob?.observation === "conflicted") {
+    return { identityConflictJobRef: selectedJob.target.selection };
+  }
+  return currentJobScope === undefined ? {} : { currentJobScope };
+}
+
 export type SelectedJobReconciliation = Readonly<{
   state: SelectedJobState;
   conflict: boolean;

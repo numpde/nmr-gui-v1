@@ -5,7 +5,7 @@ import "../../styles/app.css";
 
 import type { ExecutionAttemptsPanelProps } from "./ExecutionAttemptsPanel";
 import type { AnalysisResultsPanelProps } from "./AnalysisResultsPanel";
-import type { SelectedJobResourceSelection } from "./selected-job-state";
+import { selectedJobResourceSelection } from "./selected-job-state";
 import { ProjectScopePanel } from "./ProjectScopePanel";
 import { projectScopePanelModel } from "./project-scope-panel-model";
 import { JobCreatePanel } from "./JobCreatePanel";
@@ -164,9 +164,10 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
   const selectedJobDescription = selectedJob?.observation === "conflicted"
     ? undefined
     : selectedJob?.snapshot.description;
-  const selectedResource: SelectedJobResourceSelection = selectedJob?.observation === "conflicted"
-    ? { identityConflictJobRef: selectedJob.target.selection }
-    : currentJobScope === undefined ? {} : { currentJobScope };
+  const selectedResource = selectedJobResourceSelection(
+    selectedJob,
+    currentJobScope
+  );
   const selectedJobDetailsPanel = selectedJobDetailsPanelProps({
     snapshot,
     commands
