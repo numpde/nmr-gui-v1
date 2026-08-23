@@ -123,7 +123,6 @@ describe("ColumnWorkspace", () => {
     const continueProjects = vi.fn();
     const refreshAnalysisKinds = vi.fn();
     const continueAnalysisKinds = vi.fn();
-    const continueAnalysisKindsPreservingProviderEdit = vi.fn();
     const refreshJobs = vi.fn();
     const continueJobs = vi.fn();
     const refreshProviders = vi.fn();
@@ -329,7 +328,6 @@ describe("ColumnWorkspace", () => {
         continueProjects,
         refreshAnalysisKinds,
         continueAnalysisKinds,
-        continueAnalysisKindsPreservingProviderEdit,
         refreshAnalysisKindsPreservingProviderEdit: refreshAnalysisKinds,
         selectProject,
         selectAnalysisKind,
@@ -545,6 +543,16 @@ describe("ColumnWorkspace", () => {
     view.rerender(<ColumnWorkspaceView
       snapshot={{
         ...providerDraftSnapshot,
+        projectScope: {
+          ...providerDraftSnapshot.projectScope,
+          analysisKindDiscovery: {
+            ...(providerDraftSnapshot.projectScope.analysisKindDiscovery as Extract<
+              WorkspaceSnapshot["projectScope"]["analysisKindDiscovery"],
+              { status: "success" }
+            >),
+            nextCursor: testAnalysisKindListCursor("a2luZA")
+          }
+        },
         analysisProvider: {
           ...providerDraftSnapshot.analysisProvider,
           state: {
@@ -560,6 +568,9 @@ describe("ColumnWorkspace", () => {
     }).disabled).toBe(false);
     expect(screen.getByRole<HTMLButtonElement>("button", {
       name: "Load more providers"
+    }).disabled).toBe(false);
+    expect(screen.getByRole<HTMLButtonElement>("button", {
+      name: "Load more analyses"
     }).disabled).toBe(false);
     view.rerender(<ColumnWorkspaceView
       snapshot={providerDraftSnapshot}
@@ -1091,18 +1102,15 @@ describe("ColumnWorkspace", () => {
     />);
     const continuationButtons = [
       ["Load more projects", continueProjects],
-      [
-        "Load more analyses",
-        continueAnalysisKindsPreservingProviderEdit
-      ],
+      ["Load more analyses", continueAnalysisKinds],
       ["Load more providers", continueProviders],
       ["Load more jobs", continueJobs],
       ["Load more attempts", continueAttempts],
       ["Load more results", continueResults]
     ] as const;
-    continuationButtons.forEach(([name, command], index) => {
+    continuationButtons.forEach(([name, command]) => {
       const button = screen.getByRole("button", { name });
-      if (index === 0) expect(button.textContent).toBe("↓");
+      expect(button.textContent).toBe("↓");
       expect(button.closest("header")).toBeNull();
       expect(button.parentElement?.classList).toContain(
         "column-workspace__content"

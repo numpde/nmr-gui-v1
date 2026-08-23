@@ -184,7 +184,6 @@ export type WorkspaceCommands = Readonly<{
     refreshAnalysisKinds: () => void;
     refreshAnalysisKindsPreservingProviderEdit: () => void;
     continueAnalysisKinds: () => void;
-    continueAnalysisKindsPreservingProviderEdit: () => void;
     selectAnalysisKind: (analysisKindRef: AnalysisKindRef | null) => void;
     selectAnalysisKindPreservingProviderEdit: (
       analysisKindRef: AnalysisKindRef | null

@@ -588,13 +588,8 @@ function ColumnWorkspaceControls({
             label="Load more analyses"
             busy={analysesContinuing}
             available={analysisContinuationAvailable}
-            blocked={
-              snapshot.projectScope.analysisKindReadDisabled ||
-              providerEditKeepsJobAnalysis
-            }
-            onClick={
-              commands.projectScope.continueAnalysisKindsPreservingProviderEdit
-            }
+            blocked={snapshot.projectScope.analysisKindReadDisabled}
+            onClick={commands.projectScope.continueAnalysisKinds}
           />
         </div>
       </WorkspaceColumn>

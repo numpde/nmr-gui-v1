@@ -86,7 +86,6 @@ describe("Job-list panel model", () => {
       response: null,
       cursorHistory: []
     })).toMatchObject({
-      readBlocked: false,
       header: { busy: true },
       body: { kind: "initial-loading", message: "Loading jobs." }
     });

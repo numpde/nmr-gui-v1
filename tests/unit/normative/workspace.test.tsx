@@ -3518,7 +3518,6 @@ describe("Workspace credential and signed workflows", () => {
     const user = userEvent.setup();
     let staleCompoundEdit: (() => void) | undefined;
     let staleAnalysisRefresh: (() => void) | undefined;
-    let staleAnalysisContinuation: (() => void) | undefined;
     let staleAnalysisSelection: (() => void) | undefined;
     const JobAnalysisProviderEditView = forwardRef<
       CredentialImportViewHandle,
@@ -3547,8 +3546,6 @@ describe("Workspace credential and signed workflows", () => {
         staleCompoundEdit = binding.actions.onBeginEdit;
         staleAnalysisRefresh =
           commands.projectScope.refreshAnalysisKindsPreservingProviderEdit;
-        staleAnalysisContinuation =
-          commands.projectScope.continueAnalysisKindsPreservingProviderEdit;
         staleAnalysisSelection = () =>
           commands.projectScope.selectAnalysisKindPreservingProviderEdit(
             testAnalysisKindRef("nmr_short")
@@ -3645,7 +3642,6 @@ describe("Workspace credential and signed workflows", () => {
 
     if (
       staleCompoundEdit === undefined || staleAnalysisRefresh === undefined ||
-      staleAnalysisContinuation === undefined ||
       staleAnalysisSelection === undefined
     ) throw new Error("Expected captured v1b Analysis/provider commands.");
     await user.click(screen.getByRole("button", {
@@ -3675,7 +3671,6 @@ describe("Workspace credential and signed workflows", () => {
     expect(runAnalysisProviderList.mock.calls[1]?.[0].signedRequest.url)
       .toContain("analysis_kind_ref=nmr");
     act(staleAnalysisRefresh);
-    act(staleAnalysisContinuation);
     act(staleAnalysisSelection);
     expect(runAnalysisKindList).toHaveBeenCalledTimes(2);
     expect((screen.getByLabelText("Analysis kind") as HTMLSelectElement).value)

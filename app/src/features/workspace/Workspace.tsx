@@ -1778,10 +1778,6 @@ export function Workspace({
       },
       continueAnalysisKinds:
         directoryDiscoveryReadCoordinator.analysisKinds.continue,
-      continueAnalysisKindsPreservingProviderEdit: () => {
-        if (jobProviderSelectionEditIsActive(readJobProviderSelection())) return;
-        directoryDiscoveryReadCoordinator.analysisKinds.continue();
-      },
       selectAnalysisKind: selectAnalysisKindRef,
       selectAnalysisKindPreservingProviderEdit: (analysisKindRef) => {
         if (jobProviderSelectionEditIsActive(readJobProviderSelection())) return;
