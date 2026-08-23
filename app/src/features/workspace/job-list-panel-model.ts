@@ -62,7 +62,6 @@ export type JobListPanelModelInput = Readonly<{
   currentScope: ProjectRequestScope | undefined;
   selectedJobRef: JobRef | null;
   selectionDisabled: boolean;
-  selectedProjectRef: ProjectRef | null;
   descriptionUpdate: JobDescriptionUpdateState;
 }>;
 
@@ -91,7 +90,7 @@ function failureMessage(
 
 function headerScope(
   read: JobListReadAdmission,
-  selectedProjectRef: ProjectRef | null
+  currentScope: ProjectRequestScope | undefined
 ): JobListHeaderScopeView {
   if (read.status === "blocked") {
     if (read.reason === "description-mutating") {
@@ -101,9 +100,12 @@ function headerScope(
       });
     }
   }
-  return selectedProjectRef === null
+  return currentScope === undefined
     ? Object.freeze({ kind: "message", message: "No project selected." })
-    : Object.freeze({ kind: "selected-project", projectRef: selectedProjectRef });
+    : Object.freeze({
+        kind: "selected-project",
+        projectRef: currentScope.projectRef
+      });
 }
 
 function retainedResponse(state: JobListState): JobListSuccess | null {
@@ -146,7 +148,6 @@ export function jobListPanelModel({
   currentScope,
   selectedJobRef,
   selectionDisabled,
-  selectedProjectRef,
   descriptionUpdate
 }: JobListPanelModelInput): JobListPanelModel {
   const read = jobListReadAdmission(state, descriptionUpdate, currentScope);
@@ -163,7 +164,7 @@ export function jobListPanelModel({
     lastRefreshedAt: visibleState.status === "idle"
       ? null
       : visibleState.lastRefreshedAt ?? null,
-    context: headerScope(read, selectedProjectRef)
+    context: headerScope(read, currentScope)
   });
   const readBlocked = read.status === "blocked";
   if (visibleState.status === "idle") {

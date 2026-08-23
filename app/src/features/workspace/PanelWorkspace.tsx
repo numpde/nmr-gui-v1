@@ -152,7 +152,6 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
     model: jobListPanelModel({
       ...snapshot.jobList,
       currentScope: project.currentScope,
-      selectedProjectRef: project.selectedProjectRef,
       selectedJobRef: selectedJob?.target.selection ?? null,
       descriptionUpdate: snapshot.jobScoped.descriptionUpdate
     }),

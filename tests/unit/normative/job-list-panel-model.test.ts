@@ -80,7 +80,6 @@ function model(state: JobListState) {
     currentScope: scope,
     selectedJobRef: null,
     selectionDisabled: false,
-    selectedProjectRef: scope.projectRef,
     descriptionUpdate: idleDescriptionUpdate
   });
 }
@@ -109,7 +108,6 @@ describe("Job-list panel model", () => {
       currentScope: undefined,
       selectedJobRef: null,
       selectionDisabled: false,
-      selectedProjectRef: null,
       descriptionUpdate: idleDescriptionUpdate
     });
     expect(noProject).toMatchObject({
@@ -122,7 +120,6 @@ describe("Job-list panel model", () => {
       currentScope: scope,
       selectedJobRef: null,
       selectionDisabled: false,
-      selectedProjectRef: scope.projectRef,
       descriptionUpdate: preparingDescriptionUpdate
     });
     expect(descriptionMutating).toMatchObject({
@@ -145,7 +142,6 @@ describe("Job-list panel model", () => {
       currentScope: scope,
       selectedJobRef: null,
       selectionDisabled: false,
-      selectedProjectRef: scope.projectRef,
       descriptionUpdate: idleDescriptionUpdate
     });
     expect(running).toMatchObject({
@@ -255,7 +251,6 @@ describe("Job-list panel model", () => {
       currentScope: scope,
       selectedJobRef: snapshot.jobRef,
       selectionDisabled: true,
-      selectedProjectRef: scope.projectRef,
       descriptionUpdate: idleDescriptionUpdate
     });
     expect(projected.body).toMatchObject({
@@ -280,11 +275,16 @@ describe("Job-list panel model", () => {
         currentScope,
         selectedJobRef: null,
         selectionDisabled: false,
-        selectedProjectRef: currentScope.projectRef,
         descriptionUpdate: idleDescriptionUpdate
       });
       expect(projected).toMatchObject({
-        header: { busy: false },
+        header: {
+          busy: false,
+          context: {
+            kind: "selected-project",
+            projectRef: currentScope.projectRef
+          }
+        },
         body: { kind: "idle" }
       });
     }
