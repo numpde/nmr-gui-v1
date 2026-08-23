@@ -6,9 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireOperationRef } from "../../../src/api/operation-ref";
 import {
-  SelectedJobDetailsPanel,
-  type SelectedJobDetailsPanelActions
+  SelectedJobDetailsPanel as DetachedSelectedJobDetailsPanel,
+  type SelectedJobDetailsPanelActions,
+  type SelectedJobDetailsPanelProps
 } from "../../../src/features/workspace/SelectedJobDetailsPanel";
+import type { SelectedJobManualReadStatus } from "../../../src/features/workspace/workspace-view";
 import type {
   JobDescriptionRecoveryView,
   SelectedJobDescriptionUpdateView,
@@ -76,6 +78,17 @@ function actions(
 
 afterEach(cleanup);
 
+function SelectedJobDetailsPanel(
+  props: Omit<SelectedJobDetailsPanelProps, "manualReadStatus"> & Readonly<{
+    manualReadStatus?: SelectedJobManualReadStatus;
+  }>
+) {
+  return <DetachedSelectedJobDetailsPanel
+    {...props}
+    manualReadStatus={props.manualReadStatus ?? "ready"}
+  />;
+}
+
 describe("SelectedJobDetailsPanel", () => {
   it("renders no selection, detached facts, and specification states", async () => {
     const user = userEvent.setup();
@@ -101,6 +114,19 @@ describe("SelectedJobDetailsPanel", () => {
       name: "Try loading analysis input again"
     }));
     expect(onReadSpecification).toHaveBeenCalledOnce();
+    rerender(<SelectedJobDetailsPanel
+      model={model(selected({
+        retained: true,
+        specification: { kind: "error", message: "Detail failed." }
+      }))}
+      actions={bound}
+      manualReadStatus="automatic-loading"
+    />);
+    const blockedRetry = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Try loading analysis input again"
+    });
+    expect(blockedRetry.disabled).toBe(true);
+    expect(blockedRetry.getAttribute("aria-busy")).toBe("true");
 
     const loaded: SelectedJobSpecificationView = {
       kind: "loaded",

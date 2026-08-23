@@ -8292,6 +8292,15 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(await findJobListRadio("job:first"));
 
     await waitFor(() => expect(runJobRead).toHaveBeenCalledOnce());
+    for (const name of [
+      "Refresh provider selection",
+      "Refresh execution attempts",
+      "Refresh results"
+    ]) {
+      const action = screen.getByRole<HTMLButtonElement>("button", { name });
+      expect(action.disabled).toBe(true);
+      expect(action.getAttribute("aria-busy")).toBe("true");
+    }
     await user.click(screen.getByRole("button", { name: "Refresh execution attempts" }));
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
     expect(runJobExecutionAttemptList).not.toHaveBeenCalled();

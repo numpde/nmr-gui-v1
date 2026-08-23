@@ -18,7 +18,10 @@ import type {
   SelectedJobDescriptionUpdateView,
   SelectedJobDetailsView
 } from "./selected-job-details-panel-model";
-import type { SelectedJobDetailsPanelProps } from "./SelectedJobDetailsPanel";
+import type {
+  SelectedJobDetailsPanelActions,
+  SelectedJobDetailsPanelBinding
+} from "./SelectedJobDetailsPanel";
 import { ColumnJobStateUpdate } from "./ColumnJobStateUpdate";
 import { columnJobStateSentence } from "./column-job-state-display";
 import type { JobStateUpdateBinding } from "./job-state-update-panel-model";
@@ -62,7 +65,7 @@ export function ColumnJobDetails({
 }: Readonly<{
   target: ColumnJobDetailsTarget;
   jobCreate: JobCreatePanelProps;
-  selectedJob: SelectedJobDetailsPanelProps;
+  selectedJob: SelectedJobDetailsPanelBinding;
   selectedJobIsCurrent: boolean;
   selectedJobInputIsLoading: boolean;
   manualReadStatus: SelectedJobManualReadStatus;
@@ -346,7 +349,7 @@ function SelectedJobDetails({
   selected: SelectedJobDetailsView;
   inputIsLoading: boolean;
   manualReadStatus: SelectedJobManualReadStatus;
-  actions: SelectedJobDetailsPanelProps["actions"];
+  actions: SelectedJobDetailsPanelActions;
   providerSelection: ColumnJobProviderSelection;
   providerSelectionActions: JobProviderSelectionPanelActions;
   providerSelectionEditActions: JobProviderSelectionEditActions;
@@ -404,7 +407,7 @@ function ColumnJobDescriptionEditor({
   actions
 }: Readonly<{
   selected: SelectedJobDetailsView;
-  actions: SelectedJobDetailsPanelProps["actions"];
+  actions: SelectedJobDetailsPanelActions;
 }>) {
   const editor = useSelectedJobDescriptionEditor(selected);
   return (
@@ -629,7 +632,7 @@ function SelectedJobSpecification({
   selected: SelectedJobDetailsView;
   inputIsLoading: boolean;
   manualReadStatus: SelectedJobManualReadStatus;
-  actions: SelectedJobDetailsPanelProps["actions"];
+  actions: SelectedJobDetailsPanelActions;
 }>) {
   switch (selected.specification.kind) {
     case "loaded":
@@ -665,7 +668,7 @@ function JobDescriptionRecovery({
   actions
 }: Readonly<{
   recovery: JobDescriptionRecoveryView;
-  actions: SelectedJobDetailsPanelProps["actions"];
+  actions: SelectedJobDetailsPanelActions;
 }>) {
   return (
     <article className="column-workspace__item">
@@ -689,7 +692,7 @@ function SelectedJobDescriptionUpdate({
 }: Readonly<{
   update: SelectedJobDescriptionUpdateView;
   statusMessage: string;
-  actions: SelectedJobDetailsPanelProps["actions"];
+  actions: SelectedJobDetailsPanelActions;
 }>) {
   switch (update.kind) {
     case "none":
@@ -719,7 +722,7 @@ function JobRecoveryActions({
     SelectedJobDescriptionUpdateView,
     { kind: "unconfirmed" | "not-tracked" }
   >;
-  actions: SelectedJobDetailsPanelProps["actions"];
+  actions: SelectedJobDetailsPanelActions;
 }>) {
   return recovery.kind === "unconfirmed" ? (
     <button type="button" onClick={actions.onPauseDescriptionRecovery}>

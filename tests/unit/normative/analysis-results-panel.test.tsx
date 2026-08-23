@@ -120,6 +120,7 @@ function ProjectedAnalysisResultsPanel(props: Parameters<typeof AnalysisResultsP
   });
   return (
     <DetachedAnalysisResultsPanel
+      manualReadStatus="ready"
       model={model}
       actions={{
         onRefresh,

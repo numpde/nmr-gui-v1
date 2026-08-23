@@ -35,6 +35,7 @@ function ExecutionAttemptsPanel(props: {
 }) {
   return (
     <DetachedExecutionAttemptsPanel
+      manualReadStatus="ready"
       model={executionAttemptsPanelModel({
         state: props.listState,
         selection: props.identityConflictJobRef !== undefined

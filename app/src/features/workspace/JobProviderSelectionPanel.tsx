@@ -7,6 +7,8 @@ import type {
   JobProviderSelectionPanelModel,
   ProviderSelectionCandidateView
 } from "./job-provider-selection-panel-model";
+import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
+import type { SelectedJobManualReadStatus } from "./workspace-view";
 
 export type JobProviderSelectionPanelActions = Readonly<{
   onRead: () => void;
@@ -18,14 +20,26 @@ export type JobProviderSelectionPanelActions = Readonly<{
   onConfirm: () => void;
 }>;
 
-export type JobProviderSelectionPanelProps = Readonly<{
+export type JobProviderSelectionPanelBinding = Readonly<{
   model: JobProviderSelectionPanelModel;
   actions: JobProviderSelectionPanelActions;
 }>;
 
-export function JobProviderSelectionPanel({ model, actions }: JobProviderSelectionPanelProps) {
+export type JobProviderSelectionPanelProps = JobProviderSelectionPanelBinding & Readonly<{
+  manualReadStatus: SelectedJobManualReadStatus;
+}>;
+
+export function JobProviderSelectionPanel({
+  model,
+  actions,
+  manualReadStatus
+}: JobProviderSelectionPanelProps) {
   if (model.kind === "hidden") return null;
   const { context, readAction, currentSelection, failureMessage, editor, uncertainty } = model;
+  const admittedReadAction = selectedJobManualReadAction(manualReadStatus, {
+    blocked: readAction.state === "disabled",
+    busy: readAction.state === "busy"
+  });
   return (
     <section className="workspace-panel" aria-label="Selected Analysis providers">
       <div className="job-list-controls">
@@ -49,8 +63,8 @@ export function JobProviderSelectionPanel({ model, actions }: JobProviderSelecti
         <button
           type="button"
           className="secondary-button"
-          disabled={readAction.state === "disabled"}
-          aria-busy={readAction.state === "busy"}
+          disabled={admittedReadAction.blocked}
+          aria-busy={admittedReadAction.busy}
           aria-label="Refresh provider selection"
           aria-describedby="job-provider-selection-scope"
           onClick={actions.onRead}

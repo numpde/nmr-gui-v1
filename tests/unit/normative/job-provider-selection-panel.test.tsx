@@ -2,12 +2,28 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { JobProviderSelectionPanel, type JobProviderSelectionPanelActions } from "../../../src/features/workspace/JobProviderSelectionPanel";
+import {
+  JobProviderSelectionPanel as DetachedJobProviderSelectionPanel,
+  type JobProviderSelectionPanelActions,
+  type JobProviderSelectionPanelProps
+} from "../../../src/features/workspace/JobProviderSelectionPanel";
 import type { JobProviderSelectionPanelModel } from "../../../src/features/workspace/job-provider-selection-panel-model";
+import type { SelectedJobManualReadStatus } from "../../../src/features/workspace/workspace-view";
 import { providerRef } from "../helpers/public-api-refs";
 
 function actions(overrides: Partial<JobProviderSelectionPanelActions> = {}): JobProviderSelectionPanelActions {
   return { onRead: vi.fn(), onBeginEdit: vi.fn(), onToggleProvider: vi.fn(), onClearDraft: vi.fn(), onPreview: vi.fn(), onCancelEdit: vi.fn(), onConfirm: vi.fn(), ...overrides };
+}
+
+function JobProviderSelectionPanel(
+  props: Omit<JobProviderSelectionPanelProps, "manualReadStatus"> & Readonly<{
+    manualReadStatus?: SelectedJobManualReadStatus;
+  }>
+) {
+  return <DetachedJobProviderSelectionPanel
+    {...props}
+    manualReadStatus={props.manualReadStatus ?? "ready"}
+  />;
 }
 afterEach(cleanup);
 
@@ -149,7 +165,7 @@ describe("JobProviderSelectionPanel", () => {
     expect(onBeginEdit).not.toHaveBeenCalled();
   });
 
-  it("keeps a busy read refresh clickable for supersession", async () => {
+  it("disables refresh while a provider read is running", async () => {
     const onRead = vi.fn();
     render(<JobProviderSelectionPanel model={{
       kind: "visible",
@@ -166,8 +182,9 @@ describe("JobProviderSelectionPanel", () => {
       name: "Refresh provider selection"
     });
     expect(button.textContent).toBe("Refresh");
-    expect((button as HTMLButtonElement).disabled).toBe(false);
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(button.getAttribute("aria-busy")).toBe("true");
     await userEvent.click(button);
-    expect(onRead).toHaveBeenCalledOnce();
+    expect(onRead).not.toHaveBeenCalled();
   });
 });

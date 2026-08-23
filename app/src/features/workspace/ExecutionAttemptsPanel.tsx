@@ -7,6 +7,8 @@ import type {
   ExecutionAttemptItemView,
   ExecutionAttemptsPanelModel
 } from "./execution-attempts-panel-model";
+import { selectedJobListReadActions } from "./selected-job-manual-read-action";
+import type { SelectedJobManualReadStatus } from "./workspace-view";
 
 export type ExecutionAttemptsPanelActions = Readonly<{
   onRefresh: () => void;
@@ -16,12 +18,15 @@ export type ExecutionAttemptsPanelActions = Readonly<{
 export type ExecutionAttemptsPanelProps = Readonly<{
   model: ExecutionAttemptsPanelModel;
   actions: ExecutionAttemptsPanelActions;
+  manualReadStatus: SelectedJobManualReadStatus;
 }>;
 
 export function ExecutionAttemptsPanel({
   model,
-  actions
+  actions,
+  manualReadStatus
 }: ExecutionAttemptsPanelProps) {
+  const readActions = selectedJobListReadActions(manualReadStatus, model);
   const scopeMessage = model.context.kind === "identity-conflict"
     ? <p id="execution-attempts-scope-status">Execution attempts are unavailable because identity details conflict for <strong>{model.context.jobRef}</strong>.</p>
     : model.context.kind === "no-job"
@@ -45,8 +50,8 @@ export function ExecutionAttemptsPanel({
         </div>
         <AdmittedButton
           className="secondary-button"
-          blocked={model.header.blocked}
-          busy={model.header.busy}
+          blocked={readActions.refresh.blocked}
+          busy={readActions.refresh.busy}
           aria-label="Refresh execution attempts"
           aria-describedby="execution-attempts-scope-status"
           onClick={actions.onRefresh}
@@ -69,7 +74,8 @@ export function ExecutionAttemptsPanel({
               <button
                 type="button"
                 className="secondary-button"
-                disabled={model.body.failure.disabled}
+                disabled={readActions.failure!.blocked}
+                aria-busy={readActions.failure!.busy}
                 onClick={model.body.failure.command === "continue"
                   ? actions.onContinue
                   : actions.onRefresh}
@@ -94,8 +100,8 @@ export function ExecutionAttemptsPanel({
             <button
               type="button"
               className="secondary-button"
-              disabled={model.body.continuation.state === "busy"}
-              aria-busy={model.body.continuation.state === "busy"}
+              disabled={readActions.continuation!.blocked}
+              aria-busy={readActions.continuation!.busy}
               onClick={actions.onContinue}
             >
               Load more execution attempts

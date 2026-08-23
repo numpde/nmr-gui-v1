@@ -13,6 +13,8 @@ import type {
   SelectedJobDetailsView
 } from "./selected-job-details-panel-model";
 import { useSelectedJobDescriptionEditor } from "./use-selected-job-description-editor";
+import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
+import type { SelectedJobManualReadStatus } from "./workspace-view";
 
 export type SelectedJobDetailsPanelActions = Readonly<{
   onSaveDescription: (description: string) => void;
@@ -23,14 +25,19 @@ export type SelectedJobDetailsPanelActions = Readonly<{
   onReadSpecification: () => void;
 }>;
 
-export type SelectedJobDetailsPanelProps = Readonly<{
+export type SelectedJobDetailsPanelBinding = Readonly<{
   model: SelectedJobDetailsPanelModel;
   actions: SelectedJobDetailsPanelActions;
 }>;
 
+export type SelectedJobDetailsPanelProps = SelectedJobDetailsPanelBinding & Readonly<{
+  manualReadStatus: SelectedJobManualReadStatus;
+}>;
+
 export function SelectedJobDetailsPanel({
   model,
-  actions
+  actions,
+  manualReadStatus
 }: SelectedJobDetailsPanelProps) {
   return (
     <>
@@ -54,6 +61,7 @@ export function SelectedJobDetailsPanel({
           key={model.selected.resourceKey}
           selected={model.selected}
           actions={actions}
+          manualReadStatus={manualReadStatus}
         />
       )}
     </>
@@ -133,10 +141,12 @@ function JobDescriptionRecoveryAction({
 
 function SelectedJobDescriptionEditor({
   selected,
-  actions
+  actions,
+  manualReadStatus
 }: Readonly<{
   selected: SelectedJobDetailsView;
   actions: SelectedJobDetailsPanelActions;
+  manualReadStatus: SelectedJobManualReadStatus;
 }>) {
   const editor = useSelectedJobDescriptionEditor(selected);
   const update = selected.descriptionUpdate;
@@ -213,7 +223,11 @@ function SelectedJobDescriptionEditor({
           ) : null}
         </div>
       </div>
-      <SpecificationView selected={selected} onRead={actions.onReadSpecification} />
+      <SpecificationView
+        selected={selected}
+        manualReadStatus={manualReadStatus}
+        onRead={actions.onReadSpecification}
+      />
       <PreviewFacts facts={[
         {
           label: "Reference",
@@ -247,11 +261,17 @@ function SelectedJobDescriptionEditor({
 
 function SpecificationView({
   selected,
+  manualReadStatus,
   onRead
 }: Readonly<{
   selected: SelectedJobDetailsView;
+  manualReadStatus: SelectedJobManualReadStatus;
   onRead: () => void;
 }>) {
+  const readAction = selectedJobManualReadAction(manualReadStatus, {
+    blocked: false,
+    busy: false
+  });
   switch (selected.specification.kind) {
     case "conflicted":
       return <p className="message-error" role="alert">
@@ -271,7 +291,13 @@ function SpecificationView({
         <p className="message-error" role="alert">
           {selected.specification.message}
         </p>
-        <button type="button" className="secondary-button" onClick={onRead}>
+        <button
+          type="button"
+          className="secondary-button"
+          disabled={readAction.blocked}
+          aria-busy={readAction.busy}
+          onClick={onRead}
+        >
           Try loading analysis input again
         </button>
       </div>;

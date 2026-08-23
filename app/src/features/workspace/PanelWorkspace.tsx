@@ -184,6 +184,7 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
     beginEditAllowed: true
   });
   const executionPanel: ExecutionAttemptsPanelProps = {
+    manualReadStatus: snapshot.jobScoped.manualReadStatus,
     model: executionAttemptsPanelModel({
       state: snapshot.jobScoped.executionAttempts,
       selection: selectedResource,
@@ -195,6 +196,7 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
     }
   };
   const resultsPanel: AnalysisResultsPanelProps = {
+    manualReadStatus: snapshot.jobScoped.manualReadStatus,
     model: analysisResultsPanelModel({
       state: snapshot.jobScoped.analysisResults,
       selection: selectedResource,
@@ -216,17 +218,25 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
       <AnalysisProviderDirectoryPanel model={analysisProviderPanel.model} actions={analysisProviderPanel.actions} />
       <JobListPanel model={jobListPanel.model} actions={jobListPanel.actions} />
       <section className="workspace-panel" aria-label="Selected Job">
-        <SelectedJobDetailsPanel model={selectedJobDetailsPanel.model} actions={selectedJobDetailsPanel.actions} />
+        <SelectedJobDetailsPanel
+          {...selectedJobDetailsPanel}
+          manualReadStatus={snapshot.jobScoped.manualReadStatus}
+        />
         <JobStateUpdatePanel
           model={stateUpdate.model}
           actions={stateUpdate.actions}
+          manualReadStatus={snapshot.jobScoped.manualReadStatus}
         />
         <JobDeletionPanel {...jobDeletion} />
         <JobCancellationPanel model={jobCancellationPanel.model} actions={jobCancellationPanel.actions} />
       </section>
-      <JobProviderSelectionPanel model={providerPanel.model} actions={providerPanel.actions} />
-      <ExecutionAttemptsPanel model={executionPanel.model} actions={executionPanel.actions} />
-      <AnalysisResultsPanel model={resultsPanel.model} actions={resultsPanel.actions} />
+      <JobProviderSelectionPanel
+        model={providerPanel.model}
+        actions={providerPanel.actions}
+        manualReadStatus={snapshot.jobScoped.manualReadStatus}
+      />
+      <ExecutionAttemptsPanel {...executionPanel} />
+      <AnalysisResultsPanel {...resultsPanel} />
       <DeveloperDetailsPanel model={developerPanel.model} />
     </>
   );

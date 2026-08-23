@@ -13,6 +13,8 @@ import type {
   AnalysisResultReadView,
   AnalysisResultsPanelModel
 } from "./analysis-results-panel-model";
+import { selectedJobListReadActions } from "./selected-job-manual-read-action";
+import type { SelectedJobManualReadStatus } from "./workspace-view";
 
 export type AnalysisResultsPanelActions = Readonly<{
   onRefresh: () => void;
@@ -24,12 +26,15 @@ export type AnalysisResultsPanelActions = Readonly<{
 export type AnalysisResultsPanelProps = Readonly<{
   model: AnalysisResultsPanelModel;
   actions: AnalysisResultsPanelActions;
+  manualReadStatus: SelectedJobManualReadStatus;
 }>;
 
 export function AnalysisResultsPanel({
   model,
-  actions
+  actions,
+  manualReadStatus
 }: AnalysisResultsPanelProps) {
+  const readActions = selectedJobListReadActions(manualReadStatus, model);
   const readStatusRef = useRef<HTMLDivElement>(null);
   const readInitiatorRef = useRef<HTMLButtonElement | null>(null);
   const readFocusOwned = useFocusOwnership(readInitiatorRef, false);
@@ -75,8 +80,8 @@ export function AnalysisResultsPanel({
         </div>
         <AdmittedButton
           className="secondary-button"
-          blocked={model.header.blocked}
-          busy={model.header.busy}
+          blocked={readActions.refresh.blocked}
+          busy={readActions.refresh.busy}
           aria-label="Refresh results"
           aria-describedby="analysis-results-scope-status"
           onClick={actions.onRefresh}
@@ -93,7 +98,8 @@ export function AnalysisResultsPanel({
               <button
                 type="button"
                 className="secondary-button"
-                disabled={model.body.failure.disabled}
+                disabled={readActions.failure!.blocked}
+                aria-busy={readActions.failure!.busy}
                 onClick={model.body.failure.command === "continue"
                   ? actions.onContinue
                   : actions.onRefresh}
@@ -150,8 +156,8 @@ export function AnalysisResultsPanel({
             <button
               type="button"
               className="secondary-button"
-              disabled={model.body.continuation.state === "busy"}
-              aria-busy={model.body.continuation.state === "busy"}
+              disabled={readActions.continuation!.blocked}
+              aria-busy={readActions.continuation!.busy}
               onClick={actions.onContinue}
             >
               Load more results

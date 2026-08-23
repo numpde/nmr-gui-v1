@@ -44,7 +44,8 @@ function panelProps(
 ) {
   return {
     model: jobStateUpdatePanelModel(state, selectedJob),
-    actions: panelActions
+    actions: panelActions,
+    manualReadStatus: "ready" as const
   };
 }
 
@@ -86,9 +87,20 @@ describe("JobStateUpdatePanel", () => {
       message: "The close outcome is not confirmed."
     };
     const { rerender } = render(
-      <JobStateUpdatePanel {...panelProps(unconfirmed, current, ports)} />
+      <JobStateUpdatePanel
+        {...panelProps(unconfirmed, current, ports)}
+        manualReadStatus="automatic-loading"
+      />
     );
     expect(screen.queryByRole("button", { name: "Close Job" })).toBeNull();
+    const refresh = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Refresh Job"
+    });
+    expect(refresh.disabled).toBe(true);
+    expect(refresh.getAttribute("aria-busy")).toBe("true");
+    rerender(
+      <JobStateUpdatePanel {...panelProps(unconfirmed, current, ports)} />
+    );
     await user.click(screen.getByRole("button", { name: "Refresh Job" }));
     expect(ports.onRefresh).toHaveBeenCalledWith(current);
 

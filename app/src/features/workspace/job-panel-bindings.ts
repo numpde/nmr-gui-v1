@@ -1,14 +1,14 @@
 /** Binds shared Job workflow state and commands to their existing panels. */
 import type { JobCreatePanelProps } from "./JobCreatePanel";
 import type { JobCancellationPanelProps } from "./JobCancellationPanel";
-import type { JobProviderSelectionPanelProps } from "./JobProviderSelectionPanel";
+import type { JobProviderSelectionPanelBinding } from "./JobProviderSelectionPanel";
 import type { JobDeletionBinding } from "./job-deletion-view";
 import {
   jobCreatePanelModel,
   jobCreateStartView
 } from "./job-create-panel-model";
 import { jobCancellationPanelModel } from "./job-cancellation-panel-model";
-import type { SelectedJobDetailsPanelProps } from "./SelectedJobDetailsPanel";
+import type { SelectedJobDetailsPanelBinding } from "./SelectedJobDetailsPanel";
 import {
   selectedJobDetailsPanelModel,
   type SelectedJobDetailsPanelModel
@@ -47,7 +47,7 @@ export type JobProviderSelectionDirectory =
       jobAnalysisSelectable: boolean;
     }>;
 
-export type JobProviderSelectionBinding = JobProviderSelectionPanelProps &
+export type JobProviderSelectionBinding = JobProviderSelectionPanelBinding &
   Readonly<{
     editActions: JobProviderSelectionEditActions;
     providerDirectory: JobProviderSelectionDirectory;
@@ -117,7 +117,7 @@ export function jobCreatePanelProps({
 export function selectedJobDetailsPanelProps({
   snapshot,
   commands
-}: WorkspaceViewProps): SelectedJobDetailsPanelProps {
+}: WorkspaceViewProps): SelectedJobDetailsPanelBinding {
   const selectedJob = snapshot.jobScoped.selectedJob;
   return {
     model: selectedJobDetailsModel(snapshot),

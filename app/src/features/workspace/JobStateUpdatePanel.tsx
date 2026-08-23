@@ -1,15 +1,20 @@
 import type { JobAdmissionState } from "../../api/job-state";
 import type { ReactNode } from "react";
 import type { JobStateUpdateBinding } from "./job-state-update-panel-model";
+import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
+import type { SelectedJobManualReadStatus } from "./workspace-view";
 
 export type JobStateUpdatePanelProps = Pick<
   JobStateUpdateBinding,
   "model" | "actions"
->;
+> & Readonly<{
+  manualReadStatus: SelectedJobManualReadStatus;
+}>;
 
 export function JobStateUpdatePanel({
   model,
-  actions
+  actions,
+  manualReadStatus
 }: JobStateUpdatePanelProps) {
   if (model.kind === "preparing") {
     return <StateUpdateGroup
@@ -39,11 +44,17 @@ export function JobStateUpdatePanel({
   }
   if (model.kind === "unconfirmed") {
     const refreshCandidate = model.refreshCandidate;
+    const refreshAction = selectedJobManualReadAction(manualReadStatus, {
+      blocked: false,
+      busy: false
+    });
     return <StateUpdateGroup alert={model.recovery.message}>
       {refreshCandidate === undefined ? null : (
         <button
           type="button"
           className="primary-button"
+          disabled={refreshAction.blocked}
+          aria-busy={refreshAction.busy}
           onClick={() => actions.onRefresh(refreshCandidate)}
         >
           Refresh Job
