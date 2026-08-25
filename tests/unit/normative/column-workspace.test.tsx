@@ -444,7 +444,7 @@ describe("ColumnWorkspace", () => {
         if (!this.classList.contains("column-provider-offering__description")) {
           return 0;
         }
-        return this.textContent === "Reference offering" ? 112 : 16;
+        return this.textContent === "Reference offering" ? 512 : 16;
       });
     vi.spyOn(HTMLElement.prototype, "clientHeight", "get")
       .mockImplementation(function (this: HTMLElement) {
@@ -1110,6 +1110,10 @@ describe("ColumnWorkspace", () => {
     expect(continueProviderOffering).toBe(document.activeElement);
     expect(continueProviderOffering.textContent).toBe("More");
     expect(continueProviderOffering.hasAttribute("aria-expanded")).toBe(false);
+    fireEvent.click(continueProviderOffering);
+    expect(within(providerCard).getByRole("button", {
+      name: "Show more of Reference provider offering"
+    })).toBe(revealProviderOffering);
     fireEvent.click(continueProviderOffering);
     const collapseProviderOffering = within(providerCard).getByRole("button", {
       name: "Show less of Reference provider offering"

@@ -81,7 +81,8 @@ import type { WorkspaceViewProps } from "./workspace-view";
 import { CopyValueButton } from "../../ui/CopyValueButton";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 
-const PROVIDER_OFFERING_PAGE_LINE_COUNT = 3;
+const PROVIDER_OFFERING_PREVIEW_LINE_COUNT = 3;
+const PROVIDER_OFFERING_REVEAL_LINE_COUNT = 12;
 
 export const ColumnWorkspaceView = forwardRef<
   CredentialImportViewHandle,
@@ -1064,26 +1065,26 @@ function ProviderOfferingDescription({
   providerLabel: string;
 }>) {
   const [visibleLineCount, setVisibleLineCount] = useState(
-    PROVIDER_OFFERING_PAGE_LINE_COUNT
+    PROVIDER_OFFERING_PREVIEW_LINE_COUNT
   );
   const [hasMore, setHasMore] = useState(false);
   const descriptionElement = useRef<HTMLParagraphElement>(null);
   const descriptionId = useId();
-  const expanded = visibleLineCount > PROVIDER_OFFERING_PAGE_LINE_COUNT;
+  const expanded = visibleLineCount > PROVIDER_OFFERING_PREVIEW_LINE_COUNT;
 
   const revealMoreOrCollapse = () => {
     if (hasMore) {
       setVisibleLineCount((current) => (
-        current + PROVIDER_OFFERING_PAGE_LINE_COUNT
+        current + PROVIDER_OFFERING_REVEAL_LINE_COUNT
       ));
       return;
     }
     setHasMore(true);
-    setVisibleLineCount(PROVIDER_OFFERING_PAGE_LINE_COUNT);
+    setVisibleLineCount(PROVIDER_OFFERING_PREVIEW_LINE_COUNT);
   };
 
   useLayoutEffect(() => {
-    setVisibleLineCount(PROVIDER_OFFERING_PAGE_LINE_COUNT);
+    setVisibleLineCount(PROVIDER_OFFERING_PREVIEW_LINE_COUNT);
   }, [description]);
 
   useLayoutEffect(() => {
