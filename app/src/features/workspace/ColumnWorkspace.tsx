@@ -43,10 +43,9 @@ import {
   ColumnJobDetails,
   type ColumnJobDetailsTarget
 } from "./ColumnJobDetails";
+import { ColumnJobCard } from "./ColumnJobCard";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { ColumnSymbolButton } from "./ColumnSymbolButton";
-import { jobStateDisplay } from "../job-details/job-state-display";
-import { StatusIcon } from "../../ui/StatusDisplay";
 import { ColumnCollectionState } from "./ColumnStateIndicator";
 import { InteractiveCard } from "./InteractiveCard";
 import { credentialImportIsOpen } from "./credential-import-workflow";
@@ -77,23 +76,10 @@ import {
   selectedJobDetailsPanelProps
 } from "./job-panel-bindings";
 import { columnJobProviderSelection } from "./column-job-provider-selection";
-import type { JobCreatePanelMode } from "./job-create-panel-model";
 import { jobCreateHasUserDraft } from "./job-create-workflow";
 import type { WorkspaceViewProps } from "./workspace-view";
 import { CopyValueButton } from "../../ui/CopyValueButton";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
-
-const JOB_SUBMISSION_STATE_LABEL: Readonly<Record<
-  JobCreatePanelMode["kind"],
-  string
->> = {
-  editing: "draft",
-  signing: "signing",
-  "awaiting-confirmation": "awaiting confirmation",
-  unconfirmed: "unconfirmed",
-  rejected: "rejected",
-  committed: "created"
-};
 
 const PROVIDER_OFFERING_PAGE_LINE_COUNT = 3;
 
@@ -479,13 +465,6 @@ function ColumnWorkspaceControls({
   const jobs = jobCreateCardVisible && createdJob !== undefined
     ? directoryJobs.filter((job) => job.jobRef !== createdJob.jobRef)
     : directoryJobs;
-  const jobSubmissionIdentity = createdJob?.jobRef ??
-    jobCreatePanel.model.draft.operationRef;
-  const jobSubmissionAnalysis = createdJob?.analysisKindRef ??
-    jobCreatePanel.model.draft.analysisKindRef;
-  const jobSubmissionState = createdJob?.replayed === true
-    ? "replayed"
-    : JOB_SUBMISSION_STATE_LABEL[jobCreateMode.kind];
   const createdJobRead = jobDetailsTarget === "job-create" &&
     jobCreateMode.kind === "committed"
     ? jobCreateMode.jobRead
@@ -848,7 +827,7 @@ function ColumnWorkspaceControls({
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
           {jobCreateCardVisible ? (
-            <InteractiveCard
+            <ColumnJobCard
               activation={{
                 label: "Select Job submission",
                 selected: jobDetailsTarget === "job-create",
@@ -857,48 +836,11 @@ function ColumnWorkspaceControls({
                   setJobDetailsTarget("job-create");
                 }
               }}
-            >
-              <strong>
-                {jobCreatePanel.model.draft.description.trim() || "New job"}
-              </strong>
-              <small>
-                {jobSubmissionIdentity === null ? (
-                  <>
-                    <span aria-hidden="true">—</span>
-                    <span className="column-workspace__state-label">
-                      Operation reference not assigned
-                    </span>
-                  </>
-                ) : (
-                  <ColumnOpaqueIdentifier
-                    value={jobSubmissionIdentity}
-                    label={createdJob === undefined
-                      ? "Operation reference"
-                      : "Job reference"}
-                  />
-                )}
-              </small>
-              <small className="column-workspace__metadata">
-                {jobSubmissionAnalysis === null ? (
-                  <>
-                    <span aria-hidden="true">—</span>
-                    <span className="column-workspace__state-label">
-                      Analysis kind not selected
-                    </span>
-                  </>
-                ) : (
-                  <ColumnOpaqueIdentifier
-                    value={jobSubmissionAnalysis}
-                    label="Analysis kind reference"
-                  />
-                )}
-                <span>·</span>
-                <span>{jobSubmissionState}</span>
-              </small>
-            </InteractiveCard>
+              source={{ kind: "submission", model: jobCreatePanel.model }}
+            />
           ) : null}
           {jobs.map((job) => (
-            <InteractiveCard
+            <ColumnJobCard
               activation={{
                 label: `Select ${job.description}`,
                 selected: jobDetailsTarget === "selected-job" &&
@@ -910,27 +852,8 @@ function ColumnWorkspaceControls({
                 }
               }}
               key={job.jobRef}
-            >
-              <div className="column-job-card__heading">
-                <strong>{job.description}</strong>
-                <StatusIcon
-                  {...jobStateDisplay(job.state)}
-                  className="column-job-card__status"
-                />
-              </div>
-              <small>
-                <ColumnOpaqueIdentifier
-                  value={job.jobRef}
-                  label="Job reference"
-                />
-              </small>
-              <small>
-                <ColumnOpaqueIdentifier
-                  value={job.analysisKindRef}
-                  label="Analysis kind reference"
-                />
-              </small>
-            </InteractiveCard>
+              source={{ kind: "persisted", job }}
+            />
           ))}
           <ColumnCollectionState
             current={jobStateIsCurrent}

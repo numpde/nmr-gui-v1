@@ -13,7 +13,7 @@ type PointerGesture = {
   pointerId: number;
 };
 
-type CardActivation =
+export type InteractiveCardActivation =
   Readonly<{
     label: string;
     disabled: boolean;
@@ -27,7 +27,7 @@ export function InteractiveCard({
   children
 }: Readonly<{
   actions?: ReactNode;
-  activation: CardActivation;
+  activation: InteractiveCardActivation;
   children: ReactNode;
 }>) {
   const activationButton = useRef<HTMLButtonElement>(null);

@@ -1,11 +1,13 @@
 import "./status-display.css";
 
 const STATUS_MARK = Object.freeze({
+  edit: "✎",
   play: "▶",
   pause: "‖",
   progress: "◌",
   success: "✓",
-  failure: "✕"
+  failure: "✕",
+  unknown: "?"
 });
 
 export type StatusMarkKind = keyof typeof STATUS_MARK;

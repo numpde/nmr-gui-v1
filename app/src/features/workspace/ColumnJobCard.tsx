@@ -1,0 +1,126 @@
+import type { JobListItem } from "../../api/job-list";
+import {
+  StatusIcon,
+  type StatusMarkKind
+} from "../../ui/StatusDisplay";
+import { jobStateDisplay } from "../job-details/job-state-display";
+import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
+import {
+  InteractiveCard,
+  type InteractiveCardActivation
+} from "./InteractiveCard";
+import type {
+  JobCreatePanelMode,
+  JobCreatePanelModel
+} from "./job-create-panel-model";
+
+type JobCardSource =
+  | Readonly<{
+      kind: "submission";
+      model: JobCreatePanelModel;
+    }>
+  | Readonly<{
+      kind: "persisted";
+      job: JobListItem;
+    }>;
+
+type JobCardStatus = Readonly<{
+  mark: StatusMarkKind;
+  label: string;
+}>;
+
+const JOB_SUBMISSION_STATUS = {
+  editing: { mark: "edit", label: "Draft" },
+  signing: { mark: "progress", label: "Signing" },
+  "awaiting-confirmation": {
+    mark: "progress",
+    label: "Awaiting confirmation"
+  },
+  unconfirmed: { mark: "unknown", label: "Submission unconfirmed" },
+  rejected: { mark: "failure", label: "Submission rejected" },
+  committed: { mark: "success", label: "Created" }
+} as const satisfies Readonly<Record<JobCreatePanelMode["kind"], JobCardStatus>>;
+
+export function ColumnJobCard({
+  activation,
+  source
+}: Readonly<{
+  activation: InteractiveCardActivation;
+  source: JobCardSource;
+}>) {
+  const content = source.kind === "submission"
+    ? submissionCardContent(source.model)
+    : persistedCardContent(source.job);
+
+  return <InteractiveCard activation={activation}>
+    <div className="column-job-card__heading">
+      <strong>{content.title}</strong>
+      <StatusIcon {...content.status} className="column-job-card__status" />
+    </div>
+    <small>
+      {content.reference.kind === "missing"
+        ? <MissingJobCardFact label={content.reference.label} />
+        : <ColumnOpaqueIdentifier
+            value={content.reference.value}
+            label={content.reference.label}
+          />}
+    </small>
+    <small>
+      {content.analysisKindRef === null
+        ? <MissingJobCardFact label="Analysis kind not selected" />
+        : <ColumnOpaqueIdentifier
+            value={content.analysisKindRef}
+            label="Analysis kind reference"
+          />}
+    </small>
+  </InteractiveCard>;
+}
+
+function submissionCardContent(model: JobCreatePanelModel) {
+  const committed = model.mode.kind === "committed"
+    ? model.mode.result
+    : undefined;
+  return {
+    title: model.draft.description.trim() || "New job",
+    status: committed?.replayed === true
+      ? { mark: "success", label: "Replayed" } as const
+      : JOB_SUBMISSION_STATUS[model.mode.kind],
+    reference: committed === undefined
+      ? model.draft.operationRef === null
+        ? {
+            kind: "missing",
+            label: "Operation reference not assigned"
+          } as const
+        : {
+            kind: "present",
+            value: model.draft.operationRef,
+            label: "Operation reference"
+          } as const
+      : {
+          kind: "present",
+          value: committed.jobRef,
+          label: "Job reference"
+        } as const,
+    analysisKindRef: committed?.analysisKindRef ?? model.draft.analysisKindRef
+  };
+}
+
+function persistedCardContent(job: JobListItem) {
+  return {
+    title: job.description,
+    status: jobStateDisplay(job.state),
+    reference: {
+      kind: "present",
+      value: job.jobRef,
+      label: "Job reference"
+    } as const,
+    analysisKindRef: job.analysisKindRef
+  };
+}
+
+function MissingJobCardFact({ label }: Readonly<{ label: string }>) {
+  return <>
+    <span aria-hidden="true">—</span>
+    <span className="column-workspace__state-label">{label}</span>
+  </>;
+}

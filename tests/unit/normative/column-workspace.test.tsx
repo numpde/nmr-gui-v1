@@ -1474,6 +1474,12 @@ describe("ColumnWorkspace", () => {
     newJobSelection = screen.getByRole("button", {
       name: "Select Job submission"
     });
+    const jobSubmissionCard = newJobSelection.closest("article");
+    if (jobSubmissionCard === null) {
+      throw new Error("Missing selectable Job submission card.");
+    }
+    expect(within(jobSubmissionCard).getByRole("img", { name: "Draft" }))
+      .toBeTruthy();
     view.rerender(
       <ColumnWorkspaceView
         snapshot={{
@@ -1660,6 +1666,10 @@ describe("ColumnWorkspace", () => {
     expect(screen.getByRole("button", {
       name: "Select Job submission"
     })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Select Job submission" })
+      .closest("article")).toBe(jobSubmissionCard);
+    expect(within(jobSubmissionCard).getByRole("img", { name: "Created" }))
+      .toBeTruthy();
     const committedAnalysis = screen.getByRole<HTMLButtonElement>("button", {
       name: "Select Reference analysis"
     });
