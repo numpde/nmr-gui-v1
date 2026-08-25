@@ -223,7 +223,7 @@
 ),
 .column-job-create__field-card:has(textarea:focus-visible),
 .column-job-details__selected-card:has(
-  .column-job-description-editor__input:focus-visible
+  .column-job-description-input:focus-visible
 ) {
   outline: 2px solid #6655d9;
   outline-offset: 2px;
@@ -572,11 +572,12 @@
   gap: 0.5rem;
 }
 
-.column-job-description-editor__input {
+.column-job-description-input {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
   max-width: 100%;
+  font-size: 1rem;
   font-weight: 700;
 }
 

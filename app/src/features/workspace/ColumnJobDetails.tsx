@@ -221,7 +221,7 @@ function JobCreateDetails({
       <article className="column-workspace__item column-job-create__field-card">
         <div className="column-workspace__field">
           <textarea
-            className="column-workspace__plain-textarea column-job-create__description"
+            className="column-workspace__plain-textarea column-job-description-input column-job-create__description"
             aria-label="Job description"
             aria-invalid={issueTarget === "description" || undefined}
             aria-describedby={issueTarget === "description"
@@ -468,7 +468,7 @@ function ColumnJobDescriptionEditor({
   return (
     <div className="column-job-description-editor">
       <textarea
-        className="column-workspace__plain-textarea column-job-description-editor__input"
+        className="column-workspace__plain-textarea column-job-description-input"
         rows={1}
         aria-label="Job description"
         aria-describedby="column-job-description-status"
