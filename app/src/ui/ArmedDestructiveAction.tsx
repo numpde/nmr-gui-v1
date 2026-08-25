@@ -13,6 +13,7 @@ type ArmedDestructiveActionSharedProps = Readonly<{
   disabled?: boolean;
   className?: string;
   reserveLabelWidth?: boolean;
+  showLabelTooltip?: boolean;
   "aria-describedby"?: string | undefined;
 }>;
 
@@ -39,6 +40,7 @@ export function ArmedDestructiveAction({
   disabled = false,
   className,
   reserveLabelWidth = false,
+  showLabelTooltip = false,
   "aria-describedby": ariaDescribedBy,
   ...control
 }: ArmedDestructiveActionProps) {
@@ -111,6 +113,7 @@ export function ArmedDestructiveAction({
         armed ? "armed-destructive-action" : undefined
       ].filter((value) => value !== undefined).join(" ")}
       aria-label={armed ? confirmationLabel : label}
+      title={showLabelTooltip ? (armed ? confirmationLabel : label) : undefined}
       aria-describedby={ariaDescribedBy}
       aria-disabled={blocked || undefined}
       aria-pressed={armed}

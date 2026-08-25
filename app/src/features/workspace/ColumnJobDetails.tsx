@@ -417,6 +417,7 @@ function ColumnJobDescriptionEditor({
     <div className="column-job-description-editor">
       <textarea
         className="column-workspace__plain-textarea column-job-description-editor__input"
+        rows={1}
         aria-label="Job description"
         aria-describedby="column-job-description-status"
         aria-invalid={editor.invalid || undefined}
@@ -651,14 +652,13 @@ function SelectedJobSpecification({
     case "error":
       return <div className="column-workspace__actions">
         <p role="alert">{selected.specification.message}</p>
-        <button
-          className="column-workspace__symbol-action"
-          type="button"
-          aria-label="Retry loading analysis input"
+        <ColumnSymbolButton
+          label="Retry loading analysis input"
+          symbol="↻"
+          busy={readAction.busy}
           disabled={readAction.blocked}
-          aria-busy={readAction.busy}
           onClick={actions.onReadSpecification}
-        ><span aria-hidden="true">↻</span></button>
+        />
       </div>;
     case "loading":
       return <ColumnStateIndicator

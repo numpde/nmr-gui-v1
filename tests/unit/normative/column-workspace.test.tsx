@@ -420,6 +420,7 @@ describe("ColumnWorkspace", () => {
       name: "Notifications"
     });
     expect(within(notificationHost).getByText("Job cancelled.")).toBeTruthy();
+    expectSymbolButtonsToExplainThemselves(view.container);
     fireEvent.click(within(notificationHost).getByRole("button", {
       name: "Dismiss notification: Job cancelled."
     }));
@@ -1065,7 +1066,7 @@ describe("ColumnWorkspace", () => {
     });
     expect(resultLink.contains(copyResultReference)).toBe(false);
     const headerActions = [
-      screen.getByRole("button", { name: "Add" }),
+      screen.getByRole("button", { name: "Add user" }),
       screen.getByRole("button", { name: "Add job" }),
       ...screen.getAllByRole("button", { name: /^Refresh / })
     ];
@@ -1296,7 +1297,7 @@ describe("ColumnWorkspace", () => {
       />
     );
     const openAddUserButton = screen.getByRole<HTMLButtonElement>("button", {
-      name: "Add"
+      name: "Add user"
     });
     expect(openAddUserButton.disabled).toBe(true);
     view.rerender(
@@ -1780,3 +1781,14 @@ describe("ColumnWorkspace", () => {
     }).disabled).toBe(true);
   }, 10_000);
 });
+
+function expectSymbolButtonsToExplainThemselves(container: HTMLElement): void {
+  const symbolButtons = container.querySelectorAll<HTMLButtonElement>(
+    "button.column-workspace__symbol-action"
+  );
+  expect(symbolButtons.length).toBeGreaterThan(0);
+  symbolButtons.forEach((button) => {
+    expect(button.title).not.toBe("");
+    expect(button.title).toBe(button.getAttribute("aria-label"));
+  });
+}

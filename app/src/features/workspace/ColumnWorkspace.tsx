@@ -243,18 +243,16 @@ export const ColumnWorkspaceView = forwardRef<
             id="users"
             title="Users"
             actions={(
-              <button
+              <ColumnSymbolButton
                 ref={addCredentialButtonRef}
-                className="column-workspace__symbol-action"
-                type="button"
-                aria-label="Add"
+                label="Add user"
+                symbol="+"
+                busy={false}
                 disabled={
                   credentialImportOpen || snapshot.identity.credentialChangeLocked
                 }
                 onClick={commands.identity.beginReplacement}
-              >
-                <span aria-hidden="true">+</span>
-              </button>
+              />
             )}
           >
             <ColumnCredential
@@ -776,10 +774,10 @@ function ColumnWorkspaceControls({
         title="Jobs"
         actions={(
           <>
-            <button
-              className="column-workspace__symbol-action"
-              type="button"
-              aria-label="Add job"
+            <ColumnSymbolButton
+              label="Add job"
+              symbol="+"
+              busy={false}
               disabled={
                 jobCreateCardVisible
               }
@@ -788,9 +786,7 @@ function ColumnWorkspaceControls({
                 setJobCreateCardVisible(true);
                 setJobDetailsTarget("job-create");
               }}
-            >
-              <span aria-hidden="true">+</span>
-            </button>
+            />
             <ColumnRefreshButton
               label="Refresh jobs"
               busy={jobsLoading && !jobsContinuing}

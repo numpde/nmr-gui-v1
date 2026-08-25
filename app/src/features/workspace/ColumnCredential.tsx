@@ -16,6 +16,7 @@ import { sameSigningCredentialIdentity } from "./signing-credential-facts";
 import { useCredentialImportViewHandle } from "./use-credential-import-view-handle";
 import { ArmedDestructiveAction } from "../../ui/ArmedDestructiveAction";
 import { InteractiveCard } from "./InteractiveCard";
+import { ColumnSymbolButton } from "./ColumnSymbolButton";
 import type {
   WorkspaceIdentityCommands,
   WorkspaceIdentitySnapshot
@@ -97,20 +98,19 @@ export const ColumnCredential = forwardRef<
           actions={(
             <>
               {selected && retryRemember ? (
-                <button
-                  className="column-workspace__symbol-action"
-                  type="button"
-                  aria-label={`Retry saving ${facts.principalRef}`}
+                <ColumnSymbolButton
+                  label={`Retry saving ${facts.principalRef}`}
+                  symbol="↻"
+                  busy={false}
                   disabled={activeCredentialPersistenceLocked}
                   onClick={commands.remember}
-                >
-                  <span aria-hidden="true">↻</span>
-                </button>
+                />
               ) : null}
               <ArmedDestructiveAction
                 className="column-workspace__symbol-action"
                 label={`Forget ${facts.principalRef}`}
                 confirmationLabel={`Confirm forget ${facts.principalRef}`}
+                showLabelTooltip
                 disabled={selected
                   ? activeCredentialPersistenceLocked
                   : identity.credentialChangeLocked}

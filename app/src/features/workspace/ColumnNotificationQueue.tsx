@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { WorkspaceNotification } from "./workspace-notification-queue";
+import { ColumnSymbolButton } from "./ColumnSymbolButton";
 
 const NOTIFICATION_DURATION_MS = 7_000;
 type NotificationPlacement = "top-right" | "bottom-right";
@@ -149,15 +150,14 @@ function ColumnNotification({
       }}
     >
       <span>{notification.message}</span>
-      <button
-        className="column-workspace__symbol-action"
-        type="button"
-        aria-label={`Dismiss notification: ${notification.message}`}
+      <ColumnSymbolButton
+        label={`Dismiss notification: ${notification.message}`}
+        symbol="×"
+        busy={false}
+        disabled={false}
         data-notification-id={notification.id}
         onClick={() => dismissFromControl(notification.id)}
-      >
-        <span aria-hidden="true">×</span>
-      </button>
+      />
     </div>
   );
 }

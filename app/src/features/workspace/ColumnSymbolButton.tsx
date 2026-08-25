@@ -1,29 +1,43 @@
-import type { ReactNode } from "react";
+import {
+  forwardRef,
+  type MouseEventHandler,
+  type ReactNode
+} from "react";
 
-export function ColumnSymbolButton({
-  className,
-  label,
-  symbol,
-  busy,
-  disabled,
-  onClick
-}: Readonly<{
+type ColumnSymbolButtonProps = Readonly<{
   className?: string;
   label: string;
   symbol: ReactNode;
   busy: boolean;
   disabled: boolean;
-  onClick: () => void;
-}>) {
+  onClick: MouseEventHandler<HTMLButtonElement>;
+  "data-notification-id"?: string;
+}>;
+
+export const ColumnSymbolButton = forwardRef<
+  HTMLButtonElement,
+  ColumnSymbolButtonProps
+>(function ColumnSymbolButton({
+  className,
+  label,
+  symbol,
+  busy,
+  disabled,
+  onClick,
+  "data-notification-id": notificationId
+}, ref) {
   return (
     <button
+      ref={ref}
       className={`column-workspace__symbol-action${
         className === undefined ? "" : ` ${className}`
       }`}
       type="button"
       aria-label={label}
+      title={label}
       aria-busy={busy}
       disabled={busy || disabled}
+      data-notification-id={notificationId}
       onClick={onClick}
     >
       <span
@@ -32,4 +46,4 @@ export function ColumnSymbolButton({
       >{busy ? "↻" : symbol}</span>
     </button>
   );
-}
+});
