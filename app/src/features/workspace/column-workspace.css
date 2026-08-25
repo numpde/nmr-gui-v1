@@ -853,6 +853,22 @@
   grid-column: 1 / -1;
 }
 
+.column-execution-attempt[data-execution-attempt-state="in_progress"] {
+  border-color: #2563a6;
+}
+
+.column-execution-attempt[data-execution-attempt-state="succeeded"] {
+  border-color: #268a55;
+}
+
+.column-execution-attempt[data-execution-attempt-state="failed"] {
+  border-color: #b42318;
+}
+
+.column-execution-attempt[data-execution-attempt-state="expired"] {
+  border-color: #6b7486;
+}
+
 .column-execution-attempt__failure {
   white-space: pre-wrap;
 }
