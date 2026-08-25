@@ -113,6 +113,7 @@ export function InteractiveCard({
       <button
         ref={activationButton}
         className="column-workspace__card-activation"
+        data-card-activation
         type="button"
         aria-label={activation.label}
         aria-pressed={activation.selected}

@@ -1161,6 +1161,7 @@ function ColumnAnalysisResultCard({
       ) : (
         <a
           className="column-result-card__body column-result-card__link"
+          data-card-activation
           href={href}
           target="_blank"
           rel="noopener"
