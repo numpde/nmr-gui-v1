@@ -3,16 +3,40 @@ import {
   type MouseEventHandler,
   type ReactNode
 } from "react";
+import { AdmittedButton } from "../../ui/AdmittedButton";
 
-type ColumnSymbolButtonProps = Readonly<{
+type ColumnSymbolButtonBaseProps = Readonly<{
   className?: string;
   label: string;
   symbol: ReactNode;
-  busy: boolean;
   disabled: boolean;
-  onClick: MouseEventHandler<HTMLButtonElement>;
+  "aria-describedby"?: string;
   "data-notification-id"?: string;
 }>;
+
+type ColumnSymbolButtonProps = ColumnSymbolButtonBaseProps & (
+  | Readonly<{
+      blocked: true;
+      busy: boolean;
+      onClick?: never;
+    }>
+  | Readonly<{
+      blocked?: false;
+      busy: true;
+      onClick?: never;
+    }>
+  | Readonly<{
+      blocked?: false;
+      busy: boolean;
+      onClick: MouseEventHandler<HTMLButtonElement>;
+    }>
+  | Readonly<{
+      blocked?: false;
+      busy: false;
+      disabled: true;
+      onClick?: never;
+    }>
+);
 
 export const ColumnSymbolButton = forwardRef<
   HTMLButtonElement,
@@ -23,27 +47,35 @@ export const ColumnSymbolButton = forwardRef<
   symbol,
   busy,
   disabled,
+  blocked = false,
   onClick,
+  "aria-describedby": ariaDescribedBy,
   "data-notification-id": notificationId
 }, ref) {
-  return (
-    <button
-      ref={ref}
-      className={`column-workspace__symbol-action${
-        className === undefined ? "" : ` ${className}`
-      }`}
-      type="button"
-      aria-label={label}
-      title={label}
-      aria-busy={busy}
-      disabled={busy || disabled}
-      data-notification-id={notificationId}
-      onClick={onClick}
-    >
-      <span
-        aria-hidden="true"
-        className={busy ? "column-workspace__loading-symbol" : undefined}
-      >{busy ? "↻" : symbol}</span>
-    </button>
-  );
+  const content = <span
+    aria-hidden="true"
+    className={busy ? "column-workspace__loading-symbol" : undefined}
+  >{busy ? "↻" : symbol}</span>;
+  const buttonProps = {
+    ref,
+    className: `column-workspace__symbol-action${
+      className === undefined ? "" : ` ${className}`
+    }`,
+    "aria-label": label,
+    "aria-busy": busy,
+    title: label,
+    disabled,
+    "aria-describedby": ariaDescribedBy,
+    "data-notification-id": notificationId
+  } as const;
+  const admission = blocked
+    ? { blocked: true, busy } as const
+    : onClick !== undefined
+      ? { blocked: false, busy, onClick } as const
+      : disabled
+        ? { disabled: true } as const
+        : { busy: true } as const;
+  return <AdmittedButton {...buttonProps} {...admission}>
+    {content}
+  </AdmittedButton>;
 });

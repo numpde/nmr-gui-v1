@@ -18,6 +18,7 @@ export function ColumnJobDeletion({
   if (model.kind === "hidden") {
     return blockedCandidate === undefined ? null : <ActionGroup>
       <JobDeletionAction
+        compact
         candidate={blockedCandidate}
         onDelete={actions.onDelete}
         blocked
@@ -28,6 +29,7 @@ export function ColumnJobDeletion({
   if (model.kind === "delete") {
     return <ActionGroup>
       <JobDeletionAction
+        compact
         candidate={model.candidate}
         onDelete={actions.onDelete}
         reserveLabelWidth
@@ -67,6 +69,7 @@ export function ColumnJobDeletion({
   return <ActionGroup alert={model.message}>
     {model.candidate === undefined ? null : (
       <JobDeletionAction
+        compact
         candidate={model.candidate}
         onDelete={actions.onDelete}
         reserveLabelWidth

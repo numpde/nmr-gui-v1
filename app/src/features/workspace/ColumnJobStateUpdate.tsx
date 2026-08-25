@@ -3,8 +3,7 @@ import type {
   JobStateUpdatePanelModel
 } from "./job-state-update-panel-model";
 import type { JobAdmissionState } from "../../api/job-state";
-import { AdmittedButton } from "../../ui/AdmittedButton";
-import { StableButtonLabel } from "../../ui/StableButtonLabel";
+import { ColumnSymbolButton } from "./ColumnSymbolButton";
 import type { SelectedJobManualReadStatus } from "./workspace-view";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 
@@ -26,9 +25,10 @@ export function ColumnJobStateUpdate({
         aria-label="Job admission state"
       >
         <div className="column-workspace__actions">
-          <AdmittedButton blocked>
-            <JobStateActionLabel desiredState={retainedDesiredState} />
-          </AdmittedButton>
+          <JobStateActionButton
+            desiredState={retainedDesiredState}
+            blocked
+          />
         </div>
       </section>
     );
@@ -66,23 +66,18 @@ export function ColumnJobStateUpdate({
     {desiredState === undefined ? null : (
       <div className="column-workspace__actions">
         {model.kind === "action" ? (
-          <AdmittedButton
-            blocked={false}
+          <JobStateActionButton
+            desiredState={desiredState}
             onClick={() => actions.onUpdate(model.candidate)}
-          >
-            <JobStateActionLabel desiredState={desiredState} />
-          </AdmittedButton>
+          />
         ) : model.kind === "unconfirmed" ? (
-          <AdmittedButton
+          <JobStateActionButton
+            desiredState={desiredState}
             blocked
             aria-describedby="column-job-state-update-unconfirmed"
-          >
-            <JobStateActionLabel desiredState={desiredState} />
-          </AdmittedButton>
+          />
         ) : (
-          <AdmittedButton busy blocked={false}>
-            <JobStateActionLabel desiredState={desiredState} />
-          </AdmittedButton>
+          <JobStateActionButton desiredState={desiredState} busy />
         )}
       </div>
     )}
@@ -109,15 +104,47 @@ export function ColumnJobStateUpdate({
   </section>;
 }
 
-function JobStateActionLabel({
+function JobStateActionButton({
+  desiredState,
+  blocked = false,
+  busy = false,
+  onClick,
+  "aria-describedby": ariaDescribedBy
+}: Readonly<{
+  desiredState: "open" | "closed";
+  blocked?: boolean;
+  busy?: boolean;
+  onClick?: () => void;
+  "aria-describedby"?: string;
+}>) {
+  const shared = {
+    label: jobStateActionLabel(desiredState),
+    symbol: <JobStateActionIcon desiredState={desiredState} />,
+    disabled: false,
+    ...(ariaDescribedBy === undefined
+      ? {}
+      : { "aria-describedby": ariaDescribedBy })
+  } as const;
+  const admission = blocked
+    ? { blocked: true, busy } as const
+    : onClick === undefined
+      ? { busy: true } as const
+      : { busy, onClick } as const;
+  return <ColumnSymbolButton {...shared} {...admission} />;
+}
+
+function JobStateActionIcon({
   desiredState
 }: Readonly<{ desiredState: "open" | "closed" }>) {
-  const label = jobStateActionLabel(desiredState);
-  return <StableButtonLabel alternatives={[
-    jobStateActionLabel(desiredState === "open" ? "closed" : "open")
-  ]}>
-    {label}
-  </StableButtonLabel>;
+  return desiredState === "closed" ? (
+    <svg viewBox="0 0 24 24">
+      <path d="M8 5v14M16 5v14" />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 24 24">
+      <path d="m8 5 11 7-11 7z" />
+    </svg>
+  );
 }
 
 function jobStateActionLabel(

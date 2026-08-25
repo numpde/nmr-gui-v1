@@ -544,7 +544,7 @@ describe("ColumnWorkspace", () => {
     />);
     expect(within(providerSelectionRegion).getByRole<HTMLButtonElement>(
       "button",
-      { name: "Edit" }
+      { name: "Edit provider selection" }
     ).disabled).toBe(true);
     view.rerender(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
     const settledProviderSelectionRegion = within(jobDetails).getByRole(
@@ -552,7 +552,7 @@ describe("ColumnWorkspace", () => {
       { name: "Job providers" }
     );
     fireEvent.click(within(settledProviderSelectionRegion).getByRole("button", {
-      name: "Edit"
+      name: "Edit provider selection"
     }));
     expect(beginProviderEditForJobAnalysis).toHaveBeenCalledWith(
       snapshot.jobScoped.providerSelection.workflow
@@ -616,9 +616,13 @@ describe("ColumnWorkspace", () => {
       name: "Providers"
     })).getByRole("checkbox"));
     expect(toggleProvider).toHaveBeenCalledWith(providerDraft, provider, true);
-    fireEvent.click(within(jobDetails).getByRole("button", { name: "Save" }));
+    fireEvent.click(within(jobDetails).getByRole("button", {
+      name: "Save provider selection"
+    }));
     expect(applyProviderEdit).toHaveBeenCalledWith(providerDraft);
-    fireEvent.click(within(jobDetails).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(within(jobDetails).getByRole("button", {
+      name: "Cancel provider selection edit"
+    }));
     expect(discardProviderEdit).toHaveBeenCalledWith(providerDraft);
     view.rerender(
       <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
@@ -671,7 +675,7 @@ describe("ColumnWorkspace", () => {
       .getAttribute("aria-disabled")).toBe("true");
     const retainedProviderEdit = within(jobDetails)
       .getByRole<HTMLButtonElement>("button", {
-        name: "Edit"
+        name: "Edit provider selection"
       });
     expect(retainedProviderEdit.disabled).toBe(true);
     fireEvent.click(retainedProviderEdit);
@@ -693,10 +697,10 @@ describe("ColumnWorkspace", () => {
     expect(within(screen.getByRole("region", { name: "Providers" }))
       .getByRole<HTMLInputElement>("checkbox").disabled).toBe(true);
     expect(within(jobDetails).getByRole<HTMLButtonElement>("button", {
-      name: "Save"
+      name: "Save provider selection"
     }).disabled).toBe(true);
     expect(within(jobDetails).getByRole<HTMLButtonElement>("button", {
-      name: "Cancel"
+      name: "Cancel provider selection edit"
     }).disabled).toBe(false);
     view.rerender(<ColumnWorkspaceView
       snapshot={{
@@ -749,6 +753,13 @@ describe("ColumnWorkspace", () => {
       "button",
       { name: "Pause Job" }
     );
+    const routineLifecycleActions = pauseJob.closest<HTMLElement>(
+      ".column-job-lifecycle-actions"
+    );
+    if (routineLifecycleActions === null) {
+      throw new Error("Missing routine Job lifecycle actions.");
+    }
+    expect(routineLifecycleActions.getAttribute("data-layout")).toBe("routine");
     fireEvent.click(pauseJob);
     expect(updateJobState).toHaveBeenCalledWith(snapshot.jobScoped.selectedJob);
     for (const status of ["preparing", "running"] as const) {
@@ -763,6 +774,10 @@ describe("ColumnWorkspace", () => {
         { name: "Pause Job" }
       );
       expect(pendingPause).toBe(pauseJob);
+      expect(pendingPause.closest(".column-job-lifecycle-actions"))
+        .toBe(routineLifecycleActions);
+      expect(routineLifecycleActions.getAttribute("data-layout"))
+        .toBe("routine");
       expect(pendingPause.disabled).toBe(true);
       expect(pendingPause.getAttribute("aria-busy")).toBe("true");
       expect(within(within(jobDetails).getByRole("region", {
@@ -1664,7 +1679,7 @@ describe("ColumnWorkspace", () => {
     />);
     const unavailableProviderLoad = within(jobDetails).getByRole<
       HTMLButtonElement
-    >("button", { name: "Load" });
+    >("button", { name: "Load provider selection" });
     expect(unavailableProviderLoad.disabled).toBe(true);
     expect(unavailableProviderLoad.getAttribute("aria-busy")).toBe("false");
 

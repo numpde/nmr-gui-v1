@@ -10,11 +10,13 @@ type AdmittedButtonBaseProps = Omit<
 >;
 
 type AdmittedButtonProps = AdmittedButtonBaseProps & (
-  | { blocked: true; busy?: boolean; onClick?: never }
-  | { blocked?: boolean; busy: true; onClick?: never }
+  | { blocked: true; busy?: boolean; disabled?: boolean; onClick?: never }
+  | { blocked?: boolean; busy: true; disabled?: boolean; onClick?: never }
+  | { blocked?: false; busy?: false; disabled: true; onClick?: never }
   | {
       blocked: boolean;
       busy?: boolean;
+      disabled?: boolean;
       onClick: MouseEventHandler<HTMLButtonElement>;
     }
 );
@@ -25,6 +27,7 @@ export const AdmittedButton = forwardRef<
 >(function AdmittedButton({
   blocked,
   busy = false,
+  disabled = false,
   onClick,
   ...props
 }, ref) {
@@ -33,9 +36,9 @@ export const AdmittedButton = forwardRef<
       {...props}
       ref={ref}
       type={props.type ?? "button"}
-      disabled={busy}
+      disabled={busy || disabled}
       aria-disabled={blocked || undefined}
-      aria-busy={busy || undefined}
+      aria-busy={props["aria-busy"] ?? (busy || undefined)}
       onClick={(event) => {
         if (blocked) {
           event.preventDefault();

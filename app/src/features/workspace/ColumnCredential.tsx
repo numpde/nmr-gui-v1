@@ -14,7 +14,7 @@ import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { ColumnStateIndicator } from "./ColumnStateIndicator";
 import { sameSigningCredentialIdentity } from "./signing-credential-facts";
 import { useCredentialImportViewHandle } from "./use-credential-import-view-handle";
-import { ArmedDestructiveAction } from "../../ui/ArmedDestructiveAction";
+import { ColumnArmedSymbolButton } from "./ColumnArmedSymbolButton";
 import { InteractiveCard } from "./InteractiveCard";
 import { ColumnSymbolButton } from "./ColumnSymbolButton";
 import type {
@@ -106,11 +106,10 @@ export const ColumnCredential = forwardRef<
                   onClick={commands.remember}
                 />
               ) : null}
-              <ArmedDestructiveAction
-                className="column-workspace__symbol-action"
+              <ColumnArmedSymbolButton
                 label={`Forget ${facts.principalRef}`}
                 confirmationLabel={`Confirm forget ${facts.principalRef}`}
-                showLabelTooltip
+                symbol="×"
                 disabled={selected
                   ? activeCredentialPersistenceLocked
                   : identity.credentialChangeLocked}
@@ -120,9 +119,7 @@ export const ColumnCredential = forwardRef<
                       facts.credentialId,
                       facts.publicKeyFingerprint
                     )}
-              >
-                <span aria-hidden="true">×</span>
-              </ArmedDestructiveAction>
+              />
             </>
           )}
         >

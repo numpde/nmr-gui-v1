@@ -6,8 +6,9 @@ import type {
   JobCancellationRetryBlockView,
   SelectedJobCancellationActionView
 } from "./job-cancellation-panel-model";
-import { ArmedDestructiveAction } from "../../ui/ArmedDestructiveAction";
 import { AdmittedButton } from "../../ui/AdmittedButton";
+import { ColumnSymbolButton } from "./ColumnSymbolButton";
+import { ColumnArmedSymbolButton } from "./ColumnArmedSymbolButton";
 
 type ColumnJobCancellationProps = JobCancellationPanelProps & Readonly<{
   showSelectedAction: boolean;
@@ -28,7 +29,7 @@ export function ColumnJobCancellation({
   const canBegin = selectedAction.kind === "begin";
 
   if (
-    selectedAction.kind === "hidden" &&
+    (selectedAction.kind === "hidden" || selectedAction.kind === "empty") &&
     (model.cancellation.kind === "idle" ||
       model.cancellation.kind === "committed")
   ) return null;
@@ -37,11 +38,11 @@ export function ColumnJobCancellation({
     <div className="column-job-cancellation">
       {canBegin || confirming !== null ? (
         <div className="column-workspace__actions">
-          <ArmedDestructiveAction
+          <ColumnArmedSymbolButton
             armed={confirming !== null}
             label="Cancel Job"
             confirmationLabel="Cancel Job?"
-            reserveLabelWidth
+            symbol={<CancelJobIcon />}
             blocked={confirming !== null && !confirming.confirmationAllowed}
             aria-describedby={confirming !== null && !confirming.confirmationAllowed
               ? "column-job-cancellation-confirmation-status"
@@ -77,10 +78,14 @@ function SelectedAction({
   switch (view.kind) {
     case "conflicted":
       return <div className="column-workspace__actions">
-        <AdmittedButton
+        <ColumnSymbolButton
+          label="Cancel Job"
+          symbol={<CancelJobIcon />}
+          busy={false}
+          disabled={false}
           blocked
           aria-describedby="column-job-cancellation-conflict"
-        >Cancel Job</AdmittedButton>
+        />
         <span id="column-job-cancellation-conflict" role="alert">
           {view.alertMessage}
         </span>
@@ -104,15 +109,26 @@ function UnavailableCancellationAction({
   message
 }: Readonly<{ message: string }>) {
   return <div className="column-workspace__actions">
-    <AdmittedButton
+    <ColumnSymbolButton
+      label="Cancel Job"
+      symbol={<CancelJobIcon />}
+      busy={false}
+      disabled={false}
       blocked
       aria-describedby="column-job-cancellation-unavailable"
-    >Cancel Job</AdmittedButton>
+    />
     <span
       className="column-workspace__state-label"
       id="column-job-cancellation-unavailable"
     >{message}</span>
   </div>;
+}
+
+function CancelJobIcon() {
+  return <svg viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="8" />
+    <path d="m9 9 6 6M15 9l-6 6" />
+  </svg>;
 }
 
 function CancellationAttempt({

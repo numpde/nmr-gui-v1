@@ -101,6 +101,52 @@ export function ColumnJobDetails({
     (stateUpdateModel.kind === "action" && !showSelectedAction)
     ? null
     : stateUpdateModel;
+  const stateUpdateControl =
+    visibleStateUpdate === null && retainedDesiredState === undefined
+      ? null
+      : <ColumnJobStateUpdate
+          model={visibleStateUpdate ?? { kind: "hidden" }}
+          actions={stateUpdate.actions}
+          manualReadStatus={manualReadStatus}
+          {...(retainedDesiredState === undefined
+            ? {}
+            : { retainedDesiredState })}
+        />;
+  const cancellationControl = <ColumnJobCancellation
+    model={cancellation.model}
+    actions={cancellation.actions}
+    showSelectedAction={showSelectedAction}
+  />;
+  const deletionControl = <ColumnJobDeletion
+    model={deletionModel}
+    actions={deletion.actions}
+    {...(blockedDeletionCandidate === undefined
+      ? {}
+      : { blockedCandidate: blockedDeletionCandidate })}
+  />;
+  const routineStateAction = visibleStateUpdate === null ||
+    visibleStateUpdate.kind === "action" ||
+    visibleStateUpdate.kind === "preparing" ||
+    visibleStateUpdate.kind === "running";
+  const routineCancellationAction =
+    cancellation.model.cancellation.kind === "idle" &&
+    (cancellation.model.selectedAction.kind === "begin" ||
+      cancellation.model.selectedAction.kind === "empty" ||
+      cancellation.model.selectedAction.kind === "hidden");
+  const routineDeletionAction = deletionModel.kind === "hidden" ||
+    deletionModel.kind === "delete";
+  const hasRoutineAction = visibleStateUpdate?.kind === "action" ||
+    visibleStateUpdate?.kind === "preparing" ||
+    visibleStateUpdate?.kind === "running" ||
+    cancellation.model.selectedAction.kind === "begin" ||
+    deletionModel.kind === "delete";
+  const routineLifecycleActions = showSelectedAction &&
+    retainedDesiredState === undefined &&
+    blockedDeletionCandidate === undefined &&
+    routineStateAction &&
+    routineCancellationAction &&
+    routineDeletionAction &&
+    hasRoutineAction;
   return (
     <div className="column-workspace__content" data-horizontal-pan-background>
       {target === "job-create" ? (
@@ -138,28 +184,14 @@ export function ColumnJobDetails({
           )}
         </>
       )}
-      {visibleStateUpdate === null && retainedDesiredState === undefined ? null : (
-        <ColumnJobStateUpdate
-          model={visibleStateUpdate ?? { kind: "hidden" }}
-          actions={stateUpdate.actions}
-          manualReadStatus={manualReadStatus}
-          {...(retainedDesiredState === undefined
-            ? {}
-            : { retainedDesiredState })}
-        />
-      )}
-      <ColumnJobCancellation
-        model={cancellation.model}
-        actions={cancellation.actions}
-        showSelectedAction={showSelectedAction}
-      />
-      <ColumnJobDeletion
-        model={deletionModel}
-        actions={deletion.actions}
-        {...(blockedDeletionCandidate === undefined
-          ? {}
-          : { blockedCandidate: blockedDeletionCandidate })}
-      />
+      <div
+        className="column-job-lifecycle-actions"
+        data-layout={routineLifecycleActions ? "routine" : "stacked"}
+      >
+        {stateUpdateControl}
+        {cancellationControl}
+        {deletionControl}
+      </div>
     </div>
   );
 }
@@ -534,31 +566,52 @@ function JobProviderSelection({
       </div>
       <div className="column-workspace__actions column-job-providers__actions">
         {state.kind === "unknown" || state.kind === "unconfirmed" ? (
-          <button
-            type="button"
+          <ColumnSymbolButton
+            label="Load provider selection"
+            symbol={<ReloadIcon />}
+            busy={loadAction.busy}
             disabled={loadAction.blocked}
-            aria-busy={loadAction.busy}
             onClick={actions.onRead}
-          >Load</button>
+          />
         ) : state.kind === "ready" ? (
-          <button
-            type="button"
+          <ColumnSymbolButton
+            label="Edit provider selection"
+            symbol={<EditIcon />}
+            busy={false}
             disabled={state.editDisabled}
             onClick={actions.onBeginEdit}
-          >Edit</button>
+          />
         ) : state.kind === "saving" ? (
           <>
-            <button type="button" disabled aria-busy="true">Save</button>
-            <button type="button" disabled>Cancel</button>
+            <ColumnSymbolButton
+              label="Save provider selection"
+              symbol={<SaveDescriptionIcon />}
+              busy
+              disabled={false}
+            />
+            <ColumnSymbolButton
+              label="Cancel provider selection edit"
+              symbol={<ResetDescriptionIcon />}
+              busy={false}
+              disabled
+            />
           </>
         ) : (
           <>
-            <button
-              type="button"
+            <ColumnSymbolButton
+              label="Save provider selection"
+              symbol={<SaveDescriptionIcon />}
+              busy={false}
               disabled={state.saveDisabled}
               onClick={editActions.onApplyEdit}
-            >Save</button>
-            <button type="button" onClick={editActions.onDiscardEdit}>Cancel</button>
+            />
+            <ColumnSymbolButton
+              label="Cancel provider selection edit"
+              symbol={<ResetDescriptionIcon />}
+              busy={false}
+              disabled={false}
+              onClick={editActions.onDiscardEdit}
+            />
           </>
         )}
       </div>
@@ -588,6 +641,18 @@ function providerStatus(summary: string, message: string | null): string {
 
 function providerCount(count: number): string {
   return `${count} ${count === 1 ? "provider" : "providers"} selected`;
+}
+
+function ReloadIcon() {
+  return <svg viewBox="0 0 24 24">
+    <path d="M19 7v5h-5M19 12a7 7 0 1 0-2 4.9" />
+  </svg>;
+}
+
+function EditIcon() {
+  return <svg viewBox="0 0 24 24">
+    <path d="m4 20 4.5-1 10-10-3.5-3.5-10 10zM13.5 7l3.5 3.5" />
+  </svg>;
 }
 
 function providerDelta(
