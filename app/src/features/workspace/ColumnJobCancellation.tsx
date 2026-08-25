@@ -29,7 +29,8 @@ export function ColumnJobCancellation({
 
   if (
     selectedAction.kind === "hidden" &&
-    model.cancellation.kind === "idle"
+    (model.cancellation.kind === "idle" ||
+      model.cancellation.kind === "committed")
   ) return null;
 
   return (
@@ -166,9 +167,7 @@ function CancellationAttempt({
         ) : null}
       </ActionGroup>;
     case "committed":
-      return <ActionGroup
-        status={`Job cancelled (${view.state}, HTTP ${view.httpStatus}).`}
-      />;
+      return null;
     case "not-tracked":
       return <ActionGroup alert={view.message}>
         <AdmittedButton

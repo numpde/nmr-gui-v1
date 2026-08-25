@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireJobDescription } from "../../../src/api/job-description";
+import { JOB_CANCELLATION_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import {
   ColumnWorkspaceView
 } from "../../../src/features/workspace/ColumnWorkspace";
@@ -149,6 +150,7 @@ describe("ColumnWorkspace", () => {
       value: { writeText }
     });
     const snapshot = {
+      notifications: [],
       identity: {
         contextKey: "credential-a",
         credential: {
@@ -317,7 +319,9 @@ describe("ColumnWorkspace", () => {
     } as unknown as WorkspaceSnapshot;
     const loadProjectsForCredential = vi.fn(() => true);
     const beginReplacement = vi.fn();
+    const dismissNotification = vi.fn();
     const commands = {
+      notifications: { dismiss: dismissNotification },
       identity: {
         beginReplacement,
         forget: vi.fn(),
@@ -400,6 +404,27 @@ describe("ColumnWorkspace", () => {
     const view = render(
       <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
     );
+    view.rerender(<ColumnWorkspaceView
+      snapshot={{
+        ...snapshot,
+        notifications: [{
+          id: "job-cancelled",
+          topic: "job-cancelled",
+          message: "Job cancelled."
+        }]
+      }}
+      commands={commands}
+    />);
+    const notificationHost = screen.getByRole("region", {
+      name: "Notifications"
+    });
+    expect(document.getElementById("column-notification-announcer")?.textContent)
+      .toBe("Job cancelled.");
+    fireEvent.click(within(notificationHost).getByRole("button", {
+      name: "Dismiss notification"
+    }));
+    expect(dismissNotification).toHaveBeenCalledWith("job-cancelled");
+    view.rerender(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
     const renderStateUpdate = (
       state: WorkspaceSnapshot["jobScoped"]["stateUpdate"],
       selectedJob = snapshot.jobScoped.selectedJob
@@ -809,8 +834,8 @@ describe("ColumnWorkspace", () => {
         commands={commands}
       />
     );
-    expect(within(jobDetails).getByText("Job deleted.")).toBeTruthy();
-    expect(within(jobDetails).queryByText("Job details unknown.")).toBeNull();
+    expect(within(jobDetails).queryByText("Job deleted.")).toBeNull();
+    expect(within(jobDetails).getByText("Job details unknown.")).toBeTruthy();
     renderStateUpdate({ status: "idle" });
     const selectedWithoutInput = selectJobSnapshot(projectScope, jobFacts)!;
     const missingInputSnapshot = {
@@ -1411,6 +1436,33 @@ describe("ColumnWorkspace", () => {
     expect(within(jobDetails).getByRole("textbox", {
       name: "Job description"
     })).toBeTruthy();
+    view.rerender(<ColumnWorkspaceView
+      snapshot={{
+        ...snapshot,
+        jobScoped: {
+          ...snapshot.jobScoped,
+          cancellation: {
+            ...snapshot.jobScoped.cancellation,
+            state: {
+              status: "committed",
+              httpStatus: 200,
+              actorRef: principal,
+              expectedJob: jobFacts,
+              jobRef: job,
+              apiOrigin: projectScope.apiOrigin,
+              credentialRevision: projectScope.credentialRevision,
+              projectRef: project,
+              response: {
+                schemaId: JOB_CANCELLATION_RESPONSE_SCHEMA_ID,
+                job: cancelledJobFacts
+              }
+            }
+          }
+        }
+      }}
+      commands={commands}
+    />);
+    expect(within(jobDetails).queryByText(/Job cancelled/)).toBeNull();
     const committedWorkflow = {
       tag: "committed",
       jobRead: { status: "running" },
@@ -1552,7 +1604,8 @@ describe("ColumnWorkspace", () => {
     expect(refreshProviders).toHaveBeenCalledOnce();
     expect(refreshAttempts).toHaveBeenCalledOnce();
     expect(refreshResults).toHaveBeenCalledOnce();
-    expect(screen.queryAllByRole("status")).toEqual([]);
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(screen.getByRole("status").textContent).toBe("");
 
     view.rerender(<ColumnWorkspaceView
       snapshot={{

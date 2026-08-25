@@ -15,6 +15,27 @@
   overflow-y: hidden;
 }
 
+.column-notification-host {
+  position: fixed;
+  z-index: 10;
+  inset-block-start: 1rem;
+  inset-inline-end: 1rem;
+  width: min(22rem, calc(100vw - 2rem));
+}
+
+.column-notification {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  padding: 0.75rem;
+  border: 1px solid #cbd1dc;
+  border-radius: 0.5rem;
+  background: #fff;
+  box-shadow: 0 0.35rem 1rem rgb(23 32 51 / 18%);
+}
+
 .column-workspace-viewport,
 .column-workspace-viewport * {
   touch-action: pan-y pinch-zoom;

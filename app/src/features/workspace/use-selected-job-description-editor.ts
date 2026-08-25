@@ -28,7 +28,8 @@ export type SelectedJobDescriptionEditor = Readonly<{
 }>;
 
 export function useSelectedJobDescriptionEditor(
-  selected: SelectedJobDetailsView
+  selected: SelectedJobDetailsView,
+  { showSavedStatus = true }: Readonly<{ showSavedStatus?: boolean }> = {}
 ): SelectedJobDescriptionEditor {
   const currentDescription = selected.currentDescription;
   const [editor, setEditor] = useState<DescriptionEditorState>(() => ({
@@ -77,7 +78,7 @@ export function useSelectedJobDescriptionEditor(
       : "Save description",
     statusMessage: unconfirmed !== null && !retryingSameDescription
       ? "Retry the unconfirmed value exactly, or refresh jobs before sending a different edit."
-      : descriptionStatus(update, draft),
+      : descriptionStatus(update, draft, showSavedStatus),
     recovery: unconfirmed ?? notTracked,
     changeDraft: (nextDraft) => setEditor((current) => ({
       draft: nextDraft,
@@ -94,7 +95,8 @@ export function useSelectedJobDescriptionEditor(
 
 function descriptionStatus(
   update: SelectedJobDescriptionUpdateView,
-  draft: string
+  draft: string,
+  showSavedStatus: boolean
 ): string {
   switch (update.kind) {
     case "preparing":
@@ -106,7 +108,9 @@ function descriptionStatus(
     case "observed":
       return update.message;
     case "saved":
-      return draft === update.description ? "Description saved." : "";
+      return showSavedStatus && draft === update.description
+        ? "Description saved."
+        : "";
     case "invalid":
       return draft === update.attemptedDescription ? update.message : "";
     case "none":

@@ -62,7 +62,7 @@ export function ColumnJobDeletion({
     </ActionGroup>;
   }
   if (model.kind === "committed") {
-    return <ActionGroup status={model.message} />;
+    return null;
   }
   return <ActionGroup alert={model.message}>
     {model.candidate === undefined ? null : (

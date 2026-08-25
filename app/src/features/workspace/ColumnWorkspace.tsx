@@ -35,6 +35,7 @@ import {
   analysisResultRequestScope
 } from "./analysis-result-state";
 import { ColumnCredential } from "./ColumnCredential";
+import { ColumnNotificationQueue } from "./ColumnNotificationQueue";
 import { ColumnExecutionAttempt } from "./ColumnExecutionAttempt";
 import {
   ColumnJobDetails,
@@ -226,59 +227,65 @@ export const ColumnWorkspaceView = forwardRef<
   }
 
   return (
-    <main
-      ref={workspaceViewportRef}
-      className="column-workspace-viewport"
-      aria-label="Workspace"
-      onPointerDown={beginHorizontalPan}
-      onPointerMove={continueHorizontalPan}
-      onPointerUp={finishHorizontalPan}
-      onPointerCancel={cancelHorizontalPan}
-      onLostPointerCapture={cancelHorizontalPan}
-    >
-      <div className="column-workspace" data-horizontal-pan-background>
-        <WorkspaceColumn
-          id="users"
-          title="Users"
-          actions={(
-            <button
-              ref={addCredentialButtonRef}
-              className="column-workspace__symbol-action"
-              type="button"
-              aria-label="Add"
-              disabled={
-                credentialImportOpen || snapshot.identity.credentialChangeLocked
-              }
-              onClick={commands.identity.beginReplacement}
-            >
-              <span aria-hidden="true">+</span>
-            </button>
-          )}
-        >
-          <ColumnCredential
-            ref={ref}
-            activeUserProjectLoadLocked={projectReadLocked}
-            addButtonRef={addCredentialButtonRef}
-            identity={snapshot.identity}
-            commands={commands.identity}
-            projectLoadUnavailable={snapshot.signingReadiness === "https-required"}
-          />
-        </WorkspaceColumn>
-        <FeatureErrorBoundary
-          failureMessage="Any request already in progress continues, and recovery information is preserved."
-          label="Workspace columns"
-        >
-          <ColumnWorkspaceControls
-            snapshot={snapshot}
-            commands={commands}
-            jobCreateCardVisible={jobCreateCardVisible}
-            jobDetailsTarget={jobDetailsTarget}
-            setJobCreateCardVisible={setJobCreateCardVisible}
-            setJobDetailsTarget={setJobDetailsTarget}
-          />
-        </FeatureErrorBoundary>
-      </div>
-    </main>
+    <>
+      <main
+        ref={workspaceViewportRef}
+        className="column-workspace-viewport"
+        aria-label="Workspace"
+        onPointerDown={beginHorizontalPan}
+        onPointerMove={continueHorizontalPan}
+        onPointerUp={finishHorizontalPan}
+        onPointerCancel={cancelHorizontalPan}
+        onLostPointerCapture={cancelHorizontalPan}
+      >
+        <div className="column-workspace" data-horizontal-pan-background>
+          <WorkspaceColumn
+            id="users"
+            title="Users"
+            actions={(
+              <button
+                ref={addCredentialButtonRef}
+                className="column-workspace__symbol-action"
+                type="button"
+                aria-label="Add"
+                disabled={
+                  credentialImportOpen || snapshot.identity.credentialChangeLocked
+                }
+                onClick={commands.identity.beginReplacement}
+              >
+                <span aria-hidden="true">+</span>
+              </button>
+            )}
+          >
+            <ColumnCredential
+              ref={ref}
+              activeUserProjectLoadLocked={projectReadLocked}
+              addButtonRef={addCredentialButtonRef}
+              identity={snapshot.identity}
+              commands={commands.identity}
+              projectLoadUnavailable={snapshot.signingReadiness === "https-required"}
+            />
+          </WorkspaceColumn>
+          <FeatureErrorBoundary
+            failureMessage="Any request already in progress continues, and recovery information is preserved."
+            label="Workspace columns"
+          >
+            <ColumnWorkspaceControls
+              snapshot={snapshot}
+              commands={commands}
+              jobCreateCardVisible={jobCreateCardVisible}
+              jobDetailsTarget={jobDetailsTarget}
+              setJobCreateCardVisible={setJobCreateCardVisible}
+              setJobDetailsTarget={setJobDetailsTarget}
+            />
+          </FeatureErrorBoundary>
+        </div>
+      </main>
+      <ColumnNotificationQueue
+        queue={snapshot.notifications}
+        dismiss={commands.notifications.dismiss}
+      />
+    </>
   );
 });
 

@@ -2,7 +2,8 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
-  useRef
+  useRef,
+  useState
 } from "react";
 
 import {
@@ -207,6 +208,7 @@ import {
 } from "./job-directory-consequence-executor";
 import {
   createJobCancellationCoordinator,
+  type JobCancellationConsequence,
   type JobCancellationCoordinatorPorts
 } from "./coordinators/job-cancellation-coordinator";
 import {
@@ -232,6 +234,11 @@ import {
   planCredentialNavigationResume,
   type CredentialNavigationResume
 } from "./credential-navigation-retention";
+import {
+  dismissWorkspaceNotification,
+  enqueueWorkspaceNotification,
+  type WorkspaceNotification
+} from "./workspace-notification-queue";
 
 type WorkspaceProps = {
   automaticallyReadCreatedJob?: boolean;
@@ -239,6 +246,7 @@ type WorkspaceProps = {
   minimumReadDurationMs?: number;
   retainCreatedJobs?: boolean;
   restoreNavigationByCredential?: boolean;
+  reportTransientOutcomes?: boolean;
   runtimeConfig: ApiRuntimeConfig;
   workspacePorts: WorkspacePorts;
   view: WorkspaceView;
@@ -271,10 +279,27 @@ export function Workspace({
   minimumReadDurationMs = 0,
   retainCreatedJobs = false,
   restoreNavigationByCredential = false,
+  reportTransientOutcomes = false,
   runtimeConfig,
   workspacePorts,
   view: View
 }: WorkspaceProps) {
+  const [notifications, setNotifications] = useState<
+    readonly WorkspaceNotification[]
+  >([]);
+  const notificationSequence = useRef(0);
+
+  function report(topic: string, message: string): void {
+    if (!reportTransientOutcomes) return;
+    notificationSequence.current += 1;
+    setNotifications((current) =>
+      enqueueWorkspaceNotification(current, {
+        id: `workspace-notification:${notificationSequence.current}`,
+        topic,
+        message
+      })
+    );
+  }
   const apiClient = useMemo(
     () => createApiClient(runtimeConfig),
     [runtimeConfig.nmrApiOrigin]
@@ -934,9 +959,7 @@ export function Workspace({
     if (candidate.status !== "confirming") return false;
     const operation = jobCancellationCoordinator.confirmExact(candidate);
     if (operation === undefined) return false;
-    void operation.then(
-      jobDirectoryConsequenceExecutor.applyCancellationConsequence
-    );
+    void operation.then(applyJobCancellationConsequence);
     return true;
   }
 
@@ -944,10 +967,17 @@ export function Workspace({
     if (candidate.status !== "unconfirmed") return false;
     const operation = jobCancellationCoordinator.retryExact(candidate);
     if (operation === undefined) return false;
-    void operation.then(
-      jobDirectoryConsequenceExecutor.applyCancellationConsequence
-    );
+    void operation.then(applyJobCancellationConsequence);
     return true;
+  }
+
+  function applyJobCancellationConsequence(
+    consequence: JobCancellationConsequence
+  ): void {
+    jobDirectoryConsequenceExecutor.applyCancellationConsequence(consequence);
+    if (consequence.kind === "merge-job-snapshot") {
+      report("job-cancelled", "Job cancelled.");
+    }
   }
 
   const signingReadiness = credentialSigningReadiness(
@@ -1329,8 +1359,10 @@ export function Workspace({
     },
     readApiClient: () => apiClientRef.current,
     credentialIsUsable: credentialCanSign,
-    applySuccessfulSnapshot:
-      jobDirectoryConsequenceExecutor.applyVerifiedJobSnapshot
+    applySuccessfulSnapshot: (scope, snapshot) => {
+      jobDirectoryConsequenceExecutor.applyVerifiedJobSnapshot(scope, snapshot);
+      report("job-description-saved", "Description saved.");
+    }
   } satisfies JobDescriptionUpdateCoordinatorPorts);
   const jobCancellationCoordinator = createJobCancellationCoordinator({
     controller: {
@@ -1419,8 +1451,10 @@ export function Workspace({
     readApiClient: () => apiClientRef.current,
     credentialIsUsable: credentialCanSign,
     armTabLocalRecovery,
-    applyCommittedDeletion:
-      jobDirectoryConsequenceExecutor.applyCommittedDeletion
+    applyCommittedDeletion: (committed) => {
+      jobDirectoryConsequenceExecutor.applyCommittedDeletion(committed);
+      report("job-deleted", "Job deleted.");
+    }
   } satisfies JobDeletionCoordinatorPorts);
   const jobStateUpdateCoordinator = createJobStateUpdateCoordinator({
     controller: {
@@ -1659,6 +1693,7 @@ export function Workspace({
   }).status === "blocked";
   const currentDescriptionTarget = jobDescriptionUpdateTarget(currentJobScope);
   const workspaceSnapshot: WorkspaceSnapshot = {
+    notifications,
     identity: {
       contextKey: JSON.stringify([apiClient.origin, credentialRevision]),
       credential: signingCredentialFacts(credential),
@@ -1735,6 +1770,11 @@ export function Workspace({
     developerRequestHistory
   };
   const workspaceCommands: WorkspaceCommands = {
+    notifications: {
+      dismiss: (notificationId) => setNotifications((current) =>
+        dismissWorkspaceNotification(current, notificationId)
+      )
+    },
     identity: {
       remember: () => {
         if (credential !== null) credentialAuthorityRuntime.remember(credential);

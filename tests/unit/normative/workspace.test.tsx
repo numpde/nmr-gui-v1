@@ -146,6 +146,20 @@ import { jobProviderSelectionPanelProps } from "../../../src/features/workspace/
 import type { WorkspaceViewProps } from "../../../src/features/workspace/workspace-view";
 import type { CredentialImportViewHandle } from "../../../src/features/workspace/credential-import-view";
 
+const ReportingPanelView = forwardRef<
+  CredentialImportViewHandle,
+  WorkspaceViewProps
+>(function ReportingPanelView(props, ref) {
+  return <>
+    <PanelWorkspaceView ref={ref} {...props} />
+    <div data-testid="notification-probe">
+      {props.snapshot.notifications.map(({ id, message }) => (
+        <span key={id}>{message}</span>
+      ))}
+    </div>
+  </>;
+});
+
 const testProjectRef = (value: string) =>
   projectRef(value);
 const testProject = (value: string) => ({
@@ -4761,10 +4775,12 @@ describe("Workspace credential and signed workflows", () => {
         job: { ...initial, description }
       }
     }));
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      runJobList,
-      runJobDescriptionUpdate
-    }} />);
+    render(<Workspace
+      reportTransientOutcomes
+      runtimeConfig={RUNTIME_CONFIG}
+      workspacePorts={{ runJobList, runJobDescriptionUpdate }}
+      view={ReportingPanelView}
+    />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
@@ -4774,7 +4790,11 @@ describe("Workspace credential and signed workflows", () => {
     await user.type(editor, description);
     await user.click(screen.getByRole("button", { name: "Save description" }));
 
-    await screen.findByText("Description saved.");
+    await within(screen.getByRole("region", {
+      name: "Selected Job details"
+    })).findByText("Description saved.");
+    expect(within(screen.getByTestId("notification-probe"))
+      .getAllByText("Description saved.")).toHaveLength(1);
     expect(runJobDescriptionUpdate).toHaveBeenCalledWith(expect.objectContaining({
       signedRequest: expect.objectContaining({
         method: "PATCH",
@@ -5893,10 +5913,12 @@ describe("Workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: validJobCancellationResponse("job:first")
     }));
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      runJobList,
-      runJobCancellation
-    }} />);
+    render(<Workspace
+      reportTransientOutcomes
+      runtimeConfig={RUNTIME_CONFIG}
+      workspacePorts={{ runJobList, runJobCancellation }}
+      view={ReportingPanelView}
+    />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
@@ -5927,6 +5949,8 @@ describe("Workspace credential and signed workflows", () => {
       (screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement)
         .disabled
     ).toBe(false);
+    await waitFor(() => expect(within(screen.getByTestId("notification-probe"))
+      .getByText("Job cancelled.")).toBeTruthy());
 
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
     await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
@@ -6009,10 +6033,12 @@ describe("Workspace credential and signed workflows", () => {
       async (_request: SignedJobDeletionRequest): Promise<JobDeletionResult> =>
         ({ status: "committed", httpStatus: 204 })
     );
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      runJobList,
-      runJobDeletion
-    }} />);
+    render(<Workspace
+      reportTransientOutcomes
+      runtimeConfig={RUNTIME_CONFIG}
+      workspacePorts={{ runJobList, runJobDeletion }}
+      view={ReportingPanelView}
+    />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
@@ -6029,6 +6055,8 @@ describe("Workspace credential and signed workflows", () => {
       expect(within(screen.getByRole("region", { name: "Selected Job" }))
         .getByText("No job selected.")).toBeTruthy();
     });
+    expect(within(screen.getByTestId("notification-probe"))
+      .getAllByText("Job deleted.")).toHaveLength(1);
     const developerDetails = (
       screen.getByLabelText("Request and response details") as HTMLTextAreaElement
     ).value;

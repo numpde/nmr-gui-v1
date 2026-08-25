@@ -80,7 +80,9 @@ export function ColumnJobDetails({
 }>) {
   const selected = selectedJobIsCurrent ? selectedJob.model.selected : null;
   const unrelatedRecovery = selectedJob.model.unrelatedRecovery;
-  const cancellationVisible = cancellation.model.cancellation.kind !== "idle";
+  const cancellationVisible =
+    cancellation.model.cancellation.kind !== "idle" &&
+    cancellation.model.cancellation.kind !== "committed";
   const stateUpdateModel = stateUpdate.model;
   const showSelectedAction = target === "selected-job" && selectedJobIsCurrent;
   const deletionCandidate = showSelectedAction &&
@@ -112,7 +114,9 @@ export function ColumnJobDetails({
             />
           )}
           {selected === null && unrelatedRecovery === null &&
-            !cancellationVisible && deletionModel.kind === "hidden" &&
+            !cancellationVisible &&
+            (deletionModel.kind === "hidden" ||
+              deletionModel.kind === "committed") &&
             visibleStateUpdate === null ? (
             <ColumnStateIndicator kind="unknown" label="Job details unknown." />
           ) : (
@@ -399,7 +403,9 @@ function ColumnJobDescriptionEditor({
   selected: SelectedJobDetailsView;
   actions: SelectedJobDetailsPanelActions;
 }>) {
-  const editor = useSelectedJobDescriptionEditor(selected);
+  const editor = useSelectedJobDescriptionEditor(selected, {
+    showSavedStatus: false
+  });
   return (
     <div className="column-job-description-editor">
       <textarea

@@ -158,11 +158,13 @@ export function testWorkspacePorts(): WorkspacePorts {
 export function Workspace({
   runtimeConfig,
   workspacePorts = {},
-  view = PanelWorkspaceView
+  view = PanelWorkspaceView,
+  reportTransientOutcomes = false
 }: {
   runtimeConfig: ApiRuntimeConfig;
   workspacePorts?: Partial<WorkspacePorts>;
   view?: WorkspaceView;
+  reportTransientOutcomes?: boolean;
 }) {
   const [basePorts] = useState(testWorkspacePorts);
   const ports = useMemo(
@@ -172,6 +174,7 @@ export function Workspace({
   return (
     <RuntimeWorkspace
       importedCredentialRetention="session-only"
+      reportTransientOutcomes={reportTransientOutcomes}
       runtimeConfig={runtimeConfig}
       workspacePorts={ports}
       view={view}
