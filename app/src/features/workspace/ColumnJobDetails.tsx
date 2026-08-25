@@ -44,10 +44,15 @@ import type { JobProviderSelectionPanelActions } from "./JobProviderSelectionPan
 import type { ColumnJobProviderSelection } from "./column-job-provider-selection";
 import type { JobProviderSelectionEditActions } from "./job-panel-bindings";
 import type { SelectedJob } from "./selected-job-state";
-import { useSelectedJobDescriptionEditor } from "./use-selected-job-description-editor";
+import {
+  useSelectedJobDescriptionEditor,
+  type SelectedJobDescriptionEditor
+} from "./use-selected-job-description-editor";
 import type { SelectedJobManualReadStatus } from "./workspace-view";
 import type { WorkspaceOutcomeReporting } from "./workspace-view";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
+import { ColumnArmedSymbolButton } from "./ColumnArmedSymbolButton";
+import { ColumnDeleteIcon } from "./ColumnDeleteIcon";
 
 export type ColumnJobDetailsTarget = "job-create" | "selected-job";
 
@@ -66,7 +71,9 @@ export function ColumnJobDetails({
   retainedDesiredState,
   blockedDeletionCandidate,
   cancellation,
-  deletion
+  deletion,
+  newFromSelected,
+  onDiscardDraft
 }: Readonly<{
   target: ColumnJobDetailsTarget;
   jobCreate: JobCreatePanelProps;
@@ -83,6 +90,11 @@ export function ColumnJobDetails({
   blockedDeletionCandidate?: SelectedJob;
   cancellation: JobCancellationPanelProps;
   deletion: JobDeletionBinding;
+  newFromSelected: Readonly<{
+    disabled: boolean;
+    onStart: () => void;
+  }>;
+  onDiscardDraft?: () => void;
 }>) {
   const selected = selectedJobIsCurrent ? selectedJob.model.selected : null;
   const unrelatedRecovery = selectedJob.model.unrelatedRecovery;
@@ -150,12 +162,18 @@ export function ColumnJobDetails({
     routineCancellationAction &&
     routineDeletionAction &&
     hasRoutineAction;
+  const lifecycleActions = <>
+    {stateUpdateControl}
+    {cancellationControl}
+    {deletionControl}
+  </>;
   return (
     <div className="column-workspace__content" data-horizontal-pan-background>
       {target === "job-create" ? (
         <JobCreateDetails
           model={jobCreate.model}
           actions={jobCreate.actions}
+          {...(onDiscardDraft === undefined ? {} : { onDiscardDraft })}
         />
       ) : (
         <>
@@ -174,6 +192,7 @@ export function ColumnJobDetails({
           ) : (
             selected === null ? null : (
               <SelectedJobDetails
+                key={selected.resourceKey}
                 selected={selected}
                 inputIsLoading={selectedJobInputIsLoading}
                 manualReadStatus={manualReadStatus}
@@ -182,27 +201,28 @@ export function ColumnJobDetails({
                 providerSelection={providerSelection}
                 providerSelectionActions={providerSelectionActions}
                 providerSelectionEditActions={providerSelectionEditActions}
+                newFromSelected={newFromSelected}
+                lifecycleActions={lifecycleActions}
+                routineLifecycleActions={routineLifecycleActions}
               />
             )
           )}
         </>
       )}
-      <div
-        className="column-job-lifecycle-actions"
-        data-layout={routineLifecycleActions ? "routine" : "stacked"}
-      >
-        {stateUpdateControl}
-        {cancellationControl}
-        {deletionControl}
-      </div>
+      {target === "selected-job" && selected !== null ? null : (
+        <ColumnJobActions routine={routineLifecycleActions}>
+          {lifecycleActions}
+        </ColumnJobActions>
+      )}
     </div>
   );
 }
 
 function JobCreateDetails({
   model,
-  actions
-}: JobCreatePanelProps) {
+  actions,
+  onDiscardDraft
+}: JobCreatePanelProps & Readonly<{ onDiscardDraft?: () => void }>) {
   if (model.mode.kind === "committed") {
     const failed = model.mode.jobRead.status === "failed";
     return <ColumnStateIndicator
@@ -285,6 +305,7 @@ function JobCreateDetails({
       afterAnalysisInput={<JobCreateActions
         mode={model.mode}
         actions={actions}
+        {...(onDiscardDraft === undefined ? {} : { onDiscardDraft })}
       />}
     />
   );
@@ -292,10 +313,12 @@ function JobCreateDetails({
 
 function JobCreateActions({
   mode,
-  actions
+  actions,
+  onDiscardDraft
 }: Readonly<{
   mode: JobCreatePanelMode;
   actions: JobCreatePanelProps["actions"];
+  onDiscardDraft?: () => void;
 }>) {
   switch (mode.kind) {
     case "editing":
@@ -307,6 +330,14 @@ function JobCreateActions({
             : "column-job-create-admission-status"}
           onClick={actions.onSubmit}
         >Create job</AdmittedButton>
+        {onDiscardDraft === undefined ? null : (
+          <ColumnArmedSymbolButton
+            label="Discard draft"
+            confirmationLabel="Discard draft?"
+            symbol={<ColumnDeleteIcon />}
+            onConfirm={onDiscardDraft}
+          />
+        )}
         {mode.start.status === "ready"
           ? null
           : <span
@@ -365,6 +396,14 @@ function JobCreateActions({
             : "column-job-create-retry-status"}
           onClick={actions.onRetrySameSubmission}
         >Try same submission again</AdmittedButton>
+        {onDiscardDraft === undefined ? null : (
+          <ColumnArmedSymbolButton
+            label="Discard draft"
+            confirmationLabel="Discard draft?"
+            symbol={<ColumnDeleteIcon />}
+            onConfirm={onDiscardDraft}
+          />
+        )}
         <span role="status">{mode.outcomeMessage}</span>
         {mode.retryBlockedMessage === undefined ? null : (
           <span
@@ -405,7 +444,10 @@ function SelectedJobDetails({
   actions,
   providerSelection,
   providerSelectionActions,
-  providerSelectionEditActions
+  providerSelectionEditActions,
+  newFromSelected,
+  lifecycleActions,
+  routineLifecycleActions
 }: Readonly<{
   selected: SelectedJobDetailsView;
   inputIsLoading: boolean;
@@ -415,48 +457,93 @@ function SelectedJobDetails({
   providerSelection: ColumnJobProviderSelection;
   providerSelectionActions: JobProviderSelectionPanelActions;
   providerSelectionEditActions: JobProviderSelectionEditActions;
+  newFromSelected: Readonly<{
+    disabled: boolean;
+    onStart: () => void;
+  }>;
+  lifecycleActions: ReactNode;
+  routineLifecycleActions: boolean;
 }>) {
-  return (
-    <ColumnJobDetailsLayout
-      lifecycle="persisted"
-      description={(
-        <ColumnJobDescriptionEditor
-          key={`description:${selected.resourceKey}`}
-          selected={selected}
-          actions={actions}
-          outcomeReporting={outcomeReporting}
-        />
-      )}
-      facts={(
-        <>
-          <JobSummaryFacts
-            facts={selected.facts}
-            className="column-workspace__facts column-job-details__facts column-job-details__selected-facts"
-          />
-          <AdditionalJobDetails
-            key={selected.resourceKey}
-            facts={selected.facts}
-          />
-        </>
-      )}
-      analysisInput={(
-        <SelectedJobSpecification
-          selected={selected}
-          inputIsLoading={inputIsLoading}
-          manualReadStatus={manualReadStatus}
-          actions={actions}
-        />
-      )}
-      afterAnalysisInput={(
-        <JobProviderSelection
-          selection={providerSelection}
-          manualReadStatus={manualReadStatus}
-          actions={providerSelectionActions}
-          editActions={providerSelectionEditActions}
-        />
-      )}
-    />
+  const descriptionEditor = useSelectedJobDescriptionEditor(
+    selected,
+    outcomeReporting
   );
+  const newFromSelectedDisabled = newFromSelected.disabled ||
+    descriptionEditor.changed;
+  return (
+    <>
+      <ColumnJobDetailsLayout
+        lifecycle="persisted"
+        description={(
+          <ColumnJobDescriptionEditor
+            selected={selected}
+            editor={descriptionEditor}
+            actions={actions}
+          />
+        )}
+        facts={(
+          <>
+            <JobSummaryFacts
+              facts={selected.facts}
+              className="column-workspace__facts column-job-details__facts column-job-details__selected-facts"
+            />
+            <AdditionalJobDetails
+              facts={selected.facts}
+            />
+          </>
+        )}
+        analysisInput={(
+          <SelectedJobSpecification
+            selected={selected}
+            inputIsLoading={inputIsLoading}
+            manualReadStatus={manualReadStatus}
+            actions={actions}
+          />
+        )}
+        afterAnalysisInput={(
+          <JobProviderSelection
+            selection={providerSelection}
+            manualReadStatus={manualReadStatus}
+            actions={providerSelectionActions}
+            editActions={providerSelectionEditActions}
+          />
+        )}
+      />
+      <ColumnJobActions routine={routineLifecycleActions}>
+        <div className="column-workspace__actions">
+          <ColumnSymbolButton
+            label="New from this"
+            symbol={<NewJobFromSelectedIcon />}
+            {...(newFromSelectedDisabled
+              ? { busy: false, disabled: true }
+              : {
+                  busy: false,
+                  disabled: false,
+                  onClick: newFromSelected.onStart
+                })}
+          />
+        </div>
+        {lifecycleActions}
+      </ColumnJobActions>
+    </>
+  );
+}
+
+function ColumnJobActions({
+  routine,
+  children
+}: Readonly<{ routine: boolean; children: ReactNode }>) {
+  return <div
+    className="column-job-lifecycle-actions"
+    data-layout={routine ? "routine" : "stacked"}
+  >{children}</div>;
+}
+
+function NewJobFromSelectedIcon() {
+  return <svg viewBox="0 0 24 24">
+    <path d="M8 7V4h12v12h-3" />
+    <path d="M4 8h12v12H4zM10 11v6M7 14h6" />
+  </svg>;
 }
 
 function ColumnJobDetailsLayout({
@@ -500,14 +587,13 @@ function ColumnJobDetailsLayout({
 
 function ColumnJobDescriptionEditor({
   selected,
-  actions,
-  outcomeReporting
+  editor,
+  actions
 }: Readonly<{
   selected: SelectedJobDetailsView;
+  editor: SelectedJobDescriptionEditor;
   actions: SelectedJobDetailsPanelActions;
-  outcomeReporting: WorkspaceOutcomeReporting;
 }>) {
-  const editor = useSelectedJobDescriptionEditor(selected, outcomeReporting);
   return (
     <div className="column-job-description-editor">
       <ColumnJobDescriptionInput

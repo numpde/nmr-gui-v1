@@ -196,6 +196,37 @@ describe("Job-create controller", () => {
     });
   });
 
+  it("derives and discards one exact draft atomically", () => {
+    const controller = createJobCreateController(initial());
+    const candidate = controller.read().workflow;
+    if (candidate.tag !== "editing") throw new Error("Expected editing state.");
+    const source = {
+      analysisKindRef: ANALYSIS_KIND,
+      description: "Copied description",
+      specification: "Copied analysis input"
+    };
+
+    const derived = controller.deriveDraft(candidate, source, {
+      operationRef: NEXT_OPERATION
+    });
+
+    expect(derived).toMatchObject({
+      tag: "editing",
+      draft: { ...source, identity: { operationRef: NEXT_OPERATION } }
+    });
+    expect(controller.deriveDraft(candidate, source, IDENTITY)).toBeUndefined();
+    if (derived === undefined) throw new Error("Expected derived draft.");
+    expect(controller.discardDraft(derived, IDENTITY)).toMatchObject({
+      tag: "editing",
+      draft: {
+        identity: IDENTITY,
+        analysisKindRef: ANALYSIS_KIND,
+        description: "",
+        specification: ""
+      }
+    });
+  });
+
   it("rejects active workflow snapshots as controller initial state", () => {
     expect(() => createJobCreateController(initial({
       tag: "signing",

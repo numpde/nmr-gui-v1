@@ -6,6 +6,7 @@ import {
 import {
   beginJobCreateSigning,
   discardJobCreateDraft,
+  deriveJobCreateDraft,
   editJobCreateDraft,
   ensureJobCreateIdentity,
   jobCreateDraft,
@@ -20,6 +21,9 @@ import {
   stopWaitingForJobCreate,
   retryJobCreateUnchanged,
   type JobCreateDraft,
+  type JobCreateDiscardCandidate,
+  type JobCreateDraftSource,
+  type JobCreateDerivationCandidate,
   type JobCreateEditingIssue,
   type JobCreateIdentity,
   type JobCreateRetryDecision,
@@ -127,6 +131,15 @@ export type JobCreateController = PublicStateController & Readonly<{
   ) => JobCreateUnconfirmedWorkflow | undefined;
   startNew: (
     candidate: JobCreateStartNewCandidate,
+    identity: JobCreateIdentity
+  ) => JobCreateEditingWorkflow | undefined;
+  deriveDraft: (
+    candidate: JobCreateDerivationCandidate,
+    source: JobCreateDraftSource,
+    identity: JobCreateIdentity
+  ) => JobCreateEditingWorkflow | undefined;
+  discardDraft: (
+    candidate: JobCreateDiscardCandidate,
     identity: JobCreateIdentity
   ) => JobCreateEditingWorkflow | undefined;
   resetForContext: (
@@ -478,6 +491,27 @@ export function createJobCreateController(
     return { state: withWorkflow(current, workflow), result: workflow };
   });
 
+  const deriveDraft = (
+    candidate: JobCreateDerivationCandidate,
+    source: JobCreateDraftSource,
+    identity: JobCreateIdentity
+  ) => revise<JobCreateEditingWorkflow>((current) => {
+    if (current.workflow !== candidate) return { state: current };
+    const workflow = deriveJobCreateDraft(source, freezeIdentity(identity));
+    return { state: withWorkflow(current, workflow), result: workflow };
+  });
+
+  const discardDraft = (
+    candidate: JobCreateDiscardCandidate,
+    identity: JobCreateIdentity
+  ) => revise<JobCreateEditingWorkflow>((current) => {
+    if (current.workflow !== candidate) return { state: current };
+    const workflow = discardJobCreateDraft(candidate, () =>
+      freezeIdentity(identity)
+    );
+    return { state: withWorkflow(current, workflow), result: workflow };
+  });
+
   const resetForContext = (
     reason: "credential-change" | "origin-change",
     createIdentity: () => JobCreateIdentity,
@@ -526,6 +560,8 @@ export function createJobCreateController(
     recordCommittedReadSuccess,
     stopWaiting,
     startNew,
+    deriveDraft,
+    discardDraft,
     resetForContext,
     retryDecision
   });

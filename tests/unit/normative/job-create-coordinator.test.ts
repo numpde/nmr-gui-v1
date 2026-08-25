@@ -222,6 +222,8 @@ function setup(
         commandOrder.push("start-new");
         return controller.startNew(...args);
       },
+      deriveDraft: controller.deriveDraft,
+      discardDraft: controller.discardDraft,
       recordPreparationFailure: controller.recordPreparationFailure,
       beginSigning: controller.beginSigning,
       retryDecision: controller.retryDecision,
@@ -400,6 +402,27 @@ describe("Job-create coordinator", () => {
     expect(test.controller.read().workflow).toMatchObject({
       draft: { description: "Current description" }
     });
+  });
+
+  it("does not replace an occupied draft or cancel its work", () => {
+    const test = setup();
+    const candidate = test.controller.read().workflow;
+    if (candidate.tag !== "editing") throw new Error("Expected editing workflow.");
+    const createRequest = test.runtime.begin("job-create");
+    const readRequest = test.runtime.begin("job-create-read");
+
+    expect(test.coordinator.deriveDraft(candidate, {
+      analysisKindRef: ANALYSIS_KIND,
+      description: "Replacement",
+      specification: "Replacement input"
+    })).toBe(false);
+
+    expect(createRequest.lease.signal.aborted).toBe(false);
+    expect(readRequest.lease.signal.aborted).toBe(false);
+    expect(test.cancelJobCreate).not.toHaveBeenCalled();
+    expect(test.cancelJobCreateRead).not.toHaveBeenCalled();
+    expect(test.createIdentity).not.toHaveBeenCalled();
+    expect(test.controller.read().workflow).toBe(candidate);
   });
 
   it("starts a new draft only after canceling create and committed-read work", () => {

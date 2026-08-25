@@ -171,6 +171,8 @@ describe("ColumnWorkspace", () => {
     const updateJobState = vi.fn();
     const deleteJob = vi.fn();
     const startNewJob = vi.fn();
+    const startFromSelectedJob = vi.fn(() => true);
+    const discardJobDraft = vi.fn(() => true);
     const readCommittedJob = vi.fn(() => true);
     const beginProviderEdit = vi.fn();
     const beginProviderEditForJobAnalysis = vi.fn();
@@ -388,6 +390,8 @@ describe("ColumnWorkspace", () => {
         cancelPreparation: vi.fn(),
         stopWaiting: vi.fn(),
         startNew: startNewJob,
+        startFromSelected: startFromSelectedJob,
+        discardDraft: discardJobDraft,
         readCommitted: readCommittedJob,
         submit: vi.fn()
       },
@@ -543,6 +547,9 @@ describe("ColumnWorkspace", () => {
     fireEvent.change(descriptionEditor, {
       target: { value: "Revised reference job" }
     });
+    expect(within(jobDetails).getByRole<HTMLButtonElement>("button", {
+      name: "New from this"
+    }).disabled).toBe(true);
     const saveDescription = within(jobDetails).getByRole("button", {
       name: "Save description"
     });
@@ -567,6 +574,24 @@ describe("ColumnWorkspace", () => {
       name: "Analysis input"
     });
     expect(analysisInputRegion.nextElementSibling).toBe(providerSelectionRegion);
+    const newFromSelected = within(jobDetails).getByRole<HTMLButtonElement>("button", {
+      name: "New from this"
+    });
+    expect(newFromSelected.disabled).toBe(false);
+    fireEvent.click(newFromSelected);
+    expect(startFromSelectedJob).toHaveBeenCalledWith(
+      snapshot.jobCreate.workflow,
+      snapshot.jobScoped.selectedJob
+    );
+    expect(screen.getByRole("button", {
+      name: "Select Job submission"
+    })).toBeTruthy();
+    fireEvent.click(within(jobDetails).getByRole("button", {
+      name: "Discard draft"
+    }));
+    fireEvent.click(within(jobDetails).getByRole("button", {
+      name: "Discard draft?"
+    }));
     const analysisCard = screen.getByRole("button", {
       name: "Select Reference analysis"
     });
@@ -589,10 +614,11 @@ describe("ColumnWorkspace", () => {
       }}
       commands={commands}
     />);
-    expect(within(providerSelectionRegion).getByRole<HTMLButtonElement>(
-      "button",
-      { name: "Edit provider selection" }
-    ).disabled).toBe(true);
+    expect(within(within(jobDetails).getByRole("region", {
+      name: "Job providers"
+    })).getByRole<HTMLButtonElement>("button", {
+      name: "Edit provider selection"
+    }).disabled).toBe(true);
     view.rerender(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
     const settledProviderSelectionRegion = within(jobDetails).getByRole(
       "region",
@@ -1420,13 +1446,34 @@ describe("ColumnWorkspace", () => {
     })).toBeNull();
     fireEvent.click(addJobButton);
     expect(addJobButton.disabled).toBe(true);
-    const newJobSelection = screen.getByRole("button", {
+    let newJobSelection = screen.getByRole("button", {
       name: "Select Job submission"
     });
     expect(newJobSelection.getAttribute("aria-pressed")).toBe("true");
-    expect(within(jobDetails).getByRole("textbox", {
+    const draftDescription = within(jobDetails).getByRole("textbox", {
       name: "Job description"
-    })).toBeTruthy();
+    });
+    expect(draftDescription).toBe(document.activeElement);
+    fireEvent.click(jobSelection);
+    expect(within(jobDetails).getByRole<HTMLButtonElement>("button", {
+      name: "New from this"
+    }).disabled).toBe(true);
+    fireEvent.click(newJobSelection);
+    selectJob.mockClear();
+    fireEvent.click(within(jobDetails).getByRole("button", {
+      name: "Discard draft"
+    }));
+    fireEvent.click(within(jobDetails).getByRole("button", {
+      name: "Discard draft?"
+    }));
+    expect(discardJobDraft).toHaveBeenCalledWith(snapshot.jobCreate.workflow);
+    expect(screen.queryByRole("button", {
+      name: "Select Job submission"
+    })).toBeNull();
+    fireEvent.click(addJobButton);
+    newJobSelection = screen.getByRole("button", {
+      name: "Select Job submission"
+    });
     view.rerender(
       <ColumnWorkspaceView
         snapshot={{

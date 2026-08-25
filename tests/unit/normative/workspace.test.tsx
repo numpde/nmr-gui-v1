@@ -4407,6 +4407,103 @@ describe("Workspace credential and signed workflows", () => {
       .toBeTruthy();
   });
 
+  it("derives and discards a Job draft without disturbing its Analysis context", async () => {
+    const user = userEvent.setup();
+    const specification = testJobSpecification("Copied analysis input");
+    const item = await jobItemWithSpecification("job:first", specification);
+    let currentView: WorkspaceViewProps | undefined;
+    const CaptureWorkspaceView = forwardRef<
+      CredentialImportViewHandle,
+      WorkspaceViewProps
+    >(function CaptureWorkspaceView(props, ref) {
+      currentView = props;
+      return <PanelWorkspaceView {...props} ref={ref} />;
+    });
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [item])
+    }));
+    const runJobRead = vi.fn(async (): Promise<JobReadResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
+        job: item,
+        specification
+      }
+    }));
+    const runAnalysisProviderList = vi.fn(async (): Promise<
+      AnalysisProviderListResult
+    > => ({
+      status: "success",
+      httpStatus: 200,
+      response: { providers: [], nextCursor: null }
+    }));
+
+    render(<Workspace
+      runtimeConfig={RUNTIME_CONFIG}
+      view={CaptureWorkspaceView}
+      workspacePorts={{
+        runJobList,
+        runJobRead,
+        runAnalysisProviderList
+      }}
+    />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await selectAnalysisKind(user);
+    await waitFor(() => expect(runAnalysisProviderList).toHaveBeenCalled());
+    await user.click(await findJobListRadio("job:first"));
+    await waitFor(() => expect(
+      currentView?.snapshot.jobScoped.selectedJob?.specification
+    ).toBe(specification));
+    const providerContext = currentView?.snapshot.analysisProvider;
+    const providerCallCount = runAnalysisProviderList.mock.calls.length;
+
+    const selected = currentView?.snapshot.jobScoped.selectedJob;
+    const candidate = currentView?.snapshot.jobCreate.workflow;
+    if (selected === undefined || candidate?.tag !== "editing") {
+      throw new Error("Expected an editable draft and a loaded selected Job.");
+    }
+    act(() => {
+      expect(currentView?.commands.jobCreate.startFromSelected(
+        candidate,
+        selected
+      )).toBe(true);
+    });
+    await waitFor(() => expect(currentView?.snapshot.jobCreate.workflow)
+      .toMatchObject({
+        tag: "editing",
+        draft: {
+          analysisKindRef: item.analysisKindRef,
+          description: item.description,
+          specification
+        }
+      }));
+    expect(runAnalysisProviderList).toHaveBeenCalledTimes(providerCallCount);
+
+    const derived = currentView?.snapshot.jobCreate.workflow;
+    if (derived?.tag !== "editing") {
+      throw new Error("Expected the derived Job draft.");
+    }
+    act(() => {
+      expect(currentView?.commands.jobCreate.discardDraft(derived)).toBe(true);
+    });
+    await waitFor(() => {
+      expect(currentView?.snapshot.jobCreate.workflow).toMatchObject({
+        tag: "editing",
+        draft: {
+          analysisKindRef: item.analysisKindRef,
+          description: "",
+          specification: ""
+        }
+      });
+      expect(currentView?.snapshot.analysisProvider).toEqual(providerContext);
+      expect(runAnalysisProviderList).toHaveBeenCalledTimes(providerCallCount);
+    });
+  });
+
   it("keeps selected Job facts visible while analysis input is retried", async () => {
     const user = userEvent.setup();
     const specification = testJobSpecification(

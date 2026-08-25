@@ -23,7 +23,8 @@ import {
   analysisKindItemsForScope,
   analysisKindPageTarget,
   analysisKindSelectionIsSettled,
-  analysisKindRequestScope
+  analysisKindRequestScope,
+  scopedAnalysisKindSelectionTarget
 } from "./analysis-kind-discovery-state";
 import {
   analysisProviderDiscoveryScope,
@@ -77,6 +78,7 @@ import {
 } from "./job-panel-bindings";
 import { columnJobProviderSelection } from "./column-job-provider-selection";
 import type { JobCreatePanelMode } from "./job-create-panel-model";
+import { jobCreateHasUserDraft } from "./job-create-workflow";
 import type { WorkspaceViewProps } from "./workspace-view";
 import { CopyValueButton } from "../../ui/CopyValueButton";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
@@ -148,6 +150,18 @@ export const ColumnWorkspaceView = forwardRef<
     setJobDetailsTarget("selected-job");
     setJobCreateCardVisible(false);
   }, [jobCreateCardVisible, snapshot.jobCreate.workflow]);
+
+  useLayoutEffect(() => {
+    if (!jobCreateCardVisible || jobDetailsTarget !== "job-create") return;
+    const body = workspaceViewportRef.current?.querySelector<HTMLElement>(
+      '[data-workspace-column="job-details"] .column-workspace__body'
+    );
+    if (body === undefined || body === null) return;
+    body.scrollTop = 0;
+    body.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="Job description"]'
+    )?.focus();
+  }, [jobCreateCardVisible, jobDetailsTarget]);
 
   function beginHorizontalPan(event: ReactPointerEvent<HTMLElement>): void {
     stopHorizontalInertia();
@@ -497,6 +511,31 @@ function ColumnWorkspaceControls({
   const providerEditKeepsJobAnalysis = jobProviderSelectionEditIsActive(
     snapshot.jobScoped.providerSelection.workflow
   );
+  const derivationCandidate = snapshot.jobCreate.workflow.tag === "editing" ||
+      snapshot.jobCreate.workflow.tag === "committed"
+    ? snapshot.jobCreate.workflow
+    : undefined;
+  const discardCandidate = snapshot.jobCreate.workflow.tag === "editing" ||
+      snapshot.jobCreate.workflow.tag === "rejected"
+    ? snapshot.jobCreate.workflow
+    : undefined;
+  const selectedAnalysisIsAvailable = selectedJob !== undefined &&
+    projectScope !== undefined &&
+    scopedAnalysisKindSelectionTarget(
+      analysisKindState,
+      projectScope,
+      selectedJob.snapshot.analysisKindRef
+    ) !== undefined;
+  const newFromSelectedDisabled =
+    !selectedJobActionsAdmitted ||
+    selectedJob?.specification === undefined ||
+    selectedJobInputIsLoading ||
+    jobCreateCardVisible ||
+    jobCreateHasUserDraft(snapshot.jobCreate.workflow) ||
+    derivationCandidate === undefined ||
+    snapshot.jobList.selectionDisabled ||
+    providerEditKeepsJobAnalysis ||
+    !selectedAnalysisIsAvailable;
 
   return (
     <>
@@ -966,6 +1005,30 @@ function ColumnWorkspaceControls({
             : { blockedDeletionCandidate })}
           cancellation={jobCancellationPanel}
           deletion={jobDeletion}
+          newFromSelected={{
+            disabled: newFromSelectedDisabled,
+            onStart: () => {
+              if (
+                derivationCandidate === undefined ||
+                selectedJob === undefined
+              ) return;
+              if (!commands.jobCreate.startFromSelected(
+                derivationCandidate,
+                selectedJob
+              )) return;
+              setJobCreateCardVisible(true);
+              setJobDetailsTarget("job-create");
+            }
+          }}
+          {...(discardCandidate === undefined || !jobCreateCardVisible
+            ? {}
+            : {
+                onDiscardDraft: () => {
+                  if (!commands.jobCreate.discardDraft(discardCandidate)) return;
+                  setJobCreateCardVisible(false);
+                  setJobDetailsTarget("selected-job");
+                }
+              })}
         />
       </WorkspaceColumn>
       <WorkspaceColumn

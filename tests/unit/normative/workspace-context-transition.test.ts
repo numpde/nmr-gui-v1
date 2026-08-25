@@ -6,6 +6,7 @@ import { SIGNED_REQUEST_OWNERS } from "../../../src/features/workspace/request-l
 import type { SelectedJob } from "../../../src/features/workspace/selected-job-state";
 import {
   planAnalysisKindChange,
+  planAnalysisProviderContextChange,
   planApiOriginChange,
   planCredentialChange,
   planProjectChange,
@@ -207,6 +208,18 @@ describe("workspace context transition planning", () => {
       ]);
     }
   );
+
+  it("changes Provider context without rewriting an already-published draft", () => {
+    const transition = planAnalysisProviderContextChange(ANALYSIS_KIND_REF);
+
+    expectExactOwners(transition.requestOwners, ["analysis-provider-list"]);
+    expect(transition.consequences).toEqual([
+      { kind: "reset-analysis-provider-discovery" }
+    ]);
+    expect(transition.followUps).toEqual([
+      { kind: "refresh-selected-analysis-providers" }
+    ]);
+  });
 
   it.each([
     "signing",

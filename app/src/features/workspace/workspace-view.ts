@@ -29,6 +29,8 @@ import type { JobCancellationObservation, JobCancellationRetryBlock, JobCancella
 import type { JobCreateStartAdmission } from "./job-create-start-admission";
 import type {
   JobCreateAwaitingWorkflow,
+  JobCreateDerivationCandidate,
+  JobCreateDiscardCandidate,
   JobCreateEditingWorkflow,
   JobCreateRetryDecision,
   JobCreateSigningWorkflow,
@@ -212,6 +214,11 @@ export type WorkspaceCommands = Readonly<{
     cancelPreparation: (candidate: JobCreateSigningWorkflow) => void;
     stopWaiting: (candidate: JobCreateAwaitingWorkflow) => void;
     startNew: (candidate: JobCreateStartNewCandidate) => void;
+    startFromSelected: (
+      candidate: JobCreateDerivationCandidate,
+      selected: SelectedJob
+    ) => boolean;
+    discardDraft: (candidate: JobCreateDiscardCandidate) => boolean;
     readCommitted: (candidate: Extract<JobCreateWorkflow, { tag: "committed" }>) => boolean;
     submit: (candidate: JobCreateEditingWorkflow) => void;
   }>;

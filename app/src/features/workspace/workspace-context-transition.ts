@@ -4,7 +4,6 @@ import type { SelectedJob } from "./selected-job-state";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 
 type WorkspaceContextTransition =
-  | "analysis-kind-change"
   | "credential-change"
   | "job-change"
   | "job-identity-conflict"
@@ -80,25 +79,6 @@ const REQUEST_TRANSITION_MATRIX = {
     "execution-attempt-list": { kind: "affected", order: 11 },
     "result-list": { kind: "affected", order: 12 },
     "result-read": { kind: "affected", order: 13 }
-  },
-  "analysis-kind-change": {
-    "authentication-verification": { kind: "preserve" },
-    "project-list": { kind: "preserve" },
-    "analysis-kind-list": { kind: "preserve" },
-    "analysis-provider-list": { kind: "affected", order: 2 },
-    "job-list": { kind: "preserve" },
-    "job-read": { kind: "preserve" },
-    "job-provider-selection-read": { kind: "preserve" },
-    "job-provider-selection-update": { kind: "preserve" },
-    "job-create-read": { kind: "preserve" },
-    "job-description-update": { kind: "preserve" },
-    "job-state-update": { kind: "preserve" },
-    "job-cancellation": { kind: "preserve" },
-    "job-deletion": { kind: "preserve" },
-    "job-create": { kind: "affected", order: 1 },
-    "execution-attempt-list": { kind: "preserve" },
-    "result-list": { kind: "preserve" },
-    "result-read": { kind: "preserve" }
   },
   "job-change": {
     "authentication-verification": { kind: "preserve" },
@@ -310,19 +290,33 @@ export function planAnalysisKindChange(input: Readonly<{
 }>): WorkspaceContextTransitionPlan {
   const candidate = planCandidate(input.jobCreate);
   if (candidate === null) return NO_WORKSPACE_CONTEXT_TRANSITION;
-  const transition: WorkspaceContextTransition = "analysis-kind-change";
-  const context = transitionContext(transition, { jobCreateCanChangeScope: true });
-  const followUps = input.analysisKindRef === null
-    ? NO_FOLLOW_UPS
-    : [{ kind: "refresh-selected-analysis-providers" }] as const;
-  return plan(transition, context, [
-    { kind: "reset-analysis-provider-discovery" },
-    {
-      kind: "set-job-create-analysis-kind",
-      candidate,
-      analysisKindRef: input.analysisKindRef
-    }
-  ], followUps);
+  const providerContext = planAnalysisProviderContextChange(
+    input.analysisKindRef
+  );
+  return {
+    requestOwners: ["job-create", ...providerContext.requestOwners],
+    consequences: [
+      ...providerContext.consequences,
+      {
+        kind: "set-job-create-analysis-kind",
+        candidate,
+        analysisKindRef: input.analysisKindRef
+      }
+    ],
+    followUps: providerContext.followUps
+  };
+}
+
+export function planAnalysisProviderContextChange(
+  analysisKindRef: AnalysisKindRef | null
+): WorkspaceContextTransitionPlan {
+  return {
+    requestOwners: ["analysis-provider-list"],
+    consequences: [{ kind: "reset-analysis-provider-discovery" }],
+    followUps: analysisKindRef === null
+      ? NO_FOLLOW_UPS
+      : [{ kind: "refresh-selected-analysis-providers" }]
+  };
 }
 
 export function planSelectedJobChange(input: Readonly<{

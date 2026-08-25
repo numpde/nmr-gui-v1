@@ -33,6 +33,10 @@ import type {
 import {
   committedJobCreateMatchesRead,
   jobCreateAttemptOrigin,
+  jobCreateHasUserDraft,
+  type JobCreateDraftSource,
+  type JobCreateDiscardCandidate,
+  type JobCreateDerivationCandidate,
   type JobCreateCommittedWorkflow,
   type JobCreateAwaitingWorkflow,
   type JobCreateEditingIssue,
@@ -117,6 +121,11 @@ export type JobCreateCoordinator = Readonly<{
     description: string
   ) => void;
   startNew: (candidate: JobCreateStartNewCandidate) => void;
+  deriveDraft: (
+    candidate: JobCreateDerivationCandidate,
+    source: JobCreateDraftSource
+  ) => boolean;
+  discardDraft: (candidate: JobCreateDiscardCandidate) => boolean;
   cancelPreparation: (candidate: JobCreateSigningWorkflow) => void;
   stopWaiting: (candidate: JobCreateAwaitingWorkflow) => void;
   submit: (candidate: JobCreateEditingWorkflow) => void;
@@ -132,6 +141,8 @@ export type JobCreateCoordinatorPorts = Readonly<{
     | "read"
     | "editUserDraft"
     | "startNew"
+    | "deriveDraft"
+    | "discardDraft"
     | "recordPreparationFailure"
     | "beginSigning"
     | "retryDecision"
@@ -244,6 +255,26 @@ export function createJobCreateCoordinator(
     signedRequests.cancelCurrent();
     readRequests.cancelCurrent();
     controller.startNew(candidate, createIdentity());
+  }
+
+  function deriveDraft(
+    candidate: JobCreateDerivationCandidate,
+    source: JobCreateDraftSource
+  ): boolean {
+    if (
+      controller.read().workflow !== candidate ||
+      jobCreateHasUserDraft(candidate)
+    ) return false;
+    signedRequests.cancelCurrent();
+    readRequests.cancelCurrent();
+    return controller.deriveDraft(candidate, source, createIdentity()) !==
+      undefined;
+  }
+
+  function discardDraft(candidate: JobCreateDiscardCandidate): boolean {
+    if (controller.read().workflow !== candidate) return false;
+    signedRequests.cancelCurrent();
+    return controller.discardDraft(candidate, createIdentity()) !== undefined;
   }
 
   function cancelPreparation(candidate: JobCreateSigningWorkflow): void {
@@ -585,6 +616,8 @@ export function createJobCreateCoordinator(
     editSpecification,
     editDescription,
     startNew,
+    deriveDraft,
+    discardDraft,
     cancelPreparation,
     stopWaiting,
     submit,

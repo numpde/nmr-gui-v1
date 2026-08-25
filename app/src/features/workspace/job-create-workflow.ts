@@ -25,6 +25,12 @@ export type JobCreateDraftPatch = Partial<
   Pick<JobCreateDraft, "analysisKindRef" | "description" | "specification">
 >;
 
+export type JobCreateDraftSource = Readonly<
+  Pick<JobCreateDraft, "description" | "specification"> & {
+    analysisKindRef: AnalysisKindRef;
+  }
+>;
+
 export type JobCreateEditingIssue =
   | Readonly<{ message: string; target?: undefined }>
   | Readonly<{ message: string; target: "description" }>
@@ -160,6 +166,14 @@ export type JobCreateScopeEditCandidate = Extract<
   JobCreateWorkflow,
   { tag: "editing" | "rejected" | "committed" }
 >;
+export type JobCreateDerivationCandidate = Extract<
+  JobCreateWorkflow,
+  { tag: "editing" | "committed" }
+>;
+export type JobCreateDiscardCandidate = Extract<
+  JobCreateWorkflow,
+  { tag: "editing" | "rejected" }
+>;
 
 /** Bind a current Job read to the immutable facts in a committed create receipt. */
 export function committedJobCreateMatchesRead(
@@ -202,6 +216,11 @@ export function jobCreateDraft(workflow: JobCreateWorkflow): JobCreateDraft {
   return workflow.tag === "editing" ? workflow.draft : workflow.attempt.draft;
 }
 
+export function jobCreateHasUserDraft(workflow: JobCreateWorkflow): boolean {
+  return workflow.tag === "editing" &&
+    (workflow.draft.description !== "" || workflow.draft.specification !== "");
+}
+
 export function editJobCreateDraft(
   workflow: JobCreateWorkflow,
   patch: JobCreateDraftPatch,
@@ -224,17 +243,14 @@ export function editJobCreateDraft(
 }
 
 export function discardJobCreateDraft(
-  workflow: JobCreateWorkflow,
+  workflow: JobCreateDiscardCandidate,
   createIdentity: () => JobCreateIdentity
 ): JobCreateEditingWorkflow {
-  if (workflow.tag !== "editing") {
-    throw new Error(`Cannot discard Job-create draft while ${workflow.tag}.`);
-  }
   return {
     tag: "editing",
     draft: {
       identity: createIdentity(),
-      analysisKindRef: null,
+      analysisKindRef: jobCreateDraft(workflow).analysisKindRef,
       description: "",
       specification: ""
     }
@@ -251,6 +267,16 @@ export function startNewJobCreate(
   return {
     tag: "editing",
     draft: { ...workflow.attempt.draft, identity: nextIdentity }
+  };
+}
+
+export function deriveJobCreateDraft(
+  source: JobCreateDraftSource,
+  identity: JobCreateIdentity
+): JobCreateEditingWorkflow {
+  return {
+    tag: "editing",
+    draft: { ...source, identity }
   };
 }
 

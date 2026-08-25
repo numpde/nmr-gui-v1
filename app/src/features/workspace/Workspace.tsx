@@ -142,6 +142,7 @@ import {
 import { useExecutionAttemptController } from "./use-execution-attempt-controller";
 import {
   admittedJobRequestScope,
+  jobRequestScope,
   sameJobRequestScope,
   type JobRequestScope
 } from "./job-request-scope";
@@ -167,7 +168,8 @@ import {
 import type { JobProviderSelectionReadyToEdit as ReadyToEdit } from "./job-provider-selection-workflow";
 import { useJobDescriptionUpdateController } from "./use-job-description-update-controller";
 import {
-  admittedProjectRequestScope
+  admittedProjectRequestScope,
+  sameProjectRequestScope
 } from "./project-request-scope";
 import {
   projectDiscoveryRefreshRunning
@@ -185,6 +187,7 @@ import {
 } from "./signed-request-preparation";
 import {
   planAnalysisKindChange,
+  planAnalysisProviderContextChange,
   planApiOriginChange,
   planCredentialChange,
   planProjectChange
@@ -1085,6 +1088,8 @@ export function Workspace({
       read: jobCreatePortRead,
       editUserDraft: jobCreateController.editUserDraft,
       startNew: jobCreateController.startNew,
+      deriveDraft: jobCreateController.deriveDraft,
+      discardDraft: jobCreateController.discardDraft,
       recordPreparationFailure: jobCreatePortRecordPreparationFailure,
       beginSigning: jobCreatePortBeginSigning,
       retryDecision: jobCreatePortRetryDecision,
@@ -1875,6 +1880,53 @@ export function Workspace({
       startNew: (candidate) => {
         cancelPendingCredentialNavigationResume();
         jobCreateCoordinator.startNew(candidate);
+      },
+      startFromSelected: (candidate, selected) => {
+        if (
+          readSelectedJobState() !== selected ||
+          selected.observation !== "current" ||
+          selected.specification === undefined ||
+          selectedJobDetailReadIsRunningFor(
+            jobDirectoryController.read().detailRead,
+            jobRequestScope(selected.target.scope, selected.target.selection)
+          ) ||
+          selectedJobMutationLocksContext({
+            descriptionUpdate: readJobDescriptionUpdate(),
+            deletion: jobDeletionController.read(),
+            stateUpdate: jobStateUpdateController.read(),
+            providerSelection: readJobProviderSelection()
+          }) ||
+          jobProviderSelectionEditIsActive(readJobProviderSelection())
+        ) return false;
+        const scope = readCurrentProjectScope();
+        if (
+          scope === undefined ||
+          !sameProjectRequestScope(scope, selected.target.scope)
+        ) return false;
+        const analysisTarget = analysisKindController.selectionTarget(
+          scope,
+          selected.snapshot.analysisKindRef
+        );
+        if (analysisTarget === undefined) return false;
+        const previousAnalysisKindRef = jobCreateDraft(candidate).analysisKindRef;
+        const started = jobCreateCoordinator.deriveDraft(candidate, {
+          analysisKindRef: selected.snapshot.analysisKindRef,
+          description: selected.snapshot.description,
+          specification: selected.specification
+        });
+        if (!started) return false;
+        cancelPendingCredentialNavigationResume();
+        if (previousAnalysisKindRef !== analysisTarget.selection) {
+          workspaceContextTransitionExecutor.execute(
+            planAnalysisProviderContextChange(analysisTarget.selection)
+          );
+        }
+        return true;
+      },
+      discardDraft: (candidate) => {
+        if (!jobCreateCoordinator.discardDraft(candidate)) return false;
+        cancelPendingCredentialNavigationResume();
+        return true;
       },
       readCommitted: (candidate) => {
         cancelPendingCredentialNavigationResume();
