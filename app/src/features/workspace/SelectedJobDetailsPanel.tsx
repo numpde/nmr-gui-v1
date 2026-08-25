@@ -15,7 +15,7 @@ import type {
 import { useSelectedJobDescriptionEditor } from "./use-selected-job-description-editor";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 import type { SelectedJobManualReadStatus } from "./workspace-view";
-import type { WorkspaceOutcomeReporting } from "./workspace-notification-queue";
+import type { WorkspaceOutcomeReporting } from "./workspace-view";
 
 export type SelectedJobDetailsPanelActions = Readonly<{
   onSaveDescription: (description: string) => void;
@@ -176,7 +176,6 @@ function SelectedJobDescriptionEditor({
           <textarea
             className="job-description-input"
             aria-label="Human description"
-            aria-invalid={editor.invalid || undefined}
             value={editor.draft}
             readOnly={editor.busy}
             placeholder={JOB_DESCRIPTION_HINT}

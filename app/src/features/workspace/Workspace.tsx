@@ -76,6 +76,7 @@ import type { ApiRuntimeConfig } from "../../config/runtime-config";
 import type {
   SelectedJobManualReadStatus,
   WorkspaceCommands,
+  WorkspaceOutcomeReporting,
   WorkspaceSnapshot,
   WorkspaceView
 } from "./workspace-view";
@@ -147,6 +148,7 @@ import {
 import {
   jobDescriptionUpdateHasTabLocalRecovery,
   jobDescriptionUpdateLocksContext,
+  type JobDescriptionUpdateReportableFailure,
   type JobDescriptionUpdateState,
   type JobDescriptionUpdateTarget
 } from "./job-description-update-workflow";
@@ -200,7 +202,6 @@ import {
 } from "./coordinators/selected-job-read-coordinator";
 import {
   createJobDescriptionUpdateCoordinator,
-  type JobDescriptionUpdateDefinitiveFailure,
   type JobDescriptionUpdateCoordinatorPorts
 } from "./coordinators/job-description-update-coordinator";
 import {
@@ -238,7 +239,6 @@ import {
 import {
   dismissWorkspaceNotification,
   enqueueWorkspaceNotification,
-  type WorkspaceOutcomeReporting,
   type WorkspaceNotification
 } from "./workspace-notification-queue";
 
@@ -248,21 +248,21 @@ type WorkspaceProps = {
   minimumReadDurationMs?: number;
   retainCreatedJobs?: boolean;
   restoreNavigationByCredential?: boolean;
-  outcomeReporting?: WorkspaceOutcomeReporting;
+  outcomeReporting: WorkspaceOutcomeReporting;
   runtimeConfig: ApiRuntimeConfig;
   workspacePorts: WorkspacePorts;
   view: WorkspaceView;
 };
 
 function descriptionUpdateFailureNotification(
-  failure: JobDescriptionUpdateDefinitiveFailure
+  failure: JobDescriptionUpdateReportableFailure
 ): Omit<WorkspaceNotification, "id"> {
+  const message = failure.kind === "api-rejection"
+    ? `Description was not saved because the API rejected the change (HTTP ${failure.httpStatus}).`
+    : "Description was not saved. No request was sent.";
   return {
-    topic: "job-description-update",
     tone: "error",
-    message: failure.kind === "not-sent"
-      ? "Description was not saved. No request was sent."
-      : `Description was not saved because the API rejected the change (HTTP ${failure.httpStatus}).`
+    message
   };
 }
 
@@ -293,7 +293,7 @@ export function Workspace({
   minimumReadDurationMs = 0,
   retainCreatedJobs = false,
   restoreNavigationByCredential = false,
-  outcomeReporting = "notifications",
+  outcomeReporting,
   runtimeConfig,
   workspacePorts,
   view: View
@@ -303,7 +303,7 @@ export function Workspace({
   >([]);
   const notificationSequence = useRef(0);
 
-  function report(
+  function enqueueOutcomeNotification(
     notification: Omit<WorkspaceNotification, "id">
   ): void {
     if (outcomeReporting !== "notifications") return;
@@ -991,8 +991,7 @@ export function Workspace({
   ): void {
     jobDirectoryConsequenceExecutor.applyCancellationConsequence(consequence);
     if (consequence.kind === "merge-job-snapshot") {
-      report({
-        topic: "job-cancellation",
+      enqueueOutcomeNotification({
         message: "Job cancelled.",
         tone: "success"
       });
@@ -1378,16 +1377,15 @@ export function Workspace({
     },
     readApiClient: () => apiClientRef.current,
     credentialIsUsable: credentialCanSign,
-    applySuccessfulSnapshot: (scope, snapshot) => {
+    acceptSuccessfulUpdate: (scope, snapshot) => {
       jobDirectoryConsequenceExecutor.applyVerifiedJobSnapshot(scope, snapshot);
-      report({
-        topic: "job-description-update",
+      enqueueOutcomeNotification({
         message: "Description saved.",
         tone: "success"
       });
     },
     reportDefinitiveFailure: (failure) =>
-      report(descriptionUpdateFailureNotification(failure))
+      enqueueOutcomeNotification(descriptionUpdateFailureNotification(failure))
   } satisfies JobDescriptionUpdateCoordinatorPorts);
   const jobCancellationCoordinator = createJobCancellationCoordinator({
     controller: {
@@ -1478,8 +1476,7 @@ export function Workspace({
     armTabLocalRecovery,
     applyCommittedDeletion: (committed) => {
       jobDirectoryConsequenceExecutor.applyCommittedDeletion(committed);
-      report({
-        topic: "job-deletion",
+      enqueueOutcomeNotification({
         message: "Job deleted.",
         tone: "success"
       });

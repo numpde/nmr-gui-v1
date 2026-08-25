@@ -62,10 +62,9 @@ import type {
 } from "./selected-job-state";
 import type { SigningCredentialFacts } from "./signing-credential-facts";
 import type { CredentialImportViewHandle } from "./credential-import-view";
-import type {
-  WorkspaceNotification,
-  WorkspaceOutcomeReporting
-} from "./workspace-notification-queue";
+import type { WorkspaceNotification } from "./workspace-notification-queue";
+
+export type WorkspaceOutcomeReporting = "notifications" | "inline";
 
 type ReadyToEdit = JobProviderSelectionReadyToEdit;
 type Draft = JobProviderSelectionDraft;

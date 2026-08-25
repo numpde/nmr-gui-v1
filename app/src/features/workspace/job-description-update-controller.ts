@@ -9,10 +9,12 @@ import {
   sameJobDescriptionUpdateAttempt,
   type JobDescriptionUpdateAttempt,
   type JobDescriptionUpdateBeforeHandoffOutcome,
+  type JobDescriptionUpdateInputInvalid,
   type JobDescriptionUpdateNotTracked,
   type JobDescriptionUpdateObservable,
   type JobDescriptionUpdateObserved,
   type JobDescriptionUpdatePreparing,
+  type JobDescriptionUpdateRejectionOutcome,
   type JobDescriptionUpdateRunning,
   type JobDescriptionUpdateSettled,
   type JobDescriptionUpdateState,
@@ -25,10 +27,14 @@ export {
   type JobDescriptionRecovery,
   type JobDescriptionUpdateAttempt,
   type JobDescriptionUpdateBeforeHandoffOutcome,
+  type JobDescriptionUpdateInvalid,
+  type JobDescriptionUpdateInputInvalid,
   type JobDescriptionUpdateNotTracked,
   type JobDescriptionUpdateObservable,
   type JobDescriptionUpdateObserved,
   type JobDescriptionUpdatePreparing,
+  type JobDescriptionUpdateRejectionOutcome,
+  type JobDescriptionUpdateReportableFailure,
   type JobDescriptionUpdateRunning,
   type JobDescriptionUpdateSettled,
   type JobDescriptionUpdateState,
@@ -37,7 +43,6 @@ export {
 
 type Idle = Extract<JobDescriptionUpdateState, { status: "idle" }>;
 type Saved = Extract<JobDescriptionUpdateState, { status: "saved" }>;
-type Invalid = Extract<JobDescriptionUpdateState, { status: "invalid" }>;
 type Unconfirmed = Extract<
   JobDescriptionUpdateState,
   { status: "unconfirmed" }
@@ -88,11 +93,11 @@ export function handOffJobDescriptionUpdate(
 export function failJobDescriptionUpdateBeforeHandoff(
   candidate: JobDescriptionUpdatePreparing,
   message: string
-): Invalid | Unconfirmed {
+): JobDescriptionUpdateBeforeHandoffOutcome {
   return candidate.retryAnchorMessage === undefined
       ? {
         status: "invalid",
-        failureStage: "request-preparation",
+        failure: { kind: "request-preparation" },
         jobRef: candidate.jobRef,
         attemptedDescription: candidate.description,
         message
@@ -119,11 +124,11 @@ export function recordJobDescriptionUpdateRejection(
   running: JobDescriptionUpdateRunning,
   httpStatus: number,
   summary: string
-): Invalid | Unconfirmed {
+): JobDescriptionUpdateRejectionOutcome {
   return running.retryAnchorMessage === undefined
       ? {
         status: "invalid",
-        failureStage: "api-response",
+        failure: { kind: "api-rejection", httpStatus },
         jobRef: running.jobRef,
         attemptedDescription: running.description,
         message: `Description was not changed (${httpStatus}): ${summary}`
@@ -431,7 +436,7 @@ function rejectActiveInitialState(initial: JobDescriptionUpdateState) {
 
 export type JobDescriptionUpdateController = PublicStateController & Readonly<{
   recordRetryMismatch: (candidate: JobDescriptionUpdateUnconfirmed, message: string) => JobDescriptionUpdateUnconfirmed | undefined;
-  recordInvalidInput: (candidate: JobDescriptionUpdateResolvedCandidate, evidence: Readonly<{ jobRef: JobRef; attemptedDescription: string; message: string }>) => Extract<JobDescriptionUpdateState, { status: "invalid" }> | undefined;
+  recordInvalidInput: (candidate: JobDescriptionUpdateResolvedCandidate, evidence: Readonly<{ jobRef: JobRef; attemptedDescription: string; message: string }>) => JobDescriptionUpdateInputInvalid | undefined;
   clearResolved: (candidate: JobDescriptionUpdateFeedbackCandidate) => Readonly<{ status: "idle" }> | undefined;
   beginPreparation: (candidate: JobDescriptionUpdateStartCandidate, attempt: JobDescriptionUpdateAttempt) => JobDescriptionUpdatePreparing | undefined;
   recordPreparationFailure: (candidate: JobDescriptionUpdatePreparing, message: string) => JobDescriptionUpdateBeforeHandoffOutcome | undefined;
@@ -478,11 +483,11 @@ export function createJobDescriptionUpdateController(
   const recordInvalidInput = (
     candidate: JobDescriptionUpdateResolvedCandidate,
     evidence: Readonly<{ jobRef: JobRef; attemptedDescription: string; message: string }>
-  ) => revise<Extract<JobDescriptionUpdateState, { status: "invalid" }>>((current) => {
+  ) => revise<JobDescriptionUpdateInputInvalid>((current) => {
     if (current !== candidate) return { state: current };
     const next = Object.freeze({
       status: "invalid" as const,
-      failureStage: "input-validation" as const,
+      failure: { kind: "input-validation" as const },
       ...evidence
     });
     return { state: next, result: next };

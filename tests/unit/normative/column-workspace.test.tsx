@@ -410,7 +410,6 @@ describe("ColumnWorkspace", () => {
         ...snapshot,
         notifications: [{
           id: "job-cancelled",
-          topic: "job-cancelled",
           message: "Job cancelled.",
           tone: "success"
         }]
@@ -420,10 +419,9 @@ describe("ColumnWorkspace", () => {
     const notificationHost = screen.getByRole("region", {
       name: "Notifications"
     });
-    expect(document.getElementById("column-notification-announcer")?.textContent)
-      .toBe("Job cancelled.");
+    expect(within(notificationHost).getByText("Job cancelled.")).toBeTruthy();
     fireEvent.click(within(notificationHost).getByRole("button", {
-      name: "Dismiss notification"
+      name: "Dismiss notification: Job cancelled."
     }));
     expect(dismissNotification).toHaveBeenCalledWith("job-cancelled");
     view.rerender(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
@@ -1606,9 +1604,6 @@ describe("ColumnWorkspace", () => {
     expect(refreshProviders).toHaveBeenCalledOnce();
     expect(refreshAttempts).toHaveBeenCalledOnce();
     expect(refreshResults).toHaveBeenCalledOnce();
-    expect(screen.getAllByRole("status")).toHaveLength(1);
-    expect(screen.getByRole("status").textContent).toBe("");
-
     view.rerender(<ColumnWorkspaceView
       snapshot={{
         ...snapshot,

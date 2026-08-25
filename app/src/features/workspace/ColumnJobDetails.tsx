@@ -43,7 +43,7 @@ import type { JobProviderSelectionEditActions } from "./job-panel-bindings";
 import type { SelectedJob } from "./selected-job-state";
 import { useSelectedJobDescriptionEditor } from "./use-selected-job-description-editor";
 import type { SelectedJobManualReadStatus } from "./workspace-view";
-import type { WorkspaceOutcomeReporting } from "./workspace-notification-queue";
+import type { WorkspaceOutcomeReporting } from "./workspace-view";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 
 export type ColumnJobDetailsTarget = "job-create" | "selected-job";
@@ -708,7 +708,8 @@ function SelectedJobDescriptionUpdate({
     case "running":
       return null;
     case "observed":
-    case "invalid":
+    case "input-invalid":
+    case "update-failed":
       return statusMessage === ""
         ? null
         : <span aria-hidden="true">{statusMessage}</span>;

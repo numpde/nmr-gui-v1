@@ -26,6 +26,7 @@ import {
   type JobDescriptionUpdateController,
   type JobDescriptionUpdateNotTracked,
   type JobDescriptionUpdatePreparing,
+  type JobDescriptionUpdateReportableFailure,
   type JobDescriptionUpdateStartCandidate,
   type JobDescriptionUpdateTarget,
   type JobDescriptionUpdateUnconfirmed
@@ -90,10 +91,6 @@ export type JobDescriptionUpdateCoordinator = Readonly<{
   discardRecovery: (candidate: JobDescriptionUpdateNotTracked) => void;
 }>;
 
-export type JobDescriptionUpdateDefinitiveFailure =
-  | Readonly<{ kind: "not-sent" }>
-  | Readonly<{ kind: "rejected"; httpStatus: number }>;
-
 export type JobDescriptionUpdateCoordinatorPorts = Readonly<{
   controller: Pick<
     JobDescriptionUpdateController,
@@ -128,12 +125,12 @@ export type JobDescriptionUpdateCoordinatorPorts = Readonly<{
     credential: ImportedSigningCredential | null,
     apiOrigin: string
   ) => boolean;
-  applySuccessfulSnapshot: (
+  acceptSuccessfulUpdate: (
     scope: JobRequestScope,
     snapshot: JobSnapshot
   ) => void;
   reportDefinitiveFailure: (
-    failure: JobDescriptionUpdateDefinitiveFailure
+    failure: JobDescriptionUpdateReportableFailure
   ) => void;
 }>;
 
@@ -158,7 +155,7 @@ export function createJobDescriptionUpdateCoordinator(
     readCredentialAuthority,
     readApiClient,
     credentialIsUsable,
-    applySuccessfulSnapshot,
+    acceptSuccessfulUpdate,
     reportDefinitiveFailure
   } = ports;
 
@@ -290,7 +287,7 @@ export function createJobDescriptionUpdateCoordinator(
           );
         }
         if (failure.status === "invalid") {
-          reportDefinitiveFailure({ kind: "not-sent" });
+          reportDefinitiveFailure(failure.failure);
         }
         return;
       }
@@ -306,7 +303,7 @@ export function createJobDescriptionUpdateCoordinator(
           throw new Error("Description preparation lost its active candidate.");
         }
         if (failure.status === "invalid") {
-          reportDefinitiveFailure({ kind: "not-sent" });
+          reportDefinitiveFailure(failure.failure);
         }
         return;
       }
@@ -381,15 +378,12 @@ export function createJobDescriptionUpdateCoordinator(
       }
       if (result.status === "rejected") {
         if (settled.status === "invalid") {
-          reportDefinitiveFailure({
-            kind: "rejected",
-            httpStatus: result.httpStatus
-          });
+          reportDefinitiveFailure(settled.failure);
         }
         return;
       }
       if (result.status !== "success") return;
-      applySuccessfulSnapshot(admission.scope, result.response.job);
+      acceptSuccessfulUpdate(admission.scope, result.response.job);
     } finally {
       signedRequests.release(request);
     }

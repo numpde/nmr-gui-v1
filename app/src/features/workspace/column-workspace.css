@@ -18,9 +18,22 @@
 .column-notification-host {
   position: fixed;
   z-index: 10;
-  inset-block-start: 1rem;
   inset-inline-end: 1rem;
+  display: grid;
+  gap: 0.5rem;
   width: min(22rem, calc(100vw - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.column-notification-host[data-placement="top-right"] {
+  inset-block-start: 1rem;
+}
+
+.column-notification-host[data-placement="bottom-right"] {
+  inset-block-end: 1rem;
 }
 
 .column-notification {

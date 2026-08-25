@@ -5,9 +5,7 @@ import type {
   SelectedJobDescriptionUpdateView,
   SelectedJobDetailsView
 } from "./selected-job-details-panel-model";
-import type {
-  WorkspaceOutcomeReporting
-} from "./workspace-notification-queue";
+import type { WorkspaceOutcomeReporting } from "./workspace-view";
 
 type DescriptionEditorState = Readonly<{
   draft: string;
@@ -69,8 +67,7 @@ export function useSelectedJobDescriptionEditor(
     draft,
     busy,
     changed,
-    invalid: update.kind === "invalid" &&
-      update.failureStage === "input-validation" &&
+    invalid: update.kind === "input-invalid" &&
       draft === update.attemptedDescription,
     remoteChanged: editBase !== null &&
       currentDescription !== editBase &&
@@ -122,10 +119,13 @@ function descriptionStatus(
       return outcomeReporting === "inline" && draft === update.description
         ? "Description saved."
         : "";
-    case "invalid":
-      return draft === update.attemptedDescription &&
-        (update.failureStage === "input-validation" ||
-          outcomeReporting === "inline")
+    case "input-invalid":
+      return draft === update.attemptedDescription
+        ? update.message
+        : "";
+    case "update-failed":
+      return outcomeReporting === "inline" &&
+        draft === update.attemptedDescription
         ? update.message
         : "";
     case "none":

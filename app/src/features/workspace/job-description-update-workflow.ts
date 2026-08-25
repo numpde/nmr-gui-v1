@@ -20,6 +20,8 @@ export {
   sameJobDescriptionUpdateAttempt,
   type JobDescriptionRecovery,
   type JobDescriptionUpdateAttempt,
+  type JobDescriptionUpdateInvalid,
+  type JobDescriptionUpdateReportableFailure,
   type JobDescriptionUpdateState,
   type JobDescriptionUpdateTarget
 } from "./job-description-update-state";

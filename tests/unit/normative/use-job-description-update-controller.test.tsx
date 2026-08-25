@@ -27,13 +27,13 @@ const ATTEMPT: JobDescriptionUpdateAttempt = Object.freeze({
   )
 });
 
-const INVALID: JobDescriptionUpdateState = Object.freeze({
+const INVALID = Object.freeze({
   status: "invalid",
-  failureStage: "input-validation",
+  failure: { kind: "input-validation" as const },
   jobRef: ATTEMPT.jobRef,
   attemptedDescription: ATTEMPT.description,
   message: "Description update could not be prepared."
-});
+}) satisfies JobDescriptionUpdateState;
 
 describe("Job-description update React binding", () => {
   it("owns one controller while publishing its handoff lifecycle", () => {

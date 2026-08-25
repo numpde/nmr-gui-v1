@@ -201,7 +201,7 @@ function setup(
     (request: SignedJobDescriptionUpdateRequest) => Promise<JobDescriptionUpdateResult>
   >(async () => successResult());
   const armTabLocalRecovery = vi.fn();
-  const applySuccessfulSnapshot = vi.fn();
+  const acceptSuccessfulUpdate = vi.fn();
   const reportDefinitiveFailure = vi.fn();
   let selectedJob: SelectedJob | undefined = SELECTED;
   let currentScope: JobRequestScope | undefined = SCOPE;
@@ -244,7 +244,7 @@ function setup(
     readApiClient: () => currentApiClient,
     credentialIsUsable: (candidate, origin) =>
       credentialUsable && candidate !== null && !origin.startsWith("http://"),
-    applySuccessfulSnapshot,
+    acceptSuccessfulUpdate,
     reportDefinitiveFailure
   });
   const admission = (
@@ -297,7 +297,7 @@ function setup(
     preparer,
     runJobDescriptionUpdate,
     armTabLocalRecovery,
-    applySuccessfulSnapshot,
+    acceptSuccessfulUpdate,
     reportDefinitiveFailure,
     admission,
     startSave,
@@ -356,7 +356,7 @@ describe("Job-description-update coordinator", () => {
     expect(notify).not.toHaveBeenCalled();
     expect(Object.isFrozen(test.coordinator)).toBe(true);
     expect(test.cancelCurrent).not.toHaveBeenCalled();
-    expect(test.applySuccessfulSnapshot).not.toHaveBeenCalled();
+    expect(test.acceptSuccessfulUpdate).not.toHaveBeenCalled();
   });
 
   it("admits and starts the exact public save command synchronously", async () => {
@@ -373,7 +373,7 @@ describe("Job-description-update coordinator", () => {
     expect(commandResult).toBeUndefined();
     expect(test.begin).toHaveBeenCalledOnce();
     await vi.waitFor(() => expect(test.runJobDescriptionUpdate).toHaveBeenCalledOnce());
-    await vi.waitFor(() => expect(test.applySuccessfulSnapshot).toHaveBeenCalledWith(
+    await vi.waitFor(() => expect(test.acceptSuccessfulUpdate).toHaveBeenCalledWith(
       SCOPE,
       successResult().response.job
     ));
@@ -428,7 +428,7 @@ describe("Job-description-update coordinator", () => {
     expect(test.preparer.json).not.toHaveBeenCalled();
     expect(test.runJobDescriptionUpdate).not.toHaveBeenCalled();
     expect(test.runtime.readHistory()).toEqual([]);
-    expect(test.applySuccessfulSnapshot).not.toHaveBeenCalled();
+    expect(test.acceptSuccessfulUpdate).not.toHaveBeenCalled();
   });
 
   it("owns preparation cancellation and exact recovery commands", () => {
@@ -522,6 +522,7 @@ describe("Job-description-update coordinator", () => {
     });
     expect(test.begin).not.toHaveBeenCalled();
     expect(test.runtime.readHistory()).toEqual([]);
+    expect(test.reportDefinitiveFailure).not.toHaveBeenCalled();
   });
 
   it.each(["saved", "observed", "invalid"] as const)(
@@ -533,7 +534,7 @@ describe("Job-description-update coordinator", () => {
           ? { status, jobRef: JOB_REF, message: "Observed." }
             : {
               status,
-              failureStage: "input-validation",
+              failure: { kind: "input-validation" },
               jobRef: JOB_REF,
               attemptedDescription: "bad",
               message: "Invalid."
@@ -559,7 +560,7 @@ describe("Job-description-update coordinator", () => {
     const retry = setup(recovery);
     await retry.save(UPDATED_DESCRIPTION);
     expect(retry.runJobDescriptionUpdate).toHaveBeenCalledOnce();
-    expect(retry.applySuccessfulSnapshot).toHaveBeenCalledOnce();
+    expect(retry.acceptSuccessfulUpdate).toHaveBeenCalledOnce();
   });
 
   it.each(["target", "value", "structural-copy"] as const)(
@@ -656,7 +657,7 @@ describe("Job-description-update coordinator", () => {
         }),
         readApiClient: () => API_CLIENT,
         credentialIsUsable: () => true,
-        applySuccessfulSnapshot: test.applySuccessfulSnapshot,
+        acceptSuccessfulUpdate: test.acceptSuccessfulUpdate,
         reportDefinitiveFailure: test.reportDefinitiveFailure
       });
       const update = orderedController.read();
@@ -688,7 +689,7 @@ describe("Job-description-update coordinator", () => {
       expect(test.release).toHaveBeenCalledOnce();
       expect(test.reportDefinitiveFailure).toHaveBeenCalledOnce();
       expect(test.reportDefinitiveFailure).toHaveBeenCalledWith({
-        kind: "not-sent"
+        kind: "request-preparation"
       });
     }
   );
@@ -852,7 +853,7 @@ describe("Job-description-update coordinator", () => {
       }),
       readApiClient: () => API_CLIENT,
       credentialIsUsable: () => true,
-      applySuccessfulSnapshot: test.applySuccessfulSnapshot,
+      acceptSuccessfulUpdate: test.acceptSuccessfulUpdate,
       reportDefinitiveFailure: test.reportDefinitiveFailure
     });
     const update = orderedController.read();
@@ -921,7 +922,7 @@ describe("Job-description-update coordinator", () => {
     test.runJobDescriptionUpdate.mockResolvedValue(result);
     await test.save();
     expect(test.controller.read().status).toBe(status);
-    expect(test.applySuccessfulSnapshot).not.toHaveBeenCalled();
+    expect(test.acceptSuccessfulUpdate).not.toHaveBeenCalled();
     expect(test.publishSettlement).toHaveBeenCalledOnce();
     expect(test.publishSettlement.mock.calls[0]![1]).toBe(
       test.publishHandoff.mock.calls[0]![1]
@@ -931,7 +932,7 @@ describe("Job-description-update coordinator", () => {
     );
     if (status === "invalid") {
       expect(test.reportDefinitiveFailure).toHaveBeenCalledWith({
-        kind: "rejected",
+        kind: "api-rejection",
         httpStatus: 409
       });
     }
@@ -948,7 +949,7 @@ describe("Job-description-update coordinator", () => {
       expect(test.controller.read().status).toBe("saved");
       return test.runtime.publishSettlement(snapshot, request);
     });
-    test.applySuccessfulSnapshot.mockImplementation(() => {
+    test.acceptSuccessfulUpdate.mockImplementation(() => {
       order.push("snapshot");
       expect(test.controller.read().status).toBe("saved");
       expect(test.runtime.readHistory()[0]?.snapshot.outcome).toBeDefined();
@@ -958,9 +959,9 @@ describe("Job-description-update coordinator", () => {
       status: "saved",
       description: UPDATED_DESCRIPTION
     });
-    expect(test.applySuccessfulSnapshot).toHaveBeenCalledOnce();
-    expect(test.applySuccessfulSnapshot.mock.calls[0]?.[0]).toBe(SCOPE);
-    expect(test.applySuccessfulSnapshot.mock.calls[0]?.[1]).toBe(
+    expect(test.acceptSuccessfulUpdate).toHaveBeenCalledOnce();
+    expect(test.acceptSuccessfulUpdate.mock.calls[0]?.[0]).toBe(SCOPE);
+    expect(test.acceptSuccessfulUpdate.mock.calls[0]?.[1]).toBe(
       result.response.job
     );
     expect(order).toEqual(["developer-settlement", "snapshot"]);
@@ -973,7 +974,7 @@ describe("Job-description-update coordinator", () => {
     });
     await rejectedEvidence.save();
     expect(rejectedEvidence.controller.read().status).toBe("idle");
-    expect(rejectedEvidence.applySuccessfulSnapshot).not.toHaveBeenCalled();
+    expect(rejectedEvidence.acceptSuccessfulUpdate).not.toHaveBeenCalled();
   });
 
   it("preserves thrown-runner uncertainty without retaining its error", async () => {
@@ -982,7 +983,7 @@ describe("Job-description-update coordinator", () => {
       new Error("private transport implementation detail")
     );
     await test.save();
-    expect(test.applySuccessfulSnapshot).not.toHaveBeenCalled();
+    expect(test.acceptSuccessfulUpdate).not.toHaveBeenCalled();
     expect(test.controller.read()).toMatchObject({
       status: "unconfirmed",
       message: expect.stringContaining("no outcome was received")

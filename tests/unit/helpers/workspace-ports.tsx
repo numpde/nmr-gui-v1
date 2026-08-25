@@ -23,7 +23,7 @@ import {
 import type { WorkspaceView } from "../../../src/features/workspace/workspace-view";
 import type { JobCreateIdentity } from "../../../src/features/workspace/job-create-workflow";
 import type { WorkspacePorts } from "../../../src/features/workspace/workspace-ports";
-import type { WorkspaceOutcomeReporting } from "../../../src/features/workspace/workspace-notification-queue";
+import type { WorkspaceOutcomeReporting } from "../../../src/features/workspace/workspace-view";
 import { analysisKindRef, projectRef } from "./public-api-refs";
 
 function unavailablePort(name: keyof WorkspacePorts): never {

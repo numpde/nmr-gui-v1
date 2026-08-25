@@ -1,39 +1,33 @@
-export type WorkspaceOutcomeReporting = "notifications" | "inline";
-
 export type WorkspaceNotification = Readonly<{
   id: string;
-  topic: string;
   message: string;
   tone: "success" | "error";
 }>;
 
-const MAX_WORKSPACE_NOTIFICATIONS = 4;
+const NOTIFICATION_TARGET_SIZE = 4;
 
 export function enqueueWorkspaceNotification(
   queue: readonly WorkspaceNotification[],
   notification: WorkspaceNotification
 ): readonly WorkspaceNotification[] {
-  const existingIndex = queue.findIndex(
-    ({ topic }) => topic === notification.topic
-  );
-  if (existingIndex === 0) {
-    return [notification, ...queue.slice(1)];
+  if (queue.length < NOTIFICATION_TARGET_SIZE) {
+    return [...queue, notification];
   }
-  if (existingIndex > 0) {
-    return [
-      ...queue.slice(0, existingIndex),
-      ...queue.slice(existingIndex + 1),
-      notification
-    ];
+  const oldestTransientIndex = queue.findIndex(({ tone }) => tone === "success");
+  if (oldestTransientIndex < 0) {
+    return [...queue, notification];
   }
-  return queue.length < MAX_WORKSPACE_NOTIFICATIONS
-    ? [...queue, notification]
-    : [queue[0]!, ...queue.slice(2), notification];
+  return [
+    ...queue.slice(0, oldestTransientIndex),
+    ...queue.slice(oldestTransientIndex + 1),
+    notification
+  ];
 }
 
 export function dismissWorkspaceNotification(
   queue: readonly WorkspaceNotification[],
   notificationId: string
 ): readonly WorkspaceNotification[] {
-  return queue[0]?.id === notificationId ? queue.slice(1) : queue;
+  const remaining = queue.filter(({ id }) => id !== notificationId);
+  return remaining.length === queue.length ? queue : remaining;
 }

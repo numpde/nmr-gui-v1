@@ -9,10 +9,10 @@ import {
 describe("workspace notification queue", () => {
   it("reports in order and dismisses one report", () => {
     const first = {
-      id: "first", topic: "first", message: "First.", tone: "success" as const
+      id: "first", message: "First.", tone: "success" as const
     };
     const second = {
-      id: "second", topic: "second", message: "Second.", tone: "success" as const
+      id: "second", message: "Second.", tone: "success" as const
     };
     const queue = enqueueWorkspaceNotification(
       enqueueWorkspaceNotification([], first),
@@ -20,50 +20,46 @@ describe("workspace notification queue", () => {
     );
 
     expect(queue).toEqual([first, second]);
-    expect(dismissWorkspaceNotification(queue, second.id)).toBe(queue);
+    expect(dismissWorkspaceNotification(queue, "missing")).toBe(queue);
+    expect(dismissWorkspaceNotification(queue, second.id)).toEqual([first]);
     expect(dismissWorkspaceNotification(queue, first.id)).toEqual([second]);
   });
 
-  it("retains the active report and refreshes pending-topic recency", () => {
+  it("limits transient reports without discarding persistent errors", () => {
     const reports = ["one", "two", "three", "four", "five"].reduce(
-      (queue, topic) => enqueueWorkspaceNotification(queue, {
-        id: topic,
-        topic,
-        message: `${topic}.`,
+      (queue, id) => enqueueWorkspaceNotification(queue, {
+        id,
+        message: `${id}.`,
         tone: "success"
       }),
       [] as readonly WorkspaceNotification[]
     );
-    const refreshed = enqueueWorkspaceNotification(reports, {
-      id: "three-again",
-      topic: "three",
-      message: "Three again.",
-      tone: "success"
-    });
-    const overflowed = enqueueWorkspaceNotification(refreshed, {
-      id: "six",
-      topic: "six",
-      message: "six.",
-      tone: "success"
-    });
-    const refreshedActive = enqueueWorkspaceNotification(overflowed, {
-      id: "one-again",
-      topic: "one",
-      message: "One again.",
-      tone: "success"
-    });
+    expect(reports.map(({ id }) => id)).toEqual([
+      "two", "three", "four", "five"
+    ]);
 
-    expect(reports.map(({ topic }) => topic)).toEqual([
-      "one", "three", "four", "five"
-    ]);
-    expect(refreshed.map(({ id }) => id)).toEqual([
-      "one", "four", "five", "three-again"
-    ]);
-    expect(overflowed.map(({ id }) => id)).toEqual([
-      "one", "five", "three-again", "six"
-    ]);
-    expect(refreshedActive.map(({ id }) => id)).toEqual([
-      "one-again", "five", "three-again", "six"
+    const errors = ["a", "b", "c", "d", "e"].reduce(
+      (queue, id) => enqueueWorkspaceNotification(queue, {
+        id,
+        message: `${id}.`,
+        tone: "error"
+      }),
+      [] as readonly WorkspaceNotification[]
+    );
+    expect(errors.map(({ id }) => id)).toEqual(["a", "b", "c", "d", "e"]);
+
+    const withSuccess = enqueueWorkspaceNotification(errors, {
+      id: "success",
+      message: "Success.",
+      tone: "success"
+    });
+    const newerSuccess = enqueueWorkspaceNotification(withSuccess, {
+      id: "newer-success",
+      message: "Newer success.",
+      tone: "success"
+    });
+    expect(newerSuccess.map(({ id }) => id)).toEqual([
+      "a", "b", "c", "d", "e", "newer-success"
     ]);
   });
 });

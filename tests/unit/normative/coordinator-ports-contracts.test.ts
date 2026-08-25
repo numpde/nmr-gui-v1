@@ -191,7 +191,7 @@ function checkJobDescriptionUpdatePorts(
   void ports.signedRequests.cancelCurrent;
   void ports.signedRequests.publishSettlement;
   void ports.signedRequestPreparer.sign;
-  void ports.applySuccessfulSnapshot;
+  void ports.acceptSuccessfulUpdate;
   void ports.reportDefinitiveFailure;
   // @ts-expect-error Description updates do not cancel requests.
   void ports.signedRequests.cancel;

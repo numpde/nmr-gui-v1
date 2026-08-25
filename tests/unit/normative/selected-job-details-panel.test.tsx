@@ -189,8 +189,7 @@ describe("SelectedJobDetailsPanel", () => {
   it("uses the workspace reporting policy for description feedback", () => {
     const failureMessage = "Description was not saved.";
     const responseFailure: SelectedJobDescriptionUpdateView = {
-      kind: "invalid",
-      failureStage: "api-response",
+      kind: "update-failed",
       attemptedDescription: "Changed",
       message: failureMessage
     };
@@ -221,7 +220,7 @@ describe("SelectedJobDetailsPanel", () => {
       model={model(selected({
         descriptionUpdate: {
           ...responseFailure,
-          failureStage: "input-validation"
+          kind: "input-invalid"
         }
       }))}
       actions={actions()}
@@ -230,7 +229,7 @@ describe("SelectedJobDetailsPanel", () => {
     expect(screen.getByText(failureMessage)).toBeTruthy();
     expect(screen.getByLabelText("Human description").getAttribute(
       "aria-invalid"
-    )).toBe("true");
+    )).toBeNull();
   });
 
   it("routes selected and unrelated recovery commands", async () => {

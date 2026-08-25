@@ -41,7 +41,7 @@ function descriptionUpdateFor(
     case "invalid":
       return {
         status,
-        failureStage: "input-validation",
+        failure: { kind: "input-validation" },
         jobRef: attempt.jobRef,
         attemptedDescription: "attempted",
         message: "invalid"
