@@ -254,6 +254,11 @@
   border-style: solid;
 }
 
+.column-workspace__item:not(:has(> [data-card-activation])) {
+  padding: calc(0.75rem - 1px);
+  border-width: 2px;
+}
+
 .column-provider-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
