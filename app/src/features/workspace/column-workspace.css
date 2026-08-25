@@ -221,10 +221,8 @@
 .column-workspace__interactive-card:has(
   .column-workspace__card-activation:focus-visible
 ),
-.column-job-create__field-card:has(textarea:focus-visible),
-.column-job-details__selected-card:has(
-  .column-job-description-input:focus-visible
-) {
+.column-job-details__summary-card:has(textarea:focus-visible),
+.column-job-details__analysis-input-card:has(textarea:focus-visible) {
   outline: 2px solid #6655d9;
   outline-offset: 2px;
 }
@@ -521,19 +519,30 @@
   min-height: 7rem;
 }
 
-.column-job-create__field-card {
+.column-job-details__summary-card[data-job-lifecycle="draft"],
+.column-job-details__analysis-input-card[data-job-lifecycle="draft"] {
   transition:
     border-color 100ms ease,
     box-shadow 100ms ease,
     background-color 100ms ease;
 }
 
-.column-job-create__field-card:has(textarea[aria-invalid="true"]) {
+.column-job-details__summary-card[data-job-lifecycle="draft"]:has(
+  textarea[aria-invalid="true"]
+),
+.column-job-details__analysis-input-card[data-job-lifecycle="draft"]:has(
+  textarea[aria-invalid="true"]
+) {
   border-color: #b42318;
   box-shadow: 0 0 0 1px #b42318;
 }
 
-.column-job-create__field-card:has(textarea:read-only) {
+.column-job-details__summary-card[data-job-lifecycle="draft"]:has(
+  textarea:read-only
+),
+.column-job-details__analysis-input-card[data-job-lifecycle="draft"]:has(
+  textarea:read-only
+) {
   background-color: #f7f8fa;
 }
 
@@ -551,7 +560,8 @@
   opacity: 1;
 }
 
-.column-job-create__field-card .column-job-description-input {
+.column-job-details__summary-card[data-job-lifecycle="draft"]
+  .column-job-description-input {
   min-height: 4.5rem;
 }
 
@@ -742,11 +752,11 @@
   margin: 0;
 }
 
-.column-job-details__selected-card {
+.column-job-details__summary-card[data-job-lifecycle="persisted"] {
   --column-job-details-label-width: max-content;
 }
 
-.column-job-details__selected-card:has(
+.column-job-details__summary-card[data-job-lifecycle="persisted"]:has(
   > .column-job-details__secondary-facts
 ) {
   --column-job-details-label-width: 8rem;

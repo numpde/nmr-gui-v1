@@ -1,4 +1,6 @@
 /** Renders either the selected persisted Job or the current Job submission. */
+import type { ReactNode } from "react";
+
 import type { JobCreatePanelProps } from "./JobCreatePanel";
 import type { JobCancellationPanelProps } from "./JobCancellationPanel";
 import { ColumnJobDeletion } from "./ColumnJobDeletion";
@@ -217,8 +219,9 @@ function JobCreateDetails({
     ? undefined
     : editingIssue?.message;
   return (
-    <>
-      <article className="column-workspace__item column-job-create__field-card">
+    <ColumnJobDetailsLayout
+      lifecycle="draft"
+      description={(
         <div className="column-workspace__field">
           <ColumnJobDescriptionInput
             value={model.draft.description}
@@ -235,6 +238,8 @@ function JobCreateDetails({
               }</span>
             : null}
         </div>
+      )}
+      facts={(
         <dl className="column-workspace__facts column-job-details__facts">
           <JobFact
             label="Project"
@@ -252,8 +257,8 @@ function JobCreateDetails({
             identifierLabel="Operation reference"
           />
         </dl>
-      </article>
-      <div className="column-workspace__item column-job-create__field-card">
+      )}
+      analysisInput={(
         <div className="column-workspace__field">
           <textarea
             className="column-workspace__plain-textarea column-job-create__analysis-input"
@@ -276,12 +281,12 @@ function JobCreateDetails({
               }</span>
             : null}
         </div>
-      </div>
-      <JobCreateActions
+      )}
+      afterAnalysisInput={<JobCreateActions
         mode={model.mode}
         actions={actions}
-      />
-    </>
+      />}
+    />
   );
 }
 
@@ -412,42 +417,85 @@ function SelectedJobDetails({
   providerSelectionEditActions: JobProviderSelectionEditActions;
 }>) {
   return (
-    <>
-      <article className="column-workspace__item column-job-details__selected-card">
+    <ColumnJobDetailsLayout
+      lifecycle="persisted"
+      description={(
         <ColumnJobDescriptionEditor
           key={`description:${selected.resourceKey}`}
           selected={selected}
           actions={actions}
           outcomeReporting={outcomeReporting}
         />
-        <JobSummaryFacts
-          facts={selected.facts}
-          className="column-workspace__facts column-job-details__facts column-job-details__selected-facts"
-        />
-        <AdditionalJobDetails
-          key={selected.resourceKey}
-          facts={selected.facts}
-        />
-      </article>
-      <section
-        className="column-workspace__item"
-        aria-label="Analysis input"
-      >
+      )}
+      facts={(
+        <>
+          <JobSummaryFacts
+            facts={selected.facts}
+            className="column-workspace__facts column-job-details__facts column-job-details__selected-facts"
+          />
+          <AdditionalJobDetails
+            key={selected.resourceKey}
+            facts={selected.facts}
+          />
+        </>
+      )}
+      analysisInput={(
         <SelectedJobSpecification
           selected={selected}
           inputIsLoading={inputIsLoading}
           manualReadStatus={manualReadStatus}
           actions={actions}
         />
-      </section>
-      <JobProviderSelection
-        selection={providerSelection}
-        manualReadStatus={manualReadStatus}
-        actions={providerSelectionActions}
-        editActions={providerSelectionEditActions}
-      />
-    </>
+      )}
+      afterAnalysisInput={(
+        <JobProviderSelection
+          selection={providerSelection}
+          manualReadStatus={manualReadStatus}
+          actions={providerSelectionActions}
+          editActions={providerSelectionEditActions}
+        />
+      )}
+    />
   );
+}
+
+function ColumnJobDetailsLayout({
+  lifecycle,
+  description,
+  facts,
+  analysisInput,
+  afterAnalysisInput
+}: Readonly<{
+  lifecycle: "draft" | "persisted";
+  description: ReactNode;
+  facts: ReactNode;
+  analysisInput: ReactNode;
+  afterAnalysisInput: ReactNode;
+}>) {
+  return <>
+    <article
+      className="column-workspace__item column-job-details__summary-card"
+      data-job-lifecycle={lifecycle}
+    >
+      {description}
+      {facts}
+    </article>
+    {lifecycle === "draft" ? (
+      <div
+        className="column-workspace__item column-job-details__analysis-input-card"
+        data-job-lifecycle={lifecycle}
+      >{analysisInput}</div>
+    ) : (
+      <section
+        className="column-workspace__item column-job-details__analysis-input-card"
+        data-job-lifecycle={lifecycle}
+        aria-label="Analysis input"
+      >
+        {analysisInput}
+      </section>
+    )}
+    {afterAnalysisInput}
+  </>;
 }
 
 function ColumnJobDescriptionEditor({
