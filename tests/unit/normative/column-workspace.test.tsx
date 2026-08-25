@@ -826,6 +826,8 @@ describe("ColumnWorkspace", () => {
       "button",
       { name: "Pause Job" }
     );
+    expect(pauseJob.querySelector('[data-status-mark="pause"] svg'))
+      .toBeTruthy();
     const routineLifecycleActions = pauseJob.closest<HTMLElement>(
       ".column-job-lifecycle-actions"
     );
@@ -887,6 +889,8 @@ describe("ColumnWorkspace", () => {
     });
     expect(resumeJob).toBe(pauseJob);
     expect(resumeJob.disabled).toBe(false);
+    expect(resumeJob.querySelector('[data-status-mark="play"] svg'))
+      .toBeTruthy();
     expect(within(jobDetails).queryByRole("button", { name: "Delete Job" }))
       .toBeNull();
     const cancelledJobFacts = { ...jobFacts, state: "cancelled" as const };
@@ -1388,7 +1392,8 @@ describe("ColumnWorkspace", () => {
     const jobCard = jobRefValue.closest("article");
     if (jobCard === null) throw new Error("Missing selectable Job card.");
     const jobStatus = within(jobCard).getByRole("img", { name: "Open" });
-    expect(jobStatus.textContent).toBe("▶");
+    expect(jobStatus.querySelector('[data-status-mark="play"] svg'))
+      .toBeTruthy();
     expect(jobStatus.getAttribute("title")).toBe("Open");
     expect(within(jobCard).queryByText("Open")).toBeNull();
     fireEvent.click(jobStatus);

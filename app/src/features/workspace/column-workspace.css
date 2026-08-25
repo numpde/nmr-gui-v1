@@ -139,7 +139,7 @@
   line-height: 1;
 }
 
-.column-workspace-root .column-workspace__symbol-action svg {
+.column-workspace-root .column-workspace__symbol-action > span > svg {
   display: block;
   width: 1.125rem;
   height: 1.125rem;
@@ -402,6 +402,10 @@
     transform 60ms ease;
 }
 
+.column-job-card--submission {
+  background: #fff8e8;
+}
+
 .column-result-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -500,6 +504,10 @@
 .column-workspace__item[aria-current="true"] {
   border-color: #6655d9;
   background: #f5f3ff;
+}
+
+.column-job-card--submission[aria-current="true"] {
+  background: #fff4d6;
 }
 
 .column-workspace__interactive-card:not(

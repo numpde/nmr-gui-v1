@@ -52,7 +52,12 @@ export function ColumnJobCard({
     ? submissionCardContent(source.model)
     : persistedCardContent(source.job);
 
-  return <InteractiveCard activation={activation}>
+  return <InteractiveCard
+    activation={activation}
+    {...(source.kind === "submission"
+      ? { className: "column-job-card--submission" }
+      : {})}
+  >
     <div className="column-job-card__heading">
       <strong>{content.title}</strong>
       <StatusIcon {...content.status} className="column-job-card__status" />

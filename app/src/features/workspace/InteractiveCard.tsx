@@ -24,10 +24,12 @@ export type InteractiveCardActivation =
 export function InteractiveCard({
   actions,
   activation,
+  className,
   children
 }: Readonly<{
   actions?: ReactNode;
   activation: InteractiveCardActivation;
+  className?: string;
   children: ReactNode;
 }>) {
   const activationButton = useRef<HTMLButtonElement>(null);
@@ -96,7 +98,9 @@ export function InteractiveCard({
 
   return (
     <article
-      className="column-workspace__item column-workspace__interactive-card"
+      className={`column-workspace__item column-workspace__interactive-card${
+        className === undefined ? "" : ` ${className}`
+      }`}
       aria-current={activation.selected ? "true" : undefined}
       data-pressed={pressed ? "true" : undefined}
       onClick={activateUnlessDragging}

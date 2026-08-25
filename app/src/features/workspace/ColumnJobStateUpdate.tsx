@@ -4,6 +4,8 @@ import type {
 } from "./job-state-update-panel-model";
 import type { JobAdmissionState } from "../../api/job-state";
 import { ColumnSymbolButton } from "./ColumnSymbolButton";
+import { jobStateDisplay } from "../job-details/job-state-display";
+import { StatusMark } from "../../ui/StatusDisplay";
 import type { SelectedJobManualReadStatus } from "./workspace-view";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 
@@ -121,7 +123,7 @@ function JobStateActionButton({
 }>) {
   const shared = {
     label: jobStateActionLabel(desiredState),
-    symbol: <JobStateActionIcon desiredState={desiredState} />,
+    symbol: <StatusMark kind={jobStateDisplay(desiredState).mark} />,
     disabled: false,
     ...(ariaDescribedBy === undefined
       ? {}
@@ -133,20 +135,6 @@ function JobStateActionButton({
       ? { busy: true } as const
       : { busy, onClick } as const;
   return <ColumnSymbolButton {...shared} {...admission} />;
-}
-
-function JobStateActionIcon({
-  desiredState
-}: Readonly<{ desiredState: "open" | "closed" }>) {
-  return desiredState === "closed" ? (
-    <svg viewBox="0 0 24 24">
-      <path d="M8 5v14M16 5v14" />
-    </svg>
-  ) : (
-    <svg viewBox="0 0 24 24">
-      <path d="m8 5 11 7-11 7z" />
-    </svg>
-  );
 }
 
 function jobStateActionLabel(
