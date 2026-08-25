@@ -1,6 +1,7 @@
 import type { JobListSuccess } from "../../api/job-list";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import type { JobRef } from "../../api/job-ref";
+import type { JobState } from "../../api/job-state";
 import type { ProjectRef } from "../../api/project-ref";
 import {
   jobListPageTarget,
@@ -16,14 +17,13 @@ import {
   jobListReadAdmission,
   type JobListReadAdmission
 } from "./job-list-read-admission";
-import { stateSentence } from "./state-display";
 
 export type JobListItemView = Readonly<{
   jobRef: JobRef;
   description: string;
   createdAt: string;
   analysisKindRef: AnalysisKindRef;
-  state: string;
+  state: JobState;
 }>;
 
 type JobListHeaderScopeView =
@@ -205,7 +205,7 @@ export function jobListPanelModel({
     description: job.description,
     createdAt: job.createdAt,
     analysisKindRef: job.analysisKindRef,
-    state: stateSentence(job.state)
+    state: job.state
   })));
   const continuation = visibleState.status === "success" &&
       visibleState.response.nextCursor !== null

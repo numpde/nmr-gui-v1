@@ -44,7 +44,8 @@ import {
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { ColumnOneWayDisclosure } from "./ColumnOneWayDisclosure";
 import { ColumnSymbolButton } from "./ColumnSymbolButton";
-import { jobStateSentence } from "../job-details/job-state-display";
+import { jobStateDisplay } from "../job-details/job-state-display";
+import { StatusDisplay } from "../../ui/StatusDisplay";
 import { ColumnCollectionState } from "./ColumnStateIndicator";
 import { InteractiveCard } from "./InteractiveCard";
 import { credentialImportIsOpen } from "./credential-import-workflow";
@@ -883,7 +884,7 @@ function ColumnWorkspaceControls({
                   label="Analysis kind reference"
                 />
                 <span>·</span>
-                <span>{jobStateSentence(job.state)}</span>
+                <StatusDisplay {...jobStateDisplay(job.state)} />
               </small>
             </InteractiveCard>
           ))}

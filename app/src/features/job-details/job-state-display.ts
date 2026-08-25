@@ -1,15 +1,15 @@
 import type { JobState } from "../../api/job-state";
+import type { StatusMarkKind } from "../../ui/StatusDisplay";
 
 const JOB_STATE_DISPLAY = {
-  open: { glyph: "▶", label: "Open" },
-  closed: { glyph: "⏸", label: "Paused" },
-  cancelled: { glyph: "❌", label: "Cancelled" }
+  open: { mark: "play", label: "Open" },
+  closed: { mark: "pause", label: "Paused" },
+  cancelled: { mark: "failure", label: "Cancelled" }
 } as const satisfies Readonly<Record<JobState, {
-  glyph: string;
+  mark: StatusMarkKind;
   label: string;
 }>>;
 
-export function jobStateSentence(state: JobState): string {
-  const display = JOB_STATE_DISPLAY[state];
-  return `${display.glyph} ${display.label}`;
+export function jobStateDisplay(state: JobState) {
+  return JOB_STATE_DISPLAY[state];
 }

@@ -35,7 +35,7 @@ describe("executionAttemptsPanelModel", () => {
     expect(model.body.kind).toBe("content");
     if (model.body.kind !== "content") throw new Error("Expected content.");
     expect(model.body.items[0]).not.toBe(item);
-    expect(model.body.items[0]?.state).toBe("✅ Succeeded");
+    expect(model.body.items[0]?.state).toBe("succeeded");
     expect(Object.isFrozen(model)).toBe(true);
     expect(Object.isFrozen(model.body)).toBe(true);
     expect(Object.isFrozen(model.body.items)).toBe(true);
@@ -93,7 +93,7 @@ describe("executionAttemptsPanelModel", () => {
       selection: { currentJobScope: scope }
     });
     if (model.body.kind !== "content") throw new Error("Expected content.");
-    expect(model.body.items[0]?.state).toBe("Expired");
+    expect(model.body.items[0]?.state).toBe("expired");
     expect(model.body.items[0]?.providerEvidence.kind).toBe("not-applicable");
   });
 });

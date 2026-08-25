@@ -1,25 +1,24 @@
+import type { StatusMarkKind } from "../../ui/StatusDisplay";
+
 export type StateDisplay = Readonly<{
-  glyph?: string;
+  mark?: StatusMarkKind;
   label: string;
 }>;
 
 export const STATE_DISPLAY = {
-  open: { glyph: "⏳", label: "Open" },
-  closed: { glyph: "⏸", label: "Closed" },
-  cancelled: { glyph: "❌", label: "Cancelled" },
-  in_progress: { glyph: "⏳", label: "In progress" },
-  succeeded: { glyph: "✅", label: "Succeeded" },
+  open: { mark: "play", label: "Open" },
+  closed: { mark: "pause", label: "Closed" },
+  cancelled: { mark: "failure", label: "Cancelled" },
+  in_progress: { mark: "progress", label: "In progress" },
+  succeeded: { mark: "success", label: "Succeeded" },
   expired: { label: "Expired" },
-  failed: { glyph: "❌", label: "Failed" }
+  failed: { mark: "failure", label: "Failed" }
 } as const satisfies Readonly<Record<string, StateDisplay>>;
 
 export type WorkspaceState = keyof typeof STATE_DISPLAY;
 
-export function stateSentence(state: WorkspaceState): string {
-  const display = STATE_DISPLAY[state];
-  return "glyph" in display
-    ? `${display.glyph} ${display.label}`
-    : display.label;
+export function stateDisplay(state: WorkspaceState): StateDisplay {
+  return STATE_DISPLAY[state];
 }
 
 export function stateLabel(state: WorkspaceState): string {

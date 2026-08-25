@@ -1,3 +1,5 @@
+import { StatusMark } from "../../ui/StatusDisplay";
+
 type ColumnStateIndicatorProps = Readonly<{
   kind: "empty" | "loading" | "unknown";
   label: string;
@@ -67,12 +69,12 @@ export function ColumnStateSymbol({
   const loading = kind === "loading";
   return (
     <>
-      <span
-        aria-hidden="true"
-        className={loading
-          ? "column-workspace__loading-symbol"
-          : undefined}
-      >{loading ? "↻" : kind === "empty" ? "∅" : "?"}</span>
+      {loading
+        ? <StatusMark
+            kind="progress"
+            className="column-workspace__loading-symbol"
+          />
+        : <span aria-hidden="true">{kind === "empty" ? "∅" : "?"}</span>}
       <span className="column-workspace__state-label">{label}</span>
     </>
   );

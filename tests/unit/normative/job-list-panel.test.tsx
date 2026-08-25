@@ -50,7 +50,7 @@ function contentModel(): JobListPanelModel {
         description: "Example Job",
         createdAt: "2026-07-18T12:00:00Z",
         analysisKindRef: analysisKindRef("test"),
-        state: "Submitted."
+        state: "open"
       }],
       selectedJobRef: null,
       selectionDisabled: false,
@@ -199,7 +199,7 @@ describe("Job-list panel", () => {
     render(<JobListPanel model={model} actions={callbacks} />);
 
     expect(screen.getByText("Example Job")).toBeTruthy();
-    expect(screen.getByText("Submitted.")).toBeTruthy();
+    expect(screen.getByText("Open")).toBeTruthy();
     expect(screen.getByRole("radio").hasAttribute("disabled")).toBe(true);
   });
 });

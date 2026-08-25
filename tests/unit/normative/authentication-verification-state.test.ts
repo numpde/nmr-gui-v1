@@ -122,7 +122,7 @@ describe("authentication verification state", () => {
       undefined,
       "Verifying signed request.",
       "Invalid credential.",
-      "✅ Signed verification request accepted (HTTP 204).",
+      "Signed verification request accepted (HTTP 204).",
       "Verification request rejected (HTTP 401): Authentication failed",
       "Verification request failed (HTTP 503): Unavailable",
       "Verification response did not match the API contract (HTTP 204).",

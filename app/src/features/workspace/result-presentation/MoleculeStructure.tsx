@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { CopyValueButton } from "../../../ui/CopyValueButton";
+import { StatusMark } from "../../../ui/StatusDisplay";
 import { loadSmilesDepictionFont } from "./smiles-depiction-font";
 import { parseMolecularFormula } from "./molecular-formula";
 
@@ -18,7 +19,7 @@ export function MoleculeLoadingIndicator({ label }: { label: string }) {
       role="status"
       aria-label={label}
     >
-      <span aria-hidden="true">⌛︎</span>
+      <StatusMark kind="progress" />
     </div>
   );
 }

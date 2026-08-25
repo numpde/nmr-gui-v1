@@ -5,6 +5,7 @@ import type { JobReadSuccess } from "../../api/job-read";
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
+import { StatusMark } from "../../ui/StatusDisplay";
 import { JobSummaryFacts } from "../job-details/JobSummaryFacts";
 import { ReadOnlyJobInput } from "../job-details/ReadOnlyJobInput";
 import { ResultPresentation } from "../workspace/result-presentation/ResultPresentation";
@@ -129,7 +130,7 @@ export function ResultViewer({
         </div>
       ) : noResourceSettled && visibleSettlement.loading ? (
         <div className="result-viewer__state" role="status" aria-label="Loading result">
-          <span className="result-viewer__loading" aria-hidden="true">◌</span>
+          <StatusMark kind="progress" className="result-viewer__loading" />
         </div>
       ) : (
         <>
@@ -284,6 +285,6 @@ function ResultContent({
 
 function LoadingResource({ label }: Readonly<{ label: string }>) {
   return <div className="result-viewer__state" role="status" aria-label={label}>
-    <span className="result-viewer__loading" aria-hidden="true">◌</span>
+    <StatusMark kind="progress" className="result-viewer__loading" />
   </div>;
 }

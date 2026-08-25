@@ -1,6 +1,7 @@
 import { RelativeTime } from "../RelativeTime";
 import { AdmittedButton } from "../../ui/AdmittedButton";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
+import { StatusDisplay } from "../../ui/StatusDisplay";
 import { PreviewFacts } from "./PreviewFacts";
 import { LastRefreshed } from "./LastRefreshed";
 import type {
@@ -9,6 +10,7 @@ import type {
 } from "./execution-attempts-panel-model";
 import { selectedJobListReadActions } from "./selected-job-manual-read-action";
 import type { SelectedJobManualReadStatus } from "./workspace-view";
+import { stateDisplay } from "./state-display";
 
 export type ExecutionAttemptsPanelActions = Readonly<{
   onRefresh: () => void;
@@ -119,7 +121,10 @@ function ExecutionAttemptSummary({
   attempt: ExecutionAttemptItemView;
 }) {
   const facts = [
-    { label: "State", value: attempt.state },
+    {
+      label: "State",
+      value: <StatusDisplay {...stateDisplay(attempt.state)} />
+    },
     { label: "Provider", value: attempt.providerRef },
     { label: "Started", value: <RelativeTime timestamp={attempt.startedAt} /> },
     { label: "Updated", value: <RelativeTime timestamp={attempt.updatedAt} /> },

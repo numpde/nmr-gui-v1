@@ -12,7 +12,6 @@ import {
   type ExecutionAttemptListState
 } from "./execution-attempt-list-state";
 import { sameJobRequestScope } from "./job-request-scope";
-import { stateSentence } from "./state-display";
 
 export type ExecutionAttemptsHeaderView = Readonly<{
   blocked: boolean;
@@ -23,7 +22,7 @@ export type ExecutionAttemptsHeaderView = Readonly<{
 export type ExecutionAttemptItemView = Readonly<{
   executionAttemptRef: ExecutionAttemptRef;
   providerRef: ProviderRef;
-  state: string;
+  state: ExecutionAttemptListItem["state"];
   startedAt: string;
   updatedAt: string;
   providerEvidence:
@@ -80,7 +79,7 @@ function itemView(item: ExecutionAttemptListItem): ExecutionAttemptItemView {
   return freeze({
     executionAttemptRef: item.executionAttemptRef,
     providerRef: item.providerRef,
-    state: stateSentence(item.state),
+    state: item.state,
     startedAt: item.startedAt,
     updatedAt: item.updatedAt,
     providerEvidence

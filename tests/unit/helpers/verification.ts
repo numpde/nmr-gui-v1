@@ -5,7 +5,7 @@ import { expect } from "vitest";
  * Returns the exact success message text for a given HTTP status code.
  */
 export const verificationSuccessText = (httpStatus = 204) =>
-  `✅ Signed verification request accepted (HTTP ${httpStatus}).`;
+  `Signed verification request accepted (HTTP ${httpStatus}).`;
 
 const authenticationVerificationStatus = () => within(
   screen.getByRole("region", { name: "API authentication" })

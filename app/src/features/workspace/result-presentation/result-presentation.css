@@ -361,10 +361,10 @@
 .molecule-loading-indicator > span {
   font-size: 1.5rem;
   line-height: 1;
-  animation: molecule-hourglass-pulse 900ms ease-in-out infinite alternate;
+  animation: molecule-loading-pulse 900ms ease-in-out infinite alternate;
 }
 
-@keyframes molecule-hourglass-pulse {
+@keyframes molecule-loading-pulse {
   from { opacity: 0.35; }
   to { opacity: 0.85; }
 }

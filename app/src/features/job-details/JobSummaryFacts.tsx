@@ -1,7 +1,8 @@
 import type { JobSnapshot } from "../../api/job-snapshot";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
+import { StatusDisplay } from "../../ui/StatusDisplay";
 import { RelativeTime } from "../RelativeTime";
-import { jobStateSentence } from "./job-state-display";
+import { jobStateDisplay } from "./job-state-display";
 
 export type JobSummary = Pick<
   JobSnapshot,
@@ -18,7 +19,7 @@ export function JobSummaryFacts({
   return (
     <dl className={className}>
       <dt>State</dt>
-      <dd>{jobStateSentence(facts.state)}</dd>
+      <dd><StatusDisplay {...jobStateDisplay(facts.state)} /></dd>
       <dt>Analysis</dt>
       <dd>
         <OpaqueIdentifier

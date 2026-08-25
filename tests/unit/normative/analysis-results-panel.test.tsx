@@ -705,7 +705,7 @@ describe("AnalysisResultsPanel", () => {
     const drawing = screen.getByRole("status", {
       name: "Drawing structure"
     });
-    expect(drawing.textContent).toBe("⌛︎");
+    expect(drawing.textContent).toBe("◌");
     expect(drawing.closest(".molecule-depiction-graphic")).toBeTruthy();
     expect(screen.queryByText("Drawing structure.")).toBeNull();
 

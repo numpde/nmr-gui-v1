@@ -130,7 +130,7 @@ export function authenticationVerificationMessage(
     case "invalid":
       return verification.message;
     case "success":
-      return `✅ Signed verification request accepted (HTTP ${verification.httpStatus}).`;
+      return `Signed verification request accepted (HTTP ${verification.httpStatus}).`;
     case "authentication-failure":
       return `Verification request rejected (HTTP ${verification.httpStatus}): ${verification.title}`;
     case "problem":

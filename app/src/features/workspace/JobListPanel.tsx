@@ -1,12 +1,14 @@
 import type { JobRef } from "../../api/job-ref";
 import { AdmittedButton } from "../../ui/AdmittedButton";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
+import { StatusDisplay } from "../../ui/StatusDisplay";
 import {
   type JobListPanelModel
 } from "./job-list-panel-model";
 import { PreviewFacts } from "./PreviewFacts";
 import { RelativeTime } from "../RelativeTime";
 import { LastRefreshed } from "./LastRefreshed";
+import { stateDisplay } from "./state-display";
 
 export type JobListPanelActions = Readonly<{
   onRefresh: () => void;
@@ -96,7 +98,10 @@ export function JobListPanel({ model, actions }: JobListPanelProps) {
                         value: <RelativeTime timestamp={job.createdAt} />
                       },
                       { label: "Analysis kind", value: job.analysisKindRef },
-                      { label: "State", value: job.state }
+                      {
+                        label: "State",
+                        value: <StatusDisplay {...stateDisplay(job.state)} />
+                      }
                     ]} />
                   </label>
                 </li>

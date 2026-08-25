@@ -917,7 +917,7 @@ describe("ColumnWorkspace", () => {
         commands={commands}
       />
     );
-    expect(within(analysisInput).getByText("↻")).toBeTruthy();
+    expect(within(analysisInput).getByText("◌")).toBeTruthy();
     const changedUserSnapshot = {
       ...snapshot,
       projectScope: {
@@ -1064,7 +1064,7 @@ describe("ColumnWorkspace", () => {
     })).toBeNull();
     const attemptsColumn = screen.getByRole("region", { name: "Attempts" });
     const succeededAttemptCard = within(attemptsColumn)
-      .getByText("✅ Succeeded").closest("article");
+      .getByText("Succeeded").closest("article");
     if (succeededAttemptCard === null) {
       throw new Error("Missing succeeded Attempt card.");
     }
@@ -1074,7 +1074,7 @@ describe("ColumnWorkspace", () => {
     expect(within(succeededAttemptCard).getByText("Started")).toBeTruthy();
 
     const failedAttemptCard = within(attemptsColumn)
-      .getByText("❌ Failed").closest("article");
+      .getByText("Failed").closest("article");
     if (failedAttemptCard === null) {
       throw new Error("Missing failed Attempt card.");
     }
@@ -1084,7 +1084,7 @@ describe("ColumnWorkspace", () => {
     )).toBeTruthy();
 
     const progressAttemptCard = within(attemptsColumn)
-      .getByText("⏳ In progress").closest("article");
+      .getByText("In progress").closest("article");
     if (progressAttemptCard === null) {
       throw new Error("Missing in-progress Attempt card.");
     }
@@ -1805,7 +1805,7 @@ describe("ColumnWorkspace", () => {
     const loadingResults = screen.getByRole("region", { name: "Results" });
     const loadingResultsStatus = within(loadingResults).getByRole("status");
     expect(within(loadingResultsStatus).getByText("Loading results.")).toBeTruthy();
-    expect(within(loadingResultsStatus).getByText("↻").getAttribute("aria-hidden"))
+    expect(within(loadingResultsStatus).getByText("◌").getAttribute("aria-hidden"))
       .toBe("true");
     const resultsRefresh = within(loadingResults).getByRole<HTMLButtonElement>(
       "button",

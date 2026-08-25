@@ -1,16 +1,17 @@
 import type {
   ExecutionAttemptListItem
 } from "../../api/job-execution-attempt-list";
+import { StatusDisplay } from "../../ui/StatusDisplay";
 import { RelativeTime } from "../RelativeTime";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
-import { stateSentence } from "./state-display";
+import { stateDisplay } from "./state-display";
 
 export function ColumnExecutionAttempt({
   attempt
 }: Readonly<{ attempt: ExecutionAttemptListItem }>) {
   return (
     <article className="column-workspace__item column-execution-attempt">
-      <strong>{stateSentence(attempt.state)}</strong>
+      <strong><StatusDisplay {...stateDisplay(attempt.state)} /></strong>
       <dl className="column-workspace__facts">
         <dt>Provider</dt>
         <dd>

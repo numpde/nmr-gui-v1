@@ -41,7 +41,7 @@ describe("AuthenticationVerificationPanel", () => {
       apiOrigin: "https://api.example.test",
       credentialRevision: 1,
       httpStatus: 204
-    }, "✅ Signed verification request accepted (HTTP 204)."],
+    }, "Signed verification request accepted (HTTP 204)."],
     [{
       status: "authentication-failure",
       apiOrigin: "https://api.example.test",

@@ -68,7 +68,7 @@ describe("ResultViewer", () => {
     expect(within(jobDetails).getAllByRole("term").map((term) =>
       term.textContent
     )).toEqual(["State", "Analysis", "Reference", "Created"]);
-    expect(within(jobDetails).getByText("▶ Open")).toBeTruthy();
+    expect(within(jobDetails).getByText("Open")).toBeTruthy();
     expect(within(jobDetails).queryByRole("button", {
       name: "Copy Job reference"
     })).toBeNull();

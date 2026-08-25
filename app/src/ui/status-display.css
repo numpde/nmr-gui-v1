@@ -1,0 +1,20 @@
+.status-mark {
+  display: inline-block;
+}
+
+.status-display {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35em;
+  min-width: 0;
+}
+
+.status-display__mark {
+  flex: none;
+  width: 1em;
+  text-align: center;
+}
+
+.status-mark[data-status-mark="failure"] {
+  transform: scale(1.3);
+}
