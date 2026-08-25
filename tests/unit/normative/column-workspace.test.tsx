@@ -437,15 +437,17 @@ describe("ColumnWorkspace", () => {
 
     vi.spyOn(HTMLElement.prototype, "scrollHeight", "get")
       .mockImplementation(function (this: HTMLElement) {
-        return this.textContent === "Reference offering"
-          ? 72
-          : 0;
+        if (!this.classList.contains("column-provider-offering__description")) {
+          return 0;
+        }
+        return this.textContent === "Reference offering" ? 112 : 16;
       });
     vi.spyOn(HTMLElement.prototype, "clientHeight", "get")
       .mockImplementation(function (this: HTMLElement) {
-        return this.textContent === "Reference offering"
-          ? 48
-          : 0;
+        if (!this.classList.contains("column-provider-offering__description")) {
+          return 0;
+        }
+        return Number(this.style.getPropertyValue("-webkit-line-clamp")) * 16;
       });
     const view = render(
       <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
@@ -1066,20 +1068,28 @@ describe("ColumnWorkspace", () => {
       name: "Show more of Reference provider offering"
     });
     expect(revealProviderOffering.textContent).toBe("More");
-    expect(revealProviderOffering.getAttribute("aria-expanded")).toBe("false");
+    expect(revealProviderOffering.hasAttribute("aria-expanded")).toBe(false);
     expect(revealProviderOffering.getAttribute("aria-controls"))
       .toBe(providerOffering.id);
     revealProviderOffering.focus();
     fireEvent.click(revealProviderOffering);
-    const concealProviderOffering = within(providerCard).getByRole("button", {
+    const continueProviderOffering = within(providerCard).getByRole("button", {
+      name: "Show more of Reference provider offering"
+    });
+    expect(continueProviderOffering).toBe(revealProviderOffering);
+    expect(continueProviderOffering).toBe(document.activeElement);
+    expect(continueProviderOffering.textContent).toBe("More");
+    expect(continueProviderOffering.hasAttribute("aria-expanded")).toBe(false);
+    fireEvent.click(continueProviderOffering);
+    const collapseProviderOffering = within(providerCard).getByRole("button", {
       name: "Show less of Reference provider offering"
     });
-    expect(concealProviderOffering).toBe(revealProviderOffering);
-    expect(concealProviderOffering).toBe(document.activeElement);
-    expect(concealProviderOffering.textContent).toBe("Less");
-    expect(concealProviderOffering.getAttribute("aria-expanded")).toBe("true");
-    fireEvent.click(concealProviderOffering);
-    expect(revealProviderOffering.getAttribute("aria-expanded")).toBe("false");
+    expect(collapseProviderOffering).toBe(revealProviderOffering);
+    expect(collapseProviderOffering).toBe(document.activeElement);
+    expect(collapseProviderOffering.textContent).toBe("Less");
+    expect(collapseProviderOffering.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(collapseProviderOffering);
+    expect(revealProviderOffering.hasAttribute("aria-expanded")).toBe(false);
     const shortOfferingSnapshot = {
       ...snapshot,
       analysisProvider: {

@@ -93,6 +93,8 @@ const JOB_SUBMISSION_STATE_LABEL: Readonly<Record<
   committed: "created"
 };
 
+const PROVIDER_OFFERING_PAGE_LINE_COUNT = 3;
+
 export const ColumnWorkspaceView = forwardRef<
   CredentialImportViewHandle,
   WorkspaceViewProps
@@ -1075,45 +1077,58 @@ function ProviderOfferingDescription({
   description: string;
   providerLabel: string;
 }>) {
-  const [expanded, setExpanded] = useState(false);
-  const [overflowsPreview, setOverflowsPreview] = useState(false);
+  const [visibleLineCount, setVisibleLineCount] = useState(
+    PROVIDER_OFFERING_PAGE_LINE_COUNT
+  );
+  const [hasMore, setHasMore] = useState(false);
   const descriptionElement = useRef<HTMLParagraphElement>(null);
   const descriptionId = useId();
+  const expanded = visibleLineCount > PROVIDER_OFFERING_PAGE_LINE_COUNT;
+
+  const revealMoreOrCollapse = () => {
+    if (hasMore) {
+      setVisibleLineCount((current) => (
+        current + PROVIDER_OFFERING_PAGE_LINE_COUNT
+      ));
+      return;
+    }
+    setHasMore(true);
+    setVisibleLineCount(PROVIDER_OFFERING_PAGE_LINE_COUNT);
+  };
 
   useLayoutEffect(() => {
-    setExpanded(false);
+    setVisibleLineCount(PROVIDER_OFFERING_PAGE_LINE_COUNT);
   }, [description]);
 
   useLayoutEffect(() => {
-    if (expanded) return;
     const element = descriptionElement.current;
     if (element === null) return;
     const measureOverflow = () => {
-      setOverflowsPreview(element.scrollHeight > element.clientHeight + 1);
+      setHasMore(element.scrollHeight > element.clientHeight + 1);
     };
     measureOverflow();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measureOverflow);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [description, expanded]);
+  }, [description, visibleLineCount]);
 
   return <div className="column-provider-offering">
     <p
       ref={descriptionElement}
       id={descriptionId}
       className="column-provider-offering__description"
-      data-expanded={expanded}
+      style={{ WebkitLineClamp: visibleLineCount }}
     >{description}</p>
-    {overflowsPreview ? (
+    {hasMore || expanded ? (
       <button
         type="button"
         className="column-provider-offering__toggle"
-        aria-expanded={expanded}
+        aria-expanded={hasMore ? undefined : true}
         aria-controls={descriptionId}
-        aria-label={`${expanded ? "Show less" : "Show more"} of ${providerLabel} offering`}
-        onClick={() => setExpanded((current) => !current)}
-      >{expanded ? "Less" : "More"}</button>
+        aria-label={`${hasMore ? "Show more" : "Show less"} of ${providerLabel} offering`}
+        onClick={revealMoreOrCollapse}
+      >{hasMore ? "More" : "Less"}</button>
     ) : null}
   </div>;
 }

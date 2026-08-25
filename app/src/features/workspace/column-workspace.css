@@ -353,16 +353,12 @@
 }
 
 .column-provider-offering__description {
-  max-width: 100%;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.column-provider-offering__description[data-expanded="false"] {
   display: -webkit-box;
+  max-width: 100%;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .column-workspace-root .column-provider-offering__toggle {
