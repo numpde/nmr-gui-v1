@@ -551,7 +551,7 @@
   opacity: 1;
 }
 
-.column-job-create__description {
+.column-job-create__field-card .column-job-description-input {
   min-height: 4.5rem;
 }
 

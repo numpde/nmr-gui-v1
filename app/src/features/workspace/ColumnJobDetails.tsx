@@ -220,19 +220,14 @@ function JobCreateDetails({
     <>
       <article className="column-workspace__item column-job-create__field-card">
         <div className="column-workspace__field">
-          <textarea
-            className="column-workspace__plain-textarea column-job-description-input column-job-create__description"
-            aria-label="Job description"
-            aria-invalid={issueTarget === "description" || undefined}
-            aria-describedby={issueTarget === "description"
-              ? "column-job-create-input-issue"
-              : undefined}
-            placeholder={JOB_DESCRIPTION_HINT}
+          <ColumnJobDescriptionInput
             value={model.draft.description}
             readOnly={model.draft.locked}
-            onChange={(event) => actions.onDescriptionChange(
-              event.currentTarget.value
-            )}
+            invalid={issueTarget === "description"}
+            describedBy={issueTarget === "description"
+              ? "column-job-create-input-issue"
+              : undefined}
+            onChange={actions.onDescriptionChange}
           />
           {issueTarget === "description"
             ? <span id="column-job-create-input-issue" role="alert">{
@@ -467,16 +462,12 @@ function ColumnJobDescriptionEditor({
   const editor = useSelectedJobDescriptionEditor(selected, outcomeReporting);
   return (
     <div className="column-job-description-editor">
-      <textarea
-        className="column-workspace__plain-textarea column-job-description-input"
-        rows={1}
-        aria-label="Job description"
-        aria-describedby="column-job-description-status"
-        aria-invalid={editor.invalid || undefined}
-        placeholder={JOB_DESCRIPTION_HINT}
+      <ColumnJobDescriptionInput
         value={editor.draft}
         readOnly={editor.busy}
-        onChange={(event) => editor.changeDraft(event.currentTarget.value)}
+        invalid={editor.invalid}
+        describedBy="column-job-description-status"
+        onChange={editor.changeDraft}
       />
       {editor.remoteChanged ? (
         <span role="alert">
@@ -518,6 +509,34 @@ function ColumnJobDescriptionEditor({
         actions={actions}
       />
     </div>
+  );
+}
+
+function ColumnJobDescriptionInput({
+  value,
+  readOnly,
+  invalid,
+  describedBy,
+  onChange
+}: Readonly<{
+  value: string;
+  readOnly: boolean;
+  invalid: boolean;
+  describedBy: string | undefined;
+  onChange: (value: string) => void;
+}>) {
+  return (
+    <textarea
+      className="column-workspace__plain-textarea column-job-description-input"
+      rows={1}
+      aria-label="Job description"
+      aria-describedby={describedBy}
+      aria-invalid={invalid || undefined}
+      placeholder={JOB_DESCRIPTION_HINT}
+      value={value}
+      readOnly={readOnly}
+      onChange={(event) => onChange(event.currentTarget.value)}
+    />
   );
 }
 
