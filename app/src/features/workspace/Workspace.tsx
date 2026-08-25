@@ -258,8 +258,10 @@ function descriptionUpdateFailureNotification(
   failure: JobDescriptionUpdateReportableFailure
 ): Omit<WorkspaceNotification, "id"> {
   const message = failure.kind === "api-rejection"
-    ? `Description was not saved because the API rejected the change (HTTP ${failure.httpStatus}).`
-    : "Description was not saved. No request was sent.";
+    ? failure.httpStatus === 400
+      ? "Description wasn’t saved. Enter 1–128 characters."
+      : `Description wasn’t saved: ${failure.summary}`
+    : "Description wasn’t saved. No request was sent.";
   return {
     tone: "error",
     message

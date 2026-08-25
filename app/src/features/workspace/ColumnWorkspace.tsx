@@ -560,7 +560,11 @@ function ColumnWorkspaceControls({
               empty: "No projects."
             }}
           />
-          <FailureMessage state={projectDiscovery} visible />
+          <FailureMessage
+            subject="projects"
+            state={projectDiscovery}
+            visible
+          />
           <ColumnContinuationButton
             label="Load more projects"
             busy={projectsContinuing}
@@ -627,6 +631,7 @@ function ColumnWorkspaceControls({
             }}
           />
           <FailureMessage
+            subject="analyses"
             state={analysisKindState}
             visible={analysisStateIsCurrent}
           />
@@ -760,7 +765,11 @@ function ColumnWorkspaceControls({
               empty: "No providers."
             }}
           />
-          <FailureMessage state={providerState} visible={providerStateIsCurrent} />
+          <FailureMessage
+            subject="providers"
+            state={providerState}
+            visible={providerStateIsCurrent}
+          />
           <ColumnContinuationButton
             label="Load more providers"
             busy={providersContinuing}
@@ -889,7 +898,11 @@ function ColumnWorkspaceControls({
               empty: "No jobs."
             }}
           />
-          <FailureMessage state={jobListState} visible={jobStateIsCurrent} />
+          <FailureMessage
+            subject="jobs"
+            state={jobListState}
+            visible={jobStateIsCurrent}
+          />
           <ColumnContinuationButton
             label="Load more jobs"
             busy={jobsContinuing}
@@ -979,7 +992,11 @@ function ColumnWorkspaceControls({
               empty: "No attempts."
             }}
           />
-          <FailureMessage state={attemptState} visible={attemptStateIsCurrent} />
+          <FailureMessage
+            subject="attempts"
+            state={attemptState}
+            visible={attemptStateIsCurrent}
+          />
           <ColumnContinuationButton
             label="Load more attempts"
             busy={attemptsContinuationAction.busy}
@@ -1029,7 +1046,11 @@ function ColumnWorkspaceControls({
               empty: "No results."
             }}
           />
-          <FailureMessage state={resultList} visible={resultListIsCurrent} />
+          <FailureMessage
+            subject="results"
+            state={resultList}
+            visible={resultListIsCurrent}
+          />
           <ColumnContinuationButton
             label="Load more results"
             busy={resultsContinuationAction.busy}
@@ -1197,16 +1218,56 @@ type FailureState =
   | WorkspaceViewProps["snapshot"]["jobScoped"]["executionAttempts"]
   | WorkspaceViewProps["snapshot"]["jobScoped"]["analysisResults"]["list"];
 
+type ColumnFailureSubject =
+  | "projects"
+  | "analyses"
+  | "providers"
+  | "jobs"
+  | "attempts"
+  | "results";
+
 function FailureMessage({
+  subject,
   state,
   visible
-}: Readonly<{ state: FailureState; visible: boolean }>) {
+}: Readonly<{
+  subject: ColumnFailureSubject;
+  state: FailureState;
+  visible: boolean;
+}>) {
   if (
     !visible ||
     state.status === "idle" ||
     state.status === "running" ||
     state.status === "success"
   ) return null;
-  const message = "message" in state ? state.message : state.title;
-  return <p role="alert">{message}</p>;
+  return <p role="alert">{columnFailureMessage(subject, state)}</p>;
+}
+
+export function columnFailureMessage(
+  subject: ColumnFailureSubject,
+  state: Exclude<FailureState, { status: "idle" | "running" | "success" }>
+): string {
+  const prefix = `Could not load ${subject}.`;
+  if (state.status === "authentication-failure") {
+    return `${prefix} ${state.title}`;
+  }
+  if (state.status === "problem") return `${prefix} ${state.title}`;
+  if (state.status === "timeout" || state.status === "network-error") {
+    return `${prefix} ${state.message}`;
+  }
+  if (state.status === "response-too-large") {
+    return `${prefix} ${state.message}`;
+  }
+  if (state.status === "error" && state.cause === "request-failure") {
+    return `${prefix} ${state.message}`;
+  }
+  if (state.status === "invalid") return `${prefix} ${state.message}`;
+  if (
+    state.status === "aggregation-conflict" ||
+    (state.status === "error" && state.cause === "aggregation-conflict")
+  ) {
+    return `${prefix} The service returned inconsistent records. Select Refresh ${subject} to try again.`;
+  }
+  return `${prefix} The response could not be displayed. Select Refresh ${subject} to try again.`;
 }

@@ -111,7 +111,10 @@ describe("Job-create panel model", () => {
 
     expect(model.mode).toEqual({
       kind: "editing",
-      start: { status: "blocked", message: "No project selected." },
+      start: {
+        status: "blocked",
+        reason: "project-required"
+      },
       issue: { message: "Preparation failed. No request was sent." }
     });
   });

@@ -128,7 +128,7 @@ export function recordJobDescriptionUpdateRejection(
   return running.retryAnchorMessage === undefined
       ? {
         status: "invalid",
-        failure: { kind: "api-rejection", httpStatus },
+        failure: { kind: "api-rejection", httpStatus, summary },
         jobRef: running.jobRef,
         attemptedDescription: running.description,
         message: `Description was not changed (${httpStatus}): ${summary}`

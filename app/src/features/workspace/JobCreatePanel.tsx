@@ -9,9 +9,10 @@ import {
   JOB_DESCRIPTION_HINT
 } from "./job-input-hints";
 import { PreviewFacts } from "./PreviewFacts";
-import type {
-  JobCreatePanelMode,
-  JobCreatePanelModel
+import {
+  panelJobCreateBlockedMessage,
+  type JobCreatePanelMode,
+  type JobCreatePanelModel
 } from "./job-create-panel-model";
 
 export type JobCreatePanelActions = Readonly<{
@@ -47,7 +48,7 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
       ? mode.retryBlockedMessage ?? mode.outcomeMessage
       : mode.kind === "editing"
         ? mode.start.status === "blocked"
-          ? mode.start.message
+          ? panelJobCreateBlockedMessage(mode.start.reason)
           : undefined
         : mode.statusMessage;
   const editingIssue = mode.kind === "editing" ? mode.issue : undefined;

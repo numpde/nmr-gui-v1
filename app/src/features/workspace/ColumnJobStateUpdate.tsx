@@ -83,7 +83,9 @@ export function ColumnJobStateUpdate({
     )}
     {model.kind === "unconfirmed" ? <>
       <p id="column-job-state-update-unconfirmed" role="alert">
-        {model.recovery.message}
+        {refreshCandidate === undefined
+          ? "The job state may already have changed. Select the affected job, then refresh it before changing its state again."
+          : "The job state may already have changed. Refresh this job before changing its state again."}
       </p>
       <div className="column-workspace__actions">
         {refreshCandidate === undefined ? null : (
@@ -97,7 +99,7 @@ export function ColumnJobStateUpdate({
           </button>
         )}
         <button type="button" onClick={() => actions.onDiscard(model.recovery)}>
-          Discard state-update recovery
+          Forget unresolved Job state change
         </button>
       </div>
     </> : null}

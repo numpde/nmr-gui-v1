@@ -41,7 +41,7 @@ export function ColumnJobCancellation({
           <ColumnArmedSymbolButton
             armed={confirming !== null}
             label="Cancel Job"
-            confirmationLabel="Cancel Job?"
+            confirmationLabel="Confirm Job cancellation"
             symbol={<CancelJobIcon />}
             blocked={confirming !== null && !confirming.confirmationAllowed}
             aria-describedby={confirming !== null && !confirming.confirmationAllowed
@@ -56,8 +56,8 @@ export function ColumnJobCancellation({
               className="column-workspace__state-label"
               id="column-job-cancellation-confirmation-status"
             >
-              The selected Job or signing context changed. Dismiss this
-              confirmation and start again from a current Job.
+              The job, selected user, or API address changed. Press Escape or
+              click elsewhere, then try again.
             </span>
           ) : null}
         </div>
@@ -96,7 +96,7 @@ function SelectedAction({
       return <UnavailableCancellationAction message={view.message} />;
     case "blocked-by-attempt":
       return <UnavailableCancellationAction
-        message={`Resolve the cancellation for ${view.relatedJobRef} before cancelling this Job.`}
+        message={`Finish or discard the pending cancellation for ${view.relatedJobRef} first.`}
       />;
     case "hidden":
     case "empty":
@@ -155,7 +155,9 @@ function CancellationAttempt({
         </button>
       </ActionGroup>;
     case "unconfirmed":
-      return <ActionGroup alert={view.message}>
+      return <ActionGroup alert={view.secondary.kind === "accept-observed"
+        ? "This job is now cancelled. Clear the saved cancellation attempt, or retry only if you need the cancellation response."
+        : view.message}>
         <AdmittedButton
           blocked={view.retry.kind === "blocked"}
           aria-describedby={view.retry.kind === "blocked"
@@ -172,14 +174,16 @@ function CancellationAttempt({
             : actions.onPauseRecovery}
         >
           {view.secondary.kind === "accept-observed"
-            ? "Accept observed cancellation"
+            ? "Clear saved cancellation attempt"
             : "Pause cancellation recovery"}
         </button>
         {view.retry.kind === "blocked" ? (
           <RetryBlock view={view.retry.reason} />
         ) : null}
         {view.secondary.kind === "accept-observed" ? (
-          <span role="status">{view.secondary.help}</span>
+          <span role="status">
+            Clearing the saved attempt does not change the cancelled job.
+          </span>
         ) : null}
       </ActionGroup>;
     case "committed":

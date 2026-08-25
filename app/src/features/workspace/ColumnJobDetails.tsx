@@ -11,6 +11,7 @@ import {
   type JobAdmissionState
 } from "../../api/job-state";
 import type { JobCreatePanelMode } from "./job-create-panel-model";
+import type { JobCreateStartBlockReason } from "./job-create-start-admission";
 import type {
   JobDescriptionRecoveryView,
   SelectedJobDescriptionUpdateView,
@@ -311,7 +312,7 @@ function JobCreateActions({
           : <span
               className="column-workspace__state-label"
               id="column-job-create-admission-status"
-            >{mode.start.message}</span>}
+            >{columnJobCreateBlockedMessage(mode.start.reason)}</span>}
         {mode.issue === undefined || mode.issue.target !== undefined
           ? null
           : <span id="column-job-create-input-issue" role="alert">{
@@ -374,6 +375,25 @@ function JobCreateActions({
       </div>;
     case "committed":
       return null;
+  }
+}
+
+function columnJobCreateBlockedMessage(
+  reason: JobCreateStartBlockReason
+): string {
+  switch (reason) {
+    case "credential-import":
+      return "Finish or cancel adding the user first.";
+    case "credential-required":
+      return "Add or select a user. Signed requests also require an HTTPS API address.";
+    case "project-loading":
+      return "Wait for projects to finish loading.";
+    case "project-required":
+      return "Select a project first.";
+    case "analysis-kind-required":
+      return "Select an analysis first.";
+    case "workflow-unavailable":
+      return "A job submission is already in progress.";
   }
 }
 
@@ -460,8 +480,8 @@ function ColumnJobDescriptionEditor({
       />
       {editor.remoteChanged ? (
         <span role="alert">
-          The current description changed while you were editing. Your draft
-          is preserved; reset it to use the newly loaded value.
+          The saved description changed. Reset to discard your draft and use
+          the saved version.
         </span>
       ) : null}
       <div className="column-workspace__actions column-job-description-editor__actions">
@@ -713,7 +733,10 @@ function SelectedJobSpecification({
         specification={selected.specification.specification}
       />;
     case "conflicted":
-      return <p role="alert">{selected.specification.message}</p>;
+      return <p role="alert">
+        The service returned conflicting details for this job. Refresh jobs;
+        if it continues, select another job.
+      </p>;
     case "error":
       return <div className="column-workspace__actions">
         <p role="alert">{selected.specification.message}</p>

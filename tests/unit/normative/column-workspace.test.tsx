@@ -6,7 +6,8 @@ import { requireJobRef } from "../../../src/api/job-ref";
 import { requireJobDescription } from "../../../src/api/job-description";
 import { JOB_CANCELLATION_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import {
-  ColumnWorkspaceView
+  ColumnWorkspaceView,
+  columnFailureMessage
 } from "../../../src/features/workspace/ColumnWorkspace";
 import { runningAnalysisKindDiscovery } from "../../../src/features/workspace/analysis-kind-discovery-state";
 import type {
@@ -41,6 +42,38 @@ afterEach(() => {
 });
 
 describe("ColumnWorkspace", () => {
+  it("presents collection failures in the context of the blocked load", () => {
+    type Failure = Parameters<typeof columnFailureMessage>[1];
+
+    expect(columnFailureMessage("projects", {
+      status: "authentication-failure",
+      title: "Credential expired"
+    } as Failure)).toBe("Could not load projects. Credential expired");
+    expect(columnFailureMessage("results", {
+      status: "response-too-large",
+      message: "The response exceeded the client limit."
+    } as Failure)).toBe(
+      "Could not load results. The response exceeded the client limit."
+    );
+    expect(columnFailureMessage("providers", {
+      status: "aggregation-conflict"
+    } as Failure)).toBe(
+      "Could not load providers. The service returned inconsistent records. Select Refresh providers to try again."
+    );
+    expect(columnFailureMessage("attempts", {
+      status: "error",
+      cause: "malformed-response"
+    } as Failure)).toBe(
+      "Could not load attempts. The response could not be displayed. Select Refresh attempts to try again."
+    );
+    expect(columnFailureMessage("jobs", {
+      status: "invalid",
+      message: "Refresh jobs before loading more."
+    } as Failure)).toBe(
+      "Could not load jobs. Refresh jobs before loading more."
+    );
+  });
+
   it("renders eight live columns and sends selections to Workspace commands", () => {
     const project = projectRef("project:alpha");
     const undescribedProject = projectRef(`project:${"x".repeat(40)}`);
@@ -801,7 +834,7 @@ describe("ColumnWorkspace", () => {
     expect(within(jobDetails).getByRole("button", { name: "Refresh Job" }))
       .toBeTruthy();
     expect(within(jobDetails).getByRole("button", {
-      name: "Discard state-update recovery"
+      name: "Forget unresolved Job state change"
     })).toBeTruthy();
     expect(within(jobDetails).queryByText("?")).toBeNull();
     const closedJobFacts = { ...jobFacts, state: "closed" as const };
@@ -1434,7 +1467,7 @@ describe("ColumnWorkspace", () => {
     const createDescription = createJob.getAttribute("aria-describedby");
     expect(createDescription).not.toBeNull();
     const createReason = document.getElementById(createDescription!);
-    expect(createReason?.textContent).toBe("No Analysis kind selected.");
+    expect(createReason?.textContent).toBe("Select an analysis first.");
     expect(createReason?.getAttribute("role")).toBeNull();
     view.rerender(
       <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
@@ -1804,6 +1837,6 @@ function expectSymbolButtonsToExplainThemselves(container: HTMLElement): void {
   expect(symbolButtons.length).toBeGreaterThan(0);
   symbolButtons.forEach((button) => {
     expect(button.title).not.toBe("");
-    expect(button.title).toBe(button.getAttribute("aria-label"));
+    expect(button.getAttribute("aria-label")).not.toBe("");
   });
 }

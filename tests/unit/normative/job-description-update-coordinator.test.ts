@@ -933,7 +933,8 @@ describe("Job-description-update coordinator", () => {
     if (status === "invalid") {
       expect(test.reportDefinitiveFailure).toHaveBeenCalledWith({
         kind: "api-rejection",
-        httpStatus: 409
+        httpStatus: 409,
+        summary: "Conflict"
       });
     }
     expect(test.release).toHaveBeenCalledOnce();

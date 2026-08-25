@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { requireJobRef } from "../../../src/api/job-ref";
-import type { JobProviderSelectionUpdateResult } from "../../../src/api/job-provider-selection-update";
 import type { ProviderRef } from "../../../src/api/provider-ref";
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
 import {
@@ -22,6 +21,7 @@ import {
   resetJobProviderSelectionForContext,
   returnToJobProviderSelectionPreview,
   sameJobProviderSelectionResource,
+  type JobProviderSelectionUpdateSettlement,
   type JobProviderSelectionWorkflow
 } from "../../../src/features/workspace/job-provider-selection-workflow";
 import { principalRef, projectRef, providerRef } from "../helpers/public-api-refs";
@@ -64,12 +64,11 @@ function running(intendedProviderRefs = [BETA]) {
 }
 
 function unconfirmedResult(): Extract<
-  JobProviderSelectionUpdateResult,
-  { status: "unconfirmed" }
+  JobProviderSelectionUpdateSettlement,
+  { kind: "unconfirmed" }
 > {
   return {
-    status: "unconfirmed",
-    cause: "network-error",
+    kind: "unconfirmed",
     message: "Outcome unconfirmed. Load the current provider selection."
   };
 }
@@ -165,11 +164,9 @@ describe("Job-provider-selection workflow", () => {
       .toBeUndefined();
     const stale = running([ALPHA, BETA]);
     const committed = {
-      status: "committed" as const,
+      kind: "committed" as const,
       httpStatus: 200 as const,
-      response: {
-        providerRefs: [ALPHA]
-      }
+      currentProviderRefs: [ALPHA]
     };
     expect(recordJobProviderSelectionUpdateResult(active, stale, committed))
       .toBe(active);
@@ -215,20 +212,15 @@ describe("Job-provider-selection workflow", () => {
   it("preserves definitive rejection evidence and the two compared sets", () => {
     const active = running();
     const rejected = recordJobProviderSelectionUpdateResult(active, active, {
-      status: "rejected",
+      kind: "rejected",
       httpStatus: 403,
-      problemSource: "problem-json",
-      problem: {
-        type: "urn:problem:forbidden",
-        title: "Forbidden",
-        status: 403
-      }
+      summary: "Forbidden"
     });
     expect(rejected).toMatchObject({
       status: "rejected",
       currentProviderRefs: [ALPHA],
       intendedProviderRefs: [BETA],
-      outcome: { httpStatus: 403 }
+      outcome: { httpStatus: 403, summary: "Forbidden" }
     });
   });
 

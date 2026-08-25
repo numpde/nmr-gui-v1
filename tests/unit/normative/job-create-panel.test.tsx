@@ -135,7 +135,10 @@ describe("JobCreatePanel", () => {
 
     rerender(<JobCreatePanel
       model={model(undefined, {
-        start: { status: "blocked", message: "No project selected." }
+        start: {
+          status: "blocked",
+          reason: "project-required"
+        }
       })}
       actions={actions({ onSubmit })}
     />);

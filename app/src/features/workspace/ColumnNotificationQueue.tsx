@@ -152,6 +152,7 @@ function ColumnNotification({
       <span>{notification.message}</span>
       <ColumnSymbolButton
         label={`Dismiss notification: ${notification.message}`}
+        tooltip="Dismiss notification"
         symbol="×"
         busy={false}
         disabled={false}

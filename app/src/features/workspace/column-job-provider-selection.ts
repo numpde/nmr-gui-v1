@@ -151,9 +151,9 @@ export function columnJobProviderSelection(
         (providerDirectory.kind === "other-analysis"
           ? !providerDirectory.jobAnalysisSelectable
           : !directoryComplete),
-      message: editor.kind === "rejected" || editor.kind === "observed"
-        ? editor.message
-        : null
+      message: editor.kind === "rejected"
+        ? `Provider selection wasn’t changed: ${editor.summary}`
+        : editor.kind === "observed" ? editor.message : null
     }
   };
 }
@@ -165,11 +165,11 @@ function uncertaintyMessage(
   >["uncertainty"]>
 ): string {
   if (uncertainty.latestReadFailure !== null) {
-    return `Reconciliation failed: ${uncertainty.latestReadFailure}`;
+    return `Could not check the current providers: ${uncertainty.latestReadFailure} Select Load provider selection to try again.`;
   }
   return uncertainty.canReconcile
-    ? "Update outcome unknown. Load to reconcile."
-    : "Another Job has an unconfirmed provider update.";
+    ? "The provider change may have been saved. Select Load provider selection to check the current selection before making another change."
+    : "Return to the other job, then select Load provider selection before making another change.";
 }
 
 function draftCards(

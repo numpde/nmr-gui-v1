@@ -73,7 +73,12 @@ export type JobProviderSelectionEditorView =
       message: string;
       intendedProviders: readonly ProviderSelectionDisplayItem[];
     }>
-  | Readonly<{ kind: "rejected"; message: string; editDisabled: boolean }>
+  | Readonly<{
+      kind: "rejected";
+      httpStatus: number;
+      summary: string;
+      editDisabled: boolean;
+    }>
   | Readonly<{ kind: "observed"; message: string; editDisabled: boolean }>;
 
 export type JobProviderSelectionUncertaintyView = Readonly<{
@@ -286,7 +291,8 @@ export function jobProviderSelectionPanelModel(
       case "rejected":
         editor = freeze({
           kind: "rejected",
-          message: `Provider selection was not changed (HTTP ${workflow.outcome.httpStatus}).`,
+          httpStatus: workflow.outcome.httpStatus,
+          summary: workflow.outcome.summary,
           editDisabled: !input.mutationAllowed || recovery !== null
         });
         break;

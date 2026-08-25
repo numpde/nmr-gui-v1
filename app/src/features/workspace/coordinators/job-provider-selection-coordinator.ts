@@ -1,4 +1,5 @@
 import type { ApiClient } from "../../../api/client";
+import { problemSummary } from "../../../api/problem-response";
 import type { ProviderRef } from "../../../api/provider-ref";
 import {
   buildJobProviderSelectionReadUrl,
@@ -13,6 +14,7 @@ import {
 } from "../../../api/job-provider-selection-update";
 import type { ImportedSigningCredential } from "../../../auth/client-signing-credential";
 import type { Rfc9421SignedRequest } from "../../../auth/rfc9421-signing";
+import { redactText } from "../../../diagnostics/redaction";
 import { RequestInputError } from "../../../api/request-input-error";
 import {
   developerRequestSnapshot,
@@ -34,6 +36,7 @@ import {
   type JobProviderSelectionReadyToEdit,
   type JobProviderSelectionReading,
   type JobProviderSelectionRunning,
+  type JobProviderSelectionUpdateSettlement,
   type JobProviderSelectionWorkflow,
 } from "../job-provider-selection-workflow";
 import {
@@ -413,7 +416,10 @@ export function createJobProviderSelectionCoordinator(
       }
 
       if (!signedRequests.isCurrentUpdate(request)) return;
-      const settled = controller.recordUpdateResult(running, result);
+      const settled = controller.recordUpdateResult(
+        running,
+        updateSettlement(result, renderSecrets)
+      );
       if (settled === undefined) return;
       const settlement = {
         ...requestSnapshot,
@@ -480,4 +486,28 @@ export function createJobProviderSelectionCoordinator(
 
 function safePreparationFailure(error: unknown, fallback: string): string {
   return error instanceof RequestInputError ? error.message : fallback;
+}
+
+function updateSettlement(
+  result: JobProviderSelectionUpdateResult,
+  renderSecrets: readonly string[]
+): JobProviderSelectionUpdateSettlement {
+  if (result.status === "committed") {
+    return {
+      kind: "committed",
+      httpStatus: result.httpStatus,
+      currentProviderRefs: result.response.providerRefs
+    };
+  }
+  if (result.status === "rejected") {
+    return {
+      kind: "rejected",
+      httpStatus: result.httpStatus,
+      summary: redactText(problemSummary(result.problem), renderSecrets)
+    };
+  }
+  return {
+    kind: "unconfirmed",
+    message: redactText(result.message, renderSecrets)
+  };
 }

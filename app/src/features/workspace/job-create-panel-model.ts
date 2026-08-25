@@ -19,7 +19,10 @@ import type {
 
 export type JobCreateStartView =
   | Readonly<{ status: "ready" }>
-  | Readonly<{ status: "blocked"; message: string }>;
+  | Readonly<{
+      status: "blocked";
+      reason: JobCreateStartBlockReason;
+    }>;
 
 export type JobCreateDraftView = Readonly<{
   displayedProjectRef: ProjectRef | null;
@@ -113,11 +116,11 @@ export function jobCreateStartView(
     ? Object.freeze({ status: "ready" })
     : Object.freeze({
         status: "blocked",
-        message: jobCreateStartBlockedMessage(admission.reason)
+        reason: admission.reason
       });
 }
 
-function jobCreateStartBlockedMessage(
+export function panelJobCreateBlockedMessage(
   reason: JobCreateStartBlockReason
 ): string {
   switch (reason) {

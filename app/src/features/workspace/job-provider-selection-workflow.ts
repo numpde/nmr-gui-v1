@@ -5,9 +5,6 @@
 import type {
   JobProviderSelectionReadResult
 } from "../../api/job-provider-selection-read";
-import type {
-  JobProviderSelectionUpdateResult
-} from "../../api/job-provider-selection-update";
 import {
   canonicalJobProviderSelection
 } from "../../api/contract";
@@ -19,8 +16,21 @@ import {
 import type { RefreshRecency } from "./refresh-recency";
 
 type ReadFailure = Readonly<{ message: string }>;
-type RejectionEvidence = Readonly<{ httpStatus: number }>;
+type RejectionEvidence = Readonly<{ httpStatus: number; summary: string }>;
 type UnconfirmedEvidence = Readonly<{ message: string }>;
+
+export type JobProviderSelectionUpdateSettlement =
+  | Readonly<{
+      kind: "committed";
+      httpStatus: 200;
+      currentProviderRefs: readonly ProviderRef[];
+    }>
+  | Readonly<{
+      kind: "rejected";
+      httpStatus: number;
+      summary: string;
+    }>
+  | Readonly<{ kind: "unconfirmed"; message: string }>;
 
 type Scoped = Readonly<{ scope: JobRequestScope }>;
 type CurrentSelection = Scoped & Readonly<{
@@ -331,24 +341,24 @@ export function returnToJobProviderSelectionPreview(
 export function recordJobProviderSelectionUpdateResult(
   current: JobProviderSelectionWorkflow,
   running: Running,
-  result: JobProviderSelectionUpdateResult
+  result: JobProviderSelectionUpdateSettlement
 ): JobProviderSelectionWorkflow {
   if (current !== running) return current;
-  if (result.status === "committed") {
+  if (result.kind === "committed") {
     return {
       status: "committed",
       scope: running.scope,
-      currentProviderRefs: result.response.providerRefs,
+      currentProviderRefs: result.currentProviderRefs,
       httpStatus: result.httpStatus
     };
   }
-  if (result.status === "rejected") {
+  if (result.kind === "rejected") {
     return {
       status: "rejected",
       scope: running.scope,
       currentProviderRefs: running.currentProviderRefs,
       intendedProviderRefs: running.intendedProviderRefs,
-      outcome: { httpStatus: result.httpStatus }
+      outcome: { httpStatus: result.httpStatus, summary: result.summary }
     };
   }
   return {

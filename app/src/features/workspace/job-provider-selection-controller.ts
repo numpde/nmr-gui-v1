@@ -1,5 +1,4 @@
 import type { JobProviderSelectionReadResult } from "../../api/job-provider-selection-read";
-import type { JobProviderSelectionUpdateResult } from "../../api/job-provider-selection-update";
 import {
   createPublishedStateController,
   type PublishedStateController
@@ -17,6 +16,7 @@ import {
   recordJobProviderSelectionPortFailure,
   recordJobProviderSelectionRead,
   recordJobProviderSelectionUpdateResult,
+  type JobProviderSelectionUpdateSettlement,
   replaceJobProviderSelectionDraft,
   resetJobProviderSelectionForContext,
   returnToJobProviderSelectionPreview,
@@ -72,7 +72,10 @@ export type JobProviderSelectionController = PublicStateController & Readonly<{
   confirmPreview: (candidate: Preview) => Preparing | undefined;
   recordPreparationFailure: (preparing: Preparing, message: string) => JobProviderSelectionWorkflow | undefined;
   recordHandoff: (preparing: Preparing) => Running | undefined;
-  recordUpdateResult: (running: Running, result: JobProviderSelectionUpdateResult) => JobProviderSelectionWorkflow | undefined;
+  recordUpdateResult: (
+    running: Running,
+    result: JobProviderSelectionUpdateSettlement
+  ) => JobProviderSelectionWorkflow | undefined;
   recordPortFailure: (running: Running, message: string) => JobProviderSelectionUnconfirmed | undefined;
   resetForContext: (reason: JobProviderSelectionContextChange) => JobProviderSelectionState;
 }>;
@@ -240,7 +243,10 @@ export function createJobProviderSelectionController(
         : { state: { ...current, workflow: next }, result: next };
     });
 
-  const recordUpdateResult = (running: Running, result: JobProviderSelectionUpdateResult) =>
+  const recordUpdateResult = (
+    running: Running,
+    result: JobProviderSelectionUpdateSettlement
+  ) =>
     reviseWorkflow<JobProviderSelectionWorkflow>((current) => {
       const next = recordJobProviderSelectionUpdateResult(current.workflow, running, result);
       return next === current.workflow

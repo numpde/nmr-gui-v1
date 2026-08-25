@@ -8,6 +8,7 @@ import { AdmittedButton } from "../../ui/AdmittedButton";
 type ColumnSymbolButtonBaseProps = Readonly<{
   className?: string;
   label: string;
+  tooltip?: string;
   symbol: ReactNode;
   disabled: boolean;
   "aria-describedby"?: string;
@@ -44,6 +45,7 @@ export const ColumnSymbolButton = forwardRef<
 >(function ColumnSymbolButton({
   className,
   label,
+  tooltip,
   symbol,
   busy,
   disabled,
@@ -63,7 +65,7 @@ export const ColumnSymbolButton = forwardRef<
     }`,
     "aria-label": label,
     "aria-busy": busy,
-    title: label,
+    title: tooltip ?? label,
     disabled,
     "aria-describedby": ariaDescribedBy,
     "data-notification-id": notificationId

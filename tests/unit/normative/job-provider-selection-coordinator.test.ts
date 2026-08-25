@@ -254,6 +254,35 @@ describe("Job-provider-selection coordinator", () => {
     expect(test.signedRequests.releaseUpdate).toHaveBeenCalledOnce();
   });
 
+  it("retains a safe reason for a rejected provider change", async () => {
+    const test = setup();
+    const candidate = preview(test.controller);
+    test.runUpdate.mockResolvedValue({
+      status: "rejected",
+      httpStatus: 400,
+      problemSource: "problem-json",
+      problem: {
+        type: "about:blank",
+        title: `Provider selection is invalid for ${JOB_REF}`,
+        status: 400,
+        detail: `Rejected ${JOB_REF} for ${credential.credentialId}`
+      }
+    });
+
+    expect(test.coordinator.confirm(candidate)).toBe(true);
+    await vi.waitFor(() => expect(test.controller.read().workflow).toMatchObject({
+      status: "rejected"
+    }));
+
+    const workflow = test.controller.read().workflow;
+    if (workflow.status !== "rejected") {
+      throw new Error("Expected rejected provider selection.");
+    }
+    expect(workflow.outcome.summary).toContain("Provider selection is invalid");
+    expect(workflow.outcome.summary).not.toContain(JOB_REF);
+    expect(workflow.outcome.summary).not.toContain(credential.credentialId);
+  });
+
   it("owns exact draft editing, preview, and cancellation commands", () => {
     const test = setup();
     const ready = test.controller.read().workflow;

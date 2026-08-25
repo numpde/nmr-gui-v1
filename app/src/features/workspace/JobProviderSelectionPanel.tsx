@@ -163,8 +163,15 @@ function ProviderEditor({
         <button type="button" className="secondary-button" onClick={actions.onCancelEdit}>Return to confirmation</button>
       </div></div>;
     case "rejected":
+      return <div className="provider-selection-workflow">
+        <p role="alert">
+          Provider selection was not changed (HTTP {editor.httpStatus}).
+        </p>
+      </div>;
     case "observed":
-      return <div className="provider-selection-workflow"><p role={editor.kind === "rejected" ? "alert" : "status"}>{editor.message}</p></div>;
+      return <div className="provider-selection-workflow">
+        <p role="status">{editor.message}</p>
+      </div>;
   }
 }
 

@@ -6,7 +6,11 @@ import type { ProjectRef } from "../../api/project-ref";
 export type JobDescriptionUpdateFailure =
   | Readonly<{ kind: "input-validation" }>
   | Readonly<{ kind: "request-preparation" }>
-  | Readonly<{ kind: "api-rejection"; httpStatus: number }>;
+  | Readonly<{
+      kind: "api-rejection";
+      httpStatus: number;
+      summary: string;
+    }>;
 export type JobDescriptionUpdateReportableFailure = Exclude<
   JobDescriptionUpdateFailure,
   Readonly<{ kind: "input-validation" }>

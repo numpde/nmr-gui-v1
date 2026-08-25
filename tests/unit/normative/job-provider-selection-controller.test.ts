@@ -213,9 +213,9 @@ describe("Job-provider-selection controller", () => {
     const preparing = prepare(controller);
     const running = controller.recordHandoff(preparing)!;
     const committed = {
-      status: "committed" as const,
+      kind: "committed" as const,
       httpStatus: 200 as const,
-      response: { providerRefs: [BETA] }
+      currentProviderRefs: [BETA]
     };
 
     expect(controller.recordHandoff({ ...preparing })).toBeUndefined();
@@ -238,9 +238,9 @@ describe("Job-provider-selection controller", () => {
     expect(controller.recordUpdateResult(
       { ...running },
       {
-        status: "committed",
+        kind: "committed",
         httpStatus: 200,
-        response: { providerRefs: [BETA] }
+        currentProviderRefs: [BETA]
       }
     )).toBeUndefined();
     expect(controller.read().workflow).toBe(running);

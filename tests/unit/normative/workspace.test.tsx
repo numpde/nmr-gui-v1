@@ -4957,7 +4957,9 @@ describe("Workspace credential and signed workflows", () => {
     const inlineFailureMessage =
       "Description was not changed (400): Bad request: description violates its schema";
     const report = await within(screen.getByTestId("notification-probe"))
-      .findByText(/Description was not saved.*API rejected.*HTTP 400/u);
+      .findByText(
+        "Description wasn’t saved. Enter 1–128 characters."
+      );
     expect(report.dataset.tone).toBe("error");
     expect(within(screen.getByRole("region", {
       name: "Selected Job details"

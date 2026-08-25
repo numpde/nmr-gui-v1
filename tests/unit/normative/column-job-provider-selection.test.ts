@@ -157,7 +157,7 @@ describe("columnJobProviderSelection", () => {
     expect(reconcilableRecovery.state).toMatchObject({
       kind: "unconfirmed",
       canLoad: true,
-      message: "Reconciliation failed: API unavailable."
+      message: "Could not check the current providers: API unavailable. Select Load provider selection to try again."
     });
   });
 

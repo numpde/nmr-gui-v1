@@ -51,9 +51,10 @@ describe("ColumnNotificationQueue", () => {
       "Notification announcements"
     ).textContent).toBe("It worked."));
 
-    fireEvent.click(within(host).getByRole("button", {
+    fireEvent.click(within(within(host).getByText("It worked.").parentElement!)
+      .getByRole("button", {
       name: "Dismiss notification: It worked."
-    }));
+      }));
     expect(dismiss).toHaveBeenCalledWith("success");
 
     view.rerender(<ColumnNotificationQueue queue={[error]} dismiss={dismiss} />);
@@ -80,6 +81,7 @@ describe("ColumnNotificationQueue", () => {
     const successDismiss = within(successCard).getByRole("button", {
       name: "Dismiss notification: It worked."
     });
+    expect(successDismiss.title).toBe("Dismiss notification");
 
     act(() => vi.advanceTimersByTime(1_000));
     fireEvent.mouseEnter(successCard);
