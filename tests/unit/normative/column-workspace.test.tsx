@@ -1307,6 +1307,13 @@ describe("ColumnWorkspace", () => {
     const jobRefValue = within(jobsColumn).getByLabelText(job);
     const jobCard = jobRefValue.closest("article");
     if (jobCard === null) throw new Error("Missing selectable Job card.");
+    const jobStatus = within(jobCard).getByRole("img", { name: "Open" });
+    expect(jobStatus.textContent).toBe("▶");
+    expect(jobStatus.getAttribute("title")).toBe("Open");
+    expect(within(jobCard).queryByText("Open")).toBeNull();
+    fireEvent.click(jobStatus);
+    expect(selectJob).toHaveBeenCalledWith(job);
+    selectJob.mockClear();
     fireEvent.click(within(jobCard).getByRole("button", {
       name: "Copy Job reference"
     }));

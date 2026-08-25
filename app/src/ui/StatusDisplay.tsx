@@ -40,3 +40,22 @@ export function StatusDisplay({
     <span>{label}</span>
   </span>;
 }
+
+export function StatusIcon({
+  mark,
+  label,
+  className
+}: Readonly<{
+  mark: StatusMarkKind;
+  label: string;
+  className?: string;
+}>) {
+  return <span
+    aria-label={label}
+    className={className}
+    role="img"
+    title={label}
+  >
+    <StatusMark kind={mark} />
+  </span>;
+}

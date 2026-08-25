@@ -45,7 +45,7 @@ import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { ColumnOneWayDisclosure } from "./ColumnOneWayDisclosure";
 import { ColumnSymbolButton } from "./ColumnSymbolButton";
 import { jobStateDisplay } from "../job-details/job-state-display";
-import { StatusDisplay } from "../../ui/StatusDisplay";
+import { StatusIcon } from "../../ui/StatusDisplay";
 import { ColumnCollectionState } from "./ColumnStateIndicator";
 import { InteractiveCard } from "./InteractiveCard";
 import { credentialImportIsOpen } from "./credential-import-workflow";
@@ -871,20 +871,24 @@ function ColumnWorkspaceControls({
               }}
               key={job.jobRef}
             >
-              <strong>{job.description}</strong>
+              <div className="column-job-card__heading">
+                <strong>{job.description}</strong>
+                <StatusIcon
+                  {...jobStateDisplay(job.state)}
+                  className="column-job-card__status"
+                />
+              </div>
               <small>
                 <ColumnOpaqueIdentifier
                   value={job.jobRef}
                   label="Job reference"
                 />
               </small>
-              <small className="column-workspace__metadata">
+              <small>
                 <ColumnOpaqueIdentifier
                   value={job.analysisKindRef}
                   label="Analysis kind reference"
                 />
-                <span>·</span>
-                <StatusDisplay {...jobStateDisplay(job.state)} />
               </small>
             </InteractiveCard>
           ))}
