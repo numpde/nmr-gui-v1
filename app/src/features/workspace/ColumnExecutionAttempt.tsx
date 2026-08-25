@@ -4,6 +4,7 @@ import type {
 import { StatusDisplay } from "../../ui/StatusDisplay";
 import { RelativeTime } from "../RelativeTime";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
+import { providerIdentityHue } from "./provider-identity-color";
 import { stateDisplay } from "./state-display";
 
 export function ColumnExecutionAttempt({
@@ -11,8 +12,9 @@ export function ColumnExecutionAttempt({
 }: Readonly<{ attempt: ExecutionAttemptListItem }>) {
   return (
     <article
-      className="column-workspace__item column-execution-attempt"
+      className="column-workspace__item column-execution-attempt column-provider-identity"
       data-execution-attempt-state={attempt.state}
+      data-provider-hue={providerIdentityHue(attempt.providerRef)}
     >
       <strong><StatusDisplay {...stateDisplay(attempt.state)} /></strong>
       <dl className="column-workspace__facts">

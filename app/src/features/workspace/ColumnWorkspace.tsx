@@ -62,6 +62,7 @@ import {
 import { jobListReadAdmission } from "./job-list-read-admission";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 import { projectPageTarget } from "./project-discovery-state";
+import { providerIdentityHue } from "./provider-identity-color";
 import { sameAnalysisProviderRequestScope } from "./analysis-provider-request-scope";
 import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
 import { sameProjectRequestScope } from "./project-request-scope";
@@ -684,7 +685,8 @@ function ColumnWorkspaceControls({
         <div className="column-workspace__content" data-horizontal-pan-background>
           {providerSelection.cards.map((card) => (
             <article
-              className="column-workspace__item column-provider-card"
+              className="column-workspace__item column-provider-card column-provider-identity"
+              data-provider-hue={providerIdentityHue(card.providerRef)}
               key={card.providerRef}
             >
               <div className="column-provider-card__body">
@@ -1153,9 +1155,12 @@ function ColumnAnalysisResultCard({
     </>
   );
   return (
-    <article className={`column-workspace__item column-result-card${
-      href === undefined ? "" : " column-result-card--linked"
-    }`}>
+    <article
+      className={`column-workspace__item column-result-card column-provider-identity${
+        href === undefined ? "" : " column-result-card--linked"
+      }`}
+      data-provider-hue={providerIdentityHue(result.providerRef)}
+    >
       {href === undefined ? (
         <div className="column-result-card__body">{content}</div>
       ) : (

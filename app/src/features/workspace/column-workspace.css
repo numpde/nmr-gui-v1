@@ -259,6 +259,11 @@
   border-width: 2px;
 }
 
+.column-provider-identity {
+  background-color: #fff;
+  background-color: hsl(attr(data-provider-hue deg) 40% 95%);
+}
+
 .column-provider-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
