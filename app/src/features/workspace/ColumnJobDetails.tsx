@@ -37,7 +37,7 @@ import {
   JOB_DESCRIPTION_HINT
 } from "./job-input-hints";
 import { AdmittedButton } from "../../ui/AdmittedButton";
-import { StableButtonLabel } from "../../ui/StableButtonLabel";
+import { ColumnSymbolButton } from "./ColumnSymbolButton";
 import type { JobProviderSelectionPanelActions } from "./JobProviderSelectionPanel";
 import type { ColumnJobProviderSelection } from "./column-job-provider-selection";
 import type { JobProviderSelectionEditActions } from "./job-panel-bindings";
@@ -419,37 +419,26 @@ function ColumnJobDescriptionEditor({
         </span>
       ) : null}
       <div className="column-workspace__actions column-job-description-editor__actions">
-        <button
-          type="button"
+        <ColumnSymbolButton
+          label={editor.saveLabel}
+          symbol={<SaveDescriptionIcon />}
+          busy={editor.busy}
           disabled={editor.saveDisabled}
-          aria-busy={editor.busy}
           onClick={() => actions.onSaveDescription(editor.draft)}
-        >
-          <StableButtonLabel alternatives={[
-            editor.saveLabel === "Save description"
-              ? "Retry same description"
-              : "Save description"
-          ]}>{editor.saveLabel}</StableButtonLabel>
-        </button>
-        <button
-          type="button"
+        />
+        <ColumnSymbolButton
+          label={selected.descriptionUpdate.kind === "preparing"
+            ? "Cancel preparation"
+            : "Reset"}
+          symbol={<ResetDescriptionIcon />}
+          busy={false}
           disabled={selected.descriptionUpdate.kind === "preparing"
             ? false
             : !editor.changed || editor.busy}
           onClick={selected.descriptionUpdate.kind === "preparing"
             ? actions.onCancelDescriptionPreparation
             : editor.resetDraft}
-        >
-          <StableButtonLabel alternatives={[
-            selected.descriptionUpdate.kind === "preparing"
-              ? "Reset"
-              : "Cancel preparation"
-          ]}>
-            {selected.descriptionUpdate.kind === "preparing"
-              ? "Cancel preparation"
-              : "Reset"}
-          </StableButtonLabel>
-        </button>
+        />
       </div>
       <span
         id="column-job-description-status"
@@ -463,6 +452,24 @@ function ColumnJobDescriptionEditor({
         actions={actions}
       />
     </div>
+  );
+}
+
+function SaveDescriptionIcon() {
+  return (
+    <svg viewBox="0 0 24 24">
+      <path d="M5 3h11l3 3v15H5z" />
+      <path d="M8 3v6h8V3M8 21v-8h8v8" />
+    </svg>
+  );
+}
+
+function ResetDescriptionIcon() {
+  return (
+    <svg viewBox="0 0 24 24">
+      <path d="m9 7-5 5 5 5" />
+      <path d="M5 12h8a6 6 0 0 1 6 6" />
+    </svg>
   );
 }
 

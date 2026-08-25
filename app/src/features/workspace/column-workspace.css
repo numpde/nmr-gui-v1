@@ -97,6 +97,17 @@
   line-height: 1;
 }
 
+.column-workspace-root .column-workspace__symbol-action svg {
+  display: block;
+  width: 1.125rem;
+  height: 1.125rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
 .column-workspace__loading-symbol {
   display: inline-block;
   animation: column-workspace-loading 0.8s linear infinite;
@@ -528,10 +539,6 @@
   font-weight: 700;
 }
 
-.column-job-description-editor__actions {
-  min-height: var(--column-control-size);
-}
-
 .column-job-cancellation,
 .column-job-deletion,
 .column-job-state-update {
@@ -545,6 +552,11 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+.column-workspace__actions.column-job-description-editor__actions {
+  flex-wrap: nowrap;
+  min-height: var(--column-control-size);
 }
 
 .column-workspace__item small {

@@ -470,15 +470,23 @@ describe("ColumnWorkspace", () => {
     fireEvent.change(descriptionEditor, {
       target: { value: "Revised reference job" }
     });
-    fireEvent.click(within(jobDetails).getByRole("button", {
+    const saveDescription = within(jobDetails).getByRole("button", {
       name: "Save description"
-    }));
+    });
+    const resetDescription = within(jobDetails).getByRole("button", {
+      name: "Reset"
+    });
+    expect(saveDescription.classList.contains(
+      "column-workspace__symbol-action"
+    )).toBe(true);
+    expect(resetDescription.parentElement).toBe(saveDescription.parentElement);
+    fireEvent.click(saveDescription);
     expect(saveJobDescription).toHaveBeenCalledWith(
       snapshot.jobScoped.selectedJob,
       snapshot.jobScoped.descriptionUpdate,
       "Revised reference job"
     );
-    fireEvent.click(within(jobDetails).getByRole("button", { name: "Reset" }));
+    fireEvent.click(resetDescription);
     const providerSelectionRegion = within(jobDetails).getByRole("region", {
       name: "Job providers"
     });

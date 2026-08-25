@@ -41,6 +41,7 @@ import {
   type ColumnJobDetailsTarget
 } from "./ColumnJobDetails";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
+import { ColumnSymbolButton } from "./ColumnSymbolButton";
 import { jobStateSentence } from "../job-details/job-state-display";
 import { ColumnCollectionState } from "./ColumnStateIndicator";
 import { InteractiveCard } from "./InteractiveCard";
@@ -1135,36 +1136,6 @@ function ColumnContinuationButton({
       disabled={blocked}
       onClick={onClick}
     />
-  );
-}
-
-function ColumnSymbolButton({
-  label,
-  symbol,
-  busy,
-  disabled,
-  onClick
-}: Readonly<{
-  label: string;
-  symbol: string;
-  busy: boolean;
-  disabled: boolean;
-  onClick: () => void;
-}>) {
-  return (
-    <button
-      className="column-workspace__symbol-action"
-      type="button"
-      aria-label={label}
-      aria-busy={busy}
-      disabled={busy || disabled}
-      onClick={onClick}
-    >
-      <span
-        aria-hidden="true"
-        className={busy ? "column-workspace__loading-symbol" : undefined}
-      >{busy ? "↻" : symbol}</span>
-    </button>
   );
 }
 
