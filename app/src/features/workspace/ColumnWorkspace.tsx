@@ -4,6 +4,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState
@@ -42,7 +43,6 @@ import {
   type ColumnJobDetailsTarget
 } from "./ColumnJobDetails";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
-import { ColumnOneWayDisclosure } from "./ColumnOneWayDisclosure";
 import { ColumnSymbolButton } from "./ColumnSymbolButton";
 import { jobStateDisplay } from "../job-details/job-state-display";
 import { StatusIcon } from "../../ui/StatusDisplay";
@@ -716,11 +716,10 @@ function ColumnWorkspaceControls({
                         />
                       </dd>
                     </dl>
-                    <ColumnOneWayDisclosure
-                      label={`Provider offering for ${card.label}`}
-                    >
-                      <span>{card.provider.offeringDescription}</span>
-                    </ColumnOneWayDisclosure>
+                    <ProviderOfferingDescription
+                      description={card.provider.offeringDescription}
+                      providerLabel={card.label}
+                    />
                   </>
                 )}
               </div>
@@ -1067,6 +1066,56 @@ function ColumnWorkspaceControls({
       </WorkspaceColumn>
     </>
   );
+}
+
+function ProviderOfferingDescription({
+  description,
+  providerLabel
+}: Readonly<{
+  description: string;
+  providerLabel: string;
+}>) {
+  const [expanded, setExpanded] = useState(false);
+  const [overflowsPreview, setOverflowsPreview] = useState(false);
+  const descriptionElement = useRef<HTMLParagraphElement>(null);
+  const descriptionId = useId();
+
+  useLayoutEffect(() => {
+    setExpanded(false);
+  }, [description]);
+
+  useLayoutEffect(() => {
+    if (expanded) return;
+    const element = descriptionElement.current;
+    if (element === null) return;
+    const measureOverflow = () => {
+      setOverflowsPreview(element.scrollHeight > element.clientHeight + 1);
+    };
+    measureOverflow();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measureOverflow);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [description, expanded]);
+
+  return <div className="column-provider-offering">
+    <p
+      ref={descriptionElement}
+      id={descriptionId}
+      className="column-provider-offering__description"
+      data-expanded={expanded}
+    >{description}</p>
+    {overflowsPreview ? (
+      <button
+        type="button"
+        className="column-provider-offering__toggle"
+        aria-expanded={expanded}
+        aria-controls={descriptionId}
+        aria-label={`${expanded ? "Show less" : "Show more"} of ${providerLabel} offering`}
+        onClick={() => setExpanded((current) => !current)}
+      >{expanded ? "Less" : "More"}</button>
+    ) : null}
+  </div>;
 }
 
 function ColumnAnalysisResultCard({

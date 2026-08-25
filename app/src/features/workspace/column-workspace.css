@@ -204,12 +204,16 @@
 
 .column-workspace-root button:not(
   .column-workspace__card-activation
+):not(
+  .column-provider-offering__toggle
 ):not(:disabled):not([aria-disabled="true"]):hover {
   box-shadow: 0 2px 5px rgb(23 32 51 / 20%);
 }
 
 .column-workspace-root button:not(
   .column-workspace__card-activation
+):not(
+  .column-provider-offering__toggle
 ):not(:disabled):not([aria-disabled="true"]):active {
   box-shadow: inset 0 0 0 1px rgb(23 32 51 / 20%);
   transform: translateY(1px);
@@ -339,6 +343,50 @@
 
 .column-provider-card__availability {
   color: #596275;
+}
+
+.column-provider-offering {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  min-width: 0;
+}
+
+.column-provider-offering__description {
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.column-provider-offering__description[data-expanded="false"] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.column-workspace-root .column-provider-offering__toggle {
+  appearance: none;
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #5040c9;
+  cursor: pointer;
+}
+
+.column-provider-offering__toggle:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+
+.column-workspace-root .column-provider-offering__toggle:active {
+  transform: none;
+}
+
+.column-provider-offering__toggle:focus-visible {
+  border-radius: 0.15rem;
+  outline: 2px solid #6655d9;
+  outline-offset: 2px;
 }
 
 .column-job-providers__summary {

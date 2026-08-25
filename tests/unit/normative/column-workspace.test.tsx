@@ -435,6 +435,18 @@ describe("ColumnWorkspace", () => {
       }
     } as unknown as WorkspaceCommands;
 
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return this.textContent === "Reference offering"
+          ? 72
+          : 0;
+      });
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return this.textContent === "Reference offering"
+          ? 48
+          : 0;
+      });
     const view = render(
       <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
     );
@@ -1049,19 +1061,51 @@ describe("ColumnWorkspace", () => {
     expect(within(providerCard).getByText("Last hello")).toBeTruthy();
     expect(within(providerCard).getByRole("time").getAttribute("datetime"))
       .toBe("2026-08-21T10:00:00Z");
-    expect(within(providerCard).queryByText("Reference offering")).toBeNull();
+    const providerOffering = within(providerCard).getByText("Reference offering");
     const revealProviderOffering = within(providerCard).getByRole("button", {
-      name: "Provider offering for Reference provider"
+      name: "Show more of Reference provider offering"
     });
+    expect(revealProviderOffering.textContent).toBe("More");
+    expect(revealProviderOffering.getAttribute("aria-expanded")).toBe("false");
+    expect(revealProviderOffering.getAttribute("aria-controls"))
+      .toBe(providerOffering.id);
+    revealProviderOffering.focus();
     fireEvent.click(revealProviderOffering);
-    const providerOffering = within(providerCard).getByRole("region", {
-      name: "Provider offering for Reference provider"
+    const concealProviderOffering = within(providerCard).getByRole("button", {
+      name: "Show less of Reference provider offering"
     });
-    expect(providerOffering).toBe(document.activeElement);
-    expect(within(providerOffering).getByText("Reference offering")).toBeTruthy();
-    expect(within(providerCard).queryByRole("button", {
-      name: "Provider offering for Reference provider"
+    expect(concealProviderOffering).toBe(revealProviderOffering);
+    expect(concealProviderOffering).toBe(document.activeElement);
+    expect(concealProviderOffering.textContent).toBe("Less");
+    expect(concealProviderOffering.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(concealProviderOffering);
+    expect(revealProviderOffering.getAttribute("aria-expanded")).toBe("false");
+    const shortOfferingSnapshot = {
+      ...snapshot,
+      analysisProvider: {
+        ...snapshot.analysisProvider,
+        state: {
+          ...providerDirectoryState,
+          providers: [{
+            ...providerDirectoryState.providers[0],
+            offeringDescription: "Brief offering."
+          }]
+        }
+      }
+    } as unknown as WorkspaceSnapshot;
+    view.rerender(
+      <ColumnWorkspaceView snapshot={shortOfferingSnapshot} commands={commands} />
+    );
+    const refreshedProviderCard = within(screen.getByRole("region", {
+      name: "Providers"
+    })).getByRole("article");
+    expect(within(refreshedProviderCard).getByText("Brief offering.")).toBeTruthy();
+    expect(within(refreshedProviderCard).queryByRole("button", {
+      name: /Show (?:more|less) of Reference provider offering/
     })).toBeNull();
+    view.rerender(
+      <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
+    );
     const attemptsColumn = screen.getByRole("region", { name: "Attempts" });
     const succeededAttemptCard = within(attemptsColumn)
       .getByText("Succeeded").closest("article");
