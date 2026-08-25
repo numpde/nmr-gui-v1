@@ -153,8 +153,8 @@ const ReportingPanelView = forwardRef<
   return <>
     <PanelWorkspaceView ref={ref} {...props} />
     <div data-testid="notification-probe">
-      {props.snapshot.notifications.map(({ id, message }) => (
-        <span key={id}>{message}</span>
+      {props.snapshot.notifications.map(({ id, message, tone }) => (
+        <span key={id} data-tone={tone}>{message}</span>
       ))}
     </div>
   </>;
@@ -4776,7 +4776,7 @@ describe("Workspace credential and signed workflows", () => {
       }
     }));
     render(<Workspace
-      reportTransientOutcomes
+      outcomeReporting="notifications"
       runtimeConfig={RUNTIME_CONFIG}
       workspacePorts={{ runJobList, runJobDescriptionUpdate }}
       view={ReportingPanelView}
@@ -4790,9 +4790,9 @@ describe("Workspace credential and signed workflows", () => {
     await user.type(editor, description);
     await user.click(screen.getByRole("button", { name: "Save description" }));
 
-    await within(screen.getByRole("region", {
+    expect(within(screen.getByRole("region", {
       name: "Selected Job details"
-    })).findByText("Description saved.");
+    })).queryByText("Description saved.")).toBeNull();
     expect(within(screen.getByTestId("notification-probe"))
       .getAllByText("Description saved.")).toHaveLength(1);
     expect(runJobDescriptionUpdate).toHaveBeenCalledWith(expect.objectContaining({
@@ -4932,15 +4932,20 @@ describe("Workspace credential and signed workflows", () => {
     const runJobDescriptionUpdate = vi.fn(
       async (): Promise<JobDescriptionUpdateResult> => ({
         status: "rejected",
-        httpStatus: 403,
-        problem: { status: 403, title: "Authorization denied" },
+        httpStatus: 400,
+        problem: {
+          status: 400,
+          title: "Bad request: description violates its schema"
+        },
         problemSource: "problem-json"
       })
     );
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      runJobList,
-      runJobDescriptionUpdate
-    }} />);
+    render(<Workspace
+      outcomeReporting="notifications"
+      runtimeConfig={RUNTIME_CONFIG}
+      workspacePorts={{ runJobList, runJobDescriptionUpdate }}
+      view={ReportingPanelView}
+    />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
@@ -4949,9 +4954,14 @@ describe("Workspace credential and signed workflows", () => {
     await user.type(editor, "Rejected edit");
     await user.click(screen.getByRole("button", { name: "Save description" }));
 
-    expect(await screen.findByText(
-      "Description was not changed (403): Authorization denied"
-    )).toBeTruthy();
+    const inlineFailureMessage =
+      "Description was not changed (400): Bad request: description violates its schema";
+    const report = await within(screen.getByTestId("notification-probe"))
+      .findByText(/Description was not saved.*API rejected.*HTTP 400/u);
+    expect(report.dataset.tone).toBe("error");
+    expect(within(screen.getByRole("region", {
+      name: "Selected Job details"
+    })).queryByText(inlineFailureMessage)).toBeNull();
     expect(screen.queryByRole("button", {
       name: "Retry same description"
     })).toBeNull();
@@ -5914,7 +5924,7 @@ describe("Workspace credential and signed workflows", () => {
       response: validJobCancellationResponse("job:first")
     }));
     render(<Workspace
-      reportTransientOutcomes
+      outcomeReporting="notifications"
       runtimeConfig={RUNTIME_CONFIG}
       workspacePorts={{ runJobList, runJobCancellation }}
       view={ReportingPanelView}
@@ -6034,7 +6044,7 @@ describe("Workspace credential and signed workflows", () => {
         ({ status: "committed", httpStatus: 204 })
     );
     render(<Workspace
-      reportTransientOutcomes
+      outcomeReporting="notifications"
       runtimeConfig={RUNTIME_CONFIG}
       workspacePorts={{ runJobList, runJobDeletion }}
       view={ReportingPanelView}

@@ -18,6 +18,7 @@ export function App({ runtimeConfig, workspacePorts }: AppProps) {
       <WorkspaceRecoveryBoundary label="Workspace A">
         <Workspace
           importedCredentialRetention="session-only"
+          outcomeReporting="inline"
           runtimeConfig={runtimeConfig}
           workspacePorts={workspacePorts}
           view={PanelWorkspaceView}

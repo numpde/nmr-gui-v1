@@ -43,6 +43,7 @@ import type { JobProviderSelectionEditActions } from "./job-panel-bindings";
 import type { SelectedJob } from "./selected-job-state";
 import { useSelectedJobDescriptionEditor } from "./use-selected-job-description-editor";
 import type { SelectedJobManualReadStatus } from "./workspace-view";
+import type { WorkspaceOutcomeReporting } from "./workspace-notification-queue";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 
 export type ColumnJobDetailsTarget = "job-create" | "selected-job";
@@ -54,6 +55,7 @@ export function ColumnJobDetails({
   selectedJobIsCurrent,
   selectedJobInputIsLoading,
   manualReadStatus,
+  outcomeReporting,
   providerSelection,
   providerSelectionActions,
   providerSelectionEditActions,
@@ -69,6 +71,7 @@ export function ColumnJobDetails({
   selectedJobIsCurrent: boolean;
   selectedJobInputIsLoading: boolean;
   manualReadStatus: SelectedJobManualReadStatus;
+  outcomeReporting: WorkspaceOutcomeReporting;
   providerSelection: ColumnJobProviderSelection;
   providerSelectionActions: JobProviderSelectionPanelActions;
   providerSelectionEditActions: JobProviderSelectionEditActions;
@@ -125,6 +128,7 @@ export function ColumnJobDetails({
                 selected={selected}
                 inputIsLoading={selectedJobInputIsLoading}
                 manualReadStatus={manualReadStatus}
+                outcomeReporting={outcomeReporting}
                 actions={selectedJob.actions}
                 providerSelection={providerSelection}
                 providerSelectionActions={providerSelectionActions}
@@ -345,6 +349,7 @@ function SelectedJobDetails({
   selected,
   inputIsLoading,
   manualReadStatus,
+  outcomeReporting,
   actions,
   providerSelection,
   providerSelectionActions,
@@ -353,6 +358,7 @@ function SelectedJobDetails({
   selected: SelectedJobDetailsView;
   inputIsLoading: boolean;
   manualReadStatus: SelectedJobManualReadStatus;
+  outcomeReporting: WorkspaceOutcomeReporting;
   actions: SelectedJobDetailsPanelActions;
   providerSelection: ColumnJobProviderSelection;
   providerSelectionActions: JobProviderSelectionPanelActions;
@@ -365,6 +371,7 @@ function SelectedJobDetails({
           key={`description:${selected.resourceKey}`}
           selected={selected}
           actions={actions}
+          outcomeReporting={outcomeReporting}
         />
         <JobSummaryFacts
           facts={selected.facts}
@@ -398,20 +405,21 @@ function SelectedJobDetails({
 
 function ColumnJobDescriptionEditor({
   selected,
-  actions
+  actions,
+  outcomeReporting
 }: Readonly<{
   selected: SelectedJobDetailsView;
   actions: SelectedJobDetailsPanelActions;
+  outcomeReporting: WorkspaceOutcomeReporting;
 }>) {
-  const editor = useSelectedJobDescriptionEditor(selected, {
-    showSavedStatus: false
-  });
+  const editor = useSelectedJobDescriptionEditor(selected, outcomeReporting);
   return (
     <div className="column-job-description-editor">
       <textarea
         className="column-workspace__plain-textarea column-job-description-editor__input"
         aria-label="Job description"
         aria-describedby="column-job-description-status"
+        aria-invalid={editor.invalid || undefined}
         placeholder={JOB_DESCRIPTION_HINT}
         value={editor.draft}
         readOnly={editor.busy}

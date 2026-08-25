@@ -79,13 +79,18 @@ function actions(
 afterEach(cleanup);
 
 function SelectedJobDetailsPanel(
-  props: Omit<SelectedJobDetailsPanelProps, "manualReadStatus"> & Readonly<{
+  props: Omit<
+    SelectedJobDetailsPanelProps,
+    "manualReadStatus" | "outcomeReporting"
+  > & Readonly<{
     manualReadStatus?: SelectedJobManualReadStatus;
+    outcomeReporting?: SelectedJobDetailsPanelProps["outcomeReporting"];
   }>
 ) {
   return <DetachedSelectedJobDetailsPanel
     {...props}
     manualReadStatus={props.manualReadStatus ?? "ready"}
+    outcomeReporting={props.outcomeReporting ?? "inline"}
   />;
 }
 
@@ -179,6 +184,53 @@ describe("SelectedJobDetailsPanel", () => {
       name: "Cancel description preparation"
     }));
     expect(onCancelDescriptionPreparation).toHaveBeenCalledOnce();
+  });
+
+  it("uses the workspace reporting policy for description feedback", () => {
+    const failureMessage = "Description was not saved.";
+    const responseFailure: SelectedJobDescriptionUpdateView = {
+      kind: "invalid",
+      failureStage: "api-response",
+      attemptedDescription: "Changed",
+      message: failureMessage
+    };
+    const view = render(<SelectedJobDetailsPanel
+      model={model()}
+      actions={actions()}
+    />);
+    fireEvent.change(screen.getByLabelText("Human description"), {
+      target: { value: "Changed" }
+    });
+    view.rerender(<SelectedJobDetailsPanel
+      model={model(selected({ descriptionUpdate: responseFailure }))}
+      actions={actions()}
+    />);
+    expect(screen.getByText(failureMessage)).toBeTruthy();
+
+    view.rerender(<SelectedJobDetailsPanel
+      model={model(selected({ descriptionUpdate: responseFailure }))}
+      actions={actions()}
+      outcomeReporting="notifications"
+    />);
+    expect(screen.queryByText(failureMessage)).toBeNull();
+    expect(screen.getByLabelText("Human description").getAttribute(
+      "aria-invalid"
+    )).toBeNull();
+
+    view.rerender(<SelectedJobDetailsPanel
+      model={model(selected({
+        descriptionUpdate: {
+          ...responseFailure,
+          failureStage: "input-validation"
+        }
+      }))}
+      actions={actions()}
+      outcomeReporting="notifications"
+    />);
+    expect(screen.getByText(failureMessage)).toBeTruthy();
+    expect(screen.getByLabelText("Human description").getAttribute(
+      "aria-invalid"
+    )).toBe("true");
   });
 
   it("routes selected and unrelated recovery commands", async () => {

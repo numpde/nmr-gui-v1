@@ -90,8 +90,9 @@ export function failJobDescriptionUpdateBeforeHandoff(
   message: string
 ): Invalid | Unconfirmed {
   return candidate.retryAnchorMessage === undefined
-    ? {
+      ? {
         status: "invalid",
+        failureStage: "request-preparation",
         jobRef: candidate.jobRef,
         attemptedDescription: candidate.description,
         message
@@ -120,8 +121,9 @@ export function recordJobDescriptionUpdateRejection(
   summary: string
 ): Invalid | Unconfirmed {
   return running.retryAnchorMessage === undefined
-    ? {
+      ? {
         status: "invalid",
+        failureStage: "api-response",
         jobRef: running.jobRef,
         attemptedDescription: running.description,
         message: `Description was not changed (${httpStatus}): ${summary}`
@@ -478,7 +480,11 @@ export function createJobDescriptionUpdateController(
     evidence: Readonly<{ jobRef: JobRef; attemptedDescription: string; message: string }>
   ) => revise<Extract<JobDescriptionUpdateState, { status: "invalid" }>>((current) => {
     if (current !== candidate) return { state: current };
-    const next = Object.freeze({ status: "invalid" as const, ...evidence });
+    const next = Object.freeze({
+      status: "invalid" as const,
+      failureStage: "input-validation" as const,
+      ...evidence
+    });
     return { state: next, result: next };
   });
 

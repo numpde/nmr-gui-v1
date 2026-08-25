@@ -15,6 +15,7 @@ import type {
 import { useSelectedJobDescriptionEditor } from "./use-selected-job-description-editor";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 import type { SelectedJobManualReadStatus } from "./workspace-view";
+import type { WorkspaceOutcomeReporting } from "./workspace-notification-queue";
 
 export type SelectedJobDetailsPanelActions = Readonly<{
   onSaveDescription: (description: string) => void;
@@ -32,12 +33,14 @@ export type SelectedJobDetailsPanelBinding = Readonly<{
 
 export type SelectedJobDetailsPanelProps = SelectedJobDetailsPanelBinding & Readonly<{
   manualReadStatus: SelectedJobManualReadStatus;
+  outcomeReporting: WorkspaceOutcomeReporting;
 }>;
 
 export function SelectedJobDetailsPanel({
   model,
   actions,
-  manualReadStatus
+  manualReadStatus,
+  outcomeReporting
 }: SelectedJobDetailsPanelProps) {
   return (
     <>
@@ -62,6 +65,7 @@ export function SelectedJobDetailsPanel({
           selected={model.selected}
           actions={actions}
           manualReadStatus={manualReadStatus}
+          outcomeReporting={outcomeReporting}
         />
       )}
     </>
@@ -142,13 +146,15 @@ function JobDescriptionRecoveryAction({
 function SelectedJobDescriptionEditor({
   selected,
   actions,
-  manualReadStatus
+  manualReadStatus,
+  outcomeReporting
 }: Readonly<{
   selected: SelectedJobDetailsView;
   actions: SelectedJobDetailsPanelActions;
   manualReadStatus: SelectedJobManualReadStatus;
+  outcomeReporting: WorkspaceOutcomeReporting;
 }>) {
-  const editor = useSelectedJobDescriptionEditor(selected);
+  const editor = useSelectedJobDescriptionEditor(selected, outcomeReporting);
   const update = selected.descriptionUpdate;
   const preparing = update.kind === "preparing";
 
@@ -170,6 +176,7 @@ function SelectedJobDescriptionEditor({
           <textarea
             className="job-description-input"
             aria-label="Human description"
+            aria-invalid={editor.invalid || undefined}
             value={editor.draft}
             readOnly={editor.busy}
             placeholder={JOB_DESCRIPTION_HINT}

@@ -7,6 +7,7 @@ import type { ProjectRef } from "../../api/project-ref";
 import {
   jobDescriptionUpdateMatchesTarget,
   type JobDescriptionRecovery,
+  type JobDescriptionUpdateFailureStage,
   type JobDescriptionUpdateState,
   type JobDescriptionUpdateTarget
 } from "./job-description-update-state";
@@ -73,6 +74,7 @@ export type SelectedJobDescriptionUpdateView =
   | Readonly<{ kind: "observed"; message: string }>
   | Readonly<{
       kind: "invalid";
+      failureStage: JobDescriptionUpdateFailureStage;
       attemptedDescription: string;
       message: string;
     }>
@@ -203,6 +205,7 @@ function descriptionUpdateView(
     case "invalid":
       return Object.freeze({
         kind: "invalid",
+        failureStage: update.failureStage,
         attemptedDescription: update.attemptedDescription,
         message: update.message
       });

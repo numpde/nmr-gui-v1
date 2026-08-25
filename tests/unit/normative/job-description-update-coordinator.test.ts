@@ -202,6 +202,7 @@ function setup(
   >(async () => successResult());
   const armTabLocalRecovery = vi.fn();
   const applySuccessfulSnapshot = vi.fn();
+  const reportDefinitiveFailure = vi.fn();
   let selectedJob: SelectedJob | undefined = SELECTED;
   let currentScope: JobRequestScope | undefined = SCOPE;
   let currentCredential: ImportedSigningCredential | null = credential;
@@ -243,7 +244,8 @@ function setup(
     readApiClient: () => currentApiClient,
     credentialIsUsable: (candidate, origin) =>
       credentialUsable && candidate !== null && !origin.startsWith("http://"),
-    applySuccessfulSnapshot
+    applySuccessfulSnapshot,
+    reportDefinitiveFailure
   });
   const admission = (
     rawDescription: string = UPDATED_DESCRIPTION
@@ -296,6 +298,7 @@ function setup(
     runJobDescriptionUpdate,
     armTabLocalRecovery,
     applySuccessfulSnapshot,
+    reportDefinitiveFailure,
     admission,
     startSave,
     save,
@@ -528,8 +531,9 @@ describe("Job-description-update coordinator", () => {
         ? { status, jobRef: JOB_REF, description: ORIGINAL_DESCRIPTION }
         : status === "observed"
           ? { status, jobRef: JOB_REF, message: "Observed." }
-          : {
+            : {
               status,
+              failureStage: "input-validation",
               jobRef: JOB_REF,
               attemptedDescription: "bad",
               message: "Invalid."
@@ -652,7 +656,8 @@ describe("Job-description-update coordinator", () => {
         }),
         readApiClient: () => API_CLIENT,
         credentialIsUsable: () => true,
-        applySuccessfulSnapshot: test.applySuccessfulSnapshot
+        applySuccessfulSnapshot: test.applySuccessfulSnapshot,
+        reportDefinitiveFailure: test.reportDefinitiveFailure
       });
       const update = orderedController.read();
       if (update.status === "preparing" || update.status === "running" || update.status === "not-tracked") throw new Error("Expected start.");
@@ -681,6 +686,10 @@ describe("Job-description-update coordinator", () => {
       expect(test.publishHandoff).not.toHaveBeenCalled();
       expect(test.runJobDescriptionUpdate).not.toHaveBeenCalled();
       expect(test.release).toHaveBeenCalledOnce();
+      expect(test.reportDefinitiveFailure).toHaveBeenCalledOnce();
+      expect(test.reportDefinitiveFailure).toHaveBeenCalledWith({
+        kind: "not-sent"
+      });
     }
   );
 
@@ -710,6 +719,9 @@ describe("Job-description-update coordinator", () => {
         expect(test.runJobDescriptionUpdate).not.toHaveBeenCalled();
         expect(test.runtime.readHistory()).toEqual([]);
         expect(test.release).toHaveBeenCalledOnce();
+        expect(test.reportDefinitiveFailure).toHaveBeenCalledTimes(
+          initial.status === "idle" ? 1 : 0
+        );
       }
     }
   );
@@ -840,7 +852,8 @@ describe("Job-description-update coordinator", () => {
       }),
       readApiClient: () => API_CLIENT,
       credentialIsUsable: () => true,
-      applySuccessfulSnapshot: test.applySuccessfulSnapshot
+      applySuccessfulSnapshot: test.applySuccessfulSnapshot,
+      reportDefinitiveFailure: test.reportDefinitiveFailure
     });
     const update = orderedController.read();
     if (update.status !== "idle") throw new Error("Expected idle.");
@@ -913,6 +926,15 @@ describe("Job-description-update coordinator", () => {
     expect(test.publishSettlement.mock.calls[0]![1]).toBe(
       test.publishHandoff.mock.calls[0]![1]
     );
+    expect(test.reportDefinitiveFailure).toHaveBeenCalledTimes(
+      status === "invalid" ? 1 : 0
+    );
+    if (status === "invalid") {
+      expect(test.reportDefinitiveFailure).toHaveBeenCalledWith({
+        kind: "rejected",
+        httpStatus: 409
+      });
+    }
     expect(test.release).toHaveBeenCalledOnce();
   });
 
@@ -994,6 +1016,7 @@ describe("Job-description-update coordinator", () => {
         jobRef: recovery.jobRef,
         description: recovery.description
       });
+      expect(test.reportDefinitiveFailure).not.toHaveBeenCalled();
     }
   });
 

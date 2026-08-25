@@ -212,11 +212,13 @@ describe("selected Job details panel model", () => {
         { kind: "observed", message: "Observed." }],
       [{
         status: "invalid",
+        failureStage: "api-response",
         jobRef: JOB,
         attemptedDescription: "Bad",
         message: "Invalid."
       }, {
         kind: "invalid",
+        failureStage: "api-response",
         attemptedDescription: "Bad",
         message: "Invalid."
       }],

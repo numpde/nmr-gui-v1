@@ -39,7 +39,11 @@ export function ColumnNotificationQueue({
   }, [notification]);
 
   useEffect(() => {
-    if (notification === undefined || paused) return;
+    if (
+      notification === undefined ||
+      notification.tone === "error" ||
+      paused
+    ) return;
     const timeout = window.setTimeout(
       () => dismissRef.current(notification.id),
       NOTIFICATION_DURATION_MS
@@ -68,7 +72,10 @@ export function ColumnNotificationQueue({
             }
           }}
         >
-          <div className="column-notification">
+          <div
+            className="column-notification"
+            data-tone={notification.tone}
+          >
             <span>{notification.message}</span>
             <button
               className="column-workspace__symbol-action"

@@ -90,6 +90,10 @@ export type JobDescriptionUpdateCoordinator = Readonly<{
   discardRecovery: (candidate: JobDescriptionUpdateNotTracked) => void;
 }>;
 
+export type JobDescriptionUpdateDefinitiveFailure =
+  | Readonly<{ kind: "not-sent" }>
+  | Readonly<{ kind: "rejected"; httpStatus: number }>;
+
 export type JobDescriptionUpdateCoordinatorPorts = Readonly<{
   controller: Pick<
     JobDescriptionUpdateController,
@@ -128,6 +132,9 @@ export type JobDescriptionUpdateCoordinatorPorts = Readonly<{
     scope: JobRequestScope,
     snapshot: JobSnapshot
   ) => void;
+  reportDefinitiveFailure: (
+    failure: JobDescriptionUpdateDefinitiveFailure
+  ) => void;
 }>;
 
 const RETRY_MISMATCH_MESSAGE =
@@ -151,7 +158,8 @@ export function createJobDescriptionUpdateCoordinator(
     readCredentialAuthority,
     readApiClient,
     credentialIsUsable,
-    applySuccessfulSnapshot
+    applySuccessfulSnapshot,
+    reportDefinitiveFailure
   } = ports;
 
   function save(
@@ -281,6 +289,9 @@ export function createJobDescriptionUpdateCoordinator(
             "Description preparation failure lost its active candidate."
           );
         }
+        if (failure.status === "invalid") {
+          reportDefinitiveFailure({ kind: "not-sent" });
+        }
         return;
       }
       if (!signedRequests.isCurrent(request)) return;
@@ -293,6 +304,9 @@ export function createJobDescriptionUpdateCoordinator(
         );
         if (failure === undefined) {
           throw new Error("Description preparation lost its active candidate.");
+        }
+        if (failure.status === "invalid") {
+          reportDefinitiveFailure({ kind: "not-sent" });
         }
         return;
       }
@@ -363,6 +377,15 @@ export function createJobDescriptionUpdateCoordinator(
         )
       });
       if (!signedRequests.publishSettlement(settledSnapshot, request)) {
+        return;
+      }
+      if (result.status === "rejected") {
+        if (settled.status === "invalid") {
+          reportDefinitiveFailure({
+            kind: "rejected",
+            httpStatus: result.httpStatus
+          });
+        }
         return;
       }
       if (result.status !== "success") return;

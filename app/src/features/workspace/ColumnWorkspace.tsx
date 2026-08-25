@@ -938,6 +938,7 @@ function ColumnWorkspaceControls({
           selectedJobIsCurrent={selectedJobIsCurrent}
           selectedJobInputIsLoading={selectedJobInputIsLoading}
           manualReadStatus={manualReadStatus}
+          outcomeReporting={snapshot.outcomeReporting}
           providerSelection={providerSelection}
           providerSelectionActions={providerSelectionPanel.actions}
           providerSelectionEditActions={providerSelectionPanel.editActions}

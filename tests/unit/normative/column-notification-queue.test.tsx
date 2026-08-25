@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ColumnNotificationQueue } from "../../../src/features/workspace/ColumnNotificationQueue";
@@ -22,14 +29,24 @@ describe("ColumnNotificationQueue", () => {
     />);
     expect(screen.getByRole("status").textContent).toBe("");
     view.rerender(<ColumnNotificationQueue
-      queue={[{ id: "first", topic: "first", message: "First." }]}
+      queue={[{
+        id: "first",
+        topic: "first",
+        message: "First.",
+        tone: "success"
+      }]}
       dismiss={dismiss}
     />);
     const host = screen.getByRole("region", { name: "Notifications" });
 
     fireEvent.mouseEnter(host);
     view.rerender(<ColumnNotificationQueue
-      queue={[{ id: "second", topic: "second", message: "Second." }]}
+      queue={[{
+        id: "second",
+        topic: "second",
+        message: "Second.",
+        tone: "success"
+      }]}
       dismiss={dismiss}
     />);
     act(() => vi.advanceTimersByTime(7_000));
@@ -50,5 +67,21 @@ describe("ColumnNotificationQueue", () => {
     fireEvent(document, new Event("visibilitychange"));
     act(() => vi.advanceTimersByTime(7_000));
     expect(dismiss).toHaveBeenCalledWith("second");
+
+    dismiss.mockClear();
+    view.rerender(<ColumnNotificationQueue
+      queue={[{
+        id: "error",
+        topic: "failure",
+        message: "It failed.",
+        tone: "error"
+      }]}
+      dismiss={dismiss}
+    />);
+    const errorHost = screen.getByRole("region", { name: "Notifications" });
+    expect(within(errorHost).getByText("It failed.").parentElement?.dataset.tone)
+      .toBe("error");
+    act(() => vi.advanceTimersByTime(7_000));
+    expect(dismiss).not.toHaveBeenCalled();
   });
 });

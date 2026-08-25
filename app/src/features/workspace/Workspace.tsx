@@ -200,6 +200,7 @@ import {
 } from "./coordinators/selected-job-read-coordinator";
 import {
   createJobDescriptionUpdateCoordinator,
+  type JobDescriptionUpdateDefinitiveFailure,
   type JobDescriptionUpdateCoordinatorPorts
 } from "./coordinators/job-description-update-coordinator";
 import {
@@ -237,6 +238,7 @@ import {
 import {
   dismissWorkspaceNotification,
   enqueueWorkspaceNotification,
+  type WorkspaceOutcomeReporting,
   type WorkspaceNotification
 } from "./workspace-notification-queue";
 
@@ -246,11 +248,23 @@ type WorkspaceProps = {
   minimumReadDurationMs?: number;
   retainCreatedJobs?: boolean;
   restoreNavigationByCredential?: boolean;
-  reportTransientOutcomes?: boolean;
+  outcomeReporting?: WorkspaceOutcomeReporting;
   runtimeConfig: ApiRuntimeConfig;
   workspacePorts: WorkspacePorts;
   view: WorkspaceView;
 };
+
+function descriptionUpdateFailureNotification(
+  failure: JobDescriptionUpdateDefinitiveFailure
+): Omit<WorkspaceNotification, "id"> {
+  return {
+    topic: "job-description-update",
+    tone: "error",
+    message: failure.kind === "not-sent"
+      ? "Description was not saved. No request was sent."
+      : `Description was not saved because the API rejected the change (HTTP ${failure.httpStatus}).`
+  };
+}
 
 type SigningReadiness = "credential-required" | "https-required" | "ready";
 
@@ -279,7 +293,7 @@ export function Workspace({
   minimumReadDurationMs = 0,
   retainCreatedJobs = false,
   restoreNavigationByCredential = false,
-  reportTransientOutcomes = false,
+  outcomeReporting = "notifications",
   runtimeConfig,
   workspacePorts,
   view: View
@@ -289,14 +303,15 @@ export function Workspace({
   >([]);
   const notificationSequence = useRef(0);
 
-  function report(topic: string, message: string): void {
-    if (!reportTransientOutcomes) return;
+  function report(
+    notification: Omit<WorkspaceNotification, "id">
+  ): void {
+    if (outcomeReporting !== "notifications") return;
     notificationSequence.current += 1;
     setNotifications((current) =>
       enqueueWorkspaceNotification(current, {
         id: `workspace-notification:${notificationSequence.current}`,
-        topic,
-        message
+        ...notification
       })
     );
   }
@@ -976,7 +991,11 @@ export function Workspace({
   ): void {
     jobDirectoryConsequenceExecutor.applyCancellationConsequence(consequence);
     if (consequence.kind === "merge-job-snapshot") {
-      report("job-cancelled", "Job cancelled.");
+      report({
+        topic: "job-cancellation",
+        message: "Job cancelled.",
+        tone: "success"
+      });
     }
   }
 
@@ -1361,8 +1380,14 @@ export function Workspace({
     credentialIsUsable: credentialCanSign,
     applySuccessfulSnapshot: (scope, snapshot) => {
       jobDirectoryConsequenceExecutor.applyVerifiedJobSnapshot(scope, snapshot);
-      report("job-description-saved", "Description saved.");
-    }
+      report({
+        topic: "job-description-update",
+        message: "Description saved.",
+        tone: "success"
+      });
+    },
+    reportDefinitiveFailure: (failure) =>
+      report(descriptionUpdateFailureNotification(failure))
   } satisfies JobDescriptionUpdateCoordinatorPorts);
   const jobCancellationCoordinator = createJobCancellationCoordinator({
     controller: {
@@ -1453,7 +1478,11 @@ export function Workspace({
     armTabLocalRecovery,
     applyCommittedDeletion: (committed) => {
       jobDirectoryConsequenceExecutor.applyCommittedDeletion(committed);
-      report("job-deleted", "Job deleted.");
+      report({
+        topic: "job-deletion",
+        message: "Job deleted.",
+        tone: "success"
+      });
     }
   } satisfies JobDeletionCoordinatorPorts);
   const jobStateUpdateCoordinator = createJobStateUpdateCoordinator({
@@ -1693,6 +1722,7 @@ export function Workspace({
   }).status === "blocked";
   const currentDescriptionTarget = jobDescriptionUpdateTarget(currentJobScope);
   const workspaceSnapshot: WorkspaceSnapshot = {
+    outcomeReporting,
     notifications,
     identity: {
       contextKey: JSON.stringify([apiClient.origin, credentialRevision]),

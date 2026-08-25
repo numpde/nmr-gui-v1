@@ -23,6 +23,7 @@ import {
 import type { WorkspaceView } from "../../../src/features/workspace/workspace-view";
 import type { JobCreateIdentity } from "../../../src/features/workspace/job-create-workflow";
 import type { WorkspacePorts } from "../../../src/features/workspace/workspace-ports";
+import type { WorkspaceOutcomeReporting } from "../../../src/features/workspace/workspace-notification-queue";
 import { analysisKindRef, projectRef } from "./public-api-refs";
 
 function unavailablePort(name: keyof WorkspacePorts): never {
@@ -159,12 +160,12 @@ export function Workspace({
   runtimeConfig,
   workspacePorts = {},
   view = PanelWorkspaceView,
-  reportTransientOutcomes = false
+  outcomeReporting = "inline"
 }: {
   runtimeConfig: ApiRuntimeConfig;
   workspacePorts?: Partial<WorkspacePorts>;
   view?: WorkspaceView;
-  reportTransientOutcomes?: boolean;
+  outcomeReporting?: WorkspaceOutcomeReporting;
 }) {
   const [basePorts] = useState(testWorkspacePorts);
   const ports = useMemo(
@@ -174,7 +175,7 @@ export function Workspace({
   return (
     <RuntimeWorkspace
       importedCredentialRetention="session-only"
-      reportTransientOutcomes={reportTransientOutcomes}
+      outcomeReporting={outcomeReporting}
       runtimeConfig={runtimeConfig}
       workspacePorts={ports}
       view={view}

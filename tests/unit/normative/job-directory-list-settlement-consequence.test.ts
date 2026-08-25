@@ -278,6 +278,7 @@ describe("Job-directory list-settlement consequence", () => {
     },
     {
       status: "invalid" as const,
+      failureStage: "input-validation" as const,
       jobRef: OBSERVED_JOB.jobRef,
       attemptedDescription: "Invalid",
       message: "Invalid."

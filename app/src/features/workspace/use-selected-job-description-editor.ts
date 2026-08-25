@@ -5,6 +5,9 @@ import type {
   SelectedJobDescriptionUpdateView,
   SelectedJobDetailsView
 } from "./selected-job-details-panel-model";
+import type {
+  WorkspaceOutcomeReporting
+} from "./workspace-notification-queue";
 
 type DescriptionEditorState = Readonly<{
   draft: string;
@@ -15,6 +18,7 @@ export type SelectedJobDescriptionEditor = Readonly<{
   draft: string;
   busy: boolean;
   changed: boolean;
+  invalid: boolean;
   remoteChanged: boolean;
   saveDisabled: boolean;
   saveLabel: "Save description" | "Retry same description";
@@ -29,7 +33,7 @@ export type SelectedJobDescriptionEditor = Readonly<{
 
 export function useSelectedJobDescriptionEditor(
   selected: SelectedJobDetailsView,
-  { showSavedStatus = true }: Readonly<{ showSavedStatus?: boolean }> = {}
+  outcomeReporting: WorkspaceOutcomeReporting
 ): SelectedJobDescriptionEditor {
   const currentDescription = selected.currentDescription;
   const [editor, setEditor] = useState<DescriptionEditorState>(() => ({
@@ -65,6 +69,9 @@ export function useSelectedJobDescriptionEditor(
     draft,
     busy,
     changed,
+    invalid: update.kind === "invalid" &&
+      update.failureStage === "input-validation" &&
+      draft === update.attemptedDescription,
     remoteChanged: editBase !== null &&
       currentDescription !== editBase &&
       changed,
@@ -78,7 +85,11 @@ export function useSelectedJobDescriptionEditor(
       : "Save description",
     statusMessage: unconfirmed !== null && !retryingSameDescription
       ? "Retry the unconfirmed value exactly, or refresh jobs before sending a different edit."
-      : descriptionStatus(update, draft, showSavedStatus),
+      : descriptionStatus(
+        update,
+        draft,
+        outcomeReporting
+      ),
     recovery: unconfirmed ?? notTracked,
     changeDraft: (nextDraft) => setEditor((current) => ({
       draft: nextDraft,
@@ -96,7 +107,7 @@ export function useSelectedJobDescriptionEditor(
 function descriptionStatus(
   update: SelectedJobDescriptionUpdateView,
   draft: string,
-  showSavedStatus: boolean
+  outcomeReporting: WorkspaceOutcomeReporting
 ): string {
   switch (update.kind) {
     case "preparing":
@@ -108,11 +119,15 @@ function descriptionStatus(
     case "observed":
       return update.message;
     case "saved":
-      return showSavedStatus && draft === update.description
+      return outcomeReporting === "inline" && draft === update.description
         ? "Description saved."
         : "";
     case "invalid":
-      return draft === update.attemptedDescription ? update.message : "";
+      return draft === update.attemptedDescription &&
+        (update.failureStage === "input-validation" ||
+          outcomeReporting === "inline")
+        ? update.message
+        : "";
     case "none":
       return "";
   }

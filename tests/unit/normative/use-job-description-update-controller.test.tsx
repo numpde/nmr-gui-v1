@@ -29,6 +29,7 @@ const ATTEMPT: JobDescriptionUpdateAttempt = Object.freeze({
 
 const INVALID: JobDescriptionUpdateState = Object.freeze({
   status: "invalid",
+  failureStage: "input-validation",
   jobRef: ATTEMPT.jobRef,
   attemptedDescription: ATTEMPT.description,
   message: "Description update could not be prepared."

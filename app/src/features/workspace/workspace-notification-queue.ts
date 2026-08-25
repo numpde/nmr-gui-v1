@@ -1,7 +1,10 @@
+export type WorkspaceOutcomeReporting = "notifications" | "inline";
+
 export type WorkspaceNotification = Readonly<{
   id: string;
   topic: string;
   message: string;
+  tone: "success" | "error";
 }>;
 
 const MAX_WORKSPACE_NOTIFICATIONS = 4;

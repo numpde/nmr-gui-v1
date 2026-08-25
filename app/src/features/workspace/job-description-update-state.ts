@@ -3,6 +3,11 @@ import type { JobRef } from "../../api/job-ref";
 import type { PrincipalRef } from "../../api/principal-ref";
 import type { ProjectRef } from "../../api/project-ref";
 
+export type JobDescriptionUpdateFailureStage =
+  | "input-validation"
+  | "request-preparation"
+  | "api-response";
+
 export type JobDescriptionUpdateAttempt = Readonly<{
   apiOrigin: string;
   actorRef: PrincipalRef;
@@ -19,7 +24,13 @@ export type JobDescriptionUpdateState =
   | ({ status: "running"; retryAnchorMessage?: string } & JobDescriptionUpdateAttempt)
   | { status: "saved"; jobRef: JobRef; description: JobDescription }
   | { status: "observed"; jobRef: JobRef; message: string }
-  | { status: "invalid"; jobRef: JobRef; attemptedDescription: string; message: string }
+  | {
+      status: "invalid";
+      failureStage: JobDescriptionUpdateFailureStage;
+      jobRef: JobRef;
+      attemptedDescription: string;
+      message: string;
+    }
   | ({ status: "unconfirmed"; message: string } & JobDescriptionUpdateAttempt)
   | ({ status: "not-tracked"; message: string } & JobDescriptionUpdateAttempt);
 

@@ -217,6 +217,7 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
         <SelectedJobDetailsPanel
           {...selectedJobDetailsPanel}
           manualReadStatus={snapshot.jobScoped.manualReadStatus}
+          outcomeReporting={snapshot.outcomeReporting}
         />
         <JobStateUpdatePanel
           model={stateUpdate.model}

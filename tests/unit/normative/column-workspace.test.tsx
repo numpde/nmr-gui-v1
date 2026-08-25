@@ -150,6 +150,7 @@ describe("ColumnWorkspace", () => {
       value: { writeText }
     });
     const snapshot = {
+      outcomeReporting: "notifications",
       notifications: [],
       identity: {
         contextKey: "credential-a",
@@ -410,7 +411,8 @@ describe("ColumnWorkspace", () => {
         notifications: [{
           id: "job-cancelled",
           topic: "job-cancelled",
-          message: "Job cancelled."
+          message: "Job cancelled.",
+          tone: "success"
         }]
       }}
       commands={commands}

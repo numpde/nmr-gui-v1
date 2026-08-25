@@ -62,7 +62,10 @@ import type {
 } from "./selected-job-state";
 import type { SigningCredentialFacts } from "./signing-credential-facts";
 import type { CredentialImportViewHandle } from "./credential-import-view";
-import type { WorkspaceNotification } from "./workspace-notification-queue";
+import type {
+  WorkspaceNotification,
+  WorkspaceOutcomeReporting
+} from "./workspace-notification-queue";
 
 type ReadyToEdit = JobProviderSelectionReadyToEdit;
 type Draft = JobProviderSelectionDraft;
@@ -112,6 +115,7 @@ export type WorkspaceIdentityCommands = Readonly<{
 }>;
 
 export type WorkspaceSnapshot = Readonly<{
+  outcomeReporting: WorkspaceOutcomeReporting;
   notifications: readonly WorkspaceNotification[];
   identity: WorkspaceIdentitySnapshot;
   tabLocalMutationRecovery: boolean;

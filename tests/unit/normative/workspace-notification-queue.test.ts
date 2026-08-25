@@ -8,8 +8,12 @@ import {
 
 describe("workspace notification queue", () => {
   it("reports in order and dismisses one report", () => {
-    const first = { id: "first", topic: "first", message: "First." };
-    const second = { id: "second", topic: "second", message: "Second." };
+    const first = {
+      id: "first", topic: "first", message: "First.", tone: "success" as const
+    };
+    const second = {
+      id: "second", topic: "second", message: "Second.", tone: "success" as const
+    };
     const queue = enqueueWorkspaceNotification(
       enqueueWorkspaceNotification([], first),
       second
@@ -25,24 +29,28 @@ describe("workspace notification queue", () => {
       (queue, topic) => enqueueWorkspaceNotification(queue, {
         id: topic,
         topic,
-        message: `${topic}.`
+        message: `${topic}.`,
+        tone: "success"
       }),
       [] as readonly WorkspaceNotification[]
     );
     const refreshed = enqueueWorkspaceNotification(reports, {
       id: "three-again",
       topic: "three",
-      message: "Three again."
+      message: "Three again.",
+      tone: "success"
     });
     const overflowed = enqueueWorkspaceNotification(refreshed, {
       id: "six",
       topic: "six",
-      message: "six."
+      message: "six.",
+      tone: "success"
     });
     const refreshedActive = enqueueWorkspaceNotification(overflowed, {
       id: "one-again",
       topic: "one",
-      message: "One again."
+      message: "One again.",
+      tone: "success"
     });
 
     expect(reports.map(({ topic }) => topic)).toEqual([

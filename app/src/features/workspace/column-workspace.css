@@ -36,6 +36,14 @@
   box-shadow: 0 0.35rem 1rem rgb(23 32 51 / 18%);
 }
 
+.column-notification[data-tone="success"] {
+  border-inline-start: 0.25rem solid #268a55;
+}
+
+.column-notification[data-tone="error"] {
+  border-inline-start: 0.25rem solid #b42318;
+}
+
 .column-workspace-viewport,
 .column-workspace-viewport * {
   touch-action: pan-y pinch-zoom;
