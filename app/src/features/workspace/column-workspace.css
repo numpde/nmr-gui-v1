@@ -245,18 +245,14 @@
 
 .column-workspace__item {
   overflow-wrap: anywhere;
-  border: 1px dashed #d9dce3;
+  border: 1px solid #d9dce3;
   border-radius: 0.5rem;
   background: #fff;
 }
 
-.column-workspace__item:has(> [data-card-activation]) {
-  border-style: solid;
-}
-
 .column-workspace__item:not(:has(> [data-card-activation])) {
-  padding: calc(0.75rem - 1px);
-  border-width: 2px;
+  border-color: #aeb4c0;
+  border-style: dashed;
 }
 
 .column-provider-identity {
