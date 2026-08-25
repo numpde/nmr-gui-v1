@@ -833,6 +833,18 @@ describe("repository shape", () => {
     }
   });
 
+  it("keeps excluded status glyphs out of app source", () => {
+    const excludedGlyphs = ["✅", "❌", "⏳", "⏸", "⌛"];
+    const violations = sourceFiles().flatMap((relativePath) => {
+      const source = readRepoFile(relativePath);
+      return excludedGlyphs
+        .filter((glyph) => source.includes(glyph))
+        .map((glyph) => `${relativePath}: ${glyph}`);
+    });
+
+    expect(violations).toEqual([]);
+  });
+
   it("keeps request diagnostics out of the browser console", () => {
     const consoleCallers = sourceFiles().filter((relativePath) =>
       /\bconsole\.(?:debug|error|info|log|warn)\s*\(/.test(
