@@ -63,6 +63,7 @@ import { jobListReadAdmission } from "./job-list-read-admission";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 import { projectPageTarget } from "./project-discovery-state";
 import { providerIdentityHue } from "./provider-identity-color";
+import { ProviderInfo } from "./ProviderInfo";
 import { sameAnalysisProviderRequestScope } from "./analysis-provider-request-scope";
 import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
 import { sameProjectRequestScope } from "./project-request-scope";
@@ -693,31 +694,11 @@ function ColumnWorkspaceControls({
                 <span className="column-provider-card__heading">
                   <strong>{card.label}</strong>
                   {card.provider === undefined ? null : (
-                    <>
-                      <span
-                        className="column-provider-card__info"
-                        role="img"
-                        tabIndex={0}
-                        aria-label={`About ${card.label}`}
-                        aria-describedby={`provider-about-${card.providerRef}`}
-                      >
-                        <svg viewBox="0 0 16 16" aria-hidden="true">
-                          <circle cx="8" cy="8" r="6.25" />
-                          <path d="M8 7v4" />
-                          <circle
-                            className="column-provider-card__info-dot"
-                            cx="8"
-                            cy="4.75"
-                            r="0.75"
-                          />
-                        </svg>
-                      </span>
-                      <span
-                        className="column-provider-card__tooltip"
-                        id={`provider-about-${card.providerRef}`}
-                        role="tooltip"
-                      >{card.provider.providerDescription}</span>
-                    </>
+                    <ProviderInfo
+                      description={card.provider.providerDescription}
+                      label={card.label}
+                      tooltipId={`provider-about-${card.providerRef}`}
+                    />
                   )}
                 </span>
                 {card.unadvertised ? (

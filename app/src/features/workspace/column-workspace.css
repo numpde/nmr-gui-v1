@@ -305,6 +305,11 @@
   cursor: help;
 }
 
+.column-provider-card__info[href] {
+  text-decoration: none;
+  cursor: pointer;
+}
+
 .column-provider-card__info svg {
   display: block;
   width: 100%;
