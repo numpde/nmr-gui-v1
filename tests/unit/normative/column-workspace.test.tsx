@@ -975,6 +975,19 @@ describe("ColumnWorkspace", () => {
     expect(within(providerCard).getByText("Last hello")).toBeTruthy();
     expect(within(providerCard).getByRole("time").getAttribute("datetime"))
       .toBe("2026-08-21T10:00:00Z");
+    expect(within(providerCard).queryByText("Reference offering")).toBeNull();
+    const revealProviderOffering = within(providerCard).getByRole("button", {
+      name: "Provider offering for Reference provider"
+    });
+    fireEvent.click(revealProviderOffering);
+    const providerOffering = within(providerCard).getByRole("region", {
+      name: "Provider offering for Reference provider"
+    });
+    expect(providerOffering).toBe(document.activeElement);
+    expect(within(providerOffering).getByText("Reference offering")).toBeTruthy();
+    expect(within(providerCard).queryByRole("button", {
+      name: "Provider offering for Reference provider"
+    })).toBeNull();
     const attemptsColumn = screen.getByRole("region", { name: "Attempts" });
     const succeededAttemptCard = within(attemptsColumn)
       .getByText("✅ Succeeded").closest("article");

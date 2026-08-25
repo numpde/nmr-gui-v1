@@ -1,12 +1,14 @@
 import type { ReactNode } from "react";
 
 export function ColumnSymbolButton({
+  className,
   label,
   symbol,
   busy,
   disabled,
   onClick
 }: Readonly<{
+  className?: string;
   label: string;
   symbol: ReactNode;
   busy: boolean;
@@ -15,7 +17,9 @@ export function ColumnSymbolButton({
 }>) {
   return (
     <button
-      className="column-workspace__symbol-action"
+      className={`column-workspace__symbol-action${
+        className === undefined ? "" : ` ${className}`
+      }`}
       type="button"
       aria-label={label}
       aria-busy={busy}

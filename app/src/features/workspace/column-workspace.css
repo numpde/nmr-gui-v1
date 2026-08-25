@@ -694,16 +694,16 @@
   overflow-wrap: anywhere;
 }
 
-.column-job-details__reveal {
-  margin-inline-start: auto;
+.column-one-way-disclosure__reveal {
+  align-self: end;
 }
 
-.column-job-details__secondary-facts {
+.column-one-way-disclosure__content {
   min-width: 0;
   max-width: 100%;
 }
 
-.column-job-details__secondary-facts:focus {
+.column-one-way-disclosure__content:focus {
   outline: 2px solid #6655d9;
   outline-offset: 2px;
 }

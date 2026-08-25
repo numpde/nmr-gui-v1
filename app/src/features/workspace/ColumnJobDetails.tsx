@@ -1,6 +1,4 @@
 /** Renders either the selected persisted Job or the current Job submission. */
-import { useLayoutEffect, useRef, useState } from "react";
-
 import type { JobCreatePanelProps } from "./JobCreatePanel";
 import type { JobCancellationPanelProps } from "./JobCancellationPanel";
 import { ColumnJobDeletion } from "./ColumnJobDeletion";
@@ -38,6 +36,7 @@ import {
 } from "./job-input-hints";
 import { AdmittedButton } from "../../ui/AdmittedButton";
 import { ColumnSymbolButton } from "./ColumnSymbolButton";
+import { ColumnOneWayDisclosure } from "./ColumnOneWayDisclosure";
 import type { JobProviderSelectionPanelActions } from "./JobProviderSelectionPanel";
 import type { ColumnJobProviderSelection } from "./column-job-provider-selection";
 import type { JobProviderSelectionEditActions } from "./job-panel-bindings";
@@ -591,25 +590,9 @@ function providerDelta(
 function AdditionalJobDetails({
   facts
 }: Readonly<{ facts: SelectedJobDetailsView["facts"] }>) {
-  const [revealed, setRevealed] = useState(false);
-  const revealedRegion = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    if (revealed) revealedRegion.current?.focus();
-  }, [revealed]);
-
-  if (!revealed) {
-    return <button
-      type="button"
-      className="column-job-details__reveal column-workspace__symbol-action"
-      aria-label="Additional Job details"
-      onClick={() => setRevealed(true)}
-    ><span aria-hidden="true">…</span></button>;
-  }
-  return <section
-    ref={revealedRegion}
+  return <ColumnOneWayDisclosure
+    label="Additional Job details"
     className="column-job-details__secondary-facts"
-    aria-label="Additional Job details"
-    tabIndex={-1}
   >
     <dl className="column-workspace__facts column-job-details__facts column-job-details__selected-facts">
       <JobFact label="Project" value={facts.projectRef} identifierLabel="Project reference" />
@@ -626,7 +609,7 @@ function AdditionalJobDetails({
         identifierLabel="Specification fingerprint"
       />
     </dl>
-  </section>;
+  </ColumnOneWayDisclosure>;
 }
 
 function SelectedJobSpecification({

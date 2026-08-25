@@ -41,6 +41,7 @@ import {
   type ColumnJobDetailsTarget
 } from "./ColumnJobDetails";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
+import { ColumnOneWayDisclosure } from "./ColumnOneWayDisclosure";
 import { ColumnSymbolButton } from "./ColumnSymbolButton";
 import { jobStateSentence } from "../job-details/job-state-display";
 import { ColumnCollectionState } from "./ColumnStateIndicator";
@@ -691,7 +692,6 @@ function ColumnWorkspaceControls({
                   </small>
                 ) : card.provider === undefined ? null : (
                   <>
-                    <span>{card.provider.offeringDescription}</span>
                     <dl className="column-workspace__facts">
                       <dt>Last hello</dt>
                       <dd>
@@ -705,6 +705,11 @@ function ColumnWorkspaceControls({
                         />
                       </dd>
                     </dl>
+                    <ColumnOneWayDisclosure
+                      label={`Provider offering for ${card.label}`}
+                    >
+                      <span>{card.provider.offeringDescription}</span>
+                    </ColumnOneWayDisclosure>
                   </>
                 )}
               </div>
