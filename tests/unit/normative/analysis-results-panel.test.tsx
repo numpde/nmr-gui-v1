@@ -697,6 +697,12 @@ describe("AnalysisResultsPanel", () => {
     expect(first.dataset.moleculeColor).toBe(third.dataset.moleculeColor);
     expect(second.dataset.moleculeColor).not.toBe(first.dataset.moleculeColor);
     expect(screen.getByText("2 distinct molecules shown")).toBeTruthy();
+    const emptyPreview = postprocessing.querySelector(
+      ".molecule-depiction.molecule-depiction-empty[aria-hidden=\"true\"]"
+    );
+    expect(emptyPreview).not.toBeNull();
+    expect(postprocessing.querySelector(".molecule-depiction-placeholder"))
+      .toBeNull();
     await user.click(screen.getByRole("button", { name: "Copy SMILES candidate 1" }));
     expect(writeText).toHaveBeenLastCalledWith("C1=CC=CC=C1");
 
@@ -1125,10 +1131,41 @@ describe("AnalysisResultsPanel", () => {
     expect(screen.getByText(
       "Distinct molecule count unavailable; 1 candidate not compared"
     )).toBeTruthy();
-    expect(await screen.findByText(
+    const failureMessage = await screen.findByText(
       "This candidate could not be prepared for drawing."
-    )).toBeTruthy();
+    );
+    expect(failureMessage.closest(
+      ".molecule-depiction.molecule-depiction-placeholder"
+    ))
+      .not.toBeNull();
+    expect(failureMessage.closest(".molecule-depiction-empty")).toBeNull();
     expect(screen.queryByRole("img", { name: "Structure preview" })).toBeNull();
+  });
+
+  it("keeps the selected structure preview visible while preparation is pending", async () => {
+    prepareSmiles.mockImplementationOnce(() => new Promise<never>(() => undefined));
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          ...JOB_SCOPE,
+          response: readSuccess(new TextEncoder().encode("C1CCCCC1"))
+        }}
+        {...handlers}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "1. C1CCCCC1" }));
+
+    const preparationStatus = screen.getByRole("status", {
+      name: "Preparing structure"
+    });
+    expect(preparationStatus.closest(
+      ".molecule-depiction.molecule-depiction-placeholder"
+    )).not.toBeNull();
+    expect(preparationStatus.closest(".molecule-depiction-empty")).toBeNull();
   });
 
   it("reports depiction machinery failures without blaming the candidate", async () => {

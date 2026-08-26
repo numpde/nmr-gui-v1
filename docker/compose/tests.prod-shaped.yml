@@ -14,3 +14,4 @@ services:
       - tests/e2e/csp-svg-presentation.test.mjs
       - tests/e2e/startup-containment.test.mjs
       - tests/e2e/column-workspace-layout.test.mjs
+      - tests/e2e/result-presentation-layout.test.mjs

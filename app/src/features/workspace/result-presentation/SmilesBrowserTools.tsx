@@ -277,7 +277,7 @@ export function SmilesBrowserTools({
             </section>
             {selectedIndex === undefined ? (
               <div
-                className="molecule-depiction molecule-depiction-placeholder"
+                className="molecule-depiction molecule-depiction-empty"
                 aria-hidden="true"
               />
             ) : selectedCanonicalized !== undefined ? (

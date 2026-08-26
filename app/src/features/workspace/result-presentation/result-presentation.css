@@ -111,6 +111,7 @@
 }
 
 .result-postprocessing {
+  container: result-browser-tools / inline-size;
   display: grid;
   gap: 10px;
   min-width: 0;
@@ -122,16 +123,15 @@
 
 .smiles-postprocessing-layout {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   align-items: stretch;
   gap: 12px;
   min-width: 0;
 }
 
-.smiles-candidate-pane,
 .molecule-depiction {
   min-width: 0;
-  height: clamp(18rem, 34vw, 24rem);
+  height: clamp(18rem, 90cqi, 28rem);
   object-fit: contain;
 }
 
@@ -139,6 +139,7 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 8px;
+  min-width: 0;
 }
 
 .smiles-candidate-controls {
@@ -159,6 +160,7 @@
   align-content: start;
   gap: 10px;
   min-height: 0;
+  max-block-size: 24rem;
   overflow: auto;
   padding: 0;
 }
@@ -390,4 +392,23 @@
 
 .molecule-depiction-placeholder {
   place-items: center;
+}
+
+.molecule-depiction-empty {
+  display: none;
+}
+
+@container result-browser-tools (min-width: 35rem) {
+  .smiles-postprocessing-layout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .smiles-candidate-pane,
+  .molecule-depiction {
+    height: clamp(18rem, 34vw, 24rem);
+  }
+
+  .molecule-depiction-empty {
+    display: grid;
+  }
 }
