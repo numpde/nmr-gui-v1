@@ -1,5 +1,6 @@
 .column-workspace-root {
   --column-control-size: 2rem;
+  --column-draft-card-background: #fff8e8;
   --column-text-action-padding-inline: 0.75rem;
 
   color: #172033;
@@ -247,7 +248,7 @@
   overflow-wrap: anywhere;
   border: 1px solid #d9dce3;
   border-radius: 0.5rem;
-  background: var(--identity-color-background, #fff);
+  background: #fff;
 }
 
 .column-workspace__item:not(:has(> [data-card-activation])) {
@@ -413,7 +414,7 @@
 }
 
 .column-job-card--submission {
-  background: #fff8e8;
+  background: var(--column-draft-card-background);
 }
 
 .column-result-card {
@@ -576,6 +577,7 @@
 
 .column-job-details__summary-card[data-job-lifecycle="draft"],
 .column-job-details__analysis-input-card[data-job-lifecycle="draft"] {
+  background: var(--column-draft-card-background);
   transition:
     border-color 100ms ease,
     box-shadow 100ms ease,
@@ -598,7 +600,7 @@
 .column-job-details__analysis-input-card[data-job-lifecycle="draft"]:has(
   textarea:read-only
 ) {
-  background-color: #f7f8fa;
+  background-color: #f7f3e8;
 }
 
 .column-workspace__plain-textarea {

@@ -589,7 +589,7 @@ describe("ColumnWorkspace", () => {
       name: "Select Job submission"
     }).closest("article");
     if (submissionCard === null) throw new Error("Missing Job submission card.");
-    expect(submissionCard.classList.contains("identity-color-surface")).toBe(false);
+    expect(submissionCard.style.backgroundColor).toBe("");
     fireEvent.click(within(jobDetails).getByRole("button", {
       name: "Discard draft"
     }));
@@ -1408,20 +1408,41 @@ describe("ColumnWorkspace", () => {
     if (currentAnalysisCard === null) {
       throw new Error("Missing Analysis card.");
     }
-    const analysisHue = currentAnalysisCard.style.getPropertyValue(
-      "--identity-color-hue"
-    );
-    const providerHue = currentProviderCard.style.getPropertyValue(
-      "--identity-color-hue"
-    );
-    expect(analysisHue).not.toBe("");
-    expect(jobCard.style.getPropertyValue("--identity-color-hue"))
-      .toBe(analysisHue);
-    expect(succeededAttemptCard.style.getPropertyValue(
-      "--identity-color-hue"
-    )).toBe(providerHue);
-    expect(resultCard.style.getPropertyValue("--identity-color-hue"))
-      .toBe(providerHue);
+    const analysisBackground = currentAnalysisCard.style.backgroundColor;
+    const providerBackground = currentProviderCard.style.backgroundColor;
+    const currentUserCard = screen.getByRole("button", {
+      name: `Load projects for ${principal}`
+    }).closest("article");
+    const currentProjectCard = screen.getByRole("button", {
+      name: `Select Project ${project}`
+    }).closest("article");
+    const jobDescriptionCard = within(jobDetails).getByRole("textbox", {
+      name: "Job description"
+    }).closest("article");
+    const currentAnalysisInput = within(jobDetails).getByRole("region", {
+      name: "Analysis input"
+    });
+    const currentJobProviders = within(jobDetails).getByRole("region", {
+      name: "Job providers"
+    });
+    if (
+      currentUserCard === null ||
+      currentProjectCard === null ||
+      jobDescriptionCard === null
+    ) throw new Error("Missing an identified workspace card.");
+    expect(analysisBackground).not.toBe("");
+    expect(providerBackground).not.toBe("");
+    expect(currentUserCard.style.backgroundColor).not.toBe("");
+    expect(currentProjectCard.style.backgroundColor).not.toBe("");
+    expect(jobCard.style.backgroundColor).toBe(analysisBackground);
+    expect(jobDescriptionCard.style.backgroundColor).toBe(analysisBackground);
+    expect(currentAnalysisInput.style.backgroundColor)
+      .toBe(analysisBackground);
+    expect(currentJobProviders.style.backgroundColor)
+      .toBe(analysisBackground);
+    expect(succeededAttemptCard.style.backgroundColor)
+      .toBe(providerBackground);
+    expect(resultCard.style.backgroundColor).toBe(providerBackground);
     const jobStatus = within(jobCard).getByRole("img", { name: "Open" });
     expect(jobStatus.querySelector('[data-status-mark="play"] svg'))
       .toBeTruthy();

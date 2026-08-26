@@ -103,8 +103,6 @@ export function InteractiveCard({
   return (
     <article
       className={`column-workspace__item column-workspace__interactive-card${
-        identityColor === undefined ? "" : " identity-color-surface"
-      }${
         className === undefined ? "" : ` ${className}`
       }`}
       style={identityColor}

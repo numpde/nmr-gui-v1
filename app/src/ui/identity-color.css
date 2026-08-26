@@ -1,8 +1,3 @@
-.identity-color-surface {
-  --identity-color-background:
-    oklch(97.5% 0.035 var(--identity-color-hue));
-}
-
 .identity-color-key-control {
   --identity-color-control-size: 2rem;
 

@@ -80,10 +80,8 @@ describe("ResultViewer", () => {
       term.textContent
     )).toEqual(["State", "Analysis", "Reference", "Created"]);
     expect(within(jobDetails).getByText("Open")).toBeTruthy();
-    const initialHue = jobDetails.style.getPropertyValue(
-      "--identity-color-hue"
-    );
-    expect(initialHue).not.toBe("");
+    const initialColor = jobDetails.style.backgroundColor;
+    expect(initialColor).not.toBe("");
     const colorKeyControl = screen.getByRole("slider", {
       name: "Card color key"
     });
@@ -95,18 +93,15 @@ describe("ResultViewer", () => {
       name: "Analysis input"
     });
     expect(within(analysisInput).getByText("Reference analysis input")).toBeTruthy();
-    expect(analysisInput.style.getPropertyValue("--identity-color-hue"))
-      .toBe(jobDetails.style.getPropertyValue("--identity-color-hue"));
+    expect(analysisInput.style.backgroundColor)
+      .toBe(jobDetails.style.backgroundColor);
     fireEvent.wheel(colorKeyControl, { deltaY: 1 });
     await waitFor(() => {
       expect(colorKeyControl.getAttribute("aria-valuenow")).toBe("4");
     });
-    const changedHue = jobDetails.style.getPropertyValue(
-      "--identity-color-hue"
-    );
-    expect(changedHue).not.toBe(initialHue);
-    expect(analysisInput.style.getPropertyValue("--identity-color-hue"))
-      .toBe(changedHue);
+    const changedColor = jobDetails.style.backgroundColor;
+    expect(changedColor).not.toBe(initialColor);
+    expect(analysisInput.style.backgroundColor).toBe(changedColor);
 
     view.unmount();
     render(
@@ -122,8 +117,7 @@ describe("ResultViewer", () => {
     expect(screen.getByRole("slider", {
       name: "Card color key"
     }).getAttribute("aria-valuenow")).toBe("4");
-    expect(restoredJobDetails.style.getPropertyValue("--identity-color-hue"))
-      .toBe(changedHue);
+    expect(restoredJobDetails.style.backgroundColor).toBe(changedColor);
     expect(screen.getByRole("status", { name: "Loading result" })).toBeTruthy();
     finishResult(successfulResultResource());
     expect(await screen.findByText("hello")).toBeTruthy();

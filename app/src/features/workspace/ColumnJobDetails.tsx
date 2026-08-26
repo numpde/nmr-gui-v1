@@ -53,11 +53,16 @@ import type { WorkspaceOutcomeReporting } from "./workspace-view";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 import { ColumnArmedSymbolButton } from "./ColumnArmedSymbolButton";
 import { ColumnDeleteIcon } from "./ColumnDeleteIcon";
+import {
+  analysisIdentityColor,
+  type IdentityColorStyle
+} from "../../ui/identity-color";
 
 export type ColumnJobDetailsTarget = "job-create" | "selected-job";
 
 export function ColumnJobDetails({
   target,
+  identityColorKey,
   jobCreate,
   selectedJob,
   selectedJobIsCurrent,
@@ -76,6 +81,7 @@ export function ColumnJobDetails({
   onDiscardDraft
 }: Readonly<{
   target: ColumnJobDetailsTarget;
+  identityColorKey: number;
   jobCreate: JobCreatePanelProps;
   selectedJob: SelectedJobDetailsPanelBinding;
   selectedJobIsCurrent: boolean;
@@ -194,6 +200,7 @@ export function ColumnJobDetails({
               <SelectedJobDetails
                 key={selected.resourceKey}
                 selected={selected}
+                identityColorKey={identityColorKey}
                 inputIsLoading={selectedJobInputIsLoading}
                 manualReadStatus={manualReadStatus}
                 outcomeReporting={outcomeReporting}
@@ -438,6 +445,7 @@ function columnJobCreateBlockedMessage(
 
 function SelectedJobDetails({
   selected,
+  identityColorKey,
   inputIsLoading,
   manualReadStatus,
   outcomeReporting,
@@ -450,6 +458,7 @@ function SelectedJobDetails({
   routineLifecycleActions
 }: Readonly<{
   selected: SelectedJobDetailsView;
+  identityColorKey: number;
   inputIsLoading: boolean;
   manualReadStatus: SelectedJobManualReadStatus;
   outcomeReporting: WorkspaceOutcomeReporting;
@@ -470,10 +479,15 @@ function SelectedJobDetails({
   );
   const newFromSelectedDisabled = newFromSelected.disabled ||
     descriptionEditor.changed;
+  const jobAnalysisColor = analysisIdentityColor(
+    selected.facts.analysisKindRef,
+    identityColorKey
+  );
   return (
     <>
       <ColumnJobDetailsLayout
         lifecycle="persisted"
+        jobAnalysisColor={jobAnalysisColor}
         description={(
           <ColumnJobDescriptionEditor
             selected={selected}
@@ -503,6 +517,7 @@ function SelectedJobDetails({
         afterAnalysisInput={(
           <JobProviderSelection
             selection={providerSelection}
+            jobAnalysisColor={jobAnalysisColor}
             manualReadStatus={manualReadStatus}
             actions={providerSelectionActions}
             editActions={providerSelectionEditActions}
@@ -546,22 +561,31 @@ function NewJobFromSelectedIcon() {
   </svg>;
 }
 
-function ColumnJobDetailsLayout({
-  lifecycle,
-  description,
-  facts,
-  analysisInput,
-  afterAnalysisInput
-}: Readonly<{
-  lifecycle: "draft" | "persisted";
+type ColumnJobDetailsLayoutProps = Readonly<{
   description: ReactNode;
   facts: ReactNode;
   analysisInput: ReactNode;
   afterAnalysisInput: ReactNode;
-}>) {
+} & (
+  { lifecycle: "draft" } |
+  { lifecycle: "persisted"; jobAnalysisColor: IdentityColorStyle }
+)>;
+
+function ColumnJobDetailsLayout(props: ColumnJobDetailsLayoutProps) {
+  const {
+    lifecycle,
+    description,
+    facts,
+    analysisInput,
+    afterAnalysisInput
+  } = props;
+  const jobAnalysisColor = lifecycle === "persisted"
+    ? props.jobAnalysisColor
+    : undefined;
   return <>
     <article
       className="column-workspace__item column-job-details__summary-card"
+      style={jobAnalysisColor}
       data-job-lifecycle={lifecycle}
     >
       {description}
@@ -575,6 +599,7 @@ function ColumnJobDetailsLayout({
     ) : (
       <section
         className="column-workspace__item column-job-details__analysis-input-card"
+        style={jobAnalysisColor}
         data-job-lifecycle={lifecycle}
         aria-label="Analysis input"
       >
@@ -694,11 +719,13 @@ function ResetDescriptionIcon() {
 
 function JobProviderSelection({
   selection,
+  jobAnalysisColor,
   manualReadStatus,
   actions,
   editActions
 }: Readonly<{
   selection: ColumnJobProviderSelection;
+  jobAnalysisColor: IdentityColorStyle;
   manualReadStatus: SelectedJobManualReadStatus;
   actions: JobProviderSelectionPanelActions;
   editActions: JobProviderSelectionEditActions;
@@ -720,6 +747,7 @@ function JobProviderSelection({
   return (
     <section
       className="column-workspace__item column-job-providers"
+      style={jobAnalysisColor}
       aria-label="Job providers"
     >
       <strong>Providers</strong>

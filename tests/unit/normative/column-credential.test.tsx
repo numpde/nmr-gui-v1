@@ -55,6 +55,7 @@ describe("ColumnCredential", () => {
         activeUserProjectLoadLocked={false}
         projectLoadUnavailable={false}
         addButtonRef={addButtonRef}
+        identityColorKey={0}
         identity={identity("importing", "saving")}
         commands={commands}
       />
@@ -86,6 +87,7 @@ describe("ColumnCredential", () => {
         activeUserProjectLoadLocked={false}
         projectLoadUnavailable={false}
         addButtonRef={addButtonRef}
+        identityColorKey={0}
         identity={identity("editing", "saving")}
         commands={commands}
       />
@@ -98,6 +100,7 @@ describe("ColumnCredential", () => {
         activeUserProjectLoadLocked={false}
         projectLoadUnavailable={false}
         addButtonRef={addButtonRef}
+        identityColorKey={0}
         identity={identity("editing", "session-only")}
         commands={commands}
       />
@@ -147,6 +150,7 @@ describe("ColumnCredential", () => {
         activeUserProjectLoadLocked
         projectLoadUnavailable={false}
         addButtonRef={addButtonRef}
+        identityColorKey={0}
         identity={identity}
         commands={commands}
       />
@@ -213,6 +217,7 @@ describe("ColumnCredential", () => {
         activeUserProjectLoadLocked
         projectLoadUnavailable={false}
         addButtonRef={addButtonRef}
+        identityColorKey={0}
         identity={{
           ...identity,
           importWorkflow: { status: "editing", draft: "{}" }

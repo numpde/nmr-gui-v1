@@ -77,7 +77,9 @@ describe("identity colors", () => {
 });
 
 function hueFrom(color: IdentityColorStyle): number {
-  return Number.parseFloat(color["--identity-color-hue"]);
+  const hue = color.backgroundColor.match(/ ([\d.]+)deg\)$/)?.[1];
+  if (hue === undefined) throw new Error("Identity color has no hue.");
+  return Number(hue);
 }
 
 function largestAdjacentChange(hues: readonly number[]): number {

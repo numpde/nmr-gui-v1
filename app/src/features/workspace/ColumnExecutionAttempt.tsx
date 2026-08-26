@@ -16,7 +16,7 @@ export function ColumnExecutionAttempt({
 }>) {
   return (
     <article
-      className="column-workspace__item column-execution-attempt identity-color-surface"
+      className="column-workspace__item column-execution-attempt"
       data-execution-attempt-state={attempt.state}
       style={providerIdentityColor(attempt.providerRef, identityColorKey)}
     >

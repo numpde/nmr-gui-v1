@@ -1,6 +1,6 @@
-import type { CSSProperties } from "react";
-
 import type { AnalysisKindRef } from "../api/analysis-kind-ref";
+import type { PrincipalRef } from "../api/principal-ref";
+import type { ProjectRef } from "../api/project-ref";
 import type { ProviderRef } from "../api/provider-ref";
 
 const FNV_OFFSET_BASIS = 0x811c9dc5;
@@ -14,9 +14,7 @@ const DEGREES_TO_RADIANS = Math.PI / 180;
 export const IDENTITY_COLOR_KEY_DEFAULT = 0;
 export const IDENTITY_COLOR_KEY_PERIOD = 360;
 
-export type IdentityColorStyle = CSSProperties & Readonly<{
-  "--identity-color-hue": string;
-}>;
+export type IdentityColorStyle = Readonly<{ backgroundColor: string }>;
 
 export function analysisIdentityColor(
   analysisKindRef: AnalysisKindRef,
@@ -30,6 +28,20 @@ export function providerIdentityColor(
   key: number
 ): IdentityColorStyle {
   return identityColor(providerRef, key);
+}
+
+export function principalIdentityColor(
+  principalRef: PrincipalRef,
+  key: number
+): IdentityColorStyle {
+  return identityColor(principalRef, key);
+}
+
+export function projectIdentityColor(
+  projectRef: ProjectRef,
+  key: number
+): IdentityColorStyle {
+  return identityColor(projectRef, key);
 }
 
 function identityColorHue(identity: string, key: number): number {
@@ -60,7 +72,11 @@ export function normalizeIdentityColorKey(value: number): number {
 }
 
 function identityColor(identity: string, key: number): IdentityColorStyle {
-  return { "--identity-color-hue": `${identityColorHue(identity, key)}deg` };
+  return {
+    backgroundColor: `oklch(97.5% 0.035 ${
+      identityColorHue(identity, key)
+    }deg)`
+  };
 }
 
 function anchoredSineOffset(

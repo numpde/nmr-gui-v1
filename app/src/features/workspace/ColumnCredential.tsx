@@ -17,6 +17,7 @@ import { useCredentialImportViewHandle } from "./use-credential-import-view-hand
 import { ColumnArmedSymbolButton } from "./ColumnArmedSymbolButton";
 import { InteractiveCard } from "./InteractiveCard";
 import { ColumnSymbolButton } from "./ColumnSymbolButton";
+import { principalIdentityColor } from "../../ui/identity-color";
 import type {
   WorkspaceIdentityCommands,
   WorkspaceIdentitySnapshot
@@ -27,6 +28,7 @@ type ColumnCredentialProps = Readonly<{
   addButtonRef: RefObject<HTMLButtonElement | null>;
   commands: WorkspaceIdentityCommands;
   identity: WorkspaceIdentitySnapshot;
+  identityColorKey: number;
   projectLoadUnavailable: boolean;
 }>;
 
@@ -38,6 +40,7 @@ export const ColumnCredential = forwardRef<
   addButtonRef,
   commands,
   identity,
+  identityColorKey,
   projectLoadUnavailable
 }, ref) {
   const workflow = identity.importWorkflow;
@@ -95,6 +98,10 @@ export const ColumnCredential = forwardRef<
               }
             }
           }}
+          identityColor={principalIdentityColor(
+            facts.principalRef,
+            identityColorKey
+          )}
           actions={(
             <>
               {selected && retryRemember ? (

@@ -11,7 +11,6 @@ import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { StatusMark } from "../../ui/StatusDisplay";
 import { analysisIdentityColor } from "../../ui/identity-color";
 import { useIdentityColorKey } from "../../ui/identity-color-preference";
-import "../../ui/identity-color.css";
 import { JobSummaryFacts } from "../job-details/JobSummaryFacts";
 import { ReadOnlyJobInput } from "../job-details/ReadOnlyJobInput";
 import { ResultPresentation } from "../workspace/result-presentation/ResultPresentation";
@@ -254,7 +253,7 @@ function JobContext({
   resource: ViewerResource<JobReadSuccess> | undefined;
   identityColorKey: number;
 }>) {
-  const identityColor = resource?.status === "success"
+  const jobAnalysisColor = resource?.status === "success"
     ? analysisIdentityColor(
         resource.response.job.analysisKindRef,
         identityColorKey
@@ -263,10 +262,8 @@ function JobContext({
   return (
     <>
       <section
-        className={`result-viewer__job${
-          identityColor === undefined ? "" : " identity-color-surface"
-        }`}
-        style={identityColor}
+        className="result-viewer__job"
+        style={jobAnalysisColor}
         aria-labelledby="result-viewer-job-title"
       >
         <h2 id="result-viewer-job-title">Job details</h2>
@@ -288,8 +285,8 @@ function JobContext({
       </section>
       {resource?.status === "success" ? (
         <section
-          className="result-viewer__job-input identity-color-surface"
-          style={identityColor}
+          className="result-viewer__job-input"
+          style={jobAnalysisColor}
           aria-label="Analysis input"
         >
           <ReadOnlyJobInput specification={resource.response.specification} />

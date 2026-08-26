@@ -65,10 +65,10 @@ import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 import { projectPageTarget } from "./project-discovery-state";
 import {
   analysisIdentityColor,
+  projectIdentityColor,
   providerIdentityColor
 } from "../../ui/identity-color";
 import { useIdentityColorKey } from "../../ui/identity-color-preference";
-import "../../ui/identity-color.css";
 import { ProviderInfo } from "./ProviderInfo";
 import { sameAnalysisProviderRequestScope } from "./analysis-provider-request-scope";
 import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
@@ -285,6 +285,7 @@ export const ColumnWorkspaceView = forwardRef<
               activeUserProjectLoadLocked={projectReadLocked}
               addButtonRef={addCredentialButtonRef}
               identity={snapshot.identity}
+              identityColorKey={identityColorKey}
               commands={commands.identity}
               projectLoadUnavailable={snapshot.signingReadiness === "https-required"}
             />
@@ -568,6 +569,10 @@ function ColumnWorkspaceControls({
                   project.projectRef
                 )
               }}
+              identityColor={projectIdentityColor(
+                project.projectRef,
+                identityColorKey
+              )}
               key={project.projectRef}
             >
               {!hasVisibleDescription ? (
@@ -712,7 +717,7 @@ function ColumnWorkspaceControls({
         <div className="column-workspace__content" data-horizontal-pan-background>
           {providerSelection.cards.map((card) => (
             <article
-              className="column-workspace__item column-provider-card identity-color-surface"
+              className="column-workspace__item column-provider-card"
               style={providerIdentityColor(card.providerRef, identityColorKey)}
               key={card.providerRef}
             >
@@ -922,6 +927,7 @@ function ColumnWorkspaceControls({
       >
         <ColumnJobDetails
           target={jobDetailsTarget}
+          identityColorKey={identityColorKey}
           jobCreate={jobCreatePanel}
           selectedJob={selectedJobDetailsPanel}
           selectedJobIsCurrent={selectedJobIsCurrent}
@@ -1169,7 +1175,7 @@ function ColumnAnalysisResultCard({
   );
   return (
     <article
-      className={`column-workspace__item column-result-card identity-color-surface${
+      className={`column-workspace__item column-result-card${
         href === undefined ? "" : " column-result-card--linked"
       }`}
       style={providerIdentityColor(result.providerRef, identityColorKey)}
