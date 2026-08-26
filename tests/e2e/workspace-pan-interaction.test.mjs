@@ -5,7 +5,7 @@ import { chromium } from "playwright";
 
 const COLUMN_WORKSPACE_URL = "http://127.0.0.1:8080/v1b";
 
-test("workspace background clicks clear selection and horizontal drags pan", {
+test("workspace separates native selection, mouse panning, and touch scrolling", {
   timeout: 30_000
 }, async () => {
   const browser = await chromium.launch();
@@ -107,6 +107,60 @@ test("workspace background clicks clear selection and horizontal drags pan", {
     const afterReleasedReentry = await workspaceInteractionState(page);
     assert.equal(afterReleasedReentry.panning, false);
     assert.equal(afterReleasedReentry.scrollLeft, 100);
+
+    const touchContext = await browser.newContext({
+      hasTouch: true,
+      isMobile: true,
+      viewport: { width: 390, height: 844 }
+    });
+    const touchPage = await touchContext.newPage();
+    await touchPage.goto(COLUMN_WORKSPACE_URL, { waitUntil: "networkidle" });
+    const touchStart = await touchPage.evaluate(() => {
+      const background = document.querySelector(
+        ".column-workspace__content[data-horizontal-pan-background]"
+      );
+      const viewport = document.querySelector(".column-workspace-viewport");
+      if (
+        !(background instanceof HTMLElement) ||
+        !(viewport instanceof HTMLElement)
+      ) throw new Error("Workspace touch pan surface is missing.");
+      const bounds = background.getBoundingClientRect();
+      const point = { x: bounds.right - 24, y: bounds.bottom - 24 };
+      if (document.elementFromPoint(point.x, point.y) !== background) {
+        throw new Error("Workspace touch pan probe is obstructed.");
+      }
+      window.__sawCustomPanning = false;
+      new MutationObserver((records) => {
+        if (records.some((record) => record.oldValue === null)) {
+          window.__sawCustomPanning = true;
+        }
+      }).observe(viewport, {
+        attributeFilter: ["data-panning"],
+        attributeOldValue: true
+      });
+      return point;
+    });
+    const cdp = await touchContext.newCDPSession(touchPage);
+    await dispatchTouch(cdp, "touchStart", touchStart.x, touchStart.y);
+    await dispatchTouch(cdp, "touchMove", touchStart.x - 40, touchStart.y);
+    await dispatchTouch(cdp, "touchMove", touchStart.x - 120, touchStart.y);
+    await dispatchTouch(cdp, "touchMove", touchStart.x - 200, touchStart.y);
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: []
+    });
+    await touchPage.waitForFunction(() => {
+      const viewport = document.querySelector(".column-workspace-viewport");
+      return viewport instanceof HTMLElement && viewport.scrollLeft > 0;
+    });
+    assert.deepEqual(await touchPage.evaluate(() => {
+      const viewport = document.querySelector(".column-workspace-viewport");
+      return {
+        panning: viewport?.hasAttribute("data-panning"),
+        sawCustomPanning: window.__sawCustomPanning
+      };
+    }), { panning: false, sawCustomPanning: false });
+    await touchContext.close();
   } finally {
     await browser.close();
   }
@@ -120,5 +174,12 @@ async function workspaceInteractionState(page) {
       scrollLeft: viewport?.scrollLeft,
       selectionCollapsed: window.getSelection()?.isCollapsed
     };
+  });
+}
+
+async function dispatchTouch(cdp, type, x, y) {
+  await cdp.send("Input.dispatchTouchEvent", {
+    type,
+    touchPoints: [{ x, y }]
   });
 }

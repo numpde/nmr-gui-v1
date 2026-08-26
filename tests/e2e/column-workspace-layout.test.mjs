@@ -330,7 +330,7 @@ test("column workspace keeps stable column and action layout", {
     assert.ok(!["hidden", "clip"].includes(narrowLayout.documentOverflowY));
     assert.equal(narrowLayout.overscrollBehaviorY, "auto");
     assert.equal(narrowLayout.documentOverscrollBehaviorY, "auto");
-    assert.equal(narrowLayout.touchAction, "pan-y pinch-zoom");
+    assert.equal(narrowLayout.touchAction, "auto");
     assert.ok(narrowLayout.scrollWidth > narrowLayout.clientWidth);
     assert.ok(narrowLayout.scrollLeft > 0);
     assert.equal(narrowLayout.hasFalseVerticalOverflow, false);

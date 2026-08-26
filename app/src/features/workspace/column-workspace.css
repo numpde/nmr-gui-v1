@@ -69,11 +69,6 @@
   border-inline-start: 0.25rem solid #b42318;
 }
 
-.column-workspace-viewport,
-.column-workspace-viewport * {
-  touch-action: pan-y pinch-zoom;
-}
-
 [data-horizontal-pan-background] {
   cursor: grab;
 }

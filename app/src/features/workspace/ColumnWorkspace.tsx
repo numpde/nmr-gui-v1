@@ -184,6 +184,7 @@ export const ColumnWorkspaceView = forwardRef<
     stopHorizontalInertia();
     if (horizontalPan.current?.phase === "panning") return;
     horizontalPan.current = null;
+    if (event.pointerType !== "mouse") return;
     if (
       !(event.target instanceof Element) ||
       !event.target.hasAttribute("data-horizontal-pan-background")

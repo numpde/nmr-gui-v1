@@ -1144,6 +1144,7 @@ describe("ColumnWorkspace", () => {
       button: 0,
       clientX: 240,
       isPrimary: true,
+      pointerType: "mouse",
       pointerId: 1
     });
     expect(setPointerCapture).not.toHaveBeenCalled();
@@ -1170,6 +1171,7 @@ describe("ColumnWorkspace", () => {
     fireEvent.pointerDown(users, {
       button: 0,
       isPrimary: false,
+      pointerType: "touch",
       pointerId: 2
     });
     expect(viewport.dataset.panning).toBe("true");
@@ -1182,6 +1184,7 @@ describe("ColumnWorkspace", () => {
       button: 0,
       clientX: 240,
       isPrimary: true,
+      pointerType: "mouse",
       pointerId: 6
     });
     fireEvent.pointerMove(viewport, { clientX: 40, pointerId: 6 });
@@ -1192,6 +1195,7 @@ describe("ColumnWorkspace", () => {
       button: 0,
       clientX: 400,
       isPrimary: true,
+      pointerType: "mouse",
       pointerId: 3
     });
     fireEvent.pointerMove(viewport, { clientX: 200, pointerId: 3 });
@@ -1202,6 +1206,7 @@ describe("ColumnWorkspace", () => {
       clientX: 240,
       clientY: 100,
       isPrimary: true,
+      pointerType: "mouse",
       pointerId: 4
     });
     const verticalMoveWasNotCancelled = fireEvent.pointerMove(viewport, {
@@ -1225,6 +1230,7 @@ describe("ColumnWorkspace", () => {
       clientX: 240,
       clientY: 100,
       isPrimary: true,
+      pointerType: "mouse",
       pointerId: 5
     });
     fireEvent.pointerLeave(viewport, { pointerId: 5 });
@@ -1235,6 +1241,25 @@ describe("ColumnWorkspace", () => {
       pointerId: 5
     });
     expect(viewport.scrollLeft).toBe(inertialScrollLeft);
+    expect(setPointerCapture).toHaveBeenCalledOnce();
+    fireEvent.pointerDown(users, {
+      button: 0,
+      clientX: 240,
+      clientY: 100,
+      isPrimary: true,
+      pointerType: "touch",
+      pointerId: 7
+    });
+    const touchMoveWasNotCancelled = fireEvent.pointerMove(viewport, {
+      buttons: 1,
+      clientX: 100,
+      clientY: 100,
+      pointerType: "touch",
+      pointerId: 7
+    });
+    expect(touchMoveWasNotCancelled).toBe(true);
+    expect(viewport.scrollLeft).toBe(inertialScrollLeft);
+    expect(viewport.dataset.panning).toBeUndefined();
     expect(setPointerCapture).toHaveBeenCalledOnce();
     fireEvent.click(within(activeUserCard).getByText(principal));
     fireEvent.click(within(rememberedUserCard).getByText(rememberedPrincipal));
