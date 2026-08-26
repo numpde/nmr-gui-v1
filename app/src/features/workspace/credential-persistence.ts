@@ -4,7 +4,7 @@
  * this hook owns durable retention, origin-correlated restore, and effect
  * status.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { ImportedSigningCredential } from "../../auth/client-signing-credential";
 import {
@@ -84,8 +84,15 @@ export function useCredentialPersistence({
   useEffect(() => {
     let active = true;
     let refreshScheduled = false;
+    let refreshPending = false;
+    let trailingRefreshRequested = false;
 
     const refresh = (announce: boolean) => {
+      if (refreshPending) {
+        trailingRefreshRequested = true;
+        return;
+      }
+      refreshPending = true;
       const generation = generationRef.current + 1;
       generationRef.current = generation;
       if (announce) {
@@ -115,10 +122,15 @@ export function useCredentialPersistence({
             "A remembered credential could not be read. Import the " +
             "credential again or clear this site's browser data."
         });
+      }).finally(() => {
+        refreshPending = false;
+        if (!active || !trailingRefreshRequested) return;
+        trailingRefreshRequested = false;
+        refresh(false);
       });
     };
     const scheduleRefresh = () => {
-      if (refreshScheduled) return;
+      if (refreshScheduled || trailingRefreshRequested) return;
       refreshScheduled = true;
       queueMicrotask(() => {
         refreshScheduled = false;
@@ -421,13 +433,18 @@ export function useCredentialPersistence({
       credentialRef.current === current;
   }
 
+  const rememberedCredentials = useMemo(
+    () => snapshot.credentials.filter(
+      (remembered) => remembered.apiOrigin === apiOrigin
+    ),
+    [apiOrigin, snapshot.credentials]
+  );
+
   return {
     state,
     remembered: credentialIsRemembered(state),
     browserValueRemembered: browserValueIsRemembered(state),
-    rememberedCredentials: snapshot.credentials.filter(
-      (remembered) => remembered.apiOrigin === apiOrigin
-    ),
+    rememberedCredentials,
     busy: persistenceIsBusy(state),
     commandIsActive: () => persistenceCommandActiveRef.current,
     supersedeRestore,

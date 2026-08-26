@@ -637,6 +637,7 @@ export function Workspace({
       )
     );
   }, [
+    apiClient.origin,
     credentialPersistence.rememberedCredentials,
     credentialNavigationRetention,
     restoreNavigationByCredential

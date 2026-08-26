@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, fireEvent, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -25,7 +25,7 @@ describe("credential persistence", () => {
       revision: 1,
       credentials: [{ apiOrigin: API_ORIGIN, credential }]
     });
-    const { result } = renderHook(() => useCredentialPersistence({
+    const { result, rerender } = renderHook(() => useCredentialPersistence({
       apiOrigin: API_ORIGIN,
       credential: null,
       store,
@@ -36,6 +36,9 @@ describe("credential persistence", () => {
       .toBe("remembered-not-loaded"));
     expect(result.current.remembered).toBe(false);
     expect(result.current.browserValueRemembered).toBe(true);
+    const rememberedCredentials = result.current.rememberedCredentials;
+    rerender();
+    expect(result.current.rememberedCredentials).toBe(rememberedCredentials);
   });
 
   it("projects checking immediately when the rendered origin changes", async () => {
@@ -109,6 +112,39 @@ describe("credential persistence", () => {
     }));
     await waitFor(() => expect(result.current.state.status)
       .toBe("session-only"));
+  });
+
+  it("coalesces focus refreshes while browser storage is pending", async () => {
+    const releases: ((snapshot: RememberedSigningCredentialSnapshot) => void)[] = [];
+    const snapshot = { revision: 0, credentials: [] } as const;
+    const store = fixedStore(snapshot);
+    const deferredRead = () => new Promise<RememberedSigningCredentialSnapshot>(
+      (resolve) => releases.push(resolve)
+    );
+    store.read
+      .mockImplementationOnce(deferredRead)
+      .mockImplementationOnce(deferredRead);
+    renderHook(() => useCredentialPersistence({
+      apiOrigin: API_ORIGIN,
+      credential: null,
+      store,
+      onRestore: () => false
+    }));
+    await waitFor(() => expect(store.read).toHaveBeenCalledOnce());
+
+    for (let index = 0; index < 5; index += 1) {
+      fireEvent.focus(window);
+      fireEvent(document, new Event("visibilitychange"));
+      await act(async () => Promise.resolve());
+    }
+    act(() => releases[0]!(snapshot));
+
+    await waitFor(() => expect(store.read).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      releases[1]!(snapshot);
+      await Promise.resolve();
+    });
+    expect(store.read).toHaveBeenCalledTimes(2);
   });
 
   it("marks an unresolved remember conflict for exact retry", async () => {
