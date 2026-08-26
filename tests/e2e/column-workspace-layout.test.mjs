@@ -283,6 +283,78 @@ test("column workspace keeps stable column and action layout", {
       elements.map((element) => element.getBoundingClientRect().width)
     );
     assert.deepEqual(wideWidths, narrowWidths);
+
+    const widthPreferenceLayout = await page.evaluate(() => {
+      const viewport = document.querySelector(".column-workspace-viewport");
+      const workspace = document.querySelector(".column-workspace");
+      const columns = Array.from(document.querySelectorAll(
+        ".column-workspace__column"
+      ));
+      if (!(viewport instanceof HTMLElement) ||
+          !(workspace instanceof HTMLElement)) {
+        throw new Error("Column workspace layout is incomplete.");
+      }
+      const initial = {
+        workspaceWidth: workspace.getBoundingClientRect().width,
+        columnHeights: columns.map((column) =>
+          column.getBoundingClientRect().height
+        )
+      };
+      const widths = [16, 20, 36].map((width) => {
+        viewport.style.setProperty(
+          "--column-workspace-column-width",
+          `${width}rem`
+        );
+        return {
+          preference: width,
+          workspaceWidth: workspace.getBoundingClientRect().width,
+          columnWidths: columns.map((column) =>
+            column.getBoundingClientRect().width
+          ),
+          columnHeights: columns.map((column) =>
+            column.getBoundingClientRect().height
+          ),
+          horizontalOverflow: viewport.scrollWidth > viewport.clientWidth
+        };
+      });
+      viewport.style.removeProperty("--column-workspace-column-width");
+
+      const dock = document.createElement("div");
+      dock.className = "preference-control-dock";
+      const palette = document.createElement("div");
+      palette.className = "numeric-preference-control";
+      const width = document.createElement("div");
+      width.className = "numeric-preference-control";
+      dock.append(palette, width);
+      document.body.append(dock);
+      const paletteBounds = palette.getBoundingClientRect();
+      const widthBounds = width.getBoundingClientRect();
+      const controls = {
+        dockPosition: getComputedStyle(dock).position,
+        bottomInset: innerHeight - paletteBounds.bottom,
+        leftInset: paletteBounds.left,
+        separate: paletteBounds.right <= widthBounds.left
+      };
+      dock.remove();
+      return { initial, widths, controls };
+    });
+    for (const width of widthPreferenceLayout.widths) {
+      assert.ok(width.columnWidths.every((columnWidth) =>
+        columnWidth === width.columnWidths[0]
+      ));
+      assert.deepEqual(width.columnHeights,
+        widthPreferenceLayout.initial.columnHeights);
+      assert.equal(width.horizontalOverflow, true);
+    }
+    assert.ok(widthPreferenceLayout.widths[0].workspaceWidth <
+      widthPreferenceLayout.widths[1].workspaceWidth);
+    assert.ok(widthPreferenceLayout.widths[1].workspaceWidth <
+      widthPreferenceLayout.widths[2].workspaceWidth);
+    assert.equal(widthPreferenceLayout.widths[1].columnWidths[0], wideWidths[0]);
+    assert.equal(widthPreferenceLayout.controls.dockPosition, "fixed");
+    assert.ok(widthPreferenceLayout.controls.bottomInset > 0);
+    assert.ok(widthPreferenceLayout.controls.leftInset >= 0);
+    assert.equal(widthPreferenceLayout.controls.separate, true);
   } finally {
     await browser.close();
   }

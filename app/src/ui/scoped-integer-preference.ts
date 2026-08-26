@@ -35,10 +35,10 @@ type PendingWrite = Readonly<{
 export function useScopedIntegerPreference(
   scope: ScopedPreferenceScope | null,
   definition: ScopedIntegerPreferenceDefinition
-): readonly [number, (value: number) => void, () => void] {
+): readonly [number, (value: number) => void, (value?: number) => void] {
   const storageKey = scope === null
     ? null
-    : scopedPreferenceStorageKey(scope, definition.storagePrefix);
+    : definition.storagePrefix + scopedPreferenceScopeKey(scope);
   const [preference, setPreference] = useState<PreferenceState>(() => ({
     storageKey,
     value: readPreference(storageKey, definition)
@@ -95,6 +95,16 @@ export function useScopedIntegerPreference(
     );
   }, [definition, flush, storageKey]);
 
+  const commit = useCallback((requestedValue?: number) => {
+    if (requestedValue === undefined) {
+      flush();
+      return;
+    }
+    const value = definition.normalize(requestedValue);
+    cancelPendingWrite(storageKey, pendingWrite, persistenceTimer);
+    if (storageKey !== null) writePreference({ storageKey, value });
+  }, [definition, flush, storageKey]);
+
   useEffect(() => {
     setPreference((stored) => stored.storageKey === storageKey
       ? stored
@@ -133,14 +143,13 @@ export function useScopedIntegerPreference(
     };
   }, [definition, flush, storageKey]);
 
-  return [current.value, setValue, flush] as const;
+  return [current.value, setValue, commit] as const;
 }
 
-function scopedPreferenceStorageKey(
-  scope: ScopedPreferenceScope,
-  prefix: string
+export function scopedPreferenceScopeKey(
+  scope: ScopedPreferenceScope
 ): string {
-  return prefix + JSON.stringify([scope.apiOrigin, scope.principalRef]);
+  return JSON.stringify([scope.apiOrigin, scope.principalRef]);
 }
 
 function readPreference(

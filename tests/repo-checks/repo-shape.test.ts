@@ -872,6 +872,17 @@ describe("repository shape", () => {
     ]);
   });
 
+  it("keeps direct localStorage access at display-preference boundaries", () => {
+    const storageOwners = sourceFiles().filter((relativePath) =>
+      /\blocalStorage\b/.test(readRepoFile(relativePath))
+    );
+
+    expect(storageOwners).toEqual([
+      "app/src/ui/scoped-integer-preference.ts",
+      "app/src/ui/theme.ts"
+    ]);
+  });
+
   it("keeps raw JSON parsing at reviewed non-authoritative boundaries", () => {
     const directJsonParseOwners = sourceFiles().filter((relativePath) =>
       /\bJSON\.parse\s*\(/.test(readRepoFile(relativePath))

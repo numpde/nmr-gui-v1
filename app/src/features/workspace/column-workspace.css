@@ -75,7 +75,7 @@
 .column-workspace {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: 20rem;
+  grid-auto-columns: var(--column-workspace-column-width, 20rem);
   width: max-content;
   height: 100%;
 }

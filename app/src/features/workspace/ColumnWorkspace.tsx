@@ -48,6 +48,7 @@ import { ColumnJobCard } from "./ColumnJobCard";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { ColumnSymbolButton } from "./ColumnSymbolButton";
 import { IdentityColorKeyControl } from "../../ui/IdentityColorKeyControl";
+import { PreferenceControlDock } from "../../ui/PreferenceControlDock";
 import { ColumnCollectionState } from "./ColumnStateIndicator";
 import { InteractiveCard } from "./InteractiveCard";
 import { credentialImportIsOpen } from "./credential-import-workflow";
@@ -70,6 +71,7 @@ import {
   providerIdentityColor
 } from "../../ui/identity-color";
 import { useIdentityColorKey } from "../../ui/identity-color-preference";
+import { scopedPreferenceScopeKey } from "../../ui/scoped-integer-preference";
 import { ProviderInfo } from "./ProviderInfo";
 import { sameAnalysisProviderRequestScope } from "./analysis-provider-request-scope";
 import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
@@ -89,6 +91,7 @@ import { jobCreateHasUserDraft } from "./job-create-workflow";
 import type { WorkspaceViewProps } from "./workspace-view";
 import { CopyValueButton } from "../../ui/CopyValueButton";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
+import { WorkspaceColumnWidthControl } from "./WorkspaceColumnWidthControl";
 
 const PROVIDER_OFFERING_PREVIEW_LINE_COUNT = 3;
 const PROVIDER_OFFERING_REVEAL_LINE_COUNT = 12;
@@ -106,9 +109,11 @@ export const ColumnWorkspaceView = forwardRef<
     apiOrigin: snapshot.apiOrigin,
     principalRef
   };
-  const [identityColorKey, setIdentityColorKey] = useIdentityColorKey(
-    identityColorScope
-  );
+  const [
+    identityColorKey,
+    setIdentityColorKey,
+    commitIdentityColorKey
+  ] = useIdentityColorKey(identityColorScope);
   const workspaceViewportRef = useRef<HTMLElement>(null);
   const horizontalPan = useRef<{
     lastClientX: number;
@@ -249,11 +254,21 @@ export const ColumnWorkspaceView = forwardRef<
 
   return (
     <>
-      {principalRef === null ? null : <IdentityColorKeyControl
-        key={principalRef}
-        value={identityColorKey}
-        onChange={setIdentityColorKey}
-      />}
+      {identityColorScope === null ? null : (
+        <PreferenceControlDock key={scopedPreferenceScopeKey(
+          identityColorScope
+        )}>
+          <IdentityColorKeyControl
+            value={identityColorKey}
+            onChange={setIdentityColorKey}
+            onCommit={commitIdentityColorKey}
+          />
+          <WorkspaceColumnWidthControl
+            scope={identityColorScope}
+            viewport={workspaceViewportRef}
+          />
+        </PreferenceControlDock>
+      )}
       <main
         ref={workspaceViewportRef}
         className="column-workspace-viewport"

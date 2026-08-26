@@ -85,6 +85,7 @@ describe("ResultViewer", () => {
     const colorKeyControl = screen.getByRole("slider", {
       name: "Card color key"
     });
+    expect(screen.queryByRole("slider", { name: "Column width" })).toBeNull();
     expect(colorKeyControl.getAttribute("aria-valuenow")).toBe("0");
     expect(within(jobDetails).queryByRole("button", {
       name: "Copy Job reference"

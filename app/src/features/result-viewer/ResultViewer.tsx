@@ -8,9 +8,11 @@ import type { ApiRuntimeConfig } from "../../config/runtime-config";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import { IdentityColorKeyControl } from "../../ui/IdentityColorKeyControl";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
+import { PreferenceControlDock } from "../../ui/PreferenceControlDock";
 import { StatusMark } from "../../ui/StatusDisplay";
 import { analysisIdentityColor } from "../../ui/identity-color";
 import { useIdentityColorKey } from "../../ui/identity-color-preference";
+import { scopedPreferenceScopeKey } from "../../ui/scoped-integer-preference";
 import { JobSummaryFacts } from "../job-details/JobSummaryFacts";
 import { ReadOnlyJobInput } from "../job-details/ReadOnlyJobInput";
 import { ResultPresentation } from "../workspace/result-presentation/ResultPresentation";
@@ -50,9 +52,11 @@ export function ResultViewer({
       principalRefForCredentialRef(route.credentialRef)
     )
   };
-  const [identityColorKey, setIdentityColorKey] = useIdentityColorKey(
-    identityColorScope
-  );
+  const [
+    identityColorKey,
+    setIdentityColorKey,
+    commitIdentityColorKey
+  ] = useIdentityColorKey(identityColorScope);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -124,10 +128,15 @@ export function ResultViewer({
 
   return (
     <>
-      <IdentityColorKeyControl
-        value={identityColorKey}
-        onChange={setIdentityColorKey}
-      />
+      <PreferenceControlDock key={scopedPreferenceScopeKey(
+        identityColorScope
+      )}>
+        <IdentityColorKeyControl
+          value={identityColorKey}
+          onChange={setIdentityColorKey}
+          onCommit={commitIdentityColorKey}
+        />
+      </PreferenceControlDock>
       <main
         className="result-viewer"
         aria-labelledby="result-viewer-title"

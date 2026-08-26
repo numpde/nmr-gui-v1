@@ -1,43 +1,53 @@
-.identity-color-key-control {
-  --identity-color-control-size: 2rem;
-
+.preference-control-dock {
   position: fixed;
   z-index: 6;
   inset-block-end: 1.5rem;
   inset-inline-start: 0.5rem;
   display: flex;
+  gap: 0.35rem;
+}
+
+.numeric-preference-control {
+  display: flex;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: var(--identity-color-control-size);
-  height: var(--identity-color-control-size);
+  width: 2rem;
+  height: 2rem;
   border: 1px solid #cbd1dc;
   border-radius: 0.35rem;
   background: #fff;
   color: #172033;
   font: 1rem/1.5 system-ui, sans-serif;
-  cursor: ns-resize;
   touch-action: none;
 }
 
-.identity-color-key-control:hover {
+.numeric-preference-control[data-orientation="vertical"] {
+  cursor: ns-resize;
+}
+
+.numeric-preference-control[data-orientation="horizontal"] {
+  cursor: ew-resize;
+}
+
+.numeric-preference-control:hover {
   box-shadow: 0 2px 5px rgb(23 32 51 / 20%);
 }
 
-.identity-color-key-control:active {
+.numeric-preference-control:active {
   box-shadow: inset 0 0 0 1px rgb(23 32 51 / 20%);
 }
 
-.identity-color-key-control:focus-visible {
+.numeric-preference-control:focus-visible {
   outline: 2px solid #6655d9;
   outline-offset: 2px;
 }
 
-.identity-color-key-control svg {
+.numeric-preference-control svg {
   width: 1.125rem;
   height: 1.125rem;
   fill: none;
-  stroke: currentColor;
+  stroke: currentcolor;
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 1.8;

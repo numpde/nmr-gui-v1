@@ -21,12 +21,8 @@ export type IdentityColorPreferenceScope = ScopedPreferenceScope;
 
 export function useIdentityColorKey(
   scope: IdentityColorPreferenceScope | null
-): readonly [number, (key: number) => void] {
-  const [key, setKey] = useScopedIntegerPreference(
-    scope,
-    identityColorPreference
-  );
-  return [key, setKey] as const;
+): readonly [number, (key: number) => void, (key?: number) => void] {
+  return useScopedIntegerPreference(scope, identityColorPreference);
 }
 
 function parseIdentityColorKey(value: string | null): number {

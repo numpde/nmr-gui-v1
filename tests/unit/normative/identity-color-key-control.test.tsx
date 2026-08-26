@@ -1,15 +1,18 @@
 // @vitest-environment jsdom
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
   waitFor
 } from "@testing-library/react";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { IdentityColorKeyControl } from "../../../src/ui/IdentityColorKeyControl";
+
+afterEach(cleanup);
 
 describe("IdentityColorKeyControl", () => {
   it("owns mixed input, rapid requests, and keyboard endpoints", async () => {
@@ -42,20 +45,47 @@ describe("IdentityColorKeyControl", () => {
         deltaY: 1
       }));
     });
-    expect(slider.getAttribute("aria-valuenow")).toBe("17");
+    await waitFor(() => {
+      expect(slider.getAttribute("aria-valuenow")).toBe("17");
+    });
 
-    fireEvent.keyDown(slider, { key: "End" });
+    pressKey(slider, "End");
     expect(slider.getAttribute("aria-valuenow")).toBe("359");
-    fireEvent.keyDown(slider, { key: "ArrowUp" });
+    pressKey(slider, "ArrowUp");
     expect(slider.getAttribute("aria-valuenow")).toBe("359");
-    fireEvent.keyDown(slider, { key: "Home" });
+    pressKey(slider, "Home");
     expect(slider.getAttribute("aria-valuenow")).toBe("0");
-    fireEvent.keyDown(slider, { key: "ArrowDown" });
+    pressKey(slider, "ArrowDown");
     expect(slider.getAttribute("aria-valuenow")).toBe("0");
   });
+
+  it("does not publish queued input over a newer authoritative value", async () => {
+    render(<ExternallyControlledColorKey />);
+    const slider = screen.getByRole("slider", { name: "Card color key" });
+
+    fireEvent.wheel(slider, { deltaY: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Replace key" }));
+
+    await waitFor(() => {
+      expect(slider.getAttribute("aria-valuenow")).toBe("72");
+    });
+  });
 });
+
+function pressKey(element: HTMLElement, key: string): void {
+  fireEvent.keyDown(element, { key });
+  fireEvent.keyUp(element, { key });
+}
 
 function ControlledColorKey() {
   const [key, setKey] = useState(0);
   return <IdentityColorKeyControl value={key} onChange={setKey} />;
+}
+
+function ExternallyControlledColorKey() {
+  const [key, setKey] = useState(0);
+  return <>
+    <IdentityColorKeyControl value={key} onChange={setKey} />
+    <button type="button" onClick={() => setKey(72)}>Replace key</button>
+  </>;
 }
