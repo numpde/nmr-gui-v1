@@ -32,8 +32,10 @@ test("browser tools adapt to their containing width", {
           candidateHeight: candidateRect.height,
           candidateTop: candidateRect.top,
           listClientHeight: list.clientHeight,
+          listClientWidth: list.clientWidth,
           listOverflowY: getComputedStyle(list).overflowY,
           listScrollHeight: list.scrollHeight,
+          listScrollWidth: list.scrollWidth,
           panesBottom: panesRect.bottom,
           previewHeight: previewRect.height,
           previewRectCount: preview.getClientRects().length,
@@ -54,11 +56,30 @@ test("browser tools adapt to their containing width", {
       list.className = "smiles-candidate-list";
       function populateCandidates(count) {
         list.replaceChildren();
+        const group = document.createElement("section");
+        group.className = "smiles-candidate-group";
+        const items = document.createElement("ol");
+        items.className = "smiles-candidate-group-items";
         for (let index = 1; index <= count; index += 1) {
-          const candidate = document.createElement("p");
-          candidate.textContent = `Candidate ${index}`;
-          list.append(candidate);
+          const row = document.createElement("li");
+          row.className = "smiles-candidate-row";
+          const candidate = document.createElement("button");
+          candidate.className = "smiles-candidate-select";
+          const ordinal = document.createElement("span");
+          ordinal.className = "smiles-candidate-number";
+          ordinal.textContent = `${index}.`;
+          const smiles = document.createElement("code");
+          smiles.textContent = "C".repeat(80);
+          candidate.append(ordinal, smiles);
+          const copy = document.createElement("button");
+          copy.className = "copy-value-button";
+          copy.setAttribute("aria-label", `Copy candidate ${index}`);
+          copy.textContent = "Copy";
+          row.append(candidate, copy);
+          items.append(row);
         }
+        group.append(items);
+        list.append(group);
       }
       populateCandidates(30);
       const notes = document.createElement("div");
@@ -79,6 +100,32 @@ test("browser tools adapt to their containing width", {
         panes,
         preview
       });
+      const candidateButtons = list.querySelectorAll(
+        "button.smiles-candidate-select"
+      );
+      const firstCandidate = candidateButtons[0];
+      const lastCandidate = candidateButtons[candidateButtons.length - 1];
+      firstCandidate.focus();
+      const firstFocusVisible = firstCandidate.matches(":focus-visible");
+      const listRect = list.getBoundingClientRect();
+      const firstRect = firstCandidate.getBoundingClientRect();
+      lastCandidate.focus();
+      const lastFocusVisible = lastCandidate.matches(":focus-visible");
+      const lastRect = lastCandidate.getBoundingClientRect();
+      const focusedStyle = getComputedStyle(lastCandidate);
+      const requiredFocusInset =
+        Number.parseFloat(focusedStyle.outlineWidth) +
+        Number.parseFloat(focusedStyle.outlineOffset);
+      list.scrollTop = list.scrollHeight;
+      const focusNavigation = {
+        firstInset: firstRect.top - listRect.top,
+        firstFocusVisible,
+        lastInset: listRect.bottom - lastRect.bottom,
+        lastFocusVisible,
+        maxScrollTop: list.scrollHeight - list.clientHeight,
+        requiredFocusInset,
+        endScrollTop: list.scrollTop
+      };
       populateCandidates(2);
       const shortNarrow = measureBrowserToolsLayout({
         candidates,
@@ -109,6 +156,7 @@ test("browser tools adapt to their containing width", {
       });
       return {
         narrow,
+        focusNavigation,
         rootFontSize: Number.parseFloat(
           getComputedStyle(document.documentElement).fontSize
         ),
@@ -124,6 +172,22 @@ test("browser tools adapt to their containing width", {
     ) <= 1);
     assert.equal(layout.narrow.listOverflowY, "auto");
     assert.ok(layout.narrow.listScrollHeight > layout.narrow.listClientHeight);
+    assert.ok(
+      layout.narrow.listScrollWidth - layout.narrow.listClientWidth <= 1
+    );
+    assert.equal(layout.focusNavigation.firstFocusVisible, true);
+    assert.equal(layout.focusNavigation.lastFocusVisible, true);
+    assert.ok(
+      layout.focusNavigation.firstInset >=
+        layout.focusNavigation.requiredFocusInset
+    );
+    assert.ok(
+      layout.focusNavigation.lastInset >=
+        layout.focusNavigation.requiredFocusInset
+    );
+    assert.ok(Math.abs(
+      layout.focusNavigation.endScrollTop - layout.focusNavigation.maxScrollTop
+    ) <= 1);
     assert.ok(
       layout.narrow.listClientHeight >=
         MINIMUM_NARROW_LIST_HEIGHT_REM * layout.rootFontSize
