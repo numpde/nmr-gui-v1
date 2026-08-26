@@ -145,29 +145,6 @@ export function ColumnJobDetails({
       ? {}
       : { blockedCandidate: blockedDeletionCandidate })}
   />;
-  const routineStateAction = visibleStateUpdate === null ||
-    visibleStateUpdate.kind === "action" ||
-    visibleStateUpdate.kind === "preparing" ||
-    visibleStateUpdate.kind === "running";
-  const routineCancellationAction =
-    cancellation.model.cancellation.kind === "idle" &&
-    (cancellation.model.selectedAction.kind === "begin" ||
-      cancellation.model.selectedAction.kind === "empty" ||
-      cancellation.model.selectedAction.kind === "hidden");
-  const routineDeletionAction = deletionModel.kind === "hidden" ||
-    deletionModel.kind === "delete";
-  const hasRoutineAction = visibleStateUpdate?.kind === "action" ||
-    visibleStateUpdate?.kind === "preparing" ||
-    visibleStateUpdate?.kind === "running" ||
-    cancellation.model.selectedAction.kind === "begin" ||
-    deletionModel.kind === "delete";
-  const routineLifecycleActions = showSelectedAction &&
-    retainedDesiredState === undefined &&
-    blockedDeletionCandidate === undefined &&
-    routineStateAction &&
-    routineCancellationAction &&
-    routineDeletionAction &&
-    hasRoutineAction;
   const lifecycleActions = <>
     {stateUpdateControl}
     {cancellationControl}
@@ -210,14 +187,13 @@ export function ColumnJobDetails({
                 providerSelectionEditActions={providerSelectionEditActions}
                 newFromSelected={newFromSelected}
                 lifecycleActions={lifecycleActions}
-                routineLifecycleActions={routineLifecycleActions}
               />
             )
           )}
         </>
       )}
       {target === "selected-job" && selected !== null ? null : (
-        <ColumnJobActions routine={routineLifecycleActions}>
+        <ColumnJobActions>
           {lifecycleActions}
         </ColumnJobActions>
       )}
@@ -454,8 +430,7 @@ function SelectedJobDetails({
   providerSelectionActions,
   providerSelectionEditActions,
   newFromSelected,
-  lifecycleActions,
-  routineLifecycleActions
+  lifecycleActions
 }: Readonly<{
   selected: SelectedJobDetailsView;
   identityColorKey: number;
@@ -471,7 +446,6 @@ function SelectedJobDetails({
     onStart: () => void;
   }>;
   lifecycleActions: ReactNode;
-  routineLifecycleActions: boolean;
 }>) {
   const descriptionEditor = useSelectedJobDescriptionEditor(
     selected,
@@ -524,7 +498,7 @@ function SelectedJobDetails({
           />
         )}
       />
-      <ColumnJobActions routine={routineLifecycleActions}>
+      <ColumnJobActions>
         <div className="column-workspace__actions">
           <ColumnSymbolButton
             label="New from this"
@@ -544,14 +518,8 @@ function SelectedJobDetails({
   );
 }
 
-function ColumnJobActions({
-  routine,
-  children
-}: Readonly<{ routine: boolean; children: ReactNode }>) {
-  return <div
-    className="column-job-lifecycle-actions"
-    data-layout={routine ? "routine" : "stacked"}
-  >{children}</div>;
+function ColumnJobActions({ children }: Readonly<{ children: ReactNode }>) {
+  return <div className="column-job-lifecycle-actions">{children}</div>;
 }
 
 function NewJobFromSelectedIcon() {

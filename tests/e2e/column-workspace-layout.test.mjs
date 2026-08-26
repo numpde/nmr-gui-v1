@@ -5,7 +5,7 @@ import { chromium } from "playwright";
 
 const COLUMN_WORKSPACE_URL = "http://127.0.0.1:8080/v1b";
 
-test("column workspace keeps fixed columns in the scrolling viewport", {
+test("column workspace keeps stable column and action layout", {
   timeout: 30_000
 }, async () => {
   const browser = await chromium.launch();
@@ -39,6 +39,27 @@ test("column workspace keeps fixed columns in the scrolling viewport", {
     assert.ok(initialResultLayout.rightInset <= 1);
     assert.equal(initialResultLayout.overflowY, "scroll");
     assert.equal(initialResultLayout.scrollbarGutter, "stable both-edges");
+
+    const lifecycleLayouts = await page.evaluate(() => {
+      const actions = document.createElement("div");
+      actions.className = "column-job-lifecycle-actions";
+      actions.append(document.createElement("button"));
+      document.body.append(actions);
+      const compact = getComputedStyle(actions).display;
+      const message = document.createElement("span");
+      message.setAttribute("role", "status");
+      actions.append(message);
+      const expanded = getComputedStyle(actions).display;
+      message.className = "column-workspace__state-label";
+      const accessibilityOnly = getComputedStyle(actions).display;
+      actions.remove();
+      return { compact, expanded, accessibilityOnly };
+    });
+    assert.deepEqual(lifecycleLayouts, {
+      compact: "flex",
+      expanded: "grid",
+      accessibilityOnly: "flex"
+    });
 
     const longCardLayout = await columns.last().evaluate((column) => {
       const body = column.querySelector(".column-workspace__body");

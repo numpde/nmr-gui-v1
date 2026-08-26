@@ -479,6 +479,15 @@ describe("ColumnWorkspace", () => {
     }));
     expect(dismissNotification).toHaveBeenCalledWith("job-cancelled");
     view.rerender(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
+    const renderJobScoped = (
+      override: Partial<WorkspaceSnapshot["jobScoped"]>
+    ) => view.rerender(<ColumnWorkspaceView
+      snapshot={{
+        ...snapshot,
+        jobScoped: { ...snapshot.jobScoped, ...override }
+      }}
+      commands={commands}
+    />);
     const renderStateUpdate = (
       state: WorkspaceSnapshot["jobScoped"]["stateUpdate"],
       selectedJob = snapshot.jobScoped.selectedJob
@@ -489,20 +498,7 @@ describe("ColumnWorkspace", () => {
             ...selectedJob.target.scope,
             jobRef: selectedJob.target.selection
           };
-      view.rerender(
-        <ColumnWorkspaceView
-          snapshot={{
-            ...snapshot,
-            jobScoped: {
-              ...snapshot.jobScoped,
-              selectedJob,
-              currentJobScope,
-              stateUpdate: state
-            }
-          }}
-          commands={commands}
-        />
-      );
+      renderJobScoped({ selectedJob, currentJobScope, stateUpdate: state });
     };
 
     expect(screen.getAllByRole("heading", { level: 2 }).map((heading) =>
@@ -826,19 +822,60 @@ describe("ColumnWorkspace", () => {
       name: "Additional Job details"
     })).toBeTruthy();
     renderStateUpdate({ status: "idle" });
+    const cancellationTarget = {
+      kind: "job-cancellation" as const,
+      scope: projectScope,
+      expectedJob: jobFacts,
+      jobRef: job
+    };
+    const cancellable = {
+      ...snapshot.jobScoped.cancellation,
+      target: cancellationTarget
+    };
+    renderJobScoped({ cancellation: cancellable });
+    const cancelJob = within(jobDetails).getByRole<HTMLButtonElement>(
+      "button",
+      { name: "Cancel Job" }
+    );
+    const cancellationActions = cancelJob.closest<HTMLElement>(
+      ".column-job-lifecycle-actions"
+    );
+    if (cancellationActions === null) {
+      throw new Error("Missing Job cancellation actions.");
+    }
+    renderJobScoped({
+      cancellation: {
+        ...cancellable,
+        state: {
+          status: "confirming",
+          intent: { scope: projectScope, expectedJob: jobFacts, jobRef: job }
+        },
+        confirmationAllowed: true
+      }
+    });
+    const confirmCancellation = within(jobDetails)
+      .getByRole<HTMLButtonElement>("button", {
+        name: "Confirm Job cancellation"
+      });
+    expect(confirmCancellation).toBe(cancelJob);
+    expect(confirmCancellation.closest(".column-job-lifecycle-actions"))
+      .toBe(cancellationActions);
+    expect(cancellationActions.querySelector(
+      '[role="alert"], [role="status"]'
+    )).toBeNull();
+    renderStateUpdate({ status: "idle" });
     const pauseJob = within(jobDetails).getByRole<HTMLButtonElement>(
       "button",
       { name: "Pause Job" }
     );
     expect(pauseJob.querySelector('[data-status-mark="pause"] svg'))
       .toBeTruthy();
-    const routineLifecycleActions = pauseJob.closest<HTMLElement>(
+    const lifecycleActions = pauseJob.closest<HTMLElement>(
       ".column-job-lifecycle-actions"
     );
-    if (routineLifecycleActions === null) {
-      throw new Error("Missing routine Job lifecycle actions.");
+    if (lifecycleActions === null) {
+      throw new Error("Missing Job lifecycle actions.");
     }
-    expect(routineLifecycleActions.getAttribute("data-layout")).toBe("routine");
     fireEvent.click(pauseJob);
     expect(updateJobState).toHaveBeenCalledWith(snapshot.jobScoped.selectedJob);
     for (const status of ["preparing", "running"] as const) {
@@ -854,9 +891,7 @@ describe("ColumnWorkspace", () => {
       );
       expect(pendingPause).toBe(pauseJob);
       expect(pendingPause.closest(".column-job-lifecycle-actions"))
-        .toBe(routineLifecycleActions);
-      expect(routineLifecycleActions.getAttribute("data-layout"))
-        .toBe("routine");
+        .toBe(lifecycleActions);
       expect(pendingPause.disabled).toBe(true);
       expect(pendingPause.getAttribute("aria-busy")).toBe("true");
       expect(within(within(jobDetails).getByRole("region", {
