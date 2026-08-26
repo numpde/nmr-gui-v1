@@ -585,7 +585,27 @@ describe("ColumnWorkspace", () => {
       name: "Select Job submission"
     }).closest("article");
     if (submissionCard === null) throw new Error("Missing Job submission card.");
-    expect(submissionCard.style.backgroundColor).toBe("");
+    const selectedAnalysisCard = screen.getByRole("button", {
+      name: "Select Reference analysis"
+    }).closest("article");
+    const draftDescriptionCard = within(jobDetails).getByRole("textbox", {
+      name: "Job description"
+    }).closest("article");
+    const draftAnalysisInputCard = within(jobDetails).getByRole("textbox", {
+      name: "Analysis input"
+    }).closest(".column-job-details__analysis-input-card");
+    if (
+      selectedAnalysisCard === null ||
+      draftDescriptionCard === null ||
+      draftAnalysisInputCard === null
+    ) throw new Error("Missing an Analysis-colored draft Job card.");
+    const draftAnalysisBackground = selectedAnalysisCard.style.backgroundColor;
+    expect(draftAnalysisBackground).not.toBe("");
+    expect(submissionCard.style.backgroundColor).toBe(draftAnalysisBackground);
+    expect(draftDescriptionCard.style.backgroundColor)
+      .toBe(draftAnalysisBackground);
+    expect((draftAnalysisInputCard as HTMLElement).style.backgroundColor)
+      .toBe(draftAnalysisBackground);
     fireEvent.click(within(jobDetails).getByRole("button", {
       name: "Discard draft"
     }));
@@ -1675,6 +1695,17 @@ describe("ColumnWorkspace", () => {
     const createReason = document.getElementById(createDescription!);
     expect(createReason?.textContent).toBe("Select an analysis first.");
     expect(createReason?.getAttribute("role")).toBeNull();
+    const missingAnalysisCards = [
+      screen.getByRole("button", { name: "Select Job submission" })
+        .closest<HTMLElement>("article"),
+      within(jobDetails).getByRole("textbox", { name: "Job description" })
+        .closest<HTMLElement>("article"),
+      within(jobDetails).getByRole("textbox", { name: "Analysis input" })
+        .closest<HTMLElement>(".column-job-details__analysis-input-card")
+    ];
+    expect(missingAnalysisCards.every((card) =>
+      card?.style.backgroundColor === ""
+    )).toBe(true);
     view.rerender(
       <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
     );

@@ -61,6 +61,89 @@ test("column workspace keeps stable column and action layout", {
       accessibilityOnly: "flex"
     });
 
+    const draftCardStyles = await page.evaluate(() => {
+      const root = document.querySelector(".column-workspace-root");
+      if (!(root instanceof HTMLElement)) {
+        throw new Error("Column workspace root is missing.");
+      }
+      const submission = document.createElement("article");
+      submission.className =
+        "column-workspace__item column-workspace__interactive-card " +
+        "column-job-card--submission";
+      submission.style.backgroundColor = "oklch(97.5% 0.035 120deg)";
+      submission.style.transition = "none";
+      const activation = document.createElement("button");
+      activation.dataset.cardActivation = "";
+      submission.append(activation);
+      const details = document.createElement("article");
+      details.className =
+        "column-workspace__item column-job-details__summary-card";
+      details.dataset.jobLifecycle = "draft";
+      details.style.backgroundColor = submission.style.backgroundColor;
+      details.style.transition = "none";
+      const input = document.createElement("textarea");
+      details.append(input);
+      const analysisInput = document.createElement("article");
+      analysisInput.className =
+        "column-workspace__item column-job-details__analysis-input-card";
+      analysisInput.dataset.jobLifecycle = "draft";
+      const neutralDraft = document.createElement("article");
+      neutralDraft.className = "column-workspace__item column-job-card--submission";
+      const neutralCard = document.createElement("article");
+      neutralCard.className = "column-workspace__item";
+      root.append(submission, details, analysisInput, neutralDraft, neutralCard);
+      const initial = {
+        submissionBackground: getComputedStyle(submission).backgroundColor,
+        detailsBackground: getComputedStyle(details).backgroundColor,
+        submissionBorder: getComputedStyle(submission).borderColor,
+        submissionBorderWidth: getComputedStyle(submission).borderWidth,
+        submissionHeight: submission.getBoundingClientRect().height,
+        detailsBorderWidth: getComputedStyle(details).borderWidth,
+        detailsHeight: details.getBoundingClientRect().height,
+        analysisInputBorderWidth: getComputedStyle(analysisInput).borderWidth
+      };
+      submission.setAttribute("aria-current", "true");
+      input.setAttribute("aria-invalid", "true");
+      const active = {
+        submissionBackground: getComputedStyle(submission).backgroundColor,
+        detailsBackground: getComputedStyle(details).backgroundColor,
+        submissionBorder: getComputedStyle(submission).borderColor,
+        submissionBorderWidth: getComputedStyle(submission).borderWidth,
+        submissionHeight: submission.getBoundingClientRect().height,
+        detailsBorder: getComputedStyle(details).borderColor,
+        detailsBorderWidth: getComputedStyle(details).borderWidth,
+        detailsHeight: details.getBoundingClientRect().height
+      };
+      const neutral = {
+        draft: getComputedStyle(neutralDraft).backgroundColor,
+        ordinary: getComputedStyle(neutralCard).backgroundColor
+      };
+      submission.remove();
+      details.remove();
+      analysisInput.remove();
+      neutralDraft.remove();
+      neutralCard.remove();
+      return { initial, active, neutral };
+    });
+    assert.equal(draftCardStyles.initial.submissionBackground,
+      draftCardStyles.active.submissionBackground);
+    assert.equal(draftCardStyles.initial.detailsBackground,
+      draftCardStyles.active.detailsBackground);
+    assert.equal(draftCardStyles.neutral.draft,
+      draftCardStyles.neutral.ordinary);
+    assert.equal(draftCardStyles.initial.submissionBorder, "rgb(183, 121, 31)");
+    assert.equal(draftCardStyles.active.submissionBorder, "rgb(102, 85, 217)");
+    assert.equal(draftCardStyles.active.detailsBorder, "rgb(180, 35, 24)");
+    assert.equal(draftCardStyles.initial.submissionBorderWidth, "2px");
+    assert.equal(draftCardStyles.initial.detailsBorderWidth, "2px");
+    assert.equal(draftCardStyles.initial.analysisInputBorderWidth, "2px");
+    assert.equal(draftCardStyles.active.submissionBorderWidth, "2px");
+    assert.equal(draftCardStyles.active.detailsBorderWidth, "2px");
+    assert.equal(draftCardStyles.initial.submissionHeight,
+      draftCardStyles.active.submissionHeight);
+    assert.equal(draftCardStyles.initial.detailsHeight,
+      draftCardStyles.active.detailsHeight);
+
     const longCardLayout = await columns.last().evaluate((column) => {
       const body = column.querySelector(".column-workspace__body");
       const content = column.querySelector(".column-workspace__content");

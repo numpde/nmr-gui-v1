@@ -156,6 +156,7 @@ export function ColumnJobDetails({
         <JobCreateDetails
           model={jobCreate.model}
           actions={jobCreate.actions}
+          identityColorKey={identityColorKey}
           {...(onDiscardDraft === undefined ? {} : { onDiscardDraft })}
         />
       ) : (
@@ -204,8 +205,12 @@ export function ColumnJobDetails({
 function JobCreateDetails({
   model,
   actions,
+  identityColorKey,
   onDiscardDraft
-}: JobCreatePanelProps & Readonly<{ onDiscardDraft?: () => void }>) {
+}: JobCreatePanelProps & Readonly<{
+  identityColorKey: number;
+  onDiscardDraft?: () => void;
+}>) {
   if (model.mode.kind === "committed") {
     const failed = model.mode.jobRead.status === "failed";
     return <ColumnStateIndicator
@@ -221,9 +226,13 @@ function JobCreateDetails({
       editingIssue.reason === "empty"
     ? undefined
     : editingIssue?.message;
+  const jobAnalysisColor = model.draft.analysisKindRef === null
+    ? undefined
+    : analysisIdentityColor(model.draft.analysisKindRef, identityColorKey);
   return (
     <ColumnJobDetailsLayout
       lifecycle="draft"
+      {...(jobAnalysisColor === undefined ? {} : { jobAnalysisColor })}
       description={(
         <div className="column-workspace__field">
           <ColumnJobDescriptionInput
@@ -535,7 +544,7 @@ type ColumnJobDetailsLayoutProps = Readonly<{
   analysisInput: ReactNode;
   afterAnalysisInput: ReactNode;
 } & (
-  { lifecycle: "draft" } |
+  { lifecycle: "draft"; jobAnalysisColor?: IdentityColorStyle } |
   { lifecycle: "persisted"; jobAnalysisColor: IdentityColorStyle }
 )>;
 
@@ -547,9 +556,7 @@ function ColumnJobDetailsLayout(props: ColumnJobDetailsLayoutProps) {
     analysisInput,
     afterAnalysisInput
   } = props;
-  const jobAnalysisColor = lifecycle === "persisted"
-    ? props.jobAnalysisColor
-    : undefined;
+  const jobAnalysisColor = props.jobAnalysisColor;
   return <>
     <article
       className="column-workspace__item column-job-details__summary-card"
@@ -562,6 +569,7 @@ function ColumnJobDetailsLayout(props: ColumnJobDetailsLayoutProps) {
     {lifecycle === "draft" ? (
       <div
         className="column-workspace__item column-job-details__analysis-input-card"
+        style={jobAnalysisColor}
         data-job-lifecycle={lifecycle}
       >{analysisInput}</div>
     ) : (

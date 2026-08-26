@@ -1,6 +1,7 @@
 .column-workspace-root {
   --column-control-size: 2rem;
-  --column-draft-card-background: #fff8e8;
+  --column-draft-border-color: #b7791f;
+  --column-draft-border-width: 2px;
   --column-text-action-padding-inline: 0.75rem;
 
   color: #172033;
@@ -413,8 +414,11 @@
     transform 60ms ease;
 }
 
-.column-job-card--submission {
-  background: var(--column-draft-card-background);
+.column-job-card--submission,
+.column-job-details__summary-card[data-job-lifecycle="draft"],
+.column-job-details__analysis-input-card[data-job-lifecycle="draft"] {
+  border-color: var(--column-draft-border-color);
+  border-width: var(--column-draft-border-width);
 }
 
 .column-result-card {
@@ -577,7 +581,6 @@
 
 .column-job-details__summary-card[data-job-lifecycle="draft"],
 .column-job-details__analysis-input-card[data-job-lifecycle="draft"] {
-  background: var(--column-draft-card-background);
   transition:
     border-color 100ms ease,
     box-shadow 100ms ease,
@@ -592,15 +595,6 @@
 ) {
   border-color: #b42318;
   box-shadow: 0 0 0 1px #b42318;
-}
-
-.column-job-details__summary-card[data-job-lifecycle="draft"]:has(
-  textarea:read-only
-),
-.column-job-details__analysis-input-card[data-job-lifecycle="draft"]:has(
-  textarea:read-only
-) {
-  background-color: #f7f3e8;
 }
 
 .column-workspace__plain-textarea {

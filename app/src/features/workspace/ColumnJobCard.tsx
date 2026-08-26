@@ -54,15 +54,13 @@ export function ColumnJobCard({
   const content = source.kind === "submission"
     ? submissionCardContent(source.model)
     : persistedCardContent(source.job);
+  const identityColor = content.analysisKindRef === null
+    ? undefined
+    : analysisIdentityColor(content.analysisKindRef, identityColorKey);
 
   return <InteractiveCard
     activation={activation}
-    {...(source.kind === "persisted"
-      ? { identityColor: analysisIdentityColor(
-          source.job.analysisKindRef,
-          identityColorKey
-        ) }
-      : {})}
+    {...(identityColor === undefined ? {} : { identityColor })}
     {...(source.kind === "submission"
       ? { className: "column-job-card--submission" }
       : {})}
