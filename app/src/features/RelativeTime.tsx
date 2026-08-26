@@ -1,4 +1,4 @@
-import { useLayoutEffect, useSyncExternalStore } from "react";
+import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 import { isPublicDateTimeString } from "../api/public-date-time";
 
@@ -8,16 +8,29 @@ const RELATIVE_TIME_FORMAT = new Intl.RelativeTimeFormat("en", {
 });
 
 const clockListeners = new Set<() => void>();
-let clockSnapshot = Date.now();
+type ClockSnapshot = Readonly<{ revision: number; now: number }>;
+type TimestampClockSample = ClockSnapshot & Readonly<{ timestamp: string }>;
+
+let clockSnapshot: ClockSnapshot = { revision: 0, now: Date.now() };
 let clockTimer: ReturnType<typeof setInterval> | undefined;
 
 export function RelativeTime({ timestamp }: { timestamp: string }) {
-  const now = useSyncExternalStore(
+  const sharedClock = useSyncExternalStore(
     subscribeToClock,
     currentClockSnapshot,
     currentClockSnapshot
   );
-  useLayoutEffect(refreshClock, [timestamp]);
+  const [timestampClock, setTimestampClock] = useState<TimestampClockSample>(
+    () => ({ ...sharedClock, timestamp, now: Date.now() })
+  );
+  useLayoutEffect(() => {
+    if (timestampClock.timestamp === timestamp) return;
+    setTimestampClock({ ...sharedClock, timestamp, now: Date.now() });
+  }, [timestamp]);
+  const now = timestampClock.timestamp === timestamp &&
+      timestampClock.revision === sharedClock.revision
+    ? timestampClock.now
+    : sharedClock.now;
   const relative = formatRelativeTime(timestamp, now);
   const displayedTimestamp = formatTimestampForDisplay(timestamp);
 
@@ -82,27 +95,52 @@ function relativeTimeUnit(
 }
 
 function subscribeToClock(listener: () => void): () => void {
-  refreshClock();
   clockListeners.add(listener);
   if (clockListeners.size === 1) {
-    clockTimer = setInterval(refreshClock, CLOCK_REFRESH_MILLISECONDS);
+    document.addEventListener("visibilitychange", handleClockVisibilityChange);
+    startClockTimer();
   }
   return () => {
     clockListeners.delete(listener);
-    if (clockListeners.size === 0 && clockTimer !== undefined) {
-      clearInterval(clockTimer);
-      clockTimer = undefined;
+    if (clockListeners.size === 0) {
+      document.removeEventListener(
+        "visibilitychange",
+        handleClockVisibilityChange
+      );
+      stopClockTimer();
     }
   };
 }
 
-function currentClockSnapshot(): number {
+function currentClockSnapshot(): ClockSnapshot {
   return clockSnapshot;
 }
 
 function refreshClock(): void {
-  const nextSnapshot = Date.now();
-  if (nextSnapshot === clockSnapshot) return;
-  clockSnapshot = nextSnapshot;
+  const now = Date.now();
+  clockSnapshot = { revision: clockSnapshot.revision + 1, now };
   for (const listener of clockListeners) listener();
+}
+
+function handleClockVisibilityChange(): void {
+  if (document.visibilityState !== "visible") {
+    stopClockTimer();
+    return;
+  }
+  refreshClock();
+  startClockTimer();
+}
+
+function startClockTimer(): void {
+  if (
+    document.visibilityState !== "visible" ||
+    clockTimer !== undefined
+  ) return;
+  clockTimer = setInterval(refreshClock, CLOCK_REFRESH_MILLISECONDS);
+}
+
+function stopClockTimer(): void {
+  if (clockTimer === undefined) return;
+  clearInterval(clockTimer);
+  clockTimer = undefined;
 }

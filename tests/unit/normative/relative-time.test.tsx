@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { StrictMode } from "react";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -60,7 +61,46 @@ describe("relative time", () => {
     expect(screen.getByText("3 minutes ago")).toBeTruthy();
   });
 
-  it("refreshes the shared clock before a later timestamp subscribes", () => {
+  it("suspends the shared clock while the document is hidden", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const visibility = vi.spyOn(document, "visibilityState", "get")
+      .mockReturnValue("visible");
+    const view = render(
+      <StrictMode>
+        <RelativeTime timestamp="2026-07-16T15:58:30Z" />
+        <RelativeTime timestamp="2026-07-16T12:00:00Z" />
+      </StrictMode>
+    );
+    expect(vi.getTimerCount()).toBe(1);
+    expect(screen.getByText("2 minutes ago")).toBeTruthy();
+
+    visibility.mockReturnValue("hidden");
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    expect(vi.getTimerCount()).toBe(0);
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(screen.getByText("2 minutes ago")).toBeTruthy();
+
+    visibility.mockReturnValue("visible");
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    expect(vi.getTimerCount()).toBe(1);
+    expect(screen.getByText("3 minutes ago")).toBeTruthy();
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(screen.getByText("4 minutes ago")).toBeTruthy();
+    view.rerender(
+      <StrictMode>
+        <RelativeTime timestamp="2026-07-16T15:58:30Z" />
+      </StrictMode>
+    );
+    expect(vi.getTimerCount()).toBe(1);
+    view.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    expect(vi.getTimerCount()).toBe(0);
+    visibility.mockRestore();
+  });
+
+  it("uses current time for a later-mounted timestamp", () => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
     const { rerender } = render(
@@ -79,7 +119,7 @@ describe("relative time", () => {
     expect(screen.queryByText("in less than a minute")).toBeNull();
   });
 
-  it("refreshes the shared clock when a mounted timestamp changes", () => {
+  it("uses current time when a mounted timestamp changes", () => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
     const { rerender } = render(
@@ -91,6 +131,23 @@ describe("relative time", () => {
 
     expect(screen.getByText("less than a minute ago")).toBeTruthy();
     expect(screen.queryByText("in less than a minute")).toBeNull();
+  });
+
+  it("accepts a newer shared sample when the clock returns to an earlier value", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const { rerender } = render(
+      <RelativeTime timestamp="2026-07-16T15:58:30Z" />
+    );
+    expect(screen.getByText("2 minutes ago")).toBeTruthy();
+
+    vi.setSystemTime(NOW + 60_000);
+    rerender(<RelativeTime timestamp="2026-07-16T15:58:31Z" />);
+    expect(screen.getByText("2 minutes ago")).toBeTruthy();
+    vi.setSystemTime(NOW);
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+
+    expect(screen.getByText("1 minute ago")).toBeTruthy();
   });
 
   it("rejects values outside the public date-time boundary", () => {
