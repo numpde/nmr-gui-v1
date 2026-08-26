@@ -67,10 +67,8 @@ export function InteractiveCard({
   }
 
   function rememberPointerLeave(event: PointerEvent<HTMLElement>): void {
-    if (pointerGesture.current?.pointerId === event.pointerId) {
-      pointerGesture.current.moved = true;
-      setPressed(false);
-    }
+    if (pointerGesture.current?.pointerId !== event.pointerId) return;
+    setPressed(false);
   }
 
   function cancelPointerGesture(event: PointerEvent<HTMLElement>): void {
