@@ -116,6 +116,7 @@ export type WorkspaceIdentityCommands = Readonly<{
 }>;
 
 export type WorkspaceSnapshot = Readonly<{
+  apiOrigin: string;
   outcomeReporting: WorkspaceOutcomeReporting;
   notifications: readonly WorkspaceNotification[];
   identity: WorkspaceIdentitySnapshot;

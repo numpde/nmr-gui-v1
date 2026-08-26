@@ -38,6 +38,7 @@ import {
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -185,6 +186,7 @@ describe("ColumnWorkspace", () => {
       value: { writeText }
     });
     const snapshot = {
+      apiOrigin: "https://api.example.test",
       outcomeReporting: "notifications",
       notifications: [],
       identity: {
@@ -583,9 +585,13 @@ describe("ColumnWorkspace", () => {
       snapshot.jobCreate.workflow,
       snapshot.jobScoped.selectedJob
     );
-    expect(screen.getByRole("button", {
+    const submissionCard = screen.getByRole("button", {
       name: "Select Job submission"
-    })).toBeTruthy();
+    }).closest("article");
+    if (submissionCard === null) throw new Error("Missing Job submission card.");
+    expect(submissionCard.classList.contains("identity-color-surface")).toBe(false);
+    expect(submissionCard.style.getPropertyValue("--identity-color-hue"))
+      .toBe("");
     fireEvent.click(within(jobDetails).getByRole("button", {
       name: "Discard draft"
     }));
@@ -1395,6 +1401,29 @@ describe("ColumnWorkspace", () => {
     const jobRefValue = within(jobsColumn).getByLabelText(job);
     const jobCard = jobRefValue.closest("article");
     if (jobCard === null) throw new Error("Missing selectable Job card.");
+    const currentAnalysisCard = screen.getByRole("button", {
+      name: "Select Reference analysis"
+    }).closest("article");
+    const currentProviderCard = within(screen.getByRole("region", {
+      name: "Providers"
+    })).getByRole("article");
+    if (currentAnalysisCard === null) {
+      throw new Error("Missing Analysis card.");
+    }
+    const analysisHue = currentAnalysisCard.style.getPropertyValue(
+      "--identity-color-hue"
+    );
+    const providerHue = currentProviderCard.style.getPropertyValue(
+      "--identity-color-hue"
+    );
+    expect(analysisHue).not.toBe("");
+    expect(jobCard.style.getPropertyValue("--identity-color-hue"))
+      .toBe(analysisHue);
+    expect(succeededAttemptCard.style.getPropertyValue(
+      "--identity-color-hue"
+    )).toBe(providerHue);
+    expect(resultCard.style.getPropertyValue("--identity-color-hue"))
+      .toBe(providerHue);
     const jobStatus = within(jobCard).getByRole("img", { name: "Open" });
     expect(jobStatus.querySelector('[data-status-mark="play"] svg'))
       .toBeTruthy();

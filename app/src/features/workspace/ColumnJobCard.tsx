@@ -9,6 +9,7 @@ import {
   InteractiveCard,
   type InteractiveCardActivation
 } from "./InteractiveCard";
+import { analysisIdentityColor } from "../../ui/identity-color";
 import type {
   JobCreatePanelMode,
   JobCreatePanelModel
@@ -43,9 +44,11 @@ const JOB_SUBMISSION_STATUS = {
 
 export function ColumnJobCard({
   activation,
+  identityColorKey,
   source
 }: Readonly<{
   activation: InteractiveCardActivation;
+  identityColorKey: number;
   source: JobCardSource;
 }>) {
   const content = source.kind === "submission"
@@ -54,6 +57,12 @@ export function ColumnJobCard({
 
   return <InteractiveCard
     activation={activation}
+    {...(source.kind === "persisted"
+      ? { identityColor: analysisIdentityColor(
+          source.job.analysisKindRef,
+          identityColorKey
+        ) }
+      : {})}
     {...(source.kind === "submission"
       ? { className: "column-job-card--submission" }
       : {})}

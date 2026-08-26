@@ -131,7 +131,9 @@ export function readUserSigningImportContract(
     ): candidate is UserSigningIdentity =>
       credentialRef.matches(candidate.credentialRef) &&
       principalRef.matches(candidate.principalRef) &&
-      candidate.credentialRef === credentialRefFor(candidate.principalRef),
+      candidate.principalRef === principalRefForCredentialRef(
+        candidate.credentialRef
+      ),
     principalRef,
     schemaId
   });
@@ -143,10 +145,13 @@ export function matchesUserSigningIdentity(
   return USER_SIGNING_IMPORT_CONTRACT.matchesIdentity(candidate);
 }
 
-function credentialRefFor(principalRef: string): string {
-  return USER_CREDENTIAL_PREFIX +
-    principalRef.slice(USER_PRINCIPAL_PREFIX.length) +
-    INITIAL_CREDENTIAL_SUFFIX;
+export function principalRefForCredentialRef(
+  credentialRef: CredentialRef
+): string {
+  return USER_PRINCIPAL_PREFIX + credentialRef.slice(
+    USER_CREDENTIAL_PREFIX.length,
+    -INITIAL_CREDENTIAL_SUFFIX.length
+  );
 }
 
 function exactStringConst(value: unknown): string | undefined {

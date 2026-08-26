@@ -3,12 +3,14 @@ import { describe, expect, it } from "vitest";
 import userSigningSchema from "../../../../api-contract/user_private_signing.v1.schema.json";
 import {
   matchesUserSigningIdentity,
+  principalRefForCredentialRef,
   readUserSigningImportContract,
   USER_SIGNING_IMPORT_CONTRACT
 } from "../../../src/auth/user-signing-import-contract";
 
 describe("user signing credential import contract", () => {
   it("projects the consumed API constraints and user identity relationship", () => {
+    const aliceCredentialRef = "credential:user:alice-smith:initial";
     expect(USER_SIGNING_IMPORT_CONTRACT).toMatchObject({
       algorithm: "ed25519",
       credentialRef: {
@@ -21,12 +23,14 @@ describe("user signing credential import contract", () => {
       },
       schemaId: "nmr.user.private_signing_credential.v1"
     });
-    expect(USER_SIGNING_IMPORT_CONTRACT.credentialRef.matches(
-      "credential:user:alice-smith:initial"
-    )).toBe(true);
+    if (!USER_SIGNING_IMPORT_CONTRACT.credentialRef.matches(aliceCredentialRef)) {
+      throw new Error("Test credential must satisfy the import contract.");
+    }
     expect(USER_SIGNING_IMPORT_CONTRACT.credentialRef.matches(
       "credential:user:alice-smith:other"
     )).toBe(false);
+    expect(principalRefForCredentialRef(aliceCredentialRef))
+      .toBe("principal:user:alice-smith");
     expect(matchesUserSigningIdentity({
       credentialRef: "credential:user:alice-smith:initial",
       principalRef: "principal:user:alice-smith"

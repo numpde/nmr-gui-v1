@@ -46,6 +46,7 @@ import {
 import { ColumnJobCard } from "./ColumnJobCard";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { ColumnSymbolButton } from "./ColumnSymbolButton";
+import { IdentityColorKeyControl } from "../../ui/IdentityColorKeyControl";
 import { ColumnCollectionState } from "./ColumnStateIndicator";
 import { InteractiveCard } from "./InteractiveCard";
 import { credentialImportIsOpen } from "./credential-import-workflow";
@@ -62,7 +63,12 @@ import {
 import { jobListReadAdmission } from "./job-list-read-admission";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 import { projectPageTarget } from "./project-discovery-state";
-import { providerIdentityHue } from "./provider-identity-color";
+import {
+  analysisIdentityColor,
+  providerIdentityColor
+} from "../../ui/identity-color";
+import { useIdentityColorKey } from "../../ui/identity-color-preference";
+import "../../ui/identity-color.css";
 import { ProviderInfo } from "./ProviderInfo";
 import { sameAnalysisProviderRequestScope } from "./analysis-provider-request-scope";
 import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
@@ -94,6 +100,14 @@ export const ColumnWorkspaceView = forwardRef<
   const [jobDetailsTarget, setJobDetailsTarget] =
     useState<ColumnJobDetailsTarget>("selected-job");
   const [jobCreateCardVisible, setJobCreateCardVisible] = useState(false);
+  const principalRef = snapshot.identity.credential?.principalRef ?? null;
+  const identityColorScope = principalRef === null ? null : {
+    apiOrigin: snapshot.apiOrigin,
+    principalRef
+  };
+  const [identityColorKey, setIdentityColorKey] = useIdentityColorKey(
+    identityColorScope
+  );
   const workspaceViewportRef = useRef<HTMLElement>(null);
   const horizontalPan = useRef<{
     lastClientX: number;
@@ -234,6 +248,10 @@ export const ColumnWorkspaceView = forwardRef<
 
   return (
     <>
+      {principalRef === null ? null : <IdentityColorKeyControl
+        value={identityColorKey}
+        onChange={setIdentityColorKey}
+      />}
       <main
         ref={workspaceViewportRef}
         className="column-workspace-viewport"
@@ -279,6 +297,7 @@ export const ColumnWorkspaceView = forwardRef<
               commands={commands}
               jobCreateCardVisible={jobCreateCardVisible}
               jobDetailsTarget={jobDetailsTarget}
+              identityColorKey={identityColorKey}
               setJobCreateCardVisible={setJobCreateCardVisible}
               setJobDetailsTarget={setJobDetailsTarget}
             />
@@ -298,11 +317,13 @@ function ColumnWorkspaceControls({
   commands,
   jobCreateCardVisible,
   jobDetailsTarget,
+  identityColorKey,
   setJobCreateCardVisible,
   setJobDetailsTarget
 }: WorkspaceViewProps & Readonly<{
   jobDetailsTarget: ColumnJobDetailsTarget;
   jobCreateCardVisible: boolean;
+  identityColorKey: number;
   setJobCreateCardVisible: (visible: boolean) => void;
   setJobDetailsTarget: (target: ColumnJobDetailsTarget) => void;
 }>) {
@@ -632,6 +653,10 @@ function ColumnWorkspaceControls({
                     analysisKind.analysisKindRef
                   )
               }}
+              identityColor={analysisIdentityColor(
+                analysisKind.analysisKindRef,
+                identityColorKey
+              )}
               key={analysisKind.analysisKindRef}
             >
               <strong>{analysisKind.name}</strong>
@@ -686,8 +711,8 @@ function ColumnWorkspaceControls({
         <div className="column-workspace__content" data-horizontal-pan-background>
           {providerSelection.cards.map((card) => (
             <article
-              className="column-workspace__item column-provider-card column-provider-identity"
-              data-provider-hue={providerIdentityHue(card.providerRef)}
+              className="column-workspace__item column-provider-card identity-color-surface"
+              style={providerIdentityColor(card.providerRef, identityColorKey)}
               key={card.providerRef}
             >
               <div className="column-provider-card__body">
@@ -820,6 +845,7 @@ function ColumnWorkspaceControls({
                   setJobDetailsTarget("job-create");
                 }
               }}
+              identityColorKey={identityColorKey}
               source={{ kind: "submission", model: jobCreatePanel.model }}
             />
           ) : null}
@@ -835,6 +861,7 @@ function ColumnWorkspaceControls({
                   commands.jobList.select(job.jobRef);
                 }
               }}
+              identityColorKey={identityColorKey}
               key={job.jobRef}
               source={{ kind: "persisted", job }}
             />
@@ -955,6 +982,7 @@ function ColumnWorkspaceControls({
             <ColumnExecutionAttempt
               key={attempt.executionAttemptRef}
               attempt={attempt}
+              identityColorKey={identityColorKey}
             />
           ))}
           <ColumnCollectionState
@@ -1001,6 +1029,7 @@ function ColumnWorkspaceControls({
               <ColumnAnalysisResultCard
                 key={result.analysisResultRef}
                 result={result}
+                identityColorKey={identityColorKey}
                 href={jobScope === undefined || credentialRef === undefined
                   ? undefined
                   : buildResultViewerHref({
@@ -1105,9 +1134,11 @@ function ProviderOfferingDescription({
 
 function ColumnAnalysisResultCard({
   result,
+  identityColorKey,
   href
 }: Readonly<{
   result: AnalysisResultListItem;
+  identityColorKey: number;
   href: string | undefined;
 }>) {
   const content = (
@@ -1137,10 +1168,10 @@ function ColumnAnalysisResultCard({
   );
   return (
     <article
-      className={`column-workspace__item column-result-card column-provider-identity${
+      className={`column-workspace__item column-result-card identity-color-surface${
         href === undefined ? "" : " column-result-card--linked"
       }`}
-      data-provider-hue={providerIdentityHue(result.providerRef)}
+      style={providerIdentityColor(result.providerRef, identityColorKey)}
     >
       {href === undefined ? (
         <div className="column-result-card__body">{content}</div>

@@ -2,10 +2,16 @@ import { useEffect, useState } from "react";
 
 import type { JobAnalysisResultReadSuccess } from "../../api/job-analysis-result-read";
 import type { JobReadSuccess } from "../../api/job-read";
+import { requirePrincipalRef } from "../../api/principal-ref";
+import { principalRefForCredentialRef } from "../../auth/user-signing-import-contract";
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
+import { IdentityColorKeyControl } from "../../ui/IdentityColorKeyControl";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { StatusMark } from "../../ui/StatusDisplay";
+import { analysisIdentityColor } from "../../ui/identity-color";
+import { useIdentityColorKey } from "../../ui/identity-color-preference";
+import "../../ui/identity-color.css";
 import { JobSummaryFacts } from "../job-details/JobSummaryFacts";
 import { ReadOnlyJobInput } from "../job-details/ReadOnlyJobInput";
 import { ResultPresentation } from "../workspace/result-presentation/ResultPresentation";
@@ -37,6 +43,16 @@ export function ResultViewer({
     settlement,
     targetKey,
     ports
+  );
+  const identityColorScope = {
+    apiOrigin: runtimeConfig.nmrApiOrigin,
+    principalRef: requirePrincipalRef(
+      "Result credential principal reference",
+      principalRefForCredentialRef(route.credentialRef)
+    )
+  };
+  const [identityColorKey, setIdentityColorKey] = useIdentityColorKey(
+    identityColorScope
   );
 
   useEffect(() => {
@@ -108,7 +124,15 @@ export function ResultViewer({
     visibleSettlement.result === undefined;
 
   return (
-    <main className="result-viewer" aria-labelledby="result-viewer-title">
+    <>
+      <IdentityColorKeyControl
+        value={identityColorKey}
+        onChange={setIdentityColorKey}
+      />
+      <main
+        className="result-viewer"
+        aria-labelledby="result-viewer-title"
+      >
       <header className="result-viewer__header">
         <h1 id="result-viewer-title">Result</h1>
         <dl>
@@ -139,7 +163,10 @@ export function ResultViewer({
               visibleSettlement.loadMessage
             }</p>
           )}
-          <JobContext resource={visibleSettlement.job} />
+          <JobContext
+            resource={visibleSettlement.job}
+            identityColorKey={identityColorKey}
+          />
           <ResultContent resource={visibleSettlement.result} />
           {retryAvailable ? (
             <div className="result-viewer__retry">
@@ -155,7 +182,8 @@ export function ResultViewer({
           ) : null}
         </>
       )}
-    </main>
+      </main>
+    </>
   );
 }
 
@@ -220,12 +248,25 @@ function viewerSettlementForTarget(
 }
 
 function JobContext({
-  resource
-}: Readonly<{ resource: ViewerResource<JobReadSuccess> | undefined }>) {
+  resource,
+  identityColorKey
+}: Readonly<{
+  resource: ViewerResource<JobReadSuccess> | undefined;
+  identityColorKey: number;
+}>) {
+  const identityColor = resource?.status === "success"
+    ? analysisIdentityColor(
+        resource.response.job.analysisKindRef,
+        identityColorKey
+      )
+    : undefined;
   return (
     <>
       <section
-        className="result-viewer__job"
+        className={`result-viewer__job${
+          identityColor === undefined ? "" : " identity-color-surface"
+        }`}
+        style={identityColor}
         aria-labelledby="result-viewer-job-title"
       >
         <h2 id="result-viewer-job-title">Job details</h2>
@@ -247,7 +288,8 @@ function JobContext({
       </section>
       {resource?.status === "success" ? (
         <section
-          className="result-viewer__job-input"
+          className="result-viewer__job-input identity-color-surface"
+          style={identityColor}
           aria-label="Analysis input"
         >
           <ReadOnlyJobInput specification={resource.response.specification} />

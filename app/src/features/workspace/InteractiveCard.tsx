@@ -6,6 +6,8 @@ import {
   useState
 } from "react";
 
+import type { IdentityColorStyle } from "../../ui/identity-color";
+
 type PointerGesture = {
   clientX: number;
   clientY: number;
@@ -25,12 +27,14 @@ export function InteractiveCard({
   actions,
   activation,
   className,
-  children
+  children,
+  identityColor
 }: Readonly<{
   actions?: ReactNode;
   activation: InteractiveCardActivation;
   className?: string;
   children: ReactNode;
+  identityColor?: IdentityColorStyle;
 }>) {
   const activationButton = useRef<HTMLButtonElement>(null);
   const pointerGesture = useRef<PointerGesture | null>(null);
@@ -99,8 +103,11 @@ export function InteractiveCard({
   return (
     <article
       className={`column-workspace__item column-workspace__interactive-card${
+        identityColor === undefined ? "" : " identity-color-surface"
+      }${
         className === undefined ? "" : ` ${className}`
       }`}
+      style={identityColor}
       aria-current={activation.selected ? "true" : undefined}
       data-pressed={pressed ? "true" : undefined}
       onClick={activateUnlessDragging}

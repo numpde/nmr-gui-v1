@@ -1726,6 +1726,7 @@ export function Workspace({
   }).status === "blocked";
   const currentDescriptionTarget = jobDescriptionUpdateTarget(currentJobScope);
   const workspaceSnapshot: WorkspaceSnapshot = {
+    apiOrigin: apiClient.origin,
     outcomeReporting,
     notifications,
     identity: {
