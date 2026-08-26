@@ -156,6 +156,8 @@
 }
 
 .smiles-candidate-list {
+  /* Keep Android Chrome from adding this scrollport's overflow to page height. */
+  contain: paint;
   display: grid;
   align-content: start;
   gap: 10px;
