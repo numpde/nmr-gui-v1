@@ -16,6 +16,10 @@ type PointerGesture = {
   pointerId: number;
 };
 
+type ScheduledFeedbackClear =
+  | { phase: "render-opportunity"; handle: number }
+  | { phase: "visible-duration"; handle: number };
+
 const ACTIVATION_FEEDBACK_DURATION_MS = 100;
 const TAP_MOVEMENT_TOLERANCE_PX = 4;
 
@@ -41,35 +45,41 @@ export function InteractiveCard({
   identityColor?: IdentityColorStyle;
 }>) {
   const activationButton = useRef<HTMLButtonElement>(null);
-  const activationFeedbackFrame = useRef<number | undefined>(undefined);
-  const activationFeedbackTimeout = useRef<number | undefined>(undefined);
+  const scheduledFeedbackClear = useRef<ScheduledFeedbackClear | null>(null);
   const pointerGesture = useRef<PointerGesture | null>(null);
   const [pressFeedbackVisible, setPressFeedbackVisible] = useState(false);
   const disabled = activation.disabled;
 
   useEffect(() => {
-    return cancelScheduledActivationFeedback;
+    return cancelScheduledFeedbackClear;
   }, []);
 
-  function cancelScheduledActivationFeedback(): void {
-    if (activationFeedbackFrame.current !== undefined) {
-      window.cancelAnimationFrame(activationFeedbackFrame.current);
-      activationFeedbackFrame.current = undefined;
+  function cancelScheduledFeedbackClear(): void {
+    const scheduledClear = scheduledFeedbackClear.current;
+    scheduledFeedbackClear.current = null;
+    if (scheduledClear === null) return;
+    if (scheduledClear.phase === "render-opportunity") {
+      window.cancelAnimationFrame(scheduledClear.handle);
+      return;
     }
-    window.clearTimeout(activationFeedbackTimeout.current);
-    activationFeedbackTimeout.current = undefined;
+    window.clearTimeout(scheduledClear.handle);
   }
 
   function showActivationFeedback(): void {
-    cancelScheduledActivationFeedback();
+    cancelScheduledFeedbackClear();
     setPressFeedbackVisible(true);
-    activationFeedbackFrame.current = window.requestAnimationFrame(() => {
-      activationFeedbackFrame.current = undefined;
-      activationFeedbackTimeout.current = window.setTimeout(() => {
-        activationFeedbackTimeout.current = undefined;
-        setPressFeedbackVisible(false);
-      }, ACTIVATION_FEEDBACK_DURATION_MS);
-    });
+    scheduledFeedbackClear.current = {
+      phase: "render-opportunity",
+      handle: window.requestAnimationFrame(() => {
+        scheduledFeedbackClear.current = {
+          phase: "visible-duration",
+          handle: window.setTimeout(() => {
+            scheduledFeedbackClear.current = null;
+            setPressFeedbackVisible(false);
+          }, ACTIVATION_FEEDBACK_DURATION_MS)
+        };
+      })
+    };
   }
 
   function beginPointerGesture(event: PointerEvent<HTMLElement>): void {
@@ -77,7 +87,7 @@ export function InteractiveCard({
       event.button !== 0 ||
       event.isPrimary === false
     ) return;
-    cancelScheduledActivationFeedback();
+    cancelScheduledFeedbackClear();
     pointerGesture.current = null;
     if (disabled || targetIsInteractive(event.target)) {
       setPressFeedbackVisible(false);

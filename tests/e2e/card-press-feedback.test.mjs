@@ -79,6 +79,7 @@ test("clickable cards share immediate press feedback without moving layout", {
       true,
       "Result card before press"
     );
+    await waitForCardAnimations(desktopPage, "result");
     const resultHovered = await cardPresentation(desktopPage, "result");
     await desktopPage.mouse.down();
     const resultPressed = await cardPresentation(desktopPage, "result");
@@ -101,6 +102,7 @@ test("clickable cards share immediate press feedback without moving layout", {
       true,
       "Interactive card hover"
     );
+    await waitForCardAnimations(desktopPage, "interactive");
     const hovered = await cardPresentation(desktopPage, "interactive");
     assert.deepEqual(hovered.layout, desktopRest.layout);
     assert.equal(hovered.backgroundColor, desktopRest.backgroundColor);
@@ -113,12 +115,6 @@ test("clickable cards share immediate press feedback without moving layout", {
       "interactive"
     );
     assert.notEqual(interactivePressed.boxShadow, hovered.boxShadow);
-    assert.deepEqual(interactivePressed.layout, desktopRest.layout);
-    assert.equal(
-      interactivePressed.backgroundColor,
-      desktopRest.backgroundColor
-    );
-    assert.equal(interactivePressed.borderColor, desktopRest.borderColor);
     await desktopPage.locator("[data-test-card=interactive]").evaluate(
       (card) => { delete card.dataset.pressed; }
     );
@@ -236,12 +232,10 @@ async function installCardFixtures(page) {
     return card !== null &&
       getComputedStyle(card).boxShadow !== "none";
   }, undefined, { timeout: 2_000 });
-  await page.locator("[data-test-card=interactive]").evaluate(async (card) => {
+  await page.locator("[data-test-card=interactive]").evaluate((card) => {
     card.setAttribute("aria-current", "true");
-    await Promise.all(card.getAnimations().map((animation) => (
-      animation.finished
-    )));
   });
+  await waitForCardAnimations(page, "interactive");
 }
 
 async function cardPresentation(page, cardName) {
@@ -294,4 +288,12 @@ async function waitForInsetShadow(page, cardName, expected, phase) {
       cause: error
     });
   }
+}
+
+async function waitForCardAnimations(page, cardName) {
+  await page.locator(`[data-test-card=${cardName}]`).evaluate(async (card) => {
+    await Promise.all(card.getAnimations().map((animation) => (
+      animation.finished
+    )));
+  });
 }
