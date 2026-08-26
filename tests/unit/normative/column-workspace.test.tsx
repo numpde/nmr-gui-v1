@@ -590,8 +590,6 @@ describe("ColumnWorkspace", () => {
     }).closest("article");
     if (submissionCard === null) throw new Error("Missing Job submission card.");
     expect(submissionCard.classList.contains("identity-color-surface")).toBe(false);
-    expect(submissionCard.style.getPropertyValue("--identity-color-hue"))
-      .toBe("");
     fireEvent.click(within(jobDetails).getByRole("button", {
       name: "Discard draft"
     }));

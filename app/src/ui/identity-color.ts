@@ -7,7 +7,8 @@ const FNV_OFFSET_BASIS = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;
 const UINT32_RANGE = 0x1_0000_0000;
 const IDENTITY_COLOR_HASH_DOMAIN = "identity-color-v1";
-const IDENTITY_COLOR_MODULATION_DEGREES = 36;
+const PRIMARY_MODULATION_DEGREES = 36;
+const SECONDARY_MODULATION_DEGREES = 24;
 const DEGREES_TO_RADIANS = Math.PI / 180;
 
 export const IDENTITY_COLOR_KEY_DEFAULT = 0;
@@ -31,19 +32,25 @@ export function providerIdentityColor(
   return identityColor(providerRef, key);
 }
 
-export function identityColorHue(identity: string, key: number): number {
+function identityColorHue(identity: string, key: number): number {
   const normalizedKey = normalizeIdentityColorKey(key);
   const baseHue = unitHash(identity) * IDENTITY_COLOR_KEY_PERIOD;
-  const phase = unitHash(identity, "phase") * IDENTITY_COLOR_KEY_PERIOD;
-  const direction = identityHash(identity, "direction") % 2 === 0 ? -1 : 1;
-  const phaseRadians = phase * DEGREES_TO_RADIANS;
-  const keyedPhaseRadians = (normalizedKey + phase) * DEGREES_TO_RADIANS;
-  return normalizeHue(
-    baseHue + direction * normalizedKey +
-    IDENTITY_COLOR_MODULATION_DEGREES * (
-      Math.sin(keyedPhaseRadians) - Math.sin(phaseRadians)
-    )
+  const rotationDirection = identityHash(identity, "direction") % 2 === 0
+    ? -1
+    : 1;
+  const rotationOffset = rotationDirection * normalizedKey;
+  const divergenceOffset = anchoredSineOffset(
+    normalizedKey,
+    unitHash(identity, "phase") * IDENTITY_COLOR_KEY_PERIOD,
+    1,
+    PRIMARY_MODULATION_DEGREES
+  ) + anchoredSineOffset(
+    normalizedKey,
+    unitHash(identity, "secondary-phase") * IDENTITY_COLOR_KEY_PERIOD,
+    2,
+    SECONDARY_MODULATION_DEGREES
   );
+  return normalizeHue(baseHue + rotationOffset + divergenceOffset);
 }
 
 export function normalizeIdentityColorKey(value: number): number {
@@ -54,6 +61,19 @@ export function normalizeIdentityColorKey(value: number): number {
 
 function identityColor(identity: string, key: number): IdentityColorStyle {
   return { "--identity-color-hue": `${identityColorHue(identity, key)}deg` };
+}
+
+function anchoredSineOffset(
+  key: number,
+  phaseDegrees: number,
+  harmonicMultiplier: number,
+  amplitudeDegrees: number
+): number {
+  const initialPhase = phaseDegrees * DEGREES_TO_RADIANS;
+  const keyedPhase = (
+    harmonicMultiplier * key + phaseDegrees
+  ) * DEGREES_TO_RADIANS;
+  return amplitudeDegrees * (Math.sin(keyedPhase) - Math.sin(initialPhase));
 }
 
 function unitHash(identity: string, dimension?: string): number {

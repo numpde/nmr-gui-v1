@@ -1,6 +1,7 @@
 import {
   type KeyboardEvent,
   type PointerEvent,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef
@@ -13,12 +14,17 @@ import {
 } from "./identity-color";
 import "./identity-color.css";
 
-const COLOR_KEY_COARSE_STEP = 6;
+const COLOR_KEY_COARSE_STEP = 4;
 
 type ColorKeyDrag = Readonly<{
   pointerId: number;
   startKey: number;
   startY: number;
+}>;
+
+type LatestColorKeyRequest = Readonly<{
+  key: number;
+  onChange: (value: number) => void;
 }>;
 
 export function IdentityColorKeyControl({
@@ -29,12 +35,19 @@ export function IdentityColorKeyControl({
   onChange: (value: number) => void;
 }>) {
   const control = useRef<HTMLDivElement>(null);
-  const current = useRef({ value, onChange });
+  const latestRequest = useRef<LatestColorKeyRequest>({ key: value, onChange });
   const drag = useRef<ColorKeyDrag | null>(null);
 
   useLayoutEffect(() => {
-    current.current = { value, onChange };
+    latestRequest.current = { key: value, onChange };
   }, [onChange, value]);
+
+  const requestKey = useCallback((nextKey: number) => {
+    const request = latestRequest.current;
+    const key = normalizeIdentityColorKey(nextKey);
+    latestRequest.current = { key, onChange: request.onChange };
+    request.onChange(key);
+  }, []);
 
   useEffect(() => {
     const element = control.current;
@@ -42,21 +55,20 @@ export function IdentityColorKeyControl({
     function changeWithWheel(event: WheelEvent): void {
       if (event.deltaY === 0) return;
       event.preventDefault();
-      const nextValue = normalizeIdentityColorKey(
-        current.current.value + Math.sign(event.deltaY) * COLOR_KEY_COARSE_STEP
+      requestKey(
+        latestRequest.current.key +
+        Math.sign(event.deltaY) * COLOR_KEY_COARSE_STEP
       );
-      current.current = { ...current.current, value: nextValue };
-      current.current.onChange(nextValue);
     }
     element.addEventListener("wheel", changeWithWheel, { passive: false });
     return () => element.removeEventListener("wheel", changeWithWheel);
-  }, []);
+  }, [requestKey]);
 
   function beginDrag(event: PointerEvent<HTMLDivElement>): void {
     if (event.button !== 0 || !event.isPrimary) return;
     drag.current = {
       pointerId: event.pointerId,
-      startKey: value,
+      startKey: latestRequest.current.key,
       startY: event.clientY
     };
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -65,9 +77,9 @@ export function IdentityColorKeyControl({
   function continueDrag(event: PointerEvent<HTMLDivElement>): void {
     const current = drag.current;
     if (current === null || current.pointerId !== event.pointerId) return;
-    onChange(normalizeIdentityColorKey(
+    requestKey(
       current.startKey + current.startY - event.clientY
-    ));
+    );
   }
 
   function finishDrag(event: PointerEvent<HTMLDivElement>): void {
@@ -75,10 +87,13 @@ export function IdentityColorKeyControl({
   }
 
   function changeWithKeyboard(event: KeyboardEvent<HTMLDivElement>): void {
-    const nextKey = colorKeyForKeyboardInput(event.key, value);
+    const nextKey = colorKeyForKeyboardInput(
+      event.key,
+      latestRequest.current.key
+    );
     if (nextKey === undefined) return;
     event.preventDefault();
-    onChange(nextKey);
+    requestKey(nextKey);
   }
 
   return (

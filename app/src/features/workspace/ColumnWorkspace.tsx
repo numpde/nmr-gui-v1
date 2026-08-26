@@ -249,6 +249,7 @@ export const ColumnWorkspaceView = forwardRef<
   return (
     <>
       {principalRef === null ? null : <IdentityColorKeyControl
+        key={principalRef}
         value={identityColorKey}
         onChange={setIdentityColorKey}
       />}

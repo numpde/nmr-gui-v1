@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -9,8 +16,6 @@ import type { JobReadSuccess } from "../../../src/api/job-read";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import { ResultViewer } from "../../../src/features/result-viewer/ResultViewer";
-import { analysisIdentityColor } from "../../../src/ui/identity-color";
-import { identityColorKeyStorageKey } from "../../../src/ui/identity-color-preference";
 import type { ResultViewerPorts, ViewerResource } from "../../../src/features/result-viewer/result-viewer-loader";
 import type { ResultViewerRoute } from "../../../src/features/result-viewer/result-viewer-route";
 import { jobSnapshot } from "../helpers/job-snapshot";
@@ -19,8 +24,7 @@ import { credentialRef } from "../helpers/client-signing-credential";
 import { testJobSpecification } from "../helpers/job-specification";
 import {
   analysisResultRef,
-  executionAttemptRef,
-  principalRef
+  executionAttemptRef
 } from "../helpers/public-api-refs";
 import { testResultSchemaId } from "../helpers/result-schema-id";
 
@@ -50,12 +54,7 @@ afterEach(() => {
 });
 
 describe("ResultViewer", () => {
-  it("publishes Job details while the serialized result read is pending", async () => {
-    const colorKey = 24;
-    localStorage.setItem(identityColorKeyStorageKey({
-      apiOrigin: "https://api.example.test",
-      principalRef: principalRef("principal:user:test-user")
-    }), String(colorKey));
+  it("retains live Job colors while the result read is pending", async () => {
     let finishResult!: (result: ResultResource) => void;
     const pendingResult = new Promise<ResultResource>((resolve) => {
       finishResult = resolve;
@@ -65,7 +64,7 @@ describe("ResultViewer", () => {
       readJob: vi.fn(async () => successfulJobResource()),
       readResult: vi.fn(() => pendingResult)
     });
-    render(
+    const view = render(
       <ResultViewer
         route={route}
         runtimeConfig={{ nmrApiOrigin: "https://api.example.test" }}
@@ -81,15 +80,14 @@ describe("ResultViewer", () => {
       term.textContent
     )).toEqual(["State", "Analysis", "Reference", "Created"]);
     expect(within(jobDetails).getByText("Open")).toBeTruthy();
-    expect(jobDetails.style.getPropertyValue("--identity-color-hue")).toBe(
-      analysisIdentityColor(
-        successfulJobResponse(route).job.analysisKindRef,
-        colorKey
-      )["--identity-color-hue"]
+    const initialHue = jobDetails.style.getPropertyValue(
+      "--identity-color-hue"
     );
-    expect(screen.getByRole("slider", {
+    expect(initialHue).not.toBe("");
+    const colorKeyControl = screen.getByRole("slider", {
       name: "Card color key"
-    }).getAttribute("aria-valuenow")).toBe(String(colorKey));
+    });
+    expect(colorKeyControl.getAttribute("aria-valuenow")).toBe("0");
     expect(within(jobDetails).queryByRole("button", {
       name: "Copy Job reference"
     })).toBeNull();
@@ -99,6 +97,33 @@ describe("ResultViewer", () => {
     expect(within(analysisInput).getByText("Reference analysis input")).toBeTruthy();
     expect(analysisInput.style.getPropertyValue("--identity-color-hue"))
       .toBe(jobDetails.style.getPropertyValue("--identity-color-hue"));
+    fireEvent.wheel(colorKeyControl, { deltaY: 1 });
+    await waitFor(() => {
+      expect(colorKeyControl.getAttribute("aria-valuenow")).toBe("4");
+    });
+    const changedHue = jobDetails.style.getPropertyValue(
+      "--identity-color-hue"
+    );
+    expect(changedHue).not.toBe(initialHue);
+    expect(analysisInput.style.getPropertyValue("--identity-color-hue"))
+      .toBe(changedHue);
+
+    view.unmount();
+    render(
+      <ResultViewer
+        route={route}
+        runtimeConfig={{ nmrApiOrigin: "https://api.example.test" }}
+        ports={{} as ResultViewerPorts}
+      />
+    );
+    const restoredJobDetails = await screen.findByRole("region", {
+      name: "Job details"
+    });
+    expect(screen.getByRole("slider", {
+      name: "Card color key"
+    }).getAttribute("aria-valuenow")).toBe("4");
+    expect(restoredJobDetails.style.getPropertyValue("--identity-color-hue"))
+      .toBe(changedHue);
     expect(screen.getByRole("status", { name: "Loading result" })).toBeTruthy();
     finishResult(successfulResultResource());
     expect(await screen.findByText("hello")).toBeTruthy();

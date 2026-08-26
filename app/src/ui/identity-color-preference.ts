@@ -9,7 +9,7 @@ import {
 
 const IDENTITY_COLOR_KEY_STORAGE_PREFIX = "v1b.identity-color-key:";
 
-type ScopedIdentityColorKey = Readonly<{
+type IdentityColorPreference = Readonly<{
   storageKey: string | null;
   key: number;
 }>;
@@ -23,21 +23,22 @@ export function useIdentityColorKey(
   scope: IdentityColorPreferenceScope | null
 ): readonly [number, (key: number) => void] {
   const storageKey = scope === null ? null : identityColorKeyStorageKey(scope);
-  const [published, setPublished] = useState<ScopedIdentityColorKey>(() => ({
+  const [preference, setPreference] = useState<IdentityColorPreference>(() => ({
     storageKey,
     key: readIdentityColorKey(storageKey)
   }));
-  const key = published.storageKey === storageKey
-    ? published.key
+  // A scope change must never render the previous principal's color key.
+  const keyForCurrentScope = preference.storageKey === storageKey
+    ? preference.key
     : readIdentityColorKey(storageKey);
   const setKey = useCallback((nextKey: number) => {
     const normalized = normalizeIdentityColorKey(nextKey);
-    setPublished({ storageKey, key: normalized });
+    setPreference({ storageKey, key: normalized });
     writeIdentityColorKey(storageKey, normalized);
   }, [storageKey]);
 
   useEffect(() => {
-    setPublished((current) => current.storageKey === storageKey
+    setPreference((current) => current.storageKey === storageKey
       ? current
       : { storageKey, key: readIdentityColorKey(storageKey) }
     );
@@ -46,7 +47,7 @@ export function useIdentityColorKey(
   useEffect(() => {
     function receiveStoredKey(event: StorageEvent): void {
       if (!isIdentityColorStorageEvent(event, storageKey)) return;
-      setPublished({
+      setPreference({
         storageKey,
         key: parseIdentityColorKey(event.newValue)
       });
@@ -55,10 +56,10 @@ export function useIdentityColorKey(
     return () => window.removeEventListener("storage", receiveStoredKey);
   }, [storageKey]);
 
-  return [key, setKey] as const;
+  return [keyForCurrentScope, setKey] as const;
 }
 
-export function identityColorKeyStorageKey(
+function identityColorKeyStorageKey(
   scope: IdentityColorPreferenceScope
 ): string {
   return IDENTITY_COLOR_KEY_STORAGE_PREFIX + JSON.stringify([
