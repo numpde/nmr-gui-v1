@@ -8,7 +8,8 @@
     inset 0 0 0 1px rgb(80 64 201 / 38%);
   --column-card-shadow-pressed:
     0 1px 3px rgb(23 32 51 / 12%),
-    inset 0 0 0 2px rgb(102 85 217 / 70%);
+    inset 0 0 0 2px rgb(23 32 51 / 32%);
+  --column-nested-action-tap-highlight: rgb(23 32 51 / 18%);
   --column-card-border-transition-duration: 100ms;
   --column-card-shadow-transition-duration: 100ms;
   --column-text-action-padding-inline: 0.75rem;
@@ -23,7 +24,7 @@
   position: fixed;
   inset: 0;
   overflow-x: scroll;
-  overflow-y: hidden;
+  overflow-y: auto;
 }
 
 .column-notification-host {
@@ -449,10 +450,16 @@
 }
 
 :where(.column-workspace__item:has(> [data-card-activation])) {
+  -webkit-tap-highlight-color: transparent;
   box-shadow: var(--column-card-shadow);
   transition:
     border-color var(--column-card-border-transition-duration) ease,
     box-shadow var(--column-card-shadow-transition-duration) ease;
+}
+
+.column-workspace__item:has(> [data-card-activation])
+  :is(button, a, input, select, textarea):not([data-card-activation]) {
+  -webkit-tap-highlight-color: var(--column-nested-action-tap-highlight);
 }
 
 .column-result-card__body {

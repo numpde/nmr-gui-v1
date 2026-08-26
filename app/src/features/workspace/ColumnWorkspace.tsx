@@ -95,6 +95,7 @@ import { WorkspaceColumnWidthControl } from "./WorkspaceColumnWidthControl";
 
 const PROVIDER_OFFERING_PREVIEW_LINE_COUNT = 3;
 const PROVIDER_OFFERING_REVEAL_LINE_COUNT = 12;
+const HORIZONTAL_PAN_ADMISSION_PX = 6;
 
 export const ColumnWorkspaceView = forwardRef<
   CredentialImportViewHandle,
@@ -116,6 +117,9 @@ export const ColumnWorkspaceView = forwardRef<
   ] = useIdentityColorKey(identityColorScope);
   const workspaceViewportRef = useRef<HTMLElement>(null);
   const horizontalPan = useRef<{
+    phase: "pending" | "panning";
+    startClientX: number;
+    startClientY: number;
     lastClientX: number;
     lastEventTime: number;
     pointerId: number;
@@ -173,26 +177,51 @@ export const ColumnWorkspaceView = forwardRef<
   }, [jobCreateCardVisible, jobDetailsTarget]);
 
   function beginHorizontalPan(event: ReactPointerEvent<HTMLElement>): void {
-    stopHorizontalInertia();
     if (
       event.button !== 0 ||
-      event.isPrimary === false ||
+      event.isPrimary === false
+    ) return;
+    stopHorizontalInertia();
+    if (horizontalPan.current?.phase === "panning") return;
+    horizontalPan.current = null;
+    if (
       !(event.target instanceof Element) ||
       !event.target.hasAttribute("data-horizontal-pan-background")
     ) return;
     horizontalPan.current = {
+      phase: "pending",
+      startClientX: event.clientX,
+      startClientY: event.clientY,
       lastClientX: event.clientX,
       lastEventTime: event.timeStamp,
       pointerId: event.pointerId,
       velocity: 0
     };
-    event.currentTarget.setPointerCapture(event.pointerId);
-    event.currentTarget.dataset.panning = "true";
   }
 
   function continueHorizontalPan(event: ReactPointerEvent<HTMLElement>): void {
     const pan = horizontalPan.current;
     if (pan === null || pan.pointerId !== event.pointerId) return;
+    if ((event.buttons & 1) === 0) {
+      horizontalPan.current = null;
+      return;
+    }
+    if (pan.phase === "pending") {
+      const horizontalDistance = Math.abs(event.clientX - pan.startClientX);
+      const verticalDistance = Math.abs(event.clientY - pan.startClientY);
+      if (
+        Math.max(horizontalDistance, verticalDistance) <
+        HORIZONTAL_PAN_ADMISSION_PX
+      ) return;
+      if (horizontalDistance <= verticalDistance) {
+        horizontalPan.current = null;
+        return;
+      }
+      pan.phase = "panning";
+      event.currentTarget.ownerDocument.getSelection()?.removeAllRanges();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      event.currentTarget.dataset.panning = "true";
+    }
     event.preventDefault();
     const previousScrollLeft = event.currentTarget.scrollLeft;
     event.currentTarget.scrollLeft += pan.lastClientX - event.clientX;
@@ -211,6 +240,7 @@ export const ColumnWorkspaceView = forwardRef<
     const pan = horizontalPan.current;
     if (pan === null || pan.pointerId !== event.pointerId) return;
     horizontalPan.current = null;
+    if (pan.phase === "pending") return;
     delete event.currentTarget.dataset.panning;
     const releaseVelocity = pan.velocity * Math.pow(
       0.92,
@@ -221,8 +251,9 @@ export const ColumnWorkspaceView = forwardRef<
 
   function cancelHorizontalPan(event: ReactPointerEvent<HTMLElement>): void {
     if (horizontalPan.current?.pointerId !== event.pointerId) return;
+    const wasPanning = horizontalPan.current.phase === "panning";
     horizontalPan.current = null;
-    delete event.currentTarget.dataset.panning;
+    if (wasPanning) delete event.currentTarget.dataset.panning;
   }
 
   function startHorizontalInertia(

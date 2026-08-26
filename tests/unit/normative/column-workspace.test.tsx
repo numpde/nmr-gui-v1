@@ -1146,9 +1146,35 @@ describe("ColumnWorkspace", () => {
       isPrimary: true,
       pointerId: 1
     });
-    fireEvent.pointerMove(viewport, { clientX: 140, pointerId: 1 });
+    expect(setPointerCapture).not.toHaveBeenCalled();
+    expect(viewport.dataset.panning).toBeUndefined();
+    const jitterWasNotCancelled = fireEvent.pointerMove(viewport, {
+      clientX: 237,
+      clientY: 2,
+      buttons: 1,
+      pointerId: 1
+    });
+    expect(jitterWasNotCancelled).toBe(true);
+    expect(viewport.scrollLeft).toBe(0);
+    expect(setPointerCapture).not.toHaveBeenCalled();
+    expect(viewport.dataset.panning).toBeUndefined();
+    const horizontalMoveWasCancelled = fireEvent.pointerMove(viewport, {
+      clientX: 140,
+      clientY: 0,
+      buttons: 1,
+      pointerId: 1
+    });
+    expect(horizontalMoveWasCancelled).toBe(false);
     expect(viewport.scrollLeft).toBe(100);
+    expect(viewport.dataset.panning).toBe("true");
+    fireEvent.pointerDown(users, {
+      button: 0,
+      isPrimary: false,
+      pointerId: 2
+    });
+    expect(viewport.dataset.panning).toBe("true");
     fireEvent.pointerUp(viewport, { pointerId: 1 });
+    expect(viewport.dataset.panning).toBeUndefined();
     advanceInertia?.(performance.now());
     expect(viewport.scrollLeft).toBeGreaterThan(100);
     const inertialScrollLeft = viewport.scrollLeft;
@@ -1156,12 +1182,12 @@ describe("ColumnWorkspace", () => {
       button: 0,
       clientX: 240,
       isPrimary: true,
-      pointerId: 2
+      pointerId: 6
     });
-    fireEvent.pointerMove(viewport, { clientX: 40, pointerId: 2 });
+    fireEvent.pointerMove(viewport, { clientX: 40, pointerId: 6 });
     expect(viewport.scrollLeft).toBe(inertialScrollLeft);
     expect(cancelAnimationFrame).toHaveBeenCalledOnce();
-    fireEvent.pointerCancel(activeUserCard, { pointerId: 2 });
+    fireEvent.pointerCancel(activeUserCard, { pointerId: 6 });
     fireEvent.pointerDown(viewport, {
       button: 0,
       clientX: 400,
@@ -1169,6 +1195,45 @@ describe("ColumnWorkspace", () => {
       pointerId: 3
     });
     fireEvent.pointerMove(viewport, { clientX: 200, pointerId: 3 });
+    expect(viewport.scrollLeft).toBe(inertialScrollLeft);
+    expect(setPointerCapture).toHaveBeenCalledOnce();
+    fireEvent.pointerDown(users, {
+      button: 0,
+      clientX: 240,
+      clientY: 100,
+      isPrimary: true,
+      pointerId: 4
+    });
+    const verticalMoveWasNotCancelled = fireEvent.pointerMove(viewport, {
+      clientX: 238,
+      clientY: 140,
+      buttons: 1,
+      pointerId: 4
+    });
+    expect(verticalMoveWasNotCancelled).toBe(true);
+    fireEvent.pointerMove(viewport, {
+      clientX: 100,
+      clientY: 140,
+      buttons: 1,
+      pointerId: 4
+    });
+    expect(viewport.scrollLeft).toBe(inertialScrollLeft);
+    expect(viewport.dataset.panning).toBeUndefined();
+    expect(setPointerCapture).toHaveBeenCalledOnce();
+    fireEvent.pointerDown(users, {
+      button: 0,
+      clientX: 240,
+      clientY: 100,
+      isPrimary: true,
+      pointerId: 5
+    });
+    fireEvent.pointerLeave(viewport, { pointerId: 5 });
+    fireEvent.pointerMove(viewport, {
+      clientX: 140,
+      clientY: 100,
+      buttons: 0,
+      pointerId: 5
+    });
     expect(viewport.scrollLeft).toBe(inertialScrollLeft);
     expect(setPointerCapture).toHaveBeenCalledOnce();
     fireEvent.click(within(activeUserCard).getByText(principal));

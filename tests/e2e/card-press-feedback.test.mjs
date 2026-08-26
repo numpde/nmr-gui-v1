@@ -27,6 +27,7 @@ test("clickable cards share immediate press feedback without moving layout", {
     assert.ok(actionRest.activation.right <= actionRest.actions.left);
     assert.ok(actionRest.activation.right >= actionRest.content.right);
     assert.ok(actionRest.activation.top <= actionRest.content.top);
+    assert.notEqual(actionRest.actionTapHighlightColor, "rgba(0, 0, 0, 0)");
     assert.ok(actionRest.activation.bottom >= actionRest.content.bottom);
     assert.ok(actionRest.activation.bottom <= actionRest.card.bottom);
     assert.ok(actionRest.activation.left >= actionRest.card.left);
@@ -41,9 +42,18 @@ test("clickable cards share immediate press feedback without moving layout", {
       card.dataset.pressed = "true";
     });
     const pressed = await cardPresentation(page, "interactive");
+    const selectedBorderChannels = colorChannels(rest.borderColor);
 
     assert.ok(!rest.boxShadow.includes("inset"));
     assert.ok(pressed.boxShadow.includes("inset"));
+    assert.equal(selectedBorderChannels.length, 1);
+    assert.ok(!colorChannels(pressed.boxShadow)
+      .includes(selectedBorderChannels[0]));
+    assert.equal(rest.tapHighlightColor, "rgba(0, 0, 0, 0)");
+    assert.equal(
+      (await cardPresentation(page, "result")).tapHighlightColor,
+      "rgba(0, 0, 0, 0)"
+    );
     assert.equal(pressed.boxShadowTransitionDuration, "0s");
     assert.equal(pressed.borderTransitionDuration, "0.1s");
     assert.deepEqual(pressed.layout, rest.layout);
@@ -318,6 +328,7 @@ async function interactiveCardActionPresentation(page) {
     return {
       activation: rect(activation),
       actions: rect(actions),
+      actionTapHighlightColor: getComputedStyle(action).webkitTapHighlightColor,
       backgroundColor: getComputedStyle(action).backgroundColor,
       card: rect(card),
       content: rect(content),
@@ -347,6 +358,7 @@ async function cardPresentation(page, cardName) {
       throw new Error("Card feedback fixtures are incomplete.");
     }
     const style = getComputedStyle(card);
+    const activation = card.querySelector("[data-card-activation]");
     const transitionProperties = style.transitionProperty.split(", ");
     const transitionDurations = style.transitionDuration.split(", ");
     const transitionDuration = (property) => {
@@ -363,9 +375,18 @@ async function cardPresentation(page, cardName) {
       boxShadowTransitionDuration: transitionDuration("box-shadow"),
       layout: layout(card, sentinel),
       resultBackgroundColor: getComputedStyle(result).backgroundColor,
-      resultLayout: layout(result, sentinel)
+      resultLayout: layout(result, sentinel),
+      tapHighlightColor: activation === null
+        ? null
+        : getComputedStyle(activation).webkitTapHighlightColor
     };
   });
+}
+
+function colorChannels(value) {
+  return [...value.matchAll(/rgba?\(([^)]+)\)/gu)].map((match) =>
+    match[1].split(",").slice(0, 3).map((channel) => channel.trim()).join(",")
+  );
 }
 
 async function waitForInsetShadow(page, cardName, expected, phase) {
