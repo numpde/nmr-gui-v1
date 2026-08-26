@@ -109,6 +109,7 @@ export function ArmedDestructiveAction({
       type="button"
       className={[
         "secondary-button",
+        "destructive-action",
         className,
         armed ? "armed-destructive-action" : undefined
       ].filter((value) => value !== undefined).join(" ")}

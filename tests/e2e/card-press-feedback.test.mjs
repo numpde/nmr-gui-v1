@@ -20,6 +20,23 @@ test("clickable cards share immediate press feedback without moving layout", {
     await installCardFixtures(page);
 
     const rest = await cardPresentation(page, "interactive");
+    const actionRest = await interactiveCardActionPresentation(page);
+    assert.ok(actionRest.activation.width > 0);
+    assert.ok(actionRest.activation.height > 0);
+    assert.ok(actionRest.activation.left <= actionRest.content.left);
+    assert.ok(actionRest.activation.right <= actionRest.actions.left);
+    assert.ok(actionRest.activation.right >= actionRest.content.right);
+    assert.ok(actionRest.activation.top <= actionRest.content.top);
+    assert.ok(actionRest.activation.bottom >= actionRest.content.bottom);
+    assert.ok(actionRest.activation.bottom <= actionRest.card.bottom);
+    assert.ok(actionRest.activation.left >= actionRest.card.left);
+    assert.ok(actionRest.activation.top >= actionRest.card.top);
+    await page.locator("[data-test-card-action]").evaluate((action) => {
+      action.classList.add("armed-destructive-action");
+    });
+    const actionArmed = await interactiveCardActionPresentation(page);
+    assert.deepEqual(actionArmed.layout, actionRest.layout);
+    assert.notEqual(actionArmed.backgroundColor, actionRest.backgroundColor);
     await page.locator("[data-test-card=interactive]").evaluate((card) => {
       card.dataset.pressed = "true";
     });
@@ -175,6 +192,32 @@ test("clickable cards share immediate press feedback without moving layout", {
     });
     assert.equal(focus.ownerOutline, "none");
     assert.equal(focus.surfaceOutline, "solid");
+    await desktopPage.keyboard.press("Tab");
+    const nestedActionFocus = await desktopPage.locator(
+      "[data-test-card=interactive]"
+    ).evaluate((card) => {
+      const action = card.querySelector("[data-test-card-action]");
+      if (!(action instanceof HTMLElement)) {
+        throw new Error("Interactive card action fixture is incomplete.");
+      }
+      const cardBounds = card.getBoundingClientRect();
+      const actionBounds = action.getBoundingClientRect();
+      const style = getComputedStyle(action);
+      const focusOutset = parseFloat(style.outlineWidth) +
+        parseFloat(style.outlineOffset);
+      return {
+        active: document.activeElement === action,
+        insideCard:
+          actionBounds.left - focusOutset >= cardBounds.left &&
+          actionBounds.right + focusOutset <= cardBounds.right &&
+          actionBounds.top - focusOutset >= cardBounds.top &&
+          actionBounds.bottom + focusOutset <= cardBounds.bottom,
+        outlineStyle: style.outlineStyle
+      };
+    });
+    assert.equal(nestedActionFocus.active, true);
+    assert.equal(nestedActionFocus.insideCard, true);
+    assert.equal(nestedActionFocus.outlineStyle, "solid");
     await desktopContext.close();
   } finally {
     await browser.close();
@@ -203,7 +246,16 @@ async function installCardFixtures(page) {
     const content = document.createElement("div");
     content.className = "column-workspace__card-content";
     content.textContent = "Interactive card";
-    interactive.append(activation, content);
+    const actions = document.createElement("div");
+    actions.className = "column-workspace__actions";
+    actions.dataset.cardActions = "";
+    const action = document.createElement("button");
+    action.className =
+      "secondary-button destructive-action column-workspace__symbol-action";
+    action.dataset.testCardAction = "";
+    action.textContent = "×";
+    actions.append(action);
+    interactive.append(activation, content, actions);
 
     const result = document.createElement("article");
     result.className = "column-workspace__item column-result-card";
@@ -236,6 +288,46 @@ async function installCardFixtures(page) {
     card.setAttribute("aria-current", "true");
   });
   await waitForCardAnimations(page, "interactive");
+}
+
+async function interactiveCardActionPresentation(page) {
+  return page.locator("[data-test-card=interactive]").evaluate((card) => {
+    const activation = card.querySelector(":scope > [data-card-activation]");
+    const actions = card.querySelector(":scope > [data-card-actions]");
+    const content = card.querySelector(":scope > .column-workspace__card-content");
+    const action = actions?.querySelector("[data-test-card-action]");
+    if (
+      !(activation instanceof HTMLElement) ||
+      !(actions instanceof HTMLElement) ||
+      !(content instanceof HTMLElement) ||
+      !(action instanceof HTMLElement)
+    ) {
+      throw new Error("Interactive card action fixture is incomplete.");
+    }
+    const rect = (element) => {
+      const bounds = element.getBoundingClientRect();
+      return {
+        bottom: bounds.bottom,
+        height: bounds.height,
+        left: bounds.left,
+        right: bounds.right,
+        top: bounds.top,
+        width: bounds.width
+      };
+    };
+    return {
+      activation: rect(activation),
+      actions: rect(actions),
+      backgroundColor: getComputedStyle(action).backgroundColor,
+      card: rect(card),
+      content: rect(content),
+      layout: {
+        action: rect(action),
+        actions: rect(actions),
+        card: rect(card)
+      }
+    };
+  });
 }
 
 async function cardPresentation(page, cardName) {

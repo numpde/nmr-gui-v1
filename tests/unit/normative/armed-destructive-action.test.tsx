@@ -23,8 +23,11 @@ describe("ArmedDestructiveAction", () => {
     );
 
     const button = screen.getByRole("button", { name: "Delete Job" });
+    expect(button.classList.contains("destructive-action")).toBe(true);
+    expect(button.classList.contains("armed-destructive-action")).toBe(false);
     await user.click(button);
     expect(button.getAttribute("aria-pressed")).toBe("true");
+    expect(button.classList.contains("armed-destructive-action")).toBe(true);
     expect(onConfirm).not.toHaveBeenCalled();
 
     await user.click(button);

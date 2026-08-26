@@ -89,7 +89,7 @@ export function InteractiveCard({
     ) return;
     cancelScheduledFeedbackClear();
     pointerGesture.current = null;
-    if (disabled || targetIsInteractive(event.target)) {
+    if (disabled || targetBlocksCardActivation(event.target)) {
       setPressFeedbackVisible(false);
       return;
     }
@@ -135,7 +135,7 @@ export function InteractiveCard({
   function activateUnlessDragging(event: MouseEvent<HTMLElement>): void {
     const gesture = pointerGesture.current;
     pointerGesture.current = null;
-    if (disabled || targetIsInteractive(event.target)) return;
+    if (disabled || targetBlocksCardActivation(event.target)) return;
     const dragged = gesture !== null && (
       gesture.dragged ||
       movedBeyondTapTolerance(gesture, event.clientX, event.clientY)
@@ -179,7 +179,9 @@ export function InteractiveCard({
       />
       <div className="column-workspace__card-content">{children}</div>
       {actions === undefined ? null : (
-        <div className="column-workspace__actions">{actions}</div>
+        <div className="column-workspace__actions" data-card-actions>
+          {actions}
+        </div>
       )}
     </article>
   );
@@ -194,8 +196,8 @@ function movedBeyondTapTolerance(
     Math.abs(clientY - gesture.clientY) > TAP_MOVEMENT_TOLERANCE_PX;
 }
 
-function targetIsInteractive(target: EventTarget): boolean {
+function targetBlocksCardActivation(target: EventTarget): boolean {
   return target instanceof Element && target.closest(
-    "button, a, input, select, textarea"
+    "button, a, input, select, textarea, [data-card-actions]"
   ) !== null;
 }

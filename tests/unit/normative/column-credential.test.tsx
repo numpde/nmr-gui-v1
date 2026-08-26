@@ -181,11 +181,7 @@ describe("ColumnCredential", () => {
     const rememberedActions = forgetRemembered.parentElement;
     expect(rememberedActions).not.toBeNull();
     fireEvent.click(rememberedActions!);
-    expect(loadProjectsForCredential).toHaveBeenCalledWith(
-      "credential:user:remembered",
-      "sha256:remembered"
-    );
-    loadProjectsForCredential.mockClear();
+    expect(loadProjectsForCredential).not.toHaveBeenCalled();
     expect(forgetActive.textContent).toBe("×");
     expect(forgetRemembered.textContent).toBe("×");
     expect(retrySaving.textContent).toBe("↻");
