@@ -1294,6 +1294,8 @@ describe("ColumnWorkspace", () => {
     expect(resultLink.draggable).toBe(false);
     const resultCard = resultLink.closest("article");
     if (resultCard === null) throw new Error("Missing linked Result card.");
+    expect(resultCard.querySelector(":scope > [data-card-activation]"))
+      .toBe(resultLink);
     expect(within(resultLink).getByText("result.reference.v1")).toBeTruthy();
     const copyResultReference = within(resultCard).getByRole("button", {
       name: "Copy Result reference"

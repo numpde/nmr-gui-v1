@@ -1193,9 +1193,7 @@ function ColumnAnalysisResultCard({
   );
   return (
     <article
-      className={`column-workspace__item column-result-card${
-        href === undefined ? "" : " column-result-card--linked"
-      }`}
+      className="column-workspace__item column-result-card"
       style={providerIdentityColor(result.providerRef, identityColorKey)}
     >
       {href === undefined ? (

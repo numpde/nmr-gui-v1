@@ -2,6 +2,7 @@ import {
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
+  useEffect,
   useRef,
   useState
 } from "react";
@@ -11,9 +12,12 @@ import type { IdentityColorStyle } from "../../ui/identity-color";
 type PointerGesture = {
   clientX: number;
   clientY: number;
-  moved: boolean;
+  dragged: boolean;
   pointerId: number;
 };
+
+const ACTIVATION_FEEDBACK_DURATION_MS = 100;
+const TAP_MOVEMENT_TOLERANCE_PX = 4;
 
 export type InteractiveCardActivation =
   Readonly<{
@@ -37,60 +41,88 @@ export function InteractiveCard({
   identityColor?: IdentityColorStyle;
 }>) {
   const activationButton = useRef<HTMLButtonElement>(null);
+  const activationFeedbackTimeout = useRef<number | undefined>(undefined);
   const pointerGesture = useRef<PointerGesture | null>(null);
-  const [pressed, setPressed] = useState(false);
+  const [pressFeedbackVisible, setPressFeedbackVisible] = useState(false);
   const disabled = activation.disabled;
 
-  function rememberPointerOrigin(event: PointerEvent<HTMLElement>): void {
+  useEffect(() => {
+    return () => window.clearTimeout(activationFeedbackTimeout.current);
+  }, []);
+
+  function cancelActivationFeedbackTimeout(): void {
+    window.clearTimeout(activationFeedbackTimeout.current);
+    activationFeedbackTimeout.current = undefined;
+  }
+
+  function showActivationFeedback(): void {
+    cancelActivationFeedbackTimeout();
+    setPressFeedbackVisible(true);
+    activationFeedbackTimeout.current = window.setTimeout(() => {
+      activationFeedbackTimeout.current = undefined;
+      setPressFeedbackVisible(false);
+    }, ACTIVATION_FEEDBACK_DURATION_MS);
+  }
+
+  function beginPointerGesture(event: PointerEvent<HTMLElement>): void {
     if (
       event.button !== 0 ||
-      event.isPrimary === false ||
-      disabled ||
-      targetIsInteractive(event.target)
+      event.isPrimary === false
     ) return;
+    cancelActivationFeedbackTimeout();
+    pointerGesture.current = null;
+    if (disabled || targetIsInteractive(event.target)) {
+      setPressFeedbackVisible(false);
+      return;
+    }
     pointerGesture.current = {
       clientX: event.clientX,
       clientY: event.clientY,
-      moved: false,
+      dragged: false,
       pointerId: event.pointerId
     };
-    setPressed(true);
+    setPressFeedbackVisible(true);
   }
 
-  function rememberPointerMovement(event: PointerEvent<HTMLElement>): void {
+  function trackPointerGesture(event: PointerEvent<HTMLElement>): void {
     const gesture = pointerGesture.current;
     if (gesture === null || gesture.pointerId !== event.pointerId) return;
-    if (
-      Math.abs(event.clientX - gesture.clientX) > 4 ||
-      Math.abs(event.clientY - gesture.clientY) > 4
-    ) gesture.moved = true;
+    if (movedBeyondTapTolerance(gesture, event.clientX, event.clientY)) {
+      gesture.dragged = true;
+      setPressFeedbackVisible(false);
+    }
   }
 
-  function rememberPointerLeave(event: PointerEvent<HTMLElement>): void {
+  function hidePressFeedbackOnPointerLeave(
+    event: PointerEvent<HTMLElement>
+  ): void {
     if (pointerGesture.current?.pointerId !== event.pointerId) return;
-    setPressed(false);
+    setPressFeedbackVisible(false);
   }
 
   function cancelPointerGesture(event: PointerEvent<HTMLElement>): void {
     if (pointerGesture.current?.pointerId !== event.pointerId) return;
     pointerGesture.current = null;
-    setPressed(false);
+    setPressFeedbackVisible(false);
   }
 
-  function releasePointerPress(event: PointerEvent<HTMLElement>): void {
-    if (pointerGesture.current?.pointerId === event.pointerId) setPressed(false);
+  function hidePressFeedbackOnPointerUp(
+    event: PointerEvent<HTMLElement>
+  ): void {
+    if (pointerGesture.current?.pointerId === event.pointerId) {
+      setPressFeedbackVisible(false);
+    }
   }
 
   function activateUnlessDragging(event: MouseEvent<HTMLElement>): void {
-    if (targetIsInteractive(event.target)) return;
     const gesture = pointerGesture.current;
     pointerGesture.current = null;
-    const moved = gesture !== null && (
-      gesture.moved ||
-      Math.abs(event.clientX - gesture.clientX) > 4 ||
-      Math.abs(event.clientY - gesture.clientY) > 4
+    if (disabled || targetIsInteractive(event.target)) return;
+    const dragged = gesture !== null && (
+      gesture.dragged ||
+      movedBeyondTapTolerance(gesture, event.clientX, event.clientY)
     );
-    if (moved) {
+    if (dragged) {
       event.preventDefault();
       return;
     }
@@ -105,13 +137,13 @@ export function InteractiveCard({
       }`}
       style={identityColor}
       aria-current={activation.selected ? "true" : undefined}
-      data-pressed={pressed ? "true" : undefined}
+      data-pressed={pressFeedbackVisible ? "true" : undefined}
       onClick={activateUnlessDragging}
       onPointerCancel={cancelPointerGesture}
-      onPointerDown={rememberPointerOrigin}
-      onPointerLeave={rememberPointerLeave}
-      onPointerMove={rememberPointerMovement}
-      onPointerUp={releasePointerPress}
+      onPointerDown={beginPointerGesture}
+      onPointerLeave={hidePressFeedbackOnPointerLeave}
+      onPointerMove={trackPointerGesture}
+      onPointerUp={hidePressFeedbackOnPointerUp}
     >
       <button
         ref={activationButton}
@@ -123,6 +155,7 @@ export function InteractiveCard({
         disabled={activation.disabled}
         onClick={(event) => {
           event.stopPropagation();
+          showActivationFeedback();
           activation.onActivate();
         }}
       />
@@ -132,6 +165,15 @@ export function InteractiveCard({
       )}
     </article>
   );
+}
+
+function movedBeyondTapTolerance(
+  gesture: PointerGesture,
+  clientX: number,
+  clientY: number
+): boolean {
+  return Math.abs(clientX - gesture.clientX) > TAP_MOVEMENT_TOLERANCE_PX ||
+    Math.abs(clientY - gesture.clientY) > TAP_MOVEMENT_TOLERANCE_PX;
 }
 
 function targetIsInteractive(target: EventTarget): boolean {

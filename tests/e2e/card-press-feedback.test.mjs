@@ -1,0 +1,273 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { chromium } from "playwright";
+
+const COLUMN_WORKSPACE_URL = "http://127.0.0.1:8080/v1b";
+
+test("clickable cards share immediate press feedback without moving layout", {
+  timeout: 30_000
+}, async () => {
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({
+      hasTouch: true,
+      isMobile: true,
+      viewport: { width: 390, height: 844 }
+    });
+    const page = await context.newPage();
+    await page.goto(COLUMN_WORKSPACE_URL, { waitUntil: "load" });
+    await installCardFixtures(page);
+
+    const rest = await cardPresentation(page, "interactive");
+    await page.locator("[data-test-card=interactive]").evaluate((card) => {
+      card.dataset.pressed = "true";
+    });
+    const pressed = await cardPresentation(page, "interactive");
+
+    assert.ok(!rest.boxShadow.includes("inset"));
+    assert.ok(pressed.boxShadow.includes("inset"));
+    assert.equal(pressed.boxShadowTransitionDuration, "0s");
+    assert.equal(pressed.borderTransitionDuration, "0.1s");
+    assert.deepEqual(pressed.layout, rest.layout);
+    assert.equal(pressed.backgroundColor, rest.backgroundColor);
+    assert.equal(pressed.borderColor, rest.borderColor);
+    await page.locator(
+      "[data-test-card=interactive] > [data-card-activation]"
+    ).evaluate((activation) => { activation.disabled = true; });
+    const disabledAfterActivation = await cardPresentation(page, "interactive");
+    assert.ok(disabledAfterActivation.boxShadow.includes("inset"));
+    await page.locator(
+      "[data-test-card=interactive] > [data-card-activation]"
+    ).evaluate((activation) => { activation.disabled = false; });
+
+    await page.locator("[data-test-card=interactive]").evaluate((card) => {
+      delete card.dataset.pressed;
+    });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const reducedMotionRest = await cardPresentation(page, "interactive");
+    assert.equal(reducedMotionRest.borderTransitionDuration, "0s");
+    assert.equal(reducedMotionRest.boxShadowTransitionDuration, "0s");
+    await page.locator("[data-test-card=interactive]").evaluate((card) => {
+      card.dataset.pressed = "true";
+    });
+    const reducedMotion = await cardPresentation(page, "interactive");
+    assert.ok(reducedMotion.boxShadow.includes("inset"));
+    assert.equal(reducedMotion.borderTransitionDuration, "0s");
+    await page.locator("[data-test-card=interactive]").evaluate((card) => {
+      delete card.dataset.pressed;
+    });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+
+    const desktopContext = await browser.newContext({
+      viewport: { width: 900, height: 700 }
+    });
+    const desktopPage = await desktopContext.newPage();
+    await desktopPage.goto(COLUMN_WORKSPACE_URL, { waitUntil: "load" });
+    await installCardFixtures(desktopPage);
+    const desktopRest = await cardPresentation(desktopPage, "interactive");
+    const resultLink = desktopPage.locator("[data-test-card=result] a");
+    const linkBox = await resultLink.boundingBox();
+    assert.notEqual(linkBox, null);
+    await desktopPage.mouse.move(
+      linkBox.x + linkBox.width / 2,
+      linkBox.y + linkBox.height / 2
+    );
+    await desktopPage.mouse.down();
+    const resultPressed = await cardPresentation(desktopPage, "result");
+    assert.ok(resultPressed.boxShadow.includes("inset"));
+    assert.deepEqual(resultPressed.layout, desktopRest.resultLayout);
+    assert.equal(
+      resultPressed.backgroundColor,
+      desktopRest.resultBackgroundColor
+    );
+    await desktopPage.mouse.up();
+    await desktopPage.mouse.move(850, 650);
+    await waitForInsetShadow(desktopPage, "result", false, "Result release");
+
+    await desktopPage.locator(
+      "[data-test-card=interactive] .column-workspace__card-content"
+    ).hover();
+    await waitForInsetShadow(
+      desktopPage,
+      "interactive",
+      true,
+      "Interactive card hover"
+    );
+    const hovered = await cardPresentation(desktopPage, "interactive");
+    assert.deepEqual(hovered.layout, desktopRest.layout);
+    assert.equal(hovered.backgroundColor, desktopRest.backgroundColor);
+    assert.equal(hovered.borderColor, desktopRest.borderColor);
+
+    await resultLink.hover();
+    await waitForInsetShadow(
+      desktopPage,
+      "result",
+      true,
+      "Result card hover"
+    );
+    await desktopPage.locator("[data-test-card=result] button").hover();
+    await waitForInsetShadow(
+      desktopPage,
+      "result",
+      false,
+      "Nested Result control hover"
+    );
+
+    await desktopPage.locator(
+      "[data-test-card=interactive] .column-workspace__card-content"
+    ).hover();
+    await waitForInsetShadow(
+      desktopPage,
+      "interactive",
+      true,
+      "Interactive card before panning"
+    );
+    await desktopPage.locator(".column-workspace-viewport").evaluate(
+      (viewport) => { viewport.dataset.panning = "true"; }
+    );
+    await waitForInsetShadow(
+      desktopPage,
+      "interactive",
+      false,
+      "Workspace panning"
+    );
+
+    const activation = desktopPage.locator(
+      "[data-test-card=interactive] > [data-card-activation]"
+    );
+    await desktopPage.locator("body").evaluate((body) => {
+      body.tabIndex = -1;
+      body.focus();
+    });
+    await desktopPage.keyboard.press("Tab");
+    assert.equal(await activation.evaluate((owner) => (
+      document.activeElement === owner
+    )), true);
+    const focus = await desktopPage.locator(
+      "[data-test-card=interactive]"
+    ).evaluate((card) => {
+      const owner = card.querySelector(":scope > [data-card-activation]");
+      return {
+        ownerOutline: getComputedStyle(owner).outlineStyle,
+        surfaceOutline: getComputedStyle(card).outlineStyle
+      };
+    });
+    assert.equal(focus.ownerOutline, "none");
+    assert.equal(focus.surfaceOutline, "solid");
+    await desktopContext.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+async function installCardFixtures(page) {
+  await page.evaluate(() => {
+    const root = document.createElement("div");
+    root.className = "column-workspace-root";
+    document.body.replaceChildren(root);
+    const viewport = document.createElement("div");
+    viewport.className = "column-workspace-viewport";
+    const host = document.createElement("section");
+    host.className = "column-workspace__content";
+    host.style.cssText = "position:fixed;inset:0 auto auto 0;width:20rem;padding:1rem";
+
+    const interactive = document.createElement("article");
+    interactive.className =
+      "column-workspace__item column-workspace__interactive-card";
+    interactive.dataset.testCard = "interactive";
+    interactive.style.backgroundColor = "oklch(97.5% 0.035 120deg)";
+    const activation = document.createElement("button");
+    activation.className = "column-workspace__card-activation";
+    activation.dataset.cardActivation = "";
+    const content = document.createElement("div");
+    content.className = "column-workspace__card-content";
+    content.textContent = "Interactive card";
+    interactive.append(activation, content);
+
+    const result = document.createElement("article");
+    result.className = "column-workspace__item column-result-card";
+    result.dataset.testCard = "result";
+    result.style.backgroundColor = "oklch(97.5% 0.035 240deg)";
+    const link = document.createElement("a");
+    link.className = "column-result-card__body column-result-card__link";
+    link.dataset.cardActivation = "";
+    link.href = "#pressed-result";
+    link.target = "_blank";
+    link.textContent = "Linked Result card";
+    link.addEventListener("click", (event) => event.preventDefault());
+    const copy = document.createElement("button");
+    copy.className = "copy-value-button";
+    copy.textContent = "Copy";
+    result.append(link, copy);
+
+    const sentinel = document.createElement("div");
+    sentinel.dataset.testSentinel = "";
+    host.append(interactive, result, sentinel);
+    viewport.append(host);
+    root.replaceChildren(viewport);
+  });
+  await page.waitForFunction(() => {
+    const card = document.querySelector("[data-test-card=interactive]");
+    return card !== null &&
+      getComputedStyle(card).boxShadow !== "none";
+  }, undefined, { timeout: 2_000 });
+  await page.locator("[data-test-card=interactive]").evaluate(async (card) => {
+    card.setAttribute("aria-current", "true");
+    await Promise.all(card.getAnimations().map((animation) => (
+      animation.finished
+    )));
+  });
+}
+
+async function cardPresentation(page, cardName) {
+  return page.locator(`[data-test-card=${cardName}]`).evaluate((card) => {
+    function layout(element, sentinel) {
+      return {
+        height: element.offsetHeight,
+        left: element.offsetLeft,
+        sentinelTop: sentinel.offsetTop,
+        top: element.offsetTop,
+        width: element.offsetWidth
+      };
+    }
+    const result = document.querySelector("[data-test-card=result]");
+    const sentinel = document.querySelector("[data-test-sentinel]");
+    if (!(result instanceof HTMLElement) || !(sentinel instanceof HTMLElement)) {
+      throw new Error("Card feedback fixtures are incomplete.");
+    }
+    const style = getComputedStyle(card);
+    const transitionProperties = style.transitionProperty.split(", ");
+    const transitionDurations = style.transitionDuration.split(", ");
+    const transitionDuration = (property) => {
+      const index = transitionProperties.indexOf(property);
+      return index === -1
+        ? undefined
+        : transitionDurations[index % transitionDurations.length];
+    };
+    return {
+      backgroundColor: style.backgroundColor,
+      borderColor: style.borderColor,
+      borderTransitionDuration: transitionDuration("border-color"),
+      boxShadow: style.boxShadow,
+      boxShadowTransitionDuration: transitionDuration("box-shadow"),
+      layout: layout(card, sentinel),
+      resultBackgroundColor: getComputedStyle(result).backgroundColor,
+      resultLayout: layout(result, sentinel)
+    };
+  });
+}
+
+async function waitForInsetShadow(page, cardName, expected, phase) {
+  try {
+    await page.waitForFunction(({ cardName, expected }) => {
+      const card = document.querySelector(`[data-test-card=${cardName}]`);
+      return card !== null &&
+        getComputedStyle(card).boxShadow.includes("inset") === expected;
+    }, { cardName, expected }, { timeout: 2_000 });
+  } catch (error) {
+    throw new Error(`${phase} did not reach its expected card feedback state.`, {
+      cause: error
+    });
+  }
+}
