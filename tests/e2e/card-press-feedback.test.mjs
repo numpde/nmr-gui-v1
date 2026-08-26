@@ -73,9 +73,16 @@ test("clickable cards share immediate press feedback without moving layout", {
       linkBox.x + linkBox.width / 2,
       linkBox.y + linkBox.height / 2
     );
+    await waitForInsetShadow(
+      desktopPage,
+      "result",
+      true,
+      "Result card before press"
+    );
+    const resultHovered = await cardPresentation(desktopPage, "result");
     await desktopPage.mouse.down();
     const resultPressed = await cardPresentation(desktopPage, "result");
-    assert.ok(resultPressed.boxShadow.includes("inset"));
+    assert.notEqual(resultPressed.boxShadow, resultHovered.boxShadow);
     assert.deepEqual(resultPressed.layout, desktopRest.resultLayout);
     assert.equal(
       resultPressed.backgroundColor,
@@ -98,6 +105,23 @@ test("clickable cards share immediate press feedback without moving layout", {
     assert.deepEqual(hovered.layout, desktopRest.layout);
     assert.equal(hovered.backgroundColor, desktopRest.backgroundColor);
     assert.equal(hovered.borderColor, desktopRest.borderColor);
+    await desktopPage.locator("[data-test-card=interactive]").evaluate(
+      (card) => { card.dataset.pressed = "true"; }
+    );
+    const interactivePressed = await cardPresentation(
+      desktopPage,
+      "interactive"
+    );
+    assert.notEqual(interactivePressed.boxShadow, hovered.boxShadow);
+    assert.deepEqual(interactivePressed.layout, desktopRest.layout);
+    assert.equal(
+      interactivePressed.backgroundColor,
+      desktopRest.backgroundColor
+    );
+    assert.equal(interactivePressed.borderColor, desktopRest.borderColor);
+    await desktopPage.locator("[data-test-card=interactive]").evaluate(
+      (card) => { delete card.dataset.pressed; }
+    );
 
     await resultLink.hover();
     await waitForInsetShadow(

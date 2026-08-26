@@ -41,27 +41,35 @@ export function InteractiveCard({
   identityColor?: IdentityColorStyle;
 }>) {
   const activationButton = useRef<HTMLButtonElement>(null);
+  const activationFeedbackFrame = useRef<number | undefined>(undefined);
   const activationFeedbackTimeout = useRef<number | undefined>(undefined);
   const pointerGesture = useRef<PointerGesture | null>(null);
   const [pressFeedbackVisible, setPressFeedbackVisible] = useState(false);
   const disabled = activation.disabled;
 
   useEffect(() => {
-    return () => window.clearTimeout(activationFeedbackTimeout.current);
+    return cancelScheduledActivationFeedback;
   }, []);
 
-  function cancelActivationFeedbackTimeout(): void {
+  function cancelScheduledActivationFeedback(): void {
+    if (activationFeedbackFrame.current !== undefined) {
+      window.cancelAnimationFrame(activationFeedbackFrame.current);
+      activationFeedbackFrame.current = undefined;
+    }
     window.clearTimeout(activationFeedbackTimeout.current);
     activationFeedbackTimeout.current = undefined;
   }
 
   function showActivationFeedback(): void {
-    cancelActivationFeedbackTimeout();
+    cancelScheduledActivationFeedback();
     setPressFeedbackVisible(true);
-    activationFeedbackTimeout.current = window.setTimeout(() => {
-      activationFeedbackTimeout.current = undefined;
-      setPressFeedbackVisible(false);
-    }, ACTIVATION_FEEDBACK_DURATION_MS);
+    activationFeedbackFrame.current = window.requestAnimationFrame(() => {
+      activationFeedbackFrame.current = undefined;
+      activationFeedbackTimeout.current = window.setTimeout(() => {
+        activationFeedbackTimeout.current = undefined;
+        setPressFeedbackVisible(false);
+      }, ACTIVATION_FEEDBACK_DURATION_MS);
+    });
   }
 
   function beginPointerGesture(event: PointerEvent<HTMLElement>): void {
@@ -69,7 +77,7 @@ export function InteractiveCard({
       event.button !== 0 ||
       event.isPrimary === false
     ) return;
-    cancelActivationFeedbackTimeout();
+    cancelScheduledActivationFeedback();
     pointerGesture.current = null;
     if (disabled || targetIsInteractive(event.target)) {
       setPressFeedbackVisible(false);

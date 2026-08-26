@@ -1,17 +1,20 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { InteractiveCard } from "../../../src/features/workspace/InteractiveCard";
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
 describe("InteractiveCard", () => {
   it("activates a touch tap when pointerleave follows pointerup", () => {
     vi.useFakeTimers();
+    const flushAnimationFrame = captureAnimationFrame();
     const onActivate = vi.fn();
     const { container, getByText } = renderCard(onActivate);
     const card = requireCard(container);
@@ -25,34 +28,53 @@ describe("InteractiveCard", () => {
 
     expect(onActivate).toHaveBeenCalledOnce();
     expect(card.dataset.pressed).toBe("true");
+    act(() => vi.advanceTimersByTime(100));
+    expect(card.dataset.pressed).toBe("true");
+    flushAnimationFrame();
     act(() => vi.advanceTimersByTime(99));
     expect(card.dataset.pressed).toBe("true");
     act(() => vi.advanceTimersByTime(1));
     expect(card.dataset.pressed).toBeUndefined();
   });
 
-  it("owns activation feedback at the activation button", () => {
+  it("keeps feedback visible after activation updates the card", () => {
     vi.useFakeTimers();
-    const onActivate = vi.fn();
-    const { container, getByRole } = renderCard(onActivate);
+    const flushAnimationFrame = captureAnimationFrame();
+    const { container, getByRole } = render(<StatefulCard />);
     const card = requireCard(container);
-    const activation = getByRole("button", { name: "Select Analysis" });
+    const activation = getByRole("button", {
+      name: "Select Analysis"
+    });
+    if (!(activation instanceof HTMLButtonElement)) {
+      throw new Error("InteractiveCard activation owner is not a button.");
+    }
 
     expect(card.querySelector(":scope > [data-card-activation]"))
       .toBe(activation);
     fireEvent.click(activation);
 
-    expect(onActivate).toHaveBeenCalledOnce();
+    expect(requireCard(container)).toBe(card);
+    expect(card.getAttribute("aria-current")).toBe("true");
+    expect(activation.disabled).toBe(true);
     expect(card.dataset.pressed).toBe("true");
+    act(() => vi.advanceTimersByTime(150));
+    expect(card.dataset.pressed).toBe("true");
+    flushAnimationFrame();
+    act(() => vi.advanceTimersByTime(99));
+    expect(card.dataset.pressed).toBe("true");
+    act(() => vi.advanceTimersByTime(1));
+    expect(card.dataset.pressed).toBeUndefined();
   });
 
   it("keeps a new physical press independent of prior feedback", () => {
     vi.useFakeTimers();
+    const flushAnimationFrame = captureAnimationFrame();
     const onActivate = vi.fn();
     const { container, getByRole } = renderCard(onActivate);
     const card = requireCard(container);
 
     fireEvent.click(getByRole("button", { name: "Select Analysis" }));
+    flushAnimationFrame();
     act(() => vi.advanceTimersByTime(50));
     fireEvent.pointerDown(card, touchPointer({ clientX: 40, clientY: 40 }));
     act(() => vi.advanceTimersByTime(50));
@@ -109,6 +131,22 @@ function renderCard(onActivate: () => void) {
   );
 }
 
+function StatefulCard() {
+  const [selected, setSelected] = useState(false);
+  return (
+    <InteractiveCard
+      activation={{
+        label: "Select Analysis",
+        disabled: selected,
+        selected,
+        onActivate: () => setSelected(true)
+      }}
+    >
+      <span>Analysis</span>
+    </InteractiveCard>
+  );
+}
+
 function requireCard(container: HTMLElement): HTMLElement {
   const card = container.querySelector<HTMLElement>("article");
   if (card === null) throw new Error("InteractiveCard did not render an article.");
@@ -129,5 +167,24 @@ function touchPointer({
     isPrimary: true,
     pointerId: 1,
     pointerType: "touch"
+  };
+}
+
+function captureAnimationFrame(): () => void {
+  let callback: FrameRequestCallback | undefined;
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((next) => {
+    callback = next;
+    return 1;
+  });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {
+    callback = undefined;
+  });
+  return () => {
+    if (callback === undefined) {
+      throw new Error("No activation feedback frame was scheduled.");
+    }
+    const scheduled = callback;
+    callback = undefined;
+    act(() => scheduled(0));
   };
 }

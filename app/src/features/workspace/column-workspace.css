@@ -448,7 +448,7 @@
   column-gap: 8px;
 }
 
-.column-workspace__item:has(> [data-card-activation]) {
+:where(.column-workspace__item:has(> [data-card-activation])) {
   box-shadow: var(--column-card-shadow);
   transition:
     border-color var(--column-card-border-transition-duration) ease,
@@ -525,12 +525,14 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .column-workspace-viewport:not([data-panning="true"])
-  .column-workspace__item:has(> [data-card-activation]):not(:has(
-    > [data-card-activation]:is(:disabled, [aria-disabled="true"])
-  )):not(:has(
-    :is(button, a, input, select, textarea):not([data-card-activation]):hover
-  )):hover {
+  :where(
+    .column-workspace-viewport:not([data-panning="true"])
+    .column-workspace__item:has(> [data-card-activation]):not(:has(
+      > [data-card-activation]:is(:disabled, [aria-disabled="true"])
+    )):not(:has(
+      :is(button, a, input, select, textarea):not([data-card-activation]):hover
+    ))
+  ):hover {
     box-shadow: var(--column-card-shadow-hover);
   }
 }
