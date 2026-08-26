@@ -144,6 +144,75 @@ test("column workspace keeps stable column and action layout", {
     assert.equal(draftCardStyles.initial.detailsHeight,
       draftCardStyles.active.detailsHeight);
 
+    const disclosureLayout = await page.evaluate(() => {
+      const content = document.querySelector(".column-workspace__content");
+      if (!(content instanceof HTMLElement)) {
+        throw new Error("Column workspace content is missing.");
+      }
+      const card = document.createElement("article");
+      card.className =
+        "column-workspace__item column-job-details__summary-card";
+      card.dataset.jobLifecycle = "persisted";
+      const primaryFacts = document.createElement("dl");
+      primaryFacts.className =
+        "column-workspace__facts column-job-details__facts " +
+        "column-job-details__selected-facts";
+      const primaryLabel = document.createElement("dt");
+      primaryLabel.textContent = "State";
+      const primaryValue = document.createElement("dd");
+      primaryValue.textContent = "Open";
+      primaryFacts.append(primaryLabel, primaryValue);
+      const disclosure = document.createElement("div");
+      disclosure.className = "column-inline-disclosure";
+      const secondary = document.createElement("section");
+      secondary.className =
+        "column-inline-disclosure__content column-job-details__secondary-facts";
+      secondary.hidden = true;
+      const secondaryFacts = document.createElement("dl");
+      secondaryFacts.className =
+        "column-workspace__facts column-job-details__facts " +
+        "column-job-details__selected-facts";
+      const secondaryLabel = document.createElement("dt");
+      secondaryLabel.textContent = "Request fingerprint";
+      const secondaryValue = document.createElement("dd");
+      secondaryValue.textContent = "sha256:example";
+      secondaryFacts.append(secondaryLabel, secondaryValue);
+      secondary.append(secondaryFacts);
+      const toggle = document.createElement("button");
+      toggle.className = "column-inline-disclosure__toggle";
+      toggle.textContent = "More";
+      disclosure.append(toggle, secondary);
+      card.append(primaryFacts, disclosure);
+      content.append(card);
+      const initial = {
+        cardLeft: card.getBoundingClientRect().left,
+        cardWidth: card.getBoundingClientRect().width,
+        cardHeight: card.getBoundingClientRect().height,
+        borderWidth: getComputedStyle(card).borderWidth,
+        primaryValueLeft: primaryValue.getBoundingClientRect().left
+      };
+      secondary.hidden = false;
+      const expanded = {
+        cardLeft: card.getBoundingClientRect().left,
+        cardWidth: card.getBoundingClientRect().width,
+        cardHeight: card.getBoundingClientRect().height,
+        borderWidth: getComputedStyle(card).borderWidth,
+        primaryValueLeft: primaryValue.getBoundingClientRect().left
+      };
+      card.remove();
+      return { initial, expanded };
+    });
+    assert.equal(disclosureLayout.initial.cardLeft,
+      disclosureLayout.expanded.cardLeft);
+    assert.equal(disclosureLayout.initial.cardWidth,
+      disclosureLayout.expanded.cardWidth);
+    assert.equal(disclosureLayout.initial.borderWidth,
+      disclosureLayout.expanded.borderWidth);
+    assert.equal(disclosureLayout.initial.primaryValueLeft,
+      disclosureLayout.expanded.primaryValueLeft);
+    assert.ok(disclosureLayout.expanded.cardHeight >
+      disclosureLayout.initial.cardHeight);
+
     const longCardLayout = await columns.last().evaluate((column) => {
       const body = column.querySelector(".column-workspace__body");
       const content = column.querySelector(".column-workspace__content");

@@ -814,16 +814,24 @@ describe("ColumnWorkspace", () => {
     expect(within(jobDetails).getByRole("button", { name: "Delete Job" })
       .getAttribute("aria-disabled")).toBe("true");
     view.rerender(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
-    fireEvent.click(within(jobDetails).getByRole("button", {
-      name: "Additional Job details"
-    }));
+    const moreJobDetails = within(jobDetails).getByRole("button", {
+      name: "Show more Additional Job details"
+    });
+    expect(moreJobDetails.textContent).toBe("More");
+    expect(moreJobDetails.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(moreJobDetails);
     const additionalJobDetails = within(jobDetails).getByRole("region", {
       name: "Additional Job details"
     });
-    expect(additionalJobDetails).toBe(document.activeElement);
-    expect(within(jobDetails).queryByRole("button", {
-      name: "Additional Job details"
-    })).toBeNull();
+    const lessJobDetails = within(jobDetails).getByRole("button", {
+      name: "Show less Additional Job details"
+    });
+    expect(lessJobDetails).toBe(moreJobDetails);
+    expect(lessJobDetails.textContent).toBe("Less");
+    expect(lessJobDetails.getAttribute("aria-expanded")).toBe("true");
+    expect(lessJobDetails.getAttribute("aria-controls"))
+      .toBe(additionalJobDetails.id);
+    expect(lessJobDetails.nextElementSibling).toBe(additionalJobDetails);
     expect(within(additionalJobDetails).getAllByRole("term").map((term) =>
       term.textContent
     )).toEqual([
@@ -833,13 +841,19 @@ describe("ColumnWorkspace", () => {
       "Request fingerprint",
       "Input fingerprint"
     ]);
+    fireEvent.click(lessJobDetails);
+    expect(within(jobDetails).queryByRole("region", {
+      name: "Additional Job details"
+    })).toBeNull();
+    expect(moreJobDetails.textContent).toBe("More");
+    expect(moreJobDetails.getAttribute("aria-expanded")).toBe("false");
     renderStateUpdate({ status: "idle" }, {
       ...(selectJobSnapshot(projectScope, createdJobFacts)!),
       specification: testJobSpecification("Created analysis input")
     });
     expect(within(jobDetails).getByText("Created reference job")).toBeTruthy();
     expect(within(jobDetails).getByRole("button", {
-      name: "Additional Job details"
+      name: "Show more Additional Job details"
     })).toBeTruthy();
     renderStateUpdate({ status: "idle" });
     const cancellationTarget = {

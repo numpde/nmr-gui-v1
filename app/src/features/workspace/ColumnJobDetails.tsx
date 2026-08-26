@@ -39,7 +39,7 @@ import {
 } from "./job-input-hints";
 import { AdmittedButton } from "../../ui/AdmittedButton";
 import { ColumnSymbolButton } from "./ColumnSymbolButton";
-import { ColumnOneWayDisclosure } from "./ColumnOneWayDisclosure";
+import { ColumnInlineDisclosure } from "./ColumnInlineDisclosure";
 import type { JobProviderSelectionPanelActions } from "./JobProviderSelectionPanel";
 import type { ColumnJobProviderSelection } from "./column-job-provider-selection";
 import type { JobProviderSelectionEditActions } from "./job-panel-bindings";
@@ -847,7 +847,7 @@ function providerDelta(
 function AdditionalJobDetails({
   facts
 }: Readonly<{ facts: SelectedJobDetailsView["facts"] }>) {
-  return <ColumnOneWayDisclosure
+  return <ColumnInlineDisclosure
     label="Additional Job details"
     className="column-job-details__secondary-facts"
   >
@@ -866,7 +866,7 @@ function AdditionalJobDetails({
         identifierLabel="Specification fingerprint"
       />
     </dl>
-  </ColumnOneWayDisclosure>;
+  </ColumnInlineDisclosure>;
 }
 
 function SelectedJobSpecification({

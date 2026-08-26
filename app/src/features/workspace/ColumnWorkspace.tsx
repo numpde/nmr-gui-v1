@@ -37,6 +37,7 @@ import {
   analysisResultRequestScope
 } from "./analysis-result-state";
 import { ColumnCredential } from "./ColumnCredential";
+import { ColumnDisclosureButton } from "./ColumnDisclosureButton";
 import { ColumnNotificationQueue } from "./ColumnNotificationQueue";
 import { ColumnExecutionAttempt } from "./ColumnExecutionAttempt";
 import {
@@ -1127,14 +1128,13 @@ function ProviderOfferingDescription({
       style={{ WebkitLineClamp: visibleLineCount }}
     >{description}</p>
     {hasMore || expanded ? (
-      <button
-        type="button"
-        className="column-provider-offering__toggle"
-        aria-expanded={hasMore ? undefined : true}
-        aria-controls={descriptionId}
-        aria-label={`${hasMore ? "Show more" : "Show less"} of ${providerLabel} offering`}
+      <ColumnDisclosureButton
+        label={`${hasMore ? "Show more" : "Show less"} of ${providerLabel} offering`}
+        text={hasMore ? "More" : "Less"}
+        controls={descriptionId}
+        {...(hasMore ? {} : { expanded: true })}
         onClick={revealMoreOrCollapse}
-      >{hasMore ? "More" : "Less"}</button>
+      />
     ) : null}
   </div>;
 }
