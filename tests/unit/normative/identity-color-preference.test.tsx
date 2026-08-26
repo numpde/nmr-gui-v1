@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { principalRef } from "../helpers/public-api-refs";
 import {
@@ -17,13 +17,19 @@ const secondScope: IdentityColorPreferenceScope = {
   principalRef: principalRef("principal:user:second")
 };
 
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  vi.useRealTimers();
 });
 
 describe("identity color preference", () => {
   it("retains and synchronizes each user's key", () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
     const renderedKeys: number[] = [];
     const view = render(
       <PreferenceProbe scope={firstScope} renderedKeys={renderedKeys} />
@@ -31,23 +37,45 @@ describe("identity color preference", () => {
 
     expect(screen.getByRole("status").textContent).toBe("0");
     fireEvent.click(screen.getByRole("button", { name: "Advance key" }));
+    act(() => vi.advanceTimersByTime(100));
+    fireEvent.click(screen.getByRole("button", { name: "Advance key" }));
+    act(() => vi.advanceTimersByTime(100));
+    fireEvent.click(screen.getByRole("button", { name: "Advance key" }));
+    expect(screen.getByRole("status").textContent).toBe("3");
+    expect(storedKeys()).toEqual([]);
+    act(() => vi.advanceTimersByTime(149));
+    expect(setItem).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(setItem).toHaveBeenCalledTimes(1);
     const firstStorageKey = onlyStoredKey();
+    expect(firstStorageKey).toBe(
+      "v1b.identity-color-key:" + JSON.stringify([
+        firstScope.apiOrigin,
+        firstScope.principalRef
+      ])
+    );
+    expect(localStorage.getItem(firstStorageKey)).toBe("3");
 
     renderedKeys.length = 0;
     view.rerender(
       <PreferenceProbe scope={secondScope} renderedKeys={renderedKeys} />
     );
     expect(screen.getByRole("status").textContent).toBe("0");
-    expect(renderedKeys).not.toContain(1);
+    expect(renderedKeys).not.toContain(3);
     fireEvent.click(screen.getByRole("button", { name: "Advance key" }));
+    expect(setItem).toHaveBeenCalledTimes(1);
+    view.rerender(
+      <PreferenceProbe scope={firstScope} renderedKeys={renderedKeys} />
+    );
+    expect(setItem).toHaveBeenCalledTimes(2);
     const secondStorageKey = storedKeys().find((key) => key !== firstStorageKey);
     if (secondStorageKey === undefined) {
       throw new Error("Missing second user's stored color key.");
     }
-    view.rerender(
-      <PreferenceProbe scope={firstScope} renderedKeys={renderedKeys} />
-    );
-    expect(screen.getByRole("status").textContent).toBe("1");
+    expect(screen.getByRole("status").textContent).toBe("3");
+    fireEvent.click(screen.getByRole("button", { name: "Advance key" }));
+    expect(screen.getByRole("status").textContent).toBe("4");
+    setItem.mockClear();
     localStorage.setItem(firstStorageKey, "72");
     fireEvent(window, new StorageEvent("storage", {
       key: firstStorageKey,
@@ -55,6 +83,10 @@ describe("identity color preference", () => {
       storageArea: localStorage
     }));
     expect(screen.getByRole("status").textContent).toBe("72");
+    setItem.mockClear();
+    act(() => vi.advanceTimersByTime(150));
+    expect(setItem).not.toHaveBeenCalled();
+    expect(localStorage.getItem(firstStorageKey)).toBe("72");
 
     localStorage.setItem(secondStorageKey, "invalid");
     view.rerender(
