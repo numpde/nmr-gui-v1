@@ -110,11 +110,19 @@
 
 .column-workspace__header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: 0.75rem;
   min-height: var(--column-control-size);
   padding: 1rem 0.7rem 0;
+}
+
+.column-workspace__header:has(> .column-workspace__actions:not(:empty)) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.column-workspace__actions:empty {
+  display: none;
 }
 
 .column-workspace__header h2,
@@ -259,8 +267,12 @@
 
 .column-provider-card {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
+}
+
+.column-provider-card:has(> .column-provider-card__selection) {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .column-provider-card__selection {
@@ -405,13 +417,19 @@
 .column-workspace__interactive-card {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   padding: 0;
   box-shadow: 0 1px 3px rgb(23 32 51 / 12%);
   transition:
     border-color 100ms ease,
     box-shadow 100ms ease,
     transform 60ms ease;
+}
+
+.column-workspace__interactive-card:has(
+  > .column-workspace__actions:not(:empty)
+) {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .column-job-card--submission,

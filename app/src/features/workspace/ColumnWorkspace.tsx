@@ -774,33 +774,36 @@ function ColumnWorkspaceControls({
                   </>
                 )}
               </div>
-              <span className="column-provider-card__selection">
-                {!providerSelection.visible || card.selected === null ? null :
-                  card.editable ? (
-                  <input
-                    type="checkbox"
-                    aria-label={`${card.label} selected for Job${
-                      card.unadvertised ? "; not currently advertised" : ""
-                    }`}
-                    checked={card.selected}
-                    disabled={card.editDisabled}
-                    onChange={(event) => providerSelectionPanel.actions
-                      .onToggleProvider(
-                        card.providerRef,
-                        event.currentTarget.checked
-                      )}
-                  />
-                ) : (
-                  <span className="column-provider-card__selection-marker">
-                    <span aria-hidden="true">{card.selected ? "✓" : "○"}</span>
-                    <span className="column-workspace__state-label">
-                      {card.label} is {card.selected
-                        ? "selected"
-                        : "not selected"} for Job
+              {!providerSelection.visible || card.selected === null ? null : (
+                <span className="column-provider-card__selection">
+                  {card.editable ? (
+                    <input
+                      type="checkbox"
+                      aria-label={`${card.label} selected for Job${
+                        card.unadvertised ? "; not currently advertised" : ""
+                      }`}
+                      checked={card.selected}
+                      disabled={card.editDisabled}
+                      onChange={(event) => providerSelectionPanel.actions
+                        .onToggleProvider(
+                          card.providerRef,
+                          event.currentTarget.checked
+                        )}
+                    />
+                  ) : (
+                    <span className="column-provider-card__selection-marker">
+                      <span aria-hidden="true">
+                        {card.selected ? "✓" : "○"}
+                      </span>
+                      <span className="column-workspace__state-label">
+                        {card.label} is {card.selected
+                          ? "selected"
+                          : "not selected"} for Job
+                      </span>
                     </span>
-                  </span>
-                )}
-              </span>
+                  )}
+                </span>
+              )}
             </article>
           ))}
           <ColumnCollectionState

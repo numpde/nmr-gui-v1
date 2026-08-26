@@ -705,9 +705,12 @@ describe("ColumnWorkspace", () => {
     />);
     expect((analysisCard as HTMLButtonElement).disabled).toBe(true);
     expect((refreshAnalyses as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(within(screen.getByRole("region", {
+    const providerCheckbox = within(screen.getByRole("region", {
       name: "Providers"
-    })).getByRole("checkbox"));
+    })).getByRole("checkbox");
+    expect(providerCheckbox.closest(".column-provider-card__selection"))
+      .not.toBeNull();
+    fireEvent.click(providerCheckbox);
     expect(toggleProvider).toHaveBeenCalledWith(providerDraft, provider, true);
     fireEvent.click(within(jobDetails).getByRole("button", {
       name: "Save provider selection"
@@ -1035,6 +1038,26 @@ describe("ColumnWorkspace", () => {
       />
     );
     expect(within(analysisInput).getByText("◌")).toBeTruthy();
+    view.rerender(<ColumnWorkspaceView
+      snapshot={{
+        ...snapshot,
+        jobScoped: {
+          ...snapshot.jobScoped,
+          selectedJob: undefined,
+          currentJobScope: undefined,
+          providerSelection: {
+            workflow: { status: "idle" },
+            recovery: null
+          }
+        }
+      } as unknown as WorkspaceSnapshot}
+      commands={commands}
+    />);
+    const providerWithoutJob = within(screen.getByRole("region", {
+      name: "Providers"
+    })).getByRole("article");
+    expect(providerWithoutJob.querySelector(".column-provider-card__selection"))
+      .toBeNull();
     const changedUserSnapshot = {
       ...snapshot,
       projectScope: {
@@ -1154,6 +1177,8 @@ describe("ColumnWorkspace", () => {
       name: "Providers"
     })).getByRole("article");
     expect(within(providerCard).getByText("Reference provider")).toBeTruthy();
+    expect(providerCard.querySelector(".column-provider-card__selection"))
+      .not.toBeNull();
     const providerInfo = within(providerCard).getByRole("img", {
       name: "About Reference provider"
     });
