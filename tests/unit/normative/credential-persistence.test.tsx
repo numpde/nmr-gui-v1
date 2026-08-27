@@ -152,7 +152,7 @@ describe("credential persistence", () => {
     expect(store.read).toHaveBeenCalledTimes(2);
   });
 
-  it("marks an unresolved remember conflict for exact retry", async () => {
+  it("reports an unresolved remember conflict and retains its exact retry", async () => {
     const credential = await importClientSigningJson(CLIENT_SIGNING_JSON);
     const initial = { revision: 0, credentials: [] };
     const conflicted = { revision: 1, credentials: [] };

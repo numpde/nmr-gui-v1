@@ -296,7 +296,6 @@ function setup(
     runJobRead,
     applyCommittedJobSelection,
     armTabLocalRecovery,
-    reportCommitted,
     reportDefinitiveFailure,
     cancelJobCreate,
     beginJobCreate,

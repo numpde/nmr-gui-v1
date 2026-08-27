@@ -547,7 +547,7 @@ describe("Job-cancellation coordinator", () => {
     );
   });
 
-  it("cancels deferred signing without handoff evidence and releases once", async () => {
+  it("admits preparation cancellation before cancelling deferred signing", async () => {
     const signing = deferred<Rfc9421SignedRequest<"PUT", undefined>>();
     const preparer = requestPreparer();
     preparer.put.mockImplementation(() => signing.promise);
@@ -737,7 +737,7 @@ describe("Job-cancellation coordinator", () => {
   });
 
   it.each(["stop-waiting", "context-reset"] as const)(
-    "suppresses a late runner result after %s",
+    "commits %s before suppressing a late runner result",
     async (interruption) => {
       const result = deferred<JobCancellationResult>();
       const test = setup();

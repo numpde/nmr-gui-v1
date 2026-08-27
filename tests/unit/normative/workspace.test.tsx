@@ -1756,7 +1756,7 @@ describe("Workspace credential and signed workflows", () => {
     expect(details.value).not.toContain("sig-abc=:secret:");
   });
 
-  it("signs and runs a job-create request with body-bearing signing material", async () => {
+  it("signs, runs, and reports a fresh job-create request", async () => {
     const user = userEvent.setup();
     let handoffWasGuarded = false;
     const buildSigningMaterial = vi.fn<typeof buildRfc9421SigningMaterial>(buildRfc9421SigningMaterial);
@@ -2688,7 +2688,7 @@ describe("Workspace credential and signed workflows", () => {
     expect(details.value).toContain('"cause": "aggregation-conflict"');
   });
 
-  it("does not invent a current selected snapshot from a replay receipt", async () => {
+  it("reports a replay receipt without inventing a selected snapshot", async () => {
     const user = userEvent.setup();
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
