@@ -121,11 +121,25 @@ describe("ResultViewer", () => {
       name: "Card color key"
     }).getAttribute("aria-valuenow")).toBe("4");
     expect(restoredJobDetails.style.backgroundColor).toBe(changedColor);
-    expect(screen.getByRole("status", { name: "Loading result" })).toBeTruthy();
+    const pendingResultDetails = screen.getByRole("region", {
+      name: "Result details"
+    });
+    expect(within(pendingResultDetails).getByLabelText(route.analysisResultRef))
+      .toBeTruthy();
+    expect(screen.getByRole("status", {
+      name: "Loading result details"
+    })).toBeTruthy();
     finishResult(successfulResultResource());
     const resultDetails = await screen.findByRole("region", {
       name: "Result details"
     });
+    expect(screen.getByRole("heading", {
+      level: 1,
+      name: "Result details"
+    })).toBeTruthy();
+    expect(resultDetails.compareDocumentPosition(restoredJobDetails) &
+      Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(screen.getAllByLabelText(route.analysisResultRef)).toHaveLength(1);
     expect(within(resultDetails).getByLabelText(RESULT_PROVIDER_REF)).toBeTruthy();
     expect(await screen.findByText("hello")).toBeTruthy();
   });

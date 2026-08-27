@@ -7,7 +7,6 @@ import { principalRefForCredentialRef } from "../../auth/user-signing-import-con
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import { IdentityColorKeyControl } from "../../ui/IdentityColorKeyControl";
-import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { PreferenceControlDock } from "../../ui/PreferenceControlDock";
 import { StatusMark } from "../../ui/StatusDisplay";
 import {
@@ -123,9 +122,11 @@ export function ResultViewer({
     // explicit attempt starts another command.
   }, [attempt, ports, targetKey]);
 
-  const retryAvailable = visibleSettlement.loadMessage !== undefined ||
-    visibleSettlement.job?.status === "error" ||
-    visibleSettlement.result?.status === "error";
+  const resultRetryAvailable = visibleSettlement.result?.status === "error";
+  const retryAvailable = !resultRetryAvailable && (
+    visibleSettlement.loadMessage !== undefined ||
+    visibleSettlement.job?.status === "error"
+  );
   const noResourceSettled = visibleSettlement.job === undefined &&
     visibleSettlement.result === undefined;
 
@@ -140,15 +141,8 @@ export function ResultViewer({
       </PreferenceControlDock>
       <main
         className="result-viewer"
-        aria-labelledby="result-viewer-title"
+        aria-label="Result"
       >
-      <header className="result-viewer__header">
-        <h1 id="result-viewer-title">Result</h1>
-        <dl>
-          <dt>Result</dt>
-          <dd><OpaqueIdentifier value={route.analysisResultRef} label="result reference" /></dd>
-        </dl>
-      </header>
       {noResourceSettled && visibleSettlement.loadMessage !== undefined ? (
         <div className="result-viewer__state" role="alert">
           <p className="message-error">{visibleSettlement.loadMessage}</p>
@@ -172,14 +166,18 @@ export function ResultViewer({
               visibleSettlement.loadMessage
             }</p>
           )}
+          <ResultDetails
+            analysisResultRef={route.analysisResultRef}
+            resource={visibleSettlement.result}
+            identityColorKey={identityColorKey}
+            retryBusy={visibleSettlement.loading}
+            onRetry={() => setAttempt((value) => value + 1)}
+          />
           <JobContext
             resource={visibleSettlement.job}
             identityColorKey={identityColorKey}
           />
-          <ResultContent
-            resource={visibleSettlement.result}
-            identityColorKey={identityColorKey}
-          />
+          <ResultContent resource={visibleSettlement.result} />
           {retryAvailable ? (
             <div className="result-viewer__retry">
               <button
@@ -309,47 +307,73 @@ function JobContext({
   );
 }
 
-function ResultContent({
+function ResultDetails({
+  analysisResultRef,
   resource,
-  identityColorKey
+  identityColorKey,
+  retryBusy,
+  onRetry
 }: Readonly<{
+  analysisResultRef: ResultViewerRoute["analysisResultRef"];
   resource: ViewerResource<JobAnalysisResultReadSuccess> | undefined;
   identityColorKey: number;
+  retryBusy: boolean;
+  onRetry: () => void;
 }>) {
-  if (resource === undefined) {
-    return <LoadingResource label="Loading result" />;
-  }
-  if (resource.status === "error") {
-    return <div className="result-viewer__state" role="alert">
-      <p className="message-error">{resource.message}</p>
-    </div>;
-  }
+  const resultColor = resource?.status === "success"
+    ? providerIdentityColor(resource.response.providerRef, identityColorKey)
+    : undefined;
   return (
-    <>
-      <section
-        className="result-viewer__card result-viewer__result-details"
-        style={providerIdentityColor(
-          resource.response.providerRef,
-          identityColorKey
-        )}
-        aria-labelledby="result-viewer-details-title"
-      >
-        <h2 id="result-viewer-details-title">Result details</h2>
-        <ResultProvenanceFacts
-          facts={resource.response}
-          className="result-viewer__facts"
-        />
-      </section>
-      <FeatureErrorBoundary
-        label="Result display"
-        retryLabel="Retry result rendering"
-      >
-        <ResultPresentation
-          source={resultPresentationSource(resource.response)}
-          headingLevel={2}
-        />
-      </FeatureErrorBoundary>
-    </>
+    <section
+      className="result-viewer__card result-viewer__result-details"
+      style={resultColor}
+      aria-labelledby="result-viewer-details-title"
+    >
+      <h1 id="result-viewer-details-title">Result details</h1>
+      <ResultProvenanceFacts
+        reference={analysisResultRef}
+        {...(resource?.status === "success"
+          ? { facts: resource.response }
+          : {})}
+        className="result-viewer__facts"
+      />
+      {resource === undefined ? (
+        <LoadingResource label="Loading result details" />
+      ) : resource.status === "error" ? (
+        <>
+          <p className="message-error" role="alert">{resource.message}</p>
+          <div className="result-viewer__retry">
+            <button
+              type="button"
+              disabled={retryBusy}
+              aria-busy={retryBusy}
+              onClick={onRetry}
+            >
+              Retry
+            </button>
+          </div>
+        </>
+      ) : null}
+    </section>
+  );
+}
+
+function ResultContent({
+  resource
+}: Readonly<{
+  resource: ViewerResource<JobAnalysisResultReadSuccess> | undefined;
+}>) {
+  if (resource?.status !== "success") return null;
+  return (
+    <FeatureErrorBoundary
+      label="Result display"
+      retryLabel="Retry result rendering"
+    >
+      <ResultPresentation
+        source={resultPresentationSource(resource.response)}
+        headingLevel={2}
+      />
+    </FeatureErrorBoundary>
   );
 }
 
