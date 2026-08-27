@@ -146,7 +146,7 @@ export function useScopedIntegerPreference(
   return [current.value, setValue, commit] as const;
 }
 
-export function scopedPreferenceScopeKey(
+function scopedPreferenceScopeKey(
   scope: ScopedPreferenceScope
 ): string {
   return JSON.stringify([scope.apiOrigin, scope.principalRef]);

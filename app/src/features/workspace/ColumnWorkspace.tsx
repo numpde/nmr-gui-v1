@@ -73,7 +73,6 @@ import {
   providerIdentityColor
 } from "../../ui/identity-color";
 import { useIdentityColorKey } from "../../ui/identity-color-preference";
-import { scopedPreferenceScopeKey } from "../../ui/scoped-integer-preference";
 import { ProviderInfo } from "./ProviderInfo";
 import { sameAnalysisProviderRequestScope } from "./analysis-provider-request-scope";
 import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
@@ -433,9 +432,7 @@ export const ColumnWorkspaceView = forwardRef<
   return (
     <>
       {preferenceScope === null ? null : (
-        <PreferenceControlDock key={scopedPreferenceScopeKey(
-          preferenceScope
-        )}>
+        <PreferenceControlDock>
           <IdentityColorKeyControl
             value={identityColorKey}
             onChange={setIdentityColorKey}

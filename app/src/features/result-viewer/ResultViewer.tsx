@@ -12,7 +12,6 @@ import { PreferenceControlDock } from "../../ui/PreferenceControlDock";
 import { StatusMark } from "../../ui/StatusDisplay";
 import { analysisIdentityColor } from "../../ui/identity-color";
 import { useIdentityColorKey } from "../../ui/identity-color-preference";
-import { scopedPreferenceScopeKey } from "../../ui/scoped-integer-preference";
 import { JobSummaryFacts } from "../job-details/JobSummaryFacts";
 import { ReadOnlyJobInput } from "../job-details/ReadOnlyJobInput";
 import { ResultPresentation } from "../workspace/result-presentation/ResultPresentation";
@@ -128,9 +127,7 @@ export function ResultViewer({
 
   return (
     <>
-      <PreferenceControlDock key={scopedPreferenceScopeKey(
-        identityColorScope
-      )}>
+      <PreferenceControlDock>
         <IdentityColorKeyControl
           value={identityColorKey}
           onChange={setIdentityColorKey}
