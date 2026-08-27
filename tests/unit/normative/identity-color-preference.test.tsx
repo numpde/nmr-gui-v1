@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useLayoutEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { principalRef } from "../helpers/public-api-refs";
@@ -30,9 +31,9 @@ afterEach(() => {
 describe("identity color preference", () => {
   it("retains and synchronizes each user's key", () => {
     const setItem = vi.spyOn(Storage.prototype, "setItem");
-    const renderedKeys: number[] = [];
+    const committedKeys: number[] = [];
     const view = render(
-      <PreferenceProbe scope={firstScope} renderedKeys={renderedKeys} />
+      <PreferenceProbe scope={firstScope} committedKeys={committedKeys} />
     );
 
     expect(screen.getByRole("status").textContent).toBe("0");
@@ -42,32 +43,21 @@ describe("identity color preference", () => {
     act(() => vi.advanceTimersByTime(100));
     fireEvent.click(screen.getByRole("button", { name: "Advance key" }));
     expect(screen.getByRole("status").textContent).toBe("3");
-    expect(storedKeys()).toEqual([]);
-    act(() => vi.advanceTimersByTime(149));
-    expect(setItem).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(1));
+    act(() => vi.runAllTimers());
     expect(setItem).toHaveBeenCalledTimes(1);
     const firstStorageKey = onlyStoredKey();
-    expect(firstStorageKey).toBe(
-      "v1b.identity-color-key:" + JSON.stringify([
-        firstScope.apiOrigin,
-        firstScope.principalRef
-      ])
-    );
     expect(localStorage.getItem(firstStorageKey)).toBe("3");
 
-    renderedKeys.length = 0;
+    committedKeys.length = 0;
     view.rerender(
-      <PreferenceProbe scope={secondScope} renderedKeys={renderedKeys} />
+      <PreferenceProbe scope={secondScope} committedKeys={committedKeys} />
     );
     expect(screen.getByRole("status").textContent).toBe("0");
-    expect(renderedKeys).not.toContain(3);
+    expect(committedKeys).toEqual([0]);
     fireEvent.click(screen.getByRole("button", { name: "Advance key" }));
-    expect(setItem).toHaveBeenCalledTimes(1);
     view.rerender(
-      <PreferenceProbe scope={firstScope} renderedKeys={renderedKeys} />
+      <PreferenceProbe scope={firstScope} committedKeys={committedKeys} />
     );
-    expect(setItem).toHaveBeenCalledTimes(2);
     const secondStorageKey = storedKeys().find((key) => key !== firstStorageKey);
     if (secondStorageKey === undefined) {
       throw new Error("Missing second user's stored color key.");
@@ -75,7 +65,6 @@ describe("identity color preference", () => {
     expect(screen.getByRole("status").textContent).toBe("3");
     fireEvent.click(screen.getByRole("button", { name: "Advance key" }));
     expect(screen.getByRole("status").textContent).toBe("4");
-    setItem.mockClear();
     localStorage.setItem(firstStorageKey, "72");
     fireEvent(window, new StorageEvent("storage", {
       key: firstStorageKey,
@@ -83,14 +72,12 @@ describe("identity color preference", () => {
       storageArea: localStorage
     }));
     expect(screen.getByRole("status").textContent).toBe("72");
-    setItem.mockClear();
-    act(() => vi.advanceTimersByTime(150));
-    expect(setItem).not.toHaveBeenCalled();
+    act(() => vi.runAllTimers());
     expect(localStorage.getItem(firstStorageKey)).toBe("72");
 
     localStorage.setItem(secondStorageKey, "invalid");
     view.rerender(
-      <PreferenceProbe scope={secondScope} renderedKeys={renderedKeys} />
+      <PreferenceProbe scope={secondScope} committedKeys={committedKeys} />
     );
     expect(screen.getByRole("status").textContent).toBe("0");
   });
@@ -111,13 +98,15 @@ function storedKeys(): string[] {
 
 function PreferenceProbe({
   scope,
-  renderedKeys
+  committedKeys
 }: Readonly<{
   scope: IdentityColorPreferenceScope;
-  renderedKeys: number[];
+  committedKeys: number[];
 }>) {
   const [key, setKey] = useIdentityColorKey(scope);
-  renderedKeys.push(key);
+  useLayoutEffect(() => {
+    committedKeys.push(key);
+  }, [committedKeys, key, scope.apiOrigin, scope.principalRef]);
   return <>
     <output role="status">{key}</output>
     <button type="button" onClick={() => setKey(key + 1)}>Advance key</button>

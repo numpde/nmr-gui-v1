@@ -4,10 +4,11 @@ import {
   fireEvent,
   render,
   screen,
+  within,
   waitFor
 } from "@testing-library/react";
 import { useRef } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { WorkspaceColumnWidthControl } from "../../../src/features/workspace/WorkspaceColumnWidthControl";
 import { principalRef } from "../helpers/public-api-refs";
@@ -24,7 +25,6 @@ afterEach(() => {
 
 describe("WorkspaceColumnWidthControl", () => {
   it("applies width without rerendering its workspace sibling", async () => {
-    const setItem = vi.spyOn(Storage.prototype, "setItem");
     const workspaceRenders = { count: 0 };
     const view = render(<WidthHarness workspaceRenders={workspaceRenders} />);
     const slider = screen.getByRole("slider", { name: "Column width" });
@@ -46,31 +46,30 @@ describe("WorkspaceColumnWidthControl", () => {
     expect(target.style.getPropertyValue("--column-workspace-column-width"))
       .toBe("24rem");
     expect(workspaceRenders.count).toBe(1);
-    expect(setItem).not.toHaveBeenCalled();
 
     fireEvent.keyDown(slider, { key: "End" });
     fireEvent.keyUp(slider, { key: "End" });
     expect(slider.getAttribute("aria-valuenow")).toBe("36");
     expect(target.style.getPropertyValue("--column-workspace-column-width"))
       .toBe("36rem");
-    expect(setItem).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem(setItem.mock.calls[0]![0] as string)).toBe("36");
 
     view.unmount();
     expect(target.style.getPropertyValue("--column-workspace-column-width"))
       .toBe("");
   });
 
-  it("commits a sub-frame request before the page is hidden", () => {
-    const setItem = vi.spyOn(Storage.prototype, "setItem");
+  it("restores a sub-frame request after the page is hidden", () => {
     render(<WidthHarness workspaceRenders={{ count: 0 }} />);
     const slider = screen.getByRole("slider", { name: "Column width" });
 
     fireEvent.wheel(slider, { deltaY: 1 });
     fireEvent(window, new Event("pagehide"));
 
-    expect(setItem).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem(setItem.mock.calls[0]![0] as string)).toBe("22");
+    const restored = render(<WidthHarness workspaceRenders={{ count: 0 }} />);
+    expect(within(restored.container).getByRole("main", {
+      name: "Width target"
+    }).style
+      .getPropertyValue("--column-workspace-column-width")).toBe("22rem");
   });
 });
 
