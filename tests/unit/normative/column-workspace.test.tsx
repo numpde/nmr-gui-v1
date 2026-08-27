@@ -1270,6 +1270,18 @@ describe("ColumnWorkspace", () => {
     animationFrames.flush(500);
     expect(viewport.scrollLeft).toBe(revealingScrollLeft);
     viewport.scrollLeft = 0;
+    fireEvent.click(within(activeUserCard).getByText(principal), { detail: 1 });
+    animationFrames.flush(600);
+    animationFrames.flush(800);
+    expect(viewport.scrollLeft).toBeGreaterThan(0);
+    fireEvent.wheel(screen.getByRole("slider", { name: "Column width" }), {
+      deltaY: 1
+    });
+    animationFrames.flush(900);
+    const widthInterruptedScrollLeft = viewport.scrollLeft;
+    animationFrames.flush(1_200);
+    expect(viewport.scrollLeft).toBe(widthInterruptedScrollLeft);
+    viewport.scrollLeft = 0;
     loadProjectsForCredential.mockClear();
     fireEvent.click(rememberedUser, { detail: 0 });
     expect(loadProjectsForCredential).toHaveBeenCalledWith(
