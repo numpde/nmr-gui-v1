@@ -45,7 +45,7 @@ export function useCredentialPersistence({
   credential: ImportedSigningCredential | null;
   store: RememberedSigningCredentialStore;
   onRestore: (credential: ImportedSigningCredential) => boolean;
-  onDefinitiveFailure?: (message: string) => void;
+  onDefinitiveFailure: (message: string) => void;
 }) {
   const [snapshot, setSnapshot] = useState<CredentialPersistenceSnapshot>(
     () => ({ apiOrigin, state: checkingState, credentials: Object.freeze([]) })
@@ -95,7 +95,7 @@ export function useCredentialPersistence({
       : "conflict" in next
         ? next.conflict
         : undefined;
-    if (message !== undefined) onDefinitiveFailureRef.current?.(message);
+    if (message !== undefined) onDefinitiveFailureRef.current(message);
   }
 
   useEffect(() => {

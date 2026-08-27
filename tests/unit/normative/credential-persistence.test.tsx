@@ -17,6 +17,7 @@ import {
 } from "../helpers/client-signing-credential";
 
 const API_ORIGIN = "https://api.example.test";
+const ignoreDefinitiveFailure = () => undefined;
 
 describe("credential persistence", () => {
   it("distinguishes a stored credential rejected by session admission", async () => {
@@ -29,7 +30,8 @@ describe("credential persistence", () => {
       apiOrigin: API_ORIGIN,
       credential: null,
       store,
-      onRestore: () => false
+      onRestore: () => false,
+      onDefinitiveFailure: ignoreDefinitiveFailure
     }));
 
     await waitFor(() => expect(result.current.state.status)
@@ -51,7 +53,8 @@ describe("credential persistence", () => {
         apiOrigin,
         credential: null,
         store: initial,
-        onRestore: () => false
+        onRestore: () => false,
+        onDefinitiveFailure: ignoreDefinitiveFailure
       }),
       { initialProps: { apiOrigin: API_ORIGIN } }
     );
@@ -91,7 +94,8 @@ describe("credential persistence", () => {
         apiOrigin: API_ORIGIN,
         credential: current,
         store,
-        onRestore: () => false
+        onRestore: () => false,
+        onDefinitiveFailure: ignoreDefinitiveFailure
       }),
       { initialProps: { current: null as typeof credential | null } }
     );
@@ -128,7 +132,8 @@ describe("credential persistence", () => {
       apiOrigin: API_ORIGIN,
       credential: null,
       store,
-      onRestore: () => false
+      onRestore: () => false,
+      onDefinitiveFailure: ignoreDefinitiveFailure
     }));
     await waitFor(() => expect(store.read).toHaveBeenCalledOnce());
 
@@ -156,11 +161,13 @@ describe("credential persistence", () => {
       kind: "conflict",
       snapshot: conflicted
     });
+    const onDefinitiveFailure = vi.fn();
     const { result } = renderHook(() => useCredentialPersistence({
       apiOrigin: API_ORIGIN,
       credential,
       store,
-      onRestore: () => false
+      onRestore: () => false,
+      onDefinitiveFailure
     }));
     await waitFor(() => expect(result.current.state.status)
       .toBe("session-only"));
@@ -172,6 +179,7 @@ describe("credential persistence", () => {
       retry: "remember"
     });
     expect("conflict" in result.current.state).toBe(true);
+    expect(onDefinitiveFailure).toHaveBeenCalledOnce();
   });
 
   it("rejects a second write before React commits busy state", async () => {
@@ -187,7 +195,8 @@ describe("credential persistence", () => {
       apiOrigin: API_ORIGIN,
       credential,
       store,
-      onRestore: () => false
+      onRestore: () => false,
+      onDefinitiveFailure: ignoreDefinitiveFailure
     }));
     await waitFor(() => expect(result.current.state.status)
       .toBe("session-only"));
