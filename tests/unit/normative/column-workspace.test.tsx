@@ -734,11 +734,7 @@ describe("ColumnWorkspace", () => {
     const selectedJobCard = within(jobDetails).getByText("Reference job")
       .closest("article");
     if (selectedJobCard === null) throw new Error("Missing selected Job card.");
-    const primaryFacts = selectedJobCard.querySelector<HTMLElement>(
-      ":scope > .column-job-details__facts"
-    );
-    if (primaryFacts === null) throw new Error("Missing primary Job facts.");
-    expect(within(primaryFacts).getAllByRole("term").map((term) =>
+    expect(within(selectedJobCard).getAllByRole("term").map((term) =>
       term.textContent
     )).toEqual(["State", "Analysis", "Reference", "Created"]);
     expect(within(jobDetails).getByText("Reference analysis input")).toBeTruthy();

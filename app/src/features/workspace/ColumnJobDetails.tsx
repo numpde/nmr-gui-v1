@@ -564,7 +564,7 @@ function ColumnJobDetailsLayout(props: ColumnJobDetailsLayoutProps) {
       data-job-lifecycle={lifecycle}
     >
       {description}
-      {facts}
+      <div className="column-job-details__fact-group">{facts}</div>
     </article>
     {lifecycle === "draft" ? (
       <div
@@ -597,41 +597,43 @@ function ColumnJobDescriptionEditor({
 }>) {
   return (
     <div className="column-job-description-editor">
-      <ColumnJobDescriptionInput
-        value={editor.draft}
-        readOnly={editor.busy}
-        invalid={editor.invalid}
-        describedBy="column-job-description-status"
-        onChange={editor.changeDraft}
-      />
+      <div className="column-job-description-editor__primary-row">
+        <ColumnJobDescriptionInput
+          value={editor.draft}
+          readOnly={editor.busy}
+          invalid={editor.invalid}
+          describedBy="column-job-description-status"
+          onChange={editor.changeDraft}
+        />
+        <div className="column-workspace__actions column-job-description-editor__actions">
+          <ColumnSymbolButton
+            label={editor.saveLabel}
+            symbol={<SaveDescriptionIcon />}
+            busy={editor.busy}
+            disabled={editor.saveDisabled}
+            onClick={() => actions.onSaveDescription(editor.draft)}
+          />
+          <ColumnSymbolButton
+            label={selected.descriptionUpdate.kind === "preparing"
+              ? "Cancel preparation"
+              : "Reset"}
+            symbol={<ResetDescriptionIcon />}
+            busy={false}
+            disabled={selected.descriptionUpdate.kind === "preparing"
+              ? false
+              : !editor.changed || editor.busy}
+            onClick={selected.descriptionUpdate.kind === "preparing"
+              ? actions.onCancelDescriptionPreparation
+              : editor.resetDraft}
+          />
+        </div>
+      </div>
       {editor.remoteChanged ? (
         <span role="alert">
           The saved description changed. Reset to discard your draft and use
           the saved version.
         </span>
       ) : null}
-      <div className="column-workspace__actions column-job-description-editor__actions">
-        <ColumnSymbolButton
-          label={editor.saveLabel}
-          symbol={<SaveDescriptionIcon />}
-          busy={editor.busy}
-          disabled={editor.saveDisabled}
-          onClick={() => actions.onSaveDescription(editor.draft)}
-        />
-        <ColumnSymbolButton
-          label={selected.descriptionUpdate.kind === "preparing"
-            ? "Cancel preparation"
-            : "Reset"}
-          symbol={<ResetDescriptionIcon />}
-          busy={false}
-          disabled={selected.descriptionUpdate.kind === "preparing"
-            ? false
-            : !editor.changed || editor.busy}
-          onClick={selected.descriptionUpdate.kind === "preparing"
-            ? actions.onCancelDescriptionPreparation
-            : editor.resetDraft}
-        />
-      </div>
       <span
         id="column-job-description-status"
         className="column-workspace__state-label"
