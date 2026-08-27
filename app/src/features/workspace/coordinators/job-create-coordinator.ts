@@ -193,7 +193,7 @@ export type JobCreateCoordinatorPorts = Readonly<{
     expectedSelection: JobSelectionTarget | undefined
   ) => CommittedJobSelectionOutcome;
   automaticallyReadCommittedJob: boolean;
-  reportCommitted: (committed: JobCreateCommittedWorkflow) => void;
+  reportCommitted: (replayed: boolean) => void;
   reportDefinitiveFailure: (message: string) => void;
 }>;
 
@@ -489,7 +489,7 @@ export function createJobCreateCoordinator(
         request
       )) return;
       if (settled.tag === "committed") {
-        ports.reportCommitted(settled);
+        ports.reportCommitted(settled.response.replayed);
       } else if (settled.tag === "rejected") {
         ports.reportDefinitiveFailure(jobCreateMessage(settled));
       }

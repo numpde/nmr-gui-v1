@@ -1163,8 +1163,8 @@ export function Workspace({
     applyCommittedJobSelection:
       jobDirectoryConsequenceExecutor.applyCommittedJobSelection,
     automaticallyReadCommittedJob: automaticallyReadCreatedJob,
-    reportCommitted: (committed) => enqueueOutcomeNotification({
-      message: committed.response.replayed
+    reportCommitted: (replayed) => enqueueOutcomeNotification({
+      message: replayed
         ? "Job was already submitted."
         : "Job created.",
       tone: "success"

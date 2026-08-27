@@ -549,10 +549,6 @@ describe("Job-create coordinator", () => {
       tag: "committed",
       response: { jobRef: JOB, operationRef: OPERATION }
     });
-    expect(test.reportCommitted).toHaveBeenCalledOnce();
-    expect(test.reportCommitted).toHaveBeenCalledWith(
-      test.controller.read().workflow
-    );
     expect(test.reportDefinitiveFailure).not.toHaveBeenCalled();
   });
 

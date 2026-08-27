@@ -1772,12 +1772,14 @@ describe("Workspace credential and signed workflows", () => {
     });
     render(
       <Workspace
+        outcomeReporting="notifications"
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{
           buildSigningMaterial,
           signSigningMaterial,
           runJobCreate
         }}
+        view={ReportingPanelView}
       />
     );
 
@@ -1789,6 +1791,9 @@ describe("Workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(runJobCreate).toHaveBeenCalledTimes(1);
     });
+    expect(await within(screen.getByTestId("notification-probe")).findByText(
+      "Job created."
+    )).toBeTruthy();
     expect(handoffWasGuarded).toBe(true);
     const createSigningInput = buildSigningMaterial.mock.calls.find(
       ([input]) => input.method === "POST"
@@ -2698,10 +2703,12 @@ describe("Workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: validJobCreateResponse({ replayed: true })
     }));
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      runJobCreate,
-      runJobList
-    }} />);
+    render(<Workspace
+      outcomeReporting="notifications"
+      runtimeConfig={RUNTIME_CONFIG}
+      workspacePorts={{ runJobCreate, runJobList }}
+      view={ReportingPanelView}
+    />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
@@ -2710,6 +2717,9 @@ describe("Workspace credential and signed workflows", () => {
 
     const createJob = getCreateJobSection();
     await createJob.findByText("Already submitted (200):");
+    expect(within(screen.getByTestId("notification-probe")).getByText(
+      "Job was already submitted."
+    )).toBeTruthy();
     expect(createJob.getByLabelText("job:one")).toBeTruthy();
     expect((getJobListRadio("job:first") as HTMLInputElement).checked).toBe(
       true
