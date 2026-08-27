@@ -21,6 +21,21 @@ test("column workspace keeps stable column and action layout", {
     assert.ok(narrowWidths[0] > 0);
     assert.ok(narrowWidths.every((width) => width === narrowWidths[0]));
 
+    const symbolActionBounds = await page
+      .locator("button.column-workspace__symbol-action")
+      .evaluateAll((buttons) => buttons.map((button) => {
+        const { width, height } = button.getBoundingClientRect();
+        return { width, height };
+      }));
+    assert.ok(symbolActionBounds.length > 1);
+    const [firstSymbolAction, ...otherSymbolActions] = symbolActionBounds;
+    assert.ok(firstSymbolAction.width > 0);
+    assert.equal(firstSymbolAction.width, firstSymbolAction.height);
+    assert.ok(otherSymbolActions.every(({ width, height }) =>
+      width === firstSymbolAction.width &&
+      height === firstSymbolAction.height
+    ));
+
     const initialResultLayout = await columns.last().evaluate((column) => {
       const body = column.querySelector(".column-workspace__body");
       const content = column.querySelector(".column-workspace__content");
@@ -357,12 +372,14 @@ test("column workspace keeps stable column and action layout", {
     assert.deepEqual(wideWidths, narrowWidths);
 
     const widthPreferenceLayout = await page.evaluate(() => {
+      const root = document.querySelector(".column-workspace-root");
       const viewport = document.querySelector(".column-workspace-viewport");
       const workspace = document.querySelector(".column-workspace");
       const columns = Array.from(document.querySelectorAll(
         ".column-workspace__column"
       ));
-      if (!(viewport instanceof HTMLElement) ||
+      if (!(root instanceof HTMLElement) ||
+          !(viewport instanceof HTMLElement) ||
           !(workspace instanceof HTMLElement)) {
         throw new Error("Column workspace layout is incomplete.");
       }
@@ -401,20 +418,25 @@ test("column workspace keeps stable column and action layout", {
       reveal.className =
         "preference-control workspace-column-navigation-control";
       dock.append(palette, width, reveal);
-      document.body.append(dock);
-      const paletteBounds = palette.getBoundingClientRect();
-      const widthBounds = width.getBoundingClientRect();
-      const revealBounds = reveal.getBoundingClientRect();
+      root.append(dock);
+      const controlBounds = Array.from(dock.children, (control) =>
+        control.getBoundingClientRect()
+      );
+      if (controlBounds.length < 2) {
+        throw new Error("Preference control dock needs multiple controls.");
+      }
+      const [firstControl, ...otherControls] = controlBounds;
       const controls = {
         dockPosition: getComputedStyle(dock).position,
-        bottomInset: innerHeight - paletteBounds.bottom,
-        leftInset: paletteBounds.left,
-        equalSize: paletteBounds.width === widthBounds.width &&
-          widthBounds.width === revealBounds.width &&
-          paletteBounds.height === widthBounds.height &&
-          widthBounds.height === revealBounds.height,
-        separate: paletteBounds.right <= widthBounds.left &&
-          widthBounds.right <= revealBounds.left
+        bottomInset: innerHeight - firstControl.bottom,
+        leftInset: firstControl.left,
+        equalSize: otherControls.every((control) =>
+          control.width === firstControl.width &&
+          control.height === firstControl.height
+        ),
+        separate: controlBounds.every((control, index) =>
+          index === 0 || controlBounds[index - 1].right <= control.left
+        )
       };
       dock.remove();
       return { initial, widths, controls };
