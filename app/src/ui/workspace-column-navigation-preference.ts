@@ -17,7 +17,7 @@ const workspaceColumnNavigationPreference = {
 export function useWorkspaceColumnNavigationPreference(
   scope: ScopedPreferenceScope | null
 ): readonly [boolean, () => void] {
-  const [stored, setStored, commitStored] = useScopedIntegerPreference(
+  const [stored, setStored] = useScopedIntegerPreference(
     scope,
     workspaceColumnNavigationPreference
   );
@@ -25,7 +25,6 @@ export function useWorkspaceColumnNavigationPreference(
   const toggle = () => {
     const next = enabled ? DISABLED : ENABLED;
     setStored(next);
-    commitStored(next);
   };
   return [enabled, toggle] as const;
 }

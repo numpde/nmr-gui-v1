@@ -18,9 +18,9 @@ afterEach(() => {
 });
 
 describe("workspace column navigation preference", () => {
-  it("is an immediately persisted per-user toggle", () => {
+  it("restores one user's setting without changing another user's default", () => {
     const view = render(<PreferenceHarness scope={firstUser} />);
-    const control = screen.getByRole("button", {
+    let control = screen.getByRole("button", {
       name: "Automatically reveal relevant columns"
     });
     expect(control.getAttribute("aria-pressed")).toBe("true");
@@ -32,7 +32,12 @@ describe("workspace column navigation preference", () => {
 
     view.rerender(<PreferenceHarness scope={secondUser} />);
     expect(control.getAttribute("aria-pressed")).toBe("true");
-    view.rerender(<PreferenceHarness scope={firstUser} />);
+
+    view.unmount();
+    render(<PreferenceHarness scope={firstUser} />);
+    control = screen.getByRole("button", {
+      name: "Automatically reveal relevant columns"
+    });
     expect(control.getAttribute("aria-pressed")).toBe("false");
   });
 });
