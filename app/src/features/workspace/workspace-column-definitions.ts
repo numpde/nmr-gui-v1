@@ -1,35 +1,35 @@
 export const WORKSPACE_COLUMN_DEFINITIONS = {
   users: {
     title: "Users",
-    description: "Users whose credentials are available in this browser."
+    description: "Users with credentials available in this browser."
   },
   projects: {
     title: "Projects",
-    description: "Projects available to the selected User."
+    description: "Projects available to the selected user."
   },
   analyses: {
     title: "Analyses",
-    description: "Analysis types available in the selected Project."
+    description: "Analysis types for the selected project."
   },
   providers: {
     title: "Providers",
-    description: "Providers available for the selected Analysis, including any assigned to the selected Job."
+    description: "Providers for the selected analysis, including those assigned to the selected job."
   },
   jobs: {
     title: "Jobs",
-    description: "Jobs in the selected Project, including a Job being prepared."
+    description: "Jobs in the selected project, including a new job being prepared."
   },
   "job-details": {
     title: "Job details",
-    description: "Details, input, providers, and actions for the selected Job or Job being prepared."
+    description: "Details, input, and available actions for the selected job."
   },
   attempts: {
     title: "Attempts",
-    description: "Provider execution attempts for the selected Job."
+    description: "Attempts by providers to run the selected job."
   },
   results: {
     title: "Results",
-    description: "Results produced for the selected Job."
+    description: "Results produced for the selected job."
   }
 } as const;
 
