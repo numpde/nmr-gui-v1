@@ -394,18 +394,27 @@ test("column workspace keeps stable column and action layout", {
       const dock = document.createElement("div");
       dock.className = "preference-control-dock";
       const palette = document.createElement("div");
-      palette.className = "numeric-preference-control";
+      palette.className = "preference-control numeric-preference-control";
       const width = document.createElement("div");
-      width.className = "numeric-preference-control";
-      dock.append(palette, width);
+      width.className = "preference-control numeric-preference-control";
+      const reveal = document.createElement("button");
+      reveal.className =
+        "preference-control workspace-column-navigation-control";
+      dock.append(palette, width, reveal);
       document.body.append(dock);
       const paletteBounds = palette.getBoundingClientRect();
       const widthBounds = width.getBoundingClientRect();
+      const revealBounds = reveal.getBoundingClientRect();
       const controls = {
         dockPosition: getComputedStyle(dock).position,
         bottomInset: innerHeight - paletteBounds.bottom,
         leftInset: paletteBounds.left,
-        separate: paletteBounds.right <= widthBounds.left
+        equalSize: paletteBounds.width === widthBounds.width &&
+          widthBounds.width === revealBounds.width &&
+          paletteBounds.height === widthBounds.height &&
+          widthBounds.height === revealBounds.height,
+        separate: paletteBounds.right <= widthBounds.left &&
+          widthBounds.right <= revealBounds.left
       };
       dock.remove();
       return { initial, widths, controls };
@@ -426,6 +435,7 @@ test("column workspace keeps stable column and action layout", {
     assert.equal(widthPreferenceLayout.controls.dockPosition, "fixed");
     assert.ok(widthPreferenceLayout.controls.bottomInset > 0);
     assert.ok(widthPreferenceLayout.controls.leftInset >= 0);
+    assert.equal(widthPreferenceLayout.controls.equalSize, true);
     assert.equal(widthPreferenceLayout.controls.separate, true);
   } finally {
     await browser.close();

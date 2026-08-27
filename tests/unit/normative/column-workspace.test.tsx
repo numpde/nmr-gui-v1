@@ -176,7 +176,7 @@ describe("ColumnWorkspace", () => {
     const discardJobDraft = vi.fn(() => true);
     const readCommittedJob = vi.fn(() => true);
     const beginProviderEdit = vi.fn();
-    const beginProviderEditForJobAnalysis = vi.fn();
+    const beginProviderEditForJobAnalysis = vi.fn(() => true);
     const toggleProvider = vi.fn();
     const applyProviderEdit = vi.fn();
     const discardProviderEdit = vi.fn();
@@ -513,6 +513,52 @@ describe("ColumnWorkspace", () => {
       "Attempts",
       "Results"
     ]);
+    const navigationViewport = screen.getByRole("main", {
+      name: "Workspace"
+    });
+    const navigationScroll = mockWorkspaceNavigationGeometry(
+      navigationViewport
+    );
+    fireEvent.click(screen.getByRole("button", {
+      name: `Select Project ${project}`
+    }));
+    expectWorkspaceColumnFullyVisible(navigationViewport, "analyses");
+    navigationScroll.mockClear();
+    fireEvent.click(screen.getByRole("button", {
+      name: `Select Project ${project}`
+    }));
+    expect(navigationScroll).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", {
+      name: "Select Reference analysis"
+    }));
+    expectWorkspaceColumnFullyVisible(navigationViewport, "providers");
+    fireEvent.click(screen.getByRole("button", {
+      name: "Select Reference job"
+    }));
+    expectWorkspaceColumnFullyVisible(navigationViewport, "job-details");
+    const jobDetailsScrollLeft = navigationViewport.scrollLeft;
+    fireEvent.click(within(screen.getByRole("region", {
+      name: "Job providers"
+    })).getByRole("button", { name: "Edit provider selection" }));
+    expect(navigationViewport.scrollLeft).toBeLessThan(jobDetailsScrollLeft);
+    expectWorkspaceColumnFullyVisible(navigationViewport, "providers");
+    fireEvent.click(screen.getByRole("button", {
+      name: "Automatically reveal relevant columns"
+    }));
+    navigationViewport.scrollLeft = 0;
+    selectProject.mockClear();
+    fireEvent.click(screen.getByRole("button", {
+      name: `Select Project ${project}`
+    }));
+    expect(navigationViewport.scrollLeft).toBe(0);
+    expect(selectProject).toHaveBeenCalledOnce();
+    expect(selectProject).toHaveBeenCalledWith(project);
+    loadProjectsForCredential.mockClear();
+    selectProject.mockClear();
+    selectAnalysisKind.mockClear();
+    selectJob.mockClear();
+    beginProviderEditForJobAnalysis.mockClear();
+
     const columnBodies = Array.from(
       view.container.querySelectorAll<HTMLElement>(".column-workspace__body")
     );
@@ -2201,6 +2247,63 @@ describe("ColumnWorkspace", () => {
     }).disabled).toBe(true);
   }, 10_000);
 });
+
+function mockWorkspaceNavigationGeometry(viewport: HTMLElement) {
+  Object.defineProperties(viewport, {
+    clientWidth: { configurable: true, value: 384 },
+    scrollWidth: { configurable: true, value: 2560 },
+    scrollLeft: { configurable: true, value: 0, writable: true }
+  });
+  vi.spyOn(viewport, "getBoundingClientRect")
+    .mockImplementation(() => testRect(0, 384));
+  const columns = Array.from(
+    viewport.querySelectorAll<HTMLElement>("[data-workspace-column]")
+  );
+  columns.forEach((column, index) => {
+    vi.spyOn(column, "getBoundingClientRect").mockImplementation(() => {
+      const left = index * 320 - viewport.scrollLeft;
+      return testRect(left, left + 320);
+    });
+  });
+  const scrollTo = vi.fn(({ left }: ScrollToOptions) => {
+    if (left !== undefined) viewport.scrollLeft = left;
+  });
+  Object.defineProperty(viewport, "scrollTo", {
+    configurable: true,
+    value: scrollTo
+  });
+  return scrollTo;
+}
+
+function expectWorkspaceColumnFullyVisible(
+  viewport: HTMLElement,
+  columnId: string
+): void {
+  const column = viewport.querySelector<HTMLElement>(
+    `[data-workspace-column="${columnId}"]`
+  );
+  if (column === null) throw new Error(`Missing ${columnId} column.`);
+  const viewportRect = viewport.getBoundingClientRect();
+  const columnRect = column.getBoundingClientRect();
+  expect(columnRect.left).toBeGreaterThanOrEqual(viewportRect.left);
+  expect(columnRect.right).toBeLessThanOrEqual(
+    viewportRect.left + viewport.clientWidth
+  );
+}
+
+function testRect(left: number, right: number): DOMRect {
+  return {
+    bottom: 800,
+    height: 800,
+    left,
+    right,
+    top: 0,
+    width: right - left,
+    x: left,
+    y: 0,
+    toJSON: () => ({})
+  };
+}
 
 function expectSymbolButtonsToExplainThemselves(container: HTMLElement): void {
   const symbolButtons = container.querySelectorAll<HTMLButtonElement>(

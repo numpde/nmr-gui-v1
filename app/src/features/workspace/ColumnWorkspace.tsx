@@ -92,6 +92,14 @@ import type { WorkspaceViewProps } from "./workspace-view";
 import { CopyValueButton } from "../../ui/CopyValueButton";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import { WorkspaceColumnWidthControl } from "./WorkspaceColumnWidthControl";
+import { WorkspaceColumnNavigationControl } from "./WorkspaceColumnNavigationControl";
+import {
+  revealWorkspaceColumn,
+  type WorkspaceColumnNavigationIntent
+} from "./workspace-column-navigation";
+import {
+  useWorkspaceColumnNavigationPreference
+} from "../../ui/workspace-column-navigation-preference";
 
 const PROVIDER_OFFERING_PREVIEW_LINE_COUNT = 3;
 const PROVIDER_OFFERING_REVEAL_LINE_COUNT = 12;
@@ -106,7 +114,7 @@ export const ColumnWorkspaceView = forwardRef<
     useState<ColumnJobDetailsTarget>("selected-job");
   const [jobCreateCardVisible, setJobCreateCardVisible] = useState(false);
   const principalRef = snapshot.identity.credential?.principalRef ?? null;
-  const identityColorScope = principalRef === null ? null : {
+  const preferenceScope = principalRef === null ? null : {
     apiOrigin: snapshot.apiOrigin,
     principalRef
   };
@@ -114,7 +122,9 @@ export const ColumnWorkspaceView = forwardRef<
     identityColorKey,
     setIdentityColorKey,
     commitIdentityColorKey
-  ] = useIdentityColorKey(identityColorScope);
+  ] = useIdentityColorKey(preferenceScope);
+  const [columnNavigationEnabled, toggleColumnNavigation] =
+    useWorkspaceColumnNavigationPreference(preferenceScope);
   const workspaceViewportRef = useRef<HTMLElement>(null);
   const horizontalPan = useRef<{
     phase: "pending" | "panning";
@@ -135,6 +145,17 @@ export const ColumnWorkspaceView = forwardRef<
     if (horizontalInertiaFrame.current === null) return;
     cancelAnimationFrame(horizontalInertiaFrame.current);
     horizontalInertiaFrame.current = null;
+  }
+
+  function revealRelevantColumn(
+    intent: WorkspaceColumnNavigationIntent
+  ): void {
+    if (!columnNavigationEnabled || horizontalPan.current !== null) return;
+    const viewport = workspaceViewportRef.current;
+    if (viewport === null) return;
+    stopHorizontalInertia();
+    if (viewport.querySelector(":focus-visible") !== null) return;
+    revealWorkspaceColumn(viewport, intent);
   }
 
   useEffect(() => stopHorizontalInertia, []);
@@ -286,9 +307,9 @@ export const ColumnWorkspaceView = forwardRef<
 
   return (
     <>
-      {identityColorScope === null ? null : (
+      {preferenceScope === null ? null : (
         <PreferenceControlDock key={scopedPreferenceScopeKey(
-          identityColorScope
+          preferenceScope
         )}>
           <IdentityColorKeyControl
             value={identityColorKey}
@@ -296,8 +317,12 @@ export const ColumnWorkspaceView = forwardRef<
             onCommit={commitIdentityColorKey}
           />
           <WorkspaceColumnWidthControl
-            scope={identityColorScope}
+            scope={preferenceScope}
             viewport={workspaceViewportRef}
+          />
+          <WorkspaceColumnNavigationControl
+            enabled={columnNavigationEnabled}
+            onToggle={toggleColumnNavigation}
           />
         </PreferenceControlDock>
       )}
@@ -335,6 +360,9 @@ export const ColumnWorkspaceView = forwardRef<
               identity={snapshot.identity}
               identityColorKey={identityColorKey}
               commands={commands.identity}
+              onProjectsRevealRequested={() => {
+                revealRelevantColumn("user-selected");
+              }}
               projectLoadUnavailable={snapshot.signingReadiness === "https-required"}
             />
           </WorkspaceColumn>
@@ -350,6 +378,7 @@ export const ColumnWorkspaceView = forwardRef<
               identityColorKey={identityColorKey}
               setJobCreateCardVisible={setJobCreateCardVisible}
               setJobDetailsTarget={setJobDetailsTarget}
+              revealRelevantColumn={revealRelevantColumn}
             />
           </FeatureErrorBoundary>
         </div>
@@ -369,13 +398,15 @@ function ColumnWorkspaceControls({
   jobDetailsTarget,
   identityColorKey,
   setJobCreateCardVisible,
-  setJobDetailsTarget
+  setJobDetailsTarget,
+  revealRelevantColumn
 }: WorkspaceViewProps & Readonly<{
   jobDetailsTarget: ColumnJobDetailsTarget;
   jobCreateCardVisible: boolean;
   identityColorKey: number;
   setJobCreateCardVisible: (visible: boolean) => void;
   setJobDetailsTarget: (target: ColumnJobDetailsTarget) => void;
+  revealRelevantColumn: (intent: WorkspaceColumnNavigationIntent) => void;
 }>) {
   const projectReadLocked = projectReadIsLocked(snapshot);
   const projectDiscovery = snapshot.projectScope.projectDiscovery;
@@ -553,7 +584,13 @@ function ColumnWorkspaceControls({
   const providerSelectionPanel = jobProviderSelectionPanelProps({
     snapshot,
     commands,
-    beginEdit: commands.providerSelection.beginEditForJobAnalysis,
+    beginEdit: (candidate) => {
+      const started = commands.providerSelection.beginEditForJobAnalysis(
+        candidate
+      );
+      if (started) revealRelevantColumn("provider-selection-edit-started");
+      return started;
+    },
     beginEditAllowed: beginProviderEditAllowed
   });
   const providerSelection = columnJobProviderSelection(
@@ -613,9 +650,10 @@ function ColumnWorkspaceControls({
                 selected: snapshot.projectScope.selectedProjectRef ===
                   project.projectRef,
                 disabled: snapshot.projectScope.projectSelectionLocked,
-                onActivate: () => commands.projectScope.selectProject(
-                  project.projectRef
-                )
+                onActivate: () => {
+                  commands.projectScope.selectProject(project.projectRef);
+                  revealRelevantColumn("project-selected");
+                }
               }}
               identityColor={projectIdentityColor(
                 project.projectRef,
@@ -702,10 +740,12 @@ function ColumnWorkspaceControls({
                 disabled:
                   snapshot.projectScope.analysisKindSelectionDisabled ||
                   providerEditKeepsJobAnalysis,
-                onActivate: () =>
+                onActivate: () => {
                   commands.projectScope.selectAnalysisKindPreservingProviderEdit(
                     analysisKind.analysisKindRef
-                  )
+                  );
+                  revealRelevantColumn("analysis-selected");
+                }
               }}
               identityColor={analysisIdentityColor(
                 analysisKind.analysisKindRef,
@@ -880,6 +920,7 @@ function ColumnWorkspaceControls({
                 jobCreatePanel.actions.onStartNewSubmission();
                 setJobCreateCardVisible(true);
                 setJobDetailsTarget("job-create");
+                revealRelevantColumn("job-draft-opened");
               }}
             />
             <ColumnRefreshButton
@@ -900,6 +941,7 @@ function ColumnWorkspaceControls({
                 disabled: false,
                 onActivate: () => {
                   setJobDetailsTarget("job-create");
+                  revealRelevantColumn("job-draft-opened");
                 }
               }}
               identityColorKey={identityColorKey}
@@ -916,6 +958,7 @@ function ColumnWorkspaceControls({
                 onActivate: () => {
                   setJobDetailsTarget("selected-job");
                   commands.jobList.select(job.jobRef);
+                  revealRelevantColumn("job-selected");
                 }
               }}
               identityColorKey={identityColorKey}

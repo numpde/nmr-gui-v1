@@ -192,7 +192,7 @@ export function NumericPreferenceControl({
 
   return <div
     ref={control}
-    className="numeric-preference-control"
+    className="preference-control numeric-preference-control"
     data-orientation={orientation}
     role="slider"
     tabIndex={0}

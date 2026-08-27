@@ -259,8 +259,8 @@ export type WorkspaceCommands = Readonly<{
   }>;
   providerSelection: Readonly<{
     read: () => void;
-    beginEdit: (candidate: ReadyToEdit) => void;
-    beginEditForJobAnalysis: (candidate: ReadyToEdit) => void;
+    beginEdit: (candidate: ReadyToEdit) => boolean;
+    beginEditForJobAnalysis: (candidate: ReadyToEdit) => boolean;
     toggle: (candidate: Draft, providerRef: ProviderRef, selected: boolean) => void;
     clear: (candidate: Draft) => void;
     preview: (candidate: Draft) => void;

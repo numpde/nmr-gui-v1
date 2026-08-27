@@ -23,13 +23,14 @@ describe("ColumnCredential", () => {
   it("resets its file input and waits for import and persistence before focusing", () => {
     const ref = createRef<CredentialImportViewHandle>();
     const addButtonRef = createRef<HTMLButtonElement>();
+    const onProjectsRevealRequested = vi.fn();
     const commands = {
       changeDraft: vi.fn(),
       pasteCredentialText: vi.fn(),
       selectFile: vi.fn(),
       importDraft: vi.fn(),
       cancelImport: vi.fn(),
-      loadProjectsForCredential: vi.fn(),
+      loadProjectsForCredential: vi.fn(() => true),
       removeRememberedCredential: vi.fn()
     } as unknown as WorkspaceIdentityCommands;
     const identity = (
@@ -58,6 +59,7 @@ describe("ColumnCredential", () => {
         identityColorKey={0}
         identity={identity("importing", "saving")}
         commands={commands}
+        onProjectsRevealRequested={onProjectsRevealRequested}
       />
     );
     const fileInput = screen.getByLabelText("Credential file") as HTMLInputElement;
@@ -68,6 +70,7 @@ describe("ColumnCredential", () => {
     expect(rememberedUser.disabled).toBe(true);
     fireEvent.click(rememberedUser);
     expect(commands.loadProjectsForCredential).not.toHaveBeenCalled();
+    expect(onProjectsRevealRequested).not.toHaveBeenCalled();
     Object.defineProperty(fileInput, "value", {
       configurable: true,
       value: "credential.json",
@@ -90,6 +93,7 @@ describe("ColumnCredential", () => {
         identityColorKey={0}
         identity={identity("editing", "saving")}
         commands={commands}
+        onProjectsRevealRequested={onProjectsRevealRequested}
       />
     );
     expect(document.activeElement).not.toBe(pasteInput);
@@ -103,8 +107,13 @@ describe("ColumnCredential", () => {
         identityColorKey={0}
         identity={identity("editing", "session-only")}
         commands={commands}
+        onProjectsRevealRequested={onProjectsRevealRequested}
       />
     );
+    expect(document.activeElement).toBe(pasteInput);
+    fireEvent.click(rememberedUser);
+    expect(commands.loadProjectsForCredential).toHaveBeenCalledOnce();
+    expect(onProjectsRevealRequested).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(pasteInput);
   });
 
@@ -113,6 +122,7 @@ describe("ColumnCredential", () => {
     const loadProjectsForCredential = vi.fn(() => true);
     const removeRememberedCredential = vi.fn();
     const remember = vi.fn();
+    const onProjectsRevealRequested = vi.fn();
     const ref = createRef<CredentialImportViewHandle>();
     const addButtonRef = createRef<HTMLButtonElement>();
     const identity = {
@@ -153,6 +163,7 @@ describe("ColumnCredential", () => {
         identityColorKey={0}
         identity={identity}
         commands={commands}
+        onProjectsRevealRequested={onProjectsRevealRequested}
       />
     );
 
@@ -164,6 +175,11 @@ describe("ColumnCredential", () => {
     }) as HTMLButtonElement;
     expect(activeSelection?.disabled).toBe(true);
     expect(rememberedSelection?.disabled).toBe(false);
+    fireEvent.click(rememberedSelection);
+    expect(loadProjectsForCredential).toHaveBeenCalledOnce();
+    expect(onProjectsRevealRequested).toHaveBeenCalledOnce();
+    loadProjectsForCredential.mockClear();
+    onProjectsRevealRequested.mockClear();
     const activeCard = activeSelection?.closest("article") ?? null;
     const rememberedCard = rememberedSelection?.closest("article") ?? null;
     if (activeCard === null || rememberedCard === null) {
@@ -219,6 +235,7 @@ describe("ColumnCredential", () => {
           importWorkflow: { status: "editing", draft: "{}" }
         }}
         commands={commands}
+        onProjectsRevealRequested={onProjectsRevealRequested}
       />
     );
     expect(screen.getByRole<HTMLButtonElement>("button", {

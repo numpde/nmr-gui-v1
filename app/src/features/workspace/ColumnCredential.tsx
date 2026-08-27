@@ -29,6 +29,7 @@ type ColumnCredentialProps = Readonly<{
   commands: WorkspaceIdentityCommands;
   identity: WorkspaceIdentitySnapshot;
   identityColorKey: number;
+  onProjectsRevealRequested: () => void;
   projectLoadUnavailable: boolean;
 }>;
 
@@ -41,6 +42,7 @@ export const ColumnCredential = forwardRef<
   commands,
   identity,
   identityColorKey,
+  onProjectsRevealRequested,
   projectLoadUnavailable
 }, ref) {
   const workflow = identity.importWorkflow;
@@ -95,6 +97,8 @@ export const ColumnCredential = forwardRef<
               );
               if (!selected && activated && importOpen) {
                 requestFocus("replace");
+              } else if (activated) {
+                onProjectsRevealRequested();
               }
             }
           }}
