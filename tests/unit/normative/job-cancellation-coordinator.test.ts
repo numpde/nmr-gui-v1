@@ -558,8 +558,8 @@ describe("Job-cancellation coordinator", () => {
     if (preparing.status !== "preparing") throw new Error("Expected preparing.");
     expect(test.coordinator.cancelPreparation(preparing)).toBe(true);
     expect(test.commandEvents).toEqual([
-      "cancel-request",
-      "cancel-preparation"
+      "cancel-preparation",
+      "cancel-request"
     ]);
     signing.resolve(signedContext(preparer.put.mock.calls[0]![0]));
     expect(await operation).toEqual({ kind: "none" });
@@ -750,8 +750,8 @@ describe("Job-cancellation coordinator", () => {
       if (interruption === "stop-waiting") {
         expect(test.coordinator.stopWaiting(running)).toBe(true);
         expect(test.commandEvents).toEqual([
-          "cancel-request",
-          "stop-waiting"
+          "stop-waiting",
+          "cancel-request"
         ]);
       } else {
         test.runtime.cancel("job-cancellation");

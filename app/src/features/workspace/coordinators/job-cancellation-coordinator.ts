@@ -171,20 +171,14 @@ export function createJobCancellationCoordinator(
   function cancelPreparation(
     candidate: JobCancellationPreparing
   ): boolean {
-    if (controller.read() !== candidate) return false;
+    if (controller.cancelPreparation(candidate) === undefined) return false;
     signedRequests.cancelCurrent();
-    if (controller.cancelPreparation(candidate) === undefined) {
-      throw new Error("Job cancellation lost its preparing attempt.");
-    }
     return true;
   }
 
   function stopWaiting(candidate: JobCancellationRunning): boolean {
-    if (controller.read() !== candidate) return false;
+    if (controller.stopWaiting(candidate) === undefined) return false;
     signedRequests.cancelCurrent();
-    if (controller.stopWaiting(candidate) === undefined) {
-      throw new Error("Job cancellation lost its active running attempt.");
-    }
     return true;
   }
 
