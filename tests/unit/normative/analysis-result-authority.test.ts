@@ -234,7 +234,20 @@ describe("AnalysisResult Job authority", () => {
     });
   });
 
-  it("rejects read success with different origin-attempt provenance", () => {
+  it.each([
+    {
+      name: "execution attempt",
+      provenance: {
+        executionAttemptRef: executionAttemptRef(
+          `execution_attempt:sha256:${"d".repeat(64)}`
+        )
+      }
+    },
+    {
+      name: "provider",
+      provenance: { providerRef: providerRef("provider:other") }
+    }
+  ])("rejects read success with a different $name", ({ provenance }) => {
     const update = analysisResultReadStateFromResult({
       status: "success",
       httpStatus: 200,
@@ -242,14 +255,14 @@ describe("AnalysisResult Job authority", () => {
         schemaId: JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
         jobRef: JOB_REF,
         analysisResultRef: ITEM.analysisResultRef,
-        executionAttemptRef: executionAttemptRef(
-          `execution_attempt:sha256:${"d".repeat(64)}`
-        ),
+        executionAttemptRef: ITEM.executionAttemptRef,
+        providerRef: ITEM.providerRef,
         resultSchemaId: ITEM.resultSchemaId,
         resultFingerprint: ITEM.resultFingerprint,
         resultByteLength: ITEM.resultByteLength,
         createdAt: ITEM.createdAt,
-        canonicalResultBase64: testCanonicalBase64("eA==")
+        canonicalResultBase64: testCanonicalBase64("eA=="),
+        ...provenance
       }
     }, JOB_SCOPE, ITEM);
 

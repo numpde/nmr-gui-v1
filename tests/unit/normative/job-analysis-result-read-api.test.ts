@@ -1,6 +1,7 @@
 import {
   analysisResultRef,
-  executionAttemptRef
+  executionAttemptRef,
+  providerRef
 } from "../helpers/public-api-refs";
 import { describe, expect, it, vi } from "vitest";
 
@@ -20,6 +21,7 @@ const RESULT_REF = analysisResultRef(`analysis_result:sha256:${"a".repeat(64)}`)
 const ATTEMPT_REF = executionAttemptRef(
   `execution_attempt:sha256:${"c".repeat(64)}`
 );
+const PROVIDER_REF = providerRef("provider:test");
 const HELLO_FINGERPRINT = requireSha256Fingerprint(
   "test fingerprint",
   "sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
@@ -32,6 +34,7 @@ const expectedResponse = {
   jobRef: JOB_REF,
   analysisResultRef: RESULT_REF,
   executionAttemptRef: ATTEMPT_REF,
+  providerRef: PROVIDER_REF,
   resultSchemaId: testResultSchemaId("nmr.result.v1"),
   resultFingerprint: HELLO_FINGERPRINT,
   resultByteLength: 5,
@@ -48,6 +51,7 @@ function body(overrides: Record<string, unknown> = {}): string {
     job_ref: "job:one",
     analysis_result_ref: RESULT_REF,
     execution_attempt_ref: ATTEMPT_REF,
+    provider_ref: PROVIDER_REF,
     result_schema_id: "nmr.result.v1",
     result_fingerprint: HELLO_FINGERPRINT,
     result_byte_length: 5,
@@ -85,6 +89,7 @@ describe("Job AnalysisResult read API boundary", () => {
     ["wrong Job", body({ job_ref: "job:other" })],
     ["wrong result ref", body({ analysis_result_ref: `analysis_result:sha256:${"b".repeat(64)}` })],
     ["invalid execution attempt ref", body({ execution_attempt_ref: "attempt:invalid" })],
+    ["invalid provider ref", body({ provider_ref: "provider: invalid" })],
     ["invalid schema", body({ result_schema_id: "" })],
     ["wrong metadata length", body({ result_byte_length: 4 })],
     ["noncanonical base64", body({ canonical_result_base64: "aGVsbG8" })],

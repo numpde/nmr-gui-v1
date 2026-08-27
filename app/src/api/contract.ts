@@ -358,6 +358,7 @@ export const JOB_ANALYSIS_RESULT_READ_RESPONSE_KEYS = Object.freeze([
   "job_ref",
   "analysis_result_ref",
   "execution_attempt_ref",
+  "provider_ref",
   "result_schema_id",
   "result_fingerprint",
   "result_byte_length",
@@ -3805,6 +3806,11 @@ function hasAnalysisResultReadResponseSchema(): boolean {
       JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA,
       "execution_attempt_ref",
       "ExecutionAttemptRef"
+    ) &&
+    hasPropertySchemaRef(
+      JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA,
+      "provider_ref",
+      "ProviderRef"
     ) &&
     hasPropertySchemaRef(
       JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA,

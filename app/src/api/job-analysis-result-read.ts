@@ -44,6 +44,7 @@ import {
   isExecutionAttemptRef,
   type ExecutionAttemptRef
 } from "./execution-attempt-ref";
+import { isProviderRef, type ProviderRef } from "./provider-ref";
 import { isPublicDateTimeString } from "./public-date-time";
 
 export type { JobAnalysisResultReadPath } from "./contract";
@@ -55,6 +56,7 @@ export type JobAnalysisResultReadSuccess = Readonly<{
   jobRef: JobRef;
   analysisResultRef: AnalysisResultRef;
   executionAttemptRef: ExecutionAttemptRef;
+  providerRef: ProviderRef;
   resultSchemaId: ResultSchemaId;
   resultFingerprint: Sha256Fingerprint;
   resultByteLength: number;
@@ -120,6 +122,7 @@ async function decodeSuccess(
     value.job_ref !== requestScope.jobRef ||
     value.analysis_result_ref !== requestScope.analysisResultRef ||
     !isExecutionAttemptRef(value.execution_attempt_ref) ||
+    !isProviderRef(value.provider_ref) ||
     !isResultSchemaId(value.result_schema_id) ||
     !isSha256Fingerprint(value.result_fingerprint) ||
     !isSafeIntegerInRange(value.result_byte_length, 1, maxResultBytes) ||
@@ -157,6 +160,7 @@ async function decodeSuccess(
       jobRef: requestScope.jobRef,
       analysisResultRef: requestScope.analysisResultRef,
       executionAttemptRef: value.execution_attempt_ref,
+      providerRef: value.provider_ref,
       resultSchemaId: value.result_schema_id,
       resultFingerprint: value.result_fingerprint,
       resultByteLength: value.result_byte_length,
