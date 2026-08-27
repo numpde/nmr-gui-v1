@@ -9,6 +9,9 @@ import {
   ColumnWorkspaceView,
   columnFailureMessage
 } from "../../../src/features/workspace/ColumnWorkspace";
+import {
+  WORKSPACE_COLUMN_DEFINITIONS
+} from "../../../src/features/workspace/workspace-column-definitions";
 import { runningAnalysisKindDiscovery } from "../../../src/features/workspace/analysis-kind-discovery-state";
 import type {
   WorkspaceCommands,
@@ -504,16 +507,22 @@ describe("ColumnWorkspace", () => {
 
     expect(screen.getAllByRole("heading", { level: 2 }).map((heading) =>
       heading.textContent
-    )).toEqual([
-      "Users",
-      "Projects",
-      "Analyses",
-      "Providers",
-      "Jobs",
-      "Job details",
-      "Attempts",
-      "Results"
-    ]);
+    )).toEqual(Object.values(WORKSPACE_COLUMN_DEFINITIONS).map(
+      ({ title }) => title
+    ));
+    for (const { description, title } of Object.values(
+      WORKSPACE_COLUMN_DEFINITIONS
+    )) {
+      const column = screen.getByRole("region", { name: title });
+      const information = within(column).getByRole("img", {
+        name: `About ${title}`
+      });
+      const tooltip = document.getElementById(
+        information.getAttribute("aria-describedby") ?? ""
+      );
+      expect(tooltip?.getAttribute("role")).toBe("tooltip");
+      expect(tooltip?.textContent).toBe(description);
+    }
     loadProjectsForCredential.mockClear();
     selectProject.mockClear();
     selectAnalysisKind.mockClear();

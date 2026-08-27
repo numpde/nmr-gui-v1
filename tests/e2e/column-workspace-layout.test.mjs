@@ -401,7 +401,35 @@ test("column workspace keeps stable column and action layout", {
           columnHeights: columns.map((column) =>
             column.getBoundingClientRect().height
           ),
-          horizontalOverflow: viewport.scrollWidth > viewport.clientWidth
+          horizontalOverflow: viewport.scrollWidth > viewport.clientWidth,
+          informationAlignments: Array.from(document.querySelectorAll(
+            ".column-information__trigger"
+          )).map((trigger) => {
+            const label = trigger.previousElementSibling;
+            if (!(label instanceof HTMLElement)) {
+              return {
+                name: trigger.getAttribute("aria-label"),
+                centerDifference: null
+              };
+            }
+            const labelContents = document.createRange();
+            labelContents.selectNodeContents(label);
+            const finalLine = Array.from(labelContents.getClientRects()).at(-1);
+            if (finalLine === undefined) {
+              return {
+                name: trigger.getAttribute("aria-label"),
+                centerDifference: null
+              };
+            }
+            const triggerBounds = trigger.getBoundingClientRect();
+            return {
+              name: trigger.getAttribute("aria-label"),
+              centerDifference: Math.abs(
+                triggerBounds.top + triggerBounds.bottom -
+                finalLine.top - finalLine.bottom
+              ) / 2
+            };
+          })
         };
       });
       viewport.style.removeProperty("--column-workspace-column-width");
@@ -414,6 +442,13 @@ test("column workspace keeps stable column and action layout", {
       assert.deepEqual(width.columnHeights,
         widthPreferenceLayout.initial.columnHeights);
       assert.equal(width.horizontalOverflow, true);
+      assert.ok(width.informationAlignments.length >= narrowWidths.length);
+      for (const alignment of width.informationAlignments) {
+        assert.notEqual(alignment.centerDifference, null,
+          `${alignment.name} must immediately follow its visible label`);
+        assert.ok(alignment.centerDifference <= 1,
+          `${alignment.name} is not vertically aligned with its label`);
+      }
     }
     assert.ok(widthPreferenceLayout.widths[0].workspaceWidth <
       widthPreferenceLayout.widths[1].workspaceWidth);

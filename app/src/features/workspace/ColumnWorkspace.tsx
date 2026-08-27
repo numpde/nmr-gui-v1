@@ -92,6 +92,7 @@ import { jobCreateHasUserDraft } from "./job-create-workflow";
 import type { WorkspaceViewProps } from "./workspace-view";
 import { CopyValueButton } from "../../ui/CopyValueButton";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
+import { InformationTooltip } from "./InformationTooltip";
 import { WorkspaceColumnWidthControl } from "./WorkspaceColumnWidthControl";
 import { WorkspaceColumnNavigationControl } from "./WorkspaceColumnNavigationControl";
 import {
@@ -101,6 +102,10 @@ import {
 import {
   useWorkspaceColumnNavigationPreference
 } from "../../ui/workspace-column-navigation-preference";
+import {
+  WORKSPACE_COLUMN_DEFINITIONS,
+  type WorkspaceColumnId
+} from "./workspace-column-definitions";
 
 const PROVIDER_OFFERING_PREVIEW_LINE_COUNT = 3;
 const PROVIDER_OFFERING_REVEAL_LINE_COUNT = 12;
@@ -464,7 +469,6 @@ export const ColumnWorkspaceView = forwardRef<
         <div className="column-workspace" data-horizontal-pan-background>
           <WorkspaceColumn
             id="users"
-            title="Users"
             actions={(
               <ColumnSymbolButton
                 ref={addCredentialButtonRef}
@@ -755,7 +759,6 @@ function ColumnWorkspaceControls({
     <>
       <WorkspaceColumn
         id="projects"
-        title="Projects"
         actions={(
           <ColumnRefreshButton
             label="Refresh projects"
@@ -837,7 +840,6 @@ function ColumnWorkspaceControls({
       </WorkspaceColumn>
       <WorkspaceColumn
         id="analyses"
-        title="Analyses"
         actions={(
           <ColumnRefreshButton
             label="Refresh analyses"
@@ -913,7 +915,6 @@ function ColumnWorkspaceControls({
       </WorkspaceColumn>
       <WorkspaceColumn
         id="providers"
-        title="Providers"
         actions={(
           <ColumnRefreshButton
             label="Refresh providers"
@@ -1030,7 +1031,6 @@ function ColumnWorkspaceControls({
       </WorkspaceColumn>
       <WorkspaceColumn
         id="jobs"
-        title="Jobs"
         actions={(
           <>
             <ColumnSymbolButton
@@ -1117,7 +1117,6 @@ function ColumnWorkspaceControls({
       </WorkspaceColumn>
       <WorkspaceColumn
         id="job-details"
-        title="Job details"
         actions={(
           <ColumnRefreshButton
             label="Refresh job details"
@@ -1192,7 +1191,6 @@ function ColumnWorkspaceControls({
       </WorkspaceColumn>
       <WorkspaceColumn
         id="attempts"
-        title="Attempts"
         actions={(
           <ColumnRefreshButton
             label="Refresh attempts"
@@ -1237,7 +1235,6 @@ function ColumnWorkspaceControls({
       </WorkspaceColumn>
       <WorkspaceColumn
         id="results"
-        title="Results"
         actions={(
           <ColumnRefreshButton
             label="Refresh results"
@@ -1474,15 +1471,15 @@ function projectReadIsLocked(snapshot: WorkspaceViewProps["snapshot"]): boolean 
 function WorkspaceColumn({
   actions,
   children,
-  id,
-  title
+  id
 }: Readonly<{
   actions?: ReactNode;
   children: ReactNode;
-  id: string;
-  title: string;
+  id: WorkspaceColumnId;
 }>) {
+  const { description, title } = WORKSPACE_COLUMN_DEFINITIONS[id];
   const headingId = `column-${id}`;
+  const tooltipId = `${headingId}-about`;
   return (
     <section
       className="column-workspace__column"
@@ -1494,7 +1491,14 @@ function WorkspaceColumn({
         className="column-workspace__header"
         data-horizontal-pan-background
       >
-        <h2 id={headingId}>{title}</h2>
+        <div className="column-workspace__heading">
+          <h2 id={headingId}>{title}</h2>
+          <InformationTooltip
+            description={description}
+            label={title}
+            tooltipId={tooltipId}
+          />
+        </div>
         {actions === undefined ? null : (
           <div className="column-workspace__actions">{actions}</div>
         )}
