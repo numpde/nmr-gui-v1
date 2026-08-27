@@ -12,23 +12,21 @@ afterEach(() => {
 
 describe("workspace column navigation", () => {
   it.each([
-    ["user-selected", "projects"],
-    ["project-selected", "analyses"],
-    ["analysis-selected", "providers"],
-    ["job-selected", "job-details"],
-    ["job-draft-opened", "job-details"],
-    ["provider-selection-edit-started", "providers"]
-  ] as const)("maps %s to the %s column", (
-    intent,
-    destination
+    ["right", 200, { left: 1100, right: 1420, width: 320 }, 620],
+    ["left", 500, { left: -100, right: 220, width: 320 }, 400]
+  ] as const)("reveals the nearest %s edge when several columns fit", (
+    _edge,
+    scrollLeft,
+    destinationRect,
+    expected
   ) => {
     expect(revealTarget({
-      intent,
-      destination,
+      intent: "user-selected",
+      destination: "projects",
       viewportWidth: 1000,
-      scrollLeft: 200,
-      destinationRect: { left: 1100, right: 1420, width: 320 }
-    })).toBe(620);
+      scrollLeft,
+      destinationRect
+    })).toBe(expected);
   });
 
   it("centers a clipped column when the viewport can show only one", () => {

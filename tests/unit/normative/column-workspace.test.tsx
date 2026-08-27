@@ -1184,7 +1184,8 @@ describe("ColumnWorkspace", () => {
     });
     fireEvent.pointerMove(viewport, { clientX: 40, pointerId: 6 });
     expect(viewport.scrollLeft).toBe(inertialScrollLeft);
-    expect(animationFrames.cancel).toHaveBeenCalledOnce();
+    animationFrames.flush(performance.now() + 1_000);
+    expect(viewport.scrollLeft).toBe(inertialScrollLeft);
     fireEvent.pointerCancel(activeUserCard, { pointerId: 6 });
     fireEvent.pointerDown(viewport, {
       button: 0,
@@ -2260,12 +2261,10 @@ function captureAnimationFrames() {
     callbacks.set(handle, callback);
     return handle;
   });
-  const cancel = vi.spyOn(window, "cancelAnimationFrame")
-    .mockImplementation((handle) => {
-      callbacks.delete(handle);
-    });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation((handle) => {
+    callbacks.delete(handle);
+  });
   return {
-    cancel,
     flush(frameTime: number): void {
       const scheduled = Array.from(callbacks.values());
       callbacks.clear();
