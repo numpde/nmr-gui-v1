@@ -160,6 +160,23 @@ const ReportingPanelView = forwardRef<
   </>;
 });
 
+const SelectedUserProjectLoadView = forwardRef<
+  CredentialImportViewHandle,
+  WorkspaceViewProps
+>(function SelectedUserProjectLoadView(props, ref) {
+  const credential = props.snapshot.identity.credential;
+  return <>
+    <PanelWorkspaceView ref={ref} {...props} />
+    {credential === null ? null : <button
+      type="button"
+      onClick={() => props.commands.identity.loadProjectsForCredential(
+        credential.credentialId,
+        credential.publicKeyFingerprint
+      )}
+    >Show current user's Projects</button>}
+  </>;
+});
+
 const testProjectRef = (value: string) =>
   projectRef(value);
 const testProject = (value: string) => ({
@@ -4072,6 +4089,35 @@ describe("Workspace credential and signed workflows", () => {
       expect(runJobList).toHaveBeenCalledOnce();
     });
     expect(screen.getByText("No jobs.")).toBeTruthy();
+  });
+
+  it("loads an idle selected user's Projects without refreshing loaded data", async () => {
+    const user = userEvent.setup();
+    const runProjectList = vi.fn(async (): Promise<ProjectListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
+        projects: [testProject("project:alpha")],
+        nextCursor: null
+      }
+    }));
+    render(<Workspace
+      runtimeConfig={RUNTIME_CONFIG}
+      workspacePorts={{ runProjectList }}
+      view={SelectedUserProjectLoadView}
+    />);
+    await enterReadyCredential(user);
+    const showProjects = screen.getByRole("button", {
+      name: "Show current user's Projects"
+    });
+
+    await user.click(showProjects);
+    await screen.findByRole("option", { name: "project:alpha" });
+    expect(runProjectList).toHaveBeenCalledOnce();
+
+    await user.click(showProjects);
+    expect(runProjectList).toHaveBeenCalledOnce();
   });
 
   it("advances through complete singleton discoveries without extra choices", async () => {

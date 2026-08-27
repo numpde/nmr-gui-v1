@@ -89,16 +89,12 @@ export const ColumnCredential = forwardRef<
               credentialInputLocked || projectLoadUnavailable
             ),
             onActivate: () => {
-              if (selected) {
-                onProjectsRevealRequested();
-                return;
-              }
               const projectLoadAccepted = commands.loadProjectsForCredential(
                 facts.credentialId,
                 facts.publicKeyFingerprint
               );
               if (!projectLoadAccepted) return;
-              if (importOpen) {
+              if (!selected && importOpen) {
                 requestFocus("replace");
               } else {
                 onProjectsRevealRequested();

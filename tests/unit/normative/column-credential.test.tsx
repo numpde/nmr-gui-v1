@@ -180,7 +180,10 @@ describe("ColumnCredential", () => {
     expect(onProjectsRevealRequested).not.toHaveBeenCalled();
     loadProjectsForCredential.mockClear();
     fireEvent.click(activeSelection);
-    expect(loadProjectsForCredential).not.toHaveBeenCalled();
+    expect(loadProjectsForCredential).toHaveBeenCalledWith(
+      "credential:user:active",
+      "sha256:active"
+    );
     expect(onProjectsRevealRequested).toHaveBeenCalledOnce();
     loadProjectsForCredential.mockClear();
     onProjectsRevealRequested.mockClear();

@@ -174,6 +174,7 @@ import {
 import {
   projectDiscoveryRefreshRunning
 } from "./project-discovery-state";
+import { sameCredentialRequestScope } from "./credential-request-scope";
 import {
   type ProjectDirectorySelectionChange
 } from "./project-directory-controller";
@@ -1291,6 +1292,15 @@ export function Workspace({
         publicKeyFingerprint
       )
     ) return false;
+    if (alreadyCurrent) {
+      const discovery = readProjectDiscovery();
+      const scope = readCurrentCredentialScope();
+      if (
+        scope !== undefined &&
+        discovery.status === "success" &&
+        sameCredentialRequestScope(discovery, scope)
+      ) return true;
+    }
     projectReadCoordinator.refresh();
     return true;
   }
