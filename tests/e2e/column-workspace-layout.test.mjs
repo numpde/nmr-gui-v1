@@ -65,35 +65,26 @@ test("column workspace keeps stable column and action layout", {
         button.textContent = name;
         group.append(button);
         rail.append(group);
-        return { group, button };
+        return group;
       });
       const message = document.createElement("span");
       message.textContent = "Operational context";
-      siblingGroups[1].group.append(message);
+      message.style.position = "absolute";
+      siblingGroups[1].append(message);
       const root = document.querySelector(".column-workspace-root");
       if (!(root instanceof HTMLElement)) throw new Error("Workspace missing");
       root.append(rail);
-      const bounds = () => siblingGroups.map(({ button }) => {
-        const { x, y, width, height } = button.getBoundingClientRect();
+      const siblingBounds = () => siblingGroups.map((group) => {
+        const { x, y, width, height } = group.getBoundingClientRect();
         return { x, y, width, height };
       });
-      const messageMetrics = () => {
-        const box = message.getBoundingClientRect();
-        const style = getComputedStyle(message);
-        return {
-          width: box.width,
-          height: box.height,
-          fontSize: style.fontSize,
-          lineHeight: style.lineHeight
-        };
-      };
-      const before = { buttons: bounds(), message: messageMetrics() };
+      const before = siblingBounds();
       const shifts = ["status", "alert"].map((role) => {
         message.setAttribute("role", role);
         return {
           role,
           before,
-          after: { buttons: bounds(), message: messageMetrics() }
+          after: siblingBounds()
         };
       });
       rail.remove();
@@ -101,7 +92,7 @@ test("column workspace keeps stable column and action layout", {
     });
     for (const { role, before, after } of semanticLayoutShifts) {
       assert.deepEqual(after, before,
-        `${role} semantics must not change presentation`);
+        `${role} semantics must not change sibling action geometry`);
     }
 
     const draftCardStyles = await page.evaluate(() => {

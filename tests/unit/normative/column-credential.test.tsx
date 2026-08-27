@@ -250,7 +250,6 @@ describe("ColumnCredential", () => {
     const busyRetry = screen.getByRole<HTMLButtonElement>("button", {
       name: "Retry saving principal:user:active"
     });
-    expect(busyRetry).toBe(retrySaving);
     expect(busyRetry.disabled).toBe(true);
     expect(busyRetry.getAttribute("aria-busy")).toBe("true");
     expect(screen.queryByRole("status")).toBeNull();

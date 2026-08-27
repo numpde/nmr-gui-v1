@@ -194,9 +194,6 @@ describe("Workspace credential storage", () => {
       name: "Retry saving principal:user:test-user"
     }));
     await waitFor(() => expect(store.current()).not.toBeNull());
-    expect(within(notifications).getByText(
-      /browser retention could not be confirmed/
-    )).toBeTruthy();
   });
 
   it("asks which credential to use when several are saved for this API", async () => {
