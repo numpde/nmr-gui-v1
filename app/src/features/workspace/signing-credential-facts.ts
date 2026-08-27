@@ -41,8 +41,8 @@ export function rememberedSigningCredentialFacts(
 }
 
 export function sameSigningCredentialIdentity(
-  left: SigningCredentialFacts,
-  right: SigningCredentialFacts
+  left: Pick<SigningCredentialFacts, "credentialId" | "publicKeyFingerprint">,
+  right: Pick<SigningCredentialFacts, "credentialId" | "publicKeyFingerprint">
 ): boolean {
   return left.credentialId === right.credentialId &&
     left.publicKeyFingerprint === right.publicKeyFingerprint;

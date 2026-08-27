@@ -115,7 +115,10 @@ export const ColumnCredential = forwardRef<
               {selected && (retryRemember ||
                 persistenceOperation?.status === "saving" &&
                 persistenceOperation.retryingRemember &&
-                samePersistenceTarget(persistenceOperation.target, facts)) ? (
+                sameSigningCredentialIdentity(
+                  persistenceOperation.target,
+                  facts
+                )) ? (
                 <ColumnSymbolButton
                   label={`Retry saving ${facts.principalRef}`}
                   symbol="↻"
@@ -129,7 +132,10 @@ export const ColumnCredential = forwardRef<
                 confirmationLabel={`Confirm forget ${facts.principalRef}`}
                 symbol="×"
                 busy={persistenceOperation !== null &&
-                  samePersistenceTarget(persistenceOperation.target, facts) &&
+                  sameSigningCredentialIdentity(
+                    persistenceOperation.target,
+                    facts
+                  ) &&
                   persistenceOperation.status !== "saving"}
                 disabled={selected
                   ? activeCredentialPersistenceLocked
@@ -239,18 +245,4 @@ function userLoadingLabel(
     default:
       return null;
   }
-}
-
-function samePersistenceTarget(
-  target: Readonly<{
-    credentialId: string;
-    publicKeyFingerprint: string;
-  }>,
-  facts: Readonly<{
-    credentialId: string;
-    publicKeyFingerprint: string;
-  }>
-): boolean {
-  return target.credentialId === facts.credentialId &&
-    target.publicKeyFingerprint === facts.publicKeyFingerprint;
 }
