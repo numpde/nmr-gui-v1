@@ -24,7 +24,6 @@ import type {
 } from "./workspace-view";
 
 type ColumnCredentialProps = Readonly<{
-  activeUserProjectLoadLocked: boolean;
   addButtonRef: RefObject<HTMLButtonElement | null>;
   commands: WorkspaceIdentityCommands;
   identity: WorkspaceIdentitySnapshot;
@@ -37,7 +36,6 @@ export const ColumnCredential = forwardRef<
   CredentialImportViewHandle,
   ColumnCredentialProps
 >(function ColumnCredential({
-  activeUserProjectLoadLocked,
   addButtonRef,
   commands,
   identity,
@@ -85,19 +83,24 @@ export const ColumnCredential = forwardRef<
         <InteractiveCard
           key={`${facts.credentialId}:${facts.publicKeyFingerprint}`}
           activation={{
-            label: `Load projects for ${facts.principalRef}`,
+            label: `Show projects for ${facts.principalRef}`,
             selected,
-            disabled: credentialInputLocked ||
-              projectLoadUnavailable ||
-              (selected && activeUserProjectLoadLocked),
+            disabled: !selected && (
+              credentialInputLocked || projectLoadUnavailable
+            ),
             onActivate: () => {
-              const activated = commands.loadProjectsForCredential(
+              const projectLoadAccepted = commands.loadProjectsForCredential(
                 facts.credentialId,
                 facts.publicKeyFingerprint
               );
-              if (!selected && activated && importOpen) {
+              if (selected) {
+                onProjectsRevealRequested();
+                return;
+              }
+              if (!projectLoadAccepted) return;
+              if (importOpen) {
                 requestFocus("replace");
-              } else if (activated) {
+              } else {
                 onProjectsRevealRequested();
               }
             }

@@ -135,20 +135,15 @@ describe("Workspace credential storage", () => {
     await user.paste(CREDENTIAL_JSON);
     const addedUserCard = await screen.findByRole<HTMLButtonElement>(
       "button",
-      { name: "Load projects for principal:user:test-user" }
+      { name: "Show projects for principal:user:test-user" }
     );
     const users = screen.getByRole("region", { name: "Users" });
     expect((await within(users).findByRole("status")).textContent).toContain(
       "Saving user in this browser"
     );
-    expect(addedUserCard.disabled).toBe(true);
+    expect(addedUserCard.disabled).toBe(false);
     releaseRemember();
     await waitFor(() => expect(store.current()).not.toBeNull());
-    await waitFor(() => expect(
-      screen.getByRole<HTMLButtonElement>("button", {
-        name: "Load projects for principal:user:test-user"
-      }).disabled
-    ).toBe(false));
 
     view.unmount();
     render(
@@ -160,7 +155,7 @@ describe("Workspace credential storage", () => {
 
     const restoredUserCard = await screen.findByRole<HTMLButtonElement>(
       "button",
-      { name: "Load projects for principal:user:test-user" }
+      { name: "Show projects for principal:user:test-user" }
     );
     expect(restoredUserCard.getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByLabelText("Credential JSON")).toBeNull();
@@ -265,11 +260,11 @@ describe("Workspace credential storage", () => {
     );
 
     const rememberedUserCard = await screen.findByRole<HTMLButtonElement>(
-      "button", { name: "Load projects for principal:user:other-user" }
+      "button", { name: "Show projects for principal:user:other-user" }
     );
     const usersColumn = screen.getByRole("region", { name: "Users" });
     const userOrder = () => within(usersColumn).getAllByRole("button", {
-      name: /^Load projects for /
+      name: /^Show projects for /
     }).map((button) => button.getAttribute("aria-label"));
     const initialUserOrder = userOrder();
     await user.click(rememberedUserCard);
@@ -320,7 +315,7 @@ describe("Workspace credential storage", () => {
     );
 
     await user.click(await screen.findByRole("button", {
-      name: "Load projects for principal:user:test-user"
+      name: "Show projects for principal:user:test-user"
     }));
     await user.click(await screen.findByRole("button", {
       name: "Select Project project:next"
@@ -331,7 +326,7 @@ describe("Workspace credential storage", () => {
     );
     await user.type(firstUserDraft, "First user's private draft");
     await user.click(screen.getByRole("button", {
-      name: "Load projects for principal:user:other-user"
+      name: "Show projects for principal:user:other-user"
     }));
     await waitFor(() => expect(runProjectList).toHaveBeenCalledTimes(2));
     expect(screen.queryByDisplayValue("First user's private draft")).toBeNull();
@@ -341,7 +336,7 @@ describe("Workspace credential storage", () => {
     ) as HTMLTextAreaElement).value).toBe("");
 
     await user.click(screen.getByRole("button", {
-      name: "Load projects for principal:user:test-user"
+      name: "Show projects for principal:user:test-user"
     }));
     await waitFor(() => expect(runProjectList).toHaveBeenCalledTimes(3));
     expect(screen.queryByRole("button", {

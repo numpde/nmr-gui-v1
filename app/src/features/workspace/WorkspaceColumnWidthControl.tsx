@@ -1,4 +1,4 @@
-import { useLayoutEffect, type RefObject } from "react";
+import { useCallback, useLayoutEffect, type RefObject } from "react";
 
 import { NumericPreferenceControl } from "../../ui/NumericPreferenceControl";
 import type { ScopedPreferenceScope } from "../../ui/scoped-integer-preference";
@@ -15,12 +15,18 @@ const COLUMN_WIDTH_PROPERTY = "--column-workspace-column-width";
 
 export function WorkspaceColumnWidthControl({
   scope,
-  viewport
+  viewport,
+  beforeWidthChange
 }: Readonly<{
   scope: ScopedPreferenceScope;
   viewport: RefObject<HTMLElement | null>;
+  beforeWidthChange: () => void;
 }>) {
   const [width, setWidth, commitPendingWidth] = useWorkspaceColumnWidth(scope);
+  const applyWidth = useCallback((nextWidth: number) => {
+    beforeWidthChange();
+    setWidth(nextWidth);
+  }, [beforeWidthChange, setWidth]);
 
   useLayoutEffect(() => {
     const target = viewport.current;
@@ -47,7 +53,7 @@ export function WorkspaceColumnWidthControl({
     ariaValueText={`${width} rem`}
     title="Change column width: scroll or drag"
     normalize={normalizeWorkspaceColumnWidth}
-    onChange={setWidth}
+    onChange={applyWidth}
     onCommit={commitPendingWidth}
   >
     <ColumnWidthIcon />

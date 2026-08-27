@@ -23,10 +23,14 @@ afterEach(() => {
 });
 
 describe("WorkspaceColumnWidthControl", () => {
-  it("applies bounded width without rerendering its workspace sibling", async () => {
+  it("notifies the workspace when applying width without rerendering it", async () => {
     const setItem = vi.spyOn(Storage.prototype, "setItem");
+    const beforeWidthChange = vi.fn();
     const workspaceRenders = { count: 0 };
-    const view = render(<WidthHarness workspaceRenders={workspaceRenders} />);
+    const view = render(<WidthHarness
+      workspaceRenders={workspaceRenders}
+      beforeWidthChange={beforeWidthChange}
+    />);
     const slider = screen.getByRole("slider", { name: "Column width" });
     const target = screen.getByRole("main", { name: "Width target" });
 
@@ -45,6 +49,7 @@ describe("WorkspaceColumnWidthControl", () => {
     });
     expect(target.style.getPropertyValue("--column-workspace-column-width"))
       .toBe("24rem");
+    expect(beforeWidthChange).toHaveBeenCalledOnce();
     expect(workspaceRenders.count).toBe(1);
     expect(setItem).not.toHaveBeenCalled();
 
@@ -75,14 +80,22 @@ describe("WorkspaceColumnWidthControl", () => {
 });
 
 function WidthHarness({
-  workspaceRenders
-}: Readonly<{ workspaceRenders: { count: number } }>) {
+  workspaceRenders,
+  beforeWidthChange = () => undefined
+}: Readonly<{
+  workspaceRenders: { count: number };
+  beforeWidthChange?: () => void;
+}>) {
   const target = useRef<HTMLElement>(null);
   return <>
     <main ref={target} aria-label="Width target">
       <WorkspaceRenderProbe renders={workspaceRenders} />
     </main>
-    <WorkspaceColumnWidthControl scope={scope} viewport={target} />
+    <WorkspaceColumnWidthControl
+      scope={scope}
+      viewport={target}
+      beforeWidthChange={beforeWidthChange}
+    />
   </>;
 }
 

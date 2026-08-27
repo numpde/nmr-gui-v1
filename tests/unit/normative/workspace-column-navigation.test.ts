@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  revealWorkspaceColumn
+  workspaceColumnRevealTarget
 } from "../../../src/features/workspace/workspace-column-navigation";
 
 afterEach(() => {
@@ -18,119 +18,110 @@ describe("workspace column navigation", () => {
     ["job-selected", "job-details"],
     ["job-draft-opened", "job-details"],
     ["provider-selection-edit-started", "providers"]
-  ] as const)("reveals the destination for %s", (intent, destination) => {
-    const { viewport, scrollTo } = navigationFixture({
+  ] as const)("maps %s to the %s column", (
+    intent,
+    destination
+  ) => {
+    expect(revealTarget({
+      intent,
       destination,
-      destinationRect: rect(360, 640),
-      viewportRect: rect(40, 340)
-    });
-
-    revealWorkspaceColumn(viewport, intent);
-
-    expect(scrollTo).toHaveBeenCalledWith({ left: 310, behavior: "auto" });
+      viewportWidth: 1000,
+      scrollLeft: 200,
+      destinationRect: { left: 1100, right: 1420, width: 320 }
+    })).toBe(620);
   });
 
-  it("does not move a fitting destination that is already fully visible", () => {
-    const fitting = navigationFixture({
-      destination: "analyses",
-      destinationRect: rect(80, 300),
-      viewportRect: rect(40, 340)
-    });
-    revealWorkspaceColumn(fitting.viewport, "project-selected");
-    expect(fitting.scrollTo).not.toHaveBeenCalled();
-
-    const fractional = navigationFixture({
-      destination: "analyses",
-      destinationRect: rect(40, 340.5),
-      viewportRect: rect(40, 340)
-    });
-    revealWorkspaceColumn(fractional.viewport, "project-selected");
-    expect(fractional.scrollTo).not.toHaveBeenCalled();
+  it("centers a clipped column when the viewport can show only one", () => {
+    expect(revealTarget({
+      intent: "user-selected",
+      destination: "projects",
+      viewportWidth: 384,
+      destinationRect: { left: 400, right: 720, width: 320 }
+    })).toBe(368);
   });
 
-  it("shows the beginning of a destination that is wider than the viewport", () => {
-    const hiddenBeginning = navigationFixture({
+  it("reveals the beginning of a column wider than the viewport", () => {
+    expect(revealTarget({
+      intent: "job-selected",
       destination: "job-details",
-      destinationRect: rect(20, 420),
-      viewportRect: rect(40, 340),
-      scrollLeft: 500
-    });
-    revealWorkspaceColumn(hiddenBeginning.viewport, "job-selected");
-    expect(hiddenBeginning.scrollTo).toHaveBeenCalledWith({
-      left: 480,
-      behavior: "auto"
-    });
-
-    const aligned = navigationFixture({
-      destination: "job-details",
-      destinationRect: rect(40, 440),
-      viewportRect: rect(40, 340),
-      scrollLeft: 480
-    });
-    revealWorkspaceColumn(aligned.viewport, "job-selected");
-    expect(aligned.scrollTo).not.toHaveBeenCalled();
+      viewportWidth: 384,
+      destinationRect: { left: 400, right: 976, width: 576 }
+    })).toBe(400);
   });
 
-  it("centers a fitting destination when moving in either direction", () => {
-    const leftward = navigationFixture({
+  it("does not move a fully visible destination", () => {
+    expect(revealTarget({
+      intent: "user-selected",
+      destination: "projects",
+      viewportWidth: 1000,
+      destinationRect: { left: 200, right: 520, width: 320 }
+    })).toBeNull();
+  });
+
+  it.each([
+    {
+      name: "fractional overflow within the fit tolerance",
+      viewportWidth: 300,
+      scrollLeft: 0,
+      destinationRect: { left: 0, right: 300.5, width: 300.5 }
+    },
+    {
+      name: "an oversized column already aligned to its leading edge",
+      viewportWidth: 384,
+      scrollLeft: 400,
+      destinationRect: { left: 0, right: 576, width: 576 }
+    }
+  ])("does not move for $name", ({
+    viewportWidth,
+    scrollLeft,
+    destinationRect
+  }) => {
+    expect(revealTarget({
+      intent: "job-selected",
+      destination: "job-details",
+      viewportWidth,
+      scrollLeft,
+      destinationRect
+    })).toBeNull();
+  });
+
+  it("centers a clipped column when moving left", () => {
+    expect(revealTarget({
+      intent: "provider-selection-edit-started",
       destination: "providers",
-      destinationRect: rect(-60, 220),
-      viewportRect: rect(40, 340),
-      scrollLeft: 500
-    });
-
-    revealWorkspaceColumn(leftward.viewport, "provider-selection-edit-started");
-
-    expect(leftward.scrollTo).toHaveBeenCalledWith({
-      left: 390,
-      behavior: "auto"
-    });
+      viewportWidth: 300,
+      scrollLeft: 500,
+      destinationRect: { left: -100, right: 180, width: 280 }
+    })).toBe(390);
   });
 });
 
-function navigationFixture({
+function revealTarget({
+  intent,
   destination,
-  destinationRect,
-  viewportRect,
-  scrollLeft = 0
+  viewportWidth,
+  scrollLeft = 0,
+  destinationRect
 }: Readonly<{
+  intent: Parameters<typeof workspaceColumnRevealTarget>[1];
   destination: string;
-  destinationRect: DOMRect;
-  viewportRect: DOMRect;
+  viewportWidth: number;
   scrollLeft?: number;
-}>) {
+  destinationRect: Pick<DOMRect, "left" | "right" | "width">;
+}>): number | null {
   const viewport = document.createElement("main");
   const column = document.createElement("section");
   column.dataset.workspaceColumn = destination;
   viewport.append(column);
   document.body.append(viewport);
-  Object.defineProperties(viewport, {
-    clientWidth: { configurable: true, value: 300 },
-    scrollWidth: { configurable: true, value: 2400 },
-    scrollLeft: { configurable: true, value: scrollLeft, writable: true }
-  });
-  vi.spyOn(viewport, "getBoundingClientRect").mockReturnValue(viewportRect);
-  vi.spyOn(column, "getBoundingClientRect").mockReturnValue(destinationRect);
-  const scrollTo = vi.fn(({ left }: ScrollToOptions) => {
-    if (left !== undefined) viewport.scrollLeft = left;
-  });
-  Object.defineProperty(viewport, "scrollTo", {
-    configurable: true,
-    value: scrollTo
-  });
-  return { viewport, scrollTo };
-}
-
-function rect(left: number, right: number): DOMRect {
-  return {
-    bottom: 800,
-    height: 800,
-    left,
-    right,
-    top: 0,
-    width: right - left,
-    x: left,
-    y: 0,
-    toJSON: () => ({})
-  };
+  Object.defineProperty(viewport, "clientWidth", { value: viewportWidth });
+  Object.defineProperty(viewport, "scrollWidth", { value: 5000 });
+  viewport.scrollLeft = scrollLeft;
+  vi.spyOn(viewport, "getBoundingClientRect").mockReturnValue({
+    left: 0
+  } as DOMRect);
+  vi.spyOn(column, "getBoundingClientRect").mockReturnValue(
+    destinationRect as DOMRect
+  );
+  return workspaceColumnRevealTarget(viewport, intent);
 }

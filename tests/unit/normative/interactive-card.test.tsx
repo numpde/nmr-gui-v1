@@ -11,9 +11,9 @@ afterEach(() => {
 });
 
 describe("InteractiveCard", () => {
-  it("activates a touch tap when pointerleave follows pointerup", () => {
+  it("focuses activation while accepting a touch tap followed by pointerleave", () => {
     const onActivate = vi.fn();
-    const { container, getByText } = renderCard(onActivate);
+    const { container, getByRole, getByText } = renderCard(onActivate);
     const card = requireCard(container);
 
     fireEvent.pointerDown(card, touchPointer({ clientX: 40, clientY: 40 }));
@@ -24,6 +24,9 @@ describe("InteractiveCard", () => {
     fireEvent.click(getByText("Analysis"), { clientX: 40, clientY: 40 });
 
     expect(onActivate).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(getByRole("button", {
+      name: "Select Analysis"
+    }));
     expect(card.dataset.pressed).toBe("true");
   });
 

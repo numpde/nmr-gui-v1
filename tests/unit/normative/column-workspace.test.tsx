@@ -75,7 +75,7 @@ describe("ColumnWorkspace", () => {
     );
   });
 
-  it("renders eight live columns and sends selections to Workspace commands", () => {
+  it("composes eight live columns, their commands, and horizontal motion", () => {
     const project = projectRef("project:alpha");
     const undescribedProject = projectRef(`project:${"x".repeat(40)}`);
     const analysis = analysisKindRef("reference");
@@ -513,46 +513,6 @@ describe("ColumnWorkspace", () => {
       "Attempts",
       "Results"
     ]);
-    const navigationViewport = screen.getByRole("main", {
-      name: "Workspace"
-    });
-    const navigationScroll = mockWorkspaceNavigationGeometry(
-      navigationViewport
-    );
-    fireEvent.click(screen.getByRole("button", {
-      name: `Select Project ${project}`
-    }));
-    expectWorkspaceColumnFullyVisible(navigationViewport, "analyses");
-    navigationScroll.mockClear();
-    fireEvent.click(screen.getByRole("button", {
-      name: `Select Project ${project}`
-    }));
-    expect(navigationScroll).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", {
-      name: "Select Reference analysis"
-    }));
-    expectWorkspaceColumnFullyVisible(navigationViewport, "providers");
-    fireEvent.click(screen.getByRole("button", {
-      name: "Select Reference job"
-    }));
-    expectWorkspaceColumnFullyVisible(navigationViewport, "job-details");
-    const jobDetailsScrollLeft = navigationViewport.scrollLeft;
-    fireEvent.click(within(screen.getByRole("region", {
-      name: "Job providers"
-    })).getByRole("button", { name: "Edit provider selection" }));
-    expect(navigationViewport.scrollLeft).toBeLessThan(jobDetailsScrollLeft);
-    expectWorkspaceColumnFullyVisible(navigationViewport, "providers");
-    fireEvent.click(screen.getByRole("button", {
-      name: "Automatically reveal relevant columns"
-    }));
-    navigationViewport.scrollLeft = 0;
-    selectProject.mockClear();
-    fireEvent.click(screen.getByRole("button", {
-      name: `Select Project ${project}`
-    }));
-    expect(navigationViewport.scrollLeft).toBe(0);
-    expect(selectProject).toHaveBeenCalledOnce();
-    expect(selectProject).toHaveBeenCalledWith(project);
     loadProjectsForCredential.mockClear();
     selectProject.mockClear();
     selectAnalysisKind.mockClear();
@@ -1162,10 +1122,10 @@ describe("ColumnWorkspace", () => {
     );
     const users = screen.getByRole("region", { name: "Users" });
     const activeUser = within(users).getByRole("button", {
-      name: `Load projects for ${principal}`
+      name: `Show projects for ${principal}`
     });
     const rememberedUser = within(users).getByRole("button", {
-      name: `Load projects for ${rememberedPrincipal}`
+      name: `Show projects for ${rememberedPrincipal}`
     });
     const activeUserCard = activeUser.closest("article");
     const rememberedUserCard = rememberedUser.closest("article");
@@ -1174,14 +1134,7 @@ describe("ColumnWorkspace", () => {
     }
     const viewport = screen.getByRole("main", { name: "Workspace" });
     const setPointerCapture = vi.fn();
-    let advanceInertia: FrameRequestCallback | undefined;
-    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
-      advanceInertia = callback;
-      return 1;
-    });
-    const cancelAnimationFrame = vi
-      .spyOn(window, "cancelAnimationFrame")
-      .mockImplementation(() => undefined);
+    const animationFrames = captureAnimationFrames();
     Object.defineProperty(viewport, "setPointerCapture", {
       configurable: true,
       value: setPointerCapture
@@ -1223,7 +1176,7 @@ describe("ColumnWorkspace", () => {
     expect(viewport.dataset.panning).toBe("true");
     fireEvent.pointerUp(viewport, { pointerId: 1 });
     expect(viewport.dataset.panning).toBeUndefined();
-    advanceInertia?.(performance.now());
+    animationFrames.flush(performance.now());
     expect(viewport.scrollLeft).toBeGreaterThan(100);
     const inertialScrollLeft = viewport.scrollLeft;
     fireEvent.pointerDown(activeUserCard, {
@@ -1235,7 +1188,7 @@ describe("ColumnWorkspace", () => {
     });
     fireEvent.pointerMove(viewport, { clientX: 40, pointerId: 6 });
     expect(viewport.scrollLeft).toBe(inertialScrollLeft);
-    expect(cancelAnimationFrame).toHaveBeenCalledOnce();
+    expect(animationFrames.cancel).toHaveBeenCalledOnce();
     fireEvent.pointerCancel(activeUserCard, { pointerId: 6 });
     fireEvent.pointerDown(viewport, {
       button: 0,
@@ -1307,6 +1260,25 @@ describe("ColumnWorkspace", () => {
     expect(viewport.scrollLeft).toBe(inertialScrollLeft);
     expect(viewport.dataset.panning).toBeUndefined();
     expect(setPointerCapture).toHaveBeenCalledOnce();
+    mockWorkspaceNavigationGeometry(viewport);
+    viewport.scrollLeft = 0;
+    fireEvent.click(within(activeUserCard).getByText(principal), { detail: 1 });
+    animationFrames.flush(0);
+    animationFrames.flush(200);
+    expect(viewport.scrollLeft).toBeGreaterThan(0);
+    expect(viewport.scrollLeft).toBeLessThan(288);
+    const revealingScrollLeft = viewport.scrollLeft;
+    fireEvent.wheel(viewport);
+    animationFrames.flush(500);
+    expect(viewport.scrollLeft).toBe(revealingScrollLeft);
+    viewport.scrollLeft = 0;
+    loadProjectsForCredential.mockClear();
+    fireEvent.click(within(activeUserCard).getByText(principal), { detail: 0 });
+    expect(loadProjectsForCredential).toHaveBeenCalledOnce();
+    animationFrames.flush(700);
+    animationFrames.flush(1700);
+    expect(viewport.scrollLeft).toBe(0);
+    loadProjectsForCredential.mockClear();
     fireEvent.click(within(activeUserCard).getByText(principal));
     fireEvent.click(within(rememberedUserCard).getByText(rememberedPrincipal));
     const providerCard = within(screen.getByRole("region", {
@@ -1643,7 +1615,7 @@ describe("ColumnWorkspace", () => {
     const analysisBackground = currentAnalysisCard.style.backgroundColor;
     const providerBackground = currentProviderCard.style.backgroundColor;
     const currentUserCard = screen.getByRole("button", {
-      name: `Load projects for ${principal}`
+      name: `Show projects for ${principal}`
     }).closest("article");
     const currentProjectCard = screen.getByRole("button", {
       name: `Select Project ${project}`
@@ -2029,8 +2001,16 @@ describe("ColumnWorkspace", () => {
     expect(screen.queryByRole("button", {
       name: "Select Job submission"
     })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Add job" }));
+    fireEvent.wheel(viewport);
+    animationFrames.flush(1_000);
+    viewport.scrollLeft = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Add job" }), {
+      detail: 1
+    });
     expect(startNewJob).toHaveBeenCalledWith(succeededWorkflow);
+    animationFrames.flush(1_100);
+    animationFrames.flush(2_100);
+    expectWorkspaceColumnFullyVisible(viewport, "job-details");
     view.rerender(
       <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
     );
@@ -2042,10 +2022,41 @@ describe("ColumnWorkspace", () => {
     expect(within(projectCard).queryByRole("button", {
       name: "Copy Project reference"
     })).toBeNull();
-    fireEvent.click(projectSelection);
-    fireEvent.click(screen.getByRole("button", { name: "Select Reference analysis" }));
-    fireEvent.click(jobSelection);
+    fireEvent.click(projectSelection, { detail: 1 });
+    animationFrames.flush(3_300);
+    animationFrames.flush(4_300);
+    expectWorkspaceColumnFullyVisible(viewport, "analyses");
+    fireEvent.click(screen.getByRole("button", {
+      name: "Select Reference analysis"
+    }), { detail: 1 });
+    animationFrames.flush(4_400);
+    animationFrames.flush(5_400);
+    expectWorkspaceColumnFullyVisible(viewport, "providers");
+    fireEvent.click(screen.getByRole("button", {
+      name: "Select Reference job"
+    }), { detail: 1 });
+    animationFrames.flush(5_500);
+    animationFrames.flush(6_500);
+    expectWorkspaceColumnFullyVisible(viewport, "job-details");
     expect(within(jobDetails).getByText("Reference analysis input")).toBeTruthy();
+    fireEvent.click(within(jobDetails).getByRole("button", {
+      name: "Edit provider selection"
+    }), { detail: 1 });
+    animationFrames.flush(6_600);
+    animationFrames.flush(7_600);
+    expectWorkspaceColumnFullyVisible(viewport, "providers");
+    const automaticColumnReveal = screen.getByRole("button", {
+      name: "Automatically reveal relevant columns"
+    });
+    fireEvent.click(automaticColumnReveal);
+    viewport.scrollLeft = 0;
+    selectProject.mockClear();
+    fireEvent.click(projectSelection, { detail: 1 });
+    animationFrames.flush(7_700);
+    animationFrames.flush(8_700);
+    expect(selectProject).toHaveBeenCalledWith(project);
+    expect(viewport.scrollLeft).toBe(0);
+    fireEvent.click(automaticColumnReveal);
     fireEvent.click(screen.getByRole("button", { name: "Refresh projects" }));
     fireEvent.click(screen.getByRole("button", { name: "Refresh analyses" }));
     fireEvent.click(screen.getByRole("button", { name: "Refresh jobs" }));
@@ -2240,39 +2251,53 @@ describe("ColumnWorkspace", () => {
     );
     const currentUsers = screen.getByRole("region", { name: "Users" });
     expect(within(currentUsers).getByRole<HTMLButtonElement>("button", {
-      name: `Load projects for ${principal}`
-    }).disabled).toBe(true);
+      name: `Show projects for ${principal}`
+    }).disabled).toBe(false);
     expect(within(currentUsers).getByRole<HTMLButtonElement>("button", {
-      name: `Load projects for ${rememberedPrincipal}`
+      name: `Show projects for ${rememberedPrincipal}`
     }).disabled).toBe(true);
   }, 10_000);
 });
 
-function mockWorkspaceNavigationGeometry(viewport: HTMLElement) {
+function captureAnimationFrames() {
+  let nextHandle = 1;
+  const callbacks = new Map<number, FrameRequestCallback>();
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+    const handle = nextHandle;
+    nextHandle += 1;
+    callbacks.set(handle, callback);
+    return handle;
+  });
+  const cancel = vi.spyOn(window, "cancelAnimationFrame")
+    .mockImplementation((handle) => {
+      callbacks.delete(handle);
+    });
+  return {
+    cancel,
+    flush(frameTime: number): void {
+      const scheduled = Array.from(callbacks.values());
+      callbacks.clear();
+      scheduled.forEach((callback) => callback(frameTime));
+    }
+  };
+}
+
+function mockWorkspaceNavigationGeometry(viewport: HTMLElement): void {
   Object.defineProperties(viewport, {
     clientWidth: { configurable: true, value: 384 },
     scrollWidth: { configurable: true, value: 2560 },
     scrollLeft: { configurable: true, value: 0, writable: true }
   });
   vi.spyOn(viewport, "getBoundingClientRect")
-    .mockImplementation(() => testRect(0, 384));
-  const columns = Array.from(
+    .mockImplementation(() => workspaceTestRect(0, 384));
+  Array.from(
     viewport.querySelectorAll<HTMLElement>("[data-workspace-column]")
-  );
-  columns.forEach((column, index) => {
+  ).forEach((column, index) => {
     vi.spyOn(column, "getBoundingClientRect").mockImplementation(() => {
       const left = index * 320 - viewport.scrollLeft;
-      return testRect(left, left + 320);
+      return workspaceTestRect(left, left + 320);
     });
   });
-  const scrollTo = vi.fn(({ left }: ScrollToOptions) => {
-    if (left !== undefined) viewport.scrollLeft = left;
-  });
-  Object.defineProperty(viewport, "scrollTo", {
-    configurable: true,
-    value: scrollTo
-  });
-  return scrollTo;
 }
 
 function expectWorkspaceColumnFullyVisible(
@@ -2291,7 +2316,7 @@ function expectWorkspaceColumnFullyVisible(
   );
 }
 
-function testRect(left: number, right: number): DOMRect {
+function workspaceTestRect(left: number, right: number): DOMRect {
   return {
     bottom: 800,
     height: 800,

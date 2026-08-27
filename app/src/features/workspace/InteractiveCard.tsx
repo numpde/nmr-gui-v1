@@ -82,6 +82,11 @@ export function InteractiveCard({
     };
   }
 
+  function activateCard(): void {
+    showActivationFeedback();
+    activation.onActivate();
+  }
+
   function beginPointerGesture(event: PointerEvent<HTMLElement>): void {
     if (
       event.button !== 0 ||
@@ -145,7 +150,8 @@ export function InteractiveCard({
       return;
     }
     activationButton.current?.focus({ preventScroll: true });
-    activationButton.current?.click();
+    // Activate directly so the workspace can distinguish pointer from keyboard use.
+    activateCard();
   }
 
   return (
@@ -173,8 +179,7 @@ export function InteractiveCard({
         disabled={activation.disabled}
         onClick={(event) => {
           event.stopPropagation();
-          showActivationFeedback();
-          activation.onActivate();
+          activateCard();
         }}
       />
       <div className="column-workspace__card-content">{children}</div>

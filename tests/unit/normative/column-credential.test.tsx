@@ -53,7 +53,6 @@ describe("ColumnCredential", () => {
     const view = render(
       <ColumnCredential
         ref={ref}
-        activeUserProjectLoadLocked={false}
         projectLoadUnavailable={false}
         addButtonRef={addButtonRef}
         identityColorKey={0}
@@ -65,7 +64,7 @@ describe("ColumnCredential", () => {
     const fileInput = screen.getByLabelText("Credential file") as HTMLInputElement;
     const pasteInput = screen.getByLabelText("Credential JSON");
     const rememberedUser = screen.getByRole("button", {
-      name: "Load projects for principal:user:remembered"
+      name: "Show projects for principal:user:remembered"
     }) as HTMLButtonElement;
     expect(rememberedUser.disabled).toBe(true);
     fireEvent.click(rememberedUser);
@@ -87,7 +86,6 @@ describe("ColumnCredential", () => {
     view.rerender(
       <ColumnCredential
         ref={ref}
-        activeUserProjectLoadLocked={false}
         projectLoadUnavailable={false}
         addButtonRef={addButtonRef}
         identityColorKey={0}
@@ -101,7 +99,6 @@ describe("ColumnCredential", () => {
     view.rerender(
       <ColumnCredential
         ref={ref}
-        activeUserProjectLoadLocked={false}
         projectLoadUnavailable={false}
         addButtonRef={addButtonRef}
         identityColorKey={0}
@@ -117,7 +114,7 @@ describe("ColumnCredential", () => {
     expect(document.activeElement).toBe(pasteInput);
   });
 
-  it("keeps selection and Forget within each user card", () => {
+  it("routes project reveal, selection, and Forget within each user card", () => {
     const forget = vi.fn();
     const loadProjectsForCredential = vi.fn(() => true);
     const removeRememberedCredential = vi.fn();
@@ -157,7 +154,6 @@ describe("ColumnCredential", () => {
     const view = render(
       <ColumnCredential
         ref={ref}
-        activeUserProjectLoadLocked
         projectLoadUnavailable={false}
         addButtonRef={addButtonRef}
         identityColorKey={0}
@@ -168,14 +164,23 @@ describe("ColumnCredential", () => {
     );
 
     const activeSelection = screen.getByRole("button", {
-      name: "Load projects for principal:user:active"
+      name: "Show projects for principal:user:active"
     }) as HTMLButtonElement;
     const rememberedSelection = screen.getByRole("button", {
-      name: "Load projects for principal:user:remembered"
+      name: "Show projects for principal:user:remembered"
     }) as HTMLButtonElement;
-    expect(activeSelection?.disabled).toBe(true);
-    expect(rememberedSelection?.disabled).toBe(false);
     fireEvent.click(rememberedSelection);
+    expect(loadProjectsForCredential).toHaveBeenCalledOnce();
+    expect(onProjectsRevealRequested).toHaveBeenCalledOnce();
+    loadProjectsForCredential.mockClear();
+    onProjectsRevealRequested.mockClear();
+    loadProjectsForCredential.mockReturnValueOnce(false);
+    fireEvent.click(rememberedSelection);
+    expect(loadProjectsForCredential).toHaveBeenCalledOnce();
+    expect(onProjectsRevealRequested).not.toHaveBeenCalled();
+    loadProjectsForCredential.mockClear();
+    loadProjectsForCredential.mockReturnValueOnce(false);
+    fireEvent.click(activeSelection);
     expect(loadProjectsForCredential).toHaveBeenCalledOnce();
     expect(onProjectsRevealRequested).toHaveBeenCalledOnce();
     loadProjectsForCredential.mockClear();
@@ -226,7 +231,6 @@ describe("ColumnCredential", () => {
     view.rerender(
       <ColumnCredential
         ref={ref}
-        activeUserProjectLoadLocked
         projectLoadUnavailable={false}
         addButtonRef={addButtonRef}
         identityColorKey={0}

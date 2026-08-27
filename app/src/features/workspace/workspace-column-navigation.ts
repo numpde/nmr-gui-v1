@@ -9,44 +9,59 @@ const destinationByIntent = {
 
 export type WorkspaceColumnNavigationIntent = keyof typeof destinationByIntent;
 
-const VISIBILITY_TOLERANCE_PX = 1;
+const COLUMN_FIT_TOLERANCE_PX = 1;
+type ColumnRevealAlignment = "leading-edge" | "center" | "nearest";
 
-export function revealWorkspaceColumn(
+export function workspaceColumnRevealTarget(
   viewport: HTMLElement,
   intent: WorkspaceColumnNavigationIntent
-): void {
+): number | null {
   const destination = viewport.querySelector<HTMLElement>(
     `[data-workspace-column="${destinationByIntent[intent]}"]`
   );
-  if (destination === null) return;
-
+  if (destination === null) return null;
   const viewportRect = viewport.getBoundingClientRect();
   const destinationRect = destination.getBoundingClientRect();
-  const visibleStart = viewportRect.left;
-  const visibleEnd = visibleStart + viewport.clientWidth;
-  const destinationFits =
-    destinationRect.width <= viewport.clientWidth + VISIBILITY_TOLERANCE_PX;
+  const visibleRight = viewportRect.left + viewport.clientWidth;
   const destinationIsFullyVisible =
-    destinationRect.left >= visibleStart - VISIBILITY_TOLERANCE_PX &&
-    destinationRect.right <= visibleEnd + VISIBILITY_TOLERANCE_PX;
-  if (destinationFits && destinationIsFullyVisible) return;
+    destinationRect.left >= viewportRect.left - COLUMN_FIT_TOLERANCE_PX &&
+    destinationRect.right <= visibleRight + COLUMN_FIT_TOLERANCE_PX;
+  if (destinationIsFullyVisible) return null;
 
-  const delta = destinationFits
-    ? destinationRect.left + destinationRect.width / 2 -
-      (visibleStart + viewport.clientWidth / 2)
-    : destinationRect.left - visibleStart;
+  const destinationWidth = destinationRect.width;
+  const viewportWidth = viewport.clientWidth;
+  const alignment = columnRevealAlignment(viewportWidth, destinationWidth);
+  let revealDelta: number;
+  if (alignment === "leading-edge") {
+    revealDelta = destinationRect.left - viewportRect.left;
+  } else if (alignment === "center") {
+    revealDelta = destinationRect.left - viewportRect.left +
+      (destinationWidth - viewportWidth) / 2;
+  } else if (destinationRect.left < viewportRect.left) {
+    revealDelta = destinationRect.left - viewportRect.left;
+  } else {
+    revealDelta = destinationRect.right - visibleRight;
+  }
+  const unclampedTarget = viewport.scrollLeft + revealDelta;
   const maximumScrollLeft = Math.max(
     0,
-    viewport.scrollWidth - viewport.clientWidth
+    viewport.scrollWidth - viewportWidth
   );
-  const left = Math.max(
-    0,
-    Math.min(maximumScrollLeft, viewport.scrollLeft + delta)
-  );
-  if (Math.abs(left - viewport.scrollLeft) < VISIBILITY_TOLERANCE_PX) return;
+  const target = Math.min(maximumScrollLeft, Math.max(0, unclampedTarget));
+  return Math.abs(target - viewport.scrollLeft) <= COLUMN_FIT_TOLERANCE_PX
+    ? null
+    : target;
+}
 
-  viewport.scrollTo({
-    left,
-    behavior: "auto"
-  });
+function columnRevealAlignment(
+  viewportWidth: number,
+  destinationWidth: number
+): ColumnRevealAlignment {
+  if (destinationWidth > viewportWidth + COLUMN_FIT_TOLERANCE_PX) {
+    return "leading-edge";
+  }
+  if (destinationWidth * 2 > viewportWidth + COLUMN_FIT_TOLERANCE_PX) {
+    return "center";
+  }
+  return "nearest";
 }

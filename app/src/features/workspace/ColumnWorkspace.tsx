@@ -1,8 +1,10 @@
 /** Renders live workspace facts in fixed-width columns without owning them. */
 import {
   forwardRef,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -94,7 +96,7 @@ import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import { WorkspaceColumnWidthControl } from "./WorkspaceColumnWidthControl";
 import { WorkspaceColumnNavigationControl } from "./WorkspaceColumnNavigationControl";
 import {
-  revealWorkspaceColumn,
+  workspaceColumnRevealTarget,
   type WorkspaceColumnNavigationIntent
 } from "./workspace-column-navigation";
 import {
@@ -104,6 +106,29 @@ import {
 const PROVIDER_OFFERING_PREVIEW_LINE_COUNT = 3;
 const PROVIDER_OFFERING_REVEAL_LINE_COUNT = 12;
 const HORIZONTAL_PAN_ADMISSION_PX = 6;
+const COLUMN_REVEAL_MINIMUM_DURATION_MS = 280;
+const COLUMN_REVEAL_MAXIMUM_DURATION_MS = 700;
+const COLUMN_REVEAL_DURATION_PER_PX = 0.3;
+
+type HorizontalMotion =
+  | Readonly<{
+      kind: "pending-column-reveal";
+      intent: WorkspaceColumnNavigationIntent;
+    }>
+  | Readonly<{
+      kind: "column-reveal";
+      viewport: HTMLElement;
+      start: number;
+      target: number;
+      startedAt: number;
+      duration: number;
+    }>
+  | {
+      kind: "inertia";
+      viewport: HTMLElement;
+      velocity: number;
+      previousFrameTime: number | null;
+    };
 
 export const ColumnWorkspaceView = forwardRef<
   CredentialImportViewHandle,
@@ -135,30 +160,45 @@ export const ColumnWorkspaceView = forwardRef<
     pointerId: number;
     velocity: number;
   } | null>(null);
-  const horizontalInertiaFrame = useRef<number | null>(null);
-  const projectReadLocked = projectReadIsLocked(snapshot);
+  const horizontalMotion = useRef<HorizontalMotion | null>(null);
+  const horizontalMotionFrame = useRef<number | null>(null);
+  const workspaceActivationWasNonPointer = useRef(false);
   const credentialImportOpen = credentialImportIsOpen(
     snapshot.identity.importWorkflow
   );
 
-  function stopHorizontalInertia(): void {
-    if (horizontalInertiaFrame.current === null) return;
-    cancelAnimationFrame(horizontalInertiaFrame.current);
-    horizontalInertiaFrame.current = null;
+  const cancelHorizontalMotion = useCallback((): void => {
+    horizontalMotion.current = null;
+    if (horizontalMotionFrame.current !== null) {
+      cancelAnimationFrame(horizontalMotionFrame.current);
+      horizontalMotionFrame.current = null;
+    }
+  }, []);
+
+  function toggleAutomaticColumnReveal(): void {
+    cancelHorizontalMotion();
+    toggleColumnNavigation();
   }
 
   function revealRelevantColumn(
     intent: WorkspaceColumnNavigationIntent
   ): void {
-    if (!columnNavigationEnabled || horizontalPan.current !== null) return;
-    const viewport = workspaceViewportRef.current;
-    if (viewport === null) return;
-    stopHorizontalInertia();
-    if (viewport.querySelector(":focus-visible") !== null) return;
-    revealWorkspaceColumn(viewport, intent);
+    if (!columnNavigationEnabled || horizontalPan.current !== null) {
+      cancelHorizontalMotion();
+      return;
+    }
+    const activatedWithoutPointer = workspaceActivationWasNonPointer.current;
+    workspaceActivationWasNonPointer.current = false;
+    if (activatedWithoutPointer) {
+      cancelHorizontalMotion();
+      return;
+    }
+    startHorizontalMotion({ kind: "pending-column-reveal", intent });
   }
 
-  useEffect(() => stopHorizontalInertia, []);
+  useEffect(() => () => {
+    cancelHorizontalMotion();
+  }, [cancelHorizontalMotion]);
 
   useLayoutEffect(() => {
     setJobCreateCardVisible(false);
@@ -202,7 +242,7 @@ export const ColumnWorkspaceView = forwardRef<
       event.button !== 0 ||
       event.isPrimary === false
     ) return;
-    stopHorizontalInertia();
+    cancelHorizontalMotion();
     if (horizontalPan.current?.phase === "panning") return;
     horizontalPan.current = null;
     if (event.pointerType !== "mouse") return;
@@ -219,6 +259,13 @@ export const ColumnWorkspaceView = forwardRef<
       pointerId: event.pointerId,
       velocity: 0
     };
+  }
+
+  function recordWorkspaceActivationModality(
+    event: ReactMouseEvent<HTMLElement>
+  ): void {
+    // A zero click count identifies activation without a pointing-device click.
+    workspaceActivationWasNonPointer.current = event.detail === 0;
   }
 
   function continueHorizontalPan(event: ReactPointerEvent<HTMLElement>): void {
@@ -283,26 +330,99 @@ export const ColumnWorkspaceView = forwardRef<
     initialVelocity: number
   ): void {
     if (Math.abs(initialVelocity) < 0.02) return;
-    let velocity = initialVelocity;
-    let previousFrameTime: number | null = null;
-    const advance = (frameTime: number) => {
-      const elapsed = previousFrameTime === null
-        ? 16
-        : Math.min(32, frameTime - previousFrameTime);
-      previousFrameTime = frameTime;
-      const previousScrollLeft = viewport.scrollLeft;
-      viewport.scrollLeft += velocity * elapsed;
-      velocity *= Math.pow(0.92, elapsed / 16);
-      if (
-        Math.abs(velocity) < 0.02 ||
-        viewport.scrollLeft === previousScrollLeft
-      ) {
-        horizontalInertiaFrame.current = null;
+    startHorizontalMotion({
+      kind: "inertia",
+      viewport,
+      velocity: initialVelocity,
+      previousFrameTime: null
+    });
+  }
+
+  function startHorizontalMotion(motion: HorizontalMotion): void {
+    cancelHorizontalMotion();
+    horizontalMotion.current = motion;
+    horizontalMotionFrame.current = requestAnimationFrame(
+      advanceHorizontalMotion
+    );
+  }
+
+  function finishHorizontalMotion(): void {
+    horizontalMotion.current = null;
+    horizontalMotionFrame.current = null;
+  }
+
+  function continueHorizontalMotion(): void {
+    horizontalMotionFrame.current = requestAnimationFrame(
+      advanceHorizontalMotion
+    );
+  }
+
+  function advanceHorizontalMotion(frameTime: number): void {
+    const motion = horizontalMotion.current;
+    if (motion === null) {
+      horizontalMotionFrame.current = null;
+      return;
+    }
+    if (motion.kind === "pending-column-reveal") {
+      const viewport = workspaceViewportRef.current;
+      if (viewport === null) {
+        finishHorizontalMotion();
         return;
       }
-      horizontalInertiaFrame.current = requestAnimationFrame(advance);
-    };
-    horizontalInertiaFrame.current = requestAnimationFrame(advance);
+      const target = workspaceColumnRevealTarget(viewport, motion.intent);
+      if (target === null) {
+        finishHorizontalMotion();
+        return;
+      }
+      const start = viewport.scrollLeft;
+      horizontalMotion.current = {
+        kind: "column-reveal",
+        viewport,
+        start,
+        target,
+        startedAt: frameTime,
+        duration: Math.min(
+          COLUMN_REVEAL_MAXIMUM_DURATION_MS,
+          COLUMN_REVEAL_MINIMUM_DURATION_MS +
+            Math.abs(target - start) * COLUMN_REVEAL_DURATION_PER_PX
+        )
+      };
+      continueHorizontalMotion();
+      return;
+    }
+    if (motion.kind === "column-reveal") {
+      const progress = Math.min(
+        1,
+        (frameTime - motion.startedAt) / motion.duration
+      );
+      const remaining = 1 - progress;
+      const easedProgress = 1 - remaining * remaining * remaining;
+      motion.viewport.scrollLeft = motion.start +
+        (motion.target - motion.start) * easedProgress;
+      if (progress === 1) {
+        motion.viewport.scrollLeft = motion.target;
+        finishHorizontalMotion();
+        return;
+      }
+      continueHorizontalMotion();
+      return;
+    }
+
+    const elapsed = motion.previousFrameTime === null
+      ? 16
+      : Math.min(32, frameTime - motion.previousFrameTime);
+    motion.previousFrameTime = frameTime;
+    const previousScrollLeft = motion.viewport.scrollLeft;
+    motion.viewport.scrollLeft += motion.velocity * elapsed;
+    motion.velocity *= Math.pow(0.92, elapsed / 16);
+    if (
+      Math.abs(motion.velocity) < 0.02 ||
+      motion.viewport.scrollLeft === previousScrollLeft
+    ) {
+      finishHorizontalMotion();
+      return;
+    }
+    continueHorizontalMotion();
   }
 
   return (
@@ -319,10 +439,11 @@ export const ColumnWorkspaceView = forwardRef<
           <WorkspaceColumnWidthControl
             scope={preferenceScope}
             viewport={workspaceViewportRef}
+            beforeWidthChange={cancelHorizontalMotion}
           />
           <WorkspaceColumnNavigationControl
             enabled={columnNavigationEnabled}
-            onToggle={toggleColumnNavigation}
+            onToggle={toggleAutomaticColumnReveal}
           />
         </PreferenceControlDock>
       )}
@@ -335,6 +456,8 @@ export const ColumnWorkspaceView = forwardRef<
         onPointerUp={finishHorizontalPan}
         onPointerCancel={cancelHorizontalPan}
         onLostPointerCapture={cancelHorizontalPan}
+        onClickCapture={recordWorkspaceActivationModality}
+        onWheelCapture={cancelHorizontalMotion}
       >
         <div className="column-workspace" data-horizontal-pan-background>
           <WorkspaceColumn
@@ -355,7 +478,6 @@ export const ColumnWorkspaceView = forwardRef<
           >
             <ColumnCredential
               ref={ref}
-              activeUserProjectLoadLocked={projectReadLocked}
               addButtonRef={addCredentialButtonRef}
               identity={snapshot.identity}
               identityColorKey={identityColorKey}
