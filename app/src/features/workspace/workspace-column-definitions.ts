@@ -1,35 +1,35 @@
 export const WORKSPACE_COLUMN_DEFINITIONS = {
   users: {
     title: "Users",
-    description: "Users with credentials available in this browser."
+    description: "A project can have multiple users, each with a role in that project. Selecting a user uses their credential for subsequent project work."
   },
   projects: {
     title: "Projects",
-    description: "Projects available to the selected user."
+    description: "A project groups related jobs and can be shared with other users."
   },
   analyses: {
     title: "Analyses",
-    description: "Analysis types for the selected project."
+    description: "An analysis type defines a job’s requested task—for example, molecular-structure inference from unassigned peak lists and a formula. Each project enables its own set."
   },
   providers: {
     title: "Providers",
-    description: "Providers for the selected analysis, including those assigned to the selected job."
+    description: "Providers advertise support for analysis types. A job can select several; while it is open, each selected provider may start a run."
   },
   jobs: {
     title: "Jobs",
-    description: "Jobs in the selected project, including a new job being prepared."
+    description: "A job is one analysis request. Its project, analysis type, input, and submitter are fixed when it is created."
   },
   "job-details": {
     title: "Job details",
-    description: "Details, input, and available actions for the selected job."
+    description: "After creation, the job’s editable settings are its description, provider selection, and state."
   },
   attempts: {
     title: "Attempts",
-    description: "Attempts by providers to run the selected job."
+    description: "Each attempt is one provider run. The same provider can make several attempts for one job."
   },
   results: {
     title: "Results",
-    description: "Results produced for the selected job."
+    description: "Each successful attempt has one accepted result. A job can therefore have several, each tied to its attempt and provider."
   }
 } as const;
 
