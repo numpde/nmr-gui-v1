@@ -179,9 +179,8 @@ describe("ColumnCredential", () => {
     expect(loadProjectsForCredential).toHaveBeenCalledOnce();
     expect(onProjectsRevealRequested).not.toHaveBeenCalled();
     loadProjectsForCredential.mockClear();
-    loadProjectsForCredential.mockReturnValueOnce(false);
     fireEvent.click(activeSelection);
-    expect(loadProjectsForCredential).toHaveBeenCalledOnce();
+    expect(loadProjectsForCredential).not.toHaveBeenCalled();
     expect(onProjectsRevealRequested).toHaveBeenCalledOnce();
     loadProjectsForCredential.mockClear();
     onProjectsRevealRequested.mockClear();

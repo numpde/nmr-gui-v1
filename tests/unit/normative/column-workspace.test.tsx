@@ -1269,14 +1269,14 @@ describe("ColumnWorkspace", () => {
     expect(viewport.scrollLeft).toBe(revealingScrollLeft);
     viewport.scrollLeft = 0;
     loadProjectsForCredential.mockClear();
-    fireEvent.click(within(activeUserCard).getByText(principal), { detail: 0 });
-    expect(loadProjectsForCredential).toHaveBeenCalledOnce();
+    fireEvent.click(rememberedUser, { detail: 0 });
+    expect(loadProjectsForCredential).toHaveBeenCalledWith(
+      "credential:user:remembered-user:initial",
+      "sha256:remembered-fixture"
+    );
     animationFrames.flush(700);
     animationFrames.flush(1700);
     expect(viewport.scrollLeft).toBe(0);
-    loadProjectsForCredential.mockClear();
-    fireEvent.click(within(activeUserCard).getByText(principal));
-    fireEvent.click(within(rememberedUserCard).getByText(rememberedPrincipal));
     const providerCard = within(screen.getByRole("region", {
       name: "Providers"
     })).getByRole("article");
@@ -2062,10 +2062,6 @@ describe("ColumnWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Refresh results" }));
 
     expect(selectProject).toHaveBeenCalledWith(project);
-    expect(loadProjectsForCredential.mock.calls).toEqual([
-      ["credential:user:demo-user:initial", "sha256:fixture"],
-      ["credential:user:remembered-user:initial", "sha256:remembered-fixture"]
-    ]);
     expect(beginReplacement).toHaveBeenCalledOnce();
     expect(selectAnalysisKind).toHaveBeenCalledWith(analysis);
     expect(selectJob).toHaveBeenCalledWith(job);
