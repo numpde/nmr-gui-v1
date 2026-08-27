@@ -21,7 +21,11 @@ import {
   CLIENT_SIGNING_JSON
 } from "../helpers/client-signing-credential";
 import { jobSnapshot } from "../helpers/job-snapshot";
-import { analysisResultRef, executionAttemptRef } from "../helpers/public-api-refs";
+import {
+  analysisResultRef,
+  executionAttemptRef,
+  providerRef
+} from "../helpers/public-api-refs";
 import { testJobSpecification } from "../helpers/job-specification";
 import { testResultSchemaId } from "../helpers/result-schema-id";
 import { signedTestGet } from "../helpers/signed-request";
@@ -286,6 +290,7 @@ function successfulResult(): Extract<
       executionAttemptRef: executionAttemptRef(
         `execution_attempt:sha256:${"b".repeat(64)}`
       ),
+      providerRef: providerRef("provider:test"),
       resultSchemaId: testResultSchemaId("nmr.result.v1"),
       resultFingerprint: requireSha256Fingerprint(
         "test fingerprint",

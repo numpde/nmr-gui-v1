@@ -98,6 +98,7 @@ function readResult(overrides: Record<string, unknown> = {}) {
       jobRef: scope.jobRef,
       analysisResultRef: item.analysisResultRef,
       executionAttemptRef: item.executionAttemptRef,
+      providerRef: item.providerRef,
       resultSchemaId: item.resultSchemaId,
       resultFingerprint: item.resultFingerprint,
       resultByteLength: item.resultByteLength,

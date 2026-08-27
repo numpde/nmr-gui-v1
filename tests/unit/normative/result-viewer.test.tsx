@@ -24,7 +24,8 @@ import { credentialRef } from "../helpers/client-signing-credential";
 import { testJobSpecification } from "../helpers/job-specification";
 import {
   analysisResultRef,
-  executionAttemptRef
+  executionAttemptRef,
+  providerRef
 } from "../helpers/public-api-refs";
 import { testResultSchemaId } from "../helpers/result-schema-id";
 
@@ -46,6 +47,7 @@ const route: ResultViewerRoute = {
   ),
   credentialRef: credentialRef("credential:user:test-user:initial")
 };
+const RESULT_PROVIDER_REF = providerRef("provider:test");
 
 afterEach(() => {
   cleanup();
@@ -54,7 +56,7 @@ afterEach(() => {
 });
 
 describe("ResultViewer", () => {
-  it("retains live Job colors while the result read is pending", async () => {
+  it("retains live Job colors and shows settled result provenance", async () => {
     let finishResult!: (result: ResultResource) => void;
     const pendingResult = new Promise<ResultResource>((resolve) => {
       finishResult = resolve;
@@ -121,6 +123,10 @@ describe("ResultViewer", () => {
     expect(restoredJobDetails.style.backgroundColor).toBe(changedColor);
     expect(screen.getByRole("status", { name: "Loading result" })).toBeTruthy();
     finishResult(successfulResultResource());
+    const resultDetails = await screen.findByRole("region", {
+      name: "Result details"
+    });
+    expect(within(resultDetails).getByLabelText(RESULT_PROVIDER_REF)).toBeTruthy();
     expect(await screen.findByText("hello")).toBeTruthy();
   });
 
@@ -287,6 +293,7 @@ function successfulResultResponse(
     executionAttemptRef: executionAttemptRef(
       `execution_attempt:sha256:${"b".repeat(64)}`
     ),
+    providerRef: RESULT_PROVIDER_REF,
     resultSchemaId: testResultSchemaId("nmr.result.v1"),
     resultFingerprint: requireSha256Fingerprint(
       "test fingerprint",

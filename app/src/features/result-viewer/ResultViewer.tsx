@@ -10,10 +10,14 @@ import { IdentityColorKeyControl } from "../../ui/IdentityColorKeyControl";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { PreferenceControlDock } from "../../ui/PreferenceControlDock";
 import { StatusMark } from "../../ui/StatusDisplay";
-import { analysisIdentityColor } from "../../ui/identity-color";
+import {
+  analysisIdentityColor,
+  providerIdentityColor
+} from "../../ui/identity-color";
 import { useIdentityColorKey } from "../../ui/identity-color-preference";
 import { JobSummaryFacts } from "../job-details/JobSummaryFacts";
 import { ReadOnlyJobInput } from "../job-details/ReadOnlyJobInput";
+import { ResultProvenanceFacts } from "../result-details/ResultProvenanceFacts";
 import { ResultPresentation } from "../workspace/result-presentation/ResultPresentation";
 import { resultPresentationSource } from "../workspace/result-presentation/result-presentation-source";
 import {
@@ -172,7 +176,10 @@ export function ResultViewer({
             resource={visibleSettlement.job}
             identityColorKey={identityColorKey}
           />
-          <ResultContent resource={visibleSettlement.result} />
+          <ResultContent
+            resource={visibleSettlement.result}
+            identityColorKey={identityColorKey}
+          />
           {retryAvailable ? (
             <div className="result-viewer__retry">
               <button
@@ -268,7 +275,7 @@ function JobContext({
   return (
     <>
       <section
-        className="result-viewer__job"
+        className="result-viewer__card result-viewer__job"
         style={jobAnalysisColor}
         aria-labelledby="result-viewer-job-title"
       >
@@ -284,14 +291,14 @@ function JobContext({
             </p>
             <JobSummaryFacts
               facts={resource.response.job}
-              className="result-viewer__job-facts"
+              className="result-viewer__facts"
             />
           </>
         )}
       </section>
       {resource?.status === "success" ? (
         <section
-          className="result-viewer__job-input"
+          className="result-viewer__card result-viewer__job-input"
           style={jobAnalysisColor}
           aria-label="Analysis input"
         >
@@ -303,9 +310,11 @@ function JobContext({
 }
 
 function ResultContent({
-  resource
+  resource,
+  identityColorKey
 }: Readonly<{
   resource: ViewerResource<JobAnalysisResultReadSuccess> | undefined;
+  identityColorKey: number;
 }>) {
   if (resource === undefined) {
     return <LoadingResource label="Loading result" />;
@@ -316,15 +325,31 @@ function ResultContent({
     </div>;
   }
   return (
-    <FeatureErrorBoundary
-      label="Result display"
-      retryLabel="Retry result rendering"
-    >
-      <ResultPresentation
-        source={resultPresentationSource(resource.response)}
-        headingLevel={2}
-      />
-    </FeatureErrorBoundary>
+    <>
+      <section
+        className="result-viewer__card result-viewer__result-details"
+        style={providerIdentityColor(
+          resource.response.providerRef,
+          identityColorKey
+        )}
+        aria-labelledby="result-viewer-details-title"
+      >
+        <h2 id="result-viewer-details-title">Result details</h2>
+        <ResultProvenanceFacts
+          facts={resource.response}
+          className="result-viewer__facts"
+        />
+      </section>
+      <FeatureErrorBoundary
+        label="Result display"
+        retryLabel="Retry result rendering"
+      >
+        <ResultPresentation
+          source={resultPresentationSource(resource.response)}
+          headingLevel={2}
+        />
+      </FeatureErrorBoundary>
+    </>
   );
 }
 

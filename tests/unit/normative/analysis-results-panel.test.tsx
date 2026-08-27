@@ -1408,6 +1408,7 @@ function readSuccess(
     jobRef: JOB_REF,
     analysisResultRef: RESULT_REF,
     executionAttemptRef: ATTEMPT_REF,
+    providerRef: item.providerRef,
     resultSchemaId: testResultSchemaId("nmr.result.v1"),
     resultFingerprint: item.resultFingerprint,
     resultByteLength: bytes.byteLength,
