@@ -65,13 +65,17 @@ export function NumericPreferenceControl({
 
   useLayoutEffect(() => {
     const previous = latest.current;
+    const commitDestinationChanged = previous.onCommit !== onCommit;
     if (
       previous.value !== value ||
-      previous.onChange !== onChange
+      commitDestinationChanged
     ) {
       if (animationFrame.current !== null) {
         cancelAnimationFrame(animationFrame.current);
         animationFrame.current = null;
+        if (commitDestinationChanged) {
+          previous.onCommit?.(requestedValue.current);
+        }
       }
       const activeDrag = drag.current;
       drag.current = null;

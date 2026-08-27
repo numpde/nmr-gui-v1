@@ -13,9 +13,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { WorkspaceColumnWidthControl } from "../../../src/features/workspace/WorkspaceColumnWidthControl";
 import { principalRef } from "../helpers/public-api-refs";
 
-const scope = {
+const firstScope = {
   apiOrigin: "https://api.example.test",
   principalRef: principalRef("principal:user:width")
+};
+const secondScope = {
+  apiOrigin: "https://api.example.test",
+  principalRef: principalRef("principal:user:other-width")
 };
 
 afterEach(() => {
@@ -71,11 +75,40 @@ describe("WorkspaceColumnWidthControl", () => {
     }).style
       .getPropertyValue("--column-workspace-column-width")).toBe("22rem");
   });
+
+  it("keeps queued width input with the user who requested it", () => {
+    const view = render(<WidthHarness workspaceRenders={{ count: 0 }} />);
+    fireEvent.wheel(screen.getByRole("slider", { name: "Column width" }), {
+      deltaY: 1
+    });
+
+    view.rerender(
+      <WidthHarness scope={secondScope} workspaceRenders={{ count: 0 }} />
+    );
+    expect(within(view.container).getByRole("main", {
+      name: "Width target"
+    }).style.getPropertyValue("--column-workspace-column-width")).toBe("20rem");
+
+    view.rerender(<WidthHarness workspaceRenders={{ count: 0 }} />);
+    expect(within(view.container).getByRole("main", {
+      name: "Width target"
+    }).style.getPropertyValue("--column-workspace-column-width")).toBe("22rem");
+    view.rerender(
+      <WidthHarness scope={secondScope} workspaceRenders={{ count: 0 }} />
+    );
+    expect(within(view.container).getByRole("main", {
+      name: "Width target"
+    }).style.getPropertyValue("--column-workspace-column-width")).toBe("20rem");
+  });
 });
 
 function WidthHarness({
-  workspaceRenders
-}: Readonly<{ workspaceRenders: { count: number } }>) {
+  workspaceRenders,
+  scope = firstScope
+}: Readonly<{
+  workspaceRenders: { count: number };
+  scope?: typeof firstScope;
+}>) {
   const target = useRef<HTMLElement>(null);
   return <>
     <main ref={target} aria-label="Width target">

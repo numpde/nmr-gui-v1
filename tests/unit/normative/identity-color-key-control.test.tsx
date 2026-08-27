@@ -7,7 +7,7 @@ import {
   screen,
   waitFor
 } from "@testing-library/react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { IdentityColorKeyControl } from "../../../src/ui/IdentityColorKeyControl";
@@ -69,6 +69,7 @@ describe("IdentityColorKeyControl", () => {
     await waitFor(() => {
       expect(slider.getAttribute("aria-valuenow")).toBe("72");
     });
+    expect(screen.getByRole("status").textContent).toBe("Not committed");
   });
 });
 
@@ -84,8 +85,17 @@ function ControlledColorKey() {
 
 function ExternallyControlledColorKey() {
   const [key, setKey] = useState(0);
+  const [committed, setCommitted] = useState<number | null>(null);
+  const commit = useCallback((value?: number) => {
+    if (value !== undefined) setCommitted(value);
+  }, []);
   return <>
-    <IdentityColorKeyControl value={key} onChange={setKey} />
+    <IdentityColorKeyControl
+      value={key}
+      onChange={(value) => setKey(value)}
+      onCommit={commit}
+    />
     <button type="button" onClick={() => setKey(72)}>Replace key</button>
+    <output role="status">{committed ?? "Not committed"}</output>
   </>;
 }
