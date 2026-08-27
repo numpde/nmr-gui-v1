@@ -221,11 +221,12 @@ function JobCreateDetails({
   const editingIssue = model.mode.kind === "editing"
     ? model.mode.issue
     : undefined;
-  const issueTarget = editingIssue?.target;
-  const issueMessage = editingIssue?.target === "analysis-input" &&
-      editingIssue.reason === "empty"
+  const inputIssue = editingIssue?.kind === "input" ? editingIssue : undefined;
+  const issueTarget = inputIssue?.target;
+  const issueMessage = inputIssue?.target === "analysis-input" &&
+      inputIssue.reason === "empty"
     ? undefined
-    : editingIssue?.message;
+    : inputIssue?.message;
   const jobAnalysisColor = model.draft.analysisKindRef === null
     ? undefined
     : analysisIdentityColor(model.draft.analysisKindRef, identityColorKey);
@@ -246,7 +247,7 @@ function JobCreateDetails({
           />
           {issueTarget === "description"
             ? <span id="column-job-create-input-issue" role="alert">{
-                editingIssue?.message
+                inputIssue?.message
               }</span>
             : null}
         </div>
@@ -336,11 +337,6 @@ function JobCreateActions({
               className="column-workspace__state-label"
               id="column-job-create-admission-status"
             >{columnJobCreateBlockedMessage(mode.start.reason)}</span>}
-        {mode.issue === undefined || mode.issue.target !== undefined
-          ? null
-          : <span id="column-job-create-input-issue" role="alert">{
-              mode.issue.message
-            }</span>}
       </div>;
     case "signing":
       return <div className="column-workspace__actions">
@@ -350,7 +346,6 @@ function JobCreateActions({
         <button type="button" onClick={actions.onCancelPreparation}>
           {mode.cancelPreparationLabel}
         </button>
-        <span role="status">{mode.statusMessage}</span>
       </div>;
     case "awaiting-confirmation":
       return <div className="column-workspace__actions">
@@ -360,7 +355,6 @@ function JobCreateActions({
         <button type="button" onClick={actions.onStopWaiting}>
           Stop waiting
         </button>
-        <span role="status">{mode.statusMessage}</span>
       </div>;
     case "unconfirmed":
       return <div className="column-workspace__actions">
@@ -371,7 +365,9 @@ function JobCreateActions({
             : "column-job-create-retry-status"}
           onClick={actions.onRetrySameSubmission}
         >Retry same submission</AdmittedButton>
-        <span role="status">{mode.recovery.outcomeMessage}</span>
+        <span className="column-workspace__action-message" role="status">
+          {mode.recovery.outcomeMessage}
+        </span>
         {mode.recovery.retryBlockedMessage === undefined ? null : (
           <span
             className="column-workspace__state-label"
@@ -396,7 +392,6 @@ function JobCreateActions({
             onConfirm={onDiscardDraft}
           />
         )}
-        <span role="status">{mode.outcomeMessage}</span>
         {mode.retryBlockedMessage === undefined ? null : (
           <span
             className="column-workspace__state-label"
@@ -806,16 +801,12 @@ function providerSelectionSummary(
     case "unconfirmed":
       return state.message;
     case "editing":
-      return providerStatus(providerDelta(state), state.message);
+      return providerDelta(state);
     case "ready":
-      return providerStatus(providerCount(state.selectedCount), state.message);
+      return providerCount(state.selectedCount);
     case "saving":
-      return `${providerCount(state.selectedCount)} · ${state.message}`;
+      return providerCount(state.selectedCount);
   }
-}
-
-function providerStatus(summary: string, message: string | null): string {
-  return message === null ? summary : `${summary} · ${message}`;
 }
 
 function providerCount(count: number): string {

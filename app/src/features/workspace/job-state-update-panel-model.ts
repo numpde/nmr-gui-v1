@@ -48,6 +48,8 @@ export type JobStateUpdatePanelModel =
   | Readonly<{
       kind: "failed";
       recovery: Extract<JobStateUpdateDismissible, { status: "failed" }>;
+      candidate: SelectedJob | undefined;
+      desiredState: JobAdmissionState | undefined;
     }>;
 
 export function jobStateUpdatePanelModel(
@@ -82,7 +84,14 @@ export function jobStateUpdatePanelModel(
       };
     }
     case "failed":
-      return { kind: "failed", recovery: state };
+      return {
+        kind: "failed",
+        recovery: state,
+        candidate: current,
+        desiredState: current === undefined
+          ? undefined
+          : nextJobAdmissionState(current.snapshot.state)
+      };
     case "idle": {
       if (current === undefined) return { kind: "hidden" };
       const desiredState = nextJobAdmissionState(current.snapshot.state);

@@ -86,6 +86,8 @@ function setup(initial: JobProviderSelectionState = {
     response: { providerRefs: [BETA] }
   }));
   const arm = vi.fn();
+  const reportCommitted = vi.fn();
+  const reportDefinitiveFailure = vi.fn();
   const preparer = signedPreparer();
   const signedRequests = {
     beginRead: vi.fn(() => runtime.begin("job-provider-selection-read")),
@@ -112,6 +114,8 @@ function setup(initial: JobProviderSelectionState = {
     runJobProviderSelectionRead: runRead,
     runJobProviderSelectionUpdate: runUpdate,
     armTabLocalRecovery: arm,
+    reportCommitted,
+    reportDefinitiveFailure,
     readCredentialAuthority: () => ({
       credential: currentCredential,
       credentialRevision: currentScope?.credentialRevision ?? 1,
@@ -130,6 +134,8 @@ function setup(initial: JobProviderSelectionState = {
     runRead,
     runUpdate,
     arm,
+    reportCommitted,
+    reportDefinitiveFailure,
     setCredential(next: ImportedSigningCredential | null) { currentCredential = next; },
     setScope(next: JobRequestScope | undefined) { currentScope = next; },
     setImportRunning(next: boolean) { importRunning = next; },
@@ -281,6 +287,8 @@ describe("Job-provider-selection coordinator", () => {
     expect(workflow.outcome.summary).toContain("Provider selection is invalid");
     expect(workflow.outcome.summary).not.toContain(JOB_REF);
     expect(workflow.outcome.summary).not.toContain(credential.credentialId);
+    expect(test.reportDefinitiveFailure).toHaveBeenCalledOnce();
+    expect(test.reportCommitted).not.toHaveBeenCalled();
   });
 
   it("owns exact draft editing, preview, and cancellation commands", () => {

@@ -55,26 +55,54 @@ test("column workspace keeps stable column and action layout", {
     assert.equal(initialResultLayout.overflowY, "scroll");
     assert.equal(initialResultLayout.scrollbarGutter, "stable both-edges");
 
-    const lifecycleLayouts = await page.evaluate(() => {
-      const actions = document.createElement("div");
-      actions.className = "column-job-lifecycle-actions";
-      actions.append(document.createElement("button"));
-      document.body.append(actions);
-      const compact = getComputedStyle(actions).display;
+    const semanticLayoutShifts = await page.evaluate(() => {
+      const rail = document.createElement("div");
+      rail.className = "column-job-lifecycle-actions";
+      const siblingGroups = ["first", "second"].map((name) => {
+        const group = document.createElement("div");
+        group.className = "column-workspace__actions";
+        const button = document.createElement("button");
+        button.textContent = name;
+        group.append(button);
+        rail.append(group);
+        return { group, button };
+      });
       const message = document.createElement("span");
-      message.setAttribute("role", "status");
-      actions.append(message);
-      const expanded = getComputedStyle(actions).display;
-      message.className = "column-workspace__state-label";
-      const accessibilityOnly = getComputedStyle(actions).display;
-      actions.remove();
-      return { compact, expanded, accessibilityOnly };
+      message.textContent = "Operational context";
+      siblingGroups[1].group.append(message);
+      const root = document.querySelector(".column-workspace-root");
+      if (!(root instanceof HTMLElement)) throw new Error("Workspace missing");
+      root.append(rail);
+      const bounds = () => siblingGroups.map(({ button }) => {
+        const { x, y, width, height } = button.getBoundingClientRect();
+        return { x, y, width, height };
+      });
+      const messageMetrics = () => {
+        const box = message.getBoundingClientRect();
+        const style = getComputedStyle(message);
+        return {
+          width: box.width,
+          height: box.height,
+          fontSize: style.fontSize,
+          lineHeight: style.lineHeight
+        };
+      };
+      const before = { buttons: bounds(), message: messageMetrics() };
+      const shifts = ["status", "alert"].map((role) => {
+        message.setAttribute("role", role);
+        return {
+          role,
+          before,
+          after: { buttons: bounds(), message: messageMetrics() }
+        };
+      });
+      rail.remove();
+      return shifts;
     });
-    assert.deepEqual(lifecycleLayouts, {
-      compact: "flex",
-      expanded: "grid",
-      accessibilityOnly: "flex"
-    });
+    for (const { role, before, after } of semanticLayoutShifts) {
+      assert.deepEqual(after, before,
+        `${role} semantics must not change presentation`);
+    }
 
     const draftCardStyles = await page.evaluate(() => {
       const root = document.querySelector(".column-workspace-root");

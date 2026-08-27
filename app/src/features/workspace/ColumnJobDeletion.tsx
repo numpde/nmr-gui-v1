@@ -5,6 +5,7 @@ import type {
   JobDeletionActions,
   JobDeletionView
 } from "./job-deletion-view";
+import { ColumnOperationInterruptionButton } from "./ColumnOperationInterruptionButton";
 
 export function ColumnJobDeletion({
   model,
@@ -37,19 +38,19 @@ export function ColumnJobDeletion({
     </ActionGroup>;
   }
   if (model.kind === "preparing") {
-    return <ActionGroup status={model.message}>
-      <button
-        type="button"
+    return <ActionGroup>
+      <ColumnOperationInterruptionButton
+        label={model.actionLabel}
         onClick={() => actions.onCancelPreparation(model.attempt)}
-      >{model.actionLabel}</button>
+      />
     </ActionGroup>;
   }
   if (model.kind === "running") {
-    return <ActionGroup status={model.message}>
-      <button
-        type="button"
+    return <ActionGroup>
+      <ColumnOperationInterruptionButton
+        label={model.actionLabel}
         onClick={() => actions.onStopWaiting(model.attempt)}
-      >{model.actionLabel}</button>
+      />
     </ActionGroup>;
   }
   if (model.kind === "unconfirmed") {
@@ -66,7 +67,7 @@ export function ColumnJobDeletion({
   if (model.kind === "committed") {
     return null;
   }
-  return <ActionGroup alert={model.message}>
+  return <ActionGroup>
     {model.candidate === undefined ? null : (
       <JobDeletionAction
         compact
@@ -79,19 +80,20 @@ export function ColumnJobDeletion({
 }
 
 function ActionGroup({
-  status,
   alert,
   children
 }: Readonly<{
-  status?: string;
   alert?: string;
   children?: ReactNode;
 }>) {
   return <div className="column-job-deletion">
     <div className="column-workspace__actions">
       {children}
-      {status === undefined ? null : <span role="status">{status}</span>}
-      {alert === undefined ? null : <span role="alert">{alert}</span>}
+      {alert === undefined ? null : (
+        <span className="column-workspace__action-message" role="alert">
+          {alert}
+        </span>
+      )}
     </div>
   </div>;
 }

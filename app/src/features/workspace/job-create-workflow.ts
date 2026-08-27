@@ -32,9 +32,10 @@ export type JobCreateDraftSource = Readonly<
 >;
 
 export type JobCreateEditingIssue =
-  | Readonly<{ message: string; target?: undefined }>
-  | Readonly<{ message: string; target: "description" }>
+  | Readonly<{ kind: "operation"; message: string }>
+  | Readonly<{ kind: "input"; message: string; target: "description" }>
   | Readonly<{
+      kind: "input";
       message: string;
       target: "analysis-input";
       reason: JobSpecificationErrorKind;
@@ -394,7 +395,7 @@ export function recordJobCreatePreHandoffFailure(
     return {
       tag: "editing",
       draft: workflow.attempt.draft,
-      issue: { message }
+      issue: { kind: "operation", message }
     };
   }
   if (workflow.resume.tag === "rejected") {

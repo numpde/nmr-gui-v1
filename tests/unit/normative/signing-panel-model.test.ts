@@ -24,6 +24,11 @@ const credential: SigningCredentialFacts = Object.freeze({
   principalRef: principalRef("principal:user:test-user"),
   publicKeyFingerprint: fingerprint
 });
+const persistenceTarget = Object.freeze({
+  apiOrigin: "https://api.example.test",
+  credentialId: credential.credentialId,
+  publicKeyFingerprint: credential.publicKeyFingerprint
+});
 
 function model(
   persistence: CredentialPersistenceState,
@@ -100,16 +105,22 @@ describe("signingPanelModel", () => {
     [{ status: "checking" }, "Credential ready. Checking browser storage."],
     [{
       status: "saving",
+      target: persistenceTarget,
+      retryingRemember: false,
       browserValueWasRemembered: false,
       currentWasRemembered: false
     }, "Credential ready. Saving in this browser."],
     [{
       status: "removing-saved-copy",
+      target: persistenceTarget,
+      retryingRemember: false,
       browserValueWasRemembered: true,
       currentWasRemembered: true
     }, "Credential ready for this session. Removing its saved browser copy."],
     [{
       status: "forgetting",
+      target: persistenceTarget,
+      retryingRemember: false,
       browserValueWasRemembered: true,
       currentWasRemembered: true
     }, "Credential ready. Removing the saved browser copy."],
@@ -128,7 +139,11 @@ describe("signingPanelModel", () => {
       "Credential ready for this session. A different credential is saved in this browser."
     ],
     [
-      { status: "error", message: "Browser storage failed." },
+      {
+        status: "error",
+        source: "mutation",
+        message: "Browser storage failed."
+      },
       "Credential ready for this session. Browser storage status is unknown."
     ]
   ] as const)("preserves the %s retention label", (persistence, label) => {
@@ -144,6 +159,7 @@ describe("signingPanelModel", () => {
     });
     expect(model({
       status: "error",
+      source: "mutation",
       message: "Browser storage failed.",
       retry: "remove-saved-copy"
     })).toMatchObject({
@@ -175,6 +191,8 @@ describe("signingPanelModel", () => {
       importWorkflow: { status: "closed" },
       persistence: {
         status: "saving",
+        target: persistenceTarget,
+        retryingRemember: false,
         browserValueWasRemembered: false,
         currentWasRemembered: false
       },
@@ -190,6 +208,8 @@ describe("signingPanelModel", () => {
     });
     expect(model({
       status: "removing-saved-copy",
+      target: persistenceTarget,
+      retryingRemember: false,
       browserValueWasRemembered: true,
       currentWasRemembered: true
     })).toMatchObject({
@@ -198,11 +218,15 @@ describe("signingPanelModel", () => {
     });
     expect(model({
       status: "forgetting",
+      target: persistenceTarget,
+      retryingRemember: false,
       browserValueWasRemembered: true,
       currentWasRemembered: true
     })).toMatchObject({ persistenceBusy: true, forgetting: true });
     expect(model({
       status: "removing-saved-copy",
+      target: persistenceTarget,
+      retryingRemember: false,
       browserValueWasRemembered: true,
       currentWasRemembered: false
     }, { status: "editing", draft: "" }, null)).toMatchObject({

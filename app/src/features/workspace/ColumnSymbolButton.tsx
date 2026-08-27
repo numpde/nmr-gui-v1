@@ -54,10 +54,7 @@ export const ColumnSymbolButton = forwardRef<
   "aria-describedby": ariaDescribedBy,
   "data-notification-id": notificationId
 }, ref) {
-  const content = <span
-    aria-hidden="true"
-    className={busy ? "column-workspace__loading-symbol" : undefined}
-  >{busy ? "↻" : symbol}</span>;
+  const content = <ColumnActionSymbol busy={busy} symbol={symbol} />;
   const buttonProps = {
     ref,
     className: `column-workspace__symbol-action${
@@ -81,3 +78,13 @@ export const ColumnSymbolButton = forwardRef<
     {content}
   </AdmittedButton>;
 });
+
+export function ColumnActionSymbol({
+  busy,
+  symbol
+}: Readonly<{ busy: boolean; symbol: ReactNode }>) {
+  return <span
+    aria-hidden="true"
+    className={busy ? "column-workspace__loading-symbol" : undefined}
+  >{busy ? "↻" : symbol}</span>;
+}

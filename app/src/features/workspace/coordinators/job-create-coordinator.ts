@@ -34,6 +34,7 @@ import {
   committedJobCreateMatchesRead,
   jobCreateAttemptOrigin,
   jobCreateHasUserDraft,
+  jobCreateMessage,
   type JobCreateDraftSource,
   type JobCreateDiscardCandidate,
   type JobCreateDerivationCandidate,
@@ -192,6 +193,8 @@ export type JobCreateCoordinatorPorts = Readonly<{
     expectedSelection: JobSelectionTarget | undefined
   ) => CommittedJobSelectionOutcome;
   automaticallyReadCommittedJob: boolean;
+  reportCommitted: (committed: JobCreateCommittedWorkflow) => void;
+  reportDefinitiveFailure: (message: string) => void;
 }>;
 
 type SigningMode =
@@ -335,10 +338,14 @@ export function createJobCreateCoordinator(
         projectRef: admission.scope.projectRef
       });
     } catch (error) {
-      controller.recordPreparationFailure(
+      const issue = safeJobCreatePreparationIssue(error);
+      const failed = controller.recordPreparationFailure(
         admission.workflow,
-        safeJobCreatePreparationIssue(error)
+        issue
       );
+      if (failed !== undefined && issue.kind === "operation") {
+        ports.reportDefinitiveFailure(issue.message);
+      }
       return;
     }
     const signing = controller.beginSigning(admission.workflow, prepared);
@@ -390,7 +397,7 @@ export function createJobCreateCoordinator(
     try {
       const credential = authority.credential;
       if (!credentialIsUsable(credential, authority.apiClient.origin)) {
-        controller.recordSigningFailure(
+        recordDefinitiveSigningFailure(
           signing,
           "Enter a valid HTTPS signing credential before creating a job. No request was sent."
         );
@@ -398,7 +405,7 @@ export function createJobCreateCoordinator(
       }
       if (credential === null) return;
       if (credential.principalRef !== signing.attempt.actorRef) {
-        controller.recordSigningFailure(
+        recordDefinitiveSigningFailure(
           signing,
           `Import a credential for ${signing.attempt.actorRef} before continuing. No request was sent.`
         );
@@ -419,12 +426,15 @@ export function createJobCreateCoordinator(
         });
       } catch (error) {
         if (!signedRequests.isCurrent(request)) return;
-        controller.recordSigningFailure(signing, safeJobCreateActionError(error));
+        recordDefinitiveSigningFailure(
+          signing,
+          safeJobCreateActionError(error)
+        );
         return;
       }
       if (!signedRequests.isCurrent(request)) return;
       if (!currentAuthorityMatches(signing, authority, mode)) {
-        controller.recordSigningFailure(
+        recordDefinitiveSigningFailure(
           signing,
           "Job creation authority changed before handoff. No request was sent."
         );
@@ -471,18 +481,33 @@ export function createJobCreateCoordinator(
       if (!signedRequests.isCurrent(request)) return;
       const settled = controller.recordSettled(awaiting, result);
       if (settled === undefined) return;
-      signedRequests.publishSettlement(
+      if (!signedRequests.publishSettlement(
         {
           ...requestSnapshot,
           ...developerSnapshotFromJobCreateResult(result, renderSecrets)
         },
         request
-      );
+      )) return;
+      if (settled.tag === "committed") {
+        ports.reportCommitted(settled);
+      } else if (settled.tag === "rejected") {
+        ports.reportDefinitiveFailure(jobCreateMessage(settled));
+      }
       if (settled.tag === "committed" && automaticallyReadCommittedJob) {
         readCommitted(settled);
       }
     } finally {
       signedRequests.release(request);
+    }
+  }
+
+  function recordDefinitiveSigningFailure(
+    signing: JobCreateSigningWorkflow,
+    message: string
+  ): void {
+    const failed = controller.recordSigningFailure(signing, message);
+    if (failed !== undefined && failed.tag !== "unconfirmed") {
+      ports.reportDefinitiveFailure(message);
     }
   }
 
@@ -635,16 +660,19 @@ function safeJobCreatePreparationIssue(
   error: unknown
 ): JobCreateEditingIssue {
   const message = safeJobCreateActionError(error);
-  if (!(error instanceof RequestInputError)) return { message };
+  if (!(error instanceof RequestInputError)) {
+    return { kind: "operation", message };
+  }
   if (error.issue.code === "job-create-description-invalid") {
-    return { message, target: "description" };
+    return { kind: "input", message, target: "description" };
   }
   if (error.issue.code === "job-create-specification-invalid") {
     return {
+      kind: "input",
       message,
       target: "analysis-input",
       reason: error.issue.reason
     };
   }
-  return { message };
+  return { kind: "operation", message };
 }

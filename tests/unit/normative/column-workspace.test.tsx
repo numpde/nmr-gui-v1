@@ -46,6 +46,35 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function expectTransientMutationControl(
+  container: HTMLElement,
+  label: string
+): HTMLButtonElement {
+  const control = within(container).getByRole<HTMLButtonElement>("button", {
+    name: label
+  });
+  expect(control.disabled).toBe(true);
+  expect(control.getAttribute("aria-busy")).toBe("true");
+  const separateProgress = Array.from(container.querySelectorAll(
+    '[role="status"], [aria-live]'
+  )).filter((element) => element.textContent?.trim() !== "");
+  expect(separateProgress).toEqual([]);
+  return control;
+}
+
+function expectInterruptionControl(
+  container: HTMLElement,
+  label: string
+): HTMLButtonElement {
+  const control = within(container).getByRole<HTMLButtonElement>("button", {
+    name: label
+  });
+  expect(control.disabled).toBe(false);
+  expect(control.getAttribute("aria-busy")).toBe("false");
+  expect(container.querySelector('[role="status"], [aria-live]')).toBeNull();
+  return control;
+}
+
 describe("ColumnWorkspace", () => {
   it("presents collection failures in the context of the blocked load", () => {
     type Failure = Parameters<typeof columnFailureMessage>[1];
@@ -174,6 +203,7 @@ describe("ColumnWorkspace", () => {
     const refreshJobDetails = vi.fn();
     const saveJobDescription = vi.fn();
     const updateJobState = vi.fn();
+    const discardJobStateUpdate = vi.fn();
     const deleteJob = vi.fn();
     const startNewJob = vi.fn();
     const startFromSelectedJob = vi.fn(() => true);
@@ -414,7 +444,7 @@ describe("ColumnWorkspace", () => {
         update: updateJobState,
         cancelPreparation: vi.fn(),
         stopWaiting: vi.fn(),
-        discard: vi.fn()
+        discard: discardJobStateUpdate
       },
       deletion: {
         delete: deleteJob,
@@ -736,6 +766,36 @@ describe("ColumnWorkspace", () => {
       name: "Cancel provider selection edit"
     }));
     expect(discardProviderEdit).toHaveBeenCalledWith(providerDraft);
+    view.rerender(<ColumnWorkspaceView
+      snapshot={{
+        ...snapshot,
+        jobScoped: {
+          ...snapshot.jobScoped,
+          providerSelection: {
+            workflow: {
+              status: "preparing",
+              scope: jobScope,
+              currentProviderRefs: [provider],
+              intendedProviderRefs: [],
+              confirmation: "clear-all"
+            },
+            recovery: null
+          }
+        }
+      }}
+      commands={commands}
+    />);
+    const savingProviderSelection = within(jobDetails).getByRole("region", {
+      name: "Job providers"
+    });
+    expect(within(savingProviderSelection).getByText("0 providers selected"))
+      .toBeTruthy();
+    expectTransientMutationControl(
+      within(savingProviderSelection).getByRole("button", {
+        name: "Save provider selection"
+      }).closest<HTMLElement>(".column-workspace__actions")!,
+      "Save provider selection"
+    );
     view.rerender(
       <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
     );
@@ -912,6 +972,32 @@ describe("ColumnWorkspace", () => {
     expect(cancellationActions.querySelector(
       '[role="alert"], [role="status"]'
     )).toBeNull();
+    const cancellationControlCount = cancellationActions.querySelectorAll(
+      "button"
+    ).length;
+    const cancellationAttempt = {
+      actorRef: principal,
+      apiOrigin: projectScope.apiOrigin,
+      credentialRevision: projectScope.credentialRevision,
+      projectRef: project,
+      expectedJob: jobFacts,
+      jobRef: job,
+      resume: "initial" as const
+    };
+    for (const status of ["preparing", "running"] as const) {
+      renderJobScoped({
+        cancellation: {
+          ...cancellable,
+          state: { status, ...cancellationAttempt }
+        }
+      });
+      expectInterruptionControl(
+        cancellationActions,
+        status === "preparing" ? "Cancel preparation" : "Stop waiting"
+      );
+      expect(cancellationActions.querySelectorAll("button").length)
+        .toBe(cancellationControlCount);
+    }
     renderStateUpdate({ status: "idle" });
     const pauseJob = within(jobDetails).getByRole<HTMLButtonElement>(
       "button",
@@ -947,6 +1033,21 @@ describe("ColumnWorkspace", () => {
         name: "Job admission state"
       })).queryByRole("status")).toBeNull();
     }
+    renderStateUpdate({
+      status: "failed",
+      scope: jobScope,
+      message: "The Job was not paused."
+    });
+    const retryPause = within(jobDetails).getByRole<HTMLButtonElement>(
+      "button",
+      { name: "Pause Job" }
+    );
+    expect(retryPause).toBe(pauseJob);
+    expect(within(jobDetails).queryByText("The Job was not paused."))
+      .toBeNull();
+    fireEvent.click(retryPause);
+    expect(discardJobStateUpdate).not.toHaveBeenCalled();
+    expect(updateJobState).toHaveBeenCalledTimes(2);
     renderStateUpdate({
       status: "unconfirmed",
       scope: jobScope,
@@ -994,6 +1095,33 @@ describe("ColumnWorkspace", () => {
       name: "Delete Job?"
     }));
     expect(deleteJob).toHaveBeenCalledWith(cancelledSelectedJob);
+    const deletionActions = within(jobDetails)
+      .getByRole("button", { name: "New from this" })
+      .closest<HTMLElement>(".column-job-lifecycle-actions")!;
+    const deletionControlCount = deletionActions.querySelectorAll(
+      "button"
+    ).length;
+    const deletionAttempt = {
+      actorRef: principal,
+      apiOrigin: projectScope.apiOrigin,
+      credentialRevision: projectScope.credentialRevision,
+      projectRef: project,
+      jobRef: job,
+      resume: "initial" as const
+    };
+    for (const status of ["preparing", "running"] as const) {
+      renderJobScoped({
+        selectedJob: cancelledSelectedJob,
+        currentJobScope: jobScope,
+        deletion: { status, ...deletionAttempt }
+      });
+      expectInterruptionControl(
+        deletionActions,
+        status === "preparing" ? "Cancel preparation" : "Stop waiting"
+      );
+      expect(deletionActions.querySelectorAll("button").length)
+        .toBe(deletionControlCount);
+    }
     view.rerender(
       <ColumnWorkspaceView
         snapshot={{
@@ -1579,6 +1707,16 @@ describe("ColumnWorkspace", () => {
       }}
       commands={commands}
     />);
+    const busyDescriptionSave = within(jobDetails).getByRole<HTMLButtonElement>(
+      "button",
+      { name: "Save description" }
+    );
+    expectTransientMutationControl(
+      busyDescriptionSave.closest<HTMLElement>(
+        ".column-job-description-editor"
+      )!,
+      "Save description"
+    );
     const blockedJobContinuation = screen.getByRole<HTMLButtonElement>(
       "button",
       { name: "Load more jobs" }
@@ -1798,7 +1936,12 @@ describe("ColumnWorkspace", () => {
             workflow: {
               tag: "editing",
               draft: initialJobCreate.draft,
-              issue: { target: "analysis-input", reason, message }
+              issue: {
+                kind: "input",
+                target: "analysis-input",
+                reason,
+                message
+              }
             }
           }
         } as unknown as WorkspaceSnapshot}
@@ -1951,6 +2094,30 @@ describe("ColumnWorkspace", () => {
         workflow: committedWorkflow
       }
     } as unknown as WorkspaceSnapshot;
+    for (const tag of ["signing", "awaiting-confirmation"] as const) {
+      view.rerender(<ColumnWorkspaceView
+        snapshot={{
+          ...snapshot,
+          jobCreate: {
+            ...snapshot.jobCreate,
+            workflow: {
+              tag,
+              attempt: committedWorkflow.attempt,
+              resume: { tag: "editing" }
+            }
+          }
+        } as unknown as WorkspaceSnapshot}
+        commands={commands}
+      />);
+      const createControl = within(jobDetails).getByRole<HTMLButtonElement>(
+        "button",
+        { name: "Create job" }
+      );
+      expectTransientMutationControl(
+        createControl.closest<HTMLElement>(".column-workspace__actions")!,
+        "Create job"
+      );
+    }
     view.rerender(
       <ColumnWorkspaceView snapshot={committedSnapshot} commands={commands} />
     );

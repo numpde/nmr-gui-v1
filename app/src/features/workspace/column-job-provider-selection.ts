@@ -22,9 +22,9 @@ export type ColumnJobProviderSelection = Readonly<{
   cards: readonly ColumnProviderCard[];
   state:
     | Readonly<{ kind: "unknown"; message: string; loading: boolean }>
-    | Readonly<{ kind: "ready"; selectedCount: number; editDisabled: boolean; message: string | null }>
-    | Readonly<{ kind: "editing"; selectedCount: number; addedCount: number; removedCount: number; saveDisabled: boolean; message: string | null }>
-    | Readonly<{ kind: "saving"; selectedCount: number; message: string }>
+    | Readonly<{ kind: "ready"; selectedCount: number; editDisabled: boolean }>
+    | Readonly<{ kind: "editing"; selectedCount: number; addedCount: number; removedCount: number; saveDisabled: boolean }>
+    | Readonly<{ kind: "saving"; selectedCount: number }>
     | Readonly<{ kind: "unconfirmed"; message: string; canLoad: boolean }>;
 }>;
 
@@ -88,8 +88,7 @@ export function columnJobProviderSelection(
       cards,
       state: {
         kind: "saving",
-        selectedCount: intended?.length ?? 0,
-        message: editor.message
+        selectedCount: intended?.length ?? 0
       }
     };
   }
@@ -109,8 +108,7 @@ export function columnJobProviderSelection(
         saveDisabled: !directoryComplete || !model.mutationAllowed ||
           (editor.kind === "draft" &&
             differenceSize(intendedRefs, currentRefs) === 0 &&
-            differenceSize(currentRefs, intendedRefs) === 0),
-        message: editor.kind === "preparation-failed" ? editor.message : null
+            differenceSize(currentRefs, intendedRefs) === 0)
       }
     };
   }
@@ -150,10 +148,7 @@ export function columnJobProviderSelection(
       editDisabled: editDisabled || !beginEditAllowed ||
         (providerDirectory.kind === "other-analysis"
           ? !providerDirectory.jobAnalysisSelectable
-          : !directoryComplete),
-      message: editor.kind === "rejected"
-        ? `Provider selection wasn’t changed: ${editor.summary}`
-        : editor.kind === "observed" ? editor.message : null
+          : !directoryComplete)
     }
   };
 }

@@ -11,6 +11,7 @@ type ArmedDestructiveActionSharedProps = Readonly<{
   children?: ReactNode;
   blocked?: boolean;
   disabled?: boolean;
+  busy?: boolean;
   className?: string;
   reserveLabelWidth?: boolean;
   showLabelTooltip?: boolean;
@@ -38,6 +39,7 @@ export function ArmedDestructiveAction({
   children,
   blocked = false,
   disabled = false,
+  busy = false,
   className,
   reserveLabelWidth = false,
   showLabelTooltip = false,
@@ -76,8 +78,8 @@ export function ArmedDestructiveAction({
   }
 
   useEffect(() => {
-    if ((blocked || disabled) && !controlled) disarm();
-  }, [blocked, disabled, controlled]);
+    if ((blocked || disabled || busy) && !controlled) disarm();
+  }, [blocked, busy, disabled, controlled]);
 
   useEffect(() => {
     if (!controlled) return;
@@ -117,8 +119,9 @@ export function ArmedDestructiveAction({
       title={showLabelTooltip ? (armed ? confirmationLabel : label) : undefined}
       aria-describedby={ariaDescribedBy}
       aria-disabled={blocked || undefined}
+      aria-busy={busy}
       aria-pressed={armed}
-      disabled={disabled}
+      disabled={disabled || busy}
       onBlur={disarm}
       onClick={handleClick}
       onKeyDown={(event) => {

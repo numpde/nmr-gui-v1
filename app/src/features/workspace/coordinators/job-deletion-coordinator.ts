@@ -91,6 +91,7 @@ export type JobDeletionCoordinatorPorts = Readonly<{
     apiOrigin: string
   ) => boolean;
   armTabLocalRecovery: () => void;
+  reportDefinitiveFailure: (message: string) => void;
   applyCommittedDeletion: (
     committed: Extract<
       import("../job-deletion-state").JobDeletionState,
@@ -212,10 +213,13 @@ export function createJobDeletionCoordinator(
         });
       } catch (error) {
         if (ownsPreparation(preparing, credential, request)) {
-          ports.controller.recordPreparationFailure(
+          const failed = ports.controller.recordPreparationFailure(
             preparing,
             safeSignedActionError(error, "Job deletion could not be signed.")
           );
+          if (failed?.status === "invalid" || failed?.status === "rejected") {
+            ports.reportDefinitiveFailure(failed.message);
+          }
         } else {
           ports.controller.cancelPreparation(preparing);
         }
@@ -257,16 +261,18 @@ export function createJobDeletionCoordinator(
         deletionSettlement(result, renderSecrets)
       );
       if (settled === undefined) return;
-      if (settled.status === "committed") {
-        ports.applyCommittedDeletion(settled);
-      }
-      ports.signedRequests.publishSettlement(
+      if (!ports.signedRequests.publishSettlement(
         {
           ...requestSnapshot,
           ...developerSnapshotFromJobDeletionResult(result, renderSecrets)
         },
         request
-      );
+      )) return;
+      if (settled.status === "committed") {
+        ports.applyCommittedDeletion(settled);
+      } else if (settled.status === "invalid" || settled.status === "rejected") {
+        ports.reportDefinitiveFailure(settled.message);
+      }
     } finally {
       ports.signedRequests.release(request);
     }

@@ -9,6 +9,7 @@ import type {
 import { AdmittedButton } from "../../ui/AdmittedButton";
 import { ColumnSymbolButton } from "./ColumnSymbolButton";
 import { ColumnArmedSymbolButton } from "./ColumnArmedSymbolButton";
+import { ColumnOperationInterruptionButton } from "./ColumnOperationInterruptionButton";
 
 type ColumnJobCancellationProps = JobCancellationPanelProps & Readonly<{
   showSelectedAction: boolean;
@@ -27,6 +28,13 @@ export function ColumnJobCancellation({
     ? model.cancellation
     : null;
   const canBegin = selectedAction.kind === "begin";
+  const preparing = model.cancellation.kind === "preparing"
+    ? model.cancellation
+    : null;
+  const running = model.cancellation.kind === "running"
+    ? model.cancellation
+    : null;
+  const busy = preparing !== null || running !== null;
 
   if (
     (selectedAction.kind === "hidden" || selectedAction.kind === "empty") &&
@@ -36,21 +44,33 @@ export function ColumnJobCancellation({
 
   return (
     <div className="column-job-cancellation">
-      {canBegin || confirming !== null ? (
+      {canBegin || confirming !== null || busy ? (
         <div className="column-workspace__actions">
-          <ColumnArmedSymbolButton
-            armed={confirming !== null}
-            label="Cancel Job"
-            confirmationLabel="Confirm Job cancellation"
-            symbol={<CancelJobIcon />}
-            blocked={confirming !== null && !confirming.confirmationAllowed}
-            aria-describedby={confirming !== null && !confirming.confirmationAllowed
-              ? "column-job-cancellation-confirmation-status"
-              : undefined}
-            onArm={actions.onBegin}
-            onDisarm={actions.onKeep}
-            onConfirm={actions.onConfirm}
-          />
+          {preparing !== null ? (
+            <ColumnOperationInterruptionButton
+              label={preparing.cancelLabel}
+              onClick={actions.onCancelPreparation}
+            />
+          ) : running !== null ? (
+            <ColumnOperationInterruptionButton
+              label="Stop waiting"
+              onClick={actions.onStopWaiting}
+            />
+          ) : (
+            <ColumnArmedSymbolButton
+              armed={confirming !== null}
+              label="Cancel Job"
+              confirmationLabel="Confirm Job cancellation"
+              symbol={<CancelJobIcon />}
+              blocked={confirming !== null && !confirming.confirmationAllowed}
+              aria-describedby={confirming !== null && !confirming.confirmationAllowed
+                ? "column-job-cancellation-confirmation-status"
+                : undefined}
+              onArm={actions.onBegin}
+              onDisarm={actions.onKeep}
+              onConfirm={actions.onConfirm}
+            />
+          )}
           {confirming !== null && !confirming.confirmationAllowed ? (
             <span
               className="column-workspace__state-label"
@@ -141,19 +161,9 @@ function CancellationAttempt({
   switch (view.kind) {
     case "idle":
     case "confirming":
-      return null;
     case "preparing":
-      return <ActionGroup status={view.message}>
-        <button type="button" onClick={actions.onCancelPreparation}>
-          {view.cancelLabel}
-        </button>
-      </ActionGroup>;
     case "running":
-      return <ActionGroup status={view.message}>
-        <button type="button" onClick={actions.onStopWaiting}>
-          Stop waiting
-        </button>
-      </ActionGroup>;
+      return null;
     case "unconfirmed":
       return <ActionGroup alert={view.secondary.kind === "accept-observed"
         ? "This job is now cancelled. Clear the saved cancellation attempt, or retry only if you need the cancellation response."
@@ -181,7 +191,7 @@ function CancellationAttempt({
           <RetryBlock view={view.retry.reason} />
         ) : null}
         {view.secondary.kind === "accept-observed" ? (
-          <span role="status">
+          <span className="column-workspace__action-message" role="status">
             Clearing the saved attempt does not change the cancelled job.
           </span>
         ) : null}
@@ -213,7 +223,7 @@ function CancellationAttempt({
       </ActionGroup>;
     case "rejected":
     case "invalid":
-      return <ActionGroup alert={view.message} />;
+      return null;
   }
 }
 
@@ -238,18 +248,19 @@ function cancellationResumeBlockMessage(
 }
 
 function ActionGroup({
-  status,
   alert,
   children
 }: Readonly<{
-  status?: string;
   alert?: string;
   children?: ReactNode;
 }>) {
   return <div className="column-workspace__actions">
     {children}
-    {status === undefined ? null : <span role="status">{status}</span>}
-    {alert === undefined ? null : <span role="alert">{alert}</span>}
+    {alert === undefined ? null : (
+      <span className="column-workspace__action-message" role="alert">
+        {alert}
+      </span>
+    )}
   </div>;
 }
 

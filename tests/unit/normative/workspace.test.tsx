@@ -6454,10 +6454,12 @@ describe("Workspace credential and signed workflows", () => {
         status: "committed",
         httpStatus: 204
       } satisfies JobDeletionResult);
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      runJobList,
-      runJobDeletion
-    }} />);
+    render(<Workspace
+      outcomeReporting="notifications"
+      runtimeConfig={RUNTIME_CONFIG}
+      workspacePorts={{ runJobList, runJobDeletion }}
+      view={ReportingPanelView}
+    />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
@@ -6471,6 +6473,7 @@ describe("Workspace credential and signed workflows", () => {
     expect(within(deletionPanel).getByRole("alert").textContent).toContain(
       "Deletion of [redacted] has an unknown outcome."
     );
+    expect(screen.getByTestId("notification-probe").children).toHaveLength(0);
     const unconfirmedEvidence = (
       screen.getByLabelText("Request and response details") as HTMLTextAreaElement
     ).value;
@@ -6484,6 +6487,7 @@ describe("Workspace credential and signed workflows", () => {
       expect(within(screen.getByRole("region", { name: "Selected Job" }))
         .getByText("No job selected.")).toBeTruthy();
     });
+    expect(screen.getByTestId("notification-probe").children).toHaveLength(1);
   });
 
   it("keeps a stopped deletion authoritative over its late response", async () => {
@@ -6563,10 +6567,12 @@ describe("Workspace credential and signed workflows", () => {
       },
       problemSource: "problem-json"
     }));
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      runJobList,
-      runJobDeletion
-    }} />);
+    render(<Workspace
+      outcomeReporting="notifications"
+      runtimeConfig={RUNTIME_CONFIG}
+      workspacePorts={{ runJobList, runJobDeletion }}
+      view={ReportingPanelView}
+    />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
@@ -6574,9 +6580,10 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Delete Job" }));
     await user.click(screen.getByRole("button", { name: "Delete Job?" }));
 
-    expect(await screen.findByText(
-      "Job was not deleted (403): Forbidden [redacted]: Deletion of [redacted] is denied."
-    )).toBeTruthy();
+    const notificationProbe = screen.getByTestId("notification-probe");
+    await waitFor(() => expect(notificationProbe.children).toHaveLength(1));
+    const deletionFailure = notificationProbe.firstElementChild as HTMLElement;
+    expect(deletionFailure.dataset.tone).toBe("error");
     expect((
       screen.getByLabelText("Request and response details") as HTMLTextAreaElement
     ).value).not.toContain("job:first");
@@ -6585,7 +6592,7 @@ describe("Workspace credential and signed workflows", () => {
     expect(runJobDeletion).toHaveBeenCalledOnce();
 
     await user.click(getJobListRadio("job:second"));
-    expect(screen.queryByText(/Job was not deleted \(403\)/)).toBeNull();
+    expect(notificationProbe.children).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Delete Job" })).toBeTruthy();
   });
 

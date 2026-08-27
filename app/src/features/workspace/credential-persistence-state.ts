@@ -1,3 +1,7 @@
+import type {
+  RememberedSigningCredentialIdentity
+} from "../../auth/remembered-signing-credential";
+
 export type KnownCredentialRetentionStatus =
   | "session-only"
   | "remembered"
@@ -13,6 +17,8 @@ export type KnownCredentialPersistenceState = Readonly<{
 
 export type CredentialPersistenceBusyState = Readonly<{
   status: "saving" | "removing-saved-copy" | "forgetting";
+  target: RememberedSigningCredentialIdentity;
+  retryingRemember: boolean;
   browserValueWasRemembered: boolean;
   currentWasRemembered: boolean;
 }>;
@@ -23,6 +29,7 @@ export type CredentialPersistenceState =
   | KnownCredentialPersistenceState
   | Readonly<{
       status: "error";
+      source: "read" | "mutation";
       message: string;
       retry?: "remember" | "remove-saved-copy";
     }>;

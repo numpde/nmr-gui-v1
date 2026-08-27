@@ -82,6 +82,11 @@ export type JobStateUpdateCoordinatorPorts = Readonly<{
     apiOrigin: string
   ) => boolean;
   armTabLocalRecovery: () => void;
+  reportCommitted: (state: JobStateUpdatePreparing["desiredState"]) => void;
+  reportDefinitiveFailure: (
+    state: JobStateUpdatePreparing["desiredState"],
+    message: string
+  ) => void;
   applyCommittedSnapshot: (
     scope: JobRequestScope,
     snapshot: import("../../../api/job-snapshot").JobSnapshot
@@ -165,10 +170,13 @@ export function createJobStateUpdateCoordinator(
           ports.controller.cancelPreparation(preparing);
           return;
         }
-        ports.controller.failPreparation(
+        const failed = ports.controller.failPreparation(
           preparing,
           safeSignedActionError(error, "Job-state update could not be signed.")
         );
+        if (failed?.status === "failed") {
+          ports.reportDefinitiveFailure(preparing.desiredState, failed.message);
+        }
         return;
       }
       if (!ownsPreparation(preparing, authority.credential, request)) {
@@ -200,13 +208,17 @@ export function createJobStateUpdateCoordinator(
       }
       if (!ports.signedRequests.isCurrent(request)) return;
       const semantic = workflowResult(result, secrets);
-      if (ports.controller.settle(running, semantic) === undefined) return;
+      const settled = ports.controller.settle(running, semantic);
+      if (settled === undefined) return;
       if (!ports.signedRequests.publishSettlement({
         ...snapshot,
         ...developerSnapshotFromJobStateUpdateResult(result, secrets)
       }, request)) return;
       if (result.status === "committed") {
         ports.applyCommittedSnapshot(running.scope, result.response.job);
+        ports.reportCommitted(running.desiredState);
+      } else if (semantic.status === "rejected" && settled.status === "failed") {
+        ports.reportDefinitiveFailure(running.desiredState, settled.message);
       }
     } finally {
       ports.signedRequests.release(request);

@@ -750,17 +750,17 @@
   display: none;
 }
 
-.column-job-lifecycle-actions:has(
-  :is([role="alert"], [role="status"]):not(.column-workspace__state-label)
-) {
-  display: grid;
-  gap: 0.75rem;
-}
-
 .column-workspace__actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+.column-workspace__action-message {
+  flex: 1 0 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
 }
 
 .column-workspace__actions.column-job-description-editor__actions {
@@ -807,9 +807,7 @@
   .column-workspace__item small,
   .read-only-job-input,
   .column-workspace__facts dt,
-  button,
-  [role="alert"],
-  [role="status"]
+  button
 ) {
   font-size: 0.875rem;
 }
@@ -954,11 +952,4 @@
 
 .column-execution-attempt__failure {
   white-space: pre-wrap;
-}
-
-.column-workspace__actions > :where([role="alert"], [role="status"]) {
-  flex: 1 0 100%;
-  order: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
 }

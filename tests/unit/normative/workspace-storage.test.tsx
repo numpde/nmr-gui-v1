@@ -138,9 +138,7 @@ describe("Workspace credential storage", () => {
       { name: "Show projects for principal:user:test-user" }
     );
     const users = screen.getByRole("region", { name: "Users" });
-    expect((await within(users).findByRole("status")).textContent).toContain(
-      "Saving user in this browser"
-    );
+    expect(within(users).queryByRole("status")).toBeNull();
     expect(addedUserCard.disabled).toBe(false);
     releaseRemember();
     await waitFor(() => expect(store.current()).not.toBeNull());
@@ -183,15 +181,22 @@ describe("Workspace credential storage", () => {
     await user.paste(CREDENTIAL_JSON);
 
     expect(await screen.findByText("principal:user:test-user")).toBeTruthy();
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "browser retention could not be confirmed"
-    );
+    const notifications = await screen.findByRole("region", {
+      name: "Notifications"
+    });
+    expect(within(notifications).getByText(
+      /browser retention could not be confirmed/
+    )).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Users" }))
+      .queryByRole("alert")).toBeNull();
     expect(store.current()).toBeNull();
     await user.click(screen.getByRole("button", {
       name: "Retry saving principal:user:test-user"
     }));
     await waitFor(() => expect(store.current()).not.toBeNull());
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(within(notifications).getByText(
+      /browser retention could not be confirmed/
+    )).toBeTruthy();
   });
 
   it("asks which credential to use when several are saved for this API", async () => {

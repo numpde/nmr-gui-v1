@@ -10,12 +10,14 @@ export function JobDeletionAction({
   candidate,
   onDelete,
   blocked = false,
+  busy = false,
   reserveLabelWidth = false,
   compact = false
 }: Readonly<{
   candidate: SelectedJob;
   onDelete: (candidate: SelectedJob) => void;
   blocked?: boolean;
+  busy?: boolean;
   reserveLabelWidth?: boolean;
   compact?: boolean;
 }>) {
@@ -26,6 +28,7 @@ export function JobDeletionAction({
       confirmationLabel="Delete Job?"
       symbol={<ColumnDeleteIcon />}
       blocked={blocked}
+      busy={busy}
       onConfirm={() => onDelete(candidate)}
     />;
   }

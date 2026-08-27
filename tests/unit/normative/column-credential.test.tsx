@@ -45,7 +45,19 @@ describe("ColumnCredential", () => {
         ignoredDocumentKeys: []
       }],
       importWorkflow: { status: importStatus, draft: "{}" },
-      persistence: { status: persistenceStatus },
+      persistence: persistenceStatus === "saving"
+        ? {
+            status: "saving",
+            target: {
+              apiOrigin: "https://api.example.test",
+              credentialId: "credential:user:remembered",
+              publicKeyFingerprint: "sha256:remembered"
+            },
+            retryingRemember: false,
+            browserValueWasRemembered: false,
+            currentWasRemembered: false
+          }
+        : { status: "session-only" },
       credentialChangeLocked: persistenceStatus === "saving",
       credentialLockedBySignedMutation: false,
       authenticationVerification: { status: "idle" }
@@ -210,8 +222,48 @@ describe("ColumnCredential", () => {
     expect(retrySaving.textContent).toBe("↻");
     expect(forgetActive.title).toBe("Forget principal:user:active");
     expect(retrySaving.title).toBe("Retry saving principal:user:active");
-    expect(screen.getByRole("alert").textContent).toBe(
-      "Browser retention changed."
+    expect(screen.queryByRole("alert")).toBeNull();
+    view.rerender(
+      <ColumnCredential
+        ref={ref}
+        projectLoadUnavailable={false}
+        addButtonRef={addButtonRef}
+        identityColorKey={0}
+        identity={{
+          ...identity,
+          persistence: {
+            status: "saving",
+            target: {
+              apiOrigin: "https://api.example.test",
+              credentialId: "credential:user:active",
+              publicKeyFingerprint: "sha256:active"
+            },
+            retryingRemember: true,
+            browserValueWasRemembered: false,
+            currentWasRemembered: false
+          }
+        } as unknown as WorkspaceIdentitySnapshot}
+        commands={commands}
+        onProjectsRevealRequested={onProjectsRevealRequested}
+      />
+    );
+    const busyRetry = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Retry saving principal:user:active"
+    });
+    expect(busyRetry).toBe(retrySaving);
+    expect(busyRetry.disabled).toBe(true);
+    expect(busyRetry.getAttribute("aria-busy")).toBe("true");
+    expect(screen.queryByRole("status")).toBeNull();
+    view.rerender(
+      <ColumnCredential
+        ref={ref}
+        projectLoadUnavailable={false}
+        addButtonRef={addButtonRef}
+        identityColorKey={0}
+        identity={identity}
+        commands={commands}
+        onProjectsRevealRequested={onProjectsRevealRequested}
+      />
     );
     fireEvent.click(forgetActive);
     expect(screen.getByRole("button", {

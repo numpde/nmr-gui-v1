@@ -36,15 +36,19 @@ export function ColumnJobStateUpdate({
     );
   }
   if (model.kind === "failed") {
-    return <section
+    const candidate = model.candidate;
+    const desiredState = model.desiredState;
+    return candidate === undefined || desiredState === undefined
+      ? null
+      : <section
       className="column-job-state-update"
       aria-label="Job admission state"
     >
-      <p role="alert">{model.recovery.message}</p>
       <div className="column-workspace__actions">
-        <button type="button" onClick={() => actions.onDiscard(model.recovery)}>
-          Dismiss
-        </button>
+        <JobStateActionButton
+          desiredState={desiredState}
+          onClick={() => actions.onUpdate(candidate)}
+        />
       </div>
     </section>;
   }

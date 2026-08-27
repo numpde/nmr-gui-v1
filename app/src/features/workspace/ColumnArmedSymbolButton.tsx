@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { ArmedDestructiveAction } from "../../ui/ArmedDestructiveAction";
+import { ColumnActionSymbol } from "./ColumnSymbolButton";
 
 type ColumnArmedSymbolButtonSharedProps = Readonly<{
   label: string;
@@ -9,6 +10,7 @@ type ColumnArmedSymbolButtonSharedProps = Readonly<{
   onConfirm: () => void;
   blocked?: boolean;
   disabled?: boolean;
+  busy?: boolean;
   "aria-describedby"?: string | undefined;
 }>;
 
@@ -27,13 +29,15 @@ type ColumnArmedSymbolButtonProps = ColumnArmedSymbolButtonSharedProps & (
 
 export function ColumnArmedSymbolButton({
   symbol,
+  busy = false,
   ...action
 }: ColumnArmedSymbolButtonProps) {
   return <ArmedDestructiveAction
     {...action}
+    busy={busy}
     className="column-workspace__symbol-action"
     showLabelTooltip
   >
-    <span aria-hidden="true">{symbol}</span>
+    <ColumnActionSymbol busy={busy} symbol={symbol} />
   </ArmedDestructiveAction>;
 }

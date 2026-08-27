@@ -113,6 +113,7 @@ export type JobCancellationCoordinatorPorts = Readonly<{
   signedRequestPreparer: Readonly<{ sign: JobCancellationSigning }>;
   runJobCancellation: JobCancellationRunner;
   armTabLocalRecovery: () => void;
+  reportDefinitiveFailure: (message: string) => void;
   readContext: () => JobCancellationContext;
   readJobList: () => JobListState;
   readCredentialAuthority: () => Readonly<{
@@ -139,6 +140,7 @@ export function createJobCancellationCoordinator(
     signedRequestPreparer,
     runJobCancellation,
     armTabLocalRecovery,
+    reportDefinitiveFailure,
     readContext,
     readJobList,
     readCredentialAuthority,
@@ -230,7 +232,10 @@ export function createJobCancellationCoordinator(
       credentialIsUsable
     );
     if (immediateFailure !== null) {
-      controller.recordPreparationFailure(preparing, immediateFailure);
+      const failed = controller.recordPreparationFailure(preparing, immediateFailure);
+      if (failed?.status === "invalid" || failed?.status === "rejected") {
+        reportDefinitiveFailure(failed.message);
+      }
       return NO_CONSEQUENCE;
     }
     if (credential === null || projectScope === undefined) {
@@ -252,10 +257,13 @@ export function createJobCancellationCoordinator(
         });
       } catch (error) {
         if (!signedRequests.isCurrent(request)) return NO_CONSEQUENCE;
-        controller.recordPreparationFailure(
+        const failed = controller.recordPreparationFailure(
           preparing,
           signingFailureMessages(error)
         );
+        if (failed?.status === "invalid" || failed?.status === "rejected") {
+          reportDefinitiveFailure(failed.message);
+        }
         return NO_CONSEQUENCE;
       }
 
@@ -266,10 +274,13 @@ export function createJobCancellationCoordinator(
           credentialAuthority.credentialRevision,
           apiClient.origin
         )) {
-        controller.recordPreparationFailure(
+        const failed = controller.recordPreparationFailure(
           preparing,
           preHandoffFailureMessages()
         );
+        if (failed?.status === "invalid" || failed?.status === "rejected") {
+          reportDefinitiveFailure(failed.message);
+        }
         return NO_CONSEQUENCE;
       }
 
@@ -313,6 +324,9 @@ export function createJobCancellationCoordinator(
       };
       if (!signedRequests.publishSettlement(settledSnapshot, request)) {
         return NO_CONSEQUENCE;
+      }
+      if (settled.status === "rejected") {
+        reportDefinitiveFailure(settled.message);
       }
       return settled.status === "committed"
         ? Object.freeze({

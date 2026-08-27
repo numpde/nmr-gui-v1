@@ -627,7 +627,11 @@ export function Workspace({
     apiOrigin: apiClient.origin,
     credential,
     store: ports.rememberedSigningCredentialStore,
-    onRestore: restoreRememberedCredential
+    onRestore: restoreRememberedCredential,
+    onDefinitiveFailure: (message) => enqueueOutcomeNotification({
+      message,
+      tone: "error"
+    })
   });
   useEffect(() => {
     if (!restoreNavigationByCredential) return;
@@ -1158,7 +1162,17 @@ export function Workspace({
     createIdentity: ports.createJobSubmissionIdentity,
     applyCommittedJobSelection:
       jobDirectoryConsequenceExecutor.applyCommittedJobSelection,
-    automaticallyReadCommittedJob: automaticallyReadCreatedJob
+    automaticallyReadCommittedJob: automaticallyReadCreatedJob,
+    reportCommitted: (committed) => enqueueOutcomeNotification({
+      message: committed.response.replayed
+        ? "Job was already submitted."
+        : "Job created.",
+      tone: "success"
+    }),
+    reportDefinitiveFailure: (message) => enqueueOutcomeNotification({
+      message,
+      tone: "error"
+    })
   } satisfies JobCreateCoordinatorPorts);
   const selectedJobReadCoordinator = createSelectedJobReadCoordinator({
     controller: {
@@ -1441,6 +1455,10 @@ export function Workspace({
     },
     runJobCancellation: ports.runJobCancellation,
     armTabLocalRecovery,
+    reportDefinitiveFailure: (message) => enqueueOutcomeNotification({
+      message,
+      tone: "error"
+    }),
     readContext: readJobCancellationContext,
     readJobList,
     readCredentialAuthority: () => {
@@ -1492,6 +1510,10 @@ export function Workspace({
     readApiClient: () => apiClientRef.current,
     credentialIsUsable: credentialCanSign,
     armTabLocalRecovery,
+    reportDefinitiveFailure: (message) => enqueueOutcomeNotification({
+      message,
+      tone: "error"
+    }),
     applyCommittedDeletion: (committed) => {
       jobDirectoryConsequenceExecutor.applyCommittedDeletion(committed);
       enqueueOutcomeNotification({
@@ -1537,6 +1559,14 @@ export function Workspace({
     readApiClient: () => apiClientRef.current,
     credentialIsUsable: credentialCanSign,
     armTabLocalRecovery,
+    reportCommitted: (state) => enqueueOutcomeNotification({
+      message: state === "closed" ? "Job paused." : "Job resumed.",
+      tone: "success"
+    }),
+    reportDefinitiveFailure: (state, message) => enqueueOutcomeNotification({
+      message: `Job was not ${state === "closed" ? "paused" : "resumed"}. ${message}`,
+      tone: "error"
+    }),
     applyCommittedSnapshot:
       jobDirectoryConsequenceExecutor.applyVerifiedJobSnapshot
   } satisfies JobStateUpdateCoordinatorPorts);
@@ -1588,6 +1618,14 @@ export function Workspace({
     runJobProviderSelectionRead: ports.runJobProviderSelectionRead,
     runJobProviderSelectionUpdate: ports.runJobProviderSelectionUpdate,
     armTabLocalRecovery,
+    reportCommitted: () => enqueueOutcomeNotification({
+      message: "Providers saved.",
+      tone: "success"
+    }),
+    reportDefinitiveFailure: (message) => enqueueOutcomeNotification({
+      message: `Providers were not saved. ${message}`,
+      tone: "error"
+    }),
     readCredentialAuthority: () => {
       const current = readCredentialSession();
       return {

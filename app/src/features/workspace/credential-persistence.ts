@@ -38,12 +38,14 @@ export function useCredentialPersistence({
   apiOrigin,
   credential,
   store,
-  onRestore
+  onRestore,
+  onDefinitiveFailure
 }: {
   apiOrigin: string;
   credential: ImportedSigningCredential | null;
   store: RememberedSigningCredentialStore;
   onRestore: (credential: ImportedSigningCredential) => boolean;
+  onDefinitiveFailure?: (message: string) => void;
 }) {
   const [snapshot, setSnapshot] = useState<CredentialPersistenceSnapshot>(
     () => ({ apiOrigin, state: checkingState, credentials: Object.freeze([]) })
@@ -58,6 +60,8 @@ export function useCredentialPersistence({
   credentialRef.current = credential;
   const onRestoreRef = useRef(onRestore);
   onRestoreRef.current = onRestore;
+  const onDefinitiveFailureRef = useRef(onDefinitiveFailure);
+  onDefinitiveFailureRef.current = onDefinitiveFailure;
   const generationRef = useRef(0);
   const observedRevisionRef = useRef(0);
   const storeCommandTailRef = useRef<Promise<void>>(Promise.resolve());
@@ -79,6 +83,19 @@ export function useCredentialPersistence({
         credentials: credentials ?? current.credentials
       };
     });
+  }
+
+  function publishDefinitiveState(
+    next: CredentialPersistenceState,
+    credentials?: readonly RememberedSigningCredential[]
+  ): void {
+    publishState(next, credentials);
+    const message = next.status === "error"
+      ? next.message
+      : "conflict" in next
+        ? next.conflict
+        : undefined;
+    if (message !== undefined) onDefinitiveFailureRef.current?.(message);
   }
 
   useEffect(() => {
@@ -118,6 +135,7 @@ export function useCredentialPersistence({
         ) return;
         publishState({
           status: "error",
+          source: "read",
           message:
             "A remembered credential could not be read. Import the " +
             "credential again or clear this site's browser data."
@@ -251,7 +269,11 @@ export function useCredentialPersistence({
     return runPersistenceCommand(undefined, async () => {
       const generation = generationRef.current + 1;
       generationRef.current = generation;
-      publishState(busyPersistenceState("saving", stateRef.current));
+      publishState(busyPersistenceState(
+        "saving",
+        stateRef.current,
+        rememberedSigningCredentialIdentity({ apiOrigin, credential: current })
+      ));
       try {
         const remembered = Object.freeze({
           apiOrigin,
@@ -266,7 +288,7 @@ export function useCredentialPersistence({
         );
         if (!owns(generation, current)) return;
         if (result.conflict) {
-          publishState(withConflict(
+          publishDefinitiveState(withConflict(
             knownRetentionState(result.snapshot, current, apiOrigin),
             "Browser credential retention changed in another tab. This " +
             "credential remains available for this session. Retry Remember " +
@@ -278,8 +300,9 @@ export function useCredentialPersistence({
         publishState({ status: "remembered" }, result.snapshot.credentials);
       } catch {
         if (owns(generation, current)) {
-          publishState({
+          publishDefinitiveState({
             status: "error",
+            source: "mutation",
             message:
               "The credential is available for this session, but browser " +
               "retention could not be confirmed. Retry Remember or Forget " +
@@ -299,7 +322,8 @@ export function useCredentialPersistence({
       generationRef.current = generation;
       publishState(busyPersistenceState(
         "removing-saved-copy",
-        stateRef.current
+        stateRef.current,
+        rememberedSigningCredentialIdentity({ apiOrigin, credential: current })
       ));
       try {
         const identity = rememberedSigningCredentialIdentity({
@@ -312,7 +336,7 @@ export function useCredentialPersistence({
         );
         if (!owns(generation, current)) return;
         if (result.conflict) {
-          publishState(withConflict(
+          publishDefinitiveState(withConflict(
             knownRetentionState(result.snapshot, current, apiOrigin),
             "Another tab changed browser credential retention. Retry Remove " +
             "saved copy to remove this credential while keeping it loaded."
@@ -325,8 +349,9 @@ export function useCredentialPersistence({
         );
       } catch {
         if (owns(generation, current)) {
-          publishState({
+          publishDefinitiveState({
             status: "error",
+            source: "mutation",
             message:
               "This credential is available for the session, but the browser " +
               "could not remove this credential's saved browser copy. Retry " +
@@ -345,7 +370,11 @@ export function useCredentialPersistence({
       const current = credentialRef.current;
       const generation = generationRef.current + 1;
       generationRef.current = generation;
-      publishState(busyPersistenceState("removing-saved-copy", stateRef.current));
+      publishState(busyPersistenceState(
+        "removing-saved-copy",
+        stateRef.current,
+        identity
+      ));
       try {
         const result = await changeRememberedCredentials(
           (revision) => store.remove(revision, identity),
@@ -356,7 +385,7 @@ export function useCredentialPersistence({
           credentialRef.current !== current
         ) return;
         if (result.conflict) {
-          publishState(withConflict(
+          publishDefinitiveState(withConflict(
             knownRetentionStateForOptionalCredential(
               result.snapshot,
               current,
@@ -373,8 +402,9 @@ export function useCredentialPersistence({
           generationRef.current === generation &&
           credentialRef.current === current
         ) {
-          publishState({
+          publishDefinitiveState({
             status: "error",
+            source: "mutation",
             message:
               "The selected saved credential could not be removed. Retry " +
               "Remove saved copy or clear this site's browser data."
@@ -390,7 +420,11 @@ export function useCredentialPersistence({
       if (current === null) return false;
       const generation = generationRef.current + 1;
       generationRef.current = generation;
-      publishState(busyPersistenceState("forgetting", stateRef.current));
+      publishState(busyPersistenceState(
+        "forgetting",
+        stateRef.current,
+        rememberedSigningCredentialIdentity({ apiOrigin, credential: current })
+      ));
       try {
         const identity = rememberedSigningCredentialIdentity({
           apiOrigin,
@@ -402,7 +436,7 @@ export function useCredentialPersistence({
         );
         if (!owns(generation, current)) return false;
         if (result.conflict) {
-          publishState(withConflict(
+          publishDefinitiveState(withConflict(
             knownRetentionState(result.snapshot, current, apiOrigin),
             "Browser credential retention changed in another tab, so the " +
             "newer saved copy was not removed. This credential remains " +
@@ -415,8 +449,9 @@ export function useCredentialPersistence({
         return true;
       } catch {
         if (owns(generation, current)) {
-          publishState({
+          publishDefinitiveState({
             status: "error",
+            source: "mutation",
             message:
               "The browser could not confirm that this credential was removed. " +
               "It remains loaded for this session; retry Forget before leaving " +
@@ -508,10 +543,14 @@ function withConflict(
 
 function busyPersistenceState(
   status: "saving" | "removing-saved-copy" | "forgetting",
-  current: CredentialPersistenceState
+  current: CredentialPersistenceState,
+  target: RememberedSigningCredentialIdentity
 ): CredentialPersistenceState {
   return {
     status,
+    target,
+    retryingRemember: status === "saving" &&
+      "retry" in current && current.retry === "remember",
     browserValueWasRemembered: browserValueIsRemembered(current),
     currentWasRemembered: credentialIsRemembered(current)
   };

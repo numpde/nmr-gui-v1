@@ -151,6 +151,8 @@ export type JobProviderSelectionCoordinatorPorts = Readonly<{
   runJobProviderSelectionRead: ProviderSelectionReadRunner;
   runJobProviderSelectionUpdate: ProviderSelectionUpdateRunner;
   armTabLocalRecovery: () => void;
+  reportCommitted: () => void;
+  reportDefinitiveFailure: (message: string) => void;
   readCredentialAuthority: () => Readonly<{
     credential: ImportedSigningCredential | null;
     credentialRevision: number;
@@ -345,7 +347,13 @@ export function createJobProviderSelectionCoordinator(
       apiClient.origin !== preparing.scope.apiOrigin ||
       credential.principalRef !== preparing.scope.principalRef
     ) {
-      controller.recordPreparationFailure(preparing, UPDATE_AUTHORITY_FAILURE);
+      const failed = controller.recordPreparationFailure(
+        preparing,
+        UPDATE_AUTHORITY_FAILURE
+      );
+      if (failed?.status === "preparation-failed") {
+        ports.reportDefinitiveFailure(failed.message);
+      }
       return;
     }
 
@@ -371,10 +379,13 @@ export function createJobProviderSelectionCoordinator(
         });
       } catch (error) {
         if (!signedRequests.isCurrentUpdate(request)) return;
-        controller.recordPreparationFailure(
+        const failed = controller.recordPreparationFailure(
           preparing,
           safePreparationFailure(error, UPDATE_PREPARATION_FAILURE)
         );
+        if (failed?.status === "preparation-failed") {
+          ports.reportDefinitiveFailure(failed.message);
+        }
         return;
       }
 
@@ -387,7 +398,13 @@ export function createJobProviderSelectionCoordinator(
           preparing.scope
         )
       ) {
-        controller.recordPreparationFailure(preparing, UPDATE_AUTHORITY_FAILURE);
+        const failed = controller.recordPreparationFailure(
+          preparing,
+          UPDATE_AUTHORITY_FAILURE
+        );
+        if (failed?.status === "preparation-failed") {
+          ports.reportDefinitiveFailure(failed.message);
+        }
         return;
       }
 
@@ -429,6 +446,11 @@ export function createJobProviderSelectionCoordinator(
         )
       };
       if (!signedRequests.publishUpdateSettlement(settlement, request)) return;
+      if (settled.status === "committed") {
+        ports.reportCommitted();
+      } else if (settled.status === "rejected") {
+        ports.reportDefinitiveFailure(settled.outcome.summary);
+      }
     } finally {
       signedRequests.releaseUpdate(request);
     }

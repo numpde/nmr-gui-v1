@@ -46,10 +46,15 @@ export const ColumnCredential = forwardRef<
   const workflow = identity.importWorkflow;
   const importing = workflow.status === "importing";
   const importOpen = credentialImportIsOpen(workflow);
-  const loadingLabel = userLoadingLabel(identity, importing);
+  const loadingLabel = userLoadingLabel(identity);
   const credentialInputLocked = importing || identity.credentialChangeLocked;
   const activeCredentialPersistenceLocked =
     identity.credentialChangeLocked || importOpen;
+  const persistenceOperation = identity.persistence.status === "saving" ||
+      identity.persistence.status === "removing-saved-copy" ||
+      identity.persistence.status === "forgetting"
+    ? identity.persistence
+    : null;
   const {
     fileInputRef,
     pasteInputRef,
@@ -107,11 +112,14 @@ export const ColumnCredential = forwardRef<
           )}
           actions={(
             <>
-              {selected && retryRemember ? (
+              {selected && (retryRemember ||
+                persistenceOperation?.status === "saving" &&
+                persistenceOperation.retryingRemember &&
+                samePersistenceTarget(persistenceOperation.target, facts)) ? (
                 <ColumnSymbolButton
                   label={`Retry saving ${facts.principalRef}`}
                   symbol="↻"
-                  busy={false}
+                  busy={persistenceOperation?.status === "saving"}
                   disabled={activeCredentialPersistenceLocked}
                   onClick={commands.remember}
                 />
@@ -120,6 +128,9 @@ export const ColumnCredential = forwardRef<
                 label={`Forget ${facts.principalRef}`}
                 confirmationLabel={`Confirm forget ${facts.principalRef}`}
                 symbol="×"
+                busy={persistenceOperation !== null &&
+                  samePersistenceTarget(persistenceOperation.target, facts) &&
+                  persistenceOperation.status !== "saving"}
                 disabled={selected
                   ? activeCredentialPersistenceLocked
                   : identity.credentialChangeLocked}
@@ -152,6 +163,10 @@ export const ColumnCredential = forwardRef<
       )}
       {projectLoadUnavailable ? (
         <p role="alert">Signed requests require an HTTPS API origin.</p>
+      ) : null}
+      {identity.persistence.status === "error" &&
+      identity.persistence.source === "read" ? (
+        <p role="alert">{identity.persistence.message}</p>
       ) : null}
       {credential !== null && !importOpen ? null : (
         <>
@@ -187,6 +202,7 @@ export const ColumnCredential = forwardRef<
           <div className="column-workspace__actions">
             <button
               type="button"
+              aria-busy={importing || undefined}
               disabled={
                 identity.credentialChangeLocked ||
                 credentialImportDraftForSubmission(workflow) === undefined
@@ -210,32 +226,31 @@ export const ColumnCredential = forwardRef<
           ) : null}
         </>
       )}
-      {identity.persistence.status === "error" ? (
-        <p role="alert">{identity.persistence.message}</p>
-      ) : null}
-      {"conflict" in identity.persistence &&
-      identity.persistence.conflict !== undefined ? (
-        <p role="alert">{identity.persistence.conflict}</p>
-      ) : null}
     </div>
   );
 });
 
 function userLoadingLabel(
-  identity: WorkspaceIdentitySnapshot,
-  importing: boolean
+  identity: WorkspaceIdentitySnapshot
 ): string | null {
-  if (importing) return "Adding user.";
   switch (identity.persistence.status) {
     case "checking":
       return "Loading users.";
-    case "saving":
-      return "Saving user in this browser.";
-    case "removing-saved-copy":
-      return "Removing saved copy from this browser.";
-    case "forgetting":
-      return "Forgetting user.";
     default:
       return null;
   }
+}
+
+function samePersistenceTarget(
+  target: Readonly<{
+    credentialId: string;
+    publicKeyFingerprint: string;
+  }>,
+  facts: Readonly<{
+    credentialId: string;
+    publicKeyFingerprint: string;
+  }>
+): boolean {
+  return target.credentialId === facts.credentialId &&
+    target.publicKeyFingerprint === facts.publicKeyFingerprint;
 }

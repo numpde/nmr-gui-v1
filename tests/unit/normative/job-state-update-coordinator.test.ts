@@ -98,6 +98,8 @@ function setup() {
   const runJobStateUpdate = vi.fn(() => result.promise);
   const applyCommittedSnapshot = vi.fn(() => events.push("consequence"));
   const release = vi.fn(requests.release);
+  const reportCommitted = vi.fn();
+  const reportDefinitiveFailure = vi.fn();
   const coordinator = createJobStateUpdateCoordinator({
     controller: {
       read: controller.read,
@@ -139,6 +141,8 @@ function setup() {
     readApiClient: () => createApiClient({ nmrApiOrigin: API_ORIGIN }),
     credentialIsUsable: () => true,
     armTabLocalRecovery: vi.fn(),
+    reportCommitted,
+    reportDefinitiveFailure,
     applyCommittedSnapshot
   });
   return {
@@ -149,6 +153,8 @@ function setup() {
     begin,
     runJobStateUpdate,
     applyCommittedSnapshot,
+    reportCommitted,
+    reportDefinitiveFailure,
     release,
     coordinator
   };
@@ -172,6 +178,8 @@ describe("Job-state update coordinator", () => {
       committedResult().response.job
     );
     expect(test.controller.read()).toEqual({ status: "idle" });
+    expect(test.reportCommitted).toHaveBeenCalledOnce();
+    expect(test.reportDefinitiveFailure).not.toHaveBeenCalled();
     expect(test.events).toEqual([
       "admit",
       "allocate",
@@ -192,6 +200,8 @@ describe("Job-state update coordinator", () => {
 
     expect(test.controller.read().status).toBe("running");
     expect(test.applyCommittedSnapshot).not.toHaveBeenCalled();
+    expect(test.reportCommitted).not.toHaveBeenCalled();
+    expect(test.reportDefinitiveFailure).not.toHaveBeenCalled();
     expect(test.events).not.toContain("settle");
   });
 });

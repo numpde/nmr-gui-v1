@@ -52,7 +52,9 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
           : undefined
         : mode.statusMessage;
   const editingIssue = mode.kind === "editing" ? mode.issue : undefined;
-  const issueTarget = editingIssue?.target;
+  const issueTarget = editingIssue?.kind === "input"
+    ? editingIssue.target
+    : undefined;
 
   useEffect(() => {
     const previous = previousTag.current;

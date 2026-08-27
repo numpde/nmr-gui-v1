@@ -100,7 +100,10 @@ describe("Job-create panel model", () => {
     const workflow: JobCreateWorkflow = {
       tag: "editing",
       draft: ATTEMPT.draft,
-      issue: { message: "Preparation failed. No request was sent." }
+      issue: {
+        kind: "operation",
+        message: "Preparation failed. No request was sent."
+      }
     };
     const model = jobCreatePanelModel(input(workflow, {
       start: jobCreateStartView({
@@ -115,7 +118,10 @@ describe("Job-create panel model", () => {
         status: "blocked",
         reason: "project-required"
       },
-      issue: { message: "Preparation failed. No request was sent." }
+      issue: {
+        kind: "operation",
+        message: "Preparation failed. No request was sent."
+      }
     });
   });
 

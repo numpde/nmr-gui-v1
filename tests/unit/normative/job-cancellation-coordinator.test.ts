@@ -203,6 +203,7 @@ function setup(
     (request: SignedJobCancellationRequest) => Promise<JobCancellationResult>
   >(async () => committedResult());
   const armTabLocalRecovery = vi.fn();
+  const reportDefinitiveFailure = vi.fn();
   let currentContext = context();
   let currentCredential: ImportedSigningCredential | null = credential;
   let credentialRevision = SCOPE.credentialRevision;
@@ -243,6 +244,7 @@ function setup(
     signedRequestPreparer: { sign: preparer.put },
     runJobCancellation,
     armTabLocalRecovery,
+    reportDefinitiveFailure,
     readContext: () => currentContext,
     readJobList: () => currentJobList,
     readCredentialAuthority: () => ({
@@ -265,6 +267,7 @@ function setup(
     preparer,
     runJobCancellation,
     armTabLocalRecovery,
+    reportDefinitiveFailure,
     acceptObservedCancellation,
     reconcileStopped,
     coordinator,
@@ -688,6 +691,7 @@ describe("Job-cancellation coordinator", () => {
     initial.runJobCancellation.mockResolvedValue(rejected);
     expect(await confirm(initial)).toEqual({ kind: "none" });
     expect(initial.controller.read().status).toBe("rejected");
+    expect(initial.reportDefinitiveFailure).toHaveBeenCalledOnce();
 
     const retryTest = setup(unconfirmedState());
     retryTest.runJobCancellation.mockResolvedValue(rejected);
@@ -696,6 +700,7 @@ describe("Job-cancellation coordinator", () => {
       status: "unconfirmed",
       message: expect.stringContaining("earlier cancellation remains unconfirmed")
     });
+    expect(retryTest.reportDefinitiveFailure).not.toHaveBeenCalled();
   });
 
   it.each([

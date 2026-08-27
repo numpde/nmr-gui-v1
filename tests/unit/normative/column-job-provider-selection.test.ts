@@ -187,8 +187,7 @@ describe("columnJobProviderSelection", () => {
     expect(view.cards[0]).toMatchObject({ selected: null });
     expect(view.state).toMatchObject({
       kind: "ready",
-      editDisabled: false,
-      message: null
+      editDisabled: false
     });
 
     expect(columnJobProviderSelection(model, {

@@ -108,9 +108,12 @@ function descriptionStatus(
 ): string {
   switch (update.kind) {
     case "preparing":
-      return "Preparing description update.";
     case "running":
-      return "Saving description.";
+      return outcomeReporting === "inline"
+        ? update.kind === "preparing"
+          ? "Preparing description update."
+          : "Saving description."
+        : "";
     case "unconfirmed":
     case "not-tracked":
     case "observed":
