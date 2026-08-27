@@ -510,6 +510,9 @@
           "job_ref": {
             "$ref": "#/components/schemas/JobRef"
           },
+          "provider_ref": {
+            "$ref": "#/components/schemas/ProviderRef"
+          },
           "result_byte_length": {
             "$ref": "#/components/schemas/AnalysisResultByteLength"
           },
@@ -529,6 +532,7 @@
           "job_ref",
           "analysis_result_ref",
           "execution_attempt_ref",
+          "provider_ref",
           "result_schema_id",
           "result_fingerprint",
           "result_byte_length",
