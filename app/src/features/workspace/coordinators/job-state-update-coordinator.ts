@@ -217,7 +217,7 @@ export function createJobStateUpdateCoordinator(
       if (result.status === "committed") {
         ports.applyCommittedSnapshot(running.scope, result.response.job);
         ports.reportCommitted(running.desiredState);
-      } else if (semantic.status === "rejected" && settled.status === "failed") {
+      } else if (settled.status === "failed") {
         ports.reportDefinitiveFailure(running.desiredState, settled.message);
       }
     } finally {
