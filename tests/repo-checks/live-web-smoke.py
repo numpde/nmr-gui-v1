@@ -129,6 +129,21 @@ def main() -> int:
     if 'src="/runtime-config.js"' not in index_text:
         raise SmokeFailure("/index.html: missing runtime-config.js script")
 
+    about_path = "/about.html"
+    about_status, about_headers, about_body = fetch(about_path)
+    require_status(about_path, about_status)
+    require_content_type(about_path, about_headers, {"text/html"})
+    require_security_headers(about_path, about_headers)
+    require_header(about_path, about_headers, "Cache-Control", "no-store")
+    about_text = about_body.decode("utf-8", errors="strict")
+    if "<script" in about_text:
+        raise SmokeFailure(f"{about_path}: unexpectedly loads a script")
+
+    about_css_path = "/about.css"
+    about_css_status, about_css_headers, _ = fetch(about_css_path)
+    require_status(about_css_path, about_css_status)
+    require_content_type(about_css_path, about_css_headers, {"text/css"})
+
     missing_path = "/assets/missing.js"
     missing_status, missing_headers, _ = fetch(missing_path)
     if missing_status != 404:

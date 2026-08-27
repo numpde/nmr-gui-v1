@@ -1,0 +1,38 @@
+:root {
+  color: CanvasText;
+  background: Canvas;
+  font-family: system-ui, sans-serif;
+  line-height: 1.6;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  display: grid;
+  gap: 1.25rem;
+  width: min(100% - 2rem, 42rem);
+  margin-inline: auto;
+  padding-block: clamp(3rem, 12vh, 8rem);
+}
+
+h1,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: clamp(2rem, 8vw, 3rem);
+  line-height: 1.1;
+}
+
+a {
+  justify-self: start;
+  color: LinkText;
+  text-underline-offset: 0.2em;
+}
