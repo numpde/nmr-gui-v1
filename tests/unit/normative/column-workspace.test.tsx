@@ -40,6 +40,7 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("ColumnWorkspace", () => {
@@ -2054,6 +2055,10 @@ describe("ColumnWorkspace", () => {
     expect(selectProject).toHaveBeenCalledWith(project);
     expect(viewport.scrollLeft).toBe(0);
     fireEvent.click(automaticColumnReveal);
+    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true })));
+    fireEvent.click(projectSelection, { detail: 1 });
+    animationFrames.flush(8_800);
+    expectWorkspaceColumnFullyVisible(viewport, "analyses");
     fireEvent.click(screen.getByRole("button", { name: "Refresh projects" }));
     fireEvent.click(screen.getByRole("button", { name: "Refresh analyses" }));
     fireEvent.click(screen.getByRole("button", { name: "Refresh jobs" }));

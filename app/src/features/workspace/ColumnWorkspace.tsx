@@ -234,7 +234,7 @@ export const ColumnWorkspaceView = forwardRef<
     body.scrollTop = 0;
     body.querySelector<HTMLTextAreaElement>(
       'textarea[aria-label="Job description"]'
-    )?.focus();
+    )?.focus({ preventScroll: true });
   }, [jobCreateCardVisible, jobDetailsTarget]);
 
   function beginHorizontalPan(event: ReactPointerEvent<HTMLElement>): void {
@@ -375,6 +375,11 @@ export const ColumnWorkspaceView = forwardRef<
         return;
       }
       const start = viewport.scrollLeft;
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+        viewport.scrollLeft = target;
+        finishHorizontalMotion();
+        return;
+      }
       horizontalMotion.current = {
         kind: "column-reveal",
         viewport,
