@@ -12,18 +12,14 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
   border: 1px solid #cbd1dc;
   border-radius: 0.35rem;
   background: #fff;
   color: #172033;
   font: 1rem/1.5 system-ui, sans-serif;
-}
-
-.preference-control-dock > .preference-control {
-  flex: 0 0 2rem;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
 }
 
 .numeric-preference-control {
@@ -69,7 +65,6 @@
 
 .workspace-column-navigation-control {
   appearance: none;
-  padding: 0;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }

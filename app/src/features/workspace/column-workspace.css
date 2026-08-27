@@ -136,7 +136,7 @@
   font-weight: 700;
 }
 
-.column-workspace-root button {
+.column-workspace-root :where(button:not(.preference-control)) {
   width: fit-content;
   padding-inline: var(--column-text-action-padding-inline);
 }
@@ -202,7 +202,7 @@
 }
 
 .column-workspace-root :where(
-  button
+  button:not(.preference-control)
 ) {
   min-height: var(--column-control-size);
   border: 1px solid #cbd1dc;
@@ -212,12 +212,17 @@
   cursor: pointer;
 }
 
-.column-workspace-root button:is(:disabled, [aria-disabled="true"]) {
+.column-workspace-root button:not(.preference-control):is(
+  :disabled,
+  [aria-disabled="true"]
+) {
   cursor: default;
   opacity: 0.5;
 }
 
 .column-workspace-root button:not(
+  .preference-control
+):not(
   .column-workspace__card-activation
 ):not(
   .column-inline-disclosure__toggle
@@ -226,6 +231,8 @@
 }
 
 .column-workspace-root button:not(
+  .preference-control
+):not(
   .column-workspace__card-activation
 ):not(
   .column-inline-disclosure__toggle
@@ -235,6 +242,8 @@
 }
 
 .column-workspace-root button:not(
+  .preference-control
+):not(
   .column-workspace__card-activation
 ):focus-visible,
 .column-workspace__item:has(> [data-card-activation]:focus-visible),

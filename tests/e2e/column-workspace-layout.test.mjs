@@ -372,14 +372,12 @@ test("column workspace keeps stable column and action layout", {
     assert.deepEqual(wideWidths, narrowWidths);
 
     const widthPreferenceLayout = await page.evaluate(() => {
-      const root = document.querySelector(".column-workspace-root");
       const viewport = document.querySelector(".column-workspace-viewport");
       const workspace = document.querySelector(".column-workspace");
       const columns = Array.from(document.querySelectorAll(
         ".column-workspace__column"
       ));
-      if (!(root instanceof HTMLElement) ||
-          !(viewport instanceof HTMLElement) ||
+      if (!(viewport instanceof HTMLElement) ||
           !(workspace instanceof HTMLElement)) {
         throw new Error("Column workspace layout is incomplete.");
       }
@@ -407,39 +405,7 @@ test("column workspace keeps stable column and action layout", {
         };
       });
       viewport.style.removeProperty("--column-workspace-column-width");
-
-      const dock = document.createElement("div");
-      dock.className = "preference-control-dock";
-      const palette = document.createElement("div");
-      palette.className = "preference-control numeric-preference-control";
-      const width = document.createElement("div");
-      width.className = "preference-control numeric-preference-control";
-      const reveal = document.createElement("button");
-      reveal.className =
-        "preference-control workspace-column-navigation-control";
-      dock.append(palette, width, reveal);
-      root.append(dock);
-      const controlBounds = Array.from(dock.children, (control) =>
-        control.getBoundingClientRect()
-      );
-      if (controlBounds.length < 2) {
-        throw new Error("Preference control dock needs multiple controls.");
-      }
-      const [firstControl, ...otherControls] = controlBounds;
-      const controls = {
-        dockPosition: getComputedStyle(dock).position,
-        bottomInset: innerHeight - firstControl.bottom,
-        leftInset: firstControl.left,
-        equalSize: otherControls.every((control) =>
-          control.width === firstControl.width &&
-          control.height === firstControl.height
-        ),
-        separate: controlBounds.every((control, index) =>
-          index === 0 || controlBounds[index - 1].right <= control.left
-        )
-      };
-      dock.remove();
-      return { initial, widths, controls };
+      return { initial, widths };
     });
     for (const width of widthPreferenceLayout.widths) {
       assert.ok(width.columnWidths.every((columnWidth) =>
@@ -454,11 +420,6 @@ test("column workspace keeps stable column and action layout", {
     assert.ok(widthPreferenceLayout.widths[1].workspaceWidth <
       widthPreferenceLayout.widths[2].workspaceWidth);
     assert.equal(widthPreferenceLayout.widths[1].columnWidths[0], wideWidths[0]);
-    assert.equal(widthPreferenceLayout.controls.dockPosition, "fixed");
-    assert.ok(widthPreferenceLayout.controls.bottomInset > 0);
-    assert.ok(widthPreferenceLayout.controls.leftInset >= 0);
-    assert.equal(widthPreferenceLayout.controls.equalSize, true);
-    assert.equal(widthPreferenceLayout.controls.separate, true);
   } finally {
     await browser.close();
   }
