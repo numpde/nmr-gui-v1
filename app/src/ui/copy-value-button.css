@@ -1,9 +1,14 @@
 .copy-value-button {
+  display: inline-grid;
+  place-items: center;
   flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 1.5rem;
+  height: 1.5rem;
   min-height: 0;
   border: 0;
   border-radius: 999px;
-  padding: 4px;
+  padding: 0.2rem;
   background: transparent;
   color: var(--color-secondary-fg);
   line-height: 0;
@@ -24,10 +29,6 @@
   stroke-width: 1.8;
 }
 
-.copy-value-button--compact {
-  padding: 2px;
-}
-
 .copy-value-button-status {
   position: absolute;
   width: 1px;
@@ -41,4 +42,13 @@
 .copy-value-button:focus-visible {
   background: var(--color-button-hover-bg);
   color: var(--color-secondary-fg);
+}
+
+.copy-value-button:active {
+  background: var(--color-button-active-bg-secondary);
+}
+
+.copy-value-button:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
 }

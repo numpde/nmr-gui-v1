@@ -9,6 +9,7 @@ import {
 
 import type { IdentityColorStyle } from "../../ui/identity-color";
 import { DetailCard } from "../../ui/DetailCard";
+import { DetailCardContent } from "../../ui/DetailCardContent";
 
 type PointerGesture = {
   clientX: number;
@@ -157,7 +158,7 @@ export function InteractiveCard({
 
   return (
     <DetailCard
-      className={`column-workspace__item column-workspace__interactive-card${
+      className={`column-workspace__interactive-card${
         className === undefined ? "" : ` ${className}`
       }`}
       style={identityColor}
@@ -183,7 +184,9 @@ export function InteractiveCard({
           activateCard();
         }}
       />
-      <div className="column-workspace__card-content">{children}</div>
+      <DetailCardContent className="column-workspace__card-content">
+        {children}
+      </DetailCardContent>
       {actions === undefined ? null : (
         <div className="column-workspace__actions" data-card-actions>
           {actions}

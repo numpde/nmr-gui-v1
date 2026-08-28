@@ -249,7 +249,7 @@ async function installCardFixtures(page) {
 
     const interactive = document.createElement("article");
     interactive.className =
-      "detail-card column-workspace__item column-workspace__interactive-card";
+      "detail-card column-workspace__interactive-card";
     interactive.dataset.testCard = "interactive";
     interactive.style.backgroundColor = "oklch(97.5% 0.035 120deg)";
     const activation = document.createElement("button");

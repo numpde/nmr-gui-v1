@@ -102,7 +102,7 @@ test("column workspace keeps stable column and action layout", {
       }
       const submission = document.createElement("article");
       submission.className =
-        "column-workspace__item column-workspace__interactive-card " +
+        "detail-card column-workspace__interactive-card " +
         "column-job-card--submission";
       submission.style.backgroundColor = "oklch(97.5% 0.035 120deg)";
       submission.style.transition = "none";
@@ -111,7 +111,7 @@ test("column workspace keeps stable column and action layout", {
       submission.append(activation);
       const details = document.createElement("article");
       details.className =
-        "column-workspace__item column-job-details__summary-card";
+        "detail-card column-job-details__summary-card";
       details.dataset.jobLifecycle = "draft";
       details.style.backgroundColor = submission.style.backgroundColor;
       details.style.transition = "none";
@@ -119,12 +119,12 @@ test("column workspace keeps stable column and action layout", {
       details.append(input);
       const analysisInput = document.createElement("article");
       analysisInput.className =
-        "column-workspace__item column-job-details__analysis-input-card";
+        "detail-card column-job-details__analysis-input-card";
       analysisInput.dataset.jobLifecycle = "draft";
       const neutralDraft = document.createElement("article");
-      neutralDraft.className = "column-workspace__item column-job-card--submission";
+      neutralDraft.className = "detail-card column-job-card--submission";
       const neutralCard = document.createElement("article");
-      neutralCard.className = "column-workspace__item";
+      neutralCard.className = "detail-card";
       root.append(submission, details, analysisInput, neutralDraft, neutralCard);
       const initial = {
         submissionBackground: getComputedStyle(submission).backgroundColor,
@@ -169,10 +169,11 @@ test("column workspace keeps stable column and action layout", {
     assert.equal(draftCardStyles.active.submissionBorder, "rgb(102, 85, 217)");
     assert.equal(draftCardStyles.active.detailsBorder, "rgb(180, 35, 24)");
     assert.equal(draftCardStyles.initial.submissionBorderWidth, "2px");
-    assert.equal(draftCardStyles.initial.detailsBorderWidth, "2px");
-    assert.equal(draftCardStyles.initial.analysisInputBorderWidth, "2px");
     assert.equal(draftCardStyles.active.submissionBorderWidth, "2px");
-    assert.equal(draftCardStyles.active.detailsBorderWidth, "2px");
+    assert.equal(draftCardStyles.initial.detailsBorderWidth,
+      draftCardStyles.initial.analysisInputBorderWidth);
+    assert.equal(draftCardStyles.initial.detailsBorderWidth,
+      draftCardStyles.active.detailsBorderWidth);
     assert.equal(draftCardStyles.initial.submissionHeight,
       draftCardStyles.active.submissionHeight);
     assert.equal(draftCardStyles.initial.detailsHeight,
@@ -185,12 +186,12 @@ test("column workspace keeps stable column and action layout", {
       }
 
       const cases = [
-        ["provider", "article", "column-workspace__item column-provider-card",
-          "div", "column-provider-card__body", "span",
+        ["provider", "article", "detail-card column-provider-card",
+          "div", "detail-card-content", "span",
           "column-provider-card__selection", false],
         ["interactive", "article",
-          "column-workspace__item column-workspace__interactive-card",
-          "div", "column-workspace__card-content", "div",
+          "detail-card column-workspace__interactive-card",
+          "div", "detail-card-content column-workspace__card-content", "div",
           "column-workspace__actions", true],
         ["header", "header", "column-workspace__header", "h2", "",
           "div", "column-workspace__actions", true]
@@ -246,7 +247,7 @@ test("column workspace keeps stable column and action layout", {
         throw new Error("Results column layout is incomplete.");
       }
       const card = document.createElement("article");
-      card.className = "column-workspace__item";
+      card.className = "detail-card";
       card.textContent = `analysis_result:sha256:${"a".repeat(128)}`;
       card.style.minHeight = "900px";
       content.append(card);

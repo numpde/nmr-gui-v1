@@ -87,7 +87,6 @@ function RenderedMoleculeStructure({
           <CopyValueButton
             value={smiles}
             label="canonical SMILES"
-            compact
           />
         </span>
         <span

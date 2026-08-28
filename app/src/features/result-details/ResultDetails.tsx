@@ -4,6 +4,8 @@ import type { AnalysisResultRef } from "../../api/analysis-result-ref";
 import type { JobAnalysisResultReadSuccess } from "../../api/job-analysis-result-read";
 import { CopyValueButton } from "../../ui/CopyValueButton";
 import { DetailCard } from "../../ui/DetailCard";
+import { DetailCardContent } from "../../ui/DetailCardContent";
+import { DetailCardMetadata } from "../../ui/DetailCardMetadata";
 import { DetailFacts } from "../../ui/DetailFacts";
 import { formatByteCount } from "../../ui/format-byte-count";
 import { InlineDisclosure } from "../../ui/InlineDisclosure";
@@ -51,10 +53,12 @@ export function ResultDetails({
     style={style}
   >
     {href === undefined ? (
-      <div className="result-details__summary">{summary}</div>
+      <DetailCardContent className="result-details__summary">
+        {summary}
+      </DetailCardContent>
     ) : (
       <a
-        className="result-details__link"
+        className="detail-card-content result-details__link"
         data-card-activation
         href={href}
         target="_blank"
@@ -95,7 +99,7 @@ function ResultSummaryContent({
       className="result-details__heading"
       title={facts?.resultSchemaId}
     >
-      {facts?.resultSchemaId ?? <ResultIdentifier
+      {facts?.resultSchemaId ?? <OpaqueIdentifier
         value={reference}
         label="result reference"
         copy={copy}
@@ -103,15 +107,15 @@ function ResultSummaryContent({
     </strong>
     {facts === undefined ? null : (
       <>
-        <span className="result-details__reference">
-          <ResultIdentifier
+        <DetailCardMetadata className="result-details__reference">
+          <OpaqueIdentifier
             value={reference}
             label="result reference"
             copy={copy}
           />
-        </span>
-        <small className="result-details__metadata">
-          <ResultIdentifier
+        </DetailCardMetadata>
+        <DetailCardMetadata className="result-details__metadata">
+          <OpaqueIdentifier
             value={facts.providerRef}
             label="provider reference"
             copy={copy}
@@ -120,7 +124,7 @@ function ResultSummaryContent({
             <span aria-hidden="true">·</span>{" "}
             {formatByteCount(facts.resultByteLength)}
           </span>
-        </small>
+        </DetailCardMetadata>
       </>
     )}
   </>;
@@ -135,7 +139,7 @@ function ResultAdditionalFacts({
 }>) {
   return <DetailFacts>
     <dt>Execution attempt</dt>
-    <dd><ResultIdentifier
+    <dd><OpaqueIdentifier
       value={facts.executionAttemptRef}
       label="execution attempt reference"
       copy={copy}
@@ -143,26 +147,10 @@ function ResultAdditionalFacts({
     <dt>Created</dt>
     <dd><RelativeTime timestamp={facts.createdAt} /></dd>
     <dt>SHA-256</dt>
-    <dd><ResultIdentifier
+    <dd><OpaqueIdentifier
       value={facts.resultFingerprint}
       label="result SHA-256"
       copy={copy}
     /></dd>
   </DetailFacts>;
-}
-
-function ResultIdentifier({
-  value,
-  label,
-  copy
-}: Readonly<{
-  value: string;
-  label: string;
-  copy: "always" | "when-compacted" | "never";
-}>) {
-  return <OpaqueIdentifier
-    value={value}
-    label={label}
-    copy={copy}
-  />;
 }

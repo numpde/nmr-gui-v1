@@ -3,6 +3,7 @@ import {
   StatusIcon,
   type StatusMarkKind
 } from "../../ui/StatusDisplay";
+import { DetailCardMetadata } from "../../ui/DetailCardMetadata";
 import { jobStateDisplay } from "../job-details/job-state-display";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import {
@@ -69,22 +70,22 @@ export function ColumnJobCard({
       <strong>{content.title}</strong>
       <StatusIcon {...content.status} className="column-job-card__status" />
     </div>
-    <small>
+    <DetailCardMetadata>
       {content.reference.kind === "missing"
         ? <MissingJobCardFact label={content.reference.label} />
         : <ColumnOpaqueIdentifier
             value={content.reference.value}
             label={content.reference.label}
           />}
-    </small>
-    <small>
+    </DetailCardMetadata>
+    <DetailCardMetadata>
       {content.analysisKindRef === null
         ? <MissingJobCardFact label="Analysis kind not selected" />
         : <ColumnOpaqueIdentifier
             value={content.analysisKindRef}
             label="Analysis kind reference"
           />}
-    </small>
+    </DetailCardMetadata>
   </InteractiveCard>;
 }
 

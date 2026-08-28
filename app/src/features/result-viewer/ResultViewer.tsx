@@ -6,6 +6,7 @@ import { requirePrincipalRef } from "../../api/principal-ref";
 import { principalRefForCredentialRef } from "../../auth/user-signing-import-contract";
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
 import { DetailCard } from "../../ui/DetailCard";
+import { DetailCardContent } from "../../ui/DetailCardContent";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import { IdentityColorKeyControl } from "../../ui/IdentityColorKeyControl";
 import { PreferenceControlDock } from "../../ui/PreferenceControlDock";
@@ -273,12 +274,16 @@ function JobContext({
     : undefined;
   let content;
   if (resource === undefined) {
-    content = <DetailCard>
-      <LoadingResource label="Loading Job details" />
+    content = <DetailCard as="div">
+      <DetailCardContent>
+        <LoadingResource label="Loading Job details" />
+      </DetailCardContent>
     </DetailCard>;
   } else if (resource.status === "error") {
-    content = <DetailCard>
-      <p className="message-error" role="alert">{resource.message}</p>
+    content = <DetailCard as="div">
+      <DetailCardContent>
+        <p className="message-error" role="alert">{resource.message}</p>
+      </DetailCardContent>
     </DetailCard>;
   } else {
     content = <PersistedJobDetails

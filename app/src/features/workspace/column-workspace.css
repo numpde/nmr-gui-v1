@@ -1,3 +1,5 @@
+@import "../../styles/palette.css";
+
 .column-workspace-root {
   --column-control-size: 2rem;
   --column-draft-border-color: #b7791f;
@@ -15,7 +17,7 @@
   --column-text-action-padding-inline: 0.75rem;
 
   color: #172033;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-stack-ui);
   font-size: 1rem;
   line-height: 1.5;
 }
@@ -89,8 +91,7 @@
   button,
   input,
   textarea,
-  select,
-  .opaque-identifier-value
+  select
 ),
 .column-workspace-root input::file-selector-button {
   font: inherit;
@@ -143,7 +144,9 @@
   font-weight: 700;
 }
 
-.column-workspace-root :where(button:not(.preference-control)) {
+.column-workspace-root :where(
+  button:not(.preference-control):not(.copy-value-button)
+) {
   width: fit-content;
   padding-inline: var(--column-text-action-padding-inline);
 }
@@ -209,7 +212,10 @@
 }
 
 .column-workspace-root :where(
-  button:not(.preference-control):not(.inline-disclosure__toggle)
+  button:not(.preference-control):not(
+    .copy-value-button,
+    .inline-disclosure__toggle
+  )
 ) {
   min-height: var(--column-control-size);
   border: 1px solid #cbd1dc;
@@ -233,6 +239,7 @@
   .column-workspace__card-activation
 ):not(
   .column-inline-disclosure__toggle,
+  .copy-value-button,
   .inline-disclosure__toggle
 ):not(:disabled):not([aria-disabled="true"]):hover {
   box-shadow: 0 2px 5px rgb(23 32 51 / 20%);
@@ -244,6 +251,7 @@
   .column-workspace__card-activation
 ):not(
   .column-inline-disclosure__toggle,
+  .copy-value-button,
   .inline-disclosure__toggle
 ):not(:disabled):not([aria-disabled="true"]):active {
   box-shadow: inset 0 0 0 1px rgb(23 32 51 / 20%);
@@ -255,6 +263,7 @@
 ):not(
   .column-workspace__card-activation
 ):not(
+  .copy-value-button,
   .inline-disclosure__toggle
 ):focus-visible,
 .column-workspace .detail-card:has(
@@ -266,20 +275,9 @@
   outline-offset: 2px;
 }
 
-.column-workspace__item {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
 .column-workspace__card-content {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
   box-sizing: border-box;
   width: 100%;
-  min-width: 0;
-  max-width: 100%;
   padding: 0.75rem;
 }
 
@@ -287,6 +285,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
+  column-gap: 0.35rem;
 }
 
 .column-provider-card:has(> .column-provider-card__selection) {
@@ -305,13 +304,6 @@
   font-weight: 700;
 }
 
-.column-provider-card__body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  min-width: 0;
-}
-
 .column-provider-card__heading {
   position: relative;
   display: block;
@@ -326,7 +318,7 @@
   width: 1em;
   height: 1em;
   margin-inline-start: 0.3em;
-  color: #596275;
+  color: var(--color-text-muted);
   font-weight: 700;
   line-height: 1;
   vertical-align: calc(0.5cap - 0.5em);
@@ -384,10 +376,6 @@
   visibility: visible;
 }
 
-.column-provider-card__availability {
-  color: #596275;
-}
-
 .column-provider-offering {
   display: flex;
   flex-direction: column;
@@ -437,6 +425,7 @@
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  column-gap: 0.35rem;
   padding: 0;
 }
 
@@ -446,11 +435,14 @@
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
-.column-job-card--submission,
+.column-job-card--submission {
+  border-color: var(--column-draft-border-color);
+  border-width: var(--column-draft-border-width);
+}
+
 .column-job-details__summary-card[data-job-lifecycle="draft"],
 .column-job-details__analysis-input-card[data-job-lifecycle="draft"] {
   border-color: var(--column-draft-border-color);
-  border-width: var(--column-draft-border-width);
 }
 
 :where(
@@ -504,7 +496,7 @@
   cursor: default;
 }
 
-.column-workspace__item[aria-current="true"] {
+.column-workspace__interactive-card[aria-current="true"] {
   border-color: var(--color-focus-ring);
 }
 
@@ -655,9 +647,12 @@
   min-width: 0;
 }
 
+.column-job-details__summary-content {
+  --detail-card-content-gap: 0.75rem;
+}
+
 .column-job-details__summary-card {
   container: job-details-summary / inline-size;
-  gap: 0.75rem;
 }
 
 .column-job-details__fact-group {
@@ -724,10 +719,6 @@
   min-height: var(--column-control-size);
 }
 
-.column-workspace .detail-card small {
-  color: #596275;
-}
-
 .column-project-card__title {
   display: -webkit-box;
   overflow: hidden;
@@ -754,46 +745,16 @@
   place-items: center;
   width: 1.25em;
   height: 1.25em;
-  color: #596275;
+  color: var(--color-text-muted);
   line-height: 1;
 }
 
 .column-workspace-root :where(
-  .column-workspace__field,
-  .detail-card small,
-  .read-only-job-input,
-  .column-workspace__facts dt,
   button
 ) {
   font-size: 0.875rem;
 }
 
-.column-workspace__content .copy-value-button {
-  flex: 0 0 auto;
-  box-sizing: border-box;
-  width: 1.5rem;
-  height: 1.5rem;
-  min-height: 0;
-  padding: 0.2rem;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: #596275;
-  line-height: 0;
-}
-
-.column-workspace .copy-value-button svg {
-  display: block;
-  width: 0.875rem;
-  height: 0.875rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.8;
-}
-
-.column-workspace .copy-value-button-status,
 .column-workspace__state-label {
   position: absolute;
   width: 1px;
@@ -807,7 +768,7 @@
   align-self: center;
   justify-self: center;
   margin: 0.75rem 0;
-  color: #596275;
+  color: var(--color-text-muted);
   font-size: 1.5rem;
   line-height: 1;
 }
@@ -816,31 +777,9 @@
   color: #9b1c1c;
 }
 
-.column-workspace__facts {
-  display: grid;
-  grid-template-columns: minmax(4.5rem, auto) minmax(0, 1fr);
-  gap: 0.35rem 0.75rem;
-  margin: 0;
-}
-
-.column-workspace__facts dt {
-  color: #596275;
-}
-
-.column-workspace__facts dd {
-  min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
 .column-execution-attempt__failure-label,
 .column-execution-attempt__failure {
   grid-column: 1 / -1;
-}
-
-.column-execution-attempt {
-  display: grid;
-  gap: 0.35rem;
 }
 
 .column-execution-attempt[data-execution-attempt-state="in_progress"] {

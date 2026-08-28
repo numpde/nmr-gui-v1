@@ -27,6 +27,8 @@ import { ColumnJobStateUpdate } from "./ColumnJobStateUpdate";
 import { PersistedJobDetails } from "../job-details/PersistedJobDetails";
 import { ReadOnlyJobInput } from "../job-details/ReadOnlyJobInput";
 import { DetailCard } from "../../ui/DetailCard";
+import { DetailCardContent } from "../../ui/DetailCardContent";
+import { DetailFacts } from "../../ui/DetailFacts";
 import type { JobStateUpdateBinding } from "./job-state-update-panel-model";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { ColumnJobCancellation } from "./ColumnJobCancellation";
@@ -252,7 +254,7 @@ function JobCreateDetails({
         </div>
       )}
       facts={(
-        <dl className="column-workspace__facts column-job-details__facts">
+        <DetailFacts>
           <JobFact
             label="Project"
             value={model.draft.displayedProjectRef}
@@ -268,7 +270,7 @@ function JobCreateDetails({
             value={model.draft.operationRef}
             identifierLabel="Operation reference"
           />
-        </dl>
+        </DetailFacts>
       )}
       analysisInput={(
         <div className="column-workspace__field">
@@ -537,19 +539,21 @@ function DraftJobDetailsLayout(props: DraftJobDetailsLayoutProps) {
   } = props;
   return <>
     <DetailCard
-      className="column-workspace__item column-job-details__summary-card"
+      className="column-job-details__summary-card"
       style={jobAnalysisColor}
       data-job-lifecycle="draft"
     >
-      {description}
-      <div className="column-job-details__fact-group">{facts}</div>
+      <DetailCardContent className="column-job-details__summary-content">
+        {description}
+        <div className="column-job-details__fact-group">{facts}</div>
+      </DetailCardContent>
     </DetailCard>
     <DetailCard
       as="div"
-      className="column-workspace__item column-job-details__analysis-input-card"
+      className="column-job-details__analysis-input-card"
       style={jobAnalysisColor}
       data-job-lifecycle="draft"
-    >{analysisInput}</DetailCard>
+    ><DetailCardContent>{analysisInput}</DetailCardContent></DetailCard>
     {afterAnalysisInput}
   </>;
 }
@@ -693,26 +697,27 @@ function JobProviderSelection({
   return (
     <DetailCard
       as="section"
-      className="column-workspace__item column-job-providers"
+      className="column-job-providers"
       style={jobAnalysisColor}
       aria-label="Job providers"
     >
-      <strong>Providers</strong>
-      <div
-        className="column-job-providers__summary"
-        aria-live="polite"
-        title={summary}
-      >
-        {state.kind === "unknown" ? (
-          <ColumnStateSymbol
-            kind={state.loading ? "loading" : "unknown"}
-            label={summary}
-          />
-        ) : (
-          <span>{summary}</span>
-        )}
-      </div>
-      <div className="column-workspace__actions column-job-providers__actions">
+      <DetailCardContent>
+        <strong>Providers</strong>
+        <div
+          className="column-job-providers__summary"
+          aria-live="polite"
+          title={summary}
+        >
+          {state.kind === "unknown" ? (
+            <ColumnStateSymbol
+              kind={state.loading ? "loading" : "unknown"}
+              label={summary}
+            />
+          ) : (
+            <span>{summary}</span>
+          )}
+        </div>
+        <div className="column-workspace__actions column-job-providers__actions">
         {state.kind === "unknown" || state.kind === "unconfirmed" ? (
           <ColumnSymbolButton
             label="Load provider selection"
@@ -762,7 +767,8 @@ function JobProviderSelection({
             />
           </>
         )}
-      </div>
+        </div>
+      </DetailCardContent>
     </DetailCard>
   );
 }
@@ -865,16 +871,18 @@ function JobDescriptionRecovery({
   actions: SelectedJobDetailsPanelActions;
 }>) {
   return (
-    <DetailCard className="column-workspace__item">
-      <strong>Description recovery</strong>
-      <span role="status">{recovery.message}</span>
-      <dl className="column-workspace__facts column-job-details__facts">
-        <JobFact label="Job" value={recovery.jobRef} identifierLabel="Job reference" />
-        <JobFact label="Project" value={recovery.projectRef} identifierLabel="Project reference" />
-        <JobFact label="Principal" value={recovery.actorRef} identifierLabel="Principal reference" />
-        <JobFact label="API origin" value={recovery.apiOrigin} />
-      </dl>
-      <JobRecoveryActions recovery={recovery} actions={actions} />
+    <DetailCard>
+      <DetailCardContent>
+        <strong>Description recovery</strong>
+        <span role="status">{recovery.message}</span>
+        <DetailFacts>
+          <JobFact label="Job" value={recovery.jobRef} identifierLabel="Job reference" />
+          <JobFact label="Project" value={recovery.projectRef} identifierLabel="Project reference" />
+          <JobFact label="Principal" value={recovery.actorRef} identifierLabel="Principal reference" />
+          <JobFact label="API origin" value={recovery.apiOrigin} />
+        </DetailFacts>
+        <JobRecoveryActions recovery={recovery} actions={actions} />
+      </DetailCardContent>
     </DetailCard>
   );
 }

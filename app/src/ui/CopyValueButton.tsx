@@ -5,12 +5,10 @@ type CopyStatus = "idle" | "copied" | "failed";
 
 export function CopyValueButton({
   value,
-  label,
-  compact = false
+  label
 }: {
   value: string;
   label: string;
-  compact?: boolean;
 }) {
   const latestAttemptRef = useRef(0);
   const [copyStatus, setCopyStatus] = useState<CopyStatus>("idle");
@@ -40,9 +38,7 @@ export function CopyValueButton({
   return (
     <button
       type="button"
-      className={compact
-        ? "copy-value-button copy-value-button--compact"
-        : "copy-value-button"}
+      className="copy-value-button"
       aria-label={`Copy ${label}`}
       title={`Copy ${label}`}
       onClick={() => void copyExactValue()}

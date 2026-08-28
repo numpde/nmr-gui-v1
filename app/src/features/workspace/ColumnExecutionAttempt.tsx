@@ -2,6 +2,7 @@ import type {
   ExecutionAttemptListItem
 } from "../../api/job-execution-attempt-list";
 import { DetailCard } from "../../ui/DetailCard";
+import { DetailCardContent } from "../../ui/DetailCardContent";
 import { DetailFacts } from "../../ui/DetailFacts";
 import { providerIdentityColor } from "../../ui/identity-color";
 import { StatusDisplay } from "../../ui/StatusDisplay";
@@ -22,49 +23,53 @@ export function ColumnExecutionAttempt({
       data-execution-attempt-state={attempt.state}
       style={providerIdentityColor(attempt.providerRef, identityColorKey)}
     >
-      <strong><StatusDisplay {...stateDisplay(attempt.state)} /></strong>
-      <DetailFacts>
-        <dt>Provider</dt>
-        <dd>
-          <ColumnOpaqueIdentifier
-            value={attempt.providerRef}
-            label="Provider reference"
-          />
-        </dd>
-        {attempt.state === "failed" ? (
-          <>
-            <dt>Failure code</dt>
-            <dd>{attempt.providerFailure.code}</dd>
-            <dt className="column-execution-attempt__failure-label">
-              Failure message
-            </dt>
-            <dd className="column-execution-attempt__failure">{
-              attempt.providerFailure.message
-            }</dd>
-          </>
-        ) : attempt.state === "in_progress" &&
-            attempt.providerCondition !== null ? (
-          <>
-            <dt>Condition code</dt>
-            <dd>{attempt.providerCondition.code}</dd>
-            <dt>Progress updated</dt>
-            <dd>
-              <RelativeTime timestamp={attempt.providerCondition.observedAt} />
-            </dd>
-          </>
-        ) : null}
-        <dt>Updated</dt>
-        <dd><RelativeTime timestamp={attempt.updatedAt} /></dd>
-        <dt>Started</dt>
-        <dd><RelativeTime timestamp={attempt.startedAt} /></dd>
-        <dt>Reference</dt>
-        <dd>
-          <ColumnOpaqueIdentifier
-            value={attempt.executionAttemptRef}
-            label="Execution attempt reference"
-          />
-        </dd>
-      </DetailFacts>
+      <DetailCardContent>
+        <strong><StatusDisplay {...stateDisplay(attempt.state)} /></strong>
+        <DetailFacts>
+          <dt>Provider</dt>
+          <dd>
+            <ColumnOpaqueIdentifier
+              value={attempt.providerRef}
+              label="Provider reference"
+            />
+          </dd>
+          {attempt.state === "failed" ? (
+            <>
+              <dt>Failure code</dt>
+              <dd>{attempt.providerFailure.code}</dd>
+              <dt className="column-execution-attempt__failure-label">
+                Failure message
+              </dt>
+              <dd className="column-execution-attempt__failure">{
+                attempt.providerFailure.message
+              }</dd>
+            </>
+          ) : attempt.state === "in_progress" &&
+              attempt.providerCondition !== null ? (
+            <>
+              <dt>Condition code</dt>
+              <dd>{attempt.providerCondition.code}</dd>
+              <dt>Progress updated</dt>
+              <dd>
+                <RelativeTime
+                  timestamp={attempt.providerCondition.observedAt}
+                />
+              </dd>
+            </>
+          ) : null}
+          <dt>Updated</dt>
+          <dd><RelativeTime timestamp={attempt.updatedAt} /></dd>
+          <dt>Started</dt>
+          <dd><RelativeTime timestamp={attempt.startedAt} /></dd>
+          <dt>Reference</dt>
+          <dd>
+            <ColumnOpaqueIdentifier
+              value={attempt.executionAttemptRef}
+              label="Execution attempt reference"
+            />
+          </dd>
+        </DetailFacts>
+      </DetailCardContent>
     </DetailCard>
   );
 }

@@ -11,6 +11,23 @@
 }
 
 .detail-card:not(:has(> [data-card-activation])) {
+  border-width: 0.5px;
   border-color: var(--color-border-muted);
   border-style: dashed;
+}
+
+.detail-card-content {
+  display: grid;
+  gap: var(--detail-card-content-gap, 0.35rem);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.detail-card-metadata {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
 }

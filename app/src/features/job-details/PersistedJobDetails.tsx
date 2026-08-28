@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 
 import { DetailCard } from "../../ui/DetailCard";
+import { DetailCardContent } from "../../ui/DetailCardContent";
 import { DetailFacts } from "../../ui/DetailFacts";
 import { InlineDisclosure } from "../../ui/InlineDisclosure";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
@@ -23,13 +24,15 @@ export function PersistedJobDetails({
       className="persisted-job-details__summary"
       style={style}
     >
-      {description}
-      <div className="persisted-job-details__fact-group">
-        <JobSummaryFacts
-          facts={facts}
-        />
-        <AdditionalJobFacts facts={facts} />
-      </div>
+      <DetailCardContent className="persisted-job-details__summary-content">
+        {description}
+        <div className="persisted-job-details__fact-group">
+          <JobSummaryFacts
+            facts={facts}
+          />
+          <AdditionalJobFacts facts={facts} />
+        </div>
+      </DetailCardContent>
     </DetailCard>
     <DetailCard
       as="section"
@@ -37,7 +40,7 @@ export function PersistedJobDetails({
       style={style}
       aria-label="Analysis input"
     >
-      {analysisInput}
+      <DetailCardContent>{analysisInput}</DetailCardContent>
     </DetailCard>
   </>;
 }

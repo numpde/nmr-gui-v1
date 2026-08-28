@@ -24,7 +24,6 @@ test("workspace separates native selection, mouse panning, and touch scrolling",
       ) throw new Error("Workspace pan surface is missing.");
 
       const card = document.createElement("article");
-      card.className = "column-workspace__item";
       const text = document.createElement("span");
       text.textContent = "Selectable card text";
       card.append(text);

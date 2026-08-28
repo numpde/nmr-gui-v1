@@ -14,6 +14,9 @@ import {
 
 import "./column-workspace.css";
 import { DetailCard } from "../../ui/DetailCard";
+import { DetailCardContent } from "../../ui/DetailCardContent";
+import { DetailCardMetadata } from "../../ui/DetailCardMetadata";
+import { DetailFacts } from "../../ui/DetailFacts";
 
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
 import {
@@ -804,12 +807,12 @@ function ColumnWorkspaceControls({
                   >
                     {project.description}
                   </strong>
-                  <small>
+                  <DetailCardMetadata>
                     <ColumnOpaqueIdentifier
                       value={project.projectRef}
                       label="Project reference"
                     />
-                  </small>
+                  </DetailCardMetadata>
                 </>
               )}
             </InteractiveCard>;
@@ -881,12 +884,12 @@ function ColumnWorkspaceControls({
               key={analysisKind.analysisKindRef}
             >
               <strong>{analysisKind.name}</strong>
-              <small>
+              <DetailCardMetadata>
                 <ColumnOpaqueIdentifier
                   value={analysisKind.analysisKindRef}
                   label="Analysis kind reference"
                 />
-              </small>
+              </DetailCardMetadata>
             </InteractiveCard>
           ))}
           <ColumnCollectionState
@@ -931,11 +934,11 @@ function ColumnWorkspaceControls({
         <div className="column-workspace__content" data-horizontal-pan-background>
           {providerSelection.cards.map((card) => (
             <DetailCard
-              className="column-workspace__item column-provider-card"
+              className="column-provider-card"
               style={providerIdentityColor(card.providerRef, identityColorKey)}
               key={card.providerRef}
             >
-              <div className="column-provider-card__body">
+              <DetailCardContent>
                 <span className="column-provider-card__heading">
                   <strong>{card.label}</strong>
                   {card.provider === undefined ? null : (
@@ -947,12 +950,12 @@ function ColumnWorkspaceControls({
                   )}
                 </span>
                 {card.unadvertised ? (
-                  <small className="column-provider-card__availability">
+                  <DetailCardMetadata className="column-provider-card__availability">
                     Not currently advertised
-                  </small>
+                  </DetailCardMetadata>
                 ) : card.provider === undefined ? null : (
                   <>
-                    <dl className="column-workspace__facts">
+                    <DetailFacts>
                       <dt>Last hello</dt>
                       <dd>
                         <RelativeTime timestamp={card.provider.lastHelloAt} />
@@ -964,14 +967,14 @@ function ColumnWorkspaceControls({
                           label="Provider reference"
                         />
                       </dd>
-                    </dl>
+                    </DetailFacts>
                     <ProviderOfferingDescription
                       description={card.provider.offeringDescription}
                       providerLabel={card.label}
                     />
                   </>
                 )}
-              </div>
+              </DetailCardContent>
               {!providerSelection.visible || card.selected === null ? null : (
                 <span className="column-provider-card__selection">
                   {card.editable ? (

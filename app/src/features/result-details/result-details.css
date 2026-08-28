@@ -53,12 +53,6 @@
   grid-row: 3;
 }
 
-.result-details__summary {
-  display: grid;
-  gap: 0.35rem;
-  min-width: 0;
-}
-
 .result-details__heading,
 .result-details__reference {
   display: block;
@@ -68,16 +62,11 @@
   white-space: nowrap;
 }
 
-.result-details__reference {
-  color: var(--color-text-muted);
-}
-
 .result-details__metadata {
   display: flex;
   align-items: center;
   gap: 0.35rem;
   min-width: 0;
-  color: var(--color-text-muted);
 }
 
 .result-details__metadata .opaque-identifier {
