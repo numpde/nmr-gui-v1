@@ -289,11 +289,10 @@ function JobContext({
     content = <PersistedJobDetails
       facts={resource.response.job}
       {...(jobAnalysisColor === undefined ? {} : { style: jobAnalysisColor })}
-      description={(
-        <p className="result-viewer__job-description">
-          {resource.response.job.description}
-        </p>
-      )}
+      description={{
+        kind: "read-only",
+        value: resource.response.job.description
+      }}
       analysisInput={(
         <ReadOnlyJobInput specification={resource.response.specification} />
       )}

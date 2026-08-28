@@ -4,6 +4,7 @@ import {
   type StatusMarkKind
 } from "../../ui/StatusDisplay";
 import { DetailCardMetadata } from "../../ui/DetailCardMetadata";
+import { CompactCardHeading } from "../../ui/CompactCardHeading";
 import { jobStateDisplay } from "../job-details/job-state-display";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import {
@@ -66,10 +67,14 @@ export function ColumnJobCard({
       ? { className: "column-job-card--submission" }
       : {})}
   >
-    <div className="column-job-card__heading">
-      <strong>{content.title}</strong>
-      <StatusIcon {...content.status} className="column-job-card__status" />
-    </div>
+    <CompactCardHeading
+      title={content.title}
+      accessory={(
+        <StatusIcon {...content.status} className="column-job-card__status" />
+      )}
+    >
+      {content.title}
+    </CompactCardHeading>
     <DetailCardMetadata>
       {content.reference.kind === "missing"
         ? <MissingJobCardFact label={content.reference.label} />

@@ -23,6 +23,11 @@
   max-width: 100%;
 }
 
+.detail-card strong {
+  font: inherit;
+  font-weight: 700;
+}
+
 .detail-card-metadata {
   display: block;
   min-width: 0;

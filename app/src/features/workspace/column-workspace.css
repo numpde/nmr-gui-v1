@@ -138,8 +138,7 @@
   display: none;
 }
 
-.column-workspace__header h2,
-.column-workspace .detail-card strong {
+.column-workspace__header h2 {
   font: inherit;
   font-weight: 700;
 }
@@ -702,27 +701,6 @@
 .column-workspace__actions.column-job-description-editor__actions {
   flex-wrap: nowrap;
   min-height: var(--column-control-size);
-}
-
-.column-project-card__title {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.column-workspace__metadata {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  white-space: nowrap;
-}
-
-.column-job-card__heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 0.5rem;
 }
 
 .column-job-card__status {

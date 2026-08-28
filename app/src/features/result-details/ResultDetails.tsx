@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import type { AnalysisResultRef } from "../../api/analysis-result-ref";
 import type { JobAnalysisResultReadSuccess } from "../../api/job-analysis-result-read";
 import { CopyValueButton } from "../../ui/CopyValueButton";
+import { CompactCardHeading } from "../../ui/CompactCardHeading";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
 import { DetailCardMetadata } from "../../ui/DetailCardMetadata";
@@ -95,16 +96,15 @@ function ResultSummaryContent({
   copy: "always" | "never";
 }>) {
   return <>
-    <strong
-      className="result-details__heading"
-      title={facts?.resultSchemaId}
+    <CompactCardHeading
+      title={facts?.resultSchemaId ?? reference}
     >
       {facts?.resultSchemaId ?? <OpaqueIdentifier
         value={reference}
         label="result reference"
         copy={copy}
       />}
-    </strong>
+    </CompactCardHeading>
     {facts === undefined ? null : (
       <>
         <DetailCardMetadata className="result-details__reference">

@@ -17,6 +17,7 @@ import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
 import { DetailCardMetadata } from "../../ui/DetailCardMetadata";
 import { DetailFacts } from "../../ui/DetailFacts";
+import { CompactCardHeading } from "../../ui/CompactCardHeading";
 
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
 import {
@@ -801,12 +802,9 @@ function ColumnWorkspaceControls({
                 </strong>
               ) : (
                 <>
-                  <strong
-                    className="column-project-card__title"
-                    title={project.description}
-                  >
+                  <CompactCardHeading title={project.description}>
                     {project.description}
-                  </strong>
+                  </CompactCardHeading>
                   <DetailCardMetadata>
                     <ColumnOpaqueIdentifier
                       value={project.projectRef}
@@ -883,7 +881,9 @@ function ColumnWorkspaceControls({
               )}
               key={analysisKind.analysisKindRef}
             >
-              <strong>{analysisKind.name}</strong>
+              <CompactCardHeading title={analysisKind.name}>
+                {analysisKind.name}
+              </CompactCardHeading>
               <DetailCardMetadata>
                 <ColumnOpaqueIdentifier
                   value={analysisKind.analysisKindRef}

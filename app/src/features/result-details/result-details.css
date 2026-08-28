@@ -31,7 +31,7 @@
   row-gap: 0.35rem;
 }
 
-.result-details--summary .result-details__heading {
+.result-details--summary .compact-card-heading {
   grid-column: 1 / -1;
   grid-row: 1;
 }
@@ -53,23 +53,10 @@
   grid-row: 3;
 }
 
-.result-details__heading,
-.result-details__reference {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .result-details__metadata {
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  min-width: 0;
-}
-
-.result-details__metadata .opaque-identifier {
   min-width: 0;
 }
 

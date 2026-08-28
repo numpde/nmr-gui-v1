@@ -13,14 +13,20 @@ export function PersistedJobDetails({
   style
 }: Readonly<{
   facts: PersistedJobFacts;
-  description: ReactNode;
+  description:
+    | Readonly<{ kind: "read-only"; value: string }>
+    | Readonly<{ kind: "editor"; content: ReactNode }>;
   analysisInput: ReactNode;
   style?: CSSProperties;
 }>) {
   return <JobDetailsCards
     variant="persisted"
     {...(style === undefined ? {} : { style })}
-    description={description}
+    description={description.kind === "read-only"
+      ? <p className="job-details-cards__read-only-description">
+          {description.value}
+        </p>
+      : description.content}
     facts={<>
       <JobSummaryFacts facts={facts} />
       <AdditionalJobFacts facts={facts} />

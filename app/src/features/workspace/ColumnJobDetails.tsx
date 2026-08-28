@@ -469,13 +469,14 @@ function SelectedJobDetails({
       <PersistedJobDetails
         facts={selected.facts}
         style={jobAnalysisColor}
-        description={(
-          <ColumnJobDescriptionEditor
+        description={{
+          kind: "editor",
+          content: <ColumnJobDescriptionEditor
             selected={selected}
             editor={descriptionEditor}
             actions={actions}
           />
-        )}
+        }}
         analysisInput={(
           <SelectedJobSpecification
             selected={selected}
