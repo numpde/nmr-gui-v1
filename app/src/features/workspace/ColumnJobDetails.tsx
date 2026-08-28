@@ -837,7 +837,7 @@ function JobDescriptionRecovery({
   actions: SelectedJobDetailsPanelActions;
 }>) {
   return (
-    <DetailCard>
+    <DetailCard as="section" aria-label="Description recovery">
       <DetailCardContent>
         <strong>Description recovery</strong>
         <span role="status">{recovery.message}</span>

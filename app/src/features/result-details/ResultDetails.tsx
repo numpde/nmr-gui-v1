@@ -97,35 +97,29 @@ function ResultSummaryContent({
 }>) {
   return <>
     <CompactCardHeading
-      title={facts?.resultSchemaId ?? reference}
+      title={facts?.resultSchemaId ?? "Result"}
     >
-      {facts?.resultSchemaId ?? <OpaqueIdentifier
+      {facts?.resultSchemaId ?? "Result"}
+    </CompactCardHeading>
+    <DetailCardMetadata className="result-details__reference">
+      <OpaqueIdentifier
         value={reference}
         label="result reference"
         copy={copy}
-      />}
-    </CompactCardHeading>
+      />
+    </DetailCardMetadata>
     {facts === undefined ? null : (
-      <>
-        <DetailCardMetadata className="result-details__reference">
-          <OpaqueIdentifier
-            value={reference}
-            label="result reference"
-            copy={copy}
-          />
-        </DetailCardMetadata>
-        <DetailCardMetadata className="result-details__metadata">
-          <OpaqueIdentifier
-            value={facts.providerRef}
-            label="provider reference"
-            copy={copy}
-          />
-          <span className="result-details__size">
-            <span aria-hidden="true">·</span>{" "}
-            {formatByteCount(facts.resultByteLength)}
-          </span>
-        </DetailCardMetadata>
-      </>
+      <DetailCardMetadata className="result-details__metadata">
+        <OpaqueIdentifier
+          value={facts.providerRef}
+          label="provider reference"
+          copy={copy}
+        />
+        <span className="result-details__size">
+          <span aria-hidden="true">·</span>{" "}
+          {formatByteCount(facts.resultByteLength)}
+        </span>
+      </DetailCardMetadata>
     )}
   </>;
 }

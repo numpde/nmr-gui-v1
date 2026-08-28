@@ -377,8 +377,7 @@
 }
 
 .column-job-providers__summary {
-  height: 3em;
-  overflow: hidden;
+  min-height: 3em;
 }
 
 .detail-card.column-workspace__interactive-card {

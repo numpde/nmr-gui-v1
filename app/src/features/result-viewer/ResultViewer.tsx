@@ -5,8 +5,6 @@ import type { JobReadSuccess } from "../../api/job-read";
 import { requirePrincipalRef } from "../../api/principal-ref";
 import { principalRefForCredentialRef } from "../../auth/user-signing-import-contract";
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
-import { DetailCard } from "../../ui/DetailCard";
-import { DetailCardContent } from "../../ui/DetailCardContent";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import { IdentityColorKeyControl } from "../../ui/IdentityColorKeyControl";
 import { PreferenceControlDock } from "../../ui/PreferenceControlDock";
@@ -146,21 +144,14 @@ export function ResultViewer({
         aria-label="Result"
       >
       {noResourceSettled && visibleSettlement.loadMessage !== undefined ? (
-        <div className="result-viewer__state" role="alert">
-          <p className="message-error">{visibleSettlement.loadMessage}</p>
-          <button
-            type="button"
-            disabled={visibleSettlement.loading}
-            aria-busy={visibleSettlement.loading}
-            onClick={() => setAttempt((value) => value + 1)}
-          >
-            Retry
-          </button>
-        </div>
+        <ResourceState
+          kind="error"
+          message={visibleSettlement.loadMessage}
+          retryBusy={visibleSettlement.loading}
+          onRetry={() => setAttempt((value) => value + 1)}
+        />
       ) : noResourceSettled && visibleSettlement.loading ? (
-        <div className="result-viewer__state" role="status" aria-label="Loading result">
-          <StatusMark kind="progress" className="result-viewer__loading" />
-        </div>
+        <ResourceState kind="loading" label="Loading result" />
       ) : (
         <>
           {visibleSettlement.loadMessage === undefined ? null : (
@@ -274,17 +265,9 @@ function JobContext({
     : undefined;
   let content;
   if (resource === undefined) {
-    content = <DetailCard as="div">
-      <DetailCardContent>
-        <LoadingResource label="Loading Job details" />
-      </DetailCardContent>
-    </DetailCard>;
+    content = <ResourceState kind="loading" label="Loading Job details" />;
   } else if (resource.status === "error") {
-    content = <DetailCard as="div">
-      <DetailCardContent>
-        <p className="message-error" role="alert">{resource.message}</p>
-      </DetailCardContent>
-    </DetailCard>;
+    content = <ResourceState kind="error" message={resource.message} />;
   } else {
     content = <PersistedJobDetails
       facts={resource.response.job}
@@ -338,21 +321,14 @@ function ResultDetailsView({
           : {})}
       >
         {resource === undefined ? (
-          <LoadingResource label="Loading result details" />
+          <ResourceState kind="loading" label="Loading result details" />
         ) : resource.status === "error" ? (
-          <>
-            <p className="message-error" role="alert">{resource.message}</p>
-            <div className="result-viewer__retry">
-              <button
-                type="button"
-                disabled={retryBusy}
-                aria-busy={retryBusy}
-                onClick={onRetry}
-              >
-                Retry
-              </button>
-            </div>
-          </>
+          <ResourceState
+            kind="error"
+            message={resource.message}
+            retryBusy={retryBusy}
+            onRetry={onRetry}
+          />
         ) : null}
       </ResultDetails>
     </section>
@@ -378,8 +354,33 @@ function ResultContent({
   );
 }
 
-function LoadingResource({ label }: Readonly<{ label: string }>) {
-  return <div className="result-viewer__state" role="status" aria-label={label}>
-    <StatusMark kind="progress" className="result-viewer__loading" />
+function ResourceState(props: Readonly<
+  | { kind: "loading"; label: string }
+  | ({ kind: "error"; message: string } & (
+      | { retryBusy?: never; onRetry?: never }
+      | { retryBusy: boolean; onRetry: () => void }
+    ))
+>) {
+  if (props.kind === "loading") {
+    return <div
+      className="result-viewer__state"
+      role="status"
+      aria-label={props.label}
+    >
+      <StatusMark kind="progress" className="result-viewer__loading" />
+    </div>;
+  }
+  return <div className="result-viewer__state" role="alert">
+    <p className="message-error">{props.message}</p>
+    {props.onRetry === undefined ? null : (
+      <button
+        type="button"
+        disabled={props.retryBusy}
+        aria-busy={props.retryBusy}
+        onClick={props.onRetry}
+      >
+        Retry
+      </button>
+    )}
   </div>;
 }
