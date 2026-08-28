@@ -8,15 +8,26 @@ import {
   compactOpaqueIdentifier
 } from "../../../src/ui/OpaqueIdentifier";
 
-const VALUE = `analysis_result:sha256:${"a".repeat(64)}`;
+const PAYLOAD = "0123456789abcdef".repeat(4);
+const VALUE = `analysis_result:sha256:${PAYLOAD}`;
 
 afterEach(cleanup);
 
 describe("OpaqueIdentifier", () => {
-  it("preserves the namespace while compacting only the opaque payload", () => {
-    expect(compactOpaqueIdentifier(VALUE)).toBe(
-      `analysis_result:sha256:${"a".repeat(10)}…${"a".repeat(8)}`
-    );
+  it("bounds compact values while preserving useful identity context", () => {
+    const compactValue = compactOpaqueIdentifier(VALUE);
+    expect(compactValue.length).toBeLessThanOrEqual(34);
+    expect(compactValue.startsWith("analysis_result:sha256:")).toBe(true);
+    expect(compactValue.endsWith("bcdef")).toBe(true);
+    expect(compactValue.match(/…/g)).toHaveLength(1);
+    const longPrefixValue = `${"long-prefix".repeat(4)}:${
+      "payload".repeat(10)
+    }`;
+    const compactLongPrefix = compactOpaqueIdentifier(longPrefixValue);
+    expect(compactLongPrefix.length).toBeLessThanOrEqual(34);
+    expect(compactLongPrefix.startsWith(longPrefixValue.slice(0, 6))).toBe(true);
+    expect(compactLongPrefix.endsWith(longPrefixValue.slice(-6))).toBe(true);
+    expect(compactLongPrefix.match(/…/g)).toHaveLength(1);
     expect(compactOpaqueIdentifier("job:short")).toBe("job:short");
   });
 

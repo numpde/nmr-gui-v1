@@ -1,4 +1,5 @@
 import type { JobSnapshot } from "../../api/job-snapshot";
+import { DetailFacts } from "../../ui/DetailFacts";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { StatusDisplay } from "../../ui/StatusDisplay";
 import { RelativeTime } from "../RelativeTime";
@@ -10,14 +11,12 @@ export type JobSummary = Pick<
 >;
 
 export function JobSummaryFacts({
-  facts,
-  className
+  facts
 }: Readonly<{
   facts: JobSummary;
-  className?: string;
 }>) {
   return (
-    <dl className={className}>
+    <DetailFacts>
       <dt>State</dt>
       <dd><StatusDisplay {...jobStateDisplay(facts.state)} /></dd>
       <dt>Analysis</dt>
@@ -38,6 +37,6 @@ export function JobSummaryFacts({
       </dd>
       <dt>Created</dt>
       <dd><RelativeTime timestamp={facts.createdAt} /></dd>
-    </dl>
+    </DetailFacts>
   );
 }

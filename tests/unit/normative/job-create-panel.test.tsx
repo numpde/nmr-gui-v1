@@ -12,7 +12,6 @@ import {
   JobCreatePanel,
   type JobCreatePanelActions
 } from "../../../src/features/workspace/JobCreatePanel";
-import { compactOpaqueIdentifier } from "../../../src/ui/OpaqueIdentifier";
 import {
   jobCreatePanelModel,
   type JobCreatePanelModelInput
@@ -243,7 +242,6 @@ describe("JobCreatePanel", () => {
     />);
 
     expect(screen.getByText(/Submitted \(201\):/)).toBeTruthy();
-    expect(screen.getByText(compactOpaqueIdentifier(JOB))).toBeTruthy();
     expect(screen.queryByText(JOB)).toBeNull();
     expect(screen.getByLabelText(JOB)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Open created Job" }));

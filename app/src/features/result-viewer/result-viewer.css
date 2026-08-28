@@ -37,40 +37,15 @@ button {
   padding-block: 2rem;
 }
 
-.result-viewer__card {
-  min-width: 0;
-  padding: 1rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 0.5rem;
-  background: var(--color-secondary-bg);
-}
-
-.result-viewer__job,
-.result-viewer__result-details {
+.result-viewer__detail-section {
   display: grid;
   gap: 0.75rem;
+  min-width: 0;
 }
 
 .result-viewer__job-description {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-}
-
-.result-viewer__facts {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 0.35rem 0.75rem;
-  min-width: 0;
-}
-
-.result-viewer__facts dt {
-  color: var(--color-text-muted);
-}
-
-.result-viewer__facts dd {
-  min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
 }
 
 .result-viewer__state {
@@ -134,15 +109,4 @@ button {
 
 @media (prefers-reduced-motion: reduce) {
   .result-viewer__loading { animation: none; }
-}
-
-@media (max-width: 30rem) {
-  .result-viewer__facts {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.1rem;
-  }
-
-  .result-viewer__facts dt:not(:first-child) {
-    margin-top: 0.35rem;
-  }
 }

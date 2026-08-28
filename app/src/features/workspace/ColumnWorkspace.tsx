@@ -13,6 +13,7 @@ import {
 } from "react";
 
 import "./column-workspace.css";
+import { DetailCard } from "../../ui/DetailCard";
 
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
 import {
@@ -47,6 +48,7 @@ import {
   type ColumnJobDetailsTarget
 } from "./ColumnJobDetails";
 import { ColumnJobCard } from "./ColumnJobCard";
+import { ResultDetails } from "../result-details/ResultDetails";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { ColumnSymbolButton } from "./ColumnSymbolButton";
 import { IdentityColorKeyControl } from "../../ui/IdentityColorKeyControl";
@@ -90,7 +92,6 @@ import {
 import { columnJobProviderSelection } from "./column-job-provider-selection";
 import { jobCreateHasUserDraft } from "./job-create-workflow";
 import type { WorkspaceViewProps } from "./workspace-view";
-import { CopyValueButton } from "../../ui/CopyValueButton";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import { InformationTooltip } from "./InformationTooltip";
 import { WorkspaceColumnWidthControl } from "./WorkspaceColumnWidthControl";
@@ -929,7 +930,7 @@ function ColumnWorkspaceControls({
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
           {providerSelection.cards.map((card) => (
-            <article
+            <DetailCard
               className="column-workspace__item column-provider-card"
               style={providerIdentityColor(card.providerRef, identityColorKey)}
               key={card.providerRef}
@@ -1001,7 +1002,7 @@ function ColumnWorkspaceControls({
                   )}
                 </span>
               )}
-            </article>
+            </DetailCard>
           ))}
           <ColumnCollectionState
             current={providerStateIsCurrent}
@@ -1362,57 +1363,13 @@ function ColumnAnalysisResultCard({
   identityColorKey: number;
   href: string | undefined;
 }>) {
-  const content = (
-    <>
-      <strong>
-        <ColumnOpaqueIdentifier
-          value={result.analysisResultRef}
-          label="Result reference"
-          copy="never"
-        />
-      </strong>
-      <ColumnOpaqueIdentifier
-        value={result.resultSchemaId}
-        label="Result schema ID"
-        copy="never"
-      />
-      <small className="column-workspace__metadata">
-        <ColumnOpaqueIdentifier
-          value={result.providerRef}
-          label="Provider reference"
-          copy="never"
-        />
-        <span>·</span>
-        <span>{result.resultByteLength} bytes</span>
-      </small>
-    </>
-  );
-  return (
-    <article
-      className="column-workspace__item column-result-card"
-      style={providerIdentityColor(result.providerRef, identityColorKey)}
-    >
-      {href === undefined ? (
-        <div className="column-result-card__body">{content}</div>
-      ) : (
-        <a
-          className="column-result-card__body column-result-card__link"
-          data-card-activation
-          href={href}
-          target="_blank"
-          rel="noopener"
-          draggable={false}
-          aria-label={`Open Result ${result.analysisResultRef}`}
-        >
-          {content}
-        </a>
-      )}
-      <CopyValueButton
-        value={result.analysisResultRef}
-        label="Result reference"
-      />
-    </article>
-  );
+  return <ResultDetails
+    reference={result.analysisResultRef}
+    facts={result}
+    mode="summary"
+    style={providerIdentityColor(result.providerRef, identityColorKey)}
+    {...(href === undefined ? {} : { href })}
+  />;
 }
 
 function ColumnRefreshButton({

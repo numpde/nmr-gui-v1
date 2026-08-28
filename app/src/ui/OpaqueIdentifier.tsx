@@ -1,6 +1,9 @@
 import { CopyValueButton } from "./CopyValueButton";
 import "./opaque-identifier.css";
 
+const MAX_COMPACT_IDENTIFIER_LENGTH = 34;
+const MIN_VISIBLE_PAYLOAD_EDGE_LENGTH = 3;
+
 export function OpaqueIdentifier({
   value,
   label,
@@ -12,13 +15,27 @@ export function OpaqueIdentifier({
 }) {
   const compactValue = compactOpaqueIdentifier(value);
   const compacted = compactValue !== value;
+  const ellipsis = compactValue.indexOf("…");
+  const leadingValue = ellipsis < 0
+    ? compactValue
+    : compactValue.slice(0, ellipsis);
+  const trailingValue = ellipsis < 0
+    ? ""
+    : compactValue.slice(ellipsis);
   return (
     <span
       className="opaque-identifier"
       data-value-compacted={compacted ? "true" : undefined}
     >
       <code className="opaque-identifier-value" title={value} aria-label={value}>
-        {compactValue}
+        <span className="opaque-identifier-value__leading">
+          {leadingValue}
+        </span>
+        {trailingValue === "" ? null : (
+          <span className="opaque-identifier-value__trailing">
+            {trailingValue}
+          </span>
+        )}
       </code>
       {copy === "always" || (copy === "when-compacted" && compacted) ? (
         <CopyValueButton value={value} label={label} />
@@ -28,13 +45,22 @@ export function OpaqueIdentifier({
 }
 
 export function compactOpaqueIdentifier(value: string): string {
+  if (value.length <= MAX_COMPACT_IDENTIFIER_LENGTH) return value;
+
   const separator = value.lastIndexOf(":");
   const prefix = separator < 0 ? "" : value.slice(0, separator + 1);
   const payload = separator < 0 ? value : value.slice(separator + 1);
-  if (payload.length > 24 && prefix.length <= 32) {
-    return `${prefix}${payload.slice(0, 10)}…${payload.slice(-8)}`;
-  }
-  return value.length > 40
-    ? `${value.slice(0, 22)}…${value.slice(-12)}`
-    : value;
+  const minimumPrefixedLength = prefix.length + 1 +
+    (2 * MIN_VISIBLE_PAYLOAD_EDGE_LENGTH);
+  const retainedPrefix = minimumPrefixedLength <= MAX_COMPACT_IDENTIFIER_LENGTH
+    ? prefix
+    : "";
+  const source = retainedPrefix === "" ? value : payload;
+  const visibleLength = MAX_COMPACT_IDENTIFIER_LENGTH -
+    retainedPrefix.length - 1;
+  const leadingLength = Math.ceil(visibleLength / 2);
+  const trailingLength = Math.floor(visibleLength / 2);
+  return `${retainedPrefix}${source.slice(0, leadingLength)}…${
+    source.slice(-trailingLength)
+  }`;
 }

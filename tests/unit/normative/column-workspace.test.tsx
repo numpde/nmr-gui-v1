@@ -889,7 +889,7 @@ describe("ColumnWorkspace", () => {
     const moreJobDetails = within(jobDetails).getByRole("button", {
       name: "Show more Additional Job details"
     });
-    expect(moreJobDetails.textContent).toBe("More");
+    expect(moreJobDetails.textContent).toBe("Details");
     expect(moreJobDetails.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(moreJobDetails);
     const additionalJobDetails = within(jobDetails).getByRole("region", {
@@ -899,11 +899,12 @@ describe("ColumnWorkspace", () => {
       name: "Show less Additional Job details"
     });
     expect(lessJobDetails).toBe(moreJobDetails);
-    expect(lessJobDetails.textContent).toBe("Less");
+    expect(lessJobDetails.textContent).toBe("Details");
     expect(lessJobDetails.getAttribute("aria-expanded")).toBe("true");
     expect(lessJobDetails.getAttribute("aria-controls"))
       .toBe(additionalJobDetails.id);
-    expect(lessJobDetails.nextElementSibling).toBe(additionalJobDetails);
+    expect(lessJobDetails.compareDocumentPosition(additionalJobDetails) &
+      Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     expect(within(additionalJobDetails).getAllByRole("term").map((term) =>
       term.textContent
     )).toEqual([
@@ -917,7 +918,6 @@ describe("ColumnWorkspace", () => {
     expect(within(jobDetails).queryByRole("region", {
       name: "Additional Job details"
     })).toBeNull();
-    expect(moreJobDetails.textContent).toBe("More");
     expect(moreJobDetails.getAttribute("aria-expanded")).toBe("false");
     renderStateUpdate({ status: "idle" }, {
       ...(selectJobSnapshot(projectScope, createdJobFacts)!),
@@ -1535,9 +1535,12 @@ describe("ColumnWorkspace", () => {
     expect(resultLink.draggable).toBe(false);
     const resultCard = resultLink.closest("article");
     if (resultCard === null) throw new Error("Missing linked Result card.");
-    expect(resultCard.querySelector(":scope > [data-card-activation]"))
-      .toBe(resultLink);
     expect(within(resultLink).getByText("result.reference.v1")).toBeTruthy();
+    expect(within(resultLink).getByText(provider)).toBeTruthy();
+    expect(within(resultLink).getByText("42 bytes")).toBeTruthy();
+    expect(within(resultCard).getByRole("button", {
+      name: "Show more Additional Result details"
+    })).toBeTruthy();
     const copyResultReference = within(resultCard).getByRole("button", {
       name: "Copy Result reference"
     });

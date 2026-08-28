@@ -241,13 +241,15 @@ async function installCardFixtures(page) {
     document.body.replaceChildren(root);
     const viewport = document.createElement("div");
     viewport.className = "column-workspace-viewport";
+    const workspace = document.createElement("div");
+    workspace.className = "column-workspace";
     const host = document.createElement("section");
     host.className = "column-workspace__content";
     host.style.cssText = "position:fixed;inset:0 auto auto 0;width:20rem;padding:1rem";
 
     const interactive = document.createElement("article");
     interactive.className =
-      "column-workspace__item column-workspace__interactive-card";
+      "detail-card column-workspace__item column-workspace__interactive-card";
     interactive.dataset.testCard = "interactive";
     interactive.style.backgroundColor = "oklch(97.5% 0.035 120deg)";
     const activation = document.createElement("button");
@@ -268,11 +270,10 @@ async function installCardFixtures(page) {
     interactive.append(activation, content, actions);
 
     const result = document.createElement("article");
-    result.className = "column-workspace__item column-result-card";
+    result.className = "detail-card";
     result.dataset.testCard = "result";
     result.style.backgroundColor = "oklch(97.5% 0.035 240deg)";
     const link = document.createElement("a");
-    link.className = "column-result-card__body column-result-card__link";
     link.dataset.cardActivation = "";
     link.href = "#pressed-result";
     link.target = "_blank";
@@ -286,7 +287,8 @@ async function installCardFixtures(page) {
     const sentinel = document.createElement("div");
     sentinel.dataset.testSentinel = "";
     host.append(interactive, result, sentinel);
-    viewport.append(host);
+    workspace.append(host);
+    viewport.append(workspace);
     root.replaceChildren(viewport);
   });
   await page.waitForFunction(() => {

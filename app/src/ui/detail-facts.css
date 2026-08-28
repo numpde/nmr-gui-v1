@@ -1,0 +1,35 @@
+.detail-facts-container {
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+}
+
+.detail-facts {
+  display: grid;
+  grid-template-columns: fit-content(9rem) minmax(0, 1fr);
+  gap: 0.35rem 0.75rem;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.detail-facts dt {
+  color: var(--color-text-muted);
+}
+
+.detail-facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 16rem) {
+  .detail-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.1rem;
+  }
+
+  .detail-facts dt:not(:first-child) {
+    margin-top: 0.35rem;
+  }
+}

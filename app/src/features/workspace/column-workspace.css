@@ -138,7 +138,7 @@
 }
 
 .column-workspace__header h2,
-.column-workspace__item strong {
+.column-workspace .detail-card strong {
   font: inherit;
   font-weight: 700;
 }
@@ -209,7 +209,7 @@
 }
 
 .column-workspace-root :where(
-  button:not(.preference-control)
+  button:not(.preference-control):not(.inline-disclosure__toggle)
 ) {
   min-height: var(--column-control-size);
   border: 1px solid #cbd1dc;
@@ -232,7 +232,8 @@
 ):not(
   .column-workspace__card-activation
 ):not(
-  .column-inline-disclosure__toggle
+  .column-inline-disclosure__toggle,
+  .inline-disclosure__toggle
 ):not(:disabled):not([aria-disabled="true"]):hover {
   box-shadow: 0 2px 5px rgb(23 32 51 / 20%);
 }
@@ -242,7 +243,8 @@
 ):not(
   .column-workspace__card-activation
 ):not(
-  .column-inline-disclosure__toggle
+  .column-inline-disclosure__toggle,
+  .inline-disclosure__toggle
 ):not(:disabled):not([aria-disabled="true"]):active {
   box-shadow: inset 0 0 0 1px rgb(23 32 51 / 20%);
   transform: translateY(1px);
@@ -252,15 +254,24 @@
   .preference-control
 ):not(
   .column-workspace__card-activation
+):not(
+  .inline-disclosure__toggle
 ):focus-visible,
-.column-workspace__item:has(> [data-card-activation]:focus-visible),
+.column-workspace .detail-card:has(
+  > [data-card-activation]:focus-visible
+),
 .column-job-details__summary-card:has(textarea:focus-visible),
 .column-job-details__analysis-input-card:has(textarea:focus-visible) {
-  outline: 2px solid #6655d9;
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
 
-.column-workspace__item,
+.column-workspace__item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
 .column-workspace__card-content {
   display: flex;
   flex-direction: column;
@@ -270,18 +281,6 @@
   min-width: 0;
   max-width: 100%;
   padding: 0.75rem;
-}
-
-.column-workspace__item {
-  overflow-wrap: anywhere;
-  border: 1px solid #d9dce3;
-  border-radius: 0.5rem;
-  background: #fff;
-}
-
-.column-workspace__item:not(:has(> [data-card-activation])) {
-  border-color: #aeb4c0;
-  border-style: dashed;
 }
 
 .column-provider-card {
@@ -302,7 +301,7 @@
 }
 
 .column-provider-card__selection-marker {
-  color: #5040c9;
+  color: var(--color-interactive-accent);
   font-weight: 700;
 }
 
@@ -356,7 +355,7 @@
 
 .column-information__trigger:focus-visible {
   border-radius: 50%;
-  outline: 2px solid #6655d9;
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
 
@@ -411,7 +410,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: #5040c9;
+  color: var(--color-interactive-accent);
   cursor: pointer;
 }
 
@@ -425,7 +424,7 @@
 
 .column-inline-disclosure__toggle:focus-visible {
   border-radius: 0.15rem;
-  outline: 2px solid #6655d9;
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
 
@@ -434,7 +433,7 @@
   overflow: hidden;
 }
 
-.column-workspace__interactive-card {
+.detail-card.column-workspace__interactive-card {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -454,14 +453,9 @@
   border-width: var(--column-draft-border-width);
 }
 
-.column-result-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: repeat(3, auto);
-  column-gap: 8px;
-}
-
-:where(.column-workspace__item:has(> [data-card-activation])) {
+:where(
+  .column-workspace .detail-card:has(> [data-card-activation])
+) {
   -webkit-tap-highlight-color: transparent;
   box-shadow: var(--column-card-shadow);
   transition:
@@ -469,48 +463,12 @@
     box-shadow var(--column-card-shadow-transition-duration) ease;
 }
 
-.column-workspace__item:has(> [data-card-activation])
+.column-workspace .detail-card:has(> [data-card-activation])
   :is(button, a, input, select, textarea):not([data-card-activation]) {
   -webkit-tap-highlight-color: var(--column-nested-action-tap-highlight);
 }
 
-.column-result-card__body {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-row: 1 / -1;
-  grid-template-columns: subgrid;
-  grid-template-rows: subgrid;
-}
-
-.column-result-card__link {
-  color: inherit;
-  text-decoration: none;
-  cursor: pointer;
-  user-select: text;
-}
-
-.column-result-card__body > :first-child {
-  grid-column: 1;
-  grid-row: 1;
-}
-
-.column-result-card__body > :nth-child(2) {
-  grid-column: 1 / -1;
-  grid-row: 2;
-}
-
-.column-result-card__body > :nth-child(3) {
-  grid-column: 1 / -1;
-  grid-row: 3;
-}
-
-.column-result-card > .copy-value-button {
-  z-index: 1;
-  grid-column: 2;
-  grid-row: 1;
-}
-
-.column-workspace__item > [data-card-activation]:focus-visible {
+.column-workspace .detail-card > [data-card-activation]:focus-visible {
   outline: 0;
 }
 
@@ -547,13 +505,13 @@
 }
 
 .column-workspace__item[aria-current="true"] {
-  border-color: #6655d9;
+  border-color: var(--color-focus-ring);
 }
 
 @media (hover: hover) and (pointer: fine) {
   :where(
     .column-workspace-viewport:not([data-panning="true"])
-    .column-workspace__item:has(> [data-card-activation]):not(:has(
+    .detail-card:has(> [data-card-activation]):not(:has(
       > [data-card-activation]:is(:disabled, [aria-disabled="true"])
     )):not(:has(
       :is(button, a, input, select, textarea):not([data-card-activation]):hover
@@ -563,7 +521,7 @@
   }
 }
 
-.column-workspace__item:has(> [data-card-activation]):is(
+.column-workspace .detail-card:has(> [data-card-activation]):is(
   [data-pressed="true"],
   :has(> [data-card-activation]:not(
     :is(:disabled, [aria-disabled="true"])
@@ -581,9 +539,7 @@
   }
 }
 
-.column-workspace__item > strong,
-.column-workspace__item > span,
-.column-workspace__item > small,
+.column-workspace .detail-card > :is(strong, span, small),
 .column-workspace__card-content > * {
   min-width: 0;
   max-width: 100%;
@@ -768,7 +724,7 @@
   min-height: var(--column-control-size);
 }
 
-.column-workspace__item small {
+.column-workspace .detail-card small {
   color: #596275;
 }
 
@@ -804,36 +760,12 @@
 
 .column-workspace-root :where(
   .column-workspace__field,
-  .column-workspace__item small,
+  .detail-card small,
   .read-only-job-input,
   .column-workspace__facts dt,
   button
 ) {
   font-size: 0.875rem;
-}
-
-.column-workspace .opaque-identifier {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.column-workspace .opaque-identifier-value {
-  min-width: 0;
-  overflow: visible;
-  overflow-wrap: anywhere;
-  text-overflow: clip;
-  white-space: normal;
-}
-
-.column-workspace .opaque-identifier[data-value-compacted="true"]
-  .opaque-identifier-value {
-  overflow: hidden;
-  overflow-wrap: normal;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .column-workspace__content .copy-value-button {
@@ -891,20 +823,6 @@
   margin: 0;
 }
 
-.column-job-details__summary-card[data-job-lifecycle="persisted"] {
-  --column-job-details-label-width: max-content;
-}
-
-.column-job-details__secondary-facts {
-  --column-job-details-label-width: 8rem;
-}
-
-.column-job-details__selected-facts {
-  grid-template-columns:
-    var(--column-job-details-label-width)
-    minmax(0, 1fr);
-}
-
 .column-workspace__facts dt {
   color: #596275;
 }
@@ -915,23 +833,14 @@
   overflow-wrap: anywhere;
 }
 
-.column-inline-disclosure {
-  display: flex;
-  flex-direction: column;
-  align-items: start;
-  min-width: 0;
-}
-
-.column-inline-disclosure__content {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-}
-
 .column-execution-attempt__failure-label,
 .column-execution-attempt__failure {
   grid-column: 1 / -1;
+}
+
+.column-execution-attempt {
+  display: grid;
+  gap: 0.35rem;
 }
 
 .column-execution-attempt[data-execution-attempt-state="in_progress"] {

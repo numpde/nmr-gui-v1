@@ -1,0 +1,16 @@
+.detail-card {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.75rem;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 0.5rem;
+  background: var(--color-secondary-bg);
+}
+
+.detail-card:not(:has(> [data-card-activation])) {
+  border-color: var(--color-border-muted);
+  border-style: dashed;
+}

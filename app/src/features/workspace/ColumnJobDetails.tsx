@@ -24,8 +24,9 @@ import type {
   SelectedJobDetailsPanelBinding
 } from "./SelectedJobDetailsPanel";
 import { ColumnJobStateUpdate } from "./ColumnJobStateUpdate";
-import { JobSummaryFacts } from "../job-details/JobSummaryFacts";
+import { PersistedJobDetails } from "../job-details/PersistedJobDetails";
 import { ReadOnlyJobInput } from "../job-details/ReadOnlyJobInput";
+import { DetailCard } from "../../ui/DetailCard";
 import type { JobStateUpdateBinding } from "./job-state-update-panel-model";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { ColumnJobCancellation } from "./ColumnJobCancellation";
@@ -39,7 +40,6 @@ import {
 } from "./job-input-hints";
 import { AdmittedButton } from "../../ui/AdmittedButton";
 import { ColumnSymbolButton } from "./ColumnSymbolButton";
-import { ColumnInlineDisclosure } from "./ColumnInlineDisclosure";
 import type { JobProviderSelectionPanelActions } from "./JobProviderSelectionPanel";
 import type { ColumnJobProviderSelection } from "./column-job-provider-selection";
 import type { JobProviderSelectionEditActions } from "./job-panel-bindings";
@@ -231,8 +231,7 @@ function JobCreateDetails({
     ? undefined
     : analysisIdentityColor(model.draft.analysisKindRef, identityColorKey);
   return (
-    <ColumnJobDetailsLayout
-      lifecycle="draft"
+    <DraftJobDetailsLayout
       {...(jobAnalysisColor === undefined ? {} : { jobAnalysisColor })}
       description={(
         <div className="column-workspace__field">
@@ -463,26 +462,15 @@ function SelectedJobDetails({
   );
   return (
     <>
-      <ColumnJobDetailsLayout
-        lifecycle="persisted"
-        jobAnalysisColor={jobAnalysisColor}
+      <PersistedJobDetails
+        facts={selected.facts}
+        style={jobAnalysisColor}
         description={(
           <ColumnJobDescriptionEditor
             selected={selected}
             editor={descriptionEditor}
             actions={actions}
           />
-        )}
-        facts={(
-          <>
-            <JobSummaryFacts
-              facts={selected.facts}
-              className="column-workspace__facts column-job-details__facts column-job-details__selected-facts"
-            />
-            <AdditionalJobDetails
-              facts={selected.facts}
-            />
-          </>
         )}
         analysisInput={(
           <SelectedJobSpecification
@@ -492,15 +480,13 @@ function SelectedJobDetails({
             actions={actions}
           />
         )}
-        afterAnalysisInput={(
-          <JobProviderSelection
-            selection={providerSelection}
-            jobAnalysisColor={jobAnalysisColor}
-            manualReadStatus={manualReadStatus}
-            actions={providerSelectionActions}
-            editActions={providerSelectionEditActions}
-          />
-        )}
+      />
+      <JobProviderSelection
+        selection={providerSelection}
+        jobAnalysisColor={jobAnalysisColor}
+        manualReadStatus={manualReadStatus}
+        actions={providerSelectionActions}
+        editActions={providerSelectionEditActions}
       />
       <ColumnJobActions>
         <div className="column-workspace__actions">
@@ -533,50 +519,37 @@ function NewJobFromSelectedIcon() {
   </svg>;
 }
 
-type ColumnJobDetailsLayoutProps = Readonly<{
+type DraftJobDetailsLayoutProps = Readonly<{
   description: ReactNode;
   facts: ReactNode;
   analysisInput: ReactNode;
   afterAnalysisInput: ReactNode;
-} & (
-  { lifecycle: "draft"; jobAnalysisColor?: IdentityColorStyle } |
-  { lifecycle: "persisted"; jobAnalysisColor: IdentityColorStyle }
-)>;
+  jobAnalysisColor?: IdentityColorStyle;
+}>;
 
-function ColumnJobDetailsLayout(props: ColumnJobDetailsLayoutProps) {
+function DraftJobDetailsLayout(props: DraftJobDetailsLayoutProps) {
   const {
-    lifecycle,
     description,
     facts,
     analysisInput,
-    afterAnalysisInput
+    afterAnalysisInput,
+    jobAnalysisColor
   } = props;
-  const jobAnalysisColor = props.jobAnalysisColor;
   return <>
-    <article
+    <DetailCard
       className="column-workspace__item column-job-details__summary-card"
       style={jobAnalysisColor}
-      data-job-lifecycle={lifecycle}
+      data-job-lifecycle="draft"
     >
       {description}
       <div className="column-job-details__fact-group">{facts}</div>
-    </article>
-    {lifecycle === "draft" ? (
-      <div
-        className="column-workspace__item column-job-details__analysis-input-card"
-        style={jobAnalysisColor}
-        data-job-lifecycle={lifecycle}
-      >{analysisInput}</div>
-    ) : (
-      <section
-        className="column-workspace__item column-job-details__analysis-input-card"
-        style={jobAnalysisColor}
-        data-job-lifecycle={lifecycle}
-        aria-label="Analysis input"
-      >
-        {analysisInput}
-      </section>
-    )}
+    </DetailCard>
+    <DetailCard
+      as="div"
+      className="column-workspace__item column-job-details__analysis-input-card"
+      style={jobAnalysisColor}
+      data-job-lifecycle="draft"
+    >{analysisInput}</DetailCard>
     {afterAnalysisInput}
   </>;
 }
@@ -718,7 +691,8 @@ function JobProviderSelection({
     }
   );
   return (
-    <section
+    <DetailCard
+      as="section"
       className="column-workspace__item column-job-providers"
       style={jobAnalysisColor}
       aria-label="Job providers"
@@ -789,7 +763,7 @@ function JobProviderSelection({
           </>
         )}
       </div>
-    </section>
+    </DetailCard>
   );
 }
 
@@ -835,31 +809,6 @@ function providerDelta(
   return `${providerCount(state.selectedCount)}${
     changes.length === 0 ? " · no changes" : ` · ${changes.join(" · ")}`
   }`;
-}
-
-function AdditionalJobDetails({
-  facts
-}: Readonly<{ facts: SelectedJobDetailsView["facts"] }>) {
-  return <ColumnInlineDisclosure
-    label="Additional Job details"
-    className="column-job-details__secondary-facts"
-  >
-    <dl className="column-workspace__facts column-job-details__facts column-job-details__selected-facts">
-      <JobFact label="Project" value={facts.projectRef} identifierLabel="Project reference" />
-      <JobFact label="Submitter" value={facts.submitterRef} identifierLabel="Submitter reference" />
-      <JobFact label="Operation" value={facts.operationRef} identifierLabel="Operation reference" />
-      <JobFact
-        label="Request fingerprint"
-        value={facts.requestFingerprint}
-        identifierLabel="Request fingerprint"
-      />
-      <JobFact
-        label="Input fingerprint"
-        value={facts.specificationFingerprint}
-        identifierLabel="Specification fingerprint"
-      />
-    </dl>
-  </ColumnInlineDisclosure>;
 }
 
 function SelectedJobSpecification({
@@ -916,7 +865,7 @@ function JobDescriptionRecovery({
   actions: SelectedJobDetailsPanelActions;
 }>) {
   return (
-    <article className="column-workspace__item">
+    <DetailCard className="column-workspace__item">
       <strong>Description recovery</strong>
       <span role="status">{recovery.message}</span>
       <dl className="column-workspace__facts column-job-details__facts">
@@ -926,7 +875,7 @@ function JobDescriptionRecovery({
         <JobFact label="API origin" value={recovery.apiOrigin} />
       </dl>
       <JobRecoveryActions recovery={recovery} actions={actions} />
-    </article>
+    </DetailCard>
   );
 }
 

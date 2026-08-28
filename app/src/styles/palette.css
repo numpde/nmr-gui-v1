@@ -67,6 +67,8 @@
   --color-text-emphasis: #66727a;
   --color-text-subtle: #46535b;
   --color-text-soft: #47565f;
+  --color-interactive-accent: #5040c9;
+  --color-focus-ring: #6655d9;
   --color-developer-panel-bg: #f7fafb;
   --color-button-focus: #f4b942;
 }
@@ -115,6 +117,8 @@
   --color-text-emphasis: #a0a0a0;
   --color-text-subtle: #b0b8bf;
   --color-text-soft: #8f989f;
+  --color-interactive-accent: #a99cff;
+  --color-focus-ring: #a99cff;
   --color-molecule-preview-bg: #e8edf1;
   --color-molecule-identity-1-bg: #263946;
   --color-molecule-identity-2-bg: #293c32;

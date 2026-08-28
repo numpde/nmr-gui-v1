@@ -5,6 +5,7 @@ import type { JobReadSuccess } from "../../api/job-read";
 import { requirePrincipalRef } from "../../api/principal-ref";
 import { principalRefForCredentialRef } from "../../auth/user-signing-import-contract";
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
+import { DetailCard } from "../../ui/DetailCard";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import { IdentityColorKeyControl } from "../../ui/IdentityColorKeyControl";
 import { PreferenceControlDock } from "../../ui/PreferenceControlDock";
@@ -14,9 +15,9 @@ import {
   providerIdentityColor
 } from "../../ui/identity-color";
 import { useIdentityColorKey } from "../../ui/identity-color-preference";
-import { JobSummaryFacts } from "../job-details/JobSummaryFacts";
+import { PersistedJobDetails } from "../job-details/PersistedJobDetails";
 import { ReadOnlyJobInput } from "../job-details/ReadOnlyJobInput";
-import { ResultProvenanceFacts } from "../result-details/ResultProvenanceFacts";
+import { ResultDetails } from "../result-details/ResultDetails";
 import { ResultPresentation } from "../workspace/result-presentation/ResultPresentation";
 import { resultPresentationSource } from "../workspace/result-presentation/result-presentation-source";
 import {
@@ -166,7 +167,7 @@ export function ResultViewer({
               visibleSettlement.loadMessage
             }</p>
           )}
-          <ResultDetails
+          <ResultDetailsView
             analysisResultRef={route.analysisResultRef}
             resource={visibleSettlement.result}
             identityColorKey={identityColorKey}
@@ -270,44 +271,39 @@ function JobContext({
         identityColorKey
       )
     : undefined;
-  return (
-    <>
-      <section
-        className="result-viewer__card result-viewer__job"
-        style={jobAnalysisColor}
-        aria-labelledby="result-viewer-job-title"
-      >
-        <h2 id="result-viewer-job-title">Job details</h2>
-        {resource === undefined ? (
-          <LoadingResource label="Loading Job details" />
-        ) : resource.status === "error" ? (
-          <p className="message-error" role="alert">{resource.message}</p>
-        ) : (
-          <>
-            <p className="result-viewer__job-description">
-              {resource.response.job.description}
-            </p>
-            <JobSummaryFacts
-              facts={resource.response.job}
-              className="result-viewer__facts"
-            />
-          </>
-        )}
-      </section>
-      {resource?.status === "success" ? (
-        <section
-          className="result-viewer__card result-viewer__job-input"
-          style={jobAnalysisColor}
-          aria-label="Analysis input"
-        >
-          <ReadOnlyJobInput specification={resource.response.specification} />
-        </section>
-      ) : null}
-    </>
-  );
+  let content;
+  if (resource === undefined) {
+    content = <DetailCard>
+      <LoadingResource label="Loading Job details" />
+    </DetailCard>;
+  } else if (resource.status === "error") {
+    content = <DetailCard>
+      <p className="message-error" role="alert">{resource.message}</p>
+    </DetailCard>;
+  } else {
+    content = <PersistedJobDetails
+      facts={resource.response.job}
+      {...(jobAnalysisColor === undefined ? {} : { style: jobAnalysisColor })}
+      description={(
+        <p className="result-viewer__job-description">
+          {resource.response.job.description}
+        </p>
+      )}
+      analysisInput={(
+        <ReadOnlyJobInput specification={resource.response.specification} />
+      )}
+    />;
+  }
+  return <section
+    className="result-viewer__detail-section"
+    aria-labelledby="result-viewer-job-details-title"
+  >
+    <h2 id="result-viewer-job-details-title">Job details</h2>
+    {content}
+  </section>;
 }
 
-function ResultDetails({
+function ResultDetailsView({
   analysisResultRef,
   resource,
   identityColorKey,
@@ -325,35 +321,36 @@ function ResultDetails({
     : undefined;
   return (
     <section
-      className="result-viewer__card result-viewer__result-details"
-      style={resultColor}
-      aria-labelledby="result-viewer-details-title"
+      className="result-viewer__detail-section"
+      aria-labelledby="result-viewer-result-details-title"
     >
-      <h1 id="result-viewer-details-title">Result details</h1>
-      <ResultProvenanceFacts
+      <h1 id="result-viewer-result-details-title">Result details</h1>
+      <ResultDetails
+        mode="detail"
+        {...(resultColor === undefined ? {} : { style: resultColor })}
         reference={analysisResultRef}
         {...(resource?.status === "success"
           ? { facts: resource.response }
           : {})}
-        className="result-viewer__facts"
-      />
-      {resource === undefined ? (
-        <LoadingResource label="Loading result details" />
-      ) : resource.status === "error" ? (
-        <>
-          <p className="message-error" role="alert">{resource.message}</p>
-          <div className="result-viewer__retry">
-            <button
-              type="button"
-              disabled={retryBusy}
-              aria-busy={retryBusy}
-              onClick={onRetry}
-            >
-              Retry
-            </button>
-          </div>
-        </>
-      ) : null}
+      >
+        {resource === undefined ? (
+          <LoadingResource label="Loading result details" />
+        ) : resource.status === "error" ? (
+          <>
+            <p className="message-error" role="alert">{resource.message}</p>
+            <div className="result-viewer__retry">
+              <button
+                type="button"
+                disabled={retryBusy}
+                aria-busy={retryBusy}
+                onClick={onRetry}
+              >
+                Retry
+              </button>
+            </div>
+          </>
+        ) : null}
+      </ResultDetails>
     </section>
   );
 }

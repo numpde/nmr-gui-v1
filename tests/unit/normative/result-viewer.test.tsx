@@ -77,12 +77,28 @@ describe("ResultViewer", () => {
     const jobDetails = await screen.findByRole("region", {
       name: "Job details"
     });
+    const jobCard = within(jobDetails).getByRole("article");
     expect(within(jobDetails).getByText("Test Job")).toBeTruthy();
     expect(within(jobDetails).getAllByRole("term").map((term) =>
       term.textContent
     )).toEqual(["State", "Analysis", "Reference", "Created"]);
     expect(within(jobDetails).getByText("Open")).toBeTruthy();
-    const initialColor = jobDetails.style.backgroundColor;
+    fireEvent.click(within(jobDetails).getByRole("button", {
+      name: "Show more Additional Job details"
+    }));
+    const additionalJobDetails = within(jobDetails).getByRole("region", {
+      name: "Additional Job details"
+    });
+    expect(within(additionalJobDetails).getAllByRole("term").map((term) =>
+      term.textContent
+    )).toEqual([
+      "Project",
+      "Submitter",
+      "Operation",
+      "Request fingerprint",
+      "Input fingerprint"
+    ]);
+    const initialColor = jobCard.style.backgroundColor;
     expect(initialColor).not.toBe("");
     const colorKeyControl = screen.getByRole("slider", {
       name: "Card color key"
@@ -97,12 +113,12 @@ describe("ResultViewer", () => {
     });
     expect(within(analysisInput).getByText("Reference analysis input")).toBeTruthy();
     expect(analysisInput.style.backgroundColor)
-      .toBe(jobDetails.style.backgroundColor);
+      .toBe(jobCard.style.backgroundColor);
     fireEvent.wheel(colorKeyControl, { deltaY: 1 });
     await waitFor(() => {
       expect(colorKeyControl.getAttribute("aria-valuenow")).toBe("4");
     });
-    const changedColor = jobDetails.style.backgroundColor;
+    const changedColor = jobCard.style.backgroundColor;
     expect(changedColor).not.toBe(initialColor);
     expect(analysisInput.style.backgroundColor).toBe(changedColor);
 
@@ -120,7 +136,8 @@ describe("ResultViewer", () => {
     expect(screen.getByRole("slider", {
       name: "Card color key"
     }).getAttribute("aria-valuenow")).toBe("4");
-    expect(restoredJobDetails.style.backgroundColor).toBe(changedColor);
+    expect(within(restoredJobDetails).getByRole("article").style.backgroundColor)
+      .toBe(changedColor);
     const pendingResultDetails = screen.getByRole("region", {
       name: "Result details"
     });
@@ -141,6 +158,11 @@ describe("ResultViewer", () => {
       Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     expect(screen.getAllByLabelText(route.analysisResultRef)).toHaveLength(1);
     expect(within(resultDetails).getByLabelText(RESULT_PROVIDER_REF)).toBeTruthy();
+    expect(within(resultDetails).getByText("nmr.result.v1")).toBeTruthy();
+    expect(within(resultDetails).getByText("5 bytes")).toBeTruthy();
+    expect(within(resultDetails).getAllByRole("term").map((term) =>
+      term.textContent
+    )).toEqual(["Execution attempt", "Created", "SHA-256"]);
     expect(await screen.findByText("hello")).toBeTruthy();
   });
 

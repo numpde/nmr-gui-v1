@@ -1,10 +1,12 @@
 import type {
   ExecutionAttemptListItem
 } from "../../api/job-execution-attempt-list";
+import { DetailCard } from "../../ui/DetailCard";
+import { DetailFacts } from "../../ui/DetailFacts";
+import { providerIdentityColor } from "../../ui/identity-color";
 import { StatusDisplay } from "../../ui/StatusDisplay";
 import { RelativeTime } from "../RelativeTime";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
-import { providerIdentityColor } from "../../ui/identity-color";
 import { stateDisplay } from "./state-display";
 
 export function ColumnExecutionAttempt({
@@ -15,13 +17,13 @@ export function ColumnExecutionAttempt({
   identityColorKey: number;
 }>) {
   return (
-    <article
-      className="column-workspace__item column-execution-attempt"
+    <DetailCard
+      className="column-execution-attempt"
       data-execution-attempt-state={attempt.state}
       style={providerIdentityColor(attempt.providerRef, identityColorKey)}
     >
       <strong><StatusDisplay {...stateDisplay(attempt.state)} /></strong>
-      <dl className="column-workspace__facts">
+      <DetailFacts>
         <dt>Provider</dt>
         <dd>
           <ColumnOpaqueIdentifier
@@ -62,7 +64,7 @@ export function ColumnExecutionAttempt({
             label="Execution attempt reference"
           />
         </dd>
-      </dl>
-    </article>
+      </DetailFacts>
+    </DetailCard>
   );
 }

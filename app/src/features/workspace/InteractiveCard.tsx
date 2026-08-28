@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import type { IdentityColorStyle } from "../../ui/identity-color";
+import { DetailCard } from "../../ui/DetailCard";
 
 type PointerGesture = {
   clientX: number;
@@ -155,7 +156,7 @@ export function InteractiveCard({
   }
 
   return (
-    <article
+    <DetailCard
       className={`column-workspace__item column-workspace__interactive-card${
         className === undefined ? "" : ` ${className}`
       }`}
@@ -188,7 +189,7 @@ export function InteractiveCard({
           {actions}
         </div>
       )}
-    </article>
+    </DetailCard>
   );
 }
 
