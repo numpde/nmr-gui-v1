@@ -575,11 +575,6 @@
   opacity: 1;
 }
 
-.job-details-cards__summary[data-job-details-variant="draft"]
-  .column-job-description-input {
-  min-height: 4.5rem;
-}
-
 .column-job-create__analysis-input {
   min-height: 9rem;
 }

@@ -155,12 +155,14 @@ export const ColumnCredential = forwardRef<
             <ColumnOpaqueIdentifier
               value={facts.principalRef}
               label="principal reference"
+              copy="always"
             />
           </strong>
           <DetailCardMetadata>
             <ColumnOpaqueIdentifier
               value={facts.credentialId}
               label="credential ID"
+              copy="always"
             />
           </DetailCardMetadata>
         </InteractiveCard>

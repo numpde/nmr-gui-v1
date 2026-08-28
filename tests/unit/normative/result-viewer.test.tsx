@@ -48,6 +48,9 @@ const route: ResultViewerRoute = {
   credentialRef: credentialRef("credential:user:test-user:initial")
 };
 const RESULT_PROVIDER_REF = providerRef("provider:test");
+const RESULT_SCHEMA_ID = testResultSchemaId(
+  `nmr.result.v1\n  ${"schema-segment-".repeat(8)}`
+);
 
 afterEach(() => {
   cleanup();
@@ -57,6 +60,12 @@ afterEach(() => {
 
 describe("ResultViewer", () => {
   it("retains live Job colors and shows settled result provenance", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText }
+    });
     let finishResult!: (result: ResultResource) => void;
     const pendingResult = new Promise<ResultResource>((resolve) => {
       finishResult = resolve;
@@ -158,7 +167,13 @@ describe("ResultViewer", () => {
       Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     expect(screen.getAllByLabelText(route.analysisResultRef)).toHaveLength(1);
     expect(within(resultDetails).getByLabelText(RESULT_PROVIDER_REF)).toBeTruthy();
-    expect(within(resultDetails).getByText("nmr.result.v1")).toBeTruthy();
+    await user.click(within(resultDetails).getByRole("button", {
+      name: "Copy Result schema ID"
+    }));
+    expect(writeText).toHaveBeenCalledWith(RESULT_SCHEMA_ID);
+    expect(within(resultDetails).queryByRole("button", {
+      name: "Copy provider reference"
+    })).toBeNull();
     expect(within(resultDetails).getByText("5 bytes")).toBeTruthy();
     expect(within(resultDetails).getAllByRole("term").map((term) =>
       term.textContent
@@ -330,7 +345,7 @@ function successfulResultResponse(
       `execution_attempt:sha256:${"b".repeat(64)}`
     ),
     providerRef: RESULT_PROVIDER_REF,
-    resultSchemaId: testResultSchemaId("nmr.result.v1"),
+    resultSchemaId: RESULT_SCHEMA_ID,
     resultFingerprint: requireSha256Fingerprint(
       "test fingerprint",
       `sha256:${"c".repeat(64)}`

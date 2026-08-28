@@ -29,6 +29,14 @@ describe("OpaqueIdentifier", () => {
     expect(compactLongPrefix.endsWith(longPrefixValue.slice(-6))).toBe(true);
     expect(compactLongPrefix.match(/…/g)).toHaveLength(1);
     expect(compactOpaqueIdentifier("job:short")).toBe("job:short");
+
+    const unicodeValue = `schema:${"a".repeat(20)}${"🧪".repeat(20)}`;
+    const compactUnicode = compactOpaqueIdentifier(unicodeValue);
+    expect(Array.from(compactUnicode)).toHaveLength(34);
+    expect(Array.from(compactUnicode).every((character) => {
+      const codePoint = character.codePointAt(0) ?? 0;
+      return codePoint < 0xd800 || codePoint > 0xdfff;
+    })).toBe(true);
   });
 
   it("keeps the exact value accessible and copies it without reformatting", async () => {

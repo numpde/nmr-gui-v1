@@ -50,6 +50,10 @@ button {
   text-align: center;
 }
 
+.result-details > .result-viewer__state {
+  min-height: 6rem;
+}
+
 .result-viewer__state button,
 .result-viewer__retry button,
 .secondary-button {

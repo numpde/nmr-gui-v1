@@ -60,6 +60,17 @@
   min-width: 0;
 }
 
+.result-details__schema-identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.result-details__schema-identity > strong {
+  min-width: 0;
+}
+
 .result-details__size {
   flex: 0 0 auto;
   white-space: nowrap;

@@ -7,7 +7,7 @@ export function ColumnOpaqueIdentifier({
 }: {
   value: string;
   label: string;
-  copy?: "when-compacted" | "never";
+  copy?: "always" | "when-compacted" | "never";
 }) {
   return (
     <OpaqueIdentifier value={value} label={label} copy={copy} />

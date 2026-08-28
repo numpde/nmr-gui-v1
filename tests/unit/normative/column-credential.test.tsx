@@ -204,6 +204,12 @@ describe("ColumnCredential", () => {
     if (activeCard === null || rememberedCard === null) {
       throw new Error("User selection is not contained by its user card.");
     }
+    expect(within(activeCard).getByRole("button", {
+      name: "Copy principal reference"
+    })).toBeTruthy();
+    expect(within(activeCard).getByRole("button", {
+      name: "Copy credential ID"
+    })).toBeTruthy();
     const forgetActive = within(activeCard).getByRole("button", {
       name: "Forget principal:user:active"
     });

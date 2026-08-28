@@ -45,22 +45,23 @@ export function OpaqueIdentifier({
 }
 
 export function compactOpaqueIdentifier(value: string): string {
-  if (value.length <= MAX_COMPACT_IDENTIFIER_LENGTH) return value;
+  const characters = Array.from(value);
+  if (characters.length <= MAX_COMPACT_IDENTIFIER_LENGTH) return value;
 
-  const separator = value.lastIndexOf(":");
-  const prefix = separator < 0 ? "" : value.slice(0, separator + 1);
-  const payload = separator < 0 ? value : value.slice(separator + 1);
+  const separator = characters.lastIndexOf(":");
+  const prefix = separator < 0 ? [] : characters.slice(0, separator + 1);
+  const payload = separator < 0 ? characters : characters.slice(separator + 1);
   const minimumPrefixedLength = prefix.length + 1 +
     (2 * MIN_VISIBLE_PAYLOAD_EDGE_LENGTH);
   const retainedPrefix = minimumPrefixedLength <= MAX_COMPACT_IDENTIFIER_LENGTH
     ? prefix
-    : "";
-  const source = retainedPrefix === "" ? value : payload;
+    : [];
+  const source = retainedPrefix.length === 0 ? characters : payload;
   const visibleLength = MAX_COMPACT_IDENTIFIER_LENGTH -
     retainedPrefix.length - 1;
   const leadingLength = Math.ceil(visibleLength / 2);
   const trailingLength = Math.floor(visibleLength / 2);
-  return `${retainedPrefix}${source.slice(0, leadingLength)}…${
-    source.slice(-trailingLength)
-  }`;
+  return `${retainedPrefix.join("")}${
+    source.slice(0, leadingLength).join("")
+  }…${source.slice(-trailingLength).join("")}`;
 }

@@ -45,7 +45,7 @@ export function ResultDetails({
   const summary = <ResultSummaryContent
     reference={reference}
     {...(facts === undefined ? {} : { facts })}
-    copy={mode === "detail" ? "always" : "never"}
+    mode={mode}
   />;
   return <DetailCard
     className={`result-details${
@@ -76,10 +76,7 @@ export function ResultDetails({
         label="Additional Result details"
         initiallyExpanded={mode === "detail"}
       >
-        <ResultAdditionalFacts
-          facts={facts}
-          copy={mode === "detail" ? "always" : "when-compacted"}
-        />
+        <ResultAdditionalFacts facts={facts} />
       </InlineDisclosure>
     )}
     {children}
@@ -89,18 +86,18 @@ export function ResultDetails({
 function ResultSummaryContent({
   reference,
   facts,
-  copy
+  mode
 }: Readonly<{
   reference: AnalysisResultRef;
   facts?: ResultProvenance;
-  copy: "always" | "never";
+  mode: "summary" | "detail";
 }>) {
+  const copy = mode === "detail" ? "when-compacted" : "never";
   return <>
-    <CompactCardHeading
-      title={facts?.resultSchemaId ?? "Result"}
-    >
-      {facts?.resultSchemaId ?? "Result"}
-    </CompactCardHeading>
+    <ResultSchemaIdentity
+      mode={mode}
+      value={facts?.resultSchemaId}
+    />
     <DetailCardMetadata className="result-details__reference">
       <OpaqueIdentifier
         value={reference}
@@ -124,19 +121,50 @@ function ResultSummaryContent({
   </>;
 }
 
+function ResultSchemaIdentity({
+  mode,
+  value
+}: Readonly<{
+  mode: "summary" | "detail";
+  value: string | undefined;
+}>) {
+  const displayedValue = value ?? "Result";
+  if (mode === "summary") {
+    return <CompactCardHeading title={displayedValue}>
+      {value === undefined ? displayedValue : (
+        <OpaqueIdentifier
+          value={value}
+          label="Result schema ID"
+          copy="never"
+        />
+      )}
+    </CompactCardHeading>;
+  }
+  return <div className="result-details__schema-identity">
+    <strong>{value === undefined ? displayedValue : (
+      <OpaqueIdentifier
+        value={value}
+        label="Result schema ID"
+        copy="never"
+      />
+    )}</strong>
+    {value === undefined ? null : (
+      <CopyValueButton value={value} label="Result schema ID" />
+    )}
+  </div>;
+}
+
 function ResultAdditionalFacts({
-  facts,
-  copy
+  facts
 }: Readonly<{
   facts: ResultProvenance;
-  copy: "always" | "when-compacted";
 }>) {
   return <DetailFacts>
     <dt>Execution attempt</dt>
     <dd><OpaqueIdentifier
       value={facts.executionAttemptRef}
       label="execution attempt reference"
-      copy={copy}
+      copy="when-compacted"
     /></dd>
     <dt>Created</dt>
     <dd><RelativeTime timestamp={facts.createdAt} /></dd>
@@ -144,7 +172,7 @@ function ResultAdditionalFacts({
     <dd><OpaqueIdentifier
       value={facts.resultFingerprint}
       label="result SHA-256"
-      copy={copy}
+      copy="when-compacted"
     /></dd>
   </DetailFacts>;
 }
