@@ -92,39 +92,42 @@ function ResultSummaryContent({
   facts?: ResultProvenance;
   mode: "summary" | "detail";
 }>) {
-  const copy = mode === "detail" ? "when-compacted" : "never";
-  return <>
-    <ResultSchemaIdentity
-      mode={mode}
-      value={facts?.resultSchemaId}
-    />
-    {mode === "summary" ? (
-      <DetailFactList className="result-details__primary-facts">
-        <ResultPrimaryFactRows
+  const schema = <ResultSchemaIdentity
+    mode={mode}
+    value={facts?.resultSchemaId}
+  />;
+  if (mode === "summary") {
+    return <>
+      {schema}
+      <DetailFactList className="result-details__reference-fact">
+        <ResultReferenceFactRow
           reference={reference}
-          facts={facts}
-          copy={copy}
+          copy="never"
         />
       </DetailFactList>
-    ) : (
-      <DetailFacts>
-        <ResultPrimaryFactRows
-          reference={reference}
-          facts={facts}
-          copy={copy}
-        />
-      </DetailFacts>
-    )}
+      {facts === undefined ? null : (
+        <DetailFactList className="result-details__context-facts">
+          <ResultContextFactRows facts={facts} copy="never" />
+        </DetailFactList>
+      )}
+    </>;
+  }
+  return <>
+    {schema}
+    <DetailFacts>
+      <ResultReferenceFactRow reference={reference} copy="when-compacted" />
+      {facts === undefined ? null : (
+        <ResultContextFactRows facts={facts} copy="when-compacted" />
+      )}
+    </DetailFacts>
   </>;
 }
 
-function ResultPrimaryFactRows({
+function ResultReferenceFactRow({
   reference,
-  facts,
   copy
 }: Readonly<{
   reference: AnalysisResultRef;
-  facts: ResultProvenance | undefined;
   copy: "never" | "when-compacted";
 }>) {
   return <>
@@ -136,22 +139,27 @@ function ResultPrimaryFactRows({
         copy={copy}
       />
     </dd>
-    {facts === undefined ? null : (
-      <>
-        <dt>Provider</dt>
-        <dd>
-          <OpaqueIdentifier
-            value={facts.providerRef}
-            label="provider reference"
-            copy={copy}
-          />
-        </dd>
-        <dt>Size</dt>
-        <dd>
-          {formatByteCount(facts.resultByteLength)}
-        </dd>
-      </>
-    )}
+  </>;
+}
+
+function ResultContextFactRows({
+  facts,
+  copy
+}: Readonly<{
+  facts: ResultProvenance;
+  copy: "never" | "when-compacted";
+}>) {
+  return <>
+    <dt>Provider</dt>
+    <dd>
+      <OpaqueIdentifier
+        value={facts.providerRef}
+        label="provider reference"
+        copy={copy}
+      />
+    </dd>
+    <dt>Size</dt>
+    <dd>{formatByteCount(facts.resultByteLength)}</dd>
   </>;
 }
 
@@ -166,24 +174,17 @@ function ResultSchemaIdentity({
   if (mode === "summary") {
     return <DetailCardHeader>
       <CompactCardHeading title={displayedValue}>
-        {value === undefined ? displayedValue : (
-          <OpaqueIdentifier
-            value={value}
-            label="Result schema ID"
-            copy="never"
-          />
-        )}
+        {displayedValue}
       </CompactCardHeading>
     </DetailCardHeader>;
   }
   return <DetailCardHeader>
-    <strong>{value === undefined ? displayedValue : (
-      <OpaqueIdentifier
-        value={value}
-        label="Result schema ID"
-        copy="always"
-      />
-    )}</strong>
+    <span className="result-details__schema-heading">
+      <strong title={value}>{displayedValue}</strong>
+      {value === undefined ? null : (
+        <CopyValueButton value={value} label="Result schema ID" />
+      )}
+    </span>
   </DetailCardHeader>;
 }
 

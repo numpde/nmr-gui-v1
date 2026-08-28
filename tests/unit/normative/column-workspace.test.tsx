@@ -132,6 +132,7 @@ describe("ColumnWorkspace", () => {
     const result = analysisResultRef(
       `analysis_result:sha256:${"b".repeat(64)}`
     );
+    const resultSchemaId = "nmrpeak.structure_candidates.result.v1";
     const principal = principalRef("principal:demo-user");
     const rememberedPrincipal = principalRef("principal:remembered-user");
     const projectScope = {
@@ -376,7 +377,7 @@ describe("ColumnWorkspace", () => {
               analysisResultRef: result,
               executionAttemptRef: attempt,
               providerRef: provider,
-              resultSchemaId: "result.reference.v1",
+              resultSchemaId,
               resultFingerprint: "sha256:fixture",
               resultByteLength: 42,
               createdAt: "2026-08-21T10:02:00Z"
@@ -1496,7 +1497,7 @@ describe("ColumnWorkspace", () => {
     expect(resultLink.draggable).toBe(false);
     const resultCard = resultLink.closest("article");
     if (resultCard === null) throw new Error("Missing linked Result card.");
-    expect(within(resultLink).getByText("result.reference.v1")).toBeTruthy();
+    expect(within(resultLink).getByText(resultSchemaId)).toBeTruthy();
     expect(within(resultLink).getByText(provider)).toBeTruthy();
     expect(within(resultLink).getByText("42 bytes")).toBeTruthy();
     expect(within(resultCard).getByRole("button", {
