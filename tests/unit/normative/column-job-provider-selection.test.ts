@@ -161,13 +161,13 @@ describe("columnJobProviderSelection", () => {
     });
   });
 
-  it("does not mix a different Analysis directory into Job candidates", () => {
+  it("keeps known Job membership on a different Analysis directory", () => {
     const model = jobProviderSelectionPanelModel({
       state: {
         workflow: {
           status: "ready",
           scope: SCOPE,
-          currentProviderRefs: [UNADVERTISED]
+          currentProviderRefs: [ADVERTISED.providerRef, UNADVERTISED]
         },
         recovery: null
       },
@@ -184,7 +184,7 @@ describe("columnJobProviderSelection", () => {
     expect(view.cards.map((card) => card.providerRef)).toEqual([
       ADVERTISED.providerRef
     ]);
-    expect(view.cards[0]).toMatchObject({ selected: null });
+    expect(view.cards[0]).toMatchObject({ selected: true });
     expect(view.state).toMatchObject({
       kind: "ready",
       editDisabled: false

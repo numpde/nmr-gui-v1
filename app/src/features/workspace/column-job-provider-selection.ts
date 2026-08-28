@@ -62,7 +62,7 @@ export function columnJobProviderSelection(
   }
 
   const cards = !directoryApplicable
-    ? directoryCards(providerDirectory.providers)
+    ? selectionCards(providerDirectory.providers, intended, false)
     : editor.kind === "draft"
       ? draftCards(
           availableProviders,
