@@ -8,6 +8,7 @@ import { providerIdentityColor } from "../../ui/identity-color";
 import { StatusDisplay } from "../../ui/StatusDisplay";
 import { RelativeTime } from "../RelativeTime";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
+import { ProgressiveText } from "./ProgressiveText";
 import { stateDisplay } from "./state-display";
 
 export function ColumnExecutionAttempt({
@@ -40,9 +41,12 @@ export function ColumnExecutionAttempt({
               <dt className="column-execution-attempt__failure-label">
                 Failure message
               </dt>
-              <dd className="column-execution-attempt__failure">{
-                attempt.providerFailure.message
-              }</dd>
+              <dd className="column-execution-attempt__failure">
+                <ProgressiveText
+                  text={attempt.providerFailure.message}
+                  label={`failure message for ${attempt.executionAttemptRef}`}
+                />
+              </dd>
             </>
           ) : attempt.state === "in_progress" &&
               attempt.providerCondition !== null ? (

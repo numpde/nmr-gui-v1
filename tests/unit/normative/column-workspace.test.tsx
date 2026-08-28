@@ -474,17 +474,17 @@ describe("ColumnWorkspace", () => {
 
     vi.spyOn(HTMLElement.prototype, "scrollHeight", "get")
       .mockImplementation(function (this: HTMLElement) {
-        if (!this.classList.contains("column-provider-offering__description")) {
-          return 0;
-        }
-        return this.textContent === "Reference offering" ? 512 : 16;
+        return this.textContent === "Reference offering" ||
+            this.textContent === "Input does not contain the required spectra."
+          ? 512
+          : 0;
       });
     vi.spyOn(HTMLElement.prototype, "clientHeight", "get")
       .mockImplementation(function (this: HTMLElement) {
-        if (!this.classList.contains("column-provider-offering__description")) {
-          return 0;
-        }
-        return Number(this.style.getPropertyValue("-webkit-line-clamp")) * 16;
+        return this.textContent === "Reference offering" ||
+            this.textContent === "Input does not contain the required spectra."
+          ? 48
+          : 0;
       });
     const view = render(
       <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
@@ -1440,55 +1440,6 @@ describe("ColumnWorkspace", () => {
     expect(revealProviderOffering.hasAttribute("aria-expanded")).toBe(false);
     expect(revealProviderOffering.getAttribute("aria-controls"))
       .toBe(providerOffering.id);
-    revealProviderOffering.focus();
-    fireEvent.click(revealProviderOffering);
-    const continueProviderOffering = within(providerCard).getByRole("button", {
-      name: "Show more of Reference provider offering"
-    });
-    expect(continueProviderOffering).toBe(revealProviderOffering);
-    expect(continueProviderOffering).toBe(document.activeElement);
-    expect(continueProviderOffering.textContent).toBe("More");
-    expect(continueProviderOffering.hasAttribute("aria-expanded")).toBe(false);
-    fireEvent.click(continueProviderOffering);
-    expect(within(providerCard).getByRole("button", {
-      name: "Show more of Reference provider offering"
-    })).toBe(revealProviderOffering);
-    fireEvent.click(continueProviderOffering);
-    const collapseProviderOffering = within(providerCard).getByRole("button", {
-      name: "Show less of Reference provider offering"
-    });
-    expect(collapseProviderOffering).toBe(revealProviderOffering);
-    expect(collapseProviderOffering).toBe(document.activeElement);
-    expect(collapseProviderOffering.textContent).toBe("Less");
-    expect(collapseProviderOffering.getAttribute("aria-expanded")).toBe("true");
-    fireEvent.click(collapseProviderOffering);
-    expect(revealProviderOffering.hasAttribute("aria-expanded")).toBe(false);
-    const shortOfferingSnapshot = {
-      ...snapshot,
-      analysisProvider: {
-        ...snapshot.analysisProvider,
-        state: {
-          ...providerDirectoryState,
-          providers: [{
-            ...providerDirectoryState.providers[0],
-            offeringDescription: "Brief offering."
-          }]
-        }
-      }
-    } as unknown as WorkspaceSnapshot;
-    view.rerender(
-      <ColumnWorkspaceView snapshot={shortOfferingSnapshot} commands={commands} />
-    );
-    const refreshedProviderCard = within(screen.getByRole("region", {
-      name: "Providers"
-    })).getByRole("article");
-    expect(within(refreshedProviderCard).getByText("Brief offering.")).toBeTruthy();
-    expect(within(refreshedProviderCard).queryByRole("button", {
-      name: /Show (?:more|less) of Reference provider offering/
-    })).toBeNull();
-    view.rerender(
-      <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
-    );
     const attemptsColumn = screen.getByRole("region", { name: "Attempts" });
     const succeededAttemptCard = within(attemptsColumn)
       .getByText("Succeeded").closest("article");
@@ -1509,6 +1460,9 @@ describe("ColumnWorkspace", () => {
     expect(within(failedAttemptCard).getByText(
       "Input does not contain the required spectra."
     )).toBeTruthy();
+    expect(within(failedAttemptCard).getByRole("button", {
+      name: `Show more of failure message for ${failedAttempt}`
+    })).toBeTruthy();
 
     const progressAttemptCard = within(attemptsColumn)
       .getByText("In progress").closest("article");

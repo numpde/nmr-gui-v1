@@ -6,7 +6,6 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
-  useId,
   useLayoutEffect,
   useRef,
   useState
@@ -44,7 +43,6 @@ import {
   analysisResultRequestScope
 } from "./analysis-result-state";
 import { ColumnCredential } from "./ColumnCredential";
-import { ColumnDisclosureButton } from "./ColumnDisclosureButton";
 import { ColumnNotificationQueue } from "./ColumnNotificationQueue";
 import { ColumnExecutionAttempt } from "./ColumnExecutionAttempt";
 import {
@@ -100,6 +98,7 @@ import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import { InformationTooltip } from "./InformationTooltip";
 import { WorkspaceColumnWidthControl } from "./WorkspaceColumnWidthControl";
 import { WorkspaceColumnNavigationControl } from "./WorkspaceColumnNavigationControl";
+import { ProgressiveText } from "./ProgressiveText";
 import {
   workspaceColumnRevealTarget,
   type WorkspaceColumnNavigationIntent
@@ -112,8 +111,6 @@ import {
   type WorkspaceColumnId
 } from "./workspace-column-definitions";
 
-const PROVIDER_OFFERING_PREVIEW_LINE_COUNT = 3;
-const PROVIDER_OFFERING_REVEAL_LINE_COUNT = 12;
 const HORIZONTAL_PAN_ADMISSION_PX = 6;
 const COLUMN_REVEAL_MINIMUM_DURATION_MS = 280;
 const COLUMN_REVEAL_MAXIMUM_DURATION_MS = 700;
@@ -968,9 +965,9 @@ function ColumnWorkspaceControls({
                         />
                       </dd>
                     </DetailFacts>
-                    <ProviderOfferingDescription
-                      description={card.provider.offeringDescription}
-                      providerLabel={card.label}
+                    <ProgressiveText
+                      text={card.provider.offeringDescription}
+                      label={`${card.label} offering`}
                     />
                   </>
                 )}
@@ -1293,68 +1290,6 @@ function ColumnWorkspaceControls({
       </WorkspaceColumn>
     </>
   );
-}
-
-function ProviderOfferingDescription({
-  description,
-  providerLabel
-}: Readonly<{
-  description: string;
-  providerLabel: string;
-}>) {
-  const [visibleLineCount, setVisibleLineCount] = useState(
-    PROVIDER_OFFERING_PREVIEW_LINE_COUNT
-  );
-  const [hasMore, setHasMore] = useState(false);
-  const descriptionElement = useRef<HTMLParagraphElement>(null);
-  const descriptionId = useId();
-  const expanded = visibleLineCount > PROVIDER_OFFERING_PREVIEW_LINE_COUNT;
-
-  const revealMoreOrCollapse = () => {
-    if (hasMore) {
-      setVisibleLineCount((current) => (
-        current + PROVIDER_OFFERING_REVEAL_LINE_COUNT
-      ));
-      return;
-    }
-    setHasMore(true);
-    setVisibleLineCount(PROVIDER_OFFERING_PREVIEW_LINE_COUNT);
-  };
-
-  useLayoutEffect(() => {
-    setVisibleLineCount(PROVIDER_OFFERING_PREVIEW_LINE_COUNT);
-  }, [description]);
-
-  useLayoutEffect(() => {
-    const element = descriptionElement.current;
-    if (element === null) return;
-    const measureOverflow = () => {
-      setHasMore(element.scrollHeight > element.clientHeight + 1);
-    };
-    measureOverflow();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measureOverflow);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [description, visibleLineCount]);
-
-  return <div className="column-provider-offering">
-    <p
-      ref={descriptionElement}
-      id={descriptionId}
-      className="column-provider-offering__description"
-      style={{ WebkitLineClamp: visibleLineCount }}
-    >{description}</p>
-    {hasMore || expanded ? (
-      <ColumnDisclosureButton
-        label={`${hasMore ? "Show more" : "Show less"} of ${providerLabel} offering`}
-        text={hasMore ? "More" : "Less"}
-        controls={descriptionId}
-        {...(hasMore ? {} : { expanded: true })}
-        onClick={revealMoreOrCollapse}
-      />
-    ) : null}
-  </div>;
 }
 
 function ColumnAnalysisResultCard({

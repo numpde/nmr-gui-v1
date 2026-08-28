@@ -237,7 +237,7 @@
 ):not(
   .column-workspace__card-activation
 ):not(
-  .column-inline-disclosure__toggle,
+  .progressive-text__toggle,
   .copy-value-button,
   .inline-disclosure__toggle
 ):not(:disabled):not([aria-disabled="true"]):hover {
@@ -249,7 +249,7 @@
 ):not(
   .column-workspace__card-activation
 ):not(
-  .column-inline-disclosure__toggle,
+  .progressive-text__toggle,
   .copy-value-button,
   .inline-disclosure__toggle
 ):not(:disabled):not([aria-disabled="true"]):active {
@@ -262,6 +262,7 @@
 ):not(
   .column-workspace__card-activation
 ):not(
+  .progressive-text__toggle,
   .copy-value-button,
   .inline-disclosure__toggle
 ):focus-visible,
@@ -373,46 +374,6 @@
 .column-information__tooltip {
   opacity: 1;
   visibility: visible;
-}
-
-.column-provider-offering {
-  display: flex;
-  flex-direction: column;
-  align-items: start;
-  min-width: 0;
-}
-
-.column-provider-offering__description {
-  display: -webkit-box;
-  max-width: 100%;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.column-workspace-root .column-inline-disclosure__toggle {
-  appearance: none;
-  min-height: 1.5rem;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-interactive-accent);
-  cursor: pointer;
-}
-
-.column-inline-disclosure__toggle:is(:hover, :focus-visible) {
-  text-decoration: underline;
-}
-
-.column-workspace-root .column-inline-disclosure__toggle:active {
-  transform: none;
-}
-
-.column-inline-disclosure__toggle:focus-visible {
-  border-radius: 0.15rem;
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
 }
 
 .column-job-providers__summary {
@@ -759,8 +720,4 @@
 
 .column-execution-attempt[data-execution-attempt-state="expired"] {
   border-color: #6b7486;
-}
-
-.column-execution-attempt__failure {
-  white-space: pre-wrap;
 }

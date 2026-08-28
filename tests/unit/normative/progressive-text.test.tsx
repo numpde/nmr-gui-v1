@@ -1,0 +1,60 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { ProgressiveText } from "../../../src/features/workspace/ProgressiveText";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe("ProgressiveText", () => {
+  it("reveals overflowing text in stable chunks and resets for new text", () => {
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return this.textContent === "Long free-form text" ? 512 : 16;
+      });
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        const lines = Number(
+          this.style.getPropertyValue("-webkit-line-clamp")
+        );
+        return Number.isFinite(lines) ? lines * 16 : 0;
+      });
+
+    const view = render(
+      <ProgressiveText text="Long free-form text" label="provider report" />
+    );
+    const content = screen.getByText("Long free-form text");
+    const reveal = screen.getByRole("button", {
+      name: "Show more of provider report"
+    });
+    expect(reveal.getAttribute("aria-controls")).toBe(content.id);
+    expect(reveal.textContent).toBe("More");
+    expect(reveal.hasAttribute("aria-expanded")).toBe(false);
+
+    reveal.focus();
+    fireEvent.click(reveal);
+    fireEvent.click(reveal);
+    fireEvent.click(reveal);
+    expect(screen.getByRole("button", {
+      name: "Show less of provider report"
+    })).toBe(reveal);
+    expect(document.activeElement).toBe(reveal);
+    expect(reveal.textContent).toBe("Less");
+    expect(reveal.getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.click(reveal);
+    expect(screen.getByRole("button", {
+      name: "Show more of provider report"
+    })).toBe(reveal);
+    expect(reveal.textContent).toBe("More");
+    expect(reveal.hasAttribute("aria-expanded")).toBe(false);
+
+    view.rerender(
+      <ProgressiveText text="Brief text" label="provider report" />
+    );
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+});
