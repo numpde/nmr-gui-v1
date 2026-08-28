@@ -1,12 +1,10 @@
 import type { CSSProperties, ReactNode } from "react";
 
-import { DetailCard } from "../../ui/DetailCard";
-import { DetailCardContent } from "../../ui/DetailCardContent";
 import { DetailFacts } from "../../ui/DetailFacts";
 import { InlineDisclosure } from "../../ui/InlineDisclosure";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
+import { JobDetailsCards } from "./JobDetailsCards";
 import { JobSummaryFacts, type JobSummary } from "./JobSummaryFacts";
-import "./persisted-job-details.css";
 
 export function PersistedJobDetails({
   facts,
@@ -19,30 +17,16 @@ export function PersistedJobDetails({
   analysisInput: ReactNode;
   style?: CSSProperties;
 }>) {
-  return <>
-    <DetailCard
-      className="persisted-job-details__summary"
-      style={style}
-    >
-      <DetailCardContent className="persisted-job-details__summary-content">
-        {description}
-        <div className="persisted-job-details__fact-group">
-          <JobSummaryFacts
-            facts={facts}
-          />
-          <AdditionalJobFacts facts={facts} />
-        </div>
-      </DetailCardContent>
-    </DetailCard>
-    <DetailCard
-      as="section"
-      className="persisted-job-details__analysis-input"
-      style={style}
-      aria-label="Analysis input"
-    >
-      <DetailCardContent>{analysisInput}</DetailCardContent>
-    </DetailCard>
-  </>;
+  return <JobDetailsCards
+    variant="persisted"
+    {...(style === undefined ? {} : { style })}
+    description={description}
+    facts={<>
+      <JobSummaryFacts facts={facts} />
+      <AdditionalJobFacts facts={facts} />
+    </>}
+    analysisInput={analysisInput}
+  />;
 }
 
 type PersistedJobFacts = JobSummary & Readonly<{

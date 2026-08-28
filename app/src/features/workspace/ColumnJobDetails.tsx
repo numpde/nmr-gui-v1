@@ -25,6 +25,7 @@ import type {
 } from "./SelectedJobDetailsPanel";
 import { ColumnJobStateUpdate } from "./ColumnJobStateUpdate";
 import { PersistedJobDetails } from "../job-details/PersistedJobDetails";
+import { JobDetailsCards } from "../job-details/JobDetailsCards";
 import { ReadOnlyJobInput } from "../job-details/ReadOnlyJobInput";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
@@ -232,9 +233,10 @@ function JobCreateDetails({
   const jobAnalysisColor = model.draft.analysisKindRef === null
     ? undefined
     : analysisIdentityColor(model.draft.analysisKindRef, identityColorKey);
-  return (
-    <DraftJobDetailsLayout
-      {...(jobAnalysisColor === undefined ? {} : { jobAnalysisColor })}
+  return <>
+    <JobDetailsCards
+      variant="draft"
+      {...(jobAnalysisColor === undefined ? {} : { style: jobAnalysisColor })}
       description={(
         <div className="column-workspace__field">
           <ColumnJobDescriptionInput
@@ -296,13 +298,13 @@ function JobCreateDetails({
             : null}
         </div>
       )}
-      afterAnalysisInput={<JobCreateActions
-        mode={model.mode}
-        actions={actions}
-        {...(onDiscardDraft === undefined ? {} : { onDiscardDraft })}
-      />}
     />
-  );
+    <JobCreateActions
+      mode={model.mode}
+      actions={actions}
+      {...(onDiscardDraft === undefined ? {} : { onDiscardDraft })}
+    />
+  </>;
 }
 
 function JobCreateActions({
@@ -519,43 +521,6 @@ function NewJobFromSelectedIcon() {
     <path d="M8 7V4h12v12h-3" />
     <path d="M4 8h12v12H4zM10 11v6M7 14h6" />
   </svg>;
-}
-
-type DraftJobDetailsLayoutProps = Readonly<{
-  description: ReactNode;
-  facts: ReactNode;
-  analysisInput: ReactNode;
-  afterAnalysisInput: ReactNode;
-  jobAnalysisColor?: IdentityColorStyle;
-}>;
-
-function DraftJobDetailsLayout(props: DraftJobDetailsLayoutProps) {
-  const {
-    description,
-    facts,
-    analysisInput,
-    afterAnalysisInput,
-    jobAnalysisColor
-  } = props;
-  return <>
-    <DetailCard
-      className="column-job-details__summary-card"
-      style={jobAnalysisColor}
-      data-job-lifecycle="draft"
-    >
-      <DetailCardContent className="column-job-details__summary-content">
-        {description}
-        <div className="column-job-details__fact-group">{facts}</div>
-      </DetailCardContent>
-    </DetailCard>
-    <DetailCard
-      as="div"
-      className="column-job-details__analysis-input-card"
-      style={jobAnalysisColor}
-      data-job-lifecycle="draft"
-    ><DetailCardContent>{analysisInput}</DetailCardContent></DetailCard>
-    {afterAnalysisInput}
-  </>;
 }
 
 function ColumnJobDescriptionEditor({

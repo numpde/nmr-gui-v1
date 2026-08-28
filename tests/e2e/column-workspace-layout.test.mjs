@@ -111,16 +111,16 @@ test("column workspace keeps stable column and action layout", {
       submission.append(activation);
       const details = document.createElement("article");
       details.className =
-        "detail-card column-job-details__summary-card";
-      details.dataset.jobLifecycle = "draft";
+        "detail-card job-details-cards__summary";
+      details.dataset.jobDetailsVariant = "draft";
       details.style.backgroundColor = submission.style.backgroundColor;
       details.style.transition = "none";
       const input = document.createElement("textarea");
       details.append(input);
       const analysisInput = document.createElement("article");
       analysisInput.className =
-        "detail-card column-job-details__analysis-input-card";
-      analysisInput.dataset.jobLifecycle = "draft";
+        "detail-card job-details-cards__analysis-input";
+      analysisInput.dataset.jobDetailsVariant = "draft";
       const neutralDraft = document.createElement("article");
       neutralDraft.className = "detail-card column-job-card--submission";
       const neutralCard = document.createElement("article");

@@ -634,9 +634,9 @@ describe("ColumnWorkspace", () => {
     const draftDescriptionCard = within(jobDetails).getByRole("textbox", {
       name: "Job description"
     }).closest("article");
-    const draftAnalysisInputCard = within(jobDetails).getByRole("textbox", {
+    const draftAnalysisInputCard = within(jobDetails).getByRole("region", {
       name: "Analysis input"
-    }).closest(".column-job-details__analysis-input-card");
+    });
     if (
       selectedAnalysisCard === null ||
       draftDescriptionCard === null ||
@@ -2000,8 +2000,7 @@ describe("ColumnWorkspace", () => {
         .closest<HTMLElement>("article"),
       within(jobDetails).getByRole("textbox", { name: "Job description" })
         .closest<HTMLElement>("article"),
-      within(jobDetails).getByRole("textbox", { name: "Analysis input" })
-        .closest<HTMLElement>(".column-job-details__analysis-input-card")
+      within(jobDetails).getByRole("region", { name: "Analysis input" })
     ];
     expect(missingAnalysisCards.every((card) =>
       card?.style.backgroundColor === ""

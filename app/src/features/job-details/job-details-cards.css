@@ -1,0 +1,14 @@
+.job-details-cards__summary {
+  container: job-details-summary / inline-size;
+}
+
+.job-details-cards__summary-content {
+  --detail-card-content-gap: 0.75rem;
+}
+
+.job-details-cards__fact-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}

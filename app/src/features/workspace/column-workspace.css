@@ -269,8 +269,8 @@
 .column-workspace .detail-card:has(
   > [data-card-activation]:focus-visible
 ),
-.column-job-details__summary-card:has(textarea:focus-visible),
-.column-job-details__analysis-input-card:has(textarea:focus-visible) {
+.job-details-cards__summary:has(textarea:focus-visible),
+.job-details-cards__analysis-input:has(textarea:focus-visible) {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
@@ -440,8 +440,8 @@
   border-width: var(--column-draft-border-width);
 }
 
-.column-job-details__summary-card[data-job-lifecycle="draft"],
-.column-job-details__analysis-input-card[data-job-lifecycle="draft"] {
+.job-details-cards__summary[data-job-details-variant="draft"],
+.job-details-cards__analysis-input[data-job-details-variant="draft"] {
   border-color: var(--column-draft-border-color);
 }
 
@@ -585,18 +585,18 @@
   min-height: 7rem;
 }
 
-.column-job-details__summary-card[data-job-lifecycle="draft"],
-.column-job-details__analysis-input-card[data-job-lifecycle="draft"] {
+.job-details-cards__summary[data-job-details-variant="draft"],
+.job-details-cards__analysis-input[data-job-details-variant="draft"] {
   transition:
     border-color 100ms ease,
     box-shadow 100ms ease,
     background-color 100ms ease;
 }
 
-.column-job-details__summary-card[data-job-lifecycle="draft"]:has(
+.job-details-cards__summary[data-job-details-variant="draft"]:has(
   textarea[aria-invalid="true"]
 ),
-.column-job-details__analysis-input-card[data-job-lifecycle="draft"]:has(
+.job-details-cards__analysis-input[data-job-details-variant="draft"]:has(
   textarea[aria-invalid="true"]
 ) {
   border-color: #b42318;
@@ -617,7 +617,7 @@
   opacity: 1;
 }
 
-.column-job-details__summary-card[data-job-lifecycle="draft"]
+.job-details-cards__summary[data-job-details-variant="draft"]
   .column-job-description-input {
   min-height: 4.5rem;
 }
@@ -644,21 +644,6 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   gap: 0.5rem;
-  min-width: 0;
-}
-
-.column-job-details__summary-content {
-  --detail-card-content-gap: 0.75rem;
-}
-
-.column-job-details__summary-card {
-  container: job-details-summary / inline-size;
-}
-
-.column-job-details__fact-group {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
   min-width: 0;
 }
 
