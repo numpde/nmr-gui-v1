@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useId,
   useLayoutEffect,
   useRef,
@@ -24,9 +25,14 @@ export function ProgressiveText({
   text: string;
 }>) {
   const { previewLineCount, revealLineCount } = PRESENTATIONS[presentation];
-  const [visibleLineCount, setVisibleLineCount] = useState(previewLineCount);
+  const [visibleLineCount, setVisibleLineCount] = useState<number>(
+    previewLineCount
+  );
   const [hasMore, setHasMore] = useState(false);
-  const contentElement = useRef<HTMLElement>(null);
+  const contentElement = useRef<HTMLElement | null>(null);
+  const setContentElement = useCallback((element: HTMLElement | null) => {
+    contentElement.current = element;
+  }, []);
   const contentId = useId();
   const expanded = visibleLineCount > previewLineCount;
 
@@ -59,14 +65,14 @@ export function ProgressiveText({
   return <div className="progressive-text">
     {presentation === "card-heading" ? (
       <strong
-        ref={contentElement}
+        ref={setContentElement}
         id={contentId}
         className="progressive-text__content"
         style={{ WebkitLineClamp: visibleLineCount }}
       >{text}</strong>
     ) : (
       <p
-        ref={contentElement}
+        ref={setContentElement}
         id={contentId}
         className="progressive-text__content"
         style={{ WebkitLineClamp: visibleLineCount }}
