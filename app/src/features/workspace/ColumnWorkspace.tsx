@@ -17,6 +17,7 @@ import { DetailCardContent } from "../../ui/DetailCardContent";
 import { DetailCardHeader } from "../../ui/DetailCardHeader";
 import { DetailCardMetadata } from "../../ui/DetailCardMetadata";
 import { DetailFacts } from "../../ui/DetailFacts";
+import { StatusDisplay } from "../../ui/StatusDisplay";
 
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
 import {
@@ -91,7 +92,11 @@ import {
   jobStateUpdateBinding,
   selectedJobDetailsPanelProps
 } from "./job-panel-bindings";
-import { columnJobProviderSelection } from "./column-job-provider-selection";
+import {
+  columnJobProviderSelection,
+  type ColumnJobProviderSelection,
+  type ColumnProviderCard
+} from "./column-job-provider-selection";
 import { jobCreateHasUserDraft } from "./job-create-workflow";
 import type { WorkspaceViewProps } from "./workspace-view";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
@@ -941,43 +946,7 @@ function ColumnWorkspaceControls({
               key={card.providerRef}
             >
               <DetailCardContent>
-                <DetailCardHeader
-                  accessory={!providerSelection.visible ||
-                      card.selected === null
-                    ? undefined
-                    : <span className="column-provider-card__selection">
-                        {card.editable ? (
-                          <input
-                            type="checkbox"
-                            aria-label={`${card.label} selected for Job${
-                              card.unadvertised
-                                ? "; not currently advertised"
-                                : ""
-                            }`}
-                            checked={card.selected}
-                            disabled={card.editDisabled}
-                            onChange={(event) => providerSelectionPanel.actions
-                              .onToggleProvider(
-                                card.providerRef,
-                                event.currentTarget.checked
-                              )}
-                          />
-                        ) : (
-                          <span className={
-                            "column-provider-card__selection-marker"
-                          }>
-                            <span aria-hidden="true">
-                              {card.selected ? "✓" : "○"}
-                            </span>
-                            <span className="column-workspace__state-label">
-                              {card.label} is {card.selected
-                                ? "selected"
-                                : "not selected"} for Job
-                            </span>
-                          </span>
-                        )}
-                      </span>}
-                >
+                <DetailCardHeader>
                   <span className="column-provider-card__heading">
                     <strong>{card.label}</strong>
                     {card.provider === undefined ? null : (
@@ -989,30 +958,44 @@ function ColumnWorkspaceControls({
                     )}
                   </span>
                 </DetailCardHeader>
+                {card.provider === undefined && !providerSelection.visible
+                  ? null
+                  : <DetailFacts>
+                      {card.provider === undefined ? null : (
+                        <>
+                          <dt>Last hello</dt>
+                          <dd>
+                            <RelativeTime
+                              timestamp={card.provider.lastHelloAt}
+                            />
+                          </dd>
+                          <dt>Reference</dt>
+                          <dd>
+                            <ColumnOpaqueIdentifier
+                              value={card.providerRef}
+                              label="Provider reference"
+                            />
+                          </dd>
+                        </>
+                      )}
+                      {providerSelection.visible ? (
+                        <ProviderJobSelectionFact
+                          card={card}
+                          state={providerSelection.state.kind}
+                          onToggle={providerSelectionPanel.actions
+                            .onToggleProvider}
+                        />
+                      ) : null}
+                    </DetailFacts>}
                 {card.unadvertised ? (
                   <DetailCardMetadata>
                     Not currently advertised
                   </DetailCardMetadata>
                 ) : card.provider === undefined ? null : (
-                  <>
-                    <DetailFacts>
-                      <dt>Last hello</dt>
-                      <dd>
-                        <RelativeTime timestamp={card.provider.lastHelloAt} />
-                      </dd>
-                      <dt>Reference</dt>
-                      <dd>
-                        <ColumnOpaqueIdentifier
-                          value={card.providerRef}
-                          label="Provider reference"
-                        />
-                      </dd>
-                    </DetailFacts>
-                    <ProgressiveText
-                      text={card.provider.offeringDescription}
-                      label={`${card.label} offering`}
-                    />
-                  </>
+                  <ProgressiveText
+                    text={card.provider.offeringDescription}
+                    label={`${card.label} offering`}
+                  />
                 )}
               </DetailCardContent>
             </DetailCard>
@@ -1303,6 +1286,55 @@ function ColumnWorkspaceControls({
       </WorkspaceColumn>
     </>
   );
+}
+
+function ProviderJobSelectionFact({
+  card,
+  state,
+  onToggle
+}: Readonly<{
+  card: ColumnProviderCard;
+  state: ColumnJobProviderSelection["state"]["kind"];
+  onToggle: (
+    providerRef: ColumnProviderCard["providerRef"],
+    selected: boolean
+  ) => void;
+}>) {
+  return <>
+    <dt>For this Job</dt>
+    <dd>
+      {card.editable ? (
+        <label className="column-provider-selection-editor">
+          <input
+            type="checkbox"
+            aria-label={`Use ${card.label} for this Job${
+              card.unadvertised ? "; not currently advertised" : ""
+            }`}
+            checked={card.selected === true}
+            disabled={card.editDisabled}
+            onChange={(event) => onToggle(
+              card.providerRef,
+              event.currentTarget.checked
+            )}
+          />
+          <span>Use this provider</span>
+        </label>
+      ) : state === "unknown" || card.selected === null ? (
+        <StatusDisplay mark="unknown" label="Unknown" />
+      ) : state === "unconfirmed" ? (
+        <StatusDisplay mark="unknown" label="Selection unconfirmed" />
+      ) : state === "saving" ? (
+        <StatusDisplay
+          mark="progress"
+          label={`${card.selected ? "Selected" : "Not selected"} (saving)`}
+        />
+      ) : card.selected ? (
+        <StatusDisplay mark="success" label="Selected" />
+      ) : (
+        <StatusDisplay label="Not selected" />
+      )}
+    </dd>
+  </>;
 }
 
 function ColumnAnalysisResultCard({

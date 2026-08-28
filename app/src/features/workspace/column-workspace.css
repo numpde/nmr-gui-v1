@@ -281,16 +281,20 @@
   padding: 0.75rem;
 }
 
-.column-provider-card__selection {
-  display: grid;
-  place-items: center;
-  width: var(--column-control-size);
-  height: var(--column-control-size);
+.column-provider-selection-editor {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35em;
+  cursor: pointer;
 }
 
-.column-provider-card__selection-marker {
-  color: var(--color-interactive-accent);
-  font-weight: 700;
+.column-provider-selection-editor:has(input:disabled) {
+  cursor: default;
+}
+
+.column-provider-selection-editor input {
+  flex: none;
+  margin: 0;
 }
 
 .column-provider-card__heading {

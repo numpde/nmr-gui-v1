@@ -753,8 +753,15 @@ describe("ColumnWorkspace", () => {
     const providerCheckbox = within(screen.getByRole("region", {
       name: "Providers"
     })).getByRole("checkbox");
-    expect(providerCheckbox.closest(".column-provider-card__selection"))
-      .not.toBeNull();
+    const selectionProviderCard = providerCheckbox.closest("article");
+    if (selectionProviderCard === null) {
+      throw new Error("Missing Provider card.");
+    }
+    expect(within(selectionProviderCard).getAllByRole("term").map((term) =>
+      term.textContent
+    )).toContain("For this Job");
+    expect(within(selectionProviderCard).getByText("Use this provider"))
+      .toBeTruthy();
     fireEvent.click(providerCheckbox);
     expect(toggleProvider).toHaveBeenCalledWith(providerDraft, provider, true);
     fireEvent.click(within(jobDetails).getByRole("button", {
@@ -789,6 +796,8 @@ describe("ColumnWorkspace", () => {
     });
     expect(within(savingProviderSelection).getByText("0 providers selected"))
       .toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Providers" }))
+      .getByText("Not selected (saving)")).toBeTruthy();
     expectTransientMutationControl(
       savingProviderSelection,
       "Save provider selection"
@@ -1182,8 +1191,7 @@ describe("ColumnWorkspace", () => {
     const providerWithoutJob = within(screen.getByRole("region", {
       name: "Providers"
     })).getByRole("article");
-    expect(providerWithoutJob.querySelector(".column-provider-card__selection"))
-      .toBeNull();
+    expect(within(providerWithoutJob).queryByText("For this Job")).toBeNull();
     const changedUserSnapshot = {
       ...snapshot,
       projectScope: {
@@ -1418,8 +1426,7 @@ describe("ColumnWorkspace", () => {
       name: "Providers"
     })).getByRole("article");
     expect(within(providerCard).getByText("Reference provider")).toBeTruthy();
-    expect(providerCard.querySelector(".column-provider-card__selection"))
-      .not.toBeNull();
+    expect(within(providerCard).getByText("For this Job")).toBeTruthy();
     const providerInfo = within(providerCard).getByRole("img", {
       name: "About Reference provider"
     });
