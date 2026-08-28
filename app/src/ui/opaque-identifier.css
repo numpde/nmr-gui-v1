@@ -7,22 +7,26 @@
 }
 
 .opaque-identifier code {
-  display: inline-flex;
   min-width: 0;
-  overflow: hidden;
   color: inherit;
   font: inherit;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .opaque-identifier-value__leading {
   min-width: 0;
+}
+
+.opaque-identifier[data-value-compacted="true"] code {
+  display: inline-flex;
   overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .opaque-identifier[data-value-compacted="true"]
   .opaque-identifier-value__leading {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: clip;
 }
 

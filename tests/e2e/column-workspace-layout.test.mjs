@@ -179,67 +179,6 @@ test("column workspace keeps stable column and action layout", {
     assert.equal(draftCardStyles.initial.detailsHeight,
       draftCardStyles.active.detailsHeight);
 
-    const optionalSlotLayout = await page.evaluate(() => {
-      const content = document.querySelector(".column-workspace__content");
-      if (!(content instanceof HTMLElement)) {
-        throw new Error("Column workspace content is missing.");
-      }
-
-      const cases = [
-        ["provider", "article", "detail-card column-provider-card",
-          "div", "detail-card-content", "span",
-          "column-provider-card__selection", false],
-        ["interactive", "article",
-          "detail-card column-workspace__interactive-card",
-          "div", "detail-card-content column-workspace__card-content", "div",
-          "column-workspace__actions", true],
-        ["header", "header", "column-workspace__header", "h2", "",
-          "div", "column-workspace__actions", true]
-      ];
-      return Object.fromEntries(cases.map(([
-        name, cardTag, cardClass, bodyTag, bodyClass, slotTag, slotClass,
-        collapsesEmpty
-      ]) => {
-        const card = document.createElement(cardTag);
-        card.className = cardClass;
-        const body = document.createElement(bodyTag);
-        body.className = bodyClass;
-        body.textContent = "Content";
-        card.append(body);
-        content.append(card);
-        const omitted = body.getBoundingClientRect().width;
-        const slot = document.createElement(slotTag);
-        slot.className = slotClass;
-        const action = document.createElement("button");
-        if (collapsesEmpty) card.append(slot);
-        const empty = collapsesEmpty ? {
-          bodyWidth: body.getBoundingClientRect().width,
-          display: getComputedStyle(slot).display
-        } : null;
-        slot.append(action);
-        if (!collapsesEmpty) card.append(slot);
-        const populated = {
-          bodyWidth: body.getBoundingClientRect().width,
-          slotWidth: slot.getBoundingClientRect().width
-        };
-        card.remove();
-        return [name, { omitted, empty, populated }];
-      }));
-    });
-    assert.ok(optionalSlotLayout.provider.populated.bodyWidth <
-      optionalSlotLayout.provider.omitted);
-    assert.ok(optionalSlotLayout.provider.populated.slotWidth > 0);
-    for (const layout of [
-      optionalSlotLayout.interactive,
-      optionalSlotLayout.header
-    ]) {
-      assert.notEqual(layout.empty, null);
-      assert.equal(layout.empty.display, "none");
-      assert.equal(layout.empty.bodyWidth, layout.omitted);
-      assert.ok(layout.populated.bodyWidth < layout.omitted);
-      assert.ok(layout.populated.slotWidth > 0);
-    }
-
     const longCardLayout = await columns.last().evaluate((column) => {
       const body = column.querySelector(".column-workspace__body");
       const content = column.querySelector(".column-workspace__content");

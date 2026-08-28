@@ -24,8 +24,8 @@ test("clickable cards share immediate press feedback without moving layout", {
     assert.ok(actionRest.activation.width > 0);
     assert.ok(actionRest.activation.height > 0);
     assert.ok(actionRest.activation.left <= actionRest.content.left);
-    assert.ok(actionRest.activation.right <= actionRest.actions.left);
     assert.ok(actionRest.activation.right >= actionRest.content.right);
+    assert.ok(actionRest.activation.right >= actionRest.actions.right);
     assert.ok(actionRest.activation.top <= actionRest.content.top);
     assert.notEqual(actionRest.actionTapHighlightColor, "rgba(0, 0, 0, 0)");
     assert.ok(actionRest.activation.bottom >= actionRest.content.bottom);
@@ -256,10 +256,17 @@ async function installCardFixtures(page) {
     activation.className = "column-workspace__card-activation";
     activation.dataset.cardActivation = "";
     const content = document.createElement("div");
-    content.className = "column-workspace__card-content";
-    content.textContent = "Interactive card";
+    content.className =
+      "detail-card-content column-workspace__card-content";
+    const header = document.createElement("div");
+    header.className = "detail-card-header";
+    const primary = document.createElement("div");
+    primary.className = "detail-card-header__primary";
+    primary.textContent = "Interactive card";
+    const accessories = document.createElement("div");
+    accessories.className = "detail-card-header__accessories";
     const actions = document.createElement("div");
-    actions.className = "column-workspace__actions";
+    actions.className = "detail-card-actions";
     actions.dataset.cardActions = "";
     const action = document.createElement("button");
     action.className =
@@ -267,7 +274,10 @@ async function installCardFixtures(page) {
     action.dataset.testCardAction = "";
     action.textContent = "×";
     actions.append(action);
-    interactive.append(activation, content, actions);
+    accessories.append(actions);
+    header.append(primary, accessories);
+    content.append(header);
+    interactive.append(activation, content);
 
     const result = document.createElement("article");
     result.className = "detail-card";
@@ -305,7 +315,7 @@ async function installCardFixtures(page) {
 async function interactiveCardActionPresentation(page) {
   return page.locator("[data-test-card=interactive]").evaluate((card) => {
     const activation = card.querySelector(":scope > [data-card-activation]");
-    const actions = card.querySelector(":scope > [data-card-actions]");
+    const actions = card.querySelector("[data-card-actions]");
     const content = card.querySelector(":scope > .column-workspace__card-content");
     const action = actions?.querySelector("[data-test-card-action]");
     if (

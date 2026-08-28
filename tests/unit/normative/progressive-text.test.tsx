@@ -73,13 +73,12 @@ describe("ProgressiveText", () => {
         selected: false,
         disabled: false,
         onActivate
-      }}>
-        <ProgressiveText
+      }} heading={<ProgressiveText
           presentation="card-heading"
           text="A long human-readable Analysis name"
           label="Analysis name"
-        />
-      </InteractiveCard>
+        />}
+      />
     );
 
     const reveal = screen.getByRole("button", {

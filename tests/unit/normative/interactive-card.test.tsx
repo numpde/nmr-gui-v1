@@ -106,6 +106,28 @@ describe("InteractiveCard", () => {
 
     expect(onActivate).toHaveBeenCalledOnce();
   });
+
+  it("keeps card actions independent from card activation", () => {
+    const onActivate = vi.fn();
+    const onAction = vi.fn();
+    const { getByRole } = render(
+      <InteractiveCard
+        activation={{
+          label: "Select Analysis",
+          disabled: false,
+          selected: false,
+          onActivate
+        }}
+        heading={<span>Analysis</span>}
+        actions={<button type="button" onClick={onAction}>Remove</button>}
+      />
+    );
+
+    fireEvent.click(getByRole("button", { name: "Remove" }));
+
+    expect(onAction).toHaveBeenCalledOnce();
+    expect(onActivate).not.toHaveBeenCalled();
+  });
 });
 
 function renderCard(onActivate: () => void) {
@@ -117,9 +139,8 @@ function renderCard(onActivate: () => void) {
         selected: false,
         onActivate
       }}
-    >
-      <span>Analysis</span>
-    </InteractiveCard>
+      heading={<span>Analysis</span>}
+    />
   );
 }
 
@@ -133,9 +154,8 @@ function StatefulCard() {
         selected,
         onActivate: () => setSelected(true)
       }}
-    >
-      <span>Analysis</span>
-    </InteractiveCard>
+      heading={<span>Analysis</span>}
+    />
   );
 }
 

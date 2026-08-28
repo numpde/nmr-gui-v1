@@ -14,6 +14,7 @@ import {
 import "./column-workspace.css";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
+import { DetailCardHeader } from "../../ui/DetailCardHeader";
 import { DetailCardMetadata } from "../../ui/DetailCardMetadata";
 import { DetailFacts } from "../../ui/DetailFacts";
 
@@ -788,8 +789,7 @@ function ColumnWorkspaceControls({
                 identityColorKey
               )}
               key={project.projectRef}
-            >
-              {!hasVisibleDescription ? (
+              heading={!hasVisibleDescription ? (
                 <strong>
                   <ColumnOpaqueIdentifier
                     value={project.projectRef}
@@ -797,19 +797,23 @@ function ColumnWorkspaceControls({
                   />
                 </strong>
               ) : (
-                <>
-                  <ProgressiveText
-                    presentation="card-heading"
-                    text={project.description}
-                    label={`Project description for ${project.projectRef}`}
-                  />
-                  <DetailCardMetadata>
+                <ProgressiveText
+                  presentation="card-heading"
+                  text={project.description}
+                  label={`Project description for ${project.projectRef}`}
+                />
+              )}
+            >
+              {!hasVisibleDescription ? null : (
+                <DetailFacts>
+                  <dt>Reference</dt>
+                  <dd>
                     <ColumnOpaqueIdentifier
                       value={project.projectRef}
                       label="Project reference"
                     />
-                  </DetailCardMetadata>
-                </>
+                  </dd>
+                </DetailFacts>
               )}
             </InteractiveCard>;
           })}
@@ -878,18 +882,23 @@ function ColumnWorkspaceControls({
                 identityColorKey
               )}
               key={analysisKind.analysisKindRef}
-            >
-              <ProgressiveText
-                presentation="card-heading"
-                text={analysisKind.name}
-                label={`Analysis name for ${analysisKind.analysisKindRef}`}
-              />
-              <DetailCardMetadata>
-                <ColumnOpaqueIdentifier
-                  value={analysisKind.analysisKindRef}
-                  label="Analysis kind reference"
+              heading={(
+                <ProgressiveText
+                  presentation="card-heading"
+                  text={analysisKind.name}
+                  label={`Analysis name for ${analysisKind.analysisKindRef}`}
                 />
-              </DetailCardMetadata>
+              )}
+            >
+              <DetailFacts>
+                <dt>Reference</dt>
+                <dd>
+                  <ColumnOpaqueIdentifier
+                    value={analysisKind.analysisKindRef}
+                    label="Analysis kind reference"
+                  />
+                </dd>
+              </DetailFacts>
             </InteractiveCard>
           ))}
           <ColumnCollectionState
@@ -934,23 +943,60 @@ function ColumnWorkspaceControls({
         <div className="column-workspace__content" data-horizontal-pan-background>
           {providerSelection.cards.map((card) => (
             <DetailCard
-              className="column-provider-card"
               style={providerIdentityColor(card.providerRef, identityColorKey)}
               key={card.providerRef}
             >
               <DetailCardContent>
-                <span className="column-provider-card__heading">
-                  <strong>{card.label}</strong>
-                  {card.provider === undefined ? null : (
-                    <ProviderInfo
-                      description={card.provider.providerDescription}
-                      label={card.label}
-                      tooltipId={`provider-about-${card.providerRef}`}
-                    />
-                  )}
-                </span>
+                <DetailCardHeader
+                  accessory={!providerSelection.visible ||
+                      card.selected === null
+                    ? undefined
+                    : <span className="column-provider-card__selection">
+                        {card.editable ? (
+                          <input
+                            type="checkbox"
+                            aria-label={`${card.label} selected for Job${
+                              card.unadvertised
+                                ? "; not currently advertised"
+                                : ""
+                            }`}
+                            checked={card.selected}
+                            disabled={card.editDisabled}
+                            onChange={(event) => providerSelectionPanel.actions
+                              .onToggleProvider(
+                                card.providerRef,
+                                event.currentTarget.checked
+                              )}
+                          />
+                        ) : (
+                          <span className={
+                            "column-provider-card__selection-marker"
+                          }>
+                            <span aria-hidden="true">
+                              {card.selected ? "✓" : "○"}
+                            </span>
+                            <span className="column-workspace__state-label">
+                              {card.label} is {card.selected
+                                ? "selected"
+                                : "not selected"} for Job
+                            </span>
+                          </span>
+                        )}
+                      </span>}
+                >
+                  <span className="column-provider-card__heading">
+                    <strong>{card.label}</strong>
+                    {card.provider === undefined ? null : (
+                      <ProviderInfo
+                        description={card.provider.providerDescription}
+                        label={card.label}
+                        tooltipId={`provider-about-${card.providerRef}`}
+                      />
+                    )}
+                  </span>
+                </DetailCardHeader>
                 {card.unadvertised ? (
-                  <DetailCardMetadata className="column-provider-card__availability">
+                  <DetailCardMetadata>
                     Not currently advertised
                   </DetailCardMetadata>
                 ) : card.provider === undefined ? null : (
@@ -975,36 +1021,6 @@ function ColumnWorkspaceControls({
                   </>
                 )}
               </DetailCardContent>
-              {!providerSelection.visible || card.selected === null ? null : (
-                <span className="column-provider-card__selection">
-                  {card.editable ? (
-                    <input
-                      type="checkbox"
-                      aria-label={`${card.label} selected for Job${
-                        card.unadvertised ? "; not currently advertised" : ""
-                      }`}
-                      checked={card.selected}
-                      disabled={card.editDisabled}
-                      onChange={(event) => providerSelectionPanel.actions
-                        .onToggleProvider(
-                          card.providerRef,
-                          event.currentTarget.checked
-                        )}
-                    />
-                  ) : (
-                    <span className="column-provider-card__selection-marker">
-                      <span aria-hidden="true">
-                        {card.selected ? "✓" : "○"}
-                      </span>
-                      <span className="column-workspace__state-label">
-                        {card.label} is {card.selected
-                          ? "selected"
-                          : "not selected"} for Job
-                      </span>
-                    </span>
-                  )}
-                </span>
-              )}
             </DetailCard>
           ))}
           <ColumnCollectionState

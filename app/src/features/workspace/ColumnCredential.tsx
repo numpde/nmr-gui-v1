@@ -18,7 +18,7 @@ import { ColumnArmedSymbolButton } from "./ColumnArmedSymbolButton";
 import { InteractiveCard } from "./InteractiveCard";
 import { ColumnSymbolButton } from "./ColumnSymbolButton";
 import { principalIdentityColor } from "../../ui/identity-color";
-import { DetailCardMetadata } from "../../ui/DetailCardMetadata";
+import { DetailFacts } from "../../ui/DetailFacts";
 import type {
   WorkspaceIdentityCommands,
   WorkspaceIdentitySnapshot
@@ -150,21 +150,26 @@ export const ColumnCredential = forwardRef<
               />
             </>
           )}
+          heading={(
+            <strong>
+              <ColumnOpaqueIdentifier
+                value={facts.principalRef}
+                label="principal reference"
+                copy="always"
+              />
+            </strong>
+          )}
         >
-          <strong>
-            <ColumnOpaqueIdentifier
-              value={facts.principalRef}
-              label="principal reference"
-              copy="always"
-            />
-          </strong>
-          <DetailCardMetadata>
-            <ColumnOpaqueIdentifier
-              value={facts.credentialId}
-              label="credential ID"
-              copy="always"
-            />
-          </DetailCardMetadata>
+          <DetailFacts>
+            <dt>Credential</dt>
+            <dd>
+              <ColumnOpaqueIdentifier
+                value={facts.credentialId}
+                label="credential ID"
+                copy="always"
+              />
+            </dd>
+          </DetailFacts>
         </InteractiveCard>
       ))}
       {loadingLabel === null ? null : (

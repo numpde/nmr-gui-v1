@@ -29,6 +29,10 @@ import { JobDetailsCards } from "../job-details/JobDetailsCards";
 import { ReadOnlyJobInput } from "../job-details/ReadOnlyJobInput";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
+import {
+  DetailCardActions,
+  DetailCardHeader
+} from "../../ui/DetailCardHeader";
 import { DetailFacts } from "../../ui/DetailFacts";
 import type { JobStateUpdateBinding } from "./job-state-update-panel-model";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
@@ -535,37 +539,35 @@ function ColumnJobDescriptionEditor({
 }>) {
   return (
     <div className="column-job-description-editor">
-      <div className="column-job-description-editor__primary-row">
-        <ColumnJobDescriptionInput
-          value={editor.draft}
-          readOnly={editor.busy}
-          invalid={editor.invalid}
-          describedBy="column-job-description-status"
-          onChange={editor.changeDraft}
+      <ColumnJobDescriptionInput
+        value={editor.draft}
+        readOnly={editor.busy}
+        invalid={editor.invalid}
+        describedBy="column-job-description-status"
+        onChange={editor.changeDraft}
+      />
+      <DetailCardActions>
+        <ColumnSymbolButton
+          label={editor.saveLabel}
+          symbol={<SaveDescriptionIcon />}
+          busy={editor.busy}
+          disabled={editor.saveDisabled}
+          onClick={() => actions.onSaveDescription(editor.draft)}
         />
-        <div className="column-workspace__actions column-job-description-editor__actions">
-          <ColumnSymbolButton
-            label={editor.saveLabel}
-            symbol={<SaveDescriptionIcon />}
-            busy={editor.busy}
-            disabled={editor.saveDisabled}
-            onClick={() => actions.onSaveDescription(editor.draft)}
-          />
-          <ColumnSymbolButton
-            label={selected.descriptionUpdate.kind === "preparing"
-              ? "Cancel preparation"
-              : "Reset"}
-            symbol={<ResetDescriptionIcon />}
-            busy={false}
-            disabled={selected.descriptionUpdate.kind === "preparing"
-              ? false
-              : !editor.changed || editor.busy}
-            onClick={selected.descriptionUpdate.kind === "preparing"
-              ? actions.onCancelDescriptionPreparation
-              : editor.resetDraft}
-          />
-        </div>
-      </div>
+        <ColumnSymbolButton
+          label={selected.descriptionUpdate.kind === "preparing"
+            ? "Cancel preparation"
+            : "Reset"}
+          symbol={<ResetDescriptionIcon />}
+          busy={false}
+          disabled={selected.descriptionUpdate.kind === "preparing"
+            ? false
+            : !editor.changed || editor.busy}
+          onClick={selected.descriptionUpdate.kind === "preparing"
+            ? actions.onCancelDescriptionPreparation
+            : editor.resetDraft}
+        />
+      </DetailCardActions>
       {editor.remoteChanged ? (
         <span role="alert">
           The saved description changed. Reset to discard your draft and use
@@ -668,7 +670,7 @@ function JobProviderSelection({
       aria-label="Job providers"
     >
       <DetailCardContent>
-        <strong>Providers</strong>
+        <DetailCardHeader><strong>Providers</strong></DetailCardHeader>
         <div
           className="column-job-providers__summary"
           aria-live="polite"
@@ -683,57 +685,57 @@ function JobProviderSelection({
             <span>{summary}</span>
           )}
         </div>
-        <div className="column-workspace__actions column-job-providers__actions">
-        {state.kind === "unknown" || state.kind === "unconfirmed" ? (
-          <ColumnSymbolButton
-            label="Load provider selection"
-            symbol={<ReloadIcon />}
-            busy={loadAction.busy}
-            disabled={loadAction.blocked}
-            onClick={actions.onRead}
-          />
-        ) : state.kind === "ready" ? (
-          <ColumnSymbolButton
-            label="Edit provider selection"
-            symbol={<EditIcon />}
-            busy={false}
-            disabled={state.editDisabled}
-            onClick={actions.onBeginEdit}
-          />
-        ) : state.kind === "saving" ? (
-          <>
+        <DetailCardActions>
+          {state.kind === "unknown" || state.kind === "unconfirmed" ? (
             <ColumnSymbolButton
-              label="Save provider selection"
-              symbol={<SaveDescriptionIcon />}
-              busy
-              disabled={false}
+              label="Load provider selection"
+              symbol={<ReloadIcon />}
+              busy={loadAction.busy}
+              disabled={loadAction.blocked}
+              onClick={actions.onRead}
             />
+          ) : state.kind === "ready" ? (
             <ColumnSymbolButton
-              label="Cancel provider selection edit"
-              symbol={<ResetDescriptionIcon />}
+              label="Edit provider selection"
+              symbol={<EditIcon />}
               busy={false}
-              disabled
+              disabled={state.editDisabled}
+              onClick={actions.onBeginEdit}
             />
-          </>
-        ) : (
-          <>
-            <ColumnSymbolButton
-              label="Save provider selection"
-              symbol={<SaveDescriptionIcon />}
-              busy={false}
-              disabled={state.saveDisabled}
-              onClick={editActions.onApplyEdit}
-            />
-            <ColumnSymbolButton
-              label="Cancel provider selection edit"
-              symbol={<ResetDescriptionIcon />}
-              busy={false}
-              disabled={false}
-              onClick={editActions.onDiscardEdit}
-            />
-          </>
-        )}
-        </div>
+          ) : state.kind === "saving" ? (
+            <>
+              <ColumnSymbolButton
+                label="Save provider selection"
+                symbol={<SaveDescriptionIcon />}
+                busy
+                disabled={false}
+              />
+              <ColumnSymbolButton
+                label="Cancel provider selection edit"
+                symbol={<ResetDescriptionIcon />}
+                busy={false}
+                disabled
+              />
+            </>
+          ) : (
+            <>
+              <ColumnSymbolButton
+                label="Save provider selection"
+                symbol={<SaveDescriptionIcon />}
+                busy={false}
+                disabled={state.saveDisabled}
+                onClick={editActions.onApplyEdit}
+              />
+              <ColumnSymbolButton
+                label="Cancel provider selection edit"
+                symbol={<ResetDescriptionIcon />}
+                busy={false}
+                disabled={false}
+                onClick={editActions.onDiscardEdit}
+              />
+            </>
+          )}
+        </DetailCardActions>
       </DetailCardContent>
     </DetailCard>
   );
@@ -839,7 +841,9 @@ function JobDescriptionRecovery({
   return (
     <DetailCard as="section" aria-label="Description recovery">
       <DetailCardContent>
-        <strong>Description recovery</strong>
+        <DetailCardHeader>
+          <strong>Description recovery</strong>
+        </DetailCardHeader>
         <span role="status">{recovery.message}</span>
         <DetailFacts>
           <JobFact label="Job" value={recovery.jobRef} identifierLabel="Job reference" />
@@ -847,7 +851,9 @@ function JobDescriptionRecovery({
           <JobFact label="Principal" value={recovery.actorRef} identifierLabel="Principal reference" />
           <JobFact label="API origin" value={recovery.apiOrigin} />
         </DetailFacts>
-        <JobRecoveryActions recovery={recovery} actions={actions} />
+        <DetailCardActions>
+          <JobRecoveryActions recovery={recovery} actions={actions} />
+        </DetailCardActions>
       </DetailCardContent>
     </DetailCard>
   );

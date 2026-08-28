@@ -177,7 +177,14 @@ describe("ResultViewer", () => {
     expect(within(resultDetails).getByText("5 bytes")).toBeTruthy();
     expect(within(resultDetails).getAllByRole("term").map((term) =>
       term.textContent
-    )).toEqual(["Execution attempt", "Created", "SHA-256"]);
+    )).toEqual([
+      "Reference",
+      "Provider",
+      "Size",
+      "Execution attempt",
+      "Created",
+      "SHA-256"
+    ]);
     expect(await screen.findByText("hello")).toBeTruthy();
   });
 

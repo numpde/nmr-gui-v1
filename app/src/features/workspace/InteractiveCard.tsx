@@ -10,6 +10,9 @@ import {
 import type { IdentityColorStyle } from "../../ui/identity-color";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
+import {
+  DetailCardHeader
+} from "../../ui/DetailCardHeader";
 
 type PointerGesture = {
   clientX: number;
@@ -38,12 +41,16 @@ export function InteractiveCard({
   activation,
   className,
   children,
+  heading,
+  headingAccessory,
   identityColor
 }: Readonly<{
   actions?: ReactNode;
   activation: InteractiveCardActivation;
   className?: string;
-  children: ReactNode;
+  children?: ReactNode;
+  heading: ReactNode;
+  headingAccessory?: ReactNode;
   identityColor?: IdentityColorStyle;
 }>) {
   const activationButton = useRef<HTMLButtonElement>(null);
@@ -185,13 +192,14 @@ export function InteractiveCard({
         }}
       />
       <DetailCardContent className="column-workspace__card-content">
+        <DetailCardHeader
+          accessory={headingAccessory}
+          actions={actions}
+        >
+          {heading}
+        </DetailCardHeader>
         {children}
       </DetailCardContent>
-      {actions === undefined ? null : (
-        <div className="column-workspace__actions" data-card-actions>
-          {actions}
-        </div>
-      )}
     </DetailCard>
   );
 }

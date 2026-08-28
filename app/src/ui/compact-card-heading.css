@@ -1,15 +1,4 @@
 .compact-card-heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  min-width: 0;
-}
-
-.compact-card-heading:has(> strong + *) {
-  gap: 0.5rem;
-}
-
-.compact-card-heading > strong {
   display: -webkit-box;
   min-width: 0;
   overflow: hidden;

@@ -55,7 +55,9 @@ function expectTransientMutationControl(
   });
   expect(control.disabled).toBe(true);
   expect(control.getAttribute("aria-busy")).toBe("true");
-  const separateProgress = Array.from(container.querySelectorAll(
+  const controlGroup = control.parentElement;
+  if (controlGroup === null) throw new Error(`${label} has no control group.`);
+  const separateProgress = Array.from(controlGroup.querySelectorAll(
     '[role="status"], [aria-live]'
   )).filter((element) => element.textContent?.trim() !== "");
   expect(separateProgress).toEqual([]);
@@ -788,9 +790,7 @@ describe("ColumnWorkspace", () => {
     expect(within(savingProviderSelection).getByText("0 providers selected"))
       .toBeTruthy();
     expectTransientMutationControl(
-      within(savingProviderSelection).getByRole("button", {
-        name: "Save provider selection"
-      }).closest<HTMLElement>(".column-workspace__actions")!,
+      savingProviderSelection,
       "Save provider selection"
     );
     view.rerender(

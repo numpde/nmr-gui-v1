@@ -3,7 +3,7 @@ import {
   StatusIcon,
   type StatusMarkKind
 } from "../../ui/StatusDisplay";
-import { DetailCardMetadata } from "../../ui/DetailCardMetadata";
+import { DetailFacts } from "../../ui/DetailFacts";
 import { CompactCardHeading } from "../../ui/CompactCardHeading";
 import { jobStateDisplay } from "../job-details/job-state-display";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
@@ -66,31 +66,33 @@ export function ColumnJobCard({
     {...(source.kind === "submission"
       ? { className: "column-job-card--submission" }
       : {})}
+    heading={(
+      <CompactCardHeading
+        title={content.title}
+      >
+        {content.title}
+      </CompactCardHeading>
+    )}
+    headingAccessory={(
+      <StatusIcon {...content.status} className="column-job-card__status" />
+    )}
   >
-    <CompactCardHeading
-      title={content.title}
-      accessory={(
-        <StatusIcon {...content.status} className="column-job-card__status" />
-      )}
-    >
-      {content.title}
-    </CompactCardHeading>
-    <DetailCardMetadata>
-      {content.reference.kind === "missing"
-        ? <MissingJobCardFact label={content.reference.label} />
-        : <ColumnOpaqueIdentifier
-            value={content.reference.value}
-            label={content.reference.label}
-          />}
-    </DetailCardMetadata>
-    <DetailCardMetadata>
-      {content.analysisKindRef === null
+    <DetailFacts>
+      <dt>Analysis</dt>
+      <dd>{content.analysisKindRef === null
         ? <MissingJobCardFact label="Analysis kind not selected" />
         : <ColumnOpaqueIdentifier
             value={content.analysisKindRef}
             label="Analysis kind reference"
-          />}
-    </DetailCardMetadata>
+          />}</dd>
+      <dt>Reference</dt>
+      <dd>{content.reference.kind === "missing"
+        ? <MissingJobCardFact label={content.reference.label} />
+        : <ColumnOpaqueIdentifier
+            value={content.reference.value}
+            label={content.reference.label}
+          />}</dd>
+    </DetailFacts>
   </InteractiveCard>;
 }
 

@@ -3,6 +3,7 @@ import type {
 } from "../../api/job-execution-attempt-list";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
+import { DetailCardHeader } from "../../ui/DetailCardHeader";
 import { DetailFacts } from "../../ui/DetailFacts";
 import { providerIdentityColor } from "../../ui/identity-color";
 import { StatusDisplay } from "../../ui/StatusDisplay";
@@ -25,7 +26,9 @@ export function ColumnExecutionAttempt({
       style={providerIdentityColor(attempt.providerRef, identityColorKey)}
     >
       <DetailCardContent>
-        <strong><StatusDisplay {...stateDisplay(attempt.state)} /></strong>
+        <DetailCardHeader>
+          <strong><StatusDisplay {...stateDisplay(attempt.state)} /></strong>
+        </DetailCardHeader>
         <DetailFacts>
           <dt>Provider</dt>
           <dd>

@@ -281,17 +281,6 @@
   padding: 0.75rem;
 }
 
-.column-provider-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  column-gap: 0.35rem;
-}
-
-.column-provider-card:has(> .column-provider-card__selection) {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-
 .column-provider-card__selection {
   display: grid;
   place-items: center;
@@ -382,16 +371,7 @@
 
 .detail-card.column-workspace__interactive-card {
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  column-gap: 0.35rem;
   padding: 0;
-}
-
-.column-workspace__interactive-card:has(
-  > .column-workspace__actions:not(:empty)
-) {
-  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .column-job-card--submission {
@@ -433,13 +413,6 @@
   outline: 0;
   background: transparent;
   pointer-events: none;
-}
-
-.column-workspace__interactive-card:has(
-  > .column-workspace__actions:not(:empty)
-) > .column-workspace__card-activation {
-  grid-column: 1 / 2;
-  grid-row: 1 / 2;
 }
 
 .column-workspace__card-content {
@@ -493,14 +466,6 @@
 .column-workspace__card-content > * {
   min-width: 0;
   max-width: 100%;
-}
-
-.column-workspace__interactive-card > .column-workspace__actions {
-  position: relative;
-  z-index: 1;
-  align-self: start;
-  justify-content: flex-end;
-  padding: 0.75rem 0.75rem 0.75rem 0;
 }
 
 .column-workspace-viewport[data-panning="true"],
@@ -592,24 +557,6 @@
   gap: 0.5rem;
 }
 
-.column-job-description-editor__primary-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 0.5rem;
-  min-width: 0;
-}
-
-@container job-details-summary (max-width: 13rem) {
-  .column-job-description-editor__primary-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .column-job-description-editor__actions {
-    justify-self: end;
-  }
-}
-
 .column-job-description-input {
   box-sizing: border-box;
   width: 100%;
@@ -650,11 +597,6 @@
   min-width: 0;
   overflow-wrap: anywhere;
   font-size: 0.875rem;
-}
-
-.column-workspace__actions.column-job-description-editor__actions {
-  flex-wrap: nowrap;
-  min-height: var(--column-control-size);
 }
 
 .column-job-card__status {

@@ -6,7 +6,9 @@
 
 .detail-facts {
   display: grid;
-  grid-template-columns: fit-content(9rem) minmax(0, 1fr);
+  grid-template-columns:
+    fit-content(var(--detail-fact-label-width))
+    minmax(0, 1fr);
   gap: 0.35rem 0.75rem;
   width: 100%;
   min-width: 0;
