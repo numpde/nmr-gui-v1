@@ -59,7 +59,7 @@ describe("ProgressiveText", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("reveals a long card heading without activating its card", () => {
+  it("reveals a long Project description without activating its card", () => {
     vi.spyOn(HTMLElement.prototype, "scrollHeight", "get")
       .mockReturnValue(128);
     vi.spyOn(HTMLElement.prototype, "clientHeight", "get")
@@ -69,25 +69,25 @@ describe("ProgressiveText", () => {
     const onActivate = vi.fn();
     render(
       <InteractiveCard activation={{
-        label: "Select Analysis",
+        label: "Select Project",
         selected: false,
         disabled: false,
         onActivate
       }} heading={<ProgressiveText
           presentation="card-heading"
-          text="A long human-readable Analysis name"
-          label="Analysis name"
+          text="A long human-readable Project description"
+          label="Project description"
         />}
       />
     );
 
     const reveal = screen.getByRole("button", {
-      name: "Show more of Analysis name"
+      name: "Show more of Project description"
     });
     fireEvent.click(reveal);
     expect(onActivate).not.toHaveBeenCalled();
     expect(screen.getByRole("button", {
-      name: "Show less of Analysis name"
+      name: "Show less of Project description"
     })).toBe(reveal);
     expect(reveal.getAttribute("aria-expanded")).toBe("true");
   });

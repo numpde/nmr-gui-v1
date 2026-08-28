@@ -882,13 +882,7 @@ function ColumnWorkspaceControls({
                 identityColorKey
               )}
               key={analysisKind.analysisKindRef}
-              heading={(
-                <ProgressiveText
-                  presentation="card-heading"
-                  text={analysisKind.name}
-                  label={`Analysis name for ${analysisKind.analysisKindRef}`}
-                />
-              )}
+              heading={<strong>{analysisKind.name}</strong>}
             >
               <DetailFacts>
                 <dt>Reference</dt>
