@@ -77,40 +77,26 @@
 }
 
 @container (max-width: 16rem) {
-  .result-details--summary {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: repeat(4, auto) auto;
-  }
-
-  .result-details--summary > :is(
-    .result-details__link,
-    .result-details__summary
-  ) {
-    grid-row: 1 / 5;
-  }
-
   .result-details--summary .result-details__reference-fact {
-    grid-row: 2 / 4;
+    grid-column: 1 / 3;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    gap: 0.1rem;
   }
 
-  .result-details--summary .result-details__reference-fact > dt,
+  .result-details--summary .result-details__reference-fact > :is(dt, dd),
   .result-details--summary .result-details__context-facts > dt {
     grid-column: 1 / -1;
   }
 
-  .result-details--summary .result-details__reference-fact > dd,
   .result-details--summary .result-details__context-facts > dd {
-    grid-column: 1;
-  }
-
-  .result-details--summary .result-details__context-facts {
     grid-column: 1 / -1;
-    grid-row: 4;
   }
 
   .result-details--summary > .copy-value-button {
-    grid-column: 2;
-    grid-row: 3;
+    grid-column: 3;
+    grid-row: 2;
+    align-self: end;
   }
 }
 

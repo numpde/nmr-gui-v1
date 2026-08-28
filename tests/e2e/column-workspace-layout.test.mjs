@@ -211,6 +211,159 @@ test("column workspace keeps stable column and action layout", {
     );
     assert.deepEqual(populatedWidths, narrowWidths);
 
+    const resultFactLayouts = await page.evaluate(() => {
+      const viewport = document.querySelector(".column-workspace-viewport");
+      const resultContent = document.querySelector(
+        ".column-workspace__column:last-child .column-workspace__content"
+      );
+      if (!(viewport instanceof HTMLElement) ||
+          !(resultContent instanceof HTMLElement)) {
+        throw new Error("Results column layout is incomplete.");
+      }
+
+      const card = document.createElement("article");
+      card.className = "detail-card result-details result-details--summary";
+      const link = document.createElement("a");
+      link.className = "detail-card-content result-details__link";
+      link.dataset.cardActivation = "";
+      link.href = "#result-layout-fixture";
+      const header = document.createElement("div");
+      header.className = "detail-card-header";
+      const headerPrimary = document.createElement("div");
+      headerPrimary.className = "detail-card-header__primary";
+      const heading = document.createElement("strong");
+      heading.textContent = "example.structure_candidates.result.v1";
+      headerPrimary.append(heading);
+      header.append(headerPrimary);
+      link.append(header);
+
+      function appendFacts(className, facts) {
+        const list = document.createElement("dl");
+        list.className = `detail-facts ${className}`;
+        for (const [label, value] of facts) {
+          const term = document.createElement("dt");
+          term.textContent = label;
+          const definition = document.createElement("dd");
+          definition.textContent = value;
+          list.append(term, definition);
+        }
+        link.append(list);
+      }
+
+      appendFacts("result-details__reference-fact", [[
+        "Reference",
+        `analysis_result:sha256:${"a".repeat(64)}`
+      ]]);
+      appendFacts("result-details__context-facts", [
+        ["Provider", "provider:example"],
+        ["Size", "7,617 bytes"],
+        ["Future fact", "A value introduced after this layout was written"],
+        ["Another fact", "Another independently sized value"]
+      ]);
+      const copy = document.createElement("button");
+      copy.className = "copy-value-button";
+      copy.setAttribute("aria-label", "Copy Result reference");
+      const disclosure = document.createElement("div");
+      disclosure.className = "inline-disclosure";
+      const disclosureToggle = document.createElement("button");
+      disclosureToggle.className = "inline-disclosure__toggle";
+      disclosureToggle.textContent = "Details";
+      disclosure.append(disclosureToggle);
+      card.append(link, copy, disclosure);
+      resultContent.append(card);
+
+      function rectangle(element) {
+        const { left, top, right, bottom } = element.getBoundingClientRect();
+        return { left, top, right, bottom };
+      }
+
+      const layouts = [16, 28].map((width) => {
+        viewport.style.setProperty(
+          "--column-workspace-column-width",
+          `${width}rem`
+        );
+        const pairs = Array.from(card.querySelectorAll(
+          ":is(.result-details__reference-fact, " +
+          ".result-details__context-facts) > dt"
+        )).map((term) => {
+          const definition = term.nextElementSibling;
+          if (!(definition instanceof HTMLElement) ||
+              definition.tagName !== "DD") {
+            throw new Error(`${term.textContent} has no definition.`);
+          }
+          const termBounds = rectangle(term);
+          const definitionBounds = rectangle(definition);
+          return {
+            label: term.textContent,
+            term: termBounds,
+            definition: definitionBounds,
+            union: {
+              left: Math.min(termBounds.left, definitionBounds.left),
+              top: Math.min(termBounds.top, definitionBounds.top),
+              right: Math.max(termBounds.right, definitionBounds.right),
+              bottom: Math.max(termBounds.bottom, definitionBounds.bottom)
+            }
+          };
+        });
+        return {
+          width,
+          card: rectangle(card),
+          header: rectangle(header),
+          copy: rectangle(copy),
+          disclosure: rectangle(disclosure),
+          overflow: [card, link, ...card.querySelectorAll("dl")].map(
+            (element) => ({
+              clientWidth: element.clientWidth,
+              scrollWidth: element.scrollWidth
+            })
+          ),
+          pairs
+        };
+      });
+      viewport.style.removeProperty("--column-workspace-column-width");
+      card.remove();
+      return layouts;
+    });
+
+    function rectanglesOverlap(first, second) {
+      return Math.min(first.right, second.right) -
+          Math.max(first.left, second.left) > 0.5 &&
+        Math.min(first.bottom, second.bottom) -
+          Math.max(first.top, second.top) > 0.5;
+    }
+
+    for (const layout of resultFactLayouts) {
+      assert.ok(layout.overflow.every(({ clientWidth, scrollWidth }) =>
+        scrollWidth <= clientWidth + 1
+      ), `${layout.width}rem: Result summary has horizontal overflow`);
+      for (const pair of layout.pairs) {
+        assert.equal(rectanglesOverlap(pair.term, pair.definition), false,
+          `${layout.width}rem: ${pair.label} label overlaps its value`);
+        assert.equal(rectanglesOverlap(layout.header, pair.union), false,
+          `${layout.width}rem: Result heading overlaps ${pair.label}`);
+        assert.equal(rectanglesOverlap(layout.copy, pair.union), false,
+          `${layout.width}rem: Result copy control overlaps ${pair.label}`);
+      }
+      for (let index = 1; index < layout.pairs.length; index += 1) {
+        const previous = layout.pairs[index - 1];
+        const current = layout.pairs[index];
+        assert.equal(rectanglesOverlap(previous.union, current.union), false,
+          `${layout.width}rem: ${previous.label} overlaps ${current.label}`);
+      }
+      const finalFact = layout.pairs.at(-1);
+      assert.notEqual(finalFact, undefined);
+      assert.equal(rectanglesOverlap(finalFact.union, layout.disclosure), false,
+        `${layout.width}rem: Result facts overlap the disclosure`);
+      assert.equal(rectanglesOverlap(layout.header, layout.disclosure), false,
+        `${layout.width}rem: Result heading overlaps the disclosure`);
+      assert.equal(rectanglesOverlap(layout.copy, layout.disclosure), false,
+        `${layout.width}rem: Result copy control overlaps the disclosure`);
+      assert.ok(layout.disclosure.bottom <= layout.card.bottom + 0.5);
+    }
+    assert.ok(resultFactLayouts[0].card.right -
+      resultFactLayouts[0].card.left < resultFactLayouts[1].card.right -
+      resultFactLayouts[1].card.left);
+
     const narrowLayout = await page.evaluate(() => {
       const viewport = document.querySelector(".column-workspace-viewport");
       if (!(viewport instanceof HTMLElement)) return null;
