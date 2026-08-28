@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ProgressiveText } from "../../../src/features/workspace/ProgressiveText";
+import { InteractiveCard } from "../../../src/features/workspace/InteractiveCard";
 
 afterEach(() => {
   cleanup();
@@ -32,7 +33,7 @@ describe("ProgressiveText", () => {
     });
     expect(reveal.getAttribute("aria-controls")).toBe(content.id);
     expect(reveal.textContent).toBe("More");
-    expect(reveal.hasAttribute("aria-expanded")).toBe(false);
+    expect(reveal.getAttribute("aria-expanded")).toBe("false");
 
     reveal.focus();
     fireEvent.click(reveal);
@@ -50,11 +51,45 @@ describe("ProgressiveText", () => {
       name: "Show more of provider report"
     })).toBe(reveal);
     expect(reveal.textContent).toBe("More");
-    expect(reveal.hasAttribute("aria-expanded")).toBe(false);
+    expect(reveal.getAttribute("aria-expanded")).toBe("false");
 
     view.rerender(
       <ProgressiveText text="Brief text" label="provider report" />
     );
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("reveals a long card heading without activating its card", () => {
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get")
+      .mockReturnValue(128);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return Number(this.style.getPropertyValue("-webkit-line-clamp")) * 16;
+      });
+    const onActivate = vi.fn();
+    render(
+      <InteractiveCard activation={{
+        label: "Select Analysis",
+        selected: false,
+        disabled: false,
+        onActivate
+      }}>
+        <ProgressiveText
+          presentation="card-heading"
+          text="A long human-readable Analysis name"
+          label="Analysis name"
+        />
+      </InteractiveCard>
+    );
+
+    const reveal = screen.getByRole("button", {
+      name: "Show more of Analysis name"
+    });
+    fireEvent.click(reveal);
+    expect(onActivate).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", {
+      name: "Show less of Analysis name"
+    })).toBe(reveal);
+    expect(reveal.getAttribute("aria-expanded")).toBe("true");
   });
 });

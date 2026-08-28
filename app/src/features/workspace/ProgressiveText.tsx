@@ -7,25 +7,32 @@ import {
 
 import "./progressive-text.css";
 
-const PREVIEW_LINE_COUNT = 3;
-const REVEAL_LINE_COUNT = 12;
+const PRESENTATIONS = {
+  body: { previewLineCount: 3, revealLineCount: 12 },
+  "card-heading": { previewLineCount: 2, revealLineCount: 6 }
+} as const;
+
+type ProgressiveTextPresentation = keyof typeof PRESENTATIONS;
 
 export function ProgressiveText({
   label,
+  presentation = "body",
   text
 }: Readonly<{
   label: string;
+  presentation?: ProgressiveTextPresentation;
   text: string;
 }>) {
-  const [visibleLineCount, setVisibleLineCount] = useState(PREVIEW_LINE_COUNT);
+  const { previewLineCount, revealLineCount } = PRESENTATIONS[presentation];
+  const [visibleLineCount, setVisibleLineCount] = useState(previewLineCount);
   const [hasMore, setHasMore] = useState(false);
-  const contentElement = useRef<HTMLParagraphElement>(null);
+  const contentElement = useRef<HTMLElement>(null);
   const contentId = useId();
-  const expanded = visibleLineCount > PREVIEW_LINE_COUNT;
+  const expanded = visibleLineCount > previewLineCount;
 
   useLayoutEffect(() => {
-    setVisibleLineCount(PREVIEW_LINE_COUNT);
-  }, [text]);
+    setVisibleLineCount(previewLineCount);
+  }, [previewLineCount, text]);
 
   useLayoutEffect(() => {
     const element = contentElement.current;
@@ -42,27 +49,36 @@ export function ProgressiveText({
 
   const revealMoreOrCollapse = () => {
     if (hasMore) {
-      setVisibleLineCount((current) => current + REVEAL_LINE_COUNT);
+      setVisibleLineCount((current) => current + revealLineCount);
       return;
     }
     setHasMore(true);
-    setVisibleLineCount(PREVIEW_LINE_COUNT);
+    setVisibleLineCount(previewLineCount);
   };
 
   return <div className="progressive-text">
-    <p
-      ref={contentElement}
-      id={contentId}
-      className="progressive-text__content"
-      style={{ WebkitLineClamp: visibleLineCount }}
-    >{text}</p>
+    {presentation === "card-heading" ? (
+      <strong
+        ref={contentElement}
+        id={contentId}
+        className="progressive-text__content"
+        style={{ WebkitLineClamp: visibleLineCount }}
+      >{text}</strong>
+    ) : (
+      <p
+        ref={contentElement}
+        id={contentId}
+        className="progressive-text__content"
+        style={{ WebkitLineClamp: visibleLineCount }}
+      >{text}</p>
+    )}
     {hasMore || expanded ? (
       <button
         type="button"
         className="progressive-text__toggle"
         aria-label={`${hasMore ? "Show more" : "Show less"} of ${label}`}
         aria-controls={contentId}
-        {...(hasMore ? {} : { "aria-expanded": true })}
+        aria-expanded={expanded}
         onClick={revealMoreOrCollapse}
       >{hasMore ? "More" : "Less"}</button>
     ) : null}

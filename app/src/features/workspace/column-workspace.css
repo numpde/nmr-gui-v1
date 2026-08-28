@@ -490,7 +490,6 @@
   }
 }
 
-.column-workspace .detail-card > :is(strong, span, small),
 .column-workspace__card-content > * {
   min-width: 0;
   max-width: 100%;

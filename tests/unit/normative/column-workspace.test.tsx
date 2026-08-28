@@ -1437,7 +1437,7 @@ describe("ColumnWorkspace", () => {
       name: "Show more of Reference provider offering"
     });
     expect(revealProviderOffering.textContent).toBe("More");
-    expect(revealProviderOffering.hasAttribute("aria-expanded")).toBe(false);
+    expect(revealProviderOffering.getAttribute("aria-expanded")).toBe("false");
     expect(revealProviderOffering.getAttribute("aria-controls"))
       .toBe(providerOffering.id);
     const attemptsColumn = screen.getByRole("region", { name: "Attempts" });
