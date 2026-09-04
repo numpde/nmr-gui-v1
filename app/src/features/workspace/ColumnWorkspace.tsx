@@ -729,7 +729,9 @@ function ColumnWorkspaceControls({
     beginEditAllowed: beginProviderEditAllowed
   });
   const providerSelection = columnJobProviderSelection(
-    providerSelectionPanel.model,
+    jobDetailsTarget === "selected-job"
+      ? providerSelectionPanel.model
+      : { kind: "hidden" },
     providerSelectionPanel.providerDirectory,
     beginProviderEditAllowed
   );

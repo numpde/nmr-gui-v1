@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { AnalysisProviderListItem } from "../../../src/api/analysis-provider-list";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireJobDescription } from "../../../src/api/job-description";
 import { JOB_CANCELLATION_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
@@ -74,6 +75,19 @@ function expectInterruptionControl(
   expect(container.querySelector('[role="status"], [aria-live]')).toBeNull();
 }
 
+function expectProviderDirectoryOnly(
+  container: HTMLElement,
+  expectedProviders: readonly AnalysisProviderListItem[]
+): void {
+  const cards = within(container).queryAllByRole("article");
+  expect(cards).toHaveLength(expectedProviders.length);
+  for (const provider of expectedProviders) {
+    const reference = within(container).getByLabelText(provider.providerRef);
+    expect(cards).toContain(reference.closest("article"));
+  }
+  expect(within(container).queryByText("For this Job")).toBeNull();
+}
+
 describe("ColumnWorkspace", () => {
   it("presents collection failures in the context of the blocked load", () => {
     type Failure = Parameters<typeof columnFailureMessage>[1];
@@ -120,6 +134,9 @@ describe("ColumnWorkspace", () => {
       "job:00000000000000000000000000000002"
     );
     const provider = providerRef("provider:reference");
+    const historicalSelectedProvider = providerRef(
+      "provider:historical-selection"
+    );
     const attempt = executionAttemptRef(
       `execution_attempt:sha256:${"a".repeat(64)}`
     );
@@ -1189,10 +1206,13 @@ describe("ColumnWorkspace", () => {
       } as unknown as WorkspaceSnapshot}
       commands={commands}
     />);
-    const providerWithoutJob = within(screen.getByRole("region", {
+    const providerWithoutJob = screen.getByRole("region", {
       name: "Providers"
-    })).getByRole("article");
-    expect(within(providerWithoutJob).queryByText("For this Job")).toBeNull();
+    });
+    expectProviderDirectoryOnly(
+      providerWithoutJob,
+      providerDirectoryState.providers
+    );
     const changedUserSnapshot = {
       ...snapshot,
       projectScope: {
@@ -1804,9 +1824,35 @@ describe("ColumnWorkspace", () => {
       name: "Add user"
     });
     expect(openAddUserButton.disabled).toBe(true);
+    const selectedJobWithHistoricalProviderMembership = {
+      ...snapshot,
+      jobScoped: {
+        ...snapshot.jobScoped,
+        providerSelection: {
+          workflow: {
+            status: "ready" as const,
+            scope: jobScope,
+            currentProviderRefs: [provider, historicalSelectedProvider]
+          },
+          recovery: null
+        }
+      }
+    } satisfies WorkspaceSnapshot;
     view.rerender(
-      <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
+      <ColumnWorkspaceView
+        snapshot={selectedJobWithHistoricalProviderMembership}
+        commands={commands}
+      />
     );
+    const providersWithSelectedJob = screen.getByRole("region", {
+      name: "Providers"
+    });
+    expect(within(providersWithSelectedJob).getByText(
+      historicalSelectedProvider
+    ))
+      .toBeTruthy();
+    expect(within(providersWithSelectedJob).queryAllByRole("article"))
+      .toHaveLength(2);
     const addJobButton = screen.getByRole<HTMLButtonElement>("button", {
       name: "Add job"
     });
@@ -1819,11 +1865,34 @@ describe("ColumnWorkspace", () => {
       name: "Select Job submission"
     });
     expect(newJobSelection.getAttribute("aria-pressed")).toBe("true");
+    const providersForNewJob = screen.getByRole("region", {
+      name: "Providers"
+    });
+    expectProviderDirectoryOnly(
+      providersForNewJob,
+      providerDirectoryState.providers
+    );
     const draftDescription = within(jobDetails).getByRole("textbox", {
       name: "Job description"
     });
     expect(draftDescription).toBe(document.activeElement);
     fireEvent.click(jobSelection);
+    const providersForSelectedJob = screen.getByRole("region", {
+      name: "Providers"
+    });
+    const historicalProviderCard = within(providersForSelectedJob)
+      .getByText(historicalSelectedProvider).closest("article");
+    if (historicalProviderCard === null) {
+      throw new Error("Missing historical Provider card for selected Job.");
+    }
+    expect(within(historicalProviderCard).getByText("For this Job"))
+      .toBeTruthy();
+    expect(within(historicalProviderCard).getByText("Selected")).toBeTruthy();
+    expect(within(historicalProviderCard).getByText(
+      "Not currently advertised"
+    )).toBeTruthy();
+    expect(within(providersForSelectedJob).queryAllByRole("article"))
+      .toHaveLength(2);
     expect(within(jobDetails).getByRole<HTMLButtonElement>("button", {
       name: "New from this"
     }).disabled).toBe(true);
