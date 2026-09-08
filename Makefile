@@ -220,6 +220,8 @@ help:
 		'  make tests/repo-checks                       Run repository posture checks.' \
 		'  make tests/browser                           Exercise production browser boundaries and dev/web molecule rendering.' \
 		'  make tests/signed-job-lifecycle              Exercise one real signed Job lifecycle in Chromium against an ephemeral API.' \
+		'  make tests/signed-upload-lifecycle           Prove browser Upload transfer and recovery against a disposable API and store.' \
+		'    NMR_API_TEST_REVISION=<commit>             Select an API revision matching api-contract; defaults to its local origin/main ref.' \
 		'  make tests/depiction-references/update       Regenerate browser-rendered molecule images for review.' \
 		'  make tests/integration-runtime               Rehearse all edge-wizard lanes on Docker.' \
 		'  make api-contract/check-from-api-repo        Check the API snapshot against ../nmr-api-v1 HEAD.' \
@@ -939,14 +941,20 @@ tests/browser: guard-molecule-reference-receipt
 tests/signed-job-lifecycle:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/signed-job-lifecycle)
 
-_tests/signed-job-lifecycle: guard-docker-base-images/browser-present _web/image/build-from-source
+.PHONY: tests/signed-upload-lifecycle _tests/signed-upload-lifecycle
+tests/signed-upload-lifecycle:
+	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/signed-upload-lifecycle)
+
+_tests/signed-job-lifecycle: SIGNED_LIFECYCLE_SCENARIO = job
+_tests/signed-upload-lifecycle: SIGNED_LIFECYCLE_SCENARIO = upload
+_tests/signed-job-lifecycle _tests/signed-upload-lifecycle: guard-docker-base-images/browser-present _web/image/build-from-source
 	@$(ENSURE_NPM_DEPS_IMAGE); \
 	DOCKER_BASE_IMAGE_PLAYWRIGHT='$(DOCKER_BASE_IMAGE_PLAYWRIGHT)' \
 	BROWSER_TESTS_IMAGE='$(BROWSER_TESTS_IMAGE)' \
 	NPM_DEPS_IMAGE='$(NPM_DEPS_IMAGE)' \
 	WEB_IMAGE='$(WEB_IMAGE)' \
 	NMR_API_REPO='$(NMR_API_REPO)' \
-		tests/system/rehearse-signed-job-lifecycle.sh
+		tests/system/rehearse-signed-job-lifecycle.sh $(SIGNED_LIFECYCLE_SCENARIO)
 
 guard-molecule-reference-receipt:
 	@$(MOLECULE_REFERENCE_RECEIPT_TOOL) --check $(MOLECULE_REFERENCE_RECEIPT) $(DOCKER_BASE_IMAGE_PLAYWRIGHT)
