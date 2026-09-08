@@ -1,6 +1,12 @@
 #!/bin/sh
 set -eu
 
+case "${1:-job}" in
+  job) browser_test=tests/e2e/signed-job-lifecycle.test.mjs ;;
+  upload) browser_test=tests/e2e/signed-upload-lifecycle.test.mjs ;;
+  *) printf '%s\n' "Lifecycle proof must select job or upload." >&2; exit 2 ;;
+esac
+
 repo_root="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
 api_source="${NMR_API_REPO:-$repo_root/../nmr-api-v1}"
 # Qualify the GUI against the published API line, even when the sibling
@@ -40,8 +46,8 @@ api_make() {
   NMR_TOPOLOGY=dev-local \
   NMR_API_EDGE_NETWORK="$network" \
   NMR_API_EDGE_TRAEFIK_IPV4="$proxy_ipv4" \
-  NMR_API_PUBLIC_CANONICAL_AUTHORITY="$authority" \
-  NMR_API_PROVIDER_CANONICAL_AUTHORITY="$authority" \
+  NMR_API_CANONICAL_AUTHORITY="$authority" \
+  NMR_API_PROVIDER_INGRESS=enabled \
   make --no-print-directory -C "$api_repo" "$@"
 }
 
@@ -165,4 +171,4 @@ install -m 0444 \
   "$credential_fixture_dir/provider-signing.private.json"
 
 lifecycle_compose build browser
-lifecycle_compose run --rm --no-deps browser
+lifecycle_compose run --rm --no-deps browser "$browser_test"
