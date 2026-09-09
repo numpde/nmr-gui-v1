@@ -82,7 +82,7 @@ export function createJobUploadSetCoordinator(ports: JobUploadSetCoordinatorPort
       if (!controller.owns(handedOff, ports.readScope()) || !signedRequests.isCurrent(request)) return;
       if (result.status === "success") controller.completeReplace(handedOff, ports.readScope(), result.response);
       else controller.failReplace(handedOff, ports.readScope(),
-        `${result.message} Read the current attachment set before making another change.`, result.status === "unconfirmed");
+        `${result.message} Check this Job’s saved attachments with Load upload selection before making another change.`, result.status === "unconfirmed");
       signedRequests.publishSettlement(freezeDeveloperSnapshot({
         ...snapshot, ...developerSnapshotFromSignedJsonMutation(result, secrets)
       }), request);
@@ -91,7 +91,7 @@ export function createJobUploadSetCoordinator(ports: JobUploadSetCoordinatorPort
       if (!controller.owns(candidate, ports.readScope()) || !signedRequests.isCurrent(request)) return;
       const message = handedOff === undefined
         ? "The attachment update could not be prepared. No update was sent."
-        : "The attachment update could not be confirmed. Read the current set before changing it.";
+        : "The attachment update could not be confirmed. Check this Job’s saved attachments with Load upload selection before making another change.";
       controller.failReplace(candidate, ports.readScope(), message, handedOff !== undefined);
       if (snapshot !== undefined) signedRequests.publishSettlement(freezeDeveloperSnapshot({ ...snapshot,
         outcome: { kind: "client", cause: "port-failure", message } }), request);

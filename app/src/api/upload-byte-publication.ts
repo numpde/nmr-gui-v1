@@ -1,3 +1,4 @@
+import { temporaryServiceExplanation } from "./problem-response";
 import type { UploadPublicationGrant } from "./upload-transfer-api";
 
 export type UploadBytePublicationResult =
@@ -22,15 +23,16 @@ export async function runUploadBytePublication(request: Readonly<{
     });
   } catch (error) {
     if (!(error instanceof TypeError) && !signal.aborted) throw error;
-    return { status: "unconfirmed", message: "The store did not confirm publication. The bytes may have arrived; finalize the Upload before publishing again." };
+    return { status: "unconfirmed", message: "The upload service did not confirm receipt. The file may have arrived. Select Finalize upload to check the received file and finish the upload." };
   }
   try {
     await response.body?.cancel();
   } catch {
     // Cleanup cannot retract the publication status already received from the store.
   }
+  const explanation = temporaryServiceExplanation(response.status);
   return response.status === 201 ? { status: "success", httpStatus: 201 } : {
       status: "unconfirmed", httpStatus: response.status,
-      message: `The store returned HTTP ${response.status}. Finalize the Upload before publishing again.`
+      message: `The upload service returned HTTP ${response.status}.${explanation === undefined ? "" : ` ${explanation}`} The file may have arrived. Select Finalize upload to check the received file and finish the upload.`
   };
 }

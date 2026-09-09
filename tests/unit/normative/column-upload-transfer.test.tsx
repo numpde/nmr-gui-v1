@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { signedJsonMutationFailure } from "../../../src/api/signed-json-mutation-failure";
 import { ColumnUploadTransfer } from "../../../src/features/workspace/ColumnUploadTransfer";
 import { createUploadTransferController } from "../../../src/features/workspace/upload-transfer-controller";
 import { requireOperationRef } from "../../../src/api/operation-ref";
@@ -30,4 +31,27 @@ it("requires a fresh File after completion and resets inputs when the Project ch
   view.rerender(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={{ ...scope, projectRef: projectRef("project:other") }} ready commands={commands} />);
   expect(screen.getByLabelText<HTMLInputElement>("File to upload").files).toHaveLength(0);
   expect(screen.getByLabelText<HTMLTextAreaElement>("Upload description").value).toBe("");
+});
+
+it("explains a temporary API failure without losing upload uncertainty or disclosing response detail", () => {
+  const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1,
+    principalRef: principalRef("principal:owner"), projectRef: projectRef("project:alpha") };
+  const commands = { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() };
+  const controller = createUploadTransferController();
+  const attempt = controller.begin(scope, new File(["abc"], "spectrum.txt"), {
+    operationRef: requireOperationRef("test", "operation:one"), projectRef: scope.projectRef, byteLength: 3, description: ""
+  })!;
+  controller.recordFailure(attempt, signedJsonMutationFailure({
+    kind: "problem", httpStatus: 503, problemSource: "informative-problem-json",
+    problem: { status: 503, title: "private-response-title", detail: "private-response-detail", requestId: "request:diagnosis" }
+  }, () => false));
+  render(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
+  const text = screen.getByRole("alert").textContent!;
+  expect(text).toContain("503");
+  expect(text).toMatch(/may have been accepted/);
+  expect(text).toMatch(/may be busy/);
+  expect(text).not.toContain("private-response");
+  expect(text).not.toMatch(/try again|retry automatically/i);
+  expect(screen.getByRole("button", { name: "Retry upload step" })).toBeTruthy();
+  expect(commands.retry).not.toHaveBeenCalled();
 });

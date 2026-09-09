@@ -59,7 +59,7 @@ describe("authentication verification state", () => {
       ...EPOCH,
       status: "problem",
       httpStatus: 503,
-      title: "Unavailable. The API may be busy or a required service may be unavailable. Try again shortly."
+      title: "Unavailable. The service may be busy or a required service may be unavailable."
     });
   });
 

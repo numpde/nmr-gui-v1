@@ -588,7 +588,7 @@ describe("Directory discovery read coordinator AnalysisKind commands", () => {
 
     expect(harness.controller.read()).toMatchObject({
       status: "problem",
-      title: "Private [redacted]. The API may be busy or a required service may be unavailable. Wait at least 60 seconds before retrying."
+      title: "Private [redacted]. The service may be busy or a required service may be unavailable. Wait at least 60 seconds before retrying."
     });
     expect(JSON.stringify(harness.runtime.readHistory())).not.toContain(
       SCOPE.projectRef
@@ -951,7 +951,7 @@ describe("Directory discovery read coordinator AnalysisProvider commands", () =>
 
     expect(harness.providerController.read()).toMatchObject({
       status: "problem",
-      title: "Private [redacted] [redacted]. The API may be busy or a required service may be unavailable. Wait at least 60 seconds before retrying."
+      title: "Private [redacted] [redacted]. The service may be busy or a required service may be unavailable. Wait at least 60 seconds before retrying."
     });
   });
 

@@ -1,3 +1,4 @@
+import { temporaryServiceExplanation } from "../../api/problem-response";
 import { ColumnJobMembershipFact } from "./ColumnJobMembershipFact";
 import { ColumnJobUploadSet } from "./ColumnJobUploadSet";
 import { ColumnUploadTransfer } from "./ColumnUploadTransfer";
@@ -1452,7 +1453,11 @@ export function columnFailureMessage(
   if (state.status === "authentication-failure") {
     return `${prefix} ${state.title}`;
   }
-  if (state.status === "problem") return `${prefix} ${state.title}`;
+  if (state.status === "problem") {
+    const message = `${prefix} ${state.title}`;
+    return temporaryServiceExplanation(state.httpStatus) === undefined ? message
+      : `${message}${/[.!?]$/.test(message) ? "" : "."} Select Refresh ${subject} to try again.`;
+  }
   if (state.status === "timeout" || state.status === "network-error") {
     return `${prefix} ${state.message}`;
   }

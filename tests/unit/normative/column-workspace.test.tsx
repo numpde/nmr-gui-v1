@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { discoveryFailureFromResult } from "../../../src/features/workspace/discovery-failure";
 import type { AnalysisProviderListItem } from "../../../src/api/analysis-provider-list";
 import { isUploadRef } from "../../../src/api/upload-metadata";
 import { requireJobRef } from "../../../src/api/job-ref";
@@ -90,6 +91,17 @@ function expectProviderDirectoryOnly(
 }
 
 describe("ColumnWorkspace", () => {
+  it.each(["jobs", "analyses"] as const)("names the manual recovery action for a temporary %s failure", (subject) => {
+    const failure = discoveryFailureFromResult({ status: "problem", httpStatus: 429,
+      problemSource: "fallback", problem: { status: 429, title: "HTTP 429" }, retryAfterMs: 60_000 }, []);
+    const text = columnFailureMessage(subject, failure as Parameters<typeof columnFailureMessage>[1]);
+    expect(text).toContain(`Could not load ${subject}`);
+    expect(text).toContain("limiting requests");
+    expect(text).toContain("60 seconds");
+    expect(text).toContain(`Select Refresh ${subject}`);
+    expect(text).not.toMatch(/shortly|automatically/);
+  });
+
   it("presents collection failures in the context of the blocked load", () => {
     type Failure = Parameters<typeof columnFailureMessage>[1];
 

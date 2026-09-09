@@ -113,3 +113,16 @@ it("keeps reservation receipt correlation bound to the signed request across tra
     }));
   expect(result).toMatchObject({ status: "success", response: upload });
 });
+
+it.each([429, 502, 503, 504])("explains HTTP %s from the byte service while preserving finalization recovery", async (status) => {
+  const fetch = vi.fn(async () => new Response("private-store-detail", { status }));
+  const result = await runUploadBytePublication({ file: new Blob(["abc"]), grant, signal: new AbortController().signal }, fetch);
+  expect(result.status).toBe("unconfirmed");
+  if (result.status !== "unconfirmed") throw new Error("Expected unconfirmed publication.");
+  expect(result.message).toContain(String(status));
+  expect(result.message).toContain("file may have arrived");
+  expect(result.message).toContain("Select Finalize upload");
+  expect(result.message).not.toContain("private-store-detail");
+  expect(result.message).not.toMatch(/send.*again|API/);
+  expect(fetch).toHaveBeenCalledOnce();
+});

@@ -124,15 +124,15 @@ export function readProblemSummary(response: Readonly<{ problem: ApiProblem; ret
   if (response.retryAfterMs !== undefined && response.retryAfterMs > 0) {
     return `${summary} Wait at least ${Math.ceil(response.retryAfterMs / 1000)} seconds before retrying.`;
   }
-  return `${summary} Try again shortly.`;
+  return summary;
 }
 
-function temporaryServiceExplanation(status: number): string | undefined {
+export function temporaryServiceExplanation(status: number | undefined): string | undefined {
   switch (status) {
-    case 429: return "The API is limiting requests.";
-    case 502: return "The gateway received an invalid response from the API.";
-    case 503: return "The API may be busy or a required service may be unavailable.";
-    case 504: return "The gateway timed out waiting for the API.";
+    case 429: return "The service is limiting requests.";
+    case 502: return "A service needed to handle the request returned an invalid response.";
+    case 503: return "The service may be busy or a required service may be unavailable.";
+    case 504: return "A service needed to handle the request did not respond in time.";
     default: return undefined;
   }
 }
