@@ -40,7 +40,6 @@ export type ProviderSelectionCandidateView = Readonly<{
   providerRef: ProviderRef;
   label: string;
   selected: boolean;
-  advertised: boolean;
   unadvertisedSelectionSuffix: string;
 }>;
 
@@ -164,7 +163,6 @@ function candidateViews(
       providerRef,
       label: providerLabel(providerRef, providers.get(providerRef)),
       selected,
-      advertised,
       unadvertisedSelectionSuffix: !advertised && selected
         ? " — last hello unknown"
         : ""

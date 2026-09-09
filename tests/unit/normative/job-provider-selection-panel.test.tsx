@@ -94,7 +94,7 @@ describe("JobProviderSelectionPanel", () => {
       failureMessage: null,
       editor: {
         kind: "draft",
-        candidates: [{ providerRef: ref, label: "Provider (provider:one)", selected: true, advertised: true, unadvertisedSelectionSuffix: "" }],
+        candidates: [{ providerRef: ref, label: "Provider (provider:one)", selected: true, unadvertisedSelectionSuffix: "" }],
         clearDisabled: false,
         reviewDisabled: false
       },
@@ -143,7 +143,7 @@ describe("JobProviderSelectionPanel", () => {
       readAction: { state: "ready" },
       currentSelection: [],
       failureMessage: null,
-      editor: { kind: "draft", candidates: [{ providerRef: ref, label: "Provider (provider:one)", selected: false, advertised: true, unadvertisedSelectionSuffix: "" }], clearDisabled: true, reviewDisabled: false },
+      editor: { kind: "draft", candidates: [{ providerRef: ref, label: "Provider (provider:one)", selected: false, unadvertisedSelectionSuffix: "" }], clearDisabled: true, reviewDisabled: false },
       uncertainty: null
     };
     render(<JobProviderSelectionPanel model={panel} actions={actions({ onToggleProvider })} />);

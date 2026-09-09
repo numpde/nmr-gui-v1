@@ -67,7 +67,7 @@ describe("jobProviderSelectionPanelModel", () => {
       kind: "visible",
       editor: {
         kind: "draft",
-        candidates: [{ providerRef: PROVIDER.providerRef, selected: true, advertised: true }]
+        candidates: [{ providerRef: PROVIDER.providerRef, selected: true }]
       }
     });
     const preview = jobProviderSelectionPanelModel({
@@ -105,7 +105,6 @@ describe("jobProviderSelectionPanelModel", () => {
       providerRef: selected,
       label: "provider:missing",
       selected: true,
-      advertised: false,
       unadvertisedSelectionSuffix: " — last hello unknown"
     });
     const sources = new Set<object>([workflow, SCOPE, PROVIDER]);

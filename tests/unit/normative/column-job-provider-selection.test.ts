@@ -74,14 +74,12 @@ describe("columnJobProviderSelection", () => {
       expect.objectContaining({
         providerRef: ADVERTISED.providerRef,
         selected: true,
-        editable: true,
-        unadvertised: false
+        editable: true
       }),
       expect.objectContaining({
         providerRef: UNADVERTISED,
         selected: false,
-        editable: true,
-        unadvertised: true
+        editable: true
       })
     ]);
   });
@@ -255,8 +253,7 @@ describe("columnJobProviderSelection", () => {
       expect.objectContaining({
         provider: ADVERTISED,
         selected: true,
-        editable: false,
-        unadvertised: false
+        editable: false
       })
     ]);
     expect(draft.state).toMatchObject({

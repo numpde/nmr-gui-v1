@@ -14,7 +14,6 @@ export type ColumnProviderCard = Readonly<{
   selected: boolean | null;
   editable: boolean;
   editDisabled: boolean;
-  unadvertised: boolean;
 }>;
 
 export type ColumnJobProviderSelection = Readonly<{
@@ -200,8 +199,7 @@ function draftCards(
       label: provider?.displayName ?? candidate.label,
       selected: candidate.selected,
       editable: directoryComplete,
-      editDisabled: !mutationAllowed,
-      unadvertised: provider === undefined
+      editDisabled: !mutationAllowed
     };
   });
 }
@@ -215,8 +213,7 @@ function directoryCards(
     label: provider.displayName,
     selected: null,
     editable: false,
-    editDisabled: true,
-    unadvertised: false
+    editDisabled: true
   }));
 }
 
@@ -234,8 +231,7 @@ function selectionCards(
       label: provider.displayName,
       selected: selectedRefs?.has(provider.providerRef) ?? null,
       editable: false,
-      editDisabled: true,
-      unadvertised: false
+      editDisabled: true
     });
   }
   for (const selected of directoryComplete ? selection ?? [] : []) {
@@ -245,8 +241,7 @@ function selectionCards(
       label: selected.label,
       selected: true,
       editable: false,
-      editDisabled: true,
-      unadvertised: true
+      editDisabled: true
     });
   }
   return [...cards.values()];
