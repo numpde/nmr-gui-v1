@@ -2,8 +2,14 @@
 set -eu
 
 case "${1:-job}" in
-  job) browser_test=tests/e2e/signed-job-lifecycle.test.mjs ;;
-  upload) browser_test=tests/e2e/signed-upload-lifecycle.test.mjs ;;
+  job)
+    browser_test=tests/e2e/signed-job-lifecycle.test.mjs
+    browser_overlay=tests.signed-job-browser.yml
+    ;;
+  upload)
+    browser_test=tests/e2e/signed-upload-lifecycle.test.mjs
+    browser_overlay=tests.signed-upload-browser.yml
+    ;;
   *) printf '%s\n' "Lifecycle proof must select job or upload." >&2; exit 2 ;;
 esac
 
@@ -65,7 +71,8 @@ lifecycle_compose() {
   NPM_DEPS_IMAGE="$NPM_DEPS_IMAGE" \
   WEB_IMAGE="$WEB_IMAGE" \
   docker --context "$docker_context" compose -p "$browser_project" \
-    -f "$repo_root/docker/compose/tests.signed-job-lifecycle.yml" "$@"
+    -f "$repo_root/docker/compose/tests.signed-job-lifecycle.yml" \
+    -f "$repo_root/docker/compose/$browser_overlay" "$@"
 }
 
 cleanup() {
@@ -166,9 +173,11 @@ api_make integration/dev-local/up
 install -m 0444 \
   "$api_repo/secrets/dev-local/users/demo/signing.private.json" \
   "$credential_fixture_dir/user-signing.private.json"
-install -m 0444 \
-  "$api_repo/secrets/dev-local/providers/dev/signing.private.json" \
-  "$credential_fixture_dir/provider-signing.private.json"
+if [ "$browser_overlay" = tests.signed-job-browser.yml ]; then
+  install -m 0444 \
+    "$api_repo/secrets/dev-local/providers/dev/signing.private.json" \
+    "$credential_fixture_dir/provider-signing.private.json"
+fi
 
 lifecycle_compose build browser
 lifecycle_compose run --rm --no-deps browser "$browser_test"

@@ -1,0 +1,18 @@
+services:
+  browser:
+    environment:
+      NMR_SIGNED_JOB_LIFECYCLE_PROVIDER_CREDENTIAL: /run/nmr-lifecycle/provider-signing.private.json
+      NMR_SIGNED_JOB_LIFECYCLE_SIGN_REQUEST_EXAMPLE: /run/nmr-lifecycle/sign-request.js
+    volumes:
+      - type: bind
+        source: "${NMR_SIGNED_JOB_LIFECYCLE_PROVIDER_CREDENTIAL:?missing_NMR_SIGNED_JOB_LIFECYCLE_PROVIDER_CREDENTIAL}"
+        target: /run/nmr-lifecycle/provider-signing.private.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${NMR_SIGNED_JOB_LIFECYCLE_SIGN_REQUEST_EXAMPLE:?missing_NMR_SIGNED_JOB_LIFECYCLE_SIGN_REQUEST_EXAMPLE}"
+        target: /run/nmr-lifecycle/sign-request.js
+        read_only: true
+        bind:
+          create_host_path: false

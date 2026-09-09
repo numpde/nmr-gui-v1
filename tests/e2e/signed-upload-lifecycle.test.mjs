@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, X509Certificate } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import test from "node:test";
 import { chromium } from "playwright";
 import { build } from "vite";
@@ -8,6 +8,9 @@ import { build } from "vite";
 test("browser publishes, recovers and attaches bytes against the real Upload store", {
   timeout: 90_000
 }, async (t) => {
+  assert.equal(process.env.NMR_SIGNED_JOB_LIFECYCLE_PROVIDER_CREDENTIAL, undefined);
+  assert.equal(process.env.NMR_SIGNED_JOB_LIFECYCLE_SIGN_REQUEST_EXAMPLE, undefined);
+  await assert.rejects(() => access("/run/nmr-lifecycle/provider-signing.private.json"), { code: "ENOENT" });
   const origin = requiredEnvironment("NMR_SIGNED_JOB_LIFECYCLE_ORIGIN");
   const credentialText = await readFile(
     requiredEnvironment("NMR_SIGNED_JOB_LIFECYCLE_USER_CREDENTIAL"), "utf8"

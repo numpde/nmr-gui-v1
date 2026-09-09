@@ -47,6 +47,8 @@ def assert_model_identity(
 
 
 _MODEL_IDENTITIES = {
+    "signed-job": ("signed Job", "nmr-gui-signed-lifecycle-shape", frozenset({"web", "gateway", "browser"})),
+    "signed-upload": ("signed Upload", "nmr-gui-signed-lifecycle-shape", frozenset({"web", "gateway", "browser"})),
     "dev-solo-default": (
         "dev/solo default",
         "nmr-gui-dev-solo",
@@ -365,6 +367,35 @@ class RuntimeComposeShapeTests(unittest.TestCase):
             services=services,
         )
         return config
+
+    def test_signed_lifecycle_authority(self) -> None:
+        """The Upload browser cannot read the Job proof's provider credential."""
+        common_targets = {
+            "/work/tests/e2e", "/run/nmr-lifecycle/user-signing.private.json",
+            "/run/nmr-lifecycle/tls.crt",
+        }
+        for scenario in ("job", "upload"):
+            with self.subTest(scenario=scenario):
+                config = self.config(f"signed-{scenario}")
+                browser = config["services"]["browser"]
+                expected = common_targets | (
+                    {"/run/nmr-lifecycle/provider-signing.private.json", "/run/nmr-lifecycle/sign-request.js"}
+                    if scenario == "job" else {"/work/app/src", "/work/api-contract"}
+                )
+                mounts = browser["volumes"]
+                self.assertEqual({mount["target"] for mount in mounts}, expected)
+                for mount in mounts:
+                    self.assertEqual(mount["type"], "bind")
+                    self.assertIs(mount["read_only"], True)
+                for key in ("PROVIDER_CREDENTIAL", "SIGN_REQUEST_EXAMPLE"):
+                    self.assertEqual(
+                        f"NMR_SIGNED_JOB_LIFECYCLE_{key}" in browser["environment"],
+                        scenario == "job",
+                    )
+                self.assertIs(browser["read_only"], True)
+                self.assertEqual(browser["user"], "pwuser")
+                for service in config["services"].values():
+                    self.assertNotIn("ports", service)
 
     def test_dev_solo_default(self) -> None:
         assert_dev_solo(self.config("dev-solo-default"), "5177")

@@ -53,25 +53,11 @@ services:
     environment:
       HOME: /tmp/home
       NMR_SIGNED_JOB_LIFECYCLE_ORIGIN: "${NMR_SIGNED_JOB_LIFECYCLE_ORIGIN:?missing_NMR_SIGNED_JOB_LIFECYCLE_ORIGIN}"
-      NMR_SIGNED_JOB_LIFECYCLE_PROVIDER_CREDENTIAL: /run/nmr-lifecycle/provider-signing.private.json
-      NMR_SIGNED_JOB_LIFECYCLE_SIGN_REQUEST_EXAMPLE: /run/nmr-lifecycle/sign-request.js
       NMR_SIGNED_JOB_LIFECYCLE_TLS_CERTIFICATE: /run/nmr-lifecycle/tls.crt
       NMR_SIGNED_JOB_LIFECYCLE_USER_CREDENTIAL: /run/nmr-lifecycle/user-signing.private.json
       XDG_CACHE_HOME: /tmp/cache
       XDG_CONFIG_HOME: /tmp/config
     volumes:
-      - type: bind
-        source: ../../app/src
-        target: /work/app/src
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ../../api-contract
-        target: /work/api-contract
-        read_only: true
-        bind:
-          create_host_path: false
       - type: bind
         source: "${NMR_SIGNED_JOB_LIFECYCLE_USER_CREDENTIAL:?missing_NMR_SIGNED_JOB_LIFECYCLE_USER_CREDENTIAL}"
         target: /run/nmr-lifecycle/user-signing.private.json
@@ -79,20 +65,8 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: "${NMR_SIGNED_JOB_LIFECYCLE_PROVIDER_CREDENTIAL:?missing_NMR_SIGNED_JOB_LIFECYCLE_PROVIDER_CREDENTIAL}"
-        target: /run/nmr-lifecycle/provider-signing.private.json
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
         source: "${NMR_SIGNED_JOB_LIFECYCLE_CERTIFICATE:?missing_NMR_SIGNED_JOB_LIFECYCLE_CERTIFICATE}"
         target: /run/nmr-lifecycle/tls.crt
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: "${NMR_SIGNED_JOB_LIFECYCLE_SIGN_REQUEST_EXAMPLE:?missing_NMR_SIGNED_JOB_LIFECYCLE_SIGN_REQUEST_EXAMPLE}"
-        target: /run/nmr-lifecycle/sign-request.js
         read_only: true
         bind:
           create_host_path: false

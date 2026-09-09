@@ -1,0 +1,15 @@
+services:
+  browser:
+    volumes:
+      - type: bind
+        source: ../../app/src
+        target: /work/app/src
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../api-contract
+        target: /work/api-contract
+        read_only: true
+        bind:
+          create_host_path: false

@@ -484,6 +484,20 @@ runtime/compose/check:
 		config --format json >"$$rendered_configs/depiction.json"; \
 	$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
 		config --format json >"$$rendered_configs/depiction-update.json"; \
+	for scenario in job upload; do \
+		NMR_SIGNED_JOB_LIFECYCLE_NETWORK=nmr_gui_signed_probe \
+		NMR_SIGNED_JOB_LIFECYCLE_ORIGIN=https://nmr-lifecycle.test:8443 \
+		NMR_SIGNED_JOB_LIFECYCLE_PROXY_IPV4=172.28.0.10 \
+		NMR_SIGNED_JOB_LIFECYCLE_CERTIFICATE="$$rendered_configs/tls.crt" \
+		NMR_SIGNED_JOB_LIFECYCLE_PRIVATE_KEY="$$rendered_configs/tls.key" \
+		NMR_SIGNED_JOB_LIFECYCLE_USER_CREDENTIAL="$$rendered_configs/user.json" \
+		NMR_SIGNED_JOB_LIFECYCLE_PROVIDER_CREDENTIAL="$$rendered_configs/provider.json" \
+		NMR_SIGNED_JOB_LIFECYCLE_SIGN_REQUEST_EXAMPLE="$$rendered_configs/sign-request.js" \
+		$(TESTS_BROWSER_ENV) $(DOCKER_COMPOSE) -p nmr-gui-signed-lifecycle-shape \
+			-f docker/compose/tests.signed-job-lifecycle.yml \
+			-f "docker/compose/tests.signed-$$scenario-browser.yml" \
+			config --format json >"$$rendered_configs/signed-$$scenario.json"; \
+	done; \
 	NMR_GUI_RENDERED_COMPOSE_DIR="$$rendered_configs" \
 		python3 tests/repo-checks/test_runtime_compose_shape.py -v
 
