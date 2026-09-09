@@ -1,5 +1,6 @@
 import { ColumnSelectionSummary } from "./ColumnSelectionSummary";
 import { ColumnSelectionActions } from "./ColumnSelectionActions";
+import { ColumnProviderSelectionRecovery } from "./ColumnProviderSelectionRecovery";
 /** Renders either the selected persisted Job or the current Job submission. */
 import type { ReactNode } from "react";
 
@@ -163,6 +164,7 @@ export function ColumnJobDetails({
   </>;
   return (
     <div className="column-workspace__content" data-horizontal-pan-background>
+      <ColumnProviderSelectionRecovery recovery={providerSelection.recovery} />
       {target === "job-create" ? (
         <JobCreateDetails
           model={jobCreate.model}
@@ -659,13 +661,9 @@ function JobProviderSelection({
   const state = selection.state;
 
   const loadAction = selectedJobManualReadAction(
-    state.kind === "unconfirmed" && !state.canLoad
-      ? "unavailable"
-      : manualReadStatus,
+    manualReadStatus,
     {
-      blocked: state.kind === "unknown"
-        ? state.loading
-        : state.kind === "unconfirmed" && !state.canLoad,
+      blocked: state.kind === "unknown" && state.loading,
       busy: state.kind === "unknown" && state.loading
     }
   );
@@ -688,7 +686,7 @@ function JobProviderSelection({
               label={state.message}
             />
           ) : (
-            state.kind === "unconfirmed" ? <span>{state.message}</span>
+            state.kind === "unconfirmed" ? <ColumnStateSymbol kind="unknown" label="Provider selection unconfirmed" />
               : <ColumnSelectionSummary noun="provider" members={state.selectedProviders.map((provider) => ({
                 reference: provider.providerRef, label: provider.label
               }))} />

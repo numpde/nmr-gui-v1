@@ -2,7 +2,7 @@
 import { analysisIdentityColor } from "../../ui/identity-color";
 import type { UploadMetadata } from "../../api/upload-metadata";
 import { JOB_UPLOAD_SET_MAX_ITEMS } from "../../api/job-upload-set";
-import { DetailFacts } from "../../ui/DetailFacts";
+import { ColumnJobRecoveryFacts } from "./ColumnJobRecoveryFacts";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardHeader } from "../../ui/DetailCardHeader";
 import { DetailCardContent } from "../../ui/DetailCardContent";
@@ -12,7 +12,6 @@ import { ColumnSelectionActions } from "./ColumnSelectionActions";
 import { ColumnJobMembershipFact } from "./ColumnJobMembershipFact";
 import { InlineDisclosure } from "../../ui/InlineDisclosure";
 import { ColumnStateSymbol } from "./ColumnStateIndicator";
-import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
 import { jobUploadSetForScope, jobUploadSetDisplayedRefs, jobUploadSetAddedUploads, jobUploadSetIsChanging, sameJobUploadRecoveryAuthority,
   type JobUploadSetState } from "./job-upload-set-state";
@@ -51,12 +50,7 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
       <DetailCardContent>
         <p role="alert">{state.recovery.message}</p>
         <InlineDisclosure label="Attachment recovery">
-          <ColumnOpaqueIdentifier label="Job reference" value={state.recovery.scope.jobRef} />
-          <DetailFacts>
-            <dt>API origin</dt><dd>{state.recovery.scope.apiOrigin}</dd>
-            <dt>Project</dt><dd><ColumnOpaqueIdentifier label="Recovery Project" value={state.recovery.scope.projectRef} /></dd>
-            <dt>Signed by</dt><dd><ColumnOpaqueIdentifier label="Recovery user" value={state.recovery.scope.principalRef} /></dd>
-          </DetailFacts>
+          <ColumnJobRecoveryFacts jobRef={state.recovery.scope.jobRef} context={state.recovery.scope} />
           <p>Use this user, API and Project, then select this Job and read its current attachments before making another change.</p>
           <p>Forgetting recovery clears this reminder. It does not change the Job’s attachments.</p>
           <div className="column-workspace__actions">
@@ -76,7 +70,9 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
             kind={loadAction.busy ? "loading" : "unknown"}
             label={loadAction.busy ? "Loading upload selection" : "Upload selection unknown"} />}
         </div>
-        {current && state.view.status === "error" ? <p role="alert">{state.view.message}</p> : null}
+        {current && state.view.status === "error" && !(state.recovery !== null &&
+          sameJobUploadRecoveryAuthority(state.recovery.scope, state.view.scope) &&
+          state.recovery.message === state.view.message) ? <p role="alert">{state.view.message}</p> : null}
         <ColumnSelectionActions label="upload selection"
           disabledReason={pendingAdditions ? "Unselect unfinished uploads before saving changes to an open Job." : undefined}
           mode={edit !== undefined || changing ? "save" : observation === undefined || state.recovery !== null ? "load" : "edit"}

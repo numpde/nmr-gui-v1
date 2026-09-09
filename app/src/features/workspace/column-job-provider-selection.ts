@@ -2,6 +2,7 @@ import type { AnalysisProviderListItem } from "../../api/analysis-provider-list"
 import type { ProviderRef } from "../../api/provider-ref";
 import type {
   JobProviderSelectionPanelModel,
+  JobProviderSelectionUncertaintyView,
   ProviderSelectionDisplayItem,
   ProviderSelectionCandidateView
 } from "./job-provider-selection-panel-model";
@@ -18,13 +19,14 @@ export type ColumnProviderCard = Readonly<{
 
 export type ColumnJobProviderSelection = Readonly<{
   visible: boolean;
+  recovery: JobProviderSelectionUncertaintyView | null;
   cards: readonly ColumnProviderCard[];
   state:
     | Readonly<{ kind: "unknown"; message: string; loading: boolean }>
     | Readonly<{ kind: "ready"; selectedProviders: readonly ProviderSelectionDisplayItem[]; editDisabled: boolean }>
     | Readonly<{ kind: "editing"; selectedProviders: readonly ProviderSelectionDisplayItem[]; saveDisabled: boolean }>
     | Readonly<{ kind: "saving"; selectedProviders: readonly ProviderSelectionDisplayItem[] }>
-    | Readonly<{ kind: "unconfirmed"; message: string; canLoad: boolean }>;
+    | Readonly<{ kind: "unconfirmed" }>;
 }>;
 
 export function columnJobProviderSelection(
@@ -32,9 +34,11 @@ export function columnJobProviderSelection(
   providerDirectory: JobProviderSelectionDirectory,
   beginEditAllowed: boolean
 ): ColumnJobProviderSelection {
+  const recovery = model.kind === "hidden" ? null : model.uncertainty;
   if (model.kind === "hidden" || model.context.kind !== "job") {
     return {
       visible: false,
+      recovery,
       cards: directoryCards(providerDirectory.providers),
       state: { kind: "unknown", message: "Provider selection unknown.", loading: false }
     };
@@ -74,21 +78,16 @@ export function columnJobProviderSelection(
           model.mutationAllowed
         )
       : selectionCards(availableProviders, intended, directoryComplete);
-  if (model.uncertainty !== null) {
+  const presentation = { visible: true, cards, recovery };
+  if (recovery?.canReconcile) {
     return {
-      visible: true,
-      cards,
-      state: {
-        kind: "unconfirmed",
-        message: uncertaintyMessage(model.uncertainty),
-        canLoad: model.uncertainty.canReconcile
-      }
+      ...presentation,
+      state: { kind: "unconfirmed" }
     };
   }
   if (editor.kind === "preparing" || editor.kind === "running") {
     return {
-      visible: true,
-      cards,
+      ...presentation,
       state: {
         kind: "saving",
         selectedProviders
@@ -101,8 +100,7 @@ export function columnJobProviderSelection(
   ) {
     const intendedRefs = refs(intended ?? []);
     return {
-      visible: true,
-      cards,
+      ...presentation,
       state: {
         kind: "editing",
         selectedProviders,
@@ -115,8 +113,7 @@ export function columnJobProviderSelection(
   }
   if (model.readAction.state === "busy" || model.failureMessage !== null) {
     return {
-      visible: true,
-      cards,
+      ...presentation,
       state: {
         kind: "unknown",
         message: model.failureMessage ?? "Loading provider selection.",
@@ -126,8 +123,7 @@ export function columnJobProviderSelection(
   }
   if (current === null) {
     return {
-      visible: true,
-      cards,
+      ...presentation,
       state: {
         kind: "unknown",
         message: model.failureMessage ?? "Provider selection unknown.",
@@ -141,8 +137,7 @@ export function columnJobProviderSelection(
       ? editor.editDisabled
       : true;
   return {
-    visible: true,
-    cards,
+    ...presentation,
     state: {
       kind: "ready",
       selectedProviders,
@@ -152,20 +147,6 @@ export function columnJobProviderSelection(
           : !directoryComplete)
     }
   };
-}
-
-function uncertaintyMessage(
-  uncertainty: NonNullable<Extract<
-    JobProviderSelectionPanelModel,
-    { kind: "visible" }
-  >["uncertainty"]>
-): string {
-  if (uncertainty.latestReadFailure !== null) {
-    return `Could not check the current providers: ${uncertainty.latestReadFailure} Select Load provider selection to try again.`;
-  }
-  return uncertainty.canReconcile
-    ? "The provider change may have been saved. Select Load provider selection to check the current selection before making another change."
-    : "Return to the other job, then select Load provider selection before making another change.";
 }
 
 function draftCards(

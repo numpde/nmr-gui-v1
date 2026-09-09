@@ -2450,11 +2450,13 @@ describe("ColumnWorkspace", () => {
       }}
       commands={commands}
     />);
-    const unavailableProviderLoad = within(jobDetails).getByRole<
+    const blockedProviderEdit = within(jobDetails).getByRole<
       HTMLButtonElement
-    >("button", { name: "Load provider selection" });
-    expect(unavailableProviderLoad.disabled).toBe(true);
-    expect(unavailableProviderLoad.getAttribute("aria-busy")).toBe("false");
+    >("button", { name: "Edit provider selection" });
+    expect(blockedProviderEdit.disabled).toBe(true);
+    expect(blockedProviderEdit.getAttribute("aria-busy")).toBe("false");
+    expect(within(jobDetails).getByText("Another Job update is unconfirmed.")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Providers" })).queryByText("Selection unconfirmed")).toBeNull();
 
     const emptySnapshot = {
       ...snapshot,

@@ -166,13 +166,18 @@ describe("columnJobProviderSelection", () => {
     expect(reading.state).toMatchObject({ kind: "unknown", loading: true });
     expect(reading.cards[0]).toMatchObject({ selected: true });
     expect(retainedRecovery.state).toMatchObject({
-      kind: "unconfirmed",
-      canLoad: false
+      kind: "ready",
+      editDisabled: true,
+      selectedProviders: [{ providerRef: ADVERTISED.providerRef, label: ADVERTISED.displayName }]
     });
-    expect(reconcilableRecovery.state).toMatchObject({
-      kind: "unconfirmed",
-      canLoad: true,
-      message: "Could not check the current providers: API unavailable. Select Load provider selection to try again."
+    expect(retainedRecovery.cards[0]).toMatchObject({ selected: true, editable: false });
+    expect(retainedRecovery.recovery).toMatchObject({
+      jobRef: "job:other", canReconcile: false,
+      retainedContext: { apiOrigin: SCOPE.apiOrigin, projectRef: SCOPE.projectRef, principalRef: SCOPE.principalRef }
+    });
+    expect(reconcilableRecovery.state).toEqual({ kind: "unconfirmed" });
+    expect(reconcilableRecovery.recovery).toMatchObject({
+      canReconcile: true, latestReadFailure: "API unavailable."
     });
   });
 

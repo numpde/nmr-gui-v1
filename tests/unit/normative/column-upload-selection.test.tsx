@@ -165,13 +165,21 @@ it("allows restoring an off-page removal without inventing Upload metadata", () 
 it("shows unconfirmed membership after a lost attachment response until a read confirms it", () => {
   const directory: UploadDirectoryState = { status: "success", scope, consumedCursors: [],
     page: { uploads: [upload], nextCursor: null } };
-  const show = (state: JobUploadSetState) => <ColumnUploads identityColorKey={0} job={job}
+  const show = (state: JobUploadSetState) => <>
+    <ColumnJobUploadSet uploads={directory} manualReadStatus="ready" identityColorKey={0}
+      job={job} state={state} commands={commands()} ready />
+    <ColumnUploads identityColorKey={0} job={job}
     jobUploadSet={state} jobUploadCommands={commands()} ready state={directory}
-    scope={scope} commands={{ read: vi.fn() }} />;
+    scope={scope} commands={{ read: vi.fn() }} /></>;
   const view = render(show({ view: { status: "error", scope, message: "Response lost." },
     recovery: { scope, message: "Response lost." } }));
   expect(screen.getByText("Selection unconfirmed")).toBeTruthy();
+  expect(screen.getAllByText("Response lost.")).toHaveLength(1);
   expect(screen.queryByRole("checkbox")).toBeNull();
+  view.rerender(show({ view: { status: "error", scope, message: "Readback unavailable." },
+    recovery: { scope, message: "Response lost." } }));
+  expect(screen.getByText("Response lost.")).toBeTruthy();
+  expect(screen.getByText("Readback unavailable.")).toBeTruthy();
   view.rerender(show({ view: { status: "ready", scope, uploadRefs: [upload.uploadRef] }, recovery: null }));
   const checkbox = screen.getByRole<HTMLInputElement>("checkbox");
   expect(checkbox.checked).toBe(true);
