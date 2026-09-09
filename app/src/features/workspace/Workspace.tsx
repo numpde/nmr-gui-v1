@@ -1,3 +1,6 @@
+import { useJobUploadSetController } from "./use-job-upload-set-controller";
+import { createJobUploadSetCoordinator } from "./coordinators/job-upload-set-coordinator";
+import { jobUploadSetIsChanging } from "./job-upload-set-state";
 import { useUploadTransferController } from "./use-upload-transfer-controller";
 import { createUploadTransferCoordinator } from "./coordinators/upload-transfer-coordinator";
 import { uploadTransferHasLocalRecovery } from "./upload-transfer-state";
@@ -387,6 +390,7 @@ export function Workspace({
     state: analysisProviderDiscovery,
     controller: analysisProviderController
   } = useAnalysisProviderController();
+  const { state: jobUploadSet, controller: jobUploadSetController } = useJobUploadSetController();
   const { state: uploadTransfer, controller: uploadTransferController } = useUploadTransferController();
   const { state: uploads, controller: uploadDirectoryController } = useUploadDirectoryController();
   const readProjectSelection = () => projectDirectoryController.read().selection;
@@ -487,7 +491,7 @@ export function Workspace({
     return jobCreateDraft(readJobCreate()).analysisKindRef;
   }
   function signedMutationLocksCredential(): boolean {
-    return uploadTransferController.read().status === "running" || jobCreateLocksCredential(readJobCreate()) ||
+    return jobUploadSetIsChanging(jobUploadSetController.read()) || uploadTransferController.read().status === "running" || jobCreateLocksCredential(readJobCreate()) ||
       jobCancellationLocksCredential(readJobCancellation()) ||
       selectedJobMutationLocksContext({
         descriptionUpdate: readJobDescriptionUpdate(),
@@ -763,6 +767,7 @@ export function Workspace({
     readCurrentJobCreateWorkflow: readJobCreate,
     createJobSubmissionIdentity: ports.createJobSubmissionIdentity,
     consequenceControllers: {
+      jobUploadSetController,
       uploadTransferController,
       uploadDirectoryController,
       authenticationVerificationController: { reset: authenticationVerificationController.reset },
@@ -888,7 +893,7 @@ export function Workspace({
 
   function projectSelectionChangeAllowed(): boolean {
     if (
-      uploadTransferController.read().status === "running" || !jobCreateCanChangeScope(readJobCreate()) ||
+      jobUploadSetIsChanging(jobUploadSetController.read()) || uploadTransferController.read().status === "running" || !jobCreateCanChangeScope(readJobCreate()) ||
       jobCancellationLocksProjectScope(readJobCancellation()) ||
       selectedJobMutationLocksContext({
         descriptionUpdate: readJobDescriptionUpdate(),
@@ -1084,6 +1089,7 @@ export function Workspace({
     jobList
   );
   const tabLocalMutationRecovery =
+    jobUploadSetIsChanging(jobUploadSet) || jobUploadSet.recovery !== null ||
     uploadTransferHasLocalRecovery(uploadTransfer) ||
     jobCreateHasTabLocalRecovery(jobCreate) ||
     jobCancellationHasTabLocalRecovery(jobCancellation) ||
@@ -1095,6 +1101,16 @@ export function Workspace({
   const armTabLocalRecovery = useTabLocalRecoveryGuard(
     tabLocalMutationRecovery
   );
+  const jobUploadSetCoordinator = createJobUploadSetCoordinator({
+    controller: jobUploadSetController, signedRequests, preparer: signedRequestPreparer,
+    runJobUploadSetRead: workspacePorts.runJobUploadSetRead,
+    runJobUploadSetReplace: workspacePorts.runJobUploadSetReplace,
+    readScope: readCurrentJobScope, readSelectedJob: readSelectedJobState,
+    readCredential: () => credentialImportIsRunning(readCredentialSession().importWorkflow)
+      ? null : readCredentialSession().credential,
+    credentialIsUsable: credentialCanSign, readApiClient: () => apiClientRef.current,
+    armTabLocalRecovery
+  });
   const uploadTransferCoordinator = createUploadTransferCoordinator({
     controller: uploadTransferController, signedRequests, preparer: signedRequestPreparer,
     runUploadCreate: workspacePorts.runUploadCreate,
@@ -1861,6 +1877,7 @@ export function Workspace({
       })
     },
     jobScoped: {
+      uploadSet: jobUploadSet,
       manualReadStatus: selectedJobManualReadStatus(),
       selectedJob: selectedJobState,
       selectedJobRead: selectedJobRead,
@@ -1888,6 +1905,7 @@ export function Workspace({
   const workspaceCommands: WorkspaceCommands = {
     uploads: uploadListReadCoordinator,
     uploadTransfer: uploadTransferCoordinator,
+    jobUploadSet: jobUploadSetCoordinator,
     notifications: {
       dismiss: (notificationId) => setNotifications((current) =>
         dismissWorkspaceNotification(current, notificationId)

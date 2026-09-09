@@ -11,7 +11,7 @@ import type { UploadTransferRunning, UploadTransferRecovery, UploadTransferFailu
 import { sameProjectRequestScope, type ProjectRequestScope } from "../project-request-scope";
 import type { SignedRequestPreparer } from "../signed-request-preparation";
 import type { SignedRequestRuntime } from "../signed-request-runtime";
-import { developerRequestSnapshot, freezeDeveloperSnapshot, type DeveloperOutcome } from "../developer-request-evidence";
+import { developerRequestSnapshot, freezeDeveloperSnapshot, developerSnapshotFromSignedJsonMutation } from "../developer-request-evidence";
 import { jsonRequestRenderSecrets, projectQueryRenderSecrets } from "../developer-request-secrets";
 
 type UploadTransferCoordinatorPorts = Readonly<{
@@ -58,13 +58,9 @@ export function createUploadTransferCoordinator(ports: UploadTransferCoordinator
       if (!signedRequests.publishHandoff(snapshot, request)) return undefined;
       const result = await invoke(signedRequest, request.lease.signal);
       if (!owns(attempt) || !signedRequests.isCurrent(request)) return undefined;
-      const outcome: DeveloperOutcome = result.status === "success"
-        ? { kind: "response", status: result.httpStatus }
-        : result.httpStatus !== undefined ? { kind: "response", status: result.httpStatus }
-        : result.transportCause === undefined
-          ? { kind: "client", cause: "port-failure", message: result.message }
-          : { kind: "transport", cause: result.transportCause, message: result.message };
-      signedRequests.publishSettlement(freezeDeveloperSnapshot({ ...snapshot, outcome }), request);
+      signedRequests.publishSettlement(freezeDeveloperSnapshot({
+        ...snapshot, ...developerSnapshotFromSignedJsonMutation(result, secrets)
+      }), request);
       return result;
     } catch {
       if (!owns(attempt) || !signedRequests.isCurrent(request)) return undefined;

@@ -1,3 +1,5 @@
+import type { JobUploadSetReadResult } from "../../api/job-upload-set";
+import type { SignedJsonMutationFailure } from "../../api/signed-json-mutation-failure";
 import type { UploadListResult } from "../../api/upload-list";
 import type { AnalysisKindListResult } from "../../api/analysis-kind-list";
 import type { AnalysisProviderListResult } from "../../api/analysis-provider-list";
@@ -99,6 +101,23 @@ export type ReadFailureContext = Readonly<{
   snapshot: ReadDeveloperSnapshot;
   phase: "port" | "response-processing";
 }>;
+
+export function developerSnapshotFromSignedJsonMutation(
+  result: Readonly<{ status: "success"; httpStatus: number }> | SignedJsonMutationFailure,
+  secrets: readonly string[]
+): Pick<DeveloperSnapshot, "outcome"> {
+  if (result.status === "success") return { outcome: { kind: "response", status: result.httpStatus } };
+  const message = redactText(result.message, secrets);
+  if (result.httpStatus !== undefined) return { outcome: {
+    kind: "response", status: result.httpStatus, summary: message, problemSource: "fallback",
+    ...(result.status === "unconfirmed" ? { certainty: "unconfirmed" as const } : {}),
+    ...(result.requestId === undefined ? {} : { requestId: redactText(result.requestId, secrets) })
+  } };
+  return { outcome: result.transportCause === undefined
+    ? { kind: "client", cause: "port-failure", message }
+    : { kind: "transport", cause: result.transportCause, message }
+  };
+}
 
 export function developerSnapshotFromJobDescriptionUpdateResult(
   result: JobDescriptionUpdateResult,
@@ -290,6 +309,7 @@ export function developerSnapshotFromReadFailure({
 export function developerSnapshotFromResult(
   result:
     | AuthenticationVerificationResult
+    | JobUploadSetReadResult
     | UploadListResult
     | ProjectListResult
     | AnalysisKindListResult
@@ -375,6 +395,7 @@ export function developerSnapshotFromJobCreateResult(
 
 export function developerSnapshotFromReadUpdate(
   result:
+    | JobUploadSetReadResult
     | UploadListResult
     | ProjectListResult
     | AnalysisKindListResult

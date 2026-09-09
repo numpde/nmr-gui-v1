@@ -94,6 +94,8 @@ function baseTestWorkspacePorts(): WorkspacePorts {
     runUploadPublishCapability: async () => ({ status: "unconfirmed", message: "Upload publication not configured in this test." }),
     runUploadFinalize: async () => ({ status: "unconfirmed", message: "Upload finalization not configured in this test." }),
     runUploadBytePublication: async () => ({ status: "unconfirmed", message: "Byte publication not configured in this test." }),
+    runJobUploadSetRead: async () => ({ status: "success", httpStatus: 200, response: [] }),
+    runJobUploadSetReplace: async () => ({ status: "unconfirmed", message: "Attachment replacement not configured in this test." }),
     runUploadList: async () => ({ status: "success", httpStatus: 200, response: { uploads: [], nextCursor: null } }),
     runProjectList: async () => ({
       status: "success",

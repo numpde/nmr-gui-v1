@@ -1,3 +1,4 @@
+import { runJobUploadSetRead, runJobUploadSetReplace } from "../../api/job-upload-set";
 import { runUploadCreate, runUploadPublishCapability, runUploadFinalize } from "../../api/upload-transfer-api";
 import { runUploadBytePublication } from "../../api/upload-byte-publication";
 import { runUploadList } from "../../api/upload-list";
@@ -47,6 +48,7 @@ export const BROWSER_WORKSPACE_PORTS = Object.freeze({
   runJobRead,
   createUploadOperationRef: () => createOperationRef("upload-create"),
   runUploadCreate, runUploadPublishCapability, runUploadFinalize, runUploadBytePublication,
+  runJobUploadSetRead, runJobUploadSetReplace,
   runUploadList,
   runProjectList,
   runAnalysisKindList,

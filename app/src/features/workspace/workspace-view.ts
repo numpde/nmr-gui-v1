@@ -1,3 +1,5 @@
+import type { JobUploadSetState, JobUploadSetReady, JobUploadSetRecovery } from "./job-upload-set-state";
+import type { UploadMetadata, UploadRef } from "../../api/upload-metadata";
 import type { UploadTransferState, UploadTransferRecovery } from "./upload-transfer-state";
 import type { UploadDirectoryState, UploadReadTarget } from "./upload-directory-state";
 /** Carries derived workspace facts and narrow commands without executing effects. */
@@ -152,6 +154,7 @@ export type WorkspaceSnapshot = Readonly<{
     selectionDisabled: boolean;
   }>;
   jobScoped: Readonly<{
+    uploadSet: JobUploadSetState;
     manualReadStatus: SelectedJobManualReadStatus;
     selectedJob: SelectedJobState;
     selectedJobRead: SelectedJobDetailReadState;
@@ -186,6 +189,12 @@ export type WorkspaceCancellationSnapshot = Readonly<{
 }>;
 
 export type WorkspaceCommands = Readonly<{
+  jobUploadSet: Readonly<{
+    read: (job: SelectedJob) => void;
+    attach: (candidate: JobUploadSetReady, job: SelectedJob, upload: UploadMetadata) => void;
+    detach: (candidate: JobUploadSetReady, job: SelectedJob, ref: UploadRef) => void;
+    discardRecovery: (candidate: JobUploadSetRecovery) => void;
+  }>;
   uploadTransfer: Readonly<{
     start: (scope: ProjectRequestScope, file: File, description: string) => void;
     retry: (candidate: UploadTransferRecovery) => void;

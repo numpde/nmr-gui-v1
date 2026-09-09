@@ -1,3 +1,4 @@
+import type { runJobUploadSetRead, runJobUploadSetReplace } from "../../api/job-upload-set";
 import type { runUploadCreate, runUploadPublishCapability, runUploadFinalize } from "../../api/upload-transfer-api";
 import type { runUploadBytePublication } from "../../api/upload-byte-publication";
 import type { OperationRef } from "../../api/operation-ref";
@@ -66,6 +67,8 @@ export type WorkspacePorts = Readonly<{
   runUploadPublishCapability: WorkspaceRunner<typeof runUploadPublishCapability>;
   runUploadFinalize: WorkspaceRunner<typeof runUploadFinalize>;
   runUploadBytePublication: WorkspaceRunner<typeof runUploadBytePublication>;
+  runJobUploadSetRead: WorkspaceRunner<typeof runJobUploadSetRead>;
+  runJobUploadSetReplace: WorkspaceRunner<typeof runJobUploadSetReplace>;
   runUploadList: WorkspaceRunner<typeof runUploadList>;
   runProjectList: WorkspaceRunner<typeof runProjectList>;
   runAnalysisKindList: WorkspaceRunner<typeof runAnalysisKindList>;

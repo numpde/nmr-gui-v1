@@ -20,6 +20,7 @@ export type WorkspaceContextTransitionExecutorPorts = Readonly<{
   readCurrentJobCreateWorkflow: () => JobCreateWorkflow;
   createJobSubmissionIdentity: () => JobCreateIdentity;
   consequenceControllers: Readonly<{
+    jobUploadSetController: Readonly<{ resetForContext: () => void }>;
     uploadTransferController: Readonly<{ interrupt: () => void }>;
     uploadDirectoryController: Readonly<{ reset: () => unknown }>;
     authenticationVerificationController: Readonly<{ reset: () => unknown }>;
@@ -94,6 +95,10 @@ function executeConsequence(
 ): void {
   if (consequence.kind === "reset-authentication-verification") {
     ports.consequenceControllers.authenticationVerificationController.reset();
+    return;
+  }
+  if (consequence.kind === "reset-job-upload-set") {
+    ports.consequenceControllers.jobUploadSetController.resetForContext();
     return;
   }
   if (consequence.kind === "reset-upload-directory") {

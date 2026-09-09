@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AnalysisProviderListItem } from "../../../src/api/analysis-provider-list";
+import { isUploadRef } from "../../../src/api/upload-metadata";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireJobDescription } from "../../../src/api/job-description";
 import { JOB_CANCELLATION_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
@@ -320,6 +321,7 @@ describe("ColumnWorkspace", () => {
         selectionDisabled: false
       },
       jobScoped: {
+        uploadSet: { view: { status: "idle" }, recovery: null },
         manualReadStatus: "ready",
         selectedJob: {
           ...selectJobSnapshot(projectScope, jobFacts),
@@ -412,6 +414,7 @@ describe("ColumnWorkspace", () => {
     const beginReplacement = vi.fn();
     const dismissNotification = vi.fn();
     const commands = {
+      jobUploadSet: { read: vi.fn(), attach: vi.fn(), detach: vi.fn(), discardRecovery: vi.fn() },
       uploads: { read: vi.fn() },
       uploadTransfer: { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() },
       notifications: { dismiss: dismissNotification },
@@ -1828,10 +1831,26 @@ describe("ColumnWorkspace", () => {
       name: "Add user"
     });
     expect(openAddUserButton.disabled).toBe(true);
+    const listedUpload = `upload:sha256:${"e".repeat(64)}`;
+    const offPageUpload = `upload:sha256:${"f".repeat(64)}`;
+    if (!isUploadRef(listedUpload) || !isUploadRef(offPageUpload)) {
+      throw new Error("Invalid Upload fixture reference.");
+    }
     const selectedJobWithHistoricalProviderMembership = {
       ...snapshot,
+      uploads: {
+        status: "success" as const, scope: projectScope, consumedCursors: [],
+        page: { nextCursor: null, uploads: [{
+          uploadRef: listedUpload, projectRef: project, creatorRef: principal,
+          description: "Shared Project spectrum", byteLength: 3,
+          createdAt: "2026-09-09T00:00:00Z", finalizedAt: "2026-09-09T00:01:00Z",
+          contentHash: `sha256:${"a".repeat(64)}`
+        }] }
+      },
       jobScoped: {
         ...snapshot.jobScoped,
+        uploadSet: { view: { status: "ready" as const, scope: jobScope,
+          uploadRefs: [listedUpload, offPageUpload] }, recovery: null },
         providerSelection: {
           workflow: {
             status: "ready" as const,
@@ -1848,6 +1867,10 @@ describe("ColumnWorkspace", () => {
         commands={commands}
       />
     );
+    const uploadsForJob = within(screen.getByRole("region", { name: "Uploads" }));
+    expect(uploadsForJob.getByText("Attached to displayed Job.")).toBeTruthy();
+    expect(uploadsForJob.getByLabelText(offPageUpload)).toBeTruthy();
+    expect(uploadsForJob.getByRole("button", { name: `Detach ${listedUpload} from Job` })).toBeTruthy();
     const providersWithSelectedJob = screen.getByRole("region", {
       name: "Providers"
     });
@@ -1869,6 +1892,11 @@ describe("ColumnWorkspace", () => {
       name: "Select Job submission"
     });
     expect(newJobSelection.getAttribute("aria-pressed")).toBe("true");
+    expect(uploadsForJob.getByText("Shared Project spectrum")).toBeTruthy();
+    expect(uploadsForJob.queryByText("Attached to displayed Job.")).toBeNull();
+    expect(uploadsForJob.queryByLabelText(offPageUpload)).toBeNull();
+    expect(uploadsForJob.queryByRole("button", { name: "Read Job attachments" })).toBeNull();
+    expect(uploadsForJob.queryByRole("button", { name: /Detach.*Job/ })).toBeNull();
     const providersForNewJob = screen.getByRole("region", {
       name: "Providers"
     });
@@ -1881,6 +1909,9 @@ describe("ColumnWorkspace", () => {
     });
     expect(draftDescription).toBe(document.activeElement);
     fireEvent.click(jobSelection);
+    expect(uploadsForJob.getByText("Attached to displayed Job.")).toBeTruthy();
+    expect(uploadsForJob.getByLabelText(offPageUpload)).toBeTruthy();
+    expect(uploadsForJob.getByRole("button", { name: `Detach ${listedUpload} from Job` })).toBeTruthy();
     const providersForSelectedJob = screen.getByRole("region", {
       name: "Providers"
     });

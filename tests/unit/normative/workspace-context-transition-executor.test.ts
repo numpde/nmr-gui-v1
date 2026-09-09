@@ -214,6 +214,7 @@ function makePorts(overrides: MakePortsOverrides = {}): WorkspaceContextTransiti
     operationRef: requireOperationRef("test operation", "operation:test")
   }));
   const consequenceControllerDefaults: WorkspaceContextTransitionExecutorPorts["consequenceControllers"] = {
+    jobUploadSetController: { resetForContext: vi.fn() },
     uploadTransferController: { interrupt: vi.fn() },
     uploadDirectoryController: { reset: vi.fn() },
     authenticationVerificationController: { reset: vi.fn() },

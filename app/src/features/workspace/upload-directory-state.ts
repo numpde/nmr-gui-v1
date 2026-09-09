@@ -1,6 +1,6 @@
 import type { UploadPage } from "../../api/upload-list";
 import type { UploadListCursor } from "../../api/upload-contract";
-import type { ProjectRequestScope } from "./project-request-scope";
+import { sameProjectRequestScope, type ProjectRequestScope } from "./project-request-scope";
 import { pageTarget, type ReadTarget } from "./page-target";
 
 type Directory = Readonly<{
@@ -17,4 +17,9 @@ export type UploadReadTarget = ReadTarget<ProjectRequestScope, UploadListCursor>
 export function uploadDirectoryPageTarget(state: UploadDirectoryState) {
   return state.status === "idle" ? undefined
     : pageTarget(state.scope, state.page.nextCursor, state.consumedCursors);
+}
+
+export function uploadDirectoryItemsForScope(state: UploadDirectoryState, scope: ProjectRequestScope | undefined) {
+  return state.status !== "idle" && scope !== undefined && sameProjectRequestScope(state.scope, scope)
+    ? state.page.uploads : [];
 }

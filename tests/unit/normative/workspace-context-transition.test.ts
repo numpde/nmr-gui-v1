@@ -47,6 +47,7 @@ function expectedWorkspaceReset(reason: "credential-change" | "origin-change") {
     { kind: "reset-authentication-verification" },
     { kind: "reset-project-directory" },
     { kind: "reset-upload-directory" },
+    { kind: "reset-job-upload-set" },
     { kind: "interrupt-upload-transfer" },
     { kind: "reset-analysis-kind-discovery" },
     { kind: "reset-analysis-provider-discovery" },
@@ -131,7 +132,9 @@ describe("workspace context transition planning", () => {
       "result-list",
       "result-read",
       "upload-list",
-      "upload-transfer"
+      "upload-transfer",
+      "job-upload-set-read",
+      "job-upload-set-replace"
     ]);
     expect(transition.consequences).toEqual([
       { kind: "reset-job-directory" },
@@ -142,6 +145,7 @@ describe("workspace context transition planning", () => {
       { kind: "reset-execution-attempts" },
       { kind: "clear-job-cancellation-feedback-outside-current-scope" },
       { kind: "reset-upload-directory" },
+    { kind: "reset-job-upload-set" },
     { kind: "interrupt-upload-transfer" },
     { kind: "reset-analysis-kind-discovery" },
       { kind: "reset-analysis-provider-discovery" },
@@ -259,10 +263,13 @@ describe("workspace context transition planning", () => {
       "job-state-update",
       "execution-attempt-list",
       "result-list",
-      "result-read"
+      "result-read",
+      "job-upload-set-read",
+      "job-upload-set-replace"
     ]);
     expect(transition.consequences).toEqual([
       { kind: "reset-job-provider-selection", reason: "job-change" },
+      { kind: "reset-job-upload-set" },
       { kind: "clear-resolved-job-description-update" },
       { kind: "reset-job-state-update", reason: "job-change" },
       { kind: "clear-job-cancellation-feedback-outside-current-scope" },
@@ -301,9 +308,12 @@ describe("workspace context transition planning", () => {
       "job-state-update",
       "execution-attempt-list",
       "result-list",
-      "result-read"
+      "result-read",
+      "job-upload-set-read",
+      "job-upload-set-replace"
     ]);
     expect(transition.consequences).toEqual([
+      { kind: "reset-job-upload-set" },
       { kind: "reset-job-state-update", reason: "job-change" },
       { kind: "reset-execution-attempts" },
       { kind: "reset-analysis-results" }

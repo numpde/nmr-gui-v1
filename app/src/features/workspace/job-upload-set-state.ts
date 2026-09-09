@@ -1,0 +1,60 @@
+import type { JobUploadSet } from "../../api/job-upload-set";
+import { sameJobRequestScope, type JobRequestScope } from "./job-request-scope";
+
+export type JobUploadSetReady = Readonly<{
+  status: "ready";
+  scope: JobRequestScope;
+  uploadRefs: JobUploadSet;
+}>;
+export type JobUploadSetReplacement = Readonly<{
+  status: "preparing" | "updating";
+  scope: JobRequestScope;
+  intended: JobUploadSet;
+  uploadRefs: JobUploadSet;
+}>;
+export type JobUploadSetRecovery = Readonly<{
+  scope: JobRequestScope;
+  intended: JobUploadSet;
+  message: string;
+}>;
+export type JobUploadSetView =
+  | Readonly<{ status: "idle" }>
+  | Readonly<{ status: "reading"; scope: JobRequestScope }>
+  | Readonly<{ status: "error"; scope: JobRequestScope; message: string }>
+  | JobUploadSetReady
+  | JobUploadSetReplacement;
+export type JobUploadSetState = Readonly<{
+  view: JobUploadSetView;
+  recovery: JobUploadSetRecovery | null;
+}>;
+
+export function jobUploadSetForScope(
+  state: JobUploadSetState,
+  scope: JobRequestScope | undefined
+): JobUploadSetReady | undefined {
+  return state.view.status === "ready" && scope !== undefined &&
+    sameJobRequestScope(state.view.scope, scope)
+    ? state.view : undefined;
+}
+
+export function sameJobUploadRecoveryAuthority(
+  left: JobRequestScope,
+  right: JobRequestScope
+): boolean {
+  return left.apiOrigin === right.apiOrigin &&
+    left.principalRef === right.principalRef &&
+    left.projectRef === right.projectRef && left.jobRef === right.jobRef;
+}
+
+export function jobUploadSetIsChanging(state: JobUploadSetState): boolean {
+  return state.view.status === "preparing" || state.view.status === "updating";
+}
+
+export function jobUploadSetObservedRefs(
+  state: JobUploadSetState,
+  scope: JobRequestScope | undefined
+): JobUploadSet | undefined {
+  return "uploadRefs" in state.view && scope !== undefined &&
+    sameJobRequestScope(state.view.scope, scope)
+    ? state.view.uploadRefs : undefined;
+}

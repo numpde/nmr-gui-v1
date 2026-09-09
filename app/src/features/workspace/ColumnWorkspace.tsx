@@ -1,3 +1,5 @@
+import { ColumnJobUploadSet } from "./ColumnJobUploadSet";
+import { uploadDirectoryItemsForScope } from "./upload-directory-state";
 import { ColumnUploadTransfer } from "./ColumnUploadTransfer";
 import { ColumnRefreshButton, ColumnContinuationButton } from "./ColumnCollectionControls";
 import { ColumnUploads } from "./ColumnUploads";
@@ -611,6 +613,7 @@ function ColumnWorkspaceControls({
   const selectedJobIsCurrent = selectedJob !== undefined &&
     projectScope !== undefined &&
     sameProjectRequestScope(selectedJob.target.scope, projectScope);
+  const displayedJob = jobScope !== undefined && selectedJobIsCurrent ? selectedJob : undefined;
   const selectedJobActionsAdmitted = selectedJobIsCurrent &&
     selectedJob.observation === "current";
   const selectedJobInputIsLoading = selectedJobIsCurrent &&
@@ -1042,7 +1045,12 @@ function ColumnWorkspaceControls({
       )}>
         <ColumnUploadTransfer state={snapshot.uploadTransfer} scope={snapshot.projectScope.currentScope}
           ready={snapshot.signingReadiness === "ready"} commands={commands.uploadTransfer} />
-        <ColumnUploads state={snapshot.uploads} scope={snapshot.projectScope.currentScope} commands={commands.uploads} />
+        <ColumnJobUploadSet job={displayedJob} state={snapshot.jobScoped.uploadSet}
+          ready={snapshot.signingReadiness === "ready"} commands={commands.jobUploadSet}
+          uploads={uploadDirectoryItemsForScope(snapshot.uploads, projectScope)} />
+        <ColumnUploads state={snapshot.uploads} scope={snapshot.projectScope.currentScope} commands={commands.uploads}
+          job={displayedJob} jobUploadSet={snapshot.jobScoped.uploadSet} jobUploadCommands={commands.jobUploadSet}
+          ready={snapshot.signingReadiness === "ready"} />
       </WorkspaceColumn>
       <WorkspaceColumn
         id="jobs"

@@ -29,6 +29,7 @@ export type WorkspaceContextConsequence =
   | Readonly<{ kind: "reset-analysis-kind-discovery" }>
   | Readonly<{ kind: "reset-analysis-provider-discovery" }>
   | Readonly<{ kind: "reset-job-directory" }>
+  | Readonly<{ kind: "reset-job-upload-set" }>
   | Readonly<{ kind: "reset-job-provider-selection"; reason: "credential-change" | "origin-change" | "project-change" | "job-change"; }>
   | Readonly<{ kind: "reset-job-description-update"; reason: "credential-change" | "origin-change"; }>
   | Readonly<{ kind: "clear-resolved-job-description-update" }>
@@ -69,6 +70,8 @@ const REQUEST_TRANSITION_MATRIX = {
     "project-list": { kind: "preserve" },
     "upload-list": { kind: "affected", order: 14 },
     "upload-transfer": { kind: "affected", order: 15 },
+    "job-upload-set-read": { kind: "affected", order: 16 },
+    "job-upload-set-replace": { kind: "affected", order: 17 },
     "analysis-kind-list": { kind: "affected", order: 7 },
     "analysis-provider-list": { kind: "affected", order: 8 },
     "job-list": { kind: "affected", order: 1 },
@@ -90,6 +93,8 @@ const REQUEST_TRANSITION_MATRIX = {
     "project-list": { kind: "preserve" },
     "upload-list": { kind: "preserve" },
     "upload-transfer": { kind: "preserve" },
+    "job-upload-set-read": { kind: "affected-on-selected-job-target-change", order: 9 },
+    "job-upload-set-replace": { kind: "affected-on-selected-job-target-change", order: 10 },
     "analysis-kind-list": { kind: "preserve" },
     "analysis-provider-list": { kind: "preserve" },
     "job-list": { kind: "preserve" },
@@ -111,6 +116,8 @@ const REQUEST_TRANSITION_MATRIX = {
     "project-list": { kind: "preserve" },
     "upload-list": { kind: "preserve" },
     "upload-transfer": { kind: "preserve" },
+    "job-upload-set-read": { kind: "affected", order: 5 },
+    "job-upload-set-replace": { kind: "affected", order: 6 },
     "analysis-kind-list": { kind: "preserve" },
     "analysis-provider-list": { kind: "preserve" },
     "job-list": { kind: "preserve" },
@@ -211,6 +218,7 @@ function fullWorkspaceResetConsequences(
     { kind: "reset-authentication-verification" },
     { kind: "reset-project-directory" },
     { kind: "reset-upload-directory" },
+    { kind: "reset-job-upload-set" },
     { kind: "interrupt-upload-transfer" },
     { kind: "reset-analysis-kind-discovery" },
     { kind: "reset-analysis-provider-discovery" },
@@ -283,6 +291,7 @@ export function planProjectChange(input: Readonly<{
     { kind: "reset-execution-attempts" },
     { kind: "clear-job-cancellation-feedback-outside-current-scope" },
     { kind: "reset-upload-directory" },
+    { kind: "reset-job-upload-set" },
     { kind: "interrupt-upload-transfer" },
     { kind: "reset-analysis-kind-discovery" },
     { kind: "reset-analysis-provider-discovery" },
@@ -350,6 +359,7 @@ export function planSelectedJobChange(input: Readonly<{
     }];
     return plan(transition, context, [
       { kind: "reset-job-provider-selection", reason: transition },
+      { kind: "reset-job-upload-set" },
       { kind: "clear-resolved-job-description-update" },
       { kind: "reset-job-state-update", reason: transition },
       { kind: "clear-job-cancellation-feedback-outside-current-scope" },
@@ -363,6 +373,7 @@ export function planSelectedJobChange(input: Readonly<{
     const transition: WorkspaceContextTransition = "job-identity-conflict";
     const context = transitionContext(transition, {});
     return plan(transition, context, [
+      { kind: "reset-job-upload-set" },
       { kind: "reset-job-state-update", reason: "job-change" },
       { kind: "reset-execution-attempts" },
       { kind: "reset-analysis-results" }

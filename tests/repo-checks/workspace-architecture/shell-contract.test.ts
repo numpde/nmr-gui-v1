@@ -51,10 +51,12 @@ const expectedRunnerOwners: Readonly<Record<string, readonly string[]>> =
       "coordinators/selected-job-read-coordinator.ts"
     ],
     runUploadCreate: ["coordinators/upload-transfer-coordinator.ts"],
-  runUploadPublishCapability: ["coordinators/upload-transfer-coordinator.ts"],
-  runUploadFinalize: ["coordinators/upload-transfer-coordinator.ts"],
-  runUploadBytePublication: ["coordinators/upload-transfer-coordinator.ts"],
-  runUploadList: ["coordinators/upload-list-read-coordinator.ts"],
+    runUploadPublishCapability: ["coordinators/upload-transfer-coordinator.ts"],
+    runUploadFinalize: ["coordinators/upload-transfer-coordinator.ts"],
+    runUploadBytePublication: ["coordinators/upload-transfer-coordinator.ts"],
+    runJobUploadSetRead: ["coordinators/job-upload-set-coordinator.ts"],
+    runJobUploadSetReplace: ["coordinators/job-upload-set-coordinator.ts"],
+    runUploadList: ["coordinators/upload-list-read-coordinator.ts"],
     runProjectList: ["coordinators/project-read-coordinator.ts"]
   });
 
