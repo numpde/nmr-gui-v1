@@ -19,7 +19,6 @@ export async function createUploadProof(credentialText) {
   picker.setAttribute("aria-label", "Upload proof file");
   document.body.append(picker);
   const projectRef = "project:user-demo";
-  let upload;
 
   async function request(method, path, body, expectedStatus = 200) {
     const serializedBody = body === undefined ? undefined : JSON.stringify(body);
@@ -41,42 +40,8 @@ export async function createUploadProof(credentialText) {
     return response.json();
   }
 
-  async function reserve(description) {
-    const file = picker.files[0];
-    if (!file || file.size === 0) throw new Error("Select a nonempty proof file.");
-    const receipt = await request("POST", "/v1/uploads", {
-      operation_ref: `upload-proof:${crypto.randomUUID()}`,
-      project_ref: projectRef,
-      byte_length: file.size,
-      description
-    }, 201);
-    upload = { ref: receipt.upload_ref, file };
-    return { uploadRef: upload.ref, byteLength: receipt.byte_length };
-  }
-
-  async function publish() {
-    const grant = await request("POST", `/v1/uploads/${upload.ref}/publish-capability`);
-    requireTransferGrant(grant.upload_url, grant.method, "PUT", upload.ref);
-    if (grant.expected_byte_length !== upload.file.size) {
-      throw new Error("Publish grant byte length differs from the selected file.");
-    }
-    // File supplies the length to Chromium. No multipart conversion or
-    // script-authored Content-Length may stand in for browser transmission.
-    const response = await fetch(grant.upload_url, {
-      ...fetchOptions(),
-      method: grant.method,
-      headers: {
-        Authorization: `Bearer ${grant.capability}`,
-        "Content-Type": "application/octet-stream"
-      },
-      body: upload.file
-    });
-    requireStatus(response, 201, "Publish Upload bytes");
-    return response.status;
-  }
-
-  async function finalize() {
-    const receipt = await request("POST", `/v1/uploads/${upload.ref}/finalize`);
+  async function finalize(ref) {
+    const receipt = await request("POST", `/v1/uploads/${ref}/finalize`);
     return {
       uploadRef: receipt.upload_ref,
       byteLength: receipt.byte_length,
@@ -85,7 +50,7 @@ export async function createUploadProof(credentialText) {
     };
   }
 
-  async function download(ref = upload.ref) {
+  async function download(ref) {
     const grant = await request("POST", `/v1/uploads/${ref}/read-capability`);
     requireTransferGrant(grant.download_url, grant.method, "GET", ref);
     const response = await fetch(grant.download_url, {
@@ -117,15 +82,10 @@ export async function createUploadProof(credentialText) {
   }
 
   return {
-    reserve,
-    publish,
     finalize,
     download,
     readMetadata: (ref) => request("GET", `/v1/uploads/${ref}`),
     createJob,
-    attach: (jobRef, uploadRefs) => request("PUT", `/v1/jobs/${jobRef}/uploads`, {
-      upload_refs: uploadRefs
-    }),
     readAttachments: (jobRef) => request("GET", `/v1/jobs/${jobRef}/uploads`)
   };
 }

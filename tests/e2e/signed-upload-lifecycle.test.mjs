@@ -78,6 +78,8 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
       assert.equal(metadata.byte_length, bytes.length);
       const downloaded = await page.evaluate((ref) => window.uploadProof.download(ref), receipt.upload_ref);
       assert.deepEqual(downloaded, { byteLength: bytes.length, contentHash, bytesEqual: true });
+      const replay = await page.evaluate((ref) => window.uploadProof.finalize(ref), receipt.upload_ref);
+      assert.deepEqual(replay, { uploadRef: receipt.upload_ref, byteLength: bytes.length, contentHash, replayed: true });
     }
     t.diagnostic("Production Uploads column published and recovered exact bytes in the real store.");
 
@@ -111,33 +113,13 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     }
     t.diagnostic("Production attachment controls preserved the complete set and recovered lost PUT success by readback.");
 
-    const first = await page.evaluate(() => window.uploadProof.reserve("Browser byte proof"));
-    assert.equal(first.byteLength, bytes.length);
-    assert.equal(await page.evaluate(() => window.uploadProof.publish()), 201);
-    await verifyFinalBytes(page, first.uploadRef, bytes.length, contentHash);
-    const attached = await page.evaluate(({ jobRef, uploadRef }) =>
-      window.uploadProof.attach(jobRef, [uploadRef]), { jobRef, uploadRef: first.uploadRef });
-    assert.deepEqual(attached.upload_refs, [first.uploadRef]);
-    const initialSet = await page.evaluate((ref) => window.uploadProof.readAttachments(ref), jobRef);
-    assert.deepEqual(initialSet.upload_refs, [first.uploadRef]);
-    t.diagnostic("Selected File published, finalized, downloaded unchanged, and attached.");
-
-    const second = await page.evaluate(() => window.uploadProof.reserve("Lost publish response"));
-    const uploadUrl = `${origin}/upload/v1/uploads/${second.uploadRef}/bytes`;
-    await loseSuccessResponse(page, uploadUrl, "PUT", 201,
-      () => assert.rejects(() => page.evaluate(() => window.uploadProof.publish()), /TypeError: Failed to fetch/u));
-    await verifyFinalBytes(page, second.uploadRef, bytes.length, contentHash);
-    t.diagnostic("Lost publish success recovered by finalizing the same Upload.");
-
-    const uploadRefs = [first.uploadRef, second.uploadRef].sort();
-    await loseSuccessResponse(page, `${origin}/v1/jobs/${jobRef}/uploads`, "PUT", 200,
-      () => assert.rejects(() => page.evaluate(({ jobRef, uploadRefs }) =>
-        window.uploadProof.attach(jobRef, uploadRefs), { jobRef, uploadRefs }), /TypeError: Failed to fetch/u));
-    const readback = await page.evaluate((ref) => window.uploadProof.readAttachments(ref), jobRef);
-    assert.deepEqual(readback.upload_refs, uploadRefs);
-    t.diagnostic("Lost attachment success recovered by reading the complete set.");
+    await uploadsColumn.getByRole("button", { name: `Detach ${guiUploadRefs[0]} from Job`, exact: true }).click();
+    await uploadsColumn.getByText("1 attached Uploads.", { exact: true }).waitFor();
+    const detachedSet = await page.evaluate((ref) => window.uploadProof.readAttachments(ref), jobRef);
+    assert.deepEqual(detachedSet.upload_refs, [guiUploadRefs[1]]);
+    t.diagnostic("Production detachment removed only the selected Upload from the complete set.");
     console.log("Upload proof facts:", JSON.stringify({
-      jobRef, uploadRefs, guiUploadRefs, byteLength: bytes.length, contentHash
+      jobRef, guiUploadRefs, byteLength: bytes.length, contentHash
     }));
   } finally {
     await browser.close();
@@ -163,15 +145,6 @@ async function browserFixtureBundle() {
   assert.equal(result.output.length, 1, "Upload fixture must produce one browser script.");
   assert.equal(result.output[0].type, "chunk");
   return result.output[0].code;
-}
-
-async function verifyFinalBytes(page, uploadRef, byteLength, contentHash) {
-  const finalized = await page.evaluate(() => window.uploadProof.finalize());
-  assert.deepEqual(finalized, { uploadRef, byteLength, contentHash, replayed: false });
-  const replay = await page.evaluate(() => window.uploadProof.finalize());
-  assert.deepEqual(replay, { uploadRef, byteLength, contentHash, replayed: true });
-  const downloaded = await page.evaluate(() => window.uploadProof.download());
-  assert.deepEqual(downloaded, { byteLength, contentHash, bytesEqual: true });
 }
 
 async function loseSuccessResponse(page, url, method, expectedStatus, action) {

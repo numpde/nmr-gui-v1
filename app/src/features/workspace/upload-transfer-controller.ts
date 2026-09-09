@@ -8,7 +8,6 @@ export function createUploadTransferController() {
   const state = createPublishedStateController<UploadTransferState>({ status: "idle" });
   function begin(scope: ProjectRequestScope, file: File, reservation: UploadReservation): UploadTransferRunning | undefined {
     if (!["idle", "success"].includes(state.read().status)) return undefined;
-    if (file.size !== reservation.byteLength || reservation.projectRef !== scope.projectRef) return undefined;
     const attempt: UploadTransferRunning = { status: "running", step: { kind: "reserve" },
       transfer: { scope, file, reservation, body: buildUploadReservationBody(reservation) } };
     state.publish(attempt);
