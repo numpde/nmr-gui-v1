@@ -16,10 +16,10 @@ export function ColumnJobMembershipFact({
   return <>
     <dt>For this Job</dt>
     <dd>
-      {selected === null ? (
-        <StatusDisplay mark="unknown" label="Unknown" />
-      ) : unconfirmed ? (
+      {unconfirmed ? (
         <StatusDisplay mark="unknown" label="Selection unconfirmed" />
+      ) : selected === null ? (
+        <StatusDisplay mark="unknown" label="Unknown" />
       ) : (
         <label className="column-job-selection-editor" title={disabledReason}>
           <input type="checkbox" aria-label={label}

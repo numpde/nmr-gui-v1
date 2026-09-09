@@ -125,6 +125,22 @@ it("allows restoring an off-page removal without inventing Upload metadata", () 
   expect(actions.attach).not.toHaveBeenCalled();
 });
 
+it("shows unconfirmed membership after a lost attachment response until a read confirms it", () => {
+  const directory: UploadDirectoryState = { status: "success", scope, consumedCursors: [],
+    page: { uploads: [upload], nextCursor: null } };
+  const show = (state: JobUploadSetState) => <ColumnUploads identityColorKey={0} job={job}
+    jobUploadSet={state} jobUploadCommands={commands()} ready state={directory}
+    scope={scope} commands={{ read: vi.fn() }} />;
+  const view = render(show({ view: { status: "error", scope, message: "Response lost." },
+    recovery: { scope, message: "Response lost." } }));
+  expect(screen.getByText("Selection unconfirmed")).toBeTruthy();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  view.rerender(show({ view: { status: "ready", scope, uploadRefs: [upload.uploadRef] }, recovery: null }));
+  const checkbox = screen.getByRole<HTMLInputElement>("checkbox");
+  expect(checkbox.checked).toBe(true);
+  expect(checkbox.disabled).toBe(true);
+});
+
 it("retains recovery without a displayed Job and does not mark another Job's read unconfirmed", () => {
   const actions = commands();
   const state: JobUploadSetState = {

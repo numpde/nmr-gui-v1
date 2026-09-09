@@ -41,7 +41,7 @@ it.each(["provider", "upload"])("does not present uncertain %s membership as an 
   const view = render(show(null, false));
   expect(screen.getByText("Unknown")).toBeTruthy();
   expect(screen.queryByRole("checkbox")).toBeNull();
-  for (const selected of [false, true]) {
+  for (const selected of [null, false, true]) {
     view.rerender(show(selected, true));
     expect(screen.getByText("Selection unconfirmed")).toBeTruthy();
     expect(screen.queryByRole("checkbox")).toBeNull();
