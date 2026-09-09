@@ -742,6 +742,20 @@ describe("ColumnWorkspace", () => {
       name: "Edit provider selection"
     }).disabled).toBe(true);
     view.rerender(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
+    view.rerender(<ColumnWorkspaceView snapshot={{ ...snapshot, jobScoped: {
+      ...snapshot.jobScoped, providerSelection: { recovery: null, workflow: {
+        status: "read-failed", scope: jobScope, currentProviderRefs: [provider],
+        failure: { message: "The service is limiting requests. (429)" }
+      } }
+    } }} commands={commands} />);
+    const failedProviderSelection = within(jobDetails).getByRole("region", { name: "Job providers" });
+    expect(within(failedProviderSelection).getByRole("alert").textContent)
+      .toContain("Could not load provider selection. The service is limiting requests. (429)");
+    expect(within(failedProviderSelection).getByRole<HTMLButtonElement>("button", {
+      name: "Load provider selection"
+    }).disabled).toBe(false);
+    view.rerender(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
+    expect(within(jobDetails).getByRole("region", { name: "Job providers" }).querySelector('[role="alert"]')).toBeNull();
     const settledProviderSelectionRegion = within(jobDetails).getByRole(
       "region",
       { name: "Job providers" }
@@ -2242,7 +2256,7 @@ describe("ColumnWorkspace", () => {
       .getAttribute("aria-busy")).toBe("true");
     const failedWorkflow = {
       ...committedWorkflow,
-      jobRead: { status: "failed", message: "Job details could not be loaded." }
+      jobRead: { status: "failed", message: "Forbidden (403)" }
     } as const;
     view.rerender(<ColumnWorkspaceView
       snapshot={{
@@ -2251,6 +2265,7 @@ describe("ColumnWorkspace", () => {
       } as unknown as WorkspaceSnapshot}
       commands={commands}
     />);
+    expect(within(jobDetails).getByRole("alert").textContent).toContain("Could not load the created Job’s details. Forbidden (403)");
     fireEvent.click(screen.getByRole("button", { name: "Refresh job details" }));
     expect(readCommittedJob).toHaveBeenCalledWith(failedWorkflow);
     const succeededWorkflow = {

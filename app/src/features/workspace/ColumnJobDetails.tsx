@@ -225,11 +225,9 @@ function JobCreateDetails({
   onDiscardDraft?: () => void;
 }>) {
   if (model.mode.kind === "committed") {
-    const failed = model.mode.jobRead.status === "failed";
-    return <ColumnStateIndicator
-      kind={failed ? "unknown" : "loading"}
-      label={failed ? model.mode.jobRead.message : "Loading Job details."}
-    />;
+    return model.mode.jobRead.status === "failed"
+      ? <p role="alert">Could not load the created Job’s details. {model.mode.jobRead.message}</p>
+      : <ColumnStateIndicator kind="loading" label="Loading Job details." />;
   }
   const editingIssue = model.mode.kind === "editing"
     ? model.mode.issue
@@ -683,7 +681,7 @@ function JobProviderSelection({
           {state.kind === "unknown" ? (
             <ColumnStateSymbol
               kind={state.loading ? "loading" : "unknown"}
-              label={state.message}
+              label={state.loading ? "Loading provider selection" : "Provider selection unknown"}
             />
           ) : (
             state.kind === "unconfirmed" ? <ColumnStateSymbol kind="unknown" label="Provider selection unconfirmed" />
@@ -692,6 +690,8 @@ function JobProviderSelection({
               }))} />
           )}
         </div>
+        {state.kind === "unknown" && state.failureMessage !== null
+          ? <p role="alert">Could not load provider selection. {state.failureMessage}</p> : null}
         <ColumnSelectionActions label="provider selection"
           mode={state.kind === "unknown" || state.kind === "unconfirmed" ? "load"
             : state.kind === "ready" ? "edit" : "save"}

@@ -22,7 +22,7 @@ export type ColumnJobProviderSelection = Readonly<{
   recovery: JobProviderSelectionUncertaintyView | null;
   cards: readonly ColumnProviderCard[];
   state:
-    | Readonly<{ kind: "unknown"; message: string; loading: boolean }>
+    | Readonly<{ kind: "unknown"; failureMessage: string | null; loading: boolean }>
     | Readonly<{ kind: "ready"; selectedProviders: readonly ProviderSelectionDisplayItem[]; editDisabled: boolean }>
     | Readonly<{ kind: "editing"; selectedProviders: readonly ProviderSelectionDisplayItem[]; saveDisabled: boolean }>
     | Readonly<{ kind: "saving"; selectedProviders: readonly ProviderSelectionDisplayItem[] }>
@@ -41,7 +41,7 @@ export function columnJobProviderSelection(
       visible: false,
       recovery,
       cards: directoryCards(providerDirectory.providers),
-      state: { kind: "unknown", message: "Provider selection unknown.", loading: false }
+      state: { kind: "unknown", failureMessage: null, loading: false }
     };
   }
 
@@ -117,7 +117,7 @@ export function columnJobProviderSelection(
       ...presentation,
       state: {
         kind: "unknown",
-        message: model.failureMessage ?? "Loading provider selection.",
+        failureMessage: model.failureMessage,
         loading: model.readAction.state === "busy"
       }
     };
@@ -127,7 +127,7 @@ export function columnJobProviderSelection(
       ...presentation,
       state: {
         kind: "unknown",
-        message: model.failureMessage ?? "Provider selection unknown.",
+        failureMessage: null,
         loading: false
       }
     };

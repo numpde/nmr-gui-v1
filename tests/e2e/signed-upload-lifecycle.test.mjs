@@ -102,7 +102,8 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     try {
       await replaceSuccessResponse(page, `${origin}/v1/jobs?*`, "GET", 200,
         () => page.getByRole("button", { name: "Refresh jobs", exact: true }).click(), 503);
-      await page.getByRole("button", { name: "Select Browser Upload attachment proof", exact: true }).locator("..").click();
+      await replaceSuccessResponse(page, `${origin}/v1/jobs/${jobRef}/providers`, "GET", 200,
+        () => page.getByRole("button", { name: "Select Browser Upload attachment proof", exact: true }).locator("..").click());
     } finally {
       page.off("request", countJobReads);
     }
@@ -111,6 +112,17 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     assert.notEqual(jobReadSignatures[0], jobReadSignatures[1], "Retries must receive fresh signatures accepted by the API.");
     t.diagnostic("Production Jobs recovered from HTTP 503 using a fresh signed request accepted by the real API.");
     const jobDetails = page.getByRole("region", { name: "Job details", exact: true });
+    const jobProviders = jobDetails.getByRole("region", { name: "Job providers", exact: true });
+    const providerFailure = jobProviders.getByRole("alert");
+    await providerFailure.waitFor({ state: "visible" });
+    assert.match(await providerFailure.innerText(), /Could not load provider selection/);
+    const errorBounds = await providerFailure.boundingBox();
+    assert.ok(errorBounds !== null && errorBounds.width > 100 && errorBounds.height > 12,
+      "Read failure must occupy visible space, not a clipped status label.");
+    await jobProviders.getByRole("button", { name: "Load provider selection", exact: true }).click();
+    await jobProviders.getByRole("button", { name: "Edit provider selection", exact: true }).waitFor();
+    assert.equal(await providerFailure.count(), 0);
+    t.diagnostic("Provider read failure was visible and cleared after a successful signed read.");
     const jobUploads = jobDetails.getByRole("region", { name: "Job uploads", exact: true });
     await jobUploads.getByText("No uploads selected.", { exact: true }).waitFor();
     // An unchanged edit is already represented by disabled Save. The summary
