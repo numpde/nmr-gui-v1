@@ -41,7 +41,7 @@ import {
 import { developerSnapshotFromReadUpdate } from "../developer-request-evidence";
 import {
   bodylessRequestRenderSecrets,
-  jobListRenderSecrets,
+  projectQueryRenderSecrets,
   paginationRenderSecrets
 } from "../developer-request-secrets";
 import {
@@ -173,7 +173,7 @@ export function createDirectoryDiscoveryReadCoordinator(
     const renderSecrets = bodylessRequestRenderSecrets(
       credential.credentialId,
       paginationRenderSecrets(
-        jobListRenderSecrets(scope.projectRef),
+        projectQueryRenderSecrets(scope.projectRef),
         cursor
       )
     );

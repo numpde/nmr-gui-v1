@@ -44,9 +44,9 @@ export function jobCreateRenderSecrets(
 }
 
 /**
- * Build the redaction secret array for a generic Job‑list request.
+ * Build the redaction secret array for Project references in query requests.
  */
-export function jobListRenderSecrets(projectRef: string): readonly string[] {
+export function projectQueryRenderSecrets(projectRef: string): readonly string[] {
   if (!isHighSignalIdentifierSecret(projectRef)) {
     return Object.freeze([]);
   }

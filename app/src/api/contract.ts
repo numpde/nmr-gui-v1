@@ -1,3 +1,15 @@
+import { parseListRequestUrl } from "./public-list-query";
+import {
+  type ApiOperation,
+  type AdmittedPublicApiOperation,
+  type MutationExecutionContract,
+  jsonApiOperation,
+  admitPublicApiOperation,
+  createMutationExecutionContract,
+  hasResponseEntries,
+  operationRequiresNmrHttpSignatures,
+  isPositiveInteger
+} from "./public-operation-contract";
 import {
   isAnalysisKindRef,
   type AnalysisKindRef
@@ -403,20 +415,7 @@ export const JOB_EXECUTION_ATTEMPT_LIST_DEFAULT_LIMIT =
   JOB_EXECUTION_ATTEMPT_LIST_PAGINATION.defaultLimit;
 const CONTENT_DIGEST_PARAMETER_REF =
   "#/components/parameters/ContentDigestHeader";
-type ApiOperation<Method extends "DELETE" | "GET" | "PATCH" | "POST" | "PUT"> = Readonly<{
-  method: Method;
-  pathTemplate: string;
-  requestBody: "none" | "json";
-  maxResponseBytes: number;
-  topologyResponse: NmrApiTopologyResponseContract;
-  problemResponse: ProblemResponseContract;
-}>;
 
-type AdmittedPublicApiOperation = Readonly<{
-  operation: PublicApiOperation;
-  topologyResponse: NmrApiTopologyResponseContract;
-  problemResponse: ProblemResponseContract;
-}>;
 
 type AuthenticationVerificationOperation = Readonly<{
   method: "GET";
@@ -432,10 +431,6 @@ type AuthenticationVerificationOperation = Readonly<{
   problemResponse: ProblemResponseContract;
 }>;
 
-type MutationExecutionContract<Method extends "DELETE" | "PATCH" | "POST" | "PUT"> = Readonly<{
-  operation: ApiOperation<Method>;
-  isDefinitiveRejectionStatus: (httpStatus: number) => boolean;
-}>;
 
 type MutationApiContract<Method extends "PATCH" | "POST" | "PUT"> =
   MutationExecutionContract<Method> & Readonly<{
@@ -653,59 +648,7 @@ export function getJobAnalysisResultReadOperation(): ApiOperation<"GET"> {
   );
 }
 
-function jsonApiOperation<Method extends "DELETE" | "GET" | "PATCH" | "POST" | "PUT">(
-  method: Method,
-  pathTemplate: string,
-  admitted: AdmittedPublicApiOperation
-): ApiOperation<Method> {
-  const { operation, topologyResponse, problemResponse } = admitted;
-  const maxResponseBytes = operation["x-nmr-max-response-bytes"];
-  if (!isPositiveInteger(maxResponseBytes)) {
-    throw new Error(
-      "API contract JSON operation must publish a positive response byte limit."
-    );
-  }
-  return {
-    method,
-    pathTemplate,
-    requestBody: operationRequestBody(admitted.operation),
-    maxResponseBytes,
-    topologyResponse,
-    problemResponse
-  };
-}
 
-function operationRequestBody(operation: PublicApiOperation): "none" | "json" {
-  if (
-    operation["x-nmr-requires-content-digest"] === false &&
-    operation.requestBody === undefined
-  ) {
-    return "none";
-  }
-  if (
-    operation["x-nmr-requires-content-digest"] === true &&
-    isRecord(operation.requestBody)
-  ) {
-    return "json";
-  }
-  throw new Error(
-    "API contract operation must publish one coherent request-body profile."
-  );
-}
-
-function admitPublicApiOperation(
-  operation: PublicApiOperation,
-  source: PublicContractSource = PUBLIC_CONTRACT_SOURCE
-): AdmittedPublicApiOperation {
-  const topologyResponse = createNmrApiTopologyResponseContract(
-    operation,
-    source
-  );
-  const problemResponse = createOperationProblemResponseContract(
-    operation
-  );
-  return Object.freeze({ operation, topologyResponse, problemResponse });
-}
 
 function admitProjectListContractOperation(): AdmittedPublicApiOperation {
   const operation = getContractGetOperation(
@@ -1773,95 +1716,9 @@ function hasJobAdmissionStateSchema(): boolean {
     hasSameStringSet(schema.enum, ["open", "closed"]);
 }
 
-type MutationOutcomeCertainty = Readonly<{
-  rejectedStatuses: readonly number[];
-}>;
 
-function createMutationExecutionContract<Method extends "PATCH" | "POST" | "PUT">(
-  method: Method,
-  pathTemplate: string,
-  admitted: AdmittedPublicApiOperation,
-  operationName: string,
-  committedStatuses: readonly number[]
-): MutationExecutionContract<Method> {
-  const certainty = requireMutationOutcomeCertainty(
-    admitted.operation,
-    operationName,
-    committedStatuses
-  );
-  const rejectedStatuses = Object.freeze([...certainty.rejectedStatuses]);
-  return Object.freeze({
-    operation: Object.freeze(jsonApiOperation(method, pathTemplate, admitted)),
-    isDefinitiveRejectionStatus: (httpStatus: number) =>
-      rejectedStatuses.includes(httpStatus)
-  });
-}
 
-function requireMutationOutcomeCertainty(
-  operation: PublicApiOperation,
-  operationName: string,
-  committedStatuses: readonly number[]
-): MutationOutcomeCertainty {
-  const certainty = operation["x-nmr-outcome-certainty"];
-  if (
-    !isRecord(certainty) ||
-    !hasExactKeys(certainty, [
-      "committed-statuses",
-      "otherwise",
-      "rejected-statuses"
-    ]) ||
-    !hasExactNumberArray(
-      certainty["committed-statuses"],
-      committedStatuses
-    ) ||
-    certainty.otherwise !== "unconfirmed" ||
-    !isUniqueHttpStatusArray(certainty["rejected-statuses"]) ||
-    certainty["rejected-statuses"].some(
-      (status) => committedStatuses.includes(status)
-    ) ||
-    !hasResponseEntries(
-      operation.responses,
-      [...committedStatuses, ...certainty["rejected-statuses"]]
-    )
-  ) {
-    throw new Error(
-      `API contract ${operationName} operation must publish closed outcome certainty.`
-    );
-  }
-  return { rejectedStatuses: certainty["rejected-statuses"] };
-}
 
-function hasResponseEntries(
-  responses: unknown,
-  statuses: readonly (number | string)[]
-): boolean {
-  return (
-    isRecord(responses) &&
-    statuses.every((status) =>
-      Object.prototype.hasOwnProperty.call(responses, String(status))
-    )
-  );
-}
-
-function hasExactNumberArray(value: unknown, expected: readonly number[]): boolean {
-  return (
-    Array.isArray(value) &&
-    value.length === expected.length &&
-    value.every((item, index) => item === expected[index])
-  );
-}
-
-function isUniqueHttpStatusArray(value: unknown): value is number[] {
-  return (
-    Array.isArray(value) &&
-    value.length > 0 &&
-    value.every(
-      (status) =>
-        Number.isInteger(status) && status >= 400 && status <= 499
-    ) &&
-    new Set(value).size === value.length
-  );
-}
 
 function admitJobListContractOperation(): AdmittedPublicApiOperation {
   const operation = getContractGetOperation(JOB_LIST_PATH_TEMPLATE, "job-list");
@@ -2974,84 +2831,6 @@ function parseLiteralPathParameter<Value extends string>(
   return value.includes("%") || !accepts(value) ? undefined : value;
 }
 
-function parseListRequestUrl<Cursor extends string>(
-  url: string,
-  options: {
-    expectedPath: string;
-    operation: PublicApiOperation;
-    allowedNames: readonly string[];
-    defaultLimit: number;
-    maxItems: number;
-    isCursor: (value: unknown) => value is Cursor;
-    label: string;
-  }
-): { url: URL; pagination: { limit: number; cursor?: Cursor } } {
-  const parsed = new URL(url);
-  if (parsed.pathname !== options.expectedPath || parsed.hash !== "") {
-    throw new Error(
-      `Signed ${options.label} request must target its contract route.`
-    );
-  }
-  for (const name of parsed.searchParams.keys()) {
-    if (!options.allowedNames.includes(name)) {
-      throw new Error(
-        `Signed ${options.label} request contains an unsupported query field.`
-      );
-    }
-  }
-  const canonicalQueryParts: string[] = [];
-  for (const name of options.allowedNames) {
-    const values = parsed.searchParams.getAll(name);
-    if (values.length > 1) {
-      throw new Error(
-        `Signed ${options.label} request must not duplicate query fields.`
-      );
-    }
-    if (values[0] !== undefined) {
-      canonicalQueryParts.push(
-        `${encodeQueryComponent(name)}=${encodeQueryComponent(values[0])}`
-      );
-    }
-  }
-  const canonicalSearch = canonicalQueryParts.length === 0
-    ? ""
-    : `?${canonicalQueryParts.join("&")}`;
-  if (parsed.search !== canonicalSearch) {
-    throw new Error(
-      `Signed ${options.label} request must use canonical query encoding and order.`
-    );
-  }
-  const limits = parsed.searchParams.getAll("limit");
-  const cursors = parsed.searchParams.getAll("cursor");
-  const limitText = limits[0];
-  if (limitText !== undefined && !/^[1-9][0-9]*$/.test(limitText)) {
-    throw new Error(`Signed ${options.label} request has an invalid limit.`);
-  }
-  const limit = limitText === undefined
-    ? options.defaultLimit
-    : Number(limitText);
-  if (!Number.isInteger(limit) || limit > options.maxItems) {
-    throw new Error(`Signed ${options.label} request has an invalid limit.`);
-  }
-  const cursor = cursors[0];
-  if (cursor !== undefined && !options.isCursor(cursor)) {
-    throw new Error(`Signed ${options.label} request has an invalid cursor.`);
-  }
-  const maxQueryBytes = options.operation["x-nmr-max-query-bytes"];
-  if (
-    !isPositiveInteger(maxQueryBytes) ||
-    utf8ByteLength(parsed.search.slice(1)) > maxQueryBytes
-  ) {
-    throw new Error(
-      `Signed ${options.label} query exceeds the API contract query budget.`
-    );
-  }
-  return {
-    url: parsed,
-    pagination: { limit, ...(cursor === undefined ? {} : { cursor }) }
-  };
-}
-
 function buildOptionalListQueryPath<Cursor extends string>(
   path: string,
   operation: PublicApiOperation,
@@ -3085,9 +2864,6 @@ function buildOptionalListQueryPath<Cursor extends string>(
   return `${path}?${queryString}` as `/${string}`;
 }
 
-function isPositiveInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-}
 
 function hasRequiredQueryParameter(parameters: unknown, name: string): boolean {
   if (!Array.isArray(parameters)) {
@@ -3884,50 +3660,8 @@ function hasSameStringSet(value: unknown, expected: readonly string[]): boolean 
   );
 }
 
-function operationRequiresNmrHttpSignatures(
-  operation: PublicApiOperation,
-  source: PublicContractSource = PUBLIC_CONTRACT_SOURCE
-): boolean {
-  return requiresNmrHttpSignatures(
-    operation.security === undefined
-      ? source.security
-      : operation.security,
-    source
-  );
-}
 
-function requiresNmrHttpSignatures(
-  security: unknown,
-  source: PublicContractSource
-): boolean {
-  const signature = source.getSecurityScheme("NmrSignature");
-  const signatureInput = source.getSecurityScheme("NmrSignatureInput");
-  if (
-    !isNmrSignatureHeaderScheme(signature, "Signature") ||
-    !isNmrSignatureHeaderScheme(signatureInput, "Signature-Input")
-  ) {
-    return false;
-  }
-  if (!Array.isArray(security) || security.length !== 1) {
-    return false;
-  }
-  const requirement = security[0];
-  return isRecord(requirement) &&
-    hasExactKeys(requirement, ["NmrSignature", "NmrSignatureInput"]) &&
-    Array.isArray(requirement.NmrSignature) &&
-    requirement.NmrSignature.length === 0 &&
-    Array.isArray(requirement.NmrSignatureInput) &&
-    requirement.NmrSignatureInput.length === 0;
-}
 
-function isNmrSignatureHeaderScheme(
-  scheme: Record<string, unknown> | undefined,
-  headerName: "Signature" | "Signature-Input"
-): boolean {
-  return scheme?.type === "apiKey" &&
-    scheme.in === "header" &&
-    scheme.name === headerName;
-}
 
 const PROJECT_LIST_CONTRACT_OPERATION = admitProjectListContractOperation();
 const ANALYSIS_KIND_LIST_CONTRACT_OPERATION =

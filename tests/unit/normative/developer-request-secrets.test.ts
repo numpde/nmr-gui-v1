@@ -4,7 +4,7 @@ import {
   bodylessRequestRenderSecrets,
   jsonRequestRenderSecrets,
   jobCreateRenderSecrets,
-  jobListRenderSecrets,
+  projectQueryRenderSecrets,
   paginationRenderSecrets
 } from "../../../src/features/workspace/developer-request-secrets";
 
@@ -48,15 +48,15 @@ describe("developer request secrets", () => {
     ]);
   });
 
-  it("jobListRenderSecrets returns encoded component when high signal", () => {
+  it("projectQueryRenderSecrets returns encoded component when high signal", () => {
     const secret = "project:alpha";
-    const result = jobListRenderSecrets(secret);
+    const result = projectQueryRenderSecrets(secret);
     expect(result).toEqual([secret, encodeURIComponent(secret)]);
   });
 
-  it("jobListRenderSecrets returns empty when not high signal", () => {
+  it("projectQueryRenderSecrets returns empty when not high signal", () => {
     const secret = "short";
-    expect(jobListRenderSecrets(secret)).toEqual([]);
+    expect(projectQueryRenderSecrets(secret)).toEqual([]);
   });
 
   it("paginationRenderSecrets appends cursor", () => {

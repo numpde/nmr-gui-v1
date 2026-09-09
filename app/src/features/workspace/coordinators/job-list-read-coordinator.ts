@@ -10,7 +10,7 @@ import type { AdmittedSigningCredential } from "../credential-session-controller
 import { developerSnapshotFromReadUpdate } from "../developer-request-evidence";
 import {
   bodylessRequestRenderSecrets,
-  jobListRenderSecrets,
+  projectQueryRenderSecrets,
   paginationRenderSecrets
 } from "../developer-request-secrets";
 import type {
@@ -105,7 +105,7 @@ export function createJobListReadCoordinator(
     const cursor = attempt.running.loadingCursor;
     const evidenceSecrets = bodylessRequestRenderSecrets(
       credential.credentialId,
-      paginationRenderSecrets(jobListRenderSecrets(scope.projectRef), cursor)
+      paginationRenderSecrets(projectQueryRenderSecrets(scope.projectRef), cursor)
     );
 
     void ports.requests.executeRead({

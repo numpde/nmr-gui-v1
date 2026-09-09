@@ -16,7 +16,7 @@ import {
   freezeDeveloperSnapshot,
   type ReadDeveloperSnapshot
 } from "../../../src/features/workspace/developer-request-evidence";
-import { jobListRenderSecrets, paginationRenderSecrets } from "../../../src/features/workspace/developer-request-secrets";
+import { projectQueryRenderSecrets, paginationRenderSecrets } from "../../../src/features/workspace/developer-request-secrets";
 
 const REQUEST: ReadDeveloperSnapshot = developerRequestSnapshot({
   owner: "job-list",
@@ -263,7 +263,7 @@ describe("developer request evidence", () => {
       }),
       outcome: { kind: "response", status: 200 }
     };
-    expect(jobListRenderSecrets("project:alpha")).toEqual([
+    expect(projectQueryRenderSecrets("project:alpha")).toEqual([
       "project:alpha",
       "project%3Aalpha"
     ]);

@@ -35,12 +35,13 @@ export type SignedRequestPreparer = Readonly<{
   get: (input: SignedBodylessInput) => Promise<Rfc9421SignedRequest<"GET", undefined>>;
   delete: (input: SignedBodylessInput) => Promise<Rfc9421SignedRequest<"DELETE", undefined>>;
   put: (input: SignedBodylessInput) => Promise<Rfc9421SignedRequest<"PUT", undefined>>;
+  post: (input: SignedBodylessInput) => Promise<Rfc9421SignedRequest<"POST", undefined>>;
   json: <Method extends "PATCH" | "POST" | "PUT">(
     input: SignedJsonInput<Method>
   ) => Promise<Rfc9421SignedRequest<Method, string>>;
 }>;
 
-async function prepareBodyless<Method extends "DELETE" | "GET" | "PUT">(
+async function prepareBodyless<Method extends "DELETE" | "GET" | "PUT" | "POST">(
   method: Method,
   input: SignedBodylessInput,
   capabilities: SignedRequestSigningCapabilities
@@ -104,6 +105,7 @@ export function createSignedRequestPreparer(
     get: (input) => prepareBodyless("GET", input, capabilities),
     delete: (input) => prepareBodyless("DELETE", input, capabilities),
     put: (input) => prepareBodyless("PUT", input, capabilities),
+    post: (input) => prepareBodyless("POST", input, capabilities),
     json: (input) => prepareJson(input, capabilities)
   });
 }

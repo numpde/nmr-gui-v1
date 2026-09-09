@@ -32,6 +32,7 @@ type SignedFetchRequestBase<
 export type SignedGetRequest = SignedFetchRequestBase<"GET", undefined>;
 export type SignedDeleteRequest = SignedFetchRequestBase<"DELETE", undefined>;
 export type SignedBodylessPutRequest = SignedFetchRequestBase<"PUT", undefined>;
+export type SignedBodylessPostRequest = SignedFetchRequestBase<"POST", undefined>;
 export type SignedJsonPutRequest = SignedFetchRequestBase<"PUT", string>;
 export type SignedPostRequest = SignedFetchRequestBase<"POST", string>;
 export type SignedPatchRequest = SignedFetchRequestBase<"PATCH", string>;
@@ -40,6 +41,7 @@ export type SignedFetchRequest =
   | SignedGetRequest
   | SignedDeleteRequest
   | SignedBodylessPutRequest
+  | SignedBodylessPostRequest
   | SignedJsonPutRequest
   | SignedPostRequest
   | SignedPatchRequest;
