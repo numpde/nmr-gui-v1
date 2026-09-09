@@ -46,7 +46,6 @@ export function columnJobProviderSelection(
   }
 
   const current = model.currentSelection;
-  const currentRefs = refs(current ?? []);
   const editor = model.editor;
   const directoryApplicable = providerDirectory.kind !== "other-analysis";
   const directoryComplete = providerDirectory.kind === "complete";
@@ -99,16 +98,13 @@ export function columnJobProviderSelection(
     editor.kind === "draft" || editor.kind === "preview" ||
     editor.kind === "preparation-failed"
   ) {
-    const intendedRefs = refs(intended ?? []);
     return {
       ...presentation,
       state: {
         kind: "editing",
         selectedProviders,
         saveDisabled: !directoryComplete || !model.mutationAllowed ||
-          (editor.kind === "draft" &&
-            differenceSize(intendedRefs, currentRefs) === 0 &&
-            differenceSize(currentRefs, intendedRefs) === 0)
+          (editor.kind === "draft" && editor.reviewDisabled)
       }
     };
   }
@@ -233,13 +229,4 @@ function refs(
   providers: readonly Pick<ProviderSelectionDisplayItem, "providerRef">[]
 ): ReadonlySet<ProviderRef> {
   return new Set(providers.map((provider) => provider.providerRef));
-}
-
-function differenceSize(
-  left: ReadonlySet<ProviderRef>,
-  right: ReadonlySet<ProviderRef>
-): number {
-  let size = 0;
-  for (const ref of left) if (!right.has(ref)) size += 1;
-  return size;
 }
