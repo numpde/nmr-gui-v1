@@ -1,3 +1,5 @@
+import { useUploadDirectoryController } from "./use-upload-directory-controller";
+import { createUploadListReadCoordinator } from "./coordinators/upload-list-read-coordinator";
 import {
   useEffect,
   useLayoutEffect,
@@ -382,6 +384,7 @@ export function Workspace({
     state: analysisProviderDiscovery,
     controller: analysisProviderController
   } = useAnalysisProviderController();
+  const { state: uploads, controller: uploadDirectoryController } = useUploadDirectoryController();
   const readProjectSelection = () => projectDirectoryController.read().selection;
   const projectRef = projectSelection?.selection ?? null;
   function readCurrentCredentialScope() {
@@ -502,6 +505,12 @@ export function Workspace({
     history: developerRequestHistory,
     runtime: signedRequests
   } = useSignedRequestRuntime(minimumReadDurationMs);
+  const uploadListReadCoordinator = createUploadListReadCoordinator({
+    controller: uploadDirectoryController, signedRequests, preparer: signedRequestPreparer,
+    runUploadList: workspacePorts.runUploadList, credentialIsUsable: credentialCanSign,
+    readScope: readCurrentProjectScope, readCredential: () => readCredentialSession().credential,
+    readApiClient: () => apiClientRef.current
+  });
   const previousApiOrigin = useRef(apiClient.origin);
   const ports = workspacePorts;
 
@@ -750,6 +759,7 @@ export function Workspace({
     readCurrentJobCreateWorkflow: readJobCreate,
     createJobSubmissionIdentity: ports.createJobSubmissionIdentity,
     consequenceControllers: {
+      uploadDirectoryController,
       authenticationVerificationController: { reset: authenticationVerificationController.reset },
       projectDirectoryController: { reset: projectDirectoryController.reset },
       analysisKindController: { reset: analysisKindController.reset },
@@ -782,6 +792,7 @@ export function Workspace({
       }
     },
     followUps: {
+      refreshUploads: () => uploadListReadCoordinator.refresh(),
       refreshAnalysisKinds: () =>
         directoryDiscoveryReadCoordinator.analysisKinds
           .refreshAfterProjectSelection(),
@@ -1775,6 +1786,7 @@ export function Workspace({
   }).status === "blocked";
   const currentDescriptionTarget = jobDescriptionUpdateTarget(currentJobScope);
   const workspaceSnapshot: WorkspaceSnapshot = {
+    uploads,
     apiOrigin: apiClient.origin,
     outcomeReporting,
     notifications,
@@ -1854,6 +1866,7 @@ export function Workspace({
     developerRequestHistory
   };
   const workspaceCommands: WorkspaceCommands = {
+    uploads: uploadListReadCoordinator,
     notifications: {
       dismiss: (notificationId) => setNotifications((current) =>
         dismissWorkspaceNotification(current, notificationId)

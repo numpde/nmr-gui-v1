@@ -46,6 +46,7 @@ function expectedWorkspaceReset(reason: "credential-change" | "origin-change") {
   return [
     { kind: "reset-authentication-verification" },
     { kind: "reset-project-directory" },
+    { kind: "reset-upload-directory" },
     { kind: "reset-analysis-kind-discovery" },
     { kind: "reset-analysis-provider-discovery" },
     { kind: "reset-job-directory" },
@@ -127,7 +128,8 @@ describe("workspace context transition planning", () => {
       "job-create",
       "execution-attempt-list",
       "result-list",
-      "result-read"
+      "result-read",
+      "upload-list"
     ]);
     expect(transition.consequences).toEqual([
       { kind: "reset-job-directory" },
@@ -137,7 +139,8 @@ describe("workspace context transition planning", () => {
       { kind: "reset-analysis-results" },
       { kind: "reset-execution-attempts" },
       { kind: "clear-job-cancellation-feedback-outside-current-scope" },
-      { kind: "reset-analysis-kind-discovery" },
+      { kind: "reset-upload-directory" },
+    { kind: "reset-analysis-kind-discovery" },
       { kind: "reset-analysis-provider-discovery" },
       { kind: "clear-job-deletion-feedback-outside-current-scope" },
       {
@@ -148,6 +151,7 @@ describe("workspace context transition planning", () => {
     ]);
     expect(transition.followUps).toEqual([
       { kind: "refresh-analysis-kinds" },
+      { kind: "refresh-uploads" },
       { kind: "refresh-jobs" }
     ]);
     const scopeEdit = transition.consequences.at(-1);

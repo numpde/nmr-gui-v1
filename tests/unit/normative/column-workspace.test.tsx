@@ -121,7 +121,7 @@ describe("ColumnWorkspace", () => {
     );
   });
 
-  it("composes eight live columns, their commands, and horizontal motion", () => {
+  it("composes the live columns, their commands, and horizontal motion", () => {
     const project = projectRef("project:alpha");
     const undescribedProject = projectRef(`project:${"x".repeat(40)}`);
     const analysis = analysisKindRef("reference");
@@ -237,6 +237,7 @@ describe("ColumnWorkspace", () => {
       value: { writeText }
     });
     const snapshot = {
+      uploads: { status: "idle" },
       apiOrigin: "https://api.example.test",
       outcomeReporting: "notifications",
       notifications: [],
@@ -410,6 +411,7 @@ describe("ColumnWorkspace", () => {
     const beginReplacement = vi.fn();
     const dismissNotification = vi.fn();
     const commands = {
+      uploads: { read: vi.fn() },
       notifications: { dismiss: dismissNotification },
       identity: {
         beginReplacement,
@@ -1533,7 +1535,7 @@ describe("ColumnWorkspace", () => {
       ...screen.getAllByRole("button", { name: /^Refresh / })
     ];
     expect(headerActions.map((button) => button.textContent))
-      .toEqual(["+", "+", "↻", "↻", "↻", "↻", "↻", "↻", "↻"]);
+      .toEqual(["+", "+", "↻", "↻", "↻", "↻", "↻", "↻", "↻", "↻"]);
     expect(headerActions.every((button) => button.closest("header") !== null))
       .toBe(true);
     expect(screen.queryByRole("button", { name: /^Load more / })).toBeNull();

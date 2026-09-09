@@ -1,3 +1,4 @@
+import { runUploadList } from "../../api/upload-list";
 import { runAnalysisKindList } from "../../api/analysis-kind-list";
 import { runAnalysisProviderList } from "../../api/analysis-provider-list";
 import { runAuthenticationVerification } from "../../api/authentication-verification";
@@ -42,6 +43,7 @@ export const BROWSER_WORKSPACE_PORTS = Object.freeze({
   runJobDeletion,
   runJobList,
   runJobRead,
+  runUploadList,
   runProjectList,
   runAnalysisKindList,
   runAnalysisProviderList,

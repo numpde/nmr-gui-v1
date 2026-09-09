@@ -1,3 +1,4 @@
+import type { UploadDirectoryState, UploadReadTarget } from "./upload-directory-state";
 /** Carries derived workspace facts and narrow commands without executing effects. */
 import type { ForwardRefExoticComponent, RefAttributes } from "react";
 
@@ -116,6 +117,7 @@ export type WorkspaceIdentityCommands = Readonly<{
 }>;
 
 export type WorkspaceSnapshot = Readonly<{
+  uploads: UploadDirectoryState;
   apiOrigin: string;
   outcomeReporting: WorkspaceOutcomeReporting;
   notifications: readonly WorkspaceNotification[];
@@ -182,6 +184,7 @@ export type WorkspaceCancellationSnapshot = Readonly<{
 }>;
 
 export type WorkspaceCommands = Readonly<{
+  uploads: Readonly<{ read: (target: UploadReadTarget) => void }>;
   notifications: Readonly<{
     dismiss: (notificationId: string) => void;
   }>;

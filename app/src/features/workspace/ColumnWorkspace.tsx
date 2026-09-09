@@ -1,3 +1,5 @@
+import { ColumnRefreshButton, ColumnContinuationButton } from "./ColumnCollectionControls";
+import { ColumnUploads } from "./ColumnUploads";
 /** Renders live workspace facts in fixed-width columns without owning them. */
 import {
   forwardRef,
@@ -1028,6 +1030,17 @@ function ColumnWorkspaceControls({
           />
         </div>
       </WorkspaceColumn>
+      <WorkspaceColumn id="uploads" actions={(
+        <ColumnRefreshButton label="Refresh uploads"
+          busy={snapshot.uploads.status === "running" && snapshot.uploads.cursor === undefined}
+          disabled={snapshot.projectScope.currentScope === undefined || snapshot.signingReadiness !== "ready" || snapshot.uploads.status === "running"}
+          onClick={() => {
+            const scope = snapshot.projectScope.currentScope;
+            if (scope !== undefined) commands.uploads.read({ kind: "refresh", scope });
+          }} />
+      )}>
+        <ColumnUploads state={snapshot.uploads} scope={snapshot.projectScope.currentScope} commands={commands.uploads} />
+      </WorkspaceColumn>
       <WorkspaceColumn
         id="jobs"
         actions={(
@@ -1355,53 +1368,6 @@ function ColumnAnalysisResultCard({
     style={providerIdentityColor(result.providerRef, identityColorKey)}
     {...(href === undefined ? {} : { href })}
   />;
-}
-
-function ColumnRefreshButton({
-  label,
-  busy,
-  disabled,
-  onClick
-}: Readonly<{
-  label: string;
-  busy: boolean;
-  disabled: boolean;
-  onClick: () => void;
-}>) {
-  return (
-    <ColumnSymbolButton
-      label={label}
-      symbol="↻"
-      busy={busy}
-      disabled={disabled}
-      onClick={onClick}
-    />
-  );
-}
-
-function ColumnContinuationButton({
-  label,
-  available,
-  busy,
-  blocked = false,
-  onClick
-}: Readonly<{
-  label: string;
-  available: boolean;
-  busy: boolean;
-  blocked?: boolean;
-  onClick: () => void;
-}>) {
-  if (!available && !busy) return null;
-  return (
-    <ColumnSymbolButton
-      label={label}
-      symbol="↓"
-      busy={busy}
-      disabled={blocked}
-      onClick={onClick}
-    />
-  );
 }
 
 function projectReadIsLocked(snapshot: WorkspaceViewProps["snapshot"]): boolean {

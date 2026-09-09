@@ -15,6 +15,10 @@ export const WORKSPACE_COLUMN_DEFINITIONS = {
     title: "Providers",
     description: "Providers advertise support for analysis types. A job can select several; while it is open, each selected provider may start a run."
   },
+  uploads: {
+    title: "Uploads",
+    description: "Files belong to the project and can be attached to jobs. Listed metadata does not guarantee that a file is available for download or attachment."
+  },
   jobs: {
     title: "Jobs",
     description: "A job is one analysis request. Its project, analysis type, input, and submitter are fixed when it is created."

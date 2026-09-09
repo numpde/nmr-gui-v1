@@ -24,6 +24,7 @@ type TransitionEffect =
 export type WorkspaceContextConsequence =
   | Readonly<{ kind: "reset-authentication-verification" }>
   | Readonly<{ kind: "reset-project-directory" }>
+  | Readonly<{ kind: "reset-upload-directory" }>
   | Readonly<{ kind: "reset-analysis-kind-discovery" }>
   | Readonly<{ kind: "reset-analysis-provider-discovery" }>
   | Readonly<{ kind: "reset-job-directory" }>
@@ -51,6 +52,7 @@ export type WorkspaceContextConsequence =
 export type WorkspaceContextFollowUp =
   | Readonly<{ kind: "refresh-analysis-kinds" }>
   | Readonly<{ kind: "refresh-jobs" }>
+  | Readonly<{ kind: "refresh-uploads" }>
   | Readonly<{ kind: "refresh-selected-analysis-providers" }>
   | Readonly<{ kind: "load-selected-job"; candidate: SelectedJob | null; }>;
 
@@ -64,6 +66,7 @@ const REQUEST_TRANSITION_MATRIX = {
   "project-change": {
     "authentication-verification": { kind: "preserve" },
     "project-list": { kind: "preserve" },
+    "upload-list": { kind: "affected", order: 14 },
     "analysis-kind-list": { kind: "affected", order: 7 },
     "analysis-provider-list": { kind: "affected", order: 8 },
     "job-list": { kind: "affected", order: 1 },
@@ -83,6 +86,7 @@ const REQUEST_TRANSITION_MATRIX = {
   "job-change": {
     "authentication-verification": { kind: "preserve" },
     "project-list": { kind: "preserve" },
+    "upload-list": { kind: "preserve" },
     "analysis-kind-list": { kind: "preserve" },
     "analysis-provider-list": { kind: "preserve" },
     "job-list": { kind: "preserve" },
@@ -102,6 +106,7 @@ const REQUEST_TRANSITION_MATRIX = {
   "job-identity-conflict": {
     "authentication-verification": { kind: "preserve" },
     "project-list": { kind: "preserve" },
+    "upload-list": { kind: "preserve" },
     "analysis-kind-list": { kind: "preserve" },
     "analysis-provider-list": { kind: "preserve" },
     "job-list": { kind: "preserve" },
@@ -201,6 +206,7 @@ function fullWorkspaceResetConsequences(
   return [
     { kind: "reset-authentication-verification" },
     { kind: "reset-project-directory" },
+    { kind: "reset-upload-directory" },
     { kind: "reset-analysis-kind-discovery" },
     { kind: "reset-analysis-provider-discovery" },
     { kind: "reset-job-directory" },
@@ -259,6 +265,7 @@ export function planProjectChange(input: Readonly<{
   const followUps = input.projectSelected
     ? [
       { kind: "refresh-analysis-kinds" },
+      { kind: "refresh-uploads" },
       { kind: "refresh-jobs" }
     ] as const
     : NO_FOLLOW_UPS;
@@ -270,6 +277,7 @@ export function planProjectChange(input: Readonly<{
     { kind: "reset-analysis-results" },
     { kind: "reset-execution-attempts" },
     { kind: "clear-job-cancellation-feedback-outside-current-scope" },
+    { kind: "reset-upload-directory" },
     { kind: "reset-analysis-kind-discovery" },
     { kind: "reset-analysis-provider-discovery" },
     { kind: "clear-job-deletion-feedback-outside-current-scope" }

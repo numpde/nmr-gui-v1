@@ -20,6 +20,7 @@ export type WorkspaceContextTransitionExecutorPorts = Readonly<{
   readCurrentJobCreateWorkflow: () => JobCreateWorkflow;
   createJobSubmissionIdentity: () => JobCreateIdentity;
   consequenceControllers: Readonly<{
+    uploadDirectoryController: Readonly<{ reset: () => unknown }>;
     authenticationVerificationController: Readonly<{ reset: () => unknown }>;
     projectDirectoryController: Readonly<{ reset: () => unknown }>;
     analysisKindController: Readonly<{ reset: () => unknown }>;
@@ -73,6 +74,7 @@ export type WorkspaceContextTransitionExecutorPorts = Readonly<{
     }>;
   }>;
   followUps: Readonly<{
+    refreshUploads: () => void;
     refreshAnalysisKinds: () => void;
     refreshJobs: () => void;
     refreshSelectedAnalysisProviders: () => void;
@@ -91,6 +93,10 @@ function executeConsequence(
 ): void {
   if (consequence.kind === "reset-authentication-verification") {
     ports.consequenceControllers.authenticationVerificationController.reset();
+    return;
+  }
+  if (consequence.kind === "reset-upload-directory") {
+    ports.consequenceControllers.uploadDirectoryController.reset();
     return;
   }
   if (consequence.kind === "reset-project-directory") {
@@ -191,6 +197,10 @@ function executeFollowUps(
   for (const followUp of followUps) {
     if (followUp.kind === "refresh-analysis-kinds") {
       followUpPorts.refreshAnalysisKinds();
+      continue;
+    }
+    if (followUp.kind === "refresh-uploads") {
+      followUpPorts.refreshUploads();
       continue;
     }
     if (followUp.kind === "refresh-jobs") {

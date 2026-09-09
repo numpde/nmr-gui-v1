@@ -1,0 +1,20 @@
+import type { UploadPage } from "../../api/upload-list";
+import type { UploadListCursor } from "../../api/upload-contract";
+import type { ProjectRequestScope } from "./project-request-scope";
+import { pageTarget, type ReadTarget } from "./page-target";
+
+type Directory = Readonly<{
+  scope: ProjectRequestScope;
+  page: UploadPage;
+  consumedCursors: readonly UploadListCursor[];
+}>;
+export type UploadDirectoryState =
+  | { status: "idle" }
+  | (Directory & { status: "success" })
+  | (Directory & { status: "error"; message: string })
+  | (Directory & { status: "running"; cursor: UploadListCursor | undefined });
+export type UploadReadTarget = ReadTarget<ProjectRequestScope, UploadListCursor>;
+export function uploadDirectoryPageTarget(state: UploadDirectoryState) {
+  return state.status === "idle" ? undefined
+    : pageTarget(state.scope, state.page.nextCursor, state.consumedCursors);
+}

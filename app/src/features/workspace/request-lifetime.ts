@@ -2,6 +2,7 @@
 export const SIGNED_REQUEST_OWNERS = Object.freeze([
   "authentication-verification",
   "project-list",
+  "upload-list",
   "analysis-kind-list",
   "analysis-provider-list",
   "job-list",
@@ -24,6 +25,7 @@ export type SignedRequestOwner = (typeof SIGNED_REQUEST_OWNERS)[number];
 const SIGNED_REQUEST_KIND = Object.freeze({
   "authentication-verification": "read",
   "project-list": "read",
+  "upload-list": "read",
   "analysis-kind-list": "read",
   "analysis-provider-list": "read",
   "job-list": "read",

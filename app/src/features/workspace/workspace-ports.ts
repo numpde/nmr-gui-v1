@@ -1,3 +1,4 @@
+import type { runUploadList } from "../../api/upload-list";
 import type { runAnalysisKindList } from "../../api/analysis-kind-list";
 import type { runAnalysisProviderList } from "../../api/analysis-provider-list";
 import type { runAuthenticationVerification } from "../../api/authentication-verification";
@@ -57,6 +58,7 @@ export type WorkspacePorts = Readonly<{
   runJobDeletion: WorkspaceRunner<typeof runJobDeletion>;
   runJobList: WorkspaceRunner<typeof runJobList>;
   runJobRead: WorkspaceRunner<typeof runJobRead>;
+  runUploadList: WorkspaceRunner<typeof runUploadList>;
   runProjectList: WorkspaceRunner<typeof runProjectList>;
   runAnalysisKindList: WorkspaceRunner<typeof runAnalysisKindList>;
   runAnalysisProviderList: WorkspaceRunner<typeof runAnalysisProviderList>;

@@ -89,6 +89,7 @@ function baseTestWorkspacePorts(): WorkspacePorts {
     buildSigningMaterial: buildRfc9421SigningMaterial,
     signSigningMaterial: signRfc9421SigningMaterial,
     createJobSubmissionIdentity: deterministicJobSubmissionIdentity(),
+    runUploadList: async () => ({ status: "success", httpStatus: 200, response: { uploads: [], nextCursor: null } }),
     runProjectList: async () => ({
       status: "success",
       httpStatus: 200,

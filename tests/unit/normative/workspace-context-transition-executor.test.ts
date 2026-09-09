@@ -214,6 +214,7 @@ function makePorts(overrides: MakePortsOverrides = {}): WorkspaceContextTransiti
     operationRef: requireOperationRef("test operation", "operation:test")
   }));
   const consequenceControllerDefaults: WorkspaceContextTransitionExecutorPorts["consequenceControllers"] = {
+    uploadDirectoryController: { reset: vi.fn() },
     authenticationVerificationController: { reset: vi.fn() },
     projectDirectoryController: { reset: vi.fn() },
     analysisKindController: { reset: vi.fn() },
@@ -242,6 +243,7 @@ function makePorts(overrides: MakePortsOverrides = {}): WorkspaceContextTransiti
     }
   };
   const followUpDefaults: WorkspaceContextTransitionExecutorPorts["followUps"] = {
+    refreshUploads: vi.fn(),
     refreshAnalysisKinds: vi.fn(),
     refreshJobs: vi.fn(),
     refreshSelectedAnalysisProviders: vi.fn(),

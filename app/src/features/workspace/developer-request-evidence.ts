@@ -1,3 +1,4 @@
+import type { UploadListResult } from "../../api/upload-list";
 import type { AnalysisKindListResult } from "../../api/analysis-kind-list";
 import type { AnalysisProviderListResult } from "../../api/analysis-provider-list";
 import type { AuthenticationVerificationResult } from "../../api/authentication-verification";
@@ -289,6 +290,7 @@ export function developerSnapshotFromReadFailure({
 export function developerSnapshotFromResult(
   result:
     | AuthenticationVerificationResult
+    | UploadListResult
     | ProjectListResult
     | AnalysisKindListResult
     | AnalysisProviderListResult
@@ -373,6 +375,7 @@ export function developerSnapshotFromJobCreateResult(
 
 export function developerSnapshotFromReadUpdate(
   result:
+    | UploadListResult
     | ProjectListResult
     | AnalysisKindListResult
     | AnalysisProviderListResult
