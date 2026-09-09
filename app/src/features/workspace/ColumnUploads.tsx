@@ -4,8 +4,8 @@ import { RelativeTime } from "../RelativeTime";
 import { ProgressiveText } from "./ProgressiveText";
 import { ColumnUploadMembershipFact } from "./ColumnJobUploadSet";
 import type { SelectedJob } from "./selected-job-state";
-import { jobUploadSetObservedRefs, type JobUploadSetState } from "./job-upload-set-state";
-import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
+import { jobUploadSetObservedRefs, jobUploadSetAddedUploads, type JobUploadSetState } from "./job-upload-set-state";
+import { jobRequestScope } from "./job-request-scope";
 import type { WorkspaceCommands } from "./workspace-view";
 import { ColumnContinuationButton } from "./ColumnCollectionControls";
 import { ColumnCollectionState } from "./ColumnStateIndicator";
@@ -33,10 +33,8 @@ export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUp
     ? state : undefined;
   const loadedUploads = uploadDirectoryItemsForScope(state, scope);
   const jobScope = job === undefined ? undefined : jobRequestScope(job.target.scope, job.target.selection);
-  const edit = jobUploadSet.view.status === "editing" && jobScope !== undefined &&
-    sameJobRequestScope(jobUploadSet.view.scope, jobScope) ? jobUploadSet.view : undefined;
-  const uploads = [...loadedUploads, ...(edit?.additions.filter((added) =>
-    !loadedUploads.some((upload) => upload.uploadRef === added.uploadRef)) ?? [])];
+  const uploads = [...loadedUploads, ...jobUploadSetAddedUploads(jobUploadSet, jobScope).filter((added) =>
+    !loadedUploads.some((upload) => upload.uploadRef === added.uploadRef))];
   const refs = jobUploadSetObservedRefs(jobUploadSet, jobScope);
   const offPageRefs = refs?.filter((ref) => !uploads.some((upload) => upload.uploadRef === ref)) ?? [];
   const nextPage = uploadDirectoryPageTarget(state);

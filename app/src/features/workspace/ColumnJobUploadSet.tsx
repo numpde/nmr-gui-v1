@@ -14,7 +14,7 @@ import { InlineDisclosure } from "../../ui/InlineDisclosure";
 import { ColumnStateSymbol } from "./ColumnStateIndicator";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
-import { jobUploadSetForScope, jobUploadSetDisplayedRefs, jobUploadSetIsChanging, sameJobUploadRecoveryAuthority,
+import { jobUploadSetForScope, jobUploadSetDisplayedRefs, jobUploadSetAddedUploads, jobUploadSetIsChanging, sameJobUploadRecoveryAuthority,
   type JobUploadSetState } from "./job-upload-set-state";
 import type { SelectedJob } from "./selected-job-state";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
@@ -44,7 +44,7 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
   const pendingAdditions = job?.snapshot.state === "open" &&
     edit?.additions.some((upload) => upload.finalizedAt === null) === true;
   const metadata = new Map(uploadDirectoryItemsForScope(uploads, scope).map((upload) => [upload.uploadRef, upload]));
-  for (const added of edit?.additions ?? []) if (!metadata.has(added.uploadRef)) metadata.set(added.uploadRef, added);
+  for (const added of jobUploadSetAddedUploads(state, scope)) if (!metadata.has(added.uploadRef)) metadata.set(added.uploadRef, added);
   return <>
     {state.recovery === null ? null : <DetailCard>
       <DetailCardHeader>Attachment update unconfirmed</DetailCardHeader>

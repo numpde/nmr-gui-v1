@@ -5,6 +5,7 @@ import { ColumnJobUploadSet } from "../../../src/features/workspace/ColumnJobUpl
 import { ColumnUploads } from "../../../src/features/workspace/ColumnUploads";
 import { selectJobSnapshot } from "../../../src/features/workspace/selected-job-state";
 import type { JobUploadSetState } from "../../../src/features/workspace/job-upload-set-state";
+import { createJobUploadSetController } from "../../../src/features/workspace/job-upload-set-controller";
 import type { UploadDirectoryState } from "../../../src/features/workspace/upload-directory-state";
 import { isUploadRef } from "../../../src/api/upload-metadata";
 import { requireJobRef } from "../../../src/api/job-ref";
@@ -51,7 +52,7 @@ it("keeps the selected identities stable on edit and undo, and shows intent whil
   expect(summary()).toBe(before);
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save upload selection" }).disabled).toBe(true);
   for (const status of ["preparing", "updating"] as const) {
-    const saving: JobUploadSetState = { recovery: null, view: { status, scope, uploadRefs: [upload.uploadRef], intended: [] } };
+    const saving: JobUploadSetState = { recovery: null, view: { status, scope, uploadRefs: [upload.uploadRef], additions: [], intended: [] } };
     view.rerender(renderState(saving));
     expect(screen.getByText("No uploads selected.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save upload selection" }).getAttribute("aria-busy")).toBe("true");
@@ -109,6 +110,42 @@ it("keeps staged additions and off-page attachments editable after the metadata 
   expect(actions.save).toHaveBeenCalledWith(state.view, job);
   fireEvent.click(screen.getByRole("button", { name: "Cancel upload selection edit" }));
   expect(actions.cancelEdit).toHaveBeenCalledWith(state.view);
+});
+
+it("keeps staged Upload identities and cards visible through Save after a directory refresh", () => {
+  const controller = createJobUploadSetController();
+  controller.completeRead(controller.beginRead(scope)!, scope, [refs[0]!]);
+  const observed = controller.read().view;
+  if (observed.status !== "ready") throw new Error("Expected observed attachments.");
+  controller.beginEdit(observed, scope);
+  const draft = controller.read().view;
+  if (draft.status !== "editing") throw new Error("Expected editable attachments.");
+  controller.attach(draft, scope, upload);
+  const edited = controller.read().view;
+  if (edited.status !== "editing") throw new Error("Expected staged attachments.");
+  const directory: UploadDirectoryState = { status: "success", scope, consumedCursors: [],
+    page: { uploads: [], nextCursor: null } };
+  const show = () => <>
+    <ColumnJobUploadSet uploads={directory} manualReadStatus="ready" identityColorKey={0}
+      job={job} state={controller.read()} commands={commands()} ready />
+    <ColumnUploads identityColorKey={0} job={job} jobUploadSet={controller.read()}
+      jobUploadCommands={commands()} ready state={directory} scope={scope} commands={{ read: vi.fn() }} />
+  </>;
+  const view = render(show());
+  const summary = () => screen.getByRole("list", { name: "Selected uploads" }).textContent;
+  const before = summary();
+  const preparing = controller.beginReplace(edited, scope)!;
+  for (const phase of ["preparing", "updating"]) {
+    if (phase === "updating") controller.handoff(preparing, scope);
+    view.rerender(show());
+    expect(summary()).toBe(before);
+    for (const ref of refs) {
+      const checkbox = screen.getByRole<HTMLInputElement>("checkbox", { name: `Use ${ref} for this Job` });
+      expect(checkbox.checked).toBe(true);
+      expect(checkbox.disabled).toBe(true);
+      expect(checkbox.getAttribute("aria-busy")).toBe("true");
+    }
+  }
 });
 
 it("allows restoring an off-page removal without inventing Upload metadata", () => {

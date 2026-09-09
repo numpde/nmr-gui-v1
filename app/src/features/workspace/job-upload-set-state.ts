@@ -28,6 +28,8 @@ export type JobUploadSetReplacement = Readonly<{
   intended: JobUploadSet;
   // Retain baseline members in the card inventory while their replacement is pending.
   uploadRefs: JobUploadSet;
+  // Keep newly selected Uploads visible if their directory page changes during Save.
+  additions: readonly UploadMetadata[];
 }>;
 export type JobUploadSetRecovery = Readonly<{
   scope: JobRequestScope;
@@ -87,4 +89,13 @@ export function jobUploadSetDisplayedRefs(
   if (state.view.status === "editing") return jobUploadSetIntendedRefs(state.view);
   if (state.view.status === "preparing" || state.view.status === "updating") return state.view.intended;
   return state.view.status === "ready" ? state.view.uploadRefs : undefined;
+}
+
+export function jobUploadSetAddedUploads(
+  state: JobUploadSetState,
+  scope: JobRequestScope | undefined
+): readonly UploadMetadata[] {
+  return "additions" in state.view && scope !== undefined &&
+    sameJobRequestScope(state.view.scope, scope)
+    ? state.view.additions : [];
 }

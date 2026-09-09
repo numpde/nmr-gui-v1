@@ -98,6 +98,7 @@ export function createJobUploadSetController() {
     const attempt: JobUploadSetReplacement = {
       status: "preparing", scope,
       uploadRefs: candidate.uploadRefs,
+      additions: candidate.additions,
       intended: Object.freeze(jobUploadSetIntendedRefs(candidate))
     };
     state.publish({ view: attempt, recovery: null });
