@@ -20,6 +20,8 @@ it("identifies the original Provider recovery authority even with no selected Jo
     selection: {}, availableProviders: [], mutationAllowed: false
   }), { kind: "complete", providers: [] }, false);
   render(<ColumnProviderSelectionRecovery recovery={selection.recovery} />);
+  expect(screen.getByText("Previous Job’s provider update unconfirmed")).toBeTruthy();
+  expect(screen.getByText(/Open Details for the Job, API and Project/)).toBeTruthy();
   expect(screen.getByText("The provider update may have been saved.")).toBeTruthy();
   expect(screen.getByText(/Could not check the saved providers: API unavailable/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Show more Provider recovery" }));

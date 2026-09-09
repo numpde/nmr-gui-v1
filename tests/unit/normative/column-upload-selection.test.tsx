@@ -197,12 +197,23 @@ it("retains recovery without a displayed Job and does not mark another Job's rea
     <ColumnUploads identityColorKey={0} job={job} jobUploadSet={state} jobUploadCommands={actions} ready
       state={{ status: "idle" }} scope={scope} commands={{ read: vi.fn() }} />
   </>);
-  expect(screen.getByText("Attachment update unconfirmed")).toBeTruthy();
+  expect(screen.getByText("Previous Job’s attachment update unconfirmed")).toBeTruthy();
+  expect(screen.getByText(/Open Details for the user, Job, API and Project/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Edit upload selection" })).toBeNull();
   expect(screen.queryByText("Selection unconfirmed")).toBeNull();
   const membership = screen.getByRole<HTMLInputElement>("checkbox");
   expect(membership.checked).toBe(true);
   expect(membership.disabled).toBe(true);
+});
+
+it("keeps a same-Job recovery heading when another user must restore the original signing identity", () => {
+  render(<ColumnJobUploadSet uploads={{ status: "idle" }} manualReadStatus="ready" identityColorKey={0}
+    job={job} state={{ view: { status: "idle" }, recovery: {
+      scope: { ...scope, principalRef: principalRef("principal:original") }, message: "Response lost."
+    } }} commands={commands()} ready />);
+  expect(screen.getByText("Attachment update unconfirmed")).toBeTruthy();
+  expect(screen.queryByText(/Previous Job/)).toBeNull();
+  expect(screen.getByText(/Open Details for the user, Job, API and Project/)).toBeTruthy();
 });
 
 it("disables Save when a Job opens with a pending Upload in its draft", () => {
