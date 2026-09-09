@@ -105,7 +105,7 @@ export function createUploadTransferCoordinator(ports: UploadTransferCoordinator
       } catch {
         if (!owns(attempt) || !signedRequests.isCurrent(request)) return;
         controller.recordPublicationFailure(attempt, {
-          status: "unconfirmed", message: "Publication could not be confirmed. Check finalization before publishing again."
+          status: "unconfirmed", message: "Publication could not be confirmed. Finalize the Upload before publishing again."
         });
         return;
       } finally { signedRequests.release(request); }

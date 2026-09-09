@@ -38,6 +38,7 @@ export function ColumnJobUploadSet({ job, state, ready, commands, uploads }: Pro
             <dt>Signed by</dt><dd><ColumnOpaqueIdentifier label="Recovery user" value={state.recovery.scope.principalRef} /></dd>
           </DetailFacts>
         <p>Use this user, API and Project, then select this Job and read its current attachments before making another change.</p>
+        <p>Forgetting recovery clears this reminder. It does not change the Job’s attachments.</p>
         <button type="button" onClick={() => state.recovery !== null && commands.discardRecovery(state.recovery)}>Forget attachment recovery</button>
       </DetailCardContent>
     </DetailCard>}

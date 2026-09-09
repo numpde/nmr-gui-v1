@@ -22,7 +22,7 @@ export async function runUploadBytePublication(request: Readonly<{
     });
   } catch (error) {
     if (!(error instanceof TypeError) && !signal.aborted) throw error;
-    return { status: "unconfirmed", message: "The store did not confirm publication. The bytes may have arrived; check finalization before publishing again." };
+    return { status: "unconfirmed", message: "The store did not confirm publication. The bytes may have arrived; finalize the Upload before publishing again." };
   }
   try {
     await response.body?.cancel();
@@ -31,6 +31,6 @@ export async function runUploadBytePublication(request: Readonly<{
   }
   return response.status === 201 ? { status: "success", httpStatus: 201 } : {
       status: "unconfirmed", httpStatus: response.status,
-      message: `The store returned HTTP ${response.status}. Check finalization before publishing again.`
+      message: `The store returned HTTP ${response.status}. Finalize the Upload before publishing again.`
   };
 }

@@ -62,7 +62,7 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
         (async () => {
           if (losePublication) {
             await loseSuccessResponse(page, `${origin}/upload/v1/uploads/*/bytes`, "PUT", 201, submit);
-            await uploadsColumn.getByRole("button", { name: "Check finalization", exact: true }).click();
+            await uploadsColumn.getByRole("button", { name: "Finalize upload", exact: true }).click();
           } else {
             await submit();
           }

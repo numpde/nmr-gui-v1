@@ -30,8 +30,10 @@ export function ColumnUploadTransfer({ state, scope, ready, commands }: Readonly
             enabled={ready && scope !== undefined && uploadRecoveryMatchesScope(recovery, scope)}
             retry={() => commands.retryAfterDiagnosis(recovery)} /> : <>
             {recovery.retry === "republish" ? <p>The bytes may be incomplete, or removal may have begun. You can try publishing the same file to this Upload again.</p> : null}
+            {recovery.step.kind === "finalize" && recovery.retry === "same-step"
+              ? <p>This checks the stored bytes and finalizes the Upload if complete. It does not resend the file.</p> : null}
             <button type="button" disabled={!ready || scope === undefined || !uploadRecoveryMatchesScope(recovery, scope)}
-              onClick={() => commands.retry(recovery)}>{recovery.retry === "republish" ? "Republish same file" : recovery.step.kind === "finalize" ? "Check finalization" : "Retry upload step"}</button>
+              onClick={() => commands.retry(recovery)}>{recovery.retry === "republish" ? "Republish same file" : recovery.step.kind === "finalize" ? "Finalize upload" : "Retry upload step"}</button>
           </>}
           <DetailFacts>
             <dt>API origin</dt><dd>{state.transfer.scope.apiOrigin}</dd>
