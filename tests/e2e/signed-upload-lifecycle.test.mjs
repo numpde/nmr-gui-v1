@@ -127,6 +127,7 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     await uploadsColumn.getByRole("checkbox", { name: `Use ${guiUploadRefs[0]} for this Job`, exact: true }).check();
     await jobDetails.getByRole("button", { name: "Save upload selection", exact: true }).click();
     await jobDetails.getByText("1 upload selected", { exact: true }).waitFor();
+    await page.getByRole("region", { name: "Notifications", exact: true }).getByText("Upload selection saved.", { exact: true }).waitFor();
     let replacementCount = 0;
     const countReplacements = (request) => {
       if (request.method() === "PUT" && request.url() === `${origin}/v1/jobs/${jobRef}/uploads`) replacementCount += 1;

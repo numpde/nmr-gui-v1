@@ -22,6 +22,8 @@ type JobUploadSetCoordinatorPorts = Readonly<{
   credentialIsUsable: (credential: AdmittedSigningCredential, origin: string) => boolean;
   readApiClient: () => ApiClient;
   armTabLocalRecovery: () => void;
+  reportCommitted: () => void;
+  reportDefinitiveFailure: (message: string) => void;
 }>;
 
 /** Admits commands for the currently observed Job and uses GET readback, never automatic PUT replay, after uncertain updates. */
@@ -86,6 +88,8 @@ export function createJobUploadSetCoordinator(ports: JobUploadSetCoordinatorPort
       signedRequests.publishSettlement(freezeDeveloperSnapshot({
         ...snapshot, ...developerSnapshotFromSignedJsonMutation(result, secrets)
       }), request);
+      if (result.status === "success") ports.reportCommitted();
+      else if (result.status === "rejected") ports.reportDefinitiveFailure(result.message);
     } catch {
       const candidate = handedOff ?? attempt;
       if (!controller.owns(candidate, ports.readScope()) || !signedRequests.isCurrent(request)) return;
@@ -93,6 +97,7 @@ export function createJobUploadSetCoordinator(ports: JobUploadSetCoordinatorPort
         ? "The attachment update could not be prepared. No update was sent."
         : "The attachment update could not be confirmed. Check this Job’s saved attachments with Load upload selection before making another change.";
       controller.failReplace(candidate, ports.readScope(), message, handedOff !== undefined);
+      if (handedOff === undefined) ports.reportDefinitiveFailure(message);
       if (snapshot !== undefined) signedRequests.publishSettlement(freezeDeveloperSnapshot({ ...snapshot,
         outcome: { kind: "client", cause: "port-failure", message } }), request);
     } finally { signedRequests.release(request); }

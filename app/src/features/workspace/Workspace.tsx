@@ -1122,7 +1122,13 @@ export function Workspace({
     readCredential: () => credentialImportIsRunning(readCredentialSession().importWorkflow)
       ? null : readCredentialSession().credential,
     credentialIsUsable: credentialCanSign, readApiClient: () => apiClientRef.current,
-    armTabLocalRecovery
+    armTabLocalRecovery,
+    reportCommitted: () => enqueueOutcomeNotification({
+      message: "Upload selection saved.", tone: "success"
+    }),
+    reportDefinitiveFailure: (message) => enqueueOutcomeNotification({
+      message: `Upload selection was not saved. ${message}`, tone: "error"
+    })
   });
   const uploadTransferCoordinator = createUploadTransferCoordinator({
     controller: uploadTransferController, signedRequests, preparer: signedRequestPreparer,

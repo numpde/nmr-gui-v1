@@ -37,7 +37,7 @@ function fixture(state: "open" | "closed" | "cancelled" = "open", overrides: Par
     preparer: createSignedRequestPreparer({ buildSigningMaterial: buildRfc9421SigningMaterial, signSigningMaterial: signRfc9421SigningMaterial }),
     readScope: () => scope, readSelectedJob: () => job, readCredential: () => credential,
     credentialIsUsable: () => true, readApiClient: () => createApiClient({ nmrApiOrigin: scope.apiOrigin }),
-    armTabLocalRecovery: vi.fn(),
+    armTabLocalRecovery: vi.fn(), reportCommitted: vi.fn(), reportDefinitiveFailure: vi.fn(),
     runJobUploadSetRead: vi.fn<Ports["runJobUploadSetRead"]>(async () => ({ status: "success", httpStatus: 200, response: [refs[0]!] })),
     runJobUploadSetReplace: vi.fn<Ports["runJobUploadSetReplace"]>(async () => ({ status: "success", httpStatus: 200, response: refs })),
     ...overrides
@@ -109,6 +109,31 @@ describe("Job attachment ownership and recovery", () => {
     const sent = vi.mocked(f.ports.runJobUploadSetReplace).mock.calls[0]![0];
     expect(JSON.parse(sent.signedRequest.body)).toEqual({ upload_refs: refs });
     expect(f.controller.read().view).toMatchObject({ uploadRefs: refs });
+    expect(f.ports.reportCommitted).toHaveBeenCalledOnce();
+    expect(f.ports.reportDefinitiveFailure).not.toHaveBeenCalled();
+  });
+
+  it("reports a definitive rejection without claiming a save", async () => {
+    const f = fixture("open", { runJobUploadSetReplace: vi.fn(async () => ({
+      status: "rejected" as const, httpStatus: 403, message: "The API rejected the request (HTTP 403)."
+    })) });
+    f.attachAndSave(await f.read());
+    await vi.waitFor(() => expect(f.ports.reportDefinitiveFailure).toHaveBeenCalledOnce());
+    expect(f.ports.reportDefinitiveFailure).toHaveBeenCalledWith(expect.stringContaining("403"));
+    expect(f.ports.reportCommitted).not.toHaveBeenCalled();
+    expect(f.controller.read().recovery).toBeNull();
+  });
+
+  it("reports a preparation failure without sending an update", async () => {
+    const preparer = createSignedRequestPreparer({ buildSigningMaterial: buildRfc9421SigningMaterial, signSigningMaterial: signRfc9421SigningMaterial });
+    const f = fixture("open", { preparer: { ...preparer,
+      json: vi.fn(async () => { throw new Error("private signing detail"); })
+    } });
+    f.attachAndSave(await f.read());
+    await vi.waitFor(() => expect(f.ports.reportDefinitiveFailure).toHaveBeenCalledOnce());
+    expect(f.ports.reportDefinitiveFailure).toHaveBeenCalledWith(expect.stringContaining("No update was sent"));
+    expect(f.ports.reportCommitted).not.toHaveBeenCalled();
+    expect(f.ports.runJobUploadSetReplace).not.toHaveBeenCalled();
   });
 
   it("stages additions and removals without sending, and Cancel restores the observation", async () => {
@@ -177,6 +202,8 @@ describe("Job attachment ownership and recovery", () => {
     vi.mocked(f.ports.runJobUploadSetRead).mockResolvedValue({ status: "success", httpStatus: 200, response: refs });
     await f.read();
     expect(f.controller.read()).toMatchObject({ recovery: null, view: { uploadRefs: refs } });
+    expect(f.ports.reportCommitted).not.toHaveBeenCalled();
+    expect(f.ports.reportDefinitiveFailure).not.toHaveBeenCalled();
     expect(f.ports.runJobUploadSetReplace).toHaveBeenCalledTimes(1);
   });
 
@@ -192,6 +219,8 @@ describe("Job attachment ownership and recovery", () => {
     settle({ status: "success", httpStatus: 200, response: refs });
     await Promise.resolve();
     expect(f.controller.read()).toBe(retained);
+    expect(f.ports.reportCommitted).not.toHaveBeenCalled();
+    expect(f.ports.reportDefinitiveFailure).not.toHaveBeenCalled();
     const other = { ...scope, jobRef: requireJobRef("other Job", "job:other") };
     const attempt = f.controller.beginRead(other)!;
     f.controller.completeRead(attempt, other, []);
