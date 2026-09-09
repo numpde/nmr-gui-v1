@@ -1,4 +1,5 @@
-/** Separates observed complete membership, an in-flight replacement and recovery tied to the original Job authority. */
+/** Separates complete observed membership, local edits, an in-flight replacement and recovery tied to the original Job authority. */
+import type { UploadMetadata, UploadRef } from "../../api/upload-metadata";
 import type { JobUploadSet } from "../../api/job-upload-set";
 import { sameJobRequestScope, type JobRequestScope } from "./job-request-scope";
 
@@ -7,6 +8,20 @@ export type JobUploadSetReady = Readonly<{
   scope: JobRequestScope;
   uploadRefs: JobUploadSet;
 }>;
+export type JobUploadSetEdit = Readonly<{
+  status: "editing";
+  scope: JobRequestScope;
+  uploadRefs: JobUploadSet;
+  // Retain new selections when a directory refresh removes their metadata from loaded pages.
+  additions: readonly UploadMetadata[];
+  removals: readonly UploadRef[];
+}>;
+
+export function jobUploadSetIntendedRefs(edit: JobUploadSetEdit): JobUploadSet {
+  return [...edit.uploadRefs.filter((ref) => !edit.removals.includes(ref)),
+    ...edit.additions.map((upload) => upload.uploadRef)].sort();
+}
+
 export type JobUploadSetReplacement = Readonly<{
   status: "preparing" | "updating";
   scope: JobRequestScope;
@@ -23,6 +38,7 @@ export type JobUploadSetView =
   | Readonly<{ status: "reading"; scope: JobRequestScope }>
   | Readonly<{ status: "error"; scope: JobRequestScope; message: string }>
   | JobUploadSetReady
+  | JobUploadSetEdit
   | JobUploadSetReplacement;
 export type JobUploadSetState = Readonly<{
   view: JobUploadSetView;

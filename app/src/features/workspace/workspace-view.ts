@@ -1,4 +1,4 @@
-import type { JobUploadSetState, JobUploadSetReady, JobUploadSetRecovery } from "./job-upload-set-state";
+import type { JobUploadSetState, JobUploadSetEdit, JobUploadSetReady, JobUploadSetRecovery } from "./job-upload-set-state";
 import type { UploadMetadata, UploadRef } from "../../api/upload-metadata";
 import type { UploadTransferState, UploadTransferRecovery } from "./upload-transfer-state";
 import type { UploadDirectoryState, UploadReadTarget } from "./upload-directory-state";
@@ -191,8 +191,12 @@ export type WorkspaceCancellationSnapshot = Readonly<{
 export type WorkspaceCommands = Readonly<{
   jobUploadSet: Readonly<{
     read: (job: SelectedJob) => void;
-    attach: (candidate: JobUploadSetReady, job: SelectedJob, upload: UploadMetadata) => void;
-    detach: (candidate: JobUploadSetReady, job: SelectedJob, ref: UploadRef) => void;
+    beginEdit: (candidate: JobUploadSetReady, job: SelectedJob) => void;
+    save: (candidate: JobUploadSetEdit, job: SelectedJob) => void;
+    cancelEdit: (candidate: JobUploadSetEdit) => void;
+    attach: (candidate: JobUploadSetEdit, job: SelectedJob, upload: UploadMetadata) => void;
+    restore: (candidate: JobUploadSetEdit, job: SelectedJob, ref: UploadRef) => void;
+    detach: (candidate: JobUploadSetEdit, job: SelectedJob, ref: UploadRef) => void;
     discardRecovery: (candidate: JobUploadSetRecovery) => void;
   }>;
   uploadTransfer: Readonly<{

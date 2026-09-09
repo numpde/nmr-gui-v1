@@ -1,5 +1,5 @@
+import { ColumnJobMembershipFact } from "./ColumnJobMembershipFact";
 import { ColumnJobUploadSet } from "./ColumnJobUploadSet";
-import { uploadDirectoryItemsForScope } from "./upload-directory-state";
 import { ColumnUploadTransfer } from "./ColumnUploadTransfer";
 import { ColumnRefreshButton, ColumnContinuationButton } from "./ColumnCollectionControls";
 import { ColumnUploads } from "./ColumnUploads";
@@ -22,7 +22,6 @@ import { DetailCardContent } from "../../ui/DetailCardContent";
 import { DetailCardHeader } from "../../ui/DetailCardHeader";
 import { DetailCardMetadata } from "../../ui/DetailCardMetadata";
 import { DetailFacts } from "../../ui/DetailFacts";
-import { StatusDisplay } from "../../ui/StatusDisplay";
 
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
 import {
@@ -1046,9 +1045,7 @@ function ColumnWorkspaceControls({
         <div className="column-workspace__content" data-horizontal-pan-background>
           <ColumnUploadTransfer state={snapshot.uploadTransfer} scope={snapshot.projectScope.currentScope}
             ready={snapshot.signingReadiness === "ready"} commands={commands.uploadTransfer} />
-          <ColumnJobUploadSet job={displayedJob} state={snapshot.jobScoped.uploadSet}
-            ready={snapshot.signingReadiness === "ready"} commands={commands.jobUploadSet}
-            uploads={uploadDirectoryItemsForScope(snapshot.uploads, projectScope)} />
+
           <ColumnUploads state={snapshot.uploads} scope={snapshot.projectScope.currentScope} commands={commands.uploads}
             job={displayedJob} jobUploadSet={snapshot.jobScoped.uploadSet} jobUploadCommands={commands.jobUploadSet}
             ready={snapshot.signingReadiness === "ready"} />
@@ -1171,6 +1168,8 @@ function ColumnWorkspaceControls({
           target={jobDetailsTarget}
           identityColorKey={identityColorKey}
           jobCreate={jobCreatePanel}
+          attachments={<ColumnJobUploadSet identityColorKey={identityColorKey} job={displayedJob} state={snapshot.jobScoped.uploadSet}
+            ready={snapshot.signingReadiness === "ready"} commands={commands.jobUploadSet} />}
           selectedJob={selectedJobDetailsPanel}
           selectedJobIsCurrent={selectedJobIsCurrent}
           selectedJobInputIsLoading={selectedJobInputIsLoading}
@@ -1328,41 +1327,11 @@ function ProviderJobSelectionFact({
     selected: boolean
   ) => void;
 }>) {
-  return <>
-    <dt>For this Job</dt>
-    <dd>
-      {card.editable ? (
-        <label className="column-provider-selection-editor">
-          <input
-            type="checkbox"
-            aria-label={`Use ${card.label} for this Job${
-              card.unadvertised ? "; not currently advertised" : ""
-            }`}
-            checked={card.selected === true}
-            disabled={card.editDisabled}
-            onChange={(event) => onToggle(
-              card.providerRef,
-              event.currentTarget.checked
-            )}
-          />
-          <span>Use this provider</span>
-        </label>
-      ) : state === "unknown" || card.selected === null ? (
-        <StatusDisplay mark="unknown" label="Unknown" />
-      ) : state === "unconfirmed" ? (
-        <StatusDisplay mark="unknown" label="Selection unconfirmed" />
-      ) : state === "saving" ? (
-        <StatusDisplay
-          mark="progress"
-          label={`${card.selected ? "Selected" : "Not selected"} (saving)`}
-        />
-      ) : card.selected ? (
-        <StatusDisplay mark="success" label="Selected" />
-      ) : (
-        <StatusDisplay label="Not selected" />
-      )}
-    </dd>
-  </>;
+  return <ColumnJobMembershipFact selected={state === "unknown" ? null : card.selected}
+    editing={card.editable} disabled={card.editDisabled}
+    saving={state === "saving"} unconfirmed={state === "unconfirmed"}
+    label={`Use ${card.label} for this Job${card.unadvertised ? "; not currently advertised" : ""}`}
+    noun="provider" onChange={(selected) => onToggle(card.providerRef, selected)} />;
 }
 
 function ColumnAnalysisResultCard({

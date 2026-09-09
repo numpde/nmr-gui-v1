@@ -1,10 +1,12 @@
-/** Serializes complete-set attachment edits; uncertain updates require a fresh read of the original Job before further changes. */
+/** Owns local attachment edits and Cancel; Save starts one complete-set replacement, with uncertain updates reconciled by reading the original Job. */
 import { createPublishedStateController } from "../../ui/published-state-controller";
 import { JOB_UPLOAD_SET_MAX_ITEMS, type JobUploadSet } from "../../api/job-upload-set";
-import type { UploadRef } from "../../api/upload-metadata";
+import type { UploadMetadata, UploadRef } from "../../api/upload-metadata";
 import { sameJobRequestScope, type JobRequestScope } from "./job-request-scope";
 import {
   jobUploadSetIsChanging,
+  jobUploadSetIntendedRefs,
+  type JobUploadSetEdit,
   sameJobUploadRecoveryAuthority,
   type JobUploadSetState,
   type JobUploadSetReady,
@@ -52,23 +54,50 @@ export function createJobUploadSetController() {
     });
   }
 
+  function beginEdit(candidate: JobUploadSetReady, scope: JobRequestScope): void {
+    if (!owns(candidate, scope) || state.read().recovery !== null) return;
+    state.publish({ ...state.read(), view: {
+      ...candidate, status: "editing", additions: [], removals: []
+    } });
+  }
+
+  function attach(candidate: JobUploadSetEdit, scope: JobRequestScope, upload: UploadMetadata): void {
+    if (!owns(candidate, scope)) return;
+    const intended = jobUploadSetIntendedRefs(candidate);
+    if (intended.includes(upload.uploadRef) || intended.length >= JOB_UPLOAD_SET_MAX_ITEMS) return;
+    state.publish({ ...state.read(), view: { ...candidate,
+      additions: candidate.uploadRefs.includes(upload.uploadRef)
+        ? candidate.additions : [...candidate.additions, upload],
+      removals: candidate.removals.filter((ref) => ref !== upload.uploadRef)
+    } });
+  }
+
+  function detach(candidate: JobUploadSetEdit, scope: JobRequestScope, ref: UploadRef): void {
+    if (!owns(candidate, scope) || !jobUploadSetIntendedRefs(candidate).includes(ref)) return;
+    state.publish({ ...state.read(), view: { ...candidate,
+      additions: candidate.additions.filter((upload) => upload.uploadRef !== ref),
+      removals: candidate.uploadRefs.includes(ref)
+        ? [...candidate.removals, ref] : candidate.removals
+    } });
+  }
+
+  function cancelEdit(candidate: JobUploadSetEdit): void {
+    if (state.read().view !== candidate) return;
+    state.publish({ ...state.read(), view: {
+      status: "ready", scope: candidate.scope, uploadRefs: candidate.uploadRefs
+    } });
+  }
+
   function beginReplace(
-    candidate: JobUploadSetReady,
-    scope: JobRequestScope,
-    ref: UploadRef,
-    action: "attach" | "detach"
+    candidate: JobUploadSetEdit,
+    scope: JobRequestScope
   ): JobUploadSetReplacement | undefined {
-    const attach = action === "attach";
     if (!owns(candidate, scope) || state.read().recovery !== null ||
-      candidate.uploadRefs.includes(ref) === attach) return undefined;
-    const intended = attach
-      ? [...candidate.uploadRefs, ref].sort()
-      : candidate.uploadRefs.filter((item) => item !== ref);
-    if (intended.length > JOB_UPLOAD_SET_MAX_ITEMS) return undefined;
+      (candidate.additions.length === 0 && candidate.removals.length === 0)) return undefined;
     const attempt: JobUploadSetReplacement = {
       status: "preparing", scope,
       uploadRefs: candidate.uploadRefs,
-      intended: Object.freeze(intended)
+      intended: Object.freeze(jobUploadSetIntendedRefs(candidate))
     };
     state.publish({ view: attempt, recovery: null });
     return attempt;
@@ -116,6 +145,17 @@ export function createJobUploadSetController() {
     owns,
     beginRead,
     completeRead,
+    beginEdit,
+    attach,
+    detach,
+    restore: (candidate: JobUploadSetEdit, scope: JobRequestScope, ref: UploadRef) => {
+      if (!owns(candidate, scope) || !candidate.removals.includes(ref) ||
+        jobUploadSetIntendedRefs(candidate).length >= JOB_UPLOAD_SET_MAX_ITEMS) return;
+      state.publish({ ...state.read(), view: { ...candidate,
+        removals: candidate.removals.filter((item) => item !== ref)
+      } });
+    },
+    cancelEdit,
     beginReplace,
     handoff,
     failReplace,

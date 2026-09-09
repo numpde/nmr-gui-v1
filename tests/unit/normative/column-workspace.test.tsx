@@ -414,7 +414,7 @@ describe("ColumnWorkspace", () => {
     const beginReplacement = vi.fn();
     const dismissNotification = vi.fn();
     const commands = {
-      jobUploadSet: { read: vi.fn(), attach: vi.fn(), detach: vi.fn(), discardRecovery: vi.fn() },
+      jobUploadSet: { read: vi.fn(), beginEdit: vi.fn(), save: vi.fn(), cancelEdit: vi.fn(), attach: vi.fn(), detach: vi.fn(), restore: vi.fn(), discardRecovery: vi.fn() },
       uploads: { read: vi.fn() },
       uploadTransfer: { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() },
       notifications: { dismiss: dismissNotification },
@@ -770,7 +770,10 @@ describe("ColumnWorkspace", () => {
       name: "Load more analyses"
     }).disabled).toBe(false);
     view.rerender(<ColumnWorkspaceView
-      snapshot={providerDraftSnapshot}
+      snapshot={{
+        ...providerDraftSnapshot,
+        jobScoped: { ...providerDraftSnapshot.jobScoped, manualReadStatus: "automatic-loading" }
+      }}
       commands={commands}
     />);
     expect((analysisCard as HTMLButtonElement).disabled).toBe(true);
@@ -1092,7 +1095,7 @@ describe("ColumnWorkspace", () => {
     expect(within(jobDetails).getByRole("button", {
       name: "Forget unresolved Job state change"
     })).toBeTruthy();
-    expect(within(jobDetails).queryByText("?")).toBeNull();
+    expect(within(within(jobDetails).getByRole("region", { name: "Job admission state" })).queryByText("?")).toBeNull();
     const closedJobFacts = { ...jobFacts, state: "closed" as const };
     renderStateUpdate({ status: "idle" }, {
       ...(selectJobSnapshot(projectScope, closedJobFacts)!),
@@ -1869,7 +1872,9 @@ describe("ColumnWorkspace", () => {
     );
     const uploadsForJob = within(screen.getByRole("region", { name: "Uploads" }));
     expect(uploadsForJob.getByLabelText(offPageUpload)).toBeTruthy();
-    expect(uploadsForJob.getByRole("button", { name: `Detach ${listedUpload} from Job` })).toBeTruthy();
+    expect(uploadsForJob.getAllByText("For this Job")).toHaveLength(2);
+    expect(within(jobDetails).getByRole("button", { name: "Edit upload selection" })).toBeTruthy();
+    expect(uploadsForJob.queryByRole("button", { name: "Edit upload selection" })).toBeNull();
     const providersWithSelectedJob = screen.getByRole("region", {
       name: "Providers"
     });
@@ -1893,8 +1898,8 @@ describe("ColumnWorkspace", () => {
     expect(newJobSelection.getAttribute("aria-pressed")).toBe("true");
     expect(uploadsForJob.getByText("Shared Project spectrum")).toBeTruthy();
     expect(uploadsForJob.queryByLabelText(offPageUpload)).toBeNull();
-    expect(uploadsForJob.queryByRole("button", { name: "Read Job attachments" })).toBeNull();
-    expect(uploadsForJob.queryByRole("button", { name: /Detach.*Job/ })).toBeNull();
+    expect(within(jobDetails).queryByRole("button", { name: "Edit upload selection" })).toBeNull();
+    expect(uploadsForJob.queryByText("For this Job")).toBeNull();
     const providersForNewJob = screen.getByRole("region", {
       name: "Providers"
     });
@@ -1908,7 +1913,9 @@ describe("ColumnWorkspace", () => {
     expect(draftDescription).toBe(document.activeElement);
     fireEvent.click(jobSelection);
     expect(uploadsForJob.getByLabelText(offPageUpload)).toBeTruthy();
-    expect(uploadsForJob.getByRole("button", { name: `Detach ${listedUpload} from Job` })).toBeTruthy();
+    expect(uploadsForJob.getAllByText("For this Job")).toHaveLength(2);
+    expect(within(jobDetails).getByRole("button", { name: "Edit upload selection" })).toBeTruthy();
+    expect(uploadsForJob.queryByRole("button", { name: "Edit upload selection" })).toBeNull();
     const providersForSelectedJob = screen.getByRole("region", {
       name: "Providers"
     });

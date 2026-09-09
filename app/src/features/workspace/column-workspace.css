@@ -281,18 +281,18 @@
   padding: 0.75rem;
 }
 
-.column-provider-selection-editor {
+.column-job-selection-editor {
   display: inline-flex;
   align-items: baseline;
   gap: 0.35em;
   cursor: pointer;
 }
 
-.column-provider-selection-editor:has(input:disabled) {
+.column-job-selection-editor:has(input:disabled) {
   cursor: default;
 }
 
-.column-provider-selection-editor input {
+.column-job-selection-editor input {
   flex: none;
   margin: 0;
 }
@@ -369,7 +369,7 @@
   visibility: visible;
 }
 
-.column-job-providers__summary {
+.column-job-selection-summary {
   min-height: 3em;
 }
 

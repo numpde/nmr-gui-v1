@@ -1,3 +1,4 @@
+import { ColumnSelectionActions } from "./ColumnSelectionActions";
 /** Renders either the selected persisted Job or the current Job submission. */
 import type { ReactNode } from "react";
 
@@ -79,6 +80,7 @@ export function ColumnJobDetails({
   providerSelection,
   providerSelectionActions,
   providerSelectionEditActions,
+  attachments,
   stateUpdate,
   retainedDesiredState,
   blockedDeletionCandidate,
@@ -98,6 +100,7 @@ export function ColumnJobDetails({
   providerSelection: ColumnJobProviderSelection;
   providerSelectionActions: JobProviderSelectionPanelActions;
   providerSelectionEditActions: JobProviderSelectionEditActions;
+  attachments: ReactNode;
   stateUpdate: JobStateUpdateBinding;
   retainedDesiredState?: JobAdmissionState;
   blockedDeletionCandidate?: SelectedJob;
@@ -200,6 +203,7 @@ export function ColumnJobDetails({
           )}
         </>
       )}
+      {attachments}
       {target === "selected-job" && selected !== null ? null : (
         <ColumnJobActions>
           {lifecycleActions}
@@ -672,7 +676,7 @@ function JobProviderSelection({
       <DetailCardContent>
         <DetailCardHeader><strong>Providers</strong></DetailCardHeader>
         <div
-          className="column-job-providers__summary"
+          className="column-job-selection-summary"
           aria-live="polite"
           title={summary}
         >
@@ -685,57 +689,17 @@ function JobProviderSelection({
             <span>{summary}</span>
           )}
         </div>
-        <DetailCardActions>
-          {state.kind === "unknown" || state.kind === "unconfirmed" ? (
-            <ColumnSymbolButton
-              label="Load provider selection"
-              symbol={<ReloadIcon />}
-              busy={loadAction.busy}
-              disabled={loadAction.blocked}
-              onClick={actions.onRead}
-            />
-          ) : state.kind === "ready" ? (
-            <ColumnSymbolButton
-              label="Edit provider selection"
-              symbol={<EditIcon />}
-              busy={false}
-              disabled={state.editDisabled}
-              onClick={actions.onBeginEdit}
-            />
-          ) : state.kind === "saving" ? (
-            <>
-              <ColumnSymbolButton
-                label="Save provider selection"
-                symbol={<SaveDescriptionIcon />}
-                busy
-                disabled={false}
-              />
-              <ColumnSymbolButton
-                label="Cancel provider selection edit"
-                symbol={<ResetDescriptionIcon />}
-                busy={false}
-                disabled
-              />
-            </>
-          ) : (
-            <>
-              <ColumnSymbolButton
-                label="Save provider selection"
-                symbol={<SaveDescriptionIcon />}
-                busy={false}
-                disabled={state.saveDisabled}
-                onClick={editActions.onApplyEdit}
-              />
-              <ColumnSymbolButton
-                label="Cancel provider selection edit"
-                symbol={<ResetDescriptionIcon />}
-                busy={false}
-                disabled={false}
-                onClick={editActions.onDiscardEdit}
-              />
-            </>
-          )}
-        </DetailCardActions>
+        <ColumnSelectionActions label="provider selection"
+          mode={state.kind === "unknown" || state.kind === "unconfirmed" ? "load"
+            : state.kind === "ready" ? "edit" : "save"}
+          busy={state.kind === "saving" ||
+            ((state.kind === "unknown" || state.kind === "unconfirmed") && loadAction.busy)}
+          disabled={state.kind === "unknown" || state.kind === "unconfirmed" ? loadAction.blocked
+            : state.kind === "ready" ? state.editDisabled
+            : state.kind === "editing" ? state.saveDisabled : false}
+          onAction={state.kind === "unknown" || state.kind === "unconfirmed" ? actions.onRead
+            : state.kind === "ready" ? actions.onBeginEdit : editActions.onApplyEdit}
+          onCancel={editActions.onDiscardEdit} />
       </DetailCardContent>
     </DetailCard>
   );
@@ -761,17 +725,7 @@ function providerCount(count: number): string {
   return `${count} ${count === 1 ? "provider" : "providers"} selected`;
 }
 
-function ReloadIcon() {
-  return <svg viewBox="0 0 24 24">
-    <path d="M19 7v5h-5M19 12a7 7 0 1 0-2 4.9" />
-  </svg>;
-}
 
-function EditIcon() {
-  return <svg viewBox="0 0 24 24">
-    <path d="m4 20 4.5-1 10-10-3.5-3.5-10 10zM13.5 7l3.5 3.5" />
-  </svg>;
-}
 
 function providerDelta(
   state: Extract<ColumnJobProviderSelection["state"], { kind: "editing" }>

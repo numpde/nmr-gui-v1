@@ -89,25 +89,33 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     const jobRef = await page.evaluate(() => window.uploadProof.createJob());
     await page.getByRole("button", { name: "Refresh jobs", exact: true }).click();
     await page.getByRole("button", { name: "Select Browser Upload attachment proof", exact: true }).locator("..").click();
-    await uploadsColumn.getByRole("button", { name: "Read Job attachments", exact: true }).click();
-    await uploadsColumn.getByText("0 attachments", { exact: true }).waitFor();
-    await uploadsColumn.getByRole("button", { name: `Attach ${guiUploadRefs[0]} to Job`, exact: true }).click();
-    await uploadsColumn.getByRole("button", { name: `Detach ${guiUploadRefs[0]} from Job`, exact: true }).waitFor();
+    const jobDetails = page.getByRole("region", { name: "Job details", exact: true });
+    await jobDetails.getByRole("button", { name: "Load upload selection", exact: true }).click();
+    await jobDetails.getByText("0 uploads selected", { exact: true }).waitFor();
+    await jobDetails.getByRole("button", { name: "Edit upload selection", exact: true }).click();
+    await uploadsColumn.getByRole("checkbox", { name: `Use ${guiUploadRefs[0]} for this Job`, exact: true }).check();
+    assert.deepEqual((await page.evaluate((ref) => window.uploadProof.readAttachments(ref), jobRef)).upload_refs, [],
+      "Checkbox edits must remain local until Save.");
+    await jobDetails.getByRole("button", { name: "Cancel upload selection edit", exact: true }).click();
+    await jobDetails.getByText("0 uploads selected", { exact: true }).waitFor();
+    await jobDetails.getByRole("button", { name: "Edit upload selection", exact: true }).click();
+    await uploadsColumn.getByRole("checkbox", { name: `Use ${guiUploadRefs[0]} for this Job`, exact: true }).check();
+    await jobDetails.getByRole("button", { name: "Save upload selection", exact: true }).click();
+    await jobDetails.getByText("1 upload selected", { exact: true }).waitFor();
     let replacementCount = 0;
     const countReplacements = (request) => {
       if (request.method() === "PUT" && request.url() === `${origin}/v1/jobs/${jobRef}/uploads`) replacementCount += 1;
     };
     page.on("request", countReplacements);
     try {
+      await jobDetails.getByRole("button", { name: "Edit upload selection", exact: true }).click();
+      await uploadsColumn.getByRole("checkbox", { name: `Use ${guiUploadRefs[1]} for this Job`, exact: true }).check();
       await loseSuccessResponse(page, `${origin}/v1/jobs/${jobRef}/uploads`, "PUT", 200,
-        () => uploadsColumn.getByRole("button", { name: `Attach ${guiUploadRefs[1]} to Job`, exact: true }).click());
-      await uploadsColumn.getByText("Attachment update unconfirmed", { exact: true }).waitFor();
-      await uploadsColumn.getByRole("button", { name: "Read Job attachments", exact: true }).click();
-      await uploadsColumn.getByText("2 attachments", { exact: true }).waitFor();
-      for (const ref of guiUploadRefs) {
-        await uploadsColumn.getByRole("button", { name: `Detach ${ref} from Job`, exact: true }).waitFor();
-      }
-      assert.equal(await uploadsColumn.getByRole("button", { name: "Forget attachment recovery", exact: true }).count(), 0);
+        () => jobDetails.getByRole("button", { name: "Save upload selection", exact: true }).click());
+      await jobDetails.getByText("Attachment update unconfirmed", { exact: true }).waitFor();
+      await jobDetails.getByRole("button", { name: "Load upload selection", exact: true }).click();
+      await jobDetails.getByText("2 uploads selected", { exact: true }).waitFor();
+      assert.equal(await jobDetails.getByRole("button", { name: "Forget attachment recovery", exact: true }).count(), 0);
       const guiAttachments = await page.evaluate((ref) => window.uploadProof.readAttachments(ref), jobRef);
       assert.deepEqual(guiAttachments.upload_refs.slice().sort(), guiUploadRefs.slice().sort());
       assert.equal(replacementCount, 1, "Attachment recovery must read back without replaying PUT.");
@@ -116,8 +124,10 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     }
     t.diagnostic("Production attachment controls preserved the complete set and recovered lost PUT success by readback.");
 
-    await uploadsColumn.getByRole("button", { name: `Detach ${guiUploadRefs[0]} from Job`, exact: true }).click();
-    await uploadsColumn.getByText("1 attachment", { exact: true }).waitFor();
+    await jobDetails.getByRole("button", { name: "Edit upload selection", exact: true }).click();
+    await uploadsColumn.getByRole("checkbox", { name: `Use ${guiUploadRefs[0]} for this Job`, exact: true }).uncheck();
+    await jobDetails.getByRole("button", { name: "Save upload selection", exact: true }).click();
+    await jobDetails.getByText("1 upload selected", { exact: true }).waitFor();
     const detachedSet = await page.evaluate((ref) => window.uploadProof.readAttachments(ref), jobRef);
     assert.deepEqual(detachedSet.upload_refs, [guiUploadRefs[1]]);
     t.diagnostic("Production detachment removed only the selected Upload from the complete set.");

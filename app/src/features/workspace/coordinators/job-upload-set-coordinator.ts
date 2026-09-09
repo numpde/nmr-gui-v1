@@ -6,7 +6,7 @@ import type { UploadMetadata, UploadRef } from "../../../api/upload-metadata";
 import type { AdmittedSigningCredential } from "../credential-session-controller";
 import type { SelectedJob } from "../selected-job-state";
 import type { JobUploadSetController } from "../job-upload-set-controller";
-import type { JobUploadSetReady, JobUploadSetReplacement } from "../job-upload-set-state";
+import type { JobUploadSetReady, JobUploadSetEdit, JobUploadSetReplacement } from "../job-upload-set-state";
 import { jobRequestScope, sameJobRequestScope, type JobRequestScope } from "../job-request-scope";
 import type { SignedRequestPreparer } from "../signed-request-preparation";
 import type { SignedRequestRuntime } from "../signed-request-runtime";
@@ -97,19 +97,39 @@ export function createJobUploadSetCoordinator(ports: JobUploadSetCoordinatorPort
         outcome: { kind: "client", cause: "port-failure", message } }), request);
     } finally { signedRequests.release(request); }
   }
-  function change(candidate: JobUploadSetReady, job: SelectedJob, ref: UploadRef, action: "attach" | "detach"): void {
-    const admitted = admit(job);
-    if (admitted === undefined || job.snapshot.state === "cancelled") return;
-    const attempt = controller.beginReplace(candidate, admitted.scope, ref, action);
-    if (attempt !== undefined) void replace(attempt, admitted.credential, admitted.api);
+  function admitEdit(job: SelectedJob) {
+    return job.snapshot.state === "cancelled" ? undefined : admit(job);
+  }
+  function canAttach(job: SelectedJob, upload: UploadMetadata): boolean {
+    return upload.projectRef === job.target.scope.projectRef &&
+      (job.snapshot.state !== "open" || upload.finalizedAt !== null);
   }
   return {
     read,
-    attach: (candidate: JobUploadSetReady, job: SelectedJob, upload: UploadMetadata) => {
-      if (upload.projectRef !== job.target.scope.projectRef || (job.snapshot.state === "open" && upload.finalizedAt === null)) return;
-      change(candidate, job, upload.uploadRef, "attach");
+    beginEdit: (candidate: JobUploadSetReady, job: SelectedJob) => {
+      const admitted = admitEdit(job);
+      if (admitted !== undefined) controller.beginEdit(candidate, admitted.scope);
     },
-    detach: (candidate: JobUploadSetReady, job: SelectedJob, ref: UploadRef) => change(candidate, job, ref, "detach"),
+    attach: (candidate: JobUploadSetEdit, job: SelectedJob, upload: UploadMetadata) => {
+      const admitted = admitEdit(job);
+      if (admitted !== undefined && canAttach(job, upload)) controller.attach(candidate, admitted.scope, upload);
+    },
+    detach: (candidate: JobUploadSetEdit, job: SelectedJob, ref: UploadRef) => {
+      const admitted = admitEdit(job);
+      if (admitted !== undefined) controller.detach(candidate, admitted.scope, ref);
+    },
+    restore: (candidate: JobUploadSetEdit, job: SelectedJob, ref: UploadRef) => {
+      const admitted = admitEdit(job);
+      if (admitted !== undefined) controller.restore(candidate, admitted.scope, ref);
+    },
+    save: (candidate: JobUploadSetEdit, job: SelectedJob) => {
+      // A Job may have opened since a pending Upload was added to its local draft.
+      const admitted = admitEdit(job);
+      if (admitted === undefined || !candidate.additions.every((upload) => canAttach(job, upload))) return;
+      const attempt = controller.beginReplace(candidate, admitted.scope);
+      if (attempt !== undefined) void replace(attempt, admitted.credential, admitted.api);
+    },
+    cancelEdit: controller.cancelEdit,
     discardRecovery: controller.discardRecovery
   };
 }
