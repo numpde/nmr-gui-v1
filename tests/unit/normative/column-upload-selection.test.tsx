@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ColumnJobUploadSet } from "../../../src/features/workspace/ColumnJobUploadSet";
 import { ColumnUploads } from "../../../src/features/workspace/ColumnUploads";
 import { selectJobSnapshot } from "../../../src/features/workspace/selected-job-state";
 import type { JobUploadSetState } from "../../../src/features/workspace/job-upload-set-state";
+import type { UploadDirectoryState } from "../../../src/features/workspace/upload-directory-state";
 import { isUploadRef } from "../../../src/api/upload-metadata";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { principalRef, projectRef } from "../helpers/public-api-refs";
@@ -28,18 +29,70 @@ function commands() {
     save: vi.fn(), cancelEdit: vi.fn(), discardRecovery: vi.fn() };
 }
 
+it("keeps the selected identities stable on edit and undo, and shows intent while Save is pending", () => {
+  const directory: UploadDirectoryState = { status: "success", scope, consumedCursors: [],
+    page: { uploads: [upload], nextCursor: null } };
+  const renderState = (state: JobUploadSetState) => <ColumnJobUploadSet uploads={directory}
+    manualReadStatus="ready" identityColorKey={0} job={job} state={state} commands={commands()} ready />;
+  const observed: JobUploadSetState = { recovery: null, view: { status: "ready", scope, uploadRefs: [upload.uploadRef] } };
+  const view = render(renderState(observed));
+  const summary = () => view.container.querySelector(".column-job-selection-summary")!.textContent;
+  const before = summary();
+  const editing: JobUploadSetState = { recovery: null, view: { status: "editing", scope,
+    uploadRefs: [upload.uploadRef], additions: [], removals: [] } };
+  view.rerender(renderState(editing));
+  expect(summary()).toBe(before);
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save upload selection" }).disabled).toBe(true);
+  view.rerender(renderState({ recovery: null, view: { status: "editing", scope,
+    uploadRefs: [upload.uploadRef], additions: [], removals: [upload.uploadRef] } }));
+  expect(screen.getByText("No uploads selected.")).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save upload selection" }).disabled).toBe(false);
+  view.rerender(renderState(editing));
+  expect(summary()).toBe(before);
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save upload selection" }).disabled).toBe(true);
+  for (const status of ["preparing", "updating"] as const) {
+    const saving: JobUploadSetState = { recovery: null, view: { status, scope, uploadRefs: [upload.uploadRef], intended: [] } };
+    view.rerender(renderState(saving));
+    expect(screen.getByText("No uploads selected.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save upload selection" }).getAttribute("aria-busy")).toBe("true");
+    const cards = render(<ColumnUploads identityColorKey={0} job={job} jobUploadSet={saving}
+      jobUploadCommands={commands()} ready state={directory} scope={scope} commands={{ read: vi.fn() }} />);
+    expect(within(cards.container).getByText("Not selected (saving)")).toBeTruthy();
+    cards.unmount();
+  }
+  view.rerender(renderState({ recovery: null, view: { status: "error", scope, message: "Could not read the selection." } }));
+  expect(screen.queryByText("No uploads selected.")).toBeNull();
+  expect(screen.getByText("Upload selection unknown")).toBeTruthy();
+});
+
+it.each([
+  { apiOrigin: "https://other.example.test" },
+  { credentialRevision: 2 },
+  { principalRef: principalRef("principal:other") },
+  { projectRef: projectRef("project:other") }
+])("does not describe selected uploads with metadata from another authority: %j", (other) => {
+  render(<ColumnJobUploadSet uploads={{ status: "success", scope: { ...scope, ...other }, consumedCursors: [],
+    page: { uploads: [upload], nextCursor: null } }} manualReadStatus="ready" identityColorKey={0} job={job}
+    state={{ recovery: null, view: { status: "ready", scope, uploadRefs: [upload.uploadRef] } }} commands={commands()} ready />);
+  expect(screen.getByLabelText(upload.uploadRef)).toBeTruthy();
+  expect(screen.queryByText(upload.description)).toBeNull();
+});
+
 it("keeps staged additions and off-page attachments editable after the metadata directory empties", () => {
   const actions = commands();
   const state: JobUploadSetState = { recovery: null, view: {
     status: "editing", scope, uploadRefs: [refs[0]!], additions: [upload], removals: []
   } };
   render(<>
-    <ColumnJobUploadSet manualReadStatus="ready" identityColorKey={0} job={job} state={state} commands={actions} ready />
+    <ColumnJobUploadSet uploads={{ status: "idle" }} manualReadStatus="ready" identityColorKey={0} job={job} state={state} commands={actions} ready />
     <ColumnUploads identityColorKey={0} job={job} jobUploadSet={state} jobUploadCommands={actions} ready
       state={{ status: "success", scope, consumedCursors: [], page: { uploads: [], nextCursor: null } }}
       scope={scope} commands={{ read: vi.fn() }} />
   </>);
-  expect(screen.getByText("2 uploads selected · 1 added")).toBeTruthy();
+  const selected = within(screen.getByRole("region", { name: "Job uploads" })).getByRole("list", { name: "Selected uploads" });
+  expect(within(selected).getAllByRole("listitem")).toHaveLength(2);
+  expect(within(selected).getByLabelText(refs[0]!)).toBeTruthy();
+  expect(within(selected).getByText("New spectrum")).toBeTruthy();
   const added = screen.getByRole<HTMLInputElement>("checkbox", { name: `Use ${refs[1]} for this Job` });
   const existing = screen.getByRole<HTMLInputElement>("checkbox", { name: `Use ${refs[0]} for this Job` });
   expect(added.checked).toBe(true);
@@ -76,7 +129,7 @@ it("retains recovery without a displayed Job and does not mark another Job's rea
     recovery: { scope: { ...scope, jobRef: requireJobRef("other Job", "job:other") }, message: "Response lost." }
   };
   render(<>
-    <ColumnJobUploadSet manualReadStatus="ready" identityColorKey={0} job={undefined} state={state} commands={actions} ready />
+    <ColumnJobUploadSet uploads={{ status: "idle" }} manualReadStatus="ready" identityColorKey={0} job={undefined} state={state} commands={actions} ready />
     <ColumnUploads identityColorKey={0} job={job} jobUploadSet={state} jobUploadCommands={actions} ready
       state={{ status: "idle" }} scope={scope} commands={{ read: vi.fn() }} />
   </>);
@@ -91,7 +144,7 @@ it("disables Save when a Job opens with a pending Upload in its draft", () => {
     status: "editing", scope, uploadRefs: [], additions: [{ ...upload, contentHash: null, finalizedAt: null }], removals: []
   } };
   const openJob = selectJobSnapshot(scope, jobSnapshot({ jobRef: scope.jobRef, projectRef: scope.projectRef, state: "open" }))!;
-  render(<ColumnJobUploadSet manualReadStatus="ready" identityColorKey={0} job={openJob} state={state} commands={commands()} ready />);
+  render(<ColumnJobUploadSet uploads={{ status: "idle" }} manualReadStatus="ready" identityColorKey={0} job={openJob} state={state} commands={commands()} ready />);
   const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save upload selection" });
   expect(save.disabled).toBe(true);
   expect(save.title).toBe("Unselect unfinished uploads before saving changes to an open Job.");

@@ -6,14 +6,16 @@ import { DetailFacts } from "../../ui/DetailFacts";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardHeader } from "../../ui/DetailCardHeader";
 import { DetailCardContent } from "../../ui/DetailCardContent";
+import { ColumnSelectionSummary } from "./ColumnSelectionSummary";
+import { uploadDirectoryItemsForScope, type UploadDirectoryState } from "./upload-directory-state";
 import { ColumnSelectionActions } from "./ColumnSelectionActions";
 import { ColumnJobMembershipFact } from "./ColumnJobMembershipFact";
 import { InlineDisclosure } from "../../ui/InlineDisclosure";
 import { ColumnStateSymbol } from "./ColumnStateIndicator";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
-import { jobUploadSetForScope, jobUploadSetObservedRefs, jobUploadSetIsChanging, jobUploadSetIntendedRefs, sameJobUploadRecoveryAuthority,
-  type JobUploadSetEdit, type JobUploadSetState } from "./job-upload-set-state";
+import { jobUploadSetForScope, jobUploadSetDisplayedRefs, jobUploadSetIsChanging, sameJobUploadRecoveryAuthority,
+  type JobUploadSetState } from "./job-upload-set-state";
 import type { SelectedJob } from "./selected-job-state";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 import type { SelectedJobManualReadStatus, WorkspaceCommands } from "./workspace-view";
@@ -25,10 +27,10 @@ type Props = Readonly<{
   commands: WorkspaceCommands["jobUploadSet"];
 }>;
 
-export function ColumnJobUploadSet({ job, state, ready, commands, identityColorKey, manualReadStatus }: Props & Readonly<{ identityColorKey: number; manualReadStatus: SelectedJobManualReadStatus }>) {
+export function ColumnJobUploadSet({ job, state, ready, commands, identityColorKey, manualReadStatus, uploads }: Props & Readonly<{ identityColorKey: number; manualReadStatus: SelectedJobManualReadStatus; uploads: UploadDirectoryState }>) {
   const scope = job === undefined ? undefined : jobRequestScope(job.target.scope, job.target.selection);
   const observation = jobUploadSetForScope(state, scope);
-  const refs = jobUploadSetObservedRefs(state, scope);
+  const selectedRefs = jobUploadSetDisplayedRefs(state, scope);
 
   const current = scope !== undefined && state.view.status !== "idle" && sameJobRequestScope(state.view.scope, scope);
   const changing = current && jobUploadSetIsChanging(state);
@@ -41,8 +43,8 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
     job.snapshot.state !== "cancelled" && state.recovery === null;
   const pendingAdditions = job?.snapshot.state === "open" &&
     edit?.additions.some((upload) => upload.finalizedAt === null) === true;
-  const count = edit !== undefined ? jobUploadSetIntendedRefs(edit).length : refs?.length;
-  const summary = uploadSelectionSummary(count, edit);
+  const metadata = new Map(uploadDirectoryItemsForScope(uploads, scope).map((upload) => [upload.uploadRef, upload]));
+  for (const added of edit?.additions ?? []) if (!metadata.has(added.uploadRef)) metadata.set(added.uploadRef, added);
   return <>
     {state.recovery === null ? null : <DetailCard>
       <DetailCardHeader>Attachment update unconfirmed</DetailCardHeader>
@@ -67,8 +69,10 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
       style={analysisIdentityColor(job.snapshot.analysisKindRef, identityColorKey)}>
       <DetailCardContent>
         <DetailCardHeader><strong>Uploads</strong></DetailCardHeader>
-        <div className="column-job-selection-summary" aria-live="polite" title={summary ?? undefined}>
-          {summary !== null ? summary : <ColumnStateSymbol
+        <div className="column-job-selection-summary" aria-live="polite">
+          {selectedRefs !== undefined ? <ColumnSelectionSummary noun="upload" members={selectedRefs.map((reference) => ({
+            reference, label: metadata.get(reference)?.description
+          }))} /> : <ColumnStateSymbol
             kind={loadAction.busy ? "loading" : "unknown"}
             label={loadAction.busy ? "Loading upload selection" : "Upload selection unknown"} />}
         </div>
@@ -91,26 +95,15 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
   </>;
 }
 
-function uploadSelectionSummary(count: number | undefined, edit: JobUploadSetEdit | undefined): string | null {
-  if (count === undefined) return null;
-  const summary = `${count} ${count === 1 ? "upload" : "uploads"} selected`;
-  if (edit === undefined) return summary;
-  const changes = [];
-  if (edit.additions.length !== 0) changes.push(`${edit.additions.length} added`);
-  if (edit.removals.length !== 0) changes.push(`${edit.removals.length} removed`);
-  return `${summary} · ${changes.length === 0 ? "no changes" : changes.join(" · ")}`;
-}
-
 export function ColumnUploadMembershipFact({ uploadRef, upload, job, state, ready, commands }: Props & Readonly<{
   uploadRef: UploadMetadata["uploadRef"];
   upload?: UploadMetadata;
 }>) {
   if (job === undefined) return null;
   const scope = jobRequestScope(job.target.scope, job.target.selection);
-  const refs = jobUploadSetObservedRefs(state, scope);
+  const intended = jobUploadSetDisplayedRefs(state, scope);
   const current = state.view.status !== "idle" && sameJobRequestScope(state.view.scope, scope);
   const edit = current && state.view.status === "editing" ? state.view : undefined;
-  const intended = edit === undefined ? refs : jobUploadSetIntendedRefs(edit);
   const attached = intended?.includes(uploadRef) ?? null;
   const pendingOnOpenJob = !attached && job.snapshot.state === "open" && upload?.finalizedAt === null;
   const full = !attached && intended !== undefined && intended.length >= JOB_UPLOAD_SET_MAX_ITEMS;

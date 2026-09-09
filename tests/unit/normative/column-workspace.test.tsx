@@ -854,7 +854,7 @@ describe("ColumnWorkspace", () => {
     const savingProviderSelection = within(jobDetails).getByRole("region", {
       name: "Job providers"
     });
-    expect(within(savingProviderSelection).getByText("0 providers selected"))
+    expect(within(savingProviderSelection).getByText("No providers selected."))
       .toBeTruthy();
     expect(within(screen.getByRole("region", { name: "Providers" }))
       .getByText("Not selected (saving)")).toBeTruthy();

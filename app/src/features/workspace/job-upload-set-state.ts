@@ -26,7 +26,7 @@ export type JobUploadSetReplacement = Readonly<{
   status: "preparing" | "updating";
   scope: JobRequestScope;
   intended: JobUploadSet;
-  // Keep the last observed set visible while the intended replacement is unconfirmed.
+  // Retain baseline members in the card inventory while their replacement is pending.
   uploadRefs: JobUploadSet;
 }>;
 export type JobUploadSetRecovery = Readonly<{
@@ -76,4 +76,15 @@ export function jobUploadSetObservedRefs(
   return "uploadRefs" in state.view && scope !== undefined &&
     sameJobRequestScope(state.view.scope, scope)
     ? state.view.uploadRefs : undefined;
+}
+
+/** Shows the local selection during editing and saving; busy controls distinguish intent from a confirmed result. */
+export function jobUploadSetDisplayedRefs(
+  state: JobUploadSetState,
+  scope: JobRequestScope | undefined
+): JobUploadSet | undefined {
+  if (state.view.status === "idle" || scope === undefined || !sameJobRequestScope(state.view.scope, scope)) return undefined;
+  if (state.view.status === "editing") return jobUploadSetIntendedRefs(state.view);
+  if (state.view.status === "preparing" || state.view.status === "updating") return state.view.intended;
+  return state.view.status === "ready" ? state.view.uploadRefs : undefined;
 }

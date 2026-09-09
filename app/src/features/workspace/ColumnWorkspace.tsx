@@ -1187,7 +1187,7 @@ function ColumnWorkspaceControls({
           target={jobDetailsTarget}
           identityColorKey={identityColorKey}
           jobCreate={jobCreatePanel}
-          attachments={<ColumnJobUploadSet manualReadStatus={manualReadStatus} identityColorKey={identityColorKey} job={displayedJob} state={snapshot.jobScoped.uploadSet}
+          attachments={<ColumnJobUploadSet uploads={snapshot.uploads} manualReadStatus={manualReadStatus} identityColorKey={identityColorKey} job={displayedJob} state={snapshot.jobScoped.uploadSet}
             ready={snapshot.signingReadiness === "ready"} commands={jobUploadCommands} />}
           selectedJob={selectedJobDetailsPanel}
           selectedJobIsCurrent={selectedJobIsCurrent}

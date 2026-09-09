@@ -1,3 +1,4 @@
+import { ColumnSelectionSummary } from "./ColumnSelectionSummary";
 import { ColumnSelectionActions } from "./ColumnSelectionActions";
 /** Renders either the selected persisted Job or the current Job submission. */
 import type { ReactNode } from "react";
@@ -656,7 +657,7 @@ function JobProviderSelection({
 }>) {
   if (!selection.visible) return null;
   const state = selection.state;
-  const summary = providerSelectionSummary(state);
+
   const loadAction = selectedJobManualReadAction(
     state.kind === "unconfirmed" && !state.canLoad
       ? "unavailable"
@@ -680,15 +681,17 @@ function JobProviderSelection({
         <div
           className="column-job-selection-summary"
           aria-live="polite"
-          title={summary}
         >
           {state.kind === "unknown" ? (
             <ColumnStateSymbol
               kind={state.loading ? "loading" : "unknown"}
-              label={summary}
+              label={state.message}
             />
           ) : (
-            <span>{summary}</span>
+            state.kind === "unconfirmed" ? <span>{state.message}</span>
+              : <ColumnSelectionSummary noun="provider" members={state.selectedProviders.map((provider) => ({
+                reference: provider.providerRef, label: provider.label
+              }))} />
           )}
         </div>
         <ColumnSelectionActions label="provider selection"
@@ -705,40 +708,6 @@ function JobProviderSelection({
       </DetailCardContent>
     </DetailCard>
   );
-}
-
-function providerSelectionSummary(
-  state: ColumnJobProviderSelection["state"]
-): string {
-  switch (state.kind) {
-    case "unknown":
-    case "unconfirmed":
-      return state.message;
-    case "editing":
-      return providerDelta(state);
-    case "ready":
-      return providerCount(state.selectedCount);
-    case "saving":
-      return providerCount(state.selectedCount);
-  }
-}
-
-function providerCount(count: number): string {
-  return `${count} ${count === 1 ? "provider" : "providers"} selected`;
-}
-
-
-
-function providerDelta(
-  state: Extract<ColumnJobProviderSelection["state"], { kind: "editing" }>
-): string {
-  const changes = [
-    state.addedCount === 0 ? null : `${state.addedCount} added`,
-    state.removedCount === 0 ? null : `${state.removedCount} removed`
-  ].filter((value): value is string => value !== null);
-  return `${providerCount(state.selectedCount)}${
-    changes.length === 0 ? " · no changes" : ` · ${changes.join(" · ")}`
-  }`;
 }
 
 function SelectedJobSpecification({

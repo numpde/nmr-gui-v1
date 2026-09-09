@@ -46,10 +46,10 @@ describe("columnJobProviderSelection", () => {
     }), { kind: "complete", providers: [ADVERTISED] }, true);
 
     expect(unknown.state.kind).toBe("unknown");
-    expect(empty.state).toMatchObject({ kind: "ready", selectedCount: 0 });
+    expect(empty.state).toMatchObject({ kind: "ready", selectedProviders: [] });
   });
 
-  it("keeps unadvertised selections and projects the complete draft delta", () => {
+  it("keeps unadvertised candidates and projects the complete draft selection", () => {
     const view = columnJobProviderSelection(jobProviderSelectionPanelModel({
       state: {
         workflow: {
@@ -67,9 +67,7 @@ describe("columnJobProviderSelection", () => {
 
     expect(view.state).toMatchObject({
       kind: "editing",
-      selectedCount: 1,
-      addedCount: 1,
-      removedCount: 1,
+      selectedProviders: [expect.objectContaining({ providerRef: ADVERTISED.providerRef })],
       saveDisabled: false
     });
     expect(view.cards).toEqual([
@@ -86,6 +84,25 @@ describe("columnJobProviderSelection", () => {
         unadvertised: true
       })
     ]);
+  });
+
+  it("preserves selected identities when entering an unchanged edit", () => {
+    for (const status of ["ready", "draft"] as const) {
+      const currentProviderRefs = [ADVERTISED.providerRef, UNADVERTISED];
+      const view = columnJobProviderSelection(jobProviderSelectionPanelModel({
+        state: { recovery: null, workflow: status === "ready"
+          ? { status, scope: SCOPE, currentProviderRefs }
+          : { status, scope: SCOPE, currentProviderRefs, draftProviderRefs: currentProviderRefs } },
+        selection: { currentJobScope: SCOPE }, availableProviders: [ADVERTISED], mutationAllowed: true
+      }), { kind: "complete", providers: [ADVERTISED] }, true);
+      expect(view.state).toMatchObject({
+        selectedProviders: [
+          { providerRef: ADVERTISED.providerRef, label: ADVERTISED.displayName },
+          { providerRef: UNADVERTISED, label: UNADVERTISED }
+        ]
+      });
+      if (status === "draft") expect(view.state).toMatchObject({ kind: "editing", saveDisabled: true });
+    }
   });
 
   it("keeps read and recovery truth ahead of cached selection", () => {
@@ -215,7 +232,7 @@ describe("columnJobProviderSelection", () => {
     expect(view.cards).toEqual([]);
     expect(view.state).toMatchObject({
       kind: "ready",
-      selectedCount: 1,
+      selectedProviders: [expect.objectContaining({ providerRef: UNADVERTISED })],
       editDisabled: true
     });
 

@@ -22,9 +22,9 @@ export type ColumnJobProviderSelection = Readonly<{
   cards: readonly ColumnProviderCard[];
   state:
     | Readonly<{ kind: "unknown"; message: string; loading: boolean }>
-    | Readonly<{ kind: "ready"; selectedCount: number; editDisabled: boolean }>
-    | Readonly<{ kind: "editing"; selectedCount: number; addedCount: number; removedCount: number; saveDisabled: boolean }>
-    | Readonly<{ kind: "saving"; selectedCount: number }>
+    | Readonly<{ kind: "ready"; selectedProviders: readonly ProviderSelectionDisplayItem[]; editDisabled: boolean }>
+    | Readonly<{ kind: "editing"; selectedProviders: readonly ProviderSelectionDisplayItem[]; saveDisabled: boolean }>
+    | Readonly<{ kind: "saving"; selectedProviders: readonly ProviderSelectionDisplayItem[] }>
     | Readonly<{ kind: "unconfirmed"; message: string; canLoad: boolean }>;
 }>;
 
@@ -60,6 +60,10 @@ export function columnJobProviderSelection(
   } else if (model.uncertainty?.kind === "current") {
     intended = model.uncertainty.intendedProviders;
   }
+  const names = new Map(availableProviders.map((provider) => [provider.providerRef, provider.displayName]));
+  const selectedProviders = (intended ?? []).map(({ providerRef }) => ({
+    providerRef, label: names.get(providerRef) ?? providerRef
+  }));
 
   const cards = !directoryApplicable
     ? selectionCards(providerDirectory.providers, intended, false)
@@ -88,7 +92,7 @@ export function columnJobProviderSelection(
       cards,
       state: {
         kind: "saving",
-        selectedCount: intended?.length ?? 0
+        selectedProviders
       }
     };
   }
@@ -102,9 +106,7 @@ export function columnJobProviderSelection(
       cards,
       state: {
         kind: "editing",
-        selectedCount: intendedRefs.size,
-        addedCount: differenceSize(intendedRefs, currentRefs),
-        removedCount: differenceSize(currentRefs, intendedRefs),
+        selectedProviders,
         saveDisabled: !directoryComplete || !model.mutationAllowed ||
           (editor.kind === "draft" &&
             differenceSize(intendedRefs, currentRefs) === 0 &&
@@ -144,7 +146,7 @@ export function columnJobProviderSelection(
     cards,
     state: {
       kind: "ready",
-      selectedCount: current.length,
+      selectedProviders,
       editDisabled: editDisabled || !beginEditAllowed ||
         (providerDirectory.kind === "other-analysis"
           ? !providerDirectory.jobAnalysisSelectable

@@ -111,10 +111,21 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     assert.notEqual(jobReadSignatures[0], jobReadSignatures[1], "Retries must receive fresh signatures accepted by the API.");
     t.diagnostic("Production Jobs recovered from HTTP 503 using a fresh signed request accepted by the real API.");
     const jobDetails = page.getByRole("region", { name: "Job details", exact: true });
-    await jobDetails.getByText("0 uploads selected", { exact: true }).waitFor();
-    await jobDetails.getByRole("button", { name: "Edit provider selection", exact: true }).click();
-    await waitForVisibleColumn(page, "providers");
-    await jobDetails.getByRole("button", { name: "Cancel provider selection edit", exact: true }).click();
+    const jobUploads = jobDetails.getByRole("region", { name: "Job uploads", exact: true });
+    await jobUploads.getByText("No uploads selected.", { exact: true }).waitFor();
+    // An unchanged edit is already represented by disabled Save. The summary
+    // continues to answer which items are selected, without extra narration.
+    for (const [noun, column] of [["provider", "providers"], ["upload", "uploads"]]) {
+      const selection = jobDetails.getByRole("region", { name: `Job ${column}`, exact: true });
+      const summary = selection.locator(".column-job-selection-summary");
+      const observed = await summary.innerText();
+      await selection.getByRole("button", { name: `Edit ${noun} selection`, exact: true }).click();
+      await waitForVisibleColumn(page, column);
+      assert.equal(await selection.getByRole("button", { name: `Save ${noun} selection`, exact: true }).isDisabled(), true);
+      assert.equal(await summary.innerText(), observed);
+      await selection.getByRole("button", { name: `Cancel ${noun} selection edit`, exact: true }).click();
+      assert.equal(await summary.innerText(), observed);
+    }
     await jobDetails.getByRole("button", { name: "Edit upload selection", exact: true }).click();
     await waitForVisibleColumn(page, "uploads");
     t.diagnostic("Both selection editors revealed their destination columns before any card interaction.");
@@ -122,11 +133,11 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     assert.deepEqual((await page.evaluate((ref) => window.uploadProof.readAttachments(ref), jobRef)).upload_refs, [],
       "Checkbox edits must remain local until Save.");
     await jobDetails.getByRole("button", { name: "Cancel upload selection edit", exact: true }).click();
-    await jobDetails.getByText("0 uploads selected", { exact: true }).waitFor();
+    await jobUploads.getByText("No uploads selected.", { exact: true }).waitFor();
     await jobDetails.getByRole("button", { name: "Edit upload selection", exact: true }).click();
     await uploadsColumn.getByRole("checkbox", { name: `Use ${guiUploadRefs[0]} for this Job`, exact: true }).check();
     await jobDetails.getByRole("button", { name: "Save upload selection", exact: true }).click();
-    await jobDetails.getByText("1 upload selected", { exact: true }).waitFor();
+    await waitForSelectedUploads(jobUploads, [guiUploadRefs[0]], ["GUI byte proof"]);
     await page.getByRole("region", { name: "Notifications", exact: true }).getByText("Upload selection saved.", { exact: true }).waitFor();
     let replacementCount = 0;
     const countReplacements = (request) => {
@@ -140,7 +151,7 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
         () => jobDetails.getByRole("button", { name: "Save upload selection", exact: true }).click());
       await jobDetails.getByText("Attachment update unconfirmed", { exact: true }).waitFor();
       await jobDetails.getByRole("button", { name: "Load upload selection", exact: true }).click();
-      await jobDetails.getByText("2 uploads selected", { exact: true }).waitFor();
+      await waitForSelectedUploads(jobUploads, guiUploadRefs, ["GUI byte proof", "GUI lost publication response"]);
       assert.equal(await jobDetails.getByRole("button", { name: "Forget attachment recovery", exact: true }).count(), 0);
       const guiAttachments = await page.evaluate((ref) => window.uploadProof.readAttachments(ref), jobRef);
       assert.deepEqual(guiAttachments.upload_refs.slice().sort(), guiUploadRefs.slice().sort());
@@ -153,7 +164,7 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     await jobDetails.getByRole("button", { name: "Edit upload selection", exact: true }).click();
     await uploadsColumn.getByRole("checkbox", { name: `Use ${guiUploadRefs[0]} for this Job`, exact: true }).uncheck();
     await jobDetails.getByRole("button", { name: "Save upload selection", exact: true }).click();
-    await jobDetails.getByText("1 upload selected", { exact: true }).waitFor();
+    await waitForSelectedUploads(jobUploads, [guiUploadRefs[1]], ["GUI lost publication response"]);
     const detachedSet = await page.evaluate((ref) => window.uploadProof.readAttachments(ref), jobRef);
     assert.deepEqual(detachedSet.upload_refs, [guiUploadRefs[1]]);
     t.diagnostic("Production detachment removed only the selected Upload from the complete set.");
@@ -164,6 +175,14 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     await browser.close();
   }
 });
+
+async function waitForSelectedUploads(region, references, descriptions) {
+  await region.getByRole("button", { name: "Edit upload selection", exact: true }).waitFor();
+  const selected = region.getByRole("list", { name: "Selected uploads", exact: true });
+  assert.equal(await selected.getByRole("listitem").count(), references.length);
+  assert.deepEqual((await selected.getByRole("listitem").evaluateAll((items) => items.map((item) => item.title))).sort(), references.slice().sort());
+  for (const description of descriptions) await selected.getByText(description, { exact: true }).waitFor();
+}
 
 async function browserFixtureBundle() {
   const results = await build({
