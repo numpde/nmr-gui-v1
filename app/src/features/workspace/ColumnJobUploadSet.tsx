@@ -13,7 +13,7 @@ import { ColumnJobMembershipFact } from "./ColumnJobMembershipFact";
 import { InlineDisclosure } from "../../ui/InlineDisclosure";
 import { ColumnStateSymbol } from "./ColumnStateIndicator";
 import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
-import { jobUploadSetForScope, jobUploadSetDisplayedRefs, jobUploadSetAddedUploads, jobUploadSetIsChanging, sameJobUploadRecoveryAuthority,
+import { jobUploadSetForScope, jobUploadSetDisplayedRefs, jobUploadSetAddedUploads, jobUploadSetAdditionMetadata, jobUploadSetIsChanging, sameJobUploadRecoveryAuthority,
   type JobUploadSetState } from "./job-upload-set-state";
 import type { SelectedJob } from "./selected-job-state";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
@@ -45,8 +45,8 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
   const edit = current && state.view.status === "editing" ? state.view : undefined;
   const editable = ready && job?.observation === "current" &&
     job.snapshot.state !== "cancelled" && state.recovery === null;
-  const pendingAdditions = job?.snapshot.state === "open" &&
-    edit?.additions.some((upload) => upload.finalizedAt === null) === true;
+  const pendingAdditions = job?.snapshot.state === "open" && edit !== undefined &&
+    jobUploadSetAdditionMetadata(edit, uploads).some((upload) => upload.finalizedAt === null);
   const metadata = new Map(uploadDirectoryItemsForScope(uploads, scope).map((upload) => [upload.uploadRef, upload]));
   for (const added of jobUploadSetAddedUploads(state, scope)) if (!metadata.has(added.uploadRef)) metadata.set(added.uploadRef, added);
   return <>

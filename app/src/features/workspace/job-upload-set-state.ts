@@ -2,6 +2,7 @@
 import type { UploadMetadata, UploadRef } from "../../api/upload-metadata";
 import type { JobUploadSet } from "../../api/job-upload-set";
 import { sameJobRequestScope, type JobRequestScope } from "./job-request-scope";
+import { uploadDirectoryItemsForScope, type UploadDirectoryState } from "./upload-directory-state";
 
 export type JobUploadSetReady = Readonly<{
   status: "ready";
@@ -20,6 +21,12 @@ export type JobUploadSetEdit = Readonly<{
 export function jobUploadSetIntendedRefs(edit: JobUploadSetEdit): JobUploadSet {
   return [...edit.uploadRefs.filter((ref) => !edit.removals.includes(ref)),
     ...edit.additions.map((upload) => upload.uploadRef)].sort();
+}
+
+/** Uses current scoped metadata for staged additions, retaining their captured metadata when no directory entry is available. */
+export function jobUploadSetAdditionMetadata(edit: JobUploadSetEdit, directory: UploadDirectoryState): readonly UploadMetadata[] {
+  const current = new Map(uploadDirectoryItemsForScope(directory, edit.scope).map((upload) => [upload.uploadRef, upload]));
+  return edit.additions.map((added) => current.get(added.uploadRef) ?? added);
 }
 
 export type JobUploadSetReplacement = Readonly<{

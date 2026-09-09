@@ -36,6 +36,7 @@ function fixture(state: "open" | "closed" | "cancelled" = "open", overrides: Par
     controller, signedRequests,
     preparer: createSignedRequestPreparer({ buildSigningMaterial: buildRfc9421SigningMaterial, signSigningMaterial: signRfc9421SigningMaterial }),
     readScope: () => scope, readSelectedJob: () => job, readCredential: () => credential,
+    readUploadDirectory: () => ({ status: "idle" }),
     credentialIsUsable: () => true, readApiClient: () => createApiClient({ nmrApiOrigin: scope.apiOrigin }),
     armTabLocalRecovery: vi.fn(), reportCommitted: vi.fn(), reportDefinitiveFailure: vi.fn(),
     runJobUploadSetRead: vi.fn<Ports["runJobUploadSetRead"]>(async () => ({ status: "success", httpStatus: 200, response: [refs[0]!] })),
@@ -252,6 +253,33 @@ describe("Job attachment ownership and recovery", () => {
     f.coordinator.save(edited, selected);
     expect(f.controller.read().view).toBe(edited);
     expect(f.ports.runJobUploadSetReplace).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["current directory", scope, true],
+    ["another API", { ...scope, apiOrigin: "https://other.example.test" }, false],
+    ["another user", { ...scope, principalRef: requirePrincipalRef("other user", "principal:other") }, false],
+    ["another Project", { ...scope, projectRef: projectRef("project:other") }, false],
+    ["old credential", { ...scope, credentialRevision: 0 }, false]
+  ] as const)("uses finalization from %s when saving a draft after the Job opens", async (_name, directoryScope, allowed) => {
+    let selected: SelectedJob | undefined;
+    const f = fixture("closed", { readSelectedJob: () => selected,
+      readUploadDirectory: () => ({ status: "success", scope: directoryScope, consumedCursors: [],
+        page: { uploads: [upload], nextCursor: null } }) });
+    selected = f.job;
+    const draft = f.edit(await f.read());
+    f.coordinator.attach(draft, f.job, { ...upload, contentHash: null, finalizedAt: null });
+    const edited = f.controller.read().view;
+    if (edited.status !== "editing") throw new Error("Expected draft.");
+    selected = selectJobSnapshot(scope, jobSnapshot({ jobRef: scope.jobRef, projectRef: scope.projectRef, state: "open" }))!;
+    f.coordinator.save(edited, selected);
+    if (allowed) {
+      await vi.waitFor(() => expect(f.controller.read().view.status).toBe("ready"));
+      expect(f.ports.runJobUploadSetReplace).toHaveBeenCalledTimes(1);
+    } else {
+      expect(f.controller.read().view).toBe(edited);
+      expect(f.ports.runJobUploadSetReplace).not.toHaveBeenCalled();
+    }
   });
 
   it.each([

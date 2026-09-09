@@ -1116,6 +1116,7 @@ export function Workspace({
   );
   const jobUploadSetCoordinator = createJobUploadSetCoordinator({
     controller: jobUploadSetController, signedRequests, preparer: signedRequestPreparer,
+    readUploadDirectory: uploadDirectoryController.read,
     runJobUploadSetRead: workspacePorts.runJobUploadSetRead,
     runJobUploadSetReplace: workspacePorts.runJobUploadSetReplace,
     readScope: readCurrentJobScope, readSelectedJob: readSelectedJobState,

@@ -216,14 +216,24 @@ it("keeps a same-Job recovery heading when another user must restore the origina
   expect(screen.getByText(/Open Details for the user, Job, API and Project/)).toBeTruthy();
 });
 
-it("disables Save when a Job opens with a pending Upload in its draft", () => {
+it("updates Save admission when a staged Upload is finalized after the Job opens", () => {
   const state: JobUploadSetState = { recovery: null, view: {
     status: "editing", scope, uploadRefs: [], additions: [{ ...upload, contentHash: null, finalizedAt: null }], removals: []
   } };
   const openJob = selectJobSnapshot(scope, jobSnapshot({ jobRef: scope.jobRef, projectRef: scope.projectRef, state: "open" }))!;
-  render(<ColumnJobUploadSet uploads={{ status: "idle" }} manualReadStatus="ready" identityColorKey={0} job={openJob} state={state} commands={commands()} ready />);
+  const show = (uploads: UploadDirectoryState) => <>
+    <ColumnJobUploadSet uploads={uploads} manualReadStatus="ready" identityColorKey={0} job={openJob} state={state} commands={commands()} ready />
+    <ColumnUploads identityColorKey={0} job={openJob} jobUploadSet={state} jobUploadCommands={commands()}
+      ready state={uploads} scope={scope} commands={{ read: vi.fn() }} />
+  </>;
+  const view = render(show({ status: "idle" }));
   const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save upload selection" });
   expect(save.disabled).toBe(true);
   expect(save.title).toBe("Unselect unfinished uploads before saving changes to an open Job.");
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Cancel upload selection edit" }).disabled).toBe(false);
+  view.rerender(show({ status: "success", scope, consumedCursors: [],
+    page: { uploads: [upload], nextCursor: null } }));
+  expect(screen.queryByText("Not finalized")).toBeNull();
+  expect(screen.getByRole<HTMLInputElement>("checkbox").checked).toBe(true);
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save upload selection" }).disabled).toBe(false);
 });

@@ -6,7 +6,8 @@ import type { UploadMetadata, UploadRef } from "../../../api/upload-metadata";
 import type { AdmittedSigningCredential } from "../credential-session-controller";
 import type { SelectedJob } from "../selected-job-state";
 import type { JobUploadSetController } from "../job-upload-set-controller";
-import type { JobUploadSetReady, JobUploadSetEdit, JobUploadSetReplacement } from "../job-upload-set-state";
+import { jobUploadSetAdditionMetadata, type JobUploadSetReady, type JobUploadSetEdit, type JobUploadSetReplacement } from "../job-upload-set-state";
+import type { UploadDirectoryState } from "../upload-directory-state";
 import { jobRequestScope, sameJobRequestScope, type JobRequestScope } from "../job-request-scope";
 import type { SignedRequestPreparer } from "../signed-request-preparation";
 import type { SignedRequestRuntime } from "../signed-request-runtime";
@@ -18,6 +19,7 @@ type JobUploadSetCoordinatorPorts = Readonly<{
   runJobUploadSetRead: typeof runJobUploadSetRead; runJobUploadSetReplace: typeof runJobUploadSetReplace;
   readScope: () => JobRequestScope | undefined;
   readSelectedJob: () => SelectedJob | undefined;
+  readUploadDirectory: () => UploadDirectoryState;
   readCredential: () => AdmittedSigningCredential | null;
   credentialIsUsable: (credential: AdmittedSigningCredential, origin: string) => boolean;
   readApiClient: () => ApiClient;
@@ -128,9 +130,10 @@ export function createJobUploadSetCoordinator(ports: JobUploadSetCoordinatorPort
       if (admitted !== undefined) controller.restore(candidate, admitted.scope, ref);
     },
     save: (candidate: JobUploadSetEdit, job: SelectedJob) => {
-      // A Job may have opened since a pending Upload was added to its local draft.
+      // A Job may have opened and an Upload finalized since the local draft was made.
       const admitted = admitEdit(job);
-      if (admitted === undefined || !candidate.additions.every((upload) => canAttach(job, upload))) return;
+      if (admitted === undefined || !jobUploadSetAdditionMetadata(candidate, ports.readUploadDirectory())
+        .every((upload) => canAttach(job, upload))) return;
       const attempt = controller.beginReplace(candidate, admitted.scope);
       if (attempt !== undefined) void replace(attempt, admitted.credential, admitted.api);
     },
