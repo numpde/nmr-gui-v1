@@ -1,3 +1,4 @@
+/** Displays Project Upload metadata with membership supplied by the separately observed, displayed Job. */
 import { ColumnUploadAttachmentAction } from "./ColumnJobUploadSet";
 import type { SelectedJob } from "./selected-job-state";
 import type { JobUploadSetState } from "./job-upload-set-state";

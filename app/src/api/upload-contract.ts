@@ -1,3 +1,4 @@
+/** Derives Project Upload listing limits and cursor admission from the public contract. */
 import { isRecord } from "../protocol/object-shape";
 import {
   requirePublicApiOperation,

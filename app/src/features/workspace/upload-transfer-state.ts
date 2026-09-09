@@ -1,3 +1,4 @@
+/** Retains the original File and reservation for Project-scoped recovery; Job selection does not own this transfer. */
 import type { UploadFinalization, UploadReceipt, UploadReservation } from "../../api/upload-transfer-api";
 import type { SignedJsonMutationFailure } from "../../api/signed-json-mutation-failure";
 import type { ProjectRequestScope } from "./project-request-scope";
@@ -29,6 +30,7 @@ export type UploadTransferState =
   | UploadTransferRecovery
   | Readonly<{ status: "success"; scope: ProjectRequestScope; upload: UploadFinalization }>;
 
+/** Credential revision may change on reimport; recovery still requires the original user, API and Project. */
 export function uploadRecoveryMatchesScope(recovery: UploadTransferRecovery, scope: ProjectRequestScope): boolean {
   const original = recovery.transfer.scope;
   return original.apiOrigin === scope.apiOrigin && original.projectRef === scope.projectRef && original.principalRef === scope.principalRef;

@@ -1,3 +1,4 @@
+/** Reads and replaces the complete Job attachment set independently of paginated Upload metadata. */
 import type { ApiClient } from "./client";
 import type { JobRef } from "./job-ref";
 import { isUploadRef, type UploadRef } from "./upload-metadata";
@@ -33,9 +34,11 @@ type Success = Readonly<{ status: "success"; httpStatus: 200; response: JobUploa
 export type JobUploadSetReadResult = Success | SignedReadFailure;
 export type JobUploadSetReplaceResult = Success | SignedJsonMutationFailure;
 
+/** Uses the literal validated Job reference required by the signed public route. */
 export function buildJobUploadSetUrl(api: ApiClient, jobRef: JobRef): string {
   return api.url(`/v1/jobs/${jobRef}/uploads`);
 }
+/** Serializes a complete unique attachment set within the public limit; omitted references will be detached. */
 export function buildJobUploadSetBody(refs: JobUploadSet): string {
   if (refs.length > JOB_UPLOAD_SET_MAX_ITEMS || refs.some((ref) => !isUploadRef(ref)) || new Set(refs).size !== refs.length) {
     throw new Error(`A Job can attach at most ${JOB_UPLOAD_SET_MAX_ITEMS} distinct Upload references.`);
@@ -62,6 +65,7 @@ function parseRefs(value: unknown): JobUploadSet | undefined {
   return refs === undefined ? undefined : Object.freeze(refs);
 }
 
+/** Reads the complete attachment set, including references whose metadata has not been loaded. */
 export async function runJobUploadSetRead(request: SignedGetRequest & Readonly<{ jobRef: JobRef }>,
   fetchImpl: typeof fetch = globalThis.fetch): Promise<JobUploadSetReadResult> {
   requireRequestUrl(request.signedRequest.url, request.jobRef);
@@ -76,6 +80,7 @@ export async function runJobUploadSetRead(request: SignedGetRequest & Readonly<{
     : malformedSignedReadFailure(result.httpStatus, messages.malformedResponseTitle);
 }
 
+/** Correlates the returned set with detached signed intent regardless of order; an unconfirmed result must be reconciled by reading. */
 export async function runJobUploadSetReplace(request: SignedJsonPutRequest & Readonly<{ jobRef: JobRef }>,
   fetchImpl: typeof fetch = globalThis.fetch): Promise<JobUploadSetReplaceResult> {
   requireRequestUrl(request.signedRequest.url, request.jobRef);

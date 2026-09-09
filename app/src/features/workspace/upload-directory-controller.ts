@@ -1,3 +1,4 @@
+/** Owns accepted Upload pages and cursor lineage, rejecting detached controls and stale settlements. */
 import { uploadDirectoryPageTarget, type UploadDirectoryState, type UploadReadTarget } from "./upload-directory-state";
 import type { UploadPage } from "../../api/upload-list";
 import { createPublishedStateController } from "../../ui/published-state-controller";
@@ -7,6 +8,7 @@ import type { DiscoveryAttemptFailure } from "./discovery-failure";
 
 export type UploadReadAttempt = Extract<UploadDirectoryState, { status: "running" }>;
 
+/** Admits user refreshes and continuations once, while a mutation may supersede the current read and its cursor lineage. */
 export function createUploadDirectoryController() {
   const state = createPublishedStateController<UploadDirectoryState>({ status: "idle" });
   function beginRead(scope: ProjectRequestScope, candidate: UploadReadTarget): UploadReadAttempt | undefined {
@@ -53,6 +55,7 @@ export function createUploadDirectoryController() {
   }
   return {
     read: state.read, subscribe: state.subscribe, beginRead, ownsRead, completeRead,
+    // A mutation invalidates even an in-flight page; user refreshes still pass ordinary admission.
     beginRefreshAfterMutation: beginFirstPageRead,
     reset: () => state.publish({ status: "idle" })
   };

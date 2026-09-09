@@ -1,3 +1,4 @@
+/** Admits Upload metadata without treating finalization facts as proof of current byte availability. */
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import { isProjectRef, type ProjectRef } from "./project-ref";
 import { isPrincipalRef } from "./principal-ref";
@@ -26,6 +27,7 @@ export type UploadMetadata = Readonly<{
   finalizedAt: string | null;
 }>;
 
+/** Returns validated metadata or absence; hash and finalization time must either both be present or both be null. */
 export function parseUploadMetadata(value: unknown): UploadMetadata | undefined {
   if (!isRecord(value) || !hasExactKeys(value, [
     "upload_ref", "project_ref", "creator_ref", "description", "byte_length",

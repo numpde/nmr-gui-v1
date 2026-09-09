@@ -1,3 +1,4 @@
+/** Signs complete-set edits for the current Job and settles them only while their captured request authority remains current. */
 import { discoveryFailureFromResult } from "../discovery-failure";
 import type { ApiClient } from "../../../api/client";
 import { buildJobUploadSetBody, buildJobUploadSetUrl, type runJobUploadSetRead, type runJobUploadSetReplace } from "../../../api/job-upload-set";
@@ -23,6 +24,7 @@ type JobUploadSetCoordinatorPorts = Readonly<{
   armTabLocalRecovery: () => void;
 }>;
 
+/** Admits commands for the currently observed Job and uses GET readback, never automatic PUT replay, after uncertain updates. */
 export function createJobUploadSetCoordinator(ports: JobUploadSetCoordinatorPorts) {
   const { controller, signedRequests } = ports;
   function admit(job: SelectedJob) {

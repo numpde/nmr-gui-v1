@@ -1,3 +1,4 @@
+/** Orders signed reservation, transient byte publication and finalization under one cancellable Project transfer. */
 import type { ApiClient } from "../../../api/client";
 import type { OperationRef } from "../../../api/operation-ref";
 import { isUploadDescription } from "../../../api/upload-metadata";
@@ -31,6 +32,7 @@ type UploadTransferCoordinatorPorts = Readonly<{
   refreshUploads: () => void;
 }>;
 
+/** Runs controller-owned phases with fresh signatures; retries preserve the reservation identity and selected bytes. */
 export function createUploadTransferCoordinator(ports: UploadTransferCoordinatorPorts) {
   const { controller, signedRequests } = ports;
   function owns(attempt: UploadTransferRunning): boolean {

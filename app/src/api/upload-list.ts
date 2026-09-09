@@ -1,3 +1,4 @@
+/** Reads Project-scoped metadata pages and rejects foreign, duplicate or malformed Upload entries. */
 import type { ApiClient } from "./client";
 import { isProjectRef, type ProjectRef } from "./project-ref";
 import { encodeQueryComponent } from "../protocol/query-component";
@@ -26,11 +27,13 @@ const messages = {
   networkError: "Loading Uploads failed. Refresh Uploads to try again."
 };
 
+/** Builds the signed Project query with the contract’s default page size and an optional opaque continuation. */
 export function buildUploadListUrl(api: ApiClient, projectRef: ProjectRef, cursor?: UploadListCursor): string {
   const query = `project_ref=${encodeQueryComponent(projectRef)}&limit=${UPLOAD_LIST_DEFAULT_LIMIT}`;
   return api.url(`/v1/uploads?${query}${cursor === undefined ? "" : `&cursor=${encodeQueryComponent(cursor)}`}`);
 }
 
+/** Validates the signed Project query and admits only a bounded page belonging to that Project. */
 export async function runUploadList(request: SignedGetRequest, fetchImpl: typeof fetch = globalThis.fetch): Promise<UploadListResult> {
   const { url, pagination } = parseListRequestUrl(request.signedRequest.url, {
     expectedPath: "/v1/uploads", operation: UPLOAD_LIST_CONTRACT_OPERATION,

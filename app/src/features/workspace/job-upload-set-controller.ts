@@ -1,3 +1,4 @@
+/** Serializes complete-set attachment edits; uncertain updates require a fresh read of the original Job before further changes. */
 import { createPublishedStateController } from "../../ui/published-state-controller";
 import { JOB_UPLOAD_SET_MAX_ITEMS, type JobUploadSet } from "../../api/job-upload-set";
 import type { UploadRef } from "../../api/upload-metadata";
@@ -13,6 +14,7 @@ import {
 
 type ReadAttempt = Readonly<{ status: "reading"; scope: JobRequestScope }>;
 
+/** Admits edits from the exact complete-set observation and preserves original authority for readback after an interrupted handoff. */
 export function createJobUploadSetController() {
   const state = createPublishedStateController<JobUploadSetState>({
     view: { status: "idle" }, recovery: null

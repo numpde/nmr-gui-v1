@@ -1,9 +1,11 @@
+/** Owns transfer phases and retry decisions while retaining one reservation and its original File. */
 import { createPublishedStateController } from "../../ui/published-state-controller";
 import { buildUploadReservationBody, type UploadFinalization, type UploadReservation } from "../../api/upload-transfer-api";
 import type { ProjectRequestScope } from "./project-request-scope";
 import { uploadRecoveryMatchesScope, type UploadTransferState, type UploadTransferRunning,
   type UploadTransferStep, type UploadTransferRecovery, type UploadTransferFailure } from "./upload-transfer-state";
 
+/** Captures one File and reservation until completion or explicit discard; stale candidates cannot advance or resume it. */
 export function createUploadTransferController() {
   const state = createPublishedStateController<UploadTransferState>({ status: "idle" });
   function begin(scope: ProjectRequestScope, file: File, reservation: UploadReservation): UploadTransferRunning | undefined {
@@ -19,6 +21,7 @@ export function createUploadTransferController() {
     state.publish(next);
     return next;
   }
+  /** Finalization 500 requires diagnosis. A 409 can also indicate removal, so republishing is an explicit attempt on the same Upload. */
   function recordFailure(candidate: UploadTransferRunning, failure: UploadTransferFailure): void {
     if (state.read() !== candidate) return;
     state.publish({ ...candidate, status: "recovery", failure,
@@ -33,6 +36,7 @@ export function createUploadTransferController() {
     state.publish(next);
     return next;
   }
+  /** After interrupted publication, finalize first: the store may already have accepted the bytes. */
   function interrupt(): void {
     const current = state.read();
     if (current.status !== "running") return;
@@ -42,6 +46,7 @@ export function createUploadTransferController() {
   }
   return {
     read: state.read, subscribe: state.subscribe, begin, advance, recordFailure, resume, interrupt,
+    // Store failures go to a finalization attempt first; the HTTP 500 diagnosis rule belongs to API finalization responses.
     recordPublicationFailure: (candidate: UploadTransferRunning, failure: UploadTransferFailure) => {
       if (state.read() !== candidate || candidate.step.kind !== "publish") return;
       state.publish({ status: "recovery", transfer: candidate.transfer,

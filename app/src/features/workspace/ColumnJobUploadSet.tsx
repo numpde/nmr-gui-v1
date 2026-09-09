@@ -1,3 +1,4 @@
+/** Projects observed Job membership independently of metadata pagination, retaining controls for attachments absent from loaded pages. */
 import type { UploadMetadata } from "../../api/upload-metadata";
 import { JOB_UPLOAD_SET_MAX_ITEMS } from "../../api/job-upload-set";
 import { DetailFacts } from "../../ui/DetailFacts";

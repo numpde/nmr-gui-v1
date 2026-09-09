@@ -1,3 +1,4 @@
+/** Correlates signed Upload responses to captured request facts; store capabilities leave this boundary only as transient grants. */
 import type { ApiClient } from "./client";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
@@ -48,6 +49,7 @@ export type UploadMutationResult<Value> =
   | Readonly<{ status: "success"; httpStatus: number; response: Value }>
   | SignedJsonMutationFailure;
 
+/** Serializes an admitted reservation for exact operation and body replay after an uncertain create. */
 export function buildUploadReservationBody(value: UploadReservation): string {
   if (!isOperationRef(value.operationRef) || !isProjectRef(value.projectRef) ||
     !Number.isSafeInteger(value.byteLength) || value.byteLength < 1 || !isUploadDescription(value.description)) {
@@ -57,6 +59,7 @@ export function buildUploadReservationBody(value: UploadReservation): string {
     byte_length: value.byteLength, description: value.description });
 }
 
+/** Keeps the validated opaque reference literal; the public signer rejects percent-encoded path components. */
 export function buildUploadOperationUrl(api: ApiClient, ref: UploadRef,
   operation: "publish-capability" | "finalize"): string {
   return api.url(`/v1/uploads/${ref}/${operation}`);
@@ -69,6 +72,7 @@ function requireUploadOperationUrl(url: string, ref: UploadRef, suffix: string):
   }
 }
 
+/** Accepts fresh or replayed reservation receipts only when they match the original signed reservation and creator. */
 export async function runUploadCreate(request: SignedPostRequest & Readonly<{
   reservation: UploadReservation; principalRef: string;
 }>, fetchImpl: typeof fetch = globalThis.fetch): Promise<UploadMutationResult<UploadReceipt>> {
@@ -98,6 +102,7 @@ export async function runUploadCreate(request: SignedPostRequest & Readonly<{
   } };
 }
 
+/** Returns a transient HTTPS publication grant only for the reserved Upload and byte count. */
 export async function runUploadPublishCapability(request: SignedBodylessPostRequest & Readonly<{
   upload: UploadReceipt;
 }>, fetchImpl: typeof fetch = globalThis.fetch): Promise<UploadMutationResult<UploadPublicationGrant>> {
@@ -122,6 +127,7 @@ export async function runUploadPublishCapability(request: SignedBodylessPostRequ
   } };
 }
 
+/** Admits finalization facts only for the captured Upload; HTTP failures retain certainty evidence for caller-owned retry policy. */
 export async function runUploadFinalize(request: SignedBodylessPostRequest & Readonly<{
   upload: UploadReceipt;
 }>, fetchImpl: typeof fetch = globalThis.fetch): Promise<UploadMutationResult<UploadFinalization>> {

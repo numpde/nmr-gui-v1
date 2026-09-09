@@ -1,3 +1,4 @@
+/** Separates observed complete membership, an in-flight replacement and recovery tied to the original Job authority. */
 import type { JobUploadSet } from "../../api/job-upload-set";
 import { sameJobRequestScope, type JobRequestScope } from "./job-request-scope";
 
@@ -10,6 +11,7 @@ export type JobUploadSetReplacement = Readonly<{
   status: "preparing" | "updating";
   scope: JobRequestScope;
   intended: JobUploadSet;
+  // Keep the last observed set visible while the intended replacement is unconfirmed.
   uploadRefs: JobUploadSet;
 }>;
 export type JobUploadSetRecovery = Readonly<{
@@ -36,6 +38,7 @@ export function jobUploadSetForScope(
     ? state.view : undefined;
 }
 
+/** A reimported credential may reconcile the original Job; revision equality remains required for active-request settlement. */
 export function sameJobUploadRecoveryAuthority(
   left: JobRequestScope,
   right: JobRequestScope
@@ -49,6 +52,7 @@ export function jobUploadSetIsChanging(state: JobUploadSetState): boolean {
   return state.view.status === "preparing" || state.view.status === "updating";
 }
 
+/** Projects observed membership during an update without presenting intended membership as committed. */
 export function jobUploadSetObservedRefs(
   state: JobUploadSetState,
   scope: JobRequestScope | undefined

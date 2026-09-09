@@ -1,8 +1,10 @@
+/** Checks signed list queries before transport using the selected operation’s parameter and byte limits. */
 import { encodeQueryComponent } from "../protocol/query-component";
 import { utf8ByteLength } from "../protocol/unicode";
 import type { PublicApiOperation } from "./public-contract-source";
 import { isPositiveInteger } from "./public-operation-contract";
 
+/** Rejects noncanonical paths, unknown query fields and oversized requests before any signed read is sent. */
 export function parseListRequestUrl<Cursor extends string>(
   url: string,
   options: {

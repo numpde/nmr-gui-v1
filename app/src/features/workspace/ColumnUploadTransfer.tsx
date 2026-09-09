@@ -1,3 +1,4 @@
+/** Presents the selected File and controller-owned recovery actions without parsing file contents or retaining store credentials. */
 import { useState } from "react";
 import { DetailFacts } from "../../ui/DetailFacts";
 import { DetailCard } from "../../ui/DetailCard";

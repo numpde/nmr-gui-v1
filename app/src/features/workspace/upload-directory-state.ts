@@ -1,3 +1,4 @@
+/** Carries one Project’s metadata observation and continuation lineage without owning Job membership. */
 import type { UploadPage } from "../../api/upload-list";
 import type { UploadListCursor } from "../../api/upload-contract";
 import { sameProjectRequestScope, type ProjectRequestScope } from "./project-request-scope";

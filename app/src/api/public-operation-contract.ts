@@ -1,3 +1,4 @@
+/** Admits shared transport limits and response contracts from the public API snapshot; each operation retains its own effect policy. */
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import { createOperationProblemResponseContract, type ProblemResponseContract } from "./problem-response";
 import { createNmrApiTopologyResponseContract, type NmrApiTopologyResponseContract } from "./nmr-api-topology-header";

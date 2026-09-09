@@ -1,3 +1,4 @@
+/** Executes controller-admitted Project reads; a completed mutation replaces any older list request. */
 import { buildUploadListUrl } from "../../../api/upload-list";
 import type { ApiClient } from "../../../api/client";
 import type { AdmittedSigningCredential } from "../credential-session-controller";
@@ -12,6 +13,7 @@ import { bodylessRequestRenderSecrets, paginationRenderSecrets, projectQueryRend
 import { developerSnapshotFromResult } from "../developer-request-evidence";
 import { discoveryFailureFromResult } from "../discovery-failure";
 
+/** Shares signed execution between ordinary admitted reads and mutation-triggered replacement reads. */
 export function createUploadListReadCoordinator(ports: Readonly<{
   controller: UploadDirectoryController;
   signedRequests: SignedRequestRuntime;
