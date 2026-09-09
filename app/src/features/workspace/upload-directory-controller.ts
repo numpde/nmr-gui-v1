@@ -5,32 +5,37 @@ import { advanceCursorHistory, admitReadTarget } from "./page-target";
 import { sameProjectRequestScope, type ProjectRequestScope } from "./project-request-scope";
 import type { DiscoveryAttemptFailure } from "./discovery-failure";
 
-type Attempt = Extract<UploadDirectoryState, { status: "running" }>;
+export type UploadReadAttempt = Extract<UploadDirectoryState, { status: "running" }>;
 
 export function createUploadDirectoryController() {
   const state = createPublishedStateController<UploadDirectoryState>({ status: "idle" });
-  function beginRead(scope: ProjectRequestScope, candidate: UploadReadTarget): Attempt | undefined {
+  function beginRead(scope: ProjectRequestScope, candidate: UploadReadTarget): UploadReadAttempt | undefined {
     const current = state.read();
     const sameScope = current.status !== "idle" && sameProjectRequestScope(current.scope, scope);
     const target = admitReadTarget(uploadDirectoryPageTarget(current), scope, candidate,
       sameScope && current.status === "running", sameProjectRequestScope);
     if (target === undefined) return undefined;
-    const continuation = target.kind === "continuation";
-    const retained = sameScope ? current.page : { uploads: [], nextCursor: null };
-    if (continuation && retained.nextCursor === null) return undefined;
-    const attempt: Attempt = {
-      status: "running", scope,
-      page: continuation ? retained : { uploads: [], nextCursor: null },
-      consumedCursors: continuation && sameScope ? current.consumedCursors : [],
-      cursor: target.kind === "continuation" ? target.cursor : undefined
+    if (target.kind === "refresh") return beginFirstPageRead(scope);
+    if (!sameScope || current.page.nextCursor === null) return undefined;
+    const attempt: UploadReadAttempt = {
+      status: "running", scope, page: current.page,
+      consumedCursors: current.consumedCursors, cursor: target.cursor
     };
     state.publish(attempt);
     return attempt;
   }
-  function ownsRead(attempt: Attempt, scope: ProjectRequestScope | undefined): boolean {
+  function beginFirstPageRead(scope: ProjectRequestScope): UploadReadAttempt {
+    const attempt: UploadReadAttempt = {
+      status: "running", scope, page: { uploads: [], nextCursor: null },
+      consumedCursors: [], cursor: undefined
+    };
+    state.publish(attempt);
+    return attempt;
+  }
+  function ownsRead(attempt: UploadReadAttempt, scope: ProjectRequestScope | undefined): boolean {
     return state.read() === attempt && scope !== undefined && sameProjectRequestScope(attempt.scope, scope);
   }
-  function completeRead(attempt: Attempt, scope: ProjectRequestScope | undefined,
+  function completeRead(attempt: UploadReadAttempt, scope: ProjectRequestScope | undefined,
     result: { status: "success"; response: UploadPage } | DiscoveryAttemptFailure): void {
     if (!ownsRead(attempt, scope)) return;
     if (result.status !== "success") {
@@ -48,6 +53,7 @@ export function createUploadDirectoryController() {
   }
   return {
     read: state.read, subscribe: state.subscribe, beginRead, ownsRead, completeRead,
+    beginRefreshAfterMutation: beginFirstPageRead,
     reset: () => state.publish({ status: "idle" })
   };
 }

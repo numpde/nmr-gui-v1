@@ -2,7 +2,7 @@ import { buildUploadListUrl } from "../../../api/upload-list";
 import type { ApiClient } from "../../../api/client";
 import type { AdmittedSigningCredential } from "../credential-session-controller";
 import type { ProjectRequestScope } from "../project-request-scope";
-import type { UploadDirectoryController } from "../upload-directory-controller";
+import type { UploadDirectoryController, UploadReadAttempt } from "../upload-directory-controller";
 import type { SignedRequestPreparer } from "../signed-request-preparation";
 import type { SignedRequestRuntime } from "../signed-request-runtime";
 import type { SignedGetRequest } from "../../../api/signed-fetch-transport";
@@ -28,6 +28,10 @@ export function createUploadListReadCoordinator(ports: Readonly<{
     if (scope === undefined || credential === null || !ports.credentialIsUsable(credential, scope.apiOrigin)) return;
     const attempt = ports.controller.beginRead(scope, target);
     if (attempt === undefined) return;
+    executeAttempt(attempt, credential);
+  }
+  function executeAttempt(attempt: UploadReadAttempt, credential: AdmittedSigningCredential): void {
+    const { scope } = attempt;
     const request = ports.signedRequests.begin("upload-list");
     const renderSecrets = bodylessRequestRenderSecrets(credential.credentialId,
       paginationRenderSecrets(projectQueryRenderSecrets(scope.projectRef), attempt.cursor));
@@ -54,9 +58,10 @@ export function createUploadListReadCoordinator(ports: Readonly<{
   return {
     read, refresh,
     refreshAfterMutation: () => {
-      ports.signedRequests.cancel("upload-list");
-      ports.controller.reset();
-      refresh();
+      const scope = ports.readScope();
+      const credential = ports.readCredential();
+      if (scope === undefined || credential === null || !ports.credentialIsUsable(credential, scope.apiOrigin)) return;
+      executeAttempt(ports.controller.beginRefreshAfterMutation(scope), credential);
     }
   };
 }
