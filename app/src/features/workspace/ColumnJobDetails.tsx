@@ -164,7 +164,7 @@ export function ColumnJobDetails({
   </>;
   return (
     <div className="column-workspace__content" data-horizontal-pan-background>
-      <ColumnProviderSelectionRecovery recovery={providerSelection.recovery} />
+      <ColumnProviderSelectionRecovery recovery={providerSelection.recovery} jobDisplayed={providerSelection.visible} />
       {target === "job-create" ? (
         <JobCreateDetails
           model={jobCreate.model}

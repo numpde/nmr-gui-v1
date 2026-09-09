@@ -749,11 +749,9 @@ function ColumnWorkspaceControls({
     }
   };
   const providerSelection = columnJobProviderSelection(
-    jobDetailsTarget === "selected-job"
-      ? providerSelectionPanel.model
-      : { kind: "hidden" },
+    providerSelectionPanel.model,
     providerSelectionPanel.providerDirectory,
-    beginProviderEditAllowed
+    { beginEditAllowed: beginProviderEditAllowed, showJobMembership: jobDetailsTarget === "selected-job" }
   );
   const providerEditKeepsJobAnalysis = jobProviderSelectionEditIsActive(
     snapshot.jobScoped.providerSelection.workflow

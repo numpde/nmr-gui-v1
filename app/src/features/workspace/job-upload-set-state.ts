@@ -91,6 +91,7 @@ export function jobUploadSetDisplayedRefs(
   return state.view.status === "ready" ? state.view.uploadRefs : undefined;
 }
 
+/** Supplies display metadata during the scoped edit or pending save, never committed membership; other states return no additions. */
 export function jobUploadSetAddedUploads(
   state: JobUploadSetState,
   scope: JobRequestScope | undefined

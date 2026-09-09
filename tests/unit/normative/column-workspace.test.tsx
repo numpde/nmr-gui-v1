@@ -2457,6 +2457,20 @@ describe("ColumnWorkspace", () => {
     expect(blockedProviderEdit.getAttribute("aria-busy")).toBe("false");
     expect(within(jobDetails).getByText("Another Job update is unconfirmed.")).toBeTruthy();
     expect(within(screen.getByRole("region", { name: "Providers" })).queryByText("Selection unconfirmed")).toBeNull();
+    view.rerender(<ColumnWorkspaceView snapshot={{ ...snapshot, jobScoped: {
+      ...snapshot.jobScoped, providerSelection: { ...snapshot.jobScoped.providerSelection,
+        recovery: { status: "unconfirmed", scope: jobScope, intendedProviderRefs: [provider],
+          outcome: { message: "This provider update may have been saved." } }
+      }
+    } }} commands={commands} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add job" }));
+    expect(within(jobDetails).getByText("This provider update may have been saved.")).toBeTruthy();
+    expect(within(jobDetails).getByText(/Select the Job shown in Details/)).toBeTruthy();
+    expect(within(jobDetails).queryByRole("button", { name: "Load provider selection" })).toBeNull();
+    expectProviderDirectoryOnly(screen.getByRole("region", { name: "Providers" }), providerDirectoryState.providers);
+    fireEvent.click(within(jobDetails).getByRole("button", { name: "Discard draft" }));
+    fireEvent.click(within(jobDetails).getByRole("button", { name: "Discard draft?" }));
+    fireEvent.click(jobSelection);
 
     const emptySnapshot = {
       ...snapshot,

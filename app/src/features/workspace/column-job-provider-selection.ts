@@ -29,13 +29,14 @@ export type ColumnJobProviderSelection = Readonly<{
     | Readonly<{ kind: "unconfirmed" }>;
 }>;
 
+/** Keeps recovery tied to its original Job even when membership is hidden or a different Job is displayed. */
 export function columnJobProviderSelection(
   model: JobProviderSelectionPanelModel,
   providerDirectory: JobProviderSelectionDirectory,
-  beginEditAllowed: boolean
+  { beginEditAllowed, showJobMembership }: Readonly<{ beginEditAllowed: boolean; showJobMembership: boolean }>
 ): ColumnJobProviderSelection {
   const recovery = model.kind === "hidden" ? null : model.uncertainty;
-  if (model.kind === "hidden" || model.context.kind !== "job") {
+  if (!showJobMembership || model.kind === "hidden" || model.context.kind !== "job") {
     return {
       visible: false,
       recovery,

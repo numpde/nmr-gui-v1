@@ -1,5 +1,6 @@
 import { StatusDisplay, StatusMark } from "../../ui/StatusDisplay";
 
+/** A lost save response can leave membership absent while the attempted update is still known to be unconfirmed. */
 export function ColumnJobMembershipFact({
   selected, editing, disabled, saving, unconfirmed, label, noun, onChange, disabledReason
 }: Readonly<{
