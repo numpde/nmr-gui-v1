@@ -31,7 +31,7 @@ export function createJobUploadSetController() {
   }
 
   function beginRead(scope: JobRequestScope): ReadAttempt | undefined {
-    if (state.read().view.status === "reading" || jobUploadSetIsChanging(state.read())) {
+    if (state.read().view.status === "reading" || state.read().view.status === "editing" || jobUploadSetIsChanging(state.read())) {
       return undefined;
     }
     const attempt: ReadAttempt = { status: "reading", scope };

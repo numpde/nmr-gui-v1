@@ -1,3 +1,4 @@
+import type { JobUploadSetReadResult } from "../../../src/api/job-upload-set";
 // @vitest-environment jsdom
 import {
   analysisKindRef,
@@ -8457,6 +8458,10 @@ describe("Workspace credential and signed workflows", () => {
         finishProviderRead = resolve;
       })
     );
+    let finishUploadRead!: (result: JobUploadSetReadResult) => void;
+    const runJobUploadSetRead = vi.fn(
+      () => new Promise<JobUploadSetReadResult>((resolve) => { finishUploadRead = resolve; })
+    );
     let finishResultRead!: (result: JobAnalysisResultListResult) => void;
     const runJobAnalysisResultList = vi.fn(
       () => new Promise<JobAnalysisResultListResult>((resolve) => {
@@ -8484,6 +8489,7 @@ describe("Workspace credential and signed workflows", () => {
       runJobList,
       runJobRead,
       runJobProviderSelectionRead,
+      runJobUploadSetRead,
       runJobAnalysisResultList,
       runJobExecutionAttemptList
     }} />);
@@ -8516,11 +8522,21 @@ describe("Workspace credential and signed workflows", () => {
     });
     await waitFor(() => expect(runJobProviderSelectionRead).toHaveBeenCalledOnce());
     expect(runJobExecutionAttemptList).not.toHaveBeenCalled();
+    expect(runJobUploadSetRead).not.toHaveBeenCalled();
     finishProviderRead({
       status: "success",
       httpStatus: 200,
       response: { providerRefs: [] }
     });
+    await waitFor(() => expect(runJobUploadSetRead).toHaveBeenCalledOnce());
+    expect(runJobUploadSetRead).toHaveBeenCalledWith(expect.objectContaining({
+      signedRequest: expect.objectContaining({
+        method: "GET", url: "https://api.example.test/v1/jobs/job:first/uploads"
+      })
+    }));
+    expect(runJobExecutionAttemptList).not.toHaveBeenCalled();
+    expect(runJobAnalysisResultList).not.toHaveBeenCalled();
+    finishUploadRead({ status: "success", httpStatus: 200, response: [] });
     await waitFor(() => expect(runJobExecutionAttemptList).toHaveBeenCalledOnce());
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
     expect(runJobAnalysisResultList).not.toHaveBeenCalled();

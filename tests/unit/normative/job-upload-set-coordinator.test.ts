@@ -105,6 +105,9 @@ describe("Job attachment ownership and recovery", () => {
     edited = f.controller.read().view;
     expect(edited).toMatchObject({ additions: [upload], removals: [refs[0]], uploadRefs: [refs[0]] });
     expect(f.ports.runJobUploadSetReplace).not.toHaveBeenCalled();
+    await f.coordinator.read(f.job);
+    expect(f.ports.runJobUploadSetRead).toHaveBeenCalledTimes(1);
+    expect(f.controller.read().view).toBe(edited);
     if (edited.status !== "editing") throw new Error("Expected draft.");
     f.coordinator.cancelEdit(edited);
     expect(f.controller.read().view).toEqual(observed);

@@ -91,7 +91,6 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     await page.getByRole("button", { name: "Refresh jobs", exact: true }).click();
     await page.getByRole("button", { name: "Select Browser Upload attachment proof", exact: true }).locator("..").click();
     const jobDetails = page.getByRole("region", { name: "Job details", exact: true });
-    await jobDetails.getByRole("button", { name: "Load upload selection", exact: true }).click();
     await jobDetails.getByText("0 uploads selected", { exact: true }).waitFor();
     await jobDetails.getByRole("button", { name: "Edit upload selection", exact: true }).click();
     await uploadsColumn.getByRole("checkbox", { name: `Use ${guiUploadRefs[0]} for this Job`, exact: true }).check();

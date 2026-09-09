@@ -694,6 +694,7 @@ export function Workspace({
     const scope = readCurrentJobScope();
     const detail = jobDirectoryController.read().detailRead;
     const providerSelection = jobProviderSelectionController.read().workflow;
+    const uploads = jobUploadSetController.read().view;
     const attempts = executionAttemptController.read();
     const results = analysisResultController.read().list;
     return {
@@ -701,6 +702,8 @@ export function Workspace({
       providers: scope !== undefined &&
         providerSelection.status === "reading" &&
         sameJobRequestScope(providerSelection.scope, scope),
+      uploads: scope !== undefined && uploads.status === "reading" &&
+        sameJobRequestScope(uploads.scope, scope),
       attempts: scope !== undefined && attempts.status === "running" &&
         sameJobRequestScope(attempts, scope),
       results: scope !== undefined && results.status === "running" &&
@@ -721,6 +724,7 @@ export function Workspace({
     const activity = selectedJobReadActivity();
     return activity.details ||
       activity.providers ||
+      activity.uploads ||
       activity.attempts ||
       activity.results
       ? "blocked"
@@ -736,28 +740,36 @@ export function Workspace({
     candidate: SelectedJob
   ): Promise<void> {
     const activity = selectedJobReadActivity();
-    return activity.attempts || activity.results
+    return activity.uploads || activity.attempts || activity.results
       ? Promise.resolve()
       : selectedJobReadCoordinator.readExact(candidate);
   }
 
   function refreshJobProviderSelection(): Promise<void> {
     const activity = selectedJobReadActivity();
-    return activity.details || activity.attempts || activity.results
+    return activity.details || activity.uploads || activity.attempts || activity.results
       ? Promise.resolve()
       : jobProviderSelectionCoordinator.readCurrent();
   }
 
+  function refreshJobUploadSelection(): Promise<void> {
+    const activity = selectedJobReadActivity();
+    const job = readSelectedJobState();
+    return job === undefined || activity.details || activity.providers || activity.attempts || activity.results
+      ? Promise.resolve()
+      : jobUploadSetCoordinator.read(job);
+  }
+
   function refreshExecutionAttempts(): Promise<void> {
     const activity = selectedJobReadActivity();
-    return activity.details || activity.results
+    return activity.details || activity.uploads || activity.results
       ? Promise.resolve()
       : executionAttemptReadCoordinator.refresh();
   }
 
   function refreshAnalysisResults(): Promise<void> {
     const activity = selectedJobReadActivity();
-    if (activity.details || activity.attempts) return Promise.resolve();
+    if (activity.details || activity.uploads || activity.attempts) return Promise.resolve();
     return analysisResultReadCoordinator.list.refresh();
   }
 
@@ -816,6 +828,7 @@ export function Workspace({
         readCurrentJobScope,
         readDetails: readSelectedJobDetails,
         refreshProviderSelection: refreshJobProviderSelection,
+        refreshUploadSelection: refreshJobUploadSelection,
         refreshAttempts: refreshExecutionAttempts,
         refreshResults: refreshAnalysisResults
       })
@@ -1905,7 +1918,10 @@ export function Workspace({
   const workspaceCommands: WorkspaceCommands = {
     uploads: uploadListReadCoordinator,
     uploadTransfer: uploadTransferCoordinator,
-    jobUploadSet: jobUploadSetCoordinator,
+    jobUploadSet: {
+      ...jobUploadSetCoordinator,
+      read: (candidate) => startManualSelectedJobRead(() => jobUploadSetCoordinator.read(candidate))
+    },
     notifications: {
       dismiss: (notificationId) => setNotifications((current) =>
         dismissWorkspaceNotification(current, notificationId)

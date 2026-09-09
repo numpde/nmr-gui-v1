@@ -35,16 +35,16 @@ export function createJobUploadSetCoordinator(ports: JobUploadSetCoordinatorPort
       !ports.credentialIsUsable(credential, scope.apiOrigin)) return undefined;
     return { scope, credential, api: ports.readApiClient() };
   }
-  function read(job: SelectedJob): void {
+  function read(job: SelectedJob): Promise<void> {
     const admitted = admit(job);
-    if (admitted === undefined) return;
+    if (admitted === undefined) return Promise.resolve();
     const { scope, credential, api } = admitted;
     const attempt = controller.beginRead(scope);
-    if (attempt === undefined) return;
+    if (attempt === undefined) return Promise.resolve();
     const request = signedRequests.begin("job-upload-set-read");
     const secrets = bodylessRequestRenderSecrets(credential.credentialId,
       [...projectQueryRenderSecrets(scope.projectRef), scope.jobRef]);
-    void signedRequests.executeRead({ request, renderSecrets: secrets,
+    return signedRequests.executeRead({ request, renderSecrets: secrets,
       ownsRequest: () => controller.owns(attempt, ports.readScope()),
       prepare: () => ports.preparer.get({ credential, expectedApiOrigin: scope.apiOrigin, url: buildJobUploadSetUrl(api, scope.jobRef) }),
       invoke: (signedRequest, signal) => ports.runJobUploadSetRead({ signedRequest, signal, expectedApiOrigin: scope.apiOrigin, jobRef: scope.jobRef }),

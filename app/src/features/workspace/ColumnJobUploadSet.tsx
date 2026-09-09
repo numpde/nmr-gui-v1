@@ -15,7 +15,8 @@ import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
 import { jobUploadSetForScope, jobUploadSetObservedRefs, jobUploadSetIsChanging, jobUploadSetIntendedRefs, sameJobUploadRecoveryAuthority,
   type JobUploadSetEdit, type JobUploadSetState } from "./job-upload-set-state";
 import type { SelectedJob } from "./selected-job-state";
-import type { WorkspaceCommands } from "./workspace-view";
+import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
+import type { SelectedJobManualReadStatus, WorkspaceCommands } from "./workspace-view";
 
 type Props = Readonly<{
   job: SelectedJob | undefined;
@@ -24,13 +25,17 @@ type Props = Readonly<{
   commands: WorkspaceCommands["jobUploadSet"];
 }>;
 
-export function ColumnJobUploadSet({ job, state, ready, commands, identityColorKey }: Props & Readonly<{ identityColorKey: number }>) {
+export function ColumnJobUploadSet({ job, state, ready, commands, identityColorKey, manualReadStatus }: Props & Readonly<{ identityColorKey: number; manualReadStatus: SelectedJobManualReadStatus }>) {
   const scope = job === undefined ? undefined : jobRequestScope(job.target.scope, job.target.selection);
   const observation = jobUploadSetForScope(state, scope);
   const refs = jobUploadSetObservedRefs(state, scope);
 
   const current = scope !== undefined && state.view.status !== "idle" && sameJobRequestScope(state.view.scope, scope);
   const changing = current && jobUploadSetIsChanging(state);
+  const loadAction = selectedJobManualReadAction(manualReadStatus, {
+    blocked: !ready || job?.observation !== "current",
+    busy: current && state.view.status === "reading"
+  });
   const edit = current && state.view.status === "editing" ? state.view : undefined;
   const editable = ready && job?.observation === "current" &&
     job.snapshot.state !== "cancelled" && state.recovery === null;
@@ -64,17 +69,17 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
         <DetailCardHeader><strong>Uploads</strong></DetailCardHeader>
         <div className="column-job-selection-summary" aria-live="polite" title={summary ?? undefined}>
           {summary !== null ? summary : <ColumnStateSymbol
-            kind={current && state.view.status === "reading" ? "loading" : "unknown"}
-            label="Upload selection unknown" />}
+            kind={loadAction.busy ? "loading" : "unknown"}
+            label={loadAction.busy ? "Loading upload selection" : "Upload selection unknown"} />}
         </div>
         {current && state.view.status === "error" ? <p role="alert">{state.view.message}</p> : null}
         <ColumnSelectionActions label="upload selection"
           disabledReason={pendingAdditions ? "Unselect unfinished uploads before saving changes to an open Job." : undefined}
           mode={edit !== undefined || changing ? "save" : observation === undefined || state.recovery !== null ? "load" : "edit"}
-          busy={changing || (current && state.view.status === "reading")}
+          busy={changing || (edit === undefined && observation === undefined && loadAction.busy)}
           disabled={edit !== undefined ? !editable || pendingAdditions || (edit.additions.length === 0 && edit.removals.length === 0)
             : observation !== undefined && state.recovery === null ? !editable
-            : !ready || job.observation !== "current"}
+            : loadAction.blocked}
           onAction={() => {
             if (edit !== undefined) commands.save(edit, job);
             else if (observation !== undefined && state.recovery === null) commands.beginEdit(observation, job);

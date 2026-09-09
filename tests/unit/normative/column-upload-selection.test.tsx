@@ -34,7 +34,7 @@ it("keeps staged additions and off-page attachments editable after the metadata 
     status: "editing", scope, uploadRefs: [refs[0]!], additions: [upload], removals: []
   } };
   render(<>
-    <ColumnJobUploadSet identityColorKey={0} job={job} state={state} commands={actions} ready />
+    <ColumnJobUploadSet manualReadStatus="ready" identityColorKey={0} job={job} state={state} commands={actions} ready />
     <ColumnUploads identityColorKey={0} job={job} jobUploadSet={state} jobUploadCommands={actions} ready
       state={{ status: "success", scope, consumedCursors: [], page: { uploads: [], nextCursor: null } }}
       scope={scope} commands={{ read: vi.fn() }} />
@@ -76,7 +76,7 @@ it("retains recovery without a displayed Job and does not mark another Job's rea
     recovery: { scope: { ...scope, jobRef: requireJobRef("other Job", "job:other") }, message: "Response lost." }
   };
   render(<>
-    <ColumnJobUploadSet identityColorKey={0} job={undefined} state={state} commands={actions} ready />
+    <ColumnJobUploadSet manualReadStatus="ready" identityColorKey={0} job={undefined} state={state} commands={actions} ready />
     <ColumnUploads identityColorKey={0} job={job} jobUploadSet={state} jobUploadCommands={actions} ready
       state={{ status: "idle" }} scope={scope} commands={{ read: vi.fn() }} />
   </>);
@@ -91,7 +91,7 @@ it("disables Save when a Job opens with a pending Upload in its draft", () => {
     status: "editing", scope, uploadRefs: [], additions: [{ ...upload, contentHash: null, finalizedAt: null }], removals: []
   } };
   const openJob = selectJobSnapshot(scope, jobSnapshot({ jobRef: scope.jobRef, projectRef: scope.projectRef, state: "open" }))!;
-  render(<ColumnJobUploadSet identityColorKey={0} job={openJob} state={state} commands={commands()} ready />);
+  render(<ColumnJobUploadSet manualReadStatus="ready" identityColorKey={0} job={openJob} state={state} commands={commands()} ready />);
   const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save upload selection" });
   expect(save.disabled).toBe(true);
   expect(save.title).toBe("Unselect unfinished uploads before saving changes to an open Job.");

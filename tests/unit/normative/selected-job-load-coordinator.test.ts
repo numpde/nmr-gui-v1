@@ -19,7 +19,7 @@ const SCOPE: JobRequestScope = {
 };
 
 describe("selected Job loading", () => {
-  it("does not advance a superseded sequence", async () => {
+  it.each(["providers", "uploads"] as const)("does not advance a sequence superseded during %s loading", async (phase) => {
     const state = {
       generation: 0,
       settlement: Promise.resolve()
@@ -27,7 +27,7 @@ describe("selected Job loading", () => {
     let pendingScope: JobRequestScope | undefined;
     let finishFirst!: () => void;
     let finishSecond!: () => void;
-    const refreshProviderSelection = vi
+    const refreshSelection = vi
       .fn<() => Promise<void>>()
       .mockImplementationOnce(() => new Promise<void>((resolve) => {
         finishFirst = resolve;
@@ -45,18 +45,19 @@ describe("selected Job loading", () => {
       candidate: null,
       readCurrentJobScope: () => SCOPE,
       readDetails: vi.fn(async () => undefined),
-      refreshProviderSelection,
+      refreshProviderSelection: phase === "providers" ? refreshSelection : vi.fn(async () => undefined),
+      refreshUploadSelection: phase === "uploads" ? refreshSelection : vi.fn(async () => undefined),
       refreshAttempts,
       refreshResults
     };
 
     startSelectedJobLoad(ports);
-    await vi.waitFor(() => expect(refreshProviderSelection).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(refreshSelection).toHaveBeenCalledOnce());
     startSelectedJobLoad(ports);
-    expect(refreshProviderSelection).toHaveBeenCalledOnce();
+    expect(refreshSelection).toHaveBeenCalledOnce();
     expect(pendingScope).toEqual(SCOPE);
     finishFirst();
-    await vi.waitFor(() => expect(refreshProviderSelection).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(refreshSelection).toHaveBeenCalledTimes(2));
     expect(refreshAttempts).not.toHaveBeenCalled();
     expect(refreshResults).not.toHaveBeenCalled();
 
@@ -86,6 +87,7 @@ describe("selected Job loading", () => {
       readCurrentJobScope: () => SCOPE,
       readDetails: vi.fn(async () => undefined),
       refreshProviderSelection,
+      refreshUploadSelection: vi.fn(async () => undefined),
       refreshAttempts,
       refreshResults: vi.fn(async () => undefined)
     });
