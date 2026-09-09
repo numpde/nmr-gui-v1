@@ -50,6 +50,7 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     await page.getByRole("button", { name: /^Show projects for / }).locator("..").click();
     await page.getByRole("button", { name: "Select Project project:user-demo", exact: true }).waitFor();
     await page.getByRole("button", { name: "Select Project project:user-demo", exact: true }).locator("..").click();
+    await page.locator('button[aria-busy="true"]').first().waitFor({ state: "detached" });
     const uploadsColumn = page.getByRole("region", { name: "Uploads", exact: true });
     const guiUploadRefs = [];
     for (const losePublication of [false, true]) {
@@ -77,6 +78,9 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
       guiUploadRefs.push(receipt.upload_ref);
       await uploadsColumn.getByRole("button", { name: "Add upload", exact: true }).and(page.locator(":enabled")).waitFor();
       assert.equal(await uploadsColumn.getByRole("button", { name: "Upload file", exact: true }).count(), 0);
+      // Independent fixture reads follow the GUI's automatic refreshes, avoiding
+      // accidental admission contention outside the controlled retry scenario.
+      await page.locator('button[aria-busy="true"]').first().waitFor({ state: "detached" });
       const metadata = await page.evaluate((ref) => window.uploadProof.readMetadata(ref), receipt.upload_ref);
       assert.equal(metadata.content_hash, contentHash);
       assert.equal(metadata.byte_length, bytes.length);
