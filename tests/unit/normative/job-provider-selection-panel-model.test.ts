@@ -106,7 +106,7 @@ describe("jobProviderSelectionPanelModel", () => {
       label: "provider:missing",
       selected: true,
       advertised: false,
-      unadvertisedSelectionSuffix: " — selected; not currently advertised"
+      unadvertisedSelectionSuffix: " — last hello unknown"
     });
     const sources = new Set<object>([workflow, SCOPE, PROVIDER]);
     const visit = (value: unknown): void => {

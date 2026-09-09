@@ -36,12 +36,14 @@ export function StatusMark({
 
 export function StatusDisplay({
   mark,
-  label
+  label,
+  title
 }: Readonly<{
   mark?: StatusMarkKind;
   label: string;
+  title?: string;
 }>) {
-  return <span className="status-display">
+  return <span className="status-display" title={title}>
     {mark === undefined
       ? null
       : <StatusMark kind={mark} className="status-display__mark" />}

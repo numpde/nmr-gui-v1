@@ -166,7 +166,7 @@ function candidateViews(
       selected,
       advertised,
       unadvertisedSelectionSuffix: !advertised && selected
-        ? " — selected; not currently advertised"
+        ? " — last hello unknown"
         : ""
     });
   }));

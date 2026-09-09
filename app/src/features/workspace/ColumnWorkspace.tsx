@@ -21,7 +21,7 @@ import "./column-workspace.css";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
 import { DetailCardHeader } from "../../ui/DetailCardHeader";
-import { DetailCardMetadata } from "../../ui/DetailCardMetadata";
+import { StatusDisplay } from "../../ui/StatusDisplay";
 import { DetailFacts } from "../../ui/DetailFacts";
 
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
@@ -983,14 +983,15 @@ function ColumnWorkspaceControls({
                 {card.provider === undefined && !providerSelection.visible
                   ? null
                   : <DetailFacts>
+                      <dt>Last hello</dt>
+                      <dd>
+                        {card.provider === undefined ? (
+                          <StatusDisplay mark="unknown" label="Unknown"
+                            title="Not listed in the latest Provider directory for this analysis." />
+                        ) : <RelativeTime timestamp={card.provider.lastHelloAt} />}
+                      </dd>
                       {card.provider === undefined ? null : (
                         <>
-                          <dt>Last hello</dt>
-                          <dd>
-                            <RelativeTime
-                              timestamp={card.provider.lastHelloAt}
-                            />
-                          </dd>
                           <dt>Reference</dt>
                           <dd>
                             <ColumnOpaqueIdentifier
@@ -1009,11 +1010,7 @@ function ColumnWorkspaceControls({
                         />
                       ) : null}
                     </DetailFacts>}
-                {card.unadvertised ? (
-                  <DetailCardMetadata>
-                    Not currently advertised
-                  </DetailCardMetadata>
-                ) : card.provider === undefined ? null : (
+                {card.provider === undefined ? null : (
                   <ProgressiveText
                     text={card.provider.offeringDescription}
                     label={`${card.label} offering`}
@@ -1349,7 +1346,7 @@ function ProviderJobSelectionFact({
   return <ColumnJobMembershipFact selected={state === "unknown" ? null : card.selected}
     editing={card.editable} disabled={card.editDisabled}
     saving={state === "saving"} unconfirmed={state === "unconfirmed"}
-    label={`Use ${card.label} for this Job${card.unadvertised ? "; not currently advertised" : ""}`}
+    label={`Use ${card.label} for this Job`}
     noun="provider" onChange={(selected) => onToggle(card.providerRef, selected)} />;
 }
 

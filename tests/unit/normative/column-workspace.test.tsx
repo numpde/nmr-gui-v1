@@ -1959,9 +1959,14 @@ describe("ColumnWorkspace", () => {
     expect(within(historicalProviderCard).getByText("For this Job"))
       .toBeTruthy();
     expect(within(historicalProviderCard).getByText("Selected")).toBeTruthy();
-    expect(within(historicalProviderCard).getByText(
-      "Not currently advertised"
-    )).toBeTruthy();
+    const missingHello = within(historicalProviderCard).getByText("Last hello").nextElementSibling;
+    expect(missingHello?.tagName).toBe("DD");
+    expect(within(missingHello as HTMLElement).getByText("Unknown")).toBeTruthy();
+    expect(within(missingHello as HTMLElement).getByTitle(
+      "Not listed in the latest Provider directory for this analysis."
+    ).querySelector('[data-status-mark="unknown"]')).not.toBeNull();
+    expect(historicalProviderCard.querySelector("time")).toBeNull();
+    expect(within(historicalProviderCard).queryByText("Not currently advertised")).toBeNull();
     expect(within(providersForSelectedJob).queryAllByRole("article"))
       .toHaveLength(2);
     expect(within(jobDetails).getByRole<HTMLButtonElement>("button", {
