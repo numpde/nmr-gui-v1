@@ -15,7 +15,7 @@ import { ColumnStateSymbol } from "./ColumnStateIndicator";
 import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
 import { jobUploadSetForScope, jobUploadSetDisplayedRefs, jobUploadSetAddedUploads, jobUploadSetAdditionMetadata, jobUploadSetIsChanging, sameJobUploadRecoveryAuthority,
   type JobUploadSetState } from "./job-upload-set-state";
-import type { SelectedJob } from "./selected-job-state";
+import { selectedJobRequestTarget, type SelectedJob } from "./selected-job-state";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 import type { SelectedJobManualReadStatus, WorkspaceCommands } from "./workspace-view";
 
@@ -39,7 +39,7 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
   const current = scope !== undefined && state.view.status !== "idle" && sameJobRequestScope(state.view.scope, scope);
   const changing = current && jobUploadSetIsChanging(state);
   const loadAction = selectedJobManualReadAction(manualReadStatus, {
-    blocked: !ready || job?.observation !== "current",
+    blocked: !ready || selectedJobRequestTarget(job) === undefined,
     busy: current && state.view.status === "reading"
   });
   const edit = current && state.view.status === "editing" ? state.view : undefined;

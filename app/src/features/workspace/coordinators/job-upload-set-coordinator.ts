@@ -4,7 +4,7 @@ import type { ApiClient } from "../../../api/client";
 import { buildJobUploadSetBody, buildJobUploadSetUrl, type runJobUploadSetRead, type runJobUploadSetReplace } from "../../../api/job-upload-set";
 import type { UploadMetadata, UploadRef } from "../../../api/upload-metadata";
 import type { AdmittedSigningCredential } from "../credential-session-controller";
-import type { SelectedJob } from "../selected-job-state";
+import { selectedJobRequestTarget, type SelectedJob } from "../selected-job-state";
 import type { JobUploadSetController } from "../job-upload-set-controller";
 import { jobUploadSetAdditionMetadata, type JobUploadSetReady, type JobUploadSetEdit, type JobUploadSetReplacement } from "../job-upload-set-state";
 import type { UploadDirectoryState } from "../upload-directory-state";
@@ -28,14 +28,15 @@ type JobUploadSetCoordinatorPorts = Readonly<{
   reportDefinitiveFailure: (message: string) => void;
 }>;
 
-/** Admits commands for the currently observed Job and uses GET readback, never automatic PUT replay, after uncertain updates. */
+/** Allows retained-identity reads, admits edits only from current Job observations, and reconciles uncertain updates by GET without PUT replay. */
 export function createJobUploadSetCoordinator(ports: JobUploadSetCoordinatorPorts) {
   const { controller, signedRequests } = ports;
   function admit(job: SelectedJob) {
+    const target = selectedJobRequestTarget(job);
     const scope = ports.readScope();
     const credential = ports.readCredential();
-    if (ports.readSelectedJob() !== job || job.observation !== "current" || scope === undefined ||
-      !sameJobRequestScope(scope, jobRequestScope(job.target.scope, job.target.selection)) || credential === null ||
+    if (ports.readSelectedJob() !== job || target === undefined || scope === undefined ||
+      !sameJobRequestScope(scope, jobRequestScope(target.scope, target.selection)) || credential === null ||
       !ports.credentialIsUsable(credential, scope.apiOrigin)) return undefined;
     return { scope, credential, api: ports.readApiClient() };
   }
@@ -105,7 +106,7 @@ export function createJobUploadSetCoordinator(ports: JobUploadSetCoordinatorPort
     } finally { signedRequests.release(request); }
   }
   function admitEdit(job: SelectedJob) {
-    return job.snapshot.state === "cancelled" ? undefined : admit(job);
+    return job.observation !== "current" || job.snapshot.state === "cancelled" ? undefined : admit(job);
   }
   function canAttach(job: SelectedJob, upload: UploadMetadata): boolean {
     return upload.projectRef === job.target.scope.projectRef &&

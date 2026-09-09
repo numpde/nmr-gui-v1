@@ -9,7 +9,7 @@ import { createJobUploadSetController } from "../../../src/features/workspace/jo
 import { createJobUploadSetCoordinator } from "../../../src/features/workspace/coordinators/job-upload-set-coordinator";
 import { createSignedRequestRuntime } from "../../../src/features/workspace/signed-request-runtime";
 import { createSignedRequestPreparer } from "../../../src/features/workspace/signed-request-preparation";
-import { selectJobSnapshot, type SelectedJob } from "../../../src/features/workspace/selected-job-state";
+import { retainSelectedJobObservation, selectJobSnapshot, type SelectedJob } from "../../../src/features/workspace/selected-job-state";
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
 import { projectRef } from "../helpers/public-api-refs";
 import { jobSnapshot } from "../helpers/job-snapshot";
@@ -69,6 +69,23 @@ function fixture(state: "open" | "closed" | "cancelled" = "open", overrides: Par
 }
 
 describe("Job attachment ownership and recovery", () => {
+  it("reads a retained Job identity without admitting edits or conflicting identity reads", async () => {
+    let selected: SelectedJob;
+    const f = fixture("open", { readSelectedJob: () => selected });
+    selected = retainSelectedJobObservation(f.job, scope)!;
+    await f.coordinator.read(selected);
+    const observed = f.controller.read().view;
+    expect(observed).toMatchObject({ status: "ready", uploadRefs: [refs[0]] });
+    if (observed.status !== "ready") throw new Error("Expected the retained Job’s attachments.");
+    expect(f.coordinator.beginEdit(observed, selected)).toBe(false);
+    expect(f.controller.read().view).toBe(observed);
+    selected = { ...selected, observation: "conflicted" };
+    await f.coordinator.read(selected);
+    expect(f.ports.runJobUploadSetRead).toHaveBeenCalledTimes(1);
+    expect(f.controller.read().view).toBe(observed);
+    expect(f.ports.runJobUploadSetReplace).not.toHaveBeenCalled();
+  });
+
   it("reports editing only when the current attachment observation was admitted", async () => {
     const f = fixture();
     const observation = await f.read();
@@ -192,16 +209,19 @@ describe("Job attachment ownership and recovery", () => {
     expect(f.ports.runJobUploadSetReplace).not.toHaveBeenCalled();
   });
 
-  it("blocks changes after an unknown update until the same Job's complete set is read", async () => {
-    const f = fixture("open", { runJobUploadSetReplace: vi.fn<Ports["runJobUploadSetReplace"]>(async () => ({
+  it.each(["current", "retained"] as const)("reconciles an unknown update through the same Job's %s identity without replay", async (observation) => {
+    let selected: SelectedJob;
+    const f = fixture("open", { readSelectedJob: () => selected, runJobUploadSetReplace: vi.fn<Ports["runJobUploadSetReplace"]>(async () => ({
       status: "unconfirmed", message: "Response lost." })) });
+    selected = f.job;
     const observed = await f.read();
     f.attachAndSave(observed);
     await vi.waitFor(() => expect(f.controller.read().recovery).not.toBeNull());
     f.attachAndSave(observed);
     expect(f.ports.runJobUploadSetReplace).toHaveBeenCalledTimes(1);
     vi.mocked(f.ports.runJobUploadSetRead).mockResolvedValue({ status: "success", httpStatus: 200, response: refs });
-    await f.read();
+    if (observation === "retained") selected = retainSelectedJobObservation(selected, scope)!;
+    await f.coordinator.read(selected);
     expect(f.controller.read()).toMatchObject({ recovery: null, view: { uploadRefs: refs } });
     expect(f.ports.reportCommitted).not.toHaveBeenCalled();
     expect(f.ports.reportDefinitiveFailure).not.toHaveBeenCalled();

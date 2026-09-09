@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, expect, it, vi } from "vitest";
 import { ColumnJobUploadSet } from "../../../src/features/workspace/ColumnJobUploadSet";
 import { ColumnUploads } from "../../../src/features/workspace/ColumnUploads";
-import { selectJobSnapshot } from "../../../src/features/workspace/selected-job-state";
+import { retainSelectedJobObservation, selectJobSnapshot } from "../../../src/features/workspace/selected-job-state";
 import type { JobUploadSetState } from "../../../src/features/workspace/job-upload-set-state";
 import { createJobUploadSetController } from "../../../src/features/workspace/job-upload-set-controller";
 import type { UploadDirectoryState } from "../../../src/features/workspace/upload-directory-state";
@@ -29,6 +29,20 @@ function commands() {
   return { read: vi.fn(), beginEdit: vi.fn(), attach: vi.fn(), detach: vi.fn(), restore: vi.fn(),
     save: vi.fn(), cancelEdit: vi.fn(), discardRecovery: vi.fn() };
 }
+
+it("allows attachment recovery reads for a retained Job while keeping editing disabled", () => {
+  const retained = retainSelectedJobObservation(job, scope)!;
+  const actions = commands();
+  const show = (state: JobUploadSetState) => <ColumnJobUploadSet uploads={{ status: "idle" }}
+    manualReadStatus="ready" identityColorKey={0} job={retained} state={state} commands={actions} ready />;
+  const view = render(show({ view: { status: "idle" }, recovery: { scope, message: "Attachment update unconfirmed." } }));
+  const load = screen.getByRole<HTMLButtonElement>("button", { name: "Load upload selection" });
+  expect(load.disabled).toBe(false);
+  fireEvent.click(load);
+  expect(actions.read).toHaveBeenCalledWith(retained);
+  view.rerender(show({ recovery: null, view: { status: "ready", scope, uploadRefs: [] } }));
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Edit upload selection" }).disabled).toBe(true);
+});
 
 it("keeps the selected identities stable on edit and undo, and shows intent while Save is pending", () => {
   const directory: UploadDirectoryState = { status: "success", scope, consumedCursors: [],
