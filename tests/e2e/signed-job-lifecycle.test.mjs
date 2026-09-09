@@ -43,7 +43,7 @@ const RESULT_TEXT = JSON.stringify({
 const EXPECTED_ORIGIN = new URL(ORIGIN).origin;
 const OPERATION_TIMEOUT_MS = 10_000;
 
-test("qualifies one signed Job lifecycle against the real API", {
+test("qualifies one signed Job lifecycle in the panel workspace against the real API", {
   timeout: 60_000
 }, async () => {
   const [userCredentialText, certificateText] = await Promise.all([
@@ -64,7 +64,7 @@ test("qualifies one signed Job lifecycle against the real API", {
       page,
       signingExamplePath: SIGN_REQUEST_EXAMPLE_PATH
     });
-    await page.goto(ORIGIN);
+    await page.goto(new URL("/v1a", ORIGIN).href);
     await publishProviderAdvertisement(providerRequests);
     await importCredential(page, userCredentialText);
     await selectProjectAndAnalysisKind(page);
