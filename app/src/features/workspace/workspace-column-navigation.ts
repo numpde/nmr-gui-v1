@@ -4,7 +4,8 @@ const destinationByIntent = {
   "analysis-selected": "providers",
   "job-selected": "job-details",
   "job-draft-opened": "job-details",
-  "provider-selection-edit-started": "providers"
+  "provider-selection-edit-started": "providers",
+  "upload-selection-edit-started": "uploads"
 } as const;
 
 export type WorkspaceColumnNavigationIntent = keyof typeof destinationByIntent;

@@ -425,8 +425,9 @@ describe("ColumnWorkspace", () => {
     const loadProjectsForCredential = vi.fn(() => true);
     const beginReplacement = vi.fn();
     const dismissNotification = vi.fn();
+    const beginUploadEdit = vi.fn(() => true);
     const commands = {
-      jobUploadSet: { read: vi.fn(), beginEdit: vi.fn(), save: vi.fn(), cancelEdit: vi.fn(), attach: vi.fn(), detach: vi.fn(), restore: vi.fn(), discardRecovery: vi.fn() },
+      jobUploadSet: { read: vi.fn(), beginEdit: beginUploadEdit, save: vi.fn(), cancelEdit: vi.fn(), attach: vi.fn(), detach: vi.fn(), restore: vi.fn(), discardRecovery: vi.fn() },
       uploads: { read: vi.fn() },
       uploadTransfer: { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() },
       notifications: { dismiss: dismissNotification },
@@ -2314,12 +2315,37 @@ describe("ColumnWorkspace", () => {
     animationFrames.flush(6_500);
     expectWorkspaceColumnFullyVisible(viewport, "job-details");
     expect(within(jobDetails).getByText("Reference analysis input")).toBeTruthy();
-    fireEvent.click(within(jobDetails).getByRole("button", {
-      name: "Edit provider selection"
-    }), { detail: 1 });
-    animationFrames.flush(6_600);
-    animationFrames.flush(7_600);
-    expectWorkspaceColumnFullyVisible(viewport, "providers");
+    view.rerender(<ColumnWorkspaceView snapshot={{ ...snapshot, jobScoped: {
+      ...snapshot.jobScoped, uploadSet: selectedJobWithHistoricalProviderMembership.jobScoped.uploadSet
+    } }} commands={commands} />);
+    for (const [label, destination, beginEdit] of [
+      ["Edit provider selection", "providers", beginProviderEditForJobAnalysis],
+      ["Edit upload selection", "uploads", beginUploadEdit]
+    ] as const) {
+      const editButton = within(jobDetails).getByRole("button", { name: label });
+      viewport.scrollLeft = 1920;
+      vi.mocked(beginEdit).mockReturnValueOnce(false);
+      fireEvent.click(editButton, { detail: 1 });
+      animationFrames.flush(6_600);
+      animationFrames.flush(7_600);
+      expect(viewport.scrollLeft).toBe(1920);
+      fireEvent.click(editButton, { detail: 0 });
+      animationFrames.flush(6_600);
+      animationFrames.flush(7_600);
+      expect(viewport.scrollLeft).toBe(1920);
+      const preference = screen.getByRole("button", { name: "Automatically reveal relevant columns" });
+      fireEvent.click(preference);
+      fireEvent.click(editButton, { detail: 1 });
+      animationFrames.flush(6_600);
+      animationFrames.flush(7_600);
+      expect(viewport.scrollLeft).toBe(1920);
+      fireEvent.click(preference);
+      fireEvent.click(editButton, { detail: 1 });
+      animationFrames.flush(6_600);
+      animationFrames.flush(7_600);
+      expectWorkspaceColumnFullyVisible(viewport, destination);
+    }
+    view.rerender(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
     const automaticColumnReveal = screen.getByRole("button", {
       name: "Automatically reveal relevant columns"
     });

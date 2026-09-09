@@ -103,7 +103,7 @@ import {
   type ColumnProviderCard
 } from "./column-job-provider-selection";
 import { jobCreateHasUserDraft } from "./job-create-workflow";
-import type { WorkspaceViewProps } from "./workspace-view";
+import type { WorkspaceCommands, WorkspaceViewProps } from "./workspace-view";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import { InformationTooltip } from "./InformationTooltip";
 import { WorkspaceColumnWidthControl } from "./WorkspaceColumnWidthControl";
@@ -740,6 +740,14 @@ function ColumnWorkspaceControls({
     },
     beginEditAllowed: beginProviderEditAllowed
   });
+  const jobUploadCommands: WorkspaceCommands["jobUploadSet"] = {
+    ...commands.jobUploadSet,
+    beginEdit: (candidate, job) => {
+      const started = commands.jobUploadSet.beginEdit(candidate, job);
+      if (started) revealRelevantColumn("upload-selection-edit-started");
+      return started;
+    }
+  };
   const providerSelection = columnJobProviderSelection(
     jobDetailsTarget === "selected-job"
       ? providerSelectionPanel.model
@@ -1058,7 +1066,7 @@ function ColumnWorkspaceControls({
             ready={snapshot.signingReadiness === "ready"} commands={commands.uploadTransfer}
             onCancel={() => setUploadFormOpen(false)} />}
           <ColumnUploads identityColorKey={identityColorKey} state={snapshot.uploads} scope={snapshot.projectScope.currentScope} commands={commands.uploads}
-            job={displayedJob} jobUploadSet={snapshot.jobScoped.uploadSet} jobUploadCommands={commands.jobUploadSet}
+            job={displayedJob} jobUploadSet={snapshot.jobScoped.uploadSet} jobUploadCommands={jobUploadCommands}
             ready={snapshot.signingReadiness === "ready"} />
         </div>
       </WorkspaceColumn>
@@ -1180,7 +1188,7 @@ function ColumnWorkspaceControls({
           identityColorKey={identityColorKey}
           jobCreate={jobCreatePanel}
           attachments={<ColumnJobUploadSet manualReadStatus={manualReadStatus} identityColorKey={identityColorKey} job={displayedJob} state={snapshot.jobScoped.uploadSet}
-            ready={snapshot.signingReadiness === "ready"} commands={commands.jobUploadSet} />}
+            ready={snapshot.signingReadiness === "ready"} commands={jobUploadCommands} />}
           selectedJob={selectedJobDetailsPanel}
           selectedJobIsCurrent={selectedJobIsCurrent}
           selectedJobInputIsLoading={selectedJobInputIsLoading}

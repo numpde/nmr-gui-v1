@@ -108,7 +108,7 @@ export function createJobUploadSetCoordinator(ports: JobUploadSetCoordinatorPort
     read,
     beginEdit: (candidate: JobUploadSetReady, job: SelectedJob) => {
       const admitted = admitEdit(job);
-      if (admitted !== undefined) controller.beginEdit(candidate, admitted.scope);
+      return admitted !== undefined && controller.beginEdit(candidate, admitted.scope);
     },
     attach: (candidate: JobUploadSetEdit, job: SelectedJob, upload: UploadMetadata) => {
       const admitted = admitEdit(job);

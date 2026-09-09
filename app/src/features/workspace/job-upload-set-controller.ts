@@ -54,11 +54,12 @@ export function createJobUploadSetController() {
     });
   }
 
-  function beginEdit(candidate: JobUploadSetReady, scope: JobRequestScope): void {
-    if (!owns(candidate, scope) || state.read().recovery !== null) return;
+  function beginEdit(candidate: JobUploadSetReady, scope: JobRequestScope): boolean {
+    if (!owns(candidate, scope) || state.read().recovery !== null) return false;
     state.publish({ ...state.read(), view: {
       ...candidate, status: "editing", additions: [], removals: []
     } });
+    return true;
   }
 
   function attach(candidate: JobUploadSetEdit, scope: JobRequestScope, upload: UploadMetadata): void {

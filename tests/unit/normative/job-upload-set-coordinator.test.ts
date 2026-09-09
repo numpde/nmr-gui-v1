@@ -68,6 +68,23 @@ function fixture(state: "open" | "closed" | "cancelled" = "open", overrides: Par
 }
 
 describe("Job attachment ownership and recovery", () => {
+  it("reports editing only when the current attachment observation was admitted", async () => {
+    const f = fixture();
+    const observation = await f.read();
+    expect(f.coordinator.beginEdit(observation, f.job)).toBe(true);
+    expect(f.controller.read().view.status).toBe("editing");
+    expect(f.coordinator.beginEdit(observation, f.job)).toBe(false);
+  });
+
+  it("declines editing when Job authority was revoked", async () => {
+    const credentialIsUsable = vi.fn(() => true);
+    const f = fixture("open", { credentialIsUsable });
+    const observation = await f.read();
+    credentialIsUsable.mockReturnValue(false);
+    expect(f.coordinator.beginEdit(observation, f.job)).toBe(false);
+    expect(f.controller.read().view).toBe(observation);
+  });
+
   it("retains the redacted reason for a denied attachment read", async () => {
     const f = fixture("open", { runJobUploadSetRead: vi.fn<Ports["runJobUploadSetRead"]>(async () => ({
       status: "authentication-failure", httpStatus: 401, problemSource: "problem-json",

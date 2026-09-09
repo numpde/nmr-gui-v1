@@ -191,7 +191,7 @@ export type WorkspaceCancellationSnapshot = Readonly<{
 export type WorkspaceCommands = Readonly<{
   jobUploadSet: Readonly<{
     read: (job: SelectedJob) => void;
-    beginEdit: (candidate: JobUploadSetReady, job: SelectedJob) => void;
+    beginEdit: (candidate: JobUploadSetReady, job: SelectedJob) => boolean;
     save: (candidate: JobUploadSetEdit, job: SelectedJob) => void;
     cancelEdit: (candidate: JobUploadSetEdit) => void;
     attach: (candidate: JobUploadSetEdit, job: SelectedJob, upload: UploadMetadata) => void;

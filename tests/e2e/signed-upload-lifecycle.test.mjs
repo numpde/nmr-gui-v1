@@ -112,7 +112,12 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     t.diagnostic("Production Jobs recovered from HTTP 503 using a fresh signed request accepted by the real API.");
     const jobDetails = page.getByRole("region", { name: "Job details", exact: true });
     await jobDetails.getByText("0 uploads selected", { exact: true }).waitFor();
+    await jobDetails.getByRole("button", { name: "Edit provider selection", exact: true }).click();
+    await waitForVisibleColumn(page, "providers");
+    await jobDetails.getByRole("button", { name: "Cancel provider selection edit", exact: true }).click();
     await jobDetails.getByRole("button", { name: "Edit upload selection", exact: true }).click();
+    await waitForVisibleColumn(page, "uploads");
+    t.diagnostic("Both selection editors revealed their destination columns before any card interaction.");
     await uploadsColumn.getByRole("checkbox", { name: `Use ${guiUploadRefs[0]} for this Job`, exact: true }).check();
     assert.deepEqual((await page.evaluate((ref) => window.uploadProof.readAttachments(ref), jobRef)).upload_refs, [],
       "Checkbox edits must remain local until Save.");
@@ -240,4 +245,15 @@ function requiredEnvironment(name) {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is required for the Upload browser proof.`);
   return value;
+}
+
+async function waitForVisibleColumn(page, column) {
+  await page.waitForFunction((id) => {
+    const viewport = document.querySelector(".column-workspace-viewport");
+    const destination = document.querySelector(`[data-workspace-column="${id}"]`);
+    if (!(viewport instanceof HTMLElement) || !(destination instanceof HTMLElement)) return false;
+    const bounds = viewport.getBoundingClientRect();
+    const target = destination.getBoundingClientRect();
+    return target.left >= bounds.left - 1 && target.right <= bounds.left + viewport.clientWidth + 1;
+  }, column);
 }
