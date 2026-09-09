@@ -1,0 +1,73 @@
+import { describe, expect, it, vi } from "vitest";
+import { createApiClient } from "../../../src/api/client";
+import { buildUploadOperationUrl, runUploadFinalize, runUploadPublishCapability } from "../../../src/api/upload-transfer-api";
+import { runUploadBytePublication } from "../../../src/api/upload-byte-publication";
+import { isUploadRef } from "../../../src/api/upload-metadata";
+import { importClientSigningJson } from "../../../src/auth/client-signing-credential";
+import { buildRfc9421SigningMaterial, signRfc9421SigningMaterial } from "../../../src/auth/rfc9421-signing";
+import { createSignedRequestPreparer } from "../../../src/features/workspace/signed-request-preparation";
+import { projectRef } from "../helpers/public-api-refs";
+import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
+import { publicApiResponse } from "../helpers/public-api-response";
+
+const credential = await importClientSigningJson(CLIENT_SIGNING_JSON);
+const api = createApiClient({ nmrApiOrigin: "https://api.example.test" });
+const preparer = createSignedRequestPreparer({ buildSigningMaterial: buildRfc9421SigningMaterial, signSigningMaterial: signRfc9421SigningMaterial });
+const ref = `upload:sha256:${"a".repeat(64)}`;
+if (!isUploadRef(ref)) throw new Error("Invalid test reference.");
+const upload = { uploadRef: ref, projectRef: projectRef("project:alpha"), byteLength: 3, createdAt: "2026-09-09T00:00:00Z" };
+async function request(operation: "finalize" | "publish-capability") {
+  return { upload, expectedApiOrigin: api.origin, signal: new AbortController().signal,
+    signedRequest: await preparer.post({ credential, expectedApiOrigin: api.origin, url: buildUploadOperationUrl(api, upload.uploadRef, operation) }) };
+}
+const grant = { uploadRef: upload.uploadRef, uploadUrl: "https://store.example.test/bytes", capability: "secret-bearer", expectedByteLength: 3 };
+const grantBody = { schema_id: "nmr.upload.publish_capability.response.v1", upload_ref: upload.uploadRef,
+  method: "PUT", upload_url: grant.uploadUrl, capability: grant.capability, expected_byte_length: 3, expires_at: "2026-09-09T00:05:00Z" };
+const jsonResponse = (body: unknown) => publicApiResponse(JSON.stringify(body), {
+  status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" }
+});
+
+describe("Upload transfer API boundaries", () => {
+  it("admits a correlated transient grant and rejects foreign or unsafe grants", async () => {
+    const input = await request("publish-capability");
+    expect(await runUploadPublishCapability(input, vi.fn(async () => jsonResponse(grantBody)))).toMatchObject({ status: "success", response: grant });
+    for (const change of [{ expected_byte_length: 4 }, { upload_url: "https://user:secret@store.example.test/bytes" }, { capability: "" }, { method: "GET" }]) {
+      expect(await runUploadPublishCapability(input, vi.fn(async () => jsonResponse({ ...grantBody, ...change })))).toMatchObject({ status: "unconfirmed", httpStatus: 200 });
+    }
+  });
+
+  it("preserves finalization HTTP 500 even with an invalid problem body", async () => {
+    const result = await runUploadFinalize(await request("finalize"), vi.fn(async () => publicApiResponse("broken", {
+      status: 500, headers: { "content-type": "application/problem+json", "cache-control": "no-store", "x-request-id": "test-diagnosis" }
+    })));
+    expect(result).toMatchObject({ status: "unconfirmed", httpStatus: 500, requestId: "test-diagnosis" });
+  });
+
+  it("rejects finalization for changed bytes or another Upload", async () => {
+    const body = { schema_id: "nmr.upload.finalize.response.v1", upload_ref: upload.uploadRef,
+      project_ref: upload.projectRef, byte_length: 3, content_hash: `sha256:${"b".repeat(64)}`,
+      created_at: upload.createdAt, finalized_at: "2026-09-09T00:01:00Z", replayed: false };
+    const input = await request("finalize");
+    expect(await runUploadFinalize(input, vi.fn(async () => jsonResponse(body)))).toMatchObject({ status: "success" });
+    for (const change of [{ byte_length: 4 }, { upload_ref: `upload:sha256:${"c".repeat(64)}` }, { project_ref: "project:other" }]) {
+      expect(await runUploadFinalize(input, vi.fn(async () => jsonResponse({ ...body, ...change })))).toMatchObject({ status: "unconfirmed" });
+    }
+  });
+
+  it("sends the exact Blob without signing headers or browser credentials", async () => {
+    const file = new Blob([new Uint8Array([0, 128, 255])]);
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 201 }));
+    expect(await runUploadBytePublication({ file, grant, signal: new AbortController().signal }, fetchImpl)).toEqual({ status: "success", httpStatus: 201 });
+    expect(fetchImpl).toHaveBeenCalledWith(grant.uploadUrl, expect.objectContaining({
+      body: file, credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
+      headers: { Authorization: "Bearer secret-bearer", "Content-Type": "application/octet-stream" }
+    }));
+  });
+
+  it("keeps confirmed publication authoritative when body cleanup fails", async () => {
+    const response = new Response("unexpected body", { status: 201 });
+    vi.spyOn(response.body!, "cancel").mockRejectedValue(new Error("Cleanup failed"));
+    expect(await runUploadBytePublication({ file: new Blob(["abc"]), grant, signal: new AbortController().signal },
+      vi.fn(async () => response))).toEqual({ status: "success", httpStatus: 201 });
+  });
+});

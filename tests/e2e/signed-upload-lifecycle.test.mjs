@@ -42,6 +42,45 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     await page.getByLabel("Upload proof file", { exact: true }).setInputFiles({
       name: "upload-proof.bin", mimeType: "application/octet-stream", buffer: bytes
     });
+    await page.getByLabel("Credential JSON", { exact: true }).fill(credentialText);
+    await page.getByRole("button", { name: "Import", exact: true }).click();
+    await page.getByRole("button", { name: /^Show projects for / }).locator("..").click();
+    await page.getByRole("button", { name: "Select Project project:user-demo", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Select Project project:user-demo", exact: true }).locator("..").click();
+    const uploadsColumn = page.getByRole("region", { name: "Uploads", exact: true });
+    const guiUploadRefs = [];
+    for (const losePublication of [false, true]) {
+      await uploadsColumn.getByLabel("File to upload", { exact: true }).setInputFiles({
+        name: "gui-upload-proof.bin", mimeType: "application/octet-stream", buffer: bytes
+      });
+      await uploadsColumn.getByLabel("Upload description", { exact: true }).fill(
+        losePublication ? "GUI lost publication response" : "GUI byte proof"
+      );
+      const submit = () => uploadsColumn.getByRole("button", { name: "Upload file", exact: true }).click();
+      const [response] = await Promise.all([
+        page.waitForResponse((response) => response.request().method() === "POST" && response.url() === `${origin}/v1/uploads`),
+        (async () => {
+          if (losePublication) {
+            await loseSuccessResponse(page, `${origin}/upload/v1/uploads/*/bytes`, "PUT", 201, submit);
+            await uploadsColumn.getByRole("button", { name: "Check finalization", exact: true }).click();
+          } else {
+            await submit();
+          }
+        })()
+      ]);
+      assert.equal(response.status(), 201);
+      const receipt = await response.json();
+      guiUploadRefs.push(receipt.upload_ref);
+      await uploadsColumn.getByText("Upload finalized.", { exact: true }).waitFor();
+      assert.equal(await uploadsColumn.getByRole("button", { name: "Upload file", exact: true }).isDisabled(), true);
+      const metadata = await page.evaluate((ref) => window.uploadProof.readMetadata(ref), receipt.upload_ref);
+      assert.equal(metadata.content_hash, contentHash);
+      assert.equal(metadata.byte_length, bytes.length);
+      const downloaded = await page.evaluate((ref) => window.uploadProof.download(ref), receipt.upload_ref);
+      assert.deepEqual(downloaded, { byteLength: bytes.length, contentHash, bytesEqual: true });
+    }
+    t.diagnostic("Production Uploads column published and recovered exact bytes in the real store.");
+
     const jobRef = await page.evaluate(() => window.uploadProof.createJob());
     const first = await page.evaluate(() => window.uploadProof.reserve("Browser byte proof"));
     assert.equal(first.byteLength, bytes.length);
@@ -57,19 +96,19 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     const second = await page.evaluate(() => window.uploadProof.reserve("Lost publish response"));
     const uploadUrl = `${origin}/upload/v1/uploads/${second.uploadRef}/bytes`;
     await loseSuccessResponse(page, uploadUrl, "PUT", 201,
-      () => page.evaluate(() => window.uploadProof.publish()));
+      () => assert.rejects(() => page.evaluate(() => window.uploadProof.publish()), /TypeError: Failed to fetch/u));
     await verifyFinalBytes(page, second.uploadRef, bytes.length, contentHash);
     t.diagnostic("Lost publish success recovered by finalizing the same Upload.");
 
     const uploadRefs = [first.uploadRef, second.uploadRef].sort();
     await loseSuccessResponse(page, `${origin}/v1/jobs/${jobRef}/uploads`, "PUT", 200,
-      () => page.evaluate(({ jobRef, uploadRefs }) =>
-        window.uploadProof.attach(jobRef, uploadRefs), { jobRef, uploadRefs }));
+      () => assert.rejects(() => page.evaluate(({ jobRef, uploadRefs }) =>
+        window.uploadProof.attach(jobRef, uploadRefs), { jobRef, uploadRefs }), /TypeError: Failed to fetch/u));
     const readback = await page.evaluate((ref) => window.uploadProof.readAttachments(ref), jobRef);
     assert.deepEqual(readback.upload_refs, uploadRefs);
     t.diagnostic("Lost attachment success recovered by reading the complete set.");
     console.log("Upload proof facts:", JSON.stringify({
-      jobRef, uploadRefs, byteLength: bytes.length, contentHash
+      jobRef, uploadRefs, guiUploadRefs, byteLength: bytes.length, contentHash
     }));
   } finally {
     await browser.close();
@@ -136,7 +175,7 @@ async function loseSuccessResponse(page, url, method, expectedStatus, action) {
     // forwarding the transfer through Playwright's Node HTTP request client.
     await Promise.all([
       intercepted,
-      assert.rejects(action, /TypeError: Failed to fetch/u)
+      action()
     ]);
   } catch (error) {
     failures.push(error);

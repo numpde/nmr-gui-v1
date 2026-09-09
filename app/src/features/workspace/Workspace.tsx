@@ -1,3 +1,6 @@
+import { useUploadTransferController } from "./use-upload-transfer-controller";
+import { createUploadTransferCoordinator } from "./coordinators/upload-transfer-coordinator";
+import { uploadTransferHasLocalRecovery } from "./upload-transfer-state";
 import { useUploadDirectoryController } from "./use-upload-directory-controller";
 import { createUploadListReadCoordinator } from "./coordinators/upload-list-read-coordinator";
 import {
@@ -384,6 +387,7 @@ export function Workspace({
     state: analysisProviderDiscovery,
     controller: analysisProviderController
   } = useAnalysisProviderController();
+  const { state: uploadTransfer, controller: uploadTransferController } = useUploadTransferController();
   const { state: uploads, controller: uploadDirectoryController } = useUploadDirectoryController();
   const readProjectSelection = () => projectDirectoryController.read().selection;
   const projectRef = projectSelection?.selection ?? null;
@@ -483,7 +487,7 @@ export function Workspace({
     return jobCreateDraft(readJobCreate()).analysisKindRef;
   }
   function signedMutationLocksCredential(): boolean {
-    return jobCreateLocksCredential(readJobCreate()) ||
+    return uploadTransferController.read().status === "running" || jobCreateLocksCredential(readJobCreate()) ||
       jobCancellationLocksCredential(readJobCancellation()) ||
       selectedJobMutationLocksContext({
         descriptionUpdate: readJobDescriptionUpdate(),
@@ -759,6 +763,7 @@ export function Workspace({
     readCurrentJobCreateWorkflow: readJobCreate,
     createJobSubmissionIdentity: ports.createJobSubmissionIdentity,
     consequenceControllers: {
+      uploadTransferController,
       uploadDirectoryController,
       authenticationVerificationController: { reset: authenticationVerificationController.reset },
       projectDirectoryController: { reset: projectDirectoryController.reset },
@@ -883,7 +888,7 @@ export function Workspace({
 
   function projectSelectionChangeAllowed(): boolean {
     if (
-      !jobCreateCanChangeScope(readJobCreate()) ||
+      uploadTransferController.read().status === "running" || !jobCreateCanChangeScope(readJobCreate()) ||
       jobCancellationLocksProjectScope(readJobCancellation()) ||
       selectedJobMutationLocksContext({
         descriptionUpdate: readJobDescriptionUpdate(),
@@ -1079,6 +1084,7 @@ export function Workspace({
     jobList
   );
   const tabLocalMutationRecovery =
+    uploadTransferHasLocalRecovery(uploadTransfer) ||
     jobCreateHasTabLocalRecovery(jobCreate) ||
     jobCancellationHasTabLocalRecovery(jobCancellation) ||
     jobDeletionHasTabLocalRecovery(jobDeletion) ||
@@ -1089,6 +1095,19 @@ export function Workspace({
   const armTabLocalRecovery = useTabLocalRecoveryGuard(
     tabLocalMutationRecovery
   );
+  const uploadTransferCoordinator = createUploadTransferCoordinator({
+    controller: uploadTransferController, signedRequests, preparer: signedRequestPreparer,
+    runUploadCreate: workspacePorts.runUploadCreate,
+    runUploadPublishCapability: workspacePorts.runUploadPublishCapability,
+    runUploadFinalize: workspacePorts.runUploadFinalize,
+    runUploadBytePublication: workspacePorts.runUploadBytePublication,
+    createOperationRef: workspacePorts.createUploadOperationRef,
+    readScope: readCurrentProjectScope,
+    readCredential: () => credentialImportIsRunning(readCredentialSession().importWorkflow)
+      ? null : readCredentialSession().credential,
+    credentialIsUsable: credentialCanSign, readApiClient: () => apiClientRef.current,
+    armTabLocalRecovery, refreshUploads: uploadListReadCoordinator.refreshAfterMutation
+  });
   const {
     read: jobCreatePortRead,
     recordPreparationFailure: jobCreatePortRecordPreparationFailure,
@@ -1787,6 +1806,7 @@ export function Workspace({
   const currentDescriptionTarget = jobDescriptionUpdateTarget(currentJobScope);
   const workspaceSnapshot: WorkspaceSnapshot = {
     uploads,
+    uploadTransfer,
     apiOrigin: apiClient.origin,
     outcomeReporting,
     notifications,
@@ -1867,6 +1887,7 @@ export function Workspace({
   };
   const workspaceCommands: WorkspaceCommands = {
     uploads: uploadListReadCoordinator,
+    uploadTransfer: uploadTransferCoordinator,
     notifications: {
       dismiss: (notificationId) => setNotifications((current) =>
         dismissWorkspaceNotification(current, notificationId)

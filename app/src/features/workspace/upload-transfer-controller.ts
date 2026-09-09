@@ -1,0 +1,60 @@
+import { createPublishedStateController } from "../../ui/published-state-controller";
+import { buildUploadReservationBody, type UploadFinalization, type UploadReservation } from "../../api/upload-transfer-api";
+import type { ProjectRequestScope } from "./project-request-scope";
+import { uploadRecoveryMatchesScope, type UploadTransferState, type UploadTransferRunning,
+  type UploadTransferStep, type UploadTransferRecovery, type UploadTransferFailure } from "./upload-transfer-state";
+
+export function createUploadTransferController() {
+  const state = createPublishedStateController<UploadTransferState>({ status: "idle" });
+  function begin(scope: ProjectRequestScope, file: File, reservation: UploadReservation): UploadTransferRunning | undefined {
+    if (!["idle", "success"].includes(state.read().status)) return undefined;
+    if (file.size !== reservation.byteLength || reservation.projectRef !== scope.projectRef) return undefined;
+    const attempt: UploadTransferRunning = { status: "running", step: { kind: "reserve" },
+      transfer: { scope, file, reservation, body: buildUploadReservationBody(reservation) } };
+    state.publish(attempt);
+    return attempt;
+  }
+  function advance(candidate: UploadTransferRunning, step: UploadTransferStep): UploadTransferRunning | undefined {
+    if (state.read() !== candidate) return undefined;
+    const next: UploadTransferRunning = { ...candidate, step };
+    state.publish(next);
+    return next;
+  }
+  function recordFailure(candidate: UploadTransferRunning, failure: UploadTransferFailure): void {
+    if (state.read() !== candidate) return;
+    state.publish({ ...candidate, status: "recovery", failure,
+      retry: candidate.step.kind === "finalize" && failure.httpStatus === 500 ? "operator"
+        : candidate.step.kind === "finalize" && failure.httpStatus === 409 ? "republish" : "same-step" });
+  }
+  function resume(candidate: UploadTransferRecovery, scope: ProjectRequestScope, action: "retry" | "operator-confirmed"): UploadTransferRunning | undefined {
+    if (state.read() !== candidate || (candidate.retry === "operator" && action !== "operator-confirmed") || !uploadRecoveryMatchesScope(candidate, scope)) return undefined;
+    const step = candidate.retry === "republish" && candidate.step.kind === "finalize"
+      ? { kind: "publish" as const, upload: candidate.step.upload } : candidate.step;
+    const next: UploadTransferRunning = { status: "running", transfer: { ...candidate.transfer, scope }, step };
+    state.publish(next);
+    return next;
+  }
+  function interrupt(): void {
+    const current = state.read();
+    if (current.status !== "running") return;
+    const candidate = current.step.kind === "publish"
+      ? advance(current, { kind: "finalize", upload: current.step.upload })! : current;
+    recordFailure(candidate, { status: "unconfirmed", message: "The GUI stopped waiting. Resume in the original Project to check the outcome." });
+  }
+  return {
+    read: state.read, subscribe: state.subscribe, begin, advance, recordFailure, resume, interrupt,
+    recordPublicationFailure: (candidate: UploadTransferRunning, failure: UploadTransferFailure) => {
+      if (state.read() !== candidate || candidate.step.kind !== "publish") return;
+      state.publish({ status: "recovery", transfer: candidate.transfer,
+        step: { kind: "finalize", upload: candidate.step.upload }, failure, retry: "same-step" });
+    },
+    owns: (candidate: UploadTransferRunning) => state.read() === candidate,
+    complete: (candidate: UploadTransferRunning, upload: UploadFinalization) => {
+      if (state.read() === candidate) state.publish({ status: "success", scope: candidate.transfer.scope, upload });
+    },
+    discard: (candidate: UploadTransferRecovery) => {
+      if (state.read() === candidate) state.publish({ status: "idle" });
+    }
+  };
+}
+export type UploadTransferController = ReturnType<typeof createUploadTransferController>;

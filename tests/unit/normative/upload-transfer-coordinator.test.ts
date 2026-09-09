@@ -1,0 +1,132 @@
+import { describe, expect, it, vi } from "vitest";
+import { createApiClient } from "../../../src/api/client";
+import { requireOperationRef } from "../../../src/api/operation-ref";
+import { requirePrincipalRef } from "../../../src/api/principal-ref";
+import { projectRef } from "../helpers/public-api-refs";
+import { isUploadRef } from "../../../src/api/upload-metadata";
+import { importClientSigningJson } from "../../../src/auth/client-signing-credential";
+import { buildRfc9421SigningMaterial, signRfc9421SigningMaterial } from "../../../src/auth/rfc9421-signing";
+import { createUploadTransferController } from "../../../src/features/workspace/upload-transfer-controller";
+import { createUploadTransferCoordinator } from "../../../src/features/workspace/coordinators/upload-transfer-coordinator";
+import { createSignedRequestRuntime } from "../../../src/features/workspace/signed-request-runtime";
+import { createSignedRequestPreparer } from "../../../src/features/workspace/signed-request-preparation";
+import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
+
+type Ports = Parameters<typeof createUploadTransferCoordinator>[0];
+const imported = await importClientSigningJson(CLIENT_SIGNING_JSON);
+const credential = { ...imported, principalRef: requirePrincipalRef("test principal", imported.principalRef) };
+const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1,
+  principalRef: credential.principalRef, projectRef: projectRef("project:alpha") };
+const uploadRef = `upload:sha256:${"a".repeat(64)}`;
+if (!isUploadRef(uploadRef)) throw new Error("Invalid test Upload reference.");
+const upload = { uploadRef, projectRef: scope.projectRef, byteLength: 3, createdAt: "2026-09-09T00:00:00Z" };
+const finalized = { ...upload, contentHash: `sha256:${"b".repeat(64)}`, finalizedAt: "2026-09-09T00:01:00Z" };
+const file = new File([new Uint8Array([0, 128, 255])], "spectrum.bin");
+
+function fixture(overrides: Partial<Ports> = {}) {
+  const controller = createUploadTransferController();
+  const signedRequests = createSignedRequestRuntime();
+  const ports: Ports = {
+    controller, signedRequests,
+    preparer: createSignedRequestPreparer({ buildSigningMaterial: buildRfc9421SigningMaterial, signSigningMaterial: signRfc9421SigningMaterial }),
+    createOperationRef: () => requireOperationRef("test operation", "operation:upload-create:one"),
+    readScope: () => scope, readCredential: () => credential, credentialIsUsable: () => true,
+    readApiClient: () => createApiClient({ nmrApiOrigin: scope.apiOrigin }),
+    armTabLocalRecovery: vi.fn(), refreshUploads: vi.fn(),
+    runUploadCreate: vi.fn<Ports["runUploadCreate"]>(async () => ({ status: "success", httpStatus: 201, response: upload })),
+    runUploadPublishCapability: vi.fn<Ports["runUploadPublishCapability"]>(async () => ({ status: "success", httpStatus: 200,
+      response: { uploadRef: upload.uploadRef, uploadUrl: "https://store.example.test/private-grant-path", capability: "private-bearer", expectedByteLength: 3 } })),
+    runUploadBytePublication: vi.fn<Ports["runUploadBytePublication"]>(async () => ({ status: "success", httpStatus: 201 })),
+    runUploadFinalize: vi.fn<Ports["runUploadFinalize"]>(async () => ({ status: "success", httpStatus: 200, response: finalized })),
+    ...overrides
+  };
+  return { ports, controller, signedRequests, coordinator: createUploadTransferCoordinator(ports) };
+}
+
+describe("Upload transfer recovery", () => {
+  it("retains a timeout diagnosis without reporting a network failure", async () => {
+    const f = fixture({ runUploadCreate: vi.fn<Ports["runUploadCreate"]>(async () => ({
+      status: "unconfirmed", transportCause: "timeout", message: "No response arrived before the timeout."
+    })) });
+    f.coordinator.start(scope, file, "");
+    await vi.waitFor(() => expect(f.controller.read().status).toBe("recovery"));
+    expect(JSON.stringify(f.signedRequests.readHistory())).toContain('"cause":"timeout"');
+    expect(JSON.stringify(f.signedRequests.readHistory())).not.toContain('"cause":"network-error"');
+  });
+
+  it("signs literal Upload routes and keeps grants out of state and diagnostics", async () => {
+    const f = fixture();
+    f.coordinator.start(scope, file, "Raw spectrum");
+    await vi.waitFor(() => expect(f.controller.read().status).toBe("success"));
+    expect(f.ports.runUploadPublishCapability).toHaveBeenCalledWith(expect.objectContaining({
+      signedRequest: expect.objectContaining({ url: `${scope.apiOrigin}/v1/uploads/${uploadRef}/publish-capability` })
+    }));
+    expect(vi.mocked(f.ports.runUploadPublishCapability).mock.calls[0]![0].signedRequest.body).toBeUndefined();
+    expect(f.ports.runUploadBytePublication).toHaveBeenCalledWith(expect.objectContaining({ file }));
+    const visible = JSON.stringify([f.controller.read(), f.signedRequests.readHistory()]);
+    expect(visible).not.toContain("private-bearer");
+    expect(visible).not.toContain("private-grant-path");
+  });
+
+  it("retries the identical reservation after its response is lost", async () => {
+    const runUploadCreate = vi.fn<Ports["runUploadCreate"]>()
+      .mockResolvedValueOnce({ status: "unconfirmed", message: "Response lost." })
+      .mockResolvedValue({ status: "success", httpStatus: 200, response: upload });
+    const f = fixture({ runUploadCreate });
+    f.coordinator.start(scope, file, "Exact description");
+    await vi.waitFor(() => expect(f.controller.read().status).toBe("recovery"));
+    const recovery = f.controller.read();
+    if (recovery.status !== "recovery") throw new Error("Expected recovery.");
+    f.coordinator.start(scope, new File(["other"], "other"), "Other");
+    expect(runUploadCreate).toHaveBeenCalledTimes(1);
+    f.coordinator.retry(recovery);
+    await vi.waitFor(() => expect(f.controller.read().status).toBe("success"));
+    expect(runUploadCreate.mock.calls[1]![0].signedRequest.body).toBe(runUploadCreate.mock.calls[0]![0].signedRequest.body);
+    expect(f.ports.runUploadBytePublication).toHaveBeenCalledWith(expect.objectContaining({ file }));
+  });
+
+  it.each([undefined, 409, 500])("checks same-Upload finalization after store failure %s", async (httpStatus) => {
+    const f = fixture({ runUploadBytePublication: vi.fn<Ports["runUploadBytePublication"]>(async () => ({ status: "unconfirmed", ...(httpStatus === undefined ? {} : { httpStatus }), message: "Store response lost." })) });
+    f.coordinator.start(scope, file, "");
+    await vi.waitFor(() => expect(f.controller.read().status).toBe("recovery"));
+    const recovery = f.controller.read();
+    if (recovery.status !== "recovery") throw new Error("Expected recovery.");
+    expect(recovery).toMatchObject({ step: { kind: "finalize", upload }, retry: "same-step" });
+    f.coordinator.retry(recovery);
+    await vi.waitFor(() => expect(f.controller.read().status).toBe("success"));
+    expect(f.ports.runUploadCreate).toHaveBeenCalledTimes(1);
+    expect(f.ports.runUploadBytePublication).toHaveBeenCalledTimes(1);
+    expect(f.ports.runUploadFinalize).toHaveBeenCalledWith(expect.objectContaining({ upload }));
+  });
+
+  it("requires explicit operator diagnosis before retrying finalization HTTP 500", async () => {
+    const runUploadFinalize = vi.fn<Ports["runUploadFinalize"]>()
+      .mockResolvedValueOnce({ status: "unconfirmed", httpStatus: 500, requestId: "request:failure", message: "Diagnosis required." })
+      .mockResolvedValue({ status: "success", httpStatus: 200, response: finalized });
+    const f = fixture({ runUploadFinalize });
+    f.coordinator.start(scope, file, "");
+    await vi.waitFor(() => expect(f.controller.read().status).toBe("recovery"));
+    const recovery = f.controller.read();
+    if (recovery.status !== "recovery") throw new Error("Expected recovery.");
+    f.coordinator.retry(recovery);
+    expect(f.controller.read()).toBe(recovery);
+    expect(runUploadFinalize).toHaveBeenCalledTimes(1);
+    f.coordinator.retryAfterDiagnosis(recovery);
+    await vi.waitFor(() => expect(f.controller.read().status).toBe("success"));
+    expect(f.ports.runUploadCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it("retains interrupted reservation identity and rejects its late settlement", async () => {
+    let settle!: (value: Awaited<ReturnType<Ports["runUploadCreate"]>>) => void;
+    const f = fixture({ runUploadCreate: vi.fn<Ports["runUploadCreate"]>(() => new Promise((resolve) => { settle = resolve; })) });
+    f.coordinator.start(scope, file, "");
+    await vi.waitFor(() => expect(f.ports.runUploadCreate).toHaveBeenCalledTimes(1));
+    f.signedRequests.cancelAll();
+    f.controller.interrupt();
+    const recovery = f.controller.read();
+    settle({ status: "success", httpStatus: 201, response: upload });
+    await Promise.resolve();
+    expect(f.controller.read()).toBe(recovery);
+    expect(f.ports.runUploadPublishCapability).not.toHaveBeenCalled();
+  });
+});

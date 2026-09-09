@@ -25,6 +25,7 @@ export type WorkspaceContextConsequence =
   | Readonly<{ kind: "reset-authentication-verification" }>
   | Readonly<{ kind: "reset-project-directory" }>
   | Readonly<{ kind: "reset-upload-directory" }>
+  | Readonly<{ kind: "interrupt-upload-transfer" }>
   | Readonly<{ kind: "reset-analysis-kind-discovery" }>
   | Readonly<{ kind: "reset-analysis-provider-discovery" }>
   | Readonly<{ kind: "reset-job-directory" }>
@@ -67,6 +68,7 @@ const REQUEST_TRANSITION_MATRIX = {
     "authentication-verification": { kind: "preserve" },
     "project-list": { kind: "preserve" },
     "upload-list": { kind: "affected", order: 14 },
+    "upload-transfer": { kind: "affected", order: 15 },
     "analysis-kind-list": { kind: "affected", order: 7 },
     "analysis-provider-list": { kind: "affected", order: 8 },
     "job-list": { kind: "affected", order: 1 },
@@ -87,6 +89,7 @@ const REQUEST_TRANSITION_MATRIX = {
     "authentication-verification": { kind: "preserve" },
     "project-list": { kind: "preserve" },
     "upload-list": { kind: "preserve" },
+    "upload-transfer": { kind: "preserve" },
     "analysis-kind-list": { kind: "preserve" },
     "analysis-provider-list": { kind: "preserve" },
     "job-list": { kind: "preserve" },
@@ -107,6 +110,7 @@ const REQUEST_TRANSITION_MATRIX = {
     "authentication-verification": { kind: "preserve" },
     "project-list": { kind: "preserve" },
     "upload-list": { kind: "preserve" },
+    "upload-transfer": { kind: "preserve" },
     "analysis-kind-list": { kind: "preserve" },
     "analysis-provider-list": { kind: "preserve" },
     "job-list": { kind: "preserve" },
@@ -207,6 +211,7 @@ function fullWorkspaceResetConsequences(
     { kind: "reset-authentication-verification" },
     { kind: "reset-project-directory" },
     { kind: "reset-upload-directory" },
+    { kind: "interrupt-upload-transfer" },
     { kind: "reset-analysis-kind-discovery" },
     { kind: "reset-analysis-provider-discovery" },
     { kind: "reset-job-directory" },
@@ -278,6 +283,7 @@ export function planProjectChange(input: Readonly<{
     { kind: "reset-execution-attempts" },
     { kind: "clear-job-cancellation-feedback-outside-current-scope" },
     { kind: "reset-upload-directory" },
+    { kind: "interrupt-upload-transfer" },
     { kind: "reset-analysis-kind-discovery" },
     { kind: "reset-analysis-provider-discovery" },
     { kind: "clear-job-deletion-feedback-outside-current-scope" }

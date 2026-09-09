@@ -1,3 +1,5 @@
+import { runUploadCreate, runUploadPublishCapability, runUploadFinalize } from "../../api/upload-transfer-api";
+import { runUploadBytePublication } from "../../api/upload-byte-publication";
 import { runUploadList } from "../../api/upload-list";
 import { runAnalysisKindList } from "../../api/analysis-kind-list";
 import { runAnalysisProviderList } from "../../api/analysis-provider-list";
@@ -7,7 +9,7 @@ import { runJobAnalysisResultRead } from "../../api/job-analysis-result-read";
 import { runJobCancellation } from "../../api/job-cancellation";
 import { runJobDeletion } from "../../api/job-deletion";
 import { runJobCreate } from "../../api/job-create";
-import { createJobCreateOperationRef } from "../../api/job-create-operation-ref";
+import { createOperationRef } from "../../api/create-operation-ref";
 import { runJobDescriptionUpdate } from "../../api/job-description-update";
 import { runJobStateUpdate } from "../../api/job-state-update";
 import { runJobExecutionAttemptList } from "../../api/job-execution-attempt-list";
@@ -32,7 +34,7 @@ export const BROWSER_WORKSPACE_PORTS = Object.freeze({
   buildSigningMaterial: buildRfc9421SigningMaterial,
   signSigningMaterial: signRfc9421SigningMaterial,
   createJobSubmissionIdentity: () => ({
-    operationRef: createJobCreateOperationRef()
+    operationRef: createOperationRef("job-create")
   }),
   runAuthenticationVerification,
   runJobCreate,
@@ -43,6 +45,8 @@ export const BROWSER_WORKSPACE_PORTS = Object.freeze({
   runJobDeletion,
   runJobList,
   runJobRead,
+  createUploadOperationRef: () => createOperationRef("upload-create"),
+  runUploadCreate, runUploadPublishCapability, runUploadFinalize, runUploadBytePublication,
   runUploadList,
   runProjectList,
   runAnalysisKindList,

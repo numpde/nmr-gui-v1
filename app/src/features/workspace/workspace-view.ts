@@ -1,3 +1,4 @@
+import type { UploadTransferState, UploadTransferRecovery } from "./upload-transfer-state";
 import type { UploadDirectoryState, UploadReadTarget } from "./upload-directory-state";
 /** Carries derived workspace facts and narrow commands without executing effects. */
 import type { ForwardRefExoticComponent, RefAttributes } from "react";
@@ -118,6 +119,7 @@ export type WorkspaceIdentityCommands = Readonly<{
 
 export type WorkspaceSnapshot = Readonly<{
   uploads: UploadDirectoryState;
+  uploadTransfer: UploadTransferState;
   apiOrigin: string;
   outcomeReporting: WorkspaceOutcomeReporting;
   notifications: readonly WorkspaceNotification[];
@@ -184,6 +186,12 @@ export type WorkspaceCancellationSnapshot = Readonly<{
 }>;
 
 export type WorkspaceCommands = Readonly<{
+  uploadTransfer: Readonly<{
+    start: (scope: ProjectRequestScope, file: File, description: string) => void;
+    retry: (candidate: UploadTransferRecovery) => void;
+    retryAfterDiagnosis: (candidate: UploadTransferRecovery) => void;
+    discard: (candidate: UploadTransferRecovery) => void;
+  }>;
   uploads: Readonly<{ read: (target: UploadReadTarget) => void }>;
   notifications: Readonly<{
     dismiss: (notificationId: string) => void;

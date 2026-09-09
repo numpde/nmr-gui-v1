@@ -1,3 +1,4 @@
+import { ColumnUploadTransfer } from "./ColumnUploadTransfer";
 import { ColumnRefreshButton, ColumnContinuationButton } from "./ColumnCollectionControls";
 import { ColumnUploads } from "./ColumnUploads";
 /** Renders live workspace facts in fixed-width columns without owning them. */
@@ -1039,6 +1040,8 @@ function ColumnWorkspaceControls({
             if (scope !== undefined) commands.uploads.read({ kind: "refresh", scope });
           }} />
       )}>
+        <ColumnUploadTransfer state={snapshot.uploadTransfer} scope={snapshot.projectScope.currentScope}
+          ready={snapshot.signingReadiness === "ready"} commands={commands.uploadTransfer} />
         <ColumnUploads state={snapshot.uploads} scope={snapshot.projectScope.currentScope} commands={commands.uploads} />
       </WorkspaceColumn>
       <WorkspaceColumn

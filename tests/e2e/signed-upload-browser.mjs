@@ -85,9 +85,9 @@ export async function createUploadProof(credentialText) {
     };
   }
 
-  async function download() {
-    const grant = await request("POST", `/v1/uploads/${upload.ref}/read-capability`);
-    requireTransferGrant(grant.download_url, grant.method, "GET", upload.ref);
+  async function download(ref = upload.ref) {
+    const grant = await request("POST", `/v1/uploads/${ref}/read-capability`);
+    requireTransferGrant(grant.download_url, grant.method, "GET", ref);
     const response = await fetch(grant.download_url, {
       ...fetchOptions(),
       method: grant.method,
@@ -95,7 +95,7 @@ export async function createUploadProof(credentialText) {
     });
     requireStatus(response, 200, "Download Upload bytes");
     const actual = new Uint8Array(await response.arrayBuffer());
-    const expected = new Uint8Array(await upload.file.arrayBuffer());
+    const expected = new Uint8Array(await picker.files[0].arrayBuffer());
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", actual));
     return {
       byteLength: actual.length,
@@ -121,6 +121,7 @@ export async function createUploadProof(credentialText) {
     publish,
     finalize,
     download,
+    readMetadata: (ref) => request("GET", `/v1/uploads/${ref}`),
     createJob,
     attach: (jobRef, uploadRefs) => request("PUT", `/v1/jobs/${jobRef}/uploads`, {
       upload_refs: uploadRefs

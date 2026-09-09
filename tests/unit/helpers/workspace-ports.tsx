@@ -89,6 +89,11 @@ function baseTestWorkspacePorts(): WorkspacePorts {
     buildSigningMaterial: buildRfc9421SigningMaterial,
     signSigningMaterial: signRfc9421SigningMaterial,
     createJobSubmissionIdentity: deterministicJobSubmissionIdentity(),
+    createUploadOperationRef: () => requireOperationRef("test upload operation", "operation:upload-create:test"),
+    runUploadCreate: async () => ({ status: "unconfirmed", message: "Upload create not configured in this test." }),
+    runUploadPublishCapability: async () => ({ status: "unconfirmed", message: "Upload publication not configured in this test." }),
+    runUploadFinalize: async () => ({ status: "unconfirmed", message: "Upload finalization not configured in this test." }),
+    runUploadBytePublication: async () => ({ status: "unconfirmed", message: "Byte publication not configured in this test." }),
     runUploadList: async () => ({ status: "success", httpStatus: 200, response: { uploads: [], nextCursor: null } }),
     runProjectList: async () => ({
       status: "success",

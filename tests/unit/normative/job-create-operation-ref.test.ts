@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createJobCreateOperationRef } from "../../../src/api/job-create-operation-ref";
+import { createOperationRef } from "../../../src/api/create-operation-ref";
 
 describe("job-create operation references", () => {
   it("generates a namespaced 128-bit browser-local identifier", () => {
@@ -11,7 +11,7 @@ describe("job-create operation references", () => {
         return array;
       });
 
-    expect(createJobCreateOperationRef()).toBe(
+    expect(createOperationRef("job-create")).toBe(
       "operation:job-create:000102030405060708090a0b0c0d0e0f"
     );
     expect(getRandomValues).toHaveBeenCalledOnce();

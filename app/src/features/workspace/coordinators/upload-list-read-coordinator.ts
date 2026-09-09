@@ -47,8 +47,16 @@ export function createUploadListReadCoordinator(ports: Readonly<{
       })
     });
   }
-  return { read, refresh: () => {
+  function refresh(): void {
     const scope = ports.readScope();
     if (scope !== undefined) read({ kind: "refresh", scope });
-  } };
+  }
+  return {
+    read, refresh,
+    refreshAfterMutation: () => {
+      ports.signedRequests.cancel("upload-list");
+      ports.controller.reset();
+      refresh();
+    }
+  };
 }

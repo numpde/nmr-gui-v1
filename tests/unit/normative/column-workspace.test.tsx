@@ -238,6 +238,7 @@ describe("ColumnWorkspace", () => {
     });
     const snapshot = {
       uploads: { status: "idle" },
+      uploadTransfer: { status: "idle" },
       apiOrigin: "https://api.example.test",
       outcomeReporting: "notifications",
       notifications: [],
@@ -412,6 +413,7 @@ describe("ColumnWorkspace", () => {
     const dismissNotification = vi.fn();
     const commands = {
       uploads: { read: vi.fn() },
+      uploadTransfer: { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() },
       notifications: { dismiss: dismissNotification },
       identity: {
         beginReplacement,

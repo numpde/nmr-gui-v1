@@ -1,3 +1,6 @@
+import type { runUploadCreate, runUploadPublishCapability, runUploadFinalize } from "../../api/upload-transfer-api";
+import type { runUploadBytePublication } from "../../api/upload-byte-publication";
+import type { OperationRef } from "../../api/operation-ref";
 import type { runUploadList } from "../../api/upload-list";
 import type { runAnalysisKindList } from "../../api/analysis-kind-list";
 import type { runAnalysisProviderList } from "../../api/analysis-provider-list";
@@ -58,6 +61,11 @@ export type WorkspacePorts = Readonly<{
   runJobDeletion: WorkspaceRunner<typeof runJobDeletion>;
   runJobList: WorkspaceRunner<typeof runJobList>;
   runJobRead: WorkspaceRunner<typeof runJobRead>;
+  createUploadOperationRef: () => OperationRef;
+  runUploadCreate: WorkspaceRunner<typeof runUploadCreate>;
+  runUploadPublishCapability: WorkspaceRunner<typeof runUploadPublishCapability>;
+  runUploadFinalize: WorkspaceRunner<typeof runUploadFinalize>;
+  runUploadBytePublication: WorkspaceRunner<typeof runUploadBytePublication>;
   runUploadList: WorkspaceRunner<typeof runUploadList>;
   runProjectList: WorkspaceRunner<typeof runProjectList>;
   runAnalysisKindList: WorkspaceRunner<typeof runAnalysisKindList>;

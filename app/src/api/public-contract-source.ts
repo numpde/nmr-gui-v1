@@ -379,7 +379,7 @@ function compilePublicPattern(pattern: string, description: string): RegExp {
   }
 }
 
-function matchesPublicStringShape(
+export function matchesPublicStringShape(
   value: unknown,
   shape: PublicStringShape
 ): value is string {

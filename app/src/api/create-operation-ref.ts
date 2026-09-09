@@ -2,7 +2,7 @@ import { requireOperationRef, type OperationRef } from "./operation-ref";
 
 const OPERATION_RANDOM_BYTES = 16;
 
-export function createJobCreateOperationRef(): OperationRef {
+export function createOperationRef(operation: "job-create" | "upload-create"): OperationRef {
   const crypto = globalThis.crypto;
   if (crypto === undefined) {
     throw new Error("Web Crypto random source is not available in this browser.");
@@ -13,7 +13,7 @@ export function createJobCreateOperationRef(): OperationRef {
     byte.toString(16).padStart(2, "0")
   ).join("");
   return requireOperationRef(
-    "generated Job-create operation reference",
-    `operation:job-create:${randomId}`
+    "generated operation reference",
+    `operation:${operation}:${randomId}`
   );
 }
