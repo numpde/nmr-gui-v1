@@ -1507,12 +1507,13 @@ describe("Workspace credential and signed workflows", () => {
     });
   });
 
-  it("shows an external Problem message without interpreting it", async () => {
+  it("preserves external Problem details alongside temporary service guidance", async () => {
     const user = userEvent.setup();
     const runAuthenticationVerification = vi.fn(
       async (): Promise<AuthenticationVerificationResult> => ({
         status: "problem",
         httpStatus: 502,
+        retryAfterMs: 60_000,
         problem: {
           status: 502,
           title: "Gateway could not reach the NMR API",
@@ -1538,7 +1539,7 @@ describe("Workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(screen.getByText(
         "Verification request failed (HTTP 502): Gateway could not reach the NMR API: " +
-          "The API is unavailable or is not connected to the edge network."
+          "The API is unavailable or is not connected to the edge network. The gateway received an invalid response from the API. Wait at least 60 seconds before retrying."
       )).toBeTruthy();
     });
   });
@@ -3466,7 +3467,7 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", {
       name: "Load more analysis kinds"
     }));
-    expect(runAnalysisKindList).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(runAnalysisKindList).toHaveBeenCalledTimes(2));
     expect((screen.getByLabelText("Analysis kind") as HTMLSelectElement).value)
       .toBe("nmr_short");
     expect(runAnalysisProviderList).toHaveBeenCalledOnce();
@@ -5843,6 +5844,7 @@ describe("Workspace credential and signed workflows", () => {
       .mockResolvedValueOnce({
         status: "problem",
         httpStatus: 503,
+        retryAfterMs: 60_000,
         problem: {
           status: 503,
           title: "Job page page_two failed.",
@@ -5856,7 +5858,7 @@ describe("Workspace credential and signed workflows", () => {
     await selectProjectScope(user);
     await user.click(await screen.findByRole("button", { name: "Load more jobs" }));
     await waitFor(() =>
-      expect(screen.getByText("Problem (503): Job page [redacted] failed.")).toBeTruthy()
+      expect(screen.getByText("Problem (503): Job page [redacted] failed. The API may be busy or a required service may be unavailable. Wait at least 60 seconds before retrying.")).toBeTruthy()
     );
     const developerDetails = screen.getByLabelText(
       "Request and response details"
@@ -9484,7 +9486,7 @@ describe("Workspace credential and signed workflows", () => {
     const runJobAnalysisResultList = vi.fn(async (): Promise<JobAnalysisResultListResult> => ({ status: "success", httpStatus: 200, response: { schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID, jobRef: TEST_JOB_REFS.first, results: [listedResult], nextCursor: null } }));
     const runJobAnalysisResultRead = vi.fn(async (
       _request: unknown
-    ): Promise<JobAnalysisResultReadResult> => ({ status: "problem", httpStatus: 502, problem: { status: 502, title: `Failed ${resultRef}` }, problemSource: "fallback" }));
+    ): Promise<JobAnalysisResultReadResult> => ({ status: "problem", httpStatus: 502, retryAfterMs: 60_000, problem: { status: 502, title: `Failed ${resultRef}` }, problemSource: "fallback" }));
     render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList, runJobAnalysisResultRead }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);

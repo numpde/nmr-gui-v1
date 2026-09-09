@@ -1,7 +1,7 @@
 import type {
   AuthenticationVerificationResult
 } from "../../api/authentication-verification";
-import { problemSummary } from "../../api/problem-response";
+import { readProblemSummary } from "../../api/problem-response";
 import { redactText } from "../../diagnostics/redaction";
 import type { CredentialRequestScope } from "./credential-request-scope";
 
@@ -102,7 +102,7 @@ export function authenticationVerificationStateFromResult(
   if (result.status === "success") {
     return Object.freeze({ ...admittedEpoch, ...result });
   }
-  const title = redactText(problemSummary(result.problem), secrets);
+  const title = redactText(readProblemSummary(result), secrets);
   if (result.status === "authentication-failure") {
     return Object.freeze({
       ...admittedEpoch,

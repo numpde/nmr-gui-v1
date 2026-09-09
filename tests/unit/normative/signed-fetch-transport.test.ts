@@ -678,6 +678,17 @@ describe("signed fetch transport", () => {
     });
   });
 
+  it.each(["json", "no-content"])("preserves Retry-After from an ordinary %s failure", async (lane) => {
+    const response = publicApiResponse("Service unavailable", {
+      status: 503, headers: { "content-type": "text/plain", "retry-after": "7" }
+    });
+    const fetch = vi.fn(async () => response);
+    const result = lane === "json"
+      ? await executeSignedJsonFetch(request(), fetch)
+      : await executeSignedNoContentFetch(request(), NO_CONTENT_SUCCESS, fetch);
+    expect(result).toMatchObject({ kind: "problem", httpStatus: 503, retryAfterMs: 7000 });
+  });
+
   it("preserves non-success Problems in the no-content lane", async () => {
     const response = publicApiResponse(
       JSON.stringify({
@@ -856,7 +867,8 @@ describe("signed fetch transport", () => {
       headers: {
         "content-type": "application/problem+json",
         "cache-control": "no-store",
-        "x-request-id": "request:test"
+        "x-request-id": "request:test",
+        "retry-after": "7"
       }
     });
 
@@ -866,6 +878,7 @@ describe("signed fetch transport", () => {
       kind: "problem",
       httpStatus: 503,
       problemSource: "fallback",
+      retryAfterMs: 7000,
       problem: { status: 503, title: "HTTP 503", requestId: "request:test" },
       contractIssues: ["body"]
     });
@@ -880,7 +893,8 @@ describe("signed fetch transport", () => {
         headers: {
           "content-type": "application/problem+json",
           "cache-control": "no-store",
-          "x-request-id": "request:test"
+          "x-request-id": "request:test",
+        "retry-after": "7"
         }
       });
       const pending = executeSignedJsonFetch(request(), vi.fn(async () => response));
@@ -891,6 +905,7 @@ describe("signed fetch transport", () => {
         kind: "problem",
         httpStatus,
         problemSource: "fallback",
+        retryAfterMs: 7000,
         problem: {
           status: httpStatus,
           title: `HTTP ${httpStatus}`,

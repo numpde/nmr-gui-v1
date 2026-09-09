@@ -1,6 +1,6 @@
 import type { AnalysisKindListResult } from "../../api/analysis-kind-list";
 import type { AnalysisProviderListResult } from "../../api/analysis-provider-list";
-import { problemSummary } from "../../api/problem-response";
+import { readProblemSummary } from "../../api/problem-response";
 import type { JobListResult } from "../../api/job-list";
 import type { ProjectListResult } from "../../api/project-list";
 import { redactText } from "../../diagnostics/redaction";
@@ -48,12 +48,12 @@ export function discoveryFailureFromResult(
     return {
       status: result.status,
       httpStatus: result.httpStatus,
-      title: redactText(problemSummary(result.problem), secrets)
+      title: redactText(readProblemSummary(result), secrets)
     };
   }
   return {
     status: result.status,
     httpStatus: result.httpStatus,
-    title: redactText(problemSummary(result.problem), secrets)
+    title: redactText(readProblemSummary(result), secrets)
   };
 }

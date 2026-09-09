@@ -1,3 +1,4 @@
+import { retryableReadFailure, readRetryDelay, waitForReadRetry, READ_RETRY_WINDOW_MS } from "./signed-read-retry";
 import type { Rfc9421SignedRequest } from "../../auth/rfc9421-signing";
 import {
   createDeveloperRequestLedgerController,
@@ -5,6 +6,7 @@ import {
 } from "../../diagnostics/developer-request-ledger";
 import {
   developerRequestSnapshot,
+  developerSnapshotFromResult,
   developerSnapshotFromReadFailure,
   freezeDeveloperSnapshot,
   type DeveloperSnapshot,
@@ -165,28 +167,54 @@ export function createSignedRequestRuntime(
     const requestIsCurrent = () =>
       isCurrent(request) && (ownsRequest?.() ?? true);
     let failureContext: ReadFailureContext | null = null;
+    let attempt = request;
+    const retryDeadline = Date.now() + READ_RETRY_WINDOW_MS;
     try {
-      const signedRequest = await prepare();
       if (!requestIsCurrent()) return;
-      const requestSnapshot = developerRequestSnapshot({
-        owner: request.owner,
-        method: signedRequest.method,
-        url: signedRequest.url,
-        headers: signedRequest.headers,
-        secrets: evidenceSecrets,
-        sensitiveQueryNames
-      });
-      if (!publishHandoff(requestSnapshot, request)) return;
-      failureContext = { snapshot: requestSnapshot, phase: "port" };
-      const result = await invoke(signedRequest, request.lease.signal);
-      failureContext = {
-        snapshot: requestSnapshot,
-        phase: "response-processing"
-      };
-      if (minimumDuration !== null) await minimumDuration;
-      if (!requestIsCurrent()) return;
-      const outcome = accept(result, evidenceSecrets);
-      publishSettlement({ ...requestSnapshot, ...outcome }, request);
+      let signedRequest = await prepare();
+      for (let retries = 0; ; retries += 1) {
+        if (!requestIsCurrent()) return;
+        const requestSnapshot = developerRequestSnapshot({
+          owner: request.owner,
+          method: signedRequest.method,
+          url: signedRequest.url,
+          headers: signedRequest.headers,
+          secrets: evidenceSecrets,
+          sensitiveQueryNames
+        });
+        if (!publishHandoff(requestSnapshot, attempt)) return;
+        failureContext = { snapshot: requestSnapshot, phase: "port" };
+        const result = await invoke(signedRequest, request.lease.signal);
+        failureContext = { snapshot: requestSnapshot, phase: "response-processing" };
+        if (!requestIsCurrent()) return;
+        const temporaryFailure = retryableReadFailure(result);
+        const delay = temporaryFailure === undefined
+          ? undefined : readRetryDelay(temporaryFailure, retries, retryDeadline);
+        if (temporaryFailure !== undefined && delay !== undefined) {
+          publishSettlement({
+            ...requestSnapshot,
+            ...developerSnapshotFromResult(temporaryFailure, evidenceSecrets)
+          }, attempt);
+          await waitForReadRetry(delay, request.lease.signal);
+          if (!requestIsCurrent()) return;
+          if (Date.now() < retryDeadline) {
+            failureContext = null;
+            // Every attempt needs a fresh signature and nonce, within the same read lease.
+            signedRequest = await prepare();
+            if (!requestIsCurrent()) return;
+            if (Date.now() < retryDeadline) {
+              attempt = { ...ledger.begin(request.owner), lease: request.lease };
+              continue;
+            }
+          }
+          failureContext = { snapshot: requestSnapshot, phase: "response-processing" };
+        }
+        if (minimumDuration !== null) await minimumDuration;
+        if (!requestIsCurrent()) return;
+        const outcome = accept(result, evidenceSecrets);
+        publishSettlement({ ...requestSnapshot, ...outcome }, attempt);
+        return;
+      }
     } catch (error) {
       if (minimumDuration !== null) await minimumDuration;
       if (!requestIsCurrent()) return;
@@ -194,7 +222,7 @@ export function createSignedRequestRuntime(
       if (failureContext !== null) {
         publishSettlement(
           developerSnapshotFromReadFailure(failureContext),
-          request
+          attempt
         );
       }
     } finally {

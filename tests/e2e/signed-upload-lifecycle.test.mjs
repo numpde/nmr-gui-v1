@@ -88,8 +88,27 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     t.diagnostic("Production Uploads column published and recovered exact bytes in the real store.");
 
     const jobRef = await page.evaluate(() => window.uploadProof.createJob());
+    const jobReadSignatures = [];
+    const jobsRoute = `${origin}/v1/jobs?*`;
+    await page.route(jobsRoute, async (route) => {
+      assert.equal(route.request().method(), "GET");
+      jobReadSignatures.push(route.request().headers()["signature-input"]);
+      // Let the API consume each nonce before substituting a temporary failure.
+      const response = await route.fetch();
+      assert.equal(response.status(), 200);
+      if (jobReadSignatures.length === 1) {
+        await route.fulfill({ status: 503, headers: { "content-type": "text/plain", "retry-after": "1" }, body: "Service unavailable" });
+      } else {
+        await route.fulfill({ response });
+      }
+    });
     await page.getByRole("button", { name: "Refresh jobs", exact: true }).click();
     await page.getByRole("button", { name: "Select Browser Upload attachment proof", exact: true }).locator("..").click();
+    await page.unroute(jobsRoute);
+    assert.equal(jobReadSignatures.length, 2, "Jobs must recover without a manual second refresh.");
+    assert.ok(jobReadSignatures.every(Boolean));
+    assert.notEqual(jobReadSignatures[0], jobReadSignatures[1], "Retries must receive fresh signatures accepted by the API.");
+    t.diagnostic("Production Jobs recovered from HTTP 503 using a fresh signed request accepted by the real API.");
     const jobDetails = page.getByRole("region", { name: "Job details", exact: true });
     await jobDetails.getByText("0 uploads selected", { exact: true }).waitFor();
     await jobDetails.getByRole("button", { name: "Edit upload selection", exact: true }).click();

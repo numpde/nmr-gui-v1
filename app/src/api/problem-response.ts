@@ -71,6 +71,7 @@ export type ProblemResponseContractIssue =
 export type ProblemResponseEvidence = Readonly<{
   problem: ApiProblem;
   problemSource: DecodedProblemResponse["source"];
+  retryAfterMs?: number;
   contractIssues?: readonly ProblemResponseContractIssue[];
 }>;
 
@@ -99,6 +100,7 @@ export function problemResponseEvidence(
   return Object.freeze({
     problem: Object.freeze({ ...response.problem }),
     problemSource: response.problemSource,
+    ...(response.retryAfterMs === undefined ? {} : { retryAfterMs: response.retryAfterMs }),
     ...(response.contractIssues === undefined
       ? {}
       : { contractIssues: Object.freeze([...response.contractIssues]) })
@@ -106,9 +108,33 @@ export function problemResponseEvidence(
 }
 
 export function problemSummary(problem: ApiProblem): string {
-  return problem.detail === undefined
+  const summary = problem.detail === undefined
     ? problem.title
     : `${problem.title}: ${problem.detail}`;
+  const explanation = temporaryServiceExplanation(problem.status);
+  if (explanation === undefined) return summary;
+  const punctuation = /[.!?]$/.test(summary) ? "" : ".";
+  return `${summary}${punctuation} ${explanation}`;
+}
+
+/** Read failures may recommend another attempt; mutation callers retain their own recovery instructions. */
+export function readProblemSummary(response: Readonly<{ problem: ApiProblem; retryAfterMs?: number }>): string {
+  const summary = problemSummary(response.problem);
+  if (temporaryServiceExplanation(response.problem.status) === undefined) return summary;
+  if (response.retryAfterMs !== undefined && response.retryAfterMs > 0) {
+    return `${summary} Wait at least ${Math.ceil(response.retryAfterMs / 1000)} seconds before retrying.`;
+  }
+  return `${summary} Try again shortly.`;
+}
+
+function temporaryServiceExplanation(status: number): string | undefined {
+  switch (status) {
+    case 429: return "The API is limiting requests.";
+    case 502: return "The gateway received an invalid response from the API.";
+    case 503: return "The API may be busy or a required service may be unavailable.";
+    case 504: return "The gateway timed out waiting for the API.";
+    default: return undefined;
+  }
 }
 
 /** Represent a status-only failure when no trustworthy Problem body is available. */

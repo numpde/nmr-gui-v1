@@ -14,6 +14,13 @@ const MESSAGES = {
 } satisfies SignedReadFailureMessages;
 
 describe("signed read failure mapping", () => {
+  it("retains the server retry delay through read failure mapping", () => {
+    expect(mapSignedReadFailure({
+      kind: "problem", httpStatus: 503, problemSource: "fallback",
+      problem: { status: 503, title: "HTTP 503" }, retryAfterMs: 7000
+    }, MESSAGES)).toMatchObject({ status: "problem", retryAfterMs: 7000 });
+  });
+
   it("owns non-response transport outcomes and public copy", () => {
     const outcomes = [
       mapSignedReadFailure(

@@ -1,4 +1,5 @@
 /** Executes signed requests while owning response limits, policy, and cancellation. */
+import { retryAfterMilliseconds } from "./retry-after";
 import { isMediaType } from "../protocol/media-type";
 import {
   requireNmrSignedRequestMethod,
@@ -61,6 +62,7 @@ type SignedFetchFailure =
       problem: ApiProblem;
       problemSource: "problem-json" | "informative-problem-json" | "fallback";
       contractIssues?: readonly ProblemResponseContractIssue[];
+      retryAfterMs?: number;
     }
   | { kind: "network-error" }
   | { kind: "timeout" };
@@ -238,6 +240,7 @@ async function executeSignedFetch(
     httpStatus: number;
     contractIssues: readonly ProblemResponseContractIssue[];
     requestId?: string;
+    retryAfterMs?: number;
   } | null = null;
   const timeoutOutcome = (): SignedFetchFailure =>
     receivedNonSuccess === null
@@ -245,7 +248,8 @@ async function executeSignedFetch(
       : problemFailureFromStatus(
           receivedNonSuccess.httpStatus,
           withContractIssue(receivedNonSuccess.contractIssues, "body"),
-          receivedNonSuccess.requestId
+          receivedNonSuccess.requestId,
+          receivedNonSuccess.retryAfterMs
         );
   let resolveTimeout!: (result: SignedFetchFailure) => void;
   const timeoutResult = new Promise<SignedFetchFailure>((resolve) => {
@@ -270,11 +274,12 @@ async function executeSignedFetch(
       problemResponse,
       transportController.signal,
       fetchImpl,
-      (httpStatus, contractIssues, requestId) => {
+      (httpStatus, contractIssues, requestId, retryAfterMs) => {
         receivedNonSuccess = {
           httpStatus,
           contractIssues: [...contractIssues],
-          ...(requestId === undefined ? {} : { requestId })
+          ...(requestId === undefined ? {} : { requestId }),
+          ...(retryAfterMs === undefined ? {} : { retryAfterMs })
         };
       }
     )
@@ -402,7 +407,8 @@ async function performSignedFetch(
   observeNonSuccessStatus: (
     httpStatus: number,
     contractIssues: readonly ProblemResponseContractIssue[],
-    requestId: string | undefined
+    requestId: string | undefined,
+    retryAfterMs: number | undefined
   ) => void
 ): Promise<SignedJsonFetchResult | SignedNoContentFetchResult> {
     const signedRequest = request.signedRequest;
@@ -450,6 +456,7 @@ async function performSignedFetch(
     ) {
       problemContractIssues.push("content-type");
     }
+    const retryAfterMs = retryAfterMilliseconds(response.headers.get("retry-after"));
     const responseRequestId = response.headers.get("x-request-id");
     const validResponseRequestId =
       problemContract !== null && problemContract.isRequestId(responseRequestId)
@@ -465,7 +472,8 @@ async function performSignedFetch(
       observeNonSuccessStatus(
         response.status,
         problemContractIssues,
-        validResponseRequestId
+        validResponseRequestId,
+        retryAfterMs
       );
     }
     if (response.ok && success.kind === "no-content") {
@@ -540,7 +548,8 @@ async function performSignedFetch(
         return problemFailureFromStatus(
           response.status,
           [...problemContractIssues, "body"],
-          validResponseRequestId
+          validResponseRequestId,
+          retryAfterMs
         );
       }
       if (error instanceof ResponseTooLargeError) {
@@ -587,6 +596,7 @@ async function performSignedFetch(
       kind: "problem",
       httpStatus: response.status,
       problemSource: decoded.source,
+      ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
       problem:
         decoded.source !== "problem-json" && validResponseRequestId !== undefined
           ? { ...decoded.problem, requestId: validResponseRequestId }
@@ -604,13 +614,15 @@ function isJsonContentType(contentType: string | null): boolean {
 function problemFailureFromStatus(
   httpStatus: number,
   contractIssues: readonly ProblemResponseContractIssue[] = [],
-  requestId?: string
+  requestId?: string,
+  retryAfterMs?: number
 ): SignedFetchFailure {
   const problem = httpStatusProblem(httpStatus);
   return {
     kind: "problem",
     httpStatus,
     problemSource: "fallback",
+    ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
     problem:
       requestId === undefined
         ? problem
