@@ -219,6 +219,7 @@ help:
 		'  make tests/unit                              Typecheck the app and run unit tests.' \
 		'  make tests/repo-checks                       Run repository posture checks.' \
 		'  make tests/browser                           Exercise production browser boundaries and dev/web molecule rendering.' \
+		'  make tests/browser/startup                   Load both workspaces through the real Vite source graph.' \
 		'  make tests/signed-job-lifecycle              Exercise one real signed Job lifecycle in Chromium against an ephemeral API.' \
 		'  make tests/signed-upload-lifecycle           Prove browser Upload transfer and recovery against a disposable API and store.' \
 		'    NMR_API_TEST_REVISION=<commit>             Select an API revision matching api-contract; defaults to its local origin/main ref.' \
@@ -935,6 +936,7 @@ _tests/unit:
 		$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests
 
 tests/repo-checks: guard-reviewed-top-level runtime/compose/check guard-npm-deps-build-fingerprint-valid
+	@tests/integration/test-api-contract-mount-guard.sh
 	@tests/integration/test-molecule-reference-receipt.sh
 	@tests/integration/test-npm-deps-build-fingerprint.sh
 	@tests/integration/test-npm-deps-image-pruning-cleanup.sh
@@ -952,6 +954,15 @@ _tests/repo-checks:
 tests/browser: guard-molecule-reference-receipt
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/browser)
 
+.PHONY: tests/browser/startup _tests/browser/startup
+tests/browser/startup:
+	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/browser/startup)
+
+_tests/browser/startup: guard-docker-base-images/browser-present _web/image/build-from-source
+	$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) build browser-tests
+	@$(MAKE) --no-print-directory guard-project-ownership/browser
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/browser/production BROWSER_TEST_ARGUMENTS=tests/e2e/workspace-dev-startup.test.mjs)
+
 tests/signed-job-lifecycle:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/signed-job-lifecycle)
 
@@ -968,7 +979,8 @@ _tests/signed-job-lifecycle _tests/signed-upload-lifecycle: guard-docker-base-im
 	NPM_DEPS_IMAGE='$(NPM_DEPS_IMAGE)' \
 	WEB_IMAGE='$(WEB_IMAGE)' \
 	NMR_API_REPO='$(NMR_API_REPO)' \
-		tests/system/rehearse-signed-job-lifecycle.sh $(SIGNED_LIFECYCLE_SCENARIO)
+		$(LOCAL_DOCKER_LOCK) npm-deps -- \
+			tests/system/rehearse-signed-job-lifecycle.sh $(SIGNED_LIFECYCLE_SCENARIO)
 
 guard-molecule-reference-receipt:
 	@$(MOLECULE_REFERENCE_RECEIPT_TOOL) --check $(MOLECULE_REFERENCE_RECEIPT) $(DOCKER_BASE_IMAGE_PLAYWRIGHT)
@@ -978,7 +990,7 @@ _tests/browser: guard-docker-base-images/browser-present _web/image/build-from-s
 	$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) build browser-tests
 	$(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_COMPOSE) build web
 	@$(MAKE) --no-print-directory guard-project-ownership/browser
-	@$(MAKE) --no-print-directory _tests/browser/production
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/browser/production)
 	@$(MAKE) --no-print-directory _tests/browser/depiction
 
 _tests/browser/production:
@@ -987,7 +999,7 @@ _tests/browser/production:
 		cleanup_status=0; \
 		trap - EXIT INT TERM; \
 		if [ "$$status" -ne 0 ]; then \
-			$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) logs web >&2 || true; \
+			$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) logs dev web >&2 || true; \
 		fi; \
 		$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) \
 			down --remove-orphans >/dev/null 2>&1 || cleanup_status="$$?"; \
@@ -1000,9 +1012,9 @@ _tests/browser/production:
 	$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) \
 		down --remove-orphans >/dev/null; \
 	$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) \
-		up --detach --no-build --pull never --wait --wait-timeout 20 web; \
+		up --detach --no-build --pull never --wait --wait-timeout 40 dev web; \
 	$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) \
-		run --rm --no-deps browser-tests
+		run --rm --no-deps browser-tests $(BROWSER_TEST_ARGUMENTS)
 
 _tests/browser/depiction:
 	@cleanup() { \
@@ -1552,8 +1564,27 @@ __api-contract/update-from-api-repo:
 		printf '%s\n' 'API contract snapshots changed while refresh was running; refusing to overwrite them.' >&2; \
 		exit 2; \
 	fi; \
+	if cmp -s "$$public_snapshot_tmp" "$(GUI_PUBLIC_CONTRACT_SNAPSHOT)" && \
+		cmp -s "$$credential_snapshot_tmp" "$(GUI_SIGNING_CONTRACT_SNAPSHOT)"; then \
+		printf '%s\n' 'API contract snapshots are unchanged.'; \
+		exit 0; \
+	fi; \
+	$(MAKE) --no-print-directory guard-api-contract-unmounted; \
 	$(API_CONTRACT_SNAPSHOT_PUBLISHER) "$$candidate_dir" api-contract; \
 	printf '%s\n' "API contract snapshots refreshed from nmr-api-v1 $$source_head."
+
+.PHONY: guard-api-contract-unmounted
+# Publication replaces the directory inode. The update recipe holds the npm
+# lock through this check and replacement; maintained mount consumers share it.
+guard-api-contract-unmounted:
+	@consumers="$$(docker ps --quiet --filter "volume=$$(realpath api-contract)")"; \
+	if [ -n "$$consumers" ]; then \
+		printf '%s\n' 'API contract refresh cannot replace a directory mounted by active containers.' \
+			'Replacing it would leave those containers attached to the old directory.' \
+			'Run the owning GUI lane down, refresh the snapshots, then bring that lane up again.' \
+			"Containers retaining the directory: $$consumers" >&2; \
+		exit 2; \
+	fi
 
 api-contract/check-from-api-repo:
 	@if ! source_head="$$(git -C "$(NMR_API_REPO)" rev-parse --verify 'HEAD^{commit}')"; then \

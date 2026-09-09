@@ -196,6 +196,36 @@ DOCKER_CONTEXT="$context" docker network create "$network" >/dev/null
 # Exercise both cold convergence and already-running convergence.
 NMR_TOPOLOGY=dev-local run_make integration/dev-local/up
 NMR_TOPOLOGY=dev-local run_make integration/dev-local/status
+# A no-op refresh preserves the directory; a changed refresh cannot replace it
+# while this Vite process still uses the mounted source graph.
+snapshot_identity="$(stat -c '%d:%i' api-contract)"
+run_make api-contract/update-from-api-repo
+[ "$(stat -c '%d:%i' api-contract)" = "$snapshot_identity" ]
+mounted_consumer="$(DOCKER_CONTEXT="$context" docker ps --quiet \
+  --filter "label=com.docker.compose.project=$dev_local_project" \
+  --filter 'label=com.docker.compose.service=dev')"
+[ -n "$mounted_consumer" ]
+# Whitespace changes the admitted artifact bytes without changing the schema.
+fixture_signing="$api_repo/nmr_api/security/user_private_signing_schema/user_private_signing.v1.schema.json"
+printf '\n' >>"$fixture_signing"
+git -C "$api_repo" add --all
+git -C "$api_repo" -c user.name=nmr-gui-runtime-rehearsal \
+  -c user.email=nmr-gui-runtime-rehearsal@example.invalid \
+  commit --quiet -m 'Change the contract fixture bytes'
+if run_make api-contract/update-from-api-repo >"$api_repo/blocked-refresh.log" 2>&1; then
+  printf '%s\n' 'Changed snapshot refresh succeeded while Vite still had the directory mounted.' >&2
+  exit 1
+fi
+grep -q 'API contract refresh.*active containers' \
+  "$api_repo/blocked-refresh.log"
+grep -Fq "$mounted_consumer" "$api_repo/blocked-refresh.log"
+[ "$(stat -c '%d:%i' api-contract)" = "$snapshot_identity" ]
+git diff --exit-code -- api-contract
+cp api-contract/user_private_signing.v1.schema.json "$fixture_signing"
+git -C "$api_repo" add "$fixture_signing"
+git -C "$api_repo" -c user.name=nmr-gui-runtime-rehearsal \
+  -c user.email=nmr-gui-runtime-rehearsal@example.invalid \
+  commit --quiet -m 'Restore the contract fixture bytes'
 NMR_TOPOLOGY=dev-local run_make integration/dev-local/up
 NMR_TOPOLOGY=dev-local run_make integration/dev-local/status
 run_make integration/dev-local/down

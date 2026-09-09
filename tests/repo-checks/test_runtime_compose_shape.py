@@ -65,7 +65,7 @@ _MODEL_IDENTITIES = {
     "production-browser": (
         "production browser",
         "nmr-gui-tests-browser",
-        frozenset({"browser-tests", "web"}),
+        frozenset({"browser-tests", "dev", "web"}),
     ),
     "depiction": (
         "depiction browser",
@@ -235,20 +235,29 @@ def assert_production_browser(config: dict[str, Any]) -> None:
 
     web = config["services"]["web"]
     browser = config["services"]["browser-tests"]
+    dev = config["services"]["dev"]
     if web.get("network_mode") != "none":
         raise AssertionError("production-shaped web must have no external network")
     if browser.get("network_mode") != "service:web":
         raise AssertionError("browser probe must share only the web network namespace")
+    if dev.get("network_mode") != "service:web":
+        raise AssertionError("Vite probe must share only the web network namespace")
+    limits = (dev.get("cpus"), dev.get("mem_limit"), dev.get("pids_limit"))
+    if limits != (1, "1073741824", 128):
+        raise AssertionError(
+            f"Vite startup proof CPU, memory and PID limits drifted: {limits!r}"
+        )
     if browser.get("command") != [
         "tests/e2e/csp-svg-presentation.test.mjs",
         "tests/e2e/startup-containment.test.mjs",
+        "tests/e2e/workspace-dev-startup.test.mjs",
         "tests/e2e/column-workspace-layout.test.mjs",
         "tests/e2e/workspace-pan-interaction.test.mjs",
         "tests/e2e/result-presentation-layout.test.mjs",
         "tests/e2e/card-press-feedback.test.mjs",
     ]:
         raise AssertionError("production browser proof inventory drifted")
-    for name, service in (("web", web), ("browser probe", browser)):
+    for name, service in (("web", web), ("browser probe", browser), ("Vite", dev)):
         if "ports" in service:
             raise AssertionError(f"production-shaped {name} must not publish host ports")
         if service.get("read_only") is not True:

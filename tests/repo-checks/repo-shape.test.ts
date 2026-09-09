@@ -2713,7 +2713,7 @@ describe("repository shape", () => {
     const makefile = readRepoFile("Makefile");
     const browserProofs = makeLogicalRecipeForTarget(makefile, "_tests/browser");
     expect(browserProofs)
-      .toContain("$(MAKE) --no-print-directory _tests/browser/production");
+      .toContain("$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/browser/production)");
     expect(browserProofs)
       .toContain("$(MAKE) --no-print-directory _tests/browser/depiction");
     expect(makeLogicalRecipeForTarget(

@@ -3,6 +3,24 @@ services:
     network_mode: none
     cpus: 0.5
 
+  dev:
+    extends:
+      file: dev.base.yml
+      service: dev
+    network_mode: service:web
+    cpus: 1.0
+    mem_limit: 1g
+    pids_limit: 128
+    environment:
+      NMR_API_ORIGIN: https://api.example.test:8443
+      NMR_GUI_TOPOLOGY: dev
+    healthcheck:
+      test: ["CMD", "/runtime/check-gui-health.sh", "dev"]
+      interval: 5s
+      timeout: 10s
+      retries: 4
+      start_period: 5s
+
   browser-tests:
     extends:
       file: browser.shared.yml
@@ -13,6 +31,7 @@ services:
     command:
       - tests/e2e/csp-svg-presentation.test.mjs
       - tests/e2e/startup-containment.test.mjs
+      - tests/e2e/workspace-dev-startup.test.mjs
       - tests/e2e/column-workspace-layout.test.mjs
       - tests/e2e/workspace-pan-interaction.test.mjs
       - tests/e2e/result-presentation-layout.test.mjs
