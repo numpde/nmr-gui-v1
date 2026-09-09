@@ -14,7 +14,6 @@ export type JobUploadSetReplacement = Readonly<{
 }>;
 export type JobUploadSetRecovery = Readonly<{
   scope: JobRequestScope;
-  intended: JobUploadSet;
   message: string;
 }>;
 export type JobUploadSetView =

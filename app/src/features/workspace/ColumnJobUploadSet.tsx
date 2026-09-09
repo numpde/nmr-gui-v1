@@ -1,5 +1,6 @@
 import type { UploadMetadata } from "../../api/upload-metadata";
 import { JOB_UPLOAD_SET_MAX_ITEMS } from "../../api/job-upload-set";
+import { DetailFacts } from "../../ui/DetailFacts";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardHeader } from "../../ui/DetailCardHeader";
 import { DetailCardContent } from "../../ui/DetailCardContent";
@@ -31,7 +32,12 @@ export function ColumnJobUploadSet({ job, state, ready, commands, uploads }: Pro
       <DetailCardContent>
         <p role="alert">{state.recovery.message}</p>
         <ColumnOpaqueIdentifier label="Job reference" value={state.recovery.scope.jobRef} />
-        <p>Select this Job and read its current attachment set before making another change.</p>
+        <DetailFacts>
+            <dt>API origin</dt><dd>{state.recovery.scope.apiOrigin}</dd>
+            <dt>Project</dt><dd><ColumnOpaqueIdentifier label="Recovery Project" value={state.recovery.scope.projectRef} /></dd>
+            <dt>Signed by</dt><dd><ColumnOpaqueIdentifier label="Recovery user" value={state.recovery.scope.principalRef} /></dd>
+          </DetailFacts>
+        <p>Use this user, API and Project, then select this Job and read its current attachments before making another change.</p>
         <button type="button" onClick={() => state.recovery !== null && commands.discardRecovery(state.recovery)}>Forget attachment recovery</button>
       </DetailCardContent>
     </DetailCard>}

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { DetailFacts } from "../../ui/DetailFacts";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardHeader } from "../../ui/DetailCardHeader";
 import { DetailCardContent } from "../../ui/DetailCardContent";
@@ -32,7 +33,12 @@ export function ColumnUploadTransfer({ state, scope, ready, commands }: Readonly
             <button type="button" disabled={!ready || scope === undefined || !uploadRecoveryMatchesScope(recovery, scope)}
               onClick={() => commands.retry(recovery)}>{recovery.retry === "republish" ? "Republish same file" : recovery.step.kind === "finalize" ? "Check finalization" : "Retry upload step"}</button>
           </>}
-          <p>Recovery belongs to {state.transfer.scope.projectRef} at {state.transfer.scope.apiOrigin}. Keep this tab open to retain the selected file.</p>
+          <DetailFacts>
+            <dt>API origin</dt><dd>{state.transfer.scope.apiOrigin}</dd>
+            <dt>Project</dt><dd><ColumnOpaqueIdentifier label="Recovery Project" value={state.transfer.scope.projectRef} /></dd>
+            <dt>Signed by</dt><dd><ColumnOpaqueIdentifier label="Recovery user" value={state.transfer.scope.principalRef} /></dd>
+          </DetailFacts>
+          <p>Use this user and Project at this API to resume. Keep this tab open to retain the selected file.</p>
           <p>Forgetting recovery releases the local file. It does not delete the Upload from the API.</p>
           <button type="button" onClick={() => commands.discard(recovery)}>Forget local upload recovery</button>
         </>}

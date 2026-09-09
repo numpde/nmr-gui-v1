@@ -92,7 +92,7 @@ export function createJobUploadSetController() {
     state.publish({
       view: { status: "error", scope: candidate.scope, message },
       recovery: unconfirmed
-        ? { scope: candidate.scope, intended: candidate.intended, message }
+        ? { scope: candidate.scope, message }
         : null
     });
   }
@@ -102,7 +102,6 @@ export function createJobUploadSetController() {
     const recovery = current.view.status === "updating"
       ? {
           scope: current.view.scope,
-          intended: current.view.intended,
           message: "The GUI stopped waiting for the attachment update. Read this Job's current attachments before changing them."
         }
       : current.recovery;

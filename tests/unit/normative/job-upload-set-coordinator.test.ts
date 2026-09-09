@@ -80,7 +80,7 @@ describe("Job attachment ownership and recovery", () => {
     expect(f.ports.runJobUploadSetReplace).toHaveBeenCalledTimes(1);
   });
 
-  it("retains handed-off intent across context changes and ignores late success", async () => {
+  it("retains the original Job recovery authority across context changes and ignores late success", async () => {
     let settle!: (result: Awaited<ReturnType<Ports["runJobUploadSetReplace"]>>) => void;
     const f = fixture("open", { runJobUploadSetReplace: vi.fn<Ports["runJobUploadSetReplace"]>(() => new Promise((resolve) => { settle = resolve; })) });
     f.coordinator.attach(await f.read(), f.job, upload);
@@ -88,7 +88,7 @@ describe("Job attachment ownership and recovery", () => {
     f.signedRequests.cancelAll();
     f.controller.resetForContext();
     const retained = f.controller.read();
-    expect(retained).toMatchObject({ view: { status: "idle" }, recovery: { scope, intended: refs } });
+    expect(retained).toMatchObject({ view: { status: "idle" }, recovery: { scope } });
     settle({ status: "success", httpStatus: 200, response: refs });
     await Promise.resolve();
     expect(f.controller.read()).toBe(retained);
