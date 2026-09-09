@@ -66,7 +66,7 @@ export function createUploadTransferCoordinator(ports: UploadTransferCoordinator
       if (!owns(attempt) || !signedRequests.isCurrent(request)) return undefined;
       const message = snapshot === undefined
         ? "The Upload request could not be prepared. No request was sent; retry this step."
-        : "The Upload request was sent, but its outcome could not be processed. Retry the same step.";
+        : "The Upload request outcome could not be confirmed. Retry the same step.";
       if (snapshot !== undefined) signedRequests.publishSettlement(freezeDeveloperSnapshot({ ...snapshot,
         outcome: { kind: "client", cause: "port-failure", message } }), request);
       return { status: snapshot === undefined ? "not-sent" : "unconfirmed", message };

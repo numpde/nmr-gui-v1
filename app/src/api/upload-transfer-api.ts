@@ -72,9 +72,11 @@ function requireUploadOperationUrl(url: string, ref: UploadRef, suffix: string):
 export async function runUploadCreate(request: SignedPostRequest & Readonly<{
   reservation: UploadReservation; principalRef: string;
 }>, fetchImpl: typeof fetch = globalThis.fetch): Promise<UploadMutationResult<UploadReceipt>> {
+  const reservation = { ...request.reservation };
+  const { principalRef } = request;
   const url = new URL(request.signedRequest.url);
   if (url.pathname !== "/v1/uploads" || url.search !== "" || url.hash !== "" ||
-    request.signedRequest.body !== buildUploadReservationBody(request.reservation)) {
+    request.signedRequest.body !== buildUploadReservationBody(reservation)) {
     throw new Error("Signed Upload reservation changed its route or original body.");
   }
   const result = await executeSignedJsonFetch(request, create.operation, fetchImpl);
@@ -85,21 +87,22 @@ export async function runUploadCreate(request: SignedPostRequest & Readonly<{
   const value = parsed.value;
   if (!hasExactKeys(value, ["schema_id", "upload_ref", "project_ref", "operation_ref", "request_fingerprint",
     "creator_ref", "byte_length", "created_at", "replayed"]) || value.schema_id !== createSchema ||
-    !isUploadRef(value.upload_ref) || value.project_ref !== request.reservation.projectRef ||
-    value.operation_ref !== request.reservation.operationRef || !isSha256Fingerprint(value.request_fingerprint) ||
-    !isPrincipalRef(value.creator_ref) || value.creator_ref !== request.principalRef ||
-    value.byte_length !== request.reservation.byteLength || !isPublicDateTimeString(value.created_at) ||
+    !isUploadRef(value.upload_ref) || value.project_ref !== reservation.projectRef ||
+    value.operation_ref !== reservation.operationRef || !isSha256Fingerprint(value.request_fingerprint) ||
+    !isPrincipalRef(value.creator_ref) || value.creator_ref !== principalRef ||
+    value.byte_length !== reservation.byteLength || !isPublicDateTimeString(value.created_at) ||
     value.replayed !== (result.httpStatus === 200)) return invalid();
   return { status: "success", httpStatus: result.httpStatus, response: {
-    uploadRef: value.upload_ref, projectRef: request.reservation.projectRef,
-    byteLength: request.reservation.byteLength, createdAt: value.created_at
+    uploadRef: value.upload_ref, projectRef: reservation.projectRef,
+    byteLength: reservation.byteLength, createdAt: value.created_at
   } };
 }
 
 export async function runUploadPublishCapability(request: SignedBodylessPostRequest & Readonly<{
   upload: UploadReceipt;
 }>, fetchImpl: typeof fetch = globalThis.fetch): Promise<UploadMutationResult<UploadPublicationGrant>> {
-  requireUploadOperationUrl(request.signedRequest.url, request.upload.uploadRef, "/publish-capability");
+  const upload = { ...request.upload };
+  requireUploadOperationUrl(request.signedRequest.url, upload.uploadRef, "/publish-capability");
   const result = await executeSignedJsonFetch(request, publish.operation, fetchImpl);
   const invalid = () => signedJsonMutationFailure(result, publish.isDefinitiveRejectionStatus);
   if (result.kind !== "response" || result.httpStatus !== 200) return invalid();
@@ -107,22 +110,23 @@ export async function runUploadPublishCapability(request: SignedBodylessPostRequ
   if (!parsed.ok || !isRecord(parsed.value)) return invalid();
   const value = parsed.value;
   if (!hasExactKeys(value, ["schema_id", "upload_ref", "method", "upload_url", "expected_byte_length", "capability", "expires_at"]) ||
-    value.schema_id !== publishSchema || value.upload_ref !== request.upload.uploadRef || value.method !== "PUT" ||
+    value.schema_id !== publishSchema || value.upload_ref !== upload.uploadRef || value.method !== "PUT" ||
     !storeUrl.matches(value.upload_url) || !matchesPublicStringShape(value.capability, capability) ||
-    value.expected_byte_length !== request.upload.byteLength || !isPublicDateTimeString(value.expires_at)) return invalid();
+    value.expected_byte_length !== upload.byteLength || !isPublicDateTimeString(value.expires_at)) return invalid();
   let url: URL;
   try { url = new URL(value.upload_url); } catch { return invalid(); }
   if (url.username !== "" || url.password !== "" || url.hash !== "" || url.protocol !== "https:") return invalid();
   return { status: "success", httpStatus: 200, response: {
-    uploadRef: request.upload.uploadRef, uploadUrl: value.upload_url,
-    capability: value.capability, expectedByteLength: request.upload.byteLength
+    uploadRef: upload.uploadRef, uploadUrl: value.upload_url,
+    capability: value.capability, expectedByteLength: upload.byteLength
   } };
 }
 
 export async function runUploadFinalize(request: SignedBodylessPostRequest & Readonly<{
   upload: UploadReceipt;
 }>, fetchImpl: typeof fetch = globalThis.fetch): Promise<UploadMutationResult<UploadFinalization>> {
-  requireUploadOperationUrl(request.signedRequest.url, request.upload.uploadRef, "/finalize");
+  const upload = { ...request.upload };
+  requireUploadOperationUrl(request.signedRequest.url, upload.uploadRef, "/finalize");
   const result = await executeSignedJsonFetch(request, finalize.operation, fetchImpl);
   const invalid = () => signedJsonMutationFailure(result, finalize.isDefinitiveRejectionStatus);
   if (result.kind !== "response" || result.httpStatus !== 200) return invalid();
@@ -130,11 +134,11 @@ export async function runUploadFinalize(request: SignedBodylessPostRequest & Rea
   if (!parsed.ok || !isRecord(parsed.value)) return invalid();
   const value = parsed.value;
   if (!hasExactKeys(value, ["schema_id", "upload_ref", "project_ref", "byte_length", "content_hash", "created_at", "finalized_at", "replayed"]) ||
-    value.schema_id !== finalizeSchema || value.upload_ref !== request.upload.uploadRef ||
-    value.project_ref !== request.upload.projectRef || value.byte_length !== request.upload.byteLength ||
-    value.created_at !== request.upload.createdAt || !isSha256Fingerprint(value.content_hash) ||
+    value.schema_id !== finalizeSchema || value.upload_ref !== upload.uploadRef ||
+    value.project_ref !== upload.projectRef || value.byte_length !== upload.byteLength ||
+    value.created_at !== upload.createdAt || !isSha256Fingerprint(value.content_hash) ||
     !isPublicDateTimeString(value.finalized_at) || typeof value.replayed !== "boolean") return invalid();
   return { status: "success", httpStatus: 200, response: {
-    ...request.upload, contentHash: value.content_hash, finalizedAt: value.finalized_at
+    ...upload, contentHash: value.content_hash, finalizedAt: value.finalized_at
   } };
 }

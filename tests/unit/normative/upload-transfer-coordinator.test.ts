@@ -44,6 +44,14 @@ function fixture(overrides: Partial<Ports> = {}) {
 }
 
 describe("Upload transfer recovery", () => {
+  it("does not claim transmission when recovery arming fails before invocation", async () => {
+    const f = fixture({ armTabLocalRecovery: () => { throw new Error("Could not arm recovery"); } });
+    f.coordinator.start(scope, file, "");
+    await vi.waitFor(() => expect(f.controller.read().status).toBe("recovery"));
+    expect(f.ports.runUploadCreate).not.toHaveBeenCalled();
+    expect(JSON.stringify(f.controller.read())).not.toContain("was sent");
+  });
+
   it("retains a timeout diagnosis without reporting a network failure", async () => {
     const f = fixture({ runUploadCreate: vi.fn<Ports["runUploadCreate"]>(async () => ({
       status: "unconfirmed", transportCause: "timeout", message: "No response arrived before the timeout."

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { requireOperationRef } from "../../../src/api/operation-ref";
 import { createApiClient } from "../../../src/api/client";
-import { buildUploadOperationUrl, runUploadFinalize, runUploadPublishCapability } from "../../../src/api/upload-transfer-api";
+import { buildUploadOperationUrl, buildUploadReservationBody, runUploadCreate, runUploadFinalize, runUploadPublishCapability } from "../../../src/api/upload-transfer-api";
 import { runUploadBytePublication } from "../../../src/api/upload-byte-publication";
 import { isUploadRef } from "../../../src/api/upload-metadata";
 import { importClientSigningJson } from "../../../src/auth/client-signing-credential";
@@ -70,4 +71,45 @@ describe("Upload transfer API boundaries", () => {
     expect(await runUploadBytePublication({ file: new Blob(["abc"]), grant, signal: new AbortController().signal },
       vi.fn(async () => response))).toEqual({ status: "success", httpStatus: 201 });
   });
+});
+
+it.each(["publish-capability", "finalize"] as const)(
+  "keeps %s receipt correlation bound to the original Upload across transport", async (operation) => {
+    const original = { ...upload };
+    const input = { ...await request(operation), upload: original };
+    const fetchImpl = vi.fn(async () => {
+      original.uploadRef = `upload:sha256:${"d".repeat(64)}` as typeof original.uploadRef;
+      original.byteLength = 999;
+      return jsonResponse(operation === "publish-capability" ? grantBody : {
+        schema_id: "nmr.upload.finalize.response.v1", upload_ref: upload.uploadRef,
+        project_ref: upload.projectRef, byte_length: upload.byteLength,
+        content_hash: `sha256:${"b".repeat(64)}`, created_at: upload.createdAt,
+        finalized_at: "2026-09-09T00:01:00Z", replayed: false
+      });
+    });
+    const result = operation === "publish-capability"
+      ? await runUploadPublishCapability(input, fetchImpl)
+      : await runUploadFinalize(input, fetchImpl);
+    expect(result).toMatchObject({ status: "success", response: { uploadRef: upload.uploadRef } });
+    if (operation === "finalize") expect(result).toMatchObject({ response: { byteLength: upload.byteLength } });
+  }
+);
+
+it("keeps reservation receipt correlation bound to the signed request across transport", async () => {
+  const reservation = { operationRef: requireOperationRef("test operation", "operation:upload-one"),
+    projectRef: upload.projectRef, byteLength: upload.byteLength, description: "" };
+  const signedRequest = await preparer.json({ credential, expectedApiOrigin: api.origin,
+    method: "POST", url: api.url("/v1/uploads"), body: buildUploadReservationBody(reservation) });
+  const result = await runUploadCreate({ signedRequest, reservation, principalRef: credential.principalRef,
+    expectedApiOrigin: api.origin, signal: new AbortController().signal }, vi.fn(async () => {
+      reservation.projectRef = projectRef("project:changed");
+      reservation.byteLength = 999;
+      return publicApiResponse(JSON.stringify({
+        schema_id: "nmr.upload.create.response.v1", upload_ref: upload.uploadRef,
+        project_ref: upload.projectRef, operation_ref: "operation:upload-one",
+        request_fingerprint: `sha256:${"c".repeat(64)}`, creator_ref: credential.principalRef,
+        byte_length: upload.byteLength, created_at: upload.createdAt, replayed: false
+      }), { status: 201, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    }));
+  expect(result).toMatchObject({ status: "success", response: upload });
 });
