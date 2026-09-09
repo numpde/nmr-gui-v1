@@ -25,7 +25,7 @@ it("requires a fresh visible File selection after completion and scopes complete
     createdAt: "2026-09-09T00:00:00Z", finalizedAt: "2026-09-09T00:01:00Z", contentHash: `sha256:${"b".repeat(64)}` });
   view.rerender(<ColumnUploadTransfer state={controller.read()} scope={scope} ready commands={commands} />);
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(true);
-  expect(screen.getByText("Upload finalized.")).toBeTruthy();
+  expect(screen.getByRole("img", { name: "Upload finalized" })).toBeTruthy();
   view.rerender(<ColumnUploadTransfer state={controller.read()} scope={{ ...scope, projectRef: projectRef("project:other") }} ready commands={commands} />);
-  expect(screen.queryByText("Upload finalized.")).toBeNull();
+  expect(screen.queryByRole("img", { name: "Upload finalized" })).toBeNull();
 });

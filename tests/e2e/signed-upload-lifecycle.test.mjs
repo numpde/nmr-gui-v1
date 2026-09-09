@@ -74,7 +74,7 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
       assert.equal(response.status(), 201);
       const receipt = await response.json();
       guiUploadRefs.push(receipt.upload_ref);
-      await uploadsColumn.getByText("Upload finalized.", { exact: true }).waitFor();
+      await uploadsColumn.getByRole("img", { name: "Upload finalized", exact: true }).waitFor();
       assert.equal(await uploadsColumn.getByRole("button", { name: "Upload file", exact: true }).isDisabled(), true);
       const metadata = await page.evaluate((ref) => window.uploadProof.readMetadata(ref), receipt.upload_ref);
       assert.equal(metadata.content_hash, contentHash);
@@ -90,7 +90,7 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     await page.getByRole("button", { name: "Refresh jobs", exact: true }).click();
     await page.getByRole("button", { name: "Select Browser Upload attachment proof", exact: true }).locator("..").click();
     await uploadsColumn.getByRole("button", { name: "Read Job attachments", exact: true }).click();
-    await uploadsColumn.getByText("0 attached Uploads.", { exact: true }).waitFor();
+    await uploadsColumn.getByText("0 attachments", { exact: true }).waitFor();
     await uploadsColumn.getByRole("button", { name: `Attach ${guiUploadRefs[0]} to Job`, exact: true }).click();
     await uploadsColumn.getByRole("button", { name: `Detach ${guiUploadRefs[0]} from Job`, exact: true }).waitFor();
     let replacementCount = 0;
@@ -101,9 +101,9 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     try {
       await loseSuccessResponse(page, `${origin}/v1/jobs/${jobRef}/uploads`, "PUT", 200,
         () => uploadsColumn.getByRole("button", { name: `Attach ${guiUploadRefs[1]} to Job`, exact: true }).click());
-      await uploadsColumn.getByRole("button", { name: "Forget attachment recovery", exact: true }).waitFor();
+      await uploadsColumn.getByText("Attachment update unconfirmed", { exact: true }).waitFor();
       await uploadsColumn.getByRole("button", { name: "Read Job attachments", exact: true }).click();
-      await uploadsColumn.getByText("2 attached Uploads.", { exact: true }).waitFor();
+      await uploadsColumn.getByText("2 attachments", { exact: true }).waitFor();
       for (const ref of guiUploadRefs) {
         await uploadsColumn.getByRole("button", { name: `Detach ${ref} from Job`, exact: true }).waitFor();
       }
@@ -117,7 +117,7 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     t.diagnostic("Production attachment controls preserved the complete set and recovered lost PUT success by readback.");
 
     await uploadsColumn.getByRole("button", { name: `Detach ${guiUploadRefs[0]} from Job`, exact: true }).click();
-    await uploadsColumn.getByText("1 attached Uploads.", { exact: true }).waitFor();
+    await uploadsColumn.getByText("1 attachment", { exact: true }).waitFor();
     const detachedSet = await page.evaluate((ref) => window.uploadProof.readAttachments(ref), jobRef);
     assert.deepEqual(detachedSet.upload_refs, [guiUploadRefs[1]]);
     t.diagnostic("Production detachment removed only the selected Upload from the complete set.");

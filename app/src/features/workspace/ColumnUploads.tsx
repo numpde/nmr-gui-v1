@@ -13,6 +13,7 @@ import { DetailCardContent } from "../../ui/DetailCardContent";
 import { DetailCardHeader } from "../../ui/DetailCardHeader";
 import { DetailFacts } from "../../ui/DetailFacts";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
+import { formatByteCount } from "../../ui/format-byte-count";
 
 export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUploadCommands, ready }: Readonly<{
   state: UploadDirectoryState;
@@ -27,7 +28,7 @@ export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUp
     ? state : undefined;
   const uploads = uploadDirectoryItemsForScope(state, scope);
   const nextPage = uploadDirectoryPageTarget(state);
-  return <div className="column-workspace__content" data-horizontal-pan-background>
+  return <>
     <ColumnCollectionState current={current !== undefined} loading={current?.status === "running"}
       succeeded={current?.status === "success"} shownCount={uploads.length}
       labels={{ unknown: "Uploads unknown.", loading: "Loading uploads.", empty: "No uploads." }} />
@@ -37,7 +38,7 @@ export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUp
         <DetailCardContent>
           <ColumnOpaqueIdentifier value={upload.uploadRef} label="Upload reference" />
           <DetailFacts>
-            <dt>Size</dt><dd>{upload.byteLength} bytes</dd>
+            <dt>Size</dt><dd>{formatByteCount(upload.byteLength)}</dd>
             <dt>Finalized</dt><dd>{upload.finalizedAt ?? "Not finalized"}</dd>
           </DetailFacts>
           <ColumnUploadAttachmentAction upload={upload} job={job} state={jobUploadSet} ready={ready} commands={jobUploadCommands} />
@@ -49,5 +50,5 @@ export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUp
         blocked={current.status === "running"}
         onClick={() => nextPage !== undefined && commands.read(nextPage)} />
     </>}
-  </div>;
+  </>;
 }

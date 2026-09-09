@@ -1868,7 +1868,6 @@ describe("ColumnWorkspace", () => {
       />
     );
     const uploadsForJob = within(screen.getByRole("region", { name: "Uploads" }));
-    expect(uploadsForJob.getByText("Attached to displayed Job.")).toBeTruthy();
     expect(uploadsForJob.getByLabelText(offPageUpload)).toBeTruthy();
     expect(uploadsForJob.getByRole("button", { name: `Detach ${listedUpload} from Job` })).toBeTruthy();
     const providersWithSelectedJob = screen.getByRole("region", {
@@ -1893,7 +1892,6 @@ describe("ColumnWorkspace", () => {
     });
     expect(newJobSelection.getAttribute("aria-pressed")).toBe("true");
     expect(uploadsForJob.getByText("Shared Project spectrum")).toBeTruthy();
-    expect(uploadsForJob.queryByText("Attached to displayed Job.")).toBeNull();
     expect(uploadsForJob.queryByLabelText(offPageUpload)).toBeNull();
     expect(uploadsForJob.queryByRole("button", { name: "Read Job attachments" })).toBeNull();
     expect(uploadsForJob.queryByRole("button", { name: /Detach.*Job/ })).toBeNull();
@@ -1909,7 +1907,6 @@ describe("ColumnWorkspace", () => {
     });
     expect(draftDescription).toBe(document.activeElement);
     fireEvent.click(jobSelection);
-    expect(uploadsForJob.getByText("Attached to displayed Job.")).toBeTruthy();
     expect(uploadsForJob.getByLabelText(offPageUpload)).toBeTruthy();
     expect(uploadsForJob.getByRole("button", { name: `Detach ${listedUpload} from Job` })).toBeTruthy();
     const providersForSelectedJob = screen.getByRole("region", {

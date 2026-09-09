@@ -499,12 +499,16 @@
 .column-workspace__field {
   display: grid;
   gap: 0.35rem;
+  min-width: 0;
 }
 
-.column-workspace__field :where(textarea) {
+.column-workspace__field :where(textarea, input[type="file"]) {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
+}
+
+.column-workspace__field :where(textarea) {
   resize: vertical;
 }
 
