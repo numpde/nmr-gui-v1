@@ -65,7 +65,7 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
         page.waitForResponse((response) => response.request().method() === "POST" && response.url() === `${origin}/v1/uploads`),
         (async () => {
           if (losePublication) {
-            await loseSuccessResponse(page, `${origin}/upload/v1/uploads/*/bytes`, "PUT", 201, submit);
+            await replaceSuccessResponse(page, `${origin}/upload/v1/uploads/*/bytes`, "PUT", 201, submit);
             await uploadsColumn.getByRole("button", { name: "Finalize upload", exact: true }).click();
           } else {
             await submit();
@@ -89,22 +89,19 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
 
     const jobRef = await page.evaluate(() => window.uploadProof.createJob());
     const jobReadSignatures = [];
-    const jobsRoute = `${origin}/v1/jobs?*`;
-    await page.route(jobsRoute, async (route) => {
-      assert.equal(route.request().method(), "GET");
-      jobReadSignatures.push(route.request().headers()["signature-input"]);
-      // Let the API consume each nonce before substituting a temporary failure.
-      const response = await route.fetch();
-      assert.equal(response.status(), 200);
-      if (jobReadSignatures.length === 1) {
-        await route.fulfill({ status: 503, headers: { "content-type": "text/plain", "retry-after": "1" }, body: "Service unavailable" });
-      } else {
-        await route.fulfill({ response });
+    const countJobReads = (request) => {
+      if (request.method() === "GET" && request.url().startsWith(`${origin}/v1/jobs?`)) {
+        jobReadSignatures.push(request.headers()["signature-input"]);
       }
-    });
-    await page.getByRole("button", { name: "Refresh jobs", exact: true }).click();
-    await page.getByRole("button", { name: "Select Browser Upload attachment proof", exact: true }).locator("..").click();
-    await page.unroute(jobsRoute);
+    };
+    page.on("request", countJobReads);
+    try {
+      await replaceSuccessResponse(page, `${origin}/v1/jobs?*`, "GET", 200,
+        () => page.getByRole("button", { name: "Refresh jobs", exact: true }).click(), 503);
+      await page.getByRole("button", { name: "Select Browser Upload attachment proof", exact: true }).locator("..").click();
+    } finally {
+      page.off("request", countJobReads);
+    }
     assert.equal(jobReadSignatures.length, 2, "Jobs must recover without a manual second refresh.");
     assert.ok(jobReadSignatures.every(Boolean));
     assert.notEqual(jobReadSignatures[0], jobReadSignatures[1], "Retries must receive fresh signatures accepted by the API.");
@@ -129,7 +126,7 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     try {
       await jobDetails.getByRole("button", { name: "Edit upload selection", exact: true }).click();
       await uploadsColumn.getByRole("checkbox", { name: `Use ${guiUploadRefs[1]} for this Job`, exact: true }).check();
-      await loseSuccessResponse(page, `${origin}/v1/jobs/${jobRef}/uploads`, "PUT", 200,
+      await replaceSuccessResponse(page, `${origin}/v1/jobs/${jobRef}/uploads`, "PUT", 200,
         () => jobDetails.getByRole("button", { name: "Save upload selection", exact: true }).click());
       await jobDetails.getByText("Attachment update unconfirmed", { exact: true }).waitFor();
       await jobDetails.getByRole("button", { name: "Load upload selection", exact: true }).click();
@@ -179,7 +176,7 @@ async function browserFixtureBundle() {
   return result.output[0].code;
 }
 
-async function loseSuccessResponse(page, url, method, expectedStatus, action) {
+async function replaceSuccessResponse(page, url, method, expectedStatus, action, replacementStatus) {
   const session = await page.context().newCDPSession(page);
   let responseTimeout;
   const failures = [];
@@ -196,9 +193,17 @@ async function loseSuccessResponse(page, url, method, expectedStatus, action) {
           assert.equal(event.request.method, method);
           assert.equal(event.responseStatusCode, expectedStatus,
             "Response loss must follow a real successful server effect.");
-          await session.send("Fetch.failRequest", {
-            requestId: event.requestId, errorReason: "Aborted"
-          });
+          if (replacementStatus === undefined) {
+            await session.send("Fetch.failRequest", {
+              requestId: event.requestId, errorReason: "Aborted"
+            });
+          } else {
+            await session.send("Fetch.fulfillRequest", {
+              requestId: event.requestId, responseCode: replacementStatus,
+              responseHeaders: [{ name: "Content-Type", value: "text/plain" }, { name: "Retry-After", value: "1" }],
+              body: Buffer.from("Service unavailable").toString("base64")
+            });
+          }
           resolve();
         } catch (error) {
           reject(error);
