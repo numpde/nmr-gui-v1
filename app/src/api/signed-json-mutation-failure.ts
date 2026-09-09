@@ -1,9 +1,10 @@
+import { problemResponseEvidence, type ProblemResponseEvidence } from "./problem-response";
 import type { SignedJsonFetchResult } from "./signed-fetch-transport";
 
 export type SignedJsonMutationFailure = Readonly<{
   status: "rejected" | "unconfirmed";
   httpStatus?: number;
-  requestId?: string;
+  evidence?: ProblemResponseEvidence;
   transportCause?: "timeout" | "network-error";
   message: string;
 }>;
@@ -19,8 +20,7 @@ export function signedJsonMutationFailure(
     status: rejected ? "rejected" : "unconfirmed",
     ...(httpStatus === undefined ? {} : { httpStatus }),
     ...(result.kind === "timeout" || result.kind === "network-error" ? { transportCause: result.kind } : {}),
-    ...(result.kind === "problem" && result.problem.requestId !== undefined
-      ? { requestId: result.problem.requestId } : {}),
+    ...(result.kind === "problem" ? { evidence: problemResponseEvidence(result) } : {}),
     message: rejected
       ? `The API rejected the request (HTTP ${httpStatus}).`
       : httpStatus === undefined

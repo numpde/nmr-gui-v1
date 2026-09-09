@@ -41,7 +41,7 @@ describe("Upload transfer API boundaries", () => {
     const result = await runUploadFinalize(await request("finalize"), vi.fn(async () => publicApiResponse("broken", {
       status: 500, headers: { "content-type": "application/problem+json", "cache-control": "no-store", "x-request-id": "test-diagnosis" }
     })));
-    expect(result).toMatchObject({ status: "unconfirmed", httpStatus: 500, requestId: "test-diagnosis" });
+    expect(result).toMatchObject({ status: "unconfirmed", httpStatus: 500, evidence: { problem: { requestId: "test-diagnosis" } } });
   });
 
   it("rejects finalization for changed bytes or another Upload", async () => {

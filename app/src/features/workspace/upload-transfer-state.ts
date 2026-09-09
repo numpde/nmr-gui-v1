@@ -3,7 +3,7 @@ import type { SignedJsonMutationFailure } from "../../api/signed-json-mutation-f
 import type { ProjectRequestScope } from "./project-request-scope";
 
 export type UploadTransferFailure = SignedJsonMutationFailure | Readonly<{
-  status: "not-sent"; message: string; httpStatus?: never; requestId?: never;
+  status: "not-sent"; message: string; httpStatus?: never; evidence?: never;
 }>;
 
 export type UploadTransfer = Readonly<{

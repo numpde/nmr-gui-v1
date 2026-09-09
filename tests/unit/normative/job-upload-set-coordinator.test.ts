@@ -54,6 +54,20 @@ function fixture(state: "open" | "closed" | "cancelled" = "open", overrides: Par
 }
 
 describe("Job attachment ownership and recovery", () => {
+  it("retains the redacted reason for a denied attachment read", async () => {
+    const f = fixture("open", { runJobUploadSetRead: vi.fn<Ports["runJobUploadSetRead"]>(async () => ({
+      status: "authentication-failure", httpStatus: 401, problemSource: "problem-json",
+      problem: { status: 401, title: "Authentication required", detail: `Access denied for ${scope.projectRef}` }
+    })) });
+    f.coordinator.read(f.job);
+    await vi.waitFor(() => expect(f.controller.read().view.status).toBe("error"));
+    const view = f.controller.read().view;
+    if (view.status !== "error") throw new Error("Expected read failure.");
+    expect(view.message).toContain("Authentication required");
+    expect(view.message).not.toContain(scope.projectRef);
+    expect(view.message).not.toContain("Read them again");
+  });
+
   it("preserves off-page attachments and admits only one update from the observed set", async () => {
     const f = fixture();
     const observed = await f.read();

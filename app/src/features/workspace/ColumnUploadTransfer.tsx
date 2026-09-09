@@ -25,7 +25,7 @@ export function ColumnUploadTransfer({ state, scope, ready, commands }: Readonly
         }</p> : null}
         {recovery === undefined ? null : <>
           <p role="alert">{recovery.failure.message}</p>
-          {recovery.failure.requestId === undefined ? null : <p>Request ID: {recovery.failure.requestId}</p>}
+          {recovery.failure.evidence?.problem.requestId === undefined ? null : <p>Request ID: {recovery.failure.evidence?.problem.requestId}</p>}
           {recovery.retry === "operator" ? <OperatorUploadRecovery recovery={recovery}
             enabled={ready && scope !== undefined && uploadRecoveryMatchesScope(recovery, scope)}
             retry={() => commands.retryAfterDiagnosis(recovery)} /> : <>

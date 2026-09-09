@@ -1,3 +1,4 @@
+import { signedJsonMutationFailure } from "../../../src/api/signed-json-mutation-failure";
 import { projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 import type { ProblemResponseContractIssue } from "../../../src/api/problem-response";
@@ -5,6 +6,7 @@ import type { ProblemResponseContractIssue } from "../../../src/api/problem-resp
 import { JOB_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import type { JobListResult } from "../../../src/api/job-list";
 import {
+  developerSnapshotFromSignedJsonMutation,
   developerSnapshotFromReadFailure,
   developerSnapshotFromReadUpdate,
   developerSnapshotFromJobCreateResult,
@@ -29,6 +31,27 @@ const REQUEST: ReadDeveloperSnapshot = developerRequestSnapshot({
 });
 
 describe("developer request evidence", () => {
+  it("preserves admitted mutation problem provenance and renders redacted evidence", () => {
+    const failure = signedJsonMutationFailure({
+      kind: "problem", httpStatus: 500, problemSource: "problem-json",
+      problem: { status: 500, title: "Upload finalization failed", detail: "Inspect private-description",
+        code: "upload_finalize_failed", requestId: "request:private-description" },
+      contractIssues: ["cache-control"]
+    }, () => false);
+    const evidence = developerSnapshotFromSignedJsonMutation(failure, ["private-description"]);
+    expect(evidence.outcome).toMatchObject({
+      kind: "response", status: 500, certainty: "unconfirmed", problemSource: "problem-json",
+      code: "upload_finalize_failed", contractIssues: ["cache-control"], requestId: "request:[redacted]"
+    });
+    const text = developerSnapshotText({
+      ...developerRequestSnapshot({ owner: "upload-transfer", method: "POST", url: "https://api.example.test/v1/uploads", headers: {} }),
+      ...evidence
+    });
+    expect(text).toContain("Upload finalization failed");
+    expect(text).toContain("problem-json");
+    expect(text).not.toContain("private-description");
+  });
+
   it("snapshots nested evidence before publication", () => {
     const contractIssues: ProblemResponseContractIssue[] = ["content-type"];
     const snapshot = freezeDeveloperSnapshot({

@@ -1,3 +1,4 @@
+import { discoveryFailureFromResult } from "../discovery-failure";
 import type { ApiClient } from "../../../api/client";
 import { buildJobUploadSetBody, buildJobUploadSetUrl, type runJobUploadSetRead, type runJobUploadSetReplace } from "../../../api/job-upload-set";
 import type { UploadMetadata, UploadRef } from "../../../api/upload-metadata";
@@ -47,7 +48,11 @@ export function createJobUploadSetCoordinator(ports: JobUploadSetCoordinatorPort
       invoke: (signedRequest, signal) => ports.runJobUploadSetRead({ signedRequest, signal, expectedApiOrigin: scope.apiOrigin, jobRef: scope.jobRef }),
       accept: (result) => {
         if (result.status === "success") controller.completeRead(attempt, ports.readScope(), result.response);
-        else controller.failRead(attempt, ports.readScope(), "Job attachments could not be verified. Read them again before changing them.");
+        else {
+          const failure = discoveryFailureFromResult(result, secrets);
+          const reason = "message" in failure ? failure.message : failure.title;
+          controller.failRead(attempt, ports.readScope(), `Job attachments could not be read. ${reason}`);
+        }
         return developerSnapshotFromResult(result, secrets);
       },
       fail: () => controller.failRead(attempt, ports.readScope(), "Job attachments could not be loaded. Read them again before changing them.")

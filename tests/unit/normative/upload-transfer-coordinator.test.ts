@@ -109,7 +109,7 @@ describe("Upload transfer recovery", () => {
 
   it("requires explicit operator diagnosis before retrying finalization HTTP 500", async () => {
     const runUploadFinalize = vi.fn<Ports["runUploadFinalize"]>()
-      .mockResolvedValueOnce({ status: "unconfirmed", httpStatus: 500, requestId: "request:failure", message: "Diagnosis required." })
+      .mockResolvedValueOnce({ status: "unconfirmed", httpStatus: 500, evidence: { problem: { status: 500, title: "Internal error", requestId: "request:failure" }, problemSource: "problem-json" }, message: "Diagnosis required." })
       .mockResolvedValue({ status: "success", httpStatus: 200, response: finalized });
     const f = fixture({ runUploadFinalize });
     f.coordinator.start(scope, file, "");

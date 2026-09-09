@@ -108,10 +108,13 @@ export function developerSnapshotFromSignedJsonMutation(
 ): Pick<DeveloperSnapshot, "outcome"> {
   if (result.status === "success") return { outcome: { kind: "response", status: result.httpStatus } };
   const message = redactText(result.message, secrets);
+  if (result.httpStatus !== undefined && result.evidence !== undefined) {
+    return developerResponseOutcome(result.httpStatus, result.evidence, secrets,
+      result.status === "unconfirmed" ? { certainty: "unconfirmed", message } : undefined);
+  }
   if (result.httpStatus !== undefined) return { outcome: {
     kind: "response", status: result.httpStatus, summary: message, problemSource: "fallback",
-    ...(result.status === "unconfirmed" ? { certainty: "unconfirmed" as const } : {}),
-    ...(result.requestId === undefined ? {} : { requestId: redactText(result.requestId, secrets) })
+    ...(result.status === "unconfirmed" ? { certainty: "unconfirmed" as const } : {})
   } };
   return { outcome: result.transportCause === undefined
     ? { kind: "client", cause: "port-failure", message }
