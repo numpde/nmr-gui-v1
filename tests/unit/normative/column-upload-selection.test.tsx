@@ -35,7 +35,7 @@ it("keeps staged additions and off-page attachments editable after the metadata 
   } };
   render(<>
     <ColumnJobUploadSet identityColorKey={0} job={job} state={state} commands={actions} ready />
-    <ColumnUploads job={job} jobUploadSet={state} jobUploadCommands={actions} ready
+    <ColumnUploads identityColorKey={0} job={job} jobUploadSet={state} jobUploadCommands={actions} ready
       state={{ status: "success", scope, consumedCursors: [], page: { uploads: [], nextCursor: null } }}
       scope={scope} commands={{ read: vi.fn() }} />
   </>);
@@ -60,7 +60,7 @@ it("allows restoring an off-page removal without inventing Upload metadata", () 
   const state: JobUploadSetState = { recovery: null, view: {
     status: "editing", scope, uploadRefs: [refs[0]!], additions: [], removals: [refs[0]!]
   } };
-  render(<ColumnUploads job={job} jobUploadSet={state} jobUploadCommands={actions} ready
+  render(<ColumnUploads identityColorKey={0} job={job} jobUploadSet={state} jobUploadCommands={actions} ready
     state={{ status: "idle" }} scope={scope} commands={{ read: vi.fn() }} />);
   const checkbox = screen.getByRole<HTMLInputElement>("checkbox", { name: `Use ${refs[0]} for this Job` });
   expect(checkbox.checked).toBe(false);
@@ -77,7 +77,7 @@ it("retains recovery without a displayed Job and does not mark another Job's rea
   };
   render(<>
     <ColumnJobUploadSet identityColorKey={0} job={undefined} state={state} commands={actions} ready />
-    <ColumnUploads job={job} jobUploadSet={state} jobUploadCommands={actions} ready
+    <ColumnUploads identityColorKey={0} job={job} jobUploadSet={state} jobUploadCommands={actions} ready
       state={{ status: "idle" }} scope={scope} commands={{ read: vi.fn() }} />
   </>);
   expect(screen.getByText("Attachment update unconfirmed")).toBeTruthy();

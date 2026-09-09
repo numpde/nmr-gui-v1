@@ -547,6 +547,12 @@ function ColumnWorkspaceControls({
   setJobDetailsTarget: (target: ColumnJobDetailsTarget) => void;
   revealRelevantColumn: (intent: WorkspaceColumnNavigationIntent) => void;
 }>) {
+  const [uploadFormOpen, setUploadFormOpen] = useState(false);
+  const uploadTransferStatus = snapshot.uploadTransfer.status;
+  const uploadTransferActive = uploadTransferStatus === "running" || uploadTransferStatus === "recovery";
+  useEffect(() => {
+    if (uploadTransferStatus === "running" || uploadTransferStatus === "success") setUploadFormOpen(false);
+  }, [uploadTransferStatus]);
   const projectReadLocked = projectReadIsLocked(snapshot);
   const projectDiscovery = snapshot.projectScope.projectDiscovery;
   const projects = projectDiscovery.status === "idle"
@@ -1033,7 +1039,10 @@ function ColumnWorkspaceControls({
           />
         </div>
       </WorkspaceColumn>
-      <WorkspaceColumn id="uploads" actions={(
+      <WorkspaceColumn id="uploads" actions={<>
+        <ColumnSymbolButton label="Add upload" symbol="+" busy={false}
+          disabled={uploadFormOpen || uploadTransferActive || projectScope === undefined || snapshot.signingReadiness !== "ready"}
+          onClick={() => setUploadFormOpen(true)} />
         <ColumnRefreshButton label="Refresh uploads"
           busy={snapshot.uploads.status === "running" && snapshot.uploads.cursor === undefined}
           disabled={snapshot.projectScope.currentScope === undefined || snapshot.signingReadiness !== "ready" || snapshot.uploads.status === "running"}
@@ -1041,12 +1050,13 @@ function ColumnWorkspaceControls({
             const scope = snapshot.projectScope.currentScope;
             if (scope !== undefined) commands.uploads.read({ kind: "refresh", scope });
           }} />
-      )}>
+      </>}>
         <div className="column-workspace__content" data-horizontal-pan-background>
-          <ColumnUploadTransfer state={snapshot.uploadTransfer} scope={snapshot.projectScope.currentScope}
-            ready={snapshot.signingReadiness === "ready"} commands={commands.uploadTransfer} />
-
-          <ColumnUploads state={snapshot.uploads} scope={snapshot.projectScope.currentScope} commands={commands.uploads}
+          {!uploadFormOpen && !uploadTransferActive ? null : <ColumnUploadTransfer
+            state={snapshot.uploadTransfer} scope={snapshot.projectScope.currentScope}
+            ready={snapshot.signingReadiness === "ready"} commands={commands.uploadTransfer}
+            onCancel={() => setUploadFormOpen(false)} />}
+          <ColumnUploads identityColorKey={identityColorKey} state={snapshot.uploads} scope={snapshot.projectScope.currentScope} commands={commands.uploads}
             job={displayedJob} jobUploadSet={snapshot.jobScoped.uploadSet} jobUploadCommands={commands.jobUploadSet}
             ready={snapshot.signingReadiness === "ready"} />
         </div>

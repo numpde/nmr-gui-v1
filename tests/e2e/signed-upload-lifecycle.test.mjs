@@ -53,6 +53,7 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     const uploadsColumn = page.getByRole("region", { name: "Uploads", exact: true });
     const guiUploadRefs = [];
     for (const losePublication of [false, true]) {
+      await uploadsColumn.getByRole("button", { name: "Add upload", exact: true }).click();
       await uploadsColumn.getByLabel("File to upload", { exact: true }).setInputFiles({
         name: "gui-upload-proof.bin", mimeType: "application/octet-stream", buffer: bytes
       });
@@ -74,8 +75,8 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
       assert.equal(response.status(), 201);
       const receipt = await response.json();
       guiUploadRefs.push(receipt.upload_ref);
-      await uploadsColumn.getByRole("img", { name: "Upload finalized", exact: true }).waitFor();
-      assert.equal(await uploadsColumn.getByRole("button", { name: "Upload file", exact: true }).isDisabled(), true);
+      await uploadsColumn.getByRole("button", { name: "Add upload", exact: true }).and(page.locator(":enabled")).waitFor();
+      assert.equal(await uploadsColumn.getByRole("button", { name: "Upload file", exact: true }).count(), 0);
       const metadata = await page.evaluate((ref) => window.uploadProof.readMetadata(ref), receipt.upload_ref);
       assert.equal(metadata.content_hash, contentHash);
       assert.equal(metadata.byte_length, bytes.length);

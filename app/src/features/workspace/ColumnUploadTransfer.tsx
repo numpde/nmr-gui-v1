@@ -5,7 +5,7 @@ import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardHeader } from "../../ui/DetailCardHeader";
 import { DetailCardContent } from "../../ui/DetailCardContent";
 import { isUploadDescription } from "../../api/upload-metadata";
-import { sameProjectRequestScope, type ProjectRequestScope } from "./project-request-scope";
+import { type ProjectRequestScope } from "./project-request-scope";
 import { uploadRecoveryMatchesScope, type UploadTransferState } from "./upload-transfer-state";
 import type { WorkspaceCommands } from "./workspace-view";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
@@ -14,19 +14,20 @@ import { InlineDisclosure } from "../../ui/InlineDisclosure";
 import { StatusIcon } from "../../ui/StatusDisplay";
 import { formatByteCount } from "../../ui/format-byte-count";
 
-export function ColumnUploadTransfer({ state, scope, ready, commands }: Readonly<{
+export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel }: Readonly<{
   state: UploadTransferState; scope: ProjectRequestScope | undefined; ready: boolean;
   commands: WorkspaceCommands["uploadTransfer"];
+  onCancel: () => void;
 }>) {
   if (state.status === "running" || state.status === "recovery") {
     const recovery = state.status === "recovery" ? state : undefined;
     return <DetailCard>
+      <DetailCardContent>
       <DetailCardHeader accessory={recovery === undefined ? <StatusIcon
         mark="progress"
         label={state.step.kind === "reserve"
           ? "Reserving upload" : state.step.kind === "publish" ? "Publishing file" : "Finalizing upload"}
-      /> : null}>{state.transfer.file.name}</DetailCardHeader>
-      <DetailCardContent>
+      /> : null}><strong>{state.transfer.file.name}</strong></DetailCardHeader>
         <DetailCardMetadata>{formatByteCount(state.transfer.reservation.byteLength)}</DetailCardMetadata>
         {recovery === undefined ? null : <>
           <p role="alert">{recovery.failure.message}</p>
@@ -58,23 +59,22 @@ export function ColumnUploadTransfer({ state, scope, ready, commands }: Readonly
     </DetailCard>;
   }
   return <UploadFileForm key={scope === undefined ? "no-project" : `${scope.apiOrigin}/${scope.credentialRevision}/${scope.projectRef}`}
-    scope={scope} ready={ready} commands={commands}
-    finalized={state.status === "success" && scope !== undefined && sameProjectRequestScope(state.scope, scope)} />;
+    scope={scope} ready={ready} commands={commands} onCancel={onCancel} />;
 }
 
-function UploadFileForm({ scope, ready, commands, finalized }: Readonly<{
-  scope: ProjectRequestScope | undefined; ready: boolean; finalized: boolean;
+function UploadFileForm({ scope, ready, commands, onCancel }: Readonly<{
+  scope: ProjectRequestScope | undefined; ready: boolean; onCancel: () => void;
   commands: WorkspaceCommands["uploadTransfer"];
 }>) {
   const [file, setFile] = useState<File | null>(null);
   const [description, setDescription] = useState("");
   return <DetailCard>
-    <DetailCardHeader accessory={finalized ? <StatusIcon mark="success" label="Upload finalized" /> : null}>Upload a file</DetailCardHeader>
     <form onSubmit={(event) => {
       event.preventDefault();
       if (scope !== undefined && file !== null) commands.start(scope, file, description);
     }}>
       <DetailCardContent>
+        <DetailCardHeader><strong>New upload</strong></DetailCardHeader>
         <label className="column-workspace__field"><span>File</span><input type="file" aria-label="File to upload" disabled={!ready || scope === undefined}
           onChange={(event) => setFile(event.currentTarget.files?.[0] ?? null)} /></label>
         <label className="column-workspace__field"><span>Description</span><textarea aria-label="Upload description" value={description}
@@ -83,6 +83,7 @@ function UploadFileForm({ scope, ready, commands, finalized }: Readonly<{
         {file?.size === 0 ? <p role="alert">Select a nonempty file.</p> : null}
         <div className="column-workspace__actions">
           <button type="submit" disabled={!ready || scope === undefined || file === null || file.size === 0 || !isUploadDescription(description)}>Upload file</button>
+          <button type="button" onClick={onCancel}>Cancel</button>
         </div>
       </DetailCardContent>
     </form>

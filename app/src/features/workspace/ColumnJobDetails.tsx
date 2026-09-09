@@ -198,17 +198,16 @@ export function ColumnJobDetails({
                 providerSelectionEditActions={providerSelectionEditActions}
                 newFromSelected={newFromSelected}
                 lifecycleActions={lifecycleActions}
+                attachments={attachments}
               />
             )
           )}
         </>
       )}
-      {attachments}
-      {target === "selected-job" && selected !== null ? null : (
-        <ColumnJobActions>
-          {lifecycleActions}
-        </ColumnJobActions>
-      )}
+      {target === "selected-job" && selected !== null ? null : <>
+        {attachments}
+        <ColumnJobActions>{lifecycleActions}</ColumnJobActions>
+      </>}
     </div>
   );
 }
@@ -445,7 +444,8 @@ function SelectedJobDetails({
   providerSelectionActions,
   providerSelectionEditActions,
   newFromSelected,
-  lifecycleActions
+  lifecycleActions,
+  attachments
 }: Readonly<{
   selected: SelectedJobDetailsView;
   identityColorKey: number;
@@ -461,6 +461,7 @@ function SelectedJobDetails({
     onStart: () => void;
   }>;
   lifecycleActions: ReactNode;
+  attachments: ReactNode;
 }>) {
   const descriptionEditor = useSelectedJobDescriptionEditor(
     selected,
@@ -501,6 +502,7 @@ function SelectedJobDetails({
         actions={providerSelectionActions}
         editActions={providerSelectionEditActions}
       />
+      {attachments}
       <ColumnJobActions>
         <div className="column-workspace__actions">
           <ColumnSymbolButton

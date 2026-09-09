@@ -1,6 +1,7 @@
 import type { AnalysisKindRef } from "../api/analysis-kind-ref";
 import type { PrincipalRef } from "../api/principal-ref";
 import type { ProjectRef } from "../api/project-ref";
+import type { UploadRef } from "../api/upload-metadata";
 import type { ProviderRef } from "../api/provider-ref";
 
 const FNV_OFFSET_BASIS = 0x811c9dc5;
@@ -28,6 +29,13 @@ export function providerIdentityColor(
   key: number
 ): IdentityColorStyle {
   return identityColor(providerRef, key);
+}
+
+export function uploadIdentityColor(
+  uploadRef: UploadRef,
+  key: number
+): IdentityColorStyle {
+  return identityColor(uploadRef, key);
 }
 
 export function principalIdentityColor(
