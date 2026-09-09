@@ -57,7 +57,10 @@ it("keeps the selected identities stable on edit and undo, and shows intent whil
     expect(screen.getByRole("button", { name: "Save upload selection" }).getAttribute("aria-busy")).toBe("true");
     const cards = render(<ColumnUploads identityColorKey={0} job={job} jobUploadSet={saving}
       jobUploadCommands={commands()} ready state={directory} scope={scope} commands={{ read: vi.fn() }} />);
-    expect(within(cards.container).getByText("Not selected (saving)")).toBeTruthy();
+    const membership = within(cards.container).getByRole<HTMLInputElement>("checkbox");
+    expect(membership.checked).toBe(false);
+    expect(membership.disabled).toBe(true);
+    expect(membership.getAttribute("aria-busy")).toBe("true");
     cards.unmount();
   }
   view.rerender(renderState({ recovery: null, view: { status: "error", scope, message: "Could not read the selection." } }));
@@ -136,7 +139,9 @@ it("retains recovery without a displayed Job and does not mark another Job's rea
   expect(screen.getByText("Attachment update unconfirmed")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Edit upload selection" })).toBeNull();
   expect(screen.queryByText("Selection unconfirmed")).toBeNull();
-  expect(screen.getByText("Selected")).toBeTruthy();
+  const membership = screen.getByRole<HTMLInputElement>("checkbox");
+  expect(membership.checked).toBe(true);
+  expect(membership.disabled).toBe(true);
 });
 
 it("disables Save when a Job opens with a pending Upload in its draft", () => {

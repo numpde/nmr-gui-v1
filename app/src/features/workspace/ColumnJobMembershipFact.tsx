@@ -1,4 +1,4 @@
-import { StatusDisplay } from "../../ui/StatusDisplay";
+import { StatusDisplay, StatusMark } from "../../ui/StatusDisplay";
 
 export function ColumnJobMembershipFact({
   selected, editing, disabled, saving, unconfirmed, label, noun, onChange, disabledReason
@@ -16,23 +16,18 @@ export function ColumnJobMembershipFact({
   return <>
     <dt>For this Job</dt>
     <dd>
-      {editing ? (
-        <label className="column-job-selection-editor" title={disabledReason}>
-          <input type="checkbox" aria-label={label}
-            checked={selected === true} disabled={disabled}
-            onChange={(event) => onChange(event.currentTarget.checked)} />
-          <span>Use this {noun}</span>
-        </label>
-      ) : selected === null ? (
+      {selected === null ? (
         <StatusDisplay mark="unknown" label="Unknown" />
       ) : unconfirmed ? (
         <StatusDisplay mark="unknown" label="Selection unconfirmed" />
-      ) : saving ? (
-        <StatusDisplay mark="progress" label={`${selected ? "Selected" : "Not selected"} (saving)`} />
-      ) : selected ? (
-        <StatusDisplay mark="success" label="Selected" />
       ) : (
-        <StatusDisplay label="Not selected" />
+        <label className="column-job-selection-editor" title={disabledReason}>
+          <input type="checkbox" aria-label={label}
+            checked={selected} disabled={!editing || disabled || saving} aria-busy={saving}
+            onChange={(event) => onChange(event.currentTarget.checked)} />
+          <span>Use this {noun}</span>
+          {saving ? <StatusMark kind="progress" /> : null}
+        </label>
       )}
     </dd>
   </>;

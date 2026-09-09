@@ -856,8 +856,11 @@ describe("ColumnWorkspace", () => {
     });
     expect(within(savingProviderSelection).getByText("No providers selected."))
       .toBeTruthy();
-    expect(within(screen.getByRole("region", { name: "Providers" }))
-      .getByText("Not selected (saving)")).toBeTruthy();
+    const savingProviderMembership = within(screen.getByRole("region", { name: "Providers" }))
+      .getByRole<HTMLInputElement>("checkbox");
+    expect(savingProviderMembership.checked).toBe(false);
+    expect(savingProviderMembership.disabled).toBe(true);
+    expect(savingProviderMembership.getAttribute("aria-busy")).toBe("true");
     expectTransientMutationControl(
       savingProviderSelection,
       "Save provider selection"
@@ -1958,7 +1961,9 @@ describe("ColumnWorkspace", () => {
     }
     expect(within(historicalProviderCard).getByText("For this Job"))
       .toBeTruthy();
-    expect(within(historicalProviderCard).getByText("Selected")).toBeTruthy();
+    const historicalMembership = within(historicalProviderCard).getByRole<HTMLInputElement>("checkbox");
+    expect(historicalMembership.checked).toBe(true);
+    expect(historicalMembership.disabled).toBe(true);
     const missingHello = within(historicalProviderCard).getByText("Last hello").nextElementSibling;
     expect(missingHello?.tagName).toBe("DD");
     expect(within(missingHello as HTMLElement).getByText("Unknown")).toBeTruthy();
