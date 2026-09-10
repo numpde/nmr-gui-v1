@@ -29,9 +29,9 @@ it.each(["open-default", "missing-default", "required-state"])(
       >();
       const snapshot = original.clonePublicApiContractSnapshot();
       const components = snapshot.components as Record<string, unknown>;
-      const schemas = components.schemas as Record<string, Record<string, unknown>>;
+      const schemas = components.schemas as Record<"JobCreateRequestV1", Record<string, unknown>>;
       const request = schemas.JobCreateRequestV1;
-      const properties = request.properties as Record<string, Record<string, unknown>>;
+      const properties = request.properties as Record<"state", Record<string, unknown>>;
       if (drift === "open-default") properties.state.default = "open";
       if (drift === "missing-default") delete properties.state.default;
       if (drift === "required-state") {
