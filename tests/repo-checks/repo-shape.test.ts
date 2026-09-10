@@ -806,6 +806,8 @@ describe("repository shape", () => {
       "tests/unit",
       "tests/unit/adversarial",
       "tests/unit/helpers",
+      "tests/unit/fixtures",
+      "tests/unit/fixtures/upload-zip",
       "tests/unit/known_risks",
       "tests/unit/normative"
     ];

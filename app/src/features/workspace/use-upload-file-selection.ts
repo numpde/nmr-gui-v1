@@ -51,8 +51,8 @@ export function useUploadFileSelection() {
 
   function chooseFile(file: File | null): void {
     abortPreparation();
-    // Existing archives retain their bytes; empty files keep the form's validation.
-    if (file === null || file.size === 0 || /\.zip$/i.test(file.name)) {
+    // Empty files keep the form's validation.
+    if (file === null || file.size === 0) {
       setSelection({ kind: "selected", file });
     } else {
       prepare(file);

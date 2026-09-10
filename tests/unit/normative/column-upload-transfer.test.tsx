@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { signedJsonMutationFailure } from "../../../src/api/signed-json-mutation-failure";
 import { ColumnUploadTransfer } from "../../../src/features/workspace/ColumnUploadTransfer";
 import { createUploadTransferController } from "../../../src/features/workspace/upload-transfer-controller";
@@ -8,8 +8,12 @@ import { requireOperationRef } from "../../../src/api/operation-ref";
 import { isUploadRef } from "../../../src/api/upload-metadata";
 import { principalRef, projectRef } from "../helpers/public-api-refs";
 
-afterEach(cleanup);
-it("requires a fresh File after completion and resets inputs when the Project changes", () => {
+import { stubFileTransfer } from "../helpers/file-transfer";
+
+vi.mock("../../../src/features/workspace/upload-archive", () => ({ archiveUpload: async (file: File) => file }));
+beforeEach(stubFileTransfer);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+it("requires a fresh File after completion and resets inputs when the Project changes", async () => {
   const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1,
     principalRef: principalRef("principal:owner"), projectRef: projectRef("project:alpha") };
   const commands = { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() };
@@ -17,7 +21,7 @@ it("requires a fresh File after completion and resets inputs when the Project ch
   const file = new File(["abc"], "spectrum.zip");
   const view = render(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
   fireEvent.change(screen.getByLabelText("Choose file to upload"), { target: { files: [file] } });
-  expect(screen.getByText(file.name)).toBeTruthy();
+  await waitFor(() => expect(screen.getByText(file.name)).toBeTruthy());
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "Upload file" }));
   expect(commands.start).toHaveBeenCalledWith(scope, file, "");
@@ -61,7 +65,7 @@ it("explains a temporary API failure without losing upload uncertainty or disclo
   expect(commands.retry).not.toHaveBeenCalled();
 });
 
-it("prepares a dropped file and requires explicit submission", () => {
+it("prepares a dropped file and requires explicit submission", async () => {
   const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1,
     principalRef: principalRef("principal:owner"), projectRef: projectRef("project:alpha") };
   const commands = { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() };
@@ -71,15 +75,12 @@ it("prepares a dropped file and requires explicit submission", () => {
   const input = screen.getByLabelText<HTMLInputElement>("Choose file to upload");
   // jsdom has no native DataTransfer or writable FileList; browser proof covers that boundary.
   Object.defineProperty(input, "files", { writable: true, value: [] });
-  vi.stubGlobal("DataTransfer", class {
-    files: File[] = [];
-    items = { add: (file: File) => { this.files.push(file); } };
-  });
+
   try {
     fireEvent.drop(view.container.querySelector(".column-upload-form")!, { dataTransfer: {
       types: ["Files"], items: [{ kind: "file", getAsFile: () => selected }]
     } });
-    expect(screen.getByText("dropped.zip")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("dropped.zip")).toBeTruthy());
     expect(input.files?.[0]).toBe(selected);
     expect(commands.start).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Upload file" }));

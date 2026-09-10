@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { discoveryFailureFromResult } from "../../../src/features/workspace/discovery-failure";
@@ -41,6 +41,9 @@ import {
   projectRef,
   providerRef
 } from "../helpers/public-api-refs";
+
+import { stubFileTransfer } from "../helpers/file-transfer";
+vi.mock("../../../src/features/workspace/upload-archive", () => ({ archiveUpload: async (file: File) => file }));
 
 afterEach(() => {
   cleanup();
@@ -134,7 +137,8 @@ describe("ColumnWorkspace", () => {
     );
   });
 
-  it("composes the live columns, their commands, and horizontal motion", () => {
+  it("composes the live columns, their commands, and horizontal motion", async () => {
+    stubFileTransfer();
     const project = projectRef("project:alpha");
     const undescribedProject = projectRef(`project:${"x".repeat(40)}`);
     const analysis = analysisKindRef("reference");
@@ -538,7 +542,7 @@ describe("ColumnWorkspace", () => {
       target: { files: [new File(["spectrum"], "spectrum.zip")] }
     });
     fireEvent.change(uploads.getByLabelText("Upload description"), { target: { value: "Local description" } });
-    expect(uploads.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(false);
+    await waitFor(() => expect(uploads.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(false));
     fireEvent.click(uploads.getByRole("button", { name: "Cancel" }));
     expect(uploads.queryByLabelText("Choose file to upload")).toBeNull();
     expect(addUpload.disabled).toBe(false);

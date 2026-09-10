@@ -39,11 +39,14 @@ it("fails the whole preparation when a nested file cannot be read", async () => 
 
 it("stops after an outstanding directory read is cancelled", async () => {
   let accept!: FileSystemEntriesCallback;
+  let started!: () => void;
+  const reading = new Promise<void>(resolve => { started = resolve; });
   const root = { name: "root", isDirectory: true, createReader: () => ({
-    readEntries: (callback: FileSystemEntriesCallback) => { accept = callback; }
+    readEntries: (callback: FileSystemEntriesCallback) => { accept = callback; started(); }
   }) } as FileSystemDirectoryEntry;
   const controller = new AbortController();
   const pending = archiveUpload(root, controller.signal);
+  await reading;
   controller.abort();
   accept([file("late", "late")]);
   await expect(pending).rejects.toMatchObject({ name: "AbortError" });
@@ -60,11 +63,15 @@ it("captures an ordinary dropped file without packaging it", () => {
     .toEqual({ kind: "file", file: selected });
 });
 
-it("rejects ZIP64-sized source metadata before reading file bytes", async () => {
+it("rejects a source beyond the browser preparation limit before reading file bytes", async () => {
   const huge = { name: "huge", isDirectory: false,
-    file: (accept: FileCallback) => accept({ size: 0xffff_ffff } as File) } as FileSystemFileEntry;
+    file: (accept: FileCallback) => {
+      const source = new File([], "huge");
+      Object.defineProperty(source, "size", { value: 0xffff_ffff });
+      accept(source);
+    } } as FileSystemFileEntry;
   await expect(archiveUpload(folder("root", [huge]), new AbortController().signal))
-    .rejects.toThrow("Create a ZIP64 archive");
+    .rejects.toThrow("preparation limit of 4 GiB");
 });
 
 it("compresses file bytes losslessly across chunk boundaries", async () => {

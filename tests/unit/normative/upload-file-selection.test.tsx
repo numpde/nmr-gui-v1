@@ -14,10 +14,10 @@ it("keeps a replacement file when an earlier folder finishes preparing", async (
   const { result } = renderHook(useUploadFileSelection);
   act(() => result.current.drop(directoryDrop));
   expect(result.current.selection.kind).toBe("preparing");
-  const replacement = new File(["new"], "new.zip");
+  const replacement = new File([], "new.zip");
   act(() => result.current.chooseFile(replacement));
   expect(vi.mocked(archiveUpload).mock.calls[0]![1].aborted).toBe(true);
-  await act(async () => { finish(new File(["old"], "old.zip")); });
+  await act(async () => { finish(new File([], "old.zip")); });
   expect(result.current.selection).toEqual({ kind: "selected", file: replacement });
 });
 
@@ -32,7 +32,7 @@ it("aborts folder preparation when the owning form unmounts", () => {
 
 it("clears the previous selection when a drop is rejected", () => {
   const { result } = renderHook(useUploadFileSelection);
-  act(() => result.current.chooseFile(new File(["old"], "old.zip")));
+  act(() => result.current.chooseFile(new File([], "old.zip")));
   act(() => result.current.drop({ items: [] } as unknown as DataTransfer));
   expect(result.current.selection).toEqual({ kind: "failed", message: "Drop one file or one folder at a time." });
 });
@@ -49,12 +49,13 @@ it("compresses single files from the chooser and drops through the same preparat
   expect(vi.mocked(archiveUpload).mock.calls.map(call => call[0])).toEqual([source, source]);
 });
 
-it("preserves an existing ZIP without recompression", () => {
+it("verifies an existing ZIP before selecting the prepared result", async () => {
   const original = new File(["archive"], "data.ZIP");
+  vi.mocked(archiveUpload).mockResolvedValue(original);
   const { result } = renderHook(useUploadFileSelection);
-  act(() => result.current.chooseFile(original));
+  await act(async () => result.current.chooseFile(original));
   expect(result.current.selection).toEqual({ kind: "selected", file: original });
-  expect(archiveUpload).not.toHaveBeenCalled();
+  expect(archiveUpload).toHaveBeenCalledWith(original, expect.any(AbortSignal));
 });
 
 it("releases the native selection so the same file can be selected after preparation fails", async () => {
