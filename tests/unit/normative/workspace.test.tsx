@@ -2535,7 +2535,8 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Create job" }));
     expect(await screen.findByText(/Submitted \(201\):/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Open created Job" }));
-    await user.click(await screen.findByRole("button", { name: /View result/ }));
+    // Result discovery follows the selected Job's sequential signed reads.
+    await user.click(await screen.findByRole("button", { name: /View result/ }, { timeout: 3_000 }));
     await waitFor(() => expect(runJobAnalysisResultRead).toHaveBeenCalledOnce());
 
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
