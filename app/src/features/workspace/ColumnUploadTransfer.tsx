@@ -15,6 +15,7 @@ import { StatusIcon } from "../../ui/StatusDisplay";
 import { formatByteCount } from "../../ui/format-byte-count";
 import { FilePicker } from "../../ui/FilePicker";
 import { ColumnSymbolButton } from "./ColumnSymbolButton";
+import { useUploadFileSelection } from "./use-upload-file-selection";
 
 export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel }: Readonly<{
   state: UploadTransferState; scope: ProjectRequestScope | undefined; ready: boolean;
@@ -68,22 +69,46 @@ function UploadFileForm({ scope, ready, commands, onCancel }: Readonly<{
   scope: ProjectRequestScope | undefined; ready: boolean; onCancel: () => void;
   commands: WorkspaceCommands["uploadTransfer"];
 }>) {
-  const [file, setFile] = useState<File | null>(null);
+  const { selection, inputRef, chooseFile, drop } = useUploadFileSelection();
+  const file = selection.kind === "selected" ? selection.file : null;
+  const preparing = selection.kind === "preparing";
+  const [dragging, setDragging] = useState(false);
   const [description, setDescription] = useState("");
-  return <DetailCard className="column-upload-form">
+  const enabled = ready && scope !== undefined;
+  return <DetailCard className="column-upload-form" data-file-drag={dragging || undefined}
+    onDragOver={(event) => {
+      if (!event.dataTransfer.types.includes("Files")) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = enabled ? "copy" : "none";
+      setDragging(enabled);
+    }}
+    onDragLeave={(event) => {
+      if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+        setDragging(false);
+      }
+    }}
+    onDrop={(event) => {
+      if (!event.dataTransfer.types.includes("Files")) return;
+      event.preventDefault();
+      setDragging(false);
+      if (enabled) drop(event.dataTransfer);
+    }}>
     <form onSubmit={(event) => {
       event.preventDefault();
       if (scope !== undefined && file !== null) commands.start(scope, file, description);
     }}>
       <DetailCardContent>
-        <FilePicker label="Choose file to upload" prompt="Choose file" fileName={file?.name}
-          disabled={!ready || scope === undefined}
-          onChange={(event) => setFile(event.currentTarget.files?.[0] ?? null)} />
+        <FilePicker ref={inputRef} label="Choose file to upload"
+          prompt={preparing ? "Preparing folder…" : "Choose file"} fileName={file?.name}
+          disabled={!enabled}
+          onChange={(event) => chooseFile(event.currentTarget.files?.[0] ?? null)} />
+        <span className="column-workspace__state-label" role="status">{preparing ? "Preparing folder" : ""}</span>
         <textarea className="column-workspace__plain-textarea" rows={1}
           aria-label="Upload description" placeholder="Description (optional)" value={description}
           onChange={(event) => setDescription(event.currentTarget.value)} />
         {!isUploadDescription(description) ? <p role="alert">Use at most 4096 characters, without NUL or incomplete Unicode characters.</p> : null}
         {file?.size === 0 ? <p role="alert">Select a nonempty file.</p> : null}
+        {selection.kind === "failed" ? <p role="alert">{selection.message}</p> : null}
         <div className="column-workspace__actions">
           <button type="submit" disabled={!ready || scope === undefined || file === null || file.size === 0 || !isUploadDescription(description)}>Upload file</button>
           <ColumnSymbolButton label="Cancel" symbol="×" busy={false}

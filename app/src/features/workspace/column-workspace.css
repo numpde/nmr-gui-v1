@@ -269,6 +269,7 @@
 ):focus-visible,
 .column-workspace-root .file-picker:has(input:focus-visible),
 .column-upload-form:has(textarea:focus-visible),
+.column-upload-form[data-file-drag="true"],
 .column-workspace .detail-card:has(
   > [data-card-activation]:focus-visible
 ),
