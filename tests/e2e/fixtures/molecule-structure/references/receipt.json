@@ -2,16 +2,17 @@
   "schema": 2,
   "playwrightImage": "mcr.microsoft.com/playwright:v1.61.1-noble@sha256:5b8f294aff9041b7191c34a4bab3ac270157a28774d4b0660e9743297b697e48",
   "inputs": {
-    "app/package.json": "406809bd60a1aa797525e5d462470d75a69f2a42d3bcdfcd5fb0f778b85b0cdf",
-    "app/package-lock.json": "9d845294ebdcfd363279ae9d6ca9c125edebf94964eaa0c337c5d1c8c57f09b6",
+    "app/package.json": "5f6d7083235f926d9c9bc722cce267c6db1e861110ef992a16958c3baf22ba49",
+    "app/package-lock.json": "413d3415427bf7e2f7a1fcb8d7228d93d405e7fa0b9bab7beff63f00d5b5e8b0",
     "app/dependency-patches/smiles-drawer-svg-csp.mjs": "cb8eb893257afba34256966229fba0f550ef4d61eedf75671943039887969fc5",
     "app/src/assets/fonts/inter-4.1/Inter-Regular.ttf": "40d692fce188e4471e2b3cba937be967878f631ad3ebbbdcd587687c7ebe0c82",
-    "app/src/features/workspace/result-presentation/MoleculeStructure.tsx": "018041773d7acc5d47e24a0dead7fe347573bb6f1d812f5debbcee9eed63736a",
+    "app/src/features/workspace/result-presentation/MoleculeStructure.tsx": "b3c2526a1dfa1f5322502f96089634bd539e6cfffef42db57b050722f273eef8",
+    "app/src/features/workspace/result-presentation/result-presentation.css": "ef8806c7f3df86d11b92672f4bec4b6cdb25f0e3188021285b06dd31f95c43f6",
     "app/src/features/workspace/result-presentation/smiles-depiction-font.ts": "c4ffb1f4eb3f959dcad367473d0340d4c1a4465ba6325a6d107d5bb8551d7d05",
     "app/src/features/workspace/result-presentation/smiles-depiction-runtime.ts": "f7bc08627add75f4db1b544397061cefb34ed24a8830f8baa861b9191cd8eb8e",
-    "app/src/styles/app.css": "0d29370c3691e64495e3067f370ab5fb48bca220f1093d3ced0c922fd11d0bec",
-    "app/src/styles/palette.css": "3c5d6c2e458f853bf00470865319499705fdcfbad32f1dffe41f01b28e90b66b",
-    "app/depiction-fixture/main.tsx": "84b814a1df4a10613c6754ce77ad467e0bcc5b9ad117661f743ddaa0fa5104be",
+    "app/src/styles/app.css": "99b7b0bc5450ef74bbf45f0852a29ab61b5c1ac432ebe1b65edc380c074bbe67",
+    "app/src/styles/palette.css": "059068f628aaf0ef006c060b8c0a8200a39a83569a211e6acb528797c4621276",
+    "app/depiction-fixture/main.tsx": "1009bc7071386c9523df330b8520f3bd8fdc7300049d76c1fd6c8fd9275f640d",
     "tests/e2e/fixtures/molecule-structure/cases.json": "716336309689a2c4a93a752632a8f686038ed212be1fbe57efdf251eb9aa5a63",
     "tests/e2e/molecule-structure-visual.test.mts": "e48c621c5f130e7a338ae7d5d5bc25028684565c931ea3210d7b47efac21a27f"
   }

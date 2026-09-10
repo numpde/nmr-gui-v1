@@ -88,14 +88,14 @@ function RenderedMoleculeStructure({
             value={smiles}
             label="canonical SMILES"
           />
-        </span>
-        <span
-          className="molecule-depiction-smiles-info"
-          role="img"
-          aria-label={CANONICAL_SMILES_EXPLANATION}
-          title={CANONICAL_SMILES_EXPLANATION}
-        >
-          ⓘ
+          <span
+            className="molecule-depiction-smiles-info"
+            role="img"
+            aria-label={CANONICAL_SMILES_EXPLANATION}
+            title={CANONICAL_SMILES_EXPLANATION}
+          >
+            ⓘ
+          </span>
         </span>
         {formula === undefined ? null : (
           <span

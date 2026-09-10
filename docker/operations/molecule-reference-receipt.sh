@@ -24,6 +24,7 @@ inputs=(
   app/dependency-patches/smiles-drawer-svg-csp.mjs
   app/src/assets/fonts/inter-4.1/Inter-Regular.ttf
   app/src/features/workspace/result-presentation/MoleculeStructure.tsx
+  app/src/features/workspace/result-presentation/result-presentation.css
   app/src/features/workspace/result-presentation/smiles-depiction-font.ts
   app/src/features/workspace/result-presentation/smiles-depiction-runtime.ts
   app/src/styles/app.css
