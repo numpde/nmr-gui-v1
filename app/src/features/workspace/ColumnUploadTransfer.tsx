@@ -13,6 +13,8 @@ import { DetailCardMetadata } from "../../ui/DetailCardMetadata";
 import { InlineDisclosure } from "../../ui/InlineDisclosure";
 import { StatusIcon } from "../../ui/StatusDisplay";
 import { formatByteCount } from "../../ui/format-byte-count";
+import { FilePicker } from "../../ui/FilePicker";
+import { ColumnSymbolButton } from "./ColumnSymbolButton";
 
 export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel }: Readonly<{
   state: UploadTransferState; scope: ProjectRequestScope | undefined; ready: boolean;
@@ -68,22 +70,24 @@ function UploadFileForm({ scope, ready, commands, onCancel }: Readonly<{
 }>) {
   const [file, setFile] = useState<File | null>(null);
   const [description, setDescription] = useState("");
-  return <DetailCard>
+  return <DetailCard className="column-upload-form">
     <form onSubmit={(event) => {
       event.preventDefault();
       if (scope !== undefined && file !== null) commands.start(scope, file, description);
     }}>
       <DetailCardContent>
-        <DetailCardHeader><strong>New upload</strong></DetailCardHeader>
-        <label className="column-workspace__field"><span>File</span><input type="file" aria-label="File to upload" disabled={!ready || scope === undefined}
-          onChange={(event) => setFile(event.currentTarget.files?.[0] ?? null)} /></label>
-        <label className="column-workspace__field"><span>Description</span><textarea aria-label="Upload description" value={description}
-          onChange={(event) => setDescription(event.currentTarget.value)} /></label>
+        <FilePicker label="Choose file to upload" prompt="Choose file" fileName={file?.name}
+          disabled={!ready || scope === undefined}
+          onChange={(event) => setFile(event.currentTarget.files?.[0] ?? null)} />
+        <textarea className="column-workspace__plain-textarea" rows={1}
+          aria-label="Upload description" placeholder="Description (optional)" value={description}
+          onChange={(event) => setDescription(event.currentTarget.value)} />
         {!isUploadDescription(description) ? <p role="alert">Use at most 4096 characters, without NUL or incomplete Unicode characters.</p> : null}
         {file?.size === 0 ? <p role="alert">Select a nonempty file.</p> : null}
         <div className="column-workspace__actions">
           <button type="submit" disabled={!ready || scope === undefined || file === null || file.size === 0 || !isUploadDescription(description)}>Upload file</button>
-          <button type="button" onClick={onCancel}>Cancel</button>
+          <ColumnSymbolButton label="Cancel" symbol="×" busy={false}
+            disabled={false} onClick={onCancel} />
         </div>
       </DetailCardContent>
     </form>

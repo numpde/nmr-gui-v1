@@ -214,7 +214,8 @@
   button:not(.preference-control):not(
     .copy-value-button,
     .inline-disclosure__toggle
-  )
+  ),
+  .file-picker
 ) {
   min-height: var(--column-control-size);
   border: 1px solid #cbd1dc;
@@ -224,7 +225,7 @@
   cursor: pointer;
 }
 
-.column-workspace-root button:not(.preference-control):is(
+.column-workspace-root :is(button, .file-picker):not(.preference-control):is(
   :disabled,
   [aria-disabled="true"]
 ) {
@@ -232,7 +233,7 @@
   opacity: 0.5;
 }
 
-.column-workspace-root button:not(
+.column-workspace-root :is(button, .file-picker):not(
   .preference-control
 ):not(
   .column-workspace__card-activation
@@ -244,7 +245,7 @@
   box-shadow: 0 2px 5px rgb(23 32 51 / 20%);
 }
 
-.column-workspace-root button:not(
+.column-workspace-root :is(button, .file-picker):not(
   .preference-control
 ):not(
   .column-workspace__card-activation
@@ -266,6 +267,8 @@
   .copy-value-button,
   .inline-disclosure__toggle
 ):focus-visible,
+.column-workspace-root .file-picker:has(input:focus-visible),
+.column-upload-form:has(textarea:focus-visible),
 .column-workspace .detail-card:has(
   > [data-card-activation]:focus-visible
 ),
@@ -625,7 +628,8 @@
 }
 
 .column-workspace-root :where(
-  button
+  button,
+  .file-picker
 ) {
   font-size: 0.875rem;
 }

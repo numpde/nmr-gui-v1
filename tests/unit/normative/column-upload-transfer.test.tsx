@@ -16,8 +16,11 @@ it("requires a fresh File after completion and resets inputs when the Project ch
   const controller = createUploadTransferController();
   const file = new File(["abc"], "spectrum.txt");
   const view = render(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
-  fireEvent.change(screen.getByLabelText("File to upload"), { target: { files: [file] } });
+  fireEvent.change(screen.getByLabelText("Choose file to upload"), { target: { files: [file] } });
+  expect(screen.getByText(file.name)).toBeTruthy();
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Upload file" }));
+  expect(commands.start).toHaveBeenCalledWith(scope, file, "");
   const attempt = controller.begin(scope, file, { operationRef: requireOperationRef("test", "operation:one"), projectRef: scope.projectRef, byteLength: 3, description: "" })!;
   view.rerender(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
   const ref = `upload:sha256:${"a".repeat(64)}`;
@@ -26,11 +29,13 @@ it("requires a fresh File after completion and resets inputs when the Project ch
     createdAt: "2026-09-09T00:00:00Z", finalizedAt: "2026-09-09T00:01:00Z", contentHash: `sha256:${"b".repeat(64)}` });
   view.rerender(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(true);
-  fireEvent.change(screen.getByLabelText("File to upload"), { target: { files: [file] } });
+  fireEvent.change(screen.getByLabelText("Choose file to upload"), { target: { files: [file] } });
   fireEvent.change(screen.getByLabelText("Upload description"), { target: { value: "Project-local description" } });
   view.rerender(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={{ ...scope, projectRef: projectRef("project:other") }} ready commands={commands} />);
-  expect(screen.getByLabelText<HTMLInputElement>("File to upload").files).toHaveLength(0);
+  expect(screen.getByLabelText<HTMLInputElement>("Choose file to upload").files).toHaveLength(0);
   expect(screen.getByLabelText<HTMLTextAreaElement>("Upload description").value).toBe("");
+  expect(screen.queryByText(file.name)).toBeNull();
+  expect(screen.getByText("Choose file")).toBeTruthy();
 });
 
 it("explains a temporary API failure without losing upload uncertainty or disclosing response detail", () => {

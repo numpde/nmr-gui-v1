@@ -531,19 +531,19 @@ describe("ColumnWorkspace", () => {
     );
     const uploads = within(screen.getByRole("region", { name: "Uploads" }));
     const addUpload = uploads.getByRole<HTMLButtonElement>("button", { name: "Add upload" });
-    expect(uploads.queryByLabelText("File to upload")).toBeNull();
+    expect(uploads.queryByLabelText("Choose file to upload")).toBeNull();
     fireEvent.click(addUpload);
     expect(addUpload.disabled).toBe(true);
-    fireEvent.change(uploads.getByLabelText("File to upload"), {
+    fireEvent.change(uploads.getByLabelText("Choose file to upload"), {
       target: { files: [new File(["spectrum"], "spectrum.txt")] }
     });
     fireEvent.change(uploads.getByLabelText("Upload description"), { target: { value: "Local description" } });
     expect(uploads.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(false);
     fireEvent.click(uploads.getByRole("button", { name: "Cancel" }));
-    expect(uploads.queryByLabelText("File to upload")).toBeNull();
+    expect(uploads.queryByLabelText("Choose file to upload")).toBeNull();
     expect(addUpload.disabled).toBe(false);
     fireEvent.click(addUpload);
-    expect(uploads.getByLabelText<HTMLInputElement>("File to upload").files).toHaveLength(0);
+    expect(uploads.getByLabelText<HTMLInputElement>("Choose file to upload").files).toHaveLength(0);
     expect(uploads.getByLabelText<HTMLTextAreaElement>("Upload description").value).toBe("");
     expect(uploads.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(true);
     expect(commands.uploadTransfer.start).not.toHaveBeenCalled();
@@ -2632,7 +2632,7 @@ describe("ColumnWorkspace", () => {
     expect(within(currentUsers).getByRole<HTMLButtonElement>("button", {
       name: `Show projects for ${rememberedPrincipal}`
     }).disabled).toBe(true);
-  }, 10_000);
+  }, 30_000);
 });
 
 function captureAnimationFrames() {

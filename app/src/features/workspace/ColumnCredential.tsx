@@ -19,6 +19,7 @@ import { InteractiveCard } from "./InteractiveCard";
 import { ColumnSymbolButton } from "./ColumnSymbolButton";
 import { principalIdentityColor } from "../../ui/identity-color";
 import { DetailFacts } from "../../ui/DetailFacts";
+import { FilePicker } from "../../ui/FilePicker";
 import type {
   WorkspaceIdentityCommands,
   WorkspaceIdentitySnapshot
@@ -184,18 +185,16 @@ export const ColumnCredential = forwardRef<
       ) : null}
       {credential !== null && !importOpen ? null : (
         <>
-          <label className="column-workspace__field">
-            <span>Credential file</span>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="application/json,.json"
-              disabled={credentialInputLocked}
-              onChange={(event) => {
-                commands.selectFile(event.currentTarget.files?.[0]);
-              }}
-            />
-          </label>
+          <FilePicker
+            ref={fileInputRef}
+            label="Choose credential file"
+            prompt="Choose credential file"
+            accept="application/json,.json"
+            disabled={credentialInputLocked}
+            onChange={(event) => {
+              commands.selectFile(event.currentTarget.files?.[0]);
+            }}
+          />
           <label className="column-workspace__field">
             <span>Credential JSON</span>
             <textarea

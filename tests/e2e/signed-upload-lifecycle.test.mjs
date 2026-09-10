@@ -55,7 +55,7 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     const guiUploadRefs = [];
     for (const losePublication of [false, true]) {
       await uploadsColumn.getByRole("button", { name: "Add upload", exact: true }).click();
-      await uploadsColumn.getByLabel("File to upload", { exact: true }).setInputFiles({
+      await uploadsColumn.getByLabel("Choose file to upload", { exact: true }).setInputFiles({
         name: "gui-upload-proof.bin", mimeType: "application/octet-stream", buffer: bytes
       });
       await uploadsColumn.getByLabel("Upload description", { exact: true }).fill(
