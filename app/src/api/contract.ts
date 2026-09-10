@@ -1344,8 +1344,16 @@ function admitJobCreateContractOperation(): MutationApiContract<"POST"> {
       "API contract job-create operation must use reviewed request and response shapes."
     );
   }
+  const initialState = getPropertySchema(JOB_CREATE_REQUEST_SCHEMA, "state");
   if (
-    !hasClosedObjectSchema(JOB_CREATE_REQUEST_SCHEMA, JOB_CREATE_REQUEST_KEYS) ||
+    !hasClosedObjectSchemaWithOptionalProperties(
+      JOB_CREATE_REQUEST_SCHEMA,
+      JOB_CREATE_REQUEST_KEYS,
+      [...JOB_CREATE_REQUEST_KEYS, "state"]
+    ) ||
+    initialState?.type !== "string" ||
+    initialState.default !== "closed" ||
+    !hasSameStringSet(initialState.enum, ["open", "closed"]) ||
     !hasPropertySchemaRef(
       JOB_CREATE_REQUEST_SCHEMA,
       "operation_ref",

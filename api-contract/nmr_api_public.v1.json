@@ -591,6 +591,15 @@
           },
           "specification": {
             "$ref": "#/components/schemas/JobSpecificationV1"
+          },
+          "state": {
+            "default": "closed",
+            "description": "Choose open or closed at creation; omission means closed. To configure the Job before opening it, choose closed and later use Job-state update. Replaying a creation request never changes current state. For a creation made under the former Open default, replay with the original operation_ref and other creation fields plus state=open. Omitting state for that replay now requests Closed and returns a conflict.",
+            "enum": [
+              "open",
+              "closed"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -3482,7 +3491,7 @@
         "x-nmr-route-name": "job_list"
       },
       "post": {
-        "description": "Creates an open Job aggregate after signed-request authentication, authorization, and canonical request fingerprinting. Status 200 or 201 confirms a durable matching Job-create outcome. Status 400, 401, 403, 408, 409, 413, 414, or 431 confirms that the attempt's mutation transaction did not commit. Every other outcome is unconfirmed and requires retrying the same idempotent attempt.",
+        "description": "Creates a Job in the requested state (closed by default) after signed-request authentication, authorization, and canonical request fingerprinting. Status 200 or 201 confirms a durable matching Job-create outcome. Status 400, 401, 403, 408, 409, 413, 414, or 431 confirms that the attempt's mutation transaction did not commit. Every other outcome is unconfirmed and requires retrying the same idempotent attempt.",
         "operationId": "jobCreate",
         "parameters": [
           {
@@ -4200,7 +4209,7 @@
             }
           }
         },
-        "summary": "Create or replay an open NMR Job.",
+        "summary": "Create or replay an NMR Job.",
         "x-nmr-authorization-actions": [
           "nmr.analysis.request",
           "nmr.job.create"
