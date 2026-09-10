@@ -1,3 +1,4 @@
+import { jobSelectionEditCanBegin, jobSelectionEditIsActive } from "./job-selection-edit";
 import { temporaryServiceExplanation } from "../../api/problem-response";
 import { ColumnJobMembershipFact } from "./ColumnJobMembershipFact";
 import { ColumnJobUploadSet } from "./ColumnJobUploadSet";
@@ -725,7 +726,8 @@ function ColumnWorkspaceControls({
     snapshot,
     commands
   });
-  const beginProviderEditAllowed = analysisKindSelectionIsSettled(
+  const selectionEditCanBegin = jobSelectionEditCanBegin(snapshot.jobScoped);
+  const beginProviderEditAllowed = selectionEditCanBegin && analysisKindSelectionIsSettled(
     analysisKindState
   );
   const providerSelectionPanel = jobProviderSelectionPanelProps({
@@ -753,6 +755,9 @@ function ColumnWorkspaceControls({
     providerSelectionPanel.providerDirectory,
     { beginEditAllowed: beginProviderEditAllowed, showJobMembership: jobDetailsTarget === "selected-job" }
   );
+  const selectionEditActive = jobSelectionEditIsActive(
+    snapshot.jobScoped.providerSelection.workflow, snapshot.jobScoped.uploadSet
+  );
   const providerEditKeepsJobAnalysis = jobProviderSelectionEditIsActive(
     snapshot.jobScoped.providerSelection.workflow
   );
@@ -779,7 +784,7 @@ function ColumnWorkspaceControls({
     jobCreateHasUserDraft(snapshot.jobCreate.workflow) ||
     derivationCandidate === undefined ||
     snapshot.jobList.selectionDisabled ||
-    providerEditKeepsJobAnalysis ||
+    selectionEditActive ||
     !selectedAnalysisIsAvailable;
 
   return (
@@ -1075,7 +1080,7 @@ function ColumnWorkspaceControls({
               symbol="+"
               busy={false}
               disabled={
-                jobCreateCardVisible
+                jobCreateCardVisible || selectionEditActive
               }
               onClick={() => {
                 jobCreatePanel.actions.onStartNewSubmission();
@@ -1099,7 +1104,7 @@ function ColumnWorkspaceControls({
               activation={{
                 label: "Select Job submission",
                 selected: jobDetailsTarget === "job-create",
-                disabled: false,
+                disabled: selectionEditActive,
                 onActivate: () => {
                   setJobDetailsTarget("job-create");
                   revealRelevantColumn("job-draft-opened");
@@ -1184,7 +1189,7 @@ function ColumnWorkspaceControls({
           identityColorKey={identityColorKey}
           jobCreate={jobCreatePanel}
           attachments={<ColumnJobUploadSet uploads={snapshot.uploads} manualReadStatus={manualReadStatus} identityColorKey={identityColorKey} job={displayedJob} state={snapshot.jobScoped.uploadSet}
-            ready={snapshot.signingReadiness === "ready"} commands={jobUploadCommands} />}
+            ready={snapshot.signingReadiness === "ready"} beginEditAllowed={selectionEditCanBegin} commands={jobUploadCommands} />}
           selectedJob={selectedJobDetailsPanel}
           selectedJobIsCurrent={selectedJobIsCurrent}
           selectedJobInputIsLoading={selectedJobInputIsLoading}
@@ -1369,8 +1374,7 @@ function ColumnAnalysisResultCard({
 
 function projectReadIsLocked(snapshot: WorkspaceViewProps["snapshot"]): boolean {
   return snapshot.signingReadiness !== "ready" ||
-    snapshot.projectScope.projectDiscovery.status === "running" ||
-    snapshot.projectScope.projectSelectionLocked;
+    snapshot.projectScope.projectDiscovery.status === "running";
 }
 
 function WorkspaceColumn({

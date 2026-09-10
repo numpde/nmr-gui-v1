@@ -90,6 +90,7 @@ export type JobDirectoryConsequenceExecutorPorts = Readonly<{
   }>;
   readCurrentProjectScope: () => ProjectRequestScope | undefined;
   readSelectedJobTarget: () => JobSelectionTarget | undefined;
+  jobSelectionChangeAllowed: () => boolean;
   readJobCreate: () => JobCreateWorkflow;
   readJobList: () => JobListState;
   readJobDescriptionUpdate: () => JobDescriptionUpdateState;
@@ -129,7 +130,7 @@ export function createJobDirectoryConsequenceExecutor(
       return "unavailable-or-conflicted";
     }
     const currentSelection = ports.readSelectedJobTarget();
-    const selectionChanged = (
+    const selectionChanged = !ports.jobSelectionChangeAllowed() || (
       currentSelection === undefined
         ? expectedSelection !== undefined
         : expectedSelection === undefined ||

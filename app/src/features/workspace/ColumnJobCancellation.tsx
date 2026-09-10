@@ -13,13 +13,15 @@ import { ColumnOperationInterruptionButton } from "./ColumnOperationInterruption
 
 type ColumnJobCancellationProps = JobCancellationPanelProps & Readonly<{
   showSelectedAction: boolean;
+  blocked?: boolean;
 }>;
 
 /** Presents the shared cancellation workflow within the column layout. */
 export function ColumnJobCancellation({
   model,
   actions,
-  showSelectedAction
+  showSelectedAction,
+  blocked = false
 }: ColumnJobCancellationProps) {
   const selectedAction = showSelectedAction
     ? model.selectedAction
@@ -62,7 +64,7 @@ export function ColumnJobCancellation({
               label="Cancel Job"
               confirmationLabel="Confirm Job cancellation"
               symbol={<CancelJobIcon />}
-              blocked={confirming !== null && !confirming.confirmationAllowed}
+              blocked={blocked || (confirming !== null && !confirming.confirmationAllowed)}
               aria-describedby={confirming !== null && !confirming.confirmationAllowed
                 ? "column-job-cancellation-confirmation-status"
                 : undefined}
@@ -87,6 +89,7 @@ export function ColumnJobCancellation({
       <CancellationAttempt
         view={model.cancellation}
         actions={actions}
+        blocked={blocked}
       />
     </div>
   );
@@ -153,9 +156,11 @@ function CancelJobIcon() {
 
 function CancellationAttempt({
   view,
+  blocked,
   actions
 }: Readonly<{
   view: JobCancellationAttemptView;
+  blocked: boolean;
   actions: JobCancellationPanelProps["actions"];
 }>) {
   switch (view.kind) {
@@ -169,7 +174,7 @@ function CancellationAttempt({
         ? "This job is now cancelled. Clear the saved cancellation attempt, or retry only if you need the cancellation response."
         : view.message}>
         <AdmittedButton
-          blocked={view.retry.kind === "blocked"}
+          blocked={blocked || view.retry.kind === "blocked"}
           aria-describedby={view.retry.kind === "blocked"
             ? "column-job-cancellation-retry-status"
             : undefined}

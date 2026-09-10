@@ -1,4 +1,5 @@
 /** Binds shared Job workflow state and commands to their existing panels. */
+import { jobSelectionEditCanBegin, jobSelectionEditIsActive } from "./job-selection-edit";
 import type { JobCreatePanelProps } from "./JobCreatePanel";
 import type { JobCancellationPanelProps } from "./JobCancellationPanel";
 import type { JobProviderSelectionPanelBinding } from "./JobProviderSelectionPanel";
@@ -62,6 +63,7 @@ export function jobCreatePanelProps({
 }: WorkspaceViewProps): JobCreatePanelProps {
   const workflow = snapshot.jobCreate.workflow;
   return {
+    contextChangeBlocked: jobSelectionEditIsActive(snapshot.jobScoped.providerSelection.workflow, snapshot.jobScoped.uploadSet),
     model: jobCreatePanelModel({
       ...snapshot.jobCreate,
       selectedProjectRef: snapshot.projectScope.selectedProjectRef,
@@ -174,6 +176,7 @@ export function jobCancellationPanelProps({
   const state = cancellation.state;
   const { target, ...modelInput } = cancellation;
   return {
+    blocked: jobSelectionEditIsActive(snapshot.jobScoped.providerSelection.workflow, snapshot.jobScoped.uploadSet),
     model: jobCancellationPanelModel({
       ...modelInput,
       selectedJob: snapshot.jobScoped.selectedJob,
@@ -222,12 +225,13 @@ export function jobProviderSelectionPanelProps({
   snapshot,
   commands,
   beginEdit,
-  beginEditAllowed
+  beginEditAllowed: analysisAllowsEdit
 }: WorkspaceViewProps & Readonly<{
   beginEdit: BeginJobProviderSelectionEdit;
   beginEditAllowed: boolean;
 }>): JobProviderSelectionBinding {
   const selectedJob = snapshot.jobScoped.selectedJob;
+  const beginEditAllowed = analysisAllowsEdit && jobSelectionEditCanBegin(snapshot.jobScoped);
   const mutationAllowed = selectedJob?.observation === "current";
   const currentJobScope = snapshot.jobScoped.currentJobScope;
   const workflow = snapshot.jobScoped.providerSelection.workflow;
@@ -342,6 +346,7 @@ export function jobDeletionBinding({
   commands
 }: WorkspaceViewProps): JobDeletionBinding {
   return {
+    blocked: jobSelectionEditIsActive(snapshot.jobScoped.providerSelection.workflow, snapshot.jobScoped.uploadSet),
     state: snapshot.jobScoped.deletion,
     candidate: snapshot.jobScoped.selectedJob?.observation === "current"
       ? snapshot.jobScoped.selectedJob
@@ -362,6 +367,7 @@ export function jobStateUpdateBinding({
 }: WorkspaceViewProps): JobStateUpdateBinding {
   const selectedJob = snapshot.jobScoped.selectedJob;
   return {
+    blocked: jobSelectionEditIsActive(snapshot.jobScoped.providerSelection.workflow, snapshot.jobScoped.uploadSet),
     model: jobStateUpdatePanelModel(
       snapshot.jobScoped.stateUpdate,
       selectedJob

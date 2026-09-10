@@ -210,7 +210,7 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
   return (
     <>
       <ProjectScopePanel model={projectScopePanel.model} actions={projectScopePanel.actions} />
-      <JobCreatePanel model={jobCreatePanel.model} actions={jobCreatePanel.actions} />
+      <JobCreatePanel {...jobCreatePanel} />
       <AnalysisProviderDirectoryPanel model={analysisProviderPanel.model} actions={analysisProviderPanel.actions} />
       <JobListPanel model={jobListPanel.model} actions={jobListPanel.actions} />
       <section className="workspace-panel" aria-label="Selected Job">
@@ -220,12 +220,11 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
           outcomeReporting={snapshot.outcomeReporting}
         />
         <JobStateUpdatePanel
-          model={stateUpdate.model}
-          actions={stateUpdate.actions}
+          {...stateUpdate}
           manualReadStatus={snapshot.jobScoped.manualReadStatus}
         />
         <JobDeletionPanel {...jobDeletion} />
-        <JobCancellationPanel model={jobCancellationPanel.model} actions={jobCancellationPanel.actions} />
+        <JobCancellationPanel {...jobCancellationPanel} />
       </section>
       <JobProviderSelectionPanel
         model={providerPanel.model}

@@ -1921,6 +1921,38 @@ describe("ColumnWorkspace", () => {
         commands={commands}
       />
     );
+    for (const editor of ["providers", "uploads"] as const) {
+      const current = selectedJobWithHistoricalProviderMembership;
+      const editing: WorkspaceSnapshot = { ...current, jobScoped: {
+        ...current.jobScoped,
+        cancellation: { ...current.jobScoped.cancellation, target: {
+          kind: "job-cancellation", scope: projectScope, expectedJob: jobFacts, jobRef: job
+        } },
+        ...(editor === "providers" ? { providerSelection: {
+          recovery: null, workflow: { status: "draft", scope: jobScope,
+            currentProviderRefs: [provider], draftProviderRefs: [] }
+        } } : { uploadSet: { recovery: null, view: {
+          status: "editing", scope: jobScope, uploadRefs: [listedUpload, offPageUpload],
+          additions: [], removals: [listedUpload]
+        } } })
+      } };
+      view.rerender(<ColumnWorkspaceView snapshot={editing} commands={commands} />);
+      for (const label of ["Add job", "New from this", "Cancel Job", "Pause Job",
+        editor === "providers" ? "Edit upload selection" : "Edit provider selection"]) {
+        const control = screen.getByRole<HTMLButtonElement>("button", { name: label });
+        expect(control.disabled || control.getAttribute("aria-disabled") === "true", label).toBe(true);
+      }
+      for (const label of ["Refresh projects", "Refresh jobs", "Refresh providers", "Refresh uploads", "Refresh job details"]) {
+        const control = screen.getByRole<HTMLButtonElement>("button", { name: label });
+        expect(control.disabled || control.getAttribute("aria-disabled") === "true", label).toBe(false);
+      }
+      const cancel = within(jobDetails).getByRole("button", {
+        name: editor === "providers" ? "Cancel provider selection edit" : "Cancel upload selection edit"
+      });
+      fireEvent.click(cancel);
+      view.rerender(<ColumnWorkspaceView snapshot={current} commands={commands} />);
+      expect(screen.getByRole<HTMLButtonElement>("button", { name: "Add job" }).disabled).toBe(false);
+    }
     const uploadsForJob = within(screen.getByRole("region", { name: "Uploads" }));
     expect(uploadsForJob.getByLabelText(offPageUpload)).toBeTruthy();
     expect(uploadsForJob.getAllByText("For this Job")).toHaveLength(2);

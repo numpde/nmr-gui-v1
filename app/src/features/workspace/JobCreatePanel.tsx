@@ -27,11 +27,12 @@ export type JobCreatePanelActions = Readonly<{
 }>;
 
 export type JobCreatePanelProps = Readonly<{
+  contextChangeBlocked?: boolean;
   model: JobCreatePanelModel;
   actions: JobCreatePanelActions;
 }>;
 
-export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
+export function JobCreatePanel({ model, actions, contextChangeBlocked = false }: JobCreatePanelProps) {
   const { draft, mode } = model;
   const nextActionRef = useRef<HTMLButtonElement>(null);
   const editingRef = useRef<HTMLTextAreaElement>(null);
@@ -156,7 +157,7 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
               className="secondary-button"
               ref={nextActionRef}
               onClick={actions.onReadCommittedJob}
-              disabled={!mode.committedReadAllowed}
+              disabled={contextChangeBlocked || !mode.committedReadAllowed}
               aria-busy={mode.jobRead.status === "running"}
             >
               Open created Job
@@ -164,6 +165,7 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
             <button
               type="button"
               className="secondary-button"
+              disabled={contextChangeBlocked}
               onClick={actions.onStartNewSubmission}
             >
               Start new submission

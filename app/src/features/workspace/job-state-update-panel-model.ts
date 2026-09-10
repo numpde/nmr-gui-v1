@@ -20,6 +20,7 @@ export type JobStateUpdateActions = Readonly<{
 }>;
 
 export type JobStateUpdateBinding = Readonly<{
+  blocked?: boolean;
   model: JobStateUpdatePanelModel;
   actions: JobStateUpdateActions;
 }>;

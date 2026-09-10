@@ -70,6 +70,7 @@ function ports(
     stateUpdateController: { observe: vi.fn() },
     readCurrentProjectScope: unused,
     readSelectedJobTarget: () => undefined,
+    jobSelectionChangeAllowed: () => true,
     readJobCreate: unused,
     readJobList: unused,
     readJobDescriptionUpdate: unused,
@@ -82,6 +83,23 @@ function ports(
 }
 
 describe("Job-directory consequence executor", () => {
+  it("retains a created Job read without replacing a selection locked since the read began", () => {
+    const recordCreatedJob = vi.fn(() => CHANGE);
+    const executeContextTransition = vi.fn();
+    const executor = createJobDirectoryConsequenceExecutor(ports({
+      controller: { mergeJobSnapshot: vi.fn(() => CHANGE), recordCreatedJob,
+        selectCandidate: vi.fn(() => CHANGE), selectSoleCompleteJob: vi.fn(() => undefined) },
+      readJobCreate: () => COMMITTED,
+      readCurrentProjectScope: () => SCOPE,
+      jobSelectionChangeAllowed: () => false,
+      executeContextTransition
+    }));
+    expect(executor.applyCommittedJobSelection(COMMITTED, RESPONSE, SCOPE, undefined))
+      .toBe("selection-changed");
+    expect(recordCreatedJob).toHaveBeenCalledWith(SCOPE, expect.objectContaining({ snapshot: SNAPSHOT }), "preserve");
+    expect(executeContextTransition).not.toHaveBeenCalled();
+  });
+
   it("constructs inertly and exposes a frozen command surface", () => {
     const mergeJobSnapshot = vi.fn(() => CHANGE);
     const executeContextTransition = vi.fn();

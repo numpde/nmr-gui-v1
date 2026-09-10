@@ -1,3 +1,4 @@
+import { jobSelectionEditCanBegin, jobSelectionEditIsActive } from "./job-selection-edit";
 import { useJobUploadSetController } from "./use-job-upload-set-controller";
 import { createJobUploadSetCoordinator } from "./coordinators/job-upload-set-coordinator";
 import { jobUploadSetIsChanging } from "./job-upload-set-state";
@@ -37,13 +38,11 @@ import { useJobDeletionController } from "./use-job-deletion-controller";
 import { useJobStateUpdateController } from "./use-job-state-update-controller";
 import {
   jobStateUpdateHasTabLocalRecovery,
-  jobStateUpdateLocksContext,
-  type JobStateUpdateState
+  jobStateUpdateLocksContext
 } from "./job-state-update-workflow";
 import {
   jobDeletionHasTabLocalRecovery,
-  jobDeletionLocksContext,
-  type JobDeletionState
+  jobDeletionLocksContext
 } from "./job-deletion-state";
 import {
   useJobCancellationReconciliation
@@ -158,7 +157,6 @@ import {
   jobDescriptionUpdateHasTabLocalRecovery,
   jobDescriptionUpdateLocksContext,
   type JobDescriptionUpdateReportableFailure,
-  type JobDescriptionUpdateState,
   type JobDescriptionUpdateTarget
 } from "./job-description-update-workflow";
 import {
@@ -167,8 +165,7 @@ import {
 import {
   jobProviderSelectionEditIsActive,
   jobProviderSelectionHasTabLocalRecovery,
-  jobProviderSelectionMutationLocksContext,
-  type JobProviderSelectionWorkflow
+  jobProviderSelectionMutationLocksContext
 } from "./job-provider-selection-workflow";
 import {
   useJobProviderSelectionController
@@ -281,25 +278,6 @@ function descriptionUpdateFailureNotification(
 }
 
 type SigningReadiness = "credential-required" | "https-required" | "ready";
-
-type SelectedJobMutationStates = Readonly<{
-  descriptionUpdate: JobDescriptionUpdateState;
-  deletion: JobDeletionState;
-  stateUpdate: JobStateUpdateState;
-  providerSelection: JobProviderSelectionWorkflow;
-}>;
-
-function selectedJobMutationLocksContext({
-  descriptionUpdate,
-  deletion,
-  stateUpdate,
-  providerSelection
-}: SelectedJobMutationStates): boolean {
-  return jobDescriptionUpdateLocksContext(descriptionUpdate) ||
-    jobDeletionLocksContext(deletion) ||
-    jobStateUpdateLocksContext(stateUpdate) ||
-    jobProviderSelectionMutationLocksContext(providerSelection);
-}
 
 export function Workspace({
   automaticallyReadCreatedJob = false,
@@ -490,18 +468,42 @@ export function Workspace({
   function readSelectedAnalysisKindRef() {
     return jobCreateDraft(readJobCreate()).analysisKindRef;
   }
+  function selectedJobMutationLocksContext(): boolean {
+    return jobDescriptionUpdateLocksContext(readJobDescriptionUpdate()) ||
+      jobDeletionLocksContext(jobDeletionController.read()) ||
+      jobStateUpdateLocksContext(jobStateUpdateController.read()) ||
+      jobProviderSelectionMutationLocksContext(readJobProviderSelection()) ||
+      jobUploadSetIsChanging(jobUploadSetController.read());
+  }
+
+  function jobSelectionChangeAllowed(): boolean {
+    return !selectionEditIsActive() && !selectedJobMutationLocksContext();
+  }
+
+  function selectionEditIsActive(): boolean {
+    return jobSelectionEditIsActive(
+      readJobProviderSelection(), jobUploadSetController.read()
+    );
+  }
+
+  function selectionEditCanBegin(): boolean {
+    return jobSelectionEditCanBegin({
+      providerSelection: jobProviderSelectionController.read(),
+      uploadSet: jobUploadSetController.read(),
+      descriptionUpdate: readJobDescriptionUpdate(),
+      deletion: jobDeletionController.read(),
+      stateUpdate: jobStateUpdateController.read(),
+      cancellation: { state: readJobCancellation() }
+    });
+  }
+
   function signedMutationLocksCredential(): boolean {
-    return jobUploadSetIsChanging(jobUploadSetController.read()) || uploadTransferController.read().status === "running" || jobCreateLocksCredential(readJobCreate()) ||
+    return uploadTransferController.read().status === "running" || jobCreateLocksCredential(readJobCreate()) ||
       jobCancellationLocksCredential(readJobCancellation()) ||
-      selectedJobMutationLocksContext({
-        descriptionUpdate: readJobDescriptionUpdate(),
-        deletion: jobDeletionController.read(),
-        stateUpdate: jobStateUpdateController.read(),
-        providerSelection: readJobProviderSelection()
-      });
+      selectedJobMutationLocksContext();
   }
   function credentialChangeIsLocked(): boolean {
-    return signedMutationLocksCredential() ||
+    return selectionEditIsActive() || signedMutationLocksCredential() ||
       credentialPersistence.commandIsActive();
   }
   function activeCredentialPersistenceIsLocked(): boolean {
@@ -836,6 +838,7 @@ export function Workspace({
   });
   const jobDirectoryConsequenceExecutor =
     createJobDirectoryConsequenceExecutor({
+      jobSelectionChangeAllowed,
       controller: {
         mergeJobSnapshot: jobDirectoryController.mergeJobSnapshot,
         removeJob: jobDirectoryController.removeJob,
@@ -906,14 +909,10 @@ export function Workspace({
 
   function projectSelectionChangeAllowed(): boolean {
     if (
-      jobUploadSetIsChanging(jobUploadSetController.read()) || uploadTransferController.read().status === "running" || !jobCreateCanChangeScope(readJobCreate()) ||
+      selectionEditIsActive() ||
+      uploadTransferController.read().status === "running" || !jobCreateCanChangeScope(readJobCreate()) ||
       jobCancellationLocksProjectScope(readJobCancellation()) ||
-      selectedJobMutationLocksContext({
-        descriptionUpdate: readJobDescriptionUpdate(),
-        deletion: jobDeletionController.read(),
-        stateUpdate: jobStateUpdateController.read(),
-        providerSelection: readJobProviderSelection()
-      })
+      selectedJobMutationLocksContext()
     ) {
       return false;
     }
@@ -1003,12 +1002,7 @@ export function Workspace({
     if (!preserveNavigationResume) cancelPendingCredentialNavigationResume();
     const scope = readCurrentProjectScope();
     if (scope === undefined) return;
-    if (selectedJobMutationLocksContext({
-      descriptionUpdate: readJobDescriptionUpdate(),
-      deletion: jobDeletionController.read(),
-      stateUpdate: jobStateUpdateController.read(),
-      providerSelection: readJobProviderSelection()
-    })) return;
+    if (!jobSelectionChangeAllowed()) return;
     const change = jobDirectoryController.selectFromListRef(scope, jobRef);
     if (change !== undefined) {
       jobDirectoryConsequenceExecutor.applySelectionChange(change);
@@ -1016,7 +1010,7 @@ export function Workspace({
   }
 
   function confirmJobCancellation(candidate: JobCancellationState): boolean {
-    if (candidate.status !== "confirming") return false;
+    if (selectionEditIsActive() || candidate.status !== "confirming") return false;
     const operation = jobCancellationCoordinator.confirmExact(candidate);
     if (operation === undefined) return false;
     void operation.then(applyJobCancellationConsequence);
@@ -1025,6 +1019,7 @@ export function Workspace({
 
   function retryJobCancellation(candidate: JobCancellationState): boolean {
     if (candidate.status !== "unconfirmed") return false;
+    if (selectionEditIsActive()) return false;
     const operation = jobCancellationCoordinator.retryExact(candidate);
     if (operation === undefined) return false;
     void operation.then(applyJobCancellationConsequence);
@@ -1062,7 +1057,7 @@ export function Workspace({
       currentAuthenticationVerificationEpoch
     );
   const credentialLockedBySignedMutation = signedMutationLocksCredential();
-  const credentialChangeLocked = credentialLockedBySignedMutation ||
+  const credentialChangeLocked = selectionEditIsActive() || credentialLockedBySignedMutation ||
     credentialPersistence.busy;
   const credentialImportRunning = credentialImportIsRunning(
     credentialSession.importWorkflow
@@ -1709,7 +1704,7 @@ export function Workspace({
   function beginJobProviderSelectionEditForJobAnalysis(
     candidate: ReadyToEdit
   ): boolean {
-    if (!analysisKindSelectionIsSettled(analysisKindController.read())) {
+    if (!selectionEditCanBegin() || !analysisKindSelectionIsSettled(analysisKindController.read())) {
       return false;
     }
     const admitted = jobProviderSelectionController.admitEdit(candidate);
@@ -1889,12 +1884,7 @@ export function Workspace({
       items: currentProjectScope === undefined
         ? []
         : jobDirectoryItemsForScope(jobDirectory, currentProjectScope),
-      selectionDisabled: selectedJobMutationLocksContext({
-        descriptionUpdate: jobDescriptionUpdate,
-        deletion: jobDeletion,
-        stateUpdate: jobStateUpdate,
-        providerSelection: jobProviderSelection
-      })
+      selectionDisabled: !jobSelectionChangeAllowed()
     },
     jobScoped: {
       uploadSet: jobUploadSet,
@@ -1927,6 +1917,7 @@ export function Workspace({
     uploadTransfer: uploadTransferCoordinator,
     jobUploadSet: {
       ...jobUploadSetCoordinator,
+      beginEdit: (candidate, job) => selectionEditCanBegin() && jobUploadSetCoordinator.beginEdit(candidate, job),
       read: (candidate) => startManualSelectedJobRead(() => jobUploadSetCoordinator.read(candidate))
     },
     notifications: {
@@ -2003,6 +1994,7 @@ export function Workspace({
       cancelPreparation: jobCreateCoordinator.cancelPreparation,
       stopWaiting: jobCreateCoordinator.stopWaiting,
       startNew: (candidate) => {
+        if (selectionEditIsActive()) return;
         cancelPendingCredentialNavigationResume();
         jobCreateCoordinator.startNew(candidate);
       },
@@ -2015,13 +2007,7 @@ export function Workspace({
             jobDirectoryController.read().detailRead,
             jobRequestScope(selected.target.scope, selected.target.selection)
           ) ||
-          selectedJobMutationLocksContext({
-            descriptionUpdate: readJobDescriptionUpdate(),
-            deletion: jobDeletionController.read(),
-            stateUpdate: jobStateUpdateController.read(),
-            providerSelection: readJobProviderSelection()
-          }) ||
-          jobProviderSelectionEditIsActive(readJobProviderSelection())
+          !jobSelectionChangeAllowed()
         ) return false;
         const scope = readCurrentProjectScope();
         if (
@@ -2054,6 +2040,7 @@ export function Workspace({
         return true;
       },
       readCommitted: (candidate) => {
+        if (selectionEditIsActive()) return false;
         cancelPendingCredentialNavigationResume();
         return jobCreateCoordinator.readCommitted(candidate);
       },
@@ -2076,20 +2063,26 @@ export function Workspace({
       )
     },
     stateUpdate: {
-      update: jobStateUpdateCoordinator.updateExact,
+      update: (candidate) => {
+        if (!selectionEditIsActive()) jobStateUpdateCoordinator.updateExact(candidate);
+      },
       cancelPreparation: jobStateUpdateCoordinator.cancelPreparation,
       stopWaiting: jobStateUpdateCoordinator.stopWaiting,
       discard: jobStateUpdateCoordinator.discard
     },
     deletion: {
-      delete: jobDeletionCoordinator.deleteExact,
-      retry: jobDeletionCoordinator.retryExact,
+      delete: (candidate) => {
+        if (!selectionEditIsActive()) jobDeletionCoordinator.deleteExact(candidate);
+      },
+      retry: (candidate) => {
+        if (!selectionEditIsActive()) jobDeletionCoordinator.retryExact(candidate);
+      },
       cancelPreparation: jobDeletionCoordinator.cancelPreparation,
       stopWaiting: jobDeletionCoordinator.stopWaiting,
       discardRecovery: jobDeletionCoordinator.discardRecovery
     },
     cancellation: {
-      begin: jobCancellationCoordinator.begin,
+      begin: (candidate) => !selectionEditIsActive() && jobCancellationCoordinator.begin(candidate),
       keep: (candidate) => candidate.status === "confirming" &&
         jobCancellationCoordinator.keep(candidate),
       confirm: confirmJobCancellation,
@@ -2106,7 +2099,7 @@ export function Workspace({
     },
     providerSelection: {
       read: () => startManualSelectedJobRead(refreshJobProviderSelection),
-      beginEdit: jobProviderSelectionCoordinator.beginEdit,
+      beginEdit: (candidate) => selectionEditCanBegin() && jobProviderSelectionCoordinator.beginEdit(candidate),
       beginEditForJobAnalysis: beginJobProviderSelectionEditForJobAnalysis,
       toggle: jobProviderSelectionCoordinator.toggle,
       clear: jobProviderSelectionCoordinator.clear,

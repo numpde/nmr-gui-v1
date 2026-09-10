@@ -154,7 +154,7 @@ function projectDirectoryView(
     action: Object.freeze({
       state: state.status === "running" && state.loadingCursor === undefined
         ? "busy" as const
-        : disabled || state.status === "running"
+        : state.status === "running"
           ? "disabled" as const
           : "ready" as const
     })
@@ -185,7 +185,7 @@ function projectDirectoryView(
         retry: page === undefined
           ? null
           : Object.freeze({
-              state: disabled ? "disabled" as const : "ready" as const
+              state: "ready" as const
             })
       })
     : null;
@@ -194,7 +194,7 @@ function projectDirectoryView(
     ? Object.freeze({ state: "busy" })
     : page === undefined
       ? null
-      : Object.freeze({ state: disabled ? "disabled" : "ready" });
+      : Object.freeze({ state: "ready" });
   return Object.freeze({
     ...header,
     kind: "populated",

@@ -9,14 +9,15 @@ import {
 export function JobDeletionPanel({
   state,
   candidate,
-  actions
+  actions,
+  blocked = false
 }: JobDeletionBinding) {
   const model = jobDeletionView(state, candidate);
   if (model.kind === "hidden") return null;
   if (model.kind === "delete") {
     return (
       <div className="workflow-actions">
-        <JobDeletionAction candidate={model.candidate} onDelete={actions.onDelete} />
+        <JobDeletionAction blocked={blocked} candidate={model.candidate} onDelete={actions.onDelete} />
       </div>
     );
   }
@@ -55,6 +56,7 @@ export function JobDeletionPanel({
         <button
           type="button"
           className="primary-button"
+          disabled={blocked}
           onClick={() => actions.onRetry(model.attempt)}
         >
           {model.retryLabel}
@@ -80,7 +82,7 @@ export function JobDeletionPanel({
     <DeletionAttempt>
       <p role="alert">{model.message}</p>
       {model.candidate === undefined ? null : (
-        <JobDeletionAction candidate={model.candidate} onDelete={actions.onDelete} />
+        <JobDeletionAction blocked={blocked} candidate={model.candidate} onDelete={actions.onDelete} />
       )}
     </DeletionAttempt>
   );

@@ -239,8 +239,7 @@ describe("Project read coordinator", () => {
     ["missing credential", { credential: null }],
     ["missing credential scope", { scope: null }],
     ["origin drift", { apiOrigin: "https://other.example.test" }],
-    ["unusable credential", { usable: false }],
-    ["selection lock", { selectionAllowed: () => false }]
+    ["unusable credential", { usable: false }]
   ] as const)("%s is a complete no-op", (_label, options) => {
     const harness = createHarness(options);
 
@@ -315,6 +314,16 @@ describe("Project read coordinator", () => {
     );
     expect(harness.executeRead.mock.calls[0]![0].renderSecrets)
       .toEqual([credential.credentialId, CURSOR]);
+  });
+
+  it("refreshes Projects while selection is locked without selecting a Project", async () => {
+    const harness = createHarness({ selectionAllowed: () => false });
+    harness.coordinator.refresh();
+    await waitUntil(() => harness.controller.read().discovery.status === "success",
+      "Project result did not settle.");
+    expect(harness.runProjectList).toHaveBeenCalledOnce();
+    expect(harness.completeRead.mock.calls[0]![2]).toEqual({ allowAutomaticSelectionChange: false });
+    expect(harness.controller.read().selection).toBeUndefined();
   });
 
   it("settles before applying selection and uses live selection authority", async () => {

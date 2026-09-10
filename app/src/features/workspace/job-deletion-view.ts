@@ -15,6 +15,7 @@ export type JobDeletionActions = Readonly<{
 }>;
 
 export type JobDeletionBinding = Readonly<{
+  blocked?: boolean;
   state: JobDeletionState;
   candidate: SelectedJob | undefined;
   actions: JobDeletionActions;

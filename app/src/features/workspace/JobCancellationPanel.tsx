@@ -24,13 +24,15 @@ export type JobCancellationPanelActions = Readonly<{
 }>;
 
 export type JobCancellationPanelProps = Readonly<{
+  blocked?: boolean;
   model: JobCancellationPanelModel;
   actions: JobCancellationPanelActions;
 }>;
 
 export function JobCancellationPanel({
   model,
-  actions
+  actions,
+  blocked = false
 }: JobCancellationPanelProps) {
   const panelGroupRef = useRef<HTMLDivElement>(null);
   const selectedActionRef = useRef<HTMLElement>(null);
@@ -81,9 +83,11 @@ export function JobCancellationPanel({
         sectionRef={selectedActionRef}
         cancelButtonRef={cancelButtonRef}
         onBegin={actions.onBegin}
+        blocked={blocked}
       />
       <CancellationAttempt
         view={model.cancellation}
+        blocked={blocked}
         confirmButtonRef={confirmButtonRef}
         nextActionRef={nextActionRef}
         outcomeRef={outcomeRef}
@@ -120,12 +124,14 @@ function SelectedAction({
   view,
   sectionRef,
   cancelButtonRef,
-  onBegin
+  onBegin,
+  blocked
 }: Readonly<{
   view: SelectedJobCancellationActionView;
   sectionRef: RefObject<HTMLElement>;
   cancelButtonRef: RefObject<HTMLButtonElement>;
   onBegin: () => void;
+  blocked: boolean;
 }>) {
   if (view.kind === "hidden") return null;
   return (
@@ -144,6 +150,7 @@ function SelectedAction({
         <button
           type="button"
           className="secondary-button"
+          disabled={blocked}
           onClick={onBegin}
           ref={cancelButtonRef}
         >
@@ -164,6 +171,7 @@ function SelectedAction({
 
 function CancellationAttempt({
   view,
+  blocked,
   confirmButtonRef,
   nextActionRef,
   outcomeRef,
@@ -178,6 +186,7 @@ function CancellationAttempt({
   onDiscardRecovery
 }: Readonly<{
   view: JobCancellationAttemptView;
+  blocked: boolean;
   confirmButtonRef: RefObject<HTMLButtonElement>;
   nextActionRef: RefObject<HTMLButtonElement>;
   outcomeRef: RefObject<HTMLDivElement>;
@@ -211,7 +220,7 @@ function CancellationAttempt({
             onClick={onConfirm}
             ref={confirmButtonRef}
             aria-label={`Confirm cancellation for ${view.jobRef}`}
-            disabled={!view.confirmationAllowed}
+            disabled={blocked || !view.confirmationAllowed}
           >
             Confirm cancellation
           </button>
@@ -257,7 +266,7 @@ function CancellationAttempt({
             className="primary-button"
             onClick={onRetry}
             ref={view.retry.kind === "ready" ? nextActionRef : undefined}
-            disabled={view.retry.kind === "blocked"}
+            disabled={blocked || view.retry.kind === "blocked"}
           >
             {view.retry.label}
           </button>

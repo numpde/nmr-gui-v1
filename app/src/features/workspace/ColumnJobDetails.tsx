@@ -140,6 +140,7 @@ export function ColumnJobDetails({
       : <ColumnJobStateUpdate
           model={visibleStateUpdate ?? { kind: "hidden" }}
           actions={stateUpdate.actions}
+          blocked={stateUpdate.blocked ?? false}
           manualReadStatus={manualReadStatus}
           {...(retainedDesiredState === undefined
             ? {}
@@ -148,11 +149,13 @@ export function ColumnJobDetails({
   const cancellationControl = <ColumnJobCancellation
     model={cancellation.model}
     actions={cancellation.actions}
+    blocked={cancellation.blocked ?? false}
     showSelectedAction={showSelectedAction}
   />;
   const deletionControl = <ColumnJobDeletion
     model={deletionModel}
     actions={deletion.actions}
+    blocked={deletion.blocked ?? false}
     {...(blockedDeletionCandidate === undefined
       ? {}
       : { blockedCandidate: blockedDeletionCandidate })}

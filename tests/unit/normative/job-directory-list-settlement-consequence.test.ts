@@ -111,6 +111,7 @@ function createHarness(
       selectSoleCompleteJob
     },
     readCurrentProjectScope: vi.fn(() => SCOPE),
+    jobSelectionChangeAllowed: () => true,
     readSelectedJobTarget: vi.fn(() => {
       throw new Error("Selected Job is not read by list settlement.");
     }),

@@ -184,7 +184,6 @@ export function createProjectReadCoordinator(
   }
 
   function refresh(): void {
-    if (!ports.projectSelectionChangeAllowed()) return;
     const scope = ports.readCurrentCredentialScope();
     if (scope !== undefined) {
       startProjectListRead(scope, refreshTarget(scope));
@@ -192,7 +191,6 @@ export function createProjectReadCoordinator(
   }
 
   function continueList(): void {
-    if (!ports.projectSelectionChangeAllowed()) return;
     const target = projectPageTarget(ports.readProjectDiscovery());
     if (target === undefined) return;
     const scope = ports.readCurrentCredentialScope();

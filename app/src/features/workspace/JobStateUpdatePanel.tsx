@@ -6,7 +6,7 @@ import type { SelectedJobManualReadStatus } from "./workspace-view";
 
 export type JobStateUpdatePanelProps = Pick<
   JobStateUpdateBinding,
-  "model" | "actions"
+  "model" | "actions" | "blocked"
 > & Readonly<{
   manualReadStatus: SelectedJobManualReadStatus;
 }>;
@@ -14,7 +14,8 @@ export type JobStateUpdatePanelProps = Pick<
 export function JobStateUpdatePanel({
   model,
   actions,
-  manualReadStatus
+  manualReadStatus,
+  blocked = false
 }: JobStateUpdatePanelProps) {
   if (model.kind === "preparing") {
     return <StateUpdateGroup
@@ -85,6 +86,7 @@ export function JobStateUpdatePanel({
     <button
       type="button"
       className="secondary-button"
+      disabled={blocked}
       onClick={() => actions.onUpdate(model.candidate)}
     >
       {actionLabel(model.desiredState)}

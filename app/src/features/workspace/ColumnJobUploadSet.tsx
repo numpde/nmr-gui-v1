@@ -26,7 +26,7 @@ type Props = Readonly<{
   commands: WorkspaceCommands["jobUploadSet"];
 }>;
 
-export function ColumnJobUploadSet({ job, state, ready, commands, identityColorKey, manualReadStatus, uploads }: Props & Readonly<{ identityColorKey: number; manualReadStatus: SelectedJobManualReadStatus; uploads: UploadDirectoryState }>) {
+export function ColumnJobUploadSet({ job, state, ready, commands, identityColorKey, manualReadStatus, uploads, beginEditAllowed = true }: Props & Readonly<{ identityColorKey: number; manualReadStatus: SelectedJobManualReadStatus; uploads: UploadDirectoryState; beginEditAllowed?: boolean }>) {
   const scope = job === undefined ? undefined : jobRequestScope(job.target.scope, job.target.selection);
   const observation = jobUploadSetForScope(state, scope);
   const selectedRefs = jobUploadSetDisplayedRefs(state, scope);
@@ -84,7 +84,7 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
           mode={edit !== undefined || changing ? "save" : observation === undefined || state.recovery !== null ? "load" : "edit"}
           busy={changing || (edit === undefined && observation === undefined && loadAction.busy)}
           disabled={edit !== undefined ? !editable || pendingAdditions || (edit.additions.length === 0 && edit.removals.length === 0)
-            : observation !== undefined && state.recovery === null ? !editable
+            : observation !== undefined && state.recovery === null ? !editable || !beginEditAllowed
             : loadAction.blocked}
           onAction={() => {
             if (edit !== undefined) commands.save(edit, job);

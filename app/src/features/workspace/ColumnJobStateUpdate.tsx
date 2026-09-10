@@ -12,10 +12,12 @@ import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 export function ColumnJobStateUpdate({
   model,
   actions,
+  blocked = false,
   manualReadStatus,
   retainedDesiredState
 }: Readonly<{
   model: JobStateUpdatePanelModel;
+  blocked?: boolean;
   actions: JobStateUpdateActions;
   manualReadStatus: SelectedJobManualReadStatus;
   retainedDesiredState?: JobAdmissionState;
@@ -47,6 +49,7 @@ export function ColumnJobStateUpdate({
       <div className="column-workspace__actions">
         <JobStateActionButton
           desiredState={desiredState}
+          blocked={blocked}
           onClick={() => actions.onUpdate(candidate)}
         />
       </div>
@@ -74,7 +77,8 @@ export function ColumnJobStateUpdate({
         {model.kind === "action" ? (
           <JobStateActionButton
             desiredState={desiredState}
-            onClick={() => actions.onUpdate(model.candidate)}
+            blocked={blocked}
+          onClick={() => actions.onUpdate(model.candidate)}
           />
         ) : model.kind === "unconfirmed" ? (
           <JobStateActionButton

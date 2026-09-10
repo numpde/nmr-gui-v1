@@ -3748,6 +3748,133 @@ describe("Workspace credential and signed workflows", () => {
     expect(JSON.stringify(updateSnapshot)).not.toContain("provider:beta");
   });
 
+  it.each(["provider", "upload"] as const)(
+    "preserves a %s edit against commands captured before editing",
+    async (editor) => {
+      const user = userEvent.setup();
+      let currentView: WorkspaceViewProps | undefined;
+      const CaptureView = forwardRef<CredentialImportViewHandle, WorkspaceViewProps>(
+        function CaptureView(props, ref) {
+          currentView = props;
+          return <PanelWorkspaceView {...props} ref={ref} />;
+        }
+      );
+      function view(): WorkspaceViewProps {
+        if (currentView === undefined) throw new Error("Workspace missing.");
+        return currentView;
+      }
+      const specification = testJobSpecification("Selection edit fixture");
+      const first = await jobItemWithSpecification("job:first", specification);
+      const second = await jobItemWithSpecification("job:second", specification);
+      const runJobStateUpdate = vi.fn(
+        (): Promise<JobStateUpdateResult> => new Promise(() => {})
+      );
+      render(<Workspace runtimeConfig={RUNTIME_CONFIG} view={CaptureView} workspacePorts={{
+        runJobList: async () => ({ status: "success", httpStatus: 200,
+          response: validJobListResponse("project:alpha", [first, second]) }),
+        runJobRead: async (request) => ({ status: "success", httpStatus: 200,
+          response: { schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
+            job: request.signedRequest.url.includes("job:second") ? second : first,
+            specification } }),
+        runJobStateUpdate,
+        runAnalysisProviderList: async () => ({ status: "success", httpStatus: 200,
+          response: { providers: [], nextCursor: null } }),
+        runJobProviderSelectionRead: async () => ({ status: "success", httpStatus: 200,
+          response: { providerRefs: [providerRef("provider:alpha")] } }),
+        runJobUploadSetRead: async () => ({ status: "success", httpStatus: 200, response: [] })
+      }} />);
+      await enterReadyCredential(user);
+      await selectProjectScope(user);
+      await selectAnalysisKind(user);
+      await user.click(await findJobListRadio("job:first"));
+      await waitFor(() => {
+        expect(view().snapshot.jobScoped.selectedJob?.specification).toBe(specification);
+        expect(view().snapshot.jobScoped.providerSelection.workflow.status).toBe("ready");
+        expect(view().snapshot.jobScoped.uploadSet.view.status).toBe("ready");
+      });
+      const before = view();
+      const selected = before.snapshot.jobScoped.selectedJob;
+      const createCandidate = before.snapshot.jobCreate.workflow;
+      if (selected === undefined || createCandidate.tag !== "editing") {
+        throw new Error("Expected selected Job and editable creation candidate.");
+      }
+      act(() => {
+        if (editor === "provider") {
+          const candidate = before.snapshot.jobScoped.providerSelection.workflow;
+          if (candidate.status !== "ready") throw new Error("Providers missing.");
+          expect(before.commands.providerSelection.beginEdit(candidate)).toBe(true);
+        } else {
+          const candidate = before.snapshot.jobScoped.uploadSet.view;
+          if (candidate.status !== "ready") throw new Error("Uploads missing.");
+          expect(before.commands.jobUploadSet.beginEdit(candidate, selected)).toBe(true);
+        }
+      });
+      const editing = view().snapshot;
+      expect(editing.jobList.selectionDisabled).toBe(true);
+      expect(editing.projectScope.projectSelectionLocked).toBe(true);
+      expect(editing.identity.credentialChangeLocked).toBe(true);
+      expect(screen.getByRole<HTMLButtonElement>("button", { name: "Close Job" }).disabled).toBe(true);
+      const capturedCommands = [
+        () => before.commands.jobList.select(second.jobRef),
+        () => before.commands.projectScope.selectProject(projectRef("project:next")),
+        () => before.commands.jobCreate.startFromSelected(createCandidate, selected),
+        () => before.commands.identity.beginReplacement(),
+        () => before.commands.stateUpdate.update(selected),
+        () => {
+          const target = before.snapshot.jobScoped.cancellation.target;
+          if (target === undefined) throw new Error("Cancellation target missing.");
+          expect(before.commands.cancellation.begin(target)).toBe(false);
+        },
+        () => {
+          const candidate = before.snapshot.jobScoped.providerSelection.workflow;
+          if (candidate.status === "ready") before.commands.providerSelection.beginEditForJobAnalysis(candidate);
+        },
+        () => {
+          const candidate = before.snapshot.jobScoped.uploadSet.view;
+          if (candidate.status === "ready") before.commands.jobUploadSet.beginEdit(candidate, selected);
+        }
+      ];
+      for (const command of capturedCommands) {
+        await act(async () => { command(); });
+        const after = view().snapshot;
+        expect(after.jobScoped.selectedJob).toBe(selected);
+        expect(after.projectScope.currentScope).toEqual(editing.projectScope.currentScope);
+        expect(after.identity.importWorkflow).toBe(editing.identity.importWorkflow);
+        expect(after.jobCreate.workflow).toBe(editing.jobCreate.workflow);
+        expect(after.jobScoped.providerSelection.workflow).toBe(editing.jobScoped.providerSelection.workflow);
+        expect(after.jobScoped.uploadSet.view).toBe(editing.jobScoped.uploadSet.view);
+        expect(after.jobScoped.stateUpdate).toBe(editing.jobScoped.stateUpdate);
+        expect(runJobStateUpdate).not.toHaveBeenCalled();
+      }
+      act(() => {
+        if (editor === "provider") {
+          const candidate = view().snapshot.jobScoped.providerSelection.workflow;
+          if (candidate.status !== "draft") throw new Error("Provider edit lost.");
+          view().commands.providerSelection.discardEdit(candidate);
+        } else {
+          const candidate = view().snapshot.jobScoped.uploadSet.view;
+          if (candidate.status !== "editing") throw new Error("Upload edit lost.");
+          view().commands.jobUploadSet.cancelEdit(candidate);
+        }
+      });
+      act(() => {
+        view().commands.stateUpdate.update(selected);
+        const providerCandidate = view().snapshot.jobScoped.providerSelection.workflow;
+        const uploadCandidate = view().snapshot.jobScoped.uploadSet.view;
+        if (providerCandidate.status !== "ready" || uploadCandidate.status !== "ready") {
+          throw new Error("Expected restored selections.");
+        }
+        expect(view().commands.providerSelection.beginEdit(providerCandidate)).toBe(false);
+        expect(view().commands.jobUploadSet.beginEdit(uploadCandidate, selected)).toBe(false);
+      });
+      const preparing = view().snapshot.jobScoped.stateUpdate;
+      if (preparing.status !== "preparing") throw new Error("State update did not start preparing.");
+      act(() => view().commands.stateUpdate.cancelPreparation(preparing));
+      await user.click(getJobListRadio("job:second"));
+      await waitFor(() => expect(view().snapshot.jobScoped.selectedJob?.snapshot.jobRef).toBe(second.jobRef));
+    }
+  );
+
   it("retains an uncertain clearing outcome while another Job remains readable", async () => {
     const user = userEvent.setup();
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({

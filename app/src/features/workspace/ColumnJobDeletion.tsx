@@ -10,9 +10,11 @@ import { ColumnOperationInterruptionButton } from "./ColumnOperationInterruption
 export function ColumnJobDeletion({
   model,
   actions,
+  blocked = false,
   blockedCandidate
 }: Readonly<{
   model: JobDeletionView;
+  blocked?: boolean;
   actions: JobDeletionActions;
   blockedCandidate?: Extract<JobDeletionView, { kind: "delete" }>["candidate"];
 }>) {
@@ -34,6 +36,7 @@ export function ColumnJobDeletion({
         candidate={model.candidate}
         onDelete={actions.onDelete}
         reserveLabelWidth
+        blocked={blocked}
       />
     </ActionGroup>;
   }
@@ -55,7 +58,7 @@ export function ColumnJobDeletion({
   }
   if (model.kind === "unconfirmed") {
     return <ActionGroup alert={model.attempt.message}>
-      <button type="button" onClick={() => actions.onRetry(model.attempt)}>
+      <button type="button" disabled={blocked} onClick={() => actions.onRetry(model.attempt)}>
         {model.retryLabel}
       </button>
       <button
@@ -74,6 +77,7 @@ export function ColumnJobDeletion({
         candidate={model.candidate}
         onDelete={actions.onDelete}
         reserveLabelWidth
+        blocked={blocked}
       />
     )}
   </ActionGroup>;
