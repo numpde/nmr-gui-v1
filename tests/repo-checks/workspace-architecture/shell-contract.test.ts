@@ -50,6 +50,7 @@ const expectedRunnerOwners: Readonly<Record<string, readonly string[]>> =
       "coordinators/job-create-coordinator.ts",
       "coordinators/selected-job-read-coordinator.ts"
     ],
+    runUploadDeletion: ["coordinators/upload-deletion-coordinator.ts"],
     runUploadCreate: ["coordinators/upload-transfer-coordinator.ts"],
     runUploadPublishCapability: ["coordinators/upload-transfer-coordinator.ts"],
     runUploadFinalize: ["coordinators/upload-transfer-coordinator.ts"],

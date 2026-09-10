@@ -1,0 +1,71 @@
+import { expect, it, vi } from "vitest";
+import { createApiClient } from "../../../src/api/client";
+import { buildUploadDeletionUrl, runUploadDeletion } from "../../../src/api/upload-deletion";
+import { isUploadRef } from "../../../src/api/upload-metadata";
+import { importClientSigningJson } from "../../../src/auth/client-signing-credential";
+import { buildRfc9421SigningMaterial, signRfc9421SigningMaterial } from "../../../src/auth/rfc9421-signing";
+import { createSignedRequestPreparer } from "../../../src/features/workspace/signed-request-preparation";
+import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
+import { publicApiResponse } from "../helpers/public-api-response";
+
+const credential = await importClientSigningJson(CLIENT_SIGNING_JSON);
+const api = createApiClient({ nmrApiOrigin: "https://api.example.test" });
+const preparer = createSignedRequestPreparer({ buildSigningMaterial: buildRfc9421SigningMaterial, signSigningMaterial: signRfc9421SigningMaterial });
+const ref = `upload:sha256:${"a".repeat(64)}`;
+if (!isUploadRef(ref)) throw new Error("Invalid test reference.");
+const request = { uploadRef: ref, expectedApiOrigin: api.origin, signal: new AbortController().signal,
+  signedRequest: await preparer.delete({ credential, expectedApiOrigin: api.origin, url: buildUploadDeletionUrl(api, ref) }) };
+function problem(status: 404 | 409 | 503) {
+  const [type, title] = status === 404 ? ["not-found", "Resource not found"]
+    : status === 409 ? ["operation-conflict", "Operation conflict"] : ["service-unavailable", "Service unavailable"];
+  return publicApiResponse(JSON.stringify({ type: `urn:nmr-api:problem:${type}`, title, status,
+    instance: `/v1/uploads/${ref}`, request_id: "delete-test" }), { status,
+    headers: { "content-type": "application/problem+json", "cache-control": "no-store", "x-request-id": "delete-test" } });
+}
+
+it("sends an exact bodyless signed DELETE and accepts only the admitted 204", async () => {
+  const fetch = vi.fn(async () => publicApiResponse(null, { status: 204, headers: { "cache-control": "no-store" } }));
+  expect(await runUploadDeletion(request, fetch)).toEqual({ status: "committed", httpStatus: 204 });
+  const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+  expect(url).toBe(`${api.origin}/v1/uploads/${ref}`);
+  expect(init.method).toBe("DELETE");
+  expect(init.body).toBeUndefined();
+  expect(new Headers(init.headers).has("content-type")).toBe(false);
+  expect(new Headers(init.headers).has("content-digest")).toBe(false);
+});
+
+it.each([
+  () => publicApiResponse(null, { status: 204 }),
+  () => new Response(null, { status: 204, headers: { "cache-control": "no-store" } }),
+  () => publicApiResponse(null, { status: 204, headers: { "cache-control": "no-store", "content-type": "application/json" } }),
+  () => publicApiResponse("{}", { status: 200, headers: { "cache-control": "no-store", "content-type": "application/json" } })
+])("keeps malformed success unconfirmed", async response => {
+  expect(await runUploadDeletion(request, vi.fn(async () => response()))).toMatchObject({ status: "unconfirmed" });
+});
+
+it("explains verified attachment conflicts without pretending to detach Jobs", async () => {
+  const result = await runUploadDeletion(request, vi.fn(async () => problem(409)));
+  expect(result).toMatchObject({ status: "rejected", httpStatus: 409 });
+  if (result.status === "committed") throw new Error("Unexpected deletion.");
+  expect(result.message).toMatch(/attached.*Jobs/);
+  expect(result.message).toContain("Cancelled Jobs must be deleted first");
+});
+
+it("does not turn missing or inaccessible Uploads into confirmed deletion", async () => {
+  expect(await runUploadDeletion(request, vi.fn(async () => problem(404))))
+    .toMatchObject({ status: "unconfirmed", httpStatus: 404, message: expect.stringContaining("missing, already deleted, or unavailable") });
+});
+
+it.each([404, 409])("does not infer an Upload condition from an unverified HTTP %s", async status => {
+  const result = await runUploadDeletion(request, vi.fn(async () => new Response("proxy error", { status })));
+  expect(result).toMatchObject({ status: "unconfirmed" });
+  if (result.status === "committed") throw new Error("Unexpected deletion.");
+  expect(result.message).not.toMatch(/attached|missing|unavailable to this user/);
+});
+
+it("preserves uncertainty on transport failure and explains service unavailability", async () => {
+  expect(await runUploadDeletion(request, vi.fn(async () => { throw new TypeError("network failed"); })))
+    .toMatchObject({ status: "unconfirmed" });
+  expect(await runUploadDeletion(request, vi.fn(async () => problem(503))))
+    .toMatchObject({ status: "unconfirmed", message: expect.stringMatching(/service.*unavailable/i) });
+});

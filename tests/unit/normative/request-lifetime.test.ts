@@ -88,6 +88,7 @@ describe("signed request lifetime registry", () => {
 
     expect(mutations).toEqual([
       "upload-transfer",
+      "upload-deletion",
       "job-upload-set-replace",
       "job-provider-selection-update",
       "job-description-update",

@@ -1,0 +1,62 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { ColumnUploads } from "../../../src/features/workspace/ColumnUploads";
+import type { UploadDeletionState } from "../../../src/features/workspace/upload-deletion-state";
+import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
+import { isUploadRef } from "../../../src/api/upload-metadata";
+import { principalRef, projectRef } from "../helpers/public-api-refs";
+
+afterEach(cleanup);
+const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1,
+  principalRef: principalRef("principal:owner"), projectRef: projectRef("project:alpha") };
+const ref = `upload:sha256:${"a".repeat(64)}`;
+if (!isUploadRef(ref)) throw new Error("Invalid test reference.");
+const upload = { uploadRef: ref, projectRef: scope.projectRef, creatorRef: scope.principalRef, description: "Spectrum",
+  byteLength: 3, createdAt: "2026-09-09T00:00:00Z", contentHash: null, finalizedAt: null };
+function fixture() {
+  const commands = { start: vi.fn(), retry: vi.fn(), interrupt: vi.fn(), discard: vi.fn() };
+  const show = (deletion: UploadDeletionState = { status: "idle" }, currentScope: ProjectRequestScope = scope, listed = true, blocked = false) =>
+    <ColumnUploads identityColorKey={0} job={undefined} jobUploadSet={{ view: { status: "idle" }, recovery: null }}
+      jobUploadCommands={{ read: vi.fn(), beginEdit: vi.fn(), attach: vi.fn(), detach: vi.fn(), restore: vi.fn(), save: vi.fn(), cancelEdit: vi.fn(), discardRecovery: vi.fn() }}
+      state={{ status: "success", scope: currentScope, consumedCursors: [], page: { uploads: listed ? [upload] : [], nextCursor: null } }}
+      scope={currentScope} commands={{ read: vi.fn() }} ready deletion={deletion} deletionCommands={commands} deletionBlocked={blocked} />;
+  return { commands, show };
+}
+
+it("requires confirmation for the exact Upload and disarms when context changes", () => {
+  const f = fixture();
+  const view = render(f.show());
+  fireEvent.click(screen.getByRole("button", { name: "Delete Upload" }));
+  expect(f.commands.start).not.toHaveBeenCalled();
+  view.rerender(f.show({ status: "idle" }, { ...scope, credentialRevision: 2 }));
+  expect(screen.queryByRole("button", { name: "Delete Upload?" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Delete Upload" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete Upload?" }));
+  expect(f.commands.start).toHaveBeenCalledWith({ scope: { ...scope, credentialRevision: 2 }, upload });
+});
+
+it("shows the existing stop control during deletion and blocks conflicting edits", () => {
+  const f = fixture();
+  const running = { status: "running" as const, target: { scope, upload }, resume: "initial" as const };
+  const view = render(f.show(running));
+  fireEvent.click(screen.getByRole("button", { name: "Stop waiting for deletion" }));
+  expect(f.commands.interrupt).toHaveBeenCalledWith(running);
+  view.rerender(f.show({ status: "idle" }, scope, true, true));
+  expect(screen.getByRole("button", { name: "Delete Upload" }).getAttribute("aria-disabled")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "Delete Upload" }));
+  expect(f.commands.start).not.toHaveBeenCalled();
+});
+
+it("keeps recovery visible after list disappearance and only retries in the original context", () => {
+  const f = fixture();
+  const recovery = { status: "unconfirmed" as const, target: { scope, upload }, message: "Deletion remains unconfirmed." };
+  const view = render(f.show(recovery, { ...scope, projectRef: projectRef("project:other") }, false));
+  expect(screen.getByRole("alert").textContent).toContain("unconfirmed");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Retry deletion" }).disabled).toBe(true);
+  view.rerender(f.show(recovery, { ...scope, credentialRevision: 2 }, false));
+  fireEvent.click(screen.getByRole("button", { name: "Retry deletion" }));
+  expect(f.commands.retry).toHaveBeenCalledWith(recovery);
+  fireEvent.click(screen.getByRole("button", { name: "Forget recovery" }));
+  expect(f.commands.discard).toHaveBeenCalledWith(recovery);
+});

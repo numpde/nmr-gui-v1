@@ -49,6 +49,7 @@ function expectedWorkspaceReset(reason: "credential-change" | "origin-change") {
     { kind: "reset-upload-directory" },
     { kind: "reset-job-upload-set" },
     { kind: "interrupt-upload-transfer" },
+    { kind: "interrupt-upload-deletion" },
     { kind: "reset-analysis-kind-discovery" },
     { kind: "reset-analysis-provider-discovery" },
     { kind: "reset-job-directory" },
@@ -134,7 +135,8 @@ describe("workspace context transition planning", () => {
       "upload-list",
       "upload-transfer",
       "job-upload-set-read",
-      "job-upload-set-replace"
+      "job-upload-set-replace",
+      "upload-deletion"
     ]);
     expect(transition.consequences).toEqual([
       { kind: "reset-job-directory" },
@@ -147,6 +149,7 @@ describe("workspace context transition planning", () => {
       { kind: "reset-upload-directory" },
     { kind: "reset-job-upload-set" },
     { kind: "interrupt-upload-transfer" },
+    { kind: "interrupt-upload-deletion" },
     { kind: "reset-analysis-kind-discovery" },
       { kind: "reset-analysis-provider-discovery" },
       { kind: "clear-job-deletion-feedback-outside-current-scope" },

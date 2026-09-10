@@ -1,3 +1,4 @@
+import { runUploadDeletion } from "../../api/upload-deletion";
 import { runJobUploadSetRead, runJobUploadSetReplace } from "../../api/job-upload-set";
 import { runUploadCreate, runUploadPublishCapability, runUploadFinalize } from "../../api/upload-transfer-api";
 import { runUploadBytePublication } from "../../api/upload-byte-publication";
@@ -50,6 +51,7 @@ export const BROWSER_WORKSPACE_PORTS = Object.freeze({
   runUploadCreate, runUploadPublishCapability, runUploadFinalize, runUploadBytePublication,
   runJobUploadSetRead, runJobUploadSetReplace,
   runUploadList,
+  runUploadDeletion,
   runProjectList,
   runAnalysisKindList,
   runAnalysisProviderList,

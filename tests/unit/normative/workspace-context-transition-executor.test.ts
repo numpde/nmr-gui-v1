@@ -216,6 +216,7 @@ function makePorts(overrides: MakePortsOverrides = {}): WorkspaceContextTransiti
   const consequenceControllerDefaults: WorkspaceContextTransitionExecutorPorts["consequenceControllers"] = {
     jobUploadSetController: { resetForContext: vi.fn() },
     uploadTransferController: { interrupt: vi.fn() },
+    uploadDeletionController: { interrupt: vi.fn() },
     uploadDirectoryController: { reset: vi.fn() },
     authenticationVerificationController: { reset: vi.fn() },
     projectDirectoryController: { reset: vi.fn() },

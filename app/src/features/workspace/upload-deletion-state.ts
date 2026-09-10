@@ -1,0 +1,25 @@
+/** Carries the exact Project Upload target and whether a handed-off deletion remains unconfirmed. */
+import type { UploadMetadata } from "../../api/upload-metadata";
+import type { ProjectRequestScope } from "./project-request-scope";
+
+export type UploadDeletionTarget = Readonly<{ scope: ProjectRequestScope; upload: UploadMetadata }>;
+export type UploadDeletionAttempt = Readonly<{
+  status: "preparing" | "running"; target: UploadDeletionTarget; resume: "initial" | "unconfirmed";
+}>;
+export type UploadDeletionRecovery = Readonly<{
+  status: "unconfirmed"; target: UploadDeletionTarget; message: string;
+}>;
+export type UploadDeletionState = Readonly<{ status: "idle" }> | UploadDeletionAttempt | UploadDeletionRecovery;
+
+export function uploadDeletionMatchesScope(target: UploadDeletionTarget, scope: ProjectRequestScope): boolean {
+  return target.scope.apiOrigin === scope.apiOrigin && target.scope.principalRef === scope.principalRef &&
+    target.scope.projectRef === scope.projectRef;
+}
+export function uploadDeletionIsActive(state: UploadDeletionState): state is UploadDeletionAttempt {
+  return state.status === "preparing" || state.status === "running";
+}
+export function uploadDeletionHasRecovery(state: UploadDeletionState): boolean {
+  return state.status === "unconfirmed" || state.status === "running" ||
+    (state.status === "preparing" && state.resume === "unconfirmed");
+}
+

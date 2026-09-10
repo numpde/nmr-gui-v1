@@ -1,3 +1,4 @@
+import { uploadDeletionIsActive } from "./upload-deletion-state";
 import { jobSelectionEditCanBegin, jobSelectionEditIsActive } from "./job-selection-edit";
 import { temporaryServiceExplanation } from "../../api/problem-response";
 import { ColumnJobMembershipFact } from "./ColumnJobMembershipFact";
@@ -726,7 +727,7 @@ function ColumnWorkspaceControls({
     snapshot,
     commands
   });
-  const selectionEditCanBegin = jobSelectionEditCanBegin(snapshot.jobScoped);
+  const selectionEditCanBegin = !uploadDeletionIsActive(snapshot.uploadDeletion) && jobSelectionEditCanBegin(snapshot.jobScoped);
   const beginProviderEditAllowed = selectionEditCanBegin && analysisKindSelectionIsSettled(
     analysisKindState
   );
@@ -1051,7 +1052,7 @@ function ColumnWorkspaceControls({
       </WorkspaceColumn>
       <WorkspaceColumn id="uploads" actions={<>
         <ColumnSymbolButton label="Add upload" symbol="+" busy={false}
-          disabled={uploadFormOpen || uploadTransferActive || projectScope === undefined || snapshot.signingReadiness !== "ready"}
+          disabled={uploadFormOpen || uploadTransferActive || uploadDeletionIsActive(snapshot.uploadDeletion) || projectScope === undefined || snapshot.signingReadiness !== "ready"}
           onClick={() => setUploadFormOpen(true)} />
         <ColumnRefreshButton label="Refresh uploads"
           busy={snapshot.uploads.status === "running" && snapshot.uploads.cursor === undefined}
@@ -1064,10 +1065,12 @@ function ColumnWorkspaceControls({
         <div className="column-workspace__content" data-horizontal-pan-background>
           {!uploadFormOpen && !uploadTransferActive ? null : <ColumnUploadTransfer
             state={snapshot.uploadTransfer} scope={snapshot.projectScope.currentScope}
-            ready={snapshot.signingReadiness === "ready"} commands={commands.uploadTransfer}
+            ready={snapshot.signingReadiness === "ready" && !uploadDeletionIsActive(snapshot.uploadDeletion)} commands={commands.uploadTransfer}
             onCancel={() => setUploadFormOpen(false)} />}
           <ColumnUploads identityColorKey={identityColorKey} state={snapshot.uploads} scope={snapshot.projectScope.currentScope} commands={commands.uploads}
             job={displayedJob} jobUploadSet={snapshot.jobScoped.uploadSet} jobUploadCommands={jobUploadCommands}
+            deletion={snapshot.uploadDeletion} deletionCommands={commands.uploadDeletion}
+            deletionBlocked={selectionEditActive || uploadTransferActive}
             ready={snapshot.signingReadiness === "ready"} />
         </div>
       </WorkspaceColumn>

@@ -26,6 +26,7 @@ export type WorkspaceContextConsequence =
   | Readonly<{ kind: "reset-project-directory" }>
   | Readonly<{ kind: "reset-upload-directory" }>
   | Readonly<{ kind: "interrupt-upload-transfer" }>
+  | Readonly<{ kind: "interrupt-upload-deletion" }>
   | Readonly<{ kind: "reset-analysis-kind-discovery" }>
   | Readonly<{ kind: "reset-analysis-provider-discovery" }>
   | Readonly<{ kind: "reset-job-directory" }>
@@ -70,6 +71,7 @@ const REQUEST_TRANSITION_MATRIX = {
     "project-list": { kind: "preserve" },
     "upload-list": { kind: "affected", order: 14 },
     "upload-transfer": { kind: "affected", order: 15 },
+    "upload-deletion": { kind: "affected", order: 18 },
     "job-upload-set-read": { kind: "affected", order: 16 },
     "job-upload-set-replace": { kind: "affected", order: 17 },
     "analysis-kind-list": { kind: "affected", order: 7 },
@@ -93,6 +95,7 @@ const REQUEST_TRANSITION_MATRIX = {
     "project-list": { kind: "preserve" },
     "upload-list": { kind: "preserve" },
     "upload-transfer": { kind: "preserve" },
+    "upload-deletion": { kind: "preserve" },
     "job-upload-set-read": { kind: "affected-on-selected-job-target-change", order: 9 },
     "job-upload-set-replace": { kind: "affected-on-selected-job-target-change", order: 10 },
     "analysis-kind-list": { kind: "preserve" },
@@ -116,6 +119,7 @@ const REQUEST_TRANSITION_MATRIX = {
     "project-list": { kind: "preserve" },
     "upload-list": { kind: "preserve" },
     "upload-transfer": { kind: "preserve" },
+    "upload-deletion": { kind: "preserve" },
     "job-upload-set-read": { kind: "affected", order: 5 },
     "job-upload-set-replace": { kind: "affected", order: 6 },
     "analysis-kind-list": { kind: "preserve" },
@@ -220,6 +224,7 @@ function fullWorkspaceResetConsequences(
     { kind: "reset-upload-directory" },
     { kind: "reset-job-upload-set" },
     { kind: "interrupt-upload-transfer" },
+    { kind: "interrupt-upload-deletion" },
     { kind: "reset-analysis-kind-discovery" },
     { kind: "reset-analysis-provider-discovery" },
     { kind: "reset-job-directory" },
@@ -293,6 +298,7 @@ export function planProjectChange(input: Readonly<{
     { kind: "reset-upload-directory" },
     { kind: "reset-job-upload-set" },
     { kind: "interrupt-upload-transfer" },
+    { kind: "interrupt-upload-deletion" },
     { kind: "reset-analysis-kind-discovery" },
     { kind: "reset-analysis-provider-discovery" },
     { kind: "clear-job-deletion-feedback-outside-current-scope" }

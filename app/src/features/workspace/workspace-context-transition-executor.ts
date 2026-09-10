@@ -22,6 +22,7 @@ export type WorkspaceContextTransitionExecutorPorts = Readonly<{
   consequenceControllers: Readonly<{
     jobUploadSetController: Readonly<{ resetForContext: () => void }>;
     uploadTransferController: Readonly<{ interrupt: () => void }>;
+    uploadDeletionController: Readonly<{ interrupt: () => void }>;
     uploadDirectoryController: Readonly<{ reset: () => unknown }>;
     authenticationVerificationController: Readonly<{ reset: () => unknown }>;
     projectDirectoryController: Readonly<{ reset: () => unknown }>;
@@ -103,6 +104,10 @@ function executeConsequence(
   }
   if (consequence.kind === "reset-upload-directory") {
     ports.consequenceControllers.uploadDirectoryController.reset();
+    return;
+  }
+  if (consequence.kind === "interrupt-upload-deletion") {
+    ports.consequenceControllers.uploadDeletionController.interrupt();
     return;
   }
   if (consequence.kind === "interrupt-upload-transfer") {

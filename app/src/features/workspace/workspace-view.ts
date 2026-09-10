@@ -1,3 +1,4 @@
+import type { UploadDeletionState, UploadDeletionTarget, UploadDeletionAttempt, UploadDeletionRecovery } from "./upload-deletion-state";
 import type { JobUploadSetState, JobUploadSetEdit, JobUploadSetReady, JobUploadSetRecovery } from "./job-upload-set-state";
 import type { UploadMetadata, UploadRef } from "../../api/upload-metadata";
 import type { UploadTransferState, UploadTransferRecovery } from "./upload-transfer-state";
@@ -122,6 +123,7 @@ export type WorkspaceIdentityCommands = Readonly<{
 export type WorkspaceSnapshot = Readonly<{
   uploads: UploadDirectoryState;
   uploadTransfer: UploadTransferState;
+  uploadDeletion: UploadDeletionState;
   apiOrigin: string;
   outcomeReporting: WorkspaceOutcomeReporting;
   notifications: readonly WorkspaceNotification[];
@@ -198,6 +200,12 @@ export type WorkspaceCommands = Readonly<{
     restore: (candidate: JobUploadSetEdit, job: SelectedJob, ref: UploadRef) => void;
     detach: (candidate: JobUploadSetEdit, job: SelectedJob, ref: UploadRef) => void;
     discardRecovery: (candidate: JobUploadSetRecovery) => void;
+  }>;
+  uploadDeletion: Readonly<{
+    start: (target: UploadDeletionTarget) => void;
+    retry: (candidate: UploadDeletionRecovery) => void;
+    interrupt: (candidate: UploadDeletionAttempt) => void;
+    discard: (candidate: UploadDeletionRecovery) => void;
   }>;
   uploadTransfer: Readonly<{
     start: (scope: ProjectRequestScope, file: File, description: string) => void;

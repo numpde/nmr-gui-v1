@@ -1,0 +1,118 @@
+import { safeSignedActionError } from "../signed-action-error";
+import { redactText } from "../../../diagnostics/redaction";
+/** Deletes one observed Project Upload while retaining the original target after an uncertain handoff. */
+import type { ApiClient } from "../../../api/client";
+import { buildUploadDeletionUrl, type runUploadDeletion } from "../../../api/upload-deletion";
+import type { AdmittedSigningCredential } from "../credential-session-controller";
+import type { SignedRequestPreparer } from "../signed-request-preparation";
+import type { SignedRequestRuntime } from "../signed-request-runtime";
+import { developerRequestSnapshot, developerSnapshotFromSignedJsonMutation, freezeDeveloperSnapshot } from "../developer-request-evidence";
+import { bodylessRequestRenderSecrets } from "../developer-request-secrets";
+import { sameProjectRequestScope, type ProjectRequestScope } from "../project-request-scope";
+import { uploadDirectoryItemsForScope, type UploadDirectoryState } from "../upload-directory-state";
+import type { UploadDeletionController } from "../upload-deletion-controller";
+import type { UploadDeletionAttempt, UploadDeletionRecovery, UploadDeletionTarget } from "../upload-deletion-state";
+
+type Ports = Readonly<{
+  controller: UploadDeletionController; signedRequests: SignedRequestRuntime; preparer: SignedRequestPreparer;
+  runUploadDeletion: typeof runUploadDeletion;
+  readScope: () => ProjectRequestScope | undefined;
+  readCredential: () => AdmittedSigningCredential | null;
+  readUploads: () => UploadDirectoryState;
+  credentialIsUsable: (credential: AdmittedSigningCredential, origin: string) => boolean;
+  readApiClient: () => ApiClient;
+  deletionIsBlocked: () => boolean;
+  armTabLocalRecovery: () => void;
+  refreshUploads: () => void;
+  reportOutcome: (message: string, tone: "success" | "error") => void;
+}>;
+
+export function createUploadDeletionCoordinator(ports: Ports) {
+  const { controller, signedRequests } = ports;
+  function credentialFor(scope: ProjectRequestScope): AdmittedSigningCredential | undefined {
+    const current = ports.readScope();
+    const credential = ports.readCredential();
+    return current !== undefined && sameProjectRequestScope(current, scope) && credential !== null &&
+      credential.principalRef === scope.principalRef && ports.readApiClient().origin === scope.apiOrigin &&
+      ports.credentialIsUsable(credential, scope.apiOrigin) ? credential : undefined;
+  }
+  function observed(target: UploadDeletionTarget): boolean {
+    return uploadDirectoryItemsForScope(ports.readUploads(), target.scope).includes(target.upload);
+  }
+  async function execute(preparing: UploadDeletionAttempt, credential: AdmittedSigningCredential): Promise<void> {
+    const request = signedRequests.begin("upload-deletion");
+    let attempt = preparing;
+    let snapshot: ReturnType<typeof developerRequestSnapshot<"upload-deletion">> | undefined;
+    const { scope, upload } = preparing.target;
+    const secrets = bodylessRequestRenderSecrets(credential.credentialId, [upload.uploadRef, encodeURIComponent(upload.uploadRef)]);
+    try {
+      const signedRequest = await ports.preparer.delete({ credential, expectedApiOrigin: scope.apiOrigin,
+        url: buildUploadDeletionUrl(ports.readApiClient(), upload.uploadRef) });
+      if (!controller.owns(attempt) || !signedRequests.isCurrent(request)) return;
+      if (credentialFor(scope) !== credential || ports.deletionIsBlocked() ||
+        (attempt.resume === "initial" && !observed(attempt.target))) {
+        controller.interrupt();
+        return;
+      }
+      snapshot = developerRequestSnapshot({ owner: "upload-deletion", method: "DELETE", url: signedRequest.url,
+        headers: signedRequest.headers, secrets });
+      ports.armTabLocalRecovery();
+      if (!signedRequests.publishHandoff(snapshot, request)) { controller.interrupt(); return; }
+      const running = controller.handoff(attempt);
+      if (running === undefined) return;
+      attempt = running;
+      const result = await ports.runUploadDeletion({ signedRequest, uploadRef: upload.uploadRef,
+        expectedApiOrigin: scope.apiOrigin, signal: request.lease.signal });
+      if (!controller.owns(attempt) || !signedRequests.isCurrent(request)) return;
+      const currentScope = ports.readScope();
+      if (currentScope === undefined || !sameProjectRequestScope(scope, currentScope)) { controller.interrupt(); return; }
+      signedRequests.publishSettlement(freezeDeveloperSnapshot({ ...snapshot,
+        ...developerSnapshotFromSignedJsonMutation(result.status === "committed"
+          ? { status: "success", httpStatus: result.httpStatus } : result, secrets) }), request);
+      if (result.status === "committed") {
+        controller.clear(attempt);
+        ports.refreshUploads();
+        ports.reportOutcome("Upload deleted.", "success");
+      } else if (result.status === "unconfirmed" || attempt.resume === "unconfirmed") {
+        controller.recover(attempt, attempt.resume === "unconfirmed" && result.status === "rejected"
+          ? `The earlier deletion remains unconfirmed. ${result.message}` : result.message);
+      } else {
+        controller.clear(attempt);
+        ports.reportOutcome(result.message, "error");
+      }
+    } catch (cause) {
+      if (!controller.owns(attempt) || !signedRequests.isCurrent(request)) return;
+      const message = attempt.status === "preparing"
+        ? `${redactText(safeSignedActionError(cause, "Could not prepare Upload deletion."), secrets)} No request was sent.`
+        : "Upload deletion is unconfirmed. The API may have deleted it.";
+      if (snapshot !== undefined) signedRequests.publishSettlement(freezeDeveloperSnapshot({ ...snapshot,
+        outcome: { kind: "client", cause: "port-failure", message } }), request);
+      if (attempt.status === "running" || attempt.resume === "unconfirmed") {
+        controller.recover(attempt, attempt.resume === "unconfirmed" && attempt.status === "preparing"
+          ? `${message} The earlier deletion remains unconfirmed.` : message);
+      } else { controller.clear(attempt); ports.reportOutcome(message, "error"); }
+    } finally { signedRequests.release(request); }
+  }
+  return {
+    start: (target: UploadDeletionTarget) => {
+      const credential = credentialFor(target.scope);
+      if (credential === undefined || ports.deletionIsBlocked() || !observed(target)) return;
+      const attempt = controller.begin(target);
+      if (attempt !== undefined) void execute(attempt, credential);
+    },
+    retry: (candidate: UploadDeletionRecovery) => {
+      const scope = ports.readScope();
+      if (scope === undefined || ports.deletionIsBlocked()) return;
+      const credential = credentialFor(scope);
+      if (credential === undefined) return;
+      const attempt = controller.retry(candidate, scope);
+      if (attempt !== undefined) void execute(attempt, credential);
+    },
+    interrupt: (candidate: UploadDeletionAttempt) => {
+      if (!controller.owns(candidate)) return;
+      signedRequests.cancel("upload-deletion");
+      controller.interrupt();
+    },
+    discard: (candidate: UploadDeletionRecovery) => controller.clear(candidate)
+  };
+}
