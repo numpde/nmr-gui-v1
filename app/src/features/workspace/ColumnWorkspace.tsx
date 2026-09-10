@@ -986,7 +986,8 @@ function ColumnWorkspaceControls({
                         {card.provider === undefined ? (
                           <StatusDisplay mark="unknown" label="Unknown"
                             title="Not listed in the latest Provider directory for this analysis." />
-                        ) : <RelativeTime timestamp={card.provider.lastHelloAt} />}
+                        ) : <StatusDisplay mark="success"
+                          label={<RelativeTime timestamp={card.provider.lastHelloAt} />} />}
                       </dd>
                       {card.provider === undefined ? null : (
                         <>

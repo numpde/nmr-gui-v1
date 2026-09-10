@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import "./status-display.css";
 
 const STATUS_TEXT_MARK = Object.freeze({
@@ -40,7 +42,7 @@ export function StatusDisplay({
   title
 }: Readonly<{
   mark?: StatusMarkKind;
-  label: string;
+  label: ReactNode;
   title?: string;
 }>) {
   return <span className="status-display" title={title}>

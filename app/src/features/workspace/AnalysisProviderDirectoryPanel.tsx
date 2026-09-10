@@ -1,4 +1,5 @@
 import { RelativeTime } from "../RelativeTime";
+import { StatusDisplay } from "../../ui/StatusDisplay";
 
 import type {
   AnalysisProviderDirectoryPanelModel
@@ -64,7 +65,8 @@ export function AnalysisProviderDirectoryPanel({
                     { label: "Offering", value: provider.offeringDescription },
                     {
                       label: "Last hello",
-                      value: <RelativeTime timestamp={provider.lastHelloAt} />
+                      value: <StatusDisplay mark="success"
+                        label={<RelativeTime timestamp={provider.lastHelloAt} />} />
                     }
                   ]} />
                 </li>
