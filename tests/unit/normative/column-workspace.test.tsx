@@ -673,7 +673,9 @@ describe("ColumnWorkspace", () => {
     const analysisInputRegion = within(jobDetails).getByRole("region", {
       name: "Analysis input"
     });
-    expect(analysisInputRegion.nextElementSibling).toBe(providerSelectionRegion);
+    const uploadSelectionRegion = within(jobDetails).getByRole("region", { name: "Job uploads" });
+    expect(analysisInputRegion.nextElementSibling).toBe(uploadSelectionRegion);
+    expect(uploadSelectionRegion.nextElementSibling).toBe(providerSelectionRegion);
     const newFromSelected = within(jobDetails).getByRole<HTMLButtonElement>("button", {
       name: "New from this"
     });

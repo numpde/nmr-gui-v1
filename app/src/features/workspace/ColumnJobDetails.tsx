@@ -496,6 +496,7 @@ function SelectedJobDetails({
           />
         )}
       />
+      {attachments}
       <JobProviderSelection
         selection={providerSelection}
         jobAnalysisColor={jobAnalysisColor}
@@ -503,7 +504,6 @@ function SelectedJobDetails({
         actions={providerSelectionActions}
         editActions={providerSelectionEditActions}
       />
-      {attachments}
       <ColumnJobActions>
         <div className="column-workspace__actions">
           <ColumnSymbolButton
