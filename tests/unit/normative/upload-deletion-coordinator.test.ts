@@ -169,3 +169,61 @@ it("keeps the earlier outcome unconfirmed if retry signing fails", async () => {
   await vi.waitFor(() => expect(f.controller.read()).toMatchObject({ status: "unconfirmed", message: expect.stringContaining("earlier deletion remains unconfirmed") }));
   expect(f.ports.runUploadDeletion).toHaveBeenCalledTimes(1);
 });
+
+
+it.each(["committed", "rejected", "port-failure"] as const)(
+  "preserves %s certainty and releases the request when diagnostics fail", async outcome => {
+    const runtime = createSignedRequestRuntime();
+    const diagnosticFailure = new Error("Diagnostic subscriber failed");
+    const release = vi.fn(runtime.release);
+    const f = fixture({
+      signedRequests: { ...runtime, release, publishSettlement: () => { throw diagnosticFailure; } },
+      runUploadDeletion: vi.fn<Ports["runUploadDeletion"]>(async () => {
+        if (outcome === "port-failure") throw new Error("No response received");
+        return outcome === "committed" ? { status: "committed", httpStatus: 204 }
+          : { status: "rejected", httpStatus: 409, message: "Upload is attached to Jobs." };
+      })
+    });
+    await expect(f.coordinator.start(target)).rejects.toBe(diagnosticFailure);
+    expect(f.controller.read().status).toBe(outcome === "port-failure" ? "unconfirmed" : "idle");
+    expect(release).toHaveBeenCalledOnce();
+    expect(f.ports.runUploadDeletion).toHaveBeenCalledOnce();
+    if (outcome === "committed") {
+      expect(f.ports.refreshUploads).toHaveBeenCalledOnce();
+      expect(f.ports.reportOutcome).toHaveBeenCalledWith("Upload deleted.", "success");
+    } else {
+      expect(f.ports.refreshUploads).not.toHaveBeenCalled();
+    }
+  }
+);
+
+it("reports list refresh failure without offering to repeat confirmed deletion", async () => {
+  const failure = new Error("Refresh could not start");
+  const f = fixture({ refreshUploads: () => { throw failure; } });
+  await expect(f.coordinator.start(target)).rejects.toBe(failure);
+  expect(f.controller.read().status).toBe("idle");
+  expect(f.ports.reportOutcome).toHaveBeenCalledWith(expect.stringMatching(/Upload deleted.*list could not refresh/), "error");
+  expect(f.ports.signedRequests.readHistory()[0]?.snapshot.outcome).toMatchObject({ kind: "response", status: 204 });
+});
+
+it("does not swallow a notification failure or turn it into deletion uncertainty", async () => {
+  const failure = new Error("Notification subscriber failed");
+  const f = fixture({ reportOutcome: () => { throw failure; } });
+  await expect(f.coordinator.start(target)).rejects.toBe(failure);
+  expect(f.controller.read().status).toBe("idle");
+  expect(f.ports.refreshUploads).toHaveBeenCalledOnce();
+  expect(f.ports.signedRequests.readHistory()[0]?.snapshot.outcome).toMatchObject({ kind: "response", status: 204 });
+});
+
+
+it("still refreshes confirmed deletion when a state observer fails during settlement", async () => {
+  const f = fixture();
+  const failure = new Error("State observer failed");
+  f.controller.subscribe(() => {
+    if (f.controller.read().status === "idle") throw failure;
+  });
+  await expect(f.coordinator.start(target)).rejects.toBe(failure);
+  expect(f.controller.read().status).toBe("idle");
+  expect(f.ports.refreshUploads).toHaveBeenCalledOnce();
+  expect(f.ports.reportOutcome).toHaveBeenCalledWith("Upload deleted.", "success");
+});

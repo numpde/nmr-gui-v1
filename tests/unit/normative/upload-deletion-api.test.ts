@@ -1,4 +1,6 @@
 import { expect, it, vi } from "vitest";
+import { SIGNED_FETCH_TIMEOUT_MS } from "../../../src/api/signed-fetch-transport";
+import { developerSnapshotFromSignedJsonMutation } from "../../../src/features/workspace/developer-request-evidence";
 import { createApiClient } from "../../../src/api/client";
 import { buildUploadDeletionUrl, runUploadDeletion } from "../../../src/api/upload-deletion";
 import { isUploadRef } from "../../../src/api/upload-metadata";
@@ -24,14 +26,14 @@ function problem(status: 404 | 409 | 503) {
 }
 
 it("sends an exact bodyless signed DELETE and accepts only the admitted 204", async () => {
-  const fetch = vi.fn(async () => publicApiResponse(null, { status: 204, headers: { "cache-control": "no-store" } }));
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => publicApiResponse(null, { status: 204, headers: { "cache-control": "no-store" } }));
   expect(await runUploadDeletion(request, fetch)).toEqual({ status: "committed", httpStatus: 204 });
-  const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+  const [url, init] = fetch.mock.calls[0]!;
   expect(url).toBe(`${api.origin}/v1/uploads/${ref}`);
-  expect(init.method).toBe("DELETE");
-  expect(init.body).toBeUndefined();
-  expect(new Headers(init.headers).has("content-type")).toBe(false);
-  expect(new Headers(init.headers).has("content-digest")).toBe(false);
+  expect(init?.method).toBe("DELETE");
+  expect(init?.body).toBeUndefined();
+  expect(new Headers(init?.headers).has("content-type")).toBe(false);
+  expect(new Headers(init?.headers).has("content-digest")).toBe(false);
 });
 
 it.each([
@@ -65,7 +67,22 @@ it.each([404, 409])("does not infer an Upload condition from an unverified HTTP 
 
 it("preserves uncertainty on transport failure and explains service unavailability", async () => {
   expect(await runUploadDeletion(request, vi.fn(async () => { throw new TypeError("network failed"); })))
-    .toMatchObject({ status: "unconfirmed" });
+    .toMatchObject({ status: "unconfirmed", transportCause: "network-error", message: expect.stringContaining("network request failed") });
   expect(await runUploadDeletion(request, vi.fn(async () => problem(503))))
     .toMatchObject({ status: "unconfirmed", message: expect.stringMatching(/service.*unavailable/i) });
+});
+
+
+it("keeps a response timeout distinct from a client defect in retained diagnostics", async () => {
+  vi.useFakeTimers();
+  try {
+    const pending = runUploadDeletion(request, vi.fn(() => new Promise<Response>(() => undefined)));
+    await vi.advanceTimersByTimeAsync(SIGNED_FETCH_TIMEOUT_MS);
+    const result = await pending;
+    expect(result).toMatchObject({ status: "unconfirmed", transportCause: "timeout", message: expect.stringContaining("timed out") });
+    if (result.status === "committed") throw new Error("Unexpected deletion.");
+    expect(developerSnapshotFromSignedJsonMutation(result, []).outcome).toMatchObject({ kind: "transport", cause: "timeout" });
+  } finally {
+    vi.useRealTimers();
+  }
 });

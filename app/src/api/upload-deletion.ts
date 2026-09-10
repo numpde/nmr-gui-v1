@@ -24,7 +24,7 @@ const deletion = { ...operation, success: { kind: "no-content" as const, httpSta
 export type UploadDeletionResult =
   | Readonly<{ status: "committed"; httpStatus: 204 }>
   | Readonly<{ status: "rejected" | "unconfirmed"; message: string; httpStatus?: number;
-      evidence?: ProblemResponseEvidence }>;
+      evidence?: ProblemResponseEvidence; transportCause?: "timeout" | "network-error" }>;
 
 export function buildUploadDeletionUrl(api: ApiClient, ref: UploadRef): string {
   return api.url(`/v1/uploads/${ref}`);
@@ -47,11 +47,15 @@ export async function runUploadDeletion(request: SignedDeleteRequest & Readonly<
         ? "This Upload is attached to one or more Jobs. Remove it from Open or Closed Jobs, or delete those Jobs. Cancelled Jobs must be deleted first."
         : `The API rejected Upload deletion (HTTP ${result.httpStatus}).` };
   }
-  const explanation = temporaryServiceExplanation(httpStatus);
+  const explanation = result.kind === "timeout" ? "The request timed out."
+    : result.kind === "network-error" ? "The network request failed."
+    : temporaryServiceExplanation(httpStatus);
   const message = verifiedProblem && httpStatus === 404
     ? "Deletion is unconfirmed. This Upload is missing, already deleted, or unavailable to this user."
     : "Upload deletion is unconfirmed. The API may have deleted it.";
-  return { status: "unconfirmed", ...(httpStatus === undefined ? {} : { httpStatus }),
+  return { status: "unconfirmed",
+    ...(result.kind === "timeout" || result.kind === "network-error" ? { transportCause: result.kind } : {}),
+    ...(httpStatus === undefined ? {} : { httpStatus }),
     ...(result.kind === "problem" ? { evidence: problemResponseEvidence(result) } : {}),
     message: explanation === undefined ? message : `${message} ${explanation}` };
 }

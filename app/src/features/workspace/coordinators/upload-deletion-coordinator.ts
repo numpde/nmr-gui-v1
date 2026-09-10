@@ -1,12 +1,12 @@
+/** Deletes one observed Project Upload while retaining the original target after an uncertain handoff. */
 import { safeSignedActionError } from "../signed-action-error";
 import { redactText } from "../../../diagnostics/redaction";
-/** Deletes one observed Project Upload while retaining the original target after an uncertain handoff. */
 import type { ApiClient } from "../../../api/client";
-import { buildUploadDeletionUrl, type runUploadDeletion } from "../../../api/upload-deletion";
+import { buildUploadDeletionUrl, type runUploadDeletion, type UploadDeletionResult } from "../../../api/upload-deletion";
 import type { AdmittedSigningCredential } from "../credential-session-controller";
 import type { SignedRequestPreparer } from "../signed-request-preparation";
 import type { SignedRequestRuntime } from "../signed-request-runtime";
-import { developerRequestSnapshot, developerSnapshotFromSignedJsonMutation, freezeDeveloperSnapshot } from "../developer-request-evidence";
+import { developerRequestSnapshot, developerSnapshotFromSignedJsonMutation } from "../developer-request-evidence";
 import { bodylessRequestRenderSecrets } from "../developer-request-secrets";
 import { sameProjectRequestScope, type ProjectRequestScope } from "../project-request-scope";
 import { uploadDirectoryItemsForScope, type UploadDirectoryState } from "../upload-directory-state";
@@ -46,59 +46,83 @@ export function createUploadDeletionCoordinator(ports: Ports) {
     const { scope, upload } = preparing.target;
     const secrets = bodylessRequestRenderSecrets(credential.credentialId, [upload.uploadRef, encodeURIComponent(upload.uploadRef)]);
     try {
-      const signedRequest = await ports.preparer.delete({ credential, expectedApiOrigin: scope.apiOrigin,
-        url: buildUploadDeletionUrl(ports.readApiClient(), upload.uploadRef) });
-      if (!controller.owns(attempt) || !signedRequests.isCurrent(request)) return;
-      if (credentialFor(scope) !== credential || ports.deletionIsBlocked() ||
-        (attempt.resume === "initial" && !observed(attempt.target))) {
-        controller.interrupt();
+      let signedRequest: Awaited<ReturnType<SignedRequestPreparer["delete"]>>;
+      try {
+        signedRequest = await ports.preparer.delete({ credential, expectedApiOrigin: scope.apiOrigin,
+          url: buildUploadDeletionUrl(ports.readApiClient(), upload.uploadRef) });
+        if (!controller.owns(attempt) || !signedRequests.isCurrent(request)) return;
+        if (credentialFor(scope) !== credential || ports.deletionIsBlocked() ||
+          (attempt.resume === "initial" && !observed(attempt.target))) {
+          controller.interrupt();
+          return;
+        }
+        snapshot = developerRequestSnapshot({ owner: "upload-deletion", method: "DELETE", url: signedRequest.url,
+          headers: signedRequest.headers, secrets });
+        ports.armTabLocalRecovery();
+        if (!signedRequests.publishHandoff(snapshot, request)) { controller.interrupt(); return; }
+      } catch (cause) {
+        if (!controller.owns(attempt) || !signedRequests.isCurrent(request)) return;
+        const message = `${redactText(safeSignedActionError(cause, "Could not prepare Upload deletion."), secrets)} No request was sent.`;
+        if (attempt.resume === "unconfirmed") {
+          controller.recover(attempt, `${message} The earlier deletion remains unconfirmed.`);
+        } else {
+          controller.clear(attempt);
+          ports.reportOutcome(message, "error");
+        }
+        if (snapshot !== undefined) signedRequests.publishSettlement({ ...snapshot,
+          outcome: { kind: "client", cause: "port-failure", message } }, request);
         return;
       }
-      snapshot = developerRequestSnapshot({ owner: "upload-deletion", method: "DELETE", url: signedRequest.url,
-        headers: signedRequest.headers, secrets });
-      ports.armTabLocalRecovery();
-      if (!signedRequests.publishHandoff(snapshot, request)) { controller.interrupt(); return; }
       const running = controller.handoff(attempt);
       if (running === undefined) return;
       attempt = running;
-      const result = await ports.runUploadDeletion({ signedRequest, uploadRef: upload.uploadRef,
-        expectedApiOrigin: scope.apiOrigin, signal: request.lease.signal });
+      let result: UploadDeletionResult;
+      try {
+        result = await ports.runUploadDeletion({ signedRequest, uploadRef: upload.uploadRef,
+          expectedApiOrigin: scope.apiOrigin, signal: request.lease.signal });
+      } catch {
+        result = { status: "unconfirmed", message: "Upload deletion is unconfirmed. The API may have deleted it." };
+      }
       if (!controller.owns(attempt) || !signedRequests.isCurrent(request)) return;
       const currentScope = ports.readScope();
       if (currentScope === undefined || !sameProjectRequestScope(scope, currentScope)) { controller.interrupt(); return; }
-      signedRequests.publishSettlement(freezeDeveloperSnapshot({ ...snapshot,
-        ...developerSnapshotFromSignedJsonMutation(result.status === "committed"
-          ? { status: "success", httpStatus: result.httpStatus } : result, secrets) }), request);
-      if (result.status === "committed") {
-        controller.clear(attempt);
-        ports.refreshUploads();
-        ports.reportOutcome("Upload deleted.", "success");
-      } else if (result.status === "unconfirmed" || attempt.resume === "unconfirmed") {
-        controller.recover(attempt, attempt.resume === "unconfirmed" && result.status === "rejected"
-          ? `The earlier deletion remains unconfirmed. ${result.message}` : result.message);
-      } else {
-        controller.clear(attempt);
-        ports.reportOutcome(result.message, "error");
+
+      // API certainty is settled before diagnostics or local follow-up can fail.
+      try {
+        if (result.status === "unconfirmed" || (result.status === "rejected" && attempt.resume === "unconfirmed")) {
+          controller.recover(attempt, result.status === "rejected"
+            ? `The earlier deletion remains unconfirmed. ${result.message}` : result.message);
+        } else {
+          controller.clear(attempt);
+        }
+        signedRequests.publishSettlement({ ...snapshot,
+          ...developerSnapshotFromSignedJsonMutation(result.status === "committed"
+            ? { status: "success", httpStatus: result.httpStatus } : result, secrets) }, request);
+      } finally {
+        if (result.status === "committed") {
+          reportCommittedDeletion();
+        } else if (result.status === "rejected" && attempt.resume === "initial") {
+          ports.reportOutcome(result.message, "error");
+        }
       }
-    } catch (cause) {
-      if (!controller.owns(attempt) || !signedRequests.isCurrent(request)) return;
-      const message = attempt.status === "preparing"
-        ? `${redactText(safeSignedActionError(cause, "Could not prepare Upload deletion."), secrets)} No request was sent.`
-        : "Upload deletion is unconfirmed. The API may have deleted it.";
-      if (snapshot !== undefined) signedRequests.publishSettlement(freezeDeveloperSnapshot({ ...snapshot,
-        outcome: { kind: "client", cause: "port-failure", message } }), request);
-      if (attempt.status === "running" || attempt.resume === "unconfirmed") {
-        controller.recover(attempt, attempt.resume === "unconfirmed" && attempt.status === "preparing"
-          ? `${message} The earlier deletion remains unconfirmed.` : message);
-      } else { controller.clear(attempt); ports.reportOutcome(message, "error"); }
     } finally { signedRequests.release(request); }
   }
+  function reportCommittedDeletion(): void {
+    try {
+      ports.refreshUploads();
+    } catch (cause) {
+      ports.reportOutcome("Upload deleted, but the Uploads list could not refresh.", "error");
+      throw cause;
+    }
+    ports.reportOutcome("Upload deleted.", "success");
+  }
+
   return {
     start: (target: UploadDeletionTarget) => {
       const credential = credentialFor(target.scope);
       if (credential === undefined || ports.deletionIsBlocked() || !observed(target)) return;
       const attempt = controller.begin(target);
-      if (attempt !== undefined) void execute(attempt, credential);
+      return attempt === undefined ? undefined : execute(attempt, credential);
     },
     retry: (candidate: UploadDeletionRecovery) => {
       const scope = ports.readScope();
@@ -106,7 +130,7 @@ export function createUploadDeletionCoordinator(ports: Ports) {
       const credential = credentialFor(scope);
       if (credential === undefined) return;
       const attempt = controller.retry(candidate, scope);
-      if (attempt !== undefined) void execute(attempt, credential);
+      return attempt === undefined ? undefined : execute(attempt, credential);
     },
     interrupt: (candidate: UploadDeletionAttempt) => {
       if (!controller.owns(candidate)) return;
