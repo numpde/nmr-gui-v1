@@ -14,7 +14,7 @@ it("requires a fresh File after completion and resets inputs when the Project ch
     principalRef: principalRef("principal:owner"), projectRef: projectRef("project:alpha") };
   const commands = { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() };
   const controller = createUploadTransferController();
-  const file = new File(["abc"], "spectrum.txt");
+  const file = new File(["abc"], "spectrum.zip");
   const view = render(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
   fireEvent.change(screen.getByLabelText("Choose file to upload"), { target: { files: [file] } });
   expect(screen.getByText(file.name)).toBeTruthy();
@@ -43,7 +43,7 @@ it("explains a temporary API failure without losing upload uncertainty or disclo
     principalRef: principalRef("principal:owner"), projectRef: projectRef("project:alpha") };
   const commands = { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() };
   const controller = createUploadTransferController();
-  const attempt = controller.begin(scope, new File(["abc"], "spectrum.txt"), {
+  const attempt = controller.begin(scope, new File(["abc"], "spectrum.zip"), {
     operationRef: requireOperationRef("test", "operation:one"), projectRef: scope.projectRef, byteLength: 3, description: ""
   })!;
   controller.recordFailure(attempt, signedJsonMutationFailure({
@@ -67,7 +67,7 @@ it("prepares a dropped file and requires explicit submission", () => {
   const commands = { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() };
   const view = render(<ColumnUploadTransfer onCancel={vi.fn()} state={createUploadTransferController().read()}
     scope={scope} ready commands={commands} />);
-  const selected = new File(["bytes"], "dropped.txt");
+  const selected = new File(["bytes"], "dropped.zip");
   const input = screen.getByLabelText<HTMLInputElement>("Choose file to upload");
   // jsdom has no native DataTransfer or writable FileList; browser proof covers that boundary.
   Object.defineProperty(input, "files", { writable: true, value: [] });
@@ -79,7 +79,7 @@ it("prepares a dropped file and requires explicit submission", () => {
     fireEvent.drop(view.container.querySelector(".column-upload-form")!, { dataTransfer: {
       types: ["Files"], items: [{ kind: "file", getAsFile: () => selected }]
     } });
-    expect(screen.getByText("dropped.txt")).toBeTruthy();
+    expect(screen.getByText("dropped.zip")).toBeTruthy();
     expect(input.files?.[0]).toBe(selected);
     expect(commands.start).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Upload file" }));

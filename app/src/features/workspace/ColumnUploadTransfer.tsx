@@ -99,10 +99,10 @@ function UploadFileForm({ scope, ready, commands, onCancel }: Readonly<{
     }}>
       <DetailCardContent>
         <FilePicker ref={inputRef} label="Choose file to upload"
-          prompt={preparing ? "Preparing folder…" : "Choose file"} fileName={file?.name}
+          prompt={preparing ? "Preparing upload…" : "Choose file"} fileName={file?.name}
           disabled={!enabled}
           onChange={(event) => chooseFile(event.currentTarget.files?.[0] ?? null)} />
-        <span className="column-workspace__state-label" role="status">{preparing ? "Preparing folder" : ""}</span>
+        <span className="column-workspace__state-label" role="status">{preparing ? "Preparing upload" : ""}</span>
         <textarea className="column-workspace__plain-textarea" rows={1}
           aria-label="Upload description" placeholder="Description (optional)" value={description}
           onChange={(event) => setDescription(event.currentTarget.value)} />

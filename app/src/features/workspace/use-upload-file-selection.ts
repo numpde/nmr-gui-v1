@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { archiveUploadFolder } from "./upload-folder-archive";
+import { archiveUpload } from "./upload-archive";
 import { captureUploadDrop, UploadPreparationError } from "./upload-drop";
 
 type UploadFileSelection =
@@ -15,48 +15,64 @@ export function useUploadFileSelection() {
 
   useEffect(() => () => preparation.current?.abort(), []);
 
-  function chooseFile(file: File | null): void {
+  function abortPreparation(): void {
     preparation.current?.abort();
     preparation.current = null;
-    setSelection({ kind: "selected", file });
+  }
+
+  function setInputFile(file: File): void {
+    if (inputRef.current === null) return;
+    const files = new DataTransfer();
+    files.items.add(file);
+    inputRef.current.files = files.files;
   }
 
   function fail(error: unknown): void {
     setSelection({ kind: "failed", message: error instanceof UploadPreparationError
-      ? error.message : "Could not prepare the dropped item. Drop it again." });
+      ? error.message : "Could not prepare the upload. Select the file or folder again." });
+  }
+
+  function prepare(source: File | FileSystemDirectoryEntry): void {
+    // Release the native selection so choosing the same source can retry a failure.
+    if (inputRef.current !== null) inputRef.current.value = "";
+    const controller = new AbortController();
+    preparation.current = controller;
+    setSelection({ kind: "preparing" });
+    void archiveUpload(source, controller.signal).then((file) => {
+      if (!controller.signal.aborted) {
+        setInputFile(file);
+        abortPreparation();
+        setSelection({ kind: "selected", file });
+      }
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) fail(error);
+    });
+  }
+
+  function chooseFile(file: File | null): void {
+    abortPreparation();
+    // Existing archives retain their bytes; empty files keep the form's validation.
+    if (file === null || file.size === 0 || /\.zip$/i.test(file.name)) {
+      setSelection({ kind: "selected", file });
+    } else {
+      prepare(file);
+    }
   }
 
   function drop(transfer: DataTransfer): void {
-    preparation.current?.abort();
-    preparation.current = null;
+    abortPreparation();
     if (inputRef.current !== null) inputRef.current.value = "";
     try {
       const dropped = captureUploadDrop(transfer);
       if (dropped.kind === "file") {
-        acceptDroppedFile(dropped.file);
-        return;
+        setInputFile(dropped.file);
+        chooseFile(dropped.file);
+      } else {
+        prepare(dropped.entry);
       }
-      const controller = new AbortController();
-      preparation.current = controller;
-      setSelection({ kind: "preparing" });
-      void archiveUploadFolder(dropped.entry, controller.signal).then((file) => {
-        if (!controller.signal.aborted) acceptDroppedFile(file);
-      }).catch((error: unknown) => {
-        if (!controller.signal.aborted) fail(error);
-      });
     } catch (error) {
       fail(error);
     }
-  }
-
-  function acceptDroppedFile(file: File): void {
-    // Reflect the selected archive in the native control as well as the visible label.
-    if (inputRef.current !== null) {
-      const transfer = new DataTransfer();
-      transfer.items.add(file);
-      inputRef.current.files = transfer.files;
-    }
-    chooseFile(file);
   }
 
   return { selection, inputRef, chooseFile, drop };

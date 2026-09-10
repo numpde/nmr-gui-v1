@@ -535,7 +535,7 @@ describe("ColumnWorkspace", () => {
     fireEvent.click(addUpload);
     expect(addUpload.disabled).toBe(true);
     fireEvent.change(uploads.getByLabelText("Choose file to upload"), {
-      target: { files: [new File(["spectrum"], "spectrum.txt")] }
+      target: { files: [new File(["spectrum"], "spectrum.zip")] }
     });
     fireEvent.change(uploads.getByLabelText("Upload description"), { target: { value: "Local description" } });
     expect(uploads.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(false);

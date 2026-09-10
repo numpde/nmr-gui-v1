@@ -1,38 +1,71 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { archiveUploadFolder } from "../../../src/features/workspace/upload-folder-archive";
+import { archiveUpload } from "../../../src/features/workspace/upload-archive";
 import { useUploadFileSelection } from "../../../src/features/workspace/use-upload-file-selection";
 
-vi.mock("../../../src/features/workspace/upload-folder-archive", () => ({ archiveUploadFolder: vi.fn() }));
+vi.mock("../../../src/features/workspace/upload-archive", () => ({ archiveUpload: vi.fn() }));
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 const directoryDrop = { items: [{ kind: "file", webkitGetAsEntry: () => ({ isDirectory: true }) }] } as unknown as DataTransfer;
 
 it("keeps a replacement file when an earlier folder finishes preparing", async () => {
   let finish!: (file: File) => void;
-  vi.mocked(archiveUploadFolder).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  vi.mocked(archiveUpload).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
   const { result } = renderHook(useUploadFileSelection);
   act(() => result.current.drop(directoryDrop));
   expect(result.current.selection.kind).toBe("preparing");
-  const replacement = new File(["new"], "new.txt");
+  const replacement = new File(["new"], "new.zip");
   act(() => result.current.chooseFile(replacement));
-  expect(vi.mocked(archiveUploadFolder).mock.calls[0]![1].aborted).toBe(true);
+  expect(vi.mocked(archiveUpload).mock.calls[0]![1].aborted).toBe(true);
   await act(async () => { finish(new File(["old"], "old.zip")); });
   expect(result.current.selection).toEqual({ kind: "selected", file: replacement });
 });
 
 it("aborts folder preparation when the owning form unmounts", () => {
-  vi.mocked(archiveUploadFolder).mockImplementation(() => new Promise(() => {}));
+  vi.mocked(archiveUpload).mockImplementation(() => new Promise(() => {}));
   const { result, unmount } = renderHook(useUploadFileSelection);
   act(() => result.current.drop(directoryDrop));
-  const signal = vi.mocked(archiveUploadFolder).mock.calls[0]![1];
+  const signal = vi.mocked(archiveUpload).mock.calls[0]![1];
   unmount();
   expect(signal.aborted).toBe(true);
 });
 
 it("clears the previous selection when a drop is rejected", () => {
   const { result } = renderHook(useUploadFileSelection);
-  act(() => result.current.chooseFile(new File(["old"], "old.txt")));
+  act(() => result.current.chooseFile(new File(["old"], "old.zip")));
   act(() => result.current.drop({ items: [] } as unknown as DataTransfer));
   expect(result.current.selection).toEqual({ kind: "failed", message: "Drop one file or one folder at a time." });
+});
+
+it("compresses single files from the chooser and drops through the same preparation path", async () => {
+  const source = new File(["##TITLE=Example"], "spectrum.jdx");
+  const packed = new File(["zip bytes"], "spectrum.jdx.zip");
+  vi.mocked(archiveUpload).mockResolvedValue(packed);
+  const { result } = renderHook(useUploadFileSelection);
+  await act(async () => result.current.chooseFile(source));
+  expect(result.current.selection).toEqual({ kind: "selected", file: packed });
+  await act(async () => result.current.drop({ items: [{ kind: "file", getAsFile: () => source }] } as unknown as DataTransfer));
+  expect(result.current.selection).toEqual({ kind: "selected", file: packed });
+  expect(vi.mocked(archiveUpload).mock.calls.map(call => call[0])).toEqual([source, source]);
+});
+
+it("preserves an existing ZIP without recompression", () => {
+  const original = new File(["archive"], "data.ZIP");
+  const { result } = renderHook(useUploadFileSelection);
+  act(() => result.current.chooseFile(original));
+  expect(result.current.selection).toEqual({ kind: "selected", file: original });
+  expect(archiveUpload).not.toHaveBeenCalled();
+});
+
+it("releases the native selection so the same file can be selected after preparation fails", async () => {
+  vi.mocked(archiveUpload).mockRejectedValue(new Error("unreadable"));
+  const { result } = renderHook(useUploadFileSelection);
+  const input = document.createElement("input");
+  input.type = "file";
+  // jsdom cannot populate a native file path, so supply the already-selected value.
+  Object.defineProperty(input, "value", { writable: true, value: "C:\\fakepath\\spectrum.jdx" });
+  Object.defineProperty(result.current.inputRef, "current", { value: input });
+  await act(async () => result.current.chooseFile(new File(["data"], "spectrum.jdx")));
+  expect(result.current.selection.kind).toBe("failed");
+  expect(input.value).toBe("");
 });
