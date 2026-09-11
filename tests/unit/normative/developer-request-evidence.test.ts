@@ -37,7 +37,7 @@ describe("developer request evidence", () => {
       problem: { status: 500, title: "Upload finalization failed", detail: "Inspect private-description",
         code: "upload_finalize_failed", requestId: "request:private-description" },
       contractIssues: ["cache-control"]
-    }, () => false);
+    }, () => false, "Upload finalization");
     const evidence = developerSnapshotFromSignedJsonMutation(failure, ["private-description"]);
     expect(evidence.outcome).toMatchObject({
       kind: "response", status: 500, certainty: "unconfirmed", problemSource: "problem-json",

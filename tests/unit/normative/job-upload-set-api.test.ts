@@ -55,3 +55,23 @@ describe("complete Job attachment API boundary", () => {
       .toMatchObject({ status: "unconfirmed", transportCause: "network-error" });
   });
 });
+
+
+it.each(["verified", "missing-cache-control", "unknown-code"])(
+  "preserves useful input requirements only from %s rejection evidence", async evidence => {
+    const detail = "The request body must contain exactly one field named upload_refs.";
+    const signedRequest = await preparer.json({ credential, expectedApiOrigin: api.origin, url,
+      method: "PUT", body: buildJobUploadSetBody(refs) });
+    const result = await runJobUploadSetReplace({ ...context, signedRequest }, vi.fn(async () => publicApiResponse(JSON.stringify({
+      type: "urn:nmr-api:problem:bad-request", title: "Bad request", status: 400,
+      instance: `/v1/jobs/${jobRef}/uploads`, request_id: "input-error-test",
+      code: evidence === "unknown-code" ? "unknown_error" : "job_upload_set_replace_request_invalid", detail
+    }), { status: 400, headers: { "content-type": "application/problem+json", "x-request-id": "input-error-test",
+      ...(evidence === "missing-cache-control" ? {} : { "cache-control": "no-store" }) } })));
+    expect(result.status).toBe(evidence === "verified" ? "rejected" : "unconfirmed");
+    if (result.status === "success") throw new Error("Expected rejection evidence.");
+    expect(result.message).toContain("Job attachment update");
+    expect(result.message.includes(detail)).toBe(evidence === "verified");
+    expect(result.evidence?.problem.requestId).toBe("input-error-test");
+  }
+);

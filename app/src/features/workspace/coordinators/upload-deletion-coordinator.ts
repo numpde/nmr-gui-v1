@@ -87,6 +87,8 @@ export function createUploadDeletionCoordinator(ports: Ports) {
       const currentScope = ports.readScope();
       if (currentScope === undefined || !sameProjectRequestScope(scope, currentScope)) { controller.interrupt(); return; }
 
+      if (result.status !== "committed") result = { ...result, message: redactText(result.message, secrets) };
+
       // API certainty is settled before diagnostics or local follow-up can fail.
       try {
         if (result.status === "unconfirmed" || (result.status === "rejected" && attempt.resume === "unconfirmed")) {

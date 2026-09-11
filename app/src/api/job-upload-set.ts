@@ -97,5 +97,5 @@ export async function runJobUploadSetReplace(request: SignedJsonPutRequest & Rea
       return { status: "success", httpStatus: 200, response };
     }
   }
-  return signedJsonMutationFailure(result, replace.isDefinitiveRejectionStatus);
+  return signedJsonMutationFailure(result, replace.isDefinitiveRejectionStatus, "Job attachment update");
 }

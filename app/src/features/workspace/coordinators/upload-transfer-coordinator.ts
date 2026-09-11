@@ -1,4 +1,5 @@
 /** Orders signed reservation, transient byte publication and finalization under one cancellable Project transfer. */
+import { redactText } from "../../../diagnostics/redaction";
 import type { ApiClient } from "../../../api/client";
 import type { OperationRef } from "../../../api/operation-ref";
 import { isUploadDescription } from "../../../api/upload-metadata";
@@ -63,7 +64,7 @@ export function createUploadTransferCoordinator(ports: UploadTransferCoordinator
       signedRequests.publishSettlement(freezeDeveloperSnapshot({
         ...snapshot, ...developerSnapshotFromSignedJsonMutation(result, secrets)
       }), request);
-      return result;
+      return result.status === "success" ? result : { ...result, message: redactText(result.message, secrets) };
     } catch {
       if (!owns(attempt) || !signedRequests.isCurrent(request)) return undefined;
       const message = snapshot === undefined

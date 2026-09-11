@@ -26,7 +26,7 @@ export function createUploadTransferController() {
     if (state.read() !== candidate) return;
     state.publish({ ...candidate, status: "recovery", failure,
       retry: candidate.step.kind === "finalize" && failure.httpStatus === 500 ? "operator"
-        : candidate.step.kind === "finalize" && failure.httpStatus === 409 ? "republish" : "same-step" });
+        : candidate.step.kind === "finalize" && failure.status === "rejected" && failure.httpStatus === 409 ? "republish" : "same-step" });
   }
   function resume(candidate: UploadTransferRecovery, scope: ProjectRequestScope, action: "retry" | "operator-confirmed"): UploadTransferRunning | undefined {
     if (state.read() !== candidate || (candidate.retry === "operator" && action !== "operator-confirmed") || !uploadRecoveryMatchesScope(candidate, scope)) return undefined;

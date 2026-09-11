@@ -315,3 +315,21 @@ describe("Job attachment ownership and recovery", () => {
     }
   });
 });
+
+
+it("redacts API-echoed attachment identifiers in both the form and failure toast", async () => {
+  const f = fixture("open", { runJobUploadSetReplace: vi.fn<Ports["runJobUploadSetReplace"]>(async () => ({
+    status: "rejected", httpStatus: 400,
+    message: `The request must contain upload_refs. ${credential.credentialId} ${scope.jobRef} ${refs[1]}`
+  })) });
+  f.attachAndSave(await f.read());
+  await vi.waitFor(() => expect(f.ports.reportDefinitiveFailure).toHaveBeenCalledOnce());
+  const message = vi.mocked(f.ports.reportDefinitiveFailure).mock.calls[0]![0];
+  expect(message).toContain("request must contain upload_refs");
+  const view = f.controller.read().view;
+  expect(view.status).toBe("error");
+  for (const secret of [credential.credentialId, scope.jobRef, refs[1]!]) {
+    expect(message).not.toContain(secret);
+    if (view.status === "error") expect(view.message).not.toContain(secret);
+  }
+});

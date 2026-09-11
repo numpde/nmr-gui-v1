@@ -1,4 +1,4 @@
-import { problemResponseEvidence, temporaryServiceExplanation, type ProblemResponseEvidence } from "./problem-response";
+import { isVerifiedProblemResponse, problemSummary, problemResponseEvidence, temporaryServiceExplanation, type ProblemResponseEvidence } from "./problem-response";
 import type { SignedJsonFetchResult } from "./signed-fetch-transport";
 
 export type SignedJsonMutationFailure = Readonly<{
@@ -12,16 +12,19 @@ export type SignedJsonMutationFailure = Readonly<{
 /** Classifies outcome certainty; each operation still owns whether retry is safe. */
 export function signedJsonMutationFailure(
   result: SignedJsonFetchResult,
-  isDefinitiveRejection: (status: number) => boolean
+  isDefinitiveRejection: (status: number) => boolean,
+  operation: string
 ): SignedJsonMutationFailure {
   const httpStatus = "httpStatus" in result ? result.httpStatus : undefined;
-  const rejected = result.kind === "problem" && isDefinitiveRejection(result.httpStatus);
-  const explanation = temporaryServiceExplanation(httpStatus);
-  const message = rejected
-    ? `The API rejected the request (HTTP ${httpStatus}).`
-    : httpStatus === undefined
-      ? "No response confirmed the outcome. The API may have accepted the request."
-      : `The API returned HTTP ${httpStatus} without a verifiable confirmation. The request may have been accepted.`;
+  const verifiedProblem = result.kind === "problem" && isVerifiedProblemResponse(result);
+  const rejected = verifiedProblem && isDefinitiveRejection(result.httpStatus);
+  const explanation = verifiedProblem ? problemSummary(result.problem) : temporaryServiceExplanation(httpStatus);
+  const observation = result.kind === "timeout" ? "The request timed out."
+    : result.kind === "network-error" ? "The network request failed."
+    : httpStatus === undefined ? "No response confirmed the outcome."
+    : `The API returned HTTP ${httpStatus} without a verifiable confirmation.`;
+  const message = rejected ? `${operation} was rejected.`
+    : `${operation} is unconfirmed. ${observation} The API may have accepted the request.`;
   return {
     status: rejected ? "rejected" : "unconfirmed",
     ...(httpStatus === undefined ? {} : { httpStatus }),

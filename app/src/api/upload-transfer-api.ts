@@ -84,7 +84,7 @@ export async function runUploadCreate(request: SignedPostRequest & Readonly<{
     throw new Error("Signed Upload reservation changed its route or original body.");
   }
   const result = await executeSignedJsonFetch(request, create.operation, fetchImpl);
-  const invalid = () => signedJsonMutationFailure(result, create.isDefinitiveRejectionStatus);
+  const invalid = () => signedJsonMutationFailure(result, create.isDefinitiveRejectionStatus, "Upload reservation");
   if (result.kind !== "response" || ![200, 201].includes(result.httpStatus)) return invalid();
   const parsed = tryParseJsonWithUniqueObjectNames(result.bodyText);
   if (!parsed.ok || !isRecord(parsed.value)) return invalid();
@@ -109,7 +109,12 @@ export async function runUploadPublishCapability(request: SignedBodylessPostRequ
   const upload = { ...request.upload };
   requireUploadOperationUrl(request.signedRequest.url, upload.uploadRef, "/publish-capability");
   const result = await executeSignedJsonFetch(request, publish.operation, fetchImpl);
-  const invalid = () => signedJsonMutationFailure(result, publish.isDefinitiveRejectionStatus);
+  const invalid = () => {
+    const failure = signedJsonMutationFailure(result, publish.isDefinitiveRejectionStatus, "File upload authorization");
+    return failure.status === "rejected" && failure.httpStatus === 409 ? { ...failure,
+      message: "Cannot authorize file upload: this Upload is finalized or marked for removal. Refresh Uploads to check finalization; removal status is not shown. If the conflict persists, give the request ID to the API operator."
+    } : failure;
+  };
   if (result.kind !== "response" || result.httpStatus !== 200) return invalid();
   const parsed = tryParseJsonWithUniqueObjectNames(result.bodyText);
   if (!parsed.ok || !isRecord(parsed.value)) return invalid();
@@ -134,7 +139,7 @@ export async function runUploadFinalize(request: SignedBodylessPostRequest & Rea
   const upload = { ...request.upload };
   requireUploadOperationUrl(request.signedRequest.url, upload.uploadRef, "/finalize");
   const result = await executeSignedJsonFetch(request, finalize.operation, fetchImpl);
-  const invalid = () => signedJsonMutationFailure(result, finalize.isDefinitiveRejectionStatus);
+  const invalid = () => signedJsonMutationFailure(result, finalize.isDefinitiveRejectionStatus, "Upload finalization");
   if (result.kind !== "response" || result.httpStatus !== 200) return invalid();
   const parsed = tryParseJsonWithUniqueObjectNames(result.bodyText);
   if (!parsed.ok || !isRecord(parsed.value)) return invalid();

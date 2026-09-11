@@ -6,7 +6,7 @@ import { requirePublicApiOperation } from "./public-contract-source";
 import { admitPublicApiOperation, jsonApiOperation, operationRequiresNmrHttpSignatures } from "./public-operation-contract";
 import { hasStandardNoStoreHeaders } from "./standard-json-response";
 import { executeSignedNoContentFetch, type SignedDeleteRequest } from "./signed-fetch-transport";
-import { problemResponseEvidence, temporaryServiceExplanation, type ProblemResponseEvidence } from "./problem-response";
+import { isVerifiedProblemResponse, problemSummary, problemResponseEvidence, temporaryServiceExplanation, type ProblemResponseEvidence } from "./problem-response";
 
 const path = "/v1/uploads/{upload_ref}";
 const contract = requirePublicApiOperation(path, "delete");
@@ -39,13 +39,12 @@ export async function runUploadDeletion(request: SignedDeleteRequest & Readonly<
   const result = await executeSignedNoContentFetch(request, deletion, fetchImpl);
   if (result.kind === "no-content-response") return { status: "committed", httpStatus: 204 };
   const httpStatus = "httpStatus" in result ? result.httpStatus : undefined;
-  const verifiedProblem = result.kind === "problem" && result.problemSource === "problem-json" &&
-    (result.contractIssues?.length ?? 0) === 0;
+  const verifiedProblem = result.kind === "problem" && isVerifiedProblemResponse(result);
   if (verifiedProblem && [400, 401, 403, 409].includes(result.httpStatus)) {
     return { status: "rejected", httpStatus: result.httpStatus, evidence: problemResponseEvidence(result),
       message: result.httpStatus === 409
         ? "This Upload is attached to one or more Jobs. Remove it from Open or Closed Jobs, or delete those Jobs. Cancelled Jobs must be deleted first."
-        : `The API rejected Upload deletion (HTTP ${result.httpStatus}).` };
+        : `Upload deletion was rejected. ${problemSummary(result.problem)}` };
   }
   const explanation = result.kind === "timeout" ? "The request timed out."
     : result.kind === "network-error" ? "The network request failed."

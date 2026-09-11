@@ -1,4 +1,5 @@
 /** Signs complete-set edits for the current Job and settles them only while their captured request authority remains current. */
+import { redactText } from "../../../diagnostics/redaction";
 import { discoveryFailureFromResult } from "../discovery-failure";
 import type { ApiClient } from "../../../api/client";
 import { buildJobUploadSetBody, buildJobUploadSetUrl, type runJobUploadSetRead, type runJobUploadSetReplace } from "../../../api/job-upload-set";
@@ -87,12 +88,12 @@ export function createJobUploadSetCoordinator(ports: JobUploadSetCoordinatorPort
       if (!controller.owns(handedOff, ports.readScope()) || !signedRequests.isCurrent(request)) return;
       if (result.status === "success") controller.completeReplace(handedOff, ports.readScope(), result.response);
       else controller.failReplace(handedOff, ports.readScope(),
-        `${result.message} Check this Job’s saved attachments with Load upload selection before making another change.`, result.status === "unconfirmed");
+        `${redactText(result.message, secrets)} Check this Job’s saved attachments with Load upload selection before making another change.`, result.status === "unconfirmed");
       signedRequests.publishSettlement(freezeDeveloperSnapshot({
         ...snapshot, ...developerSnapshotFromSignedJsonMutation(result, secrets)
       }), request);
       if (result.status === "success") ports.reportCommitted();
-      else if (result.status === "rejected") ports.reportDefinitiveFailure(result.message);
+      else if (result.status === "rejected") ports.reportDefinitiveFailure(redactText(result.message, secrets));
     } catch {
       const candidate = handedOff ?? attempt;
       if (!controller.owns(candidate, ports.readScope()) || !signedRequests.isCurrent(request)) return;

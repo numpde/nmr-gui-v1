@@ -107,6 +107,11 @@ export function problemResponseEvidence(
   });
 }
 
+/** Informative bodies can aid diagnosis, but only admitted operation evidence proves rejection. */
+export function isVerifiedProblemResponse(response: Pick<ProblemResponseEvidence, "problemSource" | "contractIssues">): boolean {
+  return response.problemSource === "problem-json" && (response.contractIssues?.length ?? 0) === 0;
+}
+
 export function problemSummary(problem: ApiProblem): string {
   const summary = problem.detail === undefined
     ? problem.title

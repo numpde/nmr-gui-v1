@@ -138,3 +138,51 @@ describe("Upload transfer recovery", () => {
     expect(f.ports.runUploadPublishCapability).not.toHaveBeenCalled();
   });
 });
+
+
+it("keeps API correction text while redacting echoed request values from Upload recovery", async () => {
+  const description = "private sample description";
+  const f = fixture({ runUploadCreate: vi.fn<Ports["runUploadCreate"]>(async ({ signedRequest }) => ({
+    status: "rejected", httpStatus: 400,
+    message: `Check the description limit. ${signedRequest.body} ${credential.credentialId} ${scope.projectRef}`
+  })) });
+  f.coordinator.start(scope, file, description);
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("recovery"));
+  const recovery = f.controller.read();
+  if (recovery.status !== "recovery") throw new Error("Expected Upload recovery.");
+  expect(recovery.failure.message).toContain("Check the description limit");
+  for (const secret of [description, credential.credentialId, scope.projectRef]) {
+    expect(recovery.failure.message).not.toContain(secret);
+    expect(JSON.stringify(f.signedRequests.readHistory())).not.toContain(secret);
+  }
+});
+
+
+it.each(["a", "Upload"])("keeps error prose readable with description %s", async description => {
+  const message = "Upload reservation was rejected. Check the description limit.";
+  const f = fixture({ runUploadCreate: vi.fn<Ports["runUploadCreate"]>(async () => ({ status: "rejected", httpStatus: 400, message })) });
+  f.coordinator.start(scope, file, description);
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("recovery"));
+  const recovery = f.controller.read();
+  if (recovery.status !== "recovery") throw new Error("Expected Upload recovery.");
+  expect(recovery.failure.message).toBe(message);
+});
+
+
+it.each(["rejected", "unconfirmed"] as const)("uses %s finalization evidence to choose a recovery step", async status => {
+  const runUploadFinalize = vi.fn<Ports["runUploadFinalize"]>()
+    .mockResolvedValueOnce({ status, httpStatus: 409, message: "Finalization response." })
+    .mockResolvedValue({ status: "success", httpStatus: 200, response: finalized });
+  const f = fixture({ runUploadFinalize });
+  f.coordinator.start(scope, file, "");
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("recovery"));
+  const recovery = f.controller.read();
+  if (recovery.status !== "recovery") throw new Error("Expected Upload recovery.");
+  expect(recovery.retry).toBe(status === "rejected" ? "republish" : "same-step");
+  f.coordinator.retry(recovery);
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("success"));
+  expect(f.ports.runUploadCreate).toHaveBeenCalledOnce();
+  expect(f.ports.runUploadPublishCapability).toHaveBeenCalledTimes(status === "rejected" ? 2 : 1);
+  expect(f.ports.runUploadBytePublication).toHaveBeenCalledTimes(status === "rejected" ? 2 : 1);
+  expect(runUploadFinalize).toHaveBeenCalledTimes(2);
+});

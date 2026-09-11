@@ -18755,7 +18755,7 @@
                 }
               }
             },
-            "description": "HTTP 409. This Upload is finalized or removal has begun, so no new publish capability can be issued. Read its current metadata; a 409 alone does not confirm successful publication. Retrying this operation does not undo finalization or removal.",
+            "description": "HTTP 409. This Upload is finalized or marked for removal, so no new publish capability can be issued. Read its metadata to check finalized_at; metadata does not expose removal status. A 409 alone does not prove that the file was uploaded or that it was removed. Retrying does not undo finalization or the removal decision.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -19464,7 +19464,7 @@
                 }
               }
             },
-            "description": "HTTP 409. Read current Upload metadata. If it is still pending, finish publishing and finalize it before requesting a capability. If it is now finalized, retry issuance with a fresh signature and nonce; removal can still prevent issuance. A later metadata read cannot establish which condition caused the earlier rejection.",
+            "description": "HTTP 409. Read current Upload metadata. If finalized_at is null, the API has not finalized the Upload; its file may already be fully uploaded. Finish any incomplete transfer, then try finalizing this Upload. If finalized_at is set, request a read capability again with a fresh signature and nonce. An Upload marked for removal cannot receive a new read capability, even if its files still exist. Metadata does not expose that removal decision. If finalization or capability issuance keeps returning 409, retain request_id for operator investigation; retrying cannot undo that removal decision.",
             "headers": {
               "Cache-Control": {
                 "schema": {

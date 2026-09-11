@@ -126,3 +126,20 @@ it.each([429, 502, 503, 504])("explains HTTP %s from the byte service while pres
   expect(result.message).not.toMatch(/send.*again|API/);
   expect(fetch).toHaveBeenCalledOnce();
 });
+
+
+it.each([true, false])("explains publication conflicts only with verified evidence (%s)", async verified => {
+  const result = await runUploadPublishCapability(await request("publish-capability"), vi.fn(async () => publicApiResponse(JSON.stringify({
+    type: "urn:nmr-api:problem:operation-conflict", title: "Operation conflict", status: 409,
+    instance: `/v1/uploads/${upload.uploadRef}/publish-capability`, request_id: "publication-conflict"
+  }), { status: 409, headers: { "content-type": "application/problem+json", "x-request-id": "publication-conflict",
+    ...(verified ? { "cache-control": "no-store" } : {}) } })));
+  expect(result.status).toBe(verified ? "rejected" : "unconfirmed");
+  if (result.status === "success") throw new Error("Expected conflict.");
+  expect(result.message.includes("finalized or marked for removal")).toBe(verified);
+  if (verified) {
+    expect(result.message).toContain("removal status is not shown");
+    expect(result.message).toContain("request ID");
+  }
+  expect(result.evidence?.problem.requestId).toBe("publication-conflict");
+});
