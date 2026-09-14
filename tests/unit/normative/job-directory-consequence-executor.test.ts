@@ -7,6 +7,9 @@ import {
 import { requireJobRef } from "../../../src/api/job-ref";
 import type { JobListItem } from "../../../src/api/job-list";
 import type { JobCreateWorkflow } from "../../../src/features/workspace/job-create-workflow";
+import { createJobDirectoryController } from "../../../src/features/workspace/job-directory-controller";
+import { refreshTarget } from "../../../src/features/workspace/page-target";
+import { jobListReadAdmission } from "../../../src/features/workspace/job-list-read-admission";
 import type { JobDirectorySelectionChange } from "../../../src/features/workspace/job-directory-controller";
 import { jobSelectionTarget } from "../../../src/features/workspace/job-request-scope";
 import {
@@ -212,6 +215,26 @@ describe("Job-directory consequence executor", () => {
     expect(recordCreatedJob).toHaveBeenCalledOnce();
   });
 
+  it("releases a cancelled list when opening a created Job so refresh can run again", () => {
+    const controller = createJobDirectoryController();
+    const pending = controller.beginListRead(SCOPE, refreshTarget(SCOPE))!;
+    const cancel = vi.fn();
+    const executor = createJobDirectoryConsequenceExecutor(ports({
+      controller,
+      retainCreatedJobs: false,
+      readJobList: () => controller.read().list,
+      readJobCreate: () => COMMITTED,
+      readCurrentProjectScope: () => SCOPE,
+      cancelJobList: cancel
+    }));
+    expect(executor.applyCommittedJobSelection(COMMITTED, RESPONSE, SCOPE, undefined)).toBe("applied");
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(controller.ownsListRead(pending)).toBe(false);
+    expect(controller.read().selected?.snapshot.jobRef).toBe(SNAPSHOT.jobRef);
+    expect(jobListReadAdmission(controller.read().list, { status: "idle" }, SCOPE).status).toBe("ready");
+    expect(controller.beginListRead(SCOPE, refreshTarget(SCOPE))).toBeDefined();
+  });
+
   it("preserves the v1a created-Job selection transition", () => {
     const events: string[] = [];
     const selectCandidate = vi.fn((candidate) => {
@@ -220,6 +243,7 @@ describe("Job-directory consequence executor", () => {
     });
     const executor = createJobDirectoryConsequenceExecutor(ports({
       retainCreatedJobs: false,
+      readJobList: () => ({ status: "idle" }),
       controller: {
         mergeJobSnapshot: vi.fn(() => CHANGE),
         recordCreatedJob: vi.fn(() => CHANGE),

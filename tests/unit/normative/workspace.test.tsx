@@ -2448,12 +2448,11 @@ describe("Workspace credential and signed workflows", () => {
     const selectedJob = screen.getByRole("region", { name: "Selected Job" });
     await waitFor(() => expect(jobListSignal?.aborted).toBe(true));
     expect(jobReadSignal?.aborted).toBe(false);
-    expect(within(jobList).getByRole("status").textContent).toBe(
-      "Loading jobs."
-    );
-    expect(within(jobList).getByRole("button", {
+    expect(within(jobList).queryByText("Loading jobs.")).toBeNull();
+    const refreshJobs = within(jobList).getByRole<HTMLButtonElement>("button", {
       name: "Refresh jobs"
-    })).toBeTruthy();
+    });
+    expect(refreshJobs.disabled).toBe(false);
     expect(within(within(selectedJob).getByRole("region", {
       name: "Selected Job details"
     })).getByDisplayValue("Proton reference calculation")).toBeTruthy();
@@ -2464,6 +2463,12 @@ describe("Workspace credential and signed workflows", () => {
     resolveJobList({
       status: "success",
       httpStatus: 200,
+      response: validJobListResponse("project:alpha", [])
+    });
+    await user.click(refreshJobs);
+    await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
+    resolveJobList({
+      status: "success", httpStatus: 200,
       response: validJobListResponse("project:alpha", [])
     });
   });

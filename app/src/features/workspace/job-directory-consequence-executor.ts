@@ -159,7 +159,9 @@ export function createJobDirectoryConsequenceExecutor(
           selected,
           selectionChanged ? "preserve" : "select"
         )
-      : ports.controller.selectCandidate(selected);
+      : ports.controller.selectCandidate(selected, {
+          resetList: ports.readJobList().status === "running"
+        });
     if (change === undefined) return "unavailable-or-conflicted";
     if (selectionChanged) return "selection-changed";
     applySelectionChange(change);
