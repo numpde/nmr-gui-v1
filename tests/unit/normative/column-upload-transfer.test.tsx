@@ -87,3 +87,43 @@ it("prepares a dropped file and requires explicit submission", async () => {
     expect(commands.start).toHaveBeenCalledWith(scope, selected, "");
   } finally { vi.unstubAllGlobals(); }
 });
+
+it.each(["upload_transfer_publish_effect_uncertain", "upload_transfer_filesystem_full"])("requires storage diagnosis for %s before continuing", (code) => {
+  const capacity = code === "upload_transfer_filesystem_full";
+  const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1,
+    principalRef: principalRef("principal:owner"), projectRef: projectRef("project:alpha") };
+  const ref = `upload:sha256:${"a".repeat(64)}`;
+  if (!isUploadRef(ref)) throw new Error("Invalid fixture ref.");
+  const commands = { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() };
+  const controller = createUploadTransferController();
+  const reserved = controller.begin(scope, new File(["abc"], "spectrum.zip"), {
+    operationRef: requireOperationRef("test", "operation:one"), projectRef: scope.projectRef, byteLength: 3, description: ""
+  })!;
+  const publishing = controller.advance(reserved, { kind: "publish", upload: {
+    uploadRef: ref, projectRef: scope.projectRef, byteLength: 3, createdAt: "2026-09-09T00:00:00Z"
+  } })!;
+  controller.recordPublicationFailure(publishing, { status: "unconfirmed", httpStatus: capacity ? 507 : 503,
+    transferProblem: { code, detail: capacity ? "This attempt did not make the uploaded file available. Free server filesystem capacity." : "The file may already be stored. Ask the storage operator to inspect it." },
+    message: capacity ? "This attempt did not make the uploaded file available. Free server filesystem capacity." : "The file may already be stored. Ask the storage operator to inspect it. This response does not confirm finalization."
+  });
+  const view = render(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
+  expect(screen.queryByText(/Finalization returned HTTP 500/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Finalize upload" })).toBeNull();
+  const check = screen.getByRole<HTMLButtonElement>("button", { name: capacity ? "Republish same file after diagnosis" : "Check finalization after diagnosis" });
+  expect(check.disabled).toBe(true);
+  fireEvent.click(check);
+  expect(commands.retryAfterDiagnosis).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("checkbox", { name: `The operator confirmed that ${capacity ? "republishing the same file" : "checking finalization"} for this Upload is safe.` }));
+  expect(check.disabled).toBe(false);
+  fireEvent.click(check);
+  expect(commands.retryAfterDiagnosis).toHaveBeenCalledWith(controller.read());
+  expect(commands.retry).not.toHaveBeenCalled();
+  const recovery = controller.read();
+  if (recovery.status !== "recovery") throw new Error("Expected recovery.");
+  let checking = controller.resume(recovery, scope, "operator-confirmed")!;
+  if (checking.step.kind === "publish") checking = controller.advance(checking, { kind: "finalize", upload: checking.step.upload })!;
+  controller.recordFailure(checking, { status: "unconfirmed", httpStatus: 500, message: "Finalization needs diagnosis." });
+  view.rerender(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Retry finalization after diagnosis" }).disabled).toBe(true);
+  expect(screen.getByRole<HTMLInputElement>("checkbox").checked).toBe(false);
+});

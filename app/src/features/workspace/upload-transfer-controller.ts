@@ -46,11 +46,15 @@ export function createUploadTransferController() {
   }
   return {
     read: state.read, subscribe: state.subscribe, begin, advance, recordFailure, resume, interrupt,
-    // Store failures go to a finalization attempt first; the HTTP 500 diagnosis rule belongs to API finalization responses.
+    // Source: upload_transfer_http_contract.py storage/filesystem details require diagnosis before further recovery.
     recordPublicationFailure: (candidate: UploadTransferRunning, failure: UploadTransferFailure) => {
       if (state.read() !== candidate || candidate.step.kind !== "publish") return;
+      const code = "transferProblem" in failure ? failure.transferProblem?.code : undefined;
+      const capacity = code === "upload_transfer_filesystem_full" || code === "upload_transfer_filesystem_quota_exceeded";
       state.publish({ status: "recovery", transfer: candidate.transfer,
-        step: { kind: "finalize", upload: candidate.step.upload }, failure, retry: "same-step" });
+        step: { kind: capacity ? "publish" : "finalize", upload: candidate.step.upload }, failure,
+        retry: capacity || code === "upload_transfer_publish_effect_uncertain" ||
+          code === "upload_transfer_publish_integrity_failed" ? "operator" : "same-step" });
     },
     owns: (candidate: UploadTransferRunning) => state.read() === candidate,
     complete: (candidate: UploadTransferRunning, upload: UploadFinalization) => {

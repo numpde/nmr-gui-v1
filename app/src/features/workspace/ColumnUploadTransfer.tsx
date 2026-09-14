@@ -122,12 +122,17 @@ function UploadFileForm({ scope, ready, commands, onCancel }: Readonly<{
 function OperatorUploadRecovery({ recovery, enabled, retry }: Readonly<{
   recovery: Extract<UploadTransferState, { status: "recovery" }>; enabled: boolean; retry: () => void;
 }>) {
-  const [confirmed, setConfirmed] = useState(false);
+  const [acknowledged, setAcknowledged] = useState<typeof recovery | null>(null);
+  const confirmed = acknowledged === recovery;
+  const publication = "transferProblem" in recovery.failure && recovery.failure.transferProblem !== undefined;
+  const publicationAction = recovery.step.kind === "publish" ? "republishing the same file" : "checking finalization";
   return <>
-    <p>Finalization returned HTTP 500. Ask the API operator to diagnose this Upload before retrying.</p>
-    <label><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.currentTarget.checked)} />
-      The operator confirmed that retrying this Upload is safe.</label>
+    <p>{publication ? `Ask the storage operator to diagnose the reported file-transfer problem before ${publicationAction}.`
+      : "Finalization returned HTTP 500. Ask the API operator to diagnose this Upload before retrying."}</p>
+    <label><input type="checkbox" checked={confirmed} onChange={(event) => setAcknowledged(event.currentTarget.checked ? recovery : null)} />
+      {publication ? `The operator confirmed that ${publicationAction} for this Upload is safe.`
+        : "The operator confirmed that retrying this Upload is safe."}</label>
     <button type="button" disabled={!enabled || !confirmed || recovery.retry !== "operator"}
-      onClick={retry}>Retry finalization after diagnosis</button>
+      onClick={retry}>{publication ? recovery.step.kind === "publish" ? "Republish same file after diagnosis" : "Check finalization after diagnosis" : "Retry finalization after diagnosis"}</button>
   </>;
 }

@@ -107,6 +107,35 @@ describe("Upload transfer recovery", () => {
     expect(f.ports.runUploadFinalize).toHaveBeenCalledWith(expect.objectContaining({ upload }));
   });
 
+  it.each([
+    ["upload_transfer_publish_effect_uncertain", 503, "operator", "finalize"],
+    ["upload_transfer_slots_exhausted", 503, "same-step", "finalize"],
+    ["unrecognized_transfer_cause", 503, "same-step", "finalize"],
+    ["upload_transfer_filesystem_full", 507, "operator", "publish"]
+  ] as const)("uses disclosed transfer cause %s for diagnosis and phase admission", async (code, httpStatus, retry, step) => {
+    const f = fixture({ runUploadBytePublication: vi.fn<Ports["runUploadBytePublication"]>()
+      .mockResolvedValueOnce({ status: "unconfirmed", httpStatus, message: "Transfer service reported a problem.",
+        transferProblem: { code, detail: "Disclosed transfer cause." } })
+      .mockResolvedValueOnce({ status: "success", httpStatus: 201 }) });
+    f.coordinator.start(scope, file, "");
+    await vi.waitFor(() => expect(f.controller.read().status).toBe("recovery"));
+    const recovery = f.controller.read();
+    if (recovery.status !== "recovery") throw new Error("Expected recovery.");
+    expect(recovery).toMatchObject({ retry, step: { kind: step, upload } });
+    expect(f.ports.runUploadFinalize).not.toHaveBeenCalled();
+    if (retry === "operator") {
+      f.coordinator.retry(recovery);
+      expect(f.ports.runUploadFinalize).not.toHaveBeenCalled();
+      f.coordinator.retryAfterDiagnosis(recovery);
+    } else f.coordinator.retry(recovery);
+    await vi.waitFor(() => expect(f.controller.read().status).toBe("success"));
+    expect(f.ports.runUploadFinalize).toHaveBeenCalledWith(expect.objectContaining({ upload }));
+    expect(f.ports.runUploadBytePublication).toHaveBeenCalledTimes(step === "publish" ? 2 : 1);
+    expect(f.ports.runUploadPublishCapability).toHaveBeenCalledTimes(step === "publish" ? 2 : 1);
+    expect(f.ports.runUploadBytePublication).toHaveBeenLastCalledWith(expect.objectContaining({ file }));
+    expect(f.ports.runUploadCreate).toHaveBeenCalledTimes(1);
+  });
+
   it("requires explicit operator diagnosis before retrying finalization HTTP 500", async () => {
     const runUploadFinalize = vi.fn<Ports["runUploadFinalize"]>()
       .mockResolvedValueOnce({ status: "unconfirmed", httpStatus: 500, evidence: { problem: { status: 500, title: "Internal error", requestId: "request:failure" }, problemSource: "problem-json" }, message: "Diagnosis required." })

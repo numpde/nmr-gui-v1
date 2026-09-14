@@ -145,3 +145,30 @@ it.each([true, false])("explains publication conflicts only with verified eviden
   }
   expect(result.evidence?.problem.requestId).toBe("publication-conflict");
 });
+
+it("retains a bounded transfer error while removing bearer material", async () => {
+  const result = await runUploadBytePublication({ file: new Blob(["abc"]), grant, signal: new AbortController().signal },
+    vi.fn(async () => new Response(JSON.stringify({ code: "upload_transfer_publish_effect_uncertain",
+      detail: `Inspect storage before proceeding. ${grant.capability}` }), { status: 503,
+      headers: { "content-type": "application/json", "cache-control": "no-store" } })));
+  expect(result).toMatchObject({ status: "unconfirmed", transferProblem: {
+    code: "upload_transfer_publish_effect_uncertain", detail: "Inspect storage before proceeding. [redacted]"
+  } });
+  if (result.status !== "unconfirmed") throw new Error("Expected recovery.");
+  expect(result.message).toContain("Inspect storage before proceeding.");
+  expect(JSON.stringify(result)).not.toContain(grant.capability);
+  expect(result.message).not.toContain("Select Finalize upload");
+});
+
+it.each([
+  ["duplicate keys", '{"code":"first","code":"second","detail":"private detail"}'],
+  ["extra fields", '{"code":"transfer_error","detail":"private detail","extra":true}'],
+  ["oversized body", JSON.stringify({ code: "transfer_error", detail: "x".repeat(64 * 1024) })],
+  ["invalid UTF-8", new Uint8Array([255])]
+] as const)("keeps %s transfer errors unconfirmed without displaying their body", async (_name, body) => {
+  const result = await runUploadBytePublication({ file: new Blob(["abc"]), grant, signal: new AbortController().signal },
+    vi.fn(async () => new Response(body, { status: 503, headers: { "content-type": "application/json", "cache-control": "no-store" } })));
+  expect(result).toMatchObject({ status: "unconfirmed", httpStatus: 503 });
+  expect(result).not.toHaveProperty("transferProblem");
+  expect(JSON.stringify(result)).not.toContain("private detail");
+});

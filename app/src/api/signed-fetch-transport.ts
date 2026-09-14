@@ -1,3 +1,4 @@
+import { readBoundedBody, ResponseTooLargeError, InvalidUtf8Error, ResponseBodyIoError as SignedFetchIoError } from "./bounded-response-body";
 /** Executes signed requests while owning response limits, policy, and cancellation. */
 import { retryAfterMilliseconds } from "./retry-after";
 import { isMediaType } from "../protocol/media-type";
@@ -124,9 +125,6 @@ export type SignedNoContentFetchResult =
 
 export const SIGNED_FETCH_TIMEOUT_MS = 30_000;
 
-class ResponseTooLargeError extends Error {}
-class InvalidUtf8Error extends Error {}
-class SignedFetchIoError extends Error {}
 
 /** Execute a signed request whose successful response is bounded JSON. */
 export async function executeSignedJsonFetch<Method extends SignedFetchMethod>(
@@ -636,58 +634,4 @@ function withContractIssue(
   issue: ProblemResponseContractIssue
 ): readonly ProblemResponseContractIssue[] {
   return issues.includes(issue) ? issues : [...issues, issue];
-}
-
-async function readBoundedBody(response: Response, maxBytes: number): Promise<string> {
-  const contentLength = response.headers.get("content-length");
-  if (
-    contentLength !== null &&
-    /^\d+$/.test(contentLength) &&
-    Number(contentLength) > maxBytes
-  ) {
-    await response.body?.cancel().catch(() => undefined);
-    throw new ResponseTooLargeError();
-  }
-  if (response.body === null) {
-    return "";
-  }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  let byteLength = 0;
-  // Retain decoded chunks until the route-owned byte bound is reached. Joining
-  // once avoids repeatedly copying the complete body as the stream arrives.
-  const bodyChunks: string[] = [];
-  try {
-    while (true) {
-      let chunk: ReadableStreamReadResult<Uint8Array>;
-      const pendingRead = reader.read();
-      try {
-        chunk = await pendingRead;
-      } catch {
-        throw new SignedFetchIoError();
-      }
-      const { done, value } = chunk;
-      if (done) {
-        try {
-          bodyChunks.push(decoder.decode());
-          return bodyChunks.join("");
-        } catch {
-          throw new InvalidUtf8Error();
-        }
-      }
-      byteLength += value.byteLength;
-      if (byteLength > maxBytes) {
-        await reader.cancel().catch(() => undefined);
-        throw new ResponseTooLargeError();
-      }
-      try {
-        bodyChunks.push(decoder.decode(value, { stream: true }));
-      } catch {
-        await reader.cancel().catch(() => undefined);
-        throw new InvalidUtf8Error();
-      }
-    }
-  } finally {
-    reader.releaseLock();
-  }
 }

@@ -1,9 +1,10 @@
+import type { UploadTransferProblem } from "../../api/upload-byte-publication";
 /** Retains the original File and reservation for Project-scoped recovery; Job selection does not own this transfer. */
 import type { UploadFinalization, UploadReceipt, UploadReservation } from "../../api/upload-transfer-api";
 import type { SignedJsonMutationFailure } from "../../api/signed-json-mutation-failure";
 import type { ProjectRequestScope } from "./project-request-scope";
 
-export type UploadTransferFailure = SignedJsonMutationFailure | Readonly<{
+export type UploadTransferFailure = (SignedJsonMutationFailure & { transferProblem?: UploadTransferProblem }) | Readonly<{
   status: "not-sent"; message: string; httpStatus?: never; evidence?: never;
 }>;
 
