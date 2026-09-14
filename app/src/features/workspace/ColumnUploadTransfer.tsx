@@ -34,17 +34,20 @@ export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel }
         <DetailCardMetadata>{formatByteCount(state.transfer.reservation.byteLength)}</DetailCardMetadata>
         {recovery === undefined ? null : <>
           <p role="alert">{recovery.failure.message}</p>
+          {recovery.transfer.publicationConfirmed ? <p>The file transfer previously reported success. This does not confirm finalization.</p> : null}
           {recovery.retry === "operator" ? <OperatorUploadRecovery recovery={recovery}
             enabled={ready && scope !== undefined && uploadRecoveryMatchesScope(recovery, scope)}
             retry={() => commands.retryAfterDiagnosis(recovery)} /> : <>
-            {recovery.retry === "republish" ? <p>The bytes may be incomplete, or removal may have begun. You can try publishing the same file to this Upload again.</p> : null}
+            {recovery.retry === "republish" ? <p>Publish the retained file again for this Upload, then finalize it.</p> : null}
+            {recovery.retry === "new-upload" ? <p>Create a separate Upload using the retained file and description. This does not cancel removal of the previous Upload or confirm that its bytes are gone.</p> : null}
             <div className="column-workspace__actions">
               <button type="button" disabled={!ready || scope === undefined || !uploadRecoveryMatchesScope(recovery, scope)}
-                onClick={() => commands.retry(recovery)}>{recovery.retry === "republish" ? "Republish same file" : recovery.step.kind === "finalize" ? "Finalize upload" : "Retry upload step"}</button>
+                onClick={() => commands.retry(recovery)}>{recovery.retry === "new-upload" ? "Create new Upload with same file" : recovery.retry === "republish" ? "Republish same file" : recovery.step.kind === "finalize" ? "Finalize upload" : "Retry upload step"}</button>
             </div>
           </>}
           <InlineDisclosure label="Upload recovery">
             {state.step.kind === "reserve" ? null : <ColumnOpaqueIdentifier value={state.step.upload.uploadRef} label="Upload reference" />}
+            {state.transfer.previousUploadRefs?.map(ref => <p key={ref}>Previous Upload: <ColumnOpaqueIdentifier value={ref} label="Previous Upload reference" />. Starting this new reservation did not cancel its removal.</p>)}
             {recovery.failure.evidence?.problem.requestId === undefined ? null : <p>Request ID: {recovery.failure.evidence?.problem.requestId}</p>}
             <DetailFacts>
               <dt>API origin</dt><dd>{state.transfer.scope.apiOrigin}</dd>
@@ -125,14 +128,13 @@ function OperatorUploadRecovery({ recovery, enabled, retry }: Readonly<{
   const [acknowledged, setAcknowledged] = useState<typeof recovery | null>(null);
   const confirmed = acknowledged === recovery;
   const publication = "transferProblem" in recovery.failure && recovery.failure.transferProblem !== undefined;
-  const publicationAction = recovery.step.kind === "publish" ? "republishing the same file" : "checking finalization";
+  const republish = recovery.step.kind === "publish";
+  const action = republish ? "republishing the same file" : publication ? "checking finalization" : "retrying finalization";
   return <>
-    <p>{publication ? `Ask the storage operator to diagnose the reported file-transfer problem before ${publicationAction}.`
-      : "Ask the API operator to diagnose the reported finalization problem before retrying this Upload."}</p>
+    <p>Ask the {publication ? "storage" : "API"} operator to diagnose the reported {publication ? "file-transfer" : "finalization"} problem before {action}.</p>
     <label><input type="checkbox" checked={confirmed} onChange={(event) => setAcknowledged(event.currentTarget.checked ? recovery : null)} />
-      {publication ? `The operator confirmed that ${publicationAction} for this Upload is safe.`
-        : "The operator confirmed that retrying this Upload is safe."}</label>
+      The operator confirmed that {action} for this Upload is safe.</label>
     <button type="button" disabled={!enabled || !confirmed || recovery.retry !== "operator"}
-      onClick={retry}>{publication ? recovery.step.kind === "publish" ? "Republish same file after diagnosis" : "Check finalization after diagnosis" : "Retry finalization after diagnosis"}</button>
+      onClick={retry}>{republish ? "Republish same file after diagnosis" : publication ? "Check finalization after diagnosis" : "Retry finalization after diagnosis"}</button>
   </>;
 }

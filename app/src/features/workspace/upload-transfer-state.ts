@@ -13,6 +13,8 @@ export type UploadTransfer = Readonly<{
   file: File;
   reservation: UploadReservation;
   body: string;
+  publicationConfirmed?: true;
+  previousUploadRefs?: readonly UploadReceipt["uploadRef"][];
 }>;
 export type UploadTransferStep =
   | Readonly<{ kind: "reserve" }>
@@ -23,7 +25,7 @@ export type UploadTransferRunning = Readonly<{
 export type UploadTransferRecovery = Readonly<{
   status: "recovery"; transfer: UploadTransfer; step: UploadTransferStep;
   failure: UploadTransferFailure;
-  retry: "same-step" | "republish" | "operator";
+  retry: "same-step" | "republish" | "operator" | "new-upload";
 }>;
 export type UploadTransferState =
   | Readonly<{ status: "idle" }>

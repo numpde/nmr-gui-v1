@@ -2,6 +2,7 @@
 import { createPublishedStateController } from "../../ui/published-state-controller";
 import { buildUploadReservationBody, type UploadFinalization, type UploadReservation } from "../../api/upload-transfer-api";
 import { isVerifiedProblemResponse } from "../../api/problem-response";
+import type { OperationRef } from "../../api/operation-ref";
 import type { ProjectRequestScope } from "./project-request-scope";
 import { uploadRecoveryMatchesScope, type UploadTransferState, type UploadTransferRunning,
   type UploadTransferStep, type UploadTransferRecovery, type UploadTransferFailure } from "./upload-transfer-state";
@@ -29,15 +30,27 @@ export function createUploadTransferController() {
       ? failure.evidence.problem.code : undefined;
     const diagnosis = failure.httpStatus === 500 || code === "upload_finalize_storage_cleanup_unconfirmed" ||
       code === "upload_finalize_storage_authorization_rejected" || code === "upload_finalize_storage_admission_stopped";
+    // Source: operations/errors.py UploadFinalizeBytesAbsent/Incomplete/RemovalScheduled.
+    const missingBytes = candidate.step.kind === "finalize" && failure.status === "rejected" &&
+      (code === "upload_finalize_bytes_absent" || code === "upload_finalize_bytes_incomplete");
     state.publish({ ...candidate, status: "recovery", failure,
-      retry: candidate.step.kind === "finalize" && diagnosis ? "operator"
-        : candidate.step.kind === "finalize" && failure.status === "rejected" && failure.httpStatus === 409 ? "republish" : "same-step" });
+      ...(missingBytes ? { step: { ...candidate.step, kind: "publish" as const } } : {}),
+      retry: missingBytes ? candidate.transfer.publicationConfirmed ? "operator" : "republish"
+        : candidate.step.kind === "finalize" && code === "upload_finalize_removal_scheduled" && failure.status === "rejected" ? "new-upload"
+        : candidate.step.kind === "finalize" && diagnosis ? "operator" : "same-step" });
   }
-  function resume(candidate: UploadTransferRecovery, scope: ProjectRequestScope, action: "retry" | "operator-confirmed"): UploadTransferRunning | undefined {
+  function resume(candidate: UploadTransferRecovery, scope: ProjectRequestScope, action: "retry" | "operator-confirmed", operationRef?: OperationRef): UploadTransferRunning | undefined {
     if (state.read() !== candidate || (candidate.retry === "operator" && action !== "operator-confirmed") || !uploadRecoveryMatchesScope(candidate, scope)) return undefined;
-    const step = candidate.retry === "republish" && candidate.step.kind === "finalize"
-      ? { kind: "publish" as const, upload: candidate.step.upload } : candidate.step;
-    const next: UploadTransferRunning = { status: "running", transfer: { ...candidate.transfer, scope }, step };
+    let transfer = { ...candidate.transfer, scope };
+    let step = candidate.step;
+    if (candidate.retry === "new-upload") {
+      if (action !== "retry" || step.kind === "reserve" || operationRef === undefined || operationRef === transfer.reservation.operationRef) return undefined;
+      const reservation = { ...transfer.reservation, operationRef };
+      transfer = { scope, file: transfer.file, reservation, body: buildUploadReservationBody(reservation),
+        previousUploadRefs: [...(transfer.previousUploadRefs ?? []), step.upload.uploadRef] };
+      step = { kind: "reserve" };
+    }
+    const next: UploadTransferRunning = { status: "running", transfer, step };
     state.publish(next);
     return next;
   }
@@ -51,6 +64,13 @@ export function createUploadTransferController() {
   }
   return {
     read: state.read, subscribe: state.subscribe, begin, advance, recordFailure, resume, interrupt,
+    recordPublicationSuccess: (candidate: UploadTransferRunning): UploadTransferRunning | undefined => {
+      if (state.read() !== candidate || candidate.step.kind !== "publish") return undefined;
+      const next: UploadTransferRunning = { ...candidate, transfer: { ...candidate.transfer, publicationConfirmed: true },
+        step: { kind: "finalize", upload: candidate.step.upload } };
+      state.publish(next);
+      return next;
+    },
     // Source: upload_transfer_http_contract.py storage/filesystem details require diagnosis before further recovery.
     recordPublicationFailure: (candidate: UploadTransferRunning, failure: UploadTransferFailure) => {
       if (state.read() !== candidate || candidate.step.kind !== "publish") return;

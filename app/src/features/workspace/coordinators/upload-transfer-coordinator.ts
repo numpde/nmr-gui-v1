@@ -112,7 +112,7 @@ export function createUploadTransferCoordinator(ports: UploadTransferCoordinator
         });
         return;
       } finally { signedRequests.release(request); }
-      const next = controller.advance(attempt, { kind: "finalize", upload });
+      const next = controller.recordPublicationSuccess(attempt);
       if (next !== undefined) await execute(next, credential, api);
       return;
     }
@@ -137,7 +137,8 @@ export function createUploadTransferCoordinator(ports: UploadTransferCoordinator
       if (scope === undefined) return;
       const credential = credentialFor(scope);
       if (credential === undefined) return;
-      const attempt = controller.resume(candidate, scope, action);
+      const attempt = controller.resume(candidate, scope, action,
+        candidate.retry === "new-upload" ? ports.createOperationRef() : undefined);
       if (attempt !== undefined) void execute(attempt, credential, ports.readApiClient());
   }
   return {

@@ -210,12 +210,12 @@ it.each(["rejected", "unconfirmed"] as const)("uses %s finalization evidence to 
   await vi.waitFor(() => expect(f.controller.read().status).toBe("recovery"));
   const recovery = f.controller.read();
   if (recovery.status !== "recovery") throw new Error("Expected Upload recovery.");
-  expect(recovery.retry).toBe(status === "rejected" ? "republish" : "same-step");
+  expect(recovery.retry).toBe("same-step");
   f.coordinator.retry(recovery);
   await vi.waitFor(() => expect(f.controller.read().status).toBe("success"));
   expect(f.ports.runUploadCreate).toHaveBeenCalledOnce();
-  expect(f.ports.runUploadPublishCapability).toHaveBeenCalledTimes(status === "rejected" ? 2 : 1);
-  expect(f.ports.runUploadBytePublication).toHaveBeenCalledTimes(status === "rejected" ? 2 : 1);
+  expect(f.ports.runUploadPublishCapability).toHaveBeenCalledTimes(1);
+  expect(f.ports.runUploadBytePublication).toHaveBeenCalledTimes(1);
   expect(runUploadFinalize).toHaveBeenCalledTimes(2);
 });
 
@@ -250,4 +250,87 @@ it.each([
   expect(runUploadFinalize.mock.calls[1]![0].signedRequest.headers).not.toEqual(runUploadFinalize.mock.calls[0]![0].signedRequest.headers);
   expect(f.ports.runUploadCreate).toHaveBeenCalledOnce();
   expect(f.ports.runUploadBytePublication).toHaveBeenCalledOnce();
+});
+
+
+it.each([
+  ["upload_finalize_bytes_absent", true, true, "operator"],
+  ["upload_finalize_bytes_incomplete", true, true, "operator"],
+  ["upload_finalize_bytes_absent", false, true, "republish"],
+  ["upload_finalize_bytes_incomplete", false, true, "republish"],
+  ["upload_finalize_bytes_absent", true, false, "same-step"]
+] as const)("recovers %s with prior publication success %s and verified evidence %s", async (code, published, verified, retry) => {
+  const response = publicProblemResponse(requirePublicApiOperation("/v1/uploads/{upload_ref}/finalize", "post"), 409, { code });
+  if (!verified) response.headers.delete("cache-control");
+  const runUploadFinalize = vi.fn<Ports["runUploadFinalize"]>()
+    .mockImplementationOnce(request => finalizeThroughTransport(request, vi.fn(async () => response)))
+    .mockResolvedValue({ status: "success", httpStatus: 200, response: finalized });
+  const runUploadBytePublication = vi.fn<Ports["runUploadBytePublication"]>()
+    .mockResolvedValueOnce(published ? { status: "success", httpStatus: 201 } : { status: "unconfirmed", message: "Response lost." })
+    .mockResolvedValue({ status: "success", httpStatus: 201 });
+  const f = fixture({ runUploadFinalize, runUploadBytePublication });
+  f.coordinator.start(scope, file, "Retain description");
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("recovery"));
+  if (!published) {
+    const pending = f.controller.read();
+    if (pending.status !== "recovery") throw new Error("Expected publication recovery.");
+    f.coordinator.retry(pending);
+    await vi.waitFor(() => expect(runUploadFinalize).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(f.controller.read().status).toBe("recovery"));
+  }
+  const recovery = f.controller.read();
+  if (recovery.status !== "recovery") throw new Error("Expected conflict recovery.");
+  expect(recovery.retry).toBe(retry);
+  expect(recovery.transfer.file).toBe(file);
+  expect(recovery.transfer.reservation.description).toBe("Retain description");
+  f.coordinator.retry(recovery);
+  if (retry === "operator") {
+    expect(f.controller.read()).toBe(recovery);
+    expect(runUploadBytePublication).toHaveBeenCalledOnce();
+    f.coordinator.retryAfterDiagnosis(recovery);
+  }
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("success"));
+  expect(runUploadBytePublication).toHaveBeenCalledTimes(verified ? 2 : 1);
+  expect(f.ports.runUploadPublishCapability).toHaveBeenCalledTimes(verified ? 2 : 1);
+  expect(f.ports.runUploadCreate).toHaveBeenCalledOnce();
+  expect(runUploadFinalize).toHaveBeenLastCalledWith(expect.objectContaining({ upload }));
+});
+
+it("starts a deliberate new Upload after disclosed removal while retaining the file, description and previous identity", async () => {
+  const replacement = { ...upload, uploadRef: `upload:sha256:${"c".repeat(64)}` as typeof upload.uploadRef };
+  const response = publicProblemResponse(requirePublicApiOperation("/v1/uploads/{upload_ref}/finalize", "post"), 409,
+    { code: "upload_finalize_removal_scheduled" });
+  const runUploadFinalize = vi.fn<Ports["runUploadFinalize"]>()
+    .mockImplementationOnce(request => finalizeThroughTransport(request, vi.fn(async () => response)))
+    .mockResolvedValue({ status: "success", httpStatus: 200, response: { ...finalized, ...replacement } });
+  let nextReservation!: Parameters<Ports["runUploadCreate"]>[0];
+  const runUploadCreate = vi.fn<Ports["runUploadCreate"]>()
+    .mockResolvedValueOnce({ status: "success", httpStatus: 201, response: upload })
+    .mockImplementationOnce(async request => { nextReservation = request; return { status: "unconfirmed", message: "Reservation response lost." }; });
+  const f = fixture({ runUploadFinalize, runUploadCreate, createOperationRef: vi.fn()
+    .mockReturnValueOnce(requireOperationRef("test", "operation:first"))
+    .mockReturnValueOnce(requireOperationRef("test", "operation:replacement")) });
+  f.coordinator.start(scope, file, "Original description");
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("recovery"));
+  const recovery = f.controller.read();
+  if (recovery.status !== "recovery") throw new Error("Expected removal recovery.");
+  expect(recovery.retry).toBe("new-upload");
+  expect(runUploadCreate).toHaveBeenCalledOnce();
+  f.coordinator.retry(recovery);
+  await vi.waitFor(() => expect(runUploadCreate).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("recovery"));
+  const replacementRecovery = f.controller.read();
+  if (replacementRecovery.status !== "recovery") throw new Error("Expected retained reservation.");
+  expect(replacementRecovery.transfer).toMatchObject({ file, previousUploadRefs: [upload.uploadRef],
+    reservation: { description: "Original description", operationRef: "operation:replacement" } });
+  expect(replacementRecovery.transfer.file).toBe(file);
+  expect(nextReservation.reservation.operationRef).not.toBe(recovery.transfer.reservation.operationRef);
+  expect(runUploadFinalize).toHaveBeenCalledOnce();
+  expect(f.ports.runUploadBytePublication).toHaveBeenCalledOnce();
+  runUploadCreate.mockResolvedValue({ status: "success", httpStatus: 200, response: replacement });
+  f.coordinator.retry(replacementRecovery);
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("success"));
+  expect(runUploadCreate.mock.calls[2]![0].signedRequest.body).toBe(nextReservation.signedRequest.body);
+  expect(runUploadFinalize).toHaveBeenLastCalledWith(expect.objectContaining({ upload: replacement }));
+  expect(f.ports.runUploadBytePublication).toHaveBeenLastCalledWith(expect.objectContaining({ file }));
 });
