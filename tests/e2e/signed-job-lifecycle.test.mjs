@@ -7,6 +7,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { chromium } from "playwright";
+import { replaceSuccessResponse } from "./response-loss.mjs";
 import { createSignedLifecycleProviderRequests } from "./signed-job-lifecycle-provider-requests.mjs";
 
 const ORIGIN = requiredEnvironment("NMR_SIGNED_JOB_LIFECYCLE_ORIGIN");
@@ -82,6 +83,7 @@ test("qualifies one signed Job lifecycle in the panel workspace against the real
     await assertVisible(page.getByRole("button", { name: "Close Job", exact: true }));
     await refreshJobs(page);
     await assertStateFact(jobOption(page, successfulJobRef), "Open");
+    await qualifyLostStateUpdate(page, successfulJobRef);
     const completedExecution = await driveProviderExecutionToCompletion(
       page,
       providerRequests,
@@ -129,6 +131,40 @@ test("qualifies one signed Job lifecycle in the panel workspace against the real
     await browser.close();
   }
 });
+
+async function qualifyLostStateUpdate(page, jobRef) {
+  const path = `/v1/jobs/${jobRef}/state`;
+  const selected = page.getByRole("region", { name: "Selected Job", exact: true });
+  const recovery = selected.getByRole("region", { name: "Job admission state", exact: true });
+  let putCount = 0;
+  const count = request => {
+    if (request.method() === "PUT" && request.url() === `${EXPECTED_ORIGIN}${path}`) putCount += 1;
+  };
+  page.on("request", count);
+  try {
+    await replaceSuccessResponse(page, `${EXPECTED_ORIGIN}${path}`, "PUT", 200,
+      () => selected.getByRole("button", { name: "Close Job", exact: true }).click());
+    await assertVisible(recovery.getByRole("alert"));
+    assert.equal(await recovery.getByRole("alert").innerText(),
+      "The request was sent, but the response did not confirm whether the Job was closed. Refresh the Job before deciding whether to close it again.");
+    await assertCount(selected.getByRole("button", { name: /^(Close|Reopen) Job$/ }), 0);
+    await assertVisible(recovery.getByRole("button", { name: "Discard state-update recovery", exact: true }));
+    console.log("Lost Job-state response screen:", await recovery.innerText());
+    await runAndRequireSuccess(page, "GET", `/v1/jobs/${jobRef}`, () =>
+      recovery.getByRole("button", { name: "Refresh Job", exact: true }).click());
+    await assertVisible(selected.getByRole("button", { name: "Reopen Job", exact: true }));
+    await assertCount(recovery, 0);
+    await refreshJobs(page);
+    await assertStateFact(jobOption(page, jobRef), "Closed");
+    assert.equal(putCount, 1, "Recovering a lost state response must not replay PUT.");
+    await runAndRequireSuccess(page, "PUT", path, () =>
+      selected.getByRole("button", { name: "Reopen Job", exact: true }).click());
+    await assertVisible(selected.getByRole("button", { name: "Close Job", exact: true }));
+    await refreshJobs(page);
+    await assertStateFact(jobOption(page, jobRef), "Open");
+    assert.equal(putCount, 2, "Only a deliberate action may send the next state PUT.");
+  } finally { page.off("request", count); }
+}
 
 async function importCredential(page, credentialText) {
   await page.getByRole("textbox", { name: "Credential JSON", exact: true }).fill(credentialText);
