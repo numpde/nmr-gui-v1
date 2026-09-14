@@ -130,20 +130,22 @@ it.each([429, 502, 503, 504])("explains HTTP %s from the byte service while pres
 });
 
 
-it.each([true, false])("explains publication conflicts only with verified evidence (%s)", async verified => {
-  const response = publicProblemResponse(requirePublicApiOperation("/v1/uploads/{upload_ref}/publish-capability", "post"), 409, {
-    code: "upload_publish_already_finalized", requestId: "publication-conflict"
-  });
-  if (!verified) response.headers.delete("cache-control");
-  const result = await runUploadPublishCapability(await request("publish-capability"), vi.fn(async () => response));
-  expect(result.status).toBe(verified ? "rejected" : "unconfirmed");
-  if (result.status === "success") throw new Error("Expected conflict.");
-  expect(result.message.includes("finalized or marked for removal")).toBe(verified);
-  if (verified) {
-    expect(result.message).toContain("removal status is not shown");
-    expect(result.message).toContain("request ID");
+it.each([
+  ["upload_publish_already_finalized", "This Upload is already finalized and cannot accept another file transfer. This request did not issue an upload link or change the Upload. If you need to upload the file again or upload a different file, create a new Upload and transfer the file to it. Finalization alone does not confirm that the stored file is still available."],
+  ["upload_publish_removal_scheduled", "This Upload is scheduled for storage removal and cannot accept a file transfer. This request did not issue an upload link or change the Upload. The API cannot cancel this removal; retrying this request will not make the Upload accept transfers. This does not confirm whether a stored file exists or has been removed. To upload your file, create a new Upload and transfer your copy to it."]
+] as const)("preserves the disclosed publication cause %s", async (code, detail) => {
+  for (const verified of [true, false]) {
+    const response = publicProblemResponse(requirePublicApiOperation("/v1/uploads/{upload_ref}/publish-capability", "post"), 409, {
+      code, detail, requestId: "publication-conflict"
+    });
+    if (!verified) response.headers.delete("cache-control");
+    const result = await runUploadPublishCapability(await request("publish-capability"), vi.fn(async () => response));
+    expect(result.status).toBe(verified ? "rejected" : "unconfirmed");
+    if (result.status === "success") throw new Error("Expected conflict.");
+    expect(result.message.includes(detail)).toBe(verified);
+    expect(result.message).not.toContain("finalized or marked for removal");
+    expect(result.evidence?.problem.requestId).toBe("publication-conflict");
   }
-  expect(result.evidence?.problem.requestId).toBe("publication-conflict");
 });
 
 it("retains a bounded transfer error while removing bearer material", async () => {

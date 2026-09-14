@@ -39,7 +39,7 @@ export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel }
             enabled={ready && scope !== undefined && uploadRecoveryMatchesScope(recovery, scope)}
             retry={() => commands.retryAfterDiagnosis(recovery)} /> : <>
             {recovery.retry === "republish" ? <p>Publish the retained file again for this Upload, then finalize it.</p> : null}
-            {recovery.retry === "new-upload" ? <p>Create a separate Upload using the retained file and description. This does not cancel removal of the previous Upload or confirm that its bytes are gone.</p> : null}
+            {recovery.retry === "new-upload" ? <p>Create a separate Upload using the retained file and description. This leaves the previous Upload unchanged and does not establish whether its bytes are available.</p> : null}
             <div className="column-workspace__actions">
               <button type="button" disabled={!ready || scope === undefined || !uploadRecoveryMatchesScope(recovery, scope)}
                 onClick={() => commands.retry(recovery)}>{recovery.retry === "new-upload" ? "Create new Upload with same file" : recovery.retry === "republish" ? "Republish same file" : recovery.step.kind === "finalize" ? "Finalize upload" : "Retry upload step"}</button>
@@ -47,7 +47,7 @@ export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel }
           </>}
           <InlineDisclosure label="Upload recovery">
             {state.step.kind === "reserve" ? null : <ColumnOpaqueIdentifier value={state.step.upload.uploadRef} label="Upload reference" />}
-            {state.transfer.previousUploadRefs?.map(ref => <p key={ref}>Previous Upload: <ColumnOpaqueIdentifier value={ref} label="Previous Upload reference" />. Starting this new reservation did not cancel its removal.</p>)}
+            {state.transfer.previousUploadRefs?.map(ref => <p key={ref}>Previous Upload: <ColumnOpaqueIdentifier value={ref} label="Previous Upload reference" />. Starting this new reservation did not change the previous Upload.</p>)}
             {recovery.failure.evidence?.problem.requestId === undefined ? null : <p>Request ID: {recovery.failure.evidence?.problem.requestId}</p>}
             <DetailFacts>
               <dt>API origin</dt><dd>{state.transfer.scope.apiOrigin}</dd>

@@ -33,10 +33,14 @@ export function createUploadTransferController() {
     // Source: operations/errors.py UploadFinalizeBytesAbsent/Incomplete/RemovalScheduled.
     const missingBytes = candidate.step.kind === "finalize" && failure.status === "rejected" &&
       (code === "upload_finalize_bytes_absent" || code === "upload_finalize_bytes_incomplete");
+    // UploadPublishAlreadyFinalized/RemovalScheduled likewise prohibit transferring this file to the old Upload.
+    const needsNewUpload = failure.status === "rejected" && (candidate.step.kind === "finalize"
+      ? code === "upload_finalize_removal_scheduled" : candidate.step.kind === "publish" &&
+        (code === "upload_publish_already_finalized" || code === "upload_publish_removal_scheduled"));
     state.publish({ ...candidate, status: "recovery", failure,
       ...(missingBytes ? { step: { ...candidate.step, kind: "publish" as const } } : {}),
       retry: missingBytes ? candidate.transfer.publicationConfirmed ? "operator" : "republish"
-        : candidate.step.kind === "finalize" && code === "upload_finalize_removal_scheduled" && failure.status === "rejected" ? "new-upload"
+        : needsNewUpload ? "new-upload"
         : candidate.step.kind === "finalize" && diagnosis ? "operator" : "same-step" });
   }
   function resume(candidate: UploadTransferRecovery, scope: ProjectRequestScope, action: "retry" | "operator-confirmed", operationRef?: OperationRef): UploadTransferRunning | undefined {

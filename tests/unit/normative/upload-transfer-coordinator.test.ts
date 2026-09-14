@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { runUploadFinalize as finalizeThroughTransport } from "../../../src/api/upload-transfer-api";
+import { runUploadPublishCapability as publishThroughTransport, runUploadFinalize as finalizeThroughTransport } from "../../../src/api/upload-transfer-api";
 import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
 import { publicProblemResponse } from "../helpers/public-problem-response";
 import { createApiClient } from "../../../src/api/client";
@@ -333,4 +333,42 @@ it("starts a deliberate new Upload after disclosed removal while retaining the f
   expect(runUploadCreate.mock.calls[2]![0].signedRequest.body).toBe(nextReservation.signedRequest.body);
   expect(runUploadFinalize).toHaveBeenLastCalledWith(expect.objectContaining({ upload: replacement }));
   expect(f.ports.runUploadBytePublication).toHaveBeenLastCalledWith(expect.objectContaining({ file }));
+});
+
+
+it.each([
+  ["upload_publish_already_finalized", true], ["upload_publish_removal_scheduled", true],
+  ["upload_publish_already_finalized", false], ["upload_publish_removal_scheduled", false]
+] as const)("recovers publication refusal %s with verified evidence %s", async (code, verified) => {
+  const response = publicProblemResponse(requirePublicApiOperation("/v1/uploads/{upload_ref}/publish-capability", "post"), 409, { code });
+  if (!verified) response.headers.delete("cache-control");
+  const runUploadPublishCapability = vi.fn<Ports["runUploadPublishCapability"]>()
+    .mockImplementationOnce(request => publishThroughTransport(request, vi.fn(async () => response)))
+    .mockResolvedValue({ status: "unconfirmed", message: "Issuance response lost." });
+  const runUploadCreate = vi.fn<Ports["runUploadCreate"]>()
+    .mockResolvedValueOnce({ status: "success", httpStatus: 201, response: upload })
+    .mockResolvedValue({ status: "unconfirmed", message: "Reservation response lost." });
+  const f = fixture({ runUploadPublishCapability, runUploadCreate, createOperationRef: vi.fn()
+    .mockReturnValueOnce(requireOperationRef("test", "operation:first"))
+    .mockReturnValueOnce(requireOperationRef("test", "operation:replacement")) });
+  f.coordinator.start(scope, file, "Retained description");
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("recovery"));
+  const recovery = f.controller.read();
+  if (recovery.status !== "recovery") throw new Error("Expected publication refusal.");
+  expect(recovery.retry).toBe(verified ? "new-upload" : "same-step");
+  expect(f.ports.runUploadBytePublication).not.toHaveBeenCalled();
+  expect(f.ports.runUploadFinalize).not.toHaveBeenCalled();
+  expect(runUploadCreate).toHaveBeenCalledOnce();
+  f.coordinator.retry(recovery);
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("recovery"));
+  expect(runUploadCreate).toHaveBeenCalledTimes(verified ? 2 : 1);
+  expect(runUploadPublishCapability).toHaveBeenCalledTimes(verified ? 1 : 2);
+  const next = f.controller.read();
+  if (next.status !== "recovery") throw new Error("Expected retained recovery.");
+  expect(next.transfer.file).toBe(file);
+  expect(next.transfer.reservation.description).toBe("Retained description");
+  if (verified) expect(next.transfer).toMatchObject({ previousUploadRefs: [upload.uploadRef],
+    reservation: { operationRef: "operation:replacement" } });
+  expect(f.ports.runUploadBytePublication).not.toHaveBeenCalled();
+  expect(f.ports.runUploadFinalize).not.toHaveBeenCalled();
 });

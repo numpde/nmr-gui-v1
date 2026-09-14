@@ -109,12 +109,7 @@ export async function runUploadPublishCapability(request: SignedBodylessPostRequ
   const upload = { ...request.upload };
   requireUploadOperationUrl(request.signedRequest.url, upload.uploadRef, "/publish-capability");
   const result = await executeSignedJsonFetch(request, publish.operation, fetchImpl);
-  const invalid = () => {
-    const failure = signedJsonMutationFailure(result, publish.isDefinitiveRejectionStatus, "File upload authorization");
-    return failure.status === "rejected" && failure.httpStatus === 409 ? { ...failure,
-      message: "Cannot authorize file upload: this Upload is finalized or marked for removal. Refresh Uploads to check finalization; removal status is not shown. If the conflict persists, give the request ID to the API operator."
-    } : failure;
-  };
+  const invalid = () => signedJsonMutationFailure(result, publish.isDefinitiveRejectionStatus, "File upload authorization");
   if (result.kind !== "response" || result.httpStatus !== 200) return invalid();
   const parsed = tryParseJsonWithUniqueObjectNames(result.bodyText);
   if (!parsed.ok || !isRecord(parsed.value)) return invalid();

@@ -172,7 +172,10 @@ it("requires diagnosis of a disclosed finalization cleanup failure without inven
 it.each([
   ["upload_finalize_bytes_absent", "No stored file was found for this Upload when storage was checked. This request did not finalize the Upload. Complete the file transfer for this Upload, then retry finalization. If the transfer already reported success, ask the server administrator to investigate before uploading again.", "Republish same file after diagnosis"],
   ["upload_finalize_removal_scheduled", "This request did not finalize the Upload because its stored file has been scheduled for removal. The API cannot cancel this removal; retrying finalization will not succeed. This does not confirm whether the file has already been removed. If you still need to upload the file, create a new Upload and transfer the file again.", "Create new Upload with same file"]
-] as const)("renders disclosed conflict %s after successful publication", (code, detail, action) => {
+,
+  ["upload_publish_already_finalized", "This Upload is already finalized and cannot accept another file transfer. This request did not issue an upload link or change the Upload. If you need to upload the file again or upload a different file, create a new Upload and transfer the file to it. Finalization alone does not confirm that the stored file is still available.", "Create new Upload with same file"],
+  ["upload_publish_removal_scheduled", "This Upload is scheduled for storage removal and cannot accept a file transfer. This request did not issue an upload link or change the Upload. The API cannot cancel this removal; retrying this request will not make the Upload accept transfers. This does not confirm whether a stored file exists or has been removed. To upload your file, create a new Upload and transfer your copy to it.", "Create new Upload with same file"]
+] as const)("renders disclosed conflict %s with its applicable phase", (code, detail, action) => {
   const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1,
     principalRef: principalRef("principal:owner"), projectRef: projectRef("project:alpha") };
   const ref = `upload:sha256:${"a".repeat(64)}`;
@@ -185,13 +188,15 @@ it.each([
   const publishing = controller.advance(reserved, { kind: "publish", upload: {
     uploadRef: ref, projectRef: scope.projectRef, byteLength: 3, createdAt: "2026-09-09T00:00:00Z"
   } })!;
-  const finalizing = controller.recordPublicationSuccess(publishing)!;
-  const problem = publicProblemBody(requirePublicApiOperation("/v1/uploads/{upload_ref}/finalize", "post"), 409, { code, detail });
-  controller.recordFailure(finalizing, signedJsonMutationFailure({ kind: "problem", httpStatus: 409,
-    problemSource: "problem-json", problem }, () => true, "Upload finalization"));
+  const publication = code.startsWith("upload_publish_");
+  const attempt = publication ? publishing : controller.recordPublicationSuccess(publishing)!;
+  const problem = publicProblemBody(requirePublicApiOperation(publication ? "/v1/uploads/{upload_ref}/publish-capability" : "/v1/uploads/{upload_ref}/finalize", "post"), 409, { code, detail });
+  controller.recordFailure(attempt, signedJsonMutationFailure({ kind: "problem", httpStatus: 409,
+    problemSource: "problem-json", problem }, () => true, publication ? "File upload authorization" : "Upload finalization"));
   const view = render(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
   expect(screen.getByRole("alert").textContent).toContain(detail);
-  expect(screen.getByText(/file transfer previously reported success/i)).toBeTruthy();
+  expect(screen.queryByText(/file transfer previously reported success/i) !== null).toBe(!publication);
+  if (code === "upload_publish_already_finalized") expect(view.container.textContent).not.toMatch(/removal|bytes are gone/);
   expect(screen.queryByText(/bytes may be incomplete, or removal may have begun/i)).toBeNull();
   expect(screen.queryByRole("button", { name: "Finalize upload" })).toBeNull();
   const button = screen.getByRole<HTMLButtonElement>("button", { name: action });
@@ -215,7 +220,8 @@ it.each([
     controller.recordFailure(replacement, { status: "unconfirmed", message: "Reservation response lost." });
     view.rerender(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
     expect(screen.getByText(/Previous Upload:/)).toBeTruthy();
-    expect(screen.getByText(/Starting this new reservation did not cancel its removal/)).toBeTruthy();
+    expect(screen.getByText(/Starting this new reservation did not change the previous Upload/)).toBeTruthy();
+    expect(view.container.textContent).not.toContain("its removal");
     expect(screen.queryByText(/creating this Upload/)).toBeNull();
     expect(screen.queryByText(/file transfer previously reported success/i)).toBeNull();
     expect(screen.getByRole("button", { name: "Retry upload step" })).toBeTruthy();
