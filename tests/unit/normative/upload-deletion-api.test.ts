@@ -9,6 +9,8 @@ import { buildRfc9421SigningMaterial, signRfc9421SigningMaterial } from "../../.
 import { createSignedRequestPreparer } from "../../../src/features/workspace/signed-request-preparation";
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
 import { publicApiResponse } from "../helpers/public-api-response";
+import { publicProblemResponse } from "../helpers/public-problem-response";
+import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
 
 const credential = await importClientSigningJson(CLIENT_SIGNING_JSON);
 const api = createApiClient({ nmrApiOrigin: "https://api.example.test" });
@@ -18,11 +20,11 @@ if (!isUploadRef(ref)) throw new Error("Invalid test reference.");
 const request = { uploadRef: ref, expectedApiOrigin: api.origin, signal: new AbortController().signal,
   signedRequest: await preparer.delete({ credential, expectedApiOrigin: api.origin, url: buildUploadDeletionUrl(api, ref) }) };
 function problem(status: 404 | 409 | 503) {
-  const [type, title] = status === 404 ? ["not-found", "Resource not found"]
-    : status === 409 ? ["operation-conflict", "Operation conflict"] : ["service-unavailable", "Service unavailable"];
-  return publicApiResponse(JSON.stringify({ type: `urn:nmr-api:problem:${type}`, title, status,
-    instance: `/v1/uploads/${ref}`, request_id: "delete-test" }), { status,
-    headers: { "content-type": "application/problem+json", "cache-control": "no-store", "x-request-id": "delete-test" } });
+  return publicProblemResponse(requirePublicApiOperation("/v1/uploads/{upload_ref}", "delete"), status, {
+    ...(status === 503 ? { type: "urn:nmr-api:problem:service-unavailable" } : {}),
+    ...(status === 409 ? { code: "upload_linked_to_job" } : {}),
+    instance: `/v1/uploads/${ref}`, requestId: "delete-test"
+  });
 }
 
 it("sends an exact bodyless signed DELETE and accepts only the admitted 204", async () => {

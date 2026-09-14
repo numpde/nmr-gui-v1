@@ -10,6 +10,8 @@ import { createSignedRequestPreparer } from "../../../src/features/workspace/sig
 import { projectRef } from "../helpers/public-api-refs";
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
 import { publicApiResponse } from "../helpers/public-api-response";
+import { publicProblemResponse } from "../helpers/public-problem-response";
+import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
 
 const credential = await importClientSigningJson(CLIENT_SIGNING_JSON);
 const api = createApiClient({ nmrApiOrigin: "https://api.example.test" });
@@ -129,11 +131,11 @@ it.each([429, 502, 503, 504])("explains HTTP %s from the byte service while pres
 
 
 it.each([true, false])("explains publication conflicts only with verified evidence (%s)", async verified => {
-  const result = await runUploadPublishCapability(await request("publish-capability"), vi.fn(async () => publicApiResponse(JSON.stringify({
-    type: "urn:nmr-api:problem:operation-conflict", title: "Operation conflict", status: 409,
-    instance: `/v1/uploads/${upload.uploadRef}/publish-capability`, request_id: "publication-conflict"
-  }), { status: 409, headers: { "content-type": "application/problem+json", "x-request-id": "publication-conflict",
-    ...(verified ? { "cache-control": "no-store" } : {}) } })));
+  const response = publicProblemResponse(requirePublicApiOperation("/v1/uploads/{upload_ref}/publish-capability", "post"), 409, {
+    code: "upload_publish_already_finalized", requestId: "publication-conflict"
+  });
+  if (!verified) response.headers.delete("cache-control");
+  const result = await runUploadPublishCapability(await request("publish-capability"), vi.fn(async () => response));
   expect(result.status).toBe(verified ? "rejected" : "unconfirmed");
   if (result.status === "success") throw new Error("Expected conflict.");
   expect(result.message.includes("finalized or marked for removal")).toBe(verified);

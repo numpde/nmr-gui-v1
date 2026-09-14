@@ -13,6 +13,8 @@ import {
 } from "../../../src/api/job-list";
 import { testJobListCursor } from "../helpers/list-cursor-token";
 import { publicApiResponse } from "../helpers/public-api-response";
+import { publicProblemBody, publicProblemResponse } from "../helpers/public-problem-response";
+import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
 import { signedTestGet } from "../helpers/signed-request";
 
 const apiClient = createApiClient({
@@ -583,38 +585,9 @@ describe("job-list API transport", () => {
   });
 
   it("distinguishes authentication failure from authorization denial", async () => {
-    const authFailure = vi.fn(
-      async () =>
-        publicApiResponse(
-          JSON.stringify({
-            status: 401,
-            title: "Request authentication failed",
-            type: "urn:nmr-api:problem:authentication-failed",
-            instance: "urn:nmr-api:request:req-401",
-            request_id: "req-401"
-          }),
-          {
-            status: 401,
-            headers: { "content-type": "application/problem+json", "cache-control": "no-store", "x-request-id": "req-401" }
-          }
-        )
-    );
-    const authorizationDenied = vi.fn(
-      async () =>
-        publicApiResponse(
-          JSON.stringify({
-            status: 403,
-            title: "Authorization denied",
-            type: "urn:nmr-api:problem:authorization-denied",
-            instance: "urn:nmr-api:request:req-403",
-            request_id: "req-403"
-          }),
-          {
-            status: 403,
-            headers: { "content-type": "application/problem+json", "cache-control": "no-store", "x-request-id": "req-403" }
-          }
-        )
-    );
+    const operation = requirePublicApiOperation("/v1/jobs", "get");
+    const authFailure = vi.fn(async () => publicProblemResponse(operation, 401, { requestId: "req-401" }));
+    const authorizationDenied = vi.fn(async () => publicProblemResponse(operation, 403, { requestId: "req-403" }));
 
     await expect(
       runJobList(signedJobListRequest(), authFailure)
@@ -625,7 +598,9 @@ describe("job-list API transport", () => {
         status: 401,
         title: "Request authentication failed",
         type: "urn:nmr-api:problem:authentication-failed",
-        requestId: "req-401"
+        requestId: "req-401",
+        code: publicProblemBody(operation, 401).code,
+        detail: publicProblemBody(operation, 401).detail
       },
       problemSource: "problem-json"
     });
@@ -638,7 +613,9 @@ describe("job-list API transport", () => {
         status: 403,
         title: "Authorization denied",
         type: "urn:nmr-api:problem:authorization-denied",
-        requestId: "req-403"
+        requestId: "req-403",
+        code: publicProblemBody(operation, 403).code,
+        detail: publicProblemBody(operation, 403).detail
       },
       problemSource: "problem-json"
     });
