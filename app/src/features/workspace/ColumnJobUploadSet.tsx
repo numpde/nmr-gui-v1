@@ -52,12 +52,20 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
   for (const added of jobUploadSetAddedUploads(state, scope)) if (!metadata.has(added.uploadRef)) metadata.set(added.uploadRef, added);
   return <>
     {state.recovery === null ? null : <DetailCard>
-      <DetailCardHeader>{recoveryJobSelected
-        ? "Attachment update unconfirmed" : "Previous Job’s attachment update unconfirmed"}</DetailCardHeader>
+      <DetailCardHeader>{state.recovery.uncertainties.length > 0 ? recoveryJobSelected
+        ? "Attachment update unconfirmed" : "Previous Job’s attachment update unconfirmed"
+        : recoveryJobSelected ? "Attachment draft retained" : "Previous Job’s attachment draft retained"}</DetailCardHeader>
       <DetailCardContent>
         <p role="alert">{state.recovery.message}</p>
-        <p>The earlier request’s outcome remains unknown. Your requested selection is retained:</p>
-        <ColumnSelectionSummary noun="upload" members={state.recovery.attempt.intended.map((reference) => ({ reference }))} />
+        {state.recovery.uncertainties.map((uncertain, index) => <div key={index} role="group" aria-label="Unconfirmed attachment selection">
+          <p>The earlier request’s outcome remains unknown for this selection:</p>
+          {uncertain.message === state.recovery?.message ? null : <p>{uncertain.message}</p>}
+          <ColumnSelectionSummary noun="upload" members={uncertain.intended.map((reference) => ({ reference }))} />
+        </div>)}
+        <div role="group" aria-label="Retained attachment draft">
+          <p>Your requested selection is retained:</p>
+          <ColumnSelectionSummary noun="upload" members={state.recovery.attempt.intended.map((reference) => ({ reference }))} />
+        </div>
         {recoveringDisplayedJob && state.recovery.observed !== undefined ? <>
           <p>Current saved selection:</p>
           <ColumnSelectionSummary noun="upload" members={state.recovery.observed.map((reference) => ({ reference }))} />

@@ -26,7 +26,7 @@ const upload = { uploadRef: refs[1]!, projectRef: scope.projectRef, creatorRef: 
   description: "New spectrum", byteLength: 3, createdAt: "2026-09-09T00:00:00Z",
   contentHash: `sha256:${"c".repeat(64)}`, finalizedAt: "2026-09-09T00:01:00Z" };
 function recovery(target = scope, message = "Response lost.") {
-  return { scope: target, message, attempt: {
+  return { scope: target, message, uncertainties: [{ message, intended: refs }], attempt: {
     status: "updating" as const, scope: target, uploadRefs: [refs[0]!], additions: [upload], intended: refs
   } };
 }
@@ -305,4 +305,76 @@ it("keeps the retained draft editable after reading a different saved selection"
   expect(actions.save).not.toHaveBeenCalled();
   fireEvent.click(save);
   expect(actions.save).toHaveBeenCalledWith(controller.read().view, job);
+});
+
+
+it.each(["refusal", "preparation", "later refusal", "repeated uncertainty"])("retains the latest attachment draft after %s without misattributing uncertainty", (scenario) => {
+  const controller = createJobUploadSetController();
+  const read = controller.beginRead(scope)!;
+  controller.completeRead(read, scope, [refs[0]!]);
+  const observed = controller.read().view;
+  if (observed.status !== "ready") throw new Error("Expected observation.");
+  controller.beginEdit(observed, scope);
+  let draft = controller.read().view;
+  if (draft.status !== "editing") throw new Error("Expected draft.");
+  controller.attach(draft, scope, upload);
+  draft = controller.read().view;
+  if (draft.status !== "editing") throw new Error("Expected selected draft.");
+  let attempt = controller.beginReplace(draft, scope)!;
+  if (scenario !== "preparation") attempt = controller.handoff(attempt, scope)!;
+  if (scenario === "later refusal" || scenario === "repeated uncertainty") {
+    controller.failReplace(attempt, scope, "The first replacement response was lost.", true);
+    const reread = controller.beginRead(scope)!;
+    controller.completeRead(reread, scope, []);
+    const ready = controller.read().view;
+    if (ready.status !== "ready") throw new Error("Expected refreshed observation.");
+    controller.beginEdit(ready, scope);
+    const editing = controller.read().view;
+    if (editing.status !== "editing") throw new Error("Expected retained draft.");
+    controller.detach(editing, scope, refs[0]!);
+    const changed = controller.read().view;
+    if (changed.status !== "editing") throw new Error("Expected changed draft.");
+    attempt = controller.handoff(controller.beginReplace(changed, scope)!, scope)!;
+  }
+  if (scenario === "repeated uncertainty") {
+    controller.failReplace(attempt, scope, "The second replacement response was lost.", true);
+    const reread = controller.beginRead(scope)!;
+    controller.completeRead(reread, scope, []);
+    const ready = controller.read().view;
+    if (ready.status !== "ready") throw new Error("Expected refreshed observation.");
+    controller.beginEdit(ready, scope);
+    const editing = controller.read().view;
+    if (editing.status !== "editing") throw new Error("Expected retained draft.");
+    controller.restore(editing, scope, refs[0]!);
+    const changed = controller.read().view;
+    if (changed.status !== "editing") throw new Error("Expected third draft.");
+    attempt = controller.handoff(controller.beginReplace(changed, scope)!, scope)!;
+  }
+  const message = scenario === "preparation" ? "Preparation failed. No update was sent." : "The API refused this replacement. No attachments changed in this request.";
+  controller.failReplace(attempt, scope, message, false);
+  const actions = commands();
+  const show = () => <ColumnJobUploadSet uploads={{ status: "idle" }} manualReadStatus="ready" identityColorKey={0}
+    job={job} state={controller.read()} commands={actions} ready />;
+  const view = render(show());
+  expect(screen.getByRole("alert").textContent).toBe(message);
+  const retained = within(screen.getByRole("group", { name: "Retained attachment draft" }));
+  expect(retained.getAllByRole("listitem").map(item => item.title)).toEqual(scenario === "later refusal" ? [refs[1]] : refs);
+  const uncertain = screen.queryAllByRole("group", { name: "Unconfirmed attachment selection" });
+  if (scenario === "later refusal" || scenario === "repeated uncertainty") {
+    expect(uncertain).toHaveLength(scenario === "repeated uncertainty" ? 2 : 1);
+    expect(within(uncertain[0]!).getAllByRole("listitem").map(item => item.title)).toEqual(refs);
+    expect(uncertain[0]!.textContent).toContain("first replacement response was lost");
+    if (scenario === "repeated uncertainty") {
+      expect(within(uncertain[1]!).getAllByRole("listitem").map(item => item.title)).toEqual([refs[1]]);
+      expect(uncertain[1]!.textContent).toContain("second replacement response was lost");
+    }
+  } else {
+    expect(uncertain).toHaveLength(0);
+    expect(screen.getByText("Attachment draft retained")).toBeTruthy();
+    expect(view.container.textContent).not.toMatch(/outcome remains unknown|update unconfirmed/);
+  }
+  expect(screen.queryByRole("button", { name: "Save upload selection" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Load upload selection" }));
+  expect(actions.read).toHaveBeenCalledWith(job);
+  expect(actions.save).not.toHaveBeenCalled();
 });

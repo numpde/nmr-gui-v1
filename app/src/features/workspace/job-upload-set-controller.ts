@@ -133,20 +133,22 @@ export function createJobUploadSetController() {
     if (!owns(candidate, scope)) return;
     state.publish({
       view: { status: "error", scope: candidate.scope, message },
-      recovery: unconfirmed
-        ? { scope: candidate.scope, message, attempt: candidate }
-        : state.read().recovery
+      recovery: retainAttempt(candidate, message, unconfirmed)
     });
+  }
+
+  /** Keep the latest draft distinct from the earlier request whose effect remains unknown. */
+  function retainAttempt(attempt: JobUploadSetReplacement, message: string, unconfirmed: boolean): JobUploadSetRecovery {
+    return { scope: attempt.scope, message, attempt,
+      uncertainties: [...(state.read().recovery?.uncertainties ?? []), ...(unconfirmed ? [{ message, intended: attempt.intended }] : [])] };
   }
 
   function resetForContext(): void {
     const current = state.read();
-    const recovery = current.view.status === "updating"
-      ? {
-          scope: current.view.scope,
-          attempt: current.view,
-          message: "The GUI stopped waiting for the attachment update. Its outcome is unknown."
-        }
+    const recovery = current.view.status === "updating" || current.view.status === "preparing"
+      ? retainAttempt(current.view, current.view.status === "updating"
+        ? "The GUI stopped waiting for the attachment update. Its outcome is unknown."
+        : "Attachment preparation stopped. No update was sent.", current.view.status === "updating")
       : current.recovery;
     state.publish({ view: { status: "idle" }, recovery });
   }

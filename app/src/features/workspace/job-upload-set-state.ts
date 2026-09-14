@@ -42,6 +42,7 @@ export type JobUploadSetReplacement = Readonly<{
 }>;
 export type JobUploadSetRecovery = Readonly<{
   attempt: JobUploadSetReplacement;
+  uncertainties: readonly Readonly<{ message: string; intended: JobUploadSet }>[];
   observed?: JobUploadSet;
   scope: JobRequestScope;
   message: string;

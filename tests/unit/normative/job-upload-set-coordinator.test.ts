@@ -140,7 +140,14 @@ describe("Job attachment ownership and recovery", () => {
     await vi.waitFor(() => expect(f.ports.reportDefinitiveFailure).toHaveBeenCalledOnce());
     expect(f.ports.reportDefinitiveFailure).toHaveBeenCalledWith(expect.stringContaining("403"));
     expect(f.ports.reportCommitted).not.toHaveBeenCalled();
-    expect(f.controller.read().recovery).toBeNull();
+    expect(f.controller.read().recovery).toMatchObject({ attempt: { intended: refs, additions: [upload] }, uncertainties: [] });
+    const observed = await f.read();
+    const draft = f.edit(observed);
+    expect(jobUploadSetIntendedRefs(draft)).toEqual(refs);
+    expect(f.ports.runJobUploadSetReplace).toHaveBeenCalledOnce();
+    f.coordinator.save(draft, f.job);
+    await vi.waitFor(() => expect(f.ports.runJobUploadSetReplace).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(vi.mocked(f.ports.runJobUploadSetReplace).mock.calls[1]![0].signedRequest.body)).toEqual({ upload_refs: refs });
   });
 
   it("reports a preparation failure without sending an update", async () => {
@@ -152,6 +159,10 @@ describe("Job attachment ownership and recovery", () => {
     await vi.waitFor(() => expect(f.ports.reportDefinitiveFailure).toHaveBeenCalledOnce());
     expect(f.ports.reportDefinitiveFailure).toHaveBeenCalledWith(expect.stringContaining("No update was sent"));
     expect(f.ports.reportCommitted).not.toHaveBeenCalled();
+    expect(f.ports.runJobUploadSetReplace).not.toHaveBeenCalled();
+    expect(f.controller.read().recovery).toMatchObject({ attempt: { intended: refs }, uncertainties: [] });
+    const observed = await f.read();
+    expect(jobUploadSetIntendedRefs(f.edit(observed))).toEqual(refs);
     expect(f.ports.runJobUploadSetReplace).not.toHaveBeenCalled();
   });
 
@@ -264,12 +275,20 @@ describe("Job attachment ownership and recovery", () => {
     if (cancelled.status !== "ready") throw new Error("Expected observed set.");
     draft = f.edit(cancelled);
     expect(jobUploadSetIntendedRefs(draft)).toEqual(refs);
-    f.coordinator.save(draft, f.job);
+    f.coordinator.detach(draft, f.job, refs[0]!);
+    const modified = f.controller.read().view;
+    if (modified.status !== "editing") throw new Error("Expected modified retained draft.");
+    f.coordinator.save(modified, f.job);
     await vi.waitFor(() => expect(f.ports.runJobUploadSetReplace).toHaveBeenCalledTimes(2));
     expect(JSON.parse(vi.mocked(f.ports.runJobUploadSetReplace).mock.calls[1]![0].signedRequest.body))
-      .toEqual({ upload_refs: refs });
+      .toEqual({ upload_refs: [refs[1]] });
     await vi.waitFor(() => expect(f.ports.reportDefinitiveFailure).toHaveBeenCalledOnce());
-    expect(f.controller.read().recovery).toMatchObject({ message: expect.stringContaining("Response lost."), attempt: { intended: refs } });
+    expect(f.controller.read().recovery).toMatchObject({ message: "This replacement was refused.", attempt: { intended: [refs[1]] },
+      uncertainties: [{ message: "Response lost.", intended: refs }] });
+    expect(f.controller.read().recovery).not.toHaveProperty("observed");
+    const reread = await f.read();
+    expect(jobUploadSetIntendedRefs(f.edit(reread))).toEqual([refs[1]]);
+    expect(f.ports.runJobUploadSetReplace).toHaveBeenCalledTimes(2);
   });
 
   it("retains the original Job recovery authority across context changes and ignores late success", async () => {
@@ -301,7 +320,7 @@ describe("Job attachment ownership and recovery", () => {
     f.signedRequests.cancelAll();
     f.controller.resetForContext();
     await Promise.resolve();
-    expect(f.controller.read()).toEqual({ view: { status: "idle" }, recovery: null });
+    expect(f.controller.read()).toMatchObject({ view: { status: "idle" }, recovery: { attempt: { intended: refs }, uncertainties: [] } });
     expect(f.ports.runJobUploadSetReplace).not.toHaveBeenCalled();
   });
 
@@ -376,4 +395,29 @@ it("redacts API-echoed attachment identifiers in both the form and failure toast
     expect(message).not.toContain(secret);
     if (view.status === "error") expect(view.message).not.toContain(secret);
   }
+});
+
+
+it("retains each uncertain attachment selection when a newer draft is refused", async () => {
+  const f = fixture("open", { runJobUploadSetReplace: vi.fn<Ports["runJobUploadSetReplace"]>()
+    .mockResolvedValueOnce({ status: "unconfirmed", message: "First response lost." })
+    .mockResolvedValueOnce({ status: "unconfirmed", message: "Second response lost." })
+    .mockResolvedValueOnce({ status: "rejected", httpStatus: 403, message: "Third request refused." }) });
+  f.attachAndSave(await f.read());
+  await vi.waitFor(() => expect(f.controller.read().view.status).toBe("error"));
+  let draft = f.edit(await f.read());
+  f.coordinator.detach(draft, f.job, refs[0]!);
+  let changed = f.controller.read().view;
+  if (changed.status !== "editing") throw new Error("Expected second draft.");
+  f.coordinator.save(changed, f.job);
+  await vi.waitFor(() => expect(f.controller.read().view.status).toBe("error"));
+  draft = f.edit(await f.read());
+  f.coordinator.restore(draft, f.job, refs[0]!);
+  changed = f.controller.read().view;
+  if (changed.status !== "editing") throw new Error("Expected third draft.");
+  f.coordinator.save(changed, f.job);
+  await vi.waitFor(() => expect(f.ports.reportDefinitiveFailure).toHaveBeenCalledOnce());
+  expect(f.controller.read().recovery).toMatchObject({ attempt: { intended: refs }, uncertainties: [
+    { message: "First response lost.", intended: refs }, { message: "Second response lost.", intended: [refs[1]] }
+  ] });
 });
