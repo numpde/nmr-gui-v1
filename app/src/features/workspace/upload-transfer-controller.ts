@@ -1,6 +1,7 @@
 /** Owns transfer phases and retry decisions while retaining one reservation and its original File. */
 import { createPublishedStateController } from "../../ui/published-state-controller";
 import { buildUploadReservationBody, type UploadFinalization, type UploadReservation } from "../../api/upload-transfer-api";
+import { isVerifiedProblemResponse } from "../../api/problem-response";
 import type { ProjectRequestScope } from "./project-request-scope";
 import { uploadRecoveryMatchesScope, type UploadTransferState, type UploadTransferRunning,
   type UploadTransferStep, type UploadTransferRecovery, type UploadTransferFailure } from "./upload-transfer-state";
@@ -21,11 +22,15 @@ export function createUploadTransferController() {
     state.publish(next);
     return next;
   }
-  /** Finalization 500 requires diagnosis. A 409 can also indicate removal, so republishing is an explicit attempt on the same Upload. */
+  /** Source: uploadFinalize's 500 contract and problem_mapping.py's disclosed storage recovery prerequisites. */
   function recordFailure(candidate: UploadTransferRunning, failure: UploadTransferFailure): void {
     if (state.read() !== candidate) return;
+    const code = failure.evidence !== undefined && isVerifiedProblemResponse(failure.evidence)
+      ? failure.evidence.problem.code : undefined;
+    const diagnosis = failure.httpStatus === 500 || code === "upload_finalize_storage_cleanup_unconfirmed" ||
+      code === "upload_finalize_storage_authorization_rejected" || code === "upload_finalize_storage_admission_stopped";
     state.publish({ ...candidate, status: "recovery", failure,
-      retry: candidate.step.kind === "finalize" && failure.httpStatus === 500 ? "operator"
+      retry: candidate.step.kind === "finalize" && diagnosis ? "operator"
         : candidate.step.kind === "finalize" && failure.status === "rejected" && failure.httpStatus === 409 ? "republish" : "same-step" });
   }
   function resume(candidate: UploadTransferRecovery, scope: ProjectRequestScope, action: "retry" | "operator-confirmed"): UploadTransferRunning | undefined {

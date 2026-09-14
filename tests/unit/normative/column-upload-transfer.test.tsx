@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { publicProblemBody } from "../helpers/public-problem-response";
+import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
 import { signedJsonMutationFailure } from "../../../src/api/signed-json-mutation-failure";
 import { ColumnUploadTransfer } from "../../../src/features/workspace/ColumnUploadTransfer";
 import { createUploadTransferController } from "../../../src/features/workspace/upload-transfer-controller";
@@ -126,4 +128,42 @@ it.each(["upload_transfer_publish_effect_uncertain", "upload_transfer_filesystem
   view.rerender(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Retry finalization after diagnosis" }).disabled).toBe(true);
   expect(screen.getByRole<HTMLInputElement>("checkbox").checked).toBe(false);
+});
+
+
+it("requires diagnosis of a disclosed finalization cleanup failure without inventing HTTP 500", () => {
+  const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1,
+    principalRef: principalRef("principal:owner"), projectRef: projectRef("project:alpha") };
+  const ref = `upload:sha256:${"a".repeat(64)}`;
+  if (!isUploadRef(ref)) throw new Error("Invalid fixture ref.");
+  const commands = { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() };
+  const controller = createUploadTransferController();
+  const reserved = controller.begin(scope, new File(["abc"], "spectrum.zip"), {
+    operationRef: requireOperationRef("test", "operation:one"), projectRef: scope.projectRef, byteLength: 3, description: ""
+  })!;
+  const finalizing = controller.advance(reserved, { kind: "finalize", upload: {
+    uploadRef: ref, projectRef: scope.projectRef, byteLength: 3, createdAt: "2026-09-09T00:00:00Z"
+  } })!;
+  const problem = publicProblemBody(requirePublicApiOperation("/v1/uploads/{upload_ref}/finalize", "post"), 503, {
+    type: "urn:nmr-api:problem:service-unavailable", code: "upload_finalize_storage_cleanup_unconfirmed",
+    // nmr_api/problem_mapping.py: upload_control_inspect_effect_uncertain mapping.
+    detail: "This attempt did not finalize the Upload because the storage service could not confirm that storage cleanup completed durably. " +
+      "The file may still be stored. Ask the server administrator to inspect this Upload's storage state and resolve the cleanup failure " +
+      "before retrying finalization. Do not upload the file again solely because of this error."
+  });
+  controller.recordFailure(finalizing, signedJsonMutationFailure({ kind: "problem", httpStatus: 503, problemSource: "problem-json",
+    problem
+  }, () => false, "Upload finalization"));
+  render(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
+  expect(screen.queryByText(/HTTP 500/)).toBeNull();
+  expect(screen.getByRole("alert").textContent).toContain("file may still be stored");
+  expect(screen.queryByRole("button", { name: "Finalize upload" })).toBeNull();
+  const retry = screen.getByRole<HTMLButtonElement>("button", { name: "Retry finalization after diagnosis" });
+  expect(retry.disabled).toBe(true);
+  fireEvent.click(retry);
+  expect(commands.retryAfterDiagnosis).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("checkbox"));
+  expect(retry.disabled).toBe(false);
+  fireEvent.click(retry);
+  expect(commands.retryAfterDiagnosis).toHaveBeenCalledWith(controller.read());
 });

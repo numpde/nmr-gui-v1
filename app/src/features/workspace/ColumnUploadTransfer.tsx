@@ -128,7 +128,7 @@ function OperatorUploadRecovery({ recovery, enabled, retry }: Readonly<{
   const publicationAction = recovery.step.kind === "publish" ? "republishing the same file" : "checking finalization";
   return <>
     <p>{publication ? `Ask the storage operator to diagnose the reported file-transfer problem before ${publicationAction}.`
-      : "Finalization returned HTTP 500. Ask the API operator to diagnose this Upload before retrying."}</p>
+      : "Ask the API operator to diagnose the reported finalization problem before retrying this Upload."}</p>
     <label><input type="checkbox" checked={confirmed} onChange={(event) => setAcknowledged(event.currentTarget.checked ? recovery : null)} />
       {publication ? `The operator confirmed that ${publicationAction} for this Upload is safe.`
         : "The operator confirmed that retrying this Upload is safe."}</label>

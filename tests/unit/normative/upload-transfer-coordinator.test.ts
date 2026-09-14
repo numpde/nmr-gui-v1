@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { runUploadFinalize as finalizeThroughTransport } from "../../../src/api/upload-transfer-api";
+import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
+import { publicProblemResponse } from "../helpers/public-problem-response";
 import { createApiClient } from "../../../src/api/client";
 import { requireOperationRef } from "../../../src/api/operation-ref";
 import { requirePrincipalRef } from "../../../src/api/principal-ref";
@@ -214,4 +217,37 @@ it.each(["rejected", "unconfirmed"] as const)("uses %s finalization evidence to 
   expect(f.ports.runUploadPublishCapability).toHaveBeenCalledTimes(status === "rejected" ? 2 : 1);
   expect(f.ports.runUploadBytePublication).toHaveBeenCalledTimes(status === "rejected" ? 2 : 1);
   expect(runUploadFinalize).toHaveBeenCalledTimes(2);
+});
+
+
+it.each([
+  ["upload_finalize_storage_cleanup_unconfirmed", true, "operator"],
+  ["upload_finalize_storage_authorization_rejected", true, "operator"],
+  ["upload_finalize_storage_admission_stopped", true, "operator"],
+  ["upload_finalize_storage_slots_exhausted", true, "same-step"],
+  ["upload_finalize_storage_connection_timeout", true, "same-step"],
+  ["upload_finalize_storage_cleanup_unconfirmed", false, "same-step"]
+] as const)("uses admitted finalization cause %s (verified %s) for recovery", async (code, verified, retry) => {
+  const response = publicProblemResponse(requirePublicApiOperation("/v1/uploads/{upload_ref}/finalize", "post"), 503, { code, type: "urn:nmr-api:problem:service-unavailable" });
+  if (!verified) response.headers.delete("cache-control");
+  const runUploadFinalize = vi.fn<Ports["runUploadFinalize"]>()
+    .mockImplementationOnce(request => finalizeThroughTransport(request, vi.fn(async () => response)))
+    .mockResolvedValue({ status: "success", httpStatus: 200, response: finalized });
+  const f = fixture({ runUploadFinalize });
+  f.coordinator.start(scope, file, "");
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("recovery"));
+  const recovery = f.controller.read();
+  if (recovery.status !== "recovery") throw new Error("Expected recovery.");
+  expect(recovery).toMatchObject({ retry, step: { kind: "finalize", upload } });
+  f.coordinator.retry(recovery);
+  if (retry === "operator") {
+    expect(f.controller.read()).toBe(recovery);
+    expect(runUploadFinalize).toHaveBeenCalledOnce();
+    f.coordinator.retryAfterDiagnosis(recovery);
+  }
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("success"));
+  expect(runUploadFinalize).toHaveBeenLastCalledWith(expect.objectContaining({ upload }));
+  expect(runUploadFinalize.mock.calls[1]![0].signedRequest.headers).not.toEqual(runUploadFinalize.mock.calls[0]![0].signedRequest.headers);
+  expect(f.ports.runUploadCreate).toHaveBeenCalledOnce();
+  expect(f.ports.runUploadBytePublication).toHaveBeenCalledOnce();
 });
