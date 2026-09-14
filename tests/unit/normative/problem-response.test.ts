@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createOperationProblemResponseContract } from "../../../src/api/problem-response";
-import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
+import { PUBLIC_CONTRACT_SOURCE, requirePublicApiOperation } from "../../../src/api/public-contract-source";
 
 type ResponseShape = { content: { "application/problem+json": { schema: {
   properties: Record<string, { const: string | number }>;
@@ -92,4 +92,36 @@ it.each(["Explanation of the response.", 42])("admits only textual Problem descr
     expect(createOperationProblemResponseContract(operation).decode(400, "application/problem+json", JSON.stringify(body)).source)
       .toBe("problem-json");
   }
+});
+
+function conditionalUpload() {
+  const { operation, body, codes } = detailVariants();
+  const responses = operation.responses as Record<string, ResponseShape>;
+  const schema = responses["400"]!.content["application/problem+json"].schema;
+  if (!("properties" in schema)) throw new Error("Expected an inline Problem.");
+  Object.assign(schema.properties, { upload_ref: PUBLIC_CONTRACT_SOURCE.getSchema("UploadRef") });
+  const rule = { if: { properties: { code: { enum: [body.code] } } },
+    then: { required: ["upload_ref"] }, else: { not: { required: ["upload_ref"] } } };
+  Object.assign(schema, { allOf: [rule] });
+  return { operation, body, codes, rule };
+}
+
+it.each(["required-valid", "required-missing", "required-invalid", "forbidden-absent", "forbidden-present"])(
+  "enforces conditional disclosed upload references: %s", variant => {
+    const { operation, body, codes } = conditionalUpload();
+    if (variant.startsWith("forbidden")) body.code = codes[1]!;
+    const uploadRef = `upload:sha256:${"a".repeat(64)}`;
+    const present = !["required-missing", "forbidden-absent"].includes(variant);
+    const response = { ...body, ...(present ? { upload_ref: variant === "required-invalid" ? "invalid" : uploadRef } : {}) };
+    const decoded = createOperationProblemResponseContract(operation).decode(400, "application/problem+json", JSON.stringify(response));
+    expect(decoded.source).toBe(["required-valid", "forbidden-absent"].includes(variant) ? "problem-json" : "informative-problem-json");
+    expect(decoded.problem).toEqual(expect.objectContaining(variant === "required-valid" ? { uploadRef } : {}));
+    if (variant !== "required-valid") expect(decoded.problem).not.toHaveProperty("uploadRef");
+  }
+);
+
+it("refuses unsupported conditional upload assertions", () => {
+  const { operation, rule } = conditionalUpload();
+  Object.assign(rule.then, { additionalProperties: false });
+  expect(() => createOperationProblemResponseContract(operation)).toThrow();
 });

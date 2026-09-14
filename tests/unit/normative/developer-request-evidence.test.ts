@@ -31,6 +31,22 @@ const REQUEST: ReadDeveloperSnapshot = developerRequestSnapshot({
 });
 
 describe("developer request evidence", () => {
+  it.each(["read", "create"])(
+    "retains a disclosed affected Upload in redacted diagnostic history: %s", operation => {
+      const uploadRef = `upload:sha256:${"a".repeat(64)}`;
+      const response = { httpStatus: 409, problemSource: "problem-json" as const,
+        problem: { status: 409, title: "Conflict", uploadRef } };
+      const snapshot = (secrets: string[]) => operation === "create"
+        ? developerSnapshotFromJobCreateResult({ ...response, status: "rejected" }, secrets)
+        : developerSnapshotFromResult({ ...response, status: "problem" }, secrets);
+      const evidence = snapshot([]);
+      expect(evidence.outcome).toMatchObject({ uploadRef: "upload:sha256:[redacted]" });
+      expect(developerSnapshotText({ ...REQUEST, ...evidence })).toContain("upload:sha256:[redacted]");
+      const redacted = snapshot([uploadRef]);
+      expect(redacted.outcome).toMatchObject({ uploadRef: "[redacted]" });
+    }
+  );
+
   it("preserves admitted mutation problem provenance and renders redacted evidence", () => {
     const failure = signedJsonMutationFailure({
       kind: "problem", httpStatus: 500, problemSource: "problem-json",

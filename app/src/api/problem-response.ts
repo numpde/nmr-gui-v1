@@ -59,6 +59,7 @@ export type ApiProblem = Readonly<{
   requestId?: string;
   code?: string;
   detail?: string;
+  uploadRef?: string;
 }>;
 
 export type ProblemResponseContractIssue =
@@ -166,6 +167,7 @@ type ContractProblemJson = {
 type ContractInputProblemJson = ContractProblemJson & {
   code: string;
   detail: string;
+  upload_ref?: string;
 };
 
 type InformativeProblemJson = {
@@ -232,11 +234,12 @@ function isContractProblemJson(
   );
   if (response === undefined) return false;
   const inputProblem = response.detail !== undefined;
+  const uploadRequired = typeof value.code === "string" && response.upload?.codes.includes(value.code) === true;
   if (
     !hasExactKeys(
       value,
       inputProblem
-        ? ["code", "detail", "instance", "request_id", "status", "title", "type"]
+        ? ["code", "detail", "instance", "request_id", "status", "title", "type", ...(uploadRequired ? ["upload_ref"] : [])]
         : ["instance", "request_id", "status", "title", "type"]
     ) ||
     value.status !== httpStatus ||
@@ -248,6 +251,7 @@ function isContractProblemJson(
     return false;
   }
   return !inputProblem || (
+    (!uploadRequired || response.upload?.reference.matches(value.upload_ref) === true) &&
     typeof value.code === "string" &&
     response.codes.includes(value.code) &&
     (!response.fixedDetails?.has(value.code) || response.fixedDetails.get(value.code) === value.detail) &&
@@ -281,7 +285,8 @@ function problemFromJson(
     type: problemJson.type,
     requestId: problemJson.request_id,
     ...("code" in problemJson
-      ? { code: problemJson.code, detail: problemJson.detail }
+      ? { code: problemJson.code, detail: problemJson.detail,
+        ...(problemJson.upload_ref === undefined ? {} : { uploadRef: problemJson.upload_ref }) }
       : {})
   });
 }
@@ -355,6 +360,7 @@ type InlineProblemResponse = Readonly<{
   codes: readonly string[];
   detail?: DisallowedStringPattern;
   fixedDetails?: ReadonlyMap<string, string>;
+  upload?: Readonly<{ codes: readonly string[]; reference: PublicStringSchemaContract }>;
 }>;
 
 /** Each alternative must retain its own type; status alone cannot select a meaning. */
@@ -414,6 +420,7 @@ function readInlineProblemResponse(
       "required",
       "type",
       ...("description" in schema ? ["description"] : []),
+      ...("allOf" in schema ? ["allOf"] : []),
       ...("oneOf" in schema ? ["oneOf"] : [])
     ]) ||
     ("description" in schema && typeof schema.description !== "string") ||
@@ -428,7 +435,7 @@ function readInlineProblemResponse(
     : ["type", "title", "status", "instance", "request_id"];
   if (
     !sameStringSet(schema.required, keys) ||
-    !sameStringSet(Object.keys(properties), keys) ||
+    !sameStringSet(Object.keys(properties), [...keys, ...("upload_ref" in properties ? ["upload_ref"] : [])]) ||
     !isRecord(properties.status) ||
     properties.status.const !== status ||
     readNonEmptyStringConst(properties.type) === undefined ||
@@ -446,7 +453,8 @@ function readInlineProblemResponse(
     const type = readNonEmptyStringConst(properties.type);
     const title = readNonEmptyStringConst(properties.title);
     if (type === undefined || title === undefined) return undefined;
-    if (!input) return "oneOf" in schema ? undefined : { status, type, title, requestId, instance, codes: [] };
+    if (!input) return "oneOf" in schema || "allOf" in schema || "upload_ref" in properties
+      ? undefined : { status, type, title, requestId, instance, codes: [] };
     if (!isRecord(properties.code) || !Array.isArray(properties.code.enum)) {
       return undefined;
     }
@@ -463,11 +471,33 @@ function readInlineProblemResponse(
       requestId,
       instance,
       detail: requireDisallowedStringPattern(properties.detail),
-      ...readProblemCodeConstraints(schema.oneOf, codes)
+      ...readProblemCodeConstraints(schema.oneOf, codes),
+      ...readProblemUploadConstraint(schema.allOf, properties.upload_ref, codes)
     };
   } catch {
     return undefined;
   }
+}
+
+/** The API identifies an affected Upload only for its declared selection causes. */
+function readProblemUploadConstraint(
+  value: unknown, reference: unknown, codes: readonly string[]
+): Pick<InlineProblemResponse, "upload"> {
+  if (value === undefined && reference === undefined) return {};
+  if (!Array.isArray(value) || value.length !== 1) throw incompatibleProblemContract();
+  const rule: unknown = value[0];
+  if (!isRecord(rule) || !hasExactKeys(rule, ["if", "then", "else"]) ||
+    !isRecord(rule.if) || !hasExactKeys(rule.if, ["properties"]) ||
+    !isRecord(rule.if.properties) || !hasExactKeys(rule.if.properties, ["code"]) ||
+    !isRecord(rule.if.properties.code) || !hasExactKeys(rule.if.properties.code, ["enum"]) ||
+    !isRecord(rule.then) || !hasExactKeys(rule.then, ["required"]) || !sameStringSet(rule.then.required, ["upload_ref"]) ||
+    !isRecord(rule.else) || !hasExactKeys(rule.else, ["not"]) || !isRecord(rule.else.not) ||
+    !hasExactKeys(rule.else.not, ["required"]) || !sameStringSet(rule.else.not.required, ["upload_ref"])) throw incompatibleProblemContract();
+  const selected = rule.if.properties.code.enum;
+  if (!Array.isArray(selected) || selected.length === 0 ||
+    !selected.every(code => typeof code === "string" && codes.includes(code)) ||
+    new Set(selected).size !== selected.length) throw incompatibleProblemContract();
+  return { upload: { codes: [...selected], reference: readPublicStringSchemaContract(reference, "Problem upload_ref") } };
 }
 
 /** Admit the contract's disjoint code partition without widening fixed explanations. */

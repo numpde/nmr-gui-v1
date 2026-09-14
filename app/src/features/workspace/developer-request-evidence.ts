@@ -45,6 +45,7 @@ export type DeveloperOutcome =
       message?: string;
       requestId?: string;
       code?: string;
+      uploadRef?: string;
       problemSource: ProblemResponseEvidence["problemSource"];
       contractIssues?: ProblemResponseEvidence["contractIssues"];
     }
@@ -587,6 +588,7 @@ function developerJobCreateResponseOutcome(
         ? {}
         : { requestId: redactText(problem.requestId, secrets) }),
       ...(problem.code === undefined ? {} : { code: problem.code }),
+      ...(problem.uploadRef === undefined ? {} : { uploadRef: redactText(problem.uploadRef, secrets) }),
       ...(response.contractIssues === undefined
         ? {}
         : { contractIssues: response.contractIssues })
@@ -617,6 +619,7 @@ function developerResponseOutcome(
       ...(problem.code === undefined
         ? {}
         : { code: problem.code }),
+      ...(problem.uploadRef === undefined ? {} : { uploadRef: redactText(problem.uploadRef, secrets) }),
       ...(response.contractIssues === undefined
         ? {}
         : { contractIssues: response.contractIssues })
