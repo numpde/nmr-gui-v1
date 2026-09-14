@@ -13,17 +13,16 @@ import {
 import { requireJobRef, type JobRef } from "../../../src/api/job-ref";
 import { requireJobDescription } from "../../../src/api/job-description";
 import { publicApiResponse } from "../helpers/public-api-response";
+import { publicProblemResponse } from "../helpers/public-problem-response";
 import { signedTestPost, signedTestPut } from "../helpers/signed-request";
 import { jobSnapshot } from "../helpers/job-snapshot";
 import { principalRef } from "../helpers/public-api-refs";
 import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
 
-const cancellationContract = requirePublicApiOperation("/v1/jobs/{job_ref}/cancellation", "put") as {
-  "x-nmr-outcome-certainty": { "rejected-statuses": number[] };
-  responses: Record<string, { content: Record<string, { schema: {
-    properties: Record<string, { const?: string; enum?: string[] }>;
-  } }> }>;
-};
+const cancellationContract = requirePublicApiOperation("/v1/jobs/{job_ref}/cancellation", "put");
+const rejectedStatuses = (cancellationContract["x-nmr-outcome-certainty"] as {
+  "rejected-statuses": number[];
+})["rejected-statuses"];
 
 const JOB_REF = requireJobRef("test Job reference", "job:nmr-dev");
 const PATH = `/v1/jobs/${JOB_REF}/cancellation`;
@@ -166,7 +165,7 @@ describe("Job cancellation API", () => {
     }
   );
 
-  it.each(cancellationContract["x-nmr-outcome-certainty"]["rejected-statuses"].flatMap(httpStatus =>
+  it.each(rejectedStatuses.flatMap(httpStatus =>
     ["verified", "missing-header", "invalid-body"].map(evidence => ({ httpStatus, evidence }))
   ))("requires evidence of cancellation refusal: $httpStatus $evidence", async ({ httpStatus, evidence }) => {
     let response = problemResponse(httpStatus);
@@ -359,27 +358,9 @@ function cancellationResponse({
   });
 }
 
-function problemResponse(
-  httpStatus: number,
-  overrides: Readonly<{ title?: string; type?: string }> = {}
-): Response {
-  const properties = cancellationContract.responses[String(httpStatus)]!.content["application/problem+json"]!.schema.properties;
-  return publicApiResponse(
-    JSON.stringify({
-      status: httpStatus,
-      title: overrides.title ?? properties.title!.const,
-      type: overrides.type ?? properties.type!.const,
-      ...(properties.code === undefined ? {} : { code: properties.code.enum![0], detail: "This attempt was refused." }),
-      instance: `urn:nmr-api:request:req-${httpStatus}`,
-      request_id: `req-${httpStatus}`
-    }),
-    {
-      status: httpStatus,
-      headers: {
-        "content-type": "application/problem+json",
-        "cache-control": "no-store",
-        "x-request-id": `req-${httpStatus}`
-      }
-    }
-  );
+function problemResponse(httpStatus: number): Response {
+  return publicProblemResponse(cancellationContract, httpStatus, {
+    ...(httpStatus === 503 ? { type: "urn:nmr-api:problem:service-unavailable" } : {}),
+    requestId: `req-${httpStatus}`
+  });
 }
