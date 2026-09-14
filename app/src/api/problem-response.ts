@@ -228,7 +228,7 @@ function isContractProblemJson(
   value: Record<string, unknown>
 ): value is ContractProblemJson | ContractInputProblemJson {
   const response = contract.responses.find(
-    (candidate) => candidate.status === httpStatus
+    (candidate) => candidate.status === httpStatus && candidate.type === value.type
   );
   if (response === undefined) return false;
   const inputProblem = response.detail !== undefined;
@@ -306,9 +306,9 @@ function readAdmittedProblemResponseShape(
     ? [undefined]
     : Object.entries(operation.responses)
       .filter(([status]) => !/^2[0-9]{2}$/.test(status))
-      .map(([status, response]) => /^[45][0-9]{2}$/.test(status)
-        ? readInlineProblemResponse(status, response)
-        : undefined);
+      .flatMap(([status, response]) => /^[45][0-9]{2}$/.test(status)
+        ? readProblemResponseVariants(status, response)
+        : [undefined]);
   if (admitted.length === 0 || admitted.some((item) => item === undefined)) {
     throw incompatibleProblemContract();
   }
@@ -354,6 +354,28 @@ type InlineProblemResponse = Readonly<{
   codes: readonly string[];
   detail?: DisallowedStringPattern;
 }>;
+
+/** Each alternative must retain its own type; status alone cannot select a meaning. */
+function readProblemResponseVariants(
+  status: string,
+  value: unknown
+): (InlineProblemResponse | undefined)[] {
+  if (!isRecord(value) || !isRecord(value.content) ||
+    !hasExactKeys(value.content, ["application/problem+json"])) return [undefined];
+  const representation = value.content["application/problem+json"];
+  if (!isRecord(representation) || !hasExactKeys(representation, ["schema"])) return [undefined];
+  const schema = representation.schema;
+  if (!isRecord(schema) || !hasExactKeys(schema, ["oneOf"])) {
+    return [readInlineProblemResponse(status, value)];
+  }
+  if (!Array.isArray(schema.oneOf) || schema.oneOf.length === 0) return [undefined];
+  const variants = schema.oneOf.map(branch => readInlineProblemResponse(status, {
+    ...value,
+    content: { "application/problem+json": { schema: branch } }
+  }));
+  if (new Set(variants.map(variant => variant?.type)).size !== variants.length) return [undefined];
+  return variants;
+}
 
 function readInlineProblemResponse(
   statusText: string,
