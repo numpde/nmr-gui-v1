@@ -113,6 +113,14 @@ export function isVerifiedProblemResponse(response: Pick<ProblemResponseEvidence
   return response.problemSource === "problem-json" && (response.contractIssues?.length ?? 0) === 0;
 }
 
+/** A refusal needs both admitted evidence and the operation's outcome contract. */
+export function isVerifiedMutationRejection(
+  response: Pick<ProblemResponseEvidence, "problemSource" | "contractIssues"> & { httpStatus: number },
+  isDefinitiveRejection: (status: number) => boolean
+): boolean {
+  return isVerifiedProblemResponse(response) && isDefinitiveRejection(response.httpStatus);
+}
+
 export function problemSummary(problem: ApiProblem): string {
   const summary = problem.detail === undefined
     ? problem.title

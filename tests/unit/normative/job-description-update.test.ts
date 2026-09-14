@@ -1,3 +1,6 @@
+import { publicProblemResponse } from "../helpers/public-problem-response";
+import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
+import { mutationEvidenceChecks } from "../helpers/mutation-evidence-checks";
 import { describe, expect, it, vi } from "vitest";
 import { publicApiResponse } from "../helpers/public-api-response";
 
@@ -178,13 +181,7 @@ describe("Job-description update", () => {
 
     await expect(runJobDescriptionUpdate(
       await request(),
-      vi.fn(async () => jsonResponse({
-        type: "about:blank",
-        title: "Denied",
-        status: 403,
-        instance: "/v1/jobs/job:one",
-        request_id: "request:one"
-      }, 403))
+      vi.fn(async () => publicProblemResponse(requirePublicApiOperation(getJobDescriptionUpdateOperation().pathTemplate, "patch"), 403))
     )).resolves.toMatchObject({
       status: "rejected",
       httpStatus: 403
@@ -243,3 +240,5 @@ describe("Job-description update", () => {
     });
   });
 });
+
+mutationEvidenceChecks(getJobDescriptionUpdateOperation(), request, runJobDescriptionUpdate);

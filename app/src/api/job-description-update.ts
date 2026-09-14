@@ -20,6 +20,7 @@ import {
   type JobSnapshot
 } from "./job-snapshot";
 import {
+  isVerifiedMutationRejection,
   problemResponseEvidence,
   type ProblemResponseEvidence
 } from "./problem-response";
@@ -106,7 +107,7 @@ export async function runJobDescriptionUpdate(
   }
   if (result.kind === "problem") {
     const evidence = problemResponseEvidence(result);
-    if (isDefinitiveJobDescriptionUpdateRejectionStatus(result.httpStatus)) {
+    if (isVerifiedMutationRejection(result, isDefinitiveJobDescriptionUpdateRejectionStatus)) {
       return {
         status: "rejected",
         httpStatus: result.httpStatus,

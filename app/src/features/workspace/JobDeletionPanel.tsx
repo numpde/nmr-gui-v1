@@ -52,7 +52,7 @@ export function JobDeletionPanel({
   if (model.kind === "unconfirmed") {
     return (
       <DeletionAttempt>
-        <p role="alert">{model.attempt.message}</p>
+        <p role="alert">{model.message}</p>
         <button
           type="button"
           className="primary-button"

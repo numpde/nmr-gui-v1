@@ -1,4 +1,5 @@
 import {
+  isVerifiedMutationRejection,
   problemResponseEvidence,
   type ProblemResponseEvidence
 } from "./problem-response";
@@ -78,7 +79,7 @@ export async function runJobDeletion(
       message: `The deletion request for ${jobRef} was sent, but the response did not match the API contract.`
     };
   }
-  if (isDefinitiveJobDeletionRejectionStatus(result.httpStatus)) {
+  if (isVerifiedMutationRejection(result, isDefinitiveJobDeletionRejectionStatus)) {
     return {
       status: "rejected",
       cause: deletionRejectionCause(result.httpStatus),
@@ -91,7 +92,7 @@ export async function runJobDeletion(
     cause: "unconfirmed-response",
     httpStatus: result.httpStatus,
     ...problemResponseEvidence(result),
-    message: `The deletion request for ${jobRef} returned no definitive outcome.`
+    message: `The response did not confirm deletion of ${jobRef}. The Job may already be deleted. Retry the same deletion if it is still wanted.`
   };
 }
 

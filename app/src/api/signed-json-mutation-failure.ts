@@ -1,4 +1,4 @@
-import { isVerifiedProblemResponse, problemSummary, problemResponseEvidence, temporaryServiceExplanation, type ProblemResponseEvidence } from "./problem-response";
+import { isVerifiedMutationRejection, isVerifiedProblemResponse, problemSummary, problemResponseEvidence, temporaryServiceExplanation, type ProblemResponseEvidence } from "./problem-response";
 import type { SignedJsonFetchResult } from "./signed-fetch-transport";
 
 export type SignedJsonMutationFailure = Readonly<{
@@ -17,7 +17,7 @@ export function signedJsonMutationFailure(
 ): SignedJsonMutationFailure {
   const httpStatus = "httpStatus" in result ? result.httpStatus : undefined;
   const verifiedProblem = result.kind === "problem" && isVerifiedProblemResponse(result);
-  const rejected = verifiedProblem && isDefinitiveRejection(result.httpStatus);
+  const rejected = result.kind === "problem" && isVerifiedMutationRejection(result, isDefinitiveRejection);
   const explanation = verifiedProblem ? problemSummary(result.problem) : temporaryServiceExplanation(httpStatus);
   const observation = result.kind === "timeout" ? "The request timed out."
     : result.kind === "network-error" ? "The network request failed."

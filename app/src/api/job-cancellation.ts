@@ -1,5 +1,5 @@
 import {
-  isVerifiedProblemResponse,
+  isVerifiedMutationRejection,
   problemResponseEvidence,
   type ProblemResponseEvidence
 } from "./problem-response";
@@ -110,7 +110,7 @@ export async function runJobCancellation(
     };
   }
   if (result.kind === "problem") {
-    if (isVerifiedProblemResponse(result) && isDefinitiveJobCancellationRejectionStatus(result.httpStatus)) {
+    if (isVerifiedMutationRejection(result, isDefinitiveJobCancellationRejectionStatus)) {
       return {
         status: "rejected",
         cause: jobCancellationRejectionCause(result.httpStatus),

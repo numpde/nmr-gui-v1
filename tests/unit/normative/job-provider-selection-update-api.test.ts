@@ -1,3 +1,7 @@
+import { publicProblemResponse } from "../helpers/public-problem-response";
+import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
+import { getJobProviderSelectionUpdateOperation } from "../../../src/api/contract";
+import { mutationEvidenceChecks } from "../helpers/mutation-evidence-checks";
 import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
@@ -39,22 +43,9 @@ async function request(body = BODY) {
   return await signedTestPutWithBody(URL, body);
 }
 
-function problemResponse(status: number, title: string): Response {
-  return publicApiResponse(JSON.stringify({
-    type: status === 403
-      ? "urn:nmr-api:problem:authorization-denied"
-      : "urn:nmr-api:problem:service-unavailable",
-    title,
-    status,
-    instance: `urn:nmr-api:request:test-${status}`,
-    request_id: `test-${status}`
-  }), {
-    status,
-    headers: {
-      "content-type": "application/problem+json",
-      "cache-control": "no-store",
-      "x-request-id": `test-${status}`
-    }
+function problemResponse(status: number): Response {
+  return publicProblemResponse(requirePublicApiOperation("/v1/jobs/{job_ref}/providers", "put"), status, {
+    ...(status === 503 ? { type: "urn:nmr-api:problem:service-unavailable" } : {})
   });
 }
 
@@ -118,12 +109,12 @@ describe("Job-provider-selection update API boundary", () => {
   it("distinguishes definitive rejection from an unconfirmed Problem", async () => {
     await expect(runJobProviderSelectionUpdate(
       await request(),
-      vi.fn(async () => problemResponse(403, "Authorization denied"))
+      vi.fn(async () => problemResponse(403))
     )).resolves.toMatchObject({ status: "rejected", httpStatus: 403 });
 
     await expect(runJobProviderSelectionUpdate(
       await request(),
-      vi.fn(async () => problemResponse(503, "Service unavailable"))
+      vi.fn(async () => problemResponse(503))
     )).resolves.toMatchObject({
       status: "unconfirmed",
       cause: "problem",
@@ -176,3 +167,5 @@ describe("Job-provider-selection update API boundary", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 });
+
+mutationEvidenceChecks(getJobProviderSelectionUpdateOperation(), request, runJobProviderSelectionUpdate);

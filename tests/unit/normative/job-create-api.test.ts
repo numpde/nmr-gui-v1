@@ -1,3 +1,5 @@
+import { getJobCreateOperation } from "../../../src/api/contract";
+import { mutationEvidenceChecks } from "../helpers/mutation-evidence-checks";
 import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
@@ -174,3 +176,5 @@ describe("Job-create API", () => {
     });
   });
 });
+
+mutationEvidenceChecks(getJobCreateOperation(), request, runJobCreate);

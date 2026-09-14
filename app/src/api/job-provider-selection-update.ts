@@ -12,6 +12,7 @@ import {
 import { parseJobProviderSelectionResponse } from "./job-provider-selection-response";
 import type { ProviderRef } from "./provider-ref";
 import {
+  isVerifiedMutationRejection,
   problemResponseEvidence,
   type ProblemResponseEvidence
 } from "./problem-response";
@@ -111,7 +112,7 @@ function problemOutcome(
   result: Extract<Awaited<ReturnType<typeof executeSignedJsonFetch>>, { kind: "problem" }>
 ): JobProviderSelectionUpdateResult {
   const evidence = problemResponseEvidence(result);
-  if (isDefinitiveJobProviderSelectionUpdateRejectionStatus(result.httpStatus)) {
+  if (isVerifiedMutationRejection(result, isDefinitiveJobProviderSelectionUpdateRejectionStatus)) {
     return { status: "rejected", httpStatus: result.httpStatus, ...evidence };
   }
   return {

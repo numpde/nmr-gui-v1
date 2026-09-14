@@ -39,6 +39,7 @@ export type JobDeletionView =
   | Readonly<{
       kind: "unconfirmed";
       attempt: JobDeletionUnconfirmed;
+      message: string;
       retryLabel: string;
       discardLabel: string;
     }>
@@ -77,8 +78,9 @@ export function jobDeletionView(
       return {
         kind: "unconfirmed",
         attempt: state,
+        message: `${state.message} Retrying targets this same Job; a refused retry leaves the earlier outcome unknown. Dismissing recovery only clears this tab's recovery record and does not undo deletion.`,
         retryLabel: "Retry same deletion",
-        discardLabel: "Discard deletion recovery"
+        discardLabel: "Dismiss deletion recovery"
       };
     case "committed":
       return { kind: "committed", message: "Job deleted." };

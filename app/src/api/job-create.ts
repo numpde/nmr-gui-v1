@@ -1,4 +1,5 @@
 import {
+  isVerifiedMutationRejection,
   problemResponseEvidence,
   type ProblemResponseEvidence
 } from "./problem-response";
@@ -130,7 +131,7 @@ export async function runJobCreate(
   }
   if (result.kind === "problem") {
     const { httpStatus } = result;
-    if (isDefinitiveJobCreateRejectionStatus(httpStatus)) {
+    if (isVerifiedMutationRejection(result, isDefinitiveJobCreateRejectionStatus)) {
       return {
         status: "rejected",
         httpStatus,

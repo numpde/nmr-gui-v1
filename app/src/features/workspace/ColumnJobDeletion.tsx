@@ -57,7 +57,7 @@ export function ColumnJobDeletion({
     </ActionGroup>;
   }
   if (model.kind === "unconfirmed") {
-    return <ActionGroup alert={model.attempt.message}>
+    return <ActionGroup alert={model.message}>
       <button type="button" disabled={blocked} onClick={() => actions.onRetry(model.attempt)}>
         {model.retryLabel}
       </button>

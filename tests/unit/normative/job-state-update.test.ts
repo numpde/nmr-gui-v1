@@ -1,3 +1,4 @@
+import { mutationEvidenceChecks } from "../helpers/mutation-evidence-checks";
 import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
@@ -155,3 +156,5 @@ describe("Job-state update", () => {
     });
   });
 });
+
+mutationEvidenceChecks(getJobStateUpdateOperation(), () => request("closed"), runJobStateUpdate);
