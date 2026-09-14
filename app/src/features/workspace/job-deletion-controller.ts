@@ -144,8 +144,8 @@ export function createJobDeletionController(
     }
     if (current.resume === "unconfirmed") {
       const retryOutcome = settlement.status === "rejected"
-        ? "The retry was rejected."
-        : "The retry also returned an unconfirmed outcome.";
+        ? `The retry was rejected (${settlement.httpStatus}): ${settlement.summary}`
+        : `The retry also returned an unconfirmed outcome. ${settlement.message}`;
       return {
         ...deletionAttempt(current),
         status: "unconfirmed" as const,
