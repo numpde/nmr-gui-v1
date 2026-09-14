@@ -76,7 +76,7 @@ test("qualifies one signed Job lifecycle in the panel workspace against the real
       specification: SUCCESSFUL_SPECIFICATION,
       loseResponse: true
     });
-    await selectProvider(page, successfulJobRef);
+    await selectProvider(page, successfulJobRef, true);
     await assertStateFact(jobOption(page, successfulJobRef), "Closed");
     await runAndRequireSuccess(page, "PUT", `/v1/jobs/${successfulJobRef}/state`, () =>
       page.getByRole("button", { name: "Reopen Job", exact: true }).click()
@@ -244,7 +244,7 @@ async function updateDescription(page, description) {
   await assertVisible(details.getByText("Description saved.", { exact: true }));
 }
 
-async function selectProvider(page, jobRef) {
+async function selectProvider(page, jobRef, loseResponse = false) {
   const panel = page.getByRole("region", { name: "Selected Analysis providers" });
   await runAndRequireSuccess(page, "GET", providerSelectionPath(jobRef), () =>
     panel.getByRole("button", { name: "Refresh provider selection" }).click()
@@ -253,8 +253,36 @@ async function selectProvider(page, jobRef) {
   await panel.getByRole("button", { name: "Edit provider selection" }).click();
   await panel.getByRole("checkbox", { name: new RegExp(PROVIDER_REF) }).check();
   await panel.getByRole("button", { name: "Review changes" }).click();
-  await panel.getByRole("button", { name: "Confirm changes" }).click();
+  if (loseResponse) await qualifyLostProviderSelection(page, panel, jobRef);
+  else await panel.getByRole("button", { name: "Confirm changes" }).click();
   await assertCurrentProviderSelection(panel);
+}
+
+async function qualifyLostProviderSelection(page, panel, jobRef) {
+  const path = providerSelectionPath(jobRef);
+  let putCount = 0;
+  const count = request => {
+    if (request.method() === "PUT" && request.url() === `${EXPECTED_ORIGIN}${path}`) putCount += 1;
+  };
+  page.on("request", count);
+  try {
+    await replaceSuccessResponse(page, `${EXPECTED_ORIGIN}${path}`, "PUT", 200,
+      () => panel.getByRole("button", { name: "Confirm changes", exact: true }).click());
+    const recovery = panel.getByRole("region", { name: "Unconfirmed provider selection", exact: true });
+    await assertVisible(recovery.getByText("Update unconfirmed", { exact: true }));
+    await assertVisible(recovery.getByText(PROVIDER_REF, { exact: false }));
+    await assertVisible(recovery.getByText("Load the current provider selection before making another change.", { exact: true }));
+    await assertCount(panel.getByRole("button", { name: "Confirm changes", exact: true }), 0);
+    await assertCount(panel.getByRole("button", { name: "Edit provider selection", exact: true }), 0);
+    console.log("Provider recovery screen:", await recovery.innerText());
+    await runAndRequireSuccess(page, "GET", path, () =>
+      panel.getByRole("button", { name: "Refresh provider selection", exact: true }).click());
+    await assertVisible(panel.getByText("Current selection matches the requested update.", { exact: true }));
+    await assertCurrentProviderSelection(panel);
+    await assertCount(recovery, 0);
+    await assertEnabled(panel.getByRole("button", { name: "Edit provider selection", exact: true }));
+    assert.equal(putCount, 1, "Provider reconciliation must read back without replaying PUT.");
+  } finally { page.off("request", count); }
 }
 
 async function assertSelectedProvider(page, jobRef) {
