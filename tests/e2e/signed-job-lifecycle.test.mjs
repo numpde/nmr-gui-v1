@@ -73,7 +73,8 @@ test("qualifies one signed Job lifecycle in the panel workspace against the real
 
     const successfulJobRef = await createAndOpenJob(page, {
       description: "Signed lifecycle successful provider candidate",
-      specification: SUCCESSFUL_SPECIFICATION
+      specification: SUCCESSFUL_SPECIFICATION,
+      loseResponse: true
     });
     await selectProvider(page, successfulJobRef);
     await assertStateFact(jobOption(page, successfulJobRef), "Closed");
@@ -185,17 +186,50 @@ async function loadProviderDirectory(page) {
   await assertVisible(page.getByText(PROVIDER_REF, { exact: false }));
 }
 
-async function createAndOpenJob(page, { description, specification }) {
+async function createAndOpenJob(page, { description, specification, loseResponse = false }) {
   const createPanel = page.getByRole("region", { name: "Create job" });
   const startNew = createPanel.getByRole("button", { name: "Start new submission" });
   if (await startNew.count() === 1) await startNew.click();
   await createPanel.getByLabel("Job description").fill(description);
   await createPanel.getByLabel("Analysis input").fill(specification);
-  await createPanel.getByRole("button", { name: "Create job" }).click();
+  if (loseResponse) await qualifyLostJobCreate(page, createPanel, description, specification);
+  else await createPanel.getByRole("button", { name: "Create job" }).click();
   const jobRef = await createPanel.locator('code[title^="job:"]').first().getAttribute("title");
   await refreshJobs(page);
   await openJob(page, jobRef);
   return jobRef;
+}
+
+async function qualifyLostJobCreate(page, panel, description, specification) {
+  const url = `${EXPECTED_ORIGIN}/v1/jobs`;
+  const submissions = [];
+  const capture = request => {
+    if (request.method() === "POST" && request.url() === url) submissions.push(request.postData());
+  };
+  page.on("request", capture);
+  try {
+    await replaceSuccessResponse(page, url, "POST", 201,
+      () => panel.getByRole("button", { name: "Create job", exact: true }).click());
+    await assertVisible(panel.getByText("The API may have received the submission, but the connection failed before a response was received. The Job may have been created. Retry the same submission.", { exact: true }));
+    assert.equal(await panel.getByLabel("Job description").inputValue(), description);
+    assert.equal(await panel.getByLabel("Analysis input").inputValue(), specification);
+    assert.equal(submissions.length, 1, "Creation must not be automatically replayed after response loss.");
+    const original = JSON.parse(submissions[0]);
+    await panel.getByText("Advanced submission identity", { exact: true }).click();
+    await assertVisible(panel.getByText(original.operation_ref, { exact: true }));
+    console.log("Lost Job-create screen:", await panel.innerText());
+    const [response] = await Promise.all([
+      page.waitForResponse(response => response.request().method() === "POST" && response.url() === url),
+      panel.getByRole("button", { name: "Retry same submission", exact: true }).click()
+    ]);
+    assert.equal(response.status(), 200);
+    const receipt = await response.json();
+    assert.equal(receipt.replayed, true);
+    assert.equal(receipt.operation_ref, original.operation_ref);
+    assert.deepEqual(submissions, [submissions[0], submissions[0]], "Replay must preserve the exact serialized request.");
+    await assertVisible(panel.getByText(/^Already submitted \(200\):/));
+    assert.equal(await panel.locator('code[title^="job:"]').first().getAttribute("title"), receipt.job_ref);
+  } finally { page.off("request", capture); }
 }
 
 async function openJob(page, jobRef) {
