@@ -16,6 +16,14 @@ import { publicApiResponse } from "../helpers/public-api-response";
 import { signedTestPost, signedTestPut } from "../helpers/signed-request";
 import { jobSnapshot } from "../helpers/job-snapshot";
 import { principalRef } from "../helpers/public-api-refs";
+import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
+
+const cancellationContract = requirePublicApiOperation("/v1/jobs/{job_ref}/cancellation", "put") as {
+  "x-nmr-outcome-certainty": { "rejected-statuses": number[] };
+  responses: Record<string, { content: Record<string, { schema: {
+    properties: Record<string, { const?: string; enum?: string[] }>;
+  } }> }>;
+};
 
 const JOB_REF = requireJobRef("test Job reference", "job:nmr-dev");
 const PATH = `/v1/jobs/${JOB_REF}/cancellation`;
@@ -158,21 +166,24 @@ describe("Job cancellation API", () => {
     }
   );
 
-  it("preserves definitive rejection while reporting ProblemResponse drift", async () => {
-    const response = problemResponse(403, {
-      title: "Authorization denied",
-      type: "urn:nmr-api:problem:authorization-denied"
-    });
-    response.headers.delete("cache-control");
+  it.each(cancellationContract["x-nmr-outcome-certainty"]["rejected-statuses"].flatMap(httpStatus =>
+    ["verified", "missing-header", "invalid-body"].map(evidence => ({ httpStatus, evidence }))
+  ))("requires evidence of cancellation refusal: $httpStatus $evidence", async ({ httpStatus, evidence }) => {
+    let response = problemResponse(httpStatus);
+    if (evidence === "missing-header") response.headers.delete("cache-control");
+    if (evidence === "invalid-body") response = new Response("<html>Proxy error</html>", { status: httpStatus });
 
-    await expect(
-      runJobCancellation(REQUEST, vi.fn(async () => response))
-    ).resolves.toMatchObject({
-      status: "rejected",
-      cause: "denied",
-      httpStatus: 403,
-      contractIssues: ["cache-control"]
+    const fetchImpl = vi.fn(async () => response);
+    const result = await runJobCancellation(REQUEST, fetchImpl);
+    expect(result).toMatchObject({
+      status: evidence === "verified" ? "rejected" : "unconfirmed",
+      httpStatus
     });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+    if (result.status === "unconfirmed") {
+      expect(result.message).toContain("may already be cancelled");
+      expect(result.message).not.toContain("Proxy error");
+    }
   });
 
   it.each([
@@ -352,11 +363,13 @@ function problemResponse(
   httpStatus: number,
   overrides: Readonly<{ title?: string; type?: string }> = {}
 ): Response {
+  const properties = cancellationContract.responses[String(httpStatus)]!.content["application/problem+json"]!.schema.properties;
   return publicApiResponse(
     JSON.stringify({
       status: httpStatus,
-      title: overrides.title ?? `Problem ${httpStatus}`,
-      type: overrides.type ?? `urn:nmr-api:problem:${httpStatus}`,
+      title: overrides.title ?? properties.title!.const,
+      type: overrides.type ?? properties.type!.const,
+      ...(properties.code === undefined ? {} : { code: properties.code.enum![0], detail: "This attempt was refused." }),
       instance: `urn:nmr-api:request:req-${httpStatus}`,
       request_id: `req-${httpStatus}`
     }),
