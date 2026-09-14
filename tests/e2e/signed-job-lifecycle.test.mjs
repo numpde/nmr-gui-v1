@@ -110,6 +110,12 @@ test("qualifies one signed Job lifecycle in the panel workspace against the real
     });
     await deleteJob(page, deletedJobRef);
 
+    const uncertainDeletionRef = await createAndOpenJob(page, {
+      description: "Signed lifecycle uncertain deletion candidate",
+      specification: '{"fixture":"signed-job-lifecycle","candidate":"uncertain-delete"}'
+    });
+    await qualifyLostDeletion(page, uncertainDeletionRef);
+
     await refreshJobs(page);
     const successfulJob = jobOption(page, successfulJobRef);
     await assertVisible(successfulJob);
@@ -360,6 +366,40 @@ async function deleteJob(page, jobRef) {
   await page.getByRole("button", { name: "Delete Job" }).click();
   await page.getByRole("button", { name: "Delete Job?" }).click();
   await assertCount(jobOption(page, jobRef), 0);
+}
+
+async function qualifyLostDeletion(page, jobRef) {
+  const url = `${EXPECTED_ORIGIN}/v1/jobs/${jobRef}`;
+  const requests = [];
+  const count = request => { if (request.method() === "DELETE") requests.push(request.url()); };
+  page.on("request", count);
+  try {
+    await page.getByRole("button", { name: "Delete Job", exact: true }).click();
+    await replaceSuccessResponse(page, url, "DELETE", 204, () =>
+      page.getByRole("button", { name: "Delete Job?", exact: true }).click());
+    const recovery = page.getByRole("region", { name: "Job deletion", exact: true });
+    await assertVisible(recovery.getByRole("alert"));
+    await assertVisible(recovery.getByRole("button", { name: "Retry same deletion", exact: true }));
+    assert.match(await recovery.innerText(), /a refused retry leaves the earlier outcome unknown/);
+    assert.deepEqual(requests, [url]);
+    const responsePromise = page.waitForResponse(response => response.url() === url && response.request().method() === "DELETE");
+    await recovery.getByRole("button", { name: "Retry same deletion", exact: true }).click();
+    const response = await responsePromise;
+    assert.equal(response.status(), 403);
+    assert.match(response.headers()["content-type"], /application\/problem\+json/);
+    const problem = await response.json();
+    assert.equal(problem.code, "authorization_denied");
+    await assertVisible(recovery.getByText(/The earlier deletion remains unconfirmed\./));
+    assert.ok((await recovery.innerText()).includes(problem.detail), "Retained recovery must disclose the verified retry refusal cause.");
+    await assertCount(recovery.getByText("Job deleted.", { exact: true }), 0);
+    console.log("Job deletion refused-retry screen:", await recovery.innerText());
+    assert.deepEqual(requests, [url, url]);
+    await recovery.getByRole("button", { name: "Dismiss deletion recovery", exact: true }).click();
+    await assertCount(recovery.getByRole("button", { name: "Retry same deletion", exact: true }), 0);
+    await refreshJobs(page);
+    await assertCount(jobOption(page, jobRef), 0);
+    assert.deepEqual(requests, [url, url], "Dismissing recovery and reading the list must not repeat deletion.");
+  } finally { page.off("request", count); }
 }
 
 async function driveProviderExecutionToCompletion(
