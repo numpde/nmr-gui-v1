@@ -9,7 +9,7 @@ import { RelativeTime } from "../RelativeTime";
 import { ProgressiveText } from "./ProgressiveText";
 import { ColumnUploadMembershipFact } from "./ColumnJobUploadSet";
 import type { SelectedJob } from "./selected-job-state";
-import { jobUploadSetObservedRefs, jobUploadSetAddedUploads, type JobUploadSetState } from "./job-upload-set-state";
+import { jobUploadSetDisplayedRefs, jobUploadSetObservedRefs, jobUploadSetAddedUploads, type JobUploadSetState } from "./job-upload-set-state";
 import { jobRequestScope } from "./job-request-scope";
 import type { WorkspaceCommands } from "./workspace-view";
 import { ColumnContinuationButton } from "./ColumnCollectionControls";
@@ -44,7 +44,9 @@ export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUp
   const uploads = [...loadedUploads, ...jobUploadSetAddedUploads(jobUploadSet, jobScope).filter((added) =>
     !loadedUploads.some((upload) => upload.uploadRef === added.uploadRef))];
   const refs = jobUploadSetObservedRefs(jobUploadSet, jobScope);
-  const offPageRefs = refs?.filter((ref) => !uploads.some((upload) => upload.uploadRef === ref)) ?? [];
+  const inventory = new Set([...(refs ?? []), ...(jobUploadSetDisplayedRefs(jobUploadSet, jobScope) ?? []),
+    ...(refs !== undefined && "uploadRefs" in jobUploadSet.view ? jobUploadSet.view.uploadRefs : [])]);
+  const offPageRefs = [...inventory].filter((ref) => !uploads.some((upload) => upload.uploadRef === ref));
   const nextPage = uploadDirectoryPageTarget(state);
   const active = uploadDeletionIsActive(deletion) ? deletion : undefined;
   const activeVisible = active !== undefined && scope !== undefined && sameProjectRequestScope(active.target.scope, scope) &&
@@ -79,7 +81,7 @@ export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUp
       </DetailCard>)}
     {offPageRefs.map((ref) => <DetailCard key={ref} style={uploadIdentityColor(ref, identityColorKey)}>
       <DetailCardContent>
-        <DetailCardHeader><strong><ColumnOpaqueIdentifier label="Attached Upload reference" value={ref} /></strong></DetailCardHeader>
+        <DetailCardHeader><strong><ColumnOpaqueIdentifier label="Upload reference" value={ref} /></strong></DetailCardHeader>
         <DetailFacts>
           <ColumnUploadMembershipFact uploadRef={ref} job={job} state={jobUploadSet}
             ready={ready} commands={jobUploadCommands} />

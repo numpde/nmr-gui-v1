@@ -25,6 +25,11 @@ const refs = ["a", "b"].map((hex) => {
 const upload = { uploadRef: refs[1]!, projectRef: scope.projectRef, creatorRef: scope.principalRef,
   description: "New spectrum", byteLength: 3, createdAt: "2026-09-09T00:00:00Z",
   contentHash: `sha256:${"c".repeat(64)}`, finalizedAt: "2026-09-09T00:01:00Z" };
+function recovery(target = scope, message = "Response lost.") {
+  return { scope: target, message, attempt: {
+    status: "updating" as const, scope: target, uploadRefs: [refs[0]!], additions: [upload], intended: refs
+  } };
+}
 function commands() {
   return { read: vi.fn(), beginEdit: vi.fn(), attach: vi.fn(), detach: vi.fn(), restore: vi.fn(),
     save: vi.fn(), cancelEdit: vi.fn(), discardRecovery: vi.fn() };
@@ -35,7 +40,7 @@ it("allows attachment recovery reads for a retained Job while keeping editing di
   const actions = commands();
   const show = (state: JobUploadSetState) => <ColumnJobUploadSet uploads={{ status: "idle" }}
     manualReadStatus="ready" identityColorKey={0} job={retained} state={state} commands={actions} ready />;
-  const view = render(show({ view: { status: "idle" }, recovery: { scope, message: "Attachment update unconfirmed." } }));
+  const view = render(show({ view: { status: "idle" }, recovery: recovery(scope, "Attachment update unconfirmed.") }));
   const load = screen.getByRole<HTMLButtonElement>("button", { name: "Load upload selection" });
   expect(load.disabled).toBe(false);
   fireEvent.click(load);
@@ -191,12 +196,12 @@ it("shows unconfirmed membership after a lost attachment response until a read c
     jobUploadSet={state} jobUploadCommands={commands()} ready state={directory}
     scope={scope} commands={{ read: vi.fn() }} /></>;
   const view = render(show({ view: { status: "error", scope, message: "Response lost." },
-    recovery: { scope, message: "Response lost." } }));
+    recovery: recovery() }));
   expect(screen.getByText("Selection unconfirmed")).toBeTruthy();
   expect(screen.getAllByText("Response lost.")).toHaveLength(1);
   expect(screen.queryByRole("checkbox")).toBeNull();
   view.rerender(show({ view: { status: "error", scope, message: "Readback unavailable." },
-    recovery: { scope, message: "Response lost." } }));
+    recovery: recovery() }));
   expect(screen.getByText("Response lost.")).toBeTruthy();
   expect(screen.getByText("Readback unavailable.")).toBeTruthy();
   view.rerender(show({ view: { status: "ready", scope, uploadRefs: [upload.uploadRef] }, recovery: null }));
@@ -209,7 +214,7 @@ it("retains recovery without a displayed Job and does not mark another Job's rea
   const actions = commands();
   const state: JobUploadSetState = {
     view: { status: "ready", scope, uploadRefs: [refs[0]!] },
-    recovery: { scope: { ...scope, jobRef: requireJobRef("other Job", "job:other") }, message: "Response lost." }
+    recovery: recovery({ ...scope, jobRef: requireJobRef("other Job", "job:other") })
   };
   render(<>
     <ColumnJobUploadSet uploads={{ status: "idle" }} manualReadStatus="ready" identityColorKey={0} job={undefined} state={state} commands={actions} ready />
@@ -228,9 +233,7 @@ it("retains recovery without a displayed Job and does not mark another Job's rea
 
 it("keeps a same-Job recovery heading when another user must restore the original signing identity", () => {
   render(<ColumnJobUploadSet uploads={{ status: "idle" }} manualReadStatus="ready" identityColorKey={0}
-    job={job} state={{ view: { status: "idle" }, recovery: {
-      scope: { ...scope, principalRef: principalRef("principal:original") }, message: "Response lost."
-    } }} commands={commands()} ready />);
+    job={job} state={{ view: { status: "idle" }, recovery: recovery({ ...scope, principalRef: principalRef("principal:original") }) }} commands={commands()} ready />);
   expect(screen.getByText("Attachment update unconfirmed")).toBeTruthy();
   expect(screen.queryByText(/Previous Job/)).toBeNull();
   expect(screen.getByText(/Open Details for the user, Job, API and Project/)).toBeTruthy();
@@ -257,4 +260,49 @@ it("updates Save admission when a staged Upload is finalized after the Job opens
   expect(screen.queryByText("Not finalized")).toBeNull();
   expect(screen.getByRole<HTMLInputElement>("checkbox").checked).toBe(true);
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save upload selection" }).disabled).toBe(false);
+});
+
+it("keeps the retained draft editable after reading a different saved selection", () => {
+  const controller = createJobUploadSetController();
+  const read = controller.beginRead(scope)!;
+  controller.completeRead(read, scope, [refs[0]!]);
+  const ready = controller.read().view;
+  if (ready.status !== "ready") throw new Error("Expected ready.");
+  controller.beginEdit(ready, scope);
+  const draft = controller.read().view;
+  if (draft.status !== "editing") throw new Error("Expected draft.");
+  controller.attach(draft, scope, upload);
+  const edited = controller.read().view;
+  if (edited.status !== "editing") throw new Error("Expected draft.");
+  const attempt = controller.handoff(controller.beginReplace(edited, scope)!, scope)!;
+  controller.failReplace(attempt, scope, "Response lost.", true);
+  const actions = commands();
+  const show = () => <>
+    <ColumnJobUploadSet uploads={{ status: "idle" }} manualReadStatus="ready" identityColorKey={0}
+      job={job} state={controller.read()} commands={actions} ready />
+    <ColumnUploads deletion={{ status: "idle" }} deletionBlocked={false}
+      deletionCommands={{ start: vi.fn(), retry: vi.fn(), interrupt: vi.fn(), discard: vi.fn() }}
+      identityColorKey={0} job={job} jobUploadSet={controller.read()} jobUploadCommands={actions}
+      ready state={{ status: "idle" }} scope={scope} commands={{ read: vi.fn() }} />
+  </>;
+  const view = render(show());
+  expect(screen.queryByRole("button", { name: "Save upload selection" })).toBeNull();
+  expect(screen.getByText(/Your requested selection is retained/)).toBeTruthy();
+  expect(screen.getByText(/Forgetting recovery removes this reminder and its retained requested selection/)).toBeTruthy();
+  const refresh = controller.beginRead(scope)!;
+  controller.completeRead(refresh, scope, []);
+  view.rerender(show());
+  expect(screen.getByText("Current saved selection:")).toBeTruthy();
+  expect(screen.getByText(/earlier request’s outcome remains unknown/)).toBeTruthy();
+  const observed = controller.read().view;
+  if (observed.status !== "ready") throw new Error("Expected observation.");
+  controller.beginEdit(observed, scope);
+  view.rerender(show());
+  expect(screen.getByRole<HTMLInputElement>("checkbox", { name: `Use ${refs[0]} for this Job` }).disabled).toBe(false);
+  expect(screen.getByRole<HTMLInputElement>("checkbox", { name: `Use ${refs[0]} for this Job` }).checked).toBe(true);
+  const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save upload selection" });
+  expect(save.disabled).toBe(false);
+  expect(actions.save).not.toHaveBeenCalled();
+  fireEvent.click(save);
+  expect(actions.save).toHaveBeenCalledWith(controller.read().view, job);
 });

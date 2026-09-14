@@ -5,6 +5,8 @@ import type { UploadMetadata, UploadRef } from "../../api/upload-metadata";
 import { sameJobRequestScope, type JobRequestScope } from "./job-request-scope";
 import {
   jobUploadSetIsChanging,
+  jobUploadSetNeedsReconciliation,
+  jobUploadSetEditChanged,
   jobUploadSetIntendedRefs,
   type JobUploadSetEdit,
   sameJobUploadRecoveryAuthority,
@@ -16,7 +18,7 @@ import {
 
 type ReadAttempt = Readonly<{ status: "reading"; scope: JobRequestScope }>;
 
-/** Admits edits from the exact complete-set observation and preserves original authority for readback after an interrupted handoff. */
+/** Reconcile before a deliberate complete-set replacement; see the public API JOB_UPLOAD_SET_REPLACE_ROUTE recovery contract. */
 export function createJobUploadSetController() {
   const state = createPublishedStateController<JobUploadSetState>({
     view: { status: "idle" }, recovery: null
@@ -50,14 +52,20 @@ export function createJobUploadSetController() {
       view: { status: "ready", scope: candidate.scope, uploadRefs: refs },
       recovery: recovery !== null &&
         sameJobUploadRecoveryAuthority(recovery.scope, candidate.scope)
-        ? null : recovery
+        ? { ...recovery, observed: refs } : recovery
     });
   }
 
   function beginEdit(candidate: JobUploadSetReady, scope: JobRequestScope): boolean {
-    if (!owns(candidate, scope) || state.read().recovery !== null) return false;
+    if (!owns(candidate, scope) || jobUploadSetNeedsReconciliation(state.read())) return false;
+    const retained = state.read().recovery?.attempt;
     state.publish({ ...state.read(), view: {
-      ...candidate, status: "editing", additions: [], removals: []
+      ...candidate, status: "editing",
+      ...(retained === undefined ? { additions: [], removals: [] } : {
+        uploadRefs: retained.uploadRefs, observedUploadRefs: candidate.uploadRefs,
+        additions: retained.additions,
+        removals: retained.uploadRefs.filter((ref) => !retained.intended.includes(ref))
+      })
     } });
     return true;
   }
@@ -85,7 +93,7 @@ export function createJobUploadSetController() {
   function cancelEdit(candidate: JobUploadSetEdit): void {
     if (state.read().view !== candidate) return;
     state.publish({ ...state.read(), view: {
-      status: "ready", scope: candidate.scope, uploadRefs: candidate.uploadRefs
+      status: "ready", scope: candidate.scope, uploadRefs: candidate.observedUploadRefs ?? candidate.uploadRefs
     } });
   }
 
@@ -93,15 +101,16 @@ export function createJobUploadSetController() {
     candidate: JobUploadSetEdit,
     scope: JobRequestScope
   ): JobUploadSetReplacement | undefined {
-    if (!owns(candidate, scope) || state.read().recovery !== null ||
-      (candidate.additions.length === 0 && candidate.removals.length === 0)) return undefined;
+    if (!owns(candidate, scope) || jobUploadSetNeedsReconciliation(state.read()) ||
+      !jobUploadSetEditChanged(candidate)) return undefined;
     const attempt: JobUploadSetReplacement = {
       status: "preparing", scope,
       uploadRefs: candidate.uploadRefs,
+      observedUploadRefs: candidate.observedUploadRefs ?? candidate.uploadRefs,
       additions: candidate.additions,
       intended: Object.freeze(jobUploadSetIntendedRefs(candidate))
     };
-    state.publish({ view: attempt, recovery: null });
+    state.publish({ ...state.read(), view: attempt });
     return attempt;
   }
 
@@ -125,8 +134,8 @@ export function createJobUploadSetController() {
     state.publish({
       view: { status: "error", scope: candidate.scope, message },
       recovery: unconfirmed
-        ? { scope: candidate.scope, message }
-        : null
+        ? { scope: candidate.scope, message, attempt: candidate }
+        : state.read().recovery
     });
   }
 
@@ -135,7 +144,8 @@ export function createJobUploadSetController() {
     const recovery = current.view.status === "updating"
       ? {
           scope: current.view.scope,
-          message: "The GUI stopped waiting for the attachment update. Read this Job's current attachments before changing them."
+          attempt: current.view,
+          message: "The GUI stopped waiting for the attachment update. Its outcome is unknown."
         }
       : current.recovery;
     state.publish({ view: { status: "idle" }, recovery });
@@ -151,9 +161,12 @@ export function createJobUploadSetController() {
     attach,
     detach,
     restore: (candidate: JobUploadSetEdit, scope: JobRequestScope, ref: UploadRef) => {
-      if (!owns(candidate, scope) || !candidate.removals.includes(ref) ||
+      if (!owns(candidate, scope) ||
+        (!candidate.removals.includes(ref) && !candidate.observedUploadRefs?.includes(ref)) ||
+        jobUploadSetIntendedRefs(candidate).includes(ref) ||
         jobUploadSetIntendedRefs(candidate).length >= JOB_UPLOAD_SET_MAX_ITEMS) return;
       state.publish({ ...state.read(), view: { ...candidate,
+        uploadRefs: candidate.uploadRefs.includes(ref) ? candidate.uploadRefs : [...candidate.uploadRefs, ref],
         removals: candidate.removals.filter((item) => item !== ref)
       } });
     },

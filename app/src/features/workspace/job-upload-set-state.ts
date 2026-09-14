@@ -13,6 +13,7 @@ export type JobUploadSetEdit = Readonly<{
   status: "editing";
   scope: JobRequestScope;
   uploadRefs: JobUploadSet;
+  observedUploadRefs?: JobUploadSet;
   // Retain new selections when a directory refresh removes their metadata from loaded pages.
   additions: readonly UploadMetadata[];
   removals: readonly UploadRef[];
@@ -33,12 +34,15 @@ export type JobUploadSetReplacement = Readonly<{
   status: "preparing" | "updating";
   scope: JobRequestScope;
   intended: JobUploadSet;
+  observedUploadRefs?: JobUploadSet;
   // Retain baseline members in the card inventory while their replacement is pending.
   uploadRefs: JobUploadSet;
   // Keep newly selected Uploads visible if their directory page changes during Save.
   additions: readonly UploadMetadata[];
 }>;
 export type JobUploadSetRecovery = Readonly<{
+  attempt: JobUploadSetReplacement;
+  observed?: JobUploadSet;
   scope: JobRequestScope;
   message: string;
 }>;
@@ -84,7 +88,7 @@ export function jobUploadSetObservedRefs(
 ): JobUploadSet | undefined {
   return "uploadRefs" in state.view && scope !== undefined &&
     sameJobRequestScope(state.view.scope, scope)
-    ? state.view.uploadRefs : undefined;
+    ? ("observedUploadRefs" in state.view ? state.view.observedUploadRefs : undefined) ?? state.view.uploadRefs : undefined;
 }
 
 /** Shows the local selection during editing and saving; busy controls distinguish intent from a confirmed result. */
@@ -106,4 +110,16 @@ export function jobUploadSetAddedUploads(
   return "additions" in state.view && scope !== undefined &&
     sameJobRequestScope(state.view.scope, scope)
     ? state.view.additions : [];
+}
+
+/** A read reconciles current membership, never the historical effect of a lost PUT. */
+export function jobUploadSetNeedsReconciliation(state: JobUploadSetState): boolean {
+  return state.recovery !== null && (state.recovery.observed === undefined ||
+    state.view.status === "idle" || !sameJobUploadRecoveryAuthority(state.recovery.scope, state.view.scope));
+}
+
+export function jobUploadSetEditChanged(edit: JobUploadSetEdit): boolean {
+  const current = edit.observedUploadRefs ?? edit.uploadRefs;
+  const intended = jobUploadSetIntendedRefs(edit);
+  return current.length !== intended.length || current.some((ref) => !intended.includes(ref));
 }

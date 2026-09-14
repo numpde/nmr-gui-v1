@@ -13,7 +13,7 @@ import { ColumnJobMembershipFact } from "./ColumnJobMembershipFact";
 import { InlineDisclosure } from "../../ui/InlineDisclosure";
 import { ColumnStateSymbol } from "./ColumnStateIndicator";
 import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
-import { jobUploadSetForScope, jobUploadSetDisplayedRefs, jobUploadSetAddedUploads, jobUploadSetAdditionMetadata, jobUploadSetIsChanging, sameJobUploadRecoveryAuthority,
+import { jobUploadSetNeedsReconciliation, jobUploadSetEditChanged, jobUploadSetForScope, jobUploadSetDisplayedRefs, jobUploadSetAddedUploads, jobUploadSetAdditionMetadata, jobUploadSetIsChanging, sameJobUploadRecoveryAuthority,
   type JobUploadSetState } from "./job-upload-set-state";
 import { selectedJobRequestTarget, type SelectedJob } from "./selected-job-state";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
@@ -43,8 +43,9 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
     busy: current && state.view.status === "reading"
   });
   const edit = current && state.view.status === "editing" ? state.view : undefined;
+  const needsRead = jobUploadSetNeedsReconciliation(state);
   const editable = ready && job?.observation === "current" &&
-    job.snapshot.state !== "cancelled" && state.recovery === null;
+    job.snapshot.state !== "cancelled" && !needsRead;
   const pendingAdditions = job?.snapshot.state === "open" && edit !== undefined &&
     jobUploadSetAdditionMetadata(edit, uploads).some((upload) => upload.finalizedAt === null);
   const metadata = new Map(uploadDirectoryItemsForScope(uploads, scope).map((upload) => [upload.uploadRef, upload]));
@@ -55,11 +56,18 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
         ? "Attachment update unconfirmed" : "Previous Job’s attachment update unconfirmed"}</DetailCardHeader>
       <DetailCardContent>
         <p role="alert">{state.recovery.message}</p>
+        <p>The earlier request’s outcome remains unknown. Your requested selection is retained:</p>
+        <ColumnSelectionSummary noun="upload" members={state.recovery.attempt.intended.map((reference) => ({ reference }))} />
+        {recoveringDisplayedJob && state.recovery.observed !== undefined ? <>
+          <p>Current saved selection:</p>
+          <ColumnSelectionSummary noun="upload" members={state.recovery.observed.map((reference) => ({ reference }))} />
+          <p>Edit upload selection to review your retained draft. Saving replaces the complete saved selection and can overwrite intervening changes.</p>
+        </> : <p>Load upload selection to read the saved attachments before deciding whether to save again.</p>}
         {recoveringDisplayedJob ? null : <p>Open Details for the user, Job, API and Project needed to check the saved attachments.</p>}
         <InlineDisclosure label="Attachment recovery">
           <ColumnJobRecoveryFacts jobRef={state.recovery.scope.jobRef} context={state.recovery.scope} />
           <p>Use the user shown under Signed by, this API and Project, then select this Job and Load upload selection before making another change.</p>
-          <p>Forgetting recovery clears this reminder. It does not change the Job’s attachments.</p>
+          <p>Forgetting recovery removes this reminder and its retained requested selection. It does not change the Job’s attachments or an open edit.</p>
           <div className="column-workspace__actions">
             <button type="button" onClick={() => state.recovery !== null && commands.discardRecovery(state.recovery)}>Forget attachment recovery</button>
           </div>
@@ -81,14 +89,14 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
           state.recovery?.message === state.view.message) ? <p role="alert">{state.view.message}</p> : null}
         <ColumnSelectionActions label="upload selection"
           disabledReason={pendingAdditions ? "Unselect unfinished uploads before saving changes to an open Job." : undefined}
-          mode={edit !== undefined || changing ? "save" : observation === undefined || state.recovery !== null ? "load" : "edit"}
+          mode={edit !== undefined || changing ? "save" : observation === undefined || needsRead ? "load" : "edit"}
           busy={changing || (edit === undefined && observation === undefined && loadAction.busy)}
-          disabled={edit !== undefined ? !editable || pendingAdditions || (edit.additions.length === 0 && edit.removals.length === 0)
-            : observation !== undefined && state.recovery === null ? !editable || !beginEditAllowed
+          disabled={edit !== undefined ? !editable || pendingAdditions || !jobUploadSetEditChanged(edit)
+            : observation !== undefined && !needsRead ? !editable || !beginEditAllowed
             : loadAction.blocked}
           onAction={() => {
             if (edit !== undefined) commands.save(edit, job);
-            else if (observation !== undefined && state.recovery === null) commands.beginEdit(observation, job);
+            else if (observation !== undefined && !needsRead) commands.beginEdit(observation, job);
             else commands.read(job);
           }}
           onCancel={() => { if (edit !== undefined) commands.cancelEdit(edit); }} />
@@ -111,8 +119,8 @@ export function ColumnUploadMembershipFact({ uploadRef, upload, job, state, read
   const full = !attached && intended !== undefined && intended.length >= JOB_UPLOAD_SET_MAX_ITEMS;
   return <ColumnJobMembershipFact selected={attached}
     editing={edit !== undefined} saving={current && jobUploadSetIsChanging(state)}
-    unconfirmed={state.recovery !== null && sameJobUploadRecoveryAuthority(state.recovery.scope, scope)}
-    disabled={!ready || state.recovery !== null || job.observation !== "current" ||
+    unconfirmed={jobUploadSetNeedsReconciliation(state) && state.recovery !== null && sameJobUploadRecoveryAuthority(state.recovery.scope, scope)}
+    disabled={!ready || jobUploadSetNeedsReconciliation(state) || job.observation !== "current" ||
       job.snapshot.state === "cancelled" || pendingOnOpenJob || full}
     disabledReason={pendingOnOpenJob ? "Finalize this Upload before selecting it."
       : full ? "Attachment limit reached. Unselect an Upload before selecting another."
