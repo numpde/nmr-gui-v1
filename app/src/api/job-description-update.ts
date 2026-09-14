@@ -119,7 +119,7 @@ export async function runJobDescriptionUpdate(
       cause: "problem",
       httpStatus: result.httpStatus,
       ...evidence,
-      message: `The update was sent, but the API returned HTTP ${result.httpStatus} without confirming the description. The description may already have changed. Retry the same value if it is still wanted.`
+      message: `The update was sent, but the API returned HTTP ${result.httpStatus} without confirming the description. The description may already have changed.`
     };
   }
   if (result.kind === "response-too-large") {

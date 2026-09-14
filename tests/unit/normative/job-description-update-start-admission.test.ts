@@ -144,6 +144,11 @@ describe("Job-description-update start admission", () => {
         description: DESCRIPTION
       }
     }],
+    ["unconfirmed update awaiting observation", {
+      update: { status: "unconfirmed" as const, apiOrigin: SCOPE.apiOrigin,
+        actorRef: SCOPE.principalRef, projectRef: SCOPE.projectRef, jobRef: SCOPE.jobRef,
+        description: DESCRIPTION, message: "The earlier outcome is unknown." }
+    }],
     ["untracked update", {
       update: {
         status: "not-tracked" as const,

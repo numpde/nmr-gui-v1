@@ -137,7 +137,7 @@ export type JobDescriptionUpdateCoordinatorPorts = Readonly<{
 const RETRY_MISMATCH_MESSAGE =
   "The earlier description is still unconfirmed. Retry that exact value or refresh Jobs before sending a different edit.";
 const PORT_FAILURE_MESSAGE =
-  "The API may have received the description update, but no outcome was received. The description may already have changed. Retry the same value.";
+  "The API may have received the description update, but no outcome was received. The description may already have changed.";
 
 export function createJobDescriptionUpdateCoordinator(
   ports: JobDescriptionUpdateCoordinatorPorts

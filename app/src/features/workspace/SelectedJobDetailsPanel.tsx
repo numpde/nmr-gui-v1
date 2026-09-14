@@ -186,8 +186,7 @@ function SelectedJobDescriptionEditor({
         </div>
         {editor.remoteChanged ? (
           <p role="alert">
-            The current description changed while you were editing. Your
-            draft is preserved; reset it to use the newly loaded value.
+            {editor.remoteChangeMessage}
           </p>
         ) : null}
         <div className="workflow-actions">

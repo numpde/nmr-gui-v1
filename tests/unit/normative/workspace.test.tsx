@@ -5178,7 +5178,7 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
 
     await screen.findByText(
-      "The current description changed while you were editing. Your draft is preserved; reset it to use the newly loaded value."
+      `Current saved description: ${remoteDescription}. Your draft is preserved. Saving will replace the saved description.`
     );
     expect((screen.getByLabelText(
       "Human description"
@@ -5192,17 +5192,17 @@ describe("Workspace credential and signed workflows", () => {
     expect((screen.getByLabelText(
       "Human description"
     ) as HTMLTextAreaElement).value).toBe(initial.description);
-    expect(screen.getByText(/current description changed while/u)).toBeTruthy();
+    expect(screen.getByText(/Current saved description:/u)).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Reset draft" }));
     expect((screen.getByLabelText(
       "Human description"
     ) as HTMLTextAreaElement).value).toBe(laterRemoteDescription);
-    expect(screen.queryByText(/current description changed while/u)).toBeNull();
+    expect(screen.queryByText(/Current saved description:/u)).toBeNull();
     fireEvent.change(screen.getByLabelText("Human description"), {
       target: { value: "A new local draft" }
     });
-    expect(screen.queryByText(/current description changed while/u)).toBeNull();
+    expect(screen.queryByText(/Current saved description:/u)).toBeNull();
   });
 
   it("keeps editing available after a definitive description rejection", async () => {
@@ -5323,84 +5323,84 @@ describe("Workspace credential and signed workflows", () => {
       .toBe(false);
   });
 
-  it("permits only the same description retry after an unconfirmed PATCH", async () => {
+  it("requires a fresh description observation and deliberate save after an unconfirmed PATCH", async () => {
     const user = userEvent.setup();
-    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
-      status: "success",
-      httpStatus: 200,
-      response: validJobListResponse("project:alpha", [
-        jobItem("job:first"),
-        jobItem("job:second")
-      ])
-    }));
-    const runJobDescriptionUpdate = vi
-      .fn<() => Promise<JobDescriptionUpdateResult>>()
+    const initial = jobItem("job:first");
+    const remote = { ...initial, description: requireJobDescription(
+      "remote description", "Another actor's saved description"
+    ) };
+    let resolveRefresh!: (result: JobListResult) => void;
+    const runJobList = vi.fn<() => Promise<JobListResult>>()
       .mockResolvedValueOnce({
-        status: "unconfirmed",
-        cause: "network-error",
-        message:
-          "The API may have received the update, but the connection failed before a response was received. The description may already have changed."
+        status: "success", httpStatus: 200,
+        response: validJobListResponse("project:alpha", [initial, jobItem("job:second")])
+      })
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveRefresh = resolve; }));
+    const runJobDescriptionUpdate = vi
+      .fn<(request: SignedJobDescriptionUpdateRequest) => Promise<JobDescriptionUpdateResult>>()
+      .mockResolvedValueOnce({
+        status: "unconfirmed", cause: "network-error",
+        message: "The description outcome is unknown."
       })
       .mockResolvedValueOnce({
-        status: "rejected",
-        httpStatus: 403,
-        problem: { status: 403, title: "Authorization denied" },
-        problemSource: "problem-json"
+        status: "success", httpStatus: 200,
+        response: {
+          schemaId: JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID,
+          job: { ...remote, description: requireJobDescription("replacement", "Different edit") }
+        }
       });
     render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      runJobList,
-      runJobDescriptionUpdate
+      runJobList, runJobDescriptionUpdate
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
     const editor = screen.getByLabelText("Human description");
-    await user.clear(editor);
-    await user.type(editor, "Unconfirmed edit");
-    await user.click(screen.getByRole("button", { name: "Save description" }));
-
-    const retry = await screen.findByRole("button", {
-      name: "Retry same description"
-    });
-    expect((retry as HTMLButtonElement).disabled).toBe(false);
-    expect((getJobListRadio("job:second") as HTMLInputElement).disabled)
-      .toBe(true);
-    expect((screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement)
-      .disabled).toBe(true);
-    fireEvent.change(editor, { target: { value: "Different edit" } });
-    expect((screen.getByRole("button", {
-      name: "Save description"
-    }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(editor, { target: { value: "Unconfirmed edit" } });
-    const detachedPause = screen.getByRole("button", {
+    await user.click(screen.getByRole("button", { name: "Save description" }));
+    const detachedPause = await screen.findByRole("button", {
       name: "Pause description recovery"
     });
-    await user.click(screen.getByRole("button", {
-      name: "Retry same description"
-    }));
-    await waitFor(() => expect(runJobDescriptionUpdate).toHaveBeenCalledTimes(2));
-    expect(await screen.findByText(
-      "The retry was rejected (403): Authorization denied. The earlier description outcome remains unconfirmed."
+    expect(screen.queryByRole("button", { name: "Retry same description" })).toBeNull();
+    expect((getJobListRadio("job:second") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement).disabled).toBe(true);
+    const save = screen.getByRole("button", { name: "Save description" });
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(save);
+    fireEvent.change(editor, { target: { value: "Different edit" } });
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(save);
+    expect(runJobDescriptionUpdate).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
+    await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    resolveRefresh({
+      status: "success", httpStatus: 200,
+      response: validJobListResponse("project:alpha", [remote, jobItem("job:second")])
+    });
+    await screen.findByText(/The current description differs from the requested update/u);
+    expect(screen.getByText(
+      `Current saved description: ${remote.description}. Your draft is preserved. Saving will replace the saved description.`
     )).toBeTruthy();
-    expect(screen.getByRole("button", {
-      name: "Retry same description"
-    })).toBeTruthy();
+    expect((editor as HTMLTextAreaElement).value).toBe("Different edit");
+    expect(runJobDescriptionUpdate).toHaveBeenCalledTimes(1);
+    expect((save as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(detachedPause);
-    expect(screen.getByRole("button", {
-      name: "Retry same description"
-    })).toBeTruthy();
-    await user.click(screen.getByRole("button", {
-      name: "Pause description recovery"
-    }));
-    expect((screen.getByRole("button", {
-      name: "Save description"
-    }) as HTMLButtonElement).disabled).toBe(true);
-    await user.click(screen.getByRole("button", {
-      name: "Discard description recovery"
-    }));
-    expect((screen.getByRole("button", {
-      name: "Save description"
-    }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByRole("button", { name: "Resume description recovery" })).toBeNull();
+
+    await user.click(save);
+    await screen.findByText("Description saved.");
+    expect(runJobDescriptionUpdate).toHaveBeenCalledTimes(2);
+    const replacement = runJobDescriptionUpdate.mock.calls[1]?.[0];
+    expect(replacement?.signedRequest.method).toBe("PATCH");
+    expect(replacement?.signedRequest.url).toBe(
+      runJobDescriptionUpdate.mock.calls[0]?.[0].signedRequest.url
+    );
+    expect(replacement?.expectedApiOrigin).toBe("https://api.example.test");
+    expect(replacement?.expectedJob.jobRef).toBe(initial.jobRef);
+    expect(replacement?.expectedJob.projectRef).toBe(initial.projectRef);
+    expect(JSON.parse(replacement!.signedRequest.body)).toEqual({ description: "Different edit" });
   });
 
   it("rejects a detached description discard after tracking resumes", async () => {
@@ -5428,9 +5428,7 @@ describe("Workspace credential and signed workflows", () => {
     await user.clear(editor);
     await user.type(editor, "Unconfirmed edit");
     await user.click(screen.getByRole("button", { name: "Save description" }));
-    await screen.findByRole("button", { name: "Retry same description" });
-    await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
-    await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
+    await screen.findByRole("button", { name: "Pause description recovery" });
     await user.click(screen.getByRole("button", {
       name: "Pause description recovery"
     }));
@@ -5446,13 +5444,13 @@ describe("Workspace credential and signed workflows", () => {
       name: "Pause description recovery"
     });
     expect(screen.getByRole("button", {
-      name: "Retry same description"
+      name: "Pause description recovery"
     })).toBeTruthy();
     fireEvent.click(detachedResume);
     fireEvent.click(detachedDiscard);
 
     expect(screen.getByRole("button", {
-      name: "Retry same description"
+      name: "Pause description recovery"
     })).toBeTruthy();
     await user.click(currentPause);
     expect(screen.getByRole("button", {
@@ -5485,7 +5483,8 @@ describe("Workspace credential and signed workflows", () => {
     await user.clear(editor);
     await user.type(editor, "Uncertain description");
     await user.click(screen.getByRole("button", { name: "Save description" }));
-    await screen.findByText("The description outcome is unknown.");
+    await within(screen.getByRole("region", { name: "Selected Job details" }))
+      .findByText(/The description outcome is unknown\./u);
 
     rerender(
       <Workspace
@@ -5692,7 +5691,7 @@ describe("Workspace credential and signed workflows", () => {
     expect(runJobDescriptionUpdate).not.toHaveBeenCalled();
   });
 
-  it("resolves an unconfirmed description only after observing its value", async () => {
+  it("resolves an unconfirmed description after a fresh matching observation", async () => {
     const user = userEvent.setup();
     const initial = jobItem("job:first");
     const desired = requireJobDescription(
@@ -5706,11 +5705,7 @@ describe("Workspace credential and signed workflows", () => {
         httpStatus: 200,
         response: validJobListResponse("project:alpha", [initial])
       })
-      .mockResolvedValueOnce({
-        status: "success",
-        httpStatus: 200,
-        response: validJobListResponse("project:alpha", [initial])
-      })
+
       .mockResolvedValueOnce({
         status: "success",
         httpStatus: 200,
@@ -5736,7 +5731,8 @@ describe("Workspace credential and signed workflows", () => {
     await user.clear(editor);
     await user.type(editor, desired);
     await user.click(screen.getByRole("button", { name: "Save description" }));
-    await screen.findByText("The description outcome is unknown.");
+    await within(screen.getByRole("region", { name: "Selected Job details" }))
+      .findByText(/The description outcome is unknown\./u);
 
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
 
@@ -5744,18 +5740,12 @@ describe("Workspace credential and signed workflows", () => {
       owner: "job-list",
       outcome: { kind: "response", status: 200 }
     }));
-    expect(await screen.findByText("The description outcome is unknown."))
-      .toBeTruthy();
-    expect(screen.getByRole("button", {
-      name: "Retry same description"
-    })).toBeTruthy();
-
-    await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
-
     expect(await screen.findByText(
       "The requested description is now current."
     )).toBeTruthy();
     expect(screen.queryByText("Description saved.")).toBeNull();
+    expect(runJobDescriptionUpdate).toHaveBeenCalledTimes(1);
+    expect((editor as HTMLTextAreaElement).value).toBe(desired);
   });
 
   it("appends and deduplicates Job pages while preserving selection", async () => {

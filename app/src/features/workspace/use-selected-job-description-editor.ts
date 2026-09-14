@@ -18,8 +18,9 @@ export type SelectedJobDescriptionEditor = Readonly<{
   changed: boolean;
   invalid: boolean;
   remoteChanged: boolean;
+  remoteChangeMessage: string;
   saveDisabled: boolean;
-  saveLabel: "Save description" | "Retry same description";
+  saveLabel: "Save description";
   statusMessage: string;
   recovery: JobDescriptionRecoveryView | Extract<
     SelectedJobDescriptionUpdateView,
@@ -60,8 +61,6 @@ export function useSelectedJobDescriptionEditor(
   const running = update.kind === "running";
   const busy = preparing || running;
   const changed = draft !== currentDescription;
-  const retryingSameDescription = unconfirmed !== null &&
-    draft === unconfirmed.description;
 
   return {
     draft,
@@ -72,16 +71,15 @@ export function useSelectedJobDescriptionEditor(
     remoteChanged: editBase !== null &&
       currentDescription !== editBase &&
       changed,
+    remoteChangeMessage: `Current saved description: ${currentDescription}. Your draft is preserved. Saving will replace the saved description.`,
     saveDisabled: selected.descriptionUpdateBlocked ||
       busy ||
       notTracked !== null ||
       !changed ||
-      (unconfirmed !== null && !retryingSameDescription),
-    saveLabel: retryingSameDescription
-      ? "Retry same description"
-      : "Save description",
-    statusMessage: unconfirmed !== null && !retryingSameDescription
-      ? "Retry the unconfirmed value exactly, or refresh jobs before sending a different edit."
+      unconfirmed !== null,
+    saveLabel: "Save description",
+    statusMessage: unconfirmed !== null
+      ? `${unconfirmed.message} Refresh jobs to read the current description before saving again. Your draft is preserved.`
       : descriptionStatus(
         update,
         draft,

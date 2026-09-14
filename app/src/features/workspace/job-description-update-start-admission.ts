@@ -16,7 +16,7 @@ export type JobDescriptionUpdateStartAdmission =
     }>
   | Readonly<{ status: "blocked" }>;
 
-/** Admit one description update against the complete current Job authority. */
+/** Admit a replacement after reconciliation, as required by the API's JOB_DESCRIPTION_UPDATE_ROUTE description. */
 export function jobDescriptionUpdateStartAdmission({
   credential,
   credentialImportRunning,
@@ -52,6 +52,7 @@ export function jobDescriptionUpdateStartAdmission({
     jobList.status === "running" ||
     update.status === "preparing" ||
     update.status === "running" ||
+    update.status === "unconfirmed" ||
     update.status === "not-tracked"
   ) {
     return Object.freeze({ status: "blocked" });

@@ -559,8 +559,10 @@ describe("Job-description-update coordinator", () => {
     const recovery = unconfirmedState();
     const retry = setup(recovery);
     await retry.save(UPDATED_DESCRIPTION);
-    expect(retry.runJobDescriptionUpdate).toHaveBeenCalledOnce();
-    expect(retry.acceptSuccessfulUpdate).toHaveBeenCalledOnce();
+    expect(retry.runJobDescriptionUpdate).not.toHaveBeenCalled();
+    expect(retry.begin).not.toHaveBeenCalled();
+    expect(retry.preparer.json).not.toHaveBeenCalled();
+    expect(retry.controller.read()).toBe(recovery);
   });
 
   it.each(["target", "value", "structural-copy"] as const)(
@@ -589,17 +591,15 @@ describe("Job-description-update coordinator", () => {
       expect(test.controller.read()).toMatchObject({
         status: "unconfirmed",
         description: UPDATED_DESCRIPTION,
-        ...(mismatch === "value"
-          ? { message: expect.stringContaining("Retry that exact value") }
-          : { message: recovery.message })
+        message: recovery.message
       });
       expect(test.begin).not.toHaveBeenCalled();
       expect(test.runJobDescriptionUpdate).not.toHaveBeenCalled();
     }
   );
 
-  it("admits exact initial and retry preparation before request allocation", async () => {
-    for (const initial of [{ status: "idle" } as const, unconfirmedState()]) {
+  it("admits initial and reconciled preparation before request allocation", async () => {
+    for (const initial of [{ status: "idle" } as const, { status: "observed" as const, jobRef: SCOPE.jobRef, message: "Current description read." }]) {
       const order: string[] = [];
       const controller = createJobDescriptionUpdateController(initial);
       const beginPreparation = controller.beginPreparation;
@@ -670,10 +670,7 @@ describe("Job-description-update coordinator", () => {
       expect(input.url).toBe("https://api.example.test/v1/jobs/job:one");
       expect(input.body).toBe('{"description":"Updated description"}');
       expect(admittedPreparation).toMatchObject({
-        description: UPDATED_DESCRIPTION,
-        ...(initial.status === "unconfirmed"
-          ? { retryAnchorMessage: initial.message }
-          : {})
+        description: UPDATED_DESCRIPTION
       });
     }
   });
@@ -695,9 +692,9 @@ describe("Job-description-update coordinator", () => {
   );
 
   it.each(["approved", "generic"] as const)(
-    "records %s signing failure before handoff and preserves retry recovery",
+    "records %s signing failure before handoff after admissible starts",
     async (kind) => {
-      for (const initial of [{ status: "idle" } as const, unconfirmedState()]) {
+      for (const initial of [{ status: "idle" } as const, { status: "observed" as const, jobRef: SCOPE.jobRef, message: "Current description read." }]) {
         const test = setup(initial);
         test.preparer.json.mockRejectedValue(
           kind === "approved"
@@ -707,9 +704,7 @@ describe("Job-description-update coordinator", () => {
             : new Error("private signing detail")
         );
         await test.save();
-        expect(test.controller.read().status).toBe(
-          initial.status === "unconfirmed" ? "unconfirmed" : "invalid"
-        );
+        expect(test.controller.read().status).toBe("invalid");
         expect(JSON.stringify(test.controller.read())).not.toContain("private");
         if (kind === "approved") {
           expect(JSON.stringify(test.controller.read())).toContain(
@@ -720,9 +715,7 @@ describe("Job-description-update coordinator", () => {
         expect(test.runJobDescriptionUpdate).not.toHaveBeenCalled();
         expect(test.runtime.readHistory()).toEqual([]);
         expect(test.release).toHaveBeenCalledOnce();
-        expect(test.reportDefinitiveFailure).toHaveBeenCalledTimes(
-          initial.status === "idle" ? 1 : 0
-        );
+        expect(test.reportDefinitiveFailure).toHaveBeenCalledOnce();
       }
     }
   );
@@ -995,7 +988,7 @@ describe("Job-description-update coordinator", () => {
     });
   });
 
-  it("preserves prior uncertainty for retry rejection and port failure", async () => {
+  it("does not invoke a runner before reconciling prior uncertainty", async () => {
     for (const failure of ["rejection", "throw"] as const) {
       const recovery = unconfirmedState();
       const test = setup(recovery);
@@ -1018,6 +1011,8 @@ describe("Job-description-update coordinator", () => {
         jobRef: recovery.jobRef,
         description: recovery.description
       });
+      expect(test.runJobDescriptionUpdate).not.toHaveBeenCalled();
+      expect(test.begin).not.toHaveBeenCalled();
       expect(test.reportDefinitiveFailure).not.toHaveBeenCalled();
     }
   });

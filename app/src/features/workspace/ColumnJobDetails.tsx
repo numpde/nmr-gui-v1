@@ -580,8 +580,7 @@ function ColumnJobDescriptionEditor({
       </DetailCardActions>
       {editor.remoteChanged ? (
         <span role="alert">
-          The saved description changed. Reset to discard your draft and use
-          the saved version.
+          {editor.remoteChangeMessage}
         </span>
       ) : null}
       <span

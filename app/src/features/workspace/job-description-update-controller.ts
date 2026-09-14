@@ -159,6 +159,7 @@ export function recordUnconfirmedJobDescriptionUpdate(
   };
 }
 
+/** Observe current state, not proof of the earlier effect; list admission and ownership fence stale reads. */
 export function observeJobDescriptionUpdate(
   state: JobDescriptionUpdateObservable,
   target: JobDescriptionUpdateTarget,
@@ -168,11 +169,12 @@ export function observeJobDescriptionUpdate(
   if (state.jobRef !== jobRef) return state;
   if (state.status === "unconfirmed") {
     if (!jobDescriptionUpdateMatchesTarget(state, target)) return state;
-    if (state.description !== description) return state;
     return {
       status: "observed",
       jobRef,
-      message: "The requested description is now current."
+      message: state.description === description
+        ? "The requested description is now current."
+        : "The current description differs from the requested update. The earlier request's outcome is still unknown. Review the current value before saving again."
     };
   }
   if (state.description === description) return state;
@@ -271,7 +273,7 @@ export function resumeTrackingJobDescriptionUpdate(
         ...state,
         status: "unconfirmed",
         message:
-          "The earlier description update remains unconfirmed. Retry the exact value or refresh jobs."
+          "The earlier description update remains unconfirmed. Refresh jobs before deciding whether to save again."
       }
     : state;
 }
@@ -504,13 +506,12 @@ export function createJobDescriptionUpdateController(
     candidate: JobDescriptionUpdateStartCandidate,
     attempt: JobDescriptionUpdateAttempt
   ) => revise<JobDescriptionUpdatePreparing>((current) => {
-    if (current !== candidate ||
-        (candidate.status === "unconfirmed" && !sameJobDescriptionUpdateAttempt(candidate, attempt))) {
+    if (current !== candidate || candidate.status === "unconfirmed") {
       return { state: current };
     }
     const next = prepareJobDescriptionUpdate(
       attempt,
-      candidate.status === "unconfirmed" ? candidate : null
+      null
     );
     return { state: next, result: next };
   });

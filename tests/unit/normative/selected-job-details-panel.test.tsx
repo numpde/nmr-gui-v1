@@ -256,8 +256,10 @@ describe("SelectedJobDetailsPanel", () => {
     fireEvent.change(screen.getByLabelText("Human description"), {
       target: { value: "Changed" }
     });
-    expect(screen.getByRole("button", { name: "Retry same description" }))
-      .toBeTruthy();
+    expect((screen.getByRole("button", { name: "Save description" }) as HTMLButtonElement).disabled)
+      .toBe(true);
+    expect((screen.getByRole("textbox", { name: "Human description" }) as HTMLTextAreaElement).value).toBe("Changed");
+    expect(screen.getByText(/Refresh jobs to read the current description/)).toBeTruthy();
 
     rerender(<SelectedJobDetailsPanel model={model(selected({
       descriptionUpdate: {
@@ -293,6 +295,25 @@ describe("SelectedJobDetailsPanel", () => {
     expect(screen.getByText("Other recovery.")).toBeTruthy();
   });
 
+  it("retains the uncertain draft through a differing refresh and requires a deliberate save", () => {
+    const bound = actions({ onSaveDescription: vi.fn() });
+    const { rerender } = render(<SelectedJobDetailsPanel model={model(selected({
+      descriptionUpdate: { kind: "unconfirmed", description: "My draft", message: "Unknown outcome." }
+    }))} actions={bound} />);
+    const input = screen.getByLabelText("Human description") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "My draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save description" }));
+    expect(bound.onSaveDescription).not.toHaveBeenCalled();
+    rerender(<SelectedJobDetailsPanel model={model(selected({ currentDescription: "Other editor's value",
+      descriptionUpdate: { kind: "observed", message: "Current value read; earlier outcome unknown." }
+    }))} actions={bound} />);
+    expect(input.value).toBe("My draft");
+    expect(screen.getByRole("alert").textContent).toContain("Other editor's value");
+    expect(bound.onSaveDescription).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Save description" }));
+    expect(bound.onSaveDescription).toHaveBeenCalledExactlyOnceWith("My draft");
+  });
+
   it("preserves a divergent draft across remote changes and resets it", async () => {
     const user = userEvent.setup();
     const { rerender } = render(<SelectedJobDetailsPanel
@@ -315,7 +336,7 @@ describe("SelectedJobDetailsPanel", () => {
     />);
     expect((description as HTMLTextAreaElement).value).toBe("Local draft");
     expect(screen.getByRole("alert").textContent).toContain(
-      "current description changed"
+      "Current saved description: Remote two"
     );
 
     await user.click(screen.getByRole("button", { name: "Reset draft" }));
@@ -341,6 +362,6 @@ describe("SelectedJobDetailsPanel", () => {
     expect((screen.getByLabelText(
       "Human description"
     ) as HTMLTextAreaElement).value).toBe("Other resource description");
-    expect(screen.queryByText(/current description changed/)).toBeNull();
+    expect(screen.queryByText(/Current saved description:/)).toBeNull();
   });
 });

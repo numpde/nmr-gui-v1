@@ -29,6 +29,16 @@ function idleCandidate(controller: ReturnType<typeof createJobDescriptionUpdateC
 }
 
 describe("Job-description update controller", () => {
+  it("requires observation before starting another replacement, even with the same value", () => {
+    const recovery = { status: "unconfirmed" as const, ...ATTEMPT, message: "Unknown outcome." };
+    const controller = createJobDescriptionUpdateController(recovery);
+    expect(controller.beginPreparation(recovery, ATTEMPT)).toBeUndefined();
+    expect(controller.read()).toBe(recovery);
+    const observed = controller.reconcileObservation(recovery, TARGET, requireJobDescription("Current", "Another editor's value"));
+    expect(observed).toMatchObject({ status: "observed", jobRef: ATTEMPT.jobRef });
+    if (!observed) throw new Error("Expected current observation.");
+    expect(controller.beginPreparation(observed, ATTEMPT)).toMatchObject({ status: "preparing", description: ATTEMPT.description });
+  });
   it("exposes only read, subscribe, and semantic operations", () => {
     const controller = createJobDescriptionUpdateController();
     expect(controller).not.toHaveProperty("publish");
@@ -69,7 +79,7 @@ describe("Job-description update controller", () => {
     expect(Object.isFrozen(saved)).toBe(true);
   });
 
-  it("keeps an exact retry anchor and rejects an inexact retry", () => {
+  it("rejects both exact and changed resubmissions before observation", () => {
     const handedOff = createJobDescriptionUpdateController();
     const active = handedOff.beginPreparation(idleCandidate(handedOff), ATTEMPT)!;
     const runningState = handedOff.recordHandoff(active)!;
@@ -78,13 +88,12 @@ describe("Job-description update controller", () => {
       message: "Unknown outcome."
     })!;
     const controller = createJobDescriptionUpdateController(recovery);
-    const retry = controller.beginPreparation(recovery, ATTEMPT)!;
-    expect(retry.retryAnchorMessage).toBe("Unknown outcome.");
+    expect(controller.beginPreparation(recovery, ATTEMPT)).toBeUndefined();
     expect(controller.beginPreparation(recovery, {
       ...ATTEMPT,
       description: requireJobDescription("Other", "Other description")
     })).toBeUndefined();
-    expect(retry.status).toBe("preparing");
+    expect(controller.read()).toBe(recovery);
   });
 
   it("records retry mismatch and invalid input without overwriting recovery", () => {
@@ -159,7 +168,7 @@ describe("Job-description update controller", () => {
     releaseSettlement();
   });
 
-  it("records preparation failure and cancellation for initial and retry work", () => {
+  it("records preparation failure and cancellation after reconciliation", () => {
     const initial = createJobDescriptionUpdateController();
     const preparing = initial.beginPreparation(idleCandidate(initial), ATTEMPT)!;
     expect(initial.recordPreparationFailure(preparing, "No request.")).toMatchObject({
@@ -170,10 +179,9 @@ describe("Job-description update controller", () => {
     });
     const recovery = recoveryController.read();
     if (recovery.status !== "unconfirmed") throw new Error("Expected recovery.");
-    const retry = recoveryController.beginPreparation(recovery, ATTEMPT)!;
-    expect(recoveryController.cancelPreparation(retry)).toMatchObject({
-      status: "unconfirmed", message: "Earlier outcome."
-    });
+    const observed = recoveryController.reconcileObservation(recovery, TARGET, requireJobDescription("Current", "Another value"))!;
+    const prepared = recoveryController.beginPreparation(observed, ATTEMPT)!;
+    expect(recoveryController.cancelPreparation(prepared)).toEqual({ status: "idle" });
   });
 
   it("settles rejection and unknown outcomes semantically", () => {

@@ -101,7 +101,7 @@ describe("Job-description update workflow", () => {
       retry,
       TARGET,
       otherDescription
-    )).toBe(retry);
+    )).toMatchObject({ status: "observed", message: expect.stringContaining("earlier request's outcome is still unknown") });
     expect(observeJobDescriptionUpdate({
       status: "saved",
       jobRef: ATTEMPT.jobRef,
