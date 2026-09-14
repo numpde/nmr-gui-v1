@@ -29,7 +29,7 @@ export function ColumnUploadDeletion({ state, scope, ready, commands }: Readonly
         onClick={() => commands.interrupt(state)} /> : <>
         <p role="alert">{state.message}</p>
         <div className="column-workspace__actions">
-          <button type="button" disabled={!ready || !matches} onClick={() => commands.retry(state)}>Retry deletion</button>
+          <button type="button" disabled={!ready || !matches || state.retry === "blocked"} onClick={() => commands.retry(state)}>Retry deletion</button>
           <button type="button" onClick={() => commands.discard(state)}>Forget recovery</button>
         </div>
         <InlineDisclosure label="Deletion recovery">
@@ -38,7 +38,7 @@ export function ColumnUploadDeletion({ state, scope, ready, commands }: Readonly
             <dt>Project</dt><dd><ColumnOpaqueIdentifier value={original.projectRef} label="Recovery Project" /></dd>
             <dt>Signed by</dt><dd><ColumnOpaqueIdentifier value={original.principalRef} label="Recovery user" /></dd>
           </DetailFacts>
-          <p>Retry with this user and Project at this API. A missing Upload does not confirm that deletion succeeded.</p>
+          <p>This recovery belongs to this user and Project at this API. A missing Upload does not confirm that deletion succeeded.</p>
           <p>Forgetting recovery stops tracking this attempt. It does not undo deletion.</p>
         </InlineDisclosure>
       </>}

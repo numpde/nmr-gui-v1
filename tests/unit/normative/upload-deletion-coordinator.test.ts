@@ -1,3 +1,6 @@
+import { runUploadDeletion as deleteThroughTransport } from "../../../src/api/upload-deletion";
+import { publicProblemResponse } from "../helpers/public-problem-response";
+import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
 import { expect, it, vi } from "vitest";
 import { createApiClient } from "../../../src/api/client";
 import { requirePrincipalRef } from "../../../src/api/principal-ref";
@@ -226,4 +229,24 @@ it("still refreshes confirmed deletion when a state observer fails during settle
   expect(f.controller.read().status).toBe("idle");
   expect(f.ports.refreshUploads).toHaveBeenCalledOnce();
   expect(f.ports.reportOutcome).toHaveBeenCalledWith("Upload deleted.", "success");
+});
+
+it("retains the earlier unknown deletion but refuses retries after verified Project purge", async () => {
+  const runUploadDeletion = vi.fn<Ports["runUploadDeletion"]>()
+    .mockResolvedValueOnce({ status: "unconfirmed", message: "Deletion response lost." })
+    .mockImplementation(request => deleteThroughTransport(request, vi.fn(async () => publicProblemResponse(
+      requirePublicApiOperation("/v1/uploads/{upload_ref}", "delete"), 409, { code: "project_purge_in_progress",
+        detail: "Permanent removal of this Project has started. Retrying cannot restore it." }))));
+  const f = fixture({ runUploadDeletion });
+  await f.coordinator.start(target);
+  const first = f.controller.read();
+  if (first.status !== "unconfirmed") throw new Error("Expected recovery.");
+  await f.coordinator.retry(first);
+  const blocked = f.controller.read();
+  expect(blocked).toMatchObject({ status: "unconfirmed", retry: "blocked", target,
+    message: expect.stringContaining("earlier deletion remains unconfirmed") });
+  if (blocked.status !== "unconfirmed") throw new Error("Expected recovery.");
+  await f.coordinator.retry(blocked);
+  expect(runUploadDeletion).toHaveBeenCalledTimes(2);
+  expect(f.ports.refreshUploads).not.toHaveBeenCalled();
 });

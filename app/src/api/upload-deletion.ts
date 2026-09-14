@@ -6,7 +6,7 @@ import { requirePublicApiOperation } from "./public-contract-source";
 import { admitPublicApiOperation, jsonApiOperation, operationRequiresNmrHttpSignatures } from "./public-operation-contract";
 import { hasStandardNoStoreHeaders } from "./standard-json-response";
 import { executeSignedNoContentFetch, type SignedDeleteRequest } from "./signed-fetch-transport";
-import { isVerifiedProblemResponse, problemSummary, problemResponseEvidence, type ProblemResponseEvidence } from "./problem-response";
+import { isVerifiedMutationRejection, isVerifiedProblemResponse, problemResponseSummary, problemResponseEvidence, type ProblemResponseEvidence } from "./problem-response";
 
 const path = "/v1/uploads/{upload_ref}";
 const contract = requirePublicApiOperation(path, "delete");
@@ -24,7 +24,7 @@ const deletion = { ...operation, success: { kind: "no-content" as const, httpSta
 export type UploadDeletionResult =
   | Readonly<{ status: "committed"; httpStatus: 204 }>
   | Readonly<{ status: "rejected" | "unconfirmed"; message: string; httpStatus?: number;
-      evidence?: ProblemResponseEvidence; transportCause?: "timeout" | "network-error" }>;
+      retry?: "blocked"; evidence?: ProblemResponseEvidence; transportCause?: "timeout" | "network-error" }>;
 
 export function buildUploadDeletionUrl(api: ApiClient, ref: UploadRef): string {
   return api.url(`/v1/uploads/${ref}`);
@@ -40,15 +40,15 @@ export async function runUploadDeletion(request: SignedDeleteRequest & Readonly<
   if (result.kind === "no-content-response") return { status: "committed", httpStatus: 204 };
   const httpStatus = "httpStatus" in result ? result.httpStatus : undefined;
   const verifiedProblem = result.kind === "problem" && isVerifiedProblemResponse(result);
-  if (verifiedProblem && [400, 401, 403, 409].includes(result.httpStatus)) {
-    return { status: "rejected", httpStatus: result.httpStatus, evidence: problemResponseEvidence(result),
-      message: result.httpStatus === 409
-        ? "This Upload is attached to one or more Jobs. Remove it from Open or Closed Jobs, or delete those Jobs. Cancelled Jobs must be deleted first."
-        : `Upload deletion was rejected. ${problemSummary(result.problem)}` };
-  }
   const explanation = result.kind === "timeout" ? "The request timed out."
     : result.kind === "network-error" ? "The network request failed."
-    : verifiedProblem ? problemSummary(result.problem) : undefined;
+    : result.kind === "problem" ? problemResponseSummary(result) : undefined;
+  if (result.kind === "problem" && isVerifiedMutationRejection(result, status => [400, 401, 403, 409].includes(status))) {
+    return { status: "rejected", httpStatus: result.httpStatus, evidence: problemResponseEvidence(result),
+      // Source: the DELETE contract and ProjectPurgeInProgress prohibit further changes to this Project.
+      ...(result.problem.code === "project_purge_in_progress" ? { retry: "blocked" as const } : {}),
+      message: `Upload deletion was rejected. ${explanation}` };
+  }
   const message = verifiedProblem && httpStatus === 404
     ? "Deletion is unconfirmed. This Upload is missing, already deleted, or unavailable to this user."
     : "Upload deletion is unconfirmed. The API may have deleted it.";

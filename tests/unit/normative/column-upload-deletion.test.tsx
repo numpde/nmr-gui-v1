@@ -60,3 +60,19 @@ it("keeps recovery visible after list disappearance and only retries in the orig
   fireEvent.click(screen.getByRole("button", { name: "Forget recovery" }));
   expect(f.commands.discard).toHaveBeenCalledWith(recovery);
 });
+
+it("keeps earlier uncertainty visible but disables deletion retry for a purging Project", () => {
+  const f = fixture();
+  const recovery = { status: "unconfirmed" as const, target: { scope, upload }, retry: "blocked" as const,
+    message: "The earlier deletion remains unconfirmed. Upload deletion was rejected. Operation conflict: Permanent removal of this Project has started, so it no longer accepts changes. This request did not start the removal or save the requested changes. Retrying cannot stop removal or restore the Project. Use another Project you have access to. If removal is unexpected, contact the server administrator." };
+  render(f.show(recovery));
+  const retry = screen.getByRole<HTMLButtonElement>("button", { name: "Retry deletion" });
+  expect(retry.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Show more Deletion recovery" }));
+  expect(screen.queryByText(/Retry with this user/)).toBeNull();
+  fireEvent.click(retry);
+  expect(f.commands.retry).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert").textContent).toContain("earlier deletion remains unconfirmed");
+  fireEvent.click(screen.getByRole("button", { name: "Forget recovery" }));
+  expect(f.commands.discard).toHaveBeenCalledWith(recovery);
+});

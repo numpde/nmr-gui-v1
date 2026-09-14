@@ -93,7 +93,7 @@ export function createUploadDeletionCoordinator(ports: Ports) {
       try {
         if (result.status === "unconfirmed" || (result.status === "rejected" && attempt.resume === "unconfirmed")) {
           controller.recover(attempt, result.status === "rejected"
-            ? `The earlier deletion remains unconfirmed. ${result.message}` : result.message);
+            ? `The earlier deletion remains unconfirmed. ${result.message}` : result.message, result.retry);
         } else {
           controller.clear(attempt);
         }

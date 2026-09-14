@@ -7,7 +7,7 @@ export type UploadDeletionAttempt = Readonly<{
   status: "preparing" | "running"; target: UploadDeletionTarget; resume: "initial" | "unconfirmed";
 }>;
 export type UploadDeletionRecovery = Readonly<{
-  status: "unconfirmed"; target: UploadDeletionTarget; message: string;
+  status: "unconfirmed"; target: UploadDeletionTarget; message: string; retry?: "blocked";
 }>;
 export type UploadDeletionState = Readonly<{ status: "idle" }> | UploadDeletionAttempt | UploadDeletionRecovery;
 

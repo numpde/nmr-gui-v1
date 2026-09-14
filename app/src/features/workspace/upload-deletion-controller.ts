@@ -11,8 +11,8 @@ export function createUploadDeletionController() {
     state.publish(attempt);
     return attempt;
   }
-  function recover(candidate: UploadDeletionAttempt, message: string): void {
-    if (state.read() === candidate) state.publish({ status: "unconfirmed", target: candidate.target, message });
+  function recover(candidate: UploadDeletionAttempt, message: string, retry?: "blocked"): void {
+    if (state.read() === candidate) state.publish({ status: "unconfirmed", target: candidate.target, message, ...(retry === undefined ? {} : { retry }) });
   }
   function clear(candidate: UploadDeletionState): void {
     if (state.read() === candidate) state.publish({ status: "idle" });
@@ -21,7 +21,7 @@ export function createUploadDeletionController() {
     read: state.read, subscribe: state.subscribe, recover, clear,
     begin: (target: UploadDeletionTarget) => state.read().status === "idle" ? prepare(target, "initial") : undefined,
     retry: (candidate: UploadDeletionRecovery, scope: ProjectRequestScope) =>
-      state.read() === candidate && uploadDeletionMatchesScope(candidate.target, scope)
+      state.read() === candidate && candidate.retry !== "blocked" && uploadDeletionMatchesScope(candidate.target, scope)
         ? prepare({ ...candidate.target, scope }, "unconfirmed") : undefined,
     owns: (candidate: UploadDeletionAttempt) => state.read() === candidate,
     handoff: (candidate: UploadDeletionAttempt): UploadDeletionAttempt | undefined => {

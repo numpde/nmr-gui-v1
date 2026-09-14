@@ -128,6 +128,13 @@ export function problemSummary(problem: ApiProblem): string {
     : `${problem.title}: ${problem.detail}`;
 }
 
+/** Preserve decoded diagnostics without promoting unverified explanations into outcome evidence. */
+export function problemResponseSummary(response: ProblemResponseEvidence): string | undefined {
+  if (response.problemSource === "fallback") return undefined;
+  const summary = problemSummary(response.problem);
+  return isVerifiedProblemResponse(response) ? summary : `Unverified response explanation: ${summary}`;
+}
+
 /** Read failures may recommend another attempt; mutation callers retain their own recovery instructions. */
 export function readProblemSummary(response: Readonly<{ problem: ApiProblem; retryAfterMs?: number }>): string {
   const summary = problemSummary(response.problem);

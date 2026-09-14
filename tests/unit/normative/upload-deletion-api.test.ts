@@ -22,7 +22,7 @@ const request = { uploadRef: ref, expectedApiOrigin: api.origin, signal: new Abo
 function problem(status: 404 | 409 | 503) {
   return publicProblemResponse(requirePublicApiOperation("/v1/uploads/{upload_ref}", "delete"), status, {
     ...(status === 503 ? { type: "urn:nmr-api:problem:service-unavailable" } : {}),
-    ...(status === 409 ? { code: "upload_linked_to_job" } : {}),
+    ...(status === 409 ? { code: "upload_linked_to_job", detail: "This request did not delete the Upload because it is linked to an Open, Closed, or Cancelled Job. Before retrying, remove its links from Open or Closed Jobs, or delete the linked Jobs. Cancelled Jobs must be deleted because their links cannot be changed. Only make these changes if you intend their effects." } : {}),
     instance: `/v1/uploads/${ref}`, requestId: "delete-test"
   });
 }
@@ -51,8 +51,8 @@ it("explains verified attachment conflicts without pretending to detach Jobs", a
   const result = await runUploadDeletion(request, vi.fn(async () => problem(409)));
   expect(result).toMatchObject({ status: "rejected", httpStatus: 409 });
   if (result.status === "committed") throw new Error("Unexpected deletion.");
-  expect(result.message).toMatch(/attached.*Jobs/);
-  expect(result.message).toContain("Cancelled Jobs must be deleted first");
+  const body = await problem(409).json();
+  expect(result.message).toContain(body.detail);
 });
 
 it("does not turn missing or inaccessible Uploads into confirmed deletion", async () => {
@@ -91,4 +91,19 @@ it("keeps a response timeout distinct from a client defect in retained diagnosti
   } finally {
     vi.useRealTimers();
   }
+});
+
+
+it.each([true, false])("preserves the Project purge cause and blocks retry only with verified evidence %s", async verified => {
+  const detail = "Permanent removal of this Project has started, so it no longer accepts changes. This request did not start the removal or save the requested changes. Retrying cannot stop removal or restore the Project. Use another Project you have access to. If removal is unexpected, contact the server administrator.";
+  const response = publicProblemResponse(requirePublicApiOperation("/v1/uploads/{upload_ref}", "delete"), 409,
+    { code: "project_purge_in_progress", detail });
+  if (!verified) response.headers.delete("cache-control");
+  const result = await runUploadDeletion(request, vi.fn(async () => response));
+  expect(result.status).toBe(verified ? "rejected" : "unconfirmed");
+  if (result.status === "committed") throw new Error("Unexpected deletion.");
+  expect(result.message).toContain(detail);
+  expect(result.message).not.toContain("Cancelled Jobs");
+  expect(result).toMatchObject(verified ? { retry: "blocked" } : { status: "unconfirmed" });
+  if (!verified) expect(result.message).toContain("Unverified response explanation:");
 });
