@@ -390,14 +390,18 @@ describe("source boundary modules", () => {
           title: "Request authentication failed",
           type: "urn:nmr-api:problem:authentication-failed",
           instance: "urn:nmr-api:request:request-01HZX",
-          request_id: "request:01HZX"
+          request_id: "request:01HZX",
+          code: "authentication_failed",
+          detail: "The request could not be authenticated."
         })
       )
     ).toEqual({
       status: 401,
       title: "Request authentication failed",
       type: "urn:nmr-api:problem:authentication-failed",
-      requestId: "request:01HZX"
+      requestId: "request:01HZX",
+      code: "authentication_failed",
+      detail: "The request could not be authenticated."
     });
   });
 
@@ -618,7 +622,9 @@ describe("source boundary modules", () => {
           title: "Internal server error",
           type: "urn:nmr-api:problem:internal-error",
           instance: "urn:nmr-api:request:failed",
-          request_id: requestId
+          request_id: requestId,
+          code: "internal_error",
+          detail: "The request could not be completed."
         })
       );
 
@@ -691,7 +697,9 @@ describe("source boundary modules", () => {
       title: "Authorization denied",
       type: "urn:nmr-api:problem:authorization-denied",
       instance: "urn:nmr-api:request:req-403",
-      request_id: "req-403"
+      request_id: "req-403",
+      code: "authorization_denied",
+      detail: "The request is not authorized."
     };
     expect(
       getJobCreateOperation().problemResponse.decode(
@@ -704,7 +712,9 @@ describe("source boundary modules", () => {
       { ...complete, status: 404 },
       { ...complete, instance: undefined },
       { ...complete, request_id: undefined },
-      { ...complete, detail: "unexpected detail" },
+      { ...complete, detail: undefined },
+      { ...complete, code: undefined },
+      { ...complete, extra: true },
       { ...complete, code: "unexpected_code" }
     ]) {
       expect(
