@@ -104,6 +104,12 @@ test("qualifies one signed Job lifecycle in the panel workspace against the real
     await selectProvider(page, cancelledJobRef);
     await cancelJob(page, cancelledJobRef);
 
+    const uncertainCancellationRef = await createAndOpenJob(page, {
+      description: "Signed lifecycle uncertain cancellation candidate",
+      specification: '{"fixture":"signed-job-lifecycle","candidate":"uncertain-cancel"}'
+    });
+    await qualifyLostCancellation(page, uncertainCancellationRef);
+
     const deletedJobRef = await createAndOpenJob(page, {
       description: "Signed lifecycle deletion candidate",
       specification: '{"fixture":"signed-job-lifecycle","candidate":"delete"}'
@@ -360,6 +366,31 @@ async function cancelJob(page, jobRef) {
   await page.getByRole("button", { name: `Confirm cancellation for ${jobRef}` }).click();
   const attempt = page.getByRole("region", { name: "Cancellation attempt" });
   await assertVisible(attempt.getByText("Cancelled", { exact: true }));
+}
+
+async function qualifyLostCancellation(page, jobRef) {
+  const url = `${EXPECTED_ORIGIN}/v1/jobs/${jobRef}/cancellation`;
+  const requests = [];
+  const count = request => { if (request.method() === "PUT" && request.url().endsWith("/cancellation")) requests.push(request.url()); };
+  page.on("request", count);
+  try {
+    await page.getByRole("button", { name: "Cancel Job", exact: true }).click();
+    await replaceSuccessResponse(page, url, "PUT", 200, () =>
+      page.getByRole("button", { name: `Confirm cancellation for ${jobRef}`, exact: true }).click());
+    const recovery = page.getByRole("region", { name: "Cancellation attempt", exact: true });
+    await assertVisible(recovery.getByText(/The Job may already be cancelled\./));
+    await assertVisible(recovery.getByRole("button", { name: "Retry same cancellation", exact: true }));
+    console.log("Lost cancellation response screen:", await recovery.innerText());
+    assert.deepEqual(requests, [url]);
+    await refreshJobs(page);
+    await assertStateFact(jobOption(page, jobRef), "Cancelled");
+    await assertVisible(recovery.getByText(/A current Job observation confirms cancellation\./));
+    console.log("Observed cancellation recovery screen:", await recovery.innerText());
+    await recovery.getByRole("button", { name: "Accept observed cancellation", exact: true }).click();
+    await assertCount(recovery.getByRole("button", { name: "Retry same cancellation", exact: true }), 0);
+    await assertStateFact(jobOption(page, jobRef), "Cancelled");
+    assert.deepEqual(requests, [url], "Reading and accepting observed cancellation must not repeat the PUT.");
+  } finally { page.off("request", count); }
 }
 
 async function deleteJob(page, jobRef) {
