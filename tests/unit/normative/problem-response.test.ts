@@ -81,3 +81,15 @@ it.each(["overlap", "extra-assertion"])("refuses overlapping or unsupported deta
   if (invalid === "extra-assertion") Object.assign(fixed, { additionalProperties: false });
   expect(() => createOperationProblemResponseContract(operation)).toThrow();
 });
+
+it.each(["Explanation of the response.", 42])("admits only textual Problem description annotations: %s", description => {
+  const { operation, body } = detailVariants();
+  const responses = operation.responses as Record<string, ResponseShape>;
+  Object.assign(responses["400"]!.content["application/problem+json"].schema, { description });
+  if (typeof description !== "string") {
+    expect(() => createOperationProblemResponseContract(operation)).toThrow();
+  } else {
+    expect(createOperationProblemResponseContract(operation).decode(400, "application/problem+json", JSON.stringify(body)).source)
+      .toBe("problem-json");
+  }
+});

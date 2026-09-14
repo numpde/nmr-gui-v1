@@ -413,8 +413,10 @@ function readInlineProblemResponse(
       "properties",
       "required",
       "type",
+      ...("description" in schema ? ["description"] : []),
       ...("oneOf" in schema ? ["oneOf"] : [])
     ]) ||
+    ("description" in schema && typeof schema.description !== "string") ||
     schema.additionalProperties !== false ||
     schema.type !== "object" ||
     !isRecord(schema.properties)
