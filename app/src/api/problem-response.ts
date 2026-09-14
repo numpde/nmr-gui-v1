@@ -250,6 +250,7 @@ function isContractProblemJson(
   return !inputProblem || (
     typeof value.code === "string" &&
     response.codes.includes(value.code) &&
+    (!response.fixedDetails?.has(value.code) || response.fixedDetails.get(value.code) === value.detail) &&
     response.detail?.matches(value.detail) === true &&
     isWellFormedUnicode(value.detail) &&
     utf8ByteLength(value.detail) <= response.detail.maxUtf8Bytes
@@ -353,6 +354,7 @@ type InlineProblemResponse = Readonly<{
   instance: StringBounds;
   codes: readonly string[];
   detail?: DisallowedStringPattern;
+  fixedDetails?: ReadonlyMap<string, string>;
 }>;
 
 /** Each alternative must retain its own type; status alone cannot select a meaning. */
@@ -410,7 +412,8 @@ function readInlineProblemResponse(
       "additionalProperties",
       "properties",
       "required",
-      "type"
+      "type",
+      ...("oneOf" in schema ? ["oneOf"] : [])
     ]) ||
     schema.additionalProperties !== false ||
     schema.type !== "object" ||
@@ -441,7 +444,7 @@ function readInlineProblemResponse(
     const type = readNonEmptyStringConst(properties.type);
     const title = readNonEmptyStringConst(properties.title);
     if (type === undefined || title === undefined) return undefined;
-    if (!input) return { status, type, title, requestId, instance, codes: [] };
+    if (!input) return "oneOf" in schema ? undefined : { status, type, title, requestId, instance, codes: [] };
     if (!isRecord(properties.code) || !Array.isArray(properties.code.enum)) {
       return undefined;
     }
@@ -457,12 +460,47 @@ function readInlineProblemResponse(
       title,
       requestId,
       instance,
-      codes: [...codes] as string[],
-      detail: requireDisallowedStringPattern(properties.detail)
+      detail: requireDisallowedStringPattern(properties.detail),
+      ...readProblemCodeConstraints(schema.oneOf, codes)
     };
   } catch {
     return undefined;
   }
+}
+
+/** Admit the contract's disjoint code partition without widening fixed explanations. */
+function readProblemCodeConstraints(
+  value: unknown,
+  codes: readonly string[]
+): Pick<InlineProblemResponse, "codes" | "fixedDetails"> {
+  if (value === undefined) return { codes: [...codes] };
+  if (!Array.isArray(value) || value.length === 0) throw incompatibleProblemContract();
+  const admittedCodes: string[] = [];
+  const fixed = new Map<string, string>();
+  for (const branch of value) {
+    if (!isRecord(branch) || !isRecord(branch.properties)) throw incompatibleProblemContract();
+    const { code, detail } = branch.properties;
+    if (!isRecord(code)) throw incompatibleProblemContract();
+    if (hasExactKeys(branch, ["properties"]) &&
+      hasExactKeys(branch.properties, ["code"]) && hasExactKeys(code, ["enum"]) &&
+      Array.isArray(code.enum) && code.enum.length > 0 && code.enum.every(item => typeof item === "string")) {
+      admittedCodes.push(...code.enum);
+    } else if (hasExactKeys(branch, ["properties", "required"]) &&
+      sameStringSet(branch.required, ["code", "detail"]) &&
+      hasExactKeys(branch.properties, ["code", "detail"]) &&
+      hasExactKeys(code, ["const"]) && isRecord(detail) && hasExactKeys(detail, ["const"])) {
+      const fixedCode = readNonEmptyStringConst(code);
+      const fixedDetail = readNonEmptyStringConst(detail);
+      if (fixedCode === undefined || fixedDetail === undefined) throw incompatibleProblemContract();
+      admittedCodes.push(fixedCode);
+      fixed.set(fixedCode, fixedDetail);
+    } else {
+      throw incompatibleProblemContract();
+    }
+  }
+  if (new Set(admittedCodes).size !== admittedCodes.length ||
+    !admittedCodes.every(code => codes.includes(code))) throw incompatibleProblemContract();
+  return { codes: admittedCodes, fixedDetails: fixed };
 }
 
 function isNoStoreHeader(value: unknown): boolean {

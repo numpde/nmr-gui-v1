@@ -40,3 +40,44 @@ it.each(["duplicate", "wrong-status", "empty"])("refuses ambiguous or invalid pr
   };
   expect(() => createOperationProblemResponseContract(operation)).toThrow();
 });
+
+function detailVariants() {
+  const operation = structuredClone(requirePublicApiOperation("/v1/uploads", "post"));
+  const responses = operation.responses as Record<string, ResponseShape>;
+  const schema = responses["400"]!.content["application/problem+json"].schema;
+  if (!("properties" in schema)) throw new Error("Expected an inline input Problem.");
+  const codes = (schema.properties.code as unknown as { enum: string[] }).enum;
+  const fixedCode = codes[0]!;
+  const detail = "This attempt was refused before the operation started.";
+  const variable = { properties: { code: { enum: codes.slice(1) } } };
+  const fixed = { required: ["code", "detail"], properties: { code: { const: fixedCode }, detail: { const: detail } } };
+  const branches = [variable, fixed];
+  Object.assign(schema, { oneOf: branches });
+  const body = { status: 400, type: schema.properties.type!.const, title: schema.properties.title!.const,
+    request_id: "request-detail", instance: "/v1/uploads", code: fixedCode, detail };
+  return { operation, body, codes, variable, fixed, branches };
+}
+
+it.each(["fixed", "variable", "wrong-detail"])("preserves code-specific detail constraints: %s", variant => {
+  const { operation, body, codes } = detailVariants();
+  if (variant === "variable") body.code = codes[1]!;
+  if (variant !== "fixed") body.detail = "A different explanation.";
+  const decoded = createOperationProblemResponseContract(operation).decode(400, "application/problem+json", JSON.stringify(body));
+  expect(decoded.source).toBe(variant === "wrong-detail" ? "informative-problem-json" : "problem-json");
+  expect(decoded.problem.detail).toBe(body.detail);
+});
+
+it("does not widen a code set narrowed by detail alternatives", () => {
+  const { operation, body, variable, branches } = detailVariants();
+  body.code = variable.properties.code.enum[0]!;
+  branches.shift();
+  const decoded = createOperationProblemResponseContract(operation).decode(400, "application/problem+json", JSON.stringify(body));
+  expect(decoded.source).not.toBe("problem-json");
+});
+
+it.each(["overlap", "extra-assertion"])("refuses overlapping or unsupported detail constraints: %s", invalid => {
+  const { operation, body, variable, fixed } = detailVariants();
+  if (invalid === "overlap") variable.properties.code.enum.push(body.code);
+  if (invalid === "extra-assertion") Object.assign(fixed, { additionalProperties: false });
+  expect(() => createOperationProblemResponseContract(operation)).toThrow();
+});
