@@ -1,5 +1,9 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { publicApiResponse } from "../helpers/public-api-response";
+import { publicProblemBody, publicProblemResponse } from "../helpers/public-problem-response";
+import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
+
+const JOB_LIST_PROBLEMS = requirePublicApiOperation("/v1/jobs", "get");
 
 import {
   executeSignedJsonFetch as executeSignedJsonFetchWithMethod,
@@ -266,11 +270,7 @@ describe("signed fetch transport", () => {
 
   it("keeps a definitive Problem while reporting cache-policy drift", async () => {
     const response = publicApiResponse(JSON.stringify({
-      status: 403,
-      title: "Authorization denied",
-      type: "urn:nmr-api:problem:authorization-denied",
-      instance: "urn:nmr-api:request:req-403",
-      request_id: "req-403"
+      ...publicProblemBody(JOB_LIST_PROBLEMS, 403, { requestId: "req-403" })
     }), {
       status: 403,
       headers: {
@@ -289,7 +289,9 @@ describe("signed fetch transport", () => {
         status: 403,
         title: "Authorization denied",
         type: "urn:nmr-api:problem:authorization-denied",
-        requestId: "req-403"
+        requestId: "req-403",
+        code: publicProblemBody(JOB_LIST_PROBLEMS, 403).code,
+        detail: publicProblemBody(JOB_LIST_PROBLEMS, 403).detail
       },
       contractIssues: ["cache-control"]
     });
@@ -297,11 +299,7 @@ describe("signed fetch transport", () => {
 
   it("keeps a declared Problem while reporting topology drift", async () => {
     const response = new Response(JSON.stringify({
-      status: 403,
-      title: "Authorization denied",
-      type: "urn:nmr-api:problem:authorization-denied",
-      instance: "urn:nmr-api:request:req-403",
-      request_id: "req-403"
+      ...publicProblemBody(JOB_LIST_PROBLEMS, 403, { requestId: "req-403" })
     }), {
       status: 403,
       headers: {
@@ -362,11 +360,7 @@ describe("signed fetch transport", () => {
     "reports missing, invalid, or conflicting response correlation: header=%s body=%s",
     async (headerRequestId, bodyRequestId) => {
       const response = publicApiResponse(JSON.stringify({
-        status: 403,
-        title: "Authorization denied",
-        type: "urn:nmr-api:problem:authorization-denied",
-        instance: "urn:nmr-api:request:req-403",
-        request_id: bodyRequestId
+        ...publicProblemBody(JOB_LIST_PROBLEMS, 403, { requestId: bodyRequestId })
       }), {
         status: 403,
         headers: {
@@ -388,16 +382,12 @@ describe("signed fetch transport", () => {
   );
 
   it.each([
-    { detail: "unexpected detail" },
+    { detail: 42 },
     { code: "unexpected_code" },
     { extra: true }
-  ])("reports an undeclared Problem field: %j", async (field) => {
+  ])("reports an invalid or undeclared Problem field: %j", async (field) => {
     const response = publicApiResponse(JSON.stringify({
-      status: 403,
-      title: "Authorization denied",
-      type: "urn:nmr-api:problem:authorization-denied",
-      instance: "urn:nmr-api:request:req-403",
-      request_id: "req-403",
+      ...publicProblemBody(JOB_LIST_PROBLEMS, 403, { requestId: "req-403" }),
       ...field
     }), {
       status: 403,
@@ -690,22 +680,9 @@ describe("signed fetch transport", () => {
   });
 
   it("preserves non-success Problems in the no-content lane", async () => {
-    const response = publicApiResponse(
-      JSON.stringify({
-        status: 401,
-        title: "Request authentication failed",
-        type: "urn:nmr-api:problem:authentication-failed",
-        instance: "urn:nmr-api:request:test",
-        request_id: "request:test"
-      }),
-      {
-        status: 401,
-        headers: {
-          "content-type": "application/problem+json",
-          "cache-control": "no-store",
-          "x-request-id": "request:test"
-        }
-      }
+    const response = publicProblemResponse(
+      requirePublicApiOperation(getAuthenticationVerificationOperation().pathTemplate, "get"),
+      401, { requestId: "request:test" }
     );
 
     await expect(
