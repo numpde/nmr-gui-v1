@@ -195,9 +195,36 @@ async function createAndOpenJob(page, { description, specification, loseResponse
   if (loseResponse) await qualifyLostJobCreate(page, createPanel, description, specification);
   else await createPanel.getByRole("button", { name: "Create job" }).click();
   const jobRef = await createPanel.locator('code[title^="job:"]').first().getAttribute("title");
+  if (loseResponse) await qualifyCreatedJobReadFailure(page, createPanel, jobRef);
   await refreshJobs(page);
   await openJob(page, jobRef);
   return jobRef;
+}
+
+async function qualifyCreatedJobReadFailure(page, panel, jobRef) {
+  const path = `/v1/jobs/${jobRef}`;
+  let createCount = 0;
+  const count = request => {
+    if (request.method() === "POST" && request.url() === `${EXPECTED_ORIGIN}/v1/jobs`) createCount += 1;
+  };
+  page.on("request", count);
+  try {
+    await replaceSuccessResponse(page, `${EXPECTED_ORIGIN}${path}`, "GET", 200,
+      () => panel.getByRole("button", { name: "Open created Job", exact: true }).click());
+    const failure = panel.getByRole("alert");
+    await assertVisible(failure);
+    assert.match(await failure.innerText(), /^Could not load the created Job’s details\./);
+    await assertVisible(panel.getByText(/^Already submitted \(200\):/));
+    assert.equal(await panel.locator('code[title^="job:"]').first().getAttribute("title"), jobRef);
+    await assertCount(panel.getByRole("button", { name: "Retry same submission", exact: true }), 0);
+    console.log("Created Job read-failure screen:", await panel.innerText());
+    await runAndRequireSuccess(page, "GET", path, () =>
+      panel.getByRole("button", { name: "Open created Job", exact: true }).click());
+    await failure.waitFor({ state: "detached" });
+    await assertVisible(page.getByRole("region", { name: "Selected Job details", exact: true }).getByLabel(jobRef, { exact: true }));
+    await page.locator('button[aria-busy="true"]').first().waitFor({ state: "detached" });
+    assert.equal(createCount, 0, "A failed supplementary read must never resubmit creation.");
+  } finally { page.off("request", count); }
 }
 
 async function qualifyLostJobCreate(page, panel, description, specification) {
