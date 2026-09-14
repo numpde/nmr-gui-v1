@@ -100,7 +100,7 @@ test("qualifies one signed Job lifecycle in the panel workspace against the real
       description: "Signed lifecycle cancellation candidate",
       specification: '{"fixture":"signed-job-lifecycle","candidate":"cancel"}'
     });
-    await updateDescription(page, UPDATED_DESCRIPTION);
+    await updateDescription(page, cancelledJobRef, UPDATED_DESCRIPTION);
     await selectProvider(page, cancelledJobRef);
     await cancelJob(page, cancelledJobRef);
 
@@ -237,11 +237,35 @@ async function openJob(page, jobRef) {
   await assertVisible(page.getByRole("region", { name: "Selected Job details" }));
 }
 
-async function updateDescription(page, description) {
+async function updateDescription(page, jobRef, description) {
   const details = page.getByRole("region", { name: "Selected Job details" });
-  await details.getByLabel("Human description").fill(description);
-  await details.getByRole("button", { name: "Save description" }).click();
-  await assertVisible(details.getByText("Description saved.", { exact: true }));
+  const input = details.getByLabel("Human description");
+  const save = details.getByRole("button", { name: "Save description", exact: true });
+  const firstDescription = `${description} (first update)`;
+  const url = `${EXPECTED_ORIGIN}/v1/jobs/${jobRef}`;
+  let patchCount = 0;
+  const count = request => {
+    if (request.method() === "PATCH" && request.url() === url) patchCount += 1;
+  };
+  page.on("request", count);
+  try {
+    await input.fill(firstDescription);
+    await replaceSuccessResponse(page, url, "PATCH", 200, () => save.click());
+    await assertVisible(details.getByText(/Refresh jobs to read the current description before saving again. Your draft is preserved./));
+    assert.equal(await input.inputValue(), firstDescription);
+    assert.equal(await save.isDisabled(), true);
+    console.log("Description recovery screen:", await details.locator("#job-description-status").innerText());
+    await refreshJobs(page);
+    await assertVisible(details.getByText("The requested description is now current.", { exact: true }));
+    await assertVisible(jobOption(page, jobRef).getByText(firstDescription, { exact: true }));
+    assert.equal(await input.inputValue(), firstDescription);
+    await assertCount(details.getByRole("button", { name: "Pause description recovery", exact: true }), 0);
+    assert.equal(patchCount, 1, "Description reconciliation must read back without replaying PATCH.");
+    await input.fill(description);
+    await runAndRequireSuccess(page, "PATCH", `/v1/jobs/${jobRef}`, () => save.click());
+    await assertVisible(details.getByText("Description saved.", { exact: true }));
+    assert.equal(patchCount, 2, "Only a deliberate save may send the next description PATCH.");
+  } finally { page.off("request", count); }
 }
 
 async function selectProvider(page, jobRef, loseResponse = false) {
