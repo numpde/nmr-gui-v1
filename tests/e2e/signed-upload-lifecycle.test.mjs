@@ -4,6 +4,7 @@ import { access, readFile } from "node:fs/promises";
 import test from "node:test";
 import { chromium } from "playwright";
 import { build } from "vite";
+import { ZipReader, Uint8ArrayReader, Uint8ArrayWriter } from "@zip.js/zip.js";
 
 test("browser publishes, recovers and attaches bytes against the real Upload store", {
   timeout: 90_000
@@ -42,9 +43,6 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     // Include every byte value and cross common buffer boundaries.
     const bytes = Buffer.from(Array.from({ length: 65_793 }, (_, index) => index % 256));
     const contentHash = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
-    await page.getByLabel("Upload proof file", { exact: true }).setInputFiles({
-      name: "upload-proof.bin", mimeType: "application/octet-stream", buffer: bytes
-    });
     await page.getByLabel("Credential JSON", { exact: true }).fill(credentialText);
     await page.getByRole("button", { name: "Import", exact: true }).click();
     await page.getByRole("button", { name: /^Show projects for / }).locator("..").click();
@@ -61,6 +59,20 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
       await uploadsColumn.getByLabel("Upload description", { exact: true }).fill(
         losePublication ? "GUI lost publication response" : "GUI byte proof"
       );
+      await uploadsColumn.getByRole("button", { name: "Upload file", exact: true }).and(page.locator(":enabled")).waitFor();
+      const prepared = Buffer.from(await uploadsColumn.getByLabel("Choose file to upload", { exact: true }).evaluate(
+        async input => Array.from(new Uint8Array(await input.files[0].arrayBuffer()))
+      ));
+      const archive = new ZipReader(new Uint8ArrayReader(prepared), { useWebWorkers: false });
+      try {
+        const entries = await archive.getEntries();
+        assert.deepEqual(entries.map(entry => entry.filename), ["gui-upload-proof.bin"]);
+        assert.deepEqual(Buffer.from(await entries[0].getData(new Uint8ArrayWriter())), bytes);
+      } finally { await archive.close(); }
+      const archiveHash = `sha256:${createHash("sha256").update(prepared).digest("hex")}`;
+      await page.getByLabel("Upload proof file", { exact: true }).setInputFiles({
+        name: "expected-upload.zip", mimeType: "application/zip", buffer: prepared
+      });
       const submit = () => uploadsColumn.getByRole("button", { name: "Upload file", exact: true }).click();
       const [response] = await Promise.all([
         page.waitForResponse((response) => response.request().method() === "POST" && response.url() === `${origin}/v1/uploads`),
@@ -82,12 +94,12 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
       // accidental admission contention outside the controlled retry scenario.
       await page.locator('button[aria-busy="true"]').first().waitFor({ state: "detached" });
       const metadata = await page.evaluate((ref) => window.uploadProof.readMetadata(ref), receipt.upload_ref);
-      assert.equal(metadata.content_hash, contentHash);
-      assert.equal(metadata.byte_length, bytes.length);
+      assert.equal(metadata.content_hash, archiveHash);
+      assert.equal(metadata.byte_length, prepared.length);
       const downloaded = await page.evaluate((ref) => window.uploadProof.download(ref), receipt.upload_ref);
-      assert.deepEqual(downloaded, { byteLength: bytes.length, contentHash, bytesEqual: true });
+      assert.deepEqual(downloaded, { byteLength: prepared.length, contentHash: archiveHash, bytesEqual: true });
       const replay = await page.evaluate((ref) => window.uploadProof.finalize(ref), receipt.upload_ref);
-      assert.deepEqual(replay, { uploadRef: receipt.upload_ref, byteLength: bytes.length, contentHash, replayed: true });
+      assert.deepEqual(replay, { uploadRef: receipt.upload_ref, byteLength: prepared.length, contentHash: archiveHash, replayed: true });
     }
     t.diagnostic("Production Uploads column published and recovered exact bytes in the real store.");
 
@@ -181,7 +193,7 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     assert.deepEqual(detachedSet.upload_refs, [guiUploadRefs[1]]);
     t.diagnostic("Production detachment removed only the selected Upload from the complete set.");
     console.log("Upload proof facts:", JSON.stringify({
-      jobRef, guiUploadRefs, byteLength: bytes.length, contentHash
+      jobRef, guiUploadRefs, sourceByteLength: bytes.length, sourceContentHash: contentHash
     }));
   } finally {
     await browser.close();
