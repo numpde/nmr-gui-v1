@@ -3,6 +3,7 @@ import { createHash, X509Certificate } from "node:crypto";
 import { access, readFile } from "node:fs/promises";
 import test from "node:test";
 import { replaceSuccessResponse } from "./response-loss.mjs";
+import { qualifyUploadDeletion } from "./signed-upload-deletion-proof.mjs";
 import { chromium } from "playwright";
 import { build } from "vite";
 import { ZipReader, Uint8ArrayReader, Uint8ArrayWriter } from "@zip.js/zip.js";
@@ -193,6 +194,7 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     const detachedSet = await page.evaluate((ref) => window.uploadProof.readAttachments(ref), jobRef);
     assert.deepEqual(detachedSet.upload_refs, [guiUploadRefs[1]]);
     t.diagnostic("Production detachment removed only the selected Upload from the complete set.");
+    await qualifyUploadDeletion({ page, origin, jobRef, refs: guiUploadRefs });
     console.log("Upload proof facts:", JSON.stringify({
       jobRef, guiUploadRefs, sourceByteLength: bytes.length, sourceContentHash: contentHash
     }));
