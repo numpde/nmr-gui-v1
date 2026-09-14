@@ -75,6 +75,13 @@ test("qualifies one signed Job lifecycle in the panel workspace against the real
       specification: SUCCESSFUL_SPECIFICATION
     });
     await selectProvider(page, successfulJobRef);
+    await assertStateFact(jobOption(page, successfulJobRef), "Closed");
+    await runAndRequireSuccess(page, "PUT", `/v1/jobs/${successfulJobRef}/state`, () =>
+      page.getByRole("button", { name: "Reopen Job", exact: true }).click()
+    );
+    await assertVisible(page.getByRole("button", { name: "Close Job", exact: true }));
+    await refreshJobs(page);
+    await assertStateFact(jobOption(page, successfulJobRef), "Open");
     const completedExecution = await driveProviderExecutionToCompletion(
       page,
       providerRequests,
