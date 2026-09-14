@@ -1,5 +1,6 @@
+import { publicProblemBody } from "../helpers/public-problem-response";
 import { expect, it } from "vitest";
-import { createOperationProblemResponseContract } from "../../../src/api/problem-response";
+import { problemSummary, readProblemSummary, createOperationProblemResponseContract } from "../../../src/api/problem-response";
 import { PUBLIC_CONTRACT_SOURCE, requirePublicApiOperation } from "../../../src/api/public-contract-source";
 
 type InlineSchema = { properties: Record<string, { const: string | number; enum?: string[] }> };
@@ -123,4 +124,15 @@ it("refuses unsupported conditional upload assertions", () => {
   const { operation, rule } = conditionalUpload();
   Object.assign(rule.then, { additionalProperties: false });
   expect(() => createOperationProblemResponseContract(operation)).toThrow();
+});
+
+it("summarizes distinct disclosed causes without appending a status-based explanation", () => {
+  const { operation, base, uncertain } = variants();
+  for (const schema of [base, uncertain]) {
+    const body = publicProblemBody(operation, 503, { type: String(schema.properties.type!.const) });
+    const decoded = createOperationProblemResponseContract(operation).decode(503, "application/problem+json", JSON.stringify(body));
+    expect(problemSummary(decoded.problem)).toBe(`${body.title}: ${body.detail}`);
+    expect(readProblemSummary({ problem: decoded.problem, retryAfterMs: 1500 }))
+      .toBe(`${body.title}: ${body.detail} Wait at least 2 seconds before retrying.`);
+  }
 });

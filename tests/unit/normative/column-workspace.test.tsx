@@ -94,12 +94,12 @@ function expectProviderDirectoryOnly(
 }
 
 describe("ColumnWorkspace", () => {
-  it.each(["jobs", "analyses"] as const)("names the manual recovery action for a temporary %s failure", (subject) => {
+  it.each(["jobs", "analyses"] as const)("names the read control and respects Retry-After without guessing a %s failure cause", (subject) => {
     const failure = discoveryFailureFromResult({ status: "problem", httpStatus: 429,
       problemSource: "fallback", problem: { status: 429, title: "HTTP 429" }, retryAfterMs: 60_000 }, []);
     const text = columnFailureMessage(subject, failure as Parameters<typeof columnFailureMessage>[1]);
     expect(text).toContain(`Could not load ${subject}`);
-    expect(text).toContain("limiting requests");
+    expect(text).not.toContain("limiting requests");
     expect(text).toContain("60 seconds");
     expect(text).toContain(`Select Refresh ${subject}`);
     expect(text).not.toMatch(/shortly|automatically/);

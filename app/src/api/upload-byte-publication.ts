@@ -1,4 +1,3 @@
-import { temporaryServiceExplanation } from "./problem-response";
 import type { UploadPublicationGrant } from "./upload-transfer-api";
 
 export type UploadBytePublicationResult =
@@ -30,9 +29,8 @@ export async function runUploadBytePublication(request: Readonly<{
   } catch {
     // Cleanup cannot retract the publication status already received from the store.
   }
-  const explanation = temporaryServiceExplanation(response.status);
   return response.status === 201 ? { status: "success", httpStatus: 201 } : {
       status: "unconfirmed", httpStatus: response.status,
-      message: `The upload service returned HTTP ${response.status}.${explanation === undefined ? "" : ` ${explanation}`} The file may have arrived. Select Finalize upload to check the received file and finish the upload.`
+      message: `The upload service returned HTTP ${response.status}. The file may have arrived. Select Finalize upload to check the received file and finish the upload.`
   };
 }

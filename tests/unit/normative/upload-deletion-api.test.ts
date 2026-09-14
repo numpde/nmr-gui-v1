@@ -67,11 +67,15 @@ it.each([404, 409])("does not infer an Upload condition from an unverified HTTP 
   expect(result.message).not.toMatch(/attached|missing|unavailable to this user/);
 });
 
-it("preserves uncertainty on transport failure and explains service unavailability", async () => {
+it("preserves uncertainty and the verified disclosed cause without status-based guesses", async () => {
   expect(await runUploadDeletion(request, vi.fn(async () => { throw new TypeError("network failed"); })))
     .toMatchObject({ status: "unconfirmed", transportCause: "network-error", message: expect.stringContaining("network request failed") });
-  expect(await runUploadDeletion(request, vi.fn(async () => problem(503))))
-    .toMatchObject({ status: "unconfirmed", message: expect.stringMatching(/service.*unavailable/i) });
+  const response = problem(503);
+  const body = await response.clone().json();
+  expect(await runUploadDeletion(request, vi.fn(async () => response)))
+    .toMatchObject({ status: "unconfirmed", message: expect.stringContaining(`${body.title}: ${body.detail}`) });
+  expect(await runUploadDeletion(request, vi.fn(async () => new Response("proxy error", { status: 503 }))))
+    .toMatchObject({ status: "unconfirmed", message: "Upload deletion is unconfirmed. The API may have deleted it." });
 });
 
 

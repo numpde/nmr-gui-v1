@@ -6,7 +6,7 @@ import { requirePublicApiOperation } from "./public-contract-source";
 import { admitPublicApiOperation, jsonApiOperation, operationRequiresNmrHttpSignatures } from "./public-operation-contract";
 import { hasStandardNoStoreHeaders } from "./standard-json-response";
 import { executeSignedNoContentFetch, type SignedDeleteRequest } from "./signed-fetch-transport";
-import { isVerifiedProblemResponse, problemSummary, problemResponseEvidence, temporaryServiceExplanation, type ProblemResponseEvidence } from "./problem-response";
+import { isVerifiedProblemResponse, problemSummary, problemResponseEvidence, type ProblemResponseEvidence } from "./problem-response";
 
 const path = "/v1/uploads/{upload_ref}";
 const contract = requirePublicApiOperation(path, "delete");
@@ -48,7 +48,7 @@ export async function runUploadDeletion(request: SignedDeleteRequest & Readonly<
   }
   const explanation = result.kind === "timeout" ? "The request timed out."
     : result.kind === "network-error" ? "The network request failed."
-    : temporaryServiceExplanation(httpStatus);
+    : verifiedProblem ? problemSummary(result.problem) : undefined;
   const message = verifiedProblem && httpStatus === 404
     ? "Deletion is unconfirmed. This Upload is missing, already deleted, or unavailable to this user."
     : "Upload deletion is unconfirmed. The API may have deleted it.";

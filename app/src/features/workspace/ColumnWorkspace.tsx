@@ -1,6 +1,5 @@
 import { uploadDeletionIsActive } from "./upload-deletion-state";
 import { jobSelectionEditCanBegin, jobSelectionEditIsActive } from "./job-selection-edit";
-import { temporaryServiceExplanation } from "../../api/problem-response";
 import { ColumnJobMembershipFact } from "./ColumnJobMembershipFact";
 import { ColumnJobUploadSet } from "./ColumnJobUploadSet";
 import { ColumnUploadTransfer } from "./ColumnUploadTransfer";
@@ -1466,8 +1465,7 @@ export function columnFailureMessage(
   }
   if (state.status === "problem") {
     const message = `${prefix} ${state.title}`;
-    return temporaryServiceExplanation(state.httpStatus) === undefined ? message
-      : `${message}${/[.!?]$/.test(message) ? "" : "."} Select Refresh ${subject} to try again.`;
+    return `${message}${/[.!?]$/.test(message) ? "" : "."} Select Refresh ${subject} to read again.`;
   }
   if (state.status === "timeout" || state.status === "network-error") {
     return `${prefix} ${state.message}`;

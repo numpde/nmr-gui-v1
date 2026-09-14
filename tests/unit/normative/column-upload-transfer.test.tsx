@@ -42,7 +42,7 @@ it("requires a fresh File after completion and resets inputs when the Project ch
   expect(screen.getByText("Choose file")).toBeTruthy();
 });
 
-it("explains a temporary API failure without losing upload uncertainty or disclosing response detail", () => {
+it("reports an unverifiable API response without inventing its cause or losing upload uncertainty", () => {
   const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1,
     principalRef: principalRef("principal:owner"), projectRef: projectRef("project:alpha") };
   const commands = { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() };
@@ -58,7 +58,7 @@ it("explains a temporary API failure without losing upload uncertainty or disclo
   const text = screen.getByRole("alert").textContent!;
   expect(text).toContain("503");
   expect(text).toMatch(/API may have accepted/);
-  expect(text).toMatch(/may be busy/);
+  expect(text).not.toMatch(/may be busy|required service|limiting requests/);
   expect(text).not.toContain("private-response");
   expect(text).not.toMatch(/try again|retry automatically/i);
   expect(screen.getByRole("button", { name: "Retry upload step" })).toBeTruthy();

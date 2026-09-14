@@ -1539,7 +1539,7 @@ describe("Workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(screen.getByText(
         "Verification request failed (HTTP 502): Gateway could not reach the NMR API: " +
-          "The API is unavailable or is not connected to the edge network. A service needed to handle the request returned an invalid response. Wait at least 60 seconds before retrying."
+          "The API is unavailable or is not connected to the edge network. Wait at least 60 seconds before retrying."
       )).toBeTruthy();
     });
   });
@@ -5976,7 +5976,7 @@ describe("Workspace credential and signed workflows", () => {
     await selectProjectScope(user);
     await user.click(await screen.findByRole("button", { name: "Load more jobs" }));
     await waitFor(() =>
-      expect(screen.getByText("Problem (503): Job page [redacted] failed. The service may be busy or a required service may be unavailable. Wait at least 60 seconds before retrying.")).toBeTruthy()
+      expect(screen.getByText("Problem (503): Job page [redacted] failed. Wait at least 60 seconds before retrying.")).toBeTruthy()
     );
     const developerDetails = screen.getByLabelText(
       "Request and response details"

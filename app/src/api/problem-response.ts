@@ -121,34 +121,21 @@ export function isVerifiedMutationRejection(
   return isVerifiedProblemResponse(response) && isDefinitiveRejection(response.httpStatus);
 }
 
+/** Report the disclosed cause without inferring a second cause from its HTTP status. */
 export function problemSummary(problem: ApiProblem): string {
-  const summary = problem.detail === undefined
+  return problem.detail === undefined
     ? problem.title
     : `${problem.title}: ${problem.detail}`;
-  const explanation = temporaryServiceExplanation(problem.status);
-  if (explanation === undefined) return summary;
-  const punctuation = /[.!?]$/.test(summary) ? "" : ".";
-  return `${summary}${punctuation} ${explanation}`;
 }
 
 /** Read failures may recommend another attempt; mutation callers retain their own recovery instructions. */
 export function readProblemSummary(response: Readonly<{ problem: ApiProblem; retryAfterMs?: number }>): string {
   const summary = problemSummary(response.problem);
-  if (temporaryServiceExplanation(response.problem.status) === undefined) return summary;
   if (response.retryAfterMs !== undefined && response.retryAfterMs > 0) {
-    return `${summary} Wait at least ${Math.ceil(response.retryAfterMs / 1000)} seconds before retrying.`;
+    const punctuation = /[.!?]$/.test(summary) ? "" : ".";
+    return `${summary}${punctuation} Wait at least ${Math.ceil(response.retryAfterMs / 1000)} seconds before retrying.`;
   }
   return summary;
-}
-
-export function temporaryServiceExplanation(status: number | undefined): string | undefined {
-  switch (status) {
-    case 429: return "The service is limiting requests.";
-    case 502: return "A service needed to handle the request returned an invalid response.";
-    case 503: return "The service may be busy or a required service may be unavailable.";
-    case 504: return "A service needed to handle the request did not respond in time.";
-    default: return undefined;
-  }
 }
 
 /** Represent a status-only failure when no trustworthy Problem body is available. */
