@@ -3,6 +3,12 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { buildUnsignedJobCreateBody, runJobCreate } from "../../../src/api/job-create";
+import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
+import { recordJobCreateResult } from "../../../src/features/workspace/job-create-workflow";
+import { publicProblemResponse } from "../helpers/public-problem-response";
+import { signedTestPost } from "../helpers/signed-request";
+
 import { JOB_CREATE_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import { requireJobDescription } from "../../../src/api/job-description";
 import { requireJobRef } from "../../../src/api/job-ref";
@@ -192,6 +198,42 @@ describe("JobCreatePanel", () => {
       screen.getByRole("button", { name: "Create job" })
     );
   });
+
+  it.each(["verified", "cache-drift", "informative", "fallback"] as const)(
+    "qualifies Job-create response explanations through the rendered recovery: %s", async evidence => {
+      const operation = requirePublicApiOperation("/v1/jobs", "post");
+      let response = publicProblemResponse(operation, 503, {
+        type: "urn:nmr-api:problem:mutation-outcome-unconfirmed", detail: "Upstream timed out."
+      });
+      if (evidence === "cache-drift") response.headers.delete("cache-control");
+      if (evidence === "informative") response = new Response(JSON.stringify({
+        ...await response.json(), type: "urn:intermediary:problem"
+      }), { status: 503, headers: response.headers });
+      if (evidence === "fallback") response = new Response("<h1>Proxy error</h1>", { status: 503 });
+      const attempt = { ...ATTEMPT, body: buildUnsignedJobCreateBody({ ...DRAFT, projectRef: PROJECT, operationRef: OPERATION }) };
+      const result = await runJobCreate({
+        ...await signedTestPost(attempt.url, attempt.body), expectedActorRef: ACTOR
+      }, vi.fn(async () => response));
+      const workflow = recordJobCreateResult({ tag: "awaiting-confirmation", attempt, resume: { tag: "editing" } }, result);
+      expect(workflow.tag).toBe("unconfirmed");
+      if (workflow.tag !== "unconfirmed") throw new Error("Expected uncertain creation.");
+      expect(workflow.attempt).toBe(attempt);
+      const retry = vi.fn();
+      const { container } = render(<JobCreatePanel model={model(workflow, {
+        retry: { status: "ready", workflow }
+      })} actions={actions({ onRetrySameSubmission: retry })} />);
+      const visible = container.textContent!;
+      if (evidence === "fallback") {
+        expect(visible).not.toContain("HTTP 503");
+        expect(visible).not.toContain("Proxy error");
+      } else {
+        expect(visible).toContain("Change outcome unconfirmed: Upstream timed out.");
+        expect(visible.includes("Unverified response explanation:")).toBe(evidence !== "verified");
+      }
+      await userEvent.setup().click(screen.getByRole("button", { name: "Retry same submission" }));
+      expect(retry).toHaveBeenCalledOnce();
+    }
+  );
 
   it("routes only exact retry for an unconfirmed submission", async () => {
     const user = userEvent.setup();

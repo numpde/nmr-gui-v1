@@ -8,7 +8,7 @@ import type { JobReadSuccess } from "../../api/job-read";
 import type { OperationRef } from "../../api/operation-ref";
 import type { ProjectRef } from "../../api/project-ref";
 import type { PrincipalRef } from "../../api/principal-ref";
-import { problemSummary } from "../../api/problem-response";
+import { problemResponseSummary, problemSummary } from "../../api/problem-response";
 
 export type JobCreateIdentity = Readonly<{
   operationRef: OperationRef;
@@ -456,9 +456,9 @@ export function recordJobCreateResult(
     }
     return { tag: "rejected", attempt: workflow.attempt, rejection };
   }
-  const message = result.cause === "unconfirmed-response"
-    ? `${problemSummary(result.problem)} — ${result.message}`
-    : result.message;
+  const explanation = result.cause === "unconfirmed-response"
+    ? problemResponseSummary(result) : undefined;
+  const message = explanation === undefined ? result.message : `${explanation} — ${result.message}`;
   if (workflow.resume.tag === "unconfirmed") {
     return preservePriorUncertainty(workflow, message);
   }
