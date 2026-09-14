@@ -18,7 +18,9 @@ export function signedJsonMutationFailure(
   const httpStatus = "httpStatus" in result ? result.httpStatus : undefined;
   const verifiedProblem = result.kind === "problem" && isVerifiedProblemResponse(result);
   const rejected = result.kind === "problem" && isVerifiedMutationRejection(result, isDefinitiveRejection);
-  const explanation = verifiedProblem ? problemSummary(result.problem) : undefined;
+  const explanation = result.kind !== "problem" || result.problemSource === "fallback" ? undefined
+    : verifiedProblem ? problemSummary(result.problem)
+    : `Unverified response explanation: ${problemSummary(result.problem)}`;
   const observation = result.kind === "timeout" ? "The request timed out."
     : result.kind === "network-error" ? "The network request failed."
     : httpStatus === undefined ? "No response confirmed the outcome."

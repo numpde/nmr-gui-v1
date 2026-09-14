@@ -58,7 +58,7 @@ describe("complete Job attachment API boundary", () => {
 
 
 it.each(["verified", "missing-cache-control", "unknown-code"])(
-  "preserves useful input requirements only from %s rejection evidence", async evidence => {
+  "preserves useful input requirements with qualified %s evidence", async evidence => {
     const detail = "The request body must contain exactly one field named upload_refs.";
     const signedRequest = await preparer.json({ credential, expectedApiOrigin: api.origin, url,
       method: "PUT", body: buildJobUploadSetBody(refs) });
@@ -71,7 +71,8 @@ it.each(["verified", "missing-cache-control", "unknown-code"])(
     expect(result.status).toBe(evidence === "verified" ? "rejected" : "unconfirmed");
     if (result.status === "success") throw new Error("Expected rejection evidence.");
     expect(result.message).toContain("Job attachment update");
-    expect(result.message.includes(detail)).toBe(evidence === "verified");
+    expect(result.message).toContain(detail);
+    expect(result.message.includes("Unverified response explanation:")).toBe(evidence !== "verified");
     expect(result.evidence?.problem.requestId).toBe("input-error-test");
   }
 );

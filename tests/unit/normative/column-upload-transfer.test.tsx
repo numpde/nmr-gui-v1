@@ -54,14 +54,14 @@ it("reports an unverifiable API response without inventing its cause or losing u
   })!;
   controller.recordFailure(attempt, signedJsonMutationFailure({
     kind: "problem", httpStatus: 503, problemSource: "informative-problem-json",
-    problem: { status: 503, title: "private-response-title", detail: "private-response-detail", requestId: "request:diagnosis" }
+    problem: { status: 503, title: "Gateway response", detail: "The upstream response timed out.", requestId: "request:diagnosis" }
   }, () => false, "Upload reservation"));
   render(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
   const text = screen.getByRole("alert").textContent!;
   expect(text).toContain("503");
   expect(text).toMatch(/API may have accepted/);
   expect(text).not.toMatch(/may be busy|required service|limiting requests/);
-  expect(text).not.toContain("private-response");
+  expect(text).toContain("Unverified response explanation: Gateway response: The upstream response timed out.");
   expect(text).not.toMatch(/try again|retry automatically/i);
   expect(screen.getByRole("button", { name: "Retry upload step" })).toBeTruthy();
   expect(commands.retry).not.toHaveBeenCalled();

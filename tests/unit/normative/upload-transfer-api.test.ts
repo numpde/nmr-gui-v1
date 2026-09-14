@@ -142,7 +142,8 @@ it.each([
     const result = await runUploadPublishCapability(await request("publish-capability"), vi.fn(async () => response));
     expect(result.status).toBe(verified ? "rejected" : "unconfirmed");
     if (result.status === "success") throw new Error("Expected conflict.");
-    expect(result.message.includes(detail)).toBe(verified);
+    expect(result.message).toContain(detail);
+    expect(result.message.includes("Unverified response explanation:")).toBe(!verified);
     expect(result.message).not.toContain("finalized or marked for removal");
     expect(result.evidence?.problem.requestId).toBe("publication-conflict");
   }
@@ -173,4 +174,28 @@ it.each([
   expect(result).toMatchObject({ status: "unconfirmed", httpStatus: 503 });
   expect(result).not.toHaveProperty("transferProblem");
   expect(JSON.stringify(result)).not.toContain("private detail");
+});
+
+it.each(["publish-capability", "finalize"] as const)("preserves qualified diagnostic explanations without trusting %s refusal evidence", async operation => {
+  for (const evidence of ["verified", "cache-drift", "informative", "malformed"] as const) {
+    const response = publicProblemResponse(requirePublicApiOperation(`/v1/uploads/{upload_ref}/${operation}`, "post"), 404,
+      { code: "resource_not_found", detail: "The requested Upload is not visible to this user." });
+    let actual = response;
+    if (evidence === "cache-drift") actual.headers.delete("cache-control");
+    if (evidence === "informative") {
+      const body = await response.json();
+      actual = publicApiResponse(JSON.stringify({ ...body, code: "future_visibility_cause" }), { status: 404, headers: response.headers });
+    }
+    if (evidence === "malformed") actual = publicApiResponse("<html>private-intermediary-page</html>", { status: 404, headers: response.headers });
+    const run = operation === "finalize" ? runUploadFinalize : runUploadPublishCapability;
+    const result = await run(await request(operation), vi.fn(async () => actual));
+    expect(result.status).toBe(evidence === "verified" ? "rejected" : "unconfirmed");
+    if (result.status === "success") throw new Error("Expected failure.");
+    if (evidence === "malformed") expect(result.message).not.toContain("private-intermediary-page");
+    else expect(result.message).toContain("The requested Upload is not visible to this user.");
+    if (evidence === "cache-drift" || evidence === "informative") {
+      expect(result.message).toContain("Unverified response explanation:");
+      expect(result.message).toContain("The API may have accepted the request.");
+    }
+  }
 });

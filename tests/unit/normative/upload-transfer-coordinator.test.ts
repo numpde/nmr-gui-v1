@@ -474,3 +474,29 @@ it("retains the interrupted publication phase without claiming finalization was 
     uncertainties: [{ step: { kind: "publish", upload } }]
   } });
 });
+
+it.each(["cache-drift", "informative"])("shows %s diagnostics without admitting the apparent republish cause", async evidence => {
+  let response = publicProblemResponse(requirePublicApiOperation("/v1/uploads/{upload_ref}/finalize", "post"), 409,
+    { code: "upload_finalize_bytes_absent" });
+  const body = await response.clone().json();
+  if (evidence === "cache-drift") response.headers.delete("cache-control");
+  else {
+    delete body.request_id;
+    response = new Response(JSON.stringify(body), { status: 409, headers: response.headers });
+  }
+  const runUploadFinalize = vi.fn<Ports["runUploadFinalize"]>()
+    .mockImplementationOnce(request => finalizeThroughTransport(request, vi.fn(async () => response)))
+    .mockResolvedValue({ status: "success", httpStatus: 200, response: finalized });
+  const f = fixture({ runUploadFinalize });
+  f.coordinator.start(scope, file, "Retained file");
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("recovery"));
+  const recovery = f.controller.read();
+  if (recovery.status !== "recovery") throw new Error("Expected recovery.");
+  expect(recovery).toMatchObject({ retry: "same-step", failure: { status: "unconfirmed" } });
+  expect(recovery.failure.message).toContain(`Unverified response explanation: ${body.title}: ${body.detail}`);
+  f.coordinator.retry(recovery);
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("success"));
+  expect(f.ports.runUploadBytePublication).toHaveBeenCalledOnce();
+  expect(f.ports.runUploadCreate).toHaveBeenCalledOnce();
+  expect(runUploadFinalize).toHaveBeenLastCalledWith(expect.objectContaining({ upload }));
+});
