@@ -1,4 +1,5 @@
 import { ColumnSelectionSummary } from "./ColumnSelectionSummary";
+import { JobCreateReadFailure } from "./JobCreateReadFailure";
 import { ColumnSelectionActions } from "./ColumnSelectionActions";
 import { ColumnProviderSelectionRecovery } from "./ColumnProviderSelectionRecovery";
 /** Renders either the selected persisted Job or the current Job submission. */
@@ -229,7 +230,7 @@ function JobCreateDetails({
 }>) {
   if (model.mode.kind === "committed") {
     return model.mode.jobRead.status === "failed"
-      ? <p role="alert">Could not load the created Job’s details. {model.mode.jobRead.message}</p>
+      ? <JobCreateReadFailure read={model.mode.jobRead} />
       : <ColumnStateIndicator kind="loading" label="Loading Job details." />;
   }
   const editingIssue = model.mode.kind === "editing"

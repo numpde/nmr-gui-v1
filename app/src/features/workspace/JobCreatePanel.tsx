@@ -1,3 +1,4 @@
+import { JobCreateReadFailure } from "./JobCreateReadFailure";
 import { useEffect, useRef } from "react";
 
 import { AdmittedButton } from "../../ui/AdmittedButton";
@@ -268,6 +269,7 @@ function JobCreateResultView({ mode }: { mode: JobCreatePanelMode }) {
           mode.result.httpStatus
         }): <OpaqueIdentifier value={mode.result.jobRef} label="Job reference" />
       </p>
+      <JobCreateReadFailure read={mode.jobRead} />
       <PreviewFacts facts={[
         { label: "Project", value: mode.result.projectRef },
         { label: "Analysis kind", value: mode.result.analysisKindRef },

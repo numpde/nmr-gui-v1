@@ -291,4 +291,18 @@ describe("JobCreatePanel", () => {
     expect(onReadCommittedJob).toHaveBeenCalledOnce();
     expect(onStartNewSubmission).toHaveBeenCalledOnce();
   });
+  it("keeps creation confirmed while explaining a failed details read", async () => {
+    const read = vi.fn();
+    render(<JobCreatePanel model={model({ ...COMMITTED,
+      jobRead: { status: "failed", message: "The details request timed out." }
+    })} actions={actions({ onReadCommittedJob: read })} />);
+    expect(screen.getByText(/Submitted \(201\):/)).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Could not load the created Job’s details. The details request timed out."
+    );
+    expect(screen.queryByRole("button", { name: "Retry same submission" })).toBeNull();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Open created Job" }));
+    expect(read).toHaveBeenCalledOnce();
+  });
+
 });
