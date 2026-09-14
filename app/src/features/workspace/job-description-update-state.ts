@@ -51,8 +51,8 @@ export type JobDescriptionUpdateInvalid<
 
 export type JobDescriptionUpdateState =
   | { status: "idle" }
-  | ({ status: "preparing"; retryAnchorMessage?: string } & JobDescriptionUpdateAttempt)
-  | ({ status: "running"; retryAnchorMessage?: string } & JobDescriptionUpdateAttempt)
+  | ({ status: "preparing" } & JobDescriptionUpdateAttempt)
+  | ({ status: "running" } & JobDescriptionUpdateAttempt)
   | { status: "saved"; jobRef: JobRef; description: JobDescription }
   | { status: "observed"; jobRef: JobRef; message: string }
   | JobDescriptionUpdateInvalid
@@ -63,14 +63,13 @@ export type JobDescriptionUpdatePreparing = Extract<JobDescriptionUpdateState, {
 export type JobDescriptionUpdateRunning = Extract<JobDescriptionUpdateState, { status: "running" }>;
 export type JobDescriptionUpdateNotTracked = Extract<JobDescriptionUpdateState, { status: "not-tracked" }>;
 export type JobDescriptionUpdateBeforeHandoffOutcome =
-  | JobDescriptionUpdateInvalid<JobDescriptionUpdatePreparationFailure>
-  | Extract<JobDescriptionUpdateState, { status: "unconfirmed" }>;
+  JobDescriptionUpdateInvalid<JobDescriptionUpdatePreparationFailure>;
 export type JobDescriptionUpdateRejectionOutcome =
-  | JobDescriptionUpdateInvalid<JobDescriptionUpdateApiRejection>
-  | Extract<JobDescriptionUpdateState, { status: "unconfirmed" }>;
+  JobDescriptionUpdateInvalid<JobDescriptionUpdateApiRejection>;
 export type JobDescriptionUpdateSettled =
   | Extract<JobDescriptionUpdateState, { status: "saved" }>
-  | JobDescriptionUpdateRejectionOutcome;
+  | JobDescriptionUpdateRejectionOutcome
+  | Extract<JobDescriptionUpdateState, { status: "unconfirmed" }>;
 export type JobDescriptionUpdateInputInvalid =
   JobDescriptionUpdateInvalid<JobDescriptionUpdateInputFailure>;
 export type JobDescriptionUpdateObservable = Extract<JobDescriptionUpdateState, { status: "saved" | "unconfirmed" }>;

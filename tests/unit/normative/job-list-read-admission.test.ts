@@ -83,7 +83,7 @@ describe("jobListReadAdmission", () => {
     (status) => {
       expect(jobListReadAdmission(
         stableList,
-        { status, ...attempt, retryAnchorMessage: "retry" },
+        { status, ...attempt },
         scope
       )).toEqual({ status: "blocked", reason: "description-mutating" });
     }

@@ -54,24 +54,9 @@ type JobDescriptionContextChangeReason =
   | "origin-change";
 
 export function prepareJobDescriptionUpdate(
-  attempt: JobDescriptionUpdateAttempt,
-  retryAnchor: Unconfirmed | null
+  attempt: JobDescriptionUpdateAttempt
 ): JobDescriptionUpdatePreparing {
-  if (
-    retryAnchor !== null &&
-    !sameJobDescriptionUpdateAttempt(retryAnchor, attempt)
-  ) {
-    throw new Error(
-      "Job-description retry preparation must preserve the exact attempt."
-    );
-  }
-  return {
-    ...attempt,
-    status: "preparing",
-    ...(retryAnchor === null
-      ? {}
-      : { retryAnchorMessage: retryAnchor.message })
-  };
+  return { ...attempt, status: "preparing" };
 }
 
 export function handOffJobDescriptionUpdate(
@@ -83,10 +68,7 @@ export function handOffJobDescriptionUpdate(
     actorRef: candidate.actorRef,
     projectRef: candidate.projectRef,
     jobRef: candidate.jobRef,
-    description: candidate.description,
-    ...(candidate.retryAnchorMessage === undefined
-      ? {}
-      : { retryAnchorMessage: candidate.retryAnchorMessage })
+    description: candidate.description
   };
 }
 
@@ -94,23 +76,13 @@ export function failJobDescriptionUpdateBeforeHandoff(
   candidate: JobDescriptionUpdatePreparing,
   message: string
 ): JobDescriptionUpdateBeforeHandoffOutcome {
-  return candidate.retryAnchorMessage === undefined
-      ? {
-        status: "invalid",
-        failure: { kind: "request-preparation" },
-        jobRef: candidate.jobRef,
-        attemptedDescription: candidate.description,
-        message
-      }
-    : {
-        status: "unconfirmed",
-        apiOrigin: candidate.apiOrigin,
-        actorRef: candidate.actorRef,
-        projectRef: candidate.projectRef,
-        jobRef: candidate.jobRef,
-        description: candidate.description,
-        message: `${message} The earlier description outcome remains unconfirmed.`
-      };
+  return {
+    status: "invalid",
+    failure: { kind: "request-preparation" },
+    jobRef: candidate.jobRef,
+    attemptedDescription: candidate.description,
+    message
+  };
 }
 
 export function recordJobDescriptionUpdateSuccess(
@@ -125,23 +97,13 @@ export function recordJobDescriptionUpdateRejection(
   httpStatus: number,
   summary: string
 ): JobDescriptionUpdateRejectionOutcome {
-  return running.retryAnchorMessage === undefined
-      ? {
-        status: "invalid",
-        failure: { kind: "api-rejection", httpStatus, summary },
-        jobRef: running.jobRef,
-        attemptedDescription: running.description,
-        message: `Description was not changed (${httpStatus}): ${summary}`
-      }
-    : {
-        status: "unconfirmed",
-        apiOrigin: running.apiOrigin,
-        actorRef: running.actorRef,
-        projectRef: running.projectRef,
-        jobRef: running.jobRef,
-        description: running.description,
-        message: `The retry was rejected (${httpStatus}): ${summary}. The earlier description outcome remains unconfirmed.`
-      };
+  return {
+    status: "invalid",
+    failure: { kind: "api-rejection", httpStatus, summary },
+    jobRef: running.jobRef,
+    attemptedDescription: running.description,
+    message: `Description was not changed (${httpStatus}): ${summary}`
+  };
 }
 
 export function recordUnconfirmedJobDescriptionUpdate(
@@ -195,8 +157,7 @@ export function jobDescriptionUpdateHasTabLocalRecovery(
   state: JobDescriptionUpdateState
 ): boolean {
   return jobDescriptionUpdateNeedsResolution(state) ||
-    state.status === "not-tracked" ||
-    (state.status === "preparing" && state.retryAnchorMessage !== undefined);
+    state.status === "not-tracked";
 }
 
 export function jobDescriptionUpdateLocksContext(
@@ -234,17 +195,7 @@ export function cancelJobDescriptionUpdatePreparation(
   state: JobDescriptionUpdateState
 ): JobDescriptionUpdateState {
   if (state.status !== "preparing") return state;
-  return state.retryAnchorMessage === undefined
-    ? { status: "idle" }
-    : {
-        status: "unconfirmed",
-        apiOrigin: state.apiOrigin,
-        actorRef: state.actorRef,
-        projectRef: state.projectRef,
-        jobRef: state.jobRef,
-        description: state.description,
-        message: state.retryAnchorMessage
-      };
+  return { status: "idle" };
 }
 
 export function discardJobDescriptionUpdateRecovery(
@@ -310,8 +261,7 @@ export function recordJobDescriptionUpdateHandoff(
 ): JobDescriptionUpdateState {
   if (
     state !== preparing ||
-    !sameJobDescriptionUpdateAttempt(preparing, running) ||
-    preparing.retryAnchorMessage !== running.retryAnchorMessage
+    !sameJobDescriptionUpdateAttempt(preparing, running)
   ) return state;
   return running;
 }
@@ -366,8 +316,7 @@ function outcomeMatchesRunningAttempt(
       outcome.description === running.description;
   }
   if (outcome.status === "invalid") {
-    return running.retryAnchorMessage === undefined &&
-      outcome.jobRef === running.jobRef &&
+    return outcome.jobRef === running.jobRef &&
       outcome.attemptedDescription === running.description;
   }
   return outcome.status === "unconfirmed" &&
@@ -378,13 +327,8 @@ function outcomeMatchesPreparingAttempt(
   preparing: JobDescriptionUpdatePreparing,
   outcome: JobDescriptionUpdateBeforeHandoffOutcome
 ): boolean {
-  if (outcome.status === "invalid") {
-    return preparing.retryAnchorMessage === undefined &&
-      outcome.jobRef === preparing.jobRef &&
-      outcome.attemptedDescription === preparing.description;
-  }
-  return preparing.retryAnchorMessage !== undefined &&
-    sameJobDescriptionUpdateAttempt(preparing, outcome);
+  return outcome.jobRef === preparing.jobRef &&
+    outcome.attemptedDescription === preparing.description;
 }
 
 function requireInactiveWorkflow(
@@ -437,7 +381,6 @@ function rejectActiveInitialState(initial: JobDescriptionUpdateState) {
 }
 
 export type JobDescriptionUpdateController = PublicStateController & Readonly<{
-  recordRetryMismatch: (candidate: JobDescriptionUpdateUnconfirmed, message: string) => JobDescriptionUpdateUnconfirmed | undefined;
   recordInvalidInput: (candidate: JobDescriptionUpdateResolvedCandidate, evidence: Readonly<{ jobRef: JobRef; attemptedDescription: string; message: string }>) => JobDescriptionUpdateInputInvalid | undefined;
   clearResolved: (candidate: JobDescriptionUpdateFeedbackCandidate) => Readonly<{ status: "idle" }> | undefined;
   beginPreparation: (candidate: JobDescriptionUpdateStartCandidate, attempt: JobDescriptionUpdateAttempt) => JobDescriptionUpdatePreparing | undefined;
@@ -475,13 +418,6 @@ export function createJobDescriptionUpdateController(
     return result;
   };
 
-  const recordRetryMismatch = (candidate: JobDescriptionUpdateUnconfirmed, message: string) =>
-    revise<JobDescriptionUpdateUnconfirmed>((current) => {
-      if (current !== candidate || current.message === message) return { state: current };
-      const next = Object.freeze({ ...candidate, message });
-      return { state: next, result: next };
-    });
-
   const recordInvalidInput = (
     candidate: JobDescriptionUpdateResolvedCandidate,
     evidence: Readonly<{ jobRef: JobRef; attemptedDescription: string; message: string }>
@@ -509,10 +445,7 @@ export function createJobDescriptionUpdateController(
     if (current !== candidate || candidate.status === "unconfirmed") {
       return { state: current };
     }
-    const next = prepareJobDescriptionUpdate(
-      attempt,
-      null
-    );
+    const next = prepareJobDescriptionUpdate(attempt);
     return { state: next, result: next };
   });
 
@@ -608,7 +541,6 @@ export function createJobDescriptionUpdateController(
   return Object.freeze({
     read: state.read,
     subscribe: state.subscribe,
-    recordRetryMismatch,
     recordInvalidInput,
     clearResolved,
     beginPreparation,

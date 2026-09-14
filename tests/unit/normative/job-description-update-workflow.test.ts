@@ -45,7 +45,7 @@ const TARGET: JobDescriptionUpdateTarget = {
 };
 
 function initialHandoff() {
-  const preparing = prepareJobDescriptionUpdate(ATTEMPT, null);
+  const preparing = prepareJobDescriptionUpdate(ATTEMPT);
   const running = handOffJobDescriptionUpdate(preparing);
   const runtime = recordJobDescriptionUpdateHandoff(
     transitionJobDescriptionUpdateRuntime(
@@ -59,29 +59,12 @@ function initialHandoff() {
 }
 
 describe("Job-description update workflow", () => {
-  it("owns retry rejection and observation resolution", () => {
+  it("observes current descriptions without inventing an earlier outcome", () => {
     const retry = {
       status: "unconfirmed" as const,
       ...ATTEMPT,
       message: "Earlier outcome unknown."
     };
-    const preparing = prepareJobDescriptionUpdate(ATTEMPT, retry);
-    expect(() => prepareJobDescriptionUpdate({
-      ...ATTEMPT,
-      jobRef: requireJobRef("Other Job", "job:second")
-    }, retry)).toThrow(
-      "Job-description retry preparation must preserve the exact attempt."
-    );
-    const running = handOffJobDescriptionUpdate(preparing);
-    expect(recordJobDescriptionUpdateRejection(
-      running,
-      403,
-      "Authorization denied"
-    )).toEqual({
-      ...retry,
-      message:
-        "The retry was rejected (403): Authorization denied. The earlier description outcome remains unconfirmed."
-    });
     expect(observeJobDescriptionUpdate(
       retry,
       TARGET,
@@ -130,7 +113,7 @@ describe("Job-description update workflow", () => {
   });
 
   it("correlates a pre-handoff failure with the exact attempted value", () => {
-    const preparing = prepareJobDescriptionUpdate(ATTEMPT, null);
+    const preparing = prepareJobDescriptionUpdate(ATTEMPT);
     const runtime = transitionJobDescriptionUpdateRuntime(
       { status: "idle" },
       preparing
@@ -155,18 +138,10 @@ describe("Job-description update workflow", () => {
     )).toBe(invalid);
   });
 
-  it("restores an earlier uncertainty when retry preparation is cancelled", () => {
-    const preparing = {
-      status: "preparing",
-      ...ATTEMPT,
-      retryAnchorMessage: "Earlier outcome unknown."
-    } as const;
-    expect(jobDescriptionUpdateHasTabLocalRecovery(preparing)).toBe(true);
-    expect(cancelJobDescriptionUpdatePreparation(preparing)).toEqual({
-      status: "unconfirmed",
-      ...ATTEMPT,
-      message: "Earlier outcome unknown."
-    });
+  it("cancels preparation without inventing a handed-off request", () => {
+    const preparing = prepareJobDescriptionUpdate(ATTEMPT);
+    expect(jobDescriptionUpdateHasTabLocalRecovery(preparing)).toBe(false);
+    expect(cancelJobDescriptionUpdatePreparation(preparing)).toEqual({ status: "idle" });
   });
 
   it("turns an interrupted handed-off request into an owned uncertainty", () => {
@@ -234,15 +209,6 @@ describe("Job-description update workflow", () => {
       running,
       unconfirmed
     );
-    const retryPreparing = prepareJobDescriptionUpdate(ATTEMPT, unconfirmed);
-    const resetRetry = resetJobDescriptionUpdateRuntimeForContext(
-      transitionJobDescriptionUpdateRuntime(runtime, retryPreparing),
-      "credential-change"
-    );
-    expect(resetRetry).toMatchObject({
-      status: "unconfirmed",
-      ...ATTEMPT
-    });
     const stopped = stopTrackingJobDescriptionUpdate(unconfirmed);
     if (stopped.status !== "not-tracked") {
       throw new Error("Expected stopped description tracking.");

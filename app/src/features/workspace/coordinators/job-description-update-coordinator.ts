@@ -22,11 +22,11 @@ import {
 } from "../developer-request-evidence";
 import { jsonRequestRenderSecrets } from "../developer-request-secrets";
 import {
-  jobDescriptionUpdateMatchesTarget,
   type JobDescriptionUpdateController,
   type JobDescriptionUpdateNotTracked,
   type JobDescriptionUpdatePreparing,
   type JobDescriptionUpdateReportableFailure,
+  type JobDescriptionUpdateResolvedCandidate,
   type JobDescriptionUpdateStartCandidate,
   type JobDescriptionUpdateTarget,
   type JobDescriptionUpdateUnconfirmed
@@ -71,7 +71,7 @@ type JobDescriptionUpdateSignedRequests = Readonly<{
 
 type AdmittedJobDescriptionUpdate = Readonly<{
   selectedJob: SelectedJob;
-  update: JobDescriptionUpdateStartCandidate;
+  update: JobDescriptionUpdateResolvedCandidate;
   rawDescription: string;
   credential: ImportedSigningCredential;
   credentialRevision: number;
@@ -95,7 +95,6 @@ export type JobDescriptionUpdateCoordinatorPorts = Readonly<{
   controller: Pick<
     JobDescriptionUpdateController,
     | "read"
-    | "recordRetryMismatch"
     | "recordInvalidInput"
     | "clearResolved"
     | "beginPreparation"
@@ -134,8 +133,6 @@ export type JobDescriptionUpdateCoordinatorPorts = Readonly<{
   ) => void;
 }>;
 
-const RETRY_MISMATCH_MESSAGE =
-  "The earlier description is still unconfirmed. Retry that exact value or refresh Jobs before sending a different edit.";
 const PORT_FAILURE_MESSAGE =
   "The API may have received the description update, but no outcome was received. The description may already have changed.";
 
@@ -212,18 +209,6 @@ export function createJobDescriptionUpdateCoordinator(
   async function executeAdmittedDescriptionUpdate(
     admission: AdmittedJobDescriptionUpdate
   ): Promise<void> {
-    const retryAnchor = admission.update.status === "unconfirmed"
-      ? admission.update
-      : null;
-    if (
-      retryAnchor !== null &&
-      (!jobDescriptionUpdateMatchesTarget(retryAnchor, readCurrentTarget()) ||
-        retryAnchor.description !== admission.rawDescription)
-    ) {
-      controller.recordRetryMismatch(retryAnchor, RETRY_MISMATCH_MESSAGE);
-      return;
-    }
-
     let description: JobDescription;
     try {
       description = requireJobDescription(
@@ -236,7 +221,6 @@ export function createJobDescriptionUpdateCoordinator(
     }
 
     if (
-      retryAnchor === null &&
       description === admission.selectedJob.snapshot.description
     ) {
       if (
@@ -295,9 +279,7 @@ export function createJobDescriptionUpdateCoordinator(
       if (!currentAuthorityMatches(admission, preparing)) {
         const failure = controller.recordPreparationFailure(
           preparing,
-          retryAnchor === null
-            ? "The selected Job or signing credential changed, or a user import started, before the description update was sent. No request was sent."
-            : "The selected Job or signing credential changed, or a user import started, before the retry was sent. No request was sent."
+          "The selected Job or signing credential changed, or a user import started, before the description update was sent. No request was sent."
         );
         if (failure === undefined) {
           throw new Error("Description preparation lost its active candidate.");
@@ -396,10 +378,6 @@ export function createJobDescriptionUpdateCoordinator(
     const message = error instanceof Error
       ? error.message
       : "Job description is invalid.";
-    if (admission.update.status === "unconfirmed") {
-      controller.recordRetryMismatch(admission.update, message);
-      return;
-    }
     controller.recordInvalidInput(admission.update, {
       jobRef: admission.scope.jobRef,
       attemptedDescription: admission.rawDescription,

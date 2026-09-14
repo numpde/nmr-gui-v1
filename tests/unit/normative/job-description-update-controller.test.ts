@@ -96,30 +96,6 @@ describe("Job-description update controller", () => {
     expect(controller.read()).toBe(recovery);
   });
 
-  it("records retry mismatch and invalid input without overwriting recovery", () => {
-    const controller = createJobDescriptionUpdateController({
-      status: "unconfirmed",
-      ...ATTEMPT,
-      message: "Unknown outcome."
-    });
-    const candidate = controller.read();
-    if (candidate.status !== "unconfirmed") throw new Error("Expected recovery.");
-    const listener = vi.fn();
-    const release = controller.subscribe(listener);
-    const next = controller.recordRetryMismatch(candidate, "Retry exact value.")!;
-    expect(next.message).toBe("Retry exact value.");
-    expect(next).toBe(controller.read());
-    const callsAfterChange = listener.mock.calls.length;
-    expect(controller.recordRetryMismatch(next, "Retry exact value.")).toBeUndefined();
-    expect(listener).toHaveBeenCalledTimes(callsAfterChange);
-    expect(controller.read()).toMatchObject({
-      status: "unconfirmed",
-      message: "Retry exact value."
-    });
-    expect(listener).toHaveBeenCalledOnce();
-    release();
-  });
-
   it("returns the exact published object for invalid input and resolved clearing", () => {
     const invalidController = createJobDescriptionUpdateController();
     const invalid = invalidController.recordInvalidInput(idleCandidate(invalidController), {

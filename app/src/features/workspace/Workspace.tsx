@@ -1437,7 +1437,6 @@ export function Workspace({
   const jobDescriptionUpdateCoordinator = createJobDescriptionUpdateCoordinator({
     controller: {
       read: jobDescriptionUpdateController.read,
-      recordRetryMismatch: jobDescriptionUpdateController.recordRetryMismatch,
       recordInvalidInput: jobDescriptionUpdateController.recordInvalidInput,
       clearResolved: jobDescriptionUpdateController.clearResolved,
       beginPreparation: jobDescriptionUpdateController.beginPreparation,

@@ -182,7 +182,6 @@ function checkJobDescriptionUpdatePorts(
   // @ts-expect-error Description update cannot begin another request owner.
   ports.signedRequests.begin("job-create");
   void checkDescriptionSignedRequest;
-  void ports.controller.recordRetryMismatch;
   void ports.controller.recordResult;
   void ports.controller.stopTracking;
   void ports.controller.cancelPreparation;

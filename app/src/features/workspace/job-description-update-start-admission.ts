@@ -1,5 +1,5 @@
 import type { ImportedSigningCredential } from "../../auth/client-signing-credential";
-import type { JobDescriptionUpdateStartCandidate } from "./job-description-update-controller";
+import type { JobDescriptionUpdateResolvedCandidate } from "./job-description-update-controller";
 import type { JobDescriptionUpdateState } from "./job-description-update-state";
 import type { JobListState } from "./job-list-state";
 import type { JobRequestScope } from "./job-request-scope";
@@ -12,7 +12,7 @@ export type JobDescriptionUpdateStartAdmission =
       credential: ImportedSigningCredential;
       scope: JobRequestScope;
       selectedJob: SelectedJob;
-      previousUpdate: JobDescriptionUpdateStartCandidate;
+      previousUpdate: JobDescriptionUpdateResolvedCandidate;
     }>
   | Readonly<{ status: "blocked" }>;
 
