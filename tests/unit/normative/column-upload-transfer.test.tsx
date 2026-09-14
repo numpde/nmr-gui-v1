@@ -227,3 +227,39 @@ it.each([
     expect(screen.getByRole("button", { name: "Retry upload step" })).toBeTruthy();
   }
 });
+
+it.each(["finalize", "publish"] as const)("keeps an earlier %s result visible after a refused finalization", (phase) => {
+  const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1,
+    principalRef: principalRef("principal:owner"), projectRef: projectRef("project:alpha") };
+  const commands = { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() };
+  const controller = createUploadTransferController();
+  const ref = `upload:sha256:${"a".repeat(64)}`;
+  if (!isUploadRef(ref)) throw new Error("Invalid test ref.");
+  const reserved = controller.begin(scope, new File(["abc"], "spectrum.zip"), {
+    operationRef: requireOperationRef("test", "operation:one"), projectRef: scope.projectRef, byteLength: 3, description: ""
+  })!;
+  const attempt = controller.advance(reserved, { kind: phase, upload: {
+    uploadRef: ref, projectRef: scope.projectRef, byteLength: 3, createdAt: "2026-09-09T00:00:00Z"
+  } })!;
+  const earlierMessage = phase === "finalize" ? "Finalization response lost." : "File publication response lost.";
+  (phase === "finalize" ? controller.recordFailure : controller.recordPublicationFailure)(attempt, { status: "unconfirmed", message: earlierMessage });
+  const first = controller.read();
+  if (first.status !== "recovery") throw new Error("Expected recovery.");
+  const retry = controller.resume(first, scope, "retry")!;
+  controller.recordFailure(retry, { status: "rejected", httpStatus: 404, message: "Upload finalization was rejected. Upload not found." });
+  const view = render(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
+  expect(view.container.textContent).toContain(earlierMessage);
+  expect(view.container.textContent).toMatch(phase === "finalize" ? /earlier attempt may have succeeded/i : /file-publication result does not confirm finalization/i);
+  expect(screen.getByRole("alert").textContent).toContain("was rejected");
+  expect(view.container.textContent).toContain("Finalize upload checks or completes finalization for this same Upload using bytes already stored.");
+  fireEvent.click(screen.getByRole("button", { name: "Finalize upload" }));
+  expect(commands.retry).toHaveBeenCalledWith(controller.read());
+  expect(commands.start).not.toHaveBeenCalled();
+  const current = controller.read();
+  if (current.status !== "recovery") throw new Error("Expected recovery.");
+  const running = controller.resume(current, scope, "retry")!;
+  controller.complete(running, { uploadRef: ref, projectRef: scope.projectRef, byteLength: 3,
+    createdAt: "2026-09-09T00:00:00Z", finalizedAt: "2026-09-09T00:01:00Z", contentHash: `sha256:${"b".repeat(64)}` });
+  view.rerender(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
+  expect(view.container.textContent).not.toContain(earlierMessage);
+});

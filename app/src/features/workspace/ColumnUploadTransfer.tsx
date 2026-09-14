@@ -6,7 +6,7 @@ import { DetailCardHeader } from "../../ui/DetailCardHeader";
 import { DetailCardContent } from "../../ui/DetailCardContent";
 import { isUploadDescription } from "../../api/upload-metadata";
 import { type ProjectRequestScope } from "./project-request-scope";
-import { uploadRecoveryMatchesScope, type UploadTransferState } from "./upload-transfer-state";
+import { uploadRecoveryMatchesScope, type UploadTransferState, type UploadTransfer } from "./upload-transfer-state";
 import type { WorkspaceCommands } from "./workspace-view";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { DetailCardMetadata } from "../../ui/DetailCardMetadata";
@@ -32,6 +32,7 @@ export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel }
           ? "Reserving upload" : state.step.kind === "publish" ? "Publishing file" : "Finalizing upload"}
       /> : null}><strong>{state.transfer.file.name}</strong></DetailCardHeader>
         <DetailCardMetadata>{formatByteCount(state.transfer.reservation.byteLength)}</DetailCardMetadata>
+        <UploadUncertainties items={state.transfer.uncertainties?.filter(item => item.failure !== recovery?.failure)} />
         {recovery === undefined ? null : <>
           <p role="alert">{recovery.failure.message}</p>
           {recovery.transfer.publicationConfirmed ? <p>The file transfer previously reported success. This does not confirm finalization.</p> : null}
@@ -40,6 +41,7 @@ export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel }
             retry={() => commands.retryAfterDiagnosis(recovery)} /> : <>
             {recovery.retry === "republish" ? <p>Publish the retained file again for this Upload, then finalize it.</p> : null}
             {recovery.retry === "new-upload" ? <p>Create a separate Upload using the retained file and description. This leaves the previous Upload unchanged and does not establish whether its bytes are available.</p> : null}
+            {recovery.retry === "same-step" && recovery.step.kind === "finalize" ? <p>Finalize upload checks or completes finalization for this same Upload using bytes already stored.</p> : null}
             <div className="column-workspace__actions">
               <button type="button" disabled={!ready || scope === undefined || !uploadRecoveryMatchesScope(recovery, scope)}
                 onClick={() => commands.retry(recovery)}>{recovery.retry === "new-upload" ? "Create new Upload with same file" : recovery.retry === "republish" ? "Republish same file" : recovery.step.kind === "finalize" ? "Finalize upload" : "Retry upload step"}</button>
@@ -64,8 +66,16 @@ export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel }
       </DetailCardContent>
     </DetailCard>;
   }
-  return <UploadFileForm key={scope === undefined ? "no-project" : `${scope.apiOrigin}/${scope.credentialRevision}/${scope.projectRef}`}
-    scope={scope} ready={ready} commands={commands} onCancel={onCancel} />;
+  return <>{state.status === "success" ? <UploadUncertainties items={state.uncertainties} /> : null}<UploadFileForm key={scope === undefined ? "no-project" : `${scope.apiOrigin}/${scope.credentialRevision}/${scope.projectRef}`}
+    scope={scope} ready={ready} commands={commands} onCancel={onCancel} /></>;
+}
+
+function UploadUncertainties({ items }: Readonly<{ items: UploadTransfer["uncertainties"] }>) {
+  return <>{items?.map((item, index) => <p key={index}>
+    {item.step.kind === "publish" ? "Earlier result:" : "An earlier attempt may have succeeded:"} {item.step.kind === "reserve" ? "Upload reservation" : item.step.kind === "publish" ? "File publication" : "Upload finalization"}. {item.failure.message}{" "}
+    <ColumnOpaqueIdentifier value={item.step.kind === "reserve" ? item.operationRef : item.step.upload.uploadRef}
+      label={item.step.kind === "reserve" ? "Earlier reservation operation" : "Earlier Upload"} /> at {item.scope.apiOrigin}. {item.step.kind === "publish" ? "This file-publication result does not confirm finalization." : "The latest result does not establish that earlier attempt’s outcome."}
+  </p>)}</>;
 }
 
 function UploadFileForm({ scope, ready, commands, onCancel }: Readonly<{

@@ -372,3 +372,105 @@ it.each([
   expect(f.ports.runUploadBytePublication).not.toHaveBeenCalled();
   expect(f.ports.runUploadFinalize).not.toHaveBeenCalled();
 });
+
+it("retains uncertain finalization when the same Upload retry is refused", async () => {
+  const response = publicProblemResponse(requirePublicApiOperation("/v1/uploads/{upload_ref}/finalize", "post"), 404,
+    { code: "resource_not_found", detail: "Upload not found." });
+  const runUploadFinalize = vi.fn<Ports["runUploadFinalize"]>()
+    .mockResolvedValueOnce({ status: "unconfirmed", message: "Finalization response lost." })
+    .mockImplementationOnce(request => finalizeThroughTransport(request, vi.fn(async () => response)));
+  const f = fixture({ runUploadFinalize });
+  f.coordinator.start(scope, file, "Retained description");
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("recovery"));
+  const first = f.controller.read();
+  if (first.status !== "recovery") throw new Error("Expected recovery.");
+  f.coordinator.retry(first);
+  await vi.waitFor(() => expect(f.controller.read()).toMatchObject({ status: "recovery", failure: { status: "rejected" } }));
+  expect(f.controller.read()).toMatchObject({ transfer: {
+    file, uncertainties: [{ step: { kind: "finalize", upload }, failure: { message: "Finalization response lost." } }]
+  } });
+  expect(runUploadFinalize.mock.calls[1]![0].signedRequest.url).toBe(runUploadFinalize.mock.calls[0]![0].signedRequest.url);
+  expect(f.ports.runUploadCreate).toHaveBeenCalledOnce();
+  expect(f.ports.runUploadBytePublication).toHaveBeenCalledOnce();
+});
+
+it("retains reservation uncertainty through a local refusal and clears it on its confirmed receipt", () => {
+  const f = fixture();
+  const first = f.controller.begin(scope, file, { operationRef: requireOperationRef("test", "operation:retained"),
+    projectRef: scope.projectRef, byteLength: 3, description: "Draft" })!;
+  f.controller.recordFailure(first, { status: "unconfirmed", message: "Reservation response lost." });
+  const recovery = f.controller.read();
+  if (recovery.status !== "recovery") throw new Error("Expected recovery.");
+  const second = f.controller.resume(recovery, scope, "retry")!;
+  f.controller.recordFailure(second, { status: "not-sent", message: "Signing unavailable." });
+  expect(f.controller.read()).toMatchObject({ transfer: { uncertainties: [{ step: { kind: "reserve" } }] } });
+  const refused = f.controller.read();
+  if (refused.status !== "recovery") throw new Error("Expected recovery.");
+  const third = f.controller.resume(refused, scope, "retry")!;
+  const accepted = f.controller.advance(third, { kind: "publish", upload })!;
+  expect(accepted.transfer.uncertainties).toEqual([]);
+  f.controller.recordFailure(first, { status: "unconfirmed", message: "Stale response." });
+  expect(f.controller.read()).toBe(accepted);
+});
+
+it("does not resolve an older Upload's uncertain finalization when a new Upload succeeds", async () => {
+  const replacement = { ...upload, uploadRef: `upload:sha256:${"c".repeat(64)}` as typeof upload.uploadRef };
+  const response = publicProblemResponse(requirePublicApiOperation("/v1/uploads/{upload_ref}/finalize", "post"), 409,
+    { code: "upload_finalize_removal_scheduled" });
+  const f = fixture({
+    runUploadCreate: vi.fn<Ports["runUploadCreate"]>().mockResolvedValueOnce({ status: "success", httpStatus: 201, response: upload })
+      .mockResolvedValue({ status: "success", httpStatus: 201, response: replacement }),
+    runUploadFinalize: vi.fn<Ports["runUploadFinalize"]>()
+      .mockResolvedValueOnce({ status: "unconfirmed", message: "Earlier finalization response lost." })
+      .mockImplementationOnce(request => finalizeThroughTransport(request, vi.fn(async () => response)))
+      .mockResolvedValue({ status: "success", httpStatus: 200, response: { ...finalized, ...replacement } }),
+    createOperationRef: vi.fn().mockReturnValueOnce(requireOperationRef("test", "operation:first"))
+      .mockReturnValue(requireOperationRef("test", "operation:replacement"))
+  });
+  f.coordinator.start(scope, file, "Same file");
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("recovery"));
+  const uncertain = f.controller.read();
+  if (uncertain.status !== "recovery") throw new Error("Expected recovery.");
+  f.coordinator.retry(uncertain);
+  await vi.waitFor(() => expect(f.controller.read()).toMatchObject({ status: "recovery", retry: "new-upload" }));
+  const removal = f.controller.read();
+  if (removal.status !== "recovery") throw new Error("Expected recovery.");
+  f.coordinator.retry(removal);
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("success"));
+  expect(f.controller.read()).toMatchObject({ upload: replacement,
+    uncertainties: [{ step: { kind: "finalize", upload }, failure: { message: "Earlier finalization response lost." } }] });
+  const next = f.controller.begin({ ...scope, apiOrigin: "https://other-api.example.test" }, file, { operationRef: requireOperationRef("test", "operation:next"),
+    projectRef: scope.projectRef, byteLength: 3, description: "Next upload" })!;
+  expect(next.transfer.uncertainties).toHaveLength(1);
+  f.controller.complete(next, finalized);
+  expect(f.controller.read()).toMatchObject({ status: "success", uncertainties: [expect.objectContaining({ step: { kind: "finalize", upload } })] });
+});
+
+it("retains uncertain file publication when the finalization check is refused", async () => {
+  const response = publicProblemResponse(requirePublicApiOperation("/v1/uploads/{upload_ref}/finalize", "post"), 404,
+    { code: "resource_not_found", detail: "Upload not found." });
+  const f = fixture({
+    runUploadBytePublication: vi.fn<Ports["runUploadBytePublication"]>().mockResolvedValue({ status: "unconfirmed", message: "File publication response lost." }),
+    runUploadFinalize: request => finalizeThroughTransport(request, vi.fn(async () => response))
+  });
+  f.coordinator.start(scope, file, "");
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("recovery"));
+  const recovery = f.controller.read();
+  if (recovery.status !== "recovery") throw new Error("Expected recovery.");
+  f.coordinator.retry(recovery);
+  await vi.waitFor(() => expect(f.controller.read()).toMatchObject({ status: "recovery", failure: { status: "rejected" } }));
+  expect(f.controller.read()).toMatchObject({ transfer: {
+    uncertainties: [{ step: { kind: "publish", upload }, failure: { message: "File publication response lost." } }]
+  } });
+});
+
+it("retains the interrupted publication phase without claiming finalization was attempted", () => {
+  const f = fixture();
+  const first = f.controller.begin(scope, file, { operationRef: requireOperationRef("test", "operation:interrupted"),
+    projectRef: scope.projectRef, byteLength: 3, description: "" })!;
+  f.controller.advance(first, { kind: "publish", upload });
+  f.controller.interrupt();
+  expect(f.controller.read()).toMatchObject({ step: { kind: "finalize" }, transfer: {
+    uncertainties: [{ step: { kind: "publish", upload } }]
+  } });
+});

@@ -13,6 +13,7 @@ export type UploadTransfer = Readonly<{
   file: File;
   reservation: UploadReservation;
   body: string;
+  uncertainties?: readonly Readonly<{ scope: ProjectRequestScope; step: UploadTransferStep; operationRef: UploadReservation["operationRef"]; failure: UploadTransferFailure }>[] | undefined;
   publicationConfirmed?: true;
   previousUploadRefs?: readonly UploadReceipt["uploadRef"][];
 }>;
@@ -31,7 +32,7 @@ export type UploadTransferState =
   | Readonly<{ status: "idle" }>
   | UploadTransferRunning
   | UploadTransferRecovery
-  | Readonly<{ status: "success"; scope: ProjectRequestScope; upload: UploadFinalization }>;
+  | Readonly<{ status: "success"; scope: ProjectRequestScope; upload: UploadFinalization; uncertainties?: UploadTransfer["uncertainties"] }>;
 
 /** Credential revision may change on reimport; recovery still requires the original user, API and Project. */
 export function uploadRecoveryMatchesScope(recovery: UploadTransferRecovery, scope: ProjectRequestScope): boolean {
