@@ -96,6 +96,7 @@ function baseTestWorkspacePorts(): WorkspacePorts {
     runUploadBytePublication: async () => ({ status: "unconfirmed", message: "Byte publication not configured in this test." }),
     runJobUploadSetRead: async () => ({ status: "success", httpStatus: 200, response: [] }),
     runJobUploadSetReplace: async () => ({ status: "unconfirmed", message: "Attachment replacement not configured in this test." }),
+    runUploadDescriptionUpdate: async () => ({ status: "rejected", message: "Not configured" }),
     runUploadRead: async () => ({ status: "network-error", message: "Upload read not configured in this test." }),
     runUploadList: async () => ({ status: "success", httpStatus: 200, response: { uploads: [], nextCursor: null } }),
     runProjectList: async () => ({

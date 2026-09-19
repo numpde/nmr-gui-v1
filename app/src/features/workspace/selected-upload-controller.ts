@@ -41,6 +41,12 @@ export function createSelectedUploadController() {
         ? { status: "success", target: attempt.target, upload: result.response }
         : { ...attempt, status: "error", message: "message" in result ? result.message : result.title });
     },
+    acceptMetadata: (target: SelectedUploadTarget, upload: UploadMetadata) => {
+      const current = state.read();
+      if (current.status !== "idle" && sameUploadTarget(current.target, target)) {
+        state.publish({ status: "success", target: current.target, upload });
+      }
+    },
     reset: () => state.publish({ status: "idle" })
   };
 }

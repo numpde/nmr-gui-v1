@@ -18,7 +18,7 @@ it("selects off-page Uploads and rejects a previous target response", async () =
   const pending: ((result: UploadReadResult) => void)[] = [];
   const controller = createSelectedUploadController();
   const runUploadRead = vi.fn(() => new Promise<UploadReadResult>((resolve) => pending.push(resolve)));
-  const coordinator = createSelectedUploadReadCoordinator({ controller, runUploadRead,
+  const coordinator = createSelectedUploadReadCoordinator({ controller, runUploadRead, blocked: () => false, observed: vi.fn(),
     signedRequests: createSignedRequestRuntime(),
     preparer: createSignedRequestPreparer({ buildSigningMaterial: buildRfc9421SigningMaterial, signSigningMaterial: signRfc9421SigningMaterial }),
     readScope: () => scope, readCredential: () => credential, credentialIsUsable: () => true,
@@ -47,7 +47,7 @@ it("does not send a selection replaced while signing", async () => {
     signSigningMaterial: signRfc9421SigningMaterial });
   const releases: (() => void)[] = [];
   const runUploadRead = vi.fn(async (_request: Parameters<typeof import("../../../src/api/upload-read").runUploadRead>[0]): Promise<UploadReadResult> => ({ status: "network-error", message: "Offline" }));
-  const coordinator = createSelectedUploadReadCoordinator({ controller, runUploadRead,
+  const coordinator = createSelectedUploadReadCoordinator({ controller, runUploadRead, blocked: () => false, observed: vi.fn(),
     signedRequests: createSignedRequestRuntime(),
     preparer: { ...preparer, get: async (input) => {
       await new Promise<void>(resolve => releases.push(resolve));

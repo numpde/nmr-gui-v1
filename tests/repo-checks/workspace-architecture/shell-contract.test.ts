@@ -57,6 +57,7 @@ const expectedRunnerOwners: Readonly<Record<string, readonly string[]>> =
     runUploadBytePublication: ["coordinators/upload-transfer-coordinator.ts"],
     runJobUploadSetRead: ["coordinators/job-upload-set-coordinator.ts"],
     runJobUploadSetReplace: ["coordinators/job-upload-set-coordinator.ts"],
+    runUploadDescriptionUpdate: ["coordinators/upload-description-coordinator.ts"],
     runUploadRead: ["coordinators/selected-upload-read-coordinator.ts"],
     runUploadList: ["coordinators/upload-list-read-coordinator.ts"],
     runProjectList: ["coordinators/project-read-coordinator.ts"]

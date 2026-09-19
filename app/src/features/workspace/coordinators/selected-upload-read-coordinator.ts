@@ -17,8 +17,11 @@ export function createSelectedUploadReadCoordinator(ports: Readonly<{
   readCredential: () => AdmittedSigningCredential | null;
   credentialIsUsable: (credential: AdmittedSigningCredential, origin: string) => boolean;
   readApiClient: () => ApiClient;
+  blocked: (target: SelectedUploadTarget) => boolean;
+  observed: (target: SelectedUploadTarget, upload: import("../../../api/upload-metadata").UploadMetadata) => void;
 }>) {
   function select(target: SelectedUploadTarget): void {
+    if (ports.blocked(target)) return;
     const scope = ports.readScope();
     const credential = ports.readCredential();
     if (scope === undefined || !sameProjectRequestScope(scope, target.scope) || credential === null ||
@@ -36,6 +39,7 @@ export function createSelectedUploadReadCoordinator(ports: Readonly<{
       accept: (result) => {
         ports.controller.complete(attempt, ports.readScope(), result.status === "success"
           ? result : discoveryFailureFromResult(result, renderSecrets));
+        if (result.status === "success") ports.observed(target, result.response);
         return developerSnapshotFromResult(result, renderSecrets);
       },
       fail: () => ports.controller.complete(attempt, ports.readScope(), {

@@ -15,6 +15,11 @@ export function uploadDeletionMatchesScope(target: UploadDeletionTarget, scope: 
   return target.scope.apiOrigin === scope.apiOrigin && target.scope.principalRef === scope.principalRef &&
     target.scope.projectRef === scope.projectRef;
 }
+export function uploadDeletionTargets(state: UploadDeletionState,
+  target: Readonly<{ scope: ProjectRequestScope; uploadRef: UploadMetadata["uploadRef"] }>): boolean {
+  return state.status !== "idle" && state.target.upload.uploadRef === target.uploadRef &&
+    uploadDeletionMatchesScope(state.target, target.scope);
+}
 export function uploadDeletionIsActive(state: UploadDeletionState): state is UploadDeletionAttempt {
   return state.status === "preparing" || state.status === "running";
 }
@@ -22,4 +27,3 @@ export function uploadDeletionHasRecovery(state: UploadDeletionState): boolean {
   return state.status === "unconfirmed" || state.status === "running" ||
     (state.status === "preparing" && state.resume === "unconfirmed");
 }
-

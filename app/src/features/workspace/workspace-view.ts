@@ -1,3 +1,4 @@
+import type { UploadDescriptionState, UploadDescriptionEdit } from "./upload-description-controller";
 import type { SelectedUploadState, SelectedUploadTarget } from "./selected-upload-controller";
 import type { UploadDeletionState, UploadDeletionTarget, UploadDeletionAttempt, UploadDeletionRecovery } from "./upload-deletion-state";
 import type { JobUploadSetState, JobUploadSetEdit, JobUploadSetReady, JobUploadSetRecovery } from "./job-upload-set-state";
@@ -122,6 +123,7 @@ export type WorkspaceIdentityCommands = Readonly<{
 }>;
 
 export type WorkspaceSnapshot = Readonly<{
+  uploadDescription: UploadDescriptionState;
   selectedUpload: SelectedUploadState;
   uploads: UploadDirectoryState;
   uploadTransfer: UploadTransferState;
@@ -215,6 +217,9 @@ export type WorkspaceCommands = Readonly<{
     retryAfterDiagnosis: (candidate: UploadTransferRecovery) => void;
     discard: (candidate: UploadTransferRecovery) => void;
   }>;
+  uploadDescription: Readonly<{ edit: (target: SelectedUploadTarget) => void;
+    change: (candidate: UploadDescriptionEdit, description: string) => void; save: (candidate: UploadDescriptionEdit) => void;
+    discard: (candidate: UploadDescriptionEdit) => void; interrupt: (candidate: UploadDescriptionEdit) => void; }>;
   selectedUpload: Readonly<{ select: (target: SelectedUploadTarget) => void; refresh: (target: SelectedUploadTarget) => void }>;
   uploads: Readonly<{ read: (target: UploadReadTarget) => void }>;
   notifications: Readonly<{

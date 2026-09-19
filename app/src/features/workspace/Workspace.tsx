@@ -1,8 +1,12 @@
 import { useUploadDeletionController } from "./use-upload-deletion-controller";
 import { createUploadDeletionCoordinator } from "./coordinators/upload-deletion-coordinator";
+import { useUploadDescriptionController } from "./use-upload-description-controller";
+import { createUploadDescriptionCoordinator } from "./coordinators/upload-description-coordinator";
+import { uploadDescriptionIsActive, uploadDescriptionHasRecovery } from "./upload-description-controller";
+import { sameUploadTarget } from "./selected-upload-controller";
 import { useSelectedUploadController } from "./use-selected-upload-controller";
 import { createSelectedUploadReadCoordinator } from "./coordinators/selected-upload-read-coordinator";
-import { uploadDeletionIsActive, uploadDeletionHasRecovery } from "./upload-deletion-state";
+import { uploadDeletionTargets, uploadDeletionIsActive, uploadDeletionHasRecovery } from "./upload-deletion-state";
 import { jobSelectionEditCanBegin, jobSelectionEditIsActive } from "./job-selection-edit";
 import { useJobUploadSetController } from "./use-job-upload-set-controller";
 import { createJobUploadSetCoordinator } from "./coordinators/job-upload-set-coordinator";
@@ -374,6 +378,7 @@ export function Workspace({
     controller: analysisProviderController
   } = useAnalysisProviderController();
   const { state: jobUploadSet, controller: jobUploadSetController } = useJobUploadSetController();
+  const { state: uploadDescription, controller: uploadDescriptionController } = useUploadDescriptionController();
   const { state: selectedUpload, controller: selectedUploadController } = useSelectedUploadController();
   const { state: uploadDeletion, controller: uploadDeletionController } = useUploadDeletionController();
   const { state: uploadTransfer, controller: uploadTransferController } = useUploadTransferController();
@@ -505,7 +510,7 @@ export function Workspace({
   }
 
   function signedMutationLocksCredential(): boolean {
-    return uploadDeletionIsActive(uploadDeletionController.read()) || uploadTransferController.read().status === "running" || jobCreateLocksCredential(readJobCreate()) ||
+    return uploadDescriptionIsActive(uploadDescriptionController.read()) || uploadDeletionIsActive(uploadDeletionController.read()) || uploadTransferController.read().status === "running" || jobCreateLocksCredential(readJobCreate()) ||
       jobCancellationLocksCredential(readJobCancellation()) ||
       selectedJobMutationLocksContext();
   }
@@ -793,6 +798,7 @@ export function Workspace({
       uploadDeletionController,
       uploadDirectoryController,
       selectedUploadController,
+      uploadDescriptionController,
       authenticationVerificationController: { reset: authenticationVerificationController.reset },
       projectDirectoryController: { reset: projectDirectoryController.reset },
       analysisKindController: { reset: analysisKindController.reset },
@@ -919,7 +925,7 @@ export function Workspace({
   function projectSelectionChangeAllowed(): boolean {
     if (
       selectionEditIsActive() ||
-      uploadDeletionIsActive(uploadDeletionController.read()) || uploadTransferController.read().status === "running" || !jobCreateCanChangeScope(readJobCreate()) ||
+      uploadDescriptionIsActive(uploadDescriptionController.read()) || uploadDeletionIsActive(uploadDeletionController.read()) || uploadTransferController.read().status === "running" || !jobCreateCanChangeScope(readJobCreate()) ||
       jobCancellationLocksProjectScope(readJobCancellation()) ||
       selectedJobMutationLocksContext()
     ) {
@@ -1107,7 +1113,7 @@ export function Workspace({
   );
   const tabLocalMutationRecovery =
     jobUploadSetIsChanging(jobUploadSet) || jobUploadSet.recovery !== null ||
-    uploadTransferHasLocalRecovery(uploadTransfer) || uploadDeletionHasRecovery(uploadDeletion) ||
+    uploadDescriptionHasRecovery(uploadDescription) || uploadTransferHasLocalRecovery(uploadTransfer) || uploadDeletionHasRecovery(uploadDeletion) ||
     jobCreateHasTabLocalRecovery(jobCreate) ||
     jobCancellationHasTabLocalRecovery(jobCancellation) ||
     jobDeletionHasTabLocalRecovery(jobDeletion) ||
@@ -1137,10 +1143,24 @@ export function Workspace({
   });
   const selectedUploadReadCoordinator = createSelectedUploadReadCoordinator({
     controller: selectedUploadController, signedRequests, preparer: signedRequestPreparer,
+    observed: uploadDescriptionController.observe,
+    blocked: (target) => { const edit = uploadDescriptionController.read();
+      return uploadDescriptionIsActive(edit) && edit.status !== "idle" && sameUploadTarget(edit.target, target); },
     runUploadRead: workspacePorts.runUploadRead, readScope: readCurrentProjectScope,
     readCredential: () => credentialImportIsRunning(readCredentialSession().importWorkflow)
       ? null : readCredentialSession().credential,
     credentialIsUsable: credentialCanSign, readApiClient: () => apiClientRef.current
+  });
+  const uploadDescriptionCoordinator = createUploadDescriptionCoordinator({
+    controller: uploadDescriptionController, signedRequests, preparer: signedRequestPreparer,
+    runUploadDescriptionUpdate: workspacePorts.runUploadDescriptionUpdate,
+    readScope: readCurrentProjectScope, readSelected: selectedUploadController.read,
+    readCredential: () => credentialImportIsRunning(readCredentialSession().importWorkflow) ? null : readCredentialSession().credential,
+    credentialIsUsable: credentialCanSign, readApiClient: () => apiClientRef.current,
+    blocked: (target) => uploadDeletionTargets(uploadDeletionController.read(), target),
+    armTabLocalRecovery, acceptMetadata: selectedUploadController.acceptMetadata,
+    refreshUploads: uploadListReadCoordinator.refreshAfterMutation,
+    reportOutcome: (message, tone) => enqueueOutcomeNotification({ message, tone })
   });
   const uploadDeletionCoordinator = createUploadDeletionCoordinator({
     controller: uploadDeletionController, signedRequests, preparer: signedRequestPreparer,
@@ -1149,7 +1169,13 @@ export function Workspace({
     readCredential: () => credentialImportIsRunning(readCredentialSession().importWorkflow)
       ? null : readCredentialSession().credential,
     credentialIsUsable: credentialCanSign, readApiClient: () => apiClientRef.current,
-    deletionIsBlocked: () => selectionEditIsActive() || uploadTransferHasLocalRecovery(uploadTransferController.read()),
+    deletionIsBlocked: (target) => {
+      const edit = uploadDescriptionController.read();
+      return selectionEditIsActive() || uploadTransferHasLocalRecovery(uploadTransferController.read()) ||
+        (edit.status !== "idle" && (uploadDescriptionIsActive(edit) || edit.status === "unconfirmed") &&
+          edit.target.uploadRef === target.upload.uploadRef && edit.target.scope.apiOrigin === target.scope.apiOrigin &&
+          edit.target.scope.projectRef === target.scope.projectRef && edit.target.scope.principalRef === target.scope.principalRef);
+    },
     armTabLocalRecovery, refreshUploads: uploadListReadCoordinator.refreshAfterMutation,
     reportOutcome: (message, tone) => enqueueOutcomeNotification({ message, tone })
   });
@@ -1866,6 +1892,7 @@ export function Workspace({
     uploadTransfer,
     uploadDeletion,
     selectedUpload,
+    uploadDescription,
     apiOrigin: apiClient.origin,
     outcomeReporting,
     notifications,
@@ -1949,6 +1976,7 @@ export function Workspace({
       }
     },
     selectedUpload: selectedUploadReadCoordinator,
+    uploadDescription: uploadDescriptionCoordinator,
     uploadDeletion: uploadDeletionCoordinator,
     jobUploadSet: {
       ...jobUploadSetCoordinator,

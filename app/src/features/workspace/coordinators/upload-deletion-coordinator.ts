@@ -21,7 +21,7 @@ type Ports = Readonly<{
   readUploads: () => UploadDirectoryState;
   credentialIsUsable: (credential: AdmittedSigningCredential, origin: string) => boolean;
   readApiClient: () => ApiClient;
-  deletionIsBlocked: () => boolean;
+  deletionIsBlocked: (target: UploadDeletionTarget) => boolean;
   armTabLocalRecovery: () => void;
   refreshUploads: () => void;
   reportOutcome: (message: string, tone: "success" | "error") => void;
@@ -51,7 +51,7 @@ export function createUploadDeletionCoordinator(ports: Ports) {
         signedRequest = await ports.preparer.delete({ credential, expectedApiOrigin: scope.apiOrigin,
           url: buildUploadDeletionUrl(ports.readApiClient(), upload.uploadRef) });
         if (!controller.owns(attempt) || !signedRequests.isCurrent(request)) return;
-        if (credentialFor(scope) !== credential || ports.deletionIsBlocked() ||
+        if (credentialFor(scope) !== credential || ports.deletionIsBlocked(attempt.target) ||
           (attempt.resume === "initial" && !observed(attempt.target))) {
           controller.interrupt();
           return;
@@ -122,13 +122,13 @@ export function createUploadDeletionCoordinator(ports: Ports) {
   return {
     start: (target: UploadDeletionTarget) => {
       const credential = credentialFor(target.scope);
-      if (credential === undefined || ports.deletionIsBlocked() || !observed(target)) return;
+      if (credential === undefined || ports.deletionIsBlocked(target) || !observed(target)) return;
       const attempt = controller.begin(target);
       return attempt === undefined ? undefined : execute(attempt, credential);
     },
     retry: (candidate: UploadDeletionRecovery) => {
       const scope = ports.readScope();
-      if (scope === undefined || ports.deletionIsBlocked()) return;
+      if (scope === undefined || ports.deletionIsBlocked(candidate.target)) return;
       const credential = credentialFor(scope);
       if (credential === undefined) return;
       const attempt = controller.retry(candidate, scope);
