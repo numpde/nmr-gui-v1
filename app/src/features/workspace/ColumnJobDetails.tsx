@@ -5,7 +5,8 @@ import { JobCreateReadFailure } from "./JobCreateReadFailure";
 import { ColumnSelectionActions } from "./ColumnSelectionActions";
 import { ColumnProviderSelectionRecovery } from "./ColumnProviderSelectionRecovery";
 /** Renders either the selected persisted Job or the current Job submission. */
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { useFocusOwnership } from "../focus-ownership";
 
 import type { JobCreatePanelProps } from "./JobCreatePanel";
 import type { JobCancellationPanelProps } from "./JobCancellationPanel";
@@ -62,7 +63,6 @@ import {
   type SelectedJobDescriptionEditor
 } from "./use-selected-job-description-editor";
 import type { SelectedJobManualReadStatus } from "./workspace-view";
-import type { WorkspaceOutcomeReporting } from "./workspace-view";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 import { ColumnArmedSymbolButton } from "./ColumnArmedSymbolButton";
 import { ColumnDeleteIcon } from "./ColumnDeleteIcon";
@@ -81,7 +81,6 @@ export function ColumnJobDetails({
   selectedJobIsCurrent,
   selectedJobInputIsLoading,
   manualReadStatus,
-  outcomeReporting,
   providerSelection,
   providerSelectionActions,
   providerSelectionEditActions,
@@ -101,7 +100,6 @@ export function ColumnJobDetails({
   selectedJobIsCurrent: boolean;
   selectedJobInputIsLoading: boolean;
   manualReadStatus: SelectedJobManualReadStatus;
-  outcomeReporting: WorkspaceOutcomeReporting;
   providerSelection: ColumnJobProviderSelection;
   providerSelectionActions: JobProviderSelectionPanelActions;
   providerSelectionEditActions: JobProviderSelectionEditActions;
@@ -193,7 +191,6 @@ export function ColumnJobDetails({
           identityColorKey={identityColorKey}
           inputIsLoading={selectedJobInputIsLoading}
           manualReadStatus={manualReadStatus}
-          outcomeReporting={outcomeReporting}
           actions={selectedJob.actions}
           providerSelection={providerSelection}
           providerSelectionActions={providerSelectionActions}
@@ -220,6 +217,15 @@ function JobCreateDetails({
   identityColorKey: number;
   onDiscardDraft?: () => void;
 }>) {
+  const ownerRef = useRef<HTMLDivElement>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  const analysisRef = useRef<HTMLTextAreaElement>(null);
+  const focusOwned = useFocusOwnership(ownerRef);
+  const issue = model.mode.kind === "editing" ? model.mode.issue : undefined;
+  useEffect(() => {
+    if (issue?.kind !== "input" || !focusOwned.current) return;
+    (issue.target === "description" ? descriptionRef : analysisRef).current?.focus();
+  }, [issue, focusOwned]);
   if (model.mode.kind === "committed") {
     return model.mode.jobRead.status === "failed"
       ? <JobCreateReadFailure read={model.mode.jobRead} />
@@ -230,33 +236,21 @@ function JobCreateDetails({
     : undefined;
   const inputIssue = editingIssue?.kind === "input" ? editingIssue : undefined;
   const issueTarget = inputIssue?.target;
-  const issueMessage = inputIssue?.target === "analysis-input" &&
-      inputIssue.reason === "empty"
-    ? undefined
-    : inputIssue?.message;
   const jobAnalysisColor = model.draft.analysisKindRef === null
     ? undefined
     : analysisIdentityColor(model.draft.analysisKindRef, identityColorKey);
-  return <>
+  return <div className="job-create-details" ref={ownerRef}>
     <JobDetailsCards
       variant="draft"
       {...(jobAnalysisColor === undefined ? {} : { style: jobAnalysisColor })}
       description={(
         <div className="column-workspace__field">
-          <DescriptionField label="New Job description" placeholder={JOB_DESCRIPTION_HINT}
+          <DescriptionField ref={descriptionRef} label="New Job description" placeholder={JOB_DESCRIPTION_HINT}
             value={model.draft.description}
             readOnly={model.draft.locked}
             invalid={issueTarget === "description"}
-            describedBy={issueTarget === "description"
-              ? "column-job-create-input-issue"
-              : undefined}
             onChange={actions.onDescriptionChange}
           />
-          {issueTarget === "description"
-            ? <span id="column-job-create-input-issue" role="alert">{
-                inputIssue?.message
-              }</span>
-            : null}
         </div>
       )}
       facts={(
@@ -280,14 +274,10 @@ function JobCreateDetails({
       )}
       analysisInput={(
         <div className="column-workspace__field">
-          <textarea
+          <textarea ref={analysisRef}
             className="column-workspace__plain-textarea column-job-create__analysis-input"
             aria-label="Analysis input"
             aria-invalid={issueTarget === "analysis-input" || undefined}
-            aria-describedby={issueTarget === "analysis-input" &&
-                issueMessage !== undefined
-              ? "column-job-create-input-issue"
-              : undefined}
             placeholder={JOB_ANALYSIS_INPUT_HINT}
             value={model.draft.specification}
             readOnly={model.draft.locked}
@@ -295,11 +285,6 @@ function JobCreateDetails({
               event.currentTarget.value
             )}
           />
-          {issueTarget === "analysis-input" && issueMessage !== undefined
-            ? <span id="column-job-create-input-issue" role="alert">{
-                issueMessage
-              }</span>
-            : null}
         </div>
       )}
     />
@@ -308,7 +293,7 @@ function JobCreateDetails({
       actions={actions}
       {...(onDiscardDraft === undefined ? {} : { onDiscardDraft })}
     />
-  </>;
+  </div>;
 }
 
 function JobCreateActions({
@@ -372,9 +357,7 @@ function JobCreateActions({
             : "column-job-create-retry-status"}
           onClick={actions.onRetrySameSubmission}
         >Retry same submission</AdmittedButton>
-        <span className="column-workspace__action-message" role="status">
-          {mode.recovery.outcomeMessage}
-        </span>
+        <p>Retrying uses the same submission identity to recover the result without creating a duplicate Job.</p>
         {mode.recovery.retryBlockedMessage === undefined ? null : (
           <span
             className="column-workspace__state-label"
@@ -436,7 +419,6 @@ function SelectedJobDetails({
   identityColorKey,
   inputIsLoading,
   manualReadStatus,
-  outcomeReporting,
   actions,
   providerSelection,
   providerSelectionActions,
@@ -450,7 +432,6 @@ function SelectedJobDetails({
   identityColorKey: number;
   inputIsLoading: boolean;
   manualReadStatus: SelectedJobManualReadStatus;
-  outcomeReporting: WorkspaceOutcomeReporting;
   actions: SelectedJobDetailsPanelActions;
   providerSelection: ColumnJobProviderSelection;
   providerSelectionActions: JobProviderSelectionPanelActions;
@@ -464,7 +445,6 @@ function SelectedJobDetails({
 }>) {
   const descriptionEditor = useSelectedJobDescriptionEditor(
     selected,
-    outcomeReporting
   );
   if (!visible) {
     const update = selected.descriptionUpdate;
@@ -561,18 +541,14 @@ function ColumnJobDescriptionEditor({
       field={{ label: "Job description", value: editor.draft, readOnly: editor.busy,
         invalid: editor.invalid, describedBy: "column-job-description-status",
         placeholder: JOB_DESCRIPTION_HINT, onChange: editor.changeDraft }}
-      busy={editor.busy} saveDisabled={editor.saveDisabled} resetDisabled={!editor.changed || editor.busy}
+      {...(editor.remoteChanged ? { remoteDescription: selected.currentDescription } : {})}
+        busy={editor.busy} saveDisabled={editor.saveDisabled} resetDisabled={!editor.changed || editor.busy}
       save={() => actions.onSaveDescription(editor.draft)} reset={editor.resetDraft}
     >
       {selected.descriptionUpdate.kind === "preparing" ?
         <button type="button" onClick={actions.onCancelDescriptionPreparation}>Cancel preparation</button> : null}
       {editor.restoreAttempted === null ? null :
         <button type="button" onClick={editor.restoreAttempted}>Restore attempted description</button>}
-      {editor.remoteChanged ? (
-        <span role="alert">
-          {editor.remoteChangeMessage}
-        </span>
-      ) : null}
       <span
         id="column-job-description-status"
         className="column-workspace__state-label"
@@ -713,7 +689,7 @@ function JobDescriptionRecovery({
         <DetailCardHeader>
           <strong>Description recovery</strong>
         </DetailCardHeader>
-        <span role="status">{recovery.message}</span>
+        <p>{recovery.kind === "unconfirmed" ? "Read the current description before saving again." : "Resume recovery to read the current description before saving again."}</p>
         <DetailFacts>
           <JobFact label="Job" value={recovery.jobRef} identifierLabel="Job reference" />
           <JobFact label="Project" value={recovery.projectRef} identifierLabel="Project reference" />

@@ -200,7 +200,7 @@ describe("JobCreatePanel", () => {
   });
 
   it.each(["verified", "cache-drift", "informative", "fallback"] as const)(
-    "qualifies Job-create response explanations through the rendered recovery: %s", async evidence => {
+    "keeps exact retry available without duplicating the reported failure: %s", async evidence => {
       const operation = requirePublicApiOperation("/v1/jobs", "post");
       let response = publicProblemResponse(operation, 503, {
         type: "urn:nmr-api:problem:mutation-outcome-unconfirmed", detail: "Upstream timed out."
@@ -223,13 +223,9 @@ describe("JobCreatePanel", () => {
         retry: { status: "ready", workflow }
       })} actions={actions({ onRetrySameSubmission: retry })} />);
       const visible = container.textContent!;
-      if (evidence === "fallback") {
-        expect(visible).not.toContain("HTTP 503");
-        expect(visible).not.toContain("Proxy error");
-      } else {
-        expect(visible).toContain("Change outcome unconfirmed: Upstream timed out.");
-        expect(visible.includes("Unverified response explanation:")).toBe(evidence !== "verified");
-      }
+      expect(visible).toContain("Retry the same submission to recover its result.");
+      expect(visible).not.toContain("Upstream timed out.");
+      expect(visible).not.toContain("Proxy error");
       await userEvent.setup().click(screen.getByRole("button", { name: "Retry same submission" }));
       expect(retry).toHaveBeenCalledOnce();
     }

@@ -202,7 +202,7 @@ function setup(
   >(async () => successResult());
   const armTabLocalRecovery = vi.fn();
   const acceptSuccessfulUpdate = vi.fn();
-  const reportDefinitiveFailure = vi.fn();
+  const reportIssue = vi.fn();
   let selectedJob: SelectedJob | undefined = SELECTED;
   let currentScope: JobRequestScope | undefined = SCOPE;
   let currentCredential: ImportedSigningCredential | null = credential;
@@ -245,7 +245,7 @@ function setup(
     credentialIsUsable: (candidate, origin) =>
       credentialUsable && candidate !== null && !origin.startsWith("http://"),
     acceptSuccessfulUpdate,
-    reportDefinitiveFailure
+    reportIssue
   });
   const admission = (
     rawDescription: string = UPDATED_DESCRIPTION
@@ -298,7 +298,7 @@ function setup(
     runJobDescriptionUpdate,
     armTabLocalRecovery,
     acceptSuccessfulUpdate,
-    reportDefinitiveFailure,
+    reportIssue,
     admission,
     startSave,
     save,
@@ -522,7 +522,7 @@ describe("Job-description-update coordinator", () => {
     });
     expect(test.begin).not.toHaveBeenCalled();
     expect(test.runtime.readHistory()).toEqual([]);
-    expect(test.reportDefinitiveFailure).not.toHaveBeenCalled();
+    expect(test.reportIssue).toHaveBeenCalledExactlyOnceWith(JOB_REF, expect.stringContaining("Job description is invalid"));
   });
 
   it.each(["saved", "observed", "invalid"] as const)(
@@ -658,7 +658,7 @@ describe("Job-description-update coordinator", () => {
         readApiClient: () => API_CLIENT,
         credentialIsUsable: () => true,
         acceptSuccessfulUpdate: test.acceptSuccessfulUpdate,
-        reportDefinitiveFailure: test.reportDefinitiveFailure
+        reportIssue: test.reportIssue
       });
       const update = orderedController.read();
       if (update.status === "preparing" || update.status === "running" || update.status === "not-tracked") throw new Error("Expected start.");
@@ -684,10 +684,8 @@ describe("Job-description-update coordinator", () => {
       expect(test.publishHandoff).not.toHaveBeenCalled();
       expect(test.runJobDescriptionUpdate).not.toHaveBeenCalled();
       expect(test.release).toHaveBeenCalledOnce();
-      expect(test.reportDefinitiveFailure).toHaveBeenCalledOnce();
-      expect(test.reportDefinitiveFailure).toHaveBeenCalledWith({
-        kind: "request-preparation"
-      });
+      expect(test.reportIssue).toHaveBeenCalledOnce();
+      expect(test.reportIssue).toHaveBeenCalledWith(JOB_REF, expect.any(String));
     }
   );
 
@@ -715,7 +713,7 @@ describe("Job-description-update coordinator", () => {
         expect(test.runJobDescriptionUpdate).not.toHaveBeenCalled();
         expect(test.runtime.readHistory()).toEqual([]);
         expect(test.release).toHaveBeenCalledOnce();
-        expect(test.reportDefinitiveFailure).toHaveBeenCalledOnce();
+        expect(test.reportIssue).toHaveBeenCalledOnce();
       }
     }
   );
@@ -847,7 +845,7 @@ describe("Job-description-update coordinator", () => {
       readApiClient: () => API_CLIENT,
       credentialIsUsable: () => true,
       acceptSuccessfulUpdate: test.acceptSuccessfulUpdate,
-      reportDefinitiveFailure: test.reportDefinitiveFailure
+      reportIssue: test.reportIssue
     });
     const update = orderedController.read();
     if (update.status !== "idle") throw new Error("Expected idle.");
@@ -920,15 +918,9 @@ describe("Job-description-update coordinator", () => {
     expect(test.publishSettlement.mock.calls[0]![1]).toBe(
       test.publishHandoff.mock.calls[0]![1]
     );
-    expect(test.reportDefinitiveFailure).toHaveBeenCalledTimes(
-      status === "invalid" ? 1 : 0
-    );
+    expect(test.reportIssue).toHaveBeenCalledTimes(1);
     if (status === "invalid") {
-      expect(test.reportDefinitiveFailure).toHaveBeenCalledWith({
-        kind: "api-rejection",
-        httpStatus: 409,
-        summary: "Conflict"
-      });
+      expect(test.reportIssue).toHaveBeenCalledWith(JOB_REF, expect.stringContaining("Conflict"));
     }
     expect(test.release).toHaveBeenCalledOnce();
   });
@@ -1013,7 +1005,7 @@ describe("Job-description-update coordinator", () => {
       });
       expect(test.runJobDescriptionUpdate).not.toHaveBeenCalled();
       expect(test.begin).not.toHaveBeenCalled();
-      expect(test.reportDefinitiveFailure).not.toHaveBeenCalled();
+      expect(test.reportIssue).not.toHaveBeenCalled();
     }
   });
 

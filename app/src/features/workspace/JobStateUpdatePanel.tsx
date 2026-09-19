@@ -1,5 +1,6 @@
 import type { JobAdmissionState } from "../../api/job-state";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { useFocusOwnership } from "../focus-ownership";
 import type { JobStateUpdateBinding } from "./job-state-update-panel-model";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 import type { SelectedJobManualReadStatus } from "./workspace-view";
@@ -11,7 +12,18 @@ export type JobStateUpdatePanelProps = Pick<
   manualReadStatus: SelectedJobManualReadStatus;
 }>;
 
-export function JobStateUpdatePanel({
+export function JobStateUpdatePanel(props: JobStateUpdatePanelProps) {
+  const owner = useRef<HTMLDivElement>(null);
+  const focusOwned = useFocusOwnership(owner, false);
+  useEffect(() => {
+    if (props.model.kind === "failed" && focusOwned.current) {
+      owner.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    }
+  }, [props.model.kind, focusOwned]);
+  return <div ref={owner}><JobStateUpdateContent {...props} /></div>;
+}
+
+function JobStateUpdateContent({
   model,
   actions,
   manualReadStatus,
@@ -70,26 +82,17 @@ export function JobStateUpdatePanel({
       </button>
     </StateUpdateGroup>;
   }
-  if (model.kind === "failed") {
-    return <StateUpdateGroup alert={model.recovery.message}>
-      <button
-        type="button"
-        className="secondary-button"
-        onClick={() => actions.onDiscard(model.recovery)}
-      >
-        Dismiss
-      </button>
-    </StateUpdateGroup>;
-  }
-  if (model.kind !== "action") return null;
+  if (model.kind !== "action" && model.kind !== "failed") return null;
+  const { candidate, desiredState } = model;
+  if (candidate === undefined || desiredState === undefined) return null;
   return <div className="workflow-actions">
     <button
       type="button"
       className="secondary-button"
       disabled={blocked}
-      onClick={() => actions.onUpdate(model.candidate)}
+      onClick={() => actions.onUpdate(candidate)}
     >
-      {actionLabel(model.desiredState)}
+      {actionLabel(desiredState)}
     </button>
   </div>;
 }

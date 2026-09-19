@@ -5,7 +5,6 @@ import type {
   SelectedJobDescriptionUpdateView,
   SelectedJobDetailsView
 } from "./selected-job-details-panel-model";
-import type { WorkspaceOutcomeReporting } from "./workspace-view";
 
 export type SelectedJobDescriptionEditor = Readonly<{
   draft: string;
@@ -13,7 +12,6 @@ export type SelectedJobDescriptionEditor = Readonly<{
   changed: boolean;
   invalid: boolean;
   remoteChanged: boolean;
-  remoteChangeMessage: string;
   saveDisabled: boolean;
   saveLabel: "Save description";
   statusMessage: string;
@@ -27,8 +25,7 @@ export type SelectedJobDescriptionEditor = Readonly<{
 }>;
 
 export function useSelectedJobDescriptionEditor(
-  selected: SelectedJobDetailsView,
-  outcomeReporting: WorkspaceOutcomeReporting
+  selected: SelectedJobDetailsView
 ): SelectedJobDescriptionEditor {
   const currentDescription = selected.currentDescription;
   const editor = useDescriptionDraft(currentDescription);
@@ -48,7 +45,6 @@ export function useSelectedJobDescriptionEditor(
     invalid: update.kind === "input-invalid" &&
       draft === update.attemptedDescription,
     remoteChanged: editor.remoteChanged,
-    remoteChangeMessage: `Current saved description: ${currentDescription}. Your draft is preserved. Saving will replace the saved description.`,
     saveDisabled: selected.descriptionUpdateBlocked ||
       busy ||
       notTracked !== null ||
@@ -56,51 +52,12 @@ export function useSelectedJobDescriptionEditor(
       unconfirmed !== null,
     saveLabel: "Save description",
     statusMessage: unconfirmed !== null
-      ? `${unconfirmed.message} Refresh jobs to read the current description before saving again. Your draft is preserved.`
-      : descriptionStatus(
-        update,
-        draft,
-        outcomeReporting
-      ),
+      ? "Read the current description before saving again."
+      : notTracked !== null ? "Resume recovery to read the current description before saving again." : "",
     recovery: unconfirmed ?? notTracked,
     changeDraft: editor.changeDraft,
     resetDraft: editor.resetDraft,
     restoreAttempted: update.kind === "observed" && update.attemptedDescription !== draft
       ? () => editor.changeDraft(update.attemptedDescription) : null
   };
-}
-
-function descriptionStatus(
-  update: SelectedJobDescriptionUpdateView,
-  draft: string,
-  outcomeReporting: WorkspaceOutcomeReporting
-): string {
-  switch (update.kind) {
-    case "preparing":
-    case "running":
-      return outcomeReporting === "inline"
-        ? update.kind === "preparing"
-          ? "Preparing description update."
-          : "Saving description."
-        : "";
-    case "unconfirmed":
-    case "not-tracked":
-    case "observed":
-      return update.message;
-    case "saved":
-      return outcomeReporting === "inline" && draft === update.description
-        ? "Description saved."
-        : "";
-    case "input-invalid":
-      return draft === update.attemptedDescription
-        ? update.message
-        : "";
-    case "update-failed":
-      return outcomeReporting === "inline" &&
-        draft === update.attemptedDescription
-        ? update.message
-        : "";
-    case "none":
-      return "";
-  }
 }

@@ -1,8 +1,7 @@
-import { sameUploadTarget } from "./selected-upload-state";
+import { sameUploadResource } from "./selected-upload-state";
+import { uploadDeletionIsBlocked, uploadDescriptionBlocksRead } from "./upload-operation-admission";
 import { ColumnUploadDeletion, ColumnUploadDeletionAction } from "./ColumnUploadDeletion";
-import { uploadDescriptionIsActive } from "./upload-description-state";
-import { uploadDownloadIsActive } from "./upload-download-state";
-import { ColumnUploadDownload } from "./ColumnUploadDownload";
+import { ColumnUploadDownload, ColumnUploadDownloadAction } from "./ColumnUploadDownload";
 import { ColumnUploadDescription, ColumnUploadDescriptionRecovery } from "./ColumnUploadDescription";
 import { ColumnUploadDetails } from "./ColumnUploadDetails";
 import { uploadDeletionTargets, uploadDeletionIsActive } from "./upload-deletion-state";
@@ -820,6 +819,16 @@ function ColumnWorkspaceControls({
     selectionEditActive ||
     !selectedAnalysisIsAvailable;
 
+  const descriptionRecoveryInline = uploadDetailsTarget === "selected" &&
+    snapshot.selectedUpload.status !== "idle" && snapshot.selectedUpload.upload !== undefined &&
+    snapshot.uploadDescription.status !== "idle" && sameUploadResource(snapshot.selectedUpload.target, snapshot.uploadDescription.target);
+  const descriptionRecovery = <ColumnUploadDescriptionRecovery state={snapshot.uploadDescription}
+    inline={descriptionRecoveryInline} scope={projectScope} ready={snapshot.signingReadiness === "ready"}
+    commands={commands.uploadDescription} reads={{ ...commands.selectedUpload, select: (target) => {
+      commands.selectedUpload.select(target);
+      setUploadDetailsTarget("selected");
+      revealRelevantColumn("upload-selected");
+    } }} />;
   return (
     <>
       <WorkspaceColumn
@@ -1108,7 +1117,9 @@ function ColumnWorkspaceControls({
       </WorkspaceColumn>
       <WorkspaceColumn id="upload-details" actions={<ColumnRefreshButton label="Refresh Upload details"
         busy={snapshot.selectedUpload.status === "running"}
-        disabled={snapshot.signingReadiness !== "ready" || snapshot.selectedUpload.status === "idle" || snapshot.selectedUpload.status === "running"}
+        disabled={uploadDetailsTarget !== "selected" || snapshot.signingReadiness !== "ready" ||
+          snapshot.selectedUpload.status === "idle" || snapshot.selectedUpload.status === "running" ||
+          uploadDescriptionBlocksRead(snapshot.uploadDescription, snapshot.selectedUpload.target)}
         onClick={() => { if (snapshot.selectedUpload.status !== "idle") commands.selectedUpload.refresh(snapshot.selectedUpload.target); }} />} >
         <div className="column-workspace__content" data-horizontal-pan-background>
           <div className="column-upload-stack" ref={uploadCreationElement} hidden={uploadDetailsTarget !== "creation"}>
@@ -1129,24 +1140,28 @@ function ColumnWorkspaceControls({
                   snapshot.selectedUpload.target.uploadRef])}
                 target={snapshot.selectedUpload.target} upload={snapshot.selectedUpload.upload}
                 state={snapshot.uploadDescription} commands={commands.uploadDescription}
+                recoveryControls={descriptionRecoveryInline ? descriptionRecovery : null}
                 ready={snapshot.signingReadiness === "ready" && snapshot.selectedUpload.status === "success" &&
                   !uploadDeletionTargets(snapshot.uploadDeletion, snapshot.selectedUpload.target)} />}
-            actions={<ColumnUploadDeletionAction selected={snapshot.selectedUpload} state={snapshot.uploadDeletion}
-              blocked={snapshot.signingReadiness !== "ready" || selectionEditActive || uploadTransferActive ||
-                (snapshot.selectedUpload.status !== "idle" && (
-                  (snapshot.uploadDescription.status !== "idle" && sameUploadTarget(snapshot.uploadDescription.target, snapshot.selectedUpload.target) &&
-                    (uploadDescriptionIsActive(snapshot.uploadDescription) || snapshot.uploadDescription.status === "unconfirmed")) ||
-                  (snapshot.uploadDownload.status !== "idle" && sameUploadTarget(snapshot.uploadDownload.attempt.target, snapshot.selectedUpload.target) && uploadDownloadIsActive(snapshot.uploadDownload))))}
-              commands={commands.uploadDeletion} />} />
+            actions={<div className="column-workspace__actions"><ColumnUploadDeletionAction selected={snapshot.selectedUpload} state={snapshot.uploadDeletion}
+              blocked={snapshot.signingReadiness !== "ready" || (snapshot.selectedUpload.status !== "idle" &&
+                uploadDeletionIsBlocked(snapshot.selectedUpload.target, {
+                  description: snapshot.uploadDescription, download: snapshot.uploadDownload,
+                  transfer: snapshot.uploadTransfer, selectionEditing: selectionEditActive
+                }))}
+              commands={commands.uploadDeletion} />
+              <ColumnUploadDownloadAction selected={snapshot.selectedUpload} state={snapshot.uploadDownload}
+                deletion={snapshot.uploadDeletion} ready={snapshot.signingReadiness === "ready"} commands={commands.uploadDownload} />
+            </div>} />
           </div>
-          <ColumnUploadDescriptionRecovery state={snapshot.uploadDescription}
-            scope={projectScope} ready={snapshot.signingReadiness === "ready"}
-            commands={commands.uploadDescription} reads={commands.selectedUpload} />
+          {descriptionRecoveryInline ? null : descriptionRecovery}
           {snapshot.uploadDeletion.status === "idle" ? null : <ColumnUploadDeletion state={snapshot.uploadDeletion}
-            scope={projectScope} ready={snapshot.signingReadiness === "ready" && !selectionEditActive && !uploadTransferActive}
+            scope={projectScope} ready={snapshot.signingReadiness === "ready" && !uploadDeletionIsBlocked({
+              scope: snapshot.uploadDeletion.target.scope, uploadRef: snapshot.uploadDeletion.target.upload.uploadRef
+            }, { description: snapshot.uploadDescription, download: snapshot.uploadDownload,
+              transfer: snapshot.uploadTransfer, selectionEditing: selectionEditActive })}
             commands={commands.uploadDeletion} />}
-          <ColumnUploadDownload selected={uploadDetailsTarget === "selected" ? snapshot.selectedUpload : { status: "idle" }} state={snapshot.uploadDownload}
-            deletion={snapshot.uploadDeletion} ready={snapshot.signingReadiness === "ready"} commands={commands.uploadDownload} />
+          <ColumnUploadDownload state={snapshot.uploadDownload} commands={commands.uploadDownload} />
 
         </div>
       </WorkspaceColumn>
@@ -1273,7 +1288,6 @@ function ColumnWorkspaceControls({
           selectedJobIsCurrent={selectedJobIsCurrent}
           selectedJobInputIsLoading={selectedJobInputIsLoading}
           manualReadStatus={manualReadStatus}
-          outcomeReporting={snapshot.outcomeReporting}
           providerSelection={providerSelection}
           providerSelectionActions={providerSelectionPanel.actions}
           providerSelectionEditActions={providerSelectionPanel.editActions}

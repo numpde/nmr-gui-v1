@@ -313,7 +313,7 @@
   border-width: var(--column-draft-border-width);
 }
 
-.job-details-cards__summary[data-job-details-variant="draft"],
+.detail-summary[data-job-details-variant="draft"],
 .job-details-cards__analysis-input[data-job-details-variant="draft"] {
   border-color: var(--column-draft-border-color);
 }
@@ -446,7 +446,7 @@
   min-height: 7rem;
 }
 
-.job-details-cards__summary[data-job-details-variant="draft"],
+.detail-summary[data-job-details-variant="draft"],
 .job-details-cards__analysis-input[data-job-details-variant="draft"] {
   transition:
     border-color 100ms ease,
@@ -583,6 +583,11 @@
 
 
 .column-upload-stack:not([hidden]) {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.job-create-details {
   display: grid;
   gap: 0.75rem;
 }

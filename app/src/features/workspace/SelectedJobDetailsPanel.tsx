@@ -17,7 +17,6 @@ import type {
 import { useSelectedJobDescriptionEditor } from "./use-selected-job-description-editor";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 import type { SelectedJobManualReadStatus } from "./workspace-view";
-import type { WorkspaceOutcomeReporting } from "./workspace-view";
 
 export type SelectedJobDetailsPanelActions = Readonly<{
   onSaveDescription: (description: string) => void;
@@ -35,14 +34,12 @@ export type SelectedJobDetailsPanelBinding = Readonly<{
 
 export type SelectedJobDetailsPanelProps = SelectedJobDetailsPanelBinding & Readonly<{
   manualReadStatus: SelectedJobManualReadStatus;
-  outcomeReporting: WorkspaceOutcomeReporting;
 }>;
 
 export function SelectedJobDetailsPanel({
   model,
   actions,
   manualReadStatus,
-  outcomeReporting
 }: SelectedJobDetailsPanelProps) {
   return (
     <>
@@ -67,7 +64,6 @@ export function SelectedJobDetailsPanel({
           selected={model.selected}
           actions={actions}
           manualReadStatus={manualReadStatus}
-          outcomeReporting={outcomeReporting}
         />
       )}
     </>
@@ -84,7 +80,7 @@ function JobDescriptionRecoveryPanel({
   return (
     <section className="selected-job-panel" aria-label="Description update recovery">
       <h3>Description update recovery</h3>
-      <p role="status">{view.message}</p>
+      <p>{view.kind === "unconfirmed" ? "Read the current description before saving again." : "Resume recovery to read the current description before saving again."}</p>
       <PreviewFacts facts={[
         { label: "Job", value: <OpaqueIdentifier value={view.jobRef} label="Job reference" /> },
         { label: "Project", value: view.projectRef },
@@ -149,14 +145,12 @@ function SelectedJobDescriptionEditor({
   selected,
   actions,
   manualReadStatus,
-  outcomeReporting
 }: Readonly<{
   selected: SelectedJobDetailsView;
   actions: SelectedJobDetailsPanelActions;
   manualReadStatus: SelectedJobManualReadStatus;
-  outcomeReporting: WorkspaceOutcomeReporting;
 }>) {
-  const editor = useSelectedJobDescriptionEditor(selected, outcomeReporting);
+  const editor = useSelectedJobDescriptionEditor(selected);
   const update = selected.descriptionUpdate;
   const preparing = update.kind === "preparing";
 
@@ -177,16 +171,12 @@ function SelectedJobDescriptionEditor({
         field={{ label: "Job description", value: editor.draft, readOnly: editor.busy,
           invalid: editor.invalid, placeholder: JOB_DESCRIPTION_HINT,
           describedBy: "job-description-status", onChange: editor.changeDraft }}
+        {...(editor.remoteChanged ? { remoteDescription: selected.currentDescription } : {})}
         busy={editor.busy} saveDisabled={editor.saveDisabled} resetDisabled={!editor.changed || editor.busy}
         save={() => actions.onSaveDescription(editor.draft)} reset={editor.resetDraft}
       >
         {editor.restoreAttempted === null ? null :
           <button type="button" onClick={editor.restoreAttempted}>Restore attempted description</button>}
-        {editor.remoteChanged ? (
-          <p role="alert">
-            {editor.remoteChangeMessage}
-          </p>
-        ) : null}
         <div className="workflow-actions">
           {preparing ? (
             <button

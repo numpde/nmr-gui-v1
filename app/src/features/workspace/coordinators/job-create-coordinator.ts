@@ -193,8 +193,8 @@ export type JobCreateCoordinatorPorts = Readonly<{
     expectedSelection: JobSelectionTarget | undefined
   ) => CommittedJobSelectionOutcome;
   automaticallyReadCommittedJob: boolean;
-  reportCommitted: (replayed: boolean) => void;
-  reportDefinitiveFailure: (message: string) => void;
+  reportCommitted: (replayed: boolean, jobRef: string) => void;
+  reportIssue: (message: string) => void;
 }>;
 
 type SigningMode =
@@ -294,7 +294,8 @@ export function createJobCreateCoordinator(
   function stopWaiting(candidate: JobCreateAwaitingWorkflow): void {
     if (controller.read().workflow !== candidate) return;
     signedRequests.cancelCurrent();
-    controller.stopWaiting(candidate);
+    const stopped = controller.stopWaiting(candidate);
+    if (stopped !== undefined) ports.reportIssue(`Job submission in Project ${stopped.attempt.projectRef}: ${jobCreateMessage(stopped)}`);
   }
 
   function submit(candidate: JobCreateEditingWorkflow): void {
@@ -343,8 +344,8 @@ export function createJobCreateCoordinator(
         admission.workflow,
         issue
       );
-      if (failed !== undefined && issue.kind === "operation") {
-        ports.reportDefinitiveFailure(issue.message);
+      if (failed !== undefined) {
+        ports.reportIssue(`Job submission in Project ${admission.scope.projectRef}: ${issue.message}`);
       }
       return;
     }
@@ -465,6 +466,7 @@ export function createJobCreateCoordinator(
         if (!signedRequests.isCurrent(request)) return;
         const failed = controller.recordPortFailure(awaiting, PORT_FAILURE_MESSAGE);
         if (failed === undefined) return;
+        ports.reportIssue(`Job submission in Project ${failed.attempt.projectRef}: ${jobCreateMessage(failed)}`);
         signedRequests.publishSettlement(
           {
             ...requestSnapshot,
@@ -489,9 +491,9 @@ export function createJobCreateCoordinator(
         request
       )) return;
       if (settled.tag === "committed") {
-        ports.reportCommitted(settled.response.replayed);
-      } else if (settled.tag === "rejected") {
-        ports.reportDefinitiveFailure(jobCreateMessage(settled));
+        ports.reportCommitted(settled.response.replayed, settled.response.jobRef);
+      } else if (settled.tag === "rejected" || settled.tag === "unconfirmed") {
+        ports.reportIssue(`Job submission in Project ${settled.attempt.projectRef}: ${jobCreateMessage(settled)}`);
       }
       if (settled.tag === "committed" && automaticallyReadCommittedJob) {
         readCommitted(settled);
@@ -506,8 +508,8 @@ export function createJobCreateCoordinator(
     message: string
   ): void {
     const failed = controller.recordSigningFailure(signing, message);
-    if (failed !== undefined && failed.tag !== "unconfirmed") {
-      ports.reportDefinitiveFailure(message);
+    if (failed !== undefined) {
+      ports.reportIssue(`Job submission in Project ${signing.attempt.projectRef}: ${failed.tag === "editing" ? message : jobCreateMessage(failed)}`);
     }
   }
 

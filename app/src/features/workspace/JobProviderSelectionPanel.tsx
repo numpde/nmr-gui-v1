@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+import { useFocusOwnership } from "../focus-ownership";
 import type { ProviderRef } from "../../api/provider-ref";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { PreviewFacts } from "./PreviewFacts";
@@ -34,6 +36,14 @@ export function JobProviderSelectionPanel({
   actions,
   manualReadStatus
 }: JobProviderSelectionPanelProps) {
+  const owner = useRef<HTMLElement>(null);
+  const focusOwned = useFocusOwnership(owner, false);
+  const editorKind = model.kind === "hidden" ? "hidden" : model.editor.kind;
+  useEffect(() => {
+    if (focusOwned.current && (editorKind === "preparation-failed" || editorKind === "rejected")) {
+      owner.current?.querySelector<HTMLButtonElement>(".provider-selection-body button:not(:disabled)")?.focus();
+    }
+  }, [editorKind, focusOwned]);
   if (model.kind === "hidden") return null;
   const { context, readAction, currentSelection, failureMessage, editor, uncertainty } = model;
   const admittedReadAction = selectedJobManualReadAction(manualReadStatus, {
@@ -41,7 +51,7 @@ export function JobProviderSelectionPanel({
     busy: readAction.state === "busy"
   });
   return (
-    <section className="workspace-panel" aria-label="Selected Analysis providers">
+    <section ref={owner} className="workspace-panel" aria-label="Selected Analysis providers">
       <div className="job-list-controls">
         <div>
           <h3>Analysis providers</h3>
@@ -159,15 +169,11 @@ function ProviderEditor({
     case "running":
       return <div className="provider-selection-workflow"><p role="status">{editor.message}</p></div>;
     case "preparation-failed":
-      return <div className="provider-selection-workflow"><p role="alert">{editor.message}</p><div className="workflow-actions">
+      return <div className="provider-selection-workflow"><div className="workflow-actions">
         <button type="button" className="secondary-button" onClick={actions.onCancelEdit}>Return to confirmation</button>
       </div></div>;
     case "rejected":
-      return <div className="provider-selection-workflow">
-        <p role="alert">
-          Provider selection was not changed (HTTP {editor.httpStatus}).
-        </p>
-      </div>;
+      return null;
     case "observed":
       return <div className="provider-selection-workflow">
         <p role="status">{editor.message}</p>

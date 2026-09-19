@@ -191,7 +191,7 @@ function checkJobDescriptionUpdatePorts(
   void ports.signedRequests.publishSettlement;
   void ports.signedRequestPreparer.sign;
   void ports.acceptSuccessfulUpdate;
-  void ports.reportDefinitiveFailure;
+  void ports.reportIssue;
   // @ts-expect-error Description updates do not cancel requests.
   void ports.signedRequests.cancel;
   // @ts-expect-error Description updates do not expose a generic signer.

@@ -66,6 +66,8 @@ export function JobCancellationPanel({
     ) {
       restoreCancelFocus.current = false;
       cancelButtonRef.current?.focus();
+    } else if (model.cancellation.kind === "rejected" || model.cancellation.kind === "invalid") {
+      cancelButtonRef.current?.focus();
     } else {
       outcomeRef.current?.focus();
     }
@@ -200,7 +202,7 @@ function CancellationAttempt({
   onResumeRecovery: () => void;
   onDiscardRecovery: () => void;
 }>) {
-  if (view.kind === "idle") return null;
+  if (view.kind === "idle" || view.kind === "rejected" || view.kind === "invalid") return null;
   return (
     <section className="job-cancellation-panel" aria-label="Cancellation attempt">
       {view.kind === "confirming" ? (
@@ -336,11 +338,7 @@ function CancellationAttempt({
             Discard cancellation recovery
           </button>
         </div>
-      ) : (
-        <div ref={outcomeRef} tabIndex={-1}>
-          <p role="alert">{view.message}</p>
-        </div>
-      )}
+      ) : null}
     </section>
   );
 }

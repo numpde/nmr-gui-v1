@@ -81,16 +81,14 @@ afterEach(cleanup);
 function SelectedJobDetailsPanel(
   props: Omit<
     SelectedJobDetailsPanelProps,
-    "manualReadStatus" | "outcomeReporting"
+    "manualReadStatus"
   > & Readonly<{
     manualReadStatus?: SelectedJobManualReadStatus;
-    outcomeReporting?: SelectedJobDetailsPanelProps["outcomeReporting"];
   }>
 ) {
   return <DetachedSelectedJobDetailsPanel
     {...props}
     manualReadStatus={props.manualReadStatus ?? "ready"}
-    outcomeReporting={props.outcomeReporting ?? "inline"}
   />;
 }
 
@@ -179,7 +177,7 @@ describe("SelectedJobDetailsPanel", () => {
     rerender(<SelectedJobDetailsPanel model={model(selected({
       descriptionUpdate: { kind: "preparing" }
     }))} actions={bound} />);
-    expect(screen.getByText("Preparing description update.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save description" }).getAttribute("aria-busy")).toBe("true");
     await user.click(screen.getByRole("button", {
       name: "Cancel preparation"
     }));
@@ -204,12 +202,11 @@ describe("SelectedJobDetailsPanel", () => {
       model={model(selected({ descriptionUpdate: responseFailure }))}
       actions={actions()}
     />);
-    expect(screen.getByText(failureMessage)).toBeTruthy();
+    expect(screen.queryByText(failureMessage)).toBeNull();
 
     view.rerender(<SelectedJobDetailsPanel
       model={model(selected({ descriptionUpdate: responseFailure }))}
       actions={actions()}
-      outcomeReporting="notifications"
     />);
     expect(screen.queryByText(failureMessage)).toBeNull();
     expect(screen.getByLabelText("Job description").getAttribute(
@@ -224,9 +221,8 @@ describe("SelectedJobDetailsPanel", () => {
         }
       }))}
       actions={actions()}
-      outcomeReporting="notifications"
     />);
-    expect(screen.getByText(failureMessage)).toBeTruthy();
+    expect(screen.queryByText(failureMessage)).toBeNull();
     expect(screen.getByLabelText("Job description").getAttribute(
       "aria-invalid"
     )).toBe("true");
@@ -259,7 +255,7 @@ describe("SelectedJobDetailsPanel", () => {
     expect((screen.getByRole("button", { name: "Save description" }) as HTMLButtonElement).disabled)
       .toBe(true);
     expect((screen.getByRole("textbox", { name: "Job description" }) as HTMLTextAreaElement).value).toBe("Changed");
-    expect(screen.getByText(/Refresh jobs to read the current description/)).toBeTruthy();
+    expect(screen.getByText("Read the current description before saving again.")).toBeTruthy();
 
     rerender(<SelectedJobDetailsPanel model={model(selected({
       descriptionUpdate: {
@@ -292,7 +288,8 @@ describe("SelectedJobDetailsPanel", () => {
     expect((screen.getByRole("button", {
       name: "Resume description recovery"
     }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText("Other recovery.")).toBeTruthy();
+    expect(screen.queryByText("Other recovery.")).toBeNull();
+    expect(screen.getByText("Resume recovery to read the current description before saving again.")).toBeTruthy();
   });
 
   it("retains the uncertain draft through a differing refresh and requires a deliberate save", () => {
@@ -308,7 +305,7 @@ describe("SelectedJobDetailsPanel", () => {
       descriptionUpdate: { kind: "observed", attemptedDescription: "Requested", message: "Current value read; earlier outcome unknown." }
     }))} actions={bound} />);
     expect(input.value).toBe("My draft");
-    expect(screen.getByRole("alert").textContent).toContain("Other editor's value");
+    expect(screen.getByText(/Current saved description: Other editor/)).toBeTruthy();
     expect(bound.onSaveDescription).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Save description" }));
     expect(bound.onSaveDescription).toHaveBeenCalledExactlyOnceWith("My draft");
@@ -335,13 +332,11 @@ describe("SelectedJobDetailsPanel", () => {
       actions={actions()}
     />);
     expect((description as HTMLTextAreaElement).value).toBe("Local draft");
-    expect(screen.getByRole("alert").textContent).toContain(
-      "Current saved description: Remote two"
-    );
+    expect(screen.getByText(/Current saved description: Remote two/)).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Reset" }));
     expect((description as HTMLTextAreaElement).value).toBe("Remote two");
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/Current saved description:/)).toBeNull();
   });
 
   it("resets the editor for the same Job ref under another resource", () => {

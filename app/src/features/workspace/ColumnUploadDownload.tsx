@@ -7,7 +7,7 @@ import { DetailCardContent } from "../../ui/DetailCardContent";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { formatByteCount } from "../../ui/format-byte-count";
 
-export function ColumnUploadDownload({ selected, state, deletion, ready, commands }: Readonly<{
+export function ColumnUploadDownloadAction({ selected, state, deletion, ready, commands }: Readonly<{
   selected: SelectedUploadState; state: UploadDownloadState; deletion: UploadDeletionState;
   ready: boolean; commands: WorkspaceCommands["uploadDownload"];
 }>) {
@@ -16,8 +16,16 @@ export function ColumnUploadDownload({ selected, state, deletion, ready, command
     {selected.status !== "success" ? null : <>
       <button type="button" disabled={!ready || active || selected.upload.finalizedAt === null || uploadDeletionTargets(deletion, selected.target)}
         onClick={() => commands.start(selected.target)}>Download file</button>
-      {selected.upload.finalizedAt === null ? <p>Finalize this Upload before downloading it.</p> : null}
+      {selected.upload.finalizedAt === null ? <p>Downloading is available after finalization.</p> : null}
     </>}
+  </>;
+}
+
+export function ColumnUploadDownload({ state, commands }: Readonly<{
+  state: UploadDownloadState; commands: WorkspaceCommands["uploadDownload"];
+}>) {
+  const active = uploadDownloadIsActive(state);
+  return <>
     {state.status === "idle" || state.status === "saved" || state.status === "failed" ? null : <DetailCard><DetailCardContent>
       <ColumnOpaqueIdentifier value={state.attempt.target.uploadRef} label="Download Upload reference" />
       <p role="status">

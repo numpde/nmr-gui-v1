@@ -20,11 +20,10 @@ export function JobCreateUnconfirmedRecovery({
     >
       <p
         className="message-warning"
-        role="status"
         ref={statusRef}
         tabIndex={-1}
       >
-        {view.retryBlockedMessage ?? view.outcomeMessage}
+        {view.retryBlockedMessage ?? "Retry the same submission to recover its result."}
       </p>
       {view.canRetrySubmission ? (
         <div className="workflow-actions">

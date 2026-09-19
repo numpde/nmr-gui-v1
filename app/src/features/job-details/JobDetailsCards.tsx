@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 
+import { DetailSummary } from "../../ui/DetailSummary";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
 import "./job-details-cards.css";
@@ -18,16 +19,12 @@ export function JobDetailsCards({
   style?: CSSProperties;
 }>) {
   return <>
-    <DetailCard
-      className="job-details-cards__summary"
+    <DetailSummary
       data-job-details-variant={variant}
       style={style}
-    >
-      <DetailCardContent className="job-details-cards__summary-content">
-        {description}
-        <div className="job-details-cards__fact-group">{facts}</div>
-      </DetailCardContent>
-    </DetailCard>
+      description={description}
+      facts={facts}
+    />
     <DetailCard
       as="section"
       className="job-details-cards__analysis-input"

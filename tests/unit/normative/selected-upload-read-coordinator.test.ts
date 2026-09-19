@@ -16,9 +16,10 @@ it("selects off-page Uploads and rejects a previous target response", async () =
   const credential = { ...imported, principalRef: requirePrincipalRef("test principal", imported.principalRef) };
   const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1, principalRef: credential.principalRef, projectRef: projectRef("project:alpha") };
   const pending: ((result: UploadReadResult) => void)[] = [];
+  const reportIssue = vi.fn();
   const controller = createSelectedUploadController();
   const runUploadRead = vi.fn(() => new Promise<UploadReadResult>((resolve) => pending.push(resolve)));
-  const coordinator = createSelectedUploadReadCoordinator({ controller, runUploadRead, blocked: () => false, selected: vi.fn(), observed: vi.fn(), reconcileDirectory: vi.fn(),
+  const coordinator = createSelectedUploadReadCoordinator({ reportIssue, controller, runUploadRead, blocked: () => false, selected: vi.fn(), observed: vi.fn(), reconcileDirectory: vi.fn(),
     signedRequests: createSignedRequestRuntime(),
     preparer: createSignedRequestPreparer({ buildSigningMaterial: buildRfc9421SigningMaterial, signSigningMaterial: signRfc9421SigningMaterial }),
     readScope: () => scope, readCredential: () => credential, credentialIsUsable: () => true,
@@ -35,6 +36,7 @@ it("selects off-page Uploads and rejects a previous target response", async () =
   pending[0]!({ status: "network-error", message: "Old pre-mutation failure" });
   await Promise.resolve();
   expect(controller.read()).toBe(accepted);
+  expect(reportIssue).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("Second Upload unavailable"));
 });
 
 it("does not send a selection replaced while signing", async () => {
@@ -47,7 +49,7 @@ it("does not send a selection replaced while signing", async () => {
     signSigningMaterial: signRfc9421SigningMaterial });
   const releases: (() => void)[] = [];
   const runUploadRead = vi.fn(async (_request: Parameters<typeof import("../../../src/api/upload-read").runUploadRead>[0]): Promise<UploadReadResult> => ({ status: "network-error", message: "Offline" }));
-  const coordinator = createSelectedUploadReadCoordinator({ controller, runUploadRead, blocked: () => false, selected: vi.fn(), observed: vi.fn(), reconcileDirectory: vi.fn(),
+  const coordinator = createSelectedUploadReadCoordinator({ reportIssue: vi.fn(), controller, runUploadRead, blocked: () => false, selected: vi.fn(), observed: vi.fn(), reconcileDirectory: vi.fn(),
     signedRequests: createSignedRequestRuntime(),
     preparer: { ...preparer, get: async (input) => {
       await new Promise<void>(resolve => releases.push(resolve));

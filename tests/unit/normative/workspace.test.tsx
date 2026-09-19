@@ -1774,7 +1774,6 @@ describe("Workspace credential and signed workflows", () => {
     });
     render(
       <Workspace
-        outcomeReporting="notifications"
         runtimeConfig={RUNTIME_CONFIG}
         workspacePorts={{
           buildSigningMaterial,
@@ -1794,7 +1793,7 @@ describe("Workspace credential and signed workflows", () => {
       expect(runJobCreate).toHaveBeenCalledTimes(1);
     });
     expect(await within(screen.getByTestId("notification-probe")).findByText(
-      "Job created."
+      "Job job:one: Created."
     )).toBeTruthy();
     expect(handoffWasGuarded).toBe(true);
     const createSigningInput = buildSigningMaterial.mock.calls.find(
@@ -1891,8 +1890,8 @@ describe("Workspace credential and signed workflows", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(
-          "Job creation could not be prepared. No request was sent."
+        visibleNotifications().getByText(
+          "Job submission in Project project:alpha: Job creation could not be prepared. No request was sent."
         )
       ).toBeTruthy();
     });
@@ -1932,8 +1931,8 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     await waitFor(() => {
-      expect(screen.getByText(
-        "Job creation could not be prepared. No request was sent."
+      expect(visibleNotifications().getByText(
+        "Job submission in Project project:alpha: Job creation could not be prepared. No request was sent."
       )).toBeTruthy();
     });
     expect(runJobCreate).not.toHaveBeenCalled();
@@ -1956,8 +1955,8 @@ describe("Workspace credential and signed workflows", () => {
     await enterJobCreateForm(user);
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
-    expect(await screen.findByText(
-      "The API may have received the submission, but no outcome was received. The Job may have been created. Retry the same submission."
+    expect(await findNotification(
+      "Job submission in Project project:alpha: The API may have received the submission, but no outcome was received. The Job may have been created. Retry the same submission."
     )).toBeTruthy();
     expect(runJobCreate).toHaveBeenCalledOnce();
   });
@@ -1991,8 +1990,8 @@ describe("Workspace credential and signed workflows", () => {
     );
     await user.click(retry);
 
-    expect(await screen.findByText(
-      "Job creation could not be prepared. No request was sent."
+    expect(await findNotification(
+      "Job submission in Project project:alpha: Job creation could not be prepared. No request was sent."
     )).toBeTruthy();
     expect(runJobCreate).toHaveBeenCalledOnce();
   });
@@ -2026,9 +2025,10 @@ describe("Workspace credential and signed workflows", () => {
     expect(
       (screen.getByLabelText("New Job description") as HTMLTextAreaElement).value
     ).toBe("invalid\u0000description");
-    await screen.findByText(
-      "Job description is invalid. Enter at least one Unicode character; null and invalid Unicode characters are not allowed."
+    await findNotification(
+      "Job submission in Project project:alpha: Job description is invalid. Enter at least one Unicode character; null and invalid Unicode characters are not allowed."
     );
+    expect(document.activeElement).toBe(screen.getByLabelText("New Job description"));
     expect(signSigningMaterial).not.toHaveBeenCalled();
     expect(runJobCreate).not.toHaveBeenCalled();
   });
@@ -2076,7 +2076,7 @@ describe("Workspace credential and signed workflows", () => {
     expect(runJobCreate).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Cancel preparation" }));
 
-    expect(screen.getByText("Preparation cancelled. Nothing was sent.")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Create job" })
     );
@@ -2111,7 +2111,7 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Create job" }));
     await waitFor(() => {
       expect(
-        screen.getByText("Not accepted (409): Operation conflict")
+        visibleNotifications().getByText("Job submission in Project project:alpha: Not accepted (409): Operation conflict")
       ).toBeTruthy();
     });
     expect(document.activeElement).toBe(
@@ -2347,7 +2347,7 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Replace" }));
 
     expect(retry.disabled).toBe(false);
-    expect(screen.getByText("Not accepted (409): Operation conflict")).toBeTruthy();
+    expect(visibleNotifications().getByText("Job submission in Project project:alpha: Not accepted (409): Operation conflict")).toBeTruthy();
   });
 
   it("shows successful job-create responses without exposing request data", async () => {
@@ -2712,7 +2712,6 @@ describe("Workspace credential and signed workflows", () => {
       response: validJobCreateResponse({ replayed: true })
     }));
     render(<Workspace
-      outcomeReporting="notifications"
       runtimeConfig={RUNTIME_CONFIG}
       workspacePorts={{ runJobCreate, runJobList }}
       view={ReportingPanelView}
@@ -2726,7 +2725,7 @@ describe("Workspace credential and signed workflows", () => {
     const createJob = getCreateJobSection();
     await createJob.findByText("Already submitted (200):");
     expect(within(screen.getByTestId("notification-probe")).getByText(
-      "Job was already submitted."
+      "Job job:one: Already submitted."
     )).toBeTruthy();
     expect(createJob.getByLabelText("job:one")).toBeTruthy();
     expect((getJobListRadio("job:first") as HTMLInputElement).checked).toBe(
@@ -2839,8 +2838,8 @@ describe("Workspace credential and signed workflows", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(
-          "Not accepted (400): Bad request: Could not parse token spec-secret."
+        visibleNotifications().getByText(
+          "Job submission in Project project:alpha: Not accepted (400): Bad request: Could not parse token spec-secret."
         )
       ).toBeTruthy();
     });
@@ -5064,7 +5063,6 @@ describe("Workspace credential and signed workflows", () => {
       }
     }));
     render(<Workspace
-      outcomeReporting="notifications"
       runtimeConfig={RUNTIME_CONFIG}
       workspacePorts={{ runJobList, runJobDescriptionUpdate }}
       view={ReportingPanelView}
@@ -5080,9 +5078,9 @@ describe("Workspace credential and signed workflows", () => {
 
     expect(within(screen.getByRole("region", {
       name: "Selected Job details"
-    })).queryByText("Description saved.")).toBeNull();
+    })).queryByText("Job job:first: Description saved.")).toBeNull();
     expect(within(screen.getByTestId("notification-probe"))
-      .getAllByText("Description saved.")).toHaveLength(1);
+      .getAllByText("Job job:first: Description saved.")).toHaveLength(1);
     expect(runJobDescriptionUpdate).toHaveBeenCalledWith(expect.objectContaining({
       signedRequest: expect.objectContaining({
         method: "PATCH",
@@ -5125,16 +5123,20 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Save description" }));
 
     expect((editor as HTMLTextAreaElement).value).toBe(invalid);
-    expect(screen.getByText(
-      "Job description is invalid. Enter at least one Unicode character; null and invalid Unicode characters are not allowed."
+    expect(visibleNotifications().getByText(
+      "Job job:first: Job description is invalid. Enter at least one Unicode character; null and invalid Unicode characters are not allowed."
     )).toBeTruthy();
+    expect(document.activeElement).toBe(editor);
+    expect(editor.getAttribute("aria-invalid")).toBe("true");
     expect(signSigningMaterial).not.toHaveBeenCalled();
     expect(runJobDescriptionUpdate).not.toHaveBeenCalled();
 
     fireEvent.change(editor, { target: { value: "Corrected description" } });
-    expect(screen.queryByText(
-      "Job description is invalid. Enter at least one Unicode character; null and invalid Unicode characters are not allowed."
-    )).toBeNull();
+    expect(editor.getAttribute("aria-invalid")).toBeNull();
+    expect(visibleNotifications().getAllByRole("button")).toHaveLength(1);
+    expect(visibleNotifications().getByText(
+      "Job job:first: Job description is invalid. Enter at least one Unicode character; null and invalid Unicode characters are not allowed."
+    )).toBeTruthy();
   });
 
   it("preserves a local description draft without retaining a stale conflict", async () => {
@@ -5183,7 +5185,7 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
 
     await screen.findByText(
-      `Current saved description: ${remoteDescription}. Your draft is preserved. Saving will replace the saved description.`
+      `Current saved description: ${remoteDescription}. Saving will replace the saved description.`
     );
     expect((screen.getByLabelText(
       "Job description"
@@ -5229,7 +5231,6 @@ describe("Workspace credential and signed workflows", () => {
       })
     );
     render(<Workspace
-      outcomeReporting="notifications"
       runtimeConfig={RUNTIME_CONFIG}
       workspacePorts={{ runJobList, runJobDescriptionUpdate }}
       view={ReportingPanelView}
@@ -5246,7 +5247,7 @@ describe("Workspace credential and signed workflows", () => {
       "Description was not changed (400): Bad request: description violates its schema";
     const report = await within(screen.getByTestId("notification-probe"))
       .findByText(
-        "Description wasn’t saved. Enter 1–128 characters."
+        "Job job:first: Description was not changed (400): Bad request: description violates its schema"
       );
     expect(report.dataset.tone).toBe("error");
     expect(within(screen.getByRole("region", {
@@ -5293,7 +5294,7 @@ describe("Workspace credential and signed workflows", () => {
     await user.clear(editor);
     await user.type(editor, "Pending edit");
     await user.click(screen.getByRole("button", { name: "Save description" }));
-    await screen.findByText("Saving description.");
+    await waitFor(() => expect(runJobDescriptionUpdate).toHaveBeenCalledOnce());
     const save = screen.getByRole("button", { name: "Save description" });
     expect((save as HTMLButtonElement).disabled).toBe(true);
     expect(save.getAttribute("aria-busy")).toBe("true");
@@ -5323,7 +5324,7 @@ describe("Workspace credential and signed workflows", () => {
         ) }
       }
     });
-    await screen.findByText("Description saved.");
+    await findNotification("Job job:first: Description saved.");
     expect((getJobListRadio("job:second") as HTMLInputElement).disabled)
       .toBe(false);
   });
@@ -5384,9 +5385,9 @@ describe("Workspace credential and signed workflows", () => {
       status: "success", httpStatus: 200,
       response: validJobListResponse("project:alpha", [remote, jobItem("job:second")])
     });
-    await screen.findByText(/The current description differs from the requested update/u);
+    await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(false));
     expect(screen.getByText(
-      `Current saved description: ${remote.description}. Your draft is preserved. Saving will replace the saved description.`
+      `Current saved description: ${remote.description}. Saving will replace the saved description.`
     )).toBeTruthy();
     expect((editor as HTMLTextAreaElement).value).toBe("Different edit");
     expect(runJobDescriptionUpdate).toHaveBeenCalledTimes(1);
@@ -5395,7 +5396,7 @@ describe("Workspace credential and signed workflows", () => {
     expect(screen.queryByRole("button", { name: "Resume description recovery" })).toBeNull();
 
     await user.click(save);
-    await screen.findByText("Description saved.");
+    await findNotification("Job job:first: Description saved.");
     expect(runJobDescriptionUpdate).toHaveBeenCalledTimes(2);
     const replacement = runJobDescriptionUpdate.mock.calls[1]?.[0];
     expect(replacement?.signedRequest.method).toBe("PATCH");
@@ -5488,8 +5489,7 @@ describe("Workspace credential and signed workflows", () => {
     await user.clear(editor);
     await user.type(editor, "Uncertain description");
     await user.click(screen.getByRole("button", { name: "Save description" }));
-    await within(screen.getByRole("region", { name: "Selected Job details" }))
-      .findByText(/The description outcome is unknown\./u);
+    await findNotification(/The description outcome is unknown\./u);
 
     rerender(
       <Workspace
@@ -5505,7 +5505,7 @@ describe("Workspace credential and signed workflows", () => {
     expect(within(recovery).getByText("project:alpha")).toBeTruthy();
     expect(within(recovery).getByText("https://api.example.test")).toBeTruthy();
     expect(within(recovery).getByText(
-      "The description outcome is unknown."
+      "Read the current description before saving again."
     )).toBeTruthy();
 
     await user.click(within(recovery).getByRole("button", {
@@ -5516,7 +5516,7 @@ describe("Workspace credential and signed workflows", () => {
     });
     expect((loadProjects as HTMLButtonElement).disabled).toBe(false);
     expect(within(recovery).getByText(
-      "Automatic recovery is paused. The description update may still have been applied."
+      "Resume recovery to read the current description before saving again."
     )).toBeTruthy();
   });
 
@@ -5571,14 +5571,14 @@ describe("Workspace credential and signed workflows", () => {
     const details = screen.getByRole("region", { name: "Selected Job details" });
     expect(within(details).getByDisplayValue("Next description")).toBeTruthy();
     expect(within(details).queryByText(
-      "Automatic recovery is paused. The description update may still have been applied."
+      "Resume recovery to read the current description before saving again."
     )).toBeNull();
     const recovery = screen.getByRole("region", {
       name: "Description update recovery"
     });
     expect(within(recovery).getByText("project:alpha")).toBeTruthy();
     expect(within(recovery).getByText(
-      "Automatic recovery is paused. The description update may still have been applied."
+      "Resume recovery to read the current description before saving again."
     )).toBeTruthy();
     expect((within(recovery).getByRole("button", {
       name: "Resume description recovery"
@@ -5631,6 +5631,10 @@ describe("Workspace credential and signed workflows", () => {
 
     expect(developerRequestSnapshot("job-description-update").outcome)
       .toMatchObject({ cause: "stopped-waiting" });
+    const report = visibleNotifications().getAllByText(/^Job job:first:/);
+    expect(report).toHaveLength(1);
+    rerender(<Workspace runtimeConfig={{ nmrApiOrigin: "https://next-api.example.test" }} workspacePorts={ports} />);
+    expect(visibleNotifications().getAllByText(/^Job job:first:/)).toHaveLength(1);
   });
 
   it("does not invent description uncertainty when origin changes during signing", async () => {
@@ -5658,7 +5662,7 @@ describe("Workspace credential and signed workflows", () => {
     await user.type(editor, "Pending signature");
     signSigningMaterial.mockImplementationOnce(() => new Promise<never>(() => {}));
     await user.click(screen.getByRole("button", { name: "Save description" }));
-    await screen.findByText("Preparing description update.");
+    await screen.findByRole("button", { name: "Cancel preparation" });
     expect(screen.getByRole("button", { name: "Refresh jobs" })
       .getAttribute("aria-disabled")).toBe("true");
     expect(screen.getByText(
@@ -5678,9 +5682,9 @@ describe("Workspace credential and signed workflows", () => {
 
     signSigningMaterial.mockImplementationOnce(() => new Promise<never>(() => {}));
     await user.click(screen.getByRole("button", { name: "Save description" }));
-    await screen.findByText("Preparing description update.");
+    await screen.findByRole("button", { name: "Cancel preparation" });
     fireEvent.click(detachedCancel);
-    expect(screen.getByText("Preparing description update.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save description" }).getAttribute("aria-busy")).toBe("true");
     expect(runJobDescriptionUpdate).not.toHaveBeenCalled();
 
     rerender(
@@ -5736,8 +5740,7 @@ describe("Workspace credential and signed workflows", () => {
     await user.clear(editor);
     await user.type(editor, desired);
     await user.click(screen.getByRole("button", { name: "Save description" }));
-    await within(screen.getByRole("region", { name: "Selected Job details" }))
-      .findByText(/The description outcome is unknown\./u);
+    await findNotification(/The description outcome is unknown\./u);
 
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
 
@@ -5745,10 +5748,9 @@ describe("Workspace credential and signed workflows", () => {
       owner: "job-list",
       outcome: { kind: "response", status: 200 }
     }));
-    expect(await screen.findByText(
-      "The requested description is now current."
-    )).toBeTruthy();
-    expect(screen.queryByText("Description saved.")).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Pause description recovery" })).toBeNull());
+    expect((screen.getByRole("button", { name: "Save description" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText("Job job:first: Description saved.")).toBeNull();
     expect(runJobDescriptionUpdate).toHaveBeenCalledTimes(1);
     expect((editor as HTMLTextAreaElement).value).toBe(desired);
   });
@@ -6205,7 +6207,6 @@ describe("Workspace credential and signed workflows", () => {
       response: validJobCancellationResponse("job:first")
     }));
     render(<Workspace
-      outcomeReporting="notifications"
       runtimeConfig={RUNTIME_CONFIG}
       workspacePorts={{ runJobList, runJobCancellation }}
       view={ReportingPanelView}
@@ -6325,7 +6326,6 @@ describe("Workspace credential and signed workflows", () => {
         ({ status: "committed", httpStatus: 204 })
     );
     render(<Workspace
-      outcomeReporting="notifications"
       runtimeConfig={RUNTIME_CONFIG}
       workspacePorts={{ runJobList, runJobDeletion }}
       view={ReportingPanelView}
@@ -6591,7 +6591,6 @@ describe("Workspace credential and signed workflows", () => {
         httpStatus: 204
       } satisfies JobDeletionResult);
     render(<Workspace
-      outcomeReporting="notifications"
       runtimeConfig={RUNTIME_CONFIG}
       workspacePorts={{ runJobList, runJobDeletion }}
       view={ReportingPanelView}
@@ -6704,7 +6703,6 @@ describe("Workspace credential and signed workflows", () => {
       problemSource: "problem-json"
     }));
     render(<Workspace
-      outcomeReporting="notifications"
       runtimeConfig={RUNTIME_CONFIG}
       workspacePorts={{ runJobList, runJobDeletion }}
       view={ReportingPanelView}
@@ -6819,9 +6817,9 @@ describe("Workspace credential and signed workflows", () => {
     const deletionPanel = await screen.findByRole("region", {
       name: "Job deletion"
     });
-    expect(within(deletionPanel).getByRole("alert").textContent).toContain(
-      "Job deletion could not be signed."
-    );
+    expect(within(deletionPanel).queryByRole("alert")).toBeNull();
+    expect(await findNotification(/Job deletion could not be signed/)).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Delete Job" }));
     expect(runJobDeletion).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Delete Job" })).toBeTruthy();
     expect((
@@ -8435,9 +8433,9 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: /Confirm cancellation for job:first/ }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Cancellation was not permitted/)).toBeTruthy();
+      expect(visibleNotifications().getByText(/Cancellation was not permitted/)).toBeTruthy();
     });
-    expect(screen.getByText(/This request did not cancel the Job/)).toBeTruthy();
+    expect(visibleNotifications().getByText(/This request did not cancel the Job/)).toBeTruthy();
     expect(screen.queryByText(/signing credential was not accepted/)).toBeNull();
     expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
     expect(
@@ -9657,8 +9655,8 @@ describe("Workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
     await user.click(screen.getByRole("button", { name: "Create job" }));
-    await waitFor(() => expect(screen.getByText(
-      "Job creation could not be prepared. No request was sent."
+    await waitFor(() => expect(visibleNotifications().getByText(
+      "Job submission in Project project:alpha: Job creation could not be prepared. No request was sent."
     )).toBeTruthy());
     expect(runJobCreate).not.toHaveBeenCalled();
   });
@@ -10200,4 +10198,12 @@ function validJobCancellationResponse(
     schemaId: JOB_CANCELLATION_RESPONSE_SCHEMA_ID,
     job: { ...jobItem(jobRef), state: "cancelled" }
   };
+}
+
+function visibleNotifications() {
+  return within(screen.getByRole("region", { name: "Notifications" }));
+}
+
+async function findNotification(text: Parameters<typeof screen.findByText>[0]) {
+  return within(await screen.findByRole("region", { name: "Notifications" })).findByText(text);
 }

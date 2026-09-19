@@ -1,26 +1,37 @@
-import type { ReactNode, Ref } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { DescriptionField, type DescriptionFieldProps } from "./DescriptionField";
 import { DetailCardActions } from "./DetailCardHeader";
 import { SymbolButton } from "./SymbolButton";
 import { ResetIcon, SaveIcon } from "./EditActionIcons";
 
 /** Shares field and action presentation; the caller owns admission and effects. */
-export function DescriptionEditor({ field, busy, saveDisabled, resetDisabled, save, reset, inputRef, children }: Readonly<{
+export function DescriptionEditor({ field, busy, saveDisabled, resetDisabled, save, reset, remoteDescription, children }: Readonly<{
   field: DescriptionFieldProps;
   busy: boolean;
   saveDisabled: boolean;
   resetDisabled: boolean;
   save: () => void;
   reset: () => void;
-  inputRef?: Ref<HTMLTextAreaElement>;
+  remoteDescription?: string;
   children?: ReactNode;
 }>) {
-  return <div className="description-editor">
+  const ownerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (field.invalid && ownerRef.current?.contains(document.activeElement)) inputRef.current?.focus();
+  }, [field.invalid]);
+  return <div className="description-editor" ref={ownerRef}>
     <DescriptionField {...field} ref={inputRef} />
     <DetailCardActions>
-      <SymbolButton label="Save description" symbol={<SaveIcon />} busy={busy} disabled={saveDisabled} onClick={save} />
+      <SymbolButton label="Save description" symbol={<SaveIcon />} busy={busy} disabled={saveDisabled} onClick={() => {
+        save();
+        if (field.invalid) inputRef.current?.focus();
+      }} />
       <SymbolButton label="Reset" symbol={<ResetIcon />} busy={false} disabled={resetDisabled} onClick={reset} />
     </DetailCardActions>
+    {remoteDescription === undefined ? null : <p>
+      Current saved description: {remoteDescription}. Saving will replace the saved description.
+    </p>}
     {children}
   </div>;
 }

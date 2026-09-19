@@ -21,6 +21,7 @@ function malformedSnapshot(readiness: WorkspaceSnapshot["signingReadiness"]): Wo
       credentialLockedBySignedMutation: false,
       authenticationVerification: { status: "idle" }
     },
+    notifications: [],
     tabLocalMutationRecovery: false,
     signingReadiness: readiness,
     get projectScope(): never {
@@ -29,7 +30,7 @@ function malformedSnapshot(readiness: WorkspaceSnapshot["signingReadiness"]): Wo
   } as unknown as WorkspaceSnapshot;
 }
 
-const commands = { identity: {} } as WorkspaceCommands;
+const commands = { identity: {}, notifications: { dismiss: () => {}, reportIssue: () => {} } } as unknown as WorkspaceCommands;
 
 afterEach(cleanup);
 

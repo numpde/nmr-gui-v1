@@ -211,7 +211,7 @@ function setup(
   let projectRefreshRunning = false;
   let analysisKindAdmitted = true;
   const reportCommitted = vi.fn();
-  const reportDefinitiveFailure = vi.fn();
+  const reportIssue = vi.fn();
 
   const coordinator = createJobCreateCoordinator({
     controller: {
@@ -283,7 +283,7 @@ function setup(
     automaticallyReadCommittedJob:
       options.automaticallyReadCommittedJob ?? false,
     reportCommitted,
-    reportDefinitiveFailure
+    reportIssue
   });
 
   return {
@@ -296,7 +296,7 @@ function setup(
     runJobRead,
     applyCommittedJobSelection,
     armTabLocalRecovery,
-    reportDefinitiveFailure,
+    reportIssue,
     cancelJobCreate,
     beginJobCreate,
     cancelJobCreateRead,
@@ -548,7 +548,7 @@ describe("Job-create coordinator", () => {
       tag: "committed",
       response: { jobRef: JOB, operationRef: OPERATION }
     });
-    expect(test.reportDefinitiveFailure).not.toHaveBeenCalled();
+    expect(test.reportIssue).not.toHaveBeenCalled();
   });
 
   it("preserves an empty analysis-input reason without signing", () => {

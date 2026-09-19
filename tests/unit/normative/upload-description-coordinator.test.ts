@@ -115,7 +115,7 @@ it("does not revive a preparation after selecting away and back before signing c
     prepared.resolve();
     return signed;
   } });
-  const reads = createSelectedUploadReadCoordinator({
+  const reads = createSelectedUploadReadCoordinator({ reportIssue: vi.fn(),
     ...f.ports, controller: selected, selected: f.coordinator.selectionChanged,
     observed: f.controller.observe, reconcileDirectory: vi.fn(),
     runUploadRead: async request => ({ status: "success", httpStatus: 200,

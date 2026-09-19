@@ -261,7 +261,6 @@ describe("ColumnWorkspace", () => {
       uploadTransfer: { status: "idle" },
       uploadDeletion: { status: "idle" },
       apiOrigin: "https://api.example.test",
-      outcomeReporting: "notifications",
       notifications: [],
       identity: {
         contextKey: "credential-a",
@@ -2161,11 +2160,9 @@ describe("ColumnWorkspace", () => {
     const issueDescription = describedAnalysisInput.getAttribute(
       "aria-describedby"
     );
-    expect(issueDescription).not.toBeNull();
-    expect(document.getElementById(issueDescription!)?.textContent)
-      .toBe(invalidInputMessage);
-    expect(within(jobDetails).getByRole("alert").textContent)
-      .toBe(invalidInputMessage);
+    expect(issueDescription).toBeNull();
+    expect(within(jobDetails).queryByText(invalidInputMessage)).toBeNull();
+    expect(within(jobDetails).queryByRole("alert")).toBeNull();
     const missingAnalysisSnapshot = {
       ...snapshot,
       projectScope: {

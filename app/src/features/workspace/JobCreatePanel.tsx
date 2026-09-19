@@ -38,6 +38,7 @@ export function JobCreatePanel({ model, actions, contextChangeBlocked = false }:
   const { draft, mode } = model;
   const nextActionRef = useRef<HTMLButtonElement>(null);
   const editingRef = useRef<HTMLTextAreaElement>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
   const recoveryStatusRef = useRef<HTMLParagraphElement>(null);
   const actionGroupRef = useRef<HTMLDivElement>(null);
   const focusOwned = useFocusOwnership(actionGroupRef);
@@ -48,7 +49,7 @@ export function JobCreatePanel({ model, actions, contextChangeBlocked = false }:
   const statusMessage = mode.kind === "committed" || mode.kind === "unconfirmed"
     ? undefined
     : mode.kind === "rejected"
-      ? mode.retryBlockedMessage ?? mode.outcomeMessage
+      ? mode.retryBlockedMessage
       : mode.kind === "editing"
         ? mode.start.status === "blocked"
           ? panelJobCreateBlockedMessage(mode.start.reason)
@@ -58,6 +59,11 @@ export function JobCreatePanel({ model, actions, contextChangeBlocked = false }:
   const issueTarget = editingIssue?.kind === "input"
     ? editingIssue.target
     : undefined;
+
+  useEffect(() => {
+    if (!focusOwned.current || issueTarget === undefined) return;
+    (issueTarget === "description" ? descriptionRef : editingRef).current?.focus();
+  }, [editingIssue, issueTarget]);
 
   useEffect(() => {
     const previous = previousTag.current;
@@ -102,26 +108,17 @@ export function JobCreatePanel({ model, actions, contextChangeBlocked = false }:
         ]} />
       </details>
       <div className="preview-block">
-        <DescriptionField label="New Job description"
+        <DescriptionField ref={descriptionRef} label="New Job description"
           invalid={issueTarget === "description"}
-          describedBy={issueTarget === "description" ? "job-create-input-issue" : undefined}
           value={draft.description} readOnly={draft.locked} placeholder={JOB_DESCRIPTION_HINT}
           onChange={actions.onDescriptionChange}
         />
-        {issueTarget === "description"
-          ? <span id="job-create-input-issue" role="alert">{
-              editingIssue?.message
-            }</span>
-          : null}
       </div>
       <div className="preview-block">
         <textarea
           className="job-analysis-input"
           aria-label="Analysis input"
           aria-invalid={issueTarget === "analysis-input" || undefined}
-          aria-describedby={issueTarget === "analysis-input"
-            ? "job-create-input-issue"
-            : undefined}
           ref={editingRef}
           value={draft.specification}
           readOnly={draft.locked}
@@ -130,11 +127,6 @@ export function JobCreatePanel({ model, actions, contextChangeBlocked = false }:
             actions.onSpecificationChange(event.currentTarget.value);
           }}
         />
-        {issueTarget === "analysis-input"
-          ? <span id="job-create-input-issue" role="alert">{
-              editingIssue?.message
-            }</span>
-          : null}
       </div>
       <div className="workflow-actions" ref={actionGroupRef}>
         {mode.kind === "unconfirmed" ? (
@@ -242,11 +234,6 @@ export function JobCreatePanel({ model, actions, contextChangeBlocked = false }:
                 {statusMessage}
               </span>
             )}
-        {editingIssue === undefined || issueTarget !== undefined
-          ? null
-          : <span id="job-create-input-issue" role="alert">{
-              editingIssue.message
-            }</span>}
       </div>
       <JobCreateResultView mode={mode} />
     </section>

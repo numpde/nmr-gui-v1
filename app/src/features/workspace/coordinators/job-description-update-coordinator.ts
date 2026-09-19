@@ -1,3 +1,4 @@
+import type { JobRef } from "../../../api/job-ref";
 import type { ApiClient } from "../../../api/client";
 import {
   buildJobDescriptionUpdateUrl,
@@ -25,7 +26,6 @@ import {
   type JobDescriptionUpdateController,
   type JobDescriptionUpdateNotTracked,
   type JobDescriptionUpdatePreparing,
-  type JobDescriptionUpdateReportableFailure,
   type JobDescriptionUpdateResolvedCandidate,
   type JobDescriptionUpdateStartCandidate,
   type JobDescriptionUpdateTarget,
@@ -128,9 +128,7 @@ export type JobDescriptionUpdateCoordinatorPorts = Readonly<{
     scope: JobRequestScope,
     snapshot: JobSnapshot
   ) => void;
-  reportDefinitiveFailure: (
-    failure: JobDescriptionUpdateReportableFailure
-  ) => void;
+  reportIssue: (jobRef: JobRef, message: string) => void;
 }>;
 
 const PORT_FAILURE_MESSAGE =
@@ -153,7 +151,7 @@ export function createJobDescriptionUpdateCoordinator(
     readApiClient,
     credentialIsUsable,
     acceptSuccessfulUpdate,
-    reportDefinitiveFailure
+    reportIssue
   } = ports;
 
   function save(
@@ -271,7 +269,7 @@ export function createJobDescriptionUpdateCoordinator(
           );
         }
         if (failure.status === "invalid") {
-          reportDefinitiveFailure(failure.failure);
+          reportIssue(failure.jobRef, failure.message);
         }
         return;
       }
@@ -285,7 +283,7 @@ export function createJobDescriptionUpdateCoordinator(
           throw new Error("Description preparation lost its active candidate.");
         }
         if (failure.status === "invalid") {
-          reportDefinitiveFailure(failure.failure);
+          reportIssue(failure.jobRef, failure.message);
         }
         return;
       }
@@ -323,6 +321,7 @@ export function createJobDescriptionUpdateCoordinator(
         if (settled === undefined) {
           throw new Error("Description port failure lost its active request.");
         }
+        if (settled.status === "unconfirmed") reportIssue(settled.jobRef, settled.message);
         signedRequests.publishSettlement(
           freezeDeveloperSnapshot({
             ...requestSnapshot,
@@ -358,11 +357,8 @@ export function createJobDescriptionUpdateCoordinator(
       if (!signedRequests.publishSettlement(settledSnapshot, request)) {
         return;
       }
-      if (result.status === "rejected") {
-        if (settled.status === "invalid") {
-          reportDefinitiveFailure(settled.failure);
-        }
-        return;
+      if (settled.status === "invalid" || settled.status === "unconfirmed") {
+        reportIssue(settled.jobRef, settled.message);
       }
       if (result.status !== "success") return;
       acceptSuccessfulUpdate(admission.scope, result.response.job);
@@ -378,11 +374,12 @@ export function createJobDescriptionUpdateCoordinator(
     const message = error instanceof Error
       ? error.message
       : "Job description is invalid.";
-    controller.recordInvalidInput(admission.update, {
+    const invalid = controller.recordInvalidInput(admission.update, {
       jobRef: admission.scope.jobRef,
       attemptedDescription: admission.rawDescription,
       message
     });
+    if (invalid !== undefined) reportIssue(invalid.jobRef, invalid.message);
   }
 
   function currentAuthorityMatches(

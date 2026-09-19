@@ -1,0 +1,14 @@
+.detail-summary {
+  container-type: inline-size;
+}
+
+.detail-summary__content {
+  --detail-card-content-gap: 0.75rem;
+}
+
+.detail-summary__facts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}

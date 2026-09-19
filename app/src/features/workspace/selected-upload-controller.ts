@@ -25,9 +25,11 @@ export function createSelectedUploadController() {
     complete: (attempt: UploadReadAttempt, scope: ProjectRequestScope | undefined,
       result: { status: "success"; response: UploadMetadata } | DiscoveryAttemptFailure) => {
       if (!owns(attempt, scope)) return;
-      state.publish(result.status === "success"
+      const settled: SelectedUploadState = result.status === "success"
         ? { status: "success", target: attempt.target, upload: result.response }
-        : { ...attempt, status: "error", message: "message" in result ? result.message : result.title });
+        : { ...attempt, status: "error", message: "message" in result ? result.message : result.title };
+      state.publish(settled);
+      return settled;
     },
     acceptMetadata: (target: SelectedUploadTarget, upload: UploadMetadata) => {
       const current = state.read();

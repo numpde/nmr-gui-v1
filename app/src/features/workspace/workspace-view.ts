@@ -74,7 +74,6 @@ import type { SigningCredentialFacts } from "./signing-credential-facts";
 import type { CredentialImportViewHandle } from "./credential-import-view";
 import type { WorkspaceNotification } from "./workspace-notification-queue";
 
-export type WorkspaceOutcomeReporting = "notifications" | "inline";
 
 type ReadyToEdit = JobProviderSelectionReadyToEdit;
 type Draft = JobProviderSelectionDraft;
@@ -131,7 +130,6 @@ export type WorkspaceSnapshot = Readonly<{
   uploadTransfer: UploadTransferState;
   uploadDeletion: UploadDeletionState;
   apiOrigin: string;
-  outcomeReporting: WorkspaceOutcomeReporting;
   notifications: readonly WorkspaceNotification[];
   identity: WorkspaceIdentitySnapshot;
   tabLocalMutationRecovery: boolean;

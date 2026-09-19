@@ -1,9 +1,10 @@
+import { uploadDeletionIsBlocked, uploadDescriptionBlocksRead } from "./upload-operation-admission";
+import { jobCreateMessage } from "./job-create-workflow";
 import { useUploadDeletionController } from "./use-upload-deletion-controller";
 import { createUploadDeletionCoordinator } from "./coordinators/upload-deletion-coordinator";
 import { useUploadDescriptionController } from "./use-upload-description-controller";
 import { createUploadDescriptionCoordinator } from "./coordinators/upload-description-coordinator";
 import { uploadDescriptionIsActive, uploadDescriptionHasRecovery } from "./upload-description-state";
-import { sameUploadTarget } from "./selected-upload-state";
 import { useUploadDownloadController } from "./use-upload-download-controller";
 import { createUploadDownloadCoordinator } from "./coordinators/upload-download-coordinator";
 import { uploadDownloadIsActive } from "./upload-download-state";
@@ -95,7 +96,6 @@ import type { ApiRuntimeConfig } from "../../config/runtime-config";
 import type {
   SelectedJobManualReadStatus,
   WorkspaceCommands,
-  WorkspaceOutcomeReporting,
   WorkspaceSnapshot,
   WorkspaceView
 } from "./workspace-view";
@@ -168,7 +168,6 @@ import {
 import {
   jobDescriptionUpdateHasTabLocalRecovery,
   jobDescriptionUpdateLocksContext,
-  type JobDescriptionUpdateReportableFailure,
   type JobDescriptionUpdateTarget
 } from "./job-description-update-workflow";
 import {
@@ -269,25 +268,10 @@ type WorkspaceProps = {
   minimumReadDurationMs?: number;
   retainCreatedJobs?: boolean;
   restoreNavigationByCredential?: boolean;
-  outcomeReporting: WorkspaceOutcomeReporting;
   runtimeConfig: ApiRuntimeConfig;
   workspacePorts: WorkspacePorts;
   view: WorkspaceView;
 };
-
-function descriptionUpdateFailureNotification(
-  failure: JobDescriptionUpdateReportableFailure
-): Omit<WorkspaceNotification, "id"> {
-  const message = failure.kind === "api-rejection"
-    ? failure.httpStatus === 400
-      ? "Description wasn’t saved. Enter 1–128 characters."
-      : `Description wasn’t saved: ${failure.summary}`
-    : "Description wasn’t saved. No request was sent.";
-  return {
-    tone: "error",
-    message
-  };
-}
 
 type SigningReadiness = "credential-required" | "https-required" | "ready";
 
@@ -297,7 +281,6 @@ export function Workspace({
   minimumReadDurationMs = 0,
   retainCreatedJobs = false,
   restoreNavigationByCredential = false,
-  outcomeReporting,
   runtimeConfig,
   workspacePorts,
   view: View
@@ -310,7 +293,6 @@ export function Workspace({
   function enqueueOutcomeNotification(
     notification: Omit<WorkspaceNotification, "id">
   ): void {
-    if (outcomeReporting !== "notifications") return;
     notificationSequence.current += 1;
     setNotifications((current) =>
       enqueueWorkspaceNotification(current, {
@@ -835,7 +817,14 @@ export function Workspace({
         resetForContext: jobProviderSelectionController.resetForContext
       },
       jobDescriptionUpdateController: {
-        resetForContext: jobDescriptionUpdateController.resetForContext,
+        resetForContext: (reason) => {
+          const before = jobDescriptionUpdateController.read();
+          jobDescriptionUpdateController.resetForContext(reason);
+          const after = jobDescriptionUpdateController.read();
+          if (before.status === "running" && after.status === "unconfirmed") {
+            enqueueOutcomeNotification({ message: `Job ${after.jobRef}: ${after.message}`, tone: "error" });
+          }
+        },
         clearResolvedFeedback: jobDescriptionUpdateController.clearResolvedFeedback
       },
       jobStateUpdateController: {
@@ -852,7 +841,14 @@ export function Workspace({
         clearFeedbackOutsideScope: jobDeletionController.clearFeedbackOutsideScope
       },
       jobCreateController: {
-        resetForContext: jobCreateController.resetForContext,
+        resetForContext: (context, createIdentity, options) => {
+          const before = readJobCreate();
+          jobCreateController.resetForContext(context, createIdentity, options);
+          const after = readJobCreate();
+          if (before.tag === "awaiting-confirmation" && after.tag === "unconfirmed") {
+            enqueueOutcomeNotification({ message: `Job submission in Project ${after.attempt.projectRef}: ${jobCreateMessage(after)}`, tone: "error" });
+          }
+        },
         ensureIdentity: jobCreateController.ensureIdentity,
         setAnalysisKind: jobCreateController.setAnalysisKind
       }
@@ -1169,11 +1165,11 @@ export function Workspace({
     })
   });
   const selectedUploadReadCoordinator = createSelectedUploadReadCoordinator({
+    reportIssue: (message) => enqueueOutcomeNotification({ message, tone: "error" }),
     controller: selectedUploadController, signedRequests, preparer: signedRequestPreparer,
     selected: (target) => uploadDescriptionCoordinator.selectionChanged(target),
     observed: uploadDescriptionController.observe, reconcileDirectory: uploadListReadCoordinator.observeMetadata,
-    blocked: (target) => { const edit = uploadDescriptionController.read();
-      return uploadDescriptionIsActive(edit) && edit.status !== "idle" && sameUploadTarget(edit.target, target); },
+    blocked: (target) => uploadDescriptionBlocksRead(uploadDescriptionController.read(), target),
     runUploadRead: workspacePorts.runUploadRead, readScope: readCurrentProjectScope,
     readCredential: () => credentialImportIsRunning(readCredentialSession().importWorkflow)
       ? null : readCredentialSession().credential,
@@ -1208,16 +1204,10 @@ export function Workspace({
     readCredential: () => credentialImportIsRunning(readCredentialSession().importWorkflow)
       ? null : readCredentialSession().credential,
     credentialIsUsable: credentialCanSign, readApiClient: () => apiClientRef.current,
-    deletionIsBlocked: (target) => {
-      const edit = uploadDescriptionController.read();
-      const download = uploadDownloadController.read();
-      return (download.status !== "idle" && uploadDownloadIsActive(download) &&
-        download.attempt.target.uploadRef === target.upload.uploadRef &&
-        sameProjectRequestScope(download.attempt.target.scope, target.scope)) || selectionEditIsActive() || uploadTransferHasLocalRecovery(uploadTransferController.read()) ||
-        (edit.status !== "idle" && (uploadDescriptionIsActive(edit) || edit.status === "unconfirmed") &&
-          edit.target.uploadRef === target.upload.uploadRef && edit.target.scope.apiOrigin === target.scope.apiOrigin &&
-          edit.target.scope.projectRef === target.scope.projectRef && edit.target.scope.principalRef === target.scope.principalRef);
-    },
+    deletionIsBlocked: (target) => uploadDeletionIsBlocked({ scope: target.scope, uploadRef: target.upload.uploadRef }, {
+      description: uploadDescriptionController.read(), download: uploadDownloadController.read(),
+      transfer: uploadTransferController.read(), selectionEditing: selectionEditIsActive()
+    }),
     armTabLocalRecovery, refreshUploads: uploadListReadCoordinator.refreshAfterMutation,
     reportOutcome: (message, tone) => enqueueOutcomeNotification({ message, tone })
   });
@@ -1320,13 +1310,13 @@ export function Workspace({
     applyCommittedJobSelection:
       jobDirectoryConsequenceExecutor.applyCommittedJobSelection,
     automaticallyReadCommittedJob: automaticallyReadCreatedJob,
-    reportCommitted: (replayed) => enqueueOutcomeNotification({
+    reportCommitted: (replayed, jobRef) => enqueueOutcomeNotification({
       message: replayed
-        ? "Job was already submitted."
-        : "Job created.",
+        ? `Job ${jobRef}: Already submitted.`
+        : `Job ${jobRef}: Created.`,
       tone: "success"
     }),
-    reportDefinitiveFailure: (message) => enqueueOutcomeNotification({
+    reportIssue: (message) => enqueueOutcomeNotification({
       message,
       tone: "error"
     })
@@ -1568,12 +1558,12 @@ export function Workspace({
     acceptSuccessfulUpdate: (scope, snapshot) => {
       jobDirectoryConsequenceExecutor.applyVerifiedJobSnapshot(scope, snapshot);
       enqueueOutcomeNotification({
-        message: "Description saved.",
+        message: `Job ${snapshot.jobRef}: Description saved.`,
         tone: "success"
       });
     },
-    reportDefinitiveFailure: (failure) =>
-      enqueueOutcomeNotification(descriptionUpdateFailureNotification(failure))
+    reportIssue: (jobRef, message) =>
+      enqueueOutcomeNotification({ message: `Job ${jobRef}: ${message}`, tone: "error" })
   } satisfies JobDescriptionUpdateCoordinatorPorts);
   const jobCancellationCoordinator = createJobCancellationCoordinator({
     controller: {
@@ -1938,7 +1928,6 @@ export function Workspace({
     uploadDownload,
     uploadDescription,
     apiOrigin: apiClient.origin,
-    outcomeReporting,
     notifications,
     identity: {
       contextKey: JSON.stringify([apiClient.origin, credentialRevision]),

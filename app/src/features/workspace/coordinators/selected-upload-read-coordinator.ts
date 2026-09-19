@@ -18,6 +18,7 @@ export function createSelectedUploadReadCoordinator(ports: Readonly<{
   readCredential: () => AdmittedSigningCredential | null;
   credentialIsUsable: (credential: AdmittedSigningCredential, origin: string) => boolean;
   readApiClient: () => ApiClient;
+  reportIssue: (message: string) => void;
   selected: (target: SelectedUploadTarget) => void;
   blocked: (target: SelectedUploadTarget) => boolean;
   reconcileDirectory: (target: SelectedUploadTarget, upload: import("../../../api/upload-metadata").UploadMetadata) => void;
@@ -41,17 +42,21 @@ export function createSelectedUploadReadCoordinator(ports: Readonly<{
       invoke: (signedRequest, signal) => ports.runUploadRead({ signedRequest, signal,
         expectedApiOrigin: scope.apiOrigin, uploadRef: target.uploadRef, projectRef: scope.projectRef }),
       accept: (result) => {
-        ports.controller.complete(attempt, ports.readScope(), result.status === "success"
+        const settled = ports.controller.complete(attempt, ports.readScope(), result.status === "success"
           ? result : discoveryFailureFromResult(result, renderSecrets));
-        if (result.status === "success") {
+        if (settled?.status === "error") ports.reportIssue(`Upload ${target.uploadRef}: ${settled.message}`);
+        if (settled?.status === "success" && result.status === "success") {
           ports.observed(target, result.response);
           ports.reconcileDirectory(target, result.response);
         }
         return developerSnapshotFromResult(result, renderSecrets);
       },
-      fail: () => ports.controller.complete(attempt, ports.readScope(), {
-        status: "invalid", message: "Could not load Upload details. Refresh details to try again."
-      })
+      fail: () => {
+        const settled = ports.controller.complete(attempt, ports.readScope(), {
+          status: "invalid", message: "Could not load Upload details. Refresh details to try again."
+        });
+        if (settled?.status === "error") ports.reportIssue(`Upload ${target.uploadRef}: ${settled.message}`);
+      }
     });
   }
   return { select, refresh: (candidate: SelectedUploadTarget) => {

@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { useFocusOwnership } from "../focus-ownership";
 
 import { JobDeletionAction } from "./JobDeletionAction";
 import {
@@ -6,7 +7,18 @@ import {
   type JobDeletionBinding
 } from "./job-deletion-view";
 
-export function JobDeletionPanel({
+export function JobDeletionPanel(props: JobDeletionBinding) {
+  const owner = useRef<HTMLDivElement>(null);
+  const focusOwned = useFocusOwnership(owner, false);
+  useEffect(() => {
+    if (focusOwned.current && (props.state.status === "invalid" || props.state.status === "rejected")) {
+      owner.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    }
+  }, [props.state, focusOwned]);
+  return <div ref={owner}><JobDeletionContent {...props} /></div>;
+}
+
+function JobDeletionContent({
   state,
   candidate,
   actions,
@@ -71,16 +83,9 @@ export function JobDeletionPanel({
       </DeletionAttempt>
     );
   }
-  if (model.kind === "committed") {
-    return (
-      <DeletionAttempt>
-        <p role="status">{model.message}</p>
-      </DeletionAttempt>
-    );
-  }
+  if (model.kind === "committed") return null;
   return (
     <DeletionAttempt>
-      <p role="alert">{model.message}</p>
       {model.candidate === undefined ? null : (
         <JobDeletionAction blocked={blocked} candidate={model.candidate} onDelete={actions.onDelete} />
       )}

@@ -25,6 +25,7 @@
   align-items: center;
   gap: 0.75rem;
   box-sizing: border-box;
+  overflow-wrap: anywhere;
   padding: 0.75rem;
   border: 1px solid var(--color-card-border);
   border-radius: 0.5rem;

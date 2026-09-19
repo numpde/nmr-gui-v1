@@ -113,7 +113,7 @@ test("column workspace keeps stable column and action layout", {
       submission.append(activation);
       const details = document.createElement("article");
       details.className =
-        "detail-card job-details-cards__summary";
+        "detail-card detail-summary";
       details.dataset.jobDetailsVariant = "draft";
       details.style.backgroundColor = submission.style.backgroundColor;
       details.style.transition = "none";
