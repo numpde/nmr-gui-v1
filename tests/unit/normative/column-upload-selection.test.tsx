@@ -38,7 +38,7 @@ function commands() {
 it("allows attachment recovery reads for a retained Job while keeping editing disabled", () => {
   const retained = retainSelectedJobObservation(job, scope)!;
   const actions = commands();
-  const show = (state: JobUploadSetState) => <ColumnJobUploadSet uploads={{ status: "idle" }}
+  const show = (state: JobUploadSetState) => <ColumnJobUploadSet selectedUpload={{ status: "idle" }} uploads={{ status: "idle" }}
     manualReadStatus="ready" identityColorKey={0} job={retained} state={state} commands={actions} ready />;
   const view = render(show({ view: { status: "idle" }, recovery: recovery(scope, "Attachment update unconfirmed.") }));
   const load = screen.getByRole<HTMLButtonElement>("button", { name: "Load upload selection" });
@@ -52,7 +52,7 @@ it("allows attachment recovery reads for a retained Job while keeping editing di
 it("keeps the selected identities stable on edit and undo, and shows intent while Save is pending", () => {
   const directory: UploadDirectoryState = { status: "success", scope, consumedCursors: [],
     page: { uploads: [upload], nextCursor: null } };
-  const renderState = (state: JobUploadSetState) => <ColumnJobUploadSet uploads={directory}
+  const renderState = (state: JobUploadSetState) => <ColumnJobUploadSet selectedUpload={{ status: "idle" }} uploads={directory}
     manualReadStatus="ready" identityColorKey={0} job={job} state={state} commands={commands()} ready />;
   const observed: JobUploadSetState = { recovery: null, view: { status: "ready", scope, uploadRefs: [upload.uploadRef] } };
   const view = render(renderState(observed));
@@ -94,7 +94,7 @@ it.each([
   { principalRef: principalRef("principal:other") },
   { projectRef: projectRef("project:other") }
 ])("does not describe selected uploads with metadata from another authority: %j", (other) => {
-  render(<ColumnJobUploadSet uploads={{ status: "success", scope: { ...scope, ...other }, consumedCursors: [],
+  render(<ColumnJobUploadSet selectedUpload={{ status: "idle" }} uploads={{ status: "success", scope: { ...scope, ...other }, consumedCursors: [],
     page: { uploads: [upload], nextCursor: null } }} manualReadStatus="ready" identityColorKey={0} job={job}
     state={{ recovery: null, view: { status: "ready", scope, uploadRefs: [upload.uploadRef] } }} commands={commands()} ready />);
   expect(screen.getByLabelText(upload.uploadRef)).toBeTruthy();
@@ -107,7 +107,7 @@ it("keeps staged additions and off-page attachments editable after the metadata 
     status: "editing", scope, uploadRefs: [refs[0]!], additions: [upload], removals: []
   } };
   render(<>
-    <ColumnJobUploadSet uploads={{ status: "idle" }} manualReadStatus="ready" identityColorKey={0} job={job} state={state} commands={actions} ready />
+    <ColumnJobUploadSet selectedUpload={{ status: "idle" }} uploads={{ status: "idle" }} manualReadStatus="ready" identityColorKey={0} job={job} state={state} commands={actions} ready />
     <ColumnUploads selected={{ status: "idle" }} onSelect={vi.fn()} identityColorKey={0} job={job} jobUploadSet={state} jobUploadCommands={actions} ready
       state={{ status: "success", scope, consumedCursors: [], page: { uploads: [], nextCursor: null } }}
       scope={scope} commands={{ read: vi.fn() }} />
@@ -115,7 +115,7 @@ it("keeps staged additions and off-page attachments editable after the metadata 
   const selected = within(screen.getByRole("region", { name: "Job uploads" })).getByRole("list", { name: "Selected uploads" });
   expect(within(selected).getAllByRole("listitem")).toHaveLength(2);
   expect(within(selected).getByLabelText(refs[0]!)).toBeTruthy();
-  expect(within(selected).getByText("New spectrum")).toBeTruthy();
+  expect(within(selected).queryByText("New spectrum")).toBeNull();
   const added = screen.getByRole<HTMLInputElement>("checkbox", { name: `Use ${refs[1]} for this Job` });
   const existing = screen.getByRole<HTMLInputElement>("checkbox", { name: `Use ${refs[0]} for this Job` });
   expect(added.checked).toBe(true);
@@ -145,7 +145,7 @@ it("keeps staged Upload identities and cards visible through Save after a direct
   const directory: UploadDirectoryState = { status: "success", scope, consumedCursors: [],
     page: { uploads: [], nextCursor: null } };
   const show = () => <>
-    <ColumnJobUploadSet uploads={directory} manualReadStatus="ready" identityColorKey={0}
+    <ColumnJobUploadSet selectedUpload={{ status: "idle" }} uploads={directory} manualReadStatus="ready" identityColorKey={0}
       job={job} state={controller.read()} commands={commands()} ready />
     <ColumnUploads selected={{ status: "idle" }} onSelect={vi.fn()} identityColorKey={0} job={job} jobUploadSet={controller.read()}
       jobUploadCommands={commands()} ready state={directory} scope={scope} commands={{ read: vi.fn() }} />
@@ -185,7 +185,7 @@ it("shows unconfirmed membership after a lost attachment response until a read c
   const directory: UploadDirectoryState = { status: "success", scope, consumedCursors: [],
     page: { uploads: [upload], nextCursor: null } };
   const show = (state: JobUploadSetState) => <>
-    <ColumnJobUploadSet uploads={directory} manualReadStatus="ready" identityColorKey={0}
+    <ColumnJobUploadSet selectedUpload={{ status: "idle" }} uploads={directory} manualReadStatus="ready" identityColorKey={0}
       job={job} state={state} commands={commands()} ready />
     <ColumnUploads selected={{ status: "idle" }} onSelect={vi.fn()} identityColorKey={0} job={job}
     jobUploadSet={state} jobUploadCommands={commands()} ready state={directory}
@@ -212,7 +212,7 @@ it("retains recovery without a displayed Job and does not mark another Job's rea
     recovery: recovery({ ...scope, jobRef: requireJobRef("other Job", "job:other") })
   };
   render(<>
-    <ColumnJobUploadSet uploads={{ status: "idle" }} manualReadStatus="ready" identityColorKey={0} job={undefined} state={state} commands={actions} ready />
+    <ColumnJobUploadSet selectedUpload={{ status: "idle" }} uploads={{ status: "idle" }} manualReadStatus="ready" identityColorKey={0} job={undefined} state={state} commands={actions} ready />
     <ColumnUploads selected={{ status: "idle" }} onSelect={vi.fn()} identityColorKey={0} job={job} jobUploadSet={state} jobUploadCommands={actions} ready
       state={{ status: "idle" }} scope={scope} commands={{ read: vi.fn() }} />
   </>);
@@ -226,7 +226,7 @@ it("retains recovery without a displayed Job and does not mark another Job's rea
 });
 
 it("keeps a same-Job recovery heading when another user must restore the original signing identity", () => {
-  render(<ColumnJobUploadSet uploads={{ status: "idle" }} manualReadStatus="ready" identityColorKey={0}
+  render(<ColumnJobUploadSet selectedUpload={{ status: "idle" }} uploads={{ status: "idle" }} manualReadStatus="ready" identityColorKey={0}
     job={job} state={{ view: { status: "idle" }, recovery: recovery({ ...scope, principalRef: principalRef("principal:original") }) }} commands={commands()} ready />);
   expect(screen.getByText("Attachment update unconfirmed")).toBeTruthy();
   expect(screen.queryByText(/Previous Job/)).toBeNull();
@@ -239,7 +239,7 @@ it("updates Save admission when a staged Upload is finalized after the Job opens
   } };
   const openJob = selectJobSnapshot(scope, jobSnapshot({ jobRef: scope.jobRef, projectRef: scope.projectRef, state: "open" }))!;
   const show = (uploads: UploadDirectoryState) => <>
-    <ColumnJobUploadSet uploads={uploads} manualReadStatus="ready" identityColorKey={0} job={openJob} state={state} commands={commands()} ready />
+    <ColumnJobUploadSet selectedUpload={{ status: "idle" }} uploads={uploads} manualReadStatus="ready" identityColorKey={0} job={openJob} state={state} commands={commands()} ready />
     <ColumnUploads selected={{ status: "idle" }} onSelect={vi.fn()} identityColorKey={0} job={openJob} jobUploadSet={state} jobUploadCommands={commands()}
       ready state={uploads} scope={scope} commands={{ read: vi.fn() }} />
   </>;
@@ -271,7 +271,7 @@ it("keeps the retained draft editable after reading a different saved selection"
   controller.failReplace(attempt, scope, "Response lost.", true);
   const actions = commands();
   const show = () => <>
-    <ColumnJobUploadSet uploads={{ status: "idle" }} manualReadStatus="ready" identityColorKey={0}
+    <ColumnJobUploadSet selectedUpload={{ status: "idle" }} uploads={{ status: "idle" }} manualReadStatus="ready" identityColorKey={0}
       job={job} state={controller.read()} commands={actions} ready />
     <ColumnUploads selected={{ status: "idle" }} onSelect={vi.fn()}
       identityColorKey={0} job={job} jobUploadSet={controller.read()} jobUploadCommands={actions}
@@ -345,7 +345,7 @@ it.each(["refusal", "preparation", "later refusal", "repeated uncertainty"])("re
   const message = scenario === "preparation" ? "Preparation failed. No update was sent." : "The API refused this replacement. No attachments changed in this request.";
   controller.failReplace(attempt, scope, message, false);
   const actions = commands();
-  const show = () => <ColumnJobUploadSet uploads={{ status: "idle" }} manualReadStatus="ready" identityColorKey={0}
+  const show = () => <ColumnJobUploadSet selectedUpload={{ status: "idle" }} uploads={{ status: "idle" }} manualReadStatus="ready" identityColorKey={0}
     job={job} state={controller.read()} commands={actions} ready />;
   const view = render(show());
   expect(screen.getByRole("alert").textContent).toBe(message);

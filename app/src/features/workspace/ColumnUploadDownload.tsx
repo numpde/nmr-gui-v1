@@ -1,5 +1,5 @@
-import type { SelectedUploadState } from "./selected-upload-controller";
-import { uploadDownloadIsActive, type UploadDownloadState } from "./upload-download-controller";
+import type { SelectedUploadState } from "./selected-upload-state";
+import { uploadDownloadIsActive, type UploadDownloadState } from "./upload-download-state";
 import { uploadDeletionTargets, type UploadDeletionState } from "./upload-deletion-state";
 import type { WorkspaceCommands } from "./workspace-view";
 import { DetailCard } from "../../ui/DetailCard";

@@ -1,3 +1,4 @@
+import { createSelectedUploadController } from "../../../src/features/workspace/selected-upload-controller";
 import { expect, it, vi } from "vitest";
 import { createApiClient } from "../../../src/api/client";
 import { requirePrincipalRef } from "../../../src/api/principal-ref";
@@ -19,6 +20,7 @@ it("replaces an in-flight pre-mutation list instead of dropping the mutation ref
   const controller = createUploadDirectoryController();
   const runUploadList = vi.fn(() => new Promise<UploadListResult>((resolve) => pending.push(resolve)));
   const coordinator = createUploadListReadCoordinator({ controller, runUploadList,
+    selectedUploadController: createSelectedUploadController(), observeDescription: vi.fn(),
     signedRequests: createSignedRequestRuntime(),
     preparer: createSignedRequestPreparer({ buildSigningMaterial: buildRfc9421SigningMaterial, signSigningMaterial: signRfc9421SigningMaterial }),
     readScope: () => scope, readCredential: () => credential, credentialIsUsable: () => true,

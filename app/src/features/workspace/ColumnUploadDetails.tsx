@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { SelectedUploadState } from "./selected-upload-controller";
+import type { SelectedUploadState } from "./selected-upload-state";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
 import { DetailCardHeader } from "../../ui/DetailCardHeader";

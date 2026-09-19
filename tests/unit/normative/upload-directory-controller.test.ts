@@ -53,3 +53,25 @@ describe("Upload directory ownership", () => {
     expect(controller.beginRead(scope, page)).toBeUndefined();
   });
 });
+
+it("reconciles detail observations without adding off-page rows or accepting older pagination", () => {
+  const upload = parseUploadMetadata({ upload_ref: `upload:sha256:${"a".repeat(64)}`, project_ref: scope.projectRef,
+    creator_ref: scope.principalRef, description: "old", byte_length: 3, created_at: "2026-09-09T00:00:00Z", content_hash: null, finalized_at: null })!;
+  const controller = createUploadDirectoryController();
+  controller.completeRead(controller.beginRead(scope, refreshTarget(scope))!, scope, {
+    status: "success", response: { uploads: [upload], nextCursor: cursor }
+  });
+  const changed = { ...upload, description: "current" };
+  controller.observeMetadata(scope, changed);
+  expect(controller.read()).toMatchObject({ page: { uploads: [changed] } });
+  const continuation = controller.beginRead(scope, uploadDirectoryPageTarget(controller.read())!)!;
+  expect(controller.observeMetadata(scope, changed)).toBeUndefined();
+  expect(controller.read()).toBe(continuation);
+  const replacement = controller.observeMetadata(scope, { ...changed, description: "newer" });
+  expect(replacement).toBeDefined();
+  controller.completeRead(continuation, scope, success(null));
+  expect(controller.read()).toBe(replacement);
+  controller.completeRead(replacement!, scope, success(null));
+  controller.observeMetadata(scope, changed);
+  expect(controller.read()).toMatchObject({ page: { uploads: [] } });
+});

@@ -5,8 +5,8 @@ import { DetailCardContent } from "../../ui/DetailCardContent";
 import { DetailCardHeader, DetailCardActions } from "../../ui/DetailCardHeader";
 import { uploadIdentityColor } from "../../ui/identity-color";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
-import { sameUploadTarget, type SelectedUploadState } from "./selected-upload-controller";
-import { uploadDescriptionIsActive, type UploadDescriptionState } from "./upload-description-controller";
+import { sameUploadTarget, type SelectedUploadState } from "./selected-upload-state";
+import { uploadDescriptionIsActive, type UploadDescriptionState } from "./upload-description-state";
 import type { ProjectRequestScope } from "./project-request-scope";
 import type { WorkspaceCommands } from "./workspace-view";
 

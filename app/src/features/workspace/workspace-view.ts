@@ -1,6 +1,6 @@
-import type { UploadDescriptionState, UploadDescriptionEdit } from "./upload-description-controller";
-import type { UploadDownloadState } from "./upload-download-controller";
-import type { SelectedUploadState, SelectedUploadTarget } from "./selected-upload-controller";
+import type { UploadDescriptionState, UploadDescriptionEdit } from "./upload-description-state";
+import type { UploadDownloadState } from "./upload-download-state";
+import type { SelectedUploadState, SelectedUploadTarget } from "./selected-upload-state";
 import type { UploadDeletionState, UploadDeletionTarget, UploadDeletionAttempt, UploadDeletionRecovery } from "./upload-deletion-state";
 import type { JobUploadSetState, JobUploadSetEdit, JobUploadSetReady, JobUploadSetRecovery } from "./job-upload-set-state";
 import type { UploadMetadata, UploadRef } from "../../api/upload-metadata";

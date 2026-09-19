@@ -1,3 +1,5 @@
+import type { SelectedUploadState } from "./selected-upload-state";
+import { sameProjectRequestScope } from "./project-request-scope";
 /** Presents the displayed Job’s Upload summary, staged-edit actions and recovery, with shared membership facts for Upload cards. */
 import { analysisIdentityColor } from "../../ui/identity-color";
 import type { UploadMetadata } from "../../api/upload-metadata";
@@ -13,7 +15,7 @@ import { ColumnJobMembershipFact } from "./ColumnJobMembershipFact";
 import { InlineDisclosure } from "../../ui/InlineDisclosure";
 import { ColumnStateSymbol } from "./ColumnStateIndicator";
 import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
-import { jobUploadSetNeedsReconciliation, jobUploadSetEditChanged, jobUploadSetForScope, jobUploadSetDisplayedRefs, jobUploadSetAddedUploads, jobUploadSetAdditionMetadata, jobUploadSetIsChanging, sameJobUploadRecoveryAuthority,
+import { jobUploadSetNeedsReconciliation, jobUploadSetEditChanged, jobUploadSetForScope, jobUploadSetDisplayedRefs, jobUploadSetAdditionMetadata, jobUploadSetIsChanging, sameJobUploadRecoveryAuthority,
   type JobUploadSetState } from "./job-upload-set-state";
 import { selectedJobRequestTarget, type SelectedJob } from "./selected-job-state";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
@@ -26,7 +28,7 @@ type Props = Readonly<{
   commands: WorkspaceCommands["jobUploadSet"];
 }>;
 
-export function ColumnJobUploadSet({ job, state, ready, commands, identityColorKey, manualReadStatus, uploads, beginEditAllowed = true }: Props & Readonly<{ identityColorKey: number; manualReadStatus: SelectedJobManualReadStatus; uploads: UploadDirectoryState; beginEditAllowed?: boolean }>) {
+export function ColumnJobUploadSet({ job, state, ready, commands, identityColorKey, manualReadStatus, uploads, selectedUpload, beginEditAllowed = true }: Props & Readonly<{ identityColorKey: number; manualReadStatus: SelectedJobManualReadStatus; uploads: UploadDirectoryState; selectedUpload: SelectedUploadState; beginEditAllowed?: boolean }>) {
   const scope = job === undefined ? undefined : jobRequestScope(job.target.scope, job.target.selection);
   const observation = jobUploadSetForScope(state, scope);
   const selectedRefs = jobUploadSetDisplayedRefs(state, scope);
@@ -49,7 +51,9 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
   const pendingAdditions = job?.snapshot.state === "open" && edit !== undefined &&
     jobUploadSetAdditionMetadata(edit, uploads).some((upload) => upload.finalizedAt === null);
   const metadata = new Map(uploadDirectoryItemsForScope(uploads, scope).map((upload) => [upload.uploadRef, upload]));
-  for (const added of jobUploadSetAddedUploads(state, scope)) if (!metadata.has(added.uploadRef)) metadata.set(added.uploadRef, added);
+  if (selectedUpload.status === "success" && scope !== undefined && sameProjectRequestScope(selectedUpload.target.scope, scope)) {
+    metadata.set(selectedUpload.upload.uploadRef, selectedUpload.upload);
+  }
   return <>
     {state.recovery === null ? null : <DetailCard>
       <DetailCardHeader>{state.recovery.uncertainties.length > 0 ? recoveryJobSelected

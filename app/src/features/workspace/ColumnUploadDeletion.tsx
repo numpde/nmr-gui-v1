@@ -1,4 +1,4 @@
-import type { SelectedUploadState } from "./selected-upload-controller";
+import type { SelectedUploadState } from "./selected-upload-state";
 import { ColumnArmedSymbolButton } from "./ColumnArmedSymbolButton";
 import { ColumnDeleteIcon } from "./ColumnDeleteIcon";
 import { DetailCard } from "../../ui/DetailCard";

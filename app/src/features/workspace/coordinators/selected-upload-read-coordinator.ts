@@ -3,7 +3,8 @@ import { buildUploadReadUrl, type runUploadRead } from "../../../api/upload-read
 import type { ApiClient } from "../../../api/client";
 import type { AdmittedSigningCredential } from "../credential-session-controller";
 import { sameProjectRequestScope, type ProjectRequestScope } from "../project-request-scope";
-import type { SelectedUploadController, SelectedUploadTarget } from "../selected-upload-controller";
+import type { SelectedUploadController } from "../selected-upload-controller";
+import type { SelectedUploadTarget } from "../selected-upload-state";
 import type { SignedRequestPreparer } from "../signed-request-preparation";
 import type { SignedRequestRuntime } from "../signed-request-runtime";
 import { bodylessRequestRenderSecrets } from "../developer-request-secrets";
@@ -18,6 +19,7 @@ export function createSelectedUploadReadCoordinator(ports: Readonly<{
   credentialIsUsable: (credential: AdmittedSigningCredential, origin: string) => boolean;
   readApiClient: () => ApiClient;
   blocked: (target: SelectedUploadTarget) => boolean;
+  reconcileDirectory: (target: SelectedUploadTarget, upload: import("../../../api/upload-metadata").UploadMetadata) => void;
   observed: (target: SelectedUploadTarget, upload: import("../../../api/upload-metadata").UploadMetadata) => void;
 }>) {
   function select(target: SelectedUploadTarget): void {
@@ -39,7 +41,10 @@ export function createSelectedUploadReadCoordinator(ports: Readonly<{
       accept: (result) => {
         ports.controller.complete(attempt, ports.readScope(), result.status === "success"
           ? result : discoveryFailureFromResult(result, renderSecrets));
-        if (result.status === "success") ports.observed(target, result.response);
+        if (result.status === "success") {
+          ports.observed(target, result.response);
+          ports.reconcileDirectory(target, result.response);
+        }
         return developerSnapshotFromResult(result, renderSecrets);
       },
       fail: () => ports.controller.complete(attempt, ports.readScope(), {

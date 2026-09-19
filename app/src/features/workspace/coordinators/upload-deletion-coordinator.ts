@@ -9,7 +9,7 @@ import type { SignedRequestRuntime } from "../signed-request-runtime";
 import { developerRequestSnapshot, developerSnapshotFromSignedJsonMutation } from "../developer-request-evidence";
 import { bodylessRequestRenderSecrets } from "../developer-request-secrets";
 import { sameProjectRequestScope, type ProjectRequestScope } from "../project-request-scope";
-import { sameUploadTarget, type SelectedUploadTarget, type SelectedUploadState } from "../selected-upload-controller";
+import { sameUploadTarget, type SelectedUploadTarget, type SelectedUploadState } from "../selected-upload-state";
 import type { UploadDeletionController } from "../upload-deletion-controller";
 import type { UploadDeletionAttempt, UploadDeletionRecovery, UploadDeletionTarget } from "../upload-deletion-state";
 

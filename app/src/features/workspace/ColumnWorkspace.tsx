@@ -1,7 +1,7 @@
-import { sameUploadTarget } from "./selected-upload-controller";
+import { sameUploadTarget } from "./selected-upload-state";
 import { ColumnUploadDeletion, ColumnUploadDeletionAction } from "./ColumnUploadDeletion";
-import { uploadDescriptionIsActive } from "./upload-description-controller";
-import { uploadDownloadIsActive } from "./upload-download-controller";
+import { uploadDescriptionIsActive } from "./upload-description-state";
+import { uploadDownloadIsActive } from "./upload-download-state";
 import { ColumnUploadDownload } from "./ColumnUploadDownload";
 import { ColumnUploadDescription } from "./ColumnUploadDescription";
 import { ColumnUploadDetails } from "./ColumnUploadDetails";
@@ -1255,7 +1255,7 @@ function ColumnWorkspaceControls({
           target={jobDetailsTarget}
           identityColorKey={identityColorKey}
           jobCreate={jobCreatePanel}
-          attachments={<ColumnJobUploadSet uploads={snapshot.uploads} manualReadStatus={manualReadStatus} identityColorKey={identityColorKey} job={displayedJob} state={snapshot.jobScoped.uploadSet}
+          attachments={<ColumnJobUploadSet selectedUpload={snapshot.selectedUpload} uploads={snapshot.uploads} manualReadStatus={manualReadStatus} identityColorKey={identityColorKey} job={displayedJob} state={snapshot.jobScoped.uploadSet}
             ready={snapshot.signingReadiness === "ready"} beginEditAllowed={selectionEditCanBegin} commands={jobUploadCommands} />}
           selectedJob={selectedJobDetailsPanel}
           selectedJobIsCurrent={selectedJobIsCurrent}

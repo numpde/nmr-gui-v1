@@ -1,3 +1,5 @@
+import { runUploadDescriptionUpdate } from "../../../src/api/upload-description-update";
+import { publicApiResponse } from "../helpers/public-api-response";
 import { expect, it, vi } from "vitest";
 import { createApiClient } from "../../../src/api/client";
 import { requirePrincipalRef } from "../../../src/api/principal-ref";
@@ -82,4 +84,17 @@ it("does not send if deletion starts during signing", async () => {
   gate.resolve();
   await vi.waitFor(() => expect(f.controller.read().status).toBe("editing"));
   expect(f.ports.runUploadDescriptionUpdate).not.toHaveBeenCalled();
+});
+
+it("hands the original signed PATCH through the real transport boundary", async () => {
+  const fetch = vi.fn(async () => publicApiResponse(JSON.stringify({
+    schema_id: "nmr.upload.metadata.response.v1", upload_ref: upload.uploadRef,
+    project_ref: upload.projectRef, creator_ref: upload.creatorRef, description: "changed",
+    byte_length: upload.byteLength, created_at: upload.createdAt, content_hash: null, finalized_at: null
+  }), { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" } }));
+  const f = fixture({ runUploadDescriptionUpdate: request => runUploadDescriptionUpdate(request, fetch) });
+  f.coordinator.save(edit(f));
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("idle"));
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(f.ports.acceptMetadata).toHaveBeenCalledWith(target, expect.objectContaining({ description: "changed" }));
 });

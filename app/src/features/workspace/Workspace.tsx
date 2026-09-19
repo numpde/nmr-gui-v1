@@ -2,11 +2,11 @@ import { useUploadDeletionController } from "./use-upload-deletion-controller";
 import { createUploadDeletionCoordinator } from "./coordinators/upload-deletion-coordinator";
 import { useUploadDescriptionController } from "./use-upload-description-controller";
 import { createUploadDescriptionCoordinator } from "./coordinators/upload-description-coordinator";
-import { uploadDescriptionIsActive, uploadDescriptionHasRecovery } from "./upload-description-controller";
-import { sameUploadTarget } from "./selected-upload-controller";
+import { uploadDescriptionIsActive, uploadDescriptionHasRecovery } from "./upload-description-state";
+import { sameUploadTarget } from "./selected-upload-state";
 import { useUploadDownloadController } from "./use-upload-download-controller";
 import { createUploadDownloadCoordinator } from "./coordinators/upload-download-coordinator";
-import { uploadDownloadIsActive } from "./upload-download-controller";
+import { uploadDownloadIsActive } from "./upload-download-state";
 import { useSelectedUploadController } from "./use-selected-upload-controller";
 import { createSelectedUploadReadCoordinator } from "./coordinators/selected-upload-read-coordinator";
 import { uploadDeletionTargets, uploadDeletionIsActive, uploadDeletionHasRecovery } from "./upload-deletion-state";
@@ -533,6 +533,7 @@ export function Workspace({
   } = useSignedRequestRuntime(minimumReadDurationMs);
   const uploadListReadCoordinator = createUploadListReadCoordinator({
     controller: uploadDirectoryController, signedRequests, preparer: signedRequestPreparer,
+    selectedUploadController, observeDescription: uploadDescriptionController.observeDirectory,
     runUploadList: workspacePorts.runUploadList, credentialIsUsable: credentialCanSign,
     readScope: readCurrentProjectScope, readCredential: () => readCredentialSession().credential,
     readApiClient: () => apiClientRef.current
@@ -1148,7 +1149,7 @@ export function Workspace({
   });
   const selectedUploadReadCoordinator = createSelectedUploadReadCoordinator({
     controller: selectedUploadController, signedRequests, preparer: signedRequestPreparer,
-    observed: uploadDescriptionController.observe,
+    observed: uploadDescriptionController.observe, reconcileDirectory: uploadListReadCoordinator.observeMetadata,
     blocked: (target) => { const edit = uploadDescriptionController.read();
       return uploadDescriptionIsActive(edit) && edit.status !== "idle" && sameUploadTarget(edit.target, target); },
     runUploadRead: workspacePorts.runUploadRead, readScope: readCurrentProjectScope,

@@ -1,3 +1,4 @@
+import type { UploadMetadata } from "../../api/upload-metadata";
 /** Owns accepted Upload pages and cursor lineage, rejecting detached controls and stale settlements. */
 import { uploadDirectoryPageTarget, type UploadDirectoryState, type UploadReadTarget } from "./upload-directory-state";
 import type { UploadPage } from "../../api/upload-list";
@@ -55,6 +56,19 @@ export function createUploadDirectoryController() {
   }
   return {
     read: state.read, subscribe: state.subscribe, beginRead, ownsRead, completeRead,
+    observeMetadata: (scope: ProjectRequestScope, upload: UploadMetadata): UploadReadAttempt | undefined => {
+      const current = state.read();
+      if (current.status === "idle" || !sameProjectRequestScope(current.scope, scope)) return;
+      const previous = current.page.uploads.find(item => item.uploadRef === upload.uploadRef);
+      if (previous !== undefined && previous.description === upload.description &&
+        previous.finalizedAt === upload.finalizedAt && previous.contentHash === upload.contentHash) return;
+      // A changed point observation supersedes an older list response, including unseen pages.
+      if (current.status === "running") return beginFirstPageRead(scope);
+      if (previous === undefined) return;
+      state.publish({ ...current, page: { ...current.page,
+        uploads: current.page.uploads.map(item => item === previous ? upload : item) } });
+      return undefined;
+    },
     // A mutation invalidates even an in-flight page; user refreshes still pass ordinary admission.
     beginRefreshAfterMutation: beginFirstPageRead,
     reset: () => state.publish({ status: "idle" })

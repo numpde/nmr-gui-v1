@@ -1,21 +1,9 @@
+import { type SelectedUploadTarget, type SelectedUploadState, type UploadReadAttempt, sameUploadTarget } from "./selected-upload-state";
 /** Owns one selected Upload observation independently of Job selection and list pagination. */
-import type { UploadMetadata, UploadRef } from "../../api/upload-metadata";
+import type { UploadMetadata } from "../../api/upload-metadata";
 import { createPublishedStateController } from "../../ui/published-state-controller";
 import { sameProjectRequestScope, type ProjectRequestScope } from "./project-request-scope";
 import type { DiscoveryAttemptFailure } from "./discovery-failure";
-
-export type SelectedUploadTarget = Readonly<{ scope: ProjectRequestScope; uploadRef: UploadRef }>;
-type Observation = Readonly<{ target: SelectedUploadTarget; upload?: UploadMetadata }>;
-export type SelectedUploadState =
-  | Readonly<{ status: "idle" }>
-  | (Observation & Readonly<{ status: "running" }>)
-  | Readonly<{ status: "success"; target: SelectedUploadTarget; upload: UploadMetadata }>
-  | (Observation & Readonly<{ status: "error"; message: string }>);
-export type UploadReadAttempt = Extract<SelectedUploadState, { status: "running" }>;
-
-export function sameUploadTarget(left: SelectedUploadTarget, right: SelectedUploadTarget): boolean {
-  return left.uploadRef === right.uploadRef && sameProjectRequestScope(left.scope, right.scope);
-}
 
 export function createSelectedUploadController() {
   const state = createPublishedStateController<SelectedUploadState>({ status: "idle" });

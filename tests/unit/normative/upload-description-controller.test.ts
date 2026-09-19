@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { createUploadDescriptionController } from "../../../src/features/workspace/upload-description-controller";
-import type { UploadDescriptionEdit } from "../../../src/features/workspace/upload-description-controller";
-import type { SelectedUploadTarget } from "../../../src/features/workspace/selected-upload-controller";
+import type { UploadDescriptionEdit } from "../../../src/features/workspace/upload-description-state";
+import type { SelectedUploadTarget } from "../../../src/features/workspace/selected-upload-state";
 import type { UploadMetadata } from "../../../src/api/upload-metadata";
 const target = { scope: { apiOrigin: "https://api.test", principalRef: "principal:owner",
   projectRef: "project:alpha", credentialRevision: 1 }, uploadRef: `upload:sha256:${"a".repeat(64)}` } as SelectedUploadTarget;
@@ -31,6 +31,10 @@ it("requires a current read after uncertainty before another save", () => {
   expect(controller.prepare(controller.read() as UploadDescriptionEdit)).toBeUndefined();
   controller.settle(running, { status: "success", httpStatus: 200, response: upload });
   expect(controller.read().status).toBe("unconfirmed");
+  // A list request begun before Save may finish after the response is lost.
+  controller.observeDirectory(target, upload);
+  expect(controller.read().status).toBe("unconfirmed");
+  expect(controller.prepare(controller.read() as UploadDescriptionEdit)).toBeUndefined();
   controller.observe({ ...target, scope: { ...target.scope, credentialRevision: 2 } }, upload);
   expect(controller.read()).toMatchObject({ status: "editing", description: "draft", target: { scope: { credentialRevision: 2 } } });
 });

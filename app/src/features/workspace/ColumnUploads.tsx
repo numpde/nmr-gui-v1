@@ -1,5 +1,5 @@
 import { InteractiveCard } from "./InteractiveCard";
-import type { SelectedUploadState, SelectedUploadTarget } from "./selected-upload-controller";
+import type { SelectedUploadState, SelectedUploadTarget } from "./selected-upload-state";
 /** Displays Project Upload metadata with membership supplied by the separately observed, displayed Job. */
 import { uploadIdentityColor } from "../../ui/identity-color";
 import { RelativeTime } from "../RelativeTime";
@@ -40,6 +40,10 @@ export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUp
   const inventory = new Set([...(refs ?? []), ...(jobUploadSetDisplayedRefs(jobUploadSet, jobScope) ?? []),
     ...(refs !== undefined && "uploadRefs" in jobUploadSet.view ? jobUploadSet.view.uploadRefs : [])]);
   const offPageRefs = [...inventory].filter((ref) => !uploads.some((upload) => upload.uploadRef === ref));
+  const currentSelected = selected.status === "success" && scope !== undefined && sameProjectRequestScope(selected.target.scope, scope)
+    ? selected.upload : undefined;
+  const descriptionFor = (uploadRef: SelectedUploadTarget["uploadRef"]) => currentSelected?.uploadRef === uploadRef
+    ? currentSelected.description : loadedUploads.find(upload => upload.uploadRef === uploadRef)?.description ?? "";
   const nextPage = uploadDirectoryPageTarget(state);
   function activation(uploadRef: SelectedUploadTarget["uploadRef"]) {
     return { label: `Show Upload ${uploadRef}`, disabled: !ready || scope === undefined,
@@ -49,13 +53,13 @@ export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUp
   return <>
     {uploads.map((upload) => <InteractiveCard key={upload.uploadRef} identityColor={uploadIdentityColor(upload.uploadRef, identityColorKey)}
         activation={activation(upload.uploadRef)} heading={<>
-            {upload.description.trim() === "" ? <strong>
+            {descriptionFor(upload.uploadRef).trim() === "" ? <strong>
               <ColumnOpaqueIdentifier value={upload.uploadRef} label="Upload reference" />
             </strong> : <ProgressiveText presentation="card-heading"
-              text={upload.description} label={`Upload description for ${upload.uploadRef}`} />}
+              text={descriptionFor(upload.uploadRef)} label={`Upload description for ${upload.uploadRef}`} />}
           </>}>
           <DetailFacts>
-            {upload.description.trim() === "" ? null : <>
+            {descriptionFor(upload.uploadRef).trim() === "" ? null : <>
               <dt>Reference</dt><dd><ColumnOpaqueIdentifier value={upload.uploadRef} label="Upload reference" /></dd>
             </>}
             <dt>Size</dt><dd>{formatByteCount(upload.byteLength)}</dd>

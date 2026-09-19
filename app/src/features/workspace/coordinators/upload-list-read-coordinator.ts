@@ -1,3 +1,7 @@
+import type { UploadMetadata } from "../../../api/upload-metadata";
+import type { SelectedUploadController } from "../selected-upload-controller";
+import type { SelectedUploadTarget } from "../selected-upload-state";
+import { sameProjectRequestScope } from "../project-request-scope";
 /** Executes controller-admitted Project reads; a completed mutation replaces any older list request. */
 import { buildUploadListUrl } from "../../../api/upload-list";
 import type { ApiClient } from "../../../api/client";
@@ -16,6 +20,8 @@ import { discoveryFailureFromResult } from "../discovery-failure";
 /** Shares signed execution between ordinary admitted reads and mutation-triggered replacement reads. */
 export function createUploadListReadCoordinator(ports: Readonly<{
   controller: UploadDirectoryController;
+  selectedUploadController: SelectedUploadController;
+  observeDescription: (target: SelectedUploadTarget, upload: UploadMetadata) => void;
   signedRequests: SignedRequestRuntime;
   preparer: SignedRequestPreparer;
   runUploadList: (request: SignedGetRequest) => Promise<UploadListResult>;
@@ -34,6 +40,7 @@ export function createUploadListReadCoordinator(ports: Readonly<{
   }
   function executeAttempt(attempt: UploadReadAttempt, credential: AdmittedSigningCredential): void {
     const { scope } = attempt;
+    const selected = ports.selectedUploadController.read();
     const request = ports.signedRequests.begin("upload-list");
     const renderSecrets = bodylessRequestRenderSecrets(credential.credentialId,
       paginationRenderSecrets(projectQueryRenderSecrets(scope.projectRef), attempt.cursor));
@@ -46,6 +53,14 @@ export function createUploadListReadCoordinator(ports: Readonly<{
       accept: (result) => {
         ports.controller.completeRead(attempt, ports.readScope(), result.status === "success"
           ? result : discoveryFailureFromResult(result, renderSecrets));
+        if (result.status === "success" && ports.controller.read().status === "success" && selected.status === "success" &&
+          ports.selectedUploadController.read() === selected && sameProjectRequestScope(selected.target.scope, scope)) {
+          const upload = result.response.uploads.find(item => item.uploadRef === selected.target.uploadRef);
+          if (upload !== undefined) {
+            ports.selectedUploadController.acceptMetadata(selected.target, upload);
+            ports.observeDescription(selected.target, upload);
+          }
+        }
         return developerSnapshotFromResult(result, renderSecrets);
       },
       fail: () => ports.controller.completeRead(attempt, ports.readScope(), {
@@ -59,6 +74,16 @@ export function createUploadListReadCoordinator(ports: Readonly<{
   }
   return {
     read, refresh,
+    observeMetadata: (target: SelectedUploadTarget, upload: UploadMetadata) => {
+      const attempt = ports.controller.observeMetadata(target.scope, upload);
+      if (attempt === undefined) return;
+      const credential = ports.readCredential();
+      if (credential === null || !ports.credentialIsUsable(credential, target.scope.apiOrigin)) {
+        ports.controller.reset();
+        return;
+      }
+      executeAttempt(attempt, credential);
+    },
     refreshAfterMutation: () => {
       const scope = ports.readScope();
       const credential = ports.readCredential();

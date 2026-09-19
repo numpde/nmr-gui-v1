@@ -1,3 +1,4 @@
+import type { Rfc9421SignedRequest } from "../../../auth/rfc9421-signing";
 /** Signs one explicit description replacement and retains uncertainty after handoff. */
 import type { ApiClient } from "../../../api/client";
 import { buildUploadReadUrl } from "../../../api/upload-read";
@@ -5,8 +6,9 @@ import type { runUploadDescriptionUpdate, UploadDescriptionUpdateResult } from "
 import type { UploadMetadata } from "../../../api/upload-metadata";
 import type { AdmittedSigningCredential } from "../credential-session-controller";
 import { sameProjectRequestScope, type ProjectRequestScope } from "../project-request-scope";
-import { sameUploadTarget, type SelectedUploadState, type SelectedUploadTarget } from "../selected-upload-controller";
-import type { UploadDescriptionController, UploadDescriptionEdit } from "../upload-description-controller";
+import { sameUploadTarget, type SelectedUploadState, type SelectedUploadTarget } from "../selected-upload-state";
+import type { UploadDescriptionController } from "../upload-description-controller";
+import type { UploadDescriptionEdit } from "../upload-description-state";
 import type { SignedRequestPreparer } from "../signed-request-preparation";
 import type { SignedRequestRuntime } from "../signed-request-runtime";
 import { developerRequestSnapshot, developerSnapshotFromSignedJsonMutation } from "../developer-request-evidence";
@@ -42,7 +44,7 @@ export function createUploadDescriptionCoordinator(ports: Readonly<{
     const body = JSON.stringify({ description: attempt.description });
     const secrets = jsonRequestRenderSecrets(credential.credentialId, [attempt.target.uploadRef, attempt.description], body);
     try {
-      let signed: Awaited<ReturnType<SignedRequestPreparer["json"]>>;
+      let signed: Rfc9421SignedRequest<"PATCH", string>;
       try {
         signed = await ports.preparer.json({ credential, method: "PATCH", body,
           url: buildUploadReadUrl(ports.readApiClient(), attempt.target.uploadRef), expectedApiOrigin: attempt.target.scope.apiOrigin });
@@ -65,7 +67,7 @@ export function createUploadDescriptionCoordinator(ports: Readonly<{
       attempt = running;
       let result: UploadDescriptionUpdateResult;
       try {
-        result = await ports.runUploadDescriptionUpdate({ signedRequest: { ...signed, method: "PATCH" },
+        result = await ports.runUploadDescriptionUpdate({ signedRequest: signed,
           upload: attempt.base, expectedApiOrigin: attempt.target.scope.apiOrigin, signal: request.lease.signal });
       } catch {
         result = { status: "unconfirmed", message: "The Upload description update is unconfirmed. The API may have changed it." };
