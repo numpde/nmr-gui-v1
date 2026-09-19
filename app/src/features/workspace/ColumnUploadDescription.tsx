@@ -1,3 +1,4 @@
+import { StatusIcon } from "../../ui/StatusDisplay";
 import type { ReactNode } from "react";
 import { InlineDisclosure } from "../../ui/InlineDisclosure";
 import { DetailCardActions } from "../../ui/DetailCardHeader";
@@ -73,7 +74,7 @@ export function ColumnUploadDescriptionRecovery({ state, scope, ready, commands,
     </DetailCardActions>
   </>;
   return inline ? content : <DetailCard><DetailCardContent>
-    <DetailCardHeader><strong>Description update</strong></DetailCardHeader>
+    <DetailCardHeader accessory={busy ? <StatusIcon mark="progress" label="Saving description" /> : null}><strong>Description update</strong></DetailCardHeader>
     <ColumnOpaqueIdentifier value={state.target.uploadRef} label="Description update Upload" />
     {content}
   </DetailCardContent></DetailCard>;

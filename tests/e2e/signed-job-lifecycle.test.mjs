@@ -249,7 +249,7 @@ async function qualifyLostJobCreate(page, panel, description, specification) {
   try {
     await replaceSuccessResponse(page, url, "POST", 201,
       () => panel.getByRole("button", { name: "Create job", exact: true }).click());
-    await assertVisible(panel.getByText("The API may have received the submission, but the connection failed before a response was received. The Job may have been created. Retry the same submission.", { exact: true }));
+    await assertVisible(page.getByRole("region", { name: "Notifications", exact: true }).getByText(`Job submission in Project ${PROJECT_REF}: The API may have received the submission, but the connection failed before a response was received. The Job may have been created. Retry the same submission.`, { exact: true }));
     assert.equal(await panel.getByLabel("New Job description").inputValue(), description);
     assert.equal(await panel.getByLabel("Analysis input").inputValue(), specification);
     assert.equal(submissions.length, 1, "Creation must not be automatically replayed after response loss.");
@@ -290,19 +290,19 @@ async function updateDescription(page, jobRef, description) {
   try {
     await input.fill(firstDescription);
     await replaceSuccessResponse(page, url, "PATCH", 200, () => save.click());
-    await assertVisible(details.getByText(/Refresh jobs to read the current description before saving again. Your draft is preserved./));
+    await assertVisible(details.getByText("Read the current description before saving again.", { exact: true }));
     assert.equal(await input.inputValue(), firstDescription);
     assert.equal(await save.isDisabled(), true);
     console.log("Description recovery screen:", await details.locator("#job-description-status").innerText());
     await refreshJobs(page);
-    await assertVisible(details.getByText("The requested description is now current.", { exact: true }));
+    await details.getByRole("button", { name: "Pause description recovery", exact: true }).waitFor({ state: "detached" });
     await assertVisible(jobOption(page, jobRef).getByText(firstDescription, { exact: true }));
     assert.equal(await input.inputValue(), firstDescription);
     await assertCount(details.getByRole("button", { name: "Pause description recovery", exact: true }), 0);
     assert.equal(patchCount, 1, "Description reconciliation must read back without replaying PATCH.");
     await input.fill(description);
     await runAndRequireSuccess(page, "PATCH", `/v1/jobs/${jobRef}`, () => save.click());
-    await assertVisible(details.getByText("Description saved.", { exact: true }));
+    await assertVisible(page.getByRole("region", { name: "Notifications", exact: true }).getByText(`Job ${jobRef}: Description saved.`, { exact: true }));
     assert.equal(patchCount, 2, "Only a deliberate save may send the next description PATCH.");
   } finally { page.off("request", count); }
 }
