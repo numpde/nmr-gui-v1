@@ -116,6 +116,11 @@ it.each(["upload_transfer_publish_effect_uncertain", "upload_transfer_filesystem
   expect(screen.queryByRole("button", { name: "Finalize upload" })).toBeNull();
   const check = screen.getByRole<HTMLButtonElement>("button", { name: capacity ? "Republish same file after diagnosis" : "Check finalization after diagnosis" });
   expect(check.disabled).toBe(true);
+  const reported = controller.read();
+  if (reported.status !== "recovery") throw new Error("Expected recovery.");
+  fireEvent.click(screen.getByRole("button", { name: "Show more Upload recovery" }));
+  expect(screen.getByText(reported.failure.message)).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
   fireEvent.click(check);
   expect(commands.retryAfterDiagnosis).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("checkbox", { name: `The operator confirmed that ${capacity ? "republishing the same file" : "checking finalization"} for this Upload is safe.` }));

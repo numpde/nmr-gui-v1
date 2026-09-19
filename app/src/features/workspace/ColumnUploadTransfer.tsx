@@ -49,6 +49,7 @@ export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel, 
             </div>
           </>}
           <InlineDisclosure label="Upload recovery">
+            <p>{recovery.failure.message}</p>
             {state.step.kind === "reserve" ? null : <ColumnOpaqueIdentifier value={state.step.upload.uploadRef} label="Upload reference" />}
             {state.transfer.previousUploadRefs?.map(ref => <p key={ref}>Previous Upload: <ColumnOpaqueIdentifier value={ref} label="Previous Upload reference" />. Starting this new reservation did not change the previous Upload.</p>)}
             {recovery.failure.evidence?.problem.requestId === undefined ? null : <p>Request ID: {recovery.failure.evidence?.problem.requestId}</p>}
