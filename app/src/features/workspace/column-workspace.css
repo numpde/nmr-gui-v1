@@ -269,6 +269,7 @@
 ):focus-visible,
 .column-workspace-root .file-picker:has(input:focus-visible),
 .column-upload-form:has(textarea:focus-visible),
+.column-upload-description:has(textarea:focus-visible),
 .column-upload-form[data-file-drag="true"],
 .column-workspace .detail-card:has(
   > [data-card-activation]:focus-visible
@@ -676,4 +677,12 @@
 
 .column-execution-attempt[data-execution-attempt-state="expired"] {
   border-color: #6b7486;
+}
+
+.column-upload-description textarea { width: 100%; resize: vertical; box-sizing: border-box; }
+.column-upload-description:has(textarea[aria-invalid="true"]) { outline: 2px solid #b42318; }
+
+.column-upload-stack:not([hidden]) {
+  display: grid;
+  gap: 0.75rem;
 }

@@ -1,0 +1,33 @@
+import type { SelectedUploadState } from "./selected-upload-controller";
+import { uploadDownloadIsActive, type UploadDownloadState } from "./upload-download-controller";
+import { uploadDeletionTargets, type UploadDeletionState } from "./upload-deletion-state";
+import type { WorkspaceCommands } from "./workspace-view";
+import { DetailCard } from "../../ui/DetailCard";
+import { DetailCardContent } from "../../ui/DetailCardContent";
+import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
+import { formatByteCount } from "../../ui/format-byte-count";
+
+export function ColumnUploadDownload({ selected, state, deletion, ready, commands }: Readonly<{
+  selected: SelectedUploadState; state: UploadDownloadState; deletion: UploadDeletionState;
+  ready: boolean; commands: WorkspaceCommands["uploadDownload"];
+}>) {
+  const active = uploadDownloadIsActive(state);
+  return <>
+    {selected.status !== "success" ? null : <>
+      <button type="button" disabled={!ready || active || selected.upload.finalizedAt === null || uploadDeletionTargets(deletion, selected.target)}
+        onClick={() => commands.start(selected.target)}>Download file</button>
+      {selected.upload.finalizedAt === null ? <p>Finalize this Upload before downloading it.</p> : null}
+    </>}
+    {state.status === "idle" ? null : <DetailCard><DetailCardContent>
+      <ColumnOpaqueIdentifier value={state.attempt.target.uploadRef} label="Download Upload reference" />
+      <p role={state.status === "failed" ? "alert" : "status"}>
+        {state.status === "choosing" ? "Choose where to save the file."
+          : state.status === "authorizing" ? "Requesting download access."
+          : state.status === "downloading" ? `Downloading: ${formatByteCount(state.received)} of ${formatByteCount(state.attempt.upload.byteLength)}. Finishing the file may take a moment.`
+          : state.message}
+      </p>
+      {active ? <button type="button" onClick={commands.cancel}>Cancel download</button>
+        : <button type="button" onClick={commands.dismiss}>Dismiss download status</button>}
+    </DetailCardContent></DetailCard>}
+  </>;
+}
