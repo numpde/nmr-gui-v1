@@ -11,11 +11,34 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { WorkspaceNotificationQueue } from "../../../src/features/workspace/WorkspaceNotificationQueue";
+import { enqueueWorkspaceNotification, type WorkspaceNotification } from "../../../src/features/workspace/workspace-notification-queue";
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+it.each(["notification", "editor", "background"] as const)("preserves %s focus when a new outcome replaces the oldest success", async owner => {
+  const queue: readonly WorkspaceNotification[] = [
+    { id: "saved", message: "Saved.", tone: "success" },
+    ...["one", "two", "three"].map(id => ({ id, message: `${id} failed.`, tone: "error" as const }))
+  ];
+  const props = { dismiss: vi.fn(), restoreWorkspaceFocus: vi.fn() };
+  const renderView = (items: readonly WorkspaceNotification[]) => <><button>Continue editing</button>
+    <WorkspaceNotificationQueue {...props} queue={items} /></>;
+  const view = render(renderView(queue));
+  const focused = screen.getByRole("button", { name: owner === "editor" ? "Continue editing" : "Dismiss notification: Saved." });
+  act(() => focused.focus());
+  if (owner === "background") act(() => focused.blur());
+  view.rerender(renderView(enqueueWorkspaceNotification(queue,
+    { id: "new", message: "New outcome.", tone: "success" })));
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  await waitFor(() => expect(document.activeElement).toBe(owner === "background" ? document.body :
+    screen.getByRole("button", { name: owner === "notification" ? "Dismiss notification: one failed." : "Continue editing" })));
+  expect(screen.queryByRole("button", { name: "Dismiss notification: Saved." })).toBeNull();
+  expect(props.dismiss).not.toHaveBeenCalled();
+  expect(props.restoreWorkspaceFocus).not.toHaveBeenCalled();
 });
 
 describe("WorkspaceNotificationQueue", () => {

@@ -1,6 +1,6 @@
 /** Presents accepted outcomes; notification lifetime and focus do not alter operation recovery. */
 import "./notification-queue.css";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { WorkspaceNotification } from "./workspace-notification-queue";
 import { SymbolButton } from "../../ui/SymbolButton";
@@ -59,21 +59,18 @@ export function WorkspaceNotificationQueue({
     return () => document.removeEventListener("focusin", trackFocus);
   }, []);
 
-  /** Restore only an explicitly dismissed control's focus; expiration must not move it. */
-  function dismissAndRestoreFocus(notificationId: string): void {
-    const focused = document.activeElement;
-    const ownedFocus = focused instanceof HTMLElement && focused.dataset.notificationId === notificationId;
-    const index = queue.findIndex(({ id }) => id === notificationId);
-    const next = queue[index + 1] ?? queue[index - 1];
+  /** Called before a focused toast is removed, for either dismissal or queue eviction. */
+  function restoreRemovedFocus(control: HTMLButtonElement): void {
+    const controls = Array.from(host.current?.querySelectorAll<HTMLButtonElement>("button[data-notification-id]") ?? []);
+    const index = controls.indexOf(control);
+    const neighbors = [controls[index + 1], controls[index - 1]];
     const returnTarget = previousFocus.current;
-    dismiss(notificationId);
-    if (!ownedFocus) return;
     window.requestAnimationFrame(() => {
-      // Wait for removal, but respect any focus move made before this frame runs.
-      if (document.activeElement !== document.body && document.activeElement !== focused) return;
-      const buttons = host.current?.querySelectorAll<HTMLButtonElement>("button[data-notification-id]");
-      const neighbor = Array.from(buttons ?? []).find(button => button.dataset.notificationId === next?.id);
-      if (neighbor !== undefined) neighbor.focus();
+      // StrictMode can replay cleanup without removal; also respect intervening user focus.
+      if (control.isConnected || document.activeElement !== document.body) return;
+      const neighbor = neighbors.find(candidate => candidate?.isConnected)
+        ?? host.current?.querySelector<HTMLButtonElement>("button[data-notification-id]");
+      if (neighbor !== undefined && neighbor !== null) neighbor.focus();
       else if (canRestoreFocus(returnTarget)) returnTarget.focus();
       else restoreWorkspaceFocus();
     });
@@ -113,7 +110,7 @@ export function WorkspaceNotificationQueue({
               notification={notification}
               documentHidden={documentHidden}
               dismiss={dismiss}
-              dismissFromControl={dismissAndRestoreFocus}
+              onFocusedRemoval={restoreRemovedFocus}
             />
           ))}
         </section>
@@ -126,13 +123,23 @@ function WorkspaceNotificationItem({
   notification,
   documentHidden,
   dismiss,
-  dismissFromControl
+  onFocusedRemoval
 }: Readonly<{
   notification: WorkspaceNotification;
   documentHidden: boolean;
   dismiss: (notificationId: string) => void;
-  dismissFromControl: (notificationId: string) => void;
+  onFocusedRemoval: (control: HTMLButtonElement) => void;
 }>) {
+  const controlRef = useRef<HTMLButtonElement>(null);
+  const focusedRemovalRef = useRef(onFocusedRemoval);
+  focusedRemovalRef.current = onFocusedRemoval;
+  useLayoutEffect(() => {
+    const control = controlRef.current;
+    return () => {
+      // Chromium blurs during removal while the node is still connected; capture ownership first.
+      if (control !== null && document.activeElement === control) focusedRemovalRef.current(control);
+    };
+  }, []);
   const [hovered, setHovered] = useState(false);
   const [focusWithin, setFocusWithin] = useState(false);
   const remainingDuration = useRef(NOTIFICATION_DURATION_MS);
@@ -175,13 +182,14 @@ function WorkspaceNotificationItem({
     >
       <span>{notification.message}</span>
       <SymbolButton
+        ref={controlRef}
         label={`Dismiss notification: ${notification.message}`}
         tooltip="Dismiss notification"
         symbol="×"
         busy={false}
         disabled={false}
         data-notification-id={notification.id}
-        onClick={() => dismissFromControl(notification.id)}
+        onClick={() => dismiss(notification.id)}
       />
     </div>
   );

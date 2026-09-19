@@ -4,6 +4,7 @@ import { access, readFile } from "node:fs/promises";
 import test from "node:test";
 import { replaceSuccessResponse } from "./response-loss.mjs";
 import { qualifyUploadDeletion } from "./signed-upload-deletion-proof.mjs";
+import { qualifyUploadNotificationFocus } from "./signed-upload-notification-proof.mjs";
 import { chromium } from "playwright";
 import { build } from "vite";
 import { ZipReader, Uint8ArrayReader, Uint8ArrayWriter } from "@zip.js/zip.js";
@@ -157,6 +158,8 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
         throw error;
       });
       await uploadsColumn.getByText(`${changedDescription} updated`, { exact: true }).waitFor();
+      if (!losePublication) await qualifyUploadNotificationFocus({ page, origin,
+        uploadRef: receipt.upload_ref, description: `${changedDescription} updated` });
       // Restore the description used by the attachment assertions below.
       await uploadDetails.getByLabel("Upload description", { exact: true }).fill(changedDescription);
       await uploadDetails.getByRole("button", { name: "Save description", exact: true }).click();
