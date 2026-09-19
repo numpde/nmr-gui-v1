@@ -9,7 +9,7 @@ import type { SignedRequestRuntime } from "../signed-request-runtime";
 import { developerRequestSnapshot, developerSnapshotFromSignedJsonMutation } from "../developer-request-evidence";
 import { bodylessRequestRenderSecrets } from "../developer-request-secrets";
 import { sameProjectRequestScope, type ProjectRequestScope } from "../project-request-scope";
-import { uploadDirectoryItemsForScope, type UploadDirectoryState } from "../upload-directory-state";
+import { sameUploadTarget, type SelectedUploadTarget, type SelectedUploadState } from "../selected-upload-controller";
 import type { UploadDeletionController } from "../upload-deletion-controller";
 import type { UploadDeletionAttempt, UploadDeletionRecovery, UploadDeletionTarget } from "../upload-deletion-state";
 
@@ -18,7 +18,8 @@ type Ports = Readonly<{
   runUploadDeletion: typeof runUploadDeletion;
   readScope: () => ProjectRequestScope | undefined;
   readCredential: () => AdmittedSigningCredential | null;
-  readUploads: () => UploadDirectoryState;
+  readSelectedUpload: () => SelectedUploadState;
+  deleted: (target: SelectedUploadTarget) => void;
   credentialIsUsable: (credential: AdmittedSigningCredential, origin: string) => boolean;
   readApiClient: () => ApiClient;
   deletionIsBlocked: (target: UploadDeletionTarget) => boolean;
@@ -37,7 +38,9 @@ export function createUploadDeletionCoordinator(ports: Ports) {
       ports.credentialIsUsable(credential, scope.apiOrigin) ? credential : undefined;
   }
   function observed(target: UploadDeletionTarget): boolean {
-    return uploadDirectoryItemsForScope(ports.readUploads(), target.scope).includes(target.upload);
+    const selected = ports.readSelectedUpload();
+    return selected.status === "success" && selected.upload === target.upload &&
+      sameUploadTarget(selected.target, { scope: target.scope, uploadRef: target.upload.uploadRef });
   }
   async function execute(preparing: UploadDeletionAttempt, credential: AdmittedSigningCredential): Promise<void> {
     const request = signedRequests.begin("upload-deletion");
@@ -102,21 +105,23 @@ export function createUploadDeletionCoordinator(ports: Ports) {
             ? { status: "success", httpStatus: result.httpStatus } : result, secrets) }, request);
       } finally {
         if (result.status === "committed") {
-          reportCommittedDeletion();
+          reportCommittedDeletion(attempt.target);
         } else if (result.status === "rejected" && attempt.resume === "initial") {
           ports.reportOutcome(result.message, "error");
         }
       }
     } finally { signedRequests.release(request); }
   }
-  function reportCommittedDeletion(): void {
-    try {
-      ports.refreshUploads();
-    } catch (cause) {
-      ports.reportOutcome("Upload deleted, but the Uploads list could not refresh.", "error");
-      throw cause;
+  function reportCommittedDeletion(target: UploadDeletionTarget): void {
+    try { ports.deleted({ scope: target.scope, uploadRef: target.upload.uploadRef }); }
+    finally {
+      try { ports.refreshUploads(); }
+      catch (cause) {
+        ports.reportOutcome("Upload deleted, but the Uploads list could not refresh.", "error");
+        throw cause;
+      }
+      ports.reportOutcome("Upload deleted.", "success");
     }
-    ports.reportOutcome("Upload deleted.", "success");
   }
 
   return {

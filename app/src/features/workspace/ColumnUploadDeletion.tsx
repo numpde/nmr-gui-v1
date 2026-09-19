@@ -1,3 +1,6 @@
+import type { SelectedUploadState } from "./selected-upload-controller";
+import { ColumnArmedSymbolButton } from "./ColumnArmedSymbolButton";
+import { ColumnDeleteIcon } from "./ColumnDeleteIcon";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
 import { DetailCardHeader } from "../../ui/DetailCardHeader";
@@ -44,4 +47,16 @@ export function ColumnUploadDeletion({ state, scope, ready, commands }: Readonly
       </>}
     </DetailCardContent>
   </DetailCard>;
+}
+
+/** Initial deletion requires the current detail observation, including Uploads outside loaded pages. */
+export function ColumnUploadDeletionAction({ selected, state, blocked, commands }: Readonly<{
+  selected: SelectedUploadState; state: UploadDeletionState; blocked: boolean;
+  commands: WorkspaceCommands["uploadDeletion"];
+}>) {
+  if (selected.status !== "success") return null;
+  return <ColumnArmedSymbolButton key={JSON.stringify(selected.target)}
+    label="Delete Upload" confirmationLabel="Delete Upload?" symbol={<ColumnDeleteIcon />}
+    blocked={blocked || state.status !== "idle"}
+    onConfirm={() => commands.start({ scope: selected.target.scope, upload: selected.upload })} />;
 }

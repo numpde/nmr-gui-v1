@@ -36,3 +36,17 @@ it.each([undefined, { ...scope, credentialRevision: 2 }, { ...scope, projectRef:
     expect(controller.read()).toEqual({ status: "idle" });
   }
 );
+it("does not let a pending detail read restore a confirmed deleted Upload", () => {
+  const controller = createSelectedUploadController();
+  const attempt = controller.begin(target)!;
+  controller.acceptDeletion(target);
+  controller.complete(attempt, scope, { status: "success", response: upload });
+  expect(controller.read()).toEqual({ status: "idle" });
+});
+it("leaves a different selected Upload intact when deletion completes", () => {
+  const controller = createSelectedUploadController();
+  const other = { ...target, uploadRef: `upload:sha256:${"b".repeat(64)}` as UploadRef };
+  const attempt = controller.begin(other)!;
+  controller.acceptDeletion(target);
+  expect(controller.read()).toBe(attempt);
+});

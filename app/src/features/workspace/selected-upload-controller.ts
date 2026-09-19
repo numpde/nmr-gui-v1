@@ -47,6 +47,10 @@ export function createSelectedUploadController() {
         state.publish({ status: "success", target: current.target, upload });
       }
     },
+    acceptDeletion: (target: SelectedUploadTarget) => {
+      const current = state.read();
+      if (current.status !== "idle" && sameUploadTarget(current.target, target)) state.publish({ status: "idle" });
+    },
     reset: () => state.publish({ status: "idle" })
   };
 }

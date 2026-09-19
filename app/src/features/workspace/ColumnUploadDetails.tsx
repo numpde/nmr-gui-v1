@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { SelectedUploadState } from "./selected-upload-controller";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
@@ -9,14 +10,14 @@ import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { ProgressiveText } from "./ProgressiveText";
 import { RelativeTime } from "../RelativeTime";
 
-export function ColumnUploadDetails({ state, identityColorKey }: Readonly<{
-  state: SelectedUploadState; identityColorKey: number;
+export function ColumnUploadDetails({ state, identityColorKey, actions }: Readonly<{
+  state: SelectedUploadState; identityColorKey: number; actions?: ReactNode;
 }>) {
   if (state.status === "idle") return <p>Select an Upload to view its details.</p>;
   return <>
     <DetailCard style={uploadIdentityColor(state.target.uploadRef, identityColorKey)}>
       <DetailCardContent>
-        <DetailCardHeader><ColumnOpaqueIdentifier value={state.target.uploadRef} label="Upload reference" /></DetailCardHeader>
+        <DetailCardHeader actions={actions}><ColumnOpaqueIdentifier value={state.target.uploadRef} label="Upload reference" /></DetailCardHeader>
         {state.upload === undefined ? null : <>
           <ProgressiveText text={state.upload.description} label="Upload description" />
           <DetailFacts>

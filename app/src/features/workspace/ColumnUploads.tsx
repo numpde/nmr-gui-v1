@@ -1,10 +1,5 @@
 import { InteractiveCard } from "./InteractiveCard";
 import type { SelectedUploadState, SelectedUploadTarget } from "./selected-upload-controller";
-import { ColumnArmedSymbolButton } from "./ColumnArmedSymbolButton";
-import { ColumnDeleteIcon } from "./ColumnDeleteIcon";
-import { ColumnOperationInterruptionButton } from "./ColumnOperationInterruptionButton";
-import { ColumnUploadDeletion } from "./ColumnUploadDeletion";
-import { uploadDeletionIsActive, type UploadDeletionState } from "./upload-deletion-state";
 /** Displays Project Upload metadata with membership supplied by the separately observed, displayed Job. */
 import { uploadIdentityColor } from "../../ui/identity-color";
 import { RelativeTime } from "../RelativeTime";
@@ -23,12 +18,9 @@ import { DetailFacts } from "../../ui/DetailFacts";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { formatByteCount } from "../../ui/format-byte-count";
 
-export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUploadCommands, ready, identityColorKey, deletion, deletionCommands, deletionBlocked, selected, onSelect }: Readonly<{
+export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUploadCommands, ready, identityColorKey, selected, onSelect }: Readonly<{
   selected: SelectedUploadState;
   onSelect: (target: SelectedUploadTarget) => void;
-  deletion: UploadDeletionState;
-  deletionCommands: WorkspaceCommands["uploadDeletion"];
-  deletionBlocked: boolean;
   identityColorKey: number;
   state: UploadDirectoryState;
   job: SelectedJob | undefined;
@@ -49,25 +41,14 @@ export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUp
     ...(refs !== undefined && "uploadRefs" in jobUploadSet.view ? jobUploadSet.view.uploadRefs : [])]);
   const offPageRefs = [...inventory].filter((ref) => !uploads.some((upload) => upload.uploadRef === ref));
   const nextPage = uploadDirectoryPageTarget(state);
-  const active = uploadDeletionIsActive(deletion) ? deletion : undefined;
-  const activeVisible = active !== undefined && scope !== undefined && sameProjectRequestScope(active.target.scope, scope) &&
-    uploads.some(upload => upload.uploadRef === active.target.upload.uploadRef);
   function activation(uploadRef: SelectedUploadTarget["uploadRef"]) {
     return { label: `Show Upload ${uploadRef}`, disabled: !ready || scope === undefined,
       selected: selected.status !== "idle" && selected.target.uploadRef === uploadRef,
       onActivate: () => { if (scope !== undefined) onSelect({ scope, uploadRef }); } };
   }
   return <>
-    {deletion.status !== "idle" && (deletion.status === "unconfirmed" || !activeVisible) ?
-      <ColumnUploadDeletion state={deletion} scope={scope} ready={ready && !deletionBlocked} commands={deletionCommands} /> : null}
     {uploads.map((upload) => <InteractiveCard key={upload.uploadRef} identityColor={uploadIdentityColor(upload.uploadRef, identityColorKey)}
-        activation={activation(upload.uploadRef)} actions={activeVisible && active?.target.upload.uploadRef === upload.uploadRef
-            ? <ColumnOperationInterruptionButton label={active.status === "preparing" ? "Cancel deletion preparation" : "Stop waiting for deletion"}
-                onClick={() => deletionCommands.interrupt(active)} />
-            : <ColumnArmedSymbolButton key={JSON.stringify([scope, upload.uploadRef])}
-                label="Delete Upload" confirmationLabel="Delete Upload?" symbol={<ColumnDeleteIcon />}
-                blocked={!ready || deletionBlocked || deletion.status !== "idle" || scope === undefined || !loadedUploads.includes(upload)}
-                onConfirm={() => scope !== undefined && deletionCommands.start({ scope, upload })} />} heading={<>
+        activation={activation(upload.uploadRef)} heading={<>
             {upload.description.trim() === "" ? <strong>
               <ColumnOpaqueIdentifier value={upload.uploadRef} label="Upload reference" />
             </strong> : <ProgressiveText presentation="card-heading"

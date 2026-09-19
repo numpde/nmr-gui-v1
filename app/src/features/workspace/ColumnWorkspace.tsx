@@ -1,3 +1,7 @@
+import { sameUploadTarget } from "./selected-upload-controller";
+import { ColumnUploadDeletion, ColumnUploadDeletionAction } from "./ColumnUploadDeletion";
+import { uploadDescriptionIsActive } from "./upload-description-controller";
+import { uploadDownloadIsActive } from "./upload-download-controller";
 import { ColumnUploadDownload } from "./ColumnUploadDownload";
 import { ColumnUploadDescription } from "./ColumnUploadDescription";
 import { ColumnUploadDetails } from "./ColumnUploadDetails";
@@ -1097,8 +1101,6 @@ function ColumnWorkspaceControls({
             commands.selectedUpload.select(target); setUploadDetailsTarget("selected"); revealRelevantColumn("upload-selected");
           }} identityColorKey={identityColorKey} state={snapshot.uploads} scope={snapshot.projectScope.currentScope} commands={commands.uploads}
             job={displayedJob} jobUploadSet={snapshot.jobScoped.uploadSet} jobUploadCommands={jobUploadCommands}
-            deletion={snapshot.uploadDeletion} deletionCommands={commands.uploadDeletion}
-            deletionBlocked={selectionEditActive || uploadTransferActive}
             ready={snapshot.signingReadiness === "ready"} />
         </div>
       </WorkspaceColumn>
@@ -1116,11 +1118,21 @@ function ColumnWorkspaceControls({
           {uploadDetailsTarget !== "creation" || snapshot.selectedUpload.status === "idle" ? null :
             <button type="button" onClick={() => setUploadDetailsTarget("selected")}>Show selected Upload</button>}
           <div className="column-upload-stack" hidden={uploadDetailsTarget !== "selected"}>
-          <ColumnUploadDetails state={snapshot.selectedUpload} identityColorKey={identityColorKey} />
+          <ColumnUploadDetails state={snapshot.selectedUpload} identityColorKey={identityColorKey}
+            actions={<ColumnUploadDeletionAction selected={snapshot.selectedUpload} state={snapshot.uploadDeletion}
+              blocked={snapshot.signingReadiness !== "ready" || selectionEditActive || uploadTransferActive ||
+                (snapshot.selectedUpload.status !== "idle" && (
+                  (snapshot.uploadDescription.status !== "idle" && sameUploadTarget(snapshot.uploadDescription.target, snapshot.selectedUpload.target) &&
+                    (uploadDescriptionIsActive(snapshot.uploadDescription) || snapshot.uploadDescription.status === "unconfirmed")) ||
+                  (snapshot.uploadDownload.status !== "idle" && sameUploadTarget(snapshot.uploadDownload.attempt.target, snapshot.selectedUpload.target) && uploadDownloadIsActive(snapshot.uploadDownload))))}
+              commands={commands.uploadDeletion} />} />
           <ColumnUploadDescription state={snapshot.uploadDescription} selected={snapshot.selectedUpload}
             scope={projectScope} ready={snapshot.signingReadiness === "ready"} deletion={snapshot.uploadDeletion}
             commands={commands.uploadDescription} reads={commands.selectedUpload} identityColorKey={identityColorKey} />
           </div>
+          {snapshot.uploadDeletion.status === "idle" ? null : <ColumnUploadDeletion state={snapshot.uploadDeletion}
+            scope={projectScope} ready={snapshot.signingReadiness === "ready" && !selectionEditActive && !uploadTransferActive}
+            commands={commands.uploadDeletion} />}
           <ColumnUploadDownload selected={uploadDetailsTarget === "selected" ? snapshot.selectedUpload : { status: "idle" }} state={snapshot.uploadDownload}
             deletion={snapshot.uploadDeletion} ready={snapshot.signingReadiness === "ready"} commands={commands.uploadDownload} />
 

@@ -32,7 +32,8 @@ function fixture(overrides: Partial<Ports> = {}) {
     preparer: { ...createSignedRequestPreparer({ buildSigningMaterial: buildRfc9421SigningMaterial, signSigningMaterial: signRfc9421SigningMaterial }) },
     readScope: () => scope, readCredential: () => credential, credentialIsUsable: () => true,
     readApiClient: () => createApiClient({ nmrApiOrigin: scope.apiOrigin }),
-    readUploads: () => ({ status: "success", scope, consumedCursors: [], page: { uploads: [upload], nextCursor: null } }),
+    readSelectedUpload: () => ({ status: "success", target: { scope, uploadRef: upload.uploadRef }, upload }),
+    deleted: vi.fn(),
     deletionIsBlocked: () => false, armTabLocalRecovery: vi.fn(), refreshUploads: vi.fn(), reportOutcome: vi.fn(),
     runUploadDeletion: vi.fn<Ports["runUploadDeletion"]>(async () => ({ status: "committed", httpStatus: 204 })), ...overrides
   };
@@ -58,7 +59,7 @@ it("admits one exact target and refreshes only after confirmed deletion", async 
 });
 
 it.each(["blocked", "unobserved"])("rejects initial admission when %s", async reason => {
-  const f = fixture(reason === "blocked" ? { deletionIsBlocked: () => true } : { readUploads: () => ({ status: "idle" }) });
+  const f = fixture(reason === "blocked" ? { deletionIsBlocked: () => true } : { readSelectedUpload: () => ({ status: "idle" }) });
   f.coordinator.start(target);
   expect(f.controller.read().status).toBe("idle");
   expect(f.ports.runUploadDeletion).not.toHaveBeenCalled();
@@ -68,8 +69,7 @@ it.each(["scope", "metadata", "conflict", "credential"])("rechecks %s after sign
   let changed = false;
   const f = fixture({
     readScope: () => changed && change === "scope" ? { ...scope, projectRef: projectRef("project:other") } : scope,
-    readUploads: () => ({ status: "success", scope, consumedCursors: [], page: {
-      uploads: changed && change === "metadata" ? [] : [upload], nextCursor: null } }),
+    readSelectedUpload: () => changed && change === "metadata" ? { status: "idle" } : { status: "success", target: { scope, uploadRef: upload.uploadRef }, upload },
     deletionIsBlocked: () => changed && change === "conflict",
     readCredential: () => changed && change === "credential" ? { ...credential } : credential
   });
@@ -129,7 +129,7 @@ it("retries the original target after it leaves the list and the same user reimp
     .mockResolvedValue({ status: "committed", httpStatus: 204 });
   let listed = true;
   const f = fixture({ runUploadDeletion: run, readScope: () => currentScope,
-    readUploads: () => ({ status: "success", scope: currentScope, consumedCursors: [], page: { uploads: listed ? [upload] : [], nextCursor: null } }) });
+    readSelectedUpload: () => listed ? { status: "success", target: { scope: currentScope, uploadRef: upload.uploadRef }, upload } : { status: "idle" } });
   f.coordinator.start(target);
   await vi.waitFor(() => expect(f.controller.read().status).toBe("unconfirmed"));
   const recovery = f.controller.read();
@@ -249,4 +249,13 @@ it("retains the earlier unknown deletion but refuses retries after verified Proj
   await f.coordinator.retry(blocked);
   expect(runUploadDeletion).toHaveBeenCalledTimes(2);
   expect(f.ports.refreshUploads).not.toHaveBeenCalled();
+});
+
+it("refreshes after committed deletion even if selected-detail notification fails", async () => {
+  const failure = new Error("Detail subscriber failed");
+  const f = fixture({ deleted: () => { throw failure; } });
+  await expect(f.coordinator.start(target)).rejects.toBe(failure);
+  expect(f.ports.refreshUploads).toHaveBeenCalledOnce();
+  expect(f.ports.reportOutcome).toHaveBeenCalledWith("Upload deleted.", "success");
+  expect(f.controller.read().status).toBe("idle");
 });

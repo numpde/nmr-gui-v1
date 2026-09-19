@@ -1178,7 +1178,8 @@ export function Workspace({
   const uploadDeletionCoordinator = createUploadDeletionCoordinator({
     controller: uploadDeletionController, signedRequests, preparer: signedRequestPreparer,
     runUploadDeletion: workspacePorts.runUploadDeletion,
-    readScope: readCurrentProjectScope, readUploads: uploadDirectoryController.read,
+    readScope: readCurrentProjectScope, readSelectedUpload: selectedUploadController.read,
+    deleted: selectedUploadController.acceptDeletion,
     readCredential: () => credentialImportIsRunning(readCredentialSession().importWorkflow)
       ? null : readCredentialSession().credential,
     credentialIsUsable: credentialCanSign, readApiClient: () => apiClientRef.current,
