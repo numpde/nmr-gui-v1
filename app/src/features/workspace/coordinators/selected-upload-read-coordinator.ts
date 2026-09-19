@@ -1,0 +1,50 @@
+/** Reads the selected Project Upload without depending on its presence in a directory page. */
+import { buildUploadReadUrl, type runUploadRead } from "../../../api/upload-read";
+import type { ApiClient } from "../../../api/client";
+import type { AdmittedSigningCredential } from "../credential-session-controller";
+import { sameProjectRequestScope, type ProjectRequestScope } from "../project-request-scope";
+import type { SelectedUploadController, SelectedUploadTarget } from "../selected-upload-controller";
+import type { SignedRequestPreparer } from "../signed-request-preparation";
+import type { SignedRequestRuntime } from "../signed-request-runtime";
+import { bodylessRequestRenderSecrets } from "../developer-request-secrets";
+import { developerSnapshotFromResult } from "../developer-request-evidence";
+import { discoveryFailureFromResult } from "../discovery-failure";
+
+export function createSelectedUploadReadCoordinator(ports: Readonly<{
+  controller: SelectedUploadController; signedRequests: SignedRequestRuntime;
+  preparer: SignedRequestPreparer; runUploadRead: typeof runUploadRead;
+  readScope: () => ProjectRequestScope | undefined;
+  readCredential: () => AdmittedSigningCredential | null;
+  credentialIsUsable: (credential: AdmittedSigningCredential, origin: string) => boolean;
+  readApiClient: () => ApiClient;
+}>) {
+  function select(target: SelectedUploadTarget): void {
+    const scope = ports.readScope();
+    const credential = ports.readCredential();
+    if (scope === undefined || !sameProjectRequestScope(scope, target.scope) || credential === null ||
+      credential.principalRef !== scope.principalRef || !ports.credentialIsUsable(credential, scope.apiOrigin)) return;
+    const attempt = ports.controller.begin(target);
+    if (attempt === undefined) return;
+    const request = ports.signedRequests.begin("upload-read");
+    const renderSecrets = bodylessRequestRenderSecrets(credential.credentialId, [target.uploadRef]);
+    void ports.signedRequests.executeRead({ request, renderSecrets,
+      ownsRequest: () => ports.controller.owns(attempt, ports.readScope()),
+      prepare: () => ports.preparer.get({ credential, expectedApiOrigin: scope.apiOrigin,
+        url: buildUploadReadUrl(ports.readApiClient(), target.uploadRef) }),
+      invoke: (signedRequest, signal) => ports.runUploadRead({ signedRequest, signal,
+        expectedApiOrigin: scope.apiOrigin, uploadRef: target.uploadRef, projectRef: scope.projectRef }),
+      accept: (result) => {
+        ports.controller.complete(attempt, ports.readScope(), result.status === "success"
+          ? result : discoveryFailureFromResult(result, renderSecrets));
+        return developerSnapshotFromResult(result, renderSecrets);
+      },
+      fail: () => ports.controller.complete(attempt, ports.readScope(), {
+        status: "invalid", message: "Could not load Upload details. Refresh details to try again."
+      })
+    });
+  }
+  return { select, refresh: (candidate: SelectedUploadTarget) => {
+    const current = ports.controller.read();
+    if (current.status !== "idle" && current.target === candidate) select(candidate);
+  } };
+}

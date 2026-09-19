@@ -255,6 +255,7 @@ describe("ColumnWorkspace", () => {
     });
     const snapshot = {
       uploads: { status: "idle" },
+      selectedUpload: { status: "idle" },
       uploadTransfer: { status: "idle" },
       uploadDeletion: { status: "idle" },
       apiOrigin: "https://api.example.test",
@@ -434,6 +435,7 @@ describe("ColumnWorkspace", () => {
     const commands = {
       jobUploadSet: { read: vi.fn(), beginEdit: beginUploadEdit, save: vi.fn(), cancelEdit: vi.fn(), attach: vi.fn(), detach: vi.fn(), restore: vi.fn(), discardRecovery: vi.fn() },
       uploads: { read: vi.fn() },
+      selectedUpload: { select: vi.fn(), refresh: vi.fn() },
       uploadDeletion: { start: vi.fn(), retry: vi.fn(), interrupt: vi.fn(), discard: vi.fn() },
       uploadTransfer: { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() },
       notifications: { dismiss: dismissNotification },

@@ -1,5 +1,7 @@
 import { useUploadDeletionController } from "./use-upload-deletion-controller";
 import { createUploadDeletionCoordinator } from "./coordinators/upload-deletion-coordinator";
+import { useSelectedUploadController } from "./use-selected-upload-controller";
+import { createSelectedUploadReadCoordinator } from "./coordinators/selected-upload-read-coordinator";
 import { uploadDeletionIsActive, uploadDeletionHasRecovery } from "./upload-deletion-state";
 import { jobSelectionEditCanBegin, jobSelectionEditIsActive } from "./job-selection-edit";
 import { useJobUploadSetController } from "./use-job-upload-set-controller";
@@ -372,6 +374,7 @@ export function Workspace({
     controller: analysisProviderController
   } = useAnalysisProviderController();
   const { state: jobUploadSet, controller: jobUploadSetController } = useJobUploadSetController();
+  const { state: selectedUpload, controller: selectedUploadController } = useSelectedUploadController();
   const { state: uploadDeletion, controller: uploadDeletionController } = useUploadDeletionController();
   const { state: uploadTransfer, controller: uploadTransferController } = useUploadTransferController();
   const { state: uploads, controller: uploadDirectoryController } = useUploadDirectoryController();
@@ -789,6 +792,7 @@ export function Workspace({
       uploadTransferController,
       uploadDeletionController,
       uploadDirectoryController,
+      selectedUploadController,
       authenticationVerificationController: { reset: authenticationVerificationController.reset },
       projectDirectoryController: { reset: projectDirectoryController.reset },
       analysisKindController: { reset: analysisKindController.reset },
@@ -1130,6 +1134,13 @@ export function Workspace({
     reportDefinitiveFailure: (message) => enqueueOutcomeNotification({
       message: `Upload selection was not saved. ${message}`, tone: "error"
     })
+  });
+  const selectedUploadReadCoordinator = createSelectedUploadReadCoordinator({
+    controller: selectedUploadController, signedRequests, preparer: signedRequestPreparer,
+    runUploadRead: workspacePorts.runUploadRead, readScope: readCurrentProjectScope,
+    readCredential: () => credentialImportIsRunning(readCredentialSession().importWorkflow)
+      ? null : readCredentialSession().credential,
+    credentialIsUsable: credentialCanSign, readApiClient: () => apiClientRef.current
   });
   const uploadDeletionCoordinator = createUploadDeletionCoordinator({
     controller: uploadDeletionController, signedRequests, preparer: signedRequestPreparer,
@@ -1854,6 +1865,7 @@ export function Workspace({
     uploads,
     uploadTransfer,
     uploadDeletion,
+    selectedUpload,
     apiOrigin: apiClient.origin,
     outcomeReporting,
     notifications,
@@ -1936,6 +1948,7 @@ export function Workspace({
         if (!uploadDeletionIsActive(uploadDeletionController.read())) uploadTransferCoordinator.start(scope, file, description);
       }
     },
+    selectedUpload: selectedUploadReadCoordinator,
     uploadDeletion: uploadDeletionCoordinator,
     jobUploadSet: {
       ...jobUploadSetCoordinator,

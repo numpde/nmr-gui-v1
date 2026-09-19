@@ -25,6 +25,7 @@ export type WorkspaceContextConsequence =
   | Readonly<{ kind: "reset-authentication-verification" }>
   | Readonly<{ kind: "reset-project-directory" }>
   | Readonly<{ kind: "reset-upload-directory" }>
+  | Readonly<{ kind: "reset-selected-upload" }>
   | Readonly<{ kind: "interrupt-upload-transfer" }>
   | Readonly<{ kind: "interrupt-upload-deletion" }>
   | Readonly<{ kind: "reset-analysis-kind-discovery" }>
@@ -70,6 +71,7 @@ const REQUEST_TRANSITION_MATRIX = {
     "authentication-verification": { kind: "preserve" },
     "project-list": { kind: "preserve" },
     "upload-list": { kind: "affected", order: 14 },
+    "upload-read": { kind: "affected", order: 19 },
     "upload-transfer": { kind: "affected", order: 15 },
     "upload-deletion": { kind: "affected", order: 18 },
     "job-upload-set-read": { kind: "affected", order: 16 },
@@ -94,6 +96,7 @@ const REQUEST_TRANSITION_MATRIX = {
     "authentication-verification": { kind: "preserve" },
     "project-list": { kind: "preserve" },
     "upload-list": { kind: "preserve" },
+    "upload-read": { kind: "preserve" },
     "upload-transfer": { kind: "preserve" },
     "upload-deletion": { kind: "preserve" },
     "job-upload-set-read": { kind: "affected-on-selected-job-target-change", order: 9 },
@@ -118,6 +121,7 @@ const REQUEST_TRANSITION_MATRIX = {
     "authentication-verification": { kind: "preserve" },
     "project-list": { kind: "preserve" },
     "upload-list": { kind: "preserve" },
+    "upload-read": { kind: "preserve" },
     "upload-transfer": { kind: "preserve" },
     "upload-deletion": { kind: "preserve" },
     "job-upload-set-read": { kind: "affected", order: 5 },
@@ -222,6 +226,7 @@ function fullWorkspaceResetConsequences(
     { kind: "reset-authentication-verification" },
     { kind: "reset-project-directory" },
     { kind: "reset-upload-directory" },
+    { kind: "reset-selected-upload" },
     { kind: "reset-job-upload-set" },
     { kind: "interrupt-upload-transfer" },
     { kind: "interrupt-upload-deletion" },
@@ -296,6 +301,7 @@ export function planProjectChange(input: Readonly<{
     { kind: "reset-execution-attempts" },
     { kind: "clear-job-cancellation-feedback-outside-current-scope" },
     { kind: "reset-upload-directory" },
+    { kind: "reset-selected-upload" },
     { kind: "reset-job-upload-set" },
     { kind: "interrupt-upload-transfer" },
     { kind: "interrupt-upload-deletion" },

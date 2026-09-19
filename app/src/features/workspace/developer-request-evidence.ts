@@ -1,5 +1,6 @@
 import type { JobUploadSetReadResult } from "../../api/job-upload-set";
 import type { SignedJsonMutationFailure } from "../../api/signed-json-mutation-failure";
+import type { UploadReadResult } from "../../api/upload-read";
 import type { UploadListResult } from "../../api/upload-list";
 import type { AnalysisKindListResult } from "../../api/analysis-kind-list";
 import type { AnalysisProviderListResult } from "../../api/analysis-provider-list";
@@ -314,6 +315,7 @@ export function developerSnapshotFromResult(
   result:
     | AuthenticationVerificationResult
     | JobUploadSetReadResult
+    | UploadReadResult
     | UploadListResult
     | ProjectListResult
     | AnalysisKindListResult
@@ -400,6 +402,7 @@ export function developerSnapshotFromJobCreateResult(
 export function developerSnapshotFromReadUpdate(
   result:
     | JobUploadSetReadResult
+    | UploadReadResult
     | UploadListResult
     | ProjectListResult
     | AnalysisKindListResult
