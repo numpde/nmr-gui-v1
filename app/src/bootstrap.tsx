@@ -4,9 +4,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { App } from "./App";
 import { readRuntimeConfig, type RuntimeConfig } from "./config/runtime-config";
 import type { WorkspacePorts } from "./features/workspace/workspace-ports";
-import { initTheme } from "./ui/theme";
-
-initTheme();
 
 function applicationContent(workspacePorts: WorkspacePorts) {
   let runtimeConfig: RuntimeConfig;

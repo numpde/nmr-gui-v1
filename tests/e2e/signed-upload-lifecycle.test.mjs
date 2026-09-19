@@ -318,10 +318,8 @@ async function waitForVisibleColumn(page, column) {
 async function qualifyUploadDetailsLayout(page, details) {
   const originalViewport = page.viewportSize();
   for (const theme of ["dark", "light"]) {
-    const toggle = page.getByRole("button", { name: /^Theme mode / });
-    for (let step = 0; step < 3 && !(await toggle.getAttribute("aria-label")).startsWith(`Theme mode ${theme}.`); step += 1) {
-      await toggle.click();
-    }
+    await page.emulateMedia({ colorScheme: theme });
+    await page.waitForFunction(mode => document.documentElement.classList.contains(`${mode}-mode`), theme);
     for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 800 });
       const summary = details.locator(".detail-summary");
