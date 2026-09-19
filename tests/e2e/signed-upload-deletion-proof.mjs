@@ -46,8 +46,9 @@ export async function qualifyUploadDeletion({ page, origin, jobRef, refs }) {
     await recovery.getByRole("button", { name: "Retry deletion", exact: true }).waitFor();
     assert.equal(deleteCount, 1, "Refreshing a missing Upload must not replay DELETE.");
     const missing = await deletionResponse(refs[0], 404, () => recovery.getByRole("button", { name: "Retry deletion", exact: true }).click());
-    assert.equal((await missing.json()).code, "resource_not_found");
-    await notifications.getByText(`Upload ${refs[0]}: Deletion is unconfirmed. This Upload is missing, already deleted, or unavailable to this user.`, { exact: true }).waitFor();
+    const missingProblem = await missing.json();
+    assert.equal(missingProblem.code, "resource_not_found");
+    await notifications.getByText(`Upload ${refs[0]}: Deletion is unconfirmed. This Upload is missing, already deleted, or unavailable to this user. ${missingProblem.title}: ${missingProblem.detail}`, { exact: true }).waitFor();
     assert.equal(deleteCount, 2);
     assert.equal(await notifications.getByText(`Upload ${refs[0]}: Deleted.`, { exact: true }).count(), 0);
     await recovery.getByRole("button", { name: "Show more Deletion recovery", exact: true }).click();
