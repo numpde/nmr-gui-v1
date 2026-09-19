@@ -17,7 +17,7 @@ const upload = { uploadRef: ref, projectRef: scope.projectRef, creatorRef: scope
 function fixture() {
   const commands = { start: vi.fn(), retry: vi.fn(), interrupt: vi.fn(), discard: vi.fn() };
   const show = (deletion: UploadDeletionState = { status: "idle" }, currentScope: ProjectRequestScope = scope, listed = true, blocked = false) =>
-    <ColumnUploads identityColorKey={0} job={undefined} jobUploadSet={{ view: { status: "idle" }, recovery: null }}
+    <ColumnUploads selected={{ status: "idle" }} onSelect={vi.fn()} identityColorKey={0} job={undefined} jobUploadSet={{ view: { status: "idle" }, recovery: null }}
       jobUploadCommands={{ read: vi.fn(), beginEdit: vi.fn(), attach: vi.fn(), detach: vi.fn(), restore: vi.fn(), save: vi.fn(), cancelEdit: vi.fn(), discardRecovery: vi.fn() }}
       state={{ status: "success", scope: currentScope, consumedCursors: [], page: { uploads: listed ? [upload] : [], nextCursor: null } }}
       scope={currentScope} commands={{ read: vi.fn() }} ready deletion={deletion} deletionCommands={commands} deletionBlocked={blocked} />;

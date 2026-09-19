@@ -19,6 +19,10 @@ export const WORKSPACE_COLUMN_DEFINITIONS = {
     title: "Uploads",
     description: "Files belong to the project and can be attached to jobs. Listed metadata does not guarantee that a file is available for download or attachment."
   },
+  "upload-details": {
+    title: "Upload details",
+    description: "View a project file and manage its description and stored bytes."
+  },
   jobs: {
     title: "Jobs",
     description: "A job is one analysis request. Its project, analysis type, input, and submitter are fixed when it is created."

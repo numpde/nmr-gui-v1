@@ -2,6 +2,8 @@ const destinationByIntent = {
   "user-selected": "projects",
   "project-selected": "analyses",
   "analysis-selected": "providers",
+  "upload-selected": "upload-details",
+  "upload-draft-opened": "upload-details",
   "job-selected": "job-details",
   "job-draft-opened": "job-details",
   "provider-selection-edit-started": "providers",

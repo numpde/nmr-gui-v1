@@ -123,3 +123,8 @@ function revealTarget({
   );
   return workspaceColumnRevealTarget(viewport, intent);
 }
+
+it.each(["upload-selected", "upload-draft-opened"] as const)("reveals Upload details for %s", intent => {
+  expect(revealTarget({ intent, destination: "upload-details", viewportWidth: 384,
+    destinationRect: { left: 400, right: 720, width: 320 } })).toBe(368);
+});

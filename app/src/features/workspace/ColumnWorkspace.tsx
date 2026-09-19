@@ -1,3 +1,4 @@
+import { ColumnUploadDetails } from "./ColumnUploadDetails";
 import { uploadDeletionIsActive } from "./upload-deletion-state";
 import { jobSelectionEditCanBegin, jobSelectionEditIsActive } from "./job-selection-edit";
 import { ColumnJobMembershipFact } from "./ColumnJobMembershipFact";
@@ -1066,11 +1067,21 @@ function ColumnWorkspaceControls({
             state={snapshot.uploadTransfer} scope={snapshot.projectScope.currentScope}
             ready={snapshot.signingReadiness === "ready" && !uploadDeletionIsActive(snapshot.uploadDeletion)} commands={commands.uploadTransfer}
             onCancel={() => setUploadFormOpen(false)} />}
-          <ColumnUploads identityColorKey={identityColorKey} state={snapshot.uploads} scope={snapshot.projectScope.currentScope} commands={commands.uploads}
+          <ColumnUploads selected={snapshot.selectedUpload} onSelect={(target) => {
+            commands.selectedUpload.select(target); revealRelevantColumn("upload-selected");
+          }} identityColorKey={identityColorKey} state={snapshot.uploads} scope={snapshot.projectScope.currentScope} commands={commands.uploads}
             job={displayedJob} jobUploadSet={snapshot.jobScoped.uploadSet} jobUploadCommands={jobUploadCommands}
             deletion={snapshot.uploadDeletion} deletionCommands={commands.uploadDeletion}
             deletionBlocked={selectionEditActive || uploadTransferActive}
             ready={snapshot.signingReadiness === "ready"} />
+        </div>
+      </WorkspaceColumn>
+      <WorkspaceColumn id="upload-details" actions={<ColumnRefreshButton label="Refresh Upload details"
+        busy={snapshot.selectedUpload.status === "running"}
+        disabled={snapshot.signingReadiness !== "ready" || snapshot.selectedUpload.status === "idle" || snapshot.selectedUpload.status === "running"}
+        onClick={() => { if (snapshot.selectedUpload.status !== "idle") commands.selectedUpload.refresh(snapshot.selectedUpload.target); }} />} >
+        <div className="column-workspace__content" data-horizontal-pan-background>
+          <ColumnUploadDetails state={snapshot.selectedUpload} identityColorKey={identityColorKey} />
         </div>
       </WorkspaceColumn>
       <WorkspaceColumn

@@ -1602,7 +1602,7 @@ describe("ColumnWorkspace", () => {
       ...screen.getAllByRole("button", { name: /^Refresh / })
     ];
     expect(headerActions.map((button) => button.textContent))
-      .toEqual(["+", "+", "↻", "↻", "↻", "↻", "↻", "↻", "↻", "↻"]);
+      .toEqual(["+", "+", "↻", "↻", "↻", "↻", "↻", "↻", "↻", "↻", "↻"]);
     expect(headerActions.every((button) => button.closest("header") !== null))
       .toBe(true);
     expect(screen.queryByRole("button", { name: /^Load more / })).toBeNull();

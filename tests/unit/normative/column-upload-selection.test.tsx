@@ -75,7 +75,7 @@ it("keeps the selected identities stable on edit and undo, and shows intent whil
     view.rerender(renderState(saving));
     expect(screen.getByText("No uploads selected.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save upload selection" }).getAttribute("aria-busy")).toBe("true");
-    const cards = render(<ColumnUploads deletion={{ status: "idle" }} deletionBlocked={false}
+    const cards = render(<ColumnUploads selected={{ status: "idle" }} onSelect={vi.fn()} deletion={{ status: "idle" }} deletionBlocked={false}
     deletionCommands={{ start: vi.fn(), retry: vi.fn(), interrupt: vi.fn(), discard: vi.fn() }} identityColorKey={0} job={job} jobUploadSet={saving}
       jobUploadCommands={commands()} ready state={directory} scope={scope} commands={{ read: vi.fn() }} />);
     const membership = within(cards.container).getByRole<HTMLInputElement>("checkbox");
@@ -109,7 +109,7 @@ it("keeps staged additions and off-page attachments editable after the metadata 
   } };
   render(<>
     <ColumnJobUploadSet uploads={{ status: "idle" }} manualReadStatus="ready" identityColorKey={0} job={job} state={state} commands={actions} ready />
-    <ColumnUploads deletion={{ status: "idle" }} deletionBlocked={false}
+    <ColumnUploads selected={{ status: "idle" }} onSelect={vi.fn()} deletion={{ status: "idle" }} deletionBlocked={false}
     deletionCommands={{ start: vi.fn(), retry: vi.fn(), interrupt: vi.fn(), discard: vi.fn() }} identityColorKey={0} job={job} jobUploadSet={state} jobUploadCommands={actions} ready
       state={{ status: "success", scope, consumedCursors: [], page: { uploads: [], nextCursor: null } }}
       scope={scope} commands={{ read: vi.fn() }} />
@@ -149,7 +149,7 @@ it("keeps staged Upload identities and cards visible through Save after a direct
   const show = () => <>
     <ColumnJobUploadSet uploads={directory} manualReadStatus="ready" identityColorKey={0}
       job={job} state={controller.read()} commands={commands()} ready />
-    <ColumnUploads deletion={{ status: "idle" }} deletionBlocked={false}
+    <ColumnUploads selected={{ status: "idle" }} onSelect={vi.fn()} deletion={{ status: "idle" }} deletionBlocked={false}
     deletionCommands={{ start: vi.fn(), retry: vi.fn(), interrupt: vi.fn(), discard: vi.fn() }} identityColorKey={0} job={job} jobUploadSet={controller.read()}
       jobUploadCommands={commands()} ready state={directory} scope={scope} commands={{ read: vi.fn() }} />
   </>;
@@ -175,7 +175,7 @@ it("allows restoring an off-page removal without inventing Upload metadata", () 
   const state: JobUploadSetState = { recovery: null, view: {
     status: "editing", scope, uploadRefs: [refs[0]!], additions: [], removals: [refs[0]!]
   } };
-  render(<ColumnUploads deletion={{ status: "idle" }} deletionBlocked={false}
+  render(<ColumnUploads selected={{ status: "idle" }} onSelect={vi.fn()} deletion={{ status: "idle" }} deletionBlocked={false}
     deletionCommands={{ start: vi.fn(), retry: vi.fn(), interrupt: vi.fn(), discard: vi.fn() }} identityColorKey={0} job={job} jobUploadSet={state} jobUploadCommands={actions} ready
     state={{ status: "idle" }} scope={scope} commands={{ read: vi.fn() }} />);
   const checkbox = screen.getByRole<HTMLInputElement>("checkbox", { name: `Use ${refs[0]} for this Job` });
@@ -191,7 +191,7 @@ it("shows unconfirmed membership after a lost attachment response until a read c
   const show = (state: JobUploadSetState) => <>
     <ColumnJobUploadSet uploads={directory} manualReadStatus="ready" identityColorKey={0}
       job={job} state={state} commands={commands()} ready />
-    <ColumnUploads deletion={{ status: "idle" }} deletionBlocked={false}
+    <ColumnUploads selected={{ status: "idle" }} onSelect={vi.fn()} deletion={{ status: "idle" }} deletionBlocked={false}
     deletionCommands={{ start: vi.fn(), retry: vi.fn(), interrupt: vi.fn(), discard: vi.fn() }} identityColorKey={0} job={job}
     jobUploadSet={state} jobUploadCommands={commands()} ready state={directory}
     scope={scope} commands={{ read: vi.fn() }} /></>;
@@ -218,7 +218,7 @@ it("retains recovery without a displayed Job and does not mark another Job's rea
   };
   render(<>
     <ColumnJobUploadSet uploads={{ status: "idle" }} manualReadStatus="ready" identityColorKey={0} job={undefined} state={state} commands={actions} ready />
-    <ColumnUploads deletion={{ status: "idle" }} deletionBlocked={false}
+    <ColumnUploads selected={{ status: "idle" }} onSelect={vi.fn()} deletion={{ status: "idle" }} deletionBlocked={false}
     deletionCommands={{ start: vi.fn(), retry: vi.fn(), interrupt: vi.fn(), discard: vi.fn() }} identityColorKey={0} job={job} jobUploadSet={state} jobUploadCommands={actions} ready
       state={{ status: "idle" }} scope={scope} commands={{ read: vi.fn() }} />
   </>);
@@ -246,7 +246,7 @@ it("updates Save admission when a staged Upload is finalized after the Job opens
   const openJob = selectJobSnapshot(scope, jobSnapshot({ jobRef: scope.jobRef, projectRef: scope.projectRef, state: "open" }))!;
   const show = (uploads: UploadDirectoryState) => <>
     <ColumnJobUploadSet uploads={uploads} manualReadStatus="ready" identityColorKey={0} job={openJob} state={state} commands={commands()} ready />
-    <ColumnUploads deletion={{ status: "idle" }} deletionBlocked={false}
+    <ColumnUploads selected={{ status: "idle" }} onSelect={vi.fn()} deletion={{ status: "idle" }} deletionBlocked={false}
     deletionCommands={{ start: vi.fn(), retry: vi.fn(), interrupt: vi.fn(), discard: vi.fn() }} identityColorKey={0} job={openJob} jobUploadSet={state} jobUploadCommands={commands()}
       ready state={uploads} scope={scope} commands={{ read: vi.fn() }} />
   </>;
@@ -280,7 +280,7 @@ it("keeps the retained draft editable after reading a different saved selection"
   const show = () => <>
     <ColumnJobUploadSet uploads={{ status: "idle" }} manualReadStatus="ready" identityColorKey={0}
       job={job} state={controller.read()} commands={actions} ready />
-    <ColumnUploads deletion={{ status: "idle" }} deletionBlocked={false}
+    <ColumnUploads selected={{ status: "idle" }} onSelect={vi.fn()} deletion={{ status: "idle" }} deletionBlocked={false}
       deletionCommands={{ start: vi.fn(), retry: vi.fn(), interrupt: vi.fn(), discard: vi.fn() }}
       identityColorKey={0} job={job} jobUploadSet={controller.read()} jobUploadCommands={actions}
       ready state={{ status: "idle" }} scope={scope} commands={{ read: vi.fn() }} />
@@ -377,4 +377,23 @@ it.each(["refusal", "preparation", "later refusal", "repeated uncertainty"])("re
   fireEvent.click(screen.getByRole("button", { name: "Load upload selection" }));
   expect(actions.read).toHaveBeenCalledWith(job);
   expect(actions.save).not.toHaveBeenCalled();
+});
+
+it("opens Upload details without changing attachment selection", () => {
+  const onSelect = vi.fn();
+  const actions = commands();
+  render(<ColumnUploads selected={{ status: "idle" }} onSelect={onSelect}
+    identityColorKey={0} scope={scope} ready job={job}
+    state={{ status: "success", scope, consumedCursors: [], page: { uploads: [upload], nextCursor: null } }}
+    commands={{ read: vi.fn() }} jobUploadSet={{ view: { status: "editing", scope, uploadRefs: [], additions: [], removals: [] }, recovery: null }}
+    jobUploadCommands={actions} deletion={{ status: "idle" }} deletionBlocked={false}
+    deletionCommands={{ start: vi.fn(), retry: vi.fn(), interrupt: vi.fn(), discard: vi.fn() }} />);
+  fireEvent.click(screen.getByRole("button", { name: `Show Upload ${upload.uploadRef}` }));
+  expect(onSelect).toHaveBeenCalledWith({ scope, uploadRef: upload.uploadRef });
+  expect(actions.attach).not.toHaveBeenCalled();
+  expect(actions.detach).not.toHaveBeenCalled();
+  onSelect.mockClear();
+  fireEvent.click(screen.getByText("Use this upload"));
+  expect(actions.attach).toHaveBeenCalledTimes(1);
+  expect(onSelect).not.toHaveBeenCalled();
 });
