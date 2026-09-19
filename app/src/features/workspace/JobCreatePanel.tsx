@@ -1,3 +1,4 @@
+import { DescriptionField } from "../../ui/DescriptionField";
 import { JobCreateReadFailure } from "./JobCreateReadFailure";
 import { useEffect, useRef } from "react";
 
@@ -101,19 +102,11 @@ export function JobCreatePanel({ model, actions, contextChangeBlocked = false }:
         ]} />
       </details>
       <div className="preview-block">
-        <textarea
-          className="job-description-input"
-          aria-label="Job description"
-          aria-invalid={issueTarget === "description" || undefined}
-          aria-describedby={issueTarget === "description"
-            ? "job-create-input-issue"
-            : undefined}
-          value={draft.description}
-          readOnly={draft.locked}
-          placeholder={JOB_DESCRIPTION_HINT}
-          onChange={(event) => {
-            actions.onDescriptionChange(event.currentTarget.value);
-          }}
+        <DescriptionField label="New Job description"
+          invalid={issueTarget === "description"}
+          describedBy={issueTarget === "description" ? "job-create-input-issue" : undefined}
+          value={draft.description} readOnly={draft.locked} placeholder={JOB_DESCRIPTION_HINT}
+          onChange={actions.onDescriptionChange}
         />
         {issueTarget === "description"
           ? <span id="job-create-input-issue" role="alert">{

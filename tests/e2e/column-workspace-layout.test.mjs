@@ -24,7 +24,7 @@ test("column workspace keeps stable column and action layout", {
     assert.ok(narrowWidths.every((width) => width === narrowWidths[0]));
 
     const symbolActionBounds = await page
-      .locator("button.column-workspace__symbol-action")
+      .locator("button.symbol-button")
       .evaluateAll((buttons) => buttons.map((button) => {
         const { width, height } = button.getBoundingClientRect();
         return { width, height };

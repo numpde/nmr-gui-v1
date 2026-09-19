@@ -36,10 +36,10 @@ it("requires a fresh File after completion and resets inputs when the Project ch
   view.rerender(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(true);
   fireEvent.change(screen.getByLabelText("Choose file to upload"), { target: { files: [file] } });
-  fireEvent.change(screen.getByLabelText("Upload description"), { target: { value: "Project-local description" } });
+  fireEvent.change(screen.getByLabelText("New Upload description"), { target: { value: "Project-local description" } });
   view.rerender(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={{ ...scope, projectRef: projectRef("project:other") }} ready commands={commands} />);
   expect(screen.getByLabelText<HTMLInputElement>("Choose file to upload").files).toHaveLength(0);
-  expect(screen.getByLabelText<HTMLTextAreaElement>("Upload description").value).toBe("");
+  expect(screen.getByLabelText<HTMLTextAreaElement>("New Upload description").value).toBe("");
   expect(screen.queryByText(file.name)).toBeNull();
   expect(screen.getByText("Choose file")).toBeTruthy();
 });

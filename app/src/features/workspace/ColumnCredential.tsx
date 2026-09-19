@@ -16,7 +16,7 @@ import { sameSigningCredentialIdentity } from "./signing-credential-facts";
 import { useCredentialImportViewHandle } from "./use-credential-import-view-handle";
 import { ColumnArmedSymbolButton } from "./ColumnArmedSymbolButton";
 import { InteractiveCard } from "./InteractiveCard";
-import { ColumnSymbolButton } from "./ColumnSymbolButton";
+import { SymbolButton } from "../../ui/SymbolButton";
 import { principalIdentityColor } from "../../ui/identity-color";
 import { DetailFacts } from "../../ui/DetailFacts";
 import { FilePicker } from "../../ui/FilePicker";
@@ -121,7 +121,7 @@ export const ColumnCredential = forwardRef<
                   persistenceOperation.target,
                   facts
                 )) ? (
-                <ColumnSymbolButton
+                <SymbolButton
                   label={`Retry saving ${facts.principalRef}`}
                   symbol="↻"
                   busy={persistenceOperation?.status === "saving"}

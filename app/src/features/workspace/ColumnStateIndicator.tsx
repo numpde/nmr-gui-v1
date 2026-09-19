@@ -1,3 +1,4 @@
+import "../../ui/symbol-button.css";
 import { StatusMark } from "../../ui/StatusDisplay";
 
 type ColumnStateIndicatorProps = Readonly<{
@@ -72,7 +73,7 @@ export function ColumnStateSymbol({
       {loading
         ? <StatusMark
             kind="progress"
-            className="column-workspace__loading-symbol"
+            className="action-symbol--busy"
           />
         : <span aria-hidden="true">{kind === "empty" ? "∅" : "?"}</span>}
       <span className="column-workspace__state-label">{label}</span>

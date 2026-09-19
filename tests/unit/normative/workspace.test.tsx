@@ -2024,7 +2024,7 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     expect(
-      (screen.getByLabelText("Job description") as HTMLTextAreaElement).value
+      (screen.getByLabelText("New Job description") as HTMLTextAreaElement).value
     ).toBe("invalid\u0000description");
     await screen.findByText(
       "Job description is invalid. Enter at least one Unicode character; null and invalid Unicode characters are not allowed."
@@ -4559,7 +4559,7 @@ describe("Workspace credential and signed workflows", () => {
     );
     expect(within(details).getByLabelText("job:first")).toBeTruthy();
     const selectedDescription = within(details).getByLabelText(
-      "Human description"
+      "Job description"
     ) as HTMLTextAreaElement;
     const selectedInput = within(details).getByLabelText(
       "Selected Job analysis input"
@@ -4567,7 +4567,7 @@ describe("Workspace credential and signed workflows", () => {
     expect(selectedDescription.value).toBe("Proton reference calculation");
     expect(selectedInput.value).toBe(specification);
     const createJob = screen.getByRole("region", { name: "Create job" });
-    const createDescription = within(createJob).getByLabelText("Job description");
+    const createDescription = within(createJob).getByLabelText("New Job description");
     const createInput = within(createJob).getByLabelText("Analysis input");
     expect(selectedDescription.className).toBe(createDescription.className);
     expect(selectedInput.className).toBe(createInput.className);
@@ -5001,7 +5001,7 @@ describe("Workspace credential and signed workflows", () => {
 
     expect(firstSignal?.aborted).toBe(true);
     expect((screen.getByLabelText(
-      "Human description"
+      "Job description"
     ) as HTMLTextAreaElement).value).toBe("Newer list description");
 
     await act(async () => {
@@ -5018,7 +5018,7 @@ describe("Workspace credential and signed workflows", () => {
     await waitFor(() => expect(runJobRead).toHaveBeenCalledTimes(2));
     expect(screen.getByText("Loading analysis input.")).toBeTruthy();
     expect((screen.getByLabelText(
-      "Human description"
+      "Job description"
     ) as HTMLTextAreaElement).value).toBe("Newer list description");
 
     await act(async () => {
@@ -5036,7 +5036,7 @@ describe("Workspace credential and signed workflows", () => {
       "Selected Job analysis input"
     ) as HTMLTextAreaElement).value).toBe("current analysis input");
     expect((screen.getByLabelText(
-      "Human description"
+      "Job description"
     ) as HTMLTextAreaElement).value).toBe("Newer list description");
   });
 
@@ -5073,7 +5073,7 @@ describe("Workspace credential and signed workflows", () => {
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
     expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
-    const editor = screen.getByLabelText("Human description");
+    const editor = screen.getByLabelText("Job description");
     await user.clear(editor);
     await user.type(editor, description);
     await user.click(screen.getByRole("button", { name: "Save description" }));
@@ -5091,7 +5091,7 @@ describe("Workspace credential and signed workflows", () => {
       })
     }));
     expect((screen.getByLabelText(
-      "Human description"
+      "Job description"
     ) as HTMLTextAreaElement).value).toBe(description);
     expect(getJobListRadio("job:first").closest("label")?.textContent)
       .toContain(description);
@@ -5119,7 +5119,7 @@ describe("Workspace credential and signed workflows", () => {
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
     signSigningMaterial.mockClear();
-    const editor = screen.getByLabelText("Human description");
+    const editor = screen.getByLabelText("Job description");
     const invalid = "invalid\u0000description";
     fireEvent.change(editor, { target: { value: invalid } });
     await user.click(screen.getByRole("button", { name: "Save description" }));
@@ -5177,7 +5177,7 @@ describe("Workspace credential and signed workflows", () => {
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
 
-    fireEvent.change(screen.getByLabelText("Human description"), {
+    fireEvent.change(screen.getByLabelText("Job description"), {
       target: { value: "Local draft" }
     });
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
@@ -5186,25 +5186,25 @@ describe("Workspace credential and signed workflows", () => {
       `Current saved description: ${remoteDescription}. Your draft is preserved. Saving will replace the saved description.`
     );
     expect((screen.getByLabelText(
-      "Human description"
+      "Job description"
     ) as HTMLTextAreaElement).value).toBe("Local draft");
 
-    fireEvent.change(screen.getByLabelText("Human description"), {
+    fireEvent.change(screen.getByLabelText("Job description"), {
       target: { value: initial.description }
     });
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
     await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(3));
     expect((screen.getByLabelText(
-      "Human description"
+      "Job description"
     ) as HTMLTextAreaElement).value).toBe(initial.description);
     expect(screen.getByText(/Current saved description:/u)).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: "Reset draft" }));
+    await user.click(screen.getByRole("button", { name: "Reset" }));
     expect((screen.getByLabelText(
-      "Human description"
+      "Job description"
     ) as HTMLTextAreaElement).value).toBe(laterRemoteDescription);
     expect(screen.queryByText(/Current saved description:/u)).toBeNull();
-    fireEvent.change(screen.getByLabelText("Human description"), {
+    fireEvent.change(screen.getByLabelText("Job description"), {
       target: { value: "A new local draft" }
     });
     expect(screen.queryByText(/Current saved description:/u)).toBeNull();
@@ -5237,7 +5237,7 @@ describe("Workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
-    const editor = screen.getByLabelText("Human description");
+    const editor = screen.getByLabelText("Job description");
     await user.clear(editor);
     await user.type(editor, "Rejected edit");
     await user.click(screen.getByRole("button", { name: "Save description" }));
@@ -5289,7 +5289,7 @@ describe("Workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
-    const editor = screen.getByLabelText("Human description");
+    const editor = screen.getByLabelText("Job description");
     await user.clear(editor);
     await user.type(editor, "Pending edit");
     await user.click(screen.getByRole("button", { name: "Save description" }));
@@ -5360,7 +5360,7 @@ describe("Workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
-    const editor = screen.getByLabelText("Human description");
+    const editor = screen.getByLabelText("Job description");
     fireEvent.change(editor, { target: { value: "Unconfirmed edit" } });
     await user.click(screen.getByRole("button", { name: "Save description" }));
     const detachedPause = await screen.findByRole("button", {
@@ -5429,7 +5429,7 @@ describe("Workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
-    const editor = screen.getByLabelText("Human description");
+    const editor = screen.getByLabelText("Job description");
     await user.clear(editor);
     await user.type(editor, "Unconfirmed edit");
     await user.click(screen.getByRole("button", { name: "Save description" }));
@@ -5484,7 +5484,7 @@ describe("Workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
-    const editor = screen.getByLabelText("Human description");
+    const editor = screen.getByLabelText("Job description");
     await user.clear(editor);
     await user.type(editor, "Uncertain description");
     await user.click(screen.getByRole("button", { name: "Save description" }));
@@ -5557,7 +5557,7 @@ describe("Workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:same"));
-    const editor = screen.getByLabelText("Human description");
+    const editor = screen.getByLabelText("Job description");
     await user.clear(editor);
     await user.type(editor, "Unconfirmed edit");
     await user.click(screen.getByRole("button", { name: "Save description" }));
@@ -5612,7 +5612,7 @@ describe("Workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
-    const editor = screen.getByLabelText("Human description");
+    const editor = screen.getByLabelText("Job description");
     await user.clear(editor);
     await user.type(editor, "Pending description");
     await user.click(screen.getByRole("button", { name: "Save description" }));
@@ -5653,7 +5653,7 @@ describe("Workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
-    const editor = screen.getByLabelText("Human description");
+    const editor = screen.getByLabelText("Job description");
     await user.clear(editor);
     await user.type(editor, "Pending signature");
     signSigningMaterial.mockImplementationOnce(() => new Promise<never>(() => {}));
@@ -5665,7 +5665,7 @@ describe("Workspace credential and signed workflows", () => {
       "Finish updating the description before loading Jobs."
     )).toBeTruthy();
     const detachedCancel = screen.getByRole("button", {
-      name: "Cancel description preparation"
+      name: "Cancel preparation"
     });
     await user.click(detachedCancel);
     expect(runJobDescriptionUpdate).not.toHaveBeenCalled();
@@ -5732,7 +5732,7 @@ describe("Workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
-    const editor = screen.getByLabelText("Human description");
+    const editor = screen.getByLabelText("Job description");
     await user.clear(editor);
     await user.type(editor, desired);
     await user.click(screen.getByRole("button", { name: "Save description" }));
@@ -5780,7 +5780,7 @@ describe("Workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
-    const description = screen.getByLabelText("Human description");
+    const description = screen.getByLabelText("Job description");
     await user.clear(description);
     await user.type(description, "Updated while paging");
     const saveDescription = screen.getByRole("button", {
@@ -6106,8 +6106,8 @@ describe("Workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
-    await user.clear(screen.getByLabelText("Human description"));
-    await user.type(screen.getByLabelText("Human description"), "New label");
+    await user.clear(screen.getByLabelText("Job description"));
+    await user.type(screen.getByLabelText("Job description"), "New label");
     const detachedSave = screen.getByRole("button", {
       name: "Save description"
     });
@@ -6144,8 +6144,8 @@ describe("Workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
-    await user.clear(screen.getByLabelText("Human description"));
-    await user.type(screen.getByLabelText("Human description"), "New label");
+    await user.clear(screen.getByLabelText("Job description"));
+    await user.type(screen.getByLabelText("Job description"), "New label");
     const detachedSave = screen.getByRole("button", {
       name: "Save description"
     });
@@ -10075,7 +10075,7 @@ async function enterJobCreateFormWithValues(
 ) {
   await selectProjectScope(user, values.projectRef);
   await selectAnalysisKind(user, values.analysisKindRef);
-  fireEvent.change(screen.getByLabelText("Job description"), {
+  fireEvent.change(screen.getByLabelText("New Job description"), {
     target: { value: values.description ?? "Proton reference calculation" }
   });
   const specification = screen.getByLabelText(

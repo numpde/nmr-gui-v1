@@ -287,7 +287,7 @@ h1 {
   overflow-wrap: anywhere;
 }
 
-.preview-block textarea {
+.preview-block textarea:not(.description-field) {
   min-height: 140px;
   resize: vertical;
   padding: 10px;
@@ -306,9 +306,6 @@ h1 {
   font-weight: 700;
 }
 
-textarea.job-description-input {
-  min-height: 88px;
-}
 
 textarea.job-analysis-input {
   min-height: 240px;
@@ -509,14 +506,6 @@ textarea.job-analysis-input {
   gap: 10px;
 }
 
-.job-description-editor {
-  display: grid;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: 8px;
-  background: var(--color-surface-soft);
-}
 
 .provider-selection-body,
 .provider-selection-workflow,

@@ -3,7 +3,7 @@ import type {
   JobStateUpdatePanelModel
 } from "./job-state-update-panel-model";
 import type { JobAdmissionState } from "../../api/job-state";
-import { ColumnSymbolButton } from "./ColumnSymbolButton";
+import { SymbolButton } from "../../ui/SymbolButton";
 import { jobStateDisplay } from "../job-details/job-state-display";
 import { StatusMark } from "../../ui/StatusDisplay";
 import type { SelectedJobManualReadStatus } from "./workspace-view";
@@ -142,7 +142,7 @@ function JobStateActionButton({
     : onClick === undefined
       ? { busy: true } as const
       : { busy, onClick } as const;
-  return <ColumnSymbolButton {...shared} {...admission} />;
+  return <SymbolButton {...shared} {...admission} />;
 }
 
 function jobStateActionLabel(

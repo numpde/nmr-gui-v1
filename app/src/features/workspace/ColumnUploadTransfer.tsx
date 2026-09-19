@@ -1,5 +1,6 @@
+import { DescriptionField } from "../../ui/DescriptionField";
 /** Presents the selected File and controller-owned recovery actions without parsing file contents or retaining store credentials. */
-import { useState } from "react";
+import { useId, useState } from "react";
 import { DetailFacts } from "../../ui/DetailFacts";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardHeader } from "../../ui/DetailCardHeader";
@@ -14,7 +15,7 @@ import { InlineDisclosure } from "../../ui/InlineDisclosure";
 import { StatusIcon } from "../../ui/StatusDisplay";
 import { formatByteCount } from "../../ui/format-byte-count";
 import { FilePicker } from "../../ui/FilePicker";
-import { ColumnSymbolButton } from "./ColumnSymbolButton";
+import { SymbolButton } from "../../ui/SymbolButton";
 import { useUploadFileSelection } from "./use-upload-file-selection";
 
 export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel }: Readonly<{
@@ -82,6 +83,7 @@ function UploadFileForm({ scope, ready, commands, onCancel }: Readonly<{
   scope: ProjectRequestScope | undefined; ready: boolean; onCancel: () => void;
   commands: WorkspaceCommands["uploadTransfer"];
 }>) {
+  const validationId = useId();
   const { selection, inputRef, chooseFile, drop } = useUploadFileSelection();
   const file = selection.kind === "selected" ? selection.file : null;
   const preparing = selection.kind === "preparing";
@@ -116,15 +118,15 @@ function UploadFileForm({ scope, ready, commands, onCancel }: Readonly<{
           disabled={!enabled}
           onChange={(event) => chooseFile(event.currentTarget.files?.[0] ?? null)} />
         <span className="column-workspace__state-label" role="status">{preparing ? "Preparing upload" : ""}</span>
-        <textarea className="column-workspace__plain-textarea" rows={1}
-          aria-label="Upload description" placeholder="Description (optional)" value={description}
-          onChange={(event) => setDescription(event.currentTarget.value)} />
-        {!isUploadDescription(description) ? <p role="alert">Use at most 4096 characters, without NUL or incomplete Unicode characters.</p> : null}
+        <DescriptionField label="New Upload description" placeholder="Description (optional)"
+          value={description} onChange={setDescription} invalid={!isUploadDescription(description)}
+          describedBy={!isUploadDescription(description) ? validationId : undefined} />
+        {!isUploadDescription(description) ? <p id={validationId} role="alert">Use at most 4096 characters, without NUL or incomplete Unicode characters.</p> : null}
         {file?.size === 0 ? <p role="alert">Select a nonempty file.</p> : null}
         {selection.kind === "failed" ? <p role="alert">{selection.message}</p> : null}
         <div className="column-workspace__actions">
           <button type="submit" disabled={!ready || scope === undefined || file === null || file.size === 0 || !isUploadDescription(description)}>Upload file</button>
-          <ColumnSymbolButton label="Cancel" symbol="×" busy={false}
+          <SymbolButton label="Cancel" symbol="×" busy={false}
             disabled={false} onClick={onCancel} />
         </div>
       </DetailCardContent>

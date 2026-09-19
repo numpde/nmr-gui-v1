@@ -67,7 +67,7 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
       await uploadDetails.getByLabel("Choose file to upload", { exact: true }).setInputFiles({
         name: "gui-upload-proof.bin", mimeType: "application/octet-stream", buffer: bytes
       });
-      await uploadDetails.getByLabel("Upload description", { exact: true }).fill(
+      await uploadDetails.getByLabel("New Upload description", { exact: true }).fill(
         losePublication ? "GUI lost publication response" : "GUI byte proof"
       );
       await uploadDetails.getByRole("button", { name: "Upload file", exact: true }).and(page.locator(":enabled")).waitFor();
@@ -117,9 +117,8 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
       assert.deepEqual(downloaded, prepared);
       assert.equal(`sha256:${createHash("sha256").update(downloaded).digest("hex")}`, archiveHash);
       await uploadDetails.getByRole("button", { name: "Dismiss download status", exact: true }).click();
-      await uploadDetails.getByRole("button", { name: "Edit description", exact: true }).click();
       const changedDescription = losePublication ? "GUI lost publication response" : "GUI byte proof";
-      await uploadDetails.getByLabel("Edit Upload description", { exact: true }).fill(`${changedDescription} updated`);
+      await uploadDetails.getByLabel("Upload description", { exact: true }).fill(`${changedDescription} updated`);
       const saveDescription = () => uploadDetails.getByRole("button", { name: "Save description", exact: true }).click();
       if (losePublication) {
         let saves = 0;
@@ -132,22 +131,21 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
           await uploadDetails.getByText("Description update unconfirmed", { exact: true }).waitFor();
           assert.equal(await uploadDetails.getByRole("button", { name: "Save description", exact: true }).isDisabled(), true);
           await uploadDetails.getByRole("button", { name: "Read current description", exact: true }).click();
-          await uploadDetails.getByText(/Current description read/).waitFor();
+          await uploadDetails.getByText(/The current description was read/).waitFor();
           assert.equal(saves, 1, "Description recovery must read without replaying PATCH.");
           assert.equal(await uploadDetails.getByRole("button", { name: "Save description", exact: true }).isDisabled(), true);
-          await uploadDetails.getByRole("button", { name: "Discard description draft", exact: true }).click();
+          await uploadDetails.getByRole("button", { name: "Forget description recovery", exact: true }).click();
         } finally { page.off("request", countSave); }
       } else await saveDescription();
-      await uploadDetails.getByRole("button", { name: "Edit description", exact: true }).waitFor().catch(async error => {
+      await uploadDetails.locator('button[aria-label="Save description"][aria-busy="false"]').waitFor().catch(async error => {
         console.error("Description save screen:", await uploadDetails.innerText(), await page.getByRole("region", { name: "Notifications", exact: true }).innerText());
         throw error;
       });
       await uploadsColumn.getByText(`${changedDescription} updated`, { exact: true }).waitFor();
       // Restore the description used by the attachment assertions below.
-      await uploadDetails.getByRole("button", { name: "Edit description", exact: true }).click();
-      await uploadDetails.getByLabel("Edit Upload description", { exact: true }).fill(changedDescription);
+      await uploadDetails.getByLabel("Upload description", { exact: true }).fill(changedDescription);
       await uploadDetails.getByRole("button", { name: "Save description", exact: true }).click();
-      await uploadDetails.getByRole("button", { name: "Edit description", exact: true }).waitFor().catch(async error => {
+      await uploadDetails.locator('button[aria-label="Save description"][aria-busy="false"]').waitFor().catch(async error => {
         console.error("Description save screen:", await uploadDetails.innerText(), await page.getByRole("region", { name: "Notifications", exact: true }).innerText());
         throw error;
       });

@@ -1,3 +1,5 @@
+import { DescriptionField } from "../../ui/DescriptionField";
+import { DescriptionEditor } from "../../ui/DescriptionEditor";
 import { ColumnSelectionSummary } from "./ColumnSelectionSummary";
 import { JobCreateReadFailure } from "./JobCreateReadFailure";
 import { ColumnSelectionActions } from "./ColumnSelectionActions";
@@ -50,7 +52,7 @@ import {
   JOB_DESCRIPTION_HINT
 } from "./job-input-hints";
 import { AdmittedButton } from "../../ui/AdmittedButton";
-import { ColumnSymbolButton } from "./ColumnSymbolButton";
+import { SymbolButton } from "../../ui/SymbolButton";
 import type { JobProviderSelectionPanelActions } from "./JobProviderSelectionPanel";
 import type { ColumnJobProviderSelection } from "./column-job-provider-selection";
 import type { JobProviderSelectionEditActions } from "./job-panel-bindings";
@@ -241,7 +243,7 @@ function JobCreateDetails({
       {...(jobAnalysisColor === undefined ? {} : { style: jobAnalysisColor })}
       description={(
         <div className="column-workspace__field">
-          <ColumnJobDescriptionInput
+          <DescriptionField label="New Job description" placeholder={JOB_DESCRIPTION_HINT}
             value={model.draft.description}
             readOnly={model.draft.locked}
             invalid={issueTarget === "description"}
@@ -503,7 +505,7 @@ function SelectedJobDetails({
       />
       <ColumnJobActions>
         <div className="column-workspace__actions">
-          <ColumnSymbolButton
+          <SymbolButton
             label="New from this"
             symbol={<NewJobFromSelectedIcon />}
             {...(newFromSelectedDisabled
@@ -542,36 +544,15 @@ function ColumnJobDescriptionEditor({
   actions: SelectedJobDetailsPanelActions;
 }>) {
   return (
-    <div className="column-job-description-editor">
-      <ColumnJobDescriptionInput
-        value={editor.draft}
-        readOnly={editor.busy}
-        invalid={editor.invalid}
-        describedBy="column-job-description-status"
-        onChange={editor.changeDraft}
-      />
-      <DetailCardActions>
-        <ColumnSymbolButton
-          label={editor.saveLabel}
-          symbol={<SaveDescriptionIcon />}
-          busy={editor.busy}
-          disabled={editor.saveDisabled}
-          onClick={() => actions.onSaveDescription(editor.draft)}
-        />
-        <ColumnSymbolButton
-          label={selected.descriptionUpdate.kind === "preparing"
-            ? "Cancel preparation"
-            : "Reset"}
-          symbol={<ResetDescriptionIcon />}
-          busy={false}
-          disabled={selected.descriptionUpdate.kind === "preparing"
-            ? false
-            : !editor.changed || editor.busy}
-          onClick={selected.descriptionUpdate.kind === "preparing"
-            ? actions.onCancelDescriptionPreparation
-            : editor.resetDraft}
-        />
-      </DetailCardActions>
+    <DescriptionEditor
+      field={{ label: "Job description", value: editor.draft, readOnly: editor.busy,
+        invalid: editor.invalid, describedBy: "column-job-description-status",
+        placeholder: JOB_DESCRIPTION_HINT, onChange: editor.changeDraft }}
+      busy={editor.busy} saveDisabled={editor.saveDisabled} resetDisabled={!editor.changed || editor.busy}
+      save={() => actions.onSaveDescription(editor.draft)} reset={editor.resetDraft}
+    >
+      {selected.descriptionUpdate.kind === "preparing" ?
+        <button type="button" onClick={actions.onCancelDescriptionPreparation}>Cancel preparation</button> : null}
       {editor.remoteChanged ? (
         <span role="alert">
           {editor.remoteChangeMessage}
@@ -588,53 +569,7 @@ function ColumnJobDescriptionEditor({
         statusMessage={editor.statusMessage}
         actions={actions}
       />
-    </div>
-  );
-}
-
-function ColumnJobDescriptionInput({
-  value,
-  readOnly,
-  invalid,
-  describedBy,
-  onChange
-}: Readonly<{
-  value: string;
-  readOnly: boolean;
-  invalid: boolean;
-  describedBy: string | undefined;
-  onChange: (value: string) => void;
-}>) {
-  return (
-    <textarea
-      className="column-workspace__plain-textarea column-job-description-input"
-      rows={1}
-      aria-label="Job description"
-      aria-describedby={describedBy}
-      aria-invalid={invalid || undefined}
-      placeholder={JOB_DESCRIPTION_HINT}
-      value={value}
-      readOnly={readOnly}
-      onChange={(event) => onChange(event.currentTarget.value)}
-    />
-  );
-}
-
-function SaveDescriptionIcon() {
-  return (
-    <svg viewBox="0 0 24 24">
-      <path d="M5 3h11l3 3v15H5z" />
-      <path d="M8 3v6h8V3M8 21v-8h8v8" />
-    </svg>
-  );
-}
-
-function ResetDescriptionIcon() {
-  return (
-    <svg viewBox="0 0 24 24">
-      <path d="m9 7-5 5 5 5" />
-      <path d="M5 12h8a6 6 0 0 1 6 6" />
-    </svg>
+    </DescriptionEditor>
   );
 }
 
@@ -732,7 +667,7 @@ function SelectedJobSpecification({
     case "error":
       return <div className="column-workspace__actions">
         <p role="alert">{selected.specification.message}</p>
-        <ColumnSymbolButton
+        <SymbolButton
           label="Retry loading analysis input"
           symbol="↻"
           busy={readAction.busy}

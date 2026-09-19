@@ -550,7 +550,7 @@ describe("ColumnWorkspace", () => {
     fireEvent.change(uploadDetails.getByLabelText("Choose file to upload"), {
       target: { files: [new File(["spectrum"], "spectrum.zip")] }
     });
-    fireEvent.change(uploadDetails.getByRole("textbox", { name: "Upload description" }), { target: { value: "Local description" } });
+    fireEvent.change(uploadDetails.getByRole("textbox", { name: "New Upload description" }), { target: { value: "Local description" } });
     await waitFor(() => expect(uploadDetails.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(false));
     const uploadScope = snapshot.projectScope.currentScope!;
     const uploadRef = `upload:sha256:${"a".repeat(64)}` as import("../../../src/api/upload-metadata").UploadRef;
@@ -564,14 +564,14 @@ describe("ColumnWorkspace", () => {
     fireEvent.click(uploadDetails.getByRole("button", { name: "Show selected Upload" }));
     expect(uploadDetails.queryByRole("button", { name: "Upload file" })).toBeNull();
     fireEvent.click(uploads.getByRole("button", { name: "Show Upload draft" }));
-    expect(uploadDetails.getByRole<HTMLTextAreaElement>("textbox", { name: "Upload description" }).value).toBe("Local description");
+    expect(uploadDetails.getByRole<HTMLTextAreaElement>("textbox", { name: "New Upload description" }).value).toBe("Local description");
     expect(uploadDetails.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(false);
     fireEvent.click(uploadDetails.getByRole("button", { name: "Cancel" }));
     expect(uploadDetails.queryByLabelText("Choose file to upload")).toBeNull();
     expect(addUpload.disabled).toBe(false);
     fireEvent.click(addUpload);
     expect(uploadDetails.getByLabelText<HTMLInputElement>("Choose file to upload").files).toHaveLength(0);
-    expect(uploadDetails.getByRole<HTMLTextAreaElement>("textbox", { name: "Upload description" }).value).toBe("");
+    expect(uploadDetails.getByRole<HTMLTextAreaElement>("textbox", { name: "New Upload description" }).value).toBe("");
     expect(uploadDetails.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(true);
     expect(commands.uploadTransfer.start).not.toHaveBeenCalled();
     fireEvent.click(uploadDetails.getByRole("button", { name: "Cancel" }));
@@ -684,7 +684,7 @@ describe("ColumnWorkspace", () => {
       name: "Reset"
     });
     expect(saveDescription.classList.contains(
-      "column-workspace__symbol-action"
+      "symbol-button"
     )).toBe(true);
     expect(resetDescription.parentElement).toBe(saveDescription.parentElement);
     fireEvent.click(saveDescription);
@@ -720,7 +720,7 @@ describe("ColumnWorkspace", () => {
       name: "Select Reference analysis"
     }).closest("article");
     const draftDescriptionCard = within(jobDetails).getByRole("textbox", {
-      name: "Job description"
+      name: "New Job description"
     }).closest("article");
     const draftAnalysisInputCard = within(jobDetails).getByRole("region", {
       name: "Analysis input"
@@ -1772,7 +1772,7 @@ describe("ColumnWorkspace", () => {
     );
     expectTransientMutationControl(
       busyDescriptionSave.closest<HTMLElement>(
-        ".column-job-description-editor"
+        ".description-editor"
       )!,
       "Save description"
     );
@@ -2021,7 +2021,7 @@ describe("ColumnWorkspace", () => {
       providerDirectoryState.providers
     );
     const draftDescription = within(jobDetails).getByRole("textbox", {
-      name: "Job description"
+      name: "New Job description"
     });
     expect(draftDescription).toBe(document.activeElement);
     fireEvent.click(jobSelection);
@@ -2192,7 +2192,7 @@ describe("ColumnWorkspace", () => {
     const missingAnalysisCards = [
       screen.getByRole("button", { name: "Select Job submission" })
         .closest<HTMLElement>("article"),
-      within(jobDetails).getByRole("textbox", { name: "Job description" })
+      within(jobDetails).getByRole("textbox", { name: "New Job description" })
         .closest<HTMLElement>("article"),
       within(jobDetails).getByRole("region", { name: "Analysis input" })
     ];
@@ -2213,7 +2213,7 @@ describe("ColumnWorkspace", () => {
     fireEvent.click(newJobSelection);
     expect(selectJob).toHaveBeenCalledTimes(1);
     expect(within(jobDetails).getByRole("textbox", {
-      name: "Job description"
+      name: "New Job description"
     })).toBeTruthy();
     view.rerender(<ColumnWorkspaceView
       snapshot={{
@@ -2740,7 +2740,7 @@ function workspaceTestRect(left: number, right: number): DOMRect {
 
 function expectSymbolButtonsToExplainThemselves(container: HTMLElement): void {
   const symbolButtons = container.querySelectorAll<HTMLButtonElement>(
-    "button.column-workspace__symbol-action"
+    "button.symbol-button"
   );
   expect(symbolButtons.length).toBeGreaterThan(0);
   symbolButtons.forEach((button) => {

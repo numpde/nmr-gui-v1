@@ -202,7 +202,7 @@ async function createAndOpenJob(page, { description, specification, loseResponse
   const createPanel = page.getByRole("region", { name: "Create job" });
   const startNew = createPanel.getByRole("button", { name: "Start new submission" });
   if (await startNew.count() === 1) await startNew.click();
-  await createPanel.getByLabel("Job description").fill(description);
+  await createPanel.getByLabel("New Job description").fill(description);
   await createPanel.getByLabel("Analysis input").fill(specification);
   if (loseResponse) await qualifyLostJobCreate(page, createPanel, description, specification);
   else await createPanel.getByRole("button", { name: "Create job" }).click();
@@ -250,7 +250,7 @@ async function qualifyLostJobCreate(page, panel, description, specification) {
     await replaceSuccessResponse(page, url, "POST", 201,
       () => panel.getByRole("button", { name: "Create job", exact: true }).click());
     await assertVisible(panel.getByText("The API may have received the submission, but the connection failed before a response was received. The Job may have been created. Retry the same submission.", { exact: true }));
-    assert.equal(await panel.getByLabel("Job description").inputValue(), description);
+    assert.equal(await panel.getByLabel("New Job description").inputValue(), description);
     assert.equal(await panel.getByLabel("Analysis input").inputValue(), specification);
     assert.equal(submissions.length, 1, "Creation must not be automatically replayed after response loss.");
     const original = JSON.parse(submissions[0]);
@@ -278,7 +278,7 @@ async function openJob(page, jobRef) {
 
 async function updateDescription(page, jobRef, description) {
   const details = page.getByRole("region", { name: "Selected Job details" });
-  const input = details.getByLabel("Human description");
+  const input = details.getByLabel("Job description");
   const save = details.getByRole("button", { name: "Save description", exact: true });
   const firstDescription = `${description} (first update)`;
   const url = `${EXPECTED_ORIGIN}/v1/jobs/${jobRef}`;

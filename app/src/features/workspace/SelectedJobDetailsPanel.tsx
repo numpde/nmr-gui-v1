@@ -1,3 +1,4 @@
+import { DescriptionEditor } from "../../ui/DescriptionEditor";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { JOB_DESCRIPTION_HINT } from "./job-input-hints";
 import { stateDisplay } from "./state-display";
@@ -172,49 +173,26 @@ function SelectedJobDescriptionEditor({
           acting on them.
         </p>
       ) : null}
-      <div className="job-description-editor">
-        <div className="preview-block">
-          <textarea
-            className="job-description-input"
-            aria-label="Human description"
-            value={editor.draft}
-            readOnly={editor.busy}
-            placeholder={JOB_DESCRIPTION_HINT}
-            aria-describedby="job-description-status"
-            onChange={(event) => editor.changeDraft(event.currentTarget.value)}
-          />
-        </div>
+      <DescriptionEditor
+        field={{ label: "Job description", value: editor.draft, readOnly: editor.busy,
+          invalid: editor.invalid, placeholder: JOB_DESCRIPTION_HINT,
+          describedBy: "job-description-status", onChange: editor.changeDraft }}
+        busy={editor.busy} saveDisabled={editor.saveDisabled} resetDisabled={!editor.changed || editor.busy}
+        save={() => actions.onSaveDescription(editor.draft)} reset={editor.resetDraft}
+      >
         {editor.remoteChanged ? (
           <p role="alert">
             {editor.remoteChangeMessage}
           </p>
         ) : null}
         <div className="workflow-actions">
-          <button
-            type="button"
-            className="primary-button"
-            disabled={editor.saveDisabled}
-            aria-busy={editor.busy}
-            onClick={() => actions.onSaveDescription(editor.draft)}
-          >
-            {editor.saveLabel}
-          </button>
-          {editor.changed && !editor.busy ? (
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={editor.resetDraft}
-            >
-              Reset draft
-            </button>
-          ) : null}
           {preparing ? (
             <button
               type="button"
               className="secondary-button"
               onClick={actions.onCancelDescriptionPreparation}
             >
-              Cancel description preparation
+              Cancel preparation
             </button>
           ) : null}
           <span id="job-description-status" role="status">
@@ -228,7 +206,7 @@ function SelectedJobDescriptionEditor({
             />
           ) : null}
         </div>
-      </div>
+      </DescriptionEditor>
       <SpecificationView
         selected={selected}
         manualReadStatus={manualReadStatus}

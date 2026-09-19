@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { WorkspaceNotification } from "./workspace-notification-queue";
-import { ColumnSymbolButton } from "./ColumnSymbolButton";
+import { SymbolButton } from "../../ui/SymbolButton";
 
 const NOTIFICATION_DURATION_MS = 7_000;
 type NotificationPlacement = "top-right" | "bottom-right";
@@ -150,7 +150,7 @@ function ColumnNotification({
       }}
     >
       <span>{notification.message}</span>
-      <ColumnSymbolButton
+      <SymbolButton
         label={`Dismiss notification: ${notification.message}`}
         tooltip="Dismiss notification"
         symbol="×"

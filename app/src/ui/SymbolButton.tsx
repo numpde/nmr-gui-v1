@@ -1,11 +1,12 @@
+import "./symbol-button.css";
 import {
   forwardRef,
   type MouseEventHandler,
   type ReactNode
 } from "react";
-import { AdmittedButton } from "../../ui/AdmittedButton";
+import { AdmittedButton } from "./AdmittedButton";
 
-type ColumnSymbolButtonBaseProps = Readonly<{
+type SymbolButtonBaseProps = Readonly<{
   className?: string;
   label: string;
   tooltip?: string;
@@ -15,7 +16,7 @@ type ColumnSymbolButtonBaseProps = Readonly<{
   "data-notification-id"?: string;
 }>;
 
-type ColumnSymbolButtonProps = ColumnSymbolButtonBaseProps & (
+type SymbolButtonProps = SymbolButtonBaseProps & (
   | Readonly<{
       blocked: true;
       busy: boolean;
@@ -39,10 +40,10 @@ type ColumnSymbolButtonProps = ColumnSymbolButtonBaseProps & (
     }>
 );
 
-export const ColumnSymbolButton = forwardRef<
+export const SymbolButton = forwardRef<
   HTMLButtonElement,
-  ColumnSymbolButtonProps
->(function ColumnSymbolButton({
+  SymbolButtonProps
+>(function SymbolButton({
   className,
   label,
   tooltip,
@@ -54,10 +55,10 @@ export const ColumnSymbolButton = forwardRef<
   "aria-describedby": ariaDescribedBy,
   "data-notification-id": notificationId
 }, ref) {
-  const content = <ColumnActionSymbol busy={busy} symbol={symbol} />;
+  const content = <ActionSymbol busy={busy} symbol={symbol} />;
   const buttonProps = {
     ref,
-    className: `column-workspace__symbol-action${
+    className: `symbol-button${
       className === undefined ? "" : ` ${className}`
     }`,
     "aria-label": label,
@@ -79,12 +80,12 @@ export const ColumnSymbolButton = forwardRef<
   </AdmittedButton>;
 });
 
-export function ColumnActionSymbol({
+export function ActionSymbol({
   busy,
   symbol
 }: Readonly<{ busy: boolean; symbol: ReactNode }>) {
   return <span
     aria-hidden="true"
-    className={busy ? "column-workspace__loading-symbol" : undefined}
+    className={busy ? "action-symbol--busy" : undefined}
   >{busy ? "↻" : symbol}</span>;
 }

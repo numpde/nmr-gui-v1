@@ -270,7 +270,7 @@ async function installCardFixtures(page) {
     actions.dataset.cardActions = "";
     const action = document.createElement("button");
     action.className =
-      "secondary-button destructive-action column-workspace__symbol-action";
+      "secondary-button destructive-action symbol-button";
     action.dataset.testCardAction = "";
     action.textContent = "×";
     actions.append(action);

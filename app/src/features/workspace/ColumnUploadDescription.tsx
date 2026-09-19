@@ -1,8 +1,10 @@
+import { useId } from "react";
+import { DescriptionEditor } from "../../ui/DescriptionEditor";
 import type { UploadMetadata } from "../../api/upload-metadata";
 import { isUploadDescription } from "../../api/upload-metadata";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
-import { DetailCardHeader, DetailCardActions } from "../../ui/DetailCardHeader";
+import { DetailCardHeader } from "../../ui/DetailCardHeader";
 import { DetailFacts } from "../../ui/DetailFacts";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { sameUploadTarget, type SelectedUploadTarget } from "./selected-upload-state";
@@ -15,26 +17,25 @@ export function ColumnUploadDescription({ state, target, upload, ready, commands
   state: UploadDescriptionState; target: SelectedUploadTarget; upload: UploadMetadata;
   ready: boolean; commands: WorkspaceCommands["uploadDescription"];
 }>) {
+  const validationId = useId();
   const editor = useDescriptionDraft(upload.description);
   const matching = state.status !== "idle" && sameUploadTarget(state.target, target) ? state : null;
   const busy = uploadDescriptionIsActive(state);
   const invalid = !isUploadDescription(editor.draft);
   const recovery = state.status === "unconfirmed";
-  return <div className="column-job-description-editor">
-    <textarea aria-label="Upload description" className="column-workspace__plain-textarea"
-      rows={1} value={editor.draft} readOnly={matching !== null && (busy || recovery)}
-      aria-invalid={invalid} onChange={event => editor.changeDraft(event.currentTarget.value)} />
-    {invalid ? <p role="alert">Use at most 4096 characters, without NUL or incomplete Unicode characters.</p> : null}
+  return <DescriptionEditor
+    field={{ label: "Upload description", value: editor.draft, readOnly: matching !== null && (busy || recovery),
+      invalid, describedBy: invalid ? validationId : undefined, onChange: editor.changeDraft }}
+    busy={matching !== null && busy} saveDisabled={!ready || busy || recovery || invalid || !editor.changed}
+    resetDisabled={(matching !== null && (busy || recovery)) || !editor.changed}
+    save={() => commands.save(target, editor.draft)} reset={editor.resetDraft}
+  >
+    {invalid ? <p id={validationId} role="alert">Use at most 4096 characters, without NUL or incomplete Unicode characters.</p> : null}
     {editor.remoteChanged ? <p>The saved description changed. Saving will replace the current description.</p> : null}
-    <DetailCardActions>
-      <button type="button" disabled={!ready || busy || recovery || invalid || !editor.changed}
-        onClick={() => commands.save(target, editor.draft)}>Save description</button>
-      <button type="button" disabled={(matching !== null && (busy || recovery)) || !editor.changed} onClick={editor.resetDraft}>Reset</button>
       {matching === null || matching.status !== "observed" || matching.description === editor.draft ? null :
         <button type="button" onClick={() => editor.changeDraft(matching.description)}>Restore attempted description</button>}
-    </DetailCardActions>
     {state.status === "unconfirmed" && matching === null ? <p>Resolve the pending description update before saving another Upload.</p> : null}
-  </div>;
+  </DescriptionEditor>;
 }
 
 /** Remains reachable while creation or another Upload is displayed. */

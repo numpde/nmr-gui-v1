@@ -1,4 +1,4 @@
-import { ColumnSymbolButton } from "./ColumnSymbolButton";
+import { SymbolButton } from "../../ui/SymbolButton";
 
 export function ColumnRefreshButton({
   label,
@@ -12,7 +12,7 @@ export function ColumnRefreshButton({
   onClick: () => void;
 }>) {
   return (
-    <ColumnSymbolButton
+    <SymbolButton
       label={label}
       symbol="↻"
       busy={busy}
@@ -37,7 +37,7 @@ export function ColumnContinuationButton({
 }>) {
   if (!available && !busy) return null;
   return (
-    <ColumnSymbolButton
+    <SymbolButton
       label={label}
       symbol="↓"
       busy={busy}

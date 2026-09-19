@@ -1,4 +1,4 @@
-import { ColumnSymbolButton } from "./ColumnSymbolButton";
+import { SymbolButton } from "../../ui/SymbolButton";
 
 export function ColumnOperationInterruptionButton({
   label,
@@ -7,7 +7,7 @@ export function ColumnOperationInterruptionButton({
   label: string;
   onClick: () => void;
 }>) {
-  return <ColumnSymbolButton
+  return <SymbolButton
     label={label}
     symbol={<StopOperationIcon />}
     busy={false}

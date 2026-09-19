@@ -1,0 +1,40 @@
+button.symbol-button {
+  display: inline-flex;
+  flex: 0 0 2rem;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  font-size: 1.125rem;
+  line-height: 1;
+}
+
+button.symbol-button > span > svg {
+  display: block;
+  width: 1.125rem;
+  height: 1.125rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.action-symbol--busy {
+  display: inline-block;
+  animation: action-symbol-spin 0.8s linear infinite;
+}
+
+@keyframes action-symbol-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action-symbol--busy {
+    animation: none;
+  }
+}

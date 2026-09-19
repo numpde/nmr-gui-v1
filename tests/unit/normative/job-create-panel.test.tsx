@@ -118,7 +118,7 @@ describe("JobCreatePanel", () => {
       model={model()}
       actions={actions({ onDescriptionChange, onSpecificationChange })}
     />);
-    fireEvent.change(screen.getByLabelText("Job description"), {
+    fireEvent.change(screen.getByLabelText("New Job description"), {
       target: { value: "Updated description" }
     });
     fireEvent.change(screen.getByLabelText("Analysis input"), {

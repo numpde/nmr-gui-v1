@@ -7,7 +7,7 @@ import type {
   SelectedJobCancellationActionView
 } from "./job-cancellation-panel-model";
 import { AdmittedButton } from "../../ui/AdmittedButton";
-import { ColumnSymbolButton } from "./ColumnSymbolButton";
+import { SymbolButton } from "../../ui/SymbolButton";
 import { ColumnArmedSymbolButton } from "./ColumnArmedSymbolButton";
 import { ColumnOperationInterruptionButton } from "./ColumnOperationInterruptionButton";
 
@@ -101,7 +101,7 @@ function SelectedAction({
   switch (view.kind) {
     case "conflicted":
       return <div className="column-workspace__actions">
-        <ColumnSymbolButton
+        <SymbolButton
           label="Cancel Job"
           symbol={<CancelJobIcon />}
           busy={false}
@@ -132,7 +132,7 @@ function UnavailableCancellationAction({
   message
 }: Readonly<{ message: string }>) {
   return <div className="column-workspace__actions">
-    <ColumnSymbolButton
+    <SymbolButton
       label="Cancel Job"
       symbol={<CancelJobIcon />}
       busy={false}

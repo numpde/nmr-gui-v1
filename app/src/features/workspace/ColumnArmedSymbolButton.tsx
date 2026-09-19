@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { ArmedDestructiveAction } from "../../ui/ArmedDestructiveAction";
-import { ColumnActionSymbol } from "./ColumnSymbolButton";
+import { ActionSymbol } from "../../ui/SymbolButton";
 
 type ColumnArmedSymbolButtonSharedProps = Readonly<{
   label: string;
@@ -35,9 +35,9 @@ export function ColumnArmedSymbolButton({
   return <ArmedDestructiveAction
     {...action}
     busy={busy}
-    className="column-workspace__symbol-action"
+    className="symbol-button"
     showLabelTooltip
   >
-    <ColumnActionSymbol busy={busy} symbol={symbol} />
+    <ActionSymbol busy={busy} symbol={symbol} />
   </ArmedDestructiveAction>;
 }

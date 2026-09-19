@@ -170,7 +170,7 @@ describe("SelectedJobDetailsPanel", () => {
       model={model()}
       actions={bound}
     />);
-    fireEvent.change(screen.getByLabelText("Human description"), {
+    fireEvent.change(screen.getByLabelText("Job description"), {
       target: { value: "Changed" }
     });
     await user.click(screen.getByRole("button", { name: "Save description" }));
@@ -181,7 +181,7 @@ describe("SelectedJobDetailsPanel", () => {
     }))} actions={bound} />);
     expect(screen.getByText("Preparing description update.")).toBeTruthy();
     await user.click(screen.getByRole("button", {
-      name: "Cancel description preparation"
+      name: "Cancel preparation"
     }));
     expect(onCancelDescriptionPreparation).toHaveBeenCalledOnce();
   });
@@ -197,7 +197,7 @@ describe("SelectedJobDetailsPanel", () => {
       model={model()}
       actions={actions()}
     />);
-    fireEvent.change(screen.getByLabelText("Human description"), {
+    fireEvent.change(screen.getByLabelText("Job description"), {
       target: { value: "Changed" }
     });
     view.rerender(<SelectedJobDetailsPanel
@@ -212,7 +212,7 @@ describe("SelectedJobDetailsPanel", () => {
       outcomeReporting="notifications"
     />);
     expect(screen.queryByText(failureMessage)).toBeNull();
-    expect(screen.getByLabelText("Human description").getAttribute(
+    expect(screen.getByLabelText("Job description").getAttribute(
       "aria-invalid"
     )).toBeNull();
 
@@ -227,9 +227,9 @@ describe("SelectedJobDetailsPanel", () => {
       outcomeReporting="notifications"
     />);
     expect(screen.getByText(failureMessage)).toBeTruthy();
-    expect(screen.getByLabelText("Human description").getAttribute(
+    expect(screen.getByLabelText("Job description").getAttribute(
       "aria-invalid"
-    )).toBeNull();
+    )).toBe("true");
   });
 
   it("routes selected and unrelated recovery commands", async () => {
@@ -253,12 +253,12 @@ describe("SelectedJobDetailsPanel", () => {
     }));
     expect(bound.onPauseDescriptionRecovery).toHaveBeenCalledOnce();
 
-    fireEvent.change(screen.getByLabelText("Human description"), {
+    fireEvent.change(screen.getByLabelText("Job description"), {
       target: { value: "Changed" }
     });
     expect((screen.getByRole("button", { name: "Save description" }) as HTMLButtonElement).disabled)
       .toBe(true);
-    expect((screen.getByRole("textbox", { name: "Human description" }) as HTMLTextAreaElement).value).toBe("Changed");
+    expect((screen.getByRole("textbox", { name: "Job description" }) as HTMLTextAreaElement).value).toBe("Changed");
     expect(screen.getByText(/Refresh jobs to read the current description/)).toBeTruthy();
 
     rerender(<SelectedJobDetailsPanel model={model(selected({
@@ -300,7 +300,7 @@ describe("SelectedJobDetailsPanel", () => {
     const { rerender } = render(<SelectedJobDetailsPanel model={model(selected({
       descriptionUpdate: { kind: "unconfirmed", description: "My draft", message: "Unknown outcome." }
     }))} actions={bound} />);
-    const input = screen.getByLabelText("Human description") as HTMLTextAreaElement;
+    const input = screen.getByLabelText("Job description") as HTMLTextAreaElement;
     fireEvent.change(input, { target: { value: "My draft" } });
     fireEvent.click(screen.getByRole("button", { name: "Save description" }));
     expect(bound.onSaveDescription).not.toHaveBeenCalled();
@@ -320,7 +320,7 @@ describe("SelectedJobDetailsPanel", () => {
       model={model()}
       actions={actions()}
     />);
-    const description = screen.getByLabelText("Human description");
+    const description = screen.getByLabelText("Job description");
 
     rerender(<SelectedJobDetailsPanel
       model={model(selected({ currentDescription: "Remote one" }))}
@@ -339,7 +339,7 @@ describe("SelectedJobDetailsPanel", () => {
       "Current saved description: Remote two"
     );
 
-    await user.click(screen.getByRole("button", { name: "Reset draft" }));
+    await user.click(screen.getByRole("button", { name: "Reset" }));
     expect((description as HTMLTextAreaElement).value).toBe("Remote two");
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -349,7 +349,7 @@ describe("SelectedJobDetailsPanel", () => {
       model={model()}
       actions={actions()}
     />);
-    fireEvent.change(screen.getByLabelText("Human description"), {
+    fireEvent.change(screen.getByLabelText("Job description"), {
       target: { value: "Local draft" }
     });
 
@@ -360,7 +360,7 @@ describe("SelectedJobDetailsPanel", () => {
     });
     rerender(<SelectedJobDetailsPanel model={model(next)} actions={actions()} />);
     expect((screen.getByLabelText(
-      "Human description"
+      "Job description"
     ) as HTMLTextAreaElement).value).toBe("Other resource description");
     expect(screen.queryByText(/Current saved description:/)).toBeNull();
   });

@@ -1,0 +1,42 @@
+.description-editor {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+textarea.description-field {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  resize: vertical;
+}
+
+.description-field::placeholder {
+  color: var(--color-field-hint);
+  opacity: 1;
+}
+
+.description-field:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.description-field[aria-invalid="true"] {
+  outline: 2px solid var(--color-message-error);
+}
+
+@supports (field-sizing: content) {
+  textarea.description-field {
+    field-sizing: content;
+    overflow-y: hidden;
+    resize: none;
+  }
+}

@@ -66,7 +66,7 @@ import {
 import { ColumnJobCard } from "./ColumnJobCard";
 import { ResultDetails } from "../result-details/ResultDetails";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
-import { ColumnSymbolButton } from "./ColumnSymbolButton";
+import { SymbolButton } from "../../ui/SymbolButton";
 import { IdentityColorKeyControl } from "../../ui/IdentityColorKeyControl";
 import { PreferenceControlDock } from "../../ui/PreferenceControlDock";
 import { ColumnCollectionState } from "./ColumnStateIndicator";
@@ -257,7 +257,7 @@ export const ColumnWorkspaceView = forwardRef<
     if (body === undefined || body === null) return;
     body.scrollTop = 0;
     body.querySelector<HTMLTextAreaElement>(
-      'textarea[aria-label="Job description"]'
+      'textarea[aria-label="New Job description"]'
     )?.focus({ preventScroll: true });
   }, [jobCreateCardVisible, jobDetailsTarget]);
 
@@ -490,7 +490,7 @@ export const ColumnWorkspaceView = forwardRef<
           <WorkspaceColumn
             id="users"
             actions={(
-              <ColumnSymbolButton
+              <SymbolButton
                 ref={addCredentialButtonRef}
                 label="Add user"
                 symbol="+"
@@ -1081,7 +1081,7 @@ function ColumnWorkspaceControls({
         </div>
       </WorkspaceColumn>
       <WorkspaceColumn id="uploads" actions={<>
-        <ColumnSymbolButton label="Add upload" symbol="+" busy={false}
+        <SymbolButton label="Add upload" symbol="+" busy={false}
           disabled={uploadFormOpen || uploadTransferActive || uploadDeletionIsActive(snapshot.uploadDeletion) || projectScope === undefined || snapshot.signingReadiness !== "ready"}
           onClick={() => { setUploadFormOpen(true); setUploadDetailsTarget("creation"); revealRelevantColumn("upload-draft-opened"); }} />
         <ColumnRefreshButton label="Refresh uploads"
@@ -1151,7 +1151,7 @@ function ColumnWorkspaceControls({
         id="jobs"
         actions={(
           <>
-            <ColumnSymbolButton
+            <SymbolButton
               label="Add job"
               symbol="+"
               busy={false}
