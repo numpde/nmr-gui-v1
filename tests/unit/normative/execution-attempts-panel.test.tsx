@@ -8,6 +8,8 @@ import type {
   ExecutionAttemptRef
 } from "../../../src/api/job-execution-attempt-list";
 import { requireJobRef } from "../../../src/api/job-ref";
+import { ColumnExecutionAttempt } from "../../../src/features/workspace/ColumnExecutionAttempt";
+import { PUBLIC_CONTRACT_SOURCE } from "../../../src/api/public-contract-source";
 import { ExecutionAttemptsPanel as DetachedExecutionAttemptsPanel } from "../../../src/features/workspace/ExecutionAttemptsPanel";
 import { executionAttemptsPanelModel } from "../../../src/features/workspace/execution-attempts-panel-model";
 import { executionAttemptPageTarget } from "../../../src/features/workspace/execution-attempt-list-state";
@@ -56,6 +58,54 @@ function ExecutionAttemptsPanel(props: {
 }
 
 describe("ExecutionAttemptsPanel", () => {
+  for (const surface of ["panel", "column"] as const) {
+    function show(attempt: ExecutionAttemptListItem) {
+      return render(surface === "column"
+        ? <ColumnExecutionAttempt attempt={attempt} identityColorKey={0} />
+        : <ExecutionAttemptsPanel currentJobScope={SCOPE}
+            listState={{ status: "success", ...SCOPE, attempts: [attempt], cursorHistory: [], nextCursor: null }}
+            onRefresh={vi.fn()} onLoadMore={vi.fn()} />);
+    }
+
+    it(`${surface} explains the observation limit when no condition was received`, () => {
+      show({ ...inProgressAttempt(), state: "in_progress", providerCondition: null });
+      expect(screen.getByText(/No temporary-unavailability report has reached the API/)).toBeTruthy();
+      expect(screen.getByText(/does not confirm that the provider is still working/)).toBeTruthy();
+      expect(screen.getByText(/contact the provider operator with this Attempt reference/)).toBeTruthy();
+    });
+
+    for (const state of ["retrying", "reconciling", "held"] as const) {
+      it(`${surface} presents the API-owned ${state} explanation and next action`, () => {
+        const catalog = PUBLIC_CONTRACT_SOURCE.getSchema("ExecutionAttemptConditionCode")?.["x-nmr-provider-conditions"] as {
+          conditions: Record<string, { code: string; message: string; next_action: string }>;
+        };
+        expect(catalog).toBeDefined();
+        const condition = catalog.conditions[state]!;
+        const result = show({ ...inProgressAttempt(), state: "in_progress", providerCondition: {
+          code: condition.code, observedAt: "2026-07-30T10:02:00Z"
+        } });
+        expect(screen.getByText(condition.message)).toBeTruthy();
+        expect(screen.getByText(condition.next_action)).toBeTruthy();
+        expect(screen.getByText(condition.code)).toBeTruthy();
+        expect(result.container.querySelector('time[datetime="2026-07-30T10:02:00Z"]')).toBeTruthy();
+      });
+    }
+
+    it(`${surface} keeps unknown codes visible without inventing meaning`, () => {
+      show(inProgressAttempt());
+      expect(screen.getByText("temporarily_unavailable")).toBeTruthy();
+      expect(screen.queryByText(/No temporary-unavailability report has reached/)).toBeNull();
+    });
+
+    it.each(["expired", "succeeded", "failed"] as const)(`${surface} does not attach reporting conditions to %s Attempts`, (state) => {
+      show(state === "failed"
+        ? { ...expiredAttempt(), state, providerFailure: { code: "input_rejected", message: "Input could not be prepared." } }
+        : { ...expiredAttempt(), state });
+      expect(screen.queryByText(/No temporary-unavailability report has reached/)).toBeNull();
+      expect(screen.queryByText("temporarily_unavailable")).toBeNull();
+    });
+  }
+
   it("shows when the current execution-attempt list was refreshed", () => {
     render(
       <ExecutionAttemptsPanel
@@ -209,7 +259,7 @@ describe("ExecutionAttemptsPanel", () => {
   });
 });
 
-function inProgressAttempt(): ExecutionAttemptListItem {
+function inProgressAttempt(): Extract<ExecutionAttemptListItem, { state: "in_progress" }> {
   return {
     executionAttemptRef: "execution_attempt:one" as ExecutionAttemptRef,
     providerRef: providerRef("provider:one"),
@@ -223,7 +273,7 @@ function inProgressAttempt(): ExecutionAttemptListItem {
   };
 }
 
-function expiredAttempt(): ExecutionAttemptListItem {
+function expiredAttempt(): Extract<ExecutionAttemptListItem, { state: "expired" }> {
   return {
     executionAttemptRef: "execution_attempt:one" as ExecutionAttemptRef,
     providerRef: providerRef("provider:one"),

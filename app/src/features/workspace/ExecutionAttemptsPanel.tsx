@@ -1,3 +1,4 @@
+import { PROVIDER_CONDITION_CATALOG } from "../../api/provider-condition-catalog";
 import { RelativeTime } from "../RelativeTime";
 import { AdmittedButton } from "../../ui/AdmittedButton";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
@@ -120,6 +121,8 @@ function ExecutionAttemptSummary({
 }: {
   attempt: ExecutionAttemptItemView;
 }) {
+  const explanation = attempt.providerEvidence.kind === "condition"
+    ? PROVIDER_CONDITION_CATALOG.get(attempt.providerEvidence.code) : undefined;
   const facts = [
     {
       label: "State",
@@ -137,6 +140,10 @@ function ExecutionAttemptSummary({
       : attempt.providerEvidence.kind === "condition"
         ? [
             { label: "Provider condition code", value: <code>{attempt.providerEvidence.code}</code> },
+            ...(explanation === undefined ? [] : [
+              { label: "Provider condition", value: explanation.message },
+              { label: "Next action", value: explanation.next_action }
+            ]),
             { label: "Condition accepted", value: <RelativeTime timestamp={attempt.providerEvidence.observedAt} /> }
           ]
         : attempt.providerEvidence.kind === "failure"

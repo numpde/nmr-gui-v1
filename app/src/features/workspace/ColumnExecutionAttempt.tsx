@@ -1,3 +1,5 @@
+import { PROVIDER_CONDITION_CATALOG } from "../../api/provider-condition-catalog";
+import { NO_PROVIDER_CONDITION_MESSAGE } from "./provider-condition-presentation";
 import type {
   ExecutionAttemptListItem
 } from "../../api/job-execution-attempt-list";
@@ -19,6 +21,8 @@ export function ColumnExecutionAttempt({
   attempt: ExecutionAttemptListItem;
   identityColorKey: number;
 }>) {
+  const explanation = attempt.state === "in_progress" && attempt.providerCondition !== null
+    ? PROVIDER_CONDITION_CATALOG.get(attempt.providerCondition.code) : undefined;
   return (
     <DetailCard
       className="column-execution-attempt"
@@ -56,14 +60,23 @@ export function ColumnExecutionAttempt({
             <>
               <dt>Condition code</dt>
               <dd>{attempt.providerCondition.code}</dd>
-              <dt>Progress updated</dt>
+              {explanation === undefined ? null : <>
+                <dt>Provider condition</dt>
+                <dd>{explanation.message}</dd>
+                <dt>Next action</dt>
+                <dd>{explanation.next_action}</dd>
+              </>}
+              <dt>{explanation === undefined ? "Progress updated" : "Condition accepted"}</dt>
               <dd>
                 <RelativeTime
                   timestamp={attempt.providerCondition.observedAt}
                 />
               </dd>
             </>
-          ) : null}
+          ) : attempt.state === "in_progress" ? <>
+            <dt>Provider condition</dt>
+            <dd>{NO_PROVIDER_CONDITION_MESSAGE}</dd>
+          </> : null}
           <dt>Updated</dt>
           <dd><RelativeTime timestamp={attempt.updatedAt} /></dd>
           <dt>Started</dt>

@@ -1,3 +1,4 @@
+import { NO_PROVIDER_CONDITION_MESSAGE } from "./provider-condition-presentation";
 import type { ExecutionAttemptListItem } from "../../api/job-execution-attempt-list";
 import type { ExecutionAttemptRef } from "../../api/execution-attempt-ref";
 import type { ProviderRef } from "../../api/provider-ref";
@@ -27,7 +28,7 @@ export type ExecutionAttemptItemView = Readonly<{
   updatedAt: string;
   providerEvidence:
     | Readonly<{ kind: "not-applicable" }>
-    | Readonly<{ kind: "none-reported"; message: "None reported" }>
+    | Readonly<{ kind: "none-reported"; message: typeof NO_PROVIDER_CONDITION_MESSAGE }>
     | Readonly<{ kind: "condition"; code: string; observedAt: string }>
     | Readonly<{ kind: "failure"; code: string; message: string }>;
 }>;
@@ -63,7 +64,7 @@ function freeze<T extends object>(value: T): Readonly<T> {
 function itemView(item: ExecutionAttemptListItem): ExecutionAttemptItemView {
   const providerEvidence = item.state === "in_progress"
     ? item.providerCondition === null
-      ? freeze({ kind: "none-reported" as const, message: "None reported" as const })
+      ? freeze({ kind: "none-reported", message: NO_PROVIDER_CONDITION_MESSAGE } as const)
       : freeze({
           kind: "condition" as const,
           code: item.providerCondition.code,

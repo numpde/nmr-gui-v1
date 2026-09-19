@@ -8699,7 +8699,7 @@ describe("Workspace credential and signed workflows", () => {
     })).findByText("provider:one")).toBeTruthy();
     expect(within(screen.getByRole("region", {
       name: "Execution attempts"
-    })).getByText("None reported")).toBeTruthy();
+    })).getByText(/No temporary-unavailability report has reached the API/)).toBeTruthy();
     const evidence = developerRequestSnapshot("execution-attempt-list");
     expect(evidence.url).toBe(
       "https://api.example.test/v1/jobs/[redacted]/execution-attempts?limit=100"
