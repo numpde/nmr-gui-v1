@@ -13,8 +13,10 @@ test("column workspace keeps stable column and action layout", {
     const page = await browser.newPage({ viewport: { width: 700, height: 700 } });
     await page.goto(COLUMN_WORKSPACE_URL, { waitUntil: "networkidle" });
 
-    const columns = page.getByRole("region");
-    assert.equal(await columns.count(), 8);
+    const columns = page.locator("[data-workspace-column]");
+    assert.deepEqual(await columns.evaluateAll(elements => elements.map(element => element.dataset.workspaceColumn)), [
+      "users", "projects", "analyses", "providers", "uploads", "upload-details", "jobs", "job-details", "attempts", "results"
+    ]);
     const narrowWidths = await columns.evaluateAll((elements) =>
       elements.map((element) => element.getBoundingClientRect().width)
     );

@@ -52,17 +52,26 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     await page.getByRole("button", { name: "Select Project project:user-demo", exact: true }).locator("..").click();
     await page.locator('button[aria-busy="true"]').first().waitFor({ state: "detached" });
     const uploadsColumn = page.getByRole("region", { name: "Uploads", exact: true });
+    const uploadDetails = page.getByRole("region", { name: "Upload details", exact: true });
+    // Substitute the OS dialog only; the production downloader writes through a real filesystem stream.
+    await page.evaluate(() => {
+      window.showSaveFilePicker = async ({ suggestedName }) => {
+        const root = await navigator.storage.getDirectory();
+        return root.getFileHandle(suggestedName, { create: true });
+      };
+    });
     const guiUploadRefs = [];
     for (const losePublication of [false, true]) {
       await uploadsColumn.getByRole("button", { name: "Add upload", exact: true }).click();
-      await uploadsColumn.getByLabel("Choose file to upload", { exact: true }).setInputFiles({
+      await waitForVisibleColumn(page, "upload-details");
+      await uploadDetails.getByLabel("Choose file to upload", { exact: true }).setInputFiles({
         name: "gui-upload-proof.bin", mimeType: "application/octet-stream", buffer: bytes
       });
-      await uploadsColumn.getByLabel("Upload description", { exact: true }).fill(
+      await uploadDetails.getByLabel("Upload description", { exact: true }).fill(
         losePublication ? "GUI lost publication response" : "GUI byte proof"
       );
-      await uploadsColumn.getByRole("button", { name: "Upload file", exact: true }).and(page.locator(":enabled")).waitFor();
-      const prepared = Buffer.from(await uploadsColumn.getByLabel("Choose file to upload", { exact: true }).evaluate(
+      await uploadDetails.getByRole("button", { name: "Upload file", exact: true }).and(page.locator(":enabled")).waitFor();
+      const prepared = Buffer.from(await uploadDetails.getByLabel("Choose file to upload", { exact: true }).evaluate(
         async input => Array.from(new Uint8Array(await input.files[0].arrayBuffer()))
       ));
       const archive = new ZipReader(new Uint8ArrayReader(prepared), { useWebWorkers: false });
@@ -75,13 +84,13 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
       await page.getByLabel("Upload proof file", { exact: true }).setInputFiles({
         name: "expected-upload.zip", mimeType: "application/zip", buffer: prepared
       });
-      const submit = () => uploadsColumn.getByRole("button", { name: "Upload file", exact: true }).click();
+      const submit = () => uploadDetails.getByRole("button", { name: "Upload file", exact: true }).click();
       const [response] = await Promise.all([
         page.waitForResponse((response) => response.request().method() === "POST" && response.url() === `${origin}/v1/uploads`),
         (async () => {
           if (losePublication) {
             await replaceSuccessResponse(page, `${origin}/upload/v1/uploads/*/bytes`, "PUT", 201, submit);
-            await uploadsColumn.getByRole("button", { name: "Finalize upload", exact: true }).click();
+            await uploadDetails.getByRole("button", { name: "Finalize upload", exact: true }).click();
           } else {
             await submit();
           }
@@ -91,19 +100,62 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
       const receipt = await response.json();
       guiUploadRefs.push(receipt.upload_ref);
       await uploadsColumn.getByRole("button", { name: "Add upload", exact: true }).and(page.locator(":enabled")).waitFor();
-      assert.equal(await uploadsColumn.getByRole("button", { name: "Upload file", exact: true }).count(), 0);
+      assert.equal(await uploadDetails.getByRole("button", { name: "Upload file", exact: true }).count(), 0);
       // Independent fixture reads follow the GUI's automatic refreshes, avoiding
       // accidental admission contention outside the controlled retry scenario.
       await page.locator('button[aria-busy="true"]').first().waitFor({ state: "detached" });
       const metadata = await page.evaluate((ref) => window.uploadProof.readMetadata(ref), receipt.upload_ref);
       assert.equal(metadata.content_hash, archiveHash);
       assert.equal(metadata.byte_length, prepared.length);
-      const downloaded = await page.evaluate((ref) => window.uploadProof.download(ref), receipt.upload_ref);
-      assert.deepEqual(downloaded, { byteLength: prepared.length, contentHash: archiveHash, bytesEqual: true });
+      await uploadDetails.getByRole("button", { name: "Download file", exact: true }).click();
+      await uploadDetails.getByText("File saved.", { exact: true }).waitFor();
+      const downloaded = Buffer.from(await page.evaluate(async ref => {
+        const root = await navigator.storage.getDirectory();
+        const handle = await root.getFileHandle(`upload-${ref.slice("upload:sha256:".length)}.bin`);
+        return Array.from(new Uint8Array(await (await handle.getFile()).arrayBuffer()));
+      }, receipt.upload_ref));
+      assert.deepEqual(downloaded, prepared);
+      assert.equal(`sha256:${createHash("sha256").update(downloaded).digest("hex")}`, archiveHash);
+      await uploadDetails.getByRole("button", { name: "Dismiss download status", exact: true }).click();
+      await uploadDetails.getByRole("button", { name: "Edit description", exact: true }).click();
+      const changedDescription = losePublication ? "GUI lost publication response" : "GUI byte proof";
+      await uploadDetails.getByLabel("Edit Upload description", { exact: true }).fill(`${changedDescription} updated`);
+      const saveDescription = () => uploadDetails.getByRole("button", { name: "Save description", exact: true }).click();
+      if (losePublication) {
+        let saves = 0;
+        const countSave = request => {
+          if (request.method() === "PATCH" && request.url() === `${origin}/v1/uploads/${receipt.upload_ref}`) saves += 1;
+        };
+        page.on("request", countSave);
+        try {
+          await replaceSuccessResponse(page, `${origin}/v1/uploads/${receipt.upload_ref}`, "PATCH", 200, saveDescription);
+          await uploadDetails.getByText("Description update unconfirmed", { exact: true }).waitFor();
+          assert.equal(await uploadDetails.getByRole("button", { name: "Save description", exact: true }).isDisabled(), true);
+          await uploadDetails.getByRole("button", { name: "Read current description", exact: true }).click();
+          await uploadDetails.getByText(/Current description read/).waitFor();
+          assert.equal(saves, 1, "Description recovery must read without replaying PATCH.");
+          assert.equal(await uploadDetails.getByRole("button", { name: "Save description", exact: true }).isDisabled(), true);
+          await uploadDetails.getByRole("button", { name: "Discard description draft", exact: true }).click();
+        } finally { page.off("request", countSave); }
+      } else await saveDescription();
+      await uploadDetails.getByRole("button", { name: "Edit description", exact: true }).waitFor().catch(async error => {
+        console.error("Description save screen:", await uploadDetails.innerText(), await page.getByRole("region", { name: "Notifications", exact: true }).innerText());
+        throw error;
+      });
+      await uploadsColumn.getByText(`${changedDescription} updated`, { exact: true }).waitFor();
+      // Restore the description used by the attachment assertions below.
+      await uploadDetails.getByRole("button", { name: "Edit description", exact: true }).click();
+      await uploadDetails.getByLabel("Edit Upload description", { exact: true }).fill(changedDescription);
+      await uploadDetails.getByRole("button", { name: "Save description", exact: true }).click();
+      await uploadDetails.getByRole("button", { name: "Edit description", exact: true }).waitFor().catch(async error => {
+        console.error("Description save screen:", await uploadDetails.innerText(), await page.getByRole("region", { name: "Notifications", exact: true }).innerText());
+        throw error;
+      });
+      await page.locator('button[aria-busy="true"]').first().waitFor({ state: "detached" });
       const replay = await page.evaluate((ref) => window.uploadProof.finalize(ref), receipt.upload_ref);
       assert.deepEqual(replay, { uploadRef: receipt.upload_ref, byteLength: prepared.length, contentHash: archiveHash, replayed: true });
     }
-    t.diagnostic("Production Uploads column published and recovered exact bytes in the real store.");
+    t.diagnostic("Production Upload details published, downloaded exact bytes through a real filesystem stream, edited descriptions, and recovered publication. Only the native save dialog was substituted.");
 
     const jobRef = await page.evaluate(() => window.uploadProof.createJob());
     const jobReadSignatures = [];

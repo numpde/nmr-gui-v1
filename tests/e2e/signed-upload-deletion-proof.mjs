@@ -3,12 +3,18 @@ import { replaceSuccessResponse } from "./response-loss.mjs";
 
 export async function qualifyUploadDeletion({ page, origin, jobRef, refs }) {
   const uploads = page.getByRole("region", { name: "Uploads", exact: true });
+  const uploadDetails = page.getByRole("region", { name: "Upload details", exact: true });
   const notifications = page.getByRole("region", { name: "Notifications", exact: true });
   const card = ref => uploads.getByRole("article").filter({ has: page.getByLabel(ref, { exact: true }) });
-  const deleteUpload = async ref => {
-    await card(ref).getByRole("button", { name: "Delete Upload", exact: true }).click();
-    await card(ref).getByRole("button", { name: "Delete Upload?", exact: true }).click();
+  const selectUpload = async ref => {
+    await uploads.getByRole("button", { name: `Show Upload ${ref}`, exact: true }).locator("..").click();
+    await uploadDetails.getByRole("button", { name: "Delete Upload", exact: true }).waitFor();
   };
+  const confirmDeletion = async () => {
+    await uploadDetails.getByRole("button", { name: "Delete Upload", exact: true }).click();
+    await uploadDetails.getByRole("button", { name: "Delete Upload?", exact: true }).click();
+  };
+  const deleteUpload = async ref => { await selectUpload(ref); await confirmDeletion(); };
   const deletionResponse = async (ref, status, action) => {
     const [response] = await Promise.all([
       page.waitForResponse(response => response.request().method() === "DELETE" &&
@@ -31,11 +37,12 @@ export async function qualifyUploadDeletion({ page, origin, jobRef, refs }) {
   };
   page.on("request", count);
   try {
-    await replaceSuccessResponse(page, `${origin}/v1/uploads/${refs[0]}`, "DELETE", 204, () => deleteUpload(refs[0]));
-    const recovery = card(refs[0]).filter({ has: page.getByRole("button", { name: "Retry deletion", exact: true }) });
+    await selectUpload(refs[0]);
+    await replaceSuccessResponse(page, `${origin}/v1/uploads/${refs[0]}`, "DELETE", 204, confirmDeletion);
+    const recovery = uploadDetails.getByRole("article").filter({ has: page.getByRole("button", { name: "Retry deletion", exact: true }) });
     await recovery.getByRole("alert").filter({ hasText: "Upload deletion is unconfirmed." }).waitFor();
     await uploads.getByRole("button", { name: "Refresh uploads", exact: true }).click();
-    await card(refs[0]).getByRole("button", { name: "Delete Upload", exact: true }).waitFor({ state: "detached" });
+    await card(refs[0]).waitFor({ state: "detached" });
     await recovery.getByRole("button", { name: "Retry deletion", exact: true }).waitFor();
     assert.equal(deleteCount, 1, "Refreshing a missing Upload must not replay DELETE.");
     const missing = await deletionResponse(refs[0], 404, () => recovery.getByRole("button", { name: "Retry deletion", exact: true }).click());

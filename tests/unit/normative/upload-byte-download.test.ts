@@ -75,3 +75,34 @@ it("aborts the file after a source error and does not call it saved after a clos
   f.destination.open.mockImplementation(async () => new WritableStream({ close() { throw new Error("close failed"); } }));
   expect(await runUploadByteDownload(f.request, f.fetch)).toMatchObject({ status: "failed" });
 });
+it("cancels the source and aborts the file when stopped during writing", async () => {
+  const f = fixture();
+  const cancel = vi.fn();
+  const source = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(Uint8Array.of(1)); }, cancel });
+  f.destination.open.mockImplementation(async () => new WritableStream({
+    write: () => f.controller.abort(), abort: f.abort, close: f.close
+  }));
+  expect(await runUploadByteDownload(f.request, async () => new Response(source))).toMatchObject({ status: "cancelled" });
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(f.abort).toHaveBeenCalledOnce();
+  expect(f.close).not.toHaveBeenCalled();
+});
+it("stops pulling the whole file while the destination is backpressured", async () => {
+  let produced = 0;
+  let resume!: () => void;
+  const gate = new Promise<void>(resolve => { resume = resolve; });
+  const f = fixture();
+  const source = new ReadableStream<Uint8Array>({ pull(controller) {
+    controller.enqueue(Uint8Array.of(++produced));
+    if (produced === 32) controller.close();
+  } });
+  const write = vi.fn(() => gate);
+  f.destination.open.mockImplementation(async () => new WritableStream({ write, close: f.close }));
+  const done = runUploadByteDownload({ ...f.request, grant: { ...grant, byteLength: 32 } }, async () => new Response(source));
+  try {
+    await vi.waitFor(() => expect(write).toHaveBeenCalled());
+    expect(produced).toBeLessThan(32);
+    expect(f.close).not.toHaveBeenCalled();
+  } finally { resume(); }
+  expect(await done).toMatchObject({ status: "saved" });
+});

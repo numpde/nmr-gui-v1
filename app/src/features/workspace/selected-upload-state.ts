@@ -13,4 +13,3 @@ export type UploadReadAttempt = Extract<SelectedUploadState, { status: "running"
 export function sameUploadTarget(left: SelectedUploadTarget, right: SelectedUploadTarget): boolean {
   return left.uploadRef === right.uploadRef && sameProjectRequestScope(left.scope, right.scope);
 }
-
