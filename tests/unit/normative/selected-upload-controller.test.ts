@@ -50,3 +50,12 @@ it("leaves a different selected Upload intact when deletion completes", () => {
   controller.acceptDeletion(target);
   expect(controller.read()).toBe(attempt);
 });
+it("requires a new point observation after forgotten uncertainty across credential replacement", () => {
+  const controller = createSelectedUploadController();
+  const reimported = { ...target, scope: { ...scope, credentialRevision: 2 } };
+  controller.complete(controller.begin(reimported)!, reimported.scope, { status: "success", response: upload });
+  controller.requireRefresh(target);
+  expect(controller.read()).toMatchObject({ status: "error", upload });
+  controller.complete(controller.begin(reimported)!, reimported.scope, { status: "success", response: upload });
+  expect(controller.read().status).toBe("success");
+});

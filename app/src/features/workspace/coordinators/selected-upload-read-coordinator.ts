@@ -18,6 +18,7 @@ export function createSelectedUploadReadCoordinator(ports: Readonly<{
   readCredential: () => AdmittedSigningCredential | null;
   credentialIsUsable: (credential: AdmittedSigningCredential, origin: string) => boolean;
   readApiClient: () => ApiClient;
+  selected: (target: SelectedUploadTarget) => void;
   blocked: (target: SelectedUploadTarget) => boolean;
   reconcileDirectory: (target: SelectedUploadTarget, upload: import("../../../api/upload-metadata").UploadMetadata) => void;
   observed: (target: SelectedUploadTarget, upload: import("../../../api/upload-metadata").UploadMetadata) => void;
@@ -30,6 +31,7 @@ export function createSelectedUploadReadCoordinator(ports: Readonly<{
       credential.principalRef !== scope.principalRef || !ports.credentialIsUsable(credential, scope.apiOrigin)) return;
     const attempt = ports.controller.begin(target);
     if (attempt === undefined) return;
+    ports.selected(target);
     const request = ports.signedRequests.begin("upload-read");
     const renderSecrets = bodylessRequestRenderSecrets(credential.credentialId, [target.uploadRef]);
     void ports.signedRequests.executeRead({ request, renderSecrets,

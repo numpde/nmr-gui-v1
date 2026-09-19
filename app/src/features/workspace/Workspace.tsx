@@ -533,7 +533,7 @@ export function Workspace({
   } = useSignedRequestRuntime(minimumReadDurationMs);
   const uploadListReadCoordinator = createUploadListReadCoordinator({
     controller: uploadDirectoryController, signedRequests, preparer: signedRequestPreparer,
-    selectedUploadController, observeDescription: uploadDescriptionController.observeDirectory,
+    selectedUploadController,
     runUploadList: workspacePorts.runUploadList, credentialIsUsable: credentialCanSign,
     readScope: readCurrentProjectScope, readCredential: () => readCredentialSession().credential,
     readApiClient: () => apiClientRef.current
@@ -1149,6 +1149,7 @@ export function Workspace({
   });
   const selectedUploadReadCoordinator = createSelectedUploadReadCoordinator({
     controller: selectedUploadController, signedRequests, preparer: signedRequestPreparer,
+    selected: (target) => uploadDescriptionCoordinator.selectionChanged(target),
     observed: uploadDescriptionController.observe, reconcileDirectory: uploadListReadCoordinator.observeMetadata,
     blocked: (target) => { const edit = uploadDescriptionController.read();
       return uploadDescriptionIsActive(edit) && edit.status !== "idle" && sameUploadTarget(edit.target, target); },
@@ -1173,6 +1174,7 @@ export function Workspace({
     credentialIsUsable: credentialCanSign, readApiClient: () => apiClientRef.current,
     blocked: (target) => uploadDeletionTargets(uploadDeletionController.read(), target),
     armTabLocalRecovery, acceptMetadata: selectedUploadController.acceptMetadata,
+    requireRefresh: selectedUploadController.requireRefresh,
     refreshUploads: uploadListReadCoordinator.refreshAfterMutation,
     reportOutcome: (message, tone) => enqueueOutcomeNotification({ message, tone })
   });

@@ -21,7 +21,6 @@ import { discoveryFailureFromResult } from "../discovery-failure";
 export function createUploadListReadCoordinator(ports: Readonly<{
   controller: UploadDirectoryController;
   selectedUploadController: SelectedUploadController;
-  observeDescription: (target: SelectedUploadTarget, upload: UploadMetadata) => void;
   signedRequests: SignedRequestRuntime;
   preparer: SignedRequestPreparer;
   runUploadList: (request: SignedGetRequest) => Promise<UploadListResult>;
@@ -58,7 +57,6 @@ export function createUploadListReadCoordinator(ports: Readonly<{
           const upload = result.response.uploads.find(item => item.uploadRef === selected.target.uploadRef);
           if (upload !== undefined) {
             ports.selectedUploadController.acceptMetadata(selected.target, upload);
-            ports.observeDescription(selected.target, upload);
           }
         }
         return developerSnapshotFromResult(result, renderSecrets);

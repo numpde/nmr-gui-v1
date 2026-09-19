@@ -10,8 +10,8 @@ import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { ProgressiveText } from "./ProgressiveText";
 import { RelativeTime } from "../RelativeTime";
 
-export function ColumnUploadDetails({ state, identityColorKey, actions }: Readonly<{
-  state: SelectedUploadState; identityColorKey: number; actions?: ReactNode;
+export function ColumnUploadDetails({ state, identityColorKey, actions, description }: Readonly<{
+  state: SelectedUploadState; identityColorKey: number; actions?: ReactNode; description?: ReactNode;
 }>) {
   if (state.status === "idle") return <p>Select an Upload to view its details.</p>;
   return <>
@@ -19,7 +19,7 @@ export function ColumnUploadDetails({ state, identityColorKey, actions }: Readon
       <DetailCardContent>
         <DetailCardHeader actions={actions}><ColumnOpaqueIdentifier value={state.target.uploadRef} label="Upload reference" /></DetailCardHeader>
         {state.upload === undefined ? null : <>
-          <ProgressiveText text={state.upload.description} label="Upload description" />
+          {description ?? <ProgressiveText text={state.upload.description} label="Upload description" />}
           <DetailFacts>
             <dt>Size</dt><dd>{formatByteCount(state.upload.byteLength)}</dd>
             <dt>Created</dt><dd><RelativeTime timestamp={state.upload.createdAt} /></dd>

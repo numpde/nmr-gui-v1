@@ -1,4 +1,4 @@
-import { type SelectedUploadTarget, type SelectedUploadState, type UploadReadAttempt, sameUploadTarget } from "./selected-upload-state";
+import { type SelectedUploadTarget, type SelectedUploadState, type UploadReadAttempt, sameUploadTarget, sameUploadResource } from "./selected-upload-state";
 /** Owns one selected Upload observation independently of Job selection and list pagination. */
 import type { UploadMetadata } from "../../api/upload-metadata";
 import { createPublishedStateController } from "../../ui/published-state-controller";
@@ -33,6 +33,12 @@ export function createSelectedUploadController() {
       const current = state.read();
       if (current.status !== "idle" && sameUploadTarget(current.target, target)) {
         state.publish({ status: "success", target: current.target, upload });
+      }
+    },
+    requireRefresh: (target: SelectedUploadTarget) => {
+      const current = state.read();
+      if (current.status !== "idle" && sameUploadResource(current.target, target)) {
+        state.publish({ ...current, status: "error", message: "Refresh Upload details before making another change." });
       }
     },
     acceptDeletion: (target: SelectedUploadTarget) => {

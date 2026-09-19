@@ -13,3 +13,9 @@ export type UploadReadAttempt = Extract<SelectedUploadState, { status: "running"
 export function sameUploadTarget(left: SelectedUploadTarget, right: SelectedUploadTarget): boolean {
   return left.uploadRef === right.uploadRef && sameProjectRequestScope(left.scope, right.scope);
 }
+
+/** Recovery follows the same resource across replacement credentials for the same user. */
+export function sameUploadResource(left: SelectedUploadTarget, right: SelectedUploadTarget): boolean {
+  return left.uploadRef === right.uploadRef && left.scope.apiOrigin === right.scope.apiOrigin &&
+    left.scope.principalRef === right.scope.principalRef && left.scope.projectRef === right.scope.projectRef;
+}

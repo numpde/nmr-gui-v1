@@ -20,7 +20,7 @@ it("replaces an in-flight pre-mutation list instead of dropping the mutation ref
   const controller = createUploadDirectoryController();
   const runUploadList = vi.fn(() => new Promise<UploadListResult>((resolve) => pending.push(resolve)));
   const coordinator = createUploadListReadCoordinator({ controller, runUploadList,
-    selectedUploadController: createSelectedUploadController(), observeDescription: vi.fn(),
+    selectedUploadController: createSelectedUploadController(),
     signedRequests: createSignedRequestRuntime(),
     preparer: createSignedRequestPreparer({ buildSigningMaterial: buildRfc9421SigningMaterial, signSigningMaterial: signRfc9421SigningMaterial }),
     readScope: () => scope, readCredential: () => credential, credentialIsUsable: () => true,

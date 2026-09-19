@@ -8,7 +8,7 @@ import type { AdmittedSigningCredential } from "../credential-session-controller
 import { sameProjectRequestScope, type ProjectRequestScope } from "../project-request-scope";
 import { sameUploadTarget, type SelectedUploadState, type SelectedUploadTarget } from "../selected-upload-state";
 import type { UploadDescriptionController } from "../upload-description-controller";
-import type { UploadDescriptionEdit } from "../upload-description-state";
+import { uploadDescriptionIsActive, type UploadDescriptionAttempt } from "../upload-description-state";
 import type { SignedRequestPreparer } from "../signed-request-preparation";
 import type { SignedRequestRuntime } from "../signed-request-runtime";
 import { developerRequestSnapshot, developerSnapshotFromSignedJsonMutation } from "../developer-request-evidence";
@@ -23,6 +23,7 @@ export function createUploadDescriptionCoordinator(ports: Readonly<{
   credentialIsUsable: (credential: AdmittedSigningCredential, origin: string) => boolean;
   readApiClient: () => ApiClient; blocked: (target: SelectedUploadTarget) => boolean;
   armTabLocalRecovery: () => void;
+  requireRefresh: (target: SelectedUploadTarget) => void;
   acceptMetadata: (target: SelectedUploadTarget, upload: UploadMetadata) => void;
   refreshUploads: () => void; reportOutcome: (message: string, tone: "success" | "error") => void;
 }>) {
@@ -38,7 +39,7 @@ export function createUploadDescriptionCoordinator(ports: Readonly<{
     const selected = ports.readSelected();
     return selected.status === "success" && sameUploadTarget(selected.target, target) ? selected : undefined;
   }
-  async function execute(preparing: UploadDescriptionEdit, credential: AdmittedSigningCredential): Promise<void> {
+  async function execute(preparing: UploadDescriptionAttempt, credential: AdmittedSigningCredential): Promise<void> {
     const request = signedRequests.begin("upload-description");
     let attempt = preparing;
     const body = JSON.stringify({ description: attempt.description });
@@ -91,18 +92,26 @@ export function createUploadDescriptionCoordinator(ports: Readonly<{
     } finally { signedRequests.release(request); }
   }
   return {
-    edit: (target: SelectedUploadTarget) => {
-      const selected = currentObservation(target);
-      if (selected !== undefined && credentialFor(target) !== undefined && !ports.blocked(target)) controller.edit(target, selected.upload);
+    selectionChanged: (target: SelectedUploadTarget) => {
+      const attempt = controller.read();
+      if (attempt.status === "preparing" && !sameUploadTarget(attempt.target, target)) {
+        signedRequests.cancel("upload-description");
+        controller.interrupt();
+      }
     },
-    change: controller.change, discard: controller.discard,
-    save: (candidate: UploadDescriptionEdit) => {
-      const credential = credentialFor(candidate.target);
-      if (credential === undefined || ports.blocked(candidate.target) || currentObservation(candidate.target) === undefined) return;
-      const attempt = controller.prepare(candidate);
+    discard: (candidate: UploadDescriptionAttempt) => {
+      if (!controller.owns(candidate) || uploadDescriptionIsActive(candidate)) return;
+      if (candidate.status === "unconfirmed") ports.requireRefresh(candidate.target);
+      controller.discard(candidate);
+    },
+    save: (target: SelectedUploadTarget, description: string) => {
+      const credential = credentialFor(target);
+      const selected = currentObservation(target);
+      if (credential === undefined || ports.blocked(target) || selected === undefined) return;
+      const attempt = controller.begin(target, selected.upload, description);
       if (attempt !== undefined) void execute(attempt, credential);
     },
-    interrupt: (candidate: UploadDescriptionEdit) => {
+    interrupt: (candidate: UploadDescriptionAttempt) => {
       if (!controller.owns(candidate)) return;
       signedRequests.cancel("upload-description"); controller.interrupt();
     }

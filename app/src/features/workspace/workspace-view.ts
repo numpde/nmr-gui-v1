@@ -1,4 +1,4 @@
-import type { UploadDescriptionState, UploadDescriptionEdit } from "./upload-description-state";
+import type { UploadDescriptionState, UploadDescriptionAttempt } from "./upload-description-state";
 import type { UploadDownloadState } from "./upload-download-state";
 import type { SelectedUploadState, SelectedUploadTarget } from "./selected-upload-state";
 import type { UploadDeletionState, UploadDeletionTarget, UploadDeletionAttempt, UploadDeletionRecovery } from "./upload-deletion-state";
@@ -219,9 +219,11 @@ export type WorkspaceCommands = Readonly<{
     retryAfterDiagnosis: (candidate: UploadTransferRecovery) => void;
     discard: (candidate: UploadTransferRecovery) => void;
   }>;
-  uploadDescription: Readonly<{ edit: (target: SelectedUploadTarget) => void;
-    change: (candidate: UploadDescriptionEdit, description: string) => void; save: (candidate: UploadDescriptionEdit) => void;
-    discard: (candidate: UploadDescriptionEdit) => void; interrupt: (candidate: UploadDescriptionEdit) => void; }>;
+  uploadDescription: Readonly<{
+    save: (target: SelectedUploadTarget, description: string) => void;
+    discard: (candidate: UploadDescriptionAttempt) => void;
+    interrupt: (candidate: UploadDescriptionAttempt) => void;
+  }>;
   uploadDownload: Readonly<{ start: (target: SelectedUploadTarget) => void; cancel: () => void; dismiss: () => void; }>;
   selectedUpload: Readonly<{ select: (target: SelectedUploadTarget) => void; refresh: (target: SelectedUploadTarget) => void }>;
   uploads: Readonly<{ read: (target: UploadReadTarget) => void }>;

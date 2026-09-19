@@ -437,7 +437,7 @@ describe("ColumnWorkspace", () => {
     const commands = {
       jobUploadSet: { read: vi.fn(), beginEdit: beginUploadEdit, save: vi.fn(), cancelEdit: vi.fn(), attach: vi.fn(), detach: vi.fn(), restore: vi.fn(), discardRecovery: vi.fn() },
       uploads: { read: vi.fn() },
-      uploadDescription: { edit: vi.fn(), change: vi.fn(), save: vi.fn(), discard: vi.fn(), interrupt: vi.fn() },
+      uploadDescription: { save: vi.fn(), discard: vi.fn(), interrupt: vi.fn() },
       uploadDownload: { start: vi.fn(), cancel: vi.fn(), dismiss: vi.fn() },
       selectedUpload: { select: vi.fn(), refresh: vi.fn() },
       uploadDeletion: { start: vi.fn(), retry: vi.fn(), interrupt: vi.fn(), discard: vi.fn() },
@@ -550,7 +550,7 @@ describe("ColumnWorkspace", () => {
     fireEvent.change(uploadDetails.getByLabelText("Choose file to upload"), {
       target: { files: [new File(["spectrum"], "spectrum.zip")] }
     });
-    fireEvent.change(uploadDetails.getByLabelText("Upload description"), { target: { value: "Local description" } });
+    fireEvent.change(uploadDetails.getByRole("textbox", { name: "Upload description" }), { target: { value: "Local description" } });
     await waitFor(() => expect(uploadDetails.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(false));
     const uploadScope = snapshot.projectScope.currentScope!;
     const uploadRef = `upload:sha256:${"a".repeat(64)}` as import("../../../src/api/upload-metadata").UploadRef;
@@ -564,14 +564,14 @@ describe("ColumnWorkspace", () => {
     fireEvent.click(uploadDetails.getByRole("button", { name: "Show selected Upload" }));
     expect(uploadDetails.queryByRole("button", { name: "Upload file" })).toBeNull();
     fireEvent.click(uploads.getByRole("button", { name: "Show Upload draft" }));
-    expect(uploadDetails.getByLabelText<HTMLTextAreaElement>("Upload description").value).toBe("Local description");
+    expect(uploadDetails.getByRole<HTMLTextAreaElement>("textbox", { name: "Upload description" }).value).toBe("Local description");
     expect(uploadDetails.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(false);
     fireEvent.click(uploadDetails.getByRole("button", { name: "Cancel" }));
     expect(uploadDetails.queryByLabelText("Choose file to upload")).toBeNull();
     expect(addUpload.disabled).toBe(false);
     fireEvent.click(addUpload);
     expect(uploadDetails.getByLabelText<HTMLInputElement>("Choose file to upload").files).toHaveLength(0);
-    expect(uploadDetails.getByLabelText<HTMLTextAreaElement>("Upload description").value).toBe("");
+    expect(uploadDetails.getByRole<HTMLTextAreaElement>("textbox", { name: "Upload description" }).value).toBe("");
     expect(uploadDetails.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(true);
     expect(commands.uploadTransfer.start).not.toHaveBeenCalled();
     fireEvent.click(uploadDetails.getByRole("button", { name: "Cancel" }));
