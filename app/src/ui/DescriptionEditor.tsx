@@ -5,13 +5,14 @@ import { SymbolButton } from "./SymbolButton";
 import { ResetIcon, SaveIcon } from "./EditActionIcons";
 
 /** Shares field and action presentation; the caller owns admission and effects. */
-export function DescriptionEditor({ field, busy, saveDisabled, resetDisabled, save, reset, remoteDescription, children }: Readonly<{
+export function DescriptionEditor({ field, busy, saveDisabled, resetDisabled, save, reset, restoreAttempted = null, remoteDescription, children }: Readonly<{
   field: DescriptionFieldProps;
   busy: boolean;
   saveDisabled: boolean;
   resetDisabled: boolean;
   save: () => void;
   reset: () => void;
+  restoreAttempted?: (() => void) | null;
   remoteDescription?: string;
   children?: ReactNode;
 }>) {
@@ -27,8 +28,10 @@ export function DescriptionEditor({ field, busy, saveDisabled, resetDisabled, sa
         save();
         if (field.invalid) inputRef.current?.focus();
       }} />
-      <SymbolButton label="Reset" symbol={<ResetIcon />} busy={false} disabled={resetDisabled} onClick={reset} />
+      <SymbolButton label="Reset to saved description" symbol={<ResetIcon />} busy={false} disabled={resetDisabled} onClick={reset} />
     </DetailCardActions>
+    {restoreAttempted === null ? null :
+      <button type="button" onClick={restoreAttempted}>Restore attempted text to editor</button>}
     {remoteDescription === undefined ? null : <p>
       Current saved description: {remoteDescription}. Saving will replace the saved description.
     </p>}

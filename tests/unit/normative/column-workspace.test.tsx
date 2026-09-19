@@ -687,7 +687,7 @@ describe("ColumnWorkspace", () => {
       name: "Save description"
     });
     const resetDescription = within(jobDetails).getByRole("button", {
-      name: "Reset"
+      name: "Reset to saved description"
     });
     expect(saveDescription.classList.contains(
       "symbol-button"
@@ -2046,7 +2046,7 @@ describe("ColumnWorkspace", () => {
     expect(within(jobDetails).getByRole<HTMLTextAreaElement>("textbox", {
       name: "Job description"
     }).value).toBe("Unsent description survives creation navigation");
-    fireEvent.click(within(jobDetails).getByRole("button", { name: "Reset" }));
+    fireEvent.click(within(jobDetails).getByRole("button", { name: "Reset to saved description" }));
     expect(uploadsForJob.getByLabelText(offPageUpload)).toBeTruthy();
     expect(uploadsForJob.getAllByText("For this Job")).toHaveLength(2);
     expect(within(jobDetails).getByRole("button", { name: "Edit upload selection" })).toBeTruthy();

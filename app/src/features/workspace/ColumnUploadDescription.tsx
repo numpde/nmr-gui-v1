@@ -33,9 +33,9 @@ export function ColumnUploadDescription({ state, target, upload, ready, commands
     busy={matching !== null && busy} saveDisabled={!ready || busy || recovery || !editor.changed}
     resetDisabled={(matching !== null && (busy || recovery)) || !editor.changed}
     save={() => commands.save(target, editor.draft)} reset={editor.resetDraft}
+    restoreAttempted={matching?.status === "observed" && matching.description !== editor.draft
+      ? () => editor.changeDraft(matching.description) : null}
   >
-      {matching === null || matching.status !== "observed" || matching.description === editor.draft ? null :
-        <button type="button" onClick={() => editor.changeDraft(matching.description)}>Restore attempted description</button>}
     {state.status === "unconfirmed" && matching === null ? <p>Resolve the pending description update before saving another Upload.</p> : null}
     {recoveryControls}
   </DescriptionEditor>;
@@ -52,7 +52,7 @@ export function ColumnUploadDescriptionRecovery({ state, scope, ready, commands,
   const busy = uploadDescriptionIsActive(state);
   const content = <>
     {state.status === "unconfirmed" || state.status === "observed" ? <>
-      <p>{state.status === "unconfirmed" ? "Read the current description before deciding whether to save again."
+      <p>{state.status === "unconfirmed" ? "The earlier save is unconfirmed. Read the current description before saving again."
         : "The current description was read. The earlier save's outcome remains unknown."}</p>
       <InlineDisclosure label="Description recovery">
         <DetailFacts>
@@ -60,7 +60,7 @@ export function ColumnUploadDescriptionRecovery({ state, scope, ready, commands,
           <dt>Project</dt><dd><ColumnOpaqueIdentifier value={state.target.scope.projectRef} label="Recovery Project" /></dd>
           <dt>Signed by</dt><dd><ColumnOpaqueIdentifier value={state.target.scope.principalRef} label="Recovery user" /></dd>
         </DetailFacts>
-        <p>Forgetting recovery does not undo the update.</p>
+        <p>Forgetting recovery stops tracking this attempt. It does not undo the update.</p>
       </InlineDisclosure>
     </> : null}
     <DetailCardActions>

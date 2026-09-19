@@ -174,9 +174,8 @@ function SelectedJobDescriptionEditor({
         {...(editor.remoteChanged ? { remoteDescription: selected.currentDescription } : {})}
         busy={editor.busy} saveDisabled={editor.saveDisabled} resetDisabled={!editor.changed || editor.busy}
         save={() => actions.onSaveDescription(editor.draft)} reset={editor.resetDraft}
+        restoreAttempted={editor.restoreAttempted}
       >
-        {editor.restoreAttempted === null ? null :
-          <button type="button" onClick={editor.restoreAttempted}>Restore attempted description</button>}
         <div className="workflow-actions">
           {preparing ? (
             <button

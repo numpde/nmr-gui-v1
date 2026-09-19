@@ -5201,7 +5201,7 @@ describe("Workspace credential and signed workflows", () => {
     ) as HTMLTextAreaElement).value).toBe(initial.description);
     expect(screen.getByText(/Current saved description:/u)).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: "Reset" }));
+    await user.click(screen.getByRole("button", { name: "Reset to saved description" }));
     expect((screen.getByLabelText(
       "Job description"
     ) as HTMLTextAreaElement).value).toBe(laterRemoteDescription);

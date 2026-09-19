@@ -544,11 +544,10 @@ function ColumnJobDescriptionEditor({
       {...(editor.remoteChanged ? { remoteDescription: selected.currentDescription } : {})}
         busy={editor.busy} saveDisabled={editor.saveDisabled} resetDisabled={!editor.changed || editor.busy}
       save={() => actions.onSaveDescription(editor.draft)} reset={editor.resetDraft}
+      restoreAttempted={editor.restoreAttempted}
     >
       {selected.descriptionUpdate.kind === "preparing" ?
         <button type="button" onClick={actions.onCancelDescriptionPreparation}>Cancel preparation</button> : null}
-      {editor.restoreAttempted === null ? null :
-        <button type="button" onClick={editor.restoreAttempted}>Restore attempted description</button>}
       <span
         id="column-job-description-status"
         className="column-workspace__state-label"

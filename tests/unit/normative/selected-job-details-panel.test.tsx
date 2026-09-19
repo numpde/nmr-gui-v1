@@ -334,7 +334,7 @@ describe("SelectedJobDetailsPanel", () => {
     expect((description as HTMLTextAreaElement).value).toBe("Local draft");
     expect(screen.getByText(/Current saved description: Remote two/)).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: "Reset" }));
+    await user.click(screen.getByRole("button", { name: "Reset to saved description" }));
     expect((description as HTMLTextAreaElement).value).toBe("Remote two");
     expect(screen.queryByText(/Current saved description:/)).toBeNull();
   });
@@ -368,7 +368,7 @@ it("restores attempted text locally without replaying a recovered save", () => {
   }))} actions={bound} />);
   const input = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Job description" });
   expect(input.value).toBe("Read back");
-  fireEvent.click(screen.getByRole("button", { name: "Restore attempted description" }));
+  fireEvent.click(screen.getByRole("button", { name: "Restore attempted text to editor" }));
   expect(input.value).toBe("Attempted");
   expect(bound.onSaveDescription).not.toHaveBeenCalled();
 });
