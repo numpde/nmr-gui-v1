@@ -118,6 +118,7 @@ test("column workspace keeps stable column and action layout", {
       details.style.backgroundColor = submission.style.backgroundColor;
       details.style.transition = "none";
       const input = document.createElement("textarea");
+      input.className = "description-field";
       details.append(input);
       const analysisInput = document.createElement("article");
       analysisInput.className =
@@ -127,10 +128,12 @@ test("column workspace keeps stable column and action layout", {
       neutralDraft.className = "detail-card column-submission-card";
       const neutralCard = document.createElement("article");
       neutralCard.className = "detail-card";
+      neutralCard.style.color = "var(--color-message-error)";
       root.append(submission, details, analysisInput, neutralDraft, neutralCard);
       const initial = {
         submissionBackground: getComputedStyle(submission).backgroundColor,
         detailsBackground: getComputedStyle(details).backgroundColor,
+        detailsBorder: getComputedStyle(details).borderColor,
         submissionBorder: getComputedStyle(submission).borderColor,
         submissionBorderWidth: getComputedStyle(submission).borderWidth,
         submissionHeight: submission.getBoundingClientRect().height,
@@ -147,6 +150,10 @@ test("column workspace keeps stable column and action layout", {
         submissionBorderWidth: getComputedStyle(submission).borderWidth,
         submissionHeight: submission.getBoundingClientRect().height,
         detailsBorder: getComputedStyle(details).borderColor,
+        inputOutlineColor: getComputedStyle(input).outlineColor,
+        inputOutlineWidth: getComputedStyle(input).outlineWidth,
+        inputOutlineStyle: getComputedStyle(input).outlineStyle,
+        errorColor: getComputedStyle(neutralCard).color,
         detailsBorderWidth: getComputedStyle(details).borderWidth,
         detailsHeight: details.getBoundingClientRect().height
       };
@@ -169,7 +176,12 @@ test("column workspace keeps stable column and action layout", {
       draftCardStyles.neutral.ordinary);
     assert.equal(draftCardStyles.initial.submissionBorder, "rgb(183, 121, 31)");
     assert.equal(draftCardStyles.active.submissionBorder, "rgb(102, 85, 217)");
-    assert.equal(draftCardStyles.active.detailsBorder, "rgb(180, 35, 24)");
+    assert.equal(draftCardStyles.active.detailsBorder,
+      draftCardStyles.initial.detailsBorder);
+    assert.equal(draftCardStyles.active.inputOutlineColor,
+      draftCardStyles.active.errorColor);
+    assert.equal(draftCardStyles.active.inputOutlineWidth, "2px");
+    assert.equal(draftCardStyles.active.inputOutlineStyle, "solid");
     assert.equal(draftCardStyles.initial.submissionBorderWidth, "2px");
     assert.equal(draftCardStyles.active.submissionBorderWidth, "2px");
     assert.equal(draftCardStyles.initial.detailsBorderWidth,
