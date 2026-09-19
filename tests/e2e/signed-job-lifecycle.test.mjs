@@ -273,7 +273,9 @@ async function qualifyLostJobCreate(page, panel, description, specification) {
 
 async function openJob(page, jobRef) {
   await jobOption(page, jobRef).locator('input[name="selected-job"]').check();
-  await assertVisible(page.getByRole("region", { name: "Selected Job details" }));
+  const details = page.getByRole("region", { name: "Selected Job details" });
+  await assertVisible(details.getByLabel(jobRef, { exact: true }));
+  await assertVisible(details.getByLabel("Selected Job analysis input", { exact: true }));
 }
 
 async function updateDescription(page, jobRef, description) {
