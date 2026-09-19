@@ -14,12 +14,12 @@ it("reserves one operation slot until explicit read resolves uncertainty", () =>
   expect(controller.begin(other, upload, "another edit")).toBeUndefined();
   controller.settle(running, { status: "success", httpStatus: 200, response: upload });
   expect(controller.read().status).toBe("unconfirmed");
-  controller.observe(other, upload);
+  controller.observe(other);
   expect(controller.read().status).toBe("unconfirmed");
   const reimported = { ...target, scope: { ...target.scope, credentialRevision: 2 } };
-  controller.observe(reimported, { ...upload, description: "current saved value" });
+  controller.observe(reimported);
   expect(controller.read()).toMatchObject({ status: "observed", description: "attempted",
-    target: reimported, base: { description: "current saved value" } });
+    target: reimported });
   expect(controller.begin(other, upload, "another edit")).toBeDefined();
 });
 

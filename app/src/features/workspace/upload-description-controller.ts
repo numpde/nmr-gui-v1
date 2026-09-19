@@ -35,11 +35,10 @@ export function createUploadDescriptionController() {
       state.publish(result.status === "success" ? { status: "idle" }
         : { ...candidate, status: result.status === "unconfirmed" ? "unconfirmed" : "rejected", message: result.message });
     },
-    observe: (target: SelectedUploadTarget, upload: UploadMetadata) => {
+    observe: (target: SelectedUploadTarget) => {
       const current = state.read();
       if (current.status !== "unconfirmed" || !sameUploadResource(current.target, target)) return;
-      state.publish({ ...current, status: "observed", target, base: upload,
-        message: "Current description read. The earlier save's outcome remains unknown." });
+      state.publish({ ...current, status: "observed", target });
     },
     interrupt,
     resetForContext: () => {

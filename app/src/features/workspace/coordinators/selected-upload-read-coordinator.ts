@@ -22,7 +22,7 @@ export function createSelectedUploadReadCoordinator(ports: Readonly<{
   selected: (target: SelectedUploadTarget) => void;
   blocked: (target: SelectedUploadTarget) => boolean;
   reconcileDirectory: (target: SelectedUploadTarget, upload: import("../../../api/upload-metadata").UploadMetadata) => void;
-  observed: (target: SelectedUploadTarget, upload: import("../../../api/upload-metadata").UploadMetadata) => void;
+  observed: (target: SelectedUploadTarget) => void;
 }>) {
   function select(target: SelectedUploadTarget): void {
     if (ports.blocked(target)) return;
@@ -46,7 +46,7 @@ export function createSelectedUploadReadCoordinator(ports: Readonly<{
           ? result : discoveryFailureFromResult(result, renderSecrets));
         if (settled?.status === "error") ports.reportIssue(`Upload ${target.uploadRef}: ${settled.message}`);
         if (settled?.status === "success" && result.status === "success") {
-          ports.observed(target, result.response);
+          ports.observed(target);
           ports.reconcileDirectory(target, result.response);
         }
         return developerSnapshotFromResult(result, renderSecrets);

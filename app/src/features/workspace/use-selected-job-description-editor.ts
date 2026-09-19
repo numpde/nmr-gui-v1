@@ -13,7 +13,6 @@ export type SelectedJobDescriptionEditor = Readonly<{
   invalid: boolean;
   remoteChanged: boolean;
   saveDisabled: boolean;
-  saveLabel: "Save description";
   statusMessage: string;
   recovery: JobDescriptionRecoveryView | Extract<
     SelectedJobDescriptionUpdateView,
@@ -50,7 +49,6 @@ export function useSelectedJobDescriptionEditor(
       notTracked !== null ||
       !changed ||
       unconfirmed !== null,
-    saveLabel: "Save description",
     statusMessage: unconfirmed !== null
       ? "Read the current description before saving again."
       : notTracked !== null ? "Resume recovery to read the current description before saving again." : "",
