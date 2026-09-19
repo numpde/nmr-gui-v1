@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 
-/** Owns unsent text for one mounted resource; saved observations remain external. */
+/**
+ * Follows saved observations until edited, then preserves unsent text across refreshes.
+ * The caller must remount the editor when resource or credential identity changes.
+ */
 export function useDescriptionDraft(saved: string) {
   const [editor, setEditor] = useState(() => ({
     draft: saved,

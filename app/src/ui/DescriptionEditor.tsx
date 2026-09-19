@@ -4,7 +4,7 @@ import { DetailCardActions } from "./DetailCardHeader";
 import { SymbolButton } from "./SymbolButton";
 import { ResetIcon, SaveIcon } from "./EditActionIcons";
 
-/** Shares field and action presentation; the caller owns admission and effects. */
+/** Shares field, action presentation and focus; the caller owns admission and mutation effects. */
 export function DescriptionEditor({ field, busy, saveDisabled, resetDisabled, save, reset, restoreAttempted = null, remoteDescription, children }: Readonly<{
   field: DescriptionFieldProps;
   busy: boolean;

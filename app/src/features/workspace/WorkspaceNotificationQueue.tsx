@@ -1,3 +1,4 @@
+/** Presents accepted outcomes; notification lifetime and focus do not alter operation recovery. */
 import "./notification-queue.css";
 import { useEffect, useRef, useState } from "react";
 
@@ -42,6 +43,7 @@ export function WorkspaceNotificationQueue({
       ({ id }) => !previousIds.has(id)
     );
     previousNotificationIds.current = new Set(queue.map(({ id }) => id));
+    // Keep the live-region content on dismissal so surviving messages are not announced again.
     if (newlyAdded.length > 0) setAnnouncements(newlyAdded);
   }, [queue]);
 
@@ -57,6 +59,7 @@ export function WorkspaceNotificationQueue({
     return () => document.removeEventListener("focusin", trackFocus);
   }, []);
 
+  /** Restore only an explicitly dismissed control's focus; expiration must not move it. */
   function dismissAndRestoreFocus(notificationId: string): void {
     const focused = document.activeElement;
     const ownedFocus = focused instanceof HTMLElement && focused.dataset.notificationId === notificationId;
@@ -66,6 +69,7 @@ export function WorkspaceNotificationQueue({
     dismiss(notificationId);
     if (!ownedFocus) return;
     window.requestAnimationFrame(() => {
+      // Wait for removal, but respect any focus move made before this frame runs.
       if (document.activeElement !== document.body && document.activeElement !== focused) return;
       const buttons = host.current?.querySelectorAll<HTMLButtonElement>("button[data-notification-id]");
       const neighbor = Array.from(buttons ?? []).find(button => button.dataset.notificationId === next?.id);

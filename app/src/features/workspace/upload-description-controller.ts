@@ -35,6 +35,8 @@ export function createUploadDescriptionController() {
       state.publish(result.status === "success" ? { status: "idle" }
         : { ...candidate, status: result.status === "unconfirmed" ? "unconfirmed" : "rejected", message: result.message });
     },
+    // After an unconfirmed save, an accepted point read permits another explicit save. It cannot prove
+    // the earlier PATCH's outcome, so keep its attempted text available for restoration.
     observe: (target: SelectedUploadTarget) => {
       const current = state.read();
       if (current.status !== "unconfirmed" || !sameUploadResource(current.target, target)) return;
