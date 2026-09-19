@@ -2000,6 +2000,9 @@ describe("ColumnWorkspace", () => {
     expect(screen.queryByRole("button", {
       name: "Select Job submission"
     })).toBeNull();
+    fireEvent.change(within(jobDetails).getByRole("textbox", { name: "Job description" }), {
+      target: { value: "Unsent description survives creation navigation" }
+    });
     fireEvent.click(addJobButton);
     expect(addJobButton.disabled).toBe(true);
     let newJobSelection = screen.getByRole("button", {
@@ -2022,6 +2025,10 @@ describe("ColumnWorkspace", () => {
     });
     expect(draftDescription).toBe(document.activeElement);
     fireEvent.click(jobSelection);
+    expect(within(jobDetails).getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Job description"
+    }).value).toBe("Unsent description survives creation navigation");
+    fireEvent.click(within(jobDetails).getByRole("button", { name: "Reset" }));
     expect(uploadsForJob.getByLabelText(offPageUpload)).toBeTruthy();
     expect(uploadsForJob.getAllByText("For this Job")).toHaveLength(2);
     expect(within(jobDetails).getByRole("button", { name: "Edit upload selection" })).toBeTruthy();

@@ -169,47 +169,37 @@ export function ColumnJobDetails({
   return (
     <div className="column-workspace__content" data-horizontal-pan-background>
       <ColumnProviderSelectionRecovery recovery={providerSelection.recovery} jobDisplayed={providerSelection.visible} />
-      {target === "job-create" ? (
-        <JobCreateDetails
-          model={jobCreate.model}
-          actions={jobCreate.actions}
+      {unrelatedRecovery === null ? null : <JobDescriptionRecovery
+        recovery={unrelatedRecovery} actions={selectedJob.actions}
+      />}
+      {target !== "job-create" ? null : <JobCreateDetails
+        model={jobCreate.model}
+        actions={jobCreate.actions}
+        identityColorKey={identityColorKey}
+        {...(onDiscardDraft === undefined ? {} : { onDiscardDraft })}
+      />}
+      {target === "selected-job" && selected === null && unrelatedRecovery === null &&
+        !cancellationVisible &&
+        (deletionModel.kind === "hidden" || deletionModel.kind === "committed") &&
+        visibleStateUpdate === null
+        ? <ColumnStateIndicator kind="unknown" label="Job details unknown." /> : null}
+      {selected === null ? null : (
+        <SelectedJobDetails
+          key={selected.resourceKey}
+          selected={selected}
+          visible={target === "selected-job"}
           identityColorKey={identityColorKey}
-          {...(onDiscardDraft === undefined ? {} : { onDiscardDraft })}
+          inputIsLoading={selectedJobInputIsLoading}
+          manualReadStatus={manualReadStatus}
+          outcomeReporting={outcomeReporting}
+          actions={selectedJob.actions}
+          providerSelection={providerSelection}
+          providerSelectionActions={providerSelectionActions}
+          providerSelectionEditActions={providerSelectionEditActions}
+          newFromSelected={newFromSelected}
+          lifecycleActions={lifecycleActions}
+          attachments={attachments}
         />
-      ) : (
-        <>
-          {unrelatedRecovery === null ? null : (
-            <JobDescriptionRecovery
-              recovery={unrelatedRecovery}
-              actions={selectedJob.actions}
-            />
-          )}
-          {selected === null && unrelatedRecovery === null &&
-            !cancellationVisible &&
-            (deletionModel.kind === "hidden" ||
-              deletionModel.kind === "committed") &&
-            visibleStateUpdate === null ? (
-            <ColumnStateIndicator kind="unknown" label="Job details unknown." />
-          ) : (
-            selected === null ? null : (
-              <SelectedJobDetails
-                key={selected.resourceKey}
-                selected={selected}
-                identityColorKey={identityColorKey}
-                inputIsLoading={selectedJobInputIsLoading}
-                manualReadStatus={manualReadStatus}
-                outcomeReporting={outcomeReporting}
-                actions={selectedJob.actions}
-                providerSelection={providerSelection}
-                providerSelectionActions={providerSelectionActions}
-                providerSelectionEditActions={providerSelectionEditActions}
-                newFromSelected={newFromSelected}
-                lifecycleActions={lifecycleActions}
-                attachments={attachments}
-              />
-            )
-          )}
-        </>
       )}
       {target === "selected-job" && selected !== null ? null : <>
         {attachments}
@@ -440,6 +430,7 @@ function columnJobCreateBlockedMessage(
 
 function SelectedJobDetails({
   selected,
+  visible,
   identityColorKey,
   inputIsLoading,
   manualReadStatus,
@@ -453,6 +444,7 @@ function SelectedJobDetails({
   attachments
 }: Readonly<{
   selected: SelectedJobDetailsView;
+  visible: boolean;
   identityColorKey: number;
   inputIsLoading: boolean;
   manualReadStatus: SelectedJobManualReadStatus;
@@ -472,6 +464,7 @@ function SelectedJobDetails({
     selected,
     outcomeReporting
   );
+  if (!visible) return null;
   const newFromSelectedDisabled = newFromSelected.disabled ||
     descriptionEditor.changed;
   const jobAnalysisColor = analysisIdentityColor(

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useDescriptionDraft } from "./use-description-draft";
 
 import type {
   JobDescriptionRecoveryView,
@@ -6,11 +6,6 @@ import type {
   SelectedJobDetailsView
 } from "./selected-job-details-panel-model";
 import type { WorkspaceOutcomeReporting } from "./workspace-view";
-
-type DescriptionEditorState = Readonly<{
-  draft: string;
-  editBase: string | null;
-}>;
 
 export type SelectedJobDescriptionEditor = Readonly<{
   draft: string;
@@ -35,24 +30,8 @@ export function useSelectedJobDescriptionEditor(
   outcomeReporting: WorkspaceOutcomeReporting
 ): SelectedJobDescriptionEditor {
   const currentDescription = selected.currentDescription;
-  const [editor, setEditor] = useState<DescriptionEditorState>(() => ({
-    draft: currentDescription,
-    editBase: null
-  }));
-  const { draft, editBase } = editor;
-
-  useEffect(() => {
-    setEditor((current) => {
-      if (current.editBase === null) {
-        return current.draft === currentDescription
-          ? current
-          : { draft: currentDescription, editBase: null };
-      }
-      return current.draft === currentDescription
-        ? { draft: currentDescription, editBase: null }
-        : current;
-    });
-  }, [currentDescription]);
+  const editor = useDescriptionDraft(currentDescription);
+  const { draft, changed } = editor;
 
   const update = selected.descriptionUpdate;
   const unconfirmed = update.kind === "unconfirmed" ? update : null;
@@ -60,7 +39,6 @@ export function useSelectedJobDescriptionEditor(
   const preparing = update.kind === "preparing";
   const running = update.kind === "running";
   const busy = preparing || running;
-  const changed = draft !== currentDescription;
 
   return {
     draft,
@@ -68,9 +46,7 @@ export function useSelectedJobDescriptionEditor(
     changed,
     invalid: update.kind === "input-invalid" &&
       draft === update.attemptedDescription,
-    remoteChanged: editBase !== null &&
-      currentDescription !== editBase &&
-      changed,
+    remoteChanged: editor.remoteChanged,
     remoteChangeMessage: `Current saved description: ${currentDescription}. Your draft is preserved. Saving will replace the saved description.`,
     saveDisabled: selected.descriptionUpdateBlocked ||
       busy ||
@@ -86,16 +62,8 @@ export function useSelectedJobDescriptionEditor(
         outcomeReporting
       ),
     recovery: unconfirmed ?? notTracked,
-    changeDraft: (nextDraft) => setEditor((current) => ({
-      draft: nextDraft,
-      editBase: nextDraft === currentDescription
-        ? null
-        : current.editBase ?? currentDescription
-    })),
-    resetDraft: () => setEditor({
-      draft: currentDescription,
-      editBase: null
-    })
+    changeDraft: editor.changeDraft,
+    resetDraft: editor.resetDraft
   };
 }
 
