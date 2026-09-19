@@ -41,8 +41,8 @@ export function ColumnUploadDescription({ state, target, upload, ready, commands
 }
 
 /** Remains reachable while creation or another Upload is displayed. */
-export function ColumnUploadDescriptionRecovery({ state, scope, ready, commands, reads, inline = false }: Readonly<{
-  state: UploadDescriptionState; scope: ProjectRequestScope | undefined; ready: boolean; inline?: boolean;
+export function ColumnUploadDescriptionRecovery({ state, scope, ready, commands, reads, reading, inline = false }: Readonly<{
+  state: UploadDescriptionState; scope: ProjectRequestScope | undefined; ready: boolean; reading: boolean; inline?: boolean;
   commands: WorkspaceCommands["uploadDescription"]; reads: WorkspaceCommands["selectedUpload"];
 }>) {
   if (state.status === "idle" || state.status === "rejected") return null;
@@ -64,7 +64,7 @@ export function ColumnUploadDescriptionRecovery({ state, scope, ready, commands,
     </> : null}
     <DetailCardActions>
       {state.status === "unconfirmed" || state.status === "observed" ?
-        <button type="button" disabled={!ready || !sameContext}
+        <button type="button" disabled={!ready || !sameContext || reading} aria-busy={reading}
           onClick={() => scope !== undefined && reads.select({ ...state.target, scope })}>Read current description</button> : null}
       {busy ? <ColumnOperationInterruptionButton
         label={state.status === "preparing" ? "Cancel preparation" : "Stop waiting"}

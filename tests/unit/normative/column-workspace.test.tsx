@@ -560,9 +560,16 @@ describe("ColumnWorkspace", () => {
         contentHash: null, finalizedAt: null
       }
     } }} commands={commands} />);
-    fireEvent.click(uploadDetails.getByRole("button", { name: "Show selected Upload" }));
+    expect(uploadDetails.getByRole<HTMLButtonElement>("button", { name: "Refresh Upload details" }).disabled).toBe(true);
+    const selectedUploadCard = uploads.getByRole("button", { name: `Show Upload ${uploadRef}` });
+    expect(selectedUploadCard.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(selectedUploadCard);
+    expect(selectedUploadCard.getAttribute("aria-pressed")).toBe("true");
+    expect(commands.selectedUpload.select).not.toHaveBeenCalled();
+    expect(uploadDetails.getByRole<HTMLButtonElement>("button", { name: "Refresh Upload details" }).disabled).toBe(false);
     expect(uploadDetails.queryByRole("button", { name: "Upload file" })).toBeNull();
-    fireEvent.click(uploads.getByRole("button", { name: "Show Upload draft" }));
+    fireEvent.click(uploads.getByRole("button", { name: "Select Upload submission" }));
+    expect(selectedUploadCard.getAttribute("aria-pressed")).toBe("false");
     expect(uploadDetails.getByRole<HTMLTextAreaElement>("textbox", { name: "New Upload description" }).value).toBe("Local description");
     expect(uploadDetails.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(false);
     fireEvent.click(uploadDetails.getByRole("button", { name: "Cancel" }));

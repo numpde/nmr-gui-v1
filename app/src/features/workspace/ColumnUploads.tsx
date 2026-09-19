@@ -18,8 +18,9 @@ import { DetailFacts } from "../../ui/DetailFacts";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { formatByteCount } from "../../ui/format-byte-count";
 
-export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUploadCommands, ready, identityColorKey, selected, onSelect }: Readonly<{
+export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUploadCommands, ready, identityColorKey, selected, selectedVisible, onSelect }: Readonly<{
   selected: SelectedUploadState;
+  selectedVisible: boolean;
   onSelect: (target: SelectedUploadTarget) => void;
   identityColorKey: number;
   state: UploadDirectoryState;
@@ -34,20 +35,22 @@ export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUp
     ? state : undefined;
   const loadedUploads = uploadDirectoryItemsForScope(state, scope);
   const jobScope = job === undefined ? undefined : jobRequestScope(job.target.scope, job.target.selection);
+  const selectedInScope = selected.status !== "idle" && scope !== undefined && sameProjectRequestScope(selected.target.scope, scope)
+    ? selected : undefined;
+  const currentSelected = selectedInScope?.status === "success" ? selectedInScope.upload : undefined;
   const uploads = [...loadedUploads, ...jobUploadSetAddedUploads(jobUploadSet, jobScope).filter((added) =>
     !loadedUploads.some((upload) => upload.uploadRef === added.uploadRef))];
+  if (currentSelected !== undefined && !uploads.some(upload => upload.uploadRef === currentSelected.uploadRef)) uploads.push(currentSelected);
   const refs = jobUploadSetObservedRefs(jobUploadSet, jobScope);
-  const inventory = new Set([...(refs ?? []), ...(jobUploadSetDisplayedRefs(jobUploadSet, jobScope) ?? []),
+  const inventory = new Set([...(selectedInScope === undefined ? [] : [selectedInScope.target.uploadRef]), ...(refs ?? []), ...(jobUploadSetDisplayedRefs(jobUploadSet, jobScope) ?? []),
     ...(refs !== undefined && "uploadRefs" in jobUploadSet.view ? jobUploadSet.view.uploadRefs : [])]);
   const offPageRefs = [...inventory].filter((ref) => !uploads.some((upload) => upload.uploadRef === ref));
-  const currentSelected = selected.status === "success" && scope !== undefined && sameProjectRequestScope(selected.target.scope, scope)
-    ? selected.upload : undefined;
   const descriptionFor = (uploadRef: SelectedUploadTarget["uploadRef"]) => currentSelected?.uploadRef === uploadRef
     ? currentSelected.description : loadedUploads.find(upload => upload.uploadRef === uploadRef)?.description ?? "";
   const nextPage = uploadDirectoryPageTarget(state);
   function activation(uploadRef: SelectedUploadTarget["uploadRef"]) {
-    return { label: `Show Upload ${uploadRef}`, disabled: !ready || scope === undefined,
-      selected: selected.status !== "idle" && selected.target.uploadRef === uploadRef,
+    return { label: `Show Upload ${uploadRef}`, disabled: scope === undefined || (!ready && selectedInScope?.target.uploadRef !== uploadRef),
+      selected: selectedVisible && selectedInScope?.target.uploadRef === uploadRef,
       onActivate: () => { if (scope !== undefined) onSelect({ scope, uploadRef }); } };
   }
   return <>

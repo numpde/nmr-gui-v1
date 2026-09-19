@@ -64,7 +64,7 @@ export function ColumnJobCard({
     activation={activation}
     {...(identityColor === undefined ? {} : { identityColor })}
     {...(source.kind === "submission"
-      ? { className: "column-job-card--submission" }
+      ? { className: "column-submission-card" }
       : {})}
     heading={(
       <CompactCardHeading

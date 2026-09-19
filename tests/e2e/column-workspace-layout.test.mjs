@@ -105,7 +105,7 @@ test("column workspace keeps stable column and action layout", {
       const submission = document.createElement("article");
       submission.className =
         "detail-card column-workspace__interactive-card " +
-        "column-job-card--submission";
+        "column-submission-card";
       submission.style.backgroundColor = "oklch(97.5% 0.035 120deg)";
       submission.style.transition = "none";
       const activation = document.createElement("button");
@@ -124,7 +124,7 @@ test("column workspace keeps stable column and action layout", {
         "detail-card job-details-cards__analysis-input";
       analysisInput.dataset.jobDetailsVariant = "draft";
       const neutralDraft = document.createElement("article");
-      neutralDraft.className = "detail-card column-job-card--submission";
+      neutralDraft.className = "detail-card column-submission-card";
       const neutralCard = document.createElement("article");
       neutralCard.className = "detail-card";
       root.append(submission, details, analysisInput, neutralDraft, neutralCard);

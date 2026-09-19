@@ -1,4 +1,5 @@
-import { sameUploadResource } from "./selected-upload-state";
+import { ColumnUploadSubmissionCard } from "./ColumnUploadSubmissionCard";
+import { sameUploadResource, sameUploadTarget } from "./selected-upload-state";
 import { uploadDeletionIsBlocked, uploadDescriptionBlocksRead } from "./upload-operation-admission";
 import { ColumnUploadDeletion, ColumnUploadDeletionAction } from "./ColumnUploadDeletion";
 import { ColumnUploadDownload, ColumnUploadDownloadAction } from "./ColumnUploadDownload";
@@ -822,7 +823,12 @@ function ColumnWorkspaceControls({
   const descriptionRecoveryInline = uploadDetailsTarget === "selected" &&
     snapshot.selectedUpload.status !== "idle" && snapshot.selectedUpload.upload !== undefined &&
     snapshot.uploadDescription.status !== "idle" && sameUploadResource(snapshot.selectedUpload.target, snapshot.uploadDescription.target);
+  const uploadRecoveryVisible = (snapshot.uploadDescription.status !== "idle" && snapshot.uploadDescription.status !== "rejected") ||
+    snapshot.uploadDeletion.status !== "idle" ||
+    (snapshot.uploadDownload.status !== "idle" && snapshot.uploadDownload.status !== "saved" && snapshot.uploadDownload.status !== "failed");
   const descriptionRecovery = <ColumnUploadDescriptionRecovery state={snapshot.uploadDescription}
+    reading={snapshot.selectedUpload.status === "running" && snapshot.uploadDescription.status !== "idle" &&
+      sameUploadResource(snapshot.selectedUpload.target, snapshot.uploadDescription.target)}
     inline={descriptionRecoveryInline} scope={projectScope} ready={snapshot.signingReadiness === "ready"}
     commands={commands.uploadDescription} reads={{ ...commands.selectedUpload, select: (target) => {
       commands.selectedUpload.select(target);
@@ -1104,12 +1110,14 @@ function ColumnWorkspaceControls({
           }} />
       </>}>
         <div className="column-workspace__content" data-horizontal-pan-background>
-          {!uploadFormOpen && !uploadTransferActive ? null : <button type="button"
-            onClick={() => { setUploadDetailsTarget("creation"); revealRelevantColumn("upload-draft-opened"); }}>
-            {uploadTransferActive ? "Show Upload transfer" : "Show Upload draft"}
-          </button>}
-          <ColumnUploads selected={snapshot.selectedUpload} onSelect={(target) => {
-            commands.selectedUpload.select(target); setUploadDetailsTarget("selected"); revealRelevantColumn("upload-selected");
+          {!uploadFormOpen && !uploadTransferActive ? null : <ColumnUploadSubmissionCard state={snapshot.uploadTransfer}
+            activation={{ label: "Select Upload submission", selected: uploadDetailsTarget === "creation", disabled: false,
+              onActivate: () => { setUploadDetailsTarget("creation"); revealRelevantColumn("upload-draft-opened"); } }} />}
+          <ColumnUploads selectedVisible={uploadDetailsTarget === "selected"} selected={snapshot.selectedUpload} onSelect={(target) => {
+            if (snapshot.selectedUpload.status === "idle" || !sameUploadTarget(snapshot.selectedUpload.target, target)) {
+              commands.selectedUpload.select(target);
+            }
+            setUploadDetailsTarget("selected"); revealRelevantColumn("upload-selected");
           }} identityColorKey={identityColorKey} state={snapshot.uploads} scope={snapshot.projectScope.currentScope} commands={commands.uploads}
             job={displayedJob} jobUploadSet={snapshot.jobScoped.uploadSet} jobUploadCommands={jobUploadCommands}
             ready={snapshot.signingReadiness === "ready"} />
@@ -1129,10 +1137,8 @@ function ColumnWorkspaceControls({
             ready={snapshot.signingReadiness === "ready" && !uploadDeletionIsActive(snapshot.uploadDeletion)} commands={commands.uploadTransfer}
             onCancel={() => { setUploadFormOpen(false); setUploadDetailsTarget("selected"); }} />}
           </div>
-          {uploadDetailsTarget !== "creation" || snapshot.selectedUpload.status === "idle" ? null :
-            <button type="button" onClick={() => setUploadDetailsTarget("selected")}>Show selected Upload</button>}
           <div className="column-upload-stack" hidden={uploadDetailsTarget !== "selected"}>
-          <ColumnUploadDetails state={snapshot.selectedUpload} identityColorKey={identityColorKey}
+          {snapshot.selectedUpload.status === "idle" && uploadRecoveryVisible ? null : <ColumnUploadDetails state={snapshot.selectedUpload} identityColorKey={identityColorKey}
             description={snapshot.selectedUpload.status === "idle" || snapshot.selectedUpload.upload === undefined ? null :
               <ColumnUploadDescription
                 key={JSON.stringify([snapshot.selectedUpload.target.scope.apiOrigin, snapshot.selectedUpload.target.scope.principalRef,
@@ -1152,7 +1158,7 @@ function ColumnWorkspaceControls({
               commands={commands.uploadDeletion} />
               <ColumnUploadDownloadAction selected={snapshot.selectedUpload} state={snapshot.uploadDownload}
                 deletion={snapshot.uploadDeletion} ready={snapshot.signingReadiness === "ready"} commands={commands.uploadDownload} />
-            </div>} />
+            </div>} />}
           </div>
           {descriptionRecoveryInline ? null : descriptionRecovery}
           {snapshot.uploadDeletion.status === "idle" ? null : <ColumnUploadDeletion state={snapshot.uploadDeletion}

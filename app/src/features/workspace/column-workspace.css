@@ -308,7 +308,7 @@
   padding: 0;
 }
 
-.column-job-card--submission {
+.column-submission-card {
   border-color: var(--column-draft-border-color);
   border-width: var(--column-draft-border-width);
 }
