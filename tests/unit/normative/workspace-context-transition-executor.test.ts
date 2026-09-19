@@ -1,3 +1,6 @@
+import { createUploadDescriptionController } from "../../../src/features/workspace/upload-description-controller";
+import { createUploadDeletionController } from "../../../src/features/workspace/upload-deletion-controller";
+import type { UploadMetadata, UploadRef } from "../../../src/api/upload-metadata";
 import { describe, expect, it, vi } from "vitest";
 
 import { requireJobRef } from "../../../src/api/job-ref";
@@ -215,9 +218,9 @@ function makePorts(overrides: MakePortsOverrides = {}): WorkspaceContextTransiti
   }));
   const consequenceControllerDefaults: WorkspaceContextTransitionExecutorPorts["consequenceControllers"] = {
     jobUploadSetController: { resetForContext: vi.fn() },
-    uploadTransferController: { interrupt: vi.fn() },
+    uploadTransferController: { read: () => ({ status: "idle" }), interrupt: vi.fn() },
     uploadDeletionController: { interrupt: vi.fn() },
-    uploadDescriptionController: { resetForContext: vi.fn() },
+    uploadDescriptionController: { read: () => ({ status: "idle" }), resetForContext: vi.fn() },
     uploadDownloadController: { interrupt: vi.fn() },
     selectedUploadController: { reset: vi.fn() },
     uploadDirectoryController: { reset: vi.fn() },
@@ -228,6 +231,7 @@ function makePorts(overrides: MakePortsOverrides = {}): WorkspaceContextTransiti
     jobDirectoryController: { reset: vi.fn() },
     jobProviderSelectionController: { resetForContext: vi.fn() },
     jobDescriptionUpdateController: {
+      read: () => ({ status: "idle" }),
       resetForContext: vi.fn(),
       clearResolvedFeedback: vi.fn()
     },
@@ -257,6 +261,7 @@ function makePorts(overrides: MakePortsOverrides = {}): WorkspaceContextTransiti
   };
 
   return {
+    reportIssue: vi.fn(),
     cancelMany: overrides.cancelMany ?? vi.fn(),
     readCurrentJobScope: overrides.readCurrentJobScope ?? vi.fn(() => JOB_SCOPE),
     readCurrentJobCreateWorkflow: overrides.readCurrentJobCreateWorkflow ?? vi.fn(() => makeJobCreateWorkflow()),
@@ -271,3 +276,34 @@ function makePorts(overrides: MakePortsOverrides = {}): WorkspaceContextTransiti
     }
   };
 }
+
+
+it.each(["preparing", "running"] as const)("reports context interruption only after description handoff: %s", phase => {
+  const controller = createUploadDescriptionController();
+  const upload = { uploadRef: `upload:sha256:${"a".repeat(64)}` as UploadRef, description: "Original" } as UploadMetadata;
+  const target = { scope: PROJECT_SCOPE, uploadRef: upload.uploadRef };
+  const attempt = controller.begin(target, upload, "Attempted")!;
+  if (phase === "running") controller.handoff(attempt);
+  const ports = makePorts({ consequenceControllers: { uploadDescriptionController: controller } });
+  const executor = createWorkspaceContextTransitionExecutor(ports);
+  const plan: WorkspaceContextTransitionPlan = { requestOwners: ["upload-description"],
+    consequences: [{ kind: "reset-upload-description" }], followUps: [] };
+  executor.execute(plan);
+  executor.execute(plan);
+  if (phase === "preparing") expect(ports.reportIssue).not.toHaveBeenCalled();
+  else expect(ports.reportIssue).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(`Upload ${target.uploadRef}:`));
+});
+
+it("reports an interrupted deletion once using its original target", () => {
+  const controller = createUploadDeletionController();
+  const upload = { uploadRef: `upload:sha256:${"a".repeat(64)}` as UploadRef } as UploadMetadata;
+  controller.handoff(controller.begin({ scope: PROJECT_SCOPE, upload })!);
+  const ports = makePorts({ consequenceControllers: { uploadDeletionController: controller },
+    readCurrentJobScope: () => ({ ...JOB_SCOPE, projectRef: projectRef("project:other") }) });
+  const executor = createWorkspaceContextTransitionExecutor(ports);
+  const plan: WorkspaceContextTransitionPlan = { requestOwners: ["upload-deletion"],
+    consequences: [{ kind: "interrupt-upload-deletion" }], followUps: [] };
+  executor.execute(plan);
+  executor.execute(plan);
+  expect(ports.reportIssue).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(`Upload ${upload.uploadRef}:`));
+});

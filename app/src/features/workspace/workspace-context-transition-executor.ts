@@ -1,3 +1,8 @@
+import type { UploadTransferState } from "./upload-transfer-state";
+import type { UploadDeletionRecovery } from "./upload-deletion-state";
+import type { UploadDescriptionState } from "./upload-description-state";
+import type { JobDescriptionUpdateState } from "./job-description-update-state";
+import { jobCreateMessage } from "./job-create-workflow";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import type { SignedRequestOwner } from "./request-lifetime";
 import {
@@ -15,15 +20,16 @@ import type { JobRequestScope } from "./job-request-scope";
 import type { SelectedJob } from "./selected-job-state";
 
 export type WorkspaceContextTransitionExecutorPorts = Readonly<{
+  reportIssue: (message: string) => void;
   cancelMany: (owners: readonly SignedRequestOwner[]) => void;
   readCurrentJobScope: () => JobRequestScope | undefined;
   readCurrentJobCreateWorkflow: () => JobCreateWorkflow;
   createJobSubmissionIdentity: () => JobCreateIdentity;
   consequenceControllers: Readonly<{
     jobUploadSetController: Readonly<{ resetForContext: () => void }>;
-    uploadTransferController: Readonly<{ interrupt: () => void }>;
-    uploadDeletionController: Readonly<{ interrupt: () => void }>;
-    uploadDescriptionController: Readonly<{ resetForContext: () => void }>;
+    uploadTransferController: Readonly<{ read: () => UploadTransferState; interrupt: () => void }>;
+    uploadDeletionController: Readonly<{ interrupt: () => UploadDeletionRecovery | undefined }>;
+    uploadDescriptionController: Readonly<{ read: () => UploadDescriptionState; resetForContext: () => void }>;
     uploadDownloadController: Readonly<{ interrupt: () => void }>;
     selectedUploadController: Readonly<{ reset: () => void }>;
     uploadDirectoryController: Readonly<{ reset: () => unknown }>;
@@ -38,6 +44,7 @@ export type WorkspaceContextTransitionExecutorPorts = Readonly<{
       ) => unknown;
     }>;
     jobDescriptionUpdateController: Readonly<{
+      read: () => JobDescriptionUpdateState;
       resetForContext: (
         reason: "credential-change" | "origin-change"
       ) => unknown;
@@ -106,7 +113,13 @@ function executeConsequence(
     return;
   }
   if (consequence.kind === "reset-upload-description") {
-    ports.consequenceControllers.uploadDescriptionController.resetForContext();
+    const controller = ports.consequenceControllers.uploadDescriptionController;
+    const before = controller.read();
+    controller.resetForContext();
+    const after = controller.read();
+    if (before.status === "running" && after.status === "unconfirmed") {
+      ports.reportIssue(`Upload ${before.target.uploadRef}: ${after.message}`);
+    }
     return;
   }
   if (consequence.kind === "interrupt-upload-download") {
@@ -122,11 +135,21 @@ function executeConsequence(
     return;
   }
   if (consequence.kind === "interrupt-upload-deletion") {
-    ports.consequenceControllers.uploadDeletionController.interrupt();
+    const recovery = ports.consequenceControllers.uploadDeletionController.interrupt();
+    if (recovery !== undefined) ports.reportIssue(`Upload ${recovery.target.upload.uploadRef}: ${recovery.message}`);
     return;
   }
   if (consequence.kind === "interrupt-upload-transfer") {
-    ports.consequenceControllers.uploadTransferController.interrupt();
+    const controller = ports.consequenceControllers.uploadTransferController;
+    const before = controller.read();
+    controller.interrupt();
+    const after = controller.read();
+    if (before.status === "running" && after.status === "recovery") {
+      const target = before.step.kind === "reserve"
+        ? `Upload ${before.transfer.file.name} in Project ${before.transfer.scope.projectRef}`
+        : `Upload ${before.step.upload.uploadRef}`;
+      ports.reportIssue(`${target}: ${after.failure.message}`);
+    }
     return;
   }
   if (consequence.kind === "reset-project-directory") {
@@ -150,7 +173,13 @@ function executeConsequence(
     return;
   }
   if (consequence.kind === "reset-job-description-update") {
-    ports.consequenceControllers.jobDescriptionUpdateController.resetForContext(consequence.reason);
+    const controller = ports.consequenceControllers.jobDescriptionUpdateController;
+    const before = controller.read();
+    controller.resetForContext(consequence.reason);
+    const after = controller.read();
+    if (before.status === "running" && after.status === "unconfirmed") {
+      ports.reportIssue(`Job ${after.jobRef}: ${after.message}`);
+    }
     return;
   }
   if (consequence.kind === "clear-resolved-job-description-update") {
@@ -194,11 +223,16 @@ function executeConsequence(
     return;
   }
   if (consequence.kind === "reset-job-create") {
+    const before = ports.readCurrentJobCreateWorkflow();
     ports.consequenceControllers.jobCreateController.resetForContext(
       consequence.reason,
       createJobSubmissionIdentity,
       { discardUserDraft: consequence.discardUserDraft }
     );
+    const after = ports.readCurrentJobCreateWorkflow();
+    if (before.tag === "awaiting-confirmation" && after.tag === "unconfirmed") {
+      ports.reportIssue(`Job submission in Project ${after.attempt.projectRef}: ${jobCreateMessage(after)}`);
+    }
     return;
   }
   if (consequence.kind === "ensure-job-create-identity-if-editing") {

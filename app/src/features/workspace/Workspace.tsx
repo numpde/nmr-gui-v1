@@ -1,5 +1,4 @@
 import { uploadDeletionIsBlocked, uploadDescriptionBlocksRead } from "./upload-operation-admission";
-import { jobCreateMessage } from "./job-create-workflow";
 import { useUploadDeletionController } from "./use-upload-deletion-controller";
 import { createUploadDeletionCoordinator } from "./coordinators/upload-deletion-coordinator";
 import { useUploadDescriptionController } from "./use-upload-description-controller";
@@ -775,46 +774,19 @@ export function Workspace({
   }
 
   const workspaceContextTransitionExecutor = createWorkspaceContextTransitionExecutor({
+    reportIssue: (message) => enqueueOutcomeNotification({ message, tone: "error" }),
     cancelMany: signedRequests.cancelMany,
     readCurrentJobScope,
     readCurrentJobCreateWorkflow: readJobCreate,
     createJobSubmissionIdentity: ports.createJobSubmissionIdentity,
     consequenceControllers: {
       jobUploadSetController,
-      uploadTransferController: {
-        interrupt: () => {
-          const before = uploadTransferController.read();
-          uploadTransferController.interrupt();
-          const after = uploadTransferController.read();
-          if (before.status === "running" && after.status === "recovery") {
-            const target = before.step.kind === "reserve"
-              ? `Upload ${before.transfer.file.name} in Project ${before.transfer.scope.projectRef}`
-              : `Upload ${before.step.upload.uploadRef}`;
-            enqueueOutcomeNotification({ message: `${target}: ${after.failure.message}`, tone: "error" });
-          }
-        }
-      },
-      uploadDeletionController: {
-        interrupt: () => {
-          const recovery = uploadDeletionController.interrupt();
-          if (recovery !== undefined) enqueueOutcomeNotification({
-            message: `Upload ${recovery.target.upload.uploadRef}: ${recovery.message}`, tone: "error"
-          });
-        }
-      },
+      uploadTransferController,
+      uploadDeletionController,
       uploadDirectoryController,
       selectedUploadController,
       uploadDownloadController,
-      uploadDescriptionController: {
-        resetForContext: () => {
-          const before = uploadDescriptionController.read();
-          uploadDescriptionController.resetForContext();
-          const after = uploadDescriptionController.read();
-          if (before.status === "running" && after.status === "unconfirmed") {
-            enqueueOutcomeNotification({ message: `Upload ${before.target.uploadRef}: ${after.message}`, tone: "error" });
-          }
-        }
-      },
+      uploadDescriptionController,
       authenticationVerificationController: { reset: authenticationVerificationController.reset },
       projectDirectoryController: { reset: projectDirectoryController.reset },
       analysisKindController: { reset: analysisKindController.reset },
@@ -824,14 +796,8 @@ export function Workspace({
         resetForContext: jobProviderSelectionController.resetForContext
       },
       jobDescriptionUpdateController: {
-        resetForContext: (reason) => {
-          const before = jobDescriptionUpdateController.read();
-          jobDescriptionUpdateController.resetForContext(reason);
-          const after = jobDescriptionUpdateController.read();
-          if (before.status === "running" && after.status === "unconfirmed") {
-            enqueueOutcomeNotification({ message: `Job ${after.jobRef}: ${after.message}`, tone: "error" });
-          }
-        },
+        read: jobDescriptionUpdateController.read,
+        resetForContext: jobDescriptionUpdateController.resetForContext,
         clearResolvedFeedback: jobDescriptionUpdateController.clearResolvedFeedback
       },
       jobStateUpdateController: {
@@ -848,14 +814,7 @@ export function Workspace({
         clearFeedbackOutsideScope: jobDeletionController.clearFeedbackOutsideScope
       },
       jobCreateController: {
-        resetForContext: (context, createIdentity, options) => {
-          const before = readJobCreate();
-          jobCreateController.resetForContext(context, createIdentity, options);
-          const after = readJobCreate();
-          if (before.tag === "awaiting-confirmation" && after.tag === "unconfirmed") {
-            enqueueOutcomeNotification({ message: `Job submission in Project ${after.attempt.projectRef}: ${jobCreateMessage(after)}`, tone: "error" });
-          }
-        },
+        resetForContext: jobCreateController.resetForContext,
         ensureIdentity: jobCreateController.ensureIdentity,
         setAnalysisKind: jobCreateController.setAnalysisKind
       }
