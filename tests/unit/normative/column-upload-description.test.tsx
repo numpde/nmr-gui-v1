@@ -40,3 +40,16 @@ it("keeps remounted running saves read-only and restores observed intent only on
   expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("Attempted");
   expect(commands.save).not.toHaveBeenCalled();
 });
+
+it("lets an explicit invalid submission reach its validation owner and focuses the field", () => {
+  render(<ColumnUploadDescription target={target} upload={upload} commands={commands} state={{ status: "idle" }} ready />);
+  const input = screen.getByRole<HTMLTextAreaElement>("textbox");
+  fireEvent.change(input, { target: { value: "\u0000" } });
+  const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save description" });
+  expect(save.disabled).toBe(false);
+  fireEvent.click(save);
+  expect(commands.save).toHaveBeenCalledExactlyOnceWith(target, "\u0000");
+  expect(document.activeElement).toBe(input);
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  expect(screen.queryByRole("alert")).toBeNull();
+});

@@ -804,7 +804,16 @@ export function Workspace({
       uploadDirectoryController,
       selectedUploadController,
       uploadDownloadController,
-      uploadDescriptionController,
+      uploadDescriptionController: {
+        resetForContext: () => {
+          const before = uploadDescriptionController.read();
+          uploadDescriptionController.resetForContext();
+          const after = uploadDescriptionController.read();
+          if (before.status === "running" && after.status === "unconfirmed") {
+            enqueueOutcomeNotification({ message: `Upload ${before.target.uploadRef}: ${after.message}`, tone: "error" });
+          }
+        }
+      },
       authenticationVerificationController: { reset: authenticationVerificationController.reset },
       projectDirectoryController: { reset: projectDirectoryController.reset },
       analysisKindController: { reset: analysisKindController.reset },

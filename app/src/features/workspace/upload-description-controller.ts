@@ -1,5 +1,5 @@
 import { type UploadDescriptionState, type UploadDescriptionAttempt, uploadDescriptionIsActive } from "./upload-description-state";
-import { isUploadDescription, type UploadMetadata } from "../../api/upload-metadata";
+import { type UploadMetadata } from "../../api/upload-metadata";
 import type { UploadDescriptionUpdateResult } from "../../api/upload-description-update";
 import { createPublishedStateController } from "../../ui/published-state-controller";
 import { sameUploadResource, type SelectedUploadTarget } from "./selected-upload-state";
@@ -19,7 +19,7 @@ export function createUploadDescriptionController() {
     begin: (target: SelectedUploadTarget, base: UploadMetadata, description: string): UploadDescriptionAttempt | undefined => {
       const current = state.read();
       if (uploadDescriptionIsActive(current) || current.status === "unconfirmed" ||
-        !isUploadDescription(description) || description === base.description) return undefined;
+        description === base.description) return undefined;
       const attempt: UploadDescriptionAttempt = { status: "preparing", target, base, description };
       state.publish(attempt);
       return attempt;

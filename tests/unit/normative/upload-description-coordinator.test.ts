@@ -131,3 +131,27 @@ it("does not revive a preparation after selecting away and back before signing c
   expect(f.ports.runUploadDescriptionUpdate).not.toHaveBeenCalled();
   expect(f.controller.read().status).toBe("idle");
 });
+
+it("reports invalid explicit input once without beginning signing", () => {
+  const f = fixture();
+  const prepare = vi.spyOn(f.ports.preparer, "json");
+  f.coordinator.save(target, "\u0000");
+  expect(prepare).not.toHaveBeenCalled();
+  expect(f.controller.read().status).toBe("idle");
+  expect(f.ports.reportOutcome).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("Upload description is invalid"), "error");
+});
+
+it("reports stopping a handed-off request only once, independently of the late result", async () => {
+  const result = deferred<Awaited<ReturnType<Ports["runUploadDescriptionUpdate"]>>>();
+  const f = fixture({ runUploadDescriptionUpdate: () => result.promise });
+  f.coordinator.save(target, "changed");
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("running"));
+  const attempt = f.controller.read();
+  if (attempt.status !== "running") throw new Error("Expected running update");
+  f.coordinator.interrupt(attempt);
+  f.coordinator.interrupt(attempt);
+  result.resolve({ status: "success", httpStatus: 200, response: upload });
+  await Promise.resolve();
+  expect(f.ports.reportOutcome).toHaveBeenCalledTimes(1);
+  expect(f.controller.read().status).toBe("unconfirmed");
+});

@@ -1,3 +1,4 @@
+import { uploadDescriptionIssue } from "../upload-description-input";
 import type { Rfc9421SignedRequest } from "../../../auth/rfc9421-signing";
 /** Signs one explicit description replacement and retains uncertainty after handoff. */
 import type { ApiClient } from "../../../api/client";
@@ -52,7 +53,7 @@ export function createUploadDescriptionCoordinator(ports: Readonly<{
       } catch {
         if (controller.owns(attempt)) {
           controller.interrupt();
-          ports.reportOutcome("Could not prepare the Upload description update. No request was sent.", "error");
+          ports.reportOutcome(`Upload ${attempt.target.uploadRef}: Could not prepare the description update. No request was sent.`, "error");
         }
         return;
       }
@@ -83,11 +84,11 @@ export function createUploadDescriptionCoordinator(ports: Readonly<{
         if (result.status === "success") {
           try { ports.refreshUploads(); }
           catch {
-            ports.reportOutcome("Upload description saved, but the Uploads list could not refresh.", "error");
+            ports.reportOutcome(`Upload ${attempt.target.uploadRef}: Description saved, but the Uploads list could not refresh.`, "error");
             return;
           }
-          ports.reportOutcome("Upload description saved.", "success");
-        } else ports.reportOutcome(result.message, "error");
+          ports.reportOutcome(`Upload ${attempt.target.uploadRef}: Description saved.`, "success");
+        } else ports.reportOutcome(`Upload ${attempt.target.uploadRef}: ${result.message}`, "error");
       }
     } finally { signedRequests.release(request); }
   }
@@ -108,12 +109,23 @@ export function createUploadDescriptionCoordinator(ports: Readonly<{
       const credential = credentialFor(target);
       const selected = currentObservation(target);
       if (credential === undefined || ports.blocked(target) || selected === undefined) return;
+      const current = controller.read();
+      if (uploadDescriptionIsActive(current) || current.status === "unconfirmed") return;
+      const issue = uploadDescriptionIssue(description);
+      if (issue !== undefined) {
+        ports.reportOutcome(`Upload ${target.uploadRef}: ${issue}`, "error");
+        return;
+      }
       const attempt = controller.begin(target, selected.upload, description);
       if (attempt !== undefined) void execute(attempt, credential);
     },
     interrupt: (candidate: UploadDescriptionAttempt) => {
       if (!controller.owns(candidate)) return;
       signedRequests.cancel("upload-description"); controller.interrupt();
+      const result = controller.read();
+      if (candidate.status === "running" && result.status === "unconfirmed") {
+        ports.reportOutcome(`Upload ${candidate.target.uploadRef}: ${result.message}`, "error");
+      }
     }
   };
 }

@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useRef } from "react";
 import { DescriptionEditor } from "../../ui/DescriptionEditor";
 import type { UploadMetadata } from "../../api/upload-metadata";
 import { isUploadDescription } from "../../api/upload-metadata";
@@ -17,20 +17,22 @@ export function ColumnUploadDescription({ state, target, upload, ready, commands
   state: UploadDescriptionState; target: SelectedUploadTarget; upload: UploadMetadata;
   ready: boolean; commands: WorkspaceCommands["uploadDescription"];
 }>) {
-  const validationId = useId();
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const editor = useDescriptionDraft(upload.description);
   const matching = state.status !== "idle" && sameUploadTarget(state.target, target) ? state : null;
   const busy = uploadDescriptionIsActive(state);
   const invalid = !isUploadDescription(editor.draft);
   const recovery = state.status === "unconfirmed";
-  return <DescriptionEditor
+  return <DescriptionEditor inputRef={inputRef}
     field={{ label: "Upload description", value: editor.draft, readOnly: matching !== null && (busy || recovery),
-      invalid, describedBy: invalid ? validationId : undefined, onChange: editor.changeDraft }}
-    busy={matching !== null && busy} saveDisabled={!ready || busy || recovery || invalid || !editor.changed}
+      invalid, onChange: editor.changeDraft }}
+    busy={matching !== null && busy} saveDisabled={!ready || busy || recovery || !editor.changed}
     resetDisabled={(matching !== null && (busy || recovery)) || !editor.changed}
-    save={() => commands.save(target, editor.draft)} reset={editor.resetDraft}
+    save={() => {
+      commands.save(target, editor.draft);
+      if (invalid) inputRef.current?.focus();
+    }} reset={editor.resetDraft}
   >
-    {invalid ? <p id={validationId} role="alert">Use at most 4096 characters, without NUL or incomplete Unicode characters.</p> : null}
     {editor.remoteChanged ? <p>The saved description changed. Saving will replace the current description.</p> : null}
       {matching === null || matching.status !== "observed" || matching.description === editor.draft ? null :
         <button type="button" onClick={() => editor.changeDraft(matching.description)}>Restore attempted description</button>}
