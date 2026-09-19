@@ -108,7 +108,7 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
       assert.equal(metadata.content_hash, archiveHash);
       assert.equal(metadata.byte_length, prepared.length);
       await uploadDetails.getByRole("button", { name: "Download file", exact: true }).click();
-      await uploadDetails.getByText("File saved.", { exact: true }).waitFor();
+      await page.getByRole("region", { name: "Notifications", exact: true }).getByText(`Upload ${receipt.upload_ref}: File saved.`, { exact: true }).waitFor();
       const downloaded = Buffer.from(await page.evaluate(async ref => {
         const root = await navigator.storage.getDirectory();
         const handle = await root.getFileHandle(`upload-${ref.slice("upload:sha256:".length)}.bin`);
@@ -116,7 +116,6 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
       }, receipt.upload_ref));
       assert.deepEqual(downloaded, prepared);
       assert.equal(`sha256:${createHash("sha256").update(downloaded).digest("hex")}`, archiveHash);
-      await uploadDetails.getByRole("button", { name: "Dismiss download status", exact: true }).click();
       const changedDescription = losePublication ? "GUI lost publication response" : "GUI byte proof";
       await uploadDetails.getByLabel("Upload description", { exact: true }).fill(`${changedDescription} updated`);
       const saveDescription = () => uploadDetails.getByRole("button", { name: "Save description", exact: true }).click();

@@ -18,9 +18,9 @@ export function ColumnUploadDownload({ selected, state, deletion, ready, command
         onClick={() => commands.start(selected.target)}>Download file</button>
       {selected.upload.finalizedAt === null ? <p>Finalize this Upload before downloading it.</p> : null}
     </>}
-    {state.status === "idle" ? null : <DetailCard><DetailCardContent>
+    {state.status === "idle" || state.status === "saved" || state.status === "failed" ? null : <DetailCard><DetailCardContent>
       <ColumnOpaqueIdentifier value={state.attempt.target.uploadRef} label="Download Upload reference" />
-      <p role={state.status === "failed" ? "alert" : "status"}>
+      <p role="status">
         {state.status === "choosing" ? "Choose where to save the file."
           : state.status === "authorizing" ? "Requesting download access."
           : state.status === "downloading" ? `Downloading: ${formatByteCount(state.received)} of ${formatByteCount(state.attempt.upload.byteLength)}. Finishing the file may take a moment.`

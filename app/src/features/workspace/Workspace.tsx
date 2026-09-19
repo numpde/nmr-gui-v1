@@ -1159,6 +1159,7 @@ export function Workspace({
     credentialIsUsable: credentialCanSign, readApiClient: () => apiClientRef.current
   });
   const uploadDownloadCoordinator = createUploadDownloadCoordinator({
+    reportOutcome: (message, tone) => enqueueOutcomeNotification({ message, tone }),
     controller: uploadDownloadController, signedRequests, preparer: signedRequestPreparer,
     runUploadDownloadAccess: workspacePorts.runUploadDownloadAccess, runUploadByteDownload: workspacePorts.runUploadByteDownload,
     chooseFile: workspacePorts.chooseUploadDownloadFile, readScope: readCurrentProjectScope, readSelected: selectedUploadController.read,

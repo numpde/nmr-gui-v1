@@ -29,7 +29,7 @@ function fixture(overrides: Partial<Ports> = {}) {
     readScope: () => scope, readCredential: () => credential, credentialIsUsable: () => true,
     readApiClient: () => createApiClient({ nmrApiOrigin: scope.apiOrigin }),
     readSelected: () => ({ status: "success", target, upload }),
-    blocked: () => false,
+    blocked: () => false, reportOutcome: vi.fn(),
     chooseFile: vi.fn(async () => ({ status: "chosen" as const, destination: { open: async () => new WritableStream<Uint8Array>() } })),
     runUploadDownloadAccess: vi.fn<Ports["runUploadDownloadAccess"]>(async () => ({ status: "success", httpStatus: 200,
       response: { uploadRef: upload.uploadRef, downloadUrl: "https://store.test/secret-location", capability: "secret-bearer", byteLength: 3, contentHash: upload.contentHash } })),
@@ -51,6 +51,7 @@ it("opens the picker synchronously once and keeps the grant out of state and his
   expect(f.ports.runUploadDownloadAccess).not.toHaveBeenCalled();
   await vi.waitFor(() => expect(f.controller.read().status).toBe("saved"));
   expect(f.ports.runUploadByteDownload).toHaveBeenCalledTimes(1);
+  expect(f.ports.reportOutcome).toHaveBeenCalledExactlyOnceWith(`Upload ${ref}: File saved.`, "success");
   const published = JSON.stringify([f.controller.read(), f.ports.signedRequests.readHistory()]);
   expect(published).not.toContain("secret-bearer");
   expect(published).not.toContain("secret-location");
@@ -60,7 +61,10 @@ it.each(["cancelled", "unavailable"] as const)("does not authorize when the pick
   f.coordinator.start(target);
   await vi.waitFor(() => expect(f.controller.read().status).toBe(status === "cancelled" ? "cancelled" : "failed"));
   expect(f.ports.runUploadDownloadAccess).not.toHaveBeenCalled();
-  if (status === "unavailable") expect(f.controller.read()).toMatchObject({ message: "Browser cannot save." });
+  if (status === "unavailable") {
+    expect(f.controller.read()).toMatchObject({ message: "Browser cannot save." });
+    expect(f.ports.reportOutcome).toHaveBeenCalledExactlyOnceWith(`Upload ${ref}: Browser cannot save.`, "error");
+  } else expect(f.ports.reportOutcome).not.toHaveBeenCalled();
 });
 it("ignores an obsolete picker after cancellation and allows a fresh download", async () => {
   const picker = deferred<Awaited<ReturnType<Ports["chooseFile"]>>>();
@@ -71,6 +75,7 @@ it("ignores an obsolete picker after cancellation and allows a fresh download", 
   picker.resolve({ status: "chosen", destination: { open: vi.fn() } });
   await vi.waitFor(() => expect(f.controller.read().status).toBe("cancelled"));
   expect(f.ports.runUploadDownloadAccess).not.toHaveBeenCalled();
+  expect(f.ports.reportOutcome).not.toHaveBeenCalled();
 });
 it.each(["scope", "selection"])("checks context but lets Upload browsing continue: %s", async change => {
   const picker = deferred<Awaited<ReturnType<Ports["chooseFile"]>>>();
