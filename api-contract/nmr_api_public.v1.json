@@ -283,7 +283,7 @@
             },
             "reconciling": {
               "code": "terminal_report_delivery_reconciling",
-              "message": "At its latest update, the provider reported that it had retained an outcome report and was checking the API outcome before publishing again. Delivery is not confirmed.",
+              "message": "At its latest update, the provider reported that it had retained an outcome report and paused publication while automatically checking the API outcome. Delivery is not confirmed.",
               "next_action": "Wait for the provider's checks. If this remains unresolved, contact the provider operator with the Attempt reference."
             },
             "retrying": {
