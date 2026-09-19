@@ -21,23 +21,23 @@ it("requires a fresh File after completion and resets inputs when the Project ch
   const commands = { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() };
   const controller = createUploadTransferController();
   const file = new File(["abc"], "spectrum.zip");
-  const view = render(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
+  const view = render(<ColumnUploadTransfer reportIssue={vi.fn()} onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
   fireEvent.change(screen.getByLabelText("Choose file to upload"), { target: { files: [file] } });
   await waitFor(() => expect(screen.getByText(file.name)).toBeTruthy());
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "Upload file" }));
   expect(commands.start).toHaveBeenCalledWith(scope, file, "");
   const attempt = controller.begin(scope, file, { operationRef: requireOperationRef("test", "operation:one"), projectRef: scope.projectRef, byteLength: 3, description: "" })!;
-  view.rerender(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
+  view.rerender(<ColumnUploadTransfer reportIssue={vi.fn()} onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
   const ref = `upload:sha256:${"a".repeat(64)}`;
   if (!isUploadRef(ref)) throw new Error("Invalid test ref.");
   controller.complete(attempt, { uploadRef: ref, projectRef: scope.projectRef, byteLength: 3,
     createdAt: "2026-09-09T00:00:00Z", finalizedAt: "2026-09-09T00:01:00Z", contentHash: `sha256:${"b".repeat(64)}` });
-  view.rerender(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
+  view.rerender(<ColumnUploadTransfer reportIssue={vi.fn()} onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(true);
   fireEvent.change(screen.getByLabelText("Choose file to upload"), { target: { files: [file] } });
   fireEvent.change(screen.getByLabelText("New Upload description"), { target: { value: "Project-local description" } });
-  view.rerender(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={{ ...scope, projectRef: projectRef("project:other") }} ready commands={commands} />);
+  view.rerender(<ColumnUploadTransfer reportIssue={vi.fn()} onCancel={vi.fn()} state={controller.read()} scope={{ ...scope, projectRef: projectRef("project:other") }} ready commands={commands} />);
   expect(screen.getByLabelText<HTMLInputElement>("Choose file to upload").files).toHaveLength(0);
   expect(screen.getByLabelText<HTMLTextAreaElement>("New Upload description").value).toBe("");
   expect(screen.queryByText(file.name)).toBeNull();
@@ -56,8 +56,11 @@ it("reports an unverifiable API response without inventing its cause or losing u
     kind: "problem", httpStatus: 503, problemSource: "informative-problem-json",
     problem: { status: 503, title: "Gateway response", detail: "The upstream response timed out.", requestId: "request:diagnosis" }
   }, () => false, "Upload reservation"));
-  render(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
-  const text = screen.getByRole("alert").textContent!;
+  render(<ColumnUploadTransfer reportIssue={vi.fn()} onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
+  const recovery = controller.read();
+  if (recovery.status !== "recovery") throw new Error("Expected recovery");
+  const text = recovery.failure.message;
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(text).toContain("503");
   expect(text).toMatch(/API may have accepted/);
   expect(text).not.toMatch(/may be busy|required service|limiting requests/);
@@ -71,7 +74,7 @@ it("prepares a dropped file and requires explicit submission", async () => {
   const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1,
     principalRef: principalRef("principal:owner"), projectRef: projectRef("project:alpha") };
   const commands = { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() };
-  const view = render(<ColumnUploadTransfer onCancel={vi.fn()} state={createUploadTransferController().read()}
+  const view = render(<ColumnUploadTransfer reportIssue={vi.fn()} onCancel={vi.fn()} state={createUploadTransferController().read()}
     scope={scope} ready commands={commands} />);
   const selected = new File(["bytes"], "dropped.zip");
   const input = screen.getByLabelText<HTMLInputElement>("Choose file to upload");
@@ -108,7 +111,7 @@ it.each(["upload_transfer_publish_effect_uncertain", "upload_transfer_filesystem
     transferProblem: { code, detail: capacity ? "This attempt did not make the uploaded file available. Free server filesystem capacity." : "The file may already be stored. Ask the storage operator to inspect it." },
     message: capacity ? "This attempt did not make the uploaded file available. Free server filesystem capacity." : "The file may already be stored. Ask the storage operator to inspect it. This response does not confirm finalization."
   });
-  const view = render(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
+  const view = render(<ColumnUploadTransfer reportIssue={vi.fn()} onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
   expect(screen.queryByText(/Finalization returned HTTP 500/)).toBeNull();
   expect(screen.queryByRole("button", { name: "Finalize upload" })).toBeNull();
   const check = screen.getByRole<HTMLButtonElement>("button", { name: capacity ? "Republish same file after diagnosis" : "Check finalization after diagnosis" });
@@ -125,7 +128,7 @@ it.each(["upload_transfer_publish_effect_uncertain", "upload_transfer_filesystem
   let checking = controller.resume(recovery, scope, "operator-confirmed")!;
   if (checking.step.kind === "publish") checking = controller.advance(checking, { kind: "finalize", upload: checking.step.upload })!;
   controller.recordFailure(checking, { status: "unconfirmed", httpStatus: 500, message: "Finalization needs diagnosis." });
-  view.rerender(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
+  view.rerender(<ColumnUploadTransfer reportIssue={vi.fn()} onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Retry finalization after diagnosis" }).disabled).toBe(true);
   expect(screen.getByRole<HTMLInputElement>("checkbox").checked).toBe(false);
 });
@@ -154,9 +157,9 @@ it("requires diagnosis of a disclosed finalization cleanup failure without inven
   controller.recordFailure(finalizing, signedJsonMutationFailure({ kind: "problem", httpStatus: 503, problemSource: "problem-json",
     problem
   }, () => false, "Upload finalization"));
-  render(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
+  render(<ColumnUploadTransfer reportIssue={vi.fn()} onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
   expect(screen.queryByText(/HTTP 500/)).toBeNull();
-  expect(screen.getByRole("alert").textContent).toContain("file may still be stored");
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByRole("button", { name: "Finalize upload" })).toBeNull();
   const retry = screen.getByRole<HTMLButtonElement>("button", { name: "Retry finalization after diagnosis" });
   expect(retry.disabled).toBe(true);
@@ -193,8 +196,8 @@ it.each([
   const problem = publicProblemBody(requirePublicApiOperation(publication ? "/v1/uploads/{upload_ref}/publish-capability" : "/v1/uploads/{upload_ref}/finalize", "post"), 409, { code, detail });
   controller.recordFailure(attempt, signedJsonMutationFailure({ kind: "problem", httpStatus: 409,
     problemSource: "problem-json", problem }, () => true, publication ? "File upload authorization" : "Upload finalization"));
-  const view = render(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
-  expect(screen.getByRole("alert").textContent).toContain(detail);
+  const view = render(<ColumnUploadTransfer reportIssue={vi.fn()} onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByText(/file transfer previously reported success/i) !== null).toBe(!publication);
   if (code === "upload_publish_already_finalized") expect(view.container.textContent).not.toMatch(/removal|bytes are gone/);
   expect(screen.queryByText(/bytes may be incomplete, or removal may have begun/i)).toBeNull();
@@ -218,7 +221,7 @@ it.each([
     if (recovery.status !== "recovery") throw new Error("Expected recovery.");
     const replacement = controller.resume(recovery, scope, "retry", requireOperationRef("test", "operation:replacement"))!;
     controller.recordFailure(replacement, { status: "unconfirmed", message: "Reservation response lost." });
-    view.rerender(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
+    view.rerender(<ColumnUploadTransfer reportIssue={vi.fn()} onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
     expect(screen.getByText(/Previous Upload:/)).toBeTruthy();
     expect(screen.getByText(/Starting this new reservation did not change the previous Upload/)).toBeTruthy();
     expect(view.container.textContent).not.toContain("its removal");
@@ -247,10 +250,10 @@ it.each(["finalize", "publish"] as const)("keeps an earlier %s result visible af
   if (first.status !== "recovery") throw new Error("Expected recovery.");
   const retry = controller.resume(first, scope, "retry")!;
   controller.recordFailure(retry, { status: "rejected", httpStatus: 404, message: "Upload finalization was rejected. Upload not found." });
-  const view = render(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
+  const view = render(<ColumnUploadTransfer reportIssue={vi.fn()} onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
   expect(view.container.textContent).toContain(earlierMessage);
   expect(view.container.textContent).toMatch(phase === "finalize" ? /earlier attempt may have succeeded/i : /file-publication result does not confirm finalization/i);
-  expect(screen.getByRole("alert").textContent).toContain("was rejected");
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(view.container.textContent).toContain("Finalize upload checks or completes finalization for this same Upload using bytes already stored.");
   fireEvent.click(screen.getByRole("button", { name: "Finalize upload" }));
   expect(commands.retry).toHaveBeenCalledWith(controller.read());
@@ -260,6 +263,6 @@ it.each(["finalize", "publish"] as const)("keeps an earlier %s result visible af
   const running = controller.resume(current, scope, "retry")!;
   controller.complete(running, { uploadRef: ref, projectRef: scope.projectRef, byteLength: 3,
     createdAt: "2026-09-09T00:00:00Z", finalizedAt: "2026-09-09T00:01:00Z", contentHash: `sha256:${"b".repeat(64)}` });
-  view.rerender(<ColumnUploadTransfer onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
+  view.rerender(<ColumnUploadTransfer reportIssue={vi.fn()} onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
   expect(view.container.textContent).not.toContain(earlierMessage);
 });

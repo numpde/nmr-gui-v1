@@ -228,6 +228,7 @@ export type WorkspaceCommands = Readonly<{
   selectedUpload: Readonly<{ select: (target: SelectedUploadTarget) => void; refresh: (target: SelectedUploadTarget) => void }>;
   uploads: Readonly<{ read: (target: UploadReadTarget) => void }>;
   notifications: Readonly<{
+    reportIssue: (message: string) => void;
     dismiss: (notificationId: string) => void;
   }>;
   identity: WorkspaceIdentityCommands;

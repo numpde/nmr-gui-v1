@@ -2,7 +2,7 @@
 import { redactText } from "../../../diagnostics/redaction";
 import type { ApiClient } from "../../../api/client";
 import type { OperationRef } from "../../../api/operation-ref";
-import { isUploadDescription } from "../../../api/upload-metadata";
+import { uploadDescriptionIssue } from "../upload-description-input";
 import { buildUploadOperationUrl, type UploadMutationResult,
   type runUploadCreate, type runUploadPublishCapability, type runUploadFinalize } from "../../../api/upload-transfer-api";
 import type { runUploadBytePublication } from "../../../api/upload-byte-publication";
@@ -17,6 +17,7 @@ import { developerRequestSnapshot, freezeDeveloperSnapshot, developerSnapshotFro
 import { jsonRequestRenderSecrets, projectQueryRenderSecrets } from "../developer-request-secrets";
 
 type UploadTransferCoordinatorPorts = Readonly<{
+  reportOutcome: (message: string, tone: "success" | "error") => void;
   controller: UploadTransferController;
   signedRequests: SignedRequestRuntime;
   preparer: SignedRequestPreparer;
@@ -39,6 +40,23 @@ export function createUploadTransferCoordinator(ports: UploadTransferCoordinator
   function owns(attempt: UploadTransferRunning): boolean {
     const scope = ports.readScope();
     return controller.owns(attempt) && scope !== undefined && sameProjectRequestScope(attempt.transfer.scope, scope);
+  }
+
+  function reportFailure(attempt: UploadTransferRunning, message: string): void {
+    const target = attempt.step.kind === "reserve"
+      ? `Upload ${attempt.transfer.file.name} in Project ${attempt.transfer.scope.projectRef}`
+      : `Upload ${attempt.step.upload.uploadRef}`;
+    ports.reportOutcome(`${target}: ${message}`, "error");
+  }
+  function fail(attempt: UploadTransferRunning, failure: UploadTransferFailure): void {
+    if (!owns(attempt)) return;
+    controller.recordFailure(attempt, failure);
+    reportFailure(attempt, failure.message);
+  }
+  function failPublication(attempt: UploadTransferRunning, failure: UploadTransferFailure): void {
+    if (!owns(attempt)) return;
+    controller.recordPublicationFailure(attempt, failure);
+    reportFailure(attempt, failure.message);
   }
 
   async function signedStep<Body extends string | undefined, Value>(attempt: UploadTransferRunning,
@@ -86,9 +104,12 @@ export function createUploadTransferCoordinator(ports: UploadTransferCoordinator
         (signedRequest, signal) => ports.runUploadCreate({ signedRequest, signal, expectedApiOrigin: common.expectedApiOrigin,
           reservation: attempt.transfer.reservation, principalRef: attempt.transfer.scope.principalRef }));
       if (result === undefined) return;
-      if (result.status !== "success") { controller.recordFailure(attempt, result); return; }
+      if (result.status !== "success") { fail(attempt, result); return; }
       const next = controller.advance(attempt, { kind: "publish", upload: result.response });
-      ports.refreshUploads();
+      try { ports.refreshUploads(); }
+      catch {
+        ports.reportOutcome(`Upload ${result.response.uploadRef}: Reserved, but the Uploads list could not refresh. File upload will continue.`, "error");
+      }
       if (next !== undefined) await execute(next, credential, api);
       return;
     }
@@ -98,16 +119,16 @@ export function createUploadTransferCoordinator(ports: UploadTransferCoordinator
         () => ports.preparer.post({ ...common, url: buildUploadOperationUrl(api, upload.uploadRef, "publish-capability") }),
         (signedRequest, signal) => ports.runUploadPublishCapability({ signedRequest, signal, expectedApiOrigin: common.expectedApiOrigin, upload }));
       if (grant === undefined) return;
-      if (grant.status !== "success") { controller.recordFailure(attempt, grant); return; }
+      if (grant.status !== "success") { fail(attempt, grant); return; }
       if (!owns(attempt)) return;
       const request = signedRequests.begin("upload-transfer");
       try {
         const result = await ports.runUploadBytePublication({ file: attempt.transfer.file, grant: grant.response, signal: request.lease.signal });
         if (!owns(attempt) || !signedRequests.isCurrent(request)) return;
-        if (result.status !== "success") { controller.recordPublicationFailure(attempt, result); return; }
+        if (result.status !== "success") { failPublication(attempt, result); return; }
       } catch {
         if (!owns(attempt) || !signedRequests.isCurrent(request)) return;
-        controller.recordPublicationFailure(attempt, {
+        failPublication(attempt, {
           status: "unconfirmed", message: "Publication could not be confirmed. Finalize the Upload before publishing again."
         });
         return;
@@ -120,9 +141,15 @@ export function createUploadTransferCoordinator(ports: UploadTransferCoordinator
       () => ports.preparer.post({ ...common, url: buildUploadOperationUrl(api, upload.uploadRef, "finalize") }),
       (signedRequest, signal) => ports.runUploadFinalize({ signedRequest, signal, expectedApiOrigin: common.expectedApiOrigin, upload }));
     if (result === undefined) return;
-    if (result.status !== "success") { controller.recordFailure(attempt, result); return; }
+    if (result.status !== "success") { fail(attempt, result); return; }
+    if (!owns(attempt)) return;
     controller.complete(attempt, result.response);
-    ports.refreshUploads();
+    try { ports.refreshUploads(); }
+    catch {
+      ports.reportOutcome(`Upload ${upload.uploadRef}: File uploaded, but the Uploads list could not refresh.`, "error");
+      return;
+    }
+    ports.reportOutcome(`Upload ${upload.uploadRef}: File uploaded.`, "success");
   }
 
   function credentialFor(scope: ProjectRequestScope): AdmittedSigningCredential | undefined {
@@ -144,7 +171,15 @@ export function createUploadTransferCoordinator(ports: UploadTransferCoordinator
   return {
     start: (scope: ProjectRequestScope, file: File, description: string) => {
       const credential = credentialFor(scope);
-      if (credential === undefined || file.size === 0 || !Number.isSafeInteger(file.size) || !isUploadDescription(description)) return;
+      if (credential === undefined) return;
+      const current = controller.read();
+      if (current.status === "running" || current.status === "recovery") return;
+      const issue = file.size === 0 || !Number.isSafeInteger(file.size)
+        ? "Choose a nonempty file with a readable size." : uploadDescriptionIssue(description);
+      if (issue !== undefined) {
+        ports.reportOutcome(`Upload ${file.name} in Project ${scope.projectRef}: ${issue}`, "error");
+        return;
+      }
       const attempt = controller.begin(scope, file, { operationRef: ports.createOperationRef(), projectRef: scope.projectRef,
         byteLength: file.size, description });
       if (attempt !== undefined) void execute(attempt, credential, ports.readApiClient());

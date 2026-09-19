@@ -30,7 +30,7 @@ function fixture(overrides: Partial<Ports> = {}) {
   const controller = createUploadTransferController();
   const signedRequests = createSignedRequestRuntime();
   const ports: Ports = {
-    controller, signedRequests,
+    controller, signedRequests, reportOutcome: vi.fn(),
     preparer: createSignedRequestPreparer({ buildSigningMaterial: buildRfc9421SigningMaterial, signSigningMaterial: signRfc9421SigningMaterial }),
     createOperationRef: () => requireOperationRef("test operation", "operation:upload-create:one"),
     readScope: () => scope, readCredential: () => credential, credentialIsUsable: () => true,
@@ -499,4 +499,36 @@ it.each(["cache-drift", "informative"])("shows %s diagnostics without admitting 
   expect(f.ports.runUploadBytePublication).toHaveBeenCalledOnce();
   expect(f.ports.runUploadCreate).toHaveBeenCalledOnce();
   expect(runUploadFinalize).toHaveBeenLastCalledWith(expect.objectContaining({ upload }));
+});
+
+it("reports invalid explicit input without reserving an Upload", () => {
+  const f = fixture();
+  f.coordinator.start(scope, file, "\u0000");
+  expect(f.ports.runUploadCreate).not.toHaveBeenCalled();
+  expect(f.controller.read().status).toBe("idle");
+  expect(f.ports.reportOutcome).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("Upload description is invalid"), "error");
+});
+
+it("reports only final completion, not successful intermediate transfer steps", async () => {
+  const f = fixture();
+  f.coordinator.start(scope, file, "");
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("success"));
+  expect(f.ports.reportOutcome).toHaveBeenCalledExactlyOnceWith(`Upload ${upload.uploadRef}: File uploaded.`, "success");
+});
+
+it("reports an accepted failure once while retaining recovery", async () => {
+  const f = fixture({ runUploadCreate: async () => ({ status: "unconfirmed", message: "Response lost." }) });
+  f.coordinator.start(scope, file, "");
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("recovery"));
+  expect(f.ports.reportOutcome).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("Response lost."), "error");
+});
+
+it("continues publication and finalization if the reservation list refresh fails", async () => {
+  const f = fixture({ refreshUploads: vi.fn().mockImplementationOnce(() => { throw new Error("Refresh failed"); }) });
+  f.coordinator.start(scope, file, "");
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("success"));
+  expect(f.ports.runUploadBytePublication).toHaveBeenCalledOnce();
+  expect(f.ports.runUploadFinalize).toHaveBeenCalledOnce();
+  expect(f.ports.reportOutcome).toHaveBeenNthCalledWith(1, expect.stringContaining("File upload will continue"), "error");
+  expect(f.ports.reportOutcome).toHaveBeenNthCalledWith(2, `Upload ${upload.uploadRef}: File uploaded.`, "success");
 });

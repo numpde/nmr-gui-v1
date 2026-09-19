@@ -799,7 +799,19 @@ export function Workspace({
     createJobSubmissionIdentity: ports.createJobSubmissionIdentity,
     consequenceControllers: {
       jobUploadSetController,
-      uploadTransferController,
+      uploadTransferController: {
+        interrupt: () => {
+          const before = uploadTransferController.read();
+          uploadTransferController.interrupt();
+          const after = uploadTransferController.read();
+          if (before.status === "running" && after.status === "recovery") {
+            const target = before.step.kind === "reserve"
+              ? `Upload ${before.transfer.file.name} in Project ${before.transfer.scope.projectRef}`
+              : `Upload ${before.step.upload.uploadRef}`;
+            enqueueOutcomeNotification({ message: `${target}: ${after.failure.message}`, tone: "error" });
+          }
+        }
+      },
       uploadDeletionController,
       uploadDirectoryController,
       selectedUploadController,
@@ -1210,6 +1222,7 @@ export function Workspace({
     reportOutcome: (message, tone) => enqueueOutcomeNotification({ message, tone })
   });
   const uploadTransferCoordinator = createUploadTransferCoordinator({
+    reportOutcome: (message, tone) => enqueueOutcomeNotification({ message, tone }),
     controller: uploadTransferController, signedRequests, preparer: signedRequestPreparer,
     runUploadCreate: workspacePorts.runUploadCreate,
     runUploadPublishCapability: workspacePorts.runUploadPublishCapability,
@@ -2016,6 +2029,7 @@ export function Workspace({
       read: (candidate) => startManualSelectedJobRead(() => jobUploadSetCoordinator.read(candidate))
     },
     notifications: {
+      reportIssue: (message) => enqueueOutcomeNotification({ message, tone: "error" }),
       dismiss: (notificationId) => setNotifications((current) =>
         dismissWorkspaceNotification(current, notificationId)
       )

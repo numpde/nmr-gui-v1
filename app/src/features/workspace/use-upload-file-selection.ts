@@ -4,11 +4,10 @@ import { captureUploadDrop, UploadPreparationError } from "./upload-drop";
 
 type UploadFileSelection =
   | Readonly<{ kind: "selected"; file: File | null }>
-  | Readonly<{ kind: "preparing" }>
-  | Readonly<{ kind: "failed"; message: string }>;
+  | Readonly<{ kind: "preparing" }>;
 
 /** The form lifetime owns preparation; replacement and unmount invalidate its result. */
-export function useUploadFileSelection() {
+export function useUploadFileSelection(reportIssue: (message: string) => void) {
   const [selection, setSelection] = useState<UploadFileSelection>({ kind: "selected", file: null });
   const preparation = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -28,8 +27,10 @@ export function useUploadFileSelection() {
   }
 
   function fail(error: unknown): void {
-    setSelection({ kind: "failed", message: error instanceof UploadPreparationError
-      ? error.message : "Could not prepare the upload. Select the file or folder again." });
+    const message = error instanceof UploadPreparationError
+      ? error.message : "Could not prepare the upload. Select the file or folder again.";
+    setSelection({ kind: "selected", file: null });
+    reportIssue(message);
   }
 
   function prepare(source: File | FileSystemDirectoryEntry): void {

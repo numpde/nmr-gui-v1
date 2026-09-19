@@ -442,7 +442,7 @@ describe("ColumnWorkspace", () => {
       selectedUpload: { select: vi.fn(), refresh: vi.fn() },
       uploadDeletion: { start: vi.fn(), retry: vi.fn(), interrupt: vi.fn(), discard: vi.fn() },
       uploadTransfer: { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() },
-      notifications: { dismiss: dismissNotification },
+      notifications: { dismiss: dismissNotification, reportIssue: vi.fn() },
       identity: {
         beginReplacement,
         forget: vi.fn(),

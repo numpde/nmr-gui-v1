@@ -1113,6 +1113,7 @@ function ColumnWorkspaceControls({
         <div className="column-workspace__content" data-horizontal-pan-background>
           <div className="column-upload-stack" ref={uploadCreationElement} hidden={uploadDetailsTarget !== "creation"}>
           {!uploadFormOpen && !uploadTransferActive ? null : <ColumnUploadTransfer
+            reportIssue={commands.notifications.reportIssue}
             state={snapshot.uploadTransfer} scope={snapshot.projectScope.currentScope}
             ready={snapshot.signingReadiness === "ready" && !uploadDeletionIsActive(snapshot.uploadDeletion)} commands={commands.uploadTransfer}
             onCancel={() => { setUploadFormOpen(false); setUploadDetailsTarget("selected"); }} />}

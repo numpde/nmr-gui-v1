@@ -1,6 +1,6 @@
 import { DescriptionField } from "../../ui/DescriptionField";
 /** Presents the selected File and controller-owned recovery actions without parsing file contents or retaining store credentials. */
-import { useId, useState } from "react";
+import { useRef, useState } from "react";
 import { DetailFacts } from "../../ui/DetailFacts";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardHeader } from "../../ui/DetailCardHeader";
@@ -18,10 +18,11 @@ import { FilePicker } from "../../ui/FilePicker";
 import { SymbolButton } from "../../ui/SymbolButton";
 import { useUploadFileSelection } from "./use-upload-file-selection";
 
-export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel }: Readonly<{
+export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel, reportIssue }: Readonly<{
   state: UploadTransferState; scope: ProjectRequestScope | undefined; ready: boolean;
   commands: WorkspaceCommands["uploadTransfer"];
   onCancel: () => void;
+  reportIssue: (message: string) => void;
 }>) {
   if (state.status === "running" || state.status === "recovery") {
     const recovery = state.status === "recovery" ? state : undefined;
@@ -35,7 +36,6 @@ export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel }
         <DetailCardMetadata>{formatByteCount(state.transfer.reservation.byteLength)}</DetailCardMetadata>
         <UploadUncertainties items={state.transfer.uncertainties?.filter(item => item.failure !== recovery?.failure)} />
         {recovery === undefined ? null : <>
-          <p role="alert">{recovery.failure.message}</p>
           {recovery.transfer.publicationConfirmed ? <p>The file transfer previously reported success. This does not confirm finalization.</p> : null}
           {recovery.retry === "operator" ? <OperatorUploadRecovery recovery={recovery}
             enabled={ready && scope !== undefined && uploadRecoveryMatchesScope(recovery, scope)}
@@ -68,7 +68,7 @@ export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel }
     </DetailCard>;
   }
   return <>{state.status === "success" ? <UploadUncertainties items={state.uncertainties} /> : null}<UploadFileForm key={scope === undefined ? "no-project" : `${scope.apiOrigin}/${scope.credentialRevision}/${scope.projectRef}`}
-    scope={scope} ready={ready} commands={commands} onCancel={onCancel} /></>;
+    scope={scope} ready={ready} commands={commands} onCancel={onCancel} reportIssue={reportIssue} /></>;
 }
 
 function UploadUncertainties({ items }: Readonly<{ items: UploadTransfer["uncertainties"] }>) {
@@ -79,12 +79,12 @@ function UploadUncertainties({ items }: Readonly<{ items: UploadTransfer["uncert
   </p>)}</>;
 }
 
-function UploadFileForm({ scope, ready, commands, onCancel }: Readonly<{
-  scope: ProjectRequestScope | undefined; ready: boolean; onCancel: () => void;
+function UploadFileForm({ scope, ready, commands, onCancel, reportIssue }: Readonly<{
+  scope: ProjectRequestScope | undefined; ready: boolean; onCancel: () => void; reportIssue: (message: string) => void;
   commands: WorkspaceCommands["uploadTransfer"];
 }>) {
-  const validationId = useId();
-  const { selection, inputRef, chooseFile, drop } = useUploadFileSelection();
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  const { selection, inputRef, chooseFile, drop } = useUploadFileSelection(message => reportIssue(`Upload preparation${scope === undefined ? "" : ` in Project ${scope.projectRef}`}: ${message}`));
   const file = selection.kind === "selected" ? selection.file : null;
   const preparing = selection.kind === "preparing";
   const [dragging, setDragging] = useState(false);
@@ -110,7 +110,11 @@ function UploadFileForm({ scope, ready, commands, onCancel }: Readonly<{
     }}>
     <form onSubmit={(event) => {
       event.preventDefault();
-      if (scope !== undefined && file !== null) commands.start(scope, file, description);
+      if (scope !== undefined && file !== null) {
+        commands.start(scope, file, description);
+        if (file.size === 0) inputRef.current?.focus();
+        else if (!isUploadDescription(description)) descriptionRef.current?.focus();
+      }
     }}>
       <DetailCardContent>
         <FilePicker ref={inputRef} label="Choose file to upload"
@@ -118,14 +122,10 @@ function UploadFileForm({ scope, ready, commands, onCancel }: Readonly<{
           disabled={!enabled}
           onChange={(event) => chooseFile(event.currentTarget.files?.[0] ?? null)} />
         <span className="column-workspace__state-label" role="status">{preparing ? "Preparing upload" : ""}</span>
-        <DescriptionField label="New Upload description" placeholder="Description (optional)"
-          value={description} onChange={setDescription} invalid={!isUploadDescription(description)}
-          describedBy={!isUploadDescription(description) ? validationId : undefined} />
-        {!isUploadDescription(description) ? <p id={validationId} role="alert">Use at most 4096 characters, without NUL or incomplete Unicode characters.</p> : null}
-        {file?.size === 0 ? <p role="alert">Select a nonempty file.</p> : null}
-        {selection.kind === "failed" ? <p role="alert">{selection.message}</p> : null}
+        <DescriptionField ref={descriptionRef} label="New Upload description" placeholder="Description (optional)"
+          value={description} onChange={setDescription} invalid={!isUploadDescription(description)} />
         <div className="column-workspace__actions">
-          <button type="submit" disabled={!ready || scope === undefined || file === null || file.size === 0 || !isUploadDescription(description)}>Upload file</button>
+          <button type="submit" disabled={!ready || scope === undefined || file === null}>Upload file</button>
           <SymbolButton label="Cancel" symbol="×" busy={false}
             disabled={false} onClick={onCancel} />
         </div>
