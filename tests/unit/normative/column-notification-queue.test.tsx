@@ -10,7 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ColumnNotificationQueue } from "../../../src/features/workspace/ColumnNotificationQueue";
+import { WorkspaceNotificationQueue } from "../../../src/features/workspace/WorkspaceNotificationQueue";
 
 afterEach(() => {
   cleanup();
@@ -18,10 +18,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("ColumnNotificationQueue", () => {
+describe("WorkspaceNotificationQueue", () => {
   it("announces only newly added outcomes while showing every retained one", async () => {
     const dismiss = vi.fn();
-    const view = render(<ColumnNotificationQueue queue={[]} dismiss={dismiss} />);
+    const view = render(<WorkspaceNotificationQueue queue={[]} dismiss={dismiss} />);
     expect(screen.getByLabelText("Notification announcements").textContent)
       .toBe("");
     expect(screen.getByLabelText(
@@ -32,7 +32,7 @@ describe("ColumnNotificationQueue", () => {
     const success = {
       id: "success", message: "It worked.", tone: "success" as const
     };
-    view.rerender(<ColumnNotificationQueue
+    view.rerender(<WorkspaceNotificationQueue
       queue={[error]}
       dismiss={dismiss}
     />);
@@ -40,7 +40,7 @@ describe("ColumnNotificationQueue", () => {
       "Urgent notification announcements"
     ).textContent).toBe("It failed."));
 
-    view.rerender(<ColumnNotificationQueue
+    view.rerender(<WorkspaceNotificationQueue
       queue={[error, success]}
       dismiss={dismiss}
     />);
@@ -57,7 +57,7 @@ describe("ColumnNotificationQueue", () => {
       }));
     expect(dismiss).toHaveBeenCalledWith("success");
 
-    view.rerender(<ColumnNotificationQueue queue={[error]} dismiss={dismiss} />);
+    view.rerender(<WorkspaceNotificationQueue queue={[error]} dismiss={dismiss} />);
     expect(screen.getByLabelText("Notification announcements").textContent)
       .toBe("It worked.");
   });
@@ -67,7 +67,7 @@ describe("ColumnNotificationQueue", () => {
     const visibility = vi.spyOn(document, "visibilityState", "get")
       .mockReturnValue("visible");
     const dismiss = vi.fn();
-    render(<ColumnNotificationQueue
+    render(<WorkspaceNotificationQueue
       queue={[
         { id: "success", message: "It worked.", tone: "success" },
         { id: "error", message: "It failed.", tone: "error" }

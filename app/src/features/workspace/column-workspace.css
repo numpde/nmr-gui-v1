@@ -29,48 +29,6 @@
   overflow-y: auto;
 }
 
-.column-notification-host {
-  position: fixed;
-  z-index: 10;
-  inset-inline-end: 1rem;
-  display: grid;
-  gap: 0.5rem;
-  width: min(22rem, calc(100vw - 2rem));
-  max-block-size: calc(100dvh - 2rem);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-}
-
-.column-notification-host[data-placement="top-right"] {
-  inset-block-start: 1rem;
-}
-
-.column-notification-host[data-placement="bottom-right"] {
-  inset-block-end: 1rem;
-}
-
-.column-notification {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.75rem;
-  box-sizing: border-box;
-  padding: 0.75rem;
-  border: 1px solid #cbd1dc;
-  border-radius: 0.5rem;
-  background: #fff;
-  box-shadow: 0 0.35rem 1rem rgb(23 32 51 / 18%);
-}
-
-.column-notification[data-tone="success"] {
-  border-inline-start: 0.25rem solid #268a55;
-}
-
-.column-notification[data-tone="error"] {
-  border-inline-start: 0.25rem solid #b42318;
-}
-
 [data-horizontal-pan-background] {
   cursor: grab;
 }
@@ -220,7 +178,8 @@
 }
 
 .column-workspace-root button:not(
-  .preference-control
+  .preference-control,
+  .symbol-button
 ):not(
   .column-workspace__card-activation
 ):not(

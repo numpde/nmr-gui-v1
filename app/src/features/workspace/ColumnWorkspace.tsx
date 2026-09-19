@@ -57,7 +57,7 @@ import {
   analysisResultRequestScope
 } from "./analysis-result-state";
 import { ColumnCredential } from "./ColumnCredential";
-import { ColumnNotificationQueue } from "./ColumnNotificationQueue";
+import { WorkspaceNotificationQueue } from "./WorkspaceNotificationQueue";
 import { ColumnExecutionAttempt } from "./ColumnExecutionAttempt";
 import {
   ColumnJobDetails,
@@ -531,7 +531,7 @@ export const ColumnWorkspaceView = forwardRef<
           </FeatureErrorBoundary>
         </div>
       </main>
-      <ColumnNotificationQueue
+      <WorkspaceNotificationQueue
         queue={snapshot.notifications}
         dismiss={commands.notifications.dismiss}
       />

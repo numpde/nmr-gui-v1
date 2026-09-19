@@ -39,6 +39,7 @@
   --color-field-hint:    #57616a;
   --color-message-warning: #7a3e00;
   --color-message-error:   #a12a2a;
+  --color-message-success: #268a55;
   --color-text-muted:      #57616a;
   --color-surface-soft:    #f8fafb;
   --color-molecule-preview-bg: #f5f7fa;
@@ -100,6 +101,7 @@
   --color-field-hint:    #c0c0c0;
   --color-message-warning: #ffcc80;
   --color-message-error:   #ff8a80;
+  --color-message-success: #8dc891;
   --color-text-muted:      #c0c0c0;
   --color-surface-soft:    #1a1a1a;
   --color-button-active-bg: #123f5e;

@@ -38,3 +38,8 @@ button.symbol-button > span > svg {
     animation: none;
   }
 }
+
+button.symbol-button:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}

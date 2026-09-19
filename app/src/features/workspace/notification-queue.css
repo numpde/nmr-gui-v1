@@ -1,0 +1,52 @@
+.workspace-notification-host {
+  position: fixed;
+  z-index: 10;
+  inset-inline-end: 1rem;
+  display: grid;
+  gap: 0.5rem;
+  width: min(22rem, calc(100vw - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.workspace-notification-host[data-placement="top-right"] {
+  inset-block-start: 1rem;
+}
+
+.workspace-notification-host[data-placement="bottom-right"] {
+  inset-block-end: 1rem;
+}
+
+.workspace-notification {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  padding: 0.75rem;
+  border: 1px solid var(--color-card-border);
+  border-radius: 0.5rem;
+  background: var(--color-secondary-bg);
+  color: var(--color-secondary-fg);
+  box-shadow: 0 0.35rem 1rem rgb(23 32 51 / 18%);
+}
+
+.workspace-notification[data-tone="success"] {
+  border-inline-start: 0.25rem solid var(--color-message-success);
+}
+
+.workspace-notification[data-tone="error"] {
+  border-inline-start: 0.25rem solid var(--color-message-error);
+}
+
+
+.workspace-notification-announcer {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}

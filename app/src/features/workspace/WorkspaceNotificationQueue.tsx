@@ -1,3 +1,4 @@
+import "./notification-queue.css";
 import { useEffect, useRef, useState } from "react";
 
 import type { WorkspaceNotification } from "./workspace-notification-queue";
@@ -7,7 +8,7 @@ const NOTIFICATION_DURATION_MS = 7_000;
 type NotificationPlacement = "top-right" | "bottom-right";
 const NOTIFICATION_PLACEMENT: NotificationPlacement = "bottom-right";
 
-export function ColumnNotificationQueue({
+export function WorkspaceNotificationQueue({
   queue,
   dismiss
 }: Readonly<{
@@ -61,7 +62,7 @@ export function ColumnNotificationQueue({
   return (
     <>
       <span
-        className="column-workspace__state-label"
+        className="workspace-notification-announcer"
         aria-label="Notification announcements"
         aria-live="polite"
         aria-atomic="true"
@@ -69,7 +70,7 @@ export function ColumnNotificationQueue({
           ? <span key={announcement.id}>{announcement.message}</span>
           : null}</span>
       <span
-        className="column-workspace__state-label"
+        className="workspace-notification-announcer"
         aria-label="Urgent notification announcements"
         aria-live="assertive"
         aria-atomic="true"
@@ -79,12 +80,12 @@ export function ColumnNotificationQueue({
       {queue.length === 0 ? null : (
         <section
           ref={host}
-          className="column-notification-host"
+          className="workspace-notification-host"
           data-placement={NOTIFICATION_PLACEMENT}
           aria-label="Notifications"
         >
           {queue.map((notification) => (
-            <ColumnNotification
+            <WorkspaceNotificationItem
               key={notification.id}
               notification={notification}
               documentHidden={documentHidden}
@@ -98,7 +99,7 @@ export function ColumnNotificationQueue({
   );
 }
 
-function ColumnNotification({
+function WorkspaceNotificationItem({
   notification,
   documentHidden,
   dismiss,
@@ -138,7 +139,7 @@ function ColumnNotification({
 
   return (
     <div
-      className="column-notification"
+      className="workspace-notification"
       data-tone={notification.tone}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
