@@ -55,7 +55,7 @@ function descriptionUpdateFor(
     case "unconfirmed":
       return { status, ...attempt, message: "unconfirmed" };
     case "observed":
-      return { status, jobRef: attempt.jobRef, message: "observed" };
+      return { status, jobRef: attempt.jobRef, attemptedDescription: attempt.description, message: "observed" };
     case "not-tracked":
       return { status, ...attempt, message: "not-tracked" };
   }

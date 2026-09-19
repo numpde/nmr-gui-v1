@@ -180,6 +180,8 @@ function SelectedJobDescriptionEditor({
         busy={editor.busy} saveDisabled={editor.saveDisabled} resetDisabled={!editor.changed || editor.busy}
         save={() => actions.onSaveDescription(editor.draft)} reset={editor.resetDraft}
       >
+        {editor.restoreAttempted === null ? null :
+          <button type="button" onClick={editor.restoreAttempted}>Restore attempted description</button>}
         {editor.remoteChanged ? (
           <p role="alert">
             {editor.remoteChangeMessage}

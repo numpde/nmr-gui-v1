@@ -23,6 +23,7 @@ export type SelectedJobDescriptionEditor = Readonly<{
   > | null;
   changeDraft: (draft: string) => void;
   resetDraft: () => void;
+  restoreAttempted: (() => void) | null;
 }>;
 
 export function useSelectedJobDescriptionEditor(
@@ -63,7 +64,9 @@ export function useSelectedJobDescriptionEditor(
       ),
     recovery: unconfirmed ?? notTracked,
     changeDraft: editor.changeDraft,
-    resetDraft: editor.resetDraft
+    resetDraft: editor.resetDraft,
+    restoreAttempted: update.kind === "observed" && update.attemptedDescription !== draft
+      ? () => editor.changeDraft(update.attemptedDescription) : null
   };
 }
 

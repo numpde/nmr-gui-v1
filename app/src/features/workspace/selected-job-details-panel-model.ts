@@ -70,7 +70,7 @@ export type SelectedJobDescriptionUpdateView =
   | Readonly<{ kind: "preparing" }>
   | Readonly<{ kind: "running" }>
   | Readonly<{ kind: "saved"; description: string }>
-  | Readonly<{ kind: "observed"; message: string }>
+  | Readonly<{ kind: "observed"; attemptedDescription: string; message: string }>
   | Readonly<{
       kind: "input-invalid";
       attemptedDescription: string;
@@ -204,7 +204,7 @@ function descriptionUpdateView(
     case "saved":
       return Object.freeze({ kind: "saved", description: update.description });
     case "observed":
-      return Object.freeze({ kind: "observed", message: update.message });
+      return Object.freeze({ kind: "observed", attemptedDescription: update.attemptedDescription, message: update.message });
     case "invalid":
       return Object.freeze({
         kind: update.failure.kind === "input-validation"

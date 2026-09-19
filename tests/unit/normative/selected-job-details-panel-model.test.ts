@@ -208,8 +208,8 @@ describe("selected Job details panel model", () => {
       [{ status: "running", ...common }, { kind: "running" }],
       [{ status: "saved", jobRef: JOB, description: common.description },
         { kind: "saved", description: "Changed" }],
-      [{ status: "observed", jobRef: JOB, message: "Observed." },
-        { kind: "observed", message: "Observed." }],
+      [{ status: "observed", attemptedDescription: "Requested", jobRef: JOB, message: "Observed." },
+        { kind: "observed", attemptedDescription: "Requested", message: "Observed." }],
       [{
         status: "invalid",
         failure: {
@@ -261,6 +261,7 @@ describe("selected Job details panel model", () => {
     const feedbackProjection = selectedJobDetailsPanelModel(input({
       descriptionUpdate: {
         status: "observed",
+        attemptedDescription: "Requested",
         jobRef: JOB,
         message: "Observed."
       },
@@ -273,6 +274,7 @@ describe("selected Job details panel model", () => {
     const projected = selectedJobDetailsPanelModel(input({
       descriptionUpdate: {
         status: "observed",
+        attemptedDescription: "Requested",
         jobRef: OTHER_JOB,
         message: "Other Job."
       }

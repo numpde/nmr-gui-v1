@@ -466,7 +466,20 @@ function SelectedJobDetails({
     selected,
     outcomeReporting
   );
-  if (!visible) return null;
+  if (!visible) {
+    const update = selected.descriptionUpdate;
+    if (update.kind !== "preparing" && update.kind !== "running" &&
+      update.kind !== "unconfirmed" && update.kind !== "not-tracked") return null;
+    return <DetailCard><DetailCardContent>
+      <DetailCardHeader><strong>Description update</strong></DetailCardHeader>
+      <ColumnOpaqueIdentifier value={selected.facts.jobRef} label="Description update Job" />
+      {update.kind === "preparing" ? <button type="button"
+        onClick={actions.onCancelDescriptionPreparation}>Cancel preparation</button> : null}
+      {update.kind === "running" ? <ColumnStateIndicator kind="loading" label="Saving description." /> : null}
+      <span className="column-workspace__state-label" role="status">{descriptionEditor.statusMessage}</span>
+      <SelectedJobDescriptionUpdate update={update} statusMessage={descriptionEditor.statusMessage} actions={actions} />
+    </DetailCardContent></DetailCard>;
+  }
   const newFromSelectedDisabled = newFromSelected.disabled ||
     descriptionEditor.changed;
   const jobAnalysisColor = analysisIdentityColor(
@@ -553,6 +566,8 @@ function ColumnJobDescriptionEditor({
     >
       {selected.descriptionUpdate.kind === "preparing" ?
         <button type="button" onClick={actions.onCancelDescriptionPreparation}>Cancel preparation</button> : null}
+      {editor.restoreAttempted === null ? null :
+        <button type="button" onClick={editor.restoreAttempted}>Restore attempted description</button>}
       {editor.remoteChanged ? (
         <span role="alert">
           {editor.remoteChangeMessage}

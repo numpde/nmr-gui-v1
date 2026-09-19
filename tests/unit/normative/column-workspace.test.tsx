@@ -2024,6 +2024,18 @@ describe("ColumnWorkspace", () => {
       name: "New Job description"
     });
     expect(draftDescription).toBe(document.activeElement);
+    const pendingDescription: WorkspaceSnapshot = {
+      ...selectedJobWithHistoricalProviderMembership,
+      jobScoped: { ...selectedJobWithHistoricalProviderMembership.jobScoped,
+        descriptionUpdate: { status: "unconfirmed", apiOrigin: jobScope.apiOrigin,
+          actorRef: jobScope.principalRef, projectRef: jobScope.projectRef, jobRef: jobScope.jobRef,
+          description: jobFacts.description, message: "Description save remains unconfirmed." }
+      }
+    };
+    view.rerender(<ColumnWorkspaceView snapshot={pendingDescription} commands={commands} />);
+    expect(within(jobDetails).getByRole("textbox", { name: "New Job description" })).toBeTruthy();
+    expect(within(jobDetails).getByRole("button", { name: "Pause recovery" })).toBeTruthy();
+    view.rerender(<ColumnWorkspaceView snapshot={selectedJobWithHistoricalProviderMembership} commands={commands} />);
     fireEvent.click(jobSelection);
     expect(within(jobDetails).getByRole<HTMLTextAreaElement>("textbox", {
       name: "Job description"

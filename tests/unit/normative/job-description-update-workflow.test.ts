@@ -71,6 +71,7 @@ describe("Job-description update workflow", () => {
       ATTEMPT.description
     )).toEqual({
       status: "observed",
+      attemptedDescription: ATTEMPT.description,
       jobRef: ATTEMPT.jobRef,
       message:
         "The requested description is now current."
@@ -91,6 +92,7 @@ describe("Job-description update workflow", () => {
       description: ATTEMPT.description
     }, TARGET, otherDescription)).toEqual({
       status: "observed",
+      attemptedDescription: ATTEMPT.description,
       jobRef: ATTEMPT.jobRef,
       message:
         "The current description differs from the requested update."

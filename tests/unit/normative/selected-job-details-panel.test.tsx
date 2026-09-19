@@ -305,7 +305,7 @@ describe("SelectedJobDetailsPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save description" }));
     expect(bound.onSaveDescription).not.toHaveBeenCalled();
     rerender(<SelectedJobDetailsPanel model={model(selected({ currentDescription: "Other editor's value",
-      descriptionUpdate: { kind: "observed", message: "Current value read; earlier outcome unknown." }
+      descriptionUpdate: { kind: "observed", attemptedDescription: "Requested", message: "Current value read; earlier outcome unknown." }
     }))} actions={bound} />);
     expect(input.value).toBe("My draft");
     expect(screen.getByRole("alert").textContent).toContain("Other editor's value");
@@ -364,4 +364,16 @@ describe("SelectedJobDetailsPanel", () => {
     ) as HTMLTextAreaElement).value).toBe("Other resource description");
     expect(screen.queryByText(/Current saved description:/)).toBeNull();
   });
+});
+
+it("restores attempted text locally without replaying a recovered save", () => {
+  const bound = actions();
+  render(<SelectedJobDetailsPanel model={model(selected({ currentDescription: "Read back",
+    descriptionUpdate: { kind: "observed", attemptedDescription: "Attempted", message: "Current value read." }
+  }))} actions={bound} />);
+  const input = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Job description" });
+  expect(input.value).toBe("Read back");
+  fireEvent.click(screen.getByRole("button", { name: "Restore attempted description" }));
+  expect(input.value).toBe("Attempted");
+  expect(bound.onSaveDescription).not.toHaveBeenCalled();
 });

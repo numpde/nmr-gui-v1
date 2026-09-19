@@ -133,6 +133,7 @@ export function observeJobDescriptionUpdate(
     if (!jobDescriptionUpdateMatchesTarget(state, target)) return state;
     return {
       status: "observed",
+      attemptedDescription: state.description,
       jobRef,
       message: state.description === description
         ? "The requested description is now current."
@@ -142,6 +143,7 @@ export function observeJobDescriptionUpdate(
   if (state.description === description) return state;
   return {
     status: "observed",
+    attemptedDescription: state.description,
     jobRef,
     message: "The current description differs from the requested update."
   };

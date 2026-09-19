@@ -274,6 +274,7 @@ describe("Job-directory list-settlement consequence", () => {
     { status: "idle" as const },
     {
       status: "observed" as const,
+      attemptedDescription: "Requested",
       jobRef: OBSERVED_JOB.jobRef,
       message: "Observed."
     },

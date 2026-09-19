@@ -531,7 +531,7 @@ describe("Job-description-update coordinator", () => {
       const initial: JobDescriptionUpdateState = status === "saved"
         ? { status, jobRef: JOB_REF, description: ORIGINAL_DESCRIPTION }
         : status === "observed"
-          ? { status, jobRef: JOB_REF, message: "Observed." }
+          ? { status, jobRef: JOB_REF, attemptedDescription: "Requested", message: "Observed." }
             : {
               status,
               failure: { kind: "input-validation" },
@@ -599,7 +599,7 @@ describe("Job-description-update coordinator", () => {
   );
 
   it("admits initial and reconciled preparation before request allocation", async () => {
-    for (const initial of [{ status: "idle" } as const, { status: "observed" as const, jobRef: SCOPE.jobRef, message: "Current description read." }]) {
+    for (const initial of [{ status: "idle" } as const, { status: "observed" as const, attemptedDescription: "Requested", jobRef: SCOPE.jobRef, message: "Current description read." }]) {
       const order: string[] = [];
       const controller = createJobDescriptionUpdateController(initial);
       const beginPreparation = controller.beginPreparation;
@@ -694,7 +694,7 @@ describe("Job-description-update coordinator", () => {
   it.each(["approved", "generic"] as const)(
     "records %s signing failure before handoff after admissible starts",
     async (kind) => {
-      for (const initial of [{ status: "idle" } as const, { status: "observed" as const, jobRef: SCOPE.jobRef, message: "Current description read." }]) {
+      for (const initial of [{ status: "idle" } as const, { status: "observed" as const, attemptedDescription: "Requested", jobRef: SCOPE.jobRef, message: "Current description read." }]) {
         const test = setup(initial);
         test.preparer.json.mockRejectedValue(
           kind === "approved"

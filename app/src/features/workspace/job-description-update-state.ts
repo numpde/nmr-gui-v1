@@ -54,7 +54,7 @@ export type JobDescriptionUpdateState =
   | ({ status: "preparing" } & JobDescriptionUpdateAttempt)
   | ({ status: "running" } & JobDescriptionUpdateAttempt)
   | { status: "saved"; jobRef: JobRef; description: JobDescription }
-  | { status: "observed"; jobRef: JobRef; message: string }
+  | { status: "observed"; jobRef: JobRef; attemptedDescription: string; message: string }
   | JobDescriptionUpdateInvalid
   | ({ status: "unconfirmed"; message: string } & JobDescriptionUpdateAttempt)
   | ({ status: "not-tracked"; message: string } & JobDescriptionUpdateAttempt);
