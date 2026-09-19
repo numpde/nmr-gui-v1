@@ -117,6 +117,22 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
       assert.deepEqual(downloaded, prepared);
       assert.equal(`sha256:${createHash("sha256").update(downloaded).digest("hex")}`, archiveHash);
       const changedDescription = losePublication ? "GUI lost publication response" : "GUI byte proof";
+      if (!losePublication) {
+        let invalidSaves = 0;
+        const countInvalidSave = request => {
+          if (request.method() === "PATCH" && request.url() === `${origin}/v1/uploads/${receipt.upload_ref}`) invalidSaves += 1;
+        };
+        page.on("request", countInvalidSave);
+        try {
+          const field = uploadDetails.getByLabel("Upload description", { exact: true });
+          await field.fill("invalid\u0000description");
+          await uploadDetails.getByRole("button", { name: "Save description", exact: true }).click();
+          await page.getByRole("region", { name: "Notifications", exact: true }).getByText(/Upload description is invalid/).waitFor();
+          assert.equal(await field.evaluate(element => document.activeElement === element), true);
+          assert.equal(invalidSaves, 0, "Invalid description must not reach signing transport.");
+          await qualifyUploadDetailsLayout(page, uploadDetails);
+        } finally { page.off("request", countInvalidSave); }
+      }
       await uploadDetails.getByLabel("Upload description", { exact: true }).fill(`${changedDescription} updated`);
       const saveDescription = () => uploadDetails.getByRole("button", { name: "Save description", exact: true }).click();
       if (losePublication) {
@@ -127,7 +143,7 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
         page.on("request", countSave);
         try {
           await replaceSuccessResponse(page, `${origin}/v1/uploads/${receipt.upload_ref}`, "PATCH", 200, saveDescription);
-          await uploadDetails.getByText("Description update unconfirmed", { exact: true }).waitFor();
+          await uploadDetails.getByRole("button", { name: "Read current description", exact: true }).waitFor();
           assert.equal(await uploadDetails.getByRole("button", { name: "Save description", exact: true }).isDisabled(), true);
           await uploadDetails.getByRole("button", { name: "Read current description", exact: true }).click();
           await uploadDetails.getByText(/The current description was read/).waitFor();
@@ -297,4 +313,30 @@ async function waitForVisibleColumn(page, column) {
     const target = destination.getBoundingClientRect();
     return target.left >= bounds.left - 1 && target.right <= bounds.left + viewport.clientWidth + 1;
   }, column);
+}
+
+async function qualifyUploadDetailsLayout(page, details) {
+  const originalViewport = page.viewportSize();
+  for (const theme of ["dark", "light"]) {
+    const toggle = page.getByRole("button", { name: /^Theme mode / });
+    for (let step = 0; step < 3 && !(await toggle.getAttribute("aria-label")).startsWith(`Theme mode ${theme}.`); step += 1) {
+      await toggle.click();
+    }
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      const summary = details.locator(".detail-summary");
+      await summary.scrollIntoViewIfNeeded();
+      const geometry = await summary.evaluate(element => ({
+        width: element.clientWidth, content: element.scrollWidth,
+        fieldWidth: element.querySelector("textarea").getBoundingClientRect().width,
+        cardWidth: element.getBoundingClientRect().width
+      }));
+      assert.ok(geometry.width > 0 && geometry.content <= geometry.width + 1, `${theme} ${width}: summary must fit its column`);
+      assert.ok(geometry.fieldWidth <= geometry.cardWidth, `${theme} ${width}: description must fit its summary`);
+      const notification = page.getByRole("region", { name: "Notifications", exact: true });
+      assert.equal(await notification.evaluate(element => element.scrollWidth <= element.clientWidth + 1), true,
+        `${theme} ${width}: long Upload references must wrap in notifications`);
+    }
+  }
+  await page.setViewportSize(originalViewport);
 }

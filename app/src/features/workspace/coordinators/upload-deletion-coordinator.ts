@@ -30,6 +30,12 @@ type Ports = Readonly<{
 
 export function createUploadDeletionCoordinator(ports: Ports) {
   const { controller, signedRequests } = ports;
+  function report(target: UploadDeletionTarget, message: string, tone: "success" | "error"): void {
+    ports.reportOutcome(`Upload ${target.upload.uploadRef}: ${message}`, tone);
+  }
+  function reportRecovery(recovery: UploadDeletionRecovery | undefined): void {
+    if (recovery !== undefined) report(recovery.target, recovery.message, "error");
+  }
   function credentialFor(scope: ProjectRequestScope): AdmittedSigningCredential | undefined {
     const current = ports.readScope();
     const credential = ports.readCredential();
@@ -56,21 +62,21 @@ export function createUploadDeletionCoordinator(ports: Ports) {
         if (!controller.owns(attempt) || !signedRequests.isCurrent(request)) return;
         if (credentialFor(scope) !== credential || ports.deletionIsBlocked(attempt.target) ||
           (attempt.resume === "initial" && !observed(attempt.target))) {
-          controller.interrupt();
+          reportRecovery(controller.interrupt());
           return;
         }
         snapshot = developerRequestSnapshot({ owner: "upload-deletion", method: "DELETE", url: signedRequest.url,
           headers: signedRequest.headers, secrets });
         ports.armTabLocalRecovery();
-        if (!signedRequests.publishHandoff(snapshot, request)) { controller.interrupt(); return; }
+        if (!signedRequests.publishHandoff(snapshot, request)) { reportRecovery(controller.interrupt()); return; }
       } catch (cause) {
         if (!controller.owns(attempt) || !signedRequests.isCurrent(request)) return;
         const message = `${redactText(safeSignedActionError(cause, "Could not prepare Upload deletion."), secrets)} No request was sent.`;
         if (attempt.resume === "unconfirmed") {
-          controller.recover(attempt, `${message} The earlier deletion remains unconfirmed.`);
+          reportRecovery(controller.recover(attempt, `${message} The earlier deletion remains unconfirmed.`));
         } else {
           controller.clear(attempt);
-          ports.reportOutcome(message, "error");
+          report(attempt.target, message, "error");
         }
         if (snapshot !== undefined) signedRequests.publishSettlement({ ...snapshot,
           outcome: { kind: "client", cause: "port-failure", message } }, request);
@@ -88,14 +94,15 @@ export function createUploadDeletionCoordinator(ports: Ports) {
       }
       if (!controller.owns(attempt) || !signedRequests.isCurrent(request)) return;
       const currentScope = ports.readScope();
-      if (currentScope === undefined || !sameProjectRequestScope(scope, currentScope)) { controller.interrupt(); return; }
+      if (currentScope === undefined || !sameProjectRequestScope(scope, currentScope)) { reportRecovery(controller.interrupt()); return; }
 
       if (result.status !== "committed") result = { ...result, message: redactText(result.message, secrets) };
 
       // API certainty is settled before diagnostics or local follow-up can fail.
+      let recovery: UploadDeletionRecovery | undefined;
       try {
         if (result.status === "unconfirmed" || (result.status === "rejected" && attempt.resume === "unconfirmed")) {
-          controller.recover(attempt, result.status === "rejected"
+          recovery = controller.recover(attempt, result.status === "rejected"
             ? `The earlier deletion remains unconfirmed. ${result.message}` : result.message, result.retry);
         } else {
           controller.clear(attempt);
@@ -107,7 +114,9 @@ export function createUploadDeletionCoordinator(ports: Ports) {
         if (result.status === "committed") {
           reportCommittedDeletion(attempt.target);
         } else if (result.status === "rejected" && attempt.resume === "initial") {
-          ports.reportOutcome(result.message, "error");
+          report(attempt.target, result.message, "error");
+        } else {
+          reportRecovery(recovery);
         }
       }
     } finally { signedRequests.release(request); }
@@ -117,10 +126,10 @@ export function createUploadDeletionCoordinator(ports: Ports) {
     finally {
       try { ports.refreshUploads(); }
       catch (cause) {
-        ports.reportOutcome("Upload deleted, but the Uploads list could not refresh.", "error");
+        report(target, "Upload deleted, but the Uploads list could not refresh.", "error");
         throw cause;
       }
-      ports.reportOutcome("Upload deleted.", "success");
+      report(target, "Deleted.", "success");
     }
   }
 
@@ -142,7 +151,7 @@ export function createUploadDeletionCoordinator(ports: Ports) {
     interrupt: (candidate: UploadDeletionAttempt) => {
       if (!controller.owns(candidate)) return;
       signedRequests.cancel("upload-deletion");
-      controller.interrupt();
+      reportRecovery(controller.interrupt());
     },
     discard: (candidate: UploadDeletionRecovery) => controller.clear(candidate)
   };

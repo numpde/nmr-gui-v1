@@ -794,7 +794,14 @@ export function Workspace({
           }
         }
       },
-      uploadDeletionController,
+      uploadDeletionController: {
+        interrupt: () => {
+          const recovery = uploadDeletionController.interrupt();
+          if (recovery !== undefined) enqueueOutcomeNotification({
+            message: `Upload ${recovery.target.upload.uploadRef}: ${recovery.message}`, tone: "error"
+          });
+        }
+      },
       uploadDirectoryController,
       selectedUploadController,
       uploadDownloadController,

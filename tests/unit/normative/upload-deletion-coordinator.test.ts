@@ -55,7 +55,7 @@ it("admits one exact target and refreshes only after confirmed deletion", async 
   expect(f.ports.runUploadDeletion).toHaveBeenCalledWith(expect.objectContaining({ uploadRef: upload.uploadRef,
     signedRequest: expect.objectContaining({ method: "DELETE", url: `${scope.apiOrigin}/v1/uploads/${upload.uploadRef}` }) }));
   expect(f.controller.read()).toEqual({ status: "idle" });
-  expect(f.ports.reportOutcome).toHaveBeenCalledWith("Upload deleted.", "success");
+  expect(f.ports.reportOutcome).toHaveBeenCalledWith(`Upload ${upload.uploadRef}: Deleted.`, "success");
 });
 
 it.each(["blocked", "unobserved"])("rejects initial admission when %s", async reason => {
@@ -106,6 +106,7 @@ it("keeps recovery after stopping a handed-off request and ignores its late succ
   expect(f.controller.read().status).toBe("unconfirmed");
   expect(uploadDeletionHasRecovery(f.controller.read())).toBe(true);
   expect(f.ports.refreshUploads).not.toHaveBeenCalled();
+  expect(f.ports.reportOutcome).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(`Upload ${upload.uploadRef}: Stopped waiting.`), "error");
 });
 
 it.each([404, 409])("preserves an earlier uncertain outcome after retry HTTP %s", async httpStatus => {
@@ -193,7 +194,7 @@ it.each(["committed", "rejected", "port-failure"] as const)(
     expect(f.ports.runUploadDeletion).toHaveBeenCalledOnce();
     if (outcome === "committed") {
       expect(f.ports.refreshUploads).toHaveBeenCalledOnce();
-      expect(f.ports.reportOutcome).toHaveBeenCalledWith("Upload deleted.", "success");
+      expect(f.ports.reportOutcome).toHaveBeenCalledWith(`Upload ${upload.uploadRef}: Deleted.`, "success");
     } else {
       expect(f.ports.refreshUploads).not.toHaveBeenCalled();
     }
@@ -228,7 +229,7 @@ it("still refreshes confirmed deletion when a state observer fails during settle
   await expect(f.coordinator.start(target)).rejects.toBe(failure);
   expect(f.controller.read().status).toBe("idle");
   expect(f.ports.refreshUploads).toHaveBeenCalledOnce();
-  expect(f.ports.reportOutcome).toHaveBeenCalledWith("Upload deleted.", "success");
+  expect(f.ports.reportOutcome).toHaveBeenCalledWith(`Upload ${upload.uploadRef}: Deleted.`, "success");
 });
 
 it("retains the earlier unknown deletion but refuses retries after verified Project purge", async () => {
@@ -256,6 +257,6 @@ it("refreshes after committed deletion even if selected-detail notification fail
   const f = fixture({ deleted: () => { throw failure; } });
   await expect(f.coordinator.start(target)).rejects.toBe(failure);
   expect(f.ports.refreshUploads).toHaveBeenCalledOnce();
-  expect(f.ports.reportOutcome).toHaveBeenCalledWith("Upload deleted.", "success");
+  expect(f.ports.reportOutcome).toHaveBeenCalledWith(`Upload ${upload.uploadRef}: Deleted.`, "success");
   expect(f.controller.read().status).toBe("idle");
 });

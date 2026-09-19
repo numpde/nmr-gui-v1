@@ -163,3 +163,23 @@ it("does not move focus when another notification is dismissed without owning fo
   expect(document.activeElement).toBe(outside);
   expect(props.restoreWorkspaceFocus).not.toHaveBeenCalled();
 });
+
+it("does not reclaim focus if the user moves before dismissal restoration runs", () => {
+  let restore: FrameRequestCallback | undefined;
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { restore = callback; return 1; });
+  const props = { dismiss: vi.fn(), restoreWorkspaceFocus: vi.fn() };
+  const queue = [{ id: "one", message: "Failed.", tone: "error" as const }];
+  const renderView = (show: boolean) => <><button>First field</button><button>Another field</button>
+    <WorkspaceNotificationQueue {...props} queue={show ? queue : []} /></>;
+  const view = render(renderView(true));
+  act(() => screen.getByRole("button", { name: "First field" }).focus());
+  const dismiss = screen.getByRole("button", { name: "Dismiss notification: Failed." });
+  act(() => dismiss.focus());
+  fireEvent.click(dismiss);
+  view.rerender(renderView(false));
+  const next = screen.getByRole("button", { name: "Another field" });
+  act(() => next.focus());
+  act(() => restore?.(0));
+  expect(document.activeElement).toBe(next);
+  expect(props.restoreWorkspaceFocus).not.toHaveBeenCalled();
+});

@@ -1,3 +1,4 @@
+import { DetailCardMetadata } from "../../ui/DetailCardMetadata";
 import { InteractiveCard } from "./InteractiveCard";
 import type { SelectedUploadState, SelectedUploadTarget } from "./selected-upload-state";
 /** Displays Project Upload metadata with membership supplied by the separately observed, displayed Job. */
@@ -63,6 +64,8 @@ export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUp
             </strong> : <ProgressiveText presentation="card-heading"
               text={descriptionFor(upload.uploadRef)} label={`Upload description for ${upload.uploadRef}`} />}
           </>}>
+          {currentSelected?.uploadRef === upload.uploadRef && !loadedUploads.some(item => item.uploadRef === upload.uploadRef)
+            ? <DetailCardMetadata>Not in the loaded list</DetailCardMetadata> : null}
           <DetailFacts>
             {descriptionFor(upload.uploadRef).trim() === "" ? null : <>
               <dt>Reference</dt><dd><ColumnOpaqueIdentifier value={upload.uploadRef} label="Upload reference" /></dd>

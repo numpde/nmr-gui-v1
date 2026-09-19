@@ -52,7 +52,8 @@ it("keeps recovery visible after list disappearance and only retries in the orig
   const f = fixture();
   const recovery = { status: "unconfirmed" as const, target: { scope, upload }, message: "Deletion remains unconfirmed." };
   const view = render(f.show(recovery, { ...scope, projectRef: projectRef("project:other") }, false));
-  expect(screen.getByRole("alert").textContent).toContain("unconfirmed");
+  expect(screen.getByText("Retry targets this same Upload. A missing Upload does not confirm that deletion succeeded.")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Retry deletion" }).disabled).toBe(true);
   view.rerender(f.show(recovery, { ...scope, credentialRevision: 2 }, false));
   fireEvent.click(screen.getByRole("button", { name: "Retry deletion" }));
@@ -68,11 +69,14 @@ it("keeps earlier uncertainty visible but disables deletion retry for a purging 
   render(f.show(recovery));
   const retry = screen.getByRole<HTMLButtonElement>("button", { name: "Retry deletion" });
   expect(retry.disabled).toBe(true);
+  expect(screen.getByText("Retry is unavailable for this response. The deletion remains unconfirmed.")).toBeTruthy();
+  expect(screen.getByText(recovery.message).closest("section")?.hidden).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Show more Deletion recovery" }));
   expect(screen.queryByText(/Retry with this user/)).toBeNull();
   fireEvent.click(retry);
   expect(f.commands.retry).not.toHaveBeenCalled();
-  expect(screen.getByRole("alert").textContent).toContain("earlier deletion remains unconfirmed");
+  expect(screen.getByText(recovery.message).closest("section")?.hidden).toBe(false);
+  expect(screen.queryByRole("alert")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Forget recovery" }));
   expect(f.commands.discard).toHaveBeenCalledWith(recovery);
 });

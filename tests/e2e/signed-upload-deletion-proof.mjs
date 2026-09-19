@@ -27,7 +27,7 @@ export async function qualifyUploadDeletion({ page, origin, jobRef, refs }) {
   const refusal = await deletionResponse(refs[1], 409, () => deleteUpload(refs[1]));
   const problem = await refusal.json();
   assert.equal(problem.code, "upload_linked_to_job");
-  await notifications.getByText(`Upload deletion was rejected. ${problem.title}: ${problem.detail}`, { exact: true }).waitFor();
+  await notifications.getByText(`Upload ${refs[1]}: Upload deletion was rejected. ${problem.title}: ${problem.detail}`, { exact: true }).waitFor();
   assert.deepEqual((await page.evaluate(ref => window.uploadProof.readAttachments(ref), jobRef)).upload_refs, [refs[1]]);
   assert.equal((await page.evaluate(ref => window.uploadProof.readMetadata(ref), refs[1])).upload_ref, refs[1]);
 
@@ -40,16 +40,16 @@ export async function qualifyUploadDeletion({ page, origin, jobRef, refs }) {
     await selectUpload(refs[0]);
     await replaceSuccessResponse(page, `${origin}/v1/uploads/${refs[0]}`, "DELETE", 204, confirmDeletion);
     const recovery = uploadDetails.getByRole("article").filter({ has: page.getByRole("button", { name: "Retry deletion", exact: true }) });
-    await recovery.getByRole("alert").filter({ hasText: "Upload deletion is unconfirmed." }).waitFor();
+    await notifications.getByText(`Upload ${refs[0]}: Upload deletion is unconfirmed.`, { exact: false }).waitFor();
     await uploads.getByRole("button", { name: "Refresh uploads", exact: true }).click();
-    await card(refs[0]).waitFor({ state: "detached" });
+    await card(refs[0]).waitFor(); // Retained point-read metadata remains reachable; a list omission cannot prove deletion.
     await recovery.getByRole("button", { name: "Retry deletion", exact: true }).waitFor();
     assert.equal(deleteCount, 1, "Refreshing a missing Upload must not replay DELETE.");
     const missing = await deletionResponse(refs[0], 404, () => recovery.getByRole("button", { name: "Retry deletion", exact: true }).click());
     assert.equal((await missing.json()).code, "resource_not_found");
-    await recovery.getByRole("alert").filter({ hasText: "Deletion is unconfirmed. This Upload is missing, already deleted, or unavailable to this user." }).waitFor();
+    await notifications.getByText(`Upload ${refs[0]}: Deletion is unconfirmed. This Upload is missing, already deleted, or unavailable to this user.`, { exact: true }).waitFor();
     assert.equal(deleteCount, 2);
-    assert.equal(await notifications.getByText(/^Upload deleted[.,]/).count(), 0);
+    assert.equal(await notifications.getByText(`Upload ${refs[0]}: Deleted.`, { exact: true }).count(), 0);
     await recovery.getByRole("button", { name: "Show more Deletion recovery", exact: true }).click();
     await recovery.getByText("Forgetting recovery stops tracking this attempt. It does not undo deletion.", { exact: true }).waitFor();
     console.log("Lost Upload deletion screen:", await recovery.innerText());
@@ -70,6 +70,6 @@ export async function qualifyUploadDeletion({ page, origin, jobRef, refs }) {
   await details.getByText("No uploads selected.", { exact: true }).waitFor();
   assert.deepEqual((await page.evaluate(ref => window.uploadProof.readAttachments(ref), jobRef)).upload_refs, []);
   await deletionResponse(refs[1], 204, () => deleteUpload(refs[1]));
-  await notifications.getByText("Upload deleted.", { exact: true }).waitFor();
+  await notifications.getByText(`Upload ${refs[1]}: Deleted.`, { exact: true }).waitFor();
   await card(refs[1]).waitFor({ state: "detached" });
 }

@@ -11,8 +11,11 @@ export function createUploadDeletionController() {
     state.publish(attempt);
     return attempt;
   }
-  function recover(candidate: UploadDeletionAttempt, message: string, retry?: "blocked"): void {
-    if (state.read() === candidate) state.publish({ status: "unconfirmed", target: candidate.target, message, ...(retry === undefined ? {} : { retry }) });
+  function recover(candidate: UploadDeletionAttempt, message: string, retry?: "blocked"): UploadDeletionRecovery | undefined {
+    if (state.read() !== candidate) return;
+    const recovery: UploadDeletionRecovery = { status: "unconfirmed", target: candidate.target, message, ...(retry === undefined ? {} : { retry }) };
+    state.publish(recovery);
+    return recovery;
   }
   function clear(candidate: UploadDeletionState): void {
     if (state.read() === candidate) state.publish({ status: "idle" });
@@ -34,8 +37,11 @@ export function createUploadDeletionController() {
       const current = state.read();
       if (!uploadDeletionIsActive(current)) return;
       const attempt = current;
-      if (attempt.status === "preparing" && attempt.resume === "initial") clear(attempt);
-      else recover(attempt, "Stopped waiting. Upload deletion remains unconfirmed; the API may have deleted it.");
+      if (attempt.status === "preparing" && attempt.resume === "initial") {
+        clear(attempt);
+        return;
+      }
+      return recover(attempt, "Stopped waiting. Upload deletion remains unconfirmed; the API may have deleted it.");
     }
   };
 }
