@@ -51,7 +51,9 @@ export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUp
       onActivate: () => { if (scope !== undefined) onSelect({ scope, uploadRef }); } };
   }
   return <>
-    {uploads.map((upload) => <InteractiveCard key={upload.uploadRef} identityColor={uploadIdentityColor(upload.uploadRef, identityColorKey)}
+    {uploads.map((upload) => {
+      const displayed = currentSelected?.uploadRef === upload.uploadRef ? currentSelected : upload;
+      return <InteractiveCard key={upload.uploadRef} identityColor={uploadIdentityColor(upload.uploadRef, identityColorKey)}
         activation={activation(upload.uploadRef)} heading={<>
             {descriptionFor(upload.uploadRef).trim() === "" ? <strong>
               <ColumnOpaqueIdentifier value={upload.uploadRef} label="Upload reference" />
@@ -62,12 +64,12 @@ export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUp
             {descriptionFor(upload.uploadRef).trim() === "" ? null : <>
               <dt>Reference</dt><dd><ColumnOpaqueIdentifier value={upload.uploadRef} label="Upload reference" /></dd>
             </>}
-            <dt>Size</dt><dd>{formatByteCount(upload.byteLength)}</dd>
-            <dt>Finalized</dt><dd>{upload.finalizedAt === null ? "Not finalized" : <RelativeTime timestamp={upload.finalizedAt} />}</dd>
+            <dt>Size</dt><dd>{formatByteCount(displayed.byteLength)}</dd>
+            <dt>Finalized</dt><dd>{displayed.finalizedAt === null ? "Not finalized" : <RelativeTime timestamp={displayed.finalizedAt} />}</dd>
             <ColumnUploadMembershipFact uploadRef={upload.uploadRef} upload={upload} job={job}
               state={jobUploadSet} ready={ready} commands={jobUploadCommands} />
           </DetailFacts>
-      </InteractiveCard>)}
+      </InteractiveCard>; })}
     {offPageRefs.map((ref) => <InteractiveCard key={ref} identityColor={uploadIdentityColor(ref, identityColorKey)} activation={activation(ref)}
       heading={<strong><ColumnOpaqueIdentifier label="Upload reference" value={ref} /></strong>}>
         <DetailFacts>

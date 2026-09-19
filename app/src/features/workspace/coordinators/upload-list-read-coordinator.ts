@@ -79,7 +79,9 @@ export function createUploadListReadCoordinator(ports: Readonly<{
       if (attempt === undefined) return;
       const credential = ports.readCredential();
       if (credential === null || !ports.credentialIsUsable(credential, target.scope.apiOrigin)) {
-        ports.controller.reset();
+        ports.controller.completeRead(attempt, ports.readScope(), {
+          status: "invalid", message: "Could not refresh Uploads with the current credential. Check the credential and refresh Uploads."
+        });
         return;
       }
       executeAttempt(attempt, credential);
