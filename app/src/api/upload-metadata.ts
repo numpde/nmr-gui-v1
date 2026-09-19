@@ -6,11 +6,13 @@ import { isPublicDateTimeString } from "./public-date-time";
 import { isSha256Fingerprint } from "./sha256-fingerprint";
 import {
   requirePublicStringSchemaContract,
-  requirePublicStringExclusionContract
+  requirePublicStringExclusionContract,
+  requirePublicComponentSchemaId
 } from "./public-contract-source";
 
 const reference = requirePublicStringSchemaContract("UploadRef");
 const description = requirePublicStringExclusionContract("UploadDescription");
+const metadataSchema = requirePublicComponentSchemaId("UploadMetadataResponseV1");
 declare const uploadRefBrand: unique symbol;
 export type UploadRef = string & { readonly [uploadRefBrand]: true };
 export const isUploadRef = (value: unknown): value is UploadRef => reference.matches(value);
@@ -26,6 +28,12 @@ export type UploadMetadata = Readonly<{
   contentHash: string | null;
   finalizedAt: string | null;
 }>;
+
+export function parseUploadMetadataResponse(value: unknown): UploadMetadata | undefined {
+  if (!isRecord(value) || value.schema_id !== metadataSchema) return undefined;
+  const { schema_id, ...metadata } = value;
+  return parseUploadMetadata(metadata);
+}
 
 /** Returns validated metadata or absence; hash and finalization time must either both be present or both be null. */
 export function parseUploadMetadata(value: unknown): UploadMetadata | undefined {
