@@ -4,6 +4,9 @@ import { useUploadDescriptionController } from "./use-upload-description-control
 import { createUploadDescriptionCoordinator } from "./coordinators/upload-description-coordinator";
 import { uploadDescriptionIsActive, uploadDescriptionHasRecovery } from "./upload-description-controller";
 import { sameUploadTarget } from "./selected-upload-controller";
+import { useUploadDownloadController } from "./use-upload-download-controller";
+import { createUploadDownloadCoordinator } from "./coordinators/upload-download-coordinator";
+import { uploadDownloadIsActive } from "./upload-download-controller";
 import { useSelectedUploadController } from "./use-selected-upload-controller";
 import { createSelectedUploadReadCoordinator } from "./coordinators/selected-upload-read-coordinator";
 import { uploadDeletionTargets, uploadDeletionIsActive, uploadDeletionHasRecovery } from "./upload-deletion-state";
@@ -379,6 +382,7 @@ export function Workspace({
   } = useAnalysisProviderController();
   const { state: jobUploadSet, controller: jobUploadSetController } = useJobUploadSetController();
   const { state: uploadDescription, controller: uploadDescriptionController } = useUploadDescriptionController();
+  const { state: uploadDownload, controller: uploadDownloadController } = useUploadDownloadController();
   const { state: selectedUpload, controller: selectedUploadController } = useSelectedUploadController();
   const { state: uploadDeletion, controller: uploadDeletionController } = useUploadDeletionController();
   const { state: uploadTransfer, controller: uploadTransferController } = useUploadTransferController();
@@ -798,6 +802,7 @@ export function Workspace({
       uploadDeletionController,
       uploadDirectoryController,
       selectedUploadController,
+      uploadDownloadController,
       uploadDescriptionController,
       authenticationVerificationController: { reset: authenticationVerificationController.reset },
       projectDirectoryController: { reset: projectDirectoryController.reset },
@@ -1113,7 +1118,7 @@ export function Workspace({
   );
   const tabLocalMutationRecovery =
     jobUploadSetIsChanging(jobUploadSet) || jobUploadSet.recovery !== null ||
-    uploadDescriptionHasRecovery(uploadDescription) || uploadTransferHasLocalRecovery(uploadTransfer) || uploadDeletionHasRecovery(uploadDeletion) ||
+    uploadDownloadIsActive(uploadDownload) || uploadDescriptionHasRecovery(uploadDescription) || uploadTransferHasLocalRecovery(uploadTransfer) || uploadDeletionHasRecovery(uploadDeletion) ||
     jobCreateHasTabLocalRecovery(jobCreate) ||
     jobCancellationHasTabLocalRecovery(jobCancellation) ||
     jobDeletionHasTabLocalRecovery(jobDeletion) ||
@@ -1151,6 +1156,14 @@ export function Workspace({
       ? null : readCredentialSession().credential,
     credentialIsUsable: credentialCanSign, readApiClient: () => apiClientRef.current
   });
+  const uploadDownloadCoordinator = createUploadDownloadCoordinator({
+    controller: uploadDownloadController, signedRequests, preparer: signedRequestPreparer,
+    runUploadDownloadAccess: workspacePorts.runUploadDownloadAccess, runUploadByteDownload: workspacePorts.runUploadByteDownload,
+    chooseFile: workspacePorts.chooseUploadDownloadFile, readScope: readCurrentProjectScope, readSelected: selectedUploadController.read,
+    readCredential: () => credentialImportIsRunning(readCredentialSession().importWorkflow) ? null : readCredentialSession().credential,
+    credentialIsUsable: credentialCanSign, readApiClient: () => apiClientRef.current,
+    blocked: target => uploadDeletionTargets(uploadDeletionController.read(), target)
+  });
   const uploadDescriptionCoordinator = createUploadDescriptionCoordinator({
     controller: uploadDescriptionController, signedRequests, preparer: signedRequestPreparer,
     runUploadDescriptionUpdate: workspacePorts.runUploadDescriptionUpdate,
@@ -1171,7 +1184,10 @@ export function Workspace({
     credentialIsUsable: credentialCanSign, readApiClient: () => apiClientRef.current,
     deletionIsBlocked: (target) => {
       const edit = uploadDescriptionController.read();
-      return selectionEditIsActive() || uploadTransferHasLocalRecovery(uploadTransferController.read()) ||
+      const download = uploadDownloadController.read();
+      return (download.status !== "idle" && uploadDownloadIsActive(download) &&
+        download.attempt.target.uploadRef === target.upload.uploadRef &&
+        sameProjectRequestScope(download.attempt.target.scope, target.scope)) || selectionEditIsActive() || uploadTransferHasLocalRecovery(uploadTransferController.read()) ||
         (edit.status !== "idle" && (uploadDescriptionIsActive(edit) || edit.status === "unconfirmed") &&
           edit.target.uploadRef === target.upload.uploadRef && edit.target.scope.apiOrigin === target.scope.apiOrigin &&
           edit.target.scope.projectRef === target.scope.projectRef && edit.target.scope.principalRef === target.scope.principalRef);
@@ -1892,6 +1908,7 @@ export function Workspace({
     uploadTransfer,
     uploadDeletion,
     selectedUpload,
+    uploadDownload,
     uploadDescription,
     apiOrigin: apiClient.origin,
     outcomeReporting,
@@ -1976,6 +1993,7 @@ export function Workspace({
       }
     },
     selectedUpload: selectedUploadReadCoordinator,
+    uploadDownload: uploadDownloadCoordinator,
     uploadDescription: uploadDescriptionCoordinator,
     uploadDeletion: uploadDeletionCoordinator,
     jobUploadSet: {

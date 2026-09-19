@@ -26,6 +26,7 @@ export type WorkspaceContextConsequence =
   | Readonly<{ kind: "reset-project-directory" }>
   | Readonly<{ kind: "reset-upload-directory" }>
   | Readonly<{ kind: "reset-selected-upload" }>
+  | Readonly<{ kind: "interrupt-upload-download" }>
   | Readonly<{ kind: "reset-upload-description" }>
   | Readonly<{ kind: "interrupt-upload-transfer" }>
   | Readonly<{ kind: "interrupt-upload-deletion" }>
@@ -73,6 +74,7 @@ const REQUEST_TRANSITION_MATRIX = {
     "project-list": { kind: "preserve" },
     "upload-list": { kind: "affected", order: 14 },
     "upload-read": { kind: "affected", order: 19 },
+    "upload-download": { kind: "affected", order: 21 },
     "upload-description": { kind: "affected", order: 20 },
     "upload-transfer": { kind: "affected", order: 15 },
     "upload-deletion": { kind: "affected", order: 18 },
@@ -99,6 +101,7 @@ const REQUEST_TRANSITION_MATRIX = {
     "project-list": { kind: "preserve" },
     "upload-list": { kind: "preserve" },
     "upload-read": { kind: "preserve" },
+    "upload-download": { kind: "preserve" },
     "upload-description": { kind: "preserve" },
     "upload-transfer": { kind: "preserve" },
     "upload-deletion": { kind: "preserve" },
@@ -125,6 +128,7 @@ const REQUEST_TRANSITION_MATRIX = {
     "project-list": { kind: "preserve" },
     "upload-list": { kind: "preserve" },
     "upload-read": { kind: "preserve" },
+    "upload-download": { kind: "preserve" },
     "upload-description": { kind: "preserve" },
     "upload-transfer": { kind: "preserve" },
     "upload-deletion": { kind: "preserve" },
@@ -231,6 +235,7 @@ function fullWorkspaceResetConsequences(
     { kind: "reset-project-directory" },
     { kind: "reset-upload-directory" },
     { kind: "reset-selected-upload" },
+    { kind: "interrupt-upload-download" },
     { kind: "reset-upload-description" },
     { kind: "reset-job-upload-set" },
     { kind: "interrupt-upload-transfer" },
@@ -307,6 +312,7 @@ export function planProjectChange(input: Readonly<{
     { kind: "clear-job-cancellation-feedback-outside-current-scope" },
     { kind: "reset-upload-directory" },
     { kind: "reset-selected-upload" },
+    { kind: "interrupt-upload-download" },
     { kind: "reset-upload-description" },
     { kind: "reset-job-upload-set" },
     { kind: "interrupt-upload-transfer" },

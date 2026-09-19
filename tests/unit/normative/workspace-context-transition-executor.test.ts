@@ -218,6 +218,7 @@ function makePorts(overrides: MakePortsOverrides = {}): WorkspaceContextTransiti
     uploadTransferController: { interrupt: vi.fn() },
     uploadDeletionController: { interrupt: vi.fn() },
     uploadDescriptionController: { resetForContext: vi.fn() },
+    uploadDownloadController: { interrupt: vi.fn() },
     selectedUploadController: { reset: vi.fn() },
     uploadDirectoryController: { reset: vi.fn() },
     authenticationVerificationController: { reset: vi.fn() },
