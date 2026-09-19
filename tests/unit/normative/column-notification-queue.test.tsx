@@ -21,7 +21,7 @@ afterEach(() => {
 describe("WorkspaceNotificationQueue", () => {
   it("announces only newly added outcomes while showing every retained one", async () => {
     const dismiss = vi.fn();
-    const view = render(<WorkspaceNotificationQueue queue={[]} dismiss={dismiss} />);
+    const view = render(<WorkspaceNotificationQueue restoreWorkspaceFocus={vi.fn()} queue={[]} dismiss={dismiss} />);
     expect(screen.getByLabelText("Notification announcements").textContent)
       .toBe("");
     expect(screen.getByLabelText(
@@ -32,7 +32,7 @@ describe("WorkspaceNotificationQueue", () => {
     const success = {
       id: "success", message: "It worked.", tone: "success" as const
     };
-    view.rerender(<WorkspaceNotificationQueue
+    view.rerender(<WorkspaceNotificationQueue restoreWorkspaceFocus={vi.fn()}
       queue={[error]}
       dismiss={dismiss}
     />);
@@ -40,7 +40,7 @@ describe("WorkspaceNotificationQueue", () => {
       "Urgent notification announcements"
     ).textContent).toBe("It failed."));
 
-    view.rerender(<WorkspaceNotificationQueue
+    view.rerender(<WorkspaceNotificationQueue restoreWorkspaceFocus={vi.fn()}
       queue={[error, success]}
       dismiss={dismiss}
     />);
@@ -57,7 +57,7 @@ describe("WorkspaceNotificationQueue", () => {
       }));
     expect(dismiss).toHaveBeenCalledWith("success");
 
-    view.rerender(<WorkspaceNotificationQueue queue={[error]} dismiss={dismiss} />);
+    view.rerender(<WorkspaceNotificationQueue restoreWorkspaceFocus={vi.fn()} queue={[error]} dismiss={dismiss} />);
     expect(screen.getByLabelText("Notification announcements").textContent)
       .toBe("It worked.");
   });
@@ -67,7 +67,7 @@ describe("WorkspaceNotificationQueue", () => {
     const visibility = vi.spyOn(document, "visibilityState", "get")
       .mockReturnValue("visible");
     const dismiss = vi.fn();
-    render(<WorkspaceNotificationQueue
+    render(<WorkspaceNotificationQueue restoreWorkspaceFocus={vi.fn()}
       queue={[
         { id: "success", message: "It worked.", tone: "success" },
         { id: "error", message: "It failed.", tone: "error" }
@@ -106,4 +106,60 @@ describe("WorkspaceNotificationQueue", () => {
     expect(dismiss).toHaveBeenCalledTimes(1);
     expect(dismiss).toHaveBeenCalledWith("success");
   });
+});
+
+it("announces every new outcome in a batch without reannouncing on dismissal", () => {
+  const props = { dismiss: vi.fn(), restoreWorkspaceFocus: vi.fn() };
+  const items = [
+    { id: "one", message: "First failed.", tone: "error" as const },
+    { id: "two", message: "Second failed.", tone: "error" as const },
+    { id: "three", message: "Saved.", tone: "success" as const }
+  ];
+  const view = render(<WorkspaceNotificationQueue {...props} queue={items} />);
+  const urgent = screen.getByLabelText("Urgent notification announcements");
+  expect(urgent.textContent).toBe("First failed. Second failed.");
+  expect(screen.getByLabelText("Notification announcements").textContent).toBe("Saved.");
+  const announced = urgent.firstChild;
+  view.rerender(<WorkspaceNotificationQueue {...props} queue={[items[1]!]} />);
+  expect(urgent.firstChild).toBe(announced);
+});
+
+it.each(["available", "hidden", "removed"] as const)(
+  "restores focus after the last focused toast is dismissed with an %s return target", async availability => {
+    const restoreWorkspaceFocus = vi.fn();
+    const dismiss = vi.fn();
+    const item = { id: "error", message: "Failed.", tone: "error" as const };
+    function View({ show, keepOutside = true }: { show: boolean; keepOutside?: boolean }) {
+      return <>{keepOutside ? <button>Continue editing</button> : null}<WorkspaceNotificationQueue
+        queue={show ? [item] : []} dismiss={dismiss} restoreWorkspaceFocus={restoreWorkspaceFocus} /></>;
+    }
+    const view = render(<View show />);
+    const outside = screen.getByRole("button", { name: "Continue editing" });
+    act(() => outside.focus());
+    const control = screen.getByRole("button", { name: "Dismiss notification: Failed." });
+    act(() => control.focus());
+    if (availability === "hidden") outside.hidden = true;
+    if (availability === "removed") view.rerender(<View show keepOutside={false} />);
+    fireEvent.click(control);
+    view.rerender(<View show={false} keepOutside={availability !== "removed"} />);
+    await waitFor(() => availability === "available"
+      ? expect(document.activeElement).toBe(outside)
+      : expect(restoreWorkspaceFocus).toHaveBeenCalledOnce());
+  }
+);
+
+it("does not move focus when another notification is dismissed without owning focus", async () => {
+  const props = { dismiss: vi.fn(), restoreWorkspaceFocus: vi.fn() };
+  const queue = [
+    { id: "one", message: "First failed.", tone: "error" as const },
+    { id: "two", message: "Second failed.", tone: "error" as const }
+  ];
+  const view = render(<><button>Continue editing</button><WorkspaceNotificationQueue {...props} queue={queue} /></>);
+  const outside = screen.getByRole("button", { name: "Continue editing" });
+  act(() => outside.focus());
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss notification: First failed." }));
+  view.rerender(<><button>Continue editing</button><WorkspaceNotificationQueue {...props} queue={[queue[1]!]} /></>);
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  expect(document.activeElement).toBe(outside);
+  expect(props.restoreWorkspaceFocus).not.toHaveBeenCalled();
 });

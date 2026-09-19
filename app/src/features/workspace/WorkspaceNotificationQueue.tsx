@@ -10,16 +10,17 @@ const NOTIFICATION_PLACEMENT: NotificationPlacement = "bottom-right";
 
 export function WorkspaceNotificationQueue({
   queue,
-  dismiss
+  dismiss,
+  restoreWorkspaceFocus
 }: Readonly<{
   queue: readonly WorkspaceNotification[];
   dismiss: (notificationId: string) => void;
+  restoreWorkspaceFocus: () => void;
 }>) {
   const host = useRef<HTMLElement>(null);
   const previousNotificationIds = useRef<ReadonlySet<string>>(new Set());
-  const [announcement, setAnnouncement] = useState<WorkspaceNotification | null>(
-    null
-  );
+  const [announcements, setAnnouncements] = useState<readonly WorkspaceNotification[]>([]);
+  const previousFocus = useRef<HTMLElement | null>(null);
   const [documentHidden, setDocumentHidden] = useState(
     () => document.visibilityState !== "visible"
   );
@@ -37,27 +38,45 @@ export function WorkspaceNotificationQueue({
 
   useEffect(() => {
     const previousIds = previousNotificationIds.current;
-    const newlyAdded = [...queue].reverse().find(
+    const newlyAdded = queue.filter(
       ({ id }) => !previousIds.has(id)
     );
     previousNotificationIds.current = new Set(queue.map(({ id }) => id));
-    if (newlyAdded !== undefined) setAnnouncement(newlyAdded);
+    if (newlyAdded.length > 0) setAnnouncements(newlyAdded);
   }, [queue]);
 
+  useEffect(() => {
+    function trackFocus() {
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && focused !== document.body && !host.current?.contains(focused)) {
+        previousFocus.current = focused;
+      }
+    }
+    trackFocus();
+    document.addEventListener("focusin", trackFocus);
+    return () => document.removeEventListener("focusin", trackFocus);
+  }, []);
+
   function dismissAndRestoreFocus(notificationId: string): void {
-    const dismissedIndex = queue.findIndex(({ id }) => id === notificationId);
-    const focusTarget = queue[dismissedIndex + 1] ?? queue[dismissedIndex - 1];
+    const focused = document.activeElement;
+    const ownedFocus = focused instanceof HTMLElement && focused.dataset.notificationId === notificationId;
+    const index = queue.findIndex(({ id }) => id === notificationId);
+    const next = queue[index + 1] ?? queue[index - 1];
+    const returnTarget = previousFocus.current;
     dismiss(notificationId);
-    if (focusTarget === undefined) return;
+    if (!ownedFocus) return;
     window.requestAnimationFrame(() => {
-      const buttons = host.current?.querySelectorAll<HTMLButtonElement>(
-        "button[data-notification-id]"
-      );
-      Array.from(buttons ?? []).find(
-        ({ dataset }) => dataset.notificationId === focusTarget.id
-      )?.focus();
+      if (document.activeElement !== document.body && document.activeElement !== focused) return;
+      const buttons = host.current?.querySelectorAll<HTMLButtonElement>("button[data-notification-id]");
+      const neighbor = Array.from(buttons ?? []).find(button => button.dataset.notificationId === next?.id);
+      if (neighbor !== undefined) neighbor.focus();
+      else if (canRestoreFocus(returnTarget)) returnTarget.focus();
+      else restoreWorkspaceFocus();
     });
   }
+
+  const success = announcements.filter(item => item.tone === "success");
+  const errors = announcements.filter(item => item.tone === "error");
 
   return (
     <>
@@ -66,16 +85,16 @@ export function WorkspaceNotificationQueue({
         aria-label="Notification announcements"
         aria-live="polite"
         aria-atomic="true"
-      >{announcement?.tone === "success"
-          ? <span key={announcement.id}>{announcement.message}</span>
+      >{success.length > 0
+          ? <span key={success.map(item => item.id).join(",")}>{success.map(item => item.message).join(" ")}</span>
           : null}</span>
       <span
         className="workspace-notification-announcer"
         aria-label="Urgent notification announcements"
         aria-live="assertive"
         aria-atomic="true"
-      >{announcement?.tone === "error"
-          ? <span key={announcement.id}>{announcement.message}</span>
+      >{errors.length > 0
+          ? <span key={errors.map(item => item.id).join(",")}>{errors.map(item => item.message).join(" ")}</span>
           : null}</span>
       {queue.length === 0 ? null : (
         <section
@@ -162,4 +181,13 @@ function WorkspaceNotificationItem({
       />
     </div>
   );
+}
+
+function canRestoreFocus(element: HTMLElement | null): element is HTMLElement {
+  if (element === null || !element.isConnected || element.matches(":disabled") || element.closest("[hidden], [inert]")) return false;
+  for (let parent: HTMLElement | null = element; parent !== null; parent = parent.parentElement) {
+    const style = getComputedStyle(parent);
+    if (style.display === "none" || style.visibility === "hidden") return false;
+  }
+  return true;
 }

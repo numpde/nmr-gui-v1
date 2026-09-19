@@ -1,6 +1,6 @@
 import { WorkspaceNotificationQueue } from "./WorkspaceNotificationQueue";
 /** Owns the panel workspace page shell, visible panels, and presentation-only models. */
-import { forwardRef, type ReactNode } from "react";
+import { forwardRef, useRef, type ReactNode } from "react";
 
 import "../../styles/app.css";
 
@@ -78,9 +78,10 @@ export const PanelWorkspaceView = forwardRef<
   CredentialImportViewHandle,
   WorkspaceViewProps
 >(function PanelWorkspaceView({ snapshot, commands }, ref) {
+  const workspaceElement = useRef<HTMLDivElement>(null);
   const signingModel = signingPanelModel(snapshot.identity);
   return (
-    <div className="workspace-sections">
+    <div className="workspace-sections" ref={workspaceElement} tabIndex={-1}>
       <SigningPanel
         ref={ref}
         model={signingModel}
@@ -109,7 +110,7 @@ export const PanelWorkspaceView = forwardRef<
           tab. Reloading or closing the tab discards it.
         </p>
       ) : null}
-      <WorkspaceNotificationQueue queue={snapshot.notifications} dismiss={commands.notifications.dismiss} />
+      <WorkspaceNotificationQueue restoreWorkspaceFocus={() => workspaceElement.current?.focus()} queue={snapshot.notifications} dismiss={commands.notifications.dismiss} />
       {/* Keep workflow and request state mounted when only its view fails. */}
       <FeatureErrorBoundary
         failureMessage="Any request already in progress continues, and recovery information is preserved."

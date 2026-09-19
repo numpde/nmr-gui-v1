@@ -476,6 +476,7 @@ export const ColumnWorkspaceView = forwardRef<
       )}
       <main
         ref={workspaceViewportRef}
+        tabIndex={-1}
         className="column-workspace-viewport"
         aria-label="Workspace"
         onPointerDown={beginHorizontalPan}
@@ -532,6 +533,7 @@ export const ColumnWorkspaceView = forwardRef<
         </div>
       </main>
       <WorkspaceNotificationQueue
+        restoreWorkspaceFocus={() => workspaceViewportRef.current?.focus()}
         queue={snapshot.notifications}
         dismiss={commands.notifications.dismiss}
       />
