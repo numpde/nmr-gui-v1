@@ -24,8 +24,7 @@ export function createUploadDownloadController() {
     interrupt: () => {
       const current = state.read();
       if (current.status === "preparing") state.publish({ status: "cancelled", attempt: current.attempt });
-    },
-    dismiss: () => { if (!uploadDownloadIsActive(state.read())) state.publish({ status: "idle" }); }
+    }
   };
 }
 export type UploadDownloadController = ReturnType<typeof createUploadDownloadController>;

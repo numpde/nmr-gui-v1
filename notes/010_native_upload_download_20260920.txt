@@ -1,0 +1,37 @@
+Native Upload download boundary review
+======================================
+
+Invariant: the same stored bytes and canonical filename are delivered through
+native Firefox and Chromium downloads without whole-file staging in the GUI.
+
+Owner: API creation persists filename and declared media type. The GUI supplies
+the prepared archive's presentation and validates it using the API schema. The
+API alone selects the fallback for legacy Uploads. A signed attachment grant
+projects those facts; the store's HTTP adapter serializes them while the storage
+interface continues to own only opaque bytes, integrity and resource leases.
+
+Failure-Boundary: the coordinator owns authorization and cancellation until POST
+handoff. The browser adapter owns only its original pending document. Popup,
+authorization and handoff failures use workspace notifications. Store failures
+before file headers become HTML in the download tab; later failures belong to
+the browser. A requested toast does not mean the file was saved.
+
+Deployment: maintained dev-local, dev and web API compositions publish the store
+on the API canonical origin. GUI attachment URL admission and production CSP
+form-action use that same configured origin. Direct store origins are outside
+this GUI deployment contract; adding one requires an explicit runtime config and
+CSP change, not a wildcard or fallback. Existing machine-client READ is unchanged.
+
+Evidence: upload-download-access, upload-download-coordinator,
+browser-upload-download and upload-transfer-coordinator unit tests; native
+signed-upload lifecycle tests compare bytes and Unicode filename, exercise
+cancellation and actual store HTML failure, and preserve an unsaved description.
+The production image's web smoke asserts its exact configured form-action.
+
+Hotspot-Decision: split browser mechanics and failure presentation from the
+existing coordinator; keep signed-request ownership there. Delete the obsolete
+picker, writable-file transport, progress states and unused dismissal command.
+The preceding download commits repeatedly corrected file-save lifecycle issues;
+native browser ownership removes that responsibility from the application.
+
+Waivers: none.

@@ -97,7 +97,6 @@ export function createUploadDownloadCoordinator(ports: Readonly<{
       if (opening.status === "blocked") { settle(attempt, uploadDownloadFailure("blocked")); return; }
       void execute(attempt, credential, opening.target);
     },
-    cancel: () => { controller.interrupt(); signedRequests.cancel("upload-download"); },
-    dismiss: controller.dismiss
+    cancel: () => { controller.interrupt(); signedRequests.cancel("upload-download"); }
   };
 }

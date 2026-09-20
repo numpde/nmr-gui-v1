@@ -222,7 +222,7 @@ export type WorkspaceCommands = Readonly<{
     discard: (candidate: UploadDescriptionAttempt) => void;
     interrupt: (candidate: UploadDescriptionAttempt) => void;
   }>;
-  uploadDownload: Readonly<{ start: (target: SelectedUploadTarget) => void; cancel: () => void; dismiss: () => void; }>;
+  uploadDownload: Readonly<{ start: (target: SelectedUploadTarget) => void; cancel: () => void; }>;
   selectedUpload: Readonly<{ select: (target: SelectedUploadTarget) => void; refresh: (target: SelectedUploadTarget) => void }>;
   uploads: Readonly<{ read: (target: UploadReadTarget) => void }>;
   notifications: Readonly<{

@@ -11,7 +11,7 @@ it("keeps duplicate download unavailable while preparing access and allows cance
   const target = { uploadRef: `upload:sha256:${"a".repeat(64)}` } as SelectedUploadTarget;
   const upload = { byteLength: 3, finalizedAt: "2026-09-20T00:00:00Z" } as UploadMetadata;
   const state = { status: "preparing" as const, attempt: { target, upload } };
-  const commands = { start: vi.fn(), cancel: vi.fn(), dismiss: vi.fn() };
+  const commands = { start: vi.fn(), cancel: vi.fn() };
   render(<>
     <ColumnUploadDownloadAction selected={{ status: "success", target, upload }} state={state}
       deletion={{ status: "idle" }} ready={true} commands={commands} />
