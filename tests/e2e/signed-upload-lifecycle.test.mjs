@@ -5,6 +5,7 @@ import test from "node:test";
 import { replaceSuccessResponse } from "./response-loss.mjs";
 import { qualifyUploadDeletion } from "./signed-upload-deletion-proof.mjs";
 import { qualifyUploadNotificationFocus } from "./signed-upload-notification-proof.mjs";
+import { qualifyUploadDownloadCancellation } from "./signed-upload-cancellation-proof.mjs";
 import { chromium } from "playwright";
 import { build } from "vite";
 import { ZipReader, Uint8ArrayReader, Uint8ArrayWriter } from "@zip.js/zip.js";
@@ -117,6 +118,7 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
       }, receipt.upload_ref));
       assert.deepEqual(downloaded, prepared);
       assert.equal(`sha256:${createHash("sha256").update(downloaded).digest("hex")}`, archiveHash);
+      if (!losePublication) await qualifyUploadDownloadCancellation({ page, uploadRef: receipt.upload_ref });
       const changedDescription = losePublication ? "GUI lost publication response" : "GUI byte proof";
       if (!losePublication) {
         let invalidSaves = 0;
@@ -171,7 +173,7 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
       const replay = await page.evaluate((ref) => window.uploadProof.finalize(ref), receipt.upload_ref);
       assert.deepEqual(replay, { uploadRef: receipt.upload_ref, byteLength: prepared.length, contentHash: archiveHash, replayed: true });
     }
-    t.diagnostic("Production Upload details published, downloaded exact bytes through a real filesystem stream, edited descriptions, and recovered publication. Only the native save dialog was substituted.");
+    t.diagnostic("Production Upload details published, downloaded exact bytes, handled cancellation during file closing, edited descriptions, and recovered publication. The file picker and close timing were controlled; writes used real filesystem streams.");
 
     const jobRef = await page.evaluate(() => window.uploadProof.createJob());
     const jobReadSignatures = [];

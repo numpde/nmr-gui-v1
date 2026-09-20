@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createApiClient } from "../../../src/api/client";
+import { runUploadByteDownload } from "../../../src/api/upload-byte-download";
 import { requirePrincipalRef } from "../../../src/api/principal-ref";
 import { isUploadRef } from "../../../src/api/upload-metadata";
 import { importClientSigningJson } from "../../../src/auth/client-signing-credential";
@@ -86,4 +87,73 @@ it.each(["scope", "selection"])("checks context but lets Upload browsing continu
   if (change === "selection") await vi.waitFor(() => expect(f.controller.read().status).toBe("saved"));
   else await new Promise(resolve => setTimeout(resolve, 0));
   expect(f.ports.runUploadDownloadAccess).toHaveBeenCalledTimes(change === "scope" ? 0 : 1);
+});
+
+it.each(["cancel", "context"])("joins pending file cleanup before another download after %s", async interruption => {
+  const opened = deferred<WritableStream<Uint8Array>>();
+  const cleanup = deferred<void>();
+  const abort = vi.fn(() => cleanup.promise);
+  const open = vi.fn(() => opened.promise);
+  const f = fixture({
+    chooseFile: vi.fn<Ports["chooseFile"]>(async () => ({ status: "chosen", destination: { open } })),
+    runUploadByteDownload: request => runUploadByteDownload(request, async () => new Response(Uint8Array.of(1, 2, 3)))
+  });
+  f.coordinator.start(target);
+  await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+  if (interruption === "cancel") f.coordinator.cancel();
+  else {
+    f.ports.signedRequests.cancel("upload-download");
+    f.controller.interrupt();
+    Object.assign(f.ports, { readScope: () => undefined });
+  }
+  f.controller.dismiss();
+  Object.assign(f.ports, { readScope: () => scope });
+  f.coordinator.start(target);
+  expect(f.ports.chooseFile).toHaveBeenCalledOnce();
+  opened.resolve(new WritableStream({ abort }));
+  await vi.waitFor(() => expect(abort).toHaveBeenCalledOnce());
+  f.coordinator.start(target);
+  expect(f.ports.chooseFile).toHaveBeenCalledOnce();
+  cleanup.resolve();
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("cancelled"));
+  expect(f.ports.reportOutcome).not.toHaveBeenCalled();
+  f.coordinator.start(target);
+  expect(f.ports.chooseFile).toHaveBeenCalledTimes(2);
+});
+
+it("reports a completed file when closing wins cancellation during a context change", async () => {
+  const closing = deferred<void>();
+  const close = vi.fn(() => closing.promise);
+  const f = fixture({
+    chooseFile: vi.fn<Ports["chooseFile"]>(async () => ({
+      status: "chosen", destination: { open: async () => new WritableStream({ close }) }
+    })),
+    runUploadByteDownload: request => runUploadByteDownload(request, async () => new Response(Uint8Array.of(1, 2, 3)))
+  });
+  f.coordinator.start(target);
+  await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+  f.ports.signedRequests.cancel("upload-download");
+  f.controller.interrupt();
+  Object.assign(f.ports, { readScope: () => undefined });
+  expect(f.controller.read().status).toBe("stopping");
+  closing.resolve();
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("saved"));
+  expect(f.ports.reportOutcome).toHaveBeenCalledExactlyOnceWith(`Upload ${ref}: File saved.`, "success");
+});
+
+it("releases a stopping download with uncertain completion when its byte runner throws", async () => {
+  const completion = deferred<void>();
+  const f = fixture({ runUploadByteDownload: async () => {
+    await completion.promise;
+    throw new Error("secret-bearer");
+  } });
+  f.coordinator.start(target);
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("downloading"));
+  f.coordinator.cancel();
+  completion.resolve();
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("failed"));
+  expect(f.ports.reportOutcome).toHaveBeenCalledExactlyOnceWith(
+    expect.stringContaining("File save completion could not be confirmed"), "error"
+  );
+  expect(JSON.stringify([f.controller.read(), vi.mocked(f.ports.reportOutcome).mock.calls])).not.toContain("secret-bearer");
 });

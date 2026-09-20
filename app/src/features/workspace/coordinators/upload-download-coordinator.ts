@@ -74,12 +74,13 @@ export function createUploadDownloadCoordinator(ports: Readonly<{
         settle(attempt, { status: "failed", message: `${redactText(access.message, secrets)} Try Download file again to request fresh access.` }); return;
       }
       controller.advance(attempt, "downloading");
-      failure = "The file download did not finish. Check the chosen file before using it, then try again.";
+      failure = "File save completion could not be confirmed. Check the chosen file before using it, then try again.";
       const result = await ports.runUploadByteDownload({ grant: access.response, destination: file.destination,
         signal: request.lease.signal, progress: received => { if (owns()) controller.advance(attempt, "downloading", received); } });
-      if (owns()) settle(attempt, result);
+      // Local file completion remains ours even after the signing context has changed.
+      settle(attempt, result);
     } catch {
-      if (owns()) settle(attempt, { status: "failed", message: failure });
+      settle(attempt, { status: "failed", message: failure });
     } finally { signedRequests.release(request); }
   }
   return {
