@@ -1,7 +1,6 @@
-import type { UploadDownloadFileChoice } from "./upload-download-file-choice";
+import type { UploadDownloadOpening } from "./upload-download-target";
 import type { runUploadDescriptionUpdate } from "../../api/upload-description-update";
 import type { runUploadDownloadAccess } from "../../api/upload-download";
-import type { runUploadByteDownload } from "../../api/upload-byte-download";
 import type { runUploadRead } from "../../api/upload-read";
 import type { runUploadDeletion } from "../../api/upload-deletion";
 import type { runJobUploadSetRead, runJobUploadSetReplace } from "../../api/job-upload-set";
@@ -77,8 +76,7 @@ export type WorkspacePorts = Readonly<{
   runJobUploadSetReplace: WorkspaceRunner<typeof runJobUploadSetReplace>;
   runUploadDescriptionUpdate: WorkspaceRunner<typeof runUploadDescriptionUpdate>;
   runUploadDownloadAccess: WorkspaceRunner<typeof runUploadDownloadAccess>;
-  runUploadByteDownload: WorkspaceRunner<typeof runUploadByteDownload>;
-  chooseUploadDownloadFile: (name: string) => Promise<UploadDownloadFileChoice>;
+  openUploadDownload: () => UploadDownloadOpening;
   runUploadRead: WorkspaceRunner<typeof runUploadRead>;
   runUploadList: WorkspaceRunner<typeof runUploadList>;
   runUploadDeletion: WorkspaceRunner<typeof runUploadDeletion>;

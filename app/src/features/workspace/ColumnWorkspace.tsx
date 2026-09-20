@@ -825,7 +825,7 @@ function ColumnWorkspaceControls({
     snapshot.uploadDescription.status !== "idle" && sameUploadResource(snapshot.selectedUpload.target, snapshot.uploadDescription.target);
   const uploadRecoveryVisible = (snapshot.uploadDescription.status !== "idle" && snapshot.uploadDescription.status !== "rejected") ||
     snapshot.uploadDeletion.status !== "idle" ||
-    (snapshot.uploadDownload.status !== "idle" && snapshot.uploadDownload.status !== "saved" && snapshot.uploadDownload.status !== "failed");
+    snapshot.uploadDownload.status === "preparing";
   const descriptionRecovery = <ColumnUploadDescriptionRecovery state={snapshot.uploadDescription}
     reading={snapshot.selectedUpload.status === "running" && snapshot.uploadDescription.status !== "idle" &&
       sameUploadResource(snapshot.selectedUpload.target, snapshot.uploadDescription.target)}

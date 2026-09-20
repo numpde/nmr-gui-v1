@@ -99,7 +99,7 @@ it.each(["publish-capability", "finalize"] as const)(
 
 it("keeps reservation receipt correlation bound to the signed request across transport", async () => {
   const reservation = { operationRef: requireOperationRef("test operation", "operation:upload-one"),
-    projectRef: upload.projectRef, byteLength: upload.byteLength, description: "" };
+    projectRef: upload.projectRef, byteLength: upload.byteLength, filename: "spectrum.bin.zip", mediaType: "application/zip", description: "" };
   const signedRequest = await preparer.json({ credential, expectedApiOrigin: api.origin,
     method: "POST", url: api.url("/v1/uploads"), body: buildUploadReservationBody(reservation) });
   const result = await runUploadCreate({ signedRequest, reservation, principalRef: credential.principalRef,

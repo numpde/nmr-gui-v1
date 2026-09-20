@@ -25,7 +25,7 @@ EXPECTED_CSP = (
     "object-src 'none'; "
     "base-uri 'none'; "
     "frame-ancestors 'none'; "
-    "form-action 'none'"
+    f"form-action {EXPECTED_ORIGIN}"
 )
 ASSET_RE = re.compile(
     r'(?:src|href)="(?P<path>/assets/[A-Za-z0-9._-]+-'

@@ -27,7 +27,7 @@ it("requires a fresh File after completion and resets inputs when the Project ch
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "Upload file" }));
   expect(commands.start).toHaveBeenCalledWith(scope, file, "");
-  const attempt = controller.begin(scope, file, { operationRef: requireOperationRef("test", "operation:one"), projectRef: scope.projectRef, byteLength: 3, description: "" })!;
+  const attempt = controller.begin(scope, file, { operationRef: requireOperationRef("test", "operation:one"), projectRef: scope.projectRef, byteLength: 3, filename: "spectrum.bin.zip", mediaType: "application/zip", description: "" })!;
   view.rerender(<ColumnUploadTransfer reportIssue={vi.fn()} onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
   const ref = `upload:sha256:${"a".repeat(64)}`;
   if (!isUploadRef(ref)) throw new Error("Invalid test ref.");
@@ -50,7 +50,7 @@ it("reports an unverifiable API response without inventing its cause or losing u
   const commands = { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() };
   const controller = createUploadTransferController();
   const attempt = controller.begin(scope, new File(["abc"], "spectrum.zip"), {
-    operationRef: requireOperationRef("test", "operation:one"), projectRef: scope.projectRef, byteLength: 3, description: ""
+    operationRef: requireOperationRef("test", "operation:one"), projectRef: scope.projectRef, byteLength: 3, filename: "spectrum.bin.zip", mediaType: "application/zip", description: ""
   })!;
   controller.recordFailure(attempt, signedJsonMutationFailure({
     kind: "problem", httpStatus: 503, problemSource: "informative-problem-json",
@@ -102,7 +102,7 @@ it.each(["upload_transfer_publish_effect_uncertain", "upload_transfer_filesystem
   const commands = { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() };
   const controller = createUploadTransferController();
   const reserved = controller.begin(scope, new File(["abc"], "spectrum.zip"), {
-    operationRef: requireOperationRef("test", "operation:one"), projectRef: scope.projectRef, byteLength: 3, description: ""
+    operationRef: requireOperationRef("test", "operation:one"), projectRef: scope.projectRef, byteLength: 3, filename: "spectrum.bin.zip", mediaType: "application/zip", description: ""
   })!;
   const publishing = controller.advance(reserved, { kind: "publish", upload: {
     uploadRef: ref, projectRef: scope.projectRef, byteLength: 3, createdAt: "2026-09-09T00:00:00Z"
@@ -147,7 +147,7 @@ it("requires diagnosis of a disclosed finalization cleanup failure without inven
   const commands = { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() };
   const controller = createUploadTransferController();
   const reserved = controller.begin(scope, new File(["abc"], "spectrum.zip"), {
-    operationRef: requireOperationRef("test", "operation:one"), projectRef: scope.projectRef, byteLength: 3, description: ""
+    operationRef: requireOperationRef("test", "operation:one"), projectRef: scope.projectRef, byteLength: 3, filename: "spectrum.bin.zip", mediaType: "application/zip", description: ""
   })!;
   const finalizing = controller.advance(reserved, { kind: "finalize", upload: {
     uploadRef: ref, projectRef: scope.projectRef, byteLength: 3, createdAt: "2026-09-09T00:00:00Z"
@@ -191,7 +191,7 @@ it.each([
   const commands = { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() };
   const controller = createUploadTransferController();
   const reserved = controller.begin(scope, new File(["abc"], "spectrum.zip"), {
-    operationRef: requireOperationRef("test", "operation:one"), projectRef: scope.projectRef, byteLength: 3, description: "Sample description"
+    operationRef: requireOperationRef("test", "operation:one"), projectRef: scope.projectRef, byteLength: 3, filename: "spectrum.bin.zip", mediaType: "application/zip", description: "Sample description"
   })!;
   const publishing = controller.advance(reserved, { kind: "publish", upload: {
     uploadRef: ref, projectRef: scope.projectRef, byteLength: 3, createdAt: "2026-09-09T00:00:00Z"
@@ -244,7 +244,7 @@ it.each(["finalize", "publish"] as const)("keeps an earlier %s result visible af
   const ref = `upload:sha256:${"a".repeat(64)}`;
   if (!isUploadRef(ref)) throw new Error("Invalid test ref.");
   const reserved = controller.begin(scope, new File(["abc"], "spectrum.zip"), {
-    operationRef: requireOperationRef("test", "operation:one"), projectRef: scope.projectRef, byteLength: 3, description: ""
+    operationRef: requireOperationRef("test", "operation:one"), projectRef: scope.projectRef, byteLength: 3, filename: "spectrum.bin.zip", mediaType: "application/zip", description: ""
   })!;
   const attempt = controller.advance(reserved, { kind: phase, upload: {
     uploadRef: ref, projectRef: scope.projectRef, byteLength: 3, createdAt: "2026-09-09T00:00:00Z"

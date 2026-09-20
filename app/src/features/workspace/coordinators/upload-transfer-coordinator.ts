@@ -1,3 +1,4 @@
+import { uploadPresentationIssue } from "../../../api/upload-presentation";
 /** Orders signed reservation, transient byte publication and finalization under one cancellable Project transfer. */
 import { redactText } from "../../../diagnostics/redaction";
 import type { ApiClient } from "../../../api/client";
@@ -175,13 +176,13 @@ export function createUploadTransferCoordinator(ports: UploadTransferCoordinator
       const current = controller.read();
       if (current.status === "running" || current.status === "recovery") return;
       const issue = file.size === 0 || !Number.isSafeInteger(file.size)
-        ? "Choose a nonempty file with a readable size." : uploadDescriptionIssue(description);
+        ? "Choose a nonempty file with a readable size." : uploadPresentationIssue(file.name, file.type) ?? uploadDescriptionIssue(description);
       if (issue !== undefined) {
         ports.reportOutcome(`Upload ${file.name} in Project ${scope.projectRef}: ${issue}`, "error");
         return;
       }
       const attempt = controller.begin(scope, file, { operationRef: ports.createOperationRef(), projectRef: scope.projectRef,
-        byteLength: file.size, description });
+        byteLength: file.size, filename: file.name, mediaType: file.type, description });
       if (attempt !== undefined) void execute(attempt, credential, ports.readApiClient());
     },
     retry: (candidate: UploadTransferRecovery) => resume(candidate, "retry"),

@@ -1144,8 +1144,8 @@ export function Workspace({
   const uploadDownloadCoordinator = createUploadDownloadCoordinator({
     reportOutcome: (message, tone) => enqueueOutcomeNotification({ message, tone }),
     controller: uploadDownloadController, signedRequests, preparer: signedRequestPreparer,
-    runUploadDownloadAccess: workspacePorts.runUploadDownloadAccess, runUploadByteDownload: workspacePorts.runUploadByteDownload,
-    chooseFile: workspacePorts.chooseUploadDownloadFile, readScope: readCurrentProjectScope, readSelected: selectedUploadController.read,
+    runUploadDownloadAccess: workspacePorts.runUploadDownloadAccess,
+    openDownload: workspacePorts.openUploadDownload, readScope: readCurrentProjectScope, readSelected: selectedUploadController.read,
     readCredential: () => credentialImportIsRunning(readCredentialSession().importWorkflow) ? null : readCredentialSession().credential,
     credentialIsUsable: credentialCanSign, readApiClient: () => apiClientRef.current,
     blocked: target => uploadDeletionTargets(uploadDeletionController.read(), target)

@@ -18,8 +18,8 @@ const upload = { description: "", creatorRef: "principal:owner",
 
 const request = { upload, expectedApiOrigin: api.origin, signal: new AbortController().signal,
   signedRequest: await preparer.post({ credential, expectedApiOrigin: api.origin, url: buildUploadDownloadUrl(api, upload.uploadRef) }) };
-const grant = { schema_id: "nmr.upload.read_capability.response.v1", upload_ref: upload.uploadRef,
-  method: "GET", download_url: "https://store.test/upload", byte_length: 3, content_hash: upload.contentHash,
+const grant = { schema_id: "nmr.upload.attachment_capability.response.v1", upload_ref: upload.uploadRef,
+  method: "POST", attachment_url: `${api.origin}/upload/v1/uploads/${ref}/attachment`, filename: "spectrum.zip", media_type: "application/zip", byte_length: 3, content_hash: upload.contentHash,
   capability: "secret-bearer", expires_at: "2099-01-01T00:00:00Z" };
 function response(extra: object = {}) {
   return vi.fn(async () => publicApiResponse(JSON.stringify({ ...grant, ...extra }),
@@ -29,8 +29,8 @@ it("admits an exact download capability", async () => {
   expect(await runUploadDownloadAccess(request, response())).toMatchObject({ status: "success",
     response: { capability: "secret-bearer", byteLength: 3 } });
 });
-it.each([{ byte_length: 4 }, { method: "PUT" }, { content_hash: `sha256:${"c".repeat(64)}` },
-  { download_url: "https://store.test/upload?bearer=secret" }, { download_url: "https://user:pass@store.test/file" }])(
+it.each([{ filename: "../escape.zip" }, { media_type: "application/zip; charset=utf8" }, { attachment_url: "https://other.test/upload" }, { byte_length: 4 }, { method: "PUT" }, { content_hash: `sha256:${"c".repeat(64)}` },
+  { attachment_url: "https://store.test/upload?bearer=secret" }, { attachment_url: "https://user:pass@store.test/file" }])(
   "rejects changed byte facts or unsafe transfer targets %j", async extra => {
     expect(await runUploadDownloadAccess(request, response(extra))).toMatchObject({ status: "unconfirmed" });
   });

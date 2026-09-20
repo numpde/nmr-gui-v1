@@ -48,7 +48,7 @@ export async function prepareUpload(page, description) {
   await uploadsColumn.getByRole("button", { name: "Add upload", exact: true }).click();
   await waitForVisibleColumn(page, "upload-details");
   await uploadDetails.getByLabel("Choose file to upload", { exact: true }).setInputFiles({
-    name: "gui-upload-proof.bin", mimeType: "application/octet-stream", buffer: bytes
+    name: "gui-upload-épreuve.bin", mimeType: "application/octet-stream", buffer: bytes
   });
   await uploadDetails.getByLabel("New Upload description", { exact: true }).fill(description);
   await uploadDetails.getByRole("button", { name: "Upload file", exact: true }).and(page.locator(":enabled")).waitFor();
@@ -58,7 +58,7 @@ export async function prepareUpload(page, description) {
   const archive = new ZipReader(new Uint8ArrayReader(prepared), { useWebWorkers: false });
   try {
     const entries = await archive.getEntries();
-    assert.deepEqual(entries.map(entry => entry.filename), ["gui-upload-proof.bin"]);
+    assert.deepEqual(entries.map(entry => entry.filename), ["gui-upload-épreuve.bin"]);
     assert.deepEqual(Buffer.from(await entries[0].getData(new Uint8ArrayWriter())), bytes);
   } finally { await archive.close(); }
   const archiveHash = `sha256:${createHash("sha256").update(prepared).digest("hex")}`;
@@ -87,15 +87,16 @@ export async function verifyUploadPublication(page, uploadRef, { prepared, archi
 /** The user action must produce a completed browser download containing the stored bytes. */
 export async function qualifyUploadDownload(page, uploadRef, expectedBytes) {
   const details = page.getByRole("region", { name: "Upload details", exact: true });
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    details.getByRole("button", { name: "Download file", exact: true }).click()
-  ]);
+  const pending = page.waitForEvent("popup").then(async popup => ({ popup, download: await popup.waitForEvent("download") }));
+  await details.getByRole("button", { name: "Download file", exact: true }).click();
+  const { popup, download } = await pending;
   assert.equal(await download.failure(), null);
-  assert.equal(download.suggestedFilename(), `upload-${uploadRef.slice("upload:sha256:".length)}.bin`);
+  assert.equal(download.suggestedFilename(), "gui-upload-épreuve.bin.zip");
   const path = await download.path();
   assert.ok(path, "The browser must complete the download.");
   assert.deepEqual(await readFile(path), expectedBytes);
+  assert.equal(await popup.evaluate(() => window.opener), null);
+  await popup.close();
 }
 
 /** Exercises the same local editing and signed-save contract regardless of browser engine. */

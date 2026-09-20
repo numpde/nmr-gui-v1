@@ -1,6 +1,5 @@
 import { expect, it, vi } from "vitest";
 import { createApiClient } from "../../../src/api/client";
-import { runUploadByteDownload } from "../../../src/api/upload-byte-download";
 import { requirePrincipalRef } from "../../../src/api/principal-ref";
 import { isUploadRef } from "../../../src/api/upload-metadata";
 import { importClientSigningJson } from "../../../src/auth/client-signing-credential";
@@ -31,10 +30,10 @@ function fixture(overrides: Partial<Ports> = {}) {
     readApiClient: () => createApiClient({ nmrApiOrigin: scope.apiOrigin }),
     readSelected: () => ({ status: "success", target, upload }),
     blocked: () => false, reportOutcome: vi.fn(),
-    chooseFile: vi.fn(async () => ({ status: "chosen" as const, destination: { open: async () => new WritableStream<Uint8Array>() } })),
+    openDownload: vi.fn(() => ({ status: "opened" as const, target: { submit: vi.fn(() => "submitted" as const), close: vi.fn() } })),
     runUploadDownloadAccess: vi.fn<Ports["runUploadDownloadAccess"]>(async () => ({ status: "success", httpStatus: 200,
-      response: { uploadRef: upload.uploadRef, downloadUrl: "https://store.test/secret-location", capability: "secret-bearer", byteLength: 3, contentHash: upload.contentHash } })),
-    runUploadByteDownload: vi.fn<Ports["runUploadByteDownload"]>(async () => ({ status: "saved", message: "File saved." })), ...overrides
+      response: { uploadRef: upload.uploadRef, attachmentUrl: `${scope.apiOrigin}/upload/v1/uploads/${ref}/attachment`, capability: "secret-bearer",
+        byteLength: 3, contentHash: upload.contentHash, filename: "spectrum.zip", mediaType: "application/zip" } })), ...overrides
   };
   return { ports, controller, coordinator: createUploadDownloadCoordinator(ports) };
 }
@@ -45,115 +44,75 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-it("opens the picker synchronously once and keeps the grant out of state and history", async () => {
+it("opens once synchronously and keeps the grant out of state and history", async () => {
   const f = fixture();
   f.coordinator.start(target); f.coordinator.start(target);
-  expect(f.ports.chooseFile).toHaveBeenCalledTimes(1);
+  expect(f.ports.openDownload).toHaveBeenCalledTimes(1);
   expect(f.ports.runUploadDownloadAccess).not.toHaveBeenCalled();
-  await vi.waitFor(() => expect(f.controller.read().status).toBe("saved"));
-  expect(f.ports.runUploadByteDownload).toHaveBeenCalledTimes(1);
-  expect(f.ports.reportOutcome).toHaveBeenCalledExactlyOnceWith(`Upload ${ref}: File saved.`, "success");
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("requested"));
+  expect(f.ports.reportOutcome).toHaveBeenCalledExactlyOnceWith(`Upload ${ref}: Download requested. Check your browser downloads for progress.`, "success");
   const published = JSON.stringify([f.controller.read(), f.ports.signedRequests.readHistory()]);
   expect(published).not.toContain("secret-bearer");
-  expect(published).not.toContain("secret-location");
-});
-it.each(["cancelled", "unavailable"] as const)("does not authorize when the picker is %s", async status => {
-  const f = fixture({ chooseFile: async () => status === "cancelled" ? { status } : { status, message: "Browser cannot save." } });
-  f.coordinator.start(target);
-  await vi.waitFor(() => expect(f.controller.read().status).toBe(status === "cancelled" ? "cancelled" : "failed"));
-  expect(f.ports.runUploadDownloadAccess).not.toHaveBeenCalled();
-  if (status === "unavailable") {
-    expect(f.controller.read()).toMatchObject({ message: "Browser cannot save." });
-    expect(f.ports.reportOutcome).toHaveBeenCalledExactlyOnceWith(`Upload ${ref}: Browser cannot save.`, "error");
-  } else expect(f.ports.reportOutcome).not.toHaveBeenCalled();
-});
-it("ignores an obsolete picker after cancellation and allows a fresh download", async () => {
-  const picker = deferred<Awaited<ReturnType<Ports["chooseFile"]>>>();
-  const f = fixture({ chooseFile: vi.fn().mockReturnValueOnce(picker.promise).mockResolvedValue({ status: "cancelled" }) });
-  f.coordinator.start(target);
-  f.coordinator.cancel();
-  f.coordinator.start(target);
-  picker.resolve({ status: "chosen", destination: { open: vi.fn() } });
-  await vi.waitFor(() => expect(f.controller.read().status).toBe("cancelled"));
-  expect(f.ports.runUploadDownloadAccess).not.toHaveBeenCalled();
-  expect(f.ports.reportOutcome).not.toHaveBeenCalled();
-});
-it.each(["scope", "selection"])("checks context but lets Upload browsing continue: %s", async change => {
-  const picker = deferred<Awaited<ReturnType<Ports["chooseFile"]>>>();
-  const f = fixture({ chooseFile: () => picker.promise });
-  f.coordinator.start(target);
-  Object.assign(f.ports, change === "scope" ? { readScope: () => ({ ...scope, credentialRevision: 2 }) } : { readSelected: () => ({ status: "idle" }) });
-  picker.resolve({ status: "chosen", destination: { open: vi.fn() } });
-  if (change === "selection") await vi.waitFor(() => expect(f.controller.read().status).toBe("saved"));
-  else await new Promise(resolve => setTimeout(resolve, 0));
-  expect(f.ports.runUploadDownloadAccess).toHaveBeenCalledTimes(change === "scope" ? 0 : 1);
+  expect(published).not.toContain("attachmentUrl");
 });
 
-it.each(["cancel", "context"])("joins pending file cleanup before another download after %s", async interruption => {
-  const opened = deferred<WritableStream<Uint8Array>>();
-  const cleanup = deferred<void>();
-  const abort = vi.fn(() => cleanup.promise);
-  const open = vi.fn(() => opened.promise);
-  const f = fixture({
-    chooseFile: vi.fn<Ports["chooseFile"]>(async () => ({ status: "chosen", destination: { open } })),
-    runUploadByteDownload: request => runUploadByteDownload(request, async () => new Response(Uint8Array.of(1, 2, 3)))
-  });
+it("reports a blocked tab through the shared outcome port without requesting access", () => {
+  const f = fixture({ openDownload: () => ({ status: "blocked" }) });
   f.coordinator.start(target);
-  await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+  expect(f.controller.read().status).toBe("failed");
+  expect(f.ports.runUploadDownloadAccess).not.toHaveBeenCalled();
+  expect(f.ports.reportOutcome).toHaveBeenCalledWith(expect.stringContaining("Allow pop-ups for this site"), "error");
+});
+
+it.each(["cancel", "context", "scope"] as const)("discards delayed authorization after %s", async interruption => {
+  const pending = deferred<Awaited<ReturnType<Ports["runUploadDownloadAccess"]>>>();
+  const submit = vi.fn(() => "submitted" as const), close = vi.fn();
+  const f = fixture({ openDownload: () => ({ status: "opened", target: { submit, close } }),
+    runUploadDownloadAccess: () => pending.promise });
+  f.coordinator.start(target);
+  await vi.waitFor(() => expect(f.ports.signedRequests.readHistory().length).toBeGreaterThan(0));
   if (interruption === "cancel") f.coordinator.cancel();
-  else {
-    f.ports.signedRequests.cancel("upload-download");
-    f.controller.interrupt();
-    Object.assign(f.ports, { readScope: () => undefined });
-  }
-  f.controller.dismiss();
-  Object.assign(f.ports, { readScope: () => scope });
-  f.coordinator.start(target);
-  expect(f.ports.chooseFile).toHaveBeenCalledOnce();
-  opened.resolve(new WritableStream({ abort }));
-  await vi.waitFor(() => expect(abort).toHaveBeenCalledOnce());
-  f.coordinator.start(target);
-  expect(f.ports.chooseFile).toHaveBeenCalledOnce();
-  cleanup.resolve();
-  await vi.waitFor(() => expect(f.controller.read().status).toBe("cancelled"));
-  expect(f.ports.reportOutcome).not.toHaveBeenCalled();
-  f.coordinator.start(target);
-  expect(f.ports.chooseFile).toHaveBeenCalledTimes(2);
-});
-
-it("reports a completed file when closing wins cancellation during a context change", async () => {
-  const closing = deferred<void>();
-  const close = vi.fn(() => closing.promise);
-  const f = fixture({
-    chooseFile: vi.fn<Ports["chooseFile"]>(async () => ({
-      status: "chosen", destination: { open: async () => new WritableStream({ close }) }
-    })),
-    runUploadByteDownload: request => runUploadByteDownload(request, async () => new Response(Uint8Array.of(1, 2, 3)))
-  });
-  f.coordinator.start(target);
-  await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
-  f.ports.signedRequests.cancel("upload-download");
-  f.controller.interrupt();
-  Object.assign(f.ports, { readScope: () => undefined });
-  expect(f.controller.read().status).toBe("stopping");
-  closing.resolve();
-  await vi.waitFor(() => expect(f.controller.read().status).toBe("saved"));
-  expect(f.ports.reportOutcome).toHaveBeenCalledExactlyOnceWith(`Upload ${ref}: File saved.`, "success");
-});
-
-it("releases a stopping download with uncertain completion when its byte runner throws", async () => {
-  const completion = deferred<void>();
-  const f = fixture({ runUploadByteDownload: async () => {
-    await completion.promise;
-    throw new Error("secret-bearer");
+  else if (interruption === "context") { f.ports.signedRequests.cancel("upload-download"); f.controller.interrupt(); }
+  else Object.assign(f.ports, { readScope: () => undefined });
+  if (interruption !== "scope") expect(close).toHaveBeenCalled();
+  pending.resolve({ status: "success", httpStatus: 200, response: {
+    uploadRef: upload.uploadRef, attachmentUrl: `${scope.apiOrigin}/upload/v1/uploads/${ref}/attachment`,
+    capability: "discarded-secret", byteLength: 3, contentHash: upload.contentHash, filename: "spectrum.zip", mediaType: "application/zip"
   } });
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("cancelled"));
+  expect(submit).not.toHaveBeenCalled();
+  expect(close).toHaveBeenCalled();
+  expect(f.ports.reportOutcome).not.toHaveBeenCalled();
+});
+
+it("treats a manually closed tab as cancellation without a false success toast", async () => {
+  const close = vi.fn();
+  const f = fixture({ openDownload: () => ({ status: "opened", target: { submit: () => "closed", close } }) });
   f.coordinator.start(target);
-  await vi.waitFor(() => expect(f.controller.read().status).toBe("downloading"));
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("cancelled"));
+  expect(close).toHaveBeenCalled();
+  expect(f.ports.reportOutcome).not.toHaveBeenCalled();
+});
+
+it("does not close a handed-off tab when the signing context later changes", async () => {
+  const close = vi.fn(), submit = vi.fn(() => "submitted" as const);
+  const f = fixture({ openDownload: () => ({ status: "opened", target: { submit, close } }) });
+  f.coordinator.start(target);
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("requested"));
   f.coordinator.cancel();
-  completion.resolve();
+  expect(close).not.toHaveBeenCalled();
+  expect(submit).toHaveBeenCalledOnce();
+});
+
+it.each(["authorize", "handoff"] as const)("reports %s failure safely and closes its pending tab", async stage => {
+  const close = vi.fn();
+  const f = fixture({ openDownload: () => ({ status: "opened", target: {
+    close, submit: () => { throw new Error("secret-bearer"); }
+  } }) });
+  if (stage === "authorize") Object.assign(f.ports, { runUploadDownloadAccess: () => { throw new Error("secret-bearer"); } });
+  f.coordinator.start(target);
   await vi.waitFor(() => expect(f.controller.read().status).toBe("failed"));
-  expect(f.ports.reportOutcome).toHaveBeenCalledExactlyOnceWith(
-    expect.stringContaining("File save completion could not be confirmed"), "error"
-  );
-  expect(JSON.stringify([f.controller.read(), vi.mocked(f.ports.reportOutcome).mock.calls])).not.toContain("secret-bearer");
+  expect(close).toHaveBeenCalledOnce();
+  expect(JSON.stringify(f.controller.read())).not.toContain("secret-bearer");
+  expect(f.ports.reportOutcome).toHaveBeenCalledWith(expect.stringContaining(stage === "authorize" ? "access could not be confirmed" : "handed to your browser"), "error");
 });

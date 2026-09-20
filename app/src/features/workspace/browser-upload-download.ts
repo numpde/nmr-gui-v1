@@ -1,17 +1,44 @@
-import type { UploadDownloadFileChoice } from "./upload-download-file-choice";
+import type { UploadDownloadOpening } from "./upload-download-target";
 
-type SaveFilePicker = (options: { suggestedName: string }) => Promise<{
-  createWritable: () => Promise<WritableStream<Uint8Array>>;
-}>;
-
-/** The picker is called synchronously from the click; handles never enter workspace snapshots. */
-export function chooseUploadDownloadFile(suggestedName: string): Promise<UploadDownloadFileChoice> {
-  const picker = (window as Window & { showSaveFilePicker?: SaveFilePicker }).showSaveFilePicker;
-  if (picker === undefined) return Promise.resolve({ status: "unavailable", message:
-    "This browser cannot stream downloads to a file. Use a browser that supports the file save picker, such as desktop Chrome or Edge."
-  });
-  return picker.call(window, { suggestedName }).then(handle => ({ status: "chosen", destination: { open: () => handle.createWritable() } }), error => {
-    if (error instanceof DOMException && error.name === "AbortError") return { status: "cancelled" };
-    return { status: "unavailable", message: "The file save picker could not open. Allow file access and try Download file again." };
-  });
+/** Reserve the tab in the click stack; credentials stay in a POST body, never a URL. */
+export function openUploadDownload(): UploadDownloadOpening {
+  const tab = window.open("about:blank", "_blank");
+  if (tab === null) return { status: "blocked" };
+  tab.opener = null;
+  const document = tab.document;
+  document.title = "Preparing download";
+  const heading = document.createElement("h1");
+  heading.textContent = "Preparing download";
+  const status = document.createElement("p");
+  status.textContent = "Requesting access to the file. You can keep using the workspace.";
+  document.body.replaceChildren(heading, status);
+  const ownsDocument = () => {
+    try { return !tab.closed && tab.document === document; }
+    catch (error) {
+      if (error instanceof DOMException && error.name === "SecurityError") return false;
+      throw error;
+    }
+  };
+  return { status: "opened", target: {
+    close: () => { if (ownsDocument()) tab.close(); },
+    submit: grant => {
+      if (!ownsDocument()) return "closed";
+      const form = document.createElement("form");
+      form.method = "POST";
+      form.action = grant.attachmentUrl;
+      form.target = "_self";
+      form.enctype = "application/x-www-form-urlencoded";
+      const credential = document.createElement("input");
+      credential.type = "hidden";
+      credential.name = "capability";
+      credential.value = grant.capability;
+      form.append(credential);
+      document.body.append(form);
+      document.title = "Download requested";
+      heading.textContent = "Download requested";
+      status.textContent = "Check your browser downloads for progress. You can close this tab.";
+      try { form.submit(); } finally { form.remove(); }
+      return "submitted";
+    }
+  } };
 }

@@ -1,7 +1,6 @@
 import { runUploadDescriptionUpdate } from "../../api/upload-description-update";
 import { runUploadDownloadAccess } from "../../api/upload-download";
-import { runUploadByteDownload } from "../../api/upload-byte-download";
-import { chooseUploadDownloadFile } from "./browser-upload-download";
+import { openUploadDownload } from "./browser-upload-download";
 import { runUploadRead } from "../../api/upload-read";
 import { runUploadDeletion } from "../../api/upload-deletion";
 import { runJobUploadSetRead, runJobUploadSetReplace } from "../../api/job-upload-set";
@@ -56,7 +55,7 @@ export const BROWSER_WORKSPACE_PORTS = Object.freeze({
   runUploadCreate, runUploadPublishCapability, runUploadFinalize, runUploadBytePublication,
   runJobUploadSetRead, runJobUploadSetReplace,
   runUploadDescriptionUpdate,
-  runUploadDownloadAccess, runUploadByteDownload, chooseUploadDownloadFile,
+  runUploadDownloadAccess, openUploadDownload,
   runUploadRead,
   runUploadList,
   runUploadDeletion,

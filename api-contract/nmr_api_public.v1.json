@@ -1343,12 +1343,103 @@
         },
         "type": "string"
       },
+      "UploadAttachmentCapability": {
+        "description": "Short-lived browser attachment bearer. Submit only in the capability form field; never place it in a URL or log it.",
+        "maxLength": 6144,
+        "minLength": 1,
+        "type": "string"
+      },
+      "UploadAttachmentCapabilityRequestV1": {
+        "additionalProperties": false,
+        "description": "Bodyless request for native browser download authority.",
+        "properties": {
+          "upload_ref": {
+            "$ref": "#/components/schemas/UploadRef"
+          }
+        },
+        "required": [
+          "upload_ref"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.upload.attachment_capability.request.v1"
+      },
+      "UploadAttachmentCapabilityResponseV1": {
+        "additionalProperties": false,
+        "properties": {
+          "attachment_url": {
+            "$ref": "#/components/schemas/UploadAttachmentURL"
+          },
+          "byte_length": {
+            "$ref": "#/components/schemas/UploadByteLength"
+          },
+          "capability": {
+            "$ref": "#/components/schemas/UploadAttachmentCapability"
+          },
+          "content_hash": {
+            "$ref": "#/components/schemas/Fingerprint"
+          },
+          "expires_at": {
+            "$ref": "#/components/schemas/PublicDateTime"
+          },
+          "filename": {
+            "$ref": "#/components/schemas/UploadFilename"
+          },
+          "media_type": {
+            "$ref": "#/components/schemas/UploadMediaType"
+          },
+          "method": {
+            "$ref": "#/components/schemas/UploadAttachmentMethod"
+          },
+          "schema_id": {
+            "const": "nmr.upload.attachment_capability.response.v1",
+            "type": "string"
+          },
+          "upload_ref": {
+            "$ref": "#/components/schemas/UploadRef"
+          }
+        },
+        "required": [
+          "schema_id",
+          "upload_ref",
+          "byte_length",
+          "content_hash",
+          "method",
+          "attachment_url",
+          "capability",
+          "expires_at",
+          "filename",
+          "media_type"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.upload.attachment_capability.response.v1"
+      },
+      "UploadAttachmentMethod": {
+        "const": "POST",
+        "type": "string"
+      },
+      "UploadAttachmentURL": {
+        "description": "Absolute HTTPS destination for the browser attachment POST.",
+        "maxLength": 364,
+        "pattern": "^https://",
+        "type": "string"
+      },
       "UploadByteLength": {
         "description": "Positive declared Upload byte length.",
         "format": "int64",
         "maximum": 9223372036854775807,
         "minimum": 1,
         "type": "integer"
+      },
+      "UploadCreateAcceptedRequestV1": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/UploadCreateRequestV1"
+          },
+          {
+            "$ref": "#/components/schemas/UploadCreateRequestV2"
+          }
+        ],
+        "x-nmr-schema-id": "nmr.upload.create.accepted_request.v1"
       },
       "UploadCreateRequestV1": {
         "additionalProperties": false,
@@ -1379,6 +1470,48 @@
           "upload_ref"
         ],
         "x-nmr-schema-id": "nmr.upload.create.request.v1"
+      },
+      "UploadCreateRequestV2": {
+        "additionalProperties": false,
+        "properties": {
+          "byte_length": {
+            "$ref": "#/components/schemas/UploadByteLength"
+          },
+          "description": {
+            "$ref": "#/components/schemas/UploadDescription"
+          },
+          "filename": {
+            "$ref": "#/components/schemas/UploadFilename"
+          },
+          "media_type": {
+            "$ref": "#/components/schemas/UploadMediaType"
+          },
+          "operation_ref": {
+            "$ref": "#/components/schemas/OperationRef"
+          },
+          "project_ref": {
+            "$ref": "#/components/schemas/ProjectRef"
+          },
+          "schema_id": {
+            "const": "nmr.upload.create.request.v2",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_ref",
+          "project_ref",
+          "byte_length",
+          "schema_id",
+          "filename",
+          "media_type"
+        ],
+        "type": "object",
+        "x-nmr-forbidden-fields": [
+          "request_fingerprint",
+          "creator_ref",
+          "upload_ref"
+        ],
+        "x-nmr-schema-id": "nmr.upload.create.request.v2"
       },
       "UploadCreateResponseV1": {
         "additionalProperties": false,
@@ -1446,6 +1579,13 @@
         ],
         "type": "object",
         "x-nmr-schema-id": "nmr.upload.description_update.request.v1"
+      },
+      "UploadFilename": {
+        "description": "Immutable download basename. Unicode is preserved; path separators, controls and surrounding whitespace are rejected.",
+        "maxLength": 255,
+        "minLength": 1,
+        "pattern": "^(?!\\.{1,2}(?![\\s\\S]))(?![\\u0009-\\u000d\\u001c-\\u0020\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000])(?!.*[\\u0009-\\u000d\\u001c-\\u0020\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000](?![\\s\\S]))[^/\\\\\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]+(?![\\s\\S])",
+        "type": "string"
       },
       "UploadFinalizeRequestV1": {
         "additionalProperties": false,
@@ -1569,6 +1709,12 @@
         ],
         "type": "object",
         "x-nmr-schema-id": "nmr.upload.list.response.v1"
+      },
+      "UploadMediaType": {
+        "description": "Immutable declared media type without parameters. This is not a claim of content validation.",
+        "maxLength": 127,
+        "pattern": "^[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+(?![\\s\\S])",
+        "type": "string"
       },
       "UploadMetadataFieldsV1": {
         "description": "Current Upload metadata. The description may be edited; local transfer progress and removal status are not included.",
@@ -21841,7 +21987,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UploadCreateRequestV1"
+                "$ref": "#/components/schemas/UploadCreateAcceptedRequestV1"
               }
             }
           },
@@ -22973,7 +23119,7 @@
             431
           ]
         },
-        "x-nmr-request-schema-id": "nmr.upload.create.request.v1",
+        "x-nmr-request-schema-id": "nmr.upload.create.accepted_request.v1",
         "x-nmr-requires-content-digest": true,
         "x-nmr-response-schema-id": "nmr.upload.create.response.v1",
         "x-nmr-route-name": "upload_create"
@@ -26201,6 +26347,1132 @@
         "x-nmr-requires-content-digest": true,
         "x-nmr-response-schema-id": "nmr.upload.metadata.response.v1",
         "x-nmr-route-name": "upload_description_update"
+      }
+    },
+    "/v1/uploads/{upload_ref}/attachment-capability": {
+      "post": {
+        "description": "Request a short-lived attachment capability for a finalized Upload. Submit a native browser POST form to attachment_url, encoded as application/x-www-form-urlencoded with exactly one capability field. The store returns Content-Disposition: attachment using the immutable filename and declared media type. Keep the capability out of URLs and logs. The browser owns transfer progress, cancellation and save completion. The complete stored file is returned; Range and resume are not supported. A successful issuance records authority and expiry before returning; it does not confirm a download. Legacy Uploads use an API-generated reference-based .bin filename and application/octet-stream. MIME type is declared, not a content-validation claim.",
+        "operationId": "uploadAttachmentCapability",
+        "parameters": [
+          {
+            "description": "Finalized Upload whose bytes the caller wants to download.",
+            "in": "path",
+            "name": "upload_ref",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UploadRef"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadAttachmentCapabilityResponseV1"
+                }
+              }
+            },
+            "description": "Committed browser attachment authority and presentation.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "request_content_not_supported",
+                        "request_query_not_supported",
+                        "upload_attachment_capability_request_invalid"
+                      ]
+                    },
+                    "detail": {
+                      "maxLength": 1024,
+                      "minLength": 1,
+                      "not": {
+                        "pattern": "^[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000]|[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000](?![\\s\\S])|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ud800-\\udfff\\ufeff\\ufff9-\\ufffb]"
+                      },
+                      "type": "string",
+                      "x-nmr-max-utf8-bytes": 1024
+                    },
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 400
+                    },
+                    "title": {
+                      "const": "Bad request"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:bad-request"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id",
+                    "code",
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 400. Correct the request using code and detail before retrying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "authentication_failed",
+                        "authentication_nonce_reused",
+                        "authentication_window_closed",
+                        "signature_expired",
+                        "signature_created_in_future"
+                      ]
+                    },
+                    "detail": {
+                      "maxLength": 1024,
+                      "minLength": 1,
+                      "not": {
+                        "pattern": "^[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000]|[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000](?![\\s\\S])|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ud800-\\udfff\\ufeff\\ufff9-\\ufffb]"
+                      },
+                      "type": "string",
+                      "x-nmr-max-utf8-bytes": 1024
+                    },
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 401
+                    },
+                    "title": {
+                      "const": "Request authentication failed"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:authentication-failed"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id",
+                    "code",
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 401. A 401 can reflect signed-request, replay, target, credential-lifecycle, or trusted-edge configuration. Correct client-controlled facts; if those facts are known correct, require operator investigation. Every retry uses a fresh signature and nonce. For authentication_nonce_reused, this attempt did not run the operation; an earlier attempt may or may not have succeeded. If you still need to download this Upload, repeat the bodyless POST attachment-capability request for the same upload_ref. A successful retry authorizes and issues a new download capability; it does not recover a previously issued capability. Issuance may already have extended the Upload's access lifetime even though no capability was returned. New issuance may extend it further and delay safe removal. This response concerns issuing download access, not whether file bytes were downloaded.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "authorization_denied"
+                      ]
+                    },
+                    "detail": {
+                      "maxLength": 1024,
+                      "minLength": 1,
+                      "not": {
+                        "pattern": "^[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000]|[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000](?![\\s\\S])|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ud800-\\udfff\\ufeff\\ufff9-\\ufffb]"
+                      },
+                      "type": "string",
+                      "x-nmr-max-utf8-bytes": 1024
+                    },
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 403
+                    },
+                    "title": {
+                      "const": "Authorization denied"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:authorization-denied"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id",
+                    "code",
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 403. Verify the principal's authority and referenced resource before retrying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "resource_not_found"
+                      ]
+                    },
+                    "detail": {
+                      "maxLength": 1024,
+                      "minLength": 1,
+                      "not": {
+                        "pattern": "^[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000]|[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000](?![\\s\\S])|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ud800-\\udfff\\ufeff\\ufff9-\\ufffb]"
+                      },
+                      "type": "string",
+                      "x-nmr-max-utf8-bytes": 1024
+                    },
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 404
+                    },
+                    "title": {
+                      "const": "Resource not found"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:not-found"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id",
+                    "code",
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 404. Verify the resource reference and its visibility before retrying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "request_body_timeout"
+                      ]
+                    },
+                    "detail": {
+                      "maxLength": 1024,
+                      "minLength": 1,
+                      "not": {
+                        "pattern": "^[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000]|[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000](?![\\s\\S])|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ud800-\\udfff\\ufeff\\ufff9-\\ufffb]"
+                      },
+                      "type": "string",
+                      "x-nmr-max-utf8-bytes": 1024
+                    },
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 408
+                    },
+                    "title": {
+                      "const": "Request body timeout"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:request-body-timeout"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id",
+                    "code",
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 408. The request body was not delivered before the deadline. The previous nonce is spent; retry the same business request with a fresh signature and fresh nonce.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "allOf": [
+                    {
+                      "else": {
+                        "not": {
+                          "required": [
+                            "upload_ref"
+                          ]
+                        }
+                      },
+                      "if": {
+                        "properties": {
+                          "code": {
+                            "enum": [
+                              "job_upload_selection_retention_expired",
+                              "job_upload_selection_removal_scheduled",
+                              "job_upload_selection_pending"
+                            ]
+                          }
+                        }
+                      },
+                      "then": {
+                        "required": [
+                          "upload_ref"
+                        ]
+                      }
+                    }
+                  ],
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "operation_conflict",
+                        "execution_attempt_progress_terminal",
+                        "execution_attempt_progress_regression",
+                        "execution_attempt_completion_after_failure",
+                        "execution_attempt_failure_after_success",
+                        "execution_attempt_failure_replay_mismatch",
+                        "execution_attempt_completion_replay_mismatch",
+                        "execution_attempt_outcome_expired",
+                        "operation_reference_conflict",
+                        "provider_attempt_key_conflict",
+                        "job_provider_attempt_limit_reached",
+                        "job_attempt_limit_reached",
+                        "project_purge_in_progress",
+                        "project_job_limit_reached",
+                        "project_operation_record_limit_reached",
+                        "upload_byte_length_limit_exceeded",
+                        "project_upload_record_limit_reached",
+                        "project_upload_reserved_bytes_limit_exceeded",
+                        "deployment_upload_record_limit_reached",
+                        "deployment_upload_reserved_bytes_limit_exceeded",
+                        "job_state_change_cancelled",
+                        "job_open_pending_uploads",
+                        "upload_linked_to_job",
+                        "upload_finalize_bytes_absent",
+                        "upload_finalize_bytes_incomplete",
+                        "upload_finalize_removal_scheduled",
+                        "job_upload_selection_pending",
+                        "job_upload_selection_cancelled",
+                        "job_upload_selection_retention_expired",
+                        "job_upload_selection_removal_scheduled",
+                        "upload_publish_already_finalized",
+                        "upload_publish_removal_scheduled",
+                        "upload_read_removal_scheduled",
+                        "upload_read_not_finalized"
+                      ]
+                    },
+                    "detail": {
+                      "maxLength": 1024,
+                      "minLength": 1,
+                      "not": {
+                        "pattern": "^[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000]|[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000](?![\\s\\S])|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ud800-\\udfff\\ufeff\\ufff9-\\ufffb]"
+                      },
+                      "type": "string",
+                      "x-nmr-max-utf8-bytes": 1024
+                    },
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 409
+                    },
+                    "title": {
+                      "const": "Operation conflict"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:operation-conflict"
+                    },
+                    "upload_ref": {
+                      "description": "One newly selected Upload rejected by this request; other inputs may also be ineligible.",
+                      "pattern": "^upload:sha256:[0-9a-f]{64}(?![\\s\\S])",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id",
+                    "code",
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 409. Follow the response code and detail for the specific cause. For project_purge_in_progress, retrying cannot reopen the Project; use another authorized Project or contact the administrator if removal is unexpected. For operation_reference_conflict, reconcile the original request and earlier outcome before deciding whether a separate creation with a new operation_ref is intended. The following guidance applies to other causes only. For retained-record limits, capacity depends on server cleanup; do not apply the following state-conflict guidance to those limits. For upload_read_not_finalized, check transfer status, complete any unfinished transfer and finalize the Upload, or ask its uploader to do so, before requesting a new download link. Transfer completion alone is not finalization. For upload_read_removal_scheduled, no new download link can be issued and the API cannot cancel removal; neither finalization nor retrying restores eligibility. Use another copy or ask the file's owner for one. This refusal does not establish whether stored bytes still exist.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "414": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "request_path_too_large",
+                        "request_query_too_large"
+                      ]
+                    },
+                    "detail": {
+                      "maxLength": 1024,
+                      "minLength": 1,
+                      "not": {
+                        "pattern": "^[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000]|[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000](?![\\s\\S])|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ud800-\\udfff\\ufeff\\ufff9-\\ufffb]"
+                      },
+                      "type": "string",
+                      "x-nmr-max-utf8-bytes": 1024
+                    },
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 414
+                    },
+                    "title": {
+                      "const": "URI too long"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:uri-too-long"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id",
+                    "code",
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 414. Reduce the request target before retrying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "431": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "request_header_bytes_too_large",
+                        "request_header_count_too_large"
+                      ]
+                    },
+                    "detail": {
+                      "maxLength": 1024,
+                      "minLength": 1,
+                      "not": {
+                        "pattern": "^[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000]|[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000](?![\\s\\S])|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ud800-\\udfff\\ufeff\\ufff9-\\ufffb]"
+                      },
+                      "type": "string",
+                      "x-nmr-max-utf8-bytes": 1024
+                    },
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 431
+                    },
+                    "title": {
+                      "const": "Request header fields too large"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:request-header-fields-too-large"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id",
+                    "code",
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 431. Reduce the request headers before retrying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "response_validation_failed",
+                        "response_size_limit_exceeded",
+                        "http_route_memory_budget_too_small",
+                        "request_signature_processing_failed",
+                        "upload_finalize_length_mismatch",
+                        "upload_finalize_committed_facts_mismatch",
+                        "upload_finalize_storage_integrity_failed",
+                        "upload_finalize_storage_token_creation_failed",
+                        "upload_finalize_storage_response_invalid",
+                        "upload_finalize_storage_error_json_invalid",
+                        "upload_finalize_storage_error_fields_invalid",
+                        "upload_finalize_storage_error_contract_mismatch",
+                        "upload_finalize_storage_request_invalid",
+                        "job_open_inputs_inconsistent"
+                      ]
+                    },
+                    "detail": {
+                      "maxLength": 1024,
+                      "minLength": 1,
+                      "not": {
+                        "pattern": "^[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000]|[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000](?![\\s\\S])|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ud800-\\udfff\\ufeff\\ufff9-\\ufffb]"
+                      },
+                      "type": "string",
+                      "x-nmr-max-utf8-bytes": 1024
+                    },
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 500
+                    },
+                    "title": {
+                      "const": "Internal server error"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:internal-error"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id",
+                    "code",
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 500. Follow the response code and detail for the specific cause and any confirmed effects. If the response does not confirm the mutation outcome, use the following recovery guidance: Retain the request_id and require operator diagnosis. If you still need to download this Upload, repeat the bodyless POST attachment-capability request for the same upload_ref. A successful retry authorizes and issues a new download capability; it does not recover a previously issued capability. Issuance may already have extended the Upload's access lifetime even though no capability was returned. New issuance may extend it further and delay safe removal. This response concerns issuing download access, not whether file bytes were downloaded. Every retry uses a fresh signature and nonce.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "additionalProperties": false,
+                      "description": "Follow the response code and detail for the specific cause and any confirmed effects. If the response does not confirm the mutation outcome, use the following recovery guidance: This response does not confirm whether the change was saved. If you still need to download this Upload, repeat the bodyless POST attachment-capability request for the same upload_ref. A successful retry authorizes and issues a new download capability; it does not recover a previously issued capability. Issuance may already have extended the Upload's access lifetime even though no capability was returned. New issuance may extend it further and delay safe removal. This response concerns issuing download access, not whether file bytes were downloaded. Every retry uses a fresh signature and nonce.",
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "service_unavailable",
+                            "http_exchange_deadline_exceeded"
+                          ]
+                        },
+                        "detail": {
+                          "maxLength": 1024,
+                          "minLength": 1,
+                          "not": {
+                            "pattern": "^[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000]|[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000](?![\\s\\S])|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ud800-\\udfff\\ufeff\\ufff9-\\ufffb]"
+                          },
+                          "type": "string",
+                          "x-nmr-max-utf8-bytes": 1024
+                        },
+                        "instance": {
+                          "maxLength": 404,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "request_id": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        },
+                        "title": {
+                          "const": "Change outcome unconfirmed"
+                        },
+                        "type": {
+                          "const": "urn:nmr-api:problem:mutation-outcome-unconfirmed"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "title",
+                        "status",
+                        "instance",
+                        "request_id",
+                        "code",
+                        "detail"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "Follow the response code and detail for the specific cause and any confirmed effects. If the response does not confirm the mutation outcome, use the following recovery guidance: Retain the request_id. If the failure repeats, require operator diagnosis. If you still need to download this Upload, repeat the bodyless POST attachment-capability request for the same upload_ref. A successful retry authorizes and issues a new download capability; it does not recover a previously issued capability. Issuance may already have extended the Upload's access lifetime even though no capability was returned. New issuance may extend it further and delay safe removal. This response concerns issuing download access, not whether file bytes were downloaded. Every retry uses a fresh signature and nonce.",
+                      "oneOf": [
+                        {
+                          "properties": {
+                            "code": {
+                              "enum": [
+                                "service_unavailable",
+                                "upload_finalize_storage_authorization_rejected",
+                                "stored_analysis_result_inconsistent",
+                                "http_exchange_deadline_exceeded",
+                                "authentication_replay_ledger_unavailable",
+                                "request_signature_verifier_unavailable",
+                                "database_connection_preparation_failed",
+                                "database_executor_quarantined",
+                                "database_work_admission_stopped",
+                                "database_work_slots_exhausted",
+                                "job_create_reference_exhausted",
+                                "job_create_randomness_unavailable",
+                                "job_state_update_randomness_unavailable",
+                                "job_upload_set_randomness_unavailable",
+                                "job_provider_selection_randomness_unavailable",
+                                "description_update_randomness_unavailable",
+                                "job_mutation_clock_behind",
+                                "upload_capability_clock_behind",
+                                "upload_capability_expired_before_commit",
+                                "upload_capability_randomness_unavailable",
+                                "upload_capability_generation_failed",
+                                "job_cancellation_randomness_unavailable",
+                                "job_deletion_randomness_unavailable",
+                                "upload_finalize_randomness_unavailable",
+                                "upload_finalize_clock_behind",
+                                "upload_create_randomness_unavailable",
+                                "upload_create_reference_exhausted",
+                                "project_description_clock_behind",
+                                "upload_description_clock_behind",
+                                "upload_deletion_clock_behind",
+                                "execution_attempt_start_randomness_unavailable",
+                                "execution_attempt_start_reference_exhausted",
+                                "execution_attempt_start_clock_behind",
+                                "execution_attempt_progress_clock_behind",
+                                "execution_attempt_outcome_clock_behind",
+                                "project_list_details_unavailable",
+                                "analysis_kind_list_inactive_selection",
+                                "analysis_kind_list_missing_selection",
+                                "analysis_provider_list_selection_unavailable",
+                                "analysis_provider_list_selection_changed",
+                                "provider_directory_clock_behind",
+                                "provider_execution_attempt_capacity_exhausted",
+                                "http_route_memory_capacity_exhausted",
+                                "authentication_replay_capacity_exhausted",
+                                "upload_finalize_storage_connection_timeout",
+                                "upload_finalize_storage_request_timeout",
+                                "upload_finalize_storage_request_idle_timeout",
+                                "upload_finalize_storage_communication_failed",
+                                "upload_finalize_storage_admission_stopped",
+                                "upload_finalize_storage_slots_exhausted",
+                                "upload_finalize_storage_cleanup_unconfirmed",
+                                "upload_finalize_storage_deadline_exceeded",
+                                "upload_finalize_storage_completed_late",
+                                "database_lock_unavailable",
+                                "database_query_canceled",
+                                "database_idle_transaction_timeout"
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "properties": {
+                            "code": {
+                              "const": "http_exchange_count_exhausted"
+                            },
+                            "detail": {
+                              "const": "This server has reached its limit for simultaneous requests. This attempt was rejected before the operation started; it made no changes. Wait briefly, then try again."
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "detail"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "code": {
+                              "const": "http_exchange_memory_budget_exhausted"
+                            },
+                            "detail": {
+                              "const": "This server's memory limit for requests prevents it from accepting another request. This attempt was rejected before the operation started; it made no changes. Wait briefly, then try again."
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "detail"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "code": {
+                              "const": "http_exchange_runtime_not_accepting"
+                            },
+                            "detail": {
+                              "const": "This server is currently not accepting new requests. This attempt was rejected before the operation started; it made no changes. Try again later."
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "detail"
+                          ]
+                        }
+                      ],
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "service_unavailable",
+                            "upload_finalize_storage_authorization_rejected",
+                            "stored_analysis_result_inconsistent",
+                            "http_exchange_deadline_exceeded",
+                            "authentication_replay_ledger_unavailable",
+                            "request_signature_verifier_unavailable",
+                            "database_connection_preparation_failed",
+                            "database_executor_quarantined",
+                            "database_work_admission_stopped",
+                            "database_work_slots_exhausted",
+                            "job_create_reference_exhausted",
+                            "job_create_randomness_unavailable",
+                            "job_state_update_randomness_unavailable",
+                            "job_upload_set_randomness_unavailable",
+                            "job_provider_selection_randomness_unavailable",
+                            "description_update_randomness_unavailable",
+                            "job_mutation_clock_behind",
+                            "upload_capability_clock_behind",
+                            "upload_capability_expired_before_commit",
+                            "upload_capability_randomness_unavailable",
+                            "upload_capability_generation_failed",
+                            "job_cancellation_randomness_unavailable",
+                            "job_deletion_randomness_unavailable",
+                            "upload_finalize_randomness_unavailable",
+                            "upload_finalize_clock_behind",
+                            "upload_create_randomness_unavailable",
+                            "upload_create_reference_exhausted",
+                            "project_description_clock_behind",
+                            "upload_description_clock_behind",
+                            "upload_deletion_clock_behind",
+                            "execution_attempt_start_randomness_unavailable",
+                            "execution_attempt_start_reference_exhausted",
+                            "execution_attempt_start_clock_behind",
+                            "execution_attempt_progress_clock_behind",
+                            "execution_attempt_outcome_clock_behind",
+                            "project_list_details_unavailable",
+                            "analysis_kind_list_inactive_selection",
+                            "analysis_kind_list_missing_selection",
+                            "analysis_provider_list_selection_unavailable",
+                            "analysis_provider_list_selection_changed",
+                            "provider_directory_clock_behind",
+                            "provider_execution_attempt_capacity_exhausted",
+                            "http_route_memory_capacity_exhausted",
+                            "authentication_replay_capacity_exhausted",
+                            "upload_finalize_storage_connection_timeout",
+                            "upload_finalize_storage_request_timeout",
+                            "upload_finalize_storage_request_idle_timeout",
+                            "upload_finalize_storage_communication_failed",
+                            "upload_finalize_storage_admission_stopped",
+                            "upload_finalize_storage_slots_exhausted",
+                            "upload_finalize_storage_cleanup_unconfirmed",
+                            "upload_finalize_storage_deadline_exceeded",
+                            "upload_finalize_storage_completed_late",
+                            "database_lock_unavailable",
+                            "database_query_canceled",
+                            "database_idle_transaction_timeout",
+                            "http_exchange_count_exhausted",
+                            "http_exchange_memory_budget_exhausted",
+                            "http_exchange_runtime_not_accepting"
+                          ]
+                        },
+                        "detail": {
+                          "maxLength": 1024,
+                          "minLength": 1,
+                          "not": {
+                            "pattern": "^[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000]|[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000](?![\\s\\S])|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ud800-\\udfff\\ufeff\\ufff9-\\ufffb]"
+                          },
+                          "type": "string",
+                          "x-nmr-max-utf8-bytes": 1024
+                        },
+                        "instance": {
+                          "maxLength": 404,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "request_id": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        },
+                        "title": {
+                          "const": "Service unavailable"
+                        },
+                        "type": {
+                          "const": "urn:nmr-api:problem:service-unavailable"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "title",
+                        "status",
+                        "instance",
+                        "request_id",
+                        "code",
+                        "detail"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "HTTP 503. Match the problem type, then follow its code, detail and recovery guidance.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Issue native browser attachment download authority.",
+        "x-nmr-authorization-actions": [
+          "nmr.upload.read_capability.issue"
+        ],
+        "x-nmr-max-query-bytes": 0,
+        "x-nmr-max-request-body-bytes": 0,
+        "x-nmr-max-response-bytes": 65536,
+        "x-nmr-outcome-certainty": {
+          "committed-statuses": [
+            200
+          ],
+          "otherwise": "unconfirmed",
+          "rejected-statuses": [
+            400,
+            401,
+            403,
+            404,
+            408,
+            409,
+            414,
+            431
+          ]
+        },
+        "x-nmr-request-schema-id": "nmr.upload.attachment_capability.request.v1",
+        "x-nmr-requires-content-digest": false,
+        "x-nmr-response-schema-id": "nmr.upload.attachment_capability.response.v1",
+        "x-nmr-route-name": "upload_attachment_capability"
       }
     },
     "/v1/uploads/{upload_ref}/finalize": {

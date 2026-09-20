@@ -1,3 +1,4 @@
+import { isUploadFilename, isUploadMediaType } from "./upload-presentation";
 /** Correlates signed Upload responses to captured request facts; store capabilities leave this boundary only as transient grants. */
 import type { ApiClient } from "./client";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
@@ -18,6 +19,8 @@ import { signedJsonMutationFailure, type SignedJsonMutationFailure } from "./sig
 const create = requireUploadPostOperation("/v1/uploads", "UploadCreateResponseV1", [200, 201], true);
 const publish = requireUploadPostOperation("/v1/uploads/{upload_ref}/publish-capability", "UploadPublishCapabilityResponseV1", [200], false);
 const finalize = requireUploadPostOperation("/v1/uploads/{upload_ref}/finalize", "UploadFinalizeResponseV1", [200], false);
+
+const createRequestSchema = requirePublicComponentSchemaId("UploadCreateRequestV2");
 const createSchema = requirePublicComponentSchemaId("UploadCreateResponseV1");
 const publishSchema = requirePublicComponentSchemaId("UploadPublishCapabilityResponseV1");
 const finalizeSchema = requirePublicComponentSchemaId("UploadFinalizeResponseV1");
@@ -36,7 +39,7 @@ function requireUploadPostOperation(path: string, responseSchema: string, commit
 }
 
 export type UploadReservation = Readonly<{
-  operationRef: OperationRef; projectRef: ProjectRef; byteLength: number; description: string;
+  operationRef: OperationRef; projectRef: ProjectRef; byteLength: number; description: string; filename: string; mediaType: string;
 }>;
 export type UploadReceipt = Readonly<{
   uploadRef: UploadRef; projectRef: ProjectRef; byteLength: number; createdAt: string;
@@ -52,10 +55,10 @@ export type UploadMutationResult<Value> =
 /** Serializes an admitted reservation for exact operation and body replay after an uncertain create. */
 export function buildUploadReservationBody(value: UploadReservation): string {
   if (!isOperationRef(value.operationRef) || !isProjectRef(value.projectRef) ||
-    !Number.isSafeInteger(value.byteLength) || value.byteLength < 1 || !isUploadDescription(value.description)) {
+    !Number.isSafeInteger(value.byteLength) || value.byteLength < 1 || !isUploadDescription(value.description) || !isUploadFilename(value.filename) || !isUploadMediaType(value.mediaType)) {
     throw new Error("Upload reservation requires a Project, operation reference, nonempty file and valid description.");
   }
-  return JSON.stringify({ operation_ref: value.operationRef, project_ref: value.projectRef,
+  return JSON.stringify({ schema_id: createRequestSchema, filename: value.filename, media_type: value.mediaType, operation_ref: value.operationRef, project_ref: value.projectRef,
     byte_length: value.byteLength, description: value.description });
 }
 

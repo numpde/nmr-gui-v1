@@ -8,7 +8,6 @@ import type { WorkspaceCommands } from "./workspace-view";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
-import { formatByteCount } from "../../ui/format-byte-count";
 import { SymbolButton } from "../../ui/SymbolButton";
 
 export function ColumnUploadDownloadAction({ selected, state, deletion, ready, commands }: Readonly<{
@@ -35,24 +34,15 @@ function DownloadIcon() {
 export function ColumnUploadDownload({ state, commands }: Readonly<{
   state: UploadDownloadState; commands: WorkspaceCommands["uploadDownload"];
 }>) {
-  const active = uploadDownloadIsActive(state);
-  return <>
-    {state.status === "idle" || state.status === "saved" || state.status === "failed" ? null : <DetailCard><DetailCardContent>
-      <DetailCardHeader accessory={active ? <StatusIcon mark="progress" label={state.status === "stopping" ? "Stopping download" : "Downloading"} /> : null}>
-        <strong>{state.status === "stopping" ? "Stopping download" : active ? "Downloading file" : "Download cancelled"}</strong>
-      </DetailCardHeader>
-      <ColumnOpaqueIdentifier value={state.attempt.target.uploadRef} label="Download Upload reference" />
-      <p role="status">
-        {state.status === "choosing" ? "Choose where to save the file."
-          : state.status === "authorizing" ? "Requesting download access."
-          : state.status === "downloading" ? `Downloading: ${formatByteCount(state.received)} of ${formatByteCount(state.attempt.upload.byteLength)}. Finishing the file may take a moment.`
-          : state.status === "stopping" ? "Waiting for file operations to finish. The file may still be saved if completion is already underway."
-          : state.message}
-      </p>
-      <DetailCardActions>
-        {state.status === "stopping" ? null : active ? <ColumnOperationInterruptionButton label="Cancel download" onClick={commands.cancel} />
-          : <button type="button" onClick={commands.dismiss}>Dismiss download status</button>}
-      </DetailCardActions>
-    </DetailCardContent></DetailCard>}
-  </>;
+  if (state.status !== "preparing") return null;
+  return <DetailCard><DetailCardContent>
+    <DetailCardHeader accessory={<StatusIcon mark="progress" label="Preparing download" />}>
+      <strong>Preparing download</strong>
+    </DetailCardHeader>
+    <ColumnOpaqueIdentifier value={state.attempt.target.uploadRef} label="Download Upload reference" />
+    <p role="status">Requesting download access.</p>
+    <DetailCardActions>
+      <ColumnOperationInterruptionButton label="Cancel download" onClick={commands.cancel} />
+    </DetailCardActions>
+  </DetailCardContent></DetailCard>;
 }

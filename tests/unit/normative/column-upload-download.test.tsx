@@ -7,10 +7,10 @@ import type { UploadMetadata } from "../../../src/api/upload-metadata";
 
 afterEach(cleanup);
 
-it("keeps download unavailable while cancellation waits for the chosen file", () => {
+it("keeps duplicate download unavailable while preparing access and allows cancellation", () => {
   const target = { uploadRef: `upload:sha256:${"a".repeat(64)}` } as SelectedUploadTarget;
   const upload = { byteLength: 3, finalizedAt: "2026-09-20T00:00:00Z" } as UploadMetadata;
-  const state = { status: "stopping" as const, attempt: { target, upload }, received: 3 };
+  const state = { status: "preparing" as const, attempt: { target, upload } };
   const commands = { start: vi.fn(), cancel: vi.fn(), dismiss: vi.fn() };
   render(<>
     <ColumnUploadDownloadAction selected={{ status: "success", target, upload }} state={state}
@@ -18,7 +18,7 @@ it("keeps download unavailable while cancellation waits for the chosen file", ()
     <ColumnUploadDownload state={state} commands={commands} />
   </>);
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Download file" }).disabled).toBe(true);
-  expect(screen.queryByRole("button", { name: "Cancel download" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Cancel download" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Dismiss download status" })).toBeNull();
-  expect(screen.getByRole("status").textContent).toContain("The file may still be saved");
+  expect(screen.getByRole("status").textContent).toContain("Requesting download access");
 });

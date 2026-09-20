@@ -24,7 +24,7 @@ const uploadRef = `upload:sha256:${"a".repeat(64)}`;
 if (!isUploadRef(uploadRef)) throw new Error("Invalid test Upload reference.");
 const upload = { uploadRef, projectRef: scope.projectRef, byteLength: 3, createdAt: "2026-09-09T00:00:00Z" };
 const finalized = { ...upload, contentHash: `sha256:${"b".repeat(64)}`, finalizedAt: "2026-09-09T00:01:00Z" };
-const file = new File([new Uint8Array([0, 128, 255])], "spectrum.bin");
+const file = new File([new Uint8Array([0, 128, 255])], "spectrum.bin.zip", { type: "application/zip" });
 
 function fixture(overrides: Partial<Ports> = {}) {
   const controller = createUploadTransferController();
@@ -88,7 +88,7 @@ describe("Upload transfer recovery", () => {
     await vi.waitFor(() => expect(f.controller.read().status).toBe("recovery"));
     const recovery = f.controller.read();
     if (recovery.status !== "recovery") throw new Error("Expected recovery.");
-    f.coordinator.start(scope, new File(["other"], "other"), "Other");
+    f.coordinator.start(scope, new File(["other"], "other.zip", { type: "application/zip" }), "Other");
     expect(runUploadCreate).toHaveBeenCalledTimes(1);
     f.coordinator.retry(recovery);
     await vi.waitFor(() => expect(f.controller.read().status).toBe("success"));
@@ -397,7 +397,7 @@ it("retains uncertain finalization when the same Upload retry is refused", async
 it("retains reservation uncertainty through a local refusal and clears it on its confirmed receipt", () => {
   const f = fixture();
   const first = f.controller.begin(scope, file, { operationRef: requireOperationRef("test", "operation:retained"),
-    projectRef: scope.projectRef, byteLength: 3, description: "Draft" })!;
+    projectRef: scope.projectRef, byteLength: 3, filename: "spectrum.bin.zip", mediaType: "application/zip", description: "Draft" })!;
   f.controller.recordFailure(first, { status: "unconfirmed", message: "Reservation response lost." });
   const recovery = f.controller.read();
   if (recovery.status !== "recovery") throw new Error("Expected recovery.");
@@ -440,7 +440,7 @@ it("does not resolve an older Upload's uncertain finalization when a new Upload 
   expect(f.controller.read()).toMatchObject({ upload: replacement,
     uncertainties: [{ step: { kind: "finalize", upload }, failure: { message: "Earlier finalization response lost." } }] });
   const next = f.controller.begin({ ...scope, apiOrigin: "https://other-api.example.test" }, file, { operationRef: requireOperationRef("test", "operation:next"),
-    projectRef: scope.projectRef, byteLength: 3, description: "Next upload" })!;
+    projectRef: scope.projectRef, byteLength: 3, filename: "spectrum.bin.zip", mediaType: "application/zip", description: "Next upload" })!;
   expect(next.transfer.uncertainties).toHaveLength(1);
   f.controller.complete(next, finalized);
   expect(f.controller.read()).toMatchObject({ status: "success", uncertainties: [expect.objectContaining({ step: { kind: "finalize", upload } })] });
@@ -467,7 +467,7 @@ it("retains uncertain file publication when the finalization check is refused", 
 it("retains the interrupted publication phase without claiming finalization was attempted", () => {
   const f = fixture();
   const first = f.controller.begin(scope, file, { operationRef: requireOperationRef("test", "operation:interrupted"),
-    projectRef: scope.projectRef, byteLength: 3, description: "" })!;
+    projectRef: scope.projectRef, byteLength: 3, filename: "spectrum.bin.zip", mediaType: "application/zip", description: "" })!;
   f.controller.advance(first, { kind: "publish", upload });
   f.controller.interrupt();
   expect(f.controller.read()).toMatchObject({ step: { kind: "finalize" }, transfer: {
@@ -531,4 +531,13 @@ it("continues publication and finalization if the reservation list refresh fails
   expect(f.ports.runUploadFinalize).toHaveBeenCalledOnce();
   expect(f.ports.reportOutcome).toHaveBeenNthCalledWith(1, expect.stringContaining("File upload will continue"), "error");
   expect(f.ports.reportOutcome).toHaveBeenNthCalledWith(2, `Upload ${upload.uploadRef}: File uploaded.`, "success");
+});
+
+it("reports invalid prepared filenames before reserving an Upload", () => {
+  const f = fixture();
+  const invalid = new File(["bytes"], "a".repeat(256) + ".zip", { type: "application/zip" });
+  f.coordinator.start(scope, invalid, "Description");
+  expect(f.controller.read().status).toBe("idle");
+  expect(f.ports.runUploadCreate).not.toHaveBeenCalled();
+  expect(f.ports.reportOutcome).toHaveBeenCalledWith(expect.stringContaining("Rename the source"), "error");
 });

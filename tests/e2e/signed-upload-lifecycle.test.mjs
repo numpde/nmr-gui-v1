@@ -5,6 +5,7 @@ import test from "node:test";
 import { replaceSuccessResponse } from "./response-loss.mjs";
 import { qualifyUploadDeletion } from "./signed-upload-deletion-proof.mjs";
 import { qualifyUploadNotificationFocus } from "./signed-upload-notification-proof.mjs";
+import { qualifyUploadDownloadFailure } from "./signed-upload-download-failure-proof.mjs";
 import { qualifyUploadDownloadCancellation } from "./signed-upload-cancellation-proof.mjs";
 import { chromium } from "playwright";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
@@ -32,13 +33,6 @@ test("chromium: controlled Upload response loss, streaming and recovery", {
     const contentHash = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
     const uploadsColumn = page.getByRole("region", { name: "Uploads", exact: true });
     const uploadDetails = page.getByRole("region", { name: "Upload details", exact: true });
-    // Substitute the OS dialog only; the production downloader writes through a real filesystem stream.
-    await page.evaluate(() => {
-      window.showSaveFilePicker = async ({ suggestedName }) => {
-        const root = await navigator.storage.getDirectory();
-        return root.getFileHandle(suggestedName, { create: true });
-      };
-    });
     const guiUploadRefs = [];
     for (const losePublication of [false, true]) {
       const changedDescription = losePublication ? "GUI lost publication response" : "GUI byte proof";
@@ -59,15 +53,7 @@ test("chromium: controlled Upload response loss, streaming and recovery", {
       const receipt = await response.json();
       guiUploadRefs.push(receipt.upload_ref);
       await verifyUploadPublication(page, receipt.upload_ref, { prepared, archiveHash });
-      await uploadDetails.getByRole("button", { name: "Download file", exact: true }).click();
-      await page.getByRole("region", { name: "Notifications", exact: true }).getByText(`Upload ${receipt.upload_ref}: File saved.`, { exact: true }).waitFor();
-      const downloaded = Buffer.from(await page.evaluate(async ref => {
-        const root = await navigator.storage.getDirectory();
-        const handle = await root.getFileHandle(`upload-${ref.slice("upload:sha256:".length)}.bin`);
-        return Array.from(new Uint8Array(await (await handle.getFile()).arrayBuffer()));
-      }, receipt.upload_ref));
-      assert.deepEqual(downloaded, prepared);
-      assert.equal(`sha256:${createHash("sha256").update(downloaded).digest("hex")}`, archiveHash);
+      await qualifyUploadDownload(page, receipt.upload_ref, prepared);
       if (!losePublication) await qualifyUploadDownloadCancellation({ page, uploadRef: receipt.upload_ref });
       if (!losePublication) await qualifyUploadDescription(page, origin, receipt.upload_ref, changedDescription);
       if (losePublication) {
@@ -219,6 +205,8 @@ for (const browserType of workspaceBrowsers) {
       const { upload_ref: uploadRef } = await response.json();
       await verifyUploadPublication(page, uploadRef, archive);
       await qualifyUploadDownload(page, uploadRef, archive.prepared);
+      await qualifyUploadDownloadCancellation({ page, uploadRef });
+      await qualifyUploadDownloadFailure(page, uploadRef);
       await qualifyUploadDescription(page, origin, uploadRef, description);
       t.diagnostic("The same archive, publication, native file download, local-edit, signed-save and layout assertions ran without replacing browser APIs.");
     } finally { await browser.close(); }
