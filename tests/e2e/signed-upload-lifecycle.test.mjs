@@ -8,7 +8,7 @@ import { qualifyUploadNotificationFocus } from "./signed-upload-notification-pro
 import { qualifyUploadDownloadCancellation } from "./signed-upload-cancellation-proof.mjs";
 import { chromium } from "playwright";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
-import { readUploadScenario, openUploadWorkspace, prepareUpload, verifyUploadPublication, qualifyUploadDescription,
+import { readUploadScenario, openUploadWorkspace, prepareUpload, verifyUploadPublication, qualifyUploadDescription, qualifyUploadDownload,
   waitForSavedDescription, waitForVisibleColumn, requiredEnvironment, uploadSourceBytes } from "./signed-upload-workflow.mjs";
 
 test("chromium: controlled Upload response loss, streaming and recovery", {
@@ -218,37 +218,11 @@ for (const browserType of workspaceBrowsers) {
       assert.equal(response.status(), 201);
       const { upload_ref: uploadRef } = await response.json();
       await verifyUploadPublication(page, uploadRef, archive);
-      await qualifyNativeDownloadAvailability(page, origin, uploadRef, t);
+      await qualifyUploadDownload(page, uploadRef, archive.prepared);
       await qualifyUploadDescription(page, origin, uploadRef, description);
-      t.diagnostic("The same archive, publication, local-edit, signed-save and layout assertions ran without replacing browser APIs. Fixture byte verification does not establish native file-download support.");
+      t.diagnostic("The same archive, publication, native file download, local-edit, signed-save and layout assertions ran without replacing browser APIs.");
     } finally { await browser.close(); }
   });
-}
-
-/** Capability observation is distinct from successful saving through a substituted destination. */
-async function qualifyNativeDownloadAvailability(page, origin, uploadRef, t) {
-  const pickerAvailable = await page.evaluate(() => typeof window.showSaveFilePicker === "function");
-  if (pickerAvailable) {
-    t.diagnostic("Native save picker API is present. Headless availability coverage does not exercise the OS dialog or prove a native file save.");
-    return;
-  }
-  const details = page.getByRole("region", { name: "Upload details", exact: true });
-  let accessRequests = 0;
-  const countAccess = request => {
-    if (request.url() === `${origin}/v1/uploads/${uploadRef}/read-capability`) accessRequests += 1;
-  };
-  page.on("request", countAccess);
-  try {
-    await details.getByRole("button", { name: "Download file", exact: true }).click();
-    const notifications = page.getByRole("region", { name: "Notifications", exact: true });
-    const unavailable = notifications.getByText(/This browser cannot stream downloads to a file/);
-    await unavailable.waitFor();
-    assert.equal(accessRequests, 0, "Unavailable file saving must stop before requesting download access.");
-    assert.equal(await notifications.getByText(`Upload ${uploadRef}: File saved.`, { exact: true }).count(), 0);
-    await notifications.getByRole("button", { name: /Dismiss notification:.*This browser cannot stream downloads/ }).click();
-    await unavailable.waitFor({ state: "detached" });
-    t.diagnostic("PRODUCT GAP: native file download is unavailable. This checks truthful failure reporting and no access request, not successful downloading.");
-  } finally { page.off("request", countAccess); }
 }
 
 async function waitForSelectedUploads(region, references, descriptions) {

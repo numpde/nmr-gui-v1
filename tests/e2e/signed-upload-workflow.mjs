@@ -84,6 +84,20 @@ export async function verifyUploadPublication(page, uploadRef, { prepared, archi
   assert.deepEqual(downloaded, { byteLength: prepared.length, contentHash: archiveHash, bytesEqual: true });
 }
 
+/** The user action must produce a completed browser download containing the stored bytes. */
+export async function qualifyUploadDownload(page, uploadRef, expectedBytes) {
+  const details = page.getByRole("region", { name: "Upload details", exact: true });
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    details.getByRole("button", { name: "Download file", exact: true }).click()
+  ]);
+  assert.equal(await download.failure(), null);
+  assert.equal(download.suggestedFilename(), `upload-${uploadRef.slice("upload:sha256:".length)}.bin`);
+  const path = await download.path();
+  assert.ok(path, "The browser must complete the download.");
+  assert.deepEqual(await readFile(path), expectedBytes);
+}
+
 /** Exercises the same local editing and signed-save contract regardless of browser engine. */
 export async function qualifyUploadDescription(page, origin, uploadRef, description) {
   const uploads = page.getByRole("region", { name: "Uploads", exact: true });
