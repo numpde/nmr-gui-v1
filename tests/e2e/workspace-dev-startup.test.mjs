@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chromium } from "playwright";
+import { workspaceBrowsers } from "./workspace-browsers.mjs";
 
 // A production bundle cannot prove that Vite can resolve its mounted source
 // graph. Load each supported workspace through the actual development server.
+for (const browserType of workspaceBrowsers) {
 for (const path of ["/v1a", "/v1b"]) {
-  test(`Vite opens ${path} without broken startup dependencies`, {
+  test(`${browserType.name()}: Vite opens ${path} without broken startup dependencies`, {
     timeout: 30_000
   }, async () => {
-    const browser = await chromium.launch();
+    const browser = await browserType.launch();
     try {
       const page = await browser.newPage();
       page.setDefaultTimeout(10_000);
@@ -42,4 +43,5 @@ for (const path of ["/v1a", "/v1b"]) {
       await browser.close();
     }
   });
+}
 }

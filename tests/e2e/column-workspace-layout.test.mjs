@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { chromium } from "playwright";
+import { workspaceBrowsers } from "./workspace-browsers.mjs";
 
 const COLUMN_WORKSPACE_URL = "http://127.0.0.1:8080/v1b";
 
-test("column workspace keeps stable column and action layout", {
+for (const browserType of workspaceBrowsers) {
+test(`${browserType.name()}: column workspace keeps stable column and action layout`, {
   timeout: 30_000
 }, async () => {
-  const browser = await chromium.launch();
+  const browser = await browserType.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 700, height: 700 } });
     await page.goto(COLUMN_WORKSPACE_URL, { waitUntil: "networkidle" });
@@ -516,3 +517,4 @@ test("column workspace keeps stable column and action layout", {
     await browser.close();
   }
 });
+}
