@@ -1,5 +1,5 @@
+/** Tracks download preparation and handoff outcomes; browser tabs, grants and bytes stay outside published state. */
 import { type UploadDownloadAttempt, type UploadDownloadState, type UploadDownloadOutcome, uploadDownloadIsActive } from "./upload-download-state";
-/** Tracks one local download; grants, file handles and bytes stay outside published state. */
 import type { UploadMetadata } from "../../api/upload-metadata";
 import { createPublishedStateController } from "../../ui/published-state-controller";
 import type { SelectedUploadTarget } from "./selected-upload-state";
