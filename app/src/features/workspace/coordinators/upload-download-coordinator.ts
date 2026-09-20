@@ -44,7 +44,7 @@ export function createUploadDownloadCoordinator(ports: Readonly<{
         sameProjectRequestScope(scope, target.scope);
     };
     let handedOff = false;
-    let stage: "authorize" | "handoff" = "authorize";
+    let stage: "prepare" | "authorize" | "handoff" = "prepare";
     const close = () => download.close();
     request.lease.signal.addEventListener("abort", close, { once: true });
     try {
@@ -56,12 +56,13 @@ export function createUploadDownloadCoordinator(ports: Readonly<{
       }
       const snapshot = developerRequestSnapshot({ owner: "upload-download", method: "POST", url: signed.url, headers: signed.headers, secrets });
       if (!signedRequests.publishHandoff(snapshot, request)) { controller.interrupt(); return; }
+      stage = "authorize";
       const access = await ports.runUploadDownloadAccess({ signedRequest: signed, upload,
         expectedApiOrigin: target.scope.apiOrigin, signal: request.lease.signal });
       if (!owns()) return;
       signedRequests.publishSettlement({ ...snapshot, ...developerSnapshotFromSignedJsonMutation(access, secrets) }, request);
       if (access.status !== "success") {
-        settle(attempt, uploadDownloadAccessFailure(access.message, secrets)); return;
+        settle(attempt, uploadDownloadAccessFailure(access, secrets)); return;
       }
       if (ports.readCredential() !== credential || !ports.credentialIsUsable(credential, target.scope.apiOrigin) || ports.blocked(target)) {
         settle(attempt, { status: "cancelled" }); return;

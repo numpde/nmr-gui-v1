@@ -115,3 +115,49 @@ it.each(["authorize", "handoff"] as const)("reports %s failure safely and closes
   expect(JSON.stringify(f.controller.read())).not.toContain("secret-bearer");
   expect(f.ports.reportOutcome).toHaveBeenCalledWith(expect.stringContaining(stage === "authorize" ? "access could not be confirmed" : "handed to your browser"), "error");
 });
+
+it("distinguishes failed signing from an access request that reached the API", async () => {
+  const close = vi.fn(), submit = vi.fn(() => "submitted" as const);
+  const f = fixture({ openDownload: () => ({ status: "opened", target: { close, submit } }) });
+  Object.assign(f.ports.preparer, { post: vi.fn(async () => { throw new Error("private signing detail"); }) });
+  f.coordinator.start(target);
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("failed"));
+  expect(f.ports.runUploadDownloadAccess).not.toHaveBeenCalled();
+  expect(submit).not.toHaveBeenCalled();
+  expect(close).toHaveBeenCalledOnce();
+  expect(f.ports.reportOutcome).toHaveBeenCalledWith(expect.stringContaining("No request was sent"), "error");
+  expect(JSON.stringify(f.controller.read())).not.toContain("private signing detail");
+});
+
+it("does not report a stale signing failure after cancellation", async () => {
+  const pending = deferred<void>();
+  const f = fixture();
+  Object.assign(f.ports.preparer, { post: vi.fn(async () => { await pending.promise; throw new Error("private signing detail"); }) });
+  f.coordinator.start(target);
+  f.coordinator.cancel();
+  pending.resolve();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(f.ports.runUploadDownloadAccess).not.toHaveBeenCalled();
+  expect(f.ports.reportOutcome).not.toHaveBeenCalled();
+});
+
+it("preserves an API rejection's remedy in the toast without adding a retry instruction", async () => {
+  const f = fixture({ runUploadDownloadAccess: async () => ({ status: "rejected", httpStatus: 403,
+    message: "Download access was rejected. Check that you are using the intended account.",
+    evidence: { problemSource: "problem-json", problem: { status: 403, title: "Forbidden" } }
+  }) });
+  f.coordinator.start(target);
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("failed"));
+  const notify = vi.mocked(f.ports.reportOutcome).mock.calls[0]![0];
+  expect(notify).toContain("intended account");
+  expect(notify).not.toContain("Try Download file again");
+});
+
+it.each([undefined, { problemSource: "fallback" as const, problem: { status: 502, title: "Bad gateway" } }])(
+  "keeps fresh-access guidance when no API explanation is available: %j", async evidence => {
+  const f = fixture({ runUploadDownloadAccess: async () => ({ status: "unconfirmed", transportCause: "timeout",
+    message: "No response confirmed download access.", ...(evidence === undefined ? {} : { evidence }) }) });
+  f.coordinator.start(target);
+  await vi.waitFor(() => expect(f.controller.read().status).toBe("failed"));
+  expect(f.ports.reportOutcome).toHaveBeenCalledWith(expect.stringContaining("request fresh access"), "error");
+});
