@@ -1,6 +1,6 @@
-import { DescriptionEditor } from "../../ui/DescriptionEditor";
+import { jobDescriptionRecoveryMessage } from "./selected-job-details-panel-model";
+import { JobDescriptionEditor } from "./JobDescriptionEditor";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
-import { JOB_DESCRIPTION_HINT } from "./job-input-hints";
 import { stateDisplay } from "./state-display";
 import { StatusDisplay } from "../../ui/StatusDisplay";
 import { PreviewFacts } from "./PreviewFacts";
@@ -80,7 +80,7 @@ function JobDescriptionRecoveryPanel({
   return (
     <section className="selected-job-panel" aria-label="Description update recovery">
       <h3>Description update recovery</h3>
-      <p>{view.kind === "unconfirmed" ? "Read the current description before saving again." : "Resume recovery to read the current description before saving again."}</p>
+      <p>{jobDescriptionRecoveryMessage(view.kind)}</p>
       <PreviewFacts facts={[
         { label: "Job", value: <OpaqueIdentifier value={view.jobRef} label="Job reference" /> },
         { label: "Project", value: view.projectRef },
@@ -167,15 +167,8 @@ function SelectedJobDescriptionEditor({
           acting on them.
         </p>
       ) : null}
-      <DescriptionEditor
-        field={{ label: "Job description", value: editor.draft, readOnly: editor.busy,
-          invalid: editor.invalid, placeholder: JOB_DESCRIPTION_HINT,
-          describedBy: "job-description-status", onChange: editor.changeDraft }}
-        {...(editor.remoteChanged ? { remoteDescription: selected.currentDescription } : {})}
-        busy={editor.busy} saveDisabled={editor.saveDisabled} resetDisabled={!editor.changed || editor.busy}
-        save={() => actions.onSaveDescription(editor.draft)} reset={editor.resetDraft}
-        restoreAttempted={editor.restoreAttempted}
-      >
+      <JobDescriptionEditor editor={editor} savedDescription={selected.currentDescription}
+        statusId="job-description-status" onSave={actions.onSaveDescription}>
         <div className="workflow-actions">
           {preparing ? (
             <button
@@ -197,7 +190,7 @@ function SelectedJobDescriptionEditor({
             />
           ) : null}
         </div>
-      </DescriptionEditor>
+      </JobDescriptionEditor>
       <SpecificationView
         selected={selected}
         manualReadStatus={manualReadStatus}

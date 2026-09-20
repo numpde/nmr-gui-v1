@@ -44,6 +44,12 @@ export type JobDescriptionRecoveryView =
       apiOrigin: string;
     }>;
 
+/** Recovery instructions apply equally to the selected editor and a detached recovery card. */
+export function jobDescriptionRecoveryMessage(kind: JobDescriptionRecoveryView["kind"]): string {
+  return kind === "unconfirmed" ? "Read the current description before saving again."
+    : "Resume recovery to read the current description before saving again.";
+}
+
 export type SelectedJobFactsView = Readonly<{
   jobRef: JobRef;
   state: JobState;

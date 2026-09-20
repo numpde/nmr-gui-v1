@@ -1,3 +1,4 @@
+import { jobDescriptionRecoveryMessage } from "./selected-job-details-panel-model";
 import { useDescriptionDraft } from "./use-description-draft";
 
 import type {
@@ -33,6 +34,7 @@ export function useSelectedJobDescriptionEditor(
   const update = selected.descriptionUpdate;
   const unconfirmed = update.kind === "unconfirmed" ? update : null;
   const notTracked = update.kind === "not-tracked" ? update : null;
+  const recovery = unconfirmed ?? notTracked;
   const preparing = update.kind === "preparing";
   const running = update.kind === "running";
   const busy = preparing || running;
@@ -49,10 +51,8 @@ export function useSelectedJobDescriptionEditor(
       notTracked !== null ||
       !changed ||
       unconfirmed !== null,
-    statusMessage: unconfirmed !== null
-      ? "Read the current description before saving again."
-      : notTracked !== null ? "Resume recovery to read the current description before saving again." : "",
-    recovery: unconfirmed ?? notTracked,
+    statusMessage: recovery === null ? "" : jobDescriptionRecoveryMessage(recovery.kind),
+    recovery,
     changeDraft: editor.changeDraft,
     resetDraft: editor.resetDraft,
     restoreAttempted: update.kind === "observed" && update.attemptedDescription !== draft

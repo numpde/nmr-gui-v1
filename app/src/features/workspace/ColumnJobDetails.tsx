@@ -1,5 +1,6 @@
+import { jobDescriptionRecoveryMessage } from "./selected-job-details-panel-model";
 import { DescriptionField } from "../../ui/DescriptionField";
-import { DescriptionEditor } from "../../ui/DescriptionEditor";
+import { JobDescriptionEditor } from "./JobDescriptionEditor";
 import { ColumnSelectionSummary } from "./ColumnSelectionSummary";
 import { JobCreateReadFailure } from "./JobCreateReadFailure";
 import { ColumnSelectionActions } from "./ColumnSelectionActions";
@@ -457,7 +458,7 @@ function SelectedJobDetails({
         onClick={actions.onCancelDescriptionPreparation}>Cancel preparation</button> : null}
       {update.kind === "running" ? <ColumnStateIndicator kind="loading" label="Saving description." /> : null}
       <span className="column-workspace__state-label" role="status">{descriptionEditor.statusMessage}</span>
-      <SelectedJobDescriptionUpdate update={update} statusMessage={descriptionEditor.statusMessage} actions={actions} />
+      <ColumnJobDescriptionRecovery recovery={descriptionEditor.recovery} statusMessage={descriptionEditor.statusMessage} actions={actions} />
     </DetailCardContent></DetailCard>;
   }
   const newFromSelectedDisabled = newFromSelected.disabled ||
@@ -537,15 +538,8 @@ function ColumnJobDescriptionEditor({
   actions: SelectedJobDetailsPanelActions;
 }>) {
   return (
-    <DescriptionEditor
-      field={{ label: "Job description", value: editor.draft, readOnly: editor.busy,
-        invalid: editor.invalid, describedBy: "column-job-description-status",
-        placeholder: JOB_DESCRIPTION_HINT, onChange: editor.changeDraft }}
-      {...(editor.remoteChanged ? { remoteDescription: selected.currentDescription } : {})}
-        busy={editor.busy} saveDisabled={editor.saveDisabled} resetDisabled={!editor.changed || editor.busy}
-      save={() => actions.onSaveDescription(editor.draft)} reset={editor.resetDraft}
-      restoreAttempted={editor.restoreAttempted}
-    >
+    <JobDescriptionEditor editor={editor} savedDescription={selected.currentDescription}
+      statusId="column-job-description-status" onSave={actions.onSaveDescription}>
       {selected.descriptionUpdate.kind === "preparing" ?
         <button type="button" onClick={actions.onCancelDescriptionPreparation}>Cancel preparation</button> : null}
       <span
@@ -554,12 +548,12 @@ function ColumnJobDescriptionEditor({
         aria-live="polite"
         aria-atomic="true"
       >{editor.statusMessage}</span>
-      <SelectedJobDescriptionUpdate
-        update={selected.descriptionUpdate}
+      <ColumnJobDescriptionRecovery
+        recovery={editor.recovery}
         statusMessage={editor.statusMessage}
         actions={actions}
       />
-    </DescriptionEditor>
+    </JobDescriptionEditor>
   );
 }
 
@@ -688,7 +682,7 @@ function JobDescriptionRecovery({
         <DetailCardHeader>
           <strong>Description recovery</strong>
         </DetailCardHeader>
-        <p>{recovery.kind === "unconfirmed" ? "Read the current description before saving again." : "Resume recovery to read the current description before saving again."}</p>
+        <p>{jobDescriptionRecoveryMessage(recovery.kind)}</p>
         <DetailFacts>
           <JobFact label="Job" value={recovery.jobRef} identifierLabel="Job reference" />
           <JobFact label="Project" value={recovery.projectRef} identifierLabel="Project reference" />
@@ -703,34 +697,16 @@ function JobDescriptionRecovery({
   );
 }
 
-function SelectedJobDescriptionUpdate({
-  update,
-  statusMessage,
-  actions
-}: Readonly<{
-  update: SelectedJobDescriptionUpdateView;
+function ColumnJobDescriptionRecovery({ recovery, statusMessage, actions }: Readonly<{
+  recovery: SelectedJobDescriptionEditor["recovery"];
   statusMessage: string;
   actions: SelectedJobDetailsPanelActions;
 }>) {
-  switch (update.kind) {
-    case "none":
-    case "saved":
-    case "preparing":
-    case "running":
-      return null;
-    case "observed":
-    case "input-invalid":
-    case "update-failed":
-      return statusMessage === ""
-        ? null
-        : <span aria-hidden="true">{statusMessage}</span>;
-    case "unconfirmed":
-    case "not-tracked":
-      return <div className="column-workspace__actions">
-        <span aria-hidden="true">{statusMessage}</span>
-        <JobRecoveryActions recovery={update} actions={actions} />
-      </div>;
-  }
+  if (recovery === null) return null;
+  return <div className="column-workspace__actions">
+    <span aria-hidden="true">{statusMessage}</span>
+    <JobRecoveryActions recovery={recovery} actions={actions} />
+  </div>;
 }
 
 function JobRecoveryActions({
