@@ -15,7 +15,7 @@ import { ColumnStateIndicator } from "./ColumnStateIndicator";
 import { sameSigningCredentialIdentity } from "./signing-credential-facts";
 import { useCredentialImportViewHandle } from "./use-credential-import-view-handle";
 import { CREDENTIAL_JSON_IMPORT_HINT } from "./credential-input-hints";
-import { ColumnArmedSymbolButton } from "./ColumnArmedSymbolButton";
+import { ArmedDestructiveAction } from "../../ui/ArmedDestructiveAction";
 import { InteractiveCard } from "./InteractiveCard";
 import { SymbolButton } from "../../ui/SymbolButton";
 import { principalIdentityColor } from "../../ui/identity-color";
@@ -122,15 +122,15 @@ export const ColumnCredential = forwardRef<
                   persistenceOperation.target,
                   facts
                 )) ? (
-                <SymbolButton
-                  label={`Retry saving ${facts.principalRef}`}
-                  symbol="↻"
-                  busy={persistenceOperation?.status === "saving"}
-                  disabled={activeCredentialPersistenceLocked}
-                  onClick={commands.remember}
-                />
+                  <SymbolButton
+                    label={`Retry saving ${facts.principalRef}`}
+                    symbol="↻"
+                    busy={persistenceOperation?.status === "saving"}
+                    disabled={activeCredentialPersistenceLocked}
+                    onClick={commands.remember}
+                  />
               ) : null}
-              <ColumnArmedSymbolButton
+              <ArmedDestructiveAction
                 label={`Forget ${facts.principalRef}`}
                 confirmationLabel={`Confirm forget ${facts.principalRef}`}
                 symbol="×"
@@ -215,25 +215,25 @@ export const ColumnCredential = forwardRef<
             />
           </label>
           <div className="column-workspace__actions">
-            <button
-              type="button"
-              aria-busy={importing || undefined}
+            <SymbolButton
+              label="Import"
+              symbol="↑"
               disabled={
                 identity.credentialChangeLocked ||
                 credentialImportDraftForSubmission(workflow) === undefined
               }
+              aria-busy={importing || undefined}
+              busy={false}
               onClick={commands.importDraft}
-            >
-              Import
-            </button>
+            />
             {credential !== null || importing ? (
-              <button
-                type="button"
+              <SymbolButton
+                label="Cancel"
+                symbol="×"
                 disabled={identity.credentialChangeLocked}
+                busy={false}
                 onClick={commands.cancelImport}
-              >
-                Cancel
-              </button>
+              />
             ) : null}
           </div>
           {workflow.status === "editing" && workflow.error !== undefined ? (

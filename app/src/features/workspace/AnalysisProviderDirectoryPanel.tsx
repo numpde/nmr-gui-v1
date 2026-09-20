@@ -1,3 +1,4 @@
+import { SymbolButton } from "../../ui/SymbolButton";
 import { RelativeTime } from "../RelativeTime";
 import { StatusDisplay } from "../../ui/StatusDisplay";
 
@@ -39,17 +40,16 @@ export function AnalysisProviderDirectoryPanel({
           </div>
           <LastRefreshed timestamp={model.lastRefreshedAt} />
         </div>
-        <button
-          type="button"
+        <SymbolButton
+          label="Refresh providers"
+          symbol="↻"
           className="secondary-button"
           disabled={model.action.state === "disabled"}
-          aria-busy={model.action.state === "busy"}
-          aria-label="Refresh providers"
           aria-describedby="analysis-provider-scope-status"
+          aria-busy={model.action.state === "busy"}
+          busy={false}
           onClick={actions.onRefresh}
-        >
-          Refresh
-        </button>
+        />
       </div>
       {model.body.kind === "hidden" ? null : (
         <>
@@ -74,13 +74,14 @@ export function AnalysisProviderDirectoryPanel({
             </ul>
           )}
           {model.body.continuationAvailable ? (
-            <button
-              type="button"
+            <SymbolButton
+              label="Load more providers"
+              symbol="↓"
               className="secondary-button"
+              disabled={false}
+              busy={false}
               onClick={actions.onContinue}
-            >
-              Load more providers
-            </button>
+            />
           ) : null}
         </>
       )}

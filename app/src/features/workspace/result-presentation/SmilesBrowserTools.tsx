@@ -333,6 +333,7 @@ function SmilesCandidateOccurrence({
         className="smiles-candidate-select"
         data-molecule-color={moleculeColorIndex}
         aria-label={accessibleLabel}
+        title={accessibleLabel}
         aria-pressed={selected}
         onClick={onSelect}
       >

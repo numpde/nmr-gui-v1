@@ -184,7 +184,7 @@ describe("JobProviderSelectionPanel", () => {
     const button = screen.getByRole("button", {
       name: "Refresh provider selection"
     });
-    expect(button.textContent).toBe("Refresh");
+    expect(button.getAttribute("title")).toBe(button.getAttribute("aria-label"));
     expect((button as HTMLButtonElement).disabled).toBe(true);
     expect(button.getAttribute("aria-busy")).toBe("true");
     await userEvent.click(button);

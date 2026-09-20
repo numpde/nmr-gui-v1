@@ -143,7 +143,7 @@ describe("ExecutionAttemptsPanel", () => {
     const refresh = screen.getByRole("button", {
       name: "Refresh execution attempts"
     });
-    expect(refresh.textContent).toBe("Refresh");
+    expect(refresh.getAttribute("title")).toBe(refresh.getAttribute("aria-label"));
     await userEvent.click(refresh);
     expect(onRefresh).toHaveBeenCalledOnce();
   });

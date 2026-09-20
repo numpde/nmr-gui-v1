@@ -1,22 +1,29 @@
 import "./symbol-button.css";
 import {
   forwardRef,
+  type ButtonHTMLAttributes,
   type MouseEventHandler,
   type ReactNode
 } from "react";
 import { AdmittedButton } from "./AdmittedButton";
 
-type SymbolButtonBaseProps = Readonly<{
-  className?: string;
+type SymbolButtonBaseProps = Readonly<Omit<ButtonHTMLAttributes<HTMLButtonElement>,
+  "children" | "onClick" | "disabled" | "aria-label" | "title"
+> & {
   label: string;
   tooltip?: string;
   symbol: ReactNode;
   disabled: boolean;
-  "aria-describedby"?: string;
   "data-notification-id"?: string;
 }>;
 
 type SymbolButtonProps = SymbolButtonBaseProps & (
+  | Readonly<{
+      type: "submit";
+      blocked?: false;
+      busy: false;
+      onClick?: never;
+    }>
   | Readonly<{
       blocked: true;
       busy: boolean;
@@ -49,20 +56,23 @@ export const SymbolButton = forwardRef<
   tooltip,
   symbol,
   busy,
+  "aria-busy": ariaBusy = busy,
   disabled,
   blocked = false,
   onClick,
   "aria-describedby": ariaDescribedBy,
-  "data-notification-id": notificationId
+  "data-notification-id": notificationId,
+  ...nativeProps
 }, ref) {
-  const content = <ActionSymbol busy={busy} symbol={symbol} />;
+  const content = <ActionSymbol busy={ariaBusy === true || ariaBusy === "true"} symbol={symbol} />;
   const buttonProps = {
+    ...nativeProps,
     ref,
     className: `symbol-button${
       className === undefined ? "" : ` ${className}`
     }`,
     "aria-label": label,
-    "aria-busy": busy,
+    "aria-busy": ariaBusy,
     title: tooltip ?? label,
     disabled,
     "aria-describedby": ariaDescribedBy,
@@ -72,9 +82,11 @@ export const SymbolButton = forwardRef<
     ? { blocked: true, busy } as const
     : onClick !== undefined
       ? { blocked: false, busy, onClick } as const
-      : disabled
-        ? { disabled: true } as const
-        : { busy: true } as const;
+      : nativeProps.type === "submit" && !busy
+        ? { type: "submit", busy: false } as const
+        : disabled
+          ? { disabled: true } as const
+          : { busy: true } as const;
   return <AdmittedButton {...buttonProps} {...admission}>
     {content}
   </AdmittedButton>;

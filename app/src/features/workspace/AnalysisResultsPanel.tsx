@@ -1,9 +1,9 @@
+import { SymbolButton } from "../../ui/SymbolButton";
 import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
 import { useFocusOwnership } from "../focus-ownership";
 import { RelativeTime } from "../RelativeTime";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
-import { AdmittedButton } from "../../ui/AdmittedButton";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import { PreviewFacts } from "./PreviewFacts";
 import { LastRefreshed } from "./LastRefreshed";
@@ -78,16 +78,15 @@ export function AnalysisResultsPanel({
             : undefined}>{scopeMessage}</div>
           <LastRefreshed timestamp={model.header.lastRefreshedAt} />
         </div>
-        <AdmittedButton
+        <SymbolButton
+          label="Refresh results"
+          symbol="↻"
           className="secondary-button"
-          blocked={readActions.refresh.blocked}
-          busy={readActions.refresh.busy}
-          aria-label="Refresh results"
           aria-describedby="analysis-results-scope-status"
-          onClick={actions.onRefresh}
-        >
-          Refresh
-        </AdmittedButton>
+          disabled={false}
+          busy={readActions.refresh.busy}
+          {...(readActions.refresh.blocked ? { blocked: true } : { onClick: actions.onRefresh })}
+        />
       </div>
 
       {model.body.kind === "idle" ? null : (
@@ -95,17 +94,17 @@ export function AnalysisResultsPanel({
           {model.body.failure === null ? null : (
             <div className="result-recovery">
               <p className="message-error" role="alert">{model.body.failure.message}</p>
-              <button
-                type="button"
+              <SymbolButton
+                label={model.body.failure.label}
+                symbol="↻"
                 className="secondary-button"
                 disabled={readActions.failure!.blocked}
                 aria-busy={readActions.failure!.busy}
+                busy={false}
                 onClick={model.body.failure.command === "continue"
                   ? actions.onContinue
                   : actions.onRefresh}
-              >
-                {model.body.failure.label}
-              </button>
+              />
             </div>
           )}
           {model.body.statusMessage === null || model.body.statusMessage === ""
@@ -134,34 +133,33 @@ export function AnalysisResultsPanel({
                         value: <OpaqueIdentifier value={result.resultFingerprint} label="result SHA-256" />
                       }
                     ]} />
-                    <button
-                      type="button"
+                    <SymbolButton
+                      label={`View result ${result.analysisResultRef} from ${result.providerRef}`}
+                      symbol="→"
                       className="secondary-button"
-                      aria-label={`View result ${result.analysisResultRef} from ${result.providerRef}`}
                       disabled={result.openDisabled}
+                      busy={false}
                       onClick={(event) => {
                         readInitiatorRef.current = event.currentTarget;
                         readFocusOwned.current = true;
                         actions.onOpen(result.analysisResultRef);
                       }}
-                    >
-                      View result
-                    </button>
+                    />
                   </div>
                 </li>
               ))}
             </ul>
           ) : null}
           {model.body.continuation === null ? null : (
-            <button
-              type="button"
+            <SymbolButton
+              label="Load more results"
+              symbol="↓"
               className="secondary-button"
               disabled={readActions.continuation!.blocked}
               aria-busy={readActions.continuation!.busy}
+              busy={false}
               onClick={actions.onContinue}
-            >
-              Load more results
-            </button>
+            />
           )}
         </>
       )}
@@ -195,9 +193,14 @@ function ResultReadView({
     return (
       <div ref={statusRef} tabIndex={-1} role="alert" className="result-recovery">
         <p className="message-error">{view.message}</p>
-        <button type="button" className="secondary-button" disabled={!view.retryEnabled} onClick={onRetry}>
-          Retry selected result
-        </button>
+        <SymbolButton
+          label="Retry selected result"
+          symbol="↻"
+          className="secondary-button"
+          disabled={!view.retryEnabled}
+          busy={false}
+          onClick={onRetry}
+        />
       </div>
     );
   }

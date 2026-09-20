@@ -32,7 +32,7 @@ describe("ProgressiveText", () => {
       name: "Show more of provider report"
     });
     expect(reveal.getAttribute("aria-controls")).toBe(content.id);
-    expect(reveal.textContent).toBe("More");
+    expect(reveal.getAttribute("title")).toBe(reveal.getAttribute("aria-label"));
     expect(reveal.getAttribute("aria-expanded")).toBe("false");
 
     reveal.focus();
@@ -43,14 +43,14 @@ describe("ProgressiveText", () => {
       name: "Show less of provider report"
     })).toBe(reveal);
     expect(document.activeElement).toBe(reveal);
-    expect(reveal.textContent).toBe("Less");
+    expect(reveal.getAttribute("title")).toBe(reveal.getAttribute("aria-label"));
     expect(reveal.getAttribute("aria-expanded")).toBe("true");
 
     fireEvent.click(reveal);
     expect(screen.getByRole("button", {
       name: "Show more of provider report"
     })).toBe(reveal);
-    expect(reveal.textContent).toBe("More");
+    expect(reveal.getAttribute("title")).toBe(reveal.getAttribute("aria-label"));
     expect(reveal.getAttribute("aria-expanded")).toBe("false");
 
     view.rerender(

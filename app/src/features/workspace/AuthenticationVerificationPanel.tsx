@@ -1,3 +1,4 @@
+import { SymbolButton } from "../../ui/SymbolButton";
 import {
   authenticationVerificationMessage,
   type AuthenticationVerificationState
@@ -19,15 +20,15 @@ export function AuthenticationVerificationPanel({
     <section className="workspace-panel" aria-label="API authentication">
       <h3>API authentication</h3>
       <div className="workflow-actions">
-        <button
-          type="button"
+        <SymbolButton
+          label="Verify API authentication"
+          symbol="✓"
           className="secondary-button"
-          onClick={onVerify}
           disabled={running}
           aria-busy={running}
-        >
-          Verify API authentication
-        </button>
+          busy={false}
+          onClick={onVerify}
+        />
         {message === undefined ? null : <span role="status">{message}</span>}
       </div>
     </section>

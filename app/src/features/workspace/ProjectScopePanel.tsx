@@ -1,3 +1,4 @@
+import { SymbolButton } from "../../ui/SymbolButton";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import type { ProjectRef } from "../../api/project-ref";
 import { PreviewFacts } from "./PreviewFacts";
@@ -42,14 +43,14 @@ function ProjectDirectory({
         <>
           <p role="alert">{view.retainedFailure.message}</p>
           {view.retainedFailure.retry === null ? null : (
-            <button
-              type="button"
+            <SymbolButton
+              label="Retry project page"
+              symbol="↻"
               className="secondary-button"
               disabled={view.retainedFailure.retry.state === "disabled"}
+              busy={false}
               onClick={actions.onContinueProjects}
-            >
-              Retry project page
-            </button>
+            />
           )}
         </>
       )}
@@ -82,15 +83,15 @@ function ProjectDirectory({
         </select>
       </div>
       {view.continuation === null ? null : (
-        <button
-          type="button"
+        <SymbolButton
+          label="Load more projects"
+          symbol="↓"
           className="secondary-button"
-          onClick={actions.onContinueProjects}
           disabled={view.continuation.state !== "ready"}
           aria-busy={view.continuation.state === "busy"}
-        >
-          Load more projects
-        </button>
+          busy={false}
+          onClick={actions.onContinueProjects}
+        />
       )}
     </div>
   );
@@ -113,14 +114,14 @@ function AnalysisKindDirectory({
     return (
       <div className="scope-controls">
         {recency}
-        <button
-          type="button"
+        <SymbolButton
+          label="Load analysis kinds"
+          symbol="↓"
           className="secondary-button"
-          onClick={actions.onRefreshAnalysisKinds}
           disabled={view.actionDisabled}
-        >
-          Load analysis kinds
-        </button>
+          busy={false}
+          onClick={actions.onRefreshAnalysisKinds}
+        />
       </div>
     );
   }
@@ -137,14 +138,14 @@ function AnalysisKindDirectory({
       <div className="scope-controls">
         {recency}
         <p role="status">{view.message}</p>
-        <button
-          type="button"
+        <SymbolButton
+          label="Refresh analysis kinds"
+          symbol="↻"
           className="secondary-button"
-          onClick={actions.onRefreshAnalysisKinds}
           disabled={view.actionDisabled}
-        >
-          Refresh analysis kinds
-        </button>
+          busy={false}
+          onClick={actions.onRefreshAnalysisKinds}
+        />
       </div>
     );
   }
@@ -153,14 +154,14 @@ function AnalysisKindDirectory({
       <div className="scope-controls">
         {recency}
         <p role="alert">{view.message}</p>
-        <button
-          type="button"
+        <SymbolButton
+          label="Retry analysis kinds"
+          symbol="↻"
           className="secondary-button"
-          onClick={actions.onRefreshAnalysisKinds}
           disabled={view.actionDisabled}
-        >
-          Retry analysis kinds
-        </button>
+          busy={false}
+          onClick={actions.onRefreshAnalysisKinds}
+        />
       </div>
     );
   }
@@ -170,16 +171,16 @@ function AnalysisKindDirectory({
       {view.retainedFailure === null ? null : (
         <>
           <p role="alert">{view.retainedFailure.message}</p>
-          <button
-            type="button"
+          <SymbolButton
+            label="Retry analysis kinds"
+            symbol="↻"
             className="secondary-button"
+            disabled={view.retainedFailure.retryState === "disabled"}
+            busy={false}
             onClick={view.retainedFailure.retryAction === "refresh"
               ? actions.onRefreshAnalysisKinds
               : actions.onContinueAnalysisKinds}
-            disabled={view.retainedFailure.retryState === "disabled"}
-          >
-            Retry analysis kinds
-          </button>
+          />
         </>
       )}
       <div className="field">
@@ -211,15 +212,15 @@ function AnalysisKindDirectory({
         </select>
       </div>
       {view.continuation === null ? null : (
-        <button
-          type="button"
+        <SymbolButton
+          label="Load more analysis kinds"
+          symbol="↓"
           className="secondary-button"
-          onClick={actions.onContinueAnalysisKinds}
           disabled={view.continuation.state !== "ready"}
           aria-busy={view.continuation.state === "busy"}
-        >
-          Load more analysis kinds
-        </button>
+          busy={false}
+          onClick={actions.onContinueAnalysisKinds}
+        />
       )}
     </div>
   );
@@ -245,16 +246,15 @@ export function ProjectScopePanel({
           ) : null}
         </div>
         {model.mode === "interactive" ? (
-          <button
-            type="button"
+          <SymbolButton
+            label="Refresh projects"
+            symbol="↻"
             className="secondary-button"
-            onClick={actions.onRefreshProjects}
             disabled={model.projects.action.state !== "ready"}
             aria-busy={model.projects.action.state === "busy"}
-            aria-label="Refresh projects"
-          >
-            Refresh
-          </button>
+            busy={false}
+            onClick={actions.onRefreshProjects}
+          />
         ) : null}
       </div>
       {model.mode === "frozen-recovery" ? (

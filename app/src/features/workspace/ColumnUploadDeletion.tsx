@@ -1,6 +1,7 @@
+import { SymbolButton } from "../../ui/SymbolButton";
 import type { SelectedUploadState } from "./selected-upload-state";
-import { ColumnArmedSymbolButton } from "./ColumnArmedSymbolButton";
-import { ColumnDeleteIcon } from "./ColumnDeleteIcon";
+import { ArmedDestructiveAction } from "../../ui/ArmedDestructiveAction";
+import { DeleteIcon } from "../../ui/DeleteIcon";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
 import { DetailCardHeader } from "../../ui/DetailCardHeader";
@@ -34,8 +35,20 @@ export function ColumnUploadDeletion({ state, scope, ready, commands }: Readonly
           ? "Retry is unavailable for this response. The deletion remains unconfirmed."
           : "Retry targets this same Upload. A missing Upload does not confirm that deletion succeeded."}</p>
         <div className="column-workspace__actions">
-          <button type="button" disabled={!ready || !matches || state.retry === "blocked"} onClick={() => commands.retry(state)}>Retry deletion</button>
-          <button type="button" onClick={() => commands.discard(state)}>Forget recovery</button>
+            <SymbolButton
+              label="Retry deletion"
+              symbol="↻"
+              disabled={!ready || !matches || state.retry === "blocked"}
+              busy={false}
+              onClick={() => commands.retry(state)}
+            />
+            <SymbolButton
+              label="Forget recovery"
+              symbol="×"
+              disabled={false}
+              busy={false}
+              onClick={() => commands.discard(state)}
+            />
         </div>
         <InlineDisclosure label="Deletion recovery">
           <p>{state.message}</p>
@@ -58,8 +71,8 @@ export function ColumnUploadDeletionAction({ selected, state, blocked, commands 
   commands: WorkspaceCommands["uploadDeletion"];
 }>) {
   if (selected.status !== "success") return null;
-  return <ColumnArmedSymbolButton key={JSON.stringify(selected.target)}
-    label="Delete Upload" confirmationLabel="Delete Upload?" symbol={<ColumnDeleteIcon />}
+  return <ArmedDestructiveAction key={JSON.stringify(selected.target)}
+    label="Delete Upload" confirmationLabel="Delete Upload?" symbol={<DeleteIcon />}
     blocked={blocked || state.status !== "idle"}
     onConfirm={() => commands.start({ scope: selected.target.scope, upload: selected.upload })} />;
 }

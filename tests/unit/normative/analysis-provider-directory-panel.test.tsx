@@ -70,7 +70,7 @@ describe("AnalysisProviderDirectoryPanel", () => {
     const refresh = screen.getByRole("button", {
       name: "Refresh providers"
     });
-    expect(refresh.textContent).toBe("Refresh");
+    expect(refresh.getAttribute("title")).toBe(refresh.getAttribute("aria-label"));
     expect((refresh as HTMLButtonElement).disabled).toBe(true);
   });
 

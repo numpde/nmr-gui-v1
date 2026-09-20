@@ -1,3 +1,4 @@
+import { SymbolButton } from "../../ui/SymbolButton";
 import type { ReactNode } from "react";
 
 import { JobDeletionAction } from "./JobDeletionAction";
@@ -21,21 +22,17 @@ export function ColumnJobDeletion({
   if (model.kind === "hidden") {
     return blockedCandidate === undefined ? null : <ActionGroup>
       <JobDeletionAction
-        compact
         candidate={blockedCandidate}
         onDelete={actions.onDelete}
         blocked
-        reserveLabelWidth
       />
     </ActionGroup>;
   }
   if (model.kind === "delete") {
     return <ActionGroup>
       <JobDeletionAction
-        compact
         candidate={model.candidate}
         onDelete={actions.onDelete}
-        reserveLabelWidth
         blocked={blocked}
       />
     </ActionGroup>;
@@ -58,13 +55,20 @@ export function ColumnJobDeletion({
   }
   if (model.kind === "unconfirmed") {
     return <ActionGroup alert={model.message}>
-      <button type="button" disabled={blocked} onClick={() => actions.onRetry(model.attempt)}>
-        {model.retryLabel}
-      </button>
-      <button
-        type="button"
+      <SymbolButton
+        label={model.retryLabel}
+        symbol="↻"
+        disabled={blocked}
+        busy={false}
+        onClick={() => actions.onRetry(model.attempt)}
+      />
+      <SymbolButton
+        label={model.discardLabel}
+        symbol="×"
+        disabled={false}
+        busy={false}
         onClick={() => actions.onDiscardRecovery(model.attempt)}
-      >{model.discardLabel}</button>
+      />
     </ActionGroup>;
   }
   if (model.kind === "committed") {
@@ -73,10 +77,8 @@ export function ColumnJobDeletion({
   return <ActionGroup>
     {model.candidate === undefined ? null : (
       <JobDeletionAction
-        compact
         candidate={model.candidate}
         onDelete={actions.onDelete}
-        reserveLabelWidth
         blocked={blocked}
       />
     )}

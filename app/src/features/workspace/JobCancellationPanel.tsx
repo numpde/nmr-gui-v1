@@ -1,3 +1,5 @@
+import { StopOperationIcon, PauseOperationIcon } from "../../ui/OperationInterruptionButton";
+import { SymbolButton } from "../../ui/SymbolButton";
 import { useEffect, useRef, type RefObject } from "react";
 
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
@@ -149,15 +151,15 @@ function SelectedAction({
           <p role="status">{view.statusMessage}</p>
         </>
       ) : view.kind === "begin" ? (
-        <button
-          type="button"
-          className="secondary-button"
-          disabled={blocked}
-          onClick={onBegin}
-          ref={cancelButtonRef}
-        >
-          Cancel Job
-        </button>
+          <SymbolButton
+            label="Cancel Job"
+            symbol={<StopOperationIcon />}
+            className="secondary-button"
+            disabled={blocked}
+            ref={cancelButtonRef}
+            busy={false}
+            onClick={onBegin}
+          />
       ) : view.kind === "retained" ||
           view.kind === "blocked-by-credential-import" ? (
         <p role="status">{view.message}</p>
@@ -216,77 +218,84 @@ function CancellationAttempt({
             work but does not stop a provider process already running or
             remove existing results.
           </p>
-          <button
-            type="button"
+          <SymbolButton
+            label={`Confirm cancellation for ${view.jobRef}`}
+            symbol="✓"
             className="primary-button"
-            onClick={onConfirm}
             ref={confirmButtonRef}
-            aria-label={`Confirm cancellation for ${view.jobRef}`}
             disabled={blocked || !view.confirmationAllowed}
-          >
-            Confirm cancellation
-          </button>
+            busy={false}
+            onClick={onConfirm}
+          />
           {!view.confirmationAllowed ? (
             <p role="status">
               Confirm only while the current credential is ready and this
               submitted Job remains selected after a successful refresh.
             </p>
           ) : null}
-          <button type="button" className="secondary-button" onClick={onKeep}>
-            Keep Job
-          </button>
+          <SymbolButton
+            label="Keep Job"
+            symbol="×"
+            className="secondary-button"
+            disabled={false}
+            busy={false}
+            onClick={onKeep}
+          />
         </div>
       ) : view.kind === "preparing" ? (
         <div className="workflow-actions">
           <p role="status">{view.message}</p>
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={onCancelPreparation}
-            ref={nextActionRef}
-          >
-            {view.cancelLabel}
-          </button>
+            <SymbolButton
+              label={view.cancelLabel}
+              symbol={<StopOperationIcon />}
+              className="secondary-button"
+              ref={nextActionRef}
+              disabled={false}
+              busy={false}
+              onClick={onCancelPreparation}
+            />
         </div>
       ) : view.kind === "running" ? (
         <div className="workflow-actions">
           <p role="status">{view.message}</p>
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={onStopWaiting}
-            ref={nextActionRef}
-          >
-            Stop waiting
-          </button>
+              <SymbolButton
+                label="Stop waiting"
+                symbol={<StopOperationIcon />}
+                className="secondary-button"
+                ref={nextActionRef}
+                disabled={false}
+                busy={false}
+                onClick={onStopWaiting}
+              />
         </div>
       ) : view.kind === "unconfirmed" ? (
         <div className="workflow-actions">
           <p role="alert">{view.message}</p>
-          <button
-            type="button"
-            className="primary-button"
-            onClick={onRetry}
-            ref={view.retry.kind === "ready" ? nextActionRef : undefined}
-            disabled={blocked || view.retry.kind === "blocked"}
-          >
-            {view.retry.label}
-          </button>
+                <SymbolButton
+                  label={view.retry.label}
+                  symbol="↻"
+                  className="primary-button"
+                  ref={view.retry.kind === "ready" ? nextActionRef : undefined}
+                  disabled={blocked || view.retry.kind === "blocked"}
+                  busy={false}
+                  onClick={onRetry}
+                />
           {view.retry.kind === "blocked" ? (
             <RetryBlock view={view.retry.reason} />
           ) : null}
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={view.secondary.kind === "accept-observed"
-              ? onAcceptObservedCancellation
-              : onPauseRecovery}
-            ref={view.retry.kind === "blocked" ? nextActionRef : undefined}
-          >
-            {view.secondary.kind === "accept-observed"
-              ? "Accept observed cancellation"
-              : "Pause cancellation recovery"}
-          </button>
+                <SymbolButton
+                  label={view.secondary.kind === "accept-observed"
+                    ? "Accept observed cancellation"
+                    : "Pause cancellation recovery"}
+                  symbol={view.secondary.kind === "accept-observed" ? "✓" : <PauseOperationIcon />}
+                  className="secondary-button"
+                  ref={view.retry.kind === "blocked" ? nextActionRef : undefined}
+                  disabled={false}
+                  busy={false}
+                  onClick={view.secondary.kind === "accept-observed"
+                    ? onAcceptObservedCancellation
+                    : onPauseRecovery}
+                />
           {view.secondary.kind === "accept-observed" ? (
             <p role="status">{view.secondary.help}</p>
           ) : null}
@@ -302,14 +311,14 @@ function CancellationAttempt({
       ) : view.kind === "not-tracked" ? (
         <div ref={outcomeRef} tabIndex={-1}>
           <p role="alert">{view.message}</p>
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={onResumeRecovery}
-            disabled={view.resume.kind === "blocked"}
-          >
-            Resume cancellation recovery
-          </button>
+                    <SymbolButton
+                      label="Resume cancellation recovery"
+                      symbol="▶"
+                      className="secondary-button"
+                      disabled={view.resume.kind === "blocked"}
+                      busy={false}
+                      onClick={onResumeRecovery}
+                    />
           {view.resume.kind === "blocked" &&
               view.resume.restoreApiOrigin !== null ? (
             <p role="status">
@@ -330,13 +339,14 @@ function CancellationAttempt({
               Finish or cancel adding the user to resume this cancellation.
             </p>
           ) : null}
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={onDiscardRecovery}
-          >
-            Discard cancellation recovery
-          </button>
+                    <SymbolButton
+                      label="Discard cancellation recovery"
+                      symbol="×"
+                      className="secondary-button"
+                      disabled={false}
+                      busy={false}
+                      onClick={onDiscardRecovery}
+                    />
         </div>
       ) : null}
     </section>

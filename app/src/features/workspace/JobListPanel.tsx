@@ -1,5 +1,5 @@
+import { SymbolButton } from "../../ui/SymbolButton";
 import type { JobRef } from "../../api/job-ref";
-import { AdmittedButton } from "../../ui/AdmittedButton";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { StatusDisplay } from "../../ui/StatusDisplay";
 import {
@@ -38,16 +38,15 @@ export function JobListPanel({ model, actions }: JobListPanelProps) {
           </div>
           <LastRefreshed timestamp={header.lastRefreshedAt} />
         </div>
-        <AdmittedButton
+        <SymbolButton
+          label="Refresh jobs"
+          symbol="↻"
           className="secondary-button"
-          onClick={actions.onRefresh}
-          blocked={readBlocked}
-          aria-label="Refresh jobs"
           aria-describedby="job-list-scope-status"
+          disabled={false}
           busy={header.busy}
-        >
-          Refresh
-        </AdmittedButton>
+          {...(readBlocked ? { blocked: true } : { onClick: actions.onRefresh })}
+        />
       </div>
       {body.kind === "idle" ? null : body.kind === "initial-loading" ? (
         <p role="status">{body.message}</p>
@@ -56,15 +55,18 @@ export function JobListPanel({ model, actions }: JobListPanelProps) {
           {body.failure !== null ? (
             <div>
               <p role="alert">{body.failure.message}</p>
-              <AdmittedButton
-                className="secondary-button"
-                blocked={readBlocked}
-                onClick={body.failure.command === "continue"
-                  ? actions.onContinue
-                  : actions.onRefresh}
-              >
-                {body.failure.label}
-              </AdmittedButton>
+                <SymbolButton
+                  label={body.failure.label}
+                  symbol="↻"
+                  className="secondary-button"
+                  disabled={false}
+                  busy={false}
+                  {...(readBlocked ? { blocked: true } : {
+                    onClick: body.failure.command === "continue"
+                      ? actions.onContinue
+                      : actions.onRefresh
+                  })}
+                />
             </div>
           ) : null}
           <p role="status">{body.summaryMessage}</p>
@@ -109,14 +111,14 @@ export function JobListPanel({ model, actions }: JobListPanelProps) {
             </ul>
           ) : null}
           {body.continuation !== null ? (
-            <AdmittedButton
-              className="secondary-button"
-              blocked={readBlocked}
-              busy={body.continuation.state === "busy"}
-              onClick={actions.onContinue}
-            >
-              Load more jobs
-            </AdmittedButton>
+              <SymbolButton
+                label="Load more jobs"
+                symbol="↓"
+                className="secondary-button"
+                disabled={false}
+                busy={body.continuation.state === "busy"}
+                {...(readBlocked ? { blocked: true } : { onClick: actions.onContinue })}
+              />
           ) : null}
         </div>
       )}

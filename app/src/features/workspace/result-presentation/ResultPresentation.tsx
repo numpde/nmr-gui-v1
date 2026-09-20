@@ -140,6 +140,7 @@ function ResultPreview({
           <button
             type="button"
             role="tab"
+            title="Formatted JSON"
             id={`${tabsId}-json-tab`}
             aria-controls={panelId}
             aria-selected={formatted}
@@ -153,6 +154,7 @@ function ResultPreview({
           <button
             type="button"
             role="tab"
+            title="Text"
             id={`${tabsId}-text-tab`}
             aria-controls={panelId}
             aria-selected={!formatted}

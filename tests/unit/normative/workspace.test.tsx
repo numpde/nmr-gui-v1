@@ -486,7 +486,7 @@ describe("Workspace credential and signed workflows", () => {
     });
 
     await waitFor(() => expect(importClientSigningJson).toHaveBeenCalledOnce());
-    expect(importButton.textContent).toBe("Import typed JSON");
+    expect(importButton.getAttribute("title")).toBe(importButton.getAttribute("aria-label"));
     expect((importButton as HTMLButtonElement).disabled).toBe(true);
     expect(importButton.getAttribute("aria-busy")).toBe("true");
     expect(screen.getByText("Choose a JSON file or paste a credential."))
@@ -9111,7 +9111,7 @@ describe("Workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", {
         name: "Refresh jobs"
-      }).getAttribute("aria-busy")).toBeNull();
+      }).getAttribute("aria-busy")).toBe("false");
     });
   });
 

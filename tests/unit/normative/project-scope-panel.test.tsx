@@ -110,7 +110,7 @@ describe("ProjectScopePanel", () => {
     />);
     const user = userEvent.setup();
     const refresh = screen.getByRole("button", { name: "Refresh projects" });
-    expect(refresh.textContent).toBe("Refresh");
+    expect(refresh.getAttribute("title")).toBe(refresh.getAttribute("aria-label"));
     await user.click(refresh);
     await user.click(screen.getByRole("button", { name: "Load more projects" }));
     await user.click(screen.getByRole("button", { name: "Load more analysis kinds" }));

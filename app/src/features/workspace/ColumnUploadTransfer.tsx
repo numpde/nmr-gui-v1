@@ -45,8 +45,13 @@ export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel, 
             {recovery.retry === "new-upload" ? <p>Create a separate Upload using the retained file and description. This leaves the previous Upload unchanged and does not establish whether its bytes are available.</p> : null}
             {recovery.retry === "same-step" && recovery.step.kind === "finalize" ? <p>Finalize upload checks or completes finalization for this same Upload using bytes already stored.</p> : null}
             <div className="column-workspace__actions">
-              <button type="button" disabled={!ready || scope === undefined || !uploadRecoveryMatchesScope(recovery, scope)}
-                onClick={() => commands.retry(recovery)}>{recovery.retry === "new-upload" ? "Create new Upload with same file" : recovery.retry === "republish" ? "Republish same file" : recovery.step.kind === "finalize" ? "Finalize upload" : "Retry upload step"}</button>
+                <SymbolButton
+                  label={recovery.retry === "new-upload" ? "Create new Upload with same file" : recovery.retry === "republish" ? "Republish same file" : recovery.step.kind === "finalize" ? "Finalize upload" : "Retry upload step"}
+                  symbol="↻"
+                  disabled={!ready || scope === undefined || !uploadRecoveryMatchesScope(recovery, scope)}
+                  busy={false}
+                  onClick={() => commands.retry(recovery)}
+                />
             </div>
           </>}
           <InlineDisclosure label="Upload recovery">
@@ -62,7 +67,13 @@ export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel, 
             <p>Use this user and Project at this API to resume. Keep this tab open to retain the selected file.</p>
             <p>Forgetting recovery releases the local file. It does not delete the Upload from the API.</p>
             <div className="column-workspace__actions">
-              <button type="button" onClick={() => commands.discard(recovery)}>Forget local upload recovery</button>
+              <SymbolButton
+                label="Forget local upload recovery"
+                symbol="×"
+                disabled={false}
+                busy={false}
+                onClick={() => commands.discard(recovery)}
+              />
             </div>
           </InlineDisclosure>
         </>}
@@ -127,7 +138,13 @@ function UploadFileForm({ scope, ready, commands, onCancel, reportIssue }: Reado
         <DescriptionField ref={descriptionRef} label="New Upload description" placeholder={UPLOAD_DESCRIPTION_HINT}
           value={description} onChange={setDescription} invalid={!isUploadDescription(description)} />
         <div className="column-workspace__actions">
-          <button type="submit" disabled={!ready || scope === undefined || file === null}>Upload file</button>
+          <SymbolButton
+            label="Upload file"
+            symbol="↑"
+            disabled={!ready || scope === undefined || file === null}
+            type="submit"
+            busy={false}
+          />
           <SymbolButton label="Cancel" symbol="×" busy={false}
             disabled={false} onClick={onCancel} />
         </div>
@@ -148,7 +165,12 @@ function OperatorUploadRecovery({ recovery, enabled, retry }: Readonly<{
     <p>Ask the {publication ? "storage" : "API"} operator to diagnose the reported {publication ? "file-transfer" : "finalization"} problem before {action}.</p>
     <label><input type="checkbox" checked={confirmed} onChange={(event) => setAcknowledged(event.currentTarget.checked ? recovery : null)} />
       The operator confirmed that {action} for this Upload is safe.</label>
-    <button type="button" disabled={!enabled || !confirmed || recovery.retry !== "operator"}
-      onClick={retry}>{republish ? "Republish same file after diagnosis" : publication ? "Check finalization after diagnosis" : "Retry finalization after diagnosis"}</button>
+    <SymbolButton
+      label={republish ? "Republish same file after diagnosis" : publication ? "Check finalization after diagnosis" : "Retry finalization after diagnosis"}
+      symbol="↻"
+      disabled={!enabled || !confirmed || recovery.retry !== "operator"}
+      busy={false}
+      onClick={retry}
+    />
   </>;
 }

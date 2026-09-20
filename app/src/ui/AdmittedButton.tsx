@@ -10,6 +10,7 @@ type AdmittedButtonBaseProps = Omit<
 >;
 
 type AdmittedButtonProps = AdmittedButtonBaseProps & (
+  | { type: "submit"; blocked?: false; busy?: false; disabled?: boolean; onClick?: never }
   | { blocked: true; busy?: boolean; disabled?: boolean; onClick?: never }
   | { blocked?: boolean; busy: true; disabled?: boolean; onClick?: never }
   | { blocked?: false; busy?: false; disabled: true; onClick?: never }

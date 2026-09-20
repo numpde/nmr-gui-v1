@@ -1,3 +1,4 @@
+import { SymbolButton } from "../../ui/SymbolButton";
 import type { SelectedUploadState } from "./selected-upload-state";
 import { sameProjectRequestScope } from "./project-request-scope";
 /** Presents the displayed Job’s Upload summary, staged-edit actions and recovery, with shared membership facts for Upload cards. */
@@ -81,7 +82,13 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
           <p>Use the user shown under Signed by, this API and Project, then select this Job and Load upload selection before making another change.</p>
           <p>Forgetting recovery removes this reminder and its retained requested selection. It does not change the Job’s attachments or an open edit.</p>
           <div className="column-workspace__actions">
-            <button type="button" onClick={() => state.recovery !== null && commands.discardRecovery(state.recovery)}>Forget attachment recovery</button>
+            <SymbolButton
+              label="Forget attachment recovery"
+              symbol="×"
+              disabled={false}
+              busy={false}
+              onClick={() => state.recovery !== null && commands.discardRecovery(state.recovery)}
+            />
           </div>
         </InlineDisclosure>
       </DetailCardContent>

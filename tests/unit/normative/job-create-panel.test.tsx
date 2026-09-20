@@ -20,7 +20,8 @@ import {
 } from "../../../src/features/workspace/JobCreatePanel";
 import {
   jobCreatePanelModel,
-  type JobCreatePanelModelInput
+  type JobCreatePanelModelInput,
+  type JobCreatePanelMode
 } from "../../../src/features/workspace/job-create-panel-model";
 import type {
   JobCreateWorkflow,
@@ -105,6 +106,41 @@ function actions(changes: Partial<JobCreatePanelActions> = {}): JobCreatePanelAc
 afterEach(cleanup);
 
 describe("JobCreatePanel", () => {
+  const unconfirmed: Extract<JobCreateWorkflow, { tag: "unconfirmed" }> = {
+    tag: "unconfirmed", attempt: ATTEMPT,
+    uncertainty: { cause: "network-error", message: "Outcome unknown." }
+  };
+  const rejected: Extract<JobCreateWorkflow, { tag: "rejected" }> = {
+    tag: "rejected", attempt: ATTEMPT,
+    rejection: { httpStatus: 409, title: "Conflict" }
+  };
+  const actionStates = {
+    editing: model(),
+    signing: model({ tag: "signing", attempt: ATTEMPT, resume: { tag: "editing" } }),
+    "awaiting-confirmation": model({
+      tag: "awaiting-confirmation", attempt: ATTEMPT, resume: { tag: "editing" }
+    }),
+    unconfirmed: model(unconfirmed, { retry: { status: "ready", workflow: unconfirmed } }),
+    rejected: model(rejected, { retry: { status: "ready", workflow: rejected } }),
+    committed: model(COMMITTED)
+  } satisfies Record<JobCreatePanelMode["kind"], ReturnType<typeof model>>;
+
+  it.each(Object.entries(actionStates))(
+    "uses named symbols without word labels for every %s action",
+    (_state, panelModel) => {
+      const { container } = render(<JobCreatePanel model={panelModel} actions={actions()} />);
+      const buttons = container.querySelectorAll<HTMLButtonElement>(".workflow-actions button");
+      expect(buttons.length).toBeGreaterThan(0);
+      for (const button of buttons) {
+        const label = button.getAttribute("aria-label");
+        expect(label, button.outerHTML).toBeTruthy();
+        expect(button.title, label ?? button.outerHTML).toBe(label);
+        expect(button.querySelector('[aria-hidden="true"]'), label ?? button.outerHTML).not.toBeNull();
+        expect(button.classList.contains("symbol-button"), label ?? button.outerHTML).toBe(true);
+      }
+    }
+  );
+
   it("shows operation identity before submission", () => {
     render(<JobCreatePanel model={model()} actions={actions()} />);
     expect(screen.getByText("Operation reference")).toBeTruthy();

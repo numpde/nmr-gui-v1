@@ -1,5 +1,7 @@
 import type { Ref } from "react";
 
+import { SymbolButton } from "../../ui/SymbolButton";
+
 import type { JobCreateUnconfirmedRecoveryView } from "./job-create-panel-model";
 
 export function JobCreateUnconfirmedRecovery({
@@ -27,14 +29,14 @@ export function JobCreateUnconfirmedRecovery({
       </p>
       {view.canRetrySubmission ? (
         <div className="workflow-actions">
-          <button
-            type="button"
-            className="secondary-button"
+          <SymbolButton
+            label="Retry same submission"
+            symbol="↻"
+            busy={false}
+            disabled={false}
             ref={retryButtonRef}
             onClick={onRetry}
-          >
-            Retry same submission
-          </button>
+          />
           <p className="message-hint">
             This reuses the same operation reference and exact request, so an
             earlier committed Job is replayed rather than duplicated.

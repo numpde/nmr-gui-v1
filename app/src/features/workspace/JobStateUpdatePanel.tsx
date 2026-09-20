@@ -1,3 +1,5 @@
+import { StopOperationIcon } from "../../ui/OperationInterruptionButton";
+import { SymbolButton } from "../../ui/SymbolButton";
 import type { JobAdmissionState } from "../../api/job-state";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useFocusOwnership } from "../focus-ownership";
@@ -33,26 +35,28 @@ function JobStateUpdateContent({
     return <StateUpdateGroup
       status={`Preparing to ${verb(model.operation.desiredState)} the Job.`}
     >
-      <button
-        type="button"
+      <SymbolButton
+        label="Cancel preparation"
+        symbol={<StopOperationIcon />}
         className="secondary-button"
+        disabled={false}
+        busy={false}
         onClick={() => actions.onCancelPreparation(model.operation)}
-      >
-        Cancel preparation
-      </button>
+      />
     </StateUpdateGroup>;
   }
   if (model.kind === "running") {
     return <StateUpdateGroup
       status={`Waiting for the Job to ${verb(model.operation.desiredState)}.`}
     >
-      <button
-        type="button"
+      <SymbolButton
+        label="Stop waiting"
+        symbol={<StopOperationIcon />}
         className="secondary-button"
+        disabled={false}
+        busy={false}
         onClick={() => actions.onStopWaiting(model.operation)}
-      >
-        Stop waiting
-      </button>
+      />
     </StateUpdateGroup>;
   }
   if (model.kind === "unconfirmed") {
@@ -63,37 +67,38 @@ function JobStateUpdateContent({
     });
     return <StateUpdateGroup alert={model.recovery.message}>
       {refreshCandidate === undefined ? null : (
-        <button
-          type="button"
+        <SymbolButton
+          label="Refresh Job"
+          symbol="↻"
           className="primary-button"
           disabled={refreshAction.blocked}
           aria-busy={refreshAction.busy}
+          busy={false}
           onClick={() => actions.onRefresh(refreshCandidate)}
-        >
-          Refresh Job
-        </button>
+        />
       )}
-      <button
-        type="button"
+      <SymbolButton
+        label="Discard state-update recovery"
+        symbol="×"
         className="secondary-button"
+        disabled={false}
+        busy={false}
         onClick={() => actions.onDiscard(model.recovery)}
-      >
-        Discard state-update recovery
-      </button>
+      />
     </StateUpdateGroup>;
   }
   if (model.kind !== "action" && model.kind !== "failed") return null;
   const { candidate, desiredState } = model;
   if (candidate === undefined || desiredState === undefined) return null;
   return <div className="workflow-actions">
-    <button
-      type="button"
+    <SymbolButton
+      label={actionLabel(desiredState)}
+      symbol="▶"
       className="secondary-button"
       disabled={blocked}
+      busy={false}
       onClick={() => actions.onUpdate(candidate)}
-    >
-      {actionLabel(desiredState)}
-    </button>
+    />
   </div>;
 }
 

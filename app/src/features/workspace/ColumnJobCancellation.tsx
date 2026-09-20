@@ -1,3 +1,4 @@
+import { PauseOperationIcon } from "../../ui/OperationInterruptionButton";
 import type { ReactNode } from "react";
 
 import type { JobCancellationPanelProps } from "./JobCancellationPanel";
@@ -6,9 +7,8 @@ import type {
   JobCancellationRetryBlockView,
   SelectedJobCancellationActionView
 } from "./job-cancellation-panel-model";
-import { AdmittedButton } from "../../ui/AdmittedButton";
 import { SymbolButton } from "../../ui/SymbolButton";
-import { ColumnArmedSymbolButton } from "./ColumnArmedSymbolButton";
+import { ArmedDestructiveAction } from "../../ui/ArmedDestructiveAction";
 import { OperationInterruptionButton } from "../../ui/OperationInterruptionButton";
 
 type ColumnJobCancellationProps = JobCancellationPanelProps & Readonly<{
@@ -59,7 +59,7 @@ export function ColumnJobCancellation({
               onClick={actions.onStopWaiting}
             />
           ) : (
-            <ColumnArmedSymbolButton
+            <ArmedDestructiveAction
               armed={confirming !== null}
               label="Cancel Job"
               confirmationLabel="Confirm Job cancellation"
@@ -173,25 +173,27 @@ function CancellationAttempt({
       return <ActionGroup alert={view.secondary.kind === "accept-observed"
         ? "This job is now cancelled. Clear the saved cancellation attempt, or retry only if you need the cancellation response."
         : view.message}>
-        <AdmittedButton
-          blocked={blocked || view.retry.kind === "blocked"}
+        <SymbolButton
+          label={view.retry.label}
+          symbol="↻"
           aria-describedby={view.retry.kind === "blocked"
             ? "column-job-cancellation-retry-status"
             : undefined}
-          onClick={actions.onRetry}
-        >
-          {view.retry.label}
-        </AdmittedButton>
-        <button
-          type="button"
+          disabled={false}
+          busy={false}
+          {...(blocked || view.retry.kind === "blocked" ? { blocked: true } : { onClick: actions.onRetry })}
+        />
+        <SymbolButton
+          label={view.secondary.kind === "accept-observed"
+            ? "Clear saved cancellation attempt"
+            : "Pause cancellation recovery"}
+          symbol={view.secondary.kind === "accept-observed" ? "✓" : <PauseOperationIcon />}
+          disabled={false}
+          busy={false}
           onClick={view.secondary.kind === "accept-observed"
             ? actions.onAcceptObservedCancellation
             : actions.onPauseRecovery}
-        >
-          {view.secondary.kind === "accept-observed"
-            ? "Clear saved cancellation attempt"
-            : "Pause cancellation recovery"}
-        </button>
+        />
         {view.retry.kind === "blocked" ? (
           <RetryBlock view={view.retry.reason} />
         ) : null}
@@ -205,18 +207,23 @@ function CancellationAttempt({
       return null;
     case "not-tracked":
       return <ActionGroup alert={view.message}>
-        <AdmittedButton
-          blocked={view.resume.kind === "blocked"}
+        <SymbolButton
+          label="Resume cancellation recovery"
+          symbol="▶"
           aria-describedby={view.resume.kind === "blocked"
             ? "column-job-cancellation-resume-status"
             : undefined}
-          onClick={actions.onResumeRecovery}
-        >
-          Resume cancellation recovery
-        </AdmittedButton>
-        <button type="button" onClick={actions.onDiscardRecovery}>
-          Discard cancellation recovery
-        </button>
+          disabled={false}
+          busy={false}
+          {...(view.resume.kind === "blocked" ? { blocked: true } : { onClick: actions.onResumeRecovery })}
+        />
+        <SymbolButton
+          label="Discard cancellation recovery"
+          symbol="×"
+          disabled={false}
+          busy={false}
+          onClick={actions.onDiscardRecovery}
+        />
         {view.resume.kind === "blocked" ? (
           <span
             className="column-workspace__state-label"

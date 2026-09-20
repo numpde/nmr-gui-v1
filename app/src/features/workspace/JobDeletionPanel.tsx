@@ -1,3 +1,5 @@
+import { StopOperationIcon } from "../../ui/OperationInterruptionButton";
+import { SymbolButton } from "../../ui/SymbolButton";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useFocusOwnership } from "../focus-ownership";
 
@@ -37,13 +39,14 @@ function JobDeletionContent({
     return (
       <DeletionAttempt>
         <p role="status">{model.message}</p>
-        <button
-          type="button"
+        <SymbolButton
+          label={model.actionLabel}
+          symbol={<StopOperationIcon />}
           className="secondary-button"
+          disabled={false}
+          busy={false}
           onClick={() => actions.onCancelPreparation(model.attempt)}
-        >
-          {model.actionLabel}
-        </button>
+        />
       </DeletionAttempt>
     );
   }
@@ -51,13 +54,14 @@ function JobDeletionContent({
     return (
       <DeletionAttempt>
         <p role="status">{model.message}</p>
-        <button
-          type="button"
+        <SymbolButton
+          label={model.actionLabel}
+          symbol={<StopOperationIcon />}
           className="secondary-button"
+          disabled={false}
+          busy={false}
           onClick={() => actions.onStopWaiting(model.attempt)}
-        >
-          {model.actionLabel}
-        </button>
+        />
       </DeletionAttempt>
     );
   }
@@ -65,21 +69,22 @@ function JobDeletionContent({
     return (
       <DeletionAttempt>
         <p role="alert">{model.message}</p>
-        <button
-          type="button"
+        <SymbolButton
+          label={model.retryLabel}
+          symbol="↻"
           className="primary-button"
           disabled={blocked}
+          busy={false}
           onClick={() => actions.onRetry(model.attempt)}
-        >
-          {model.retryLabel}
-        </button>
-        <button
-          type="button"
+        />
+        <SymbolButton
+          label={model.discardLabel}
+          symbol="×"
           className="secondary-button"
+          disabled={false}
+          busy={false}
           onClick={() => actions.onDiscardRecovery(model.attempt)}
-        >
-          {model.discardLabel}
-        </button>
+        />
       </DeletionAttempt>
     );
   }

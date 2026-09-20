@@ -99,18 +99,22 @@ export function ColumnJobStateUpdate({
       </p>
       <div className="column-workspace__actions">
         {refreshCandidate === undefined ? null : (
-          <button
-            type="button"
+          <SymbolButton
+            label="Refresh Job"
+            symbol="↻"
             disabled={refreshAction.blocked}
             aria-busy={refreshAction.busy}
+            busy={false}
             onClick={() => actions.onRefresh(refreshCandidate)}
-          >
-            Refresh Job
-          </button>
+          />
         )}
-        <button type="button" onClick={() => actions.onDiscard(model.recovery)}>
-          Forget unresolved Job state change
-        </button>
+        <SymbolButton
+          label="Forget unresolved Job state change"
+          symbol="×"
+          disabled={false}
+          busy={false}
+          onClick={() => actions.onDiscard(model.recovery)}
+        />
       </div>
     </> : null}
   </section>;

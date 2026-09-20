@@ -1,6 +1,6 @@
+import { SymbolButton } from "../../ui/SymbolButton";
 import { PROVIDER_CONDITION_CATALOG } from "../../api/provider-condition-catalog";
 import { RelativeTime } from "../RelativeTime";
-import { AdmittedButton } from "../../ui/AdmittedButton";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { StatusDisplay } from "../../ui/StatusDisplay";
 import { PreviewFacts } from "./PreviewFacts";
@@ -51,16 +51,15 @@ export function ExecutionAttemptsPanel({
             : undefined}>{scopeMessage}</div>
           <LastRefreshed timestamp={model.header.lastRefreshedAt} />
         </div>
-        <AdmittedButton
+        <SymbolButton
+          label="Refresh execution attempts"
+          symbol="↻"
           className="secondary-button"
-          blocked={readActions.refresh.blocked}
-          busy={readActions.refresh.busy}
-          aria-label="Refresh execution attempts"
           aria-describedby="execution-attempts-scope-status"
-          onClick={actions.onRefresh}
-        >
-          Refresh
-        </AdmittedButton>
+          disabled={false}
+          busy={readActions.refresh.busy}
+          {...(readActions.refresh.blocked ? { blocked: true } : { onClick: actions.onRefresh })}
+        />
       </div>
 
       <p className="message-hint">
@@ -74,17 +73,17 @@ export function ExecutionAttemptsPanel({
           {model.body.failure === null ? null : (
             <div className="result-recovery">
               <p className="message-error" role="alert">{model.body.failure.message}</p>
-              <button
-                type="button"
+              <SymbolButton
+                label={model.body.failure.label}
+                symbol="↻"
                 className="secondary-button"
                 disabled={readActions.failure!.blocked}
                 aria-busy={readActions.failure!.busy}
+                busy={false}
                 onClick={model.body.failure.command === "continue"
                   ? actions.onContinue
                   : actions.onRefresh}
-              >
-                {model.body.failure.label}
-              </button>
+              />
             </div>
           )}
           {model.body.statusMessage === null || model.body.statusMessage === ""
@@ -100,15 +99,15 @@ export function ExecutionAttemptsPanel({
             </ul>
           ) : null}
           {model.body.continuation === null ? null : (
-            <button
-              type="button"
+            <SymbolButton
+              label="Load more execution attempts"
+              symbol="↓"
               className="secondary-button"
               disabled={readActions.continuation!.blocked}
               aria-busy={readActions.continuation!.busy}
+              busy={false}
               onClick={actions.onContinue}
-            >
-              Load more execution attempts
-            </button>
+            />
           )}
         </>
       )}

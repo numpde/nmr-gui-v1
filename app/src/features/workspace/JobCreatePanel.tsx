@@ -1,8 +1,9 @@
+import { StopOperationIcon } from "../../ui/OperationInterruptionButton";
 import { DescriptionField } from "../../ui/DescriptionField";
 import { JobCreateReadFailure } from "./JobCreateReadFailure";
 import { useEffect, useRef } from "react";
 
-import { AdmittedButton } from "../../ui/AdmittedButton";
+import { SymbolButton } from "../../ui/SymbolButton";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { useFocusOwnership } from "../focus-ownership";
 import { JobCreateUnconfirmedRecovery } from "./JobCreateUnconfirmedRecovery";
@@ -138,85 +139,80 @@ export function JobCreatePanel({ model, actions, contextChangeBlocked = false }:
           />
         ) : mode.kind === "committed" ? (
           <>
-            <button
-              type="button"
-              className="secondary-button"
+            <SymbolButton
+              label="Open created Job"
+              symbol="→"
               ref={nextActionRef}
               onClick={actions.onReadCommittedJob}
               disabled={contextChangeBlocked || !mode.committedReadAllowed}
-              aria-busy={mode.jobRead.status === "running"}
-            >
-              Open created Job
-            </button>
-            <button
-              type="button"
-              className="secondary-button"
+              busy={mode.jobRead.status === "running"}
+            />
+            <SymbolButton
+              label="Start new submission"
+              symbol="+"
+              busy={false}
               disabled={contextChangeBlocked}
               onClick={actions.onStartNewSubmission}
-            >
-              Start new submission
-            </button>
+            />
           </>
         ) : mode.kind === "signing" ? (
           <>
-            <button
-              type="button"
-              className="secondary-button"
+            <SymbolButton
+              label={mode.busyCommand}
+              symbol="+"
               disabled
-              aria-busy="true"
-            >
-              {mode.busyCommand}
-            </button>
-            <button
-              type="button"
-              className="secondary-button"
+              busy
+            />
+            <SymbolButton
+              label={mode.cancelPreparationLabel}
+              symbol={<StopOperationIcon />}
+              busy={false}
+              disabled={false}
               ref={nextActionRef}
               onClick={actions.onCancelPreparation}
-            >
-              {mode.cancelPreparationLabel}
-            </button>
+            />
           </>
         ) : mode.kind === "awaiting-confirmation" ? (
           <>
-            <button
-              type="button"
-              className="secondary-button"
+            <SymbolButton
+              label={mode.busyCommand}
+              symbol="+"
               disabled
-              aria-busy="true"
-            >
-              {mode.busyCommand}
-            </button>
-            <button
-              type="button"
-              className="secondary-button"
+              busy
+            />
+            <SymbolButton
+              label="Stop waiting"
+              symbol={<StopOperationIcon />}
+              busy={false}
+              disabled={false}
               ref={nextActionRef}
               onClick={actions.onStopWaiting}
-            >
-              Stop waiting
-            </button>
+            />
           </>
         ) : mode.kind === "rejected" ? (
-          <button
-            type="button"
-            className="secondary-button"
+          <SymbolButton
+            label="Try same submission again"
+            symbol="↻"
+            busy={false}
             ref={nextActionRef}
             onClick={actions.onRetrySameSubmission}
             disabled={!mode.retryAllowed}
-          >
-            Try same submission again
-          </button>
+          />
         ) : (
-          <AdmittedButton
+          <SymbolButton
             className="primary-button"
+            label="Create job"
+            symbol="+"
+            busy={false}
+            disabled={false}
             ref={nextActionRef}
-            onClick={actions.onSubmit}
-            blocked={mode.start.status === "blocked"}
-            aria-describedby={statusMessage === undefined
-              ? undefined
-              : "job-create-admission-status"}
-          >
-            Create job
-          </AdmittedButton>
+            {...(mode.start.status === "blocked"
+              ? { blocked: true }
+              : { onClick: actions.onSubmit })}
+            {...(statusMessage === undefined
+              ? {}
+              : { "aria-describedby": "job-create-admission-status" })}
+          />
         )}
         {statusMessage === undefined
           ? null

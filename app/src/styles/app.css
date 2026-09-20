@@ -318,7 +318,7 @@ textarea.job-analysis-input {
   align-items: center;
 }
 
-.workflow-actions span {
+.workflow-actions > span {
   min-width: 0;
   color: var(--color-field-label);
   font-weight: 700;

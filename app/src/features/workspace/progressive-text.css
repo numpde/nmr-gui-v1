@@ -14,27 +14,3 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-
-.column-workspace-root .progressive-text__toggle {
-  appearance: none;
-  min-height: 1.5rem;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-interactive-accent);
-  cursor: pointer;
-}
-
-.progressive-text__toggle:is(:hover, :focus-visible) {
-  text-decoration: underline;
-}
-
-.column-workspace-root .progressive-text__toggle:active {
-  transform: none;
-}
-
-.progressive-text__toggle:focus-visible {
-  border-radius: 0.15rem;
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}

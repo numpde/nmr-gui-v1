@@ -1,3 +1,4 @@
+import { SymbolButton } from "../../ui/SymbolButton";
 import { StatusIcon } from "../../ui/StatusDisplay";
 import type { ReactNode } from "react";
 import { InlineDisclosure } from "../../ui/InlineDisclosure";
@@ -70,12 +71,24 @@ export function ColumnUploadDescriptionRecovery({ state, scope, ready, commands,
     </> : null}
     <DetailCardActions>
       {state.status === "unconfirmed" || state.status === "observed" ?
-        <button type="button" disabled={!ready || !sameContext || reading} aria-busy={reading}
-          onClick={() => scope !== undefined && reads.select({ ...state.target, scope })}>Read current description</button> : null}
+        <SymbolButton
+          label="Read current description"
+          symbol="↻"
+          disabled={!ready || !sameContext || reading}
+          aria-busy={reading}
+          busy={false}
+          onClick={() => scope !== undefined && reads.select({ ...state.target, scope })}
+        /> : null}
       {busy ? <OperationInterruptionButton
         label={uploadDescriptionInterruptionLabel(state)}
         onClick={() => commands.interrupt(state)}
-      /> : <button type="button" onClick={() => commands.discard(state)}>Forget description recovery</button>}
+      /> : <SymbolButton
+        label="Forget description recovery"
+        symbol="×"
+        disabled={false}
+        busy={false}
+        onClick={() => commands.discard(state)}
+      />}
     </DetailCardActions>
   </>;
   return inline ? content : <DetailCard><DetailCardContent>

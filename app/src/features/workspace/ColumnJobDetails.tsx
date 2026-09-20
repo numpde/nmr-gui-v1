@@ -1,3 +1,4 @@
+import { StopOperationIcon, PauseOperationIcon } from "../../ui/OperationInterruptionButton";
 import { jobDescriptionRecoveryMessage } from "./selected-job-details-panel-model";
 import { DescriptionField } from "../../ui/DescriptionField";
 import { JobDescriptionEditor } from "./JobDescriptionEditor";
@@ -53,7 +54,6 @@ import {
   JOB_ANALYSIS_INPUT_HINT,
   JOB_DESCRIPTION_HINT
 } from "./job-input-hints";
-import { AdmittedButton } from "../../ui/AdmittedButton";
 import { SymbolButton } from "../../ui/SymbolButton";
 import type { JobProviderSelectionPanelActions } from "./JobProviderSelectionPanel";
 import type { ColumnJobProviderSelection } from "./column-job-provider-selection";
@@ -65,8 +65,8 @@ import {
 } from "./use-selected-job-description-editor";
 import type { SelectedJobManualReadStatus } from "./workspace-view";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
-import { ColumnArmedSymbolButton } from "./ColumnArmedSymbolButton";
-import { ColumnDeleteIcon } from "./ColumnDeleteIcon";
+import { ArmedDestructiveAction } from "../../ui/ArmedDestructiveAction";
+import { DeleteIcon } from "../../ui/DeleteIcon";
 import {
   analysisIdentityColor,
   type IdentityColorStyle
@@ -309,18 +309,21 @@ function JobCreateActions({
   switch (mode.kind) {
     case "editing":
       return <div className="column-workspace__actions">
-        <AdmittedButton
-          blocked={mode.start.status === "blocked"}
+        <SymbolButton
+          label="Create job"
+          symbol="+"
           aria-describedby={mode.start.status === "ready"
             ? undefined
             : "column-job-create-admission-status"}
-          onClick={actions.onSubmit}
-        >Create job</AdmittedButton>
+          disabled={false}
+          busy={false}
+          {...(mode.start.status === "blocked" ? { blocked: true } : { onClick: actions.onSubmit })}
+        />
         {onDiscardDraft === undefined ? null : (
-          <ColumnArmedSymbolButton
+          <ArmedDestructiveAction
             label="Discard draft"
             confirmationLabel="Discard draft?"
-            symbol={<ColumnDeleteIcon />}
+            symbol={<DeleteIcon />}
             onConfirm={onDiscardDraft}
           />
         )}
@@ -333,31 +336,50 @@ function JobCreateActions({
       </div>;
     case "signing":
       return <div className="column-workspace__actions">
-        <button type="button" disabled aria-busy="true">
-          {mode.busyCommand}
-        </button>
-        <button type="button" onClick={actions.onCancelPreparation}>
-          {mode.cancelPreparationLabel}
-        </button>
+        <SymbolButton
+          label={mode.busyCommand}
+          symbol="+"
+          disabled
+          aria-busy="true"
+          busy={false}
+        />
+        <SymbolButton
+          label={mode.cancelPreparationLabel}
+          symbol={<StopOperationIcon />}
+          disabled={false}
+          busy={false}
+          onClick={actions.onCancelPreparation}
+        />
       </div>;
     case "awaiting-confirmation":
       return <div className="column-workspace__actions">
-        <button type="button" disabled aria-busy="true">
-          {mode.busyCommand}
-        </button>
-        <button type="button" onClick={actions.onStopWaiting}>
-          Stop waiting
-        </button>
+        <SymbolButton
+          label={mode.busyCommand}
+          symbol="+"
+          disabled
+          aria-busy="true"
+          busy={false}
+        />
+        <SymbolButton
+          label="Stop waiting"
+          symbol={<StopOperationIcon />}
+          disabled={false}
+          busy={false}
+          onClick={actions.onStopWaiting}
+        />
       </div>;
     case "unconfirmed":
       return <div className="column-workspace__actions">
-        <AdmittedButton
-          blocked={!mode.recovery.canRetrySubmission}
+        <SymbolButton
+          label="Retry same submission"
+          symbol="↻"
           aria-describedby={mode.recovery.retryBlockedMessage === undefined
             ? undefined
             : "column-job-create-retry-status"}
-          onClick={actions.onRetrySameSubmission}
-        >Retry same submission</AdmittedButton>
+          disabled={false}
+          busy={false}
+          {...(!mode.recovery.canRetrySubmission ? { blocked: true } : { onClick: actions.onRetrySameSubmission })}
+        />
         <p>Retrying uses the same submission identity to recover the result without creating a duplicate Job.</p>
         {mode.recovery.retryBlockedMessage === undefined ? null : (
           <span
@@ -368,18 +390,21 @@ function JobCreateActions({
       </div>;
     case "rejected":
       return <div className="column-workspace__actions">
-        <AdmittedButton
-          blocked={!mode.retryAllowed}
+        <SymbolButton
+          label="Try same submission again"
+          symbol="↻"
           aria-describedby={mode.retryBlockedMessage === undefined
             ? undefined
             : "column-job-create-retry-status"}
-          onClick={actions.onRetrySameSubmission}
-        >Try same submission again</AdmittedButton>
+          disabled={false}
+          busy={false}
+          {...(!mode.retryAllowed ? { blocked: true } : { onClick: actions.onRetrySameSubmission })}
+        />
         {onDiscardDraft === undefined ? null : (
-          <ColumnArmedSymbolButton
+          <ArmedDestructiveAction
             label="Discard draft"
             confirmationLabel="Discard draft?"
-            symbol={<ColumnDeleteIcon />}
+            symbol={<DeleteIcon />}
             onConfirm={onDiscardDraft}
           />
         )}
@@ -454,8 +479,13 @@ function SelectedJobDetails({
     return <DetailCard><DetailCardContent>
       <DetailCardHeader><strong>Description update</strong></DetailCardHeader>
       <ColumnOpaqueIdentifier value={selected.facts.jobRef} label="Description update Job" />
-      {update.kind === "preparing" ? <button type="button"
-        onClick={actions.onCancelDescriptionPreparation}>Cancel preparation</button> : null}
+      {update.kind === "preparing" ? <SymbolButton
+        label="Cancel preparation"
+        symbol={<StopOperationIcon />}
+        disabled={false}
+        busy={false}
+        onClick={actions.onCancelDescriptionPreparation}
+      /> : null}
       {update.kind === "running" ? <ColumnStateIndicator kind="loading" label="Saving description." /> : null}
       <span className="column-workspace__state-label" role="status">{descriptionEditor.statusMessage}</span>
       <ColumnJobDescriptionRecovery recovery={descriptionEditor.recovery} statusMessage={descriptionEditor.statusMessage} actions={actions} />
@@ -505,10 +535,10 @@ function SelectedJobDetails({
             {...(newFromSelectedDisabled
               ? { busy: false, disabled: true }
               : {
-                  busy: false,
-                  disabled: false,
-                  onClick: newFromSelected.onStart
-                })}
+                busy: false,
+                disabled: false,
+                onClick: newFromSelected.onStart
+              })}
           />
         </div>
         {lifecycleActions}
@@ -720,17 +750,29 @@ function JobRecoveryActions({
   actions: SelectedJobDetailsPanelActions;
 }>) {
   return recovery.kind === "unconfirmed" ? (
-    <button type="button" onClick={actions.onPauseDescriptionRecovery}>
-      Pause recovery
-    </button>
+    <SymbolButton
+      label="Pause recovery"
+      symbol={<PauseOperationIcon />}
+      disabled={false}
+      busy={false}
+      onClick={actions.onPauseDescriptionRecovery}
+    />
   ) : (
     <>
-      <button type="button" onClick={actions.onResumeDescriptionRecovery}>
-        Resume recovery
-      </button>
-      <button type="button" onClick={actions.onDiscardDescriptionRecovery}>
-        Discard recovery
-      </button>
+        <SymbolButton
+          label="Resume recovery"
+          symbol="▶"
+          disabled={false}
+          busy={false}
+          onClick={actions.onResumeDescriptionRecovery}
+        />
+        <SymbolButton
+          label="Discard recovery"
+          symbol="×"
+          disabled={false}
+          busy={false}
+          onClick={actions.onDiscardDescriptionRecovery}
+        />
     </>
   );
 }

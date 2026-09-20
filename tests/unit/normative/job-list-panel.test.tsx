@@ -82,7 +82,7 @@ describe("Job-list panel", () => {
     render(<JobListPanel model={contentModel()} actions={callbacks} />);
 
     const refresh = screen.getByRole("button", { name: "Refresh jobs" });
-    expect(refresh.textContent).toBe("Refresh");
+    expect(refresh.getAttribute("title")).toBe(refresh.getAttribute("aria-label"));
     fireEvent.click(refresh);
     fireEvent.click(screen.getByRole("button", { name: "Load more jobs" }));
 

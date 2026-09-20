@@ -1,3 +1,4 @@
+import { SymbolButton } from "../../ui/SymbolButton";
 import {
   useCallback,
   useId,
@@ -79,14 +80,16 @@ export function ProgressiveText({
       >{text}</p>
     )}
     {hasMore || expanded ? (
-      <button
-        type="button"
+      <SymbolButton
+        label={`${hasMore ? "Show more" : "Show less"} of ${label}`}
+        symbol={hasMore ? "↓" : "↑"}
         className="progressive-text__toggle"
-        aria-label={`${hasMore ? "Show more" : "Show less"} of ${label}`}
         aria-controls={contentId}
         aria-expanded={expanded}
+        disabled={false}
+        busy={false}
         onClick={revealMoreOrCollapse}
-      >{hasMore ? "More" : "Less"}</button>
+      />
     ) : null}
   </div>;
 }

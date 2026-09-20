@@ -1,3 +1,4 @@
+import { SymbolButton } from "./SymbolButton";
 import { Component, type ReactNode } from "react";
 
 type FeatureErrorBoundaryProps = Readonly<{
@@ -36,13 +37,14 @@ export class FeatureErrorBoundary extends Component<
           {this.props.failureMessage ??
             "An unexpected display error was contained in this part of the page."}
         </p>
-        <button
-          type="button"
+        <SymbolButton
+          label={this.props.retryLabel ?? "Try again"}
+          symbol="↻"
           className="secondary-button"
+          disabled={false}
+          busy={false}
           onClick={() => this.setState({ status: "healthy" })}
-        >
-          {this.props.retryLabel ?? "Try again"}
-        </button>
+        />
       </section>
     );
   }

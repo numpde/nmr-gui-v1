@@ -34,7 +34,13 @@ export function DescriptionEditor({ field, busy, saveDisabled, resetDisabled, sa
       {interruption === undefined ? null : <OperationInterruptionButton {...interruption} />}
     </DetailCardActions>
     {restoreAttempted === null ? null :
-      <button type="button" onClick={restoreAttempted}>Restore attempted text to editor</button>}
+      <SymbolButton
+        label="Restore attempted text to editor"
+        symbol="↶"
+        disabled={false}
+        busy={false}
+        onClick={restoreAttempted}
+      />}
     {remoteDescription === undefined ? null : <p>
       Current saved description: {remoteDescription}. Saving will replace the saved description.
     </p>}

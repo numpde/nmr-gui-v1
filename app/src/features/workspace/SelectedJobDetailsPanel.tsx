@@ -1,3 +1,5 @@
+import { PauseOperationIcon } from "../../ui/OperationInterruptionButton";
+import { SymbolButton } from "../../ui/SymbolButton";
 import { jobDescriptionRecoveryMessage } from "./selected-job-details-panel-model";
 import { JobDescriptionEditor } from "./JobDescriptionEditor";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
@@ -110,33 +112,34 @@ function JobDescriptionRecoveryAction({
   actions: SelectedJobDetailsPanelActions;
 }>) {
   return view.kind === "unconfirmed" ? (
-    <button
+    <SymbolButton
+      label="Pause description recovery"
+      symbol={<PauseOperationIcon />}
       key="pause-description-recovery"
-      type="button"
       className="secondary-button"
+      disabled={false}
+      busy={false}
       onClick={actions.onPauseDescriptionRecovery}
-    >
-      Pause description recovery
-    </button>
+    />
   ) : (
     <>
-      <button
-        key="resume-description-recovery"
-        type="button"
-        className="secondary-button"
-        disabled={onResume === undefined}
-        onClick={onResume}
-      >
-        Resume description recovery
-      </button>
-      <button
-        key="discard-description-recovery"
-        type="button"
-        className="secondary-button"
-        onClick={actions.onDiscardDescriptionRecovery}
-      >
-        Discard description recovery
-      </button>
+        <SymbolButton
+          label="Resume description recovery"
+          symbol="▶"
+          key="resume-description-recovery"
+          className="secondary-button"
+          busy={false}
+          {...(onResume === undefined ? { disabled: true } : { disabled: false, onClick: onResume })}
+        />
+        <SymbolButton
+          label="Discard description recovery"
+          symbol="×"
+          key="discard-description-recovery"
+          className="secondary-button"
+          disabled={false}
+          busy={false}
+          onClick={actions.onDiscardDescriptionRecovery}
+        />
     </>
   );
 }
@@ -254,15 +257,15 @@ function SpecificationView({
         <p className="message-error" role="alert">
           {selected.specification.message}
         </p>
-        <button
-          type="button"
+        <SymbolButton
+          label="Try loading analysis input again"
+          symbol="↻"
           className="secondary-button"
           disabled={readAction.blocked}
           aria-busy={readAction.busy}
+          busy={false}
           onClick={onRead}
-        >
-          Try loading analysis input again
-        </button>
+        />
       </div>;
     case "loading":
       return <p className="message-hint" role="status">

@@ -1,3 +1,4 @@
+import { SymbolButton } from "../../ui/SymbolButton";
 import {
   forwardRef,
   useRef,
@@ -121,45 +122,45 @@ export const SigningPanel = forwardRef<
       {credential === null || importOpen ? null : (
         <>
           <div className="credential-actions">
-            <button
-              type="button"
+            <SymbolButton
+              label={primaryRetentionAction === "remember"
+                ? "Remember in this browser"
+                : "Remove saved copy"}
+              symbol={primaryRetentionAction === "remember" ? "✓" : "×"}
               className={primaryRetentionAction === "remember"
                 ? "primary-button"
                 : "secondary-button"}
+              disabled={credentialChangeLocked}
+              aria-busy={primaryRetentionBusy}
+              busy={false}
               onClick={primaryRetentionAction === "remember"
                 ? actions.onRemember
                 : actions.onRemoveSavedCopy}
-              disabled={credentialChangeLocked}
-              aria-busy={primaryRetentionBusy}
-            >
-              {primaryRetentionAction === "remember"
-                ? "Remember in this browser"
-                : "Remove saved copy"}
-            </button>
-            <button
-              type="button"
+            />
+            <SymbolButton
+              label="Replace"
+              symbol="↔"
               className="secondary-button"
               ref={replaceButtonRef}
+              disabled={credentialChangeLocked}
+              aria-describedby={credentialLockedBySignedMutation
+                ? "credential-change-lock"
+                : undefined}
+              busy={false}
               onClick={actions.onBeginReplacement}
-              disabled={credentialChangeLocked}
-              aria-describedby={credentialLockedBySignedMutation
-                ? "credential-change-lock"
-                : undefined}
-            >
-              Replace
-            </button>
-            <button
-              type="button"
+            />
+            <SymbolButton
+              label="Forget"
+              symbol="×"
               className="secondary-button"
-              onClick={actions.onForget}
               disabled={credentialChangeLocked}
-              aria-busy={forgetting}
               aria-describedby={credentialLockedBySignedMutation
                 ? "credential-change-lock"
                 : undefined}
-            >
-              Forget
-            </button>
+              aria-busy={forgetting}
+              busy={false}
+              onClick={actions.onForget}
+            />
           </div>
           {credentialLockedBySignedMutation ? (
             <p id="credential-change-lock" className="credential-status">
@@ -207,10 +208,12 @@ export const SigningPanel = forwardRef<
                 </label>
               )}
               <div className="credential-actions">
-                <button
-                  type="button"
+                <SymbolButton
+                  label="Use"
+                  symbol="✓"
                   className="primary-button"
                   disabled={credentialChangeLocked}
+                  busy={false}
                   onClick={() => {
                     if (selectedRememberedCredential !== undefined) {
                       const selected = actions.onUseRememberedCredential(
@@ -220,14 +223,14 @@ export const SigningPanel = forwardRef<
                       if (selected) requestFocus("replace");
                     }
                   }}
-                >
-                  Use
-                </button>
-                <button
-                  type="button"
+                />
+                <SymbolButton
+                  label="Remove saved copy"
+                  symbol="×"
                   className="secondary-button"
                   disabled={credentialChangeLocked}
                   aria-busy={rememberedCredentialRemovalBusy}
+                  busy={false}
                   onClick={() => {
                     if (selectedRememberedCredential !== undefined) {
                       actions.onRemoveRememberedCredential(
@@ -236,9 +239,7 @@ export const SigningPanel = forwardRef<
                       );
                     }
                   }}
-                >
-                  Remove saved copy
-                </button>
+                />
               </div>
             </div>
           )}
@@ -277,28 +278,28 @@ export const SigningPanel = forwardRef<
               />
             </label>
             <div className="credential-actions">
-              <button
-                type="button"
+              <SymbolButton
+                label="Import typed JSON"
+                symbol="↑"
                 className="primary-button"
-                onClick={actions.onImportDraft}
                 disabled={
                   importing ||
                   credentialChangeLocked ||
                   !importDraftSubmittable
                 }
                 aria-busy={importing}
-              >
-                Import typed JSON
-              </button>
+                busy={false}
+                onClick={actions.onImportDraft}
+              />
               {credential !== null || importing ? (
-                <button
-                  type="button"
+                <SymbolButton
+                  label="Cancel"
+                  symbol="×"
                   className="secondary-button"
-                  onClick={actions.onCancelImport}
                   disabled={credentialChangeLocked}
-                >
-                  Cancel
-                </button>
+                  busy={false}
+                  onClick={actions.onCancelImport}
+                />
               ) : null}
             </div>
           </div>

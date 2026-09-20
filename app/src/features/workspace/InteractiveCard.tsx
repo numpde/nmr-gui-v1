@@ -184,6 +184,7 @@ export function InteractiveCard({
         data-card-activation
         type="button"
         aria-label={activation.label}
+        title={activation.label}
         aria-pressed={activation.selected}
         disabled={activation.disabled}
         onClick={(event) => {

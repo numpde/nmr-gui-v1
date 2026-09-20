@@ -1,3 +1,4 @@
+import { SymbolButton } from "../../ui/SymbolButton";
 import { useEffect, useRef } from "react";
 import { useFocusOwnership } from "../focus-ownership";
 import type { ProviderRef } from "../../api/provider-ref";
@@ -70,17 +71,16 @@ export function JobProviderSelectionPanel({
           </div>
           <LastRefreshed timestamp={model.lastRefreshedAt} />
         </div>
-        <button
-          type="button"
+        <SymbolButton
+          label="Refresh provider selection"
+          symbol="↻"
           className="secondary-button"
           disabled={admittedReadAction.blocked}
-          aria-busy={admittedReadAction.busy}
-          aria-label="Refresh provider selection"
           aria-describedby="job-provider-selection-scope"
+          aria-busy={admittedReadAction.busy}
+          busy={false}
           onClick={actions.onRead}
-        >
-          Refresh
-        </button>
+        />
       </div>
       {failureMessage === null ? null : <p role="alert">{failureMessage}</p>}
       {currentSelection === null && editor.kind === "hidden" ? null : (
@@ -151,9 +151,30 @@ function ProviderEditor({
           </fieldset>
         )}
         <div className="workflow-actions">
-          <button type="button" className="secondary-button" disabled={!mutationAllowed || editor.clearDisabled} onClick={actions.onClearDraft}>Clear all</button>
-          <button type="button" className="primary-button" disabled={!mutationAllowed || editor.reviewDisabled} onClick={actions.onPreview}>Review changes</button>
-          <button type="button" className="secondary-button" onClick={actions.onCancelEdit}>Cancel editing</button>
+          <SymbolButton
+            label="Clear all"
+            symbol="×"
+            className="secondary-button"
+            disabled={!mutationAllowed || editor.clearDisabled}
+            busy={false}
+            onClick={actions.onClearDraft}
+          />
+          <SymbolButton
+            label="Review changes"
+            symbol="✓"
+            className="primary-button"
+            disabled={!mutationAllowed || editor.reviewDisabled}
+            busy={false}
+            onClick={actions.onPreview}
+          />
+          <SymbolButton
+            label="Cancel editing"
+            symbol="×"
+            className="secondary-button"
+            disabled={false}
+            busy={false}
+            onClick={actions.onCancelEdit}
+          />
         </div>
       </section>;
     case "preview":
@@ -161,8 +182,22 @@ function ProviderEditor({
         <h4>Review provider selection</h4>
         <ProviderList providers={editor.intendedProviders} />
         <div className="workflow-actions">
-          <button type="button" className="primary-button" disabled={!mutationAllowed} onClick={actions.onConfirm}>{editor.confirmation === "clear-all" ? "Confirm no providers" : "Confirm changes"}</button>
-          <button type="button" className="secondary-button" onClick={actions.onCancelEdit}>Back to editing</button>
+          <SymbolButton
+            label={editor.confirmation === "clear-all" ? "Confirm no providers" : "Confirm changes"}
+            symbol="✓"
+            className="primary-button"
+            disabled={!mutationAllowed}
+            busy={false}
+            onClick={actions.onConfirm}
+          />
+          <SymbolButton
+            label="Back to editing"
+            symbol="↶"
+            className="secondary-button"
+            disabled={false}
+            busy={false}
+            onClick={actions.onCancelEdit}
+          />
         </div>
       </section>;
     case "preparing":
@@ -170,7 +205,14 @@ function ProviderEditor({
       return <div className="provider-selection-workflow"><p role="status">{editor.message}</p></div>;
     case "preparation-failed":
       return <div className="provider-selection-workflow"><div className="workflow-actions">
-        <button type="button" className="secondary-button" onClick={actions.onCancelEdit}>Return to confirmation</button>
+        <SymbolButton
+          label="Return to confirmation"
+          symbol="↶"
+          className="secondary-button"
+          disabled={false}
+          busy={false}
+          onClick={actions.onCancelEdit}
+        />
       </div></div>;
     case "rejected":
       return null;
@@ -240,7 +282,12 @@ function ProviderCheckbox({
 }
 
 function EditSelectionButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
-  return <button type="button" className="secondary-button" disabled={disabled} onClick={onClick}>
-    Edit provider selection
-  </button>;
+  return <SymbolButton
+    label="Edit provider selection"
+    symbol="✎"
+    className="secondary-button"
+    disabled={disabled}
+    busy={false}
+    onClick={onClick}
+  />;
 }

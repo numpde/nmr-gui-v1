@@ -1,3 +1,4 @@
+import { SymbolButton } from "./SymbolButton";
 import { useId, useState, type ReactNode } from "react";
 import "./inline-disclosure.css";
 
@@ -13,14 +14,16 @@ export function InlineDisclosure({
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const contentId = useId();
   return <div className="inline-disclosure">
-    <button
-      type="button"
+    <SymbolButton
+      label={`${expanded ? "Show less" : "Show more"} ${label}`}
+      symbol={!expanded ? "↓" : "↑"}
       className="inline-disclosure__toggle"
-      aria-label={`${expanded ? "Show less" : "Show more"} ${label}`}
       aria-controls={contentId}
       aria-expanded={expanded}
+      disabled={false}
+      busy={false}
       onClick={() => setExpanded((current) => !current)}
-    >Details</button>
+    />
     <section
       id={contentId}
       className="inline-disclosure__content"

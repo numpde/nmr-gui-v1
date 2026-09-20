@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import { StableButtonLabel } from "./StableButtonLabel";
+import { SymbolButton } from "./SymbolButton";
+import { DeleteIcon } from "./DeleteIcon";
 
 const ARMING_DURATION_MS = 2500;
 
@@ -8,13 +9,11 @@ type ArmedDestructiveActionSharedProps = Readonly<{
   onConfirm: () => void;
   label: string;
   confirmationLabel: string;
-  children?: ReactNode;
+  symbol?: ReactNode;
   blocked?: boolean;
   disabled?: boolean;
   busy?: boolean;
   className?: string;
-  reserveLabelWidth?: boolean;
-  showLabelTooltip?: boolean;
   "aria-describedby"?: string | undefined;
 }>;
 
@@ -36,13 +35,11 @@ export function ArmedDestructiveAction({
   onConfirm,
   label,
   confirmationLabel,
-  children,
+  symbol = <DeleteIcon />,
   blocked = false,
   disabled = false,
   busy = false,
   className,
-  reserveLabelWidth = false,
-  showLabelTooltip = false,
   "aria-describedby": ariaDescribedBy,
   ...control
 }: ArmedDestructiveActionProps) {
@@ -107,37 +104,27 @@ export function ArmedDestructiveAction({
   }
 
   return (
-    <button
-      type="button"
+    <SymbolButton
+      symbol={symbol}
       className={[
         "secondary-button",
         "destructive-action",
         className,
         armed ? "armed-destructive-action" : undefined
       ].filter((value) => value !== undefined).join(" ")}
-      aria-label={armed ? confirmationLabel : label}
-      title={showLabelTooltip ? (armed ? confirmationLabel : label) : undefined}
+      label={armed ? confirmationLabel : label}
       aria-describedby={ariaDescribedBy}
-      aria-disabled={blocked || undefined}
-      aria-busy={busy}
+      busy={busy}
       aria-pressed={armed}
       disabled={disabled || busy}
       onBlur={disarm}
-      onClick={handleClick}
+      {...(blocked ? { blocked: true } : { onClick: handleClick })}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
           disarm();
         }
       }}
-    >
-      {children ?? (reserveLabelWidth
-        ? <StableButtonLabel alternatives={[
-            armed ? label : confirmationLabel
-          ]}>
-            {armed ? confirmationLabel : label}
-          </StableButtonLabel>
-        : armed ? confirmationLabel : label)}
-    </button>
+    />
   );
 }

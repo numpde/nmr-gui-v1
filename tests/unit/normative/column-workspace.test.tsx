@@ -1010,7 +1010,7 @@ describe("ColumnWorkspace", () => {
     const moreJobDetails = within(jobDetails).getByRole("button", {
       name: "Show more Additional Job details"
     });
-    expect(moreJobDetails.textContent).toBe("Details");
+    expect(moreJobDetails.getAttribute("title")).toBe(moreJobDetails.getAttribute("aria-label"));
     expect(moreJobDetails.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(moreJobDetails);
     const additionalJobDetails = within(jobDetails).getByRole("region", {
@@ -1020,7 +1020,7 @@ describe("ColumnWorkspace", () => {
       name: "Show less Additional Job details"
     });
     expect(lessJobDetails).toBe(moreJobDetails);
-    expect(lessJobDetails.textContent).toBe("Details");
+    expect(lessJobDetails.getAttribute("title")).toBe(lessJobDetails.getAttribute("aria-label"));
     expect(lessJobDetails.getAttribute("aria-expanded")).toBe("true");
     expect(lessJobDetails.getAttribute("aria-controls"))
       .toBe(additionalJobDetails.id);
@@ -1558,7 +1558,7 @@ describe("ColumnWorkspace", () => {
     const revealProviderOffering = within(providerCard).getByRole("button", {
       name: "Show more of Reference provider offering"
     });
-    expect(revealProviderOffering.textContent).toBe("More");
+    expect(revealProviderOffering.getAttribute("title")).toBe(revealProviderOffering.getAttribute("aria-label"));
     expect(revealProviderOffering.getAttribute("aria-expanded")).toBe("false");
     expect(revealProviderOffering.getAttribute("aria-controls"))
       .toBe(providerOffering.id);
