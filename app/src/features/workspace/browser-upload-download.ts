@@ -36,7 +36,7 @@ export function openUploadDownload(): UploadDownloadOpening {
       document.body.append(form);
       document.title = "Download requested";
       heading.textContent = "Download requested";
-      status.textContent = "Check your browser downloads for progress. You can close this tab.";
+      status.textContent = "Keep this tab open until the download appears in your browser’s downloads. You can then close this tab.";
       try { form.submit(); } finally { form.remove(); }
       return "submitted";
     }
