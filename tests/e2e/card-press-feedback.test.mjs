@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { chromium } from "playwright";
+import { assertStableLayout } from "./layout-stability.mjs";
 
 const COLUMN_WORKSPACE_URL = "http://127.0.0.1:8080/v1b";
 
@@ -32,11 +33,15 @@ test("clickable cards share immediate press feedback without moving layout", {
     assert.ok(actionRest.activation.bottom <= actionRest.card.bottom);
     assert.ok(actionRest.activation.left >= actionRest.card.left);
     assert.ok(actionRest.activation.top >= actionRest.card.top);
-    await page.locator("[data-test-card-action]").evaluate((action) => {
+    const card = page.locator("[data-test-card=interactive]");
+    await assertStableLayout({
+      action: card.locator("[data-test-card-action]"),
+      toolbar: card.locator("[data-card-actions]"),
+      card
+    }, () => card.locator("[data-test-card-action]").evaluate((action) => {
       action.classList.add("armed-destructive-action");
-    });
+    }), "Arming a card action");
     const actionArmed = await interactiveCardActionPresentation(page);
-    assert.deepEqual(actionArmed.layout, actionRest.layout);
     assert.notEqual(actionArmed.backgroundColor, actionRest.backgroundColor);
     await page.locator("[data-test-card=interactive]").evaluate((card) => {
       card.dataset.pressed = "true";
@@ -343,12 +348,7 @@ async function interactiveCardActionPresentation(page) {
       actionTapHighlightColor: getComputedStyle(action).webkitTapHighlightColor,
       backgroundColor: getComputedStyle(action).backgroundColor,
       card: rect(card),
-      content: rect(content),
-      layout: {
-        action: rect(action),
-        actions: rect(actions),
-        card: rect(card)
-      }
+      content: rect(content)
     };
   });
 }
