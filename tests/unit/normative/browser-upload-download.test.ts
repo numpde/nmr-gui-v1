@@ -11,7 +11,7 @@ function fixture() {
   const submit = vi.spyOn(window.HTMLFormElement.prototype, "submit").mockImplementation(() => {});
   return { tab, submit, document };
 }
-const grant = { attachmentUrl: "https://api.test/upload/v1/uploads/upload:sha256:abc/attachment", capability: "private-grant" } as UploadDownloadGrant;
+const grant: UploadDownloadGrant = { attachmentUrl: "https://api.test/upload/v1/uploads/upload:sha256:abc/attachment", capability: "private-grant" };
 
 it("isolates its opener and submits credentials only in a removable POST form", () => {
   const f = fixture();

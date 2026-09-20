@@ -32,8 +32,7 @@ function fixture(overrides: Partial<Ports> = {}) {
     blocked: () => false, reportOutcome: vi.fn(),
     openDownload: vi.fn(() => ({ status: "opened" as const, target: { submit: vi.fn(() => "submitted" as const), close: vi.fn() } })),
     runUploadDownloadAccess: vi.fn<Ports["runUploadDownloadAccess"]>(async () => ({ status: "success", httpStatus: 200,
-      response: { uploadRef: upload.uploadRef, attachmentUrl: `${scope.apiOrigin}/upload/v1/uploads/${ref}/attachment`, capability: "secret-bearer",
-        byteLength: 3, contentHash: upload.contentHash, filename: "spectrum.zip", mediaType: "application/zip" } })), ...overrides
+      response: { attachmentUrl: `${scope.apiOrigin}/upload/v1/uploads/${ref}/attachment`, capability: "secret-bearer" } })), ...overrides
   };
   return { ports, controller, coordinator: createUploadDownloadCoordinator(ports) };
 }
@@ -76,8 +75,8 @@ it.each(["cancel", "context", "scope"] as const)("discards delayed authorization
   else Object.assign(f.ports, { readScope: () => undefined });
   if (interruption !== "scope") expect(close).toHaveBeenCalled();
   pending.resolve({ status: "success", httpStatus: 200, response: {
-    uploadRef: upload.uploadRef, attachmentUrl: `${scope.apiOrigin}/upload/v1/uploads/${ref}/attachment`,
-    capability: "discarded-secret", byteLength: 3, contentHash: upload.contentHash, filename: "spectrum.zip", mediaType: "application/zip"
+    attachmentUrl: `${scope.apiOrigin}/upload/v1/uploads/${ref}/attachment`,
+    capability: "discarded-secret"
   } });
   await vi.waitFor(() => expect(f.controller.read().status).toBe("cancelled"));
   expect(submit).not.toHaveBeenCalled();

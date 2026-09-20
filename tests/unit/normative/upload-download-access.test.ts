@@ -26,8 +26,8 @@ function response(extra: object = {}) {
     { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" } }));
 }
 it("admits an exact download capability", async () => {
-  expect(await runUploadDownloadAccess(request, response())).toMatchObject({ status: "success",
-    response: { capability: "secret-bearer", byteLength: 3 } });
+  expect(await runUploadDownloadAccess(request, response())).toEqual({ status: "success", httpStatus: 200,
+    response: { attachmentUrl: grant.attachment_url, capability: "secret-bearer" } });
 });
 it.each([{ filename: "../escape.zip" }, { media_type: "application/zip; charset=utf8" }, { attachment_url: "https://other.test/upload" }, { byte_length: 4 }, { method: "PUT" }, { content_hash: `sha256:${"c".repeat(64)}` },
   { attachment_url: "https://store.test/upload?bearer=secret" }, { attachment_url: "https://user:pass@store.test/file" }])(

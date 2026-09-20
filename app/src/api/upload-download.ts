@@ -24,7 +24,7 @@ const capability = readPublicStringShape(PUBLIC_CONTRACT_SOURCE.getSchema("Uploa
 
 const storeUrl = requirePublicStringSchemaContract("UploadAttachmentURL");
 export type UploadDownloadGrant = Readonly<{
-  uploadRef: UploadRef; attachmentUrl: string; capability: string; byteLength: number; contentHash: string; filename: string; mediaType: string;
+  attachmentUrl: string; capability: string;
 }>;
 export type UploadDownloadAccessResult =
   | Readonly<{ status: "success"; httpStatus: 200; response: UploadDownloadGrant }>
@@ -57,6 +57,6 @@ export async function runUploadDownloadAccess(request: SignedBodylessPostRequest
   // Maintained edge topologies expose browser delivery on the API origin; CSP grants only that form target.
   if (attachmentUrl.origin !== request.expectedApiOrigin || attachmentUrl.pathname !== `/upload/v1/uploads/${upload.uploadRef}/attachment` || attachmentUrl.protocol !== "https:" || attachmentUrl.username !== "" || attachmentUrl.password !== "" ||
     attachmentUrl.search !== "" || attachmentUrl.hash !== "") return invalid();
-  return { status: "success", httpStatus: 200, response: { uploadRef: upload.uploadRef,
-    attachmentUrl: value.attachment_url, capability: value.capability, byteLength: upload.byteLength, contentHash: upload.contentHash, filename: value.filename, mediaType: value.media_type } };
+  return { status: "success", httpStatus: 200, response: {
+    attachmentUrl: value.attachment_url, capability: value.capability } };
 }
