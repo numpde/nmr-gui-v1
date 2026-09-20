@@ -22,6 +22,9 @@ it("requires a fresh File after completion and resets inputs when the Project ch
   const controller = createUploadTransferController();
   const file = new File(["abc"], "spectrum.zip");
   const view = render(<ColumnUploadTransfer reportIssue={vi.fn()} onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
+  const description = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "New Upload description" });
+  expect(description.placeholder).toBe("Describe this upload briefly.");
+  expect(description.value).toBe("");
   fireEvent.change(screen.getByLabelText("Choose file to upload"), { target: { files: [file] } });
   await waitFor(() => expect(screen.getByText(file.name)).toBeTruthy());
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(false);

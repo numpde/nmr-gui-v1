@@ -12,6 +12,20 @@ const upload = { uploadRef: target.uploadRef, description: "Saved" } as UploadMe
 const commands = { save: vi.fn(), interrupt: vi.fn(), discard: vi.fn() };
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
+it("guides editing an empty description without treating the hint as saved text", () => {
+  render(<ColumnUploadDescription target={target} upload={{ ...upload, description: "" }}
+    commands={commands} state={{ status: "idle" }} ready />);
+  const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Upload description" });
+  expect(field.placeholder).toBe("Describe this upload briefly.");
+  expect(field.value).toBe("");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save description" }).disabled).toBe(true);
+  fireEvent.change(field, { target: { value: "Spectrum" } });
+  fireEvent.click(screen.getByRole("button", { name: "Reset to saved description" }));
+  expect(field.value).toBe("");
+  expect(field.placeholder).toBe("Describe this upload briefly.");
+  expect(commands.save).not.toHaveBeenCalled();
+});
+
 it("retains unsent text through a refresh failure without allowing a save", () => {
   const props = { target, upload, commands, state: { status: "idle" } as UploadDescriptionState };
   const view = render(<ColumnUploadDescription {...props} ready />);

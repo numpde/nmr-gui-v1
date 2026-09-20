@@ -8,7 +8,7 @@ export type DescriptionFieldProps = Readonly<{
   readOnly?: boolean;
   invalid?: boolean;
   describedBy?: string | undefined;
-  placeholder?: string;
+  placeholder: string;
 }>;
 
 export const DescriptionField = forwardRef<HTMLTextAreaElement, DescriptionFieldProps>(

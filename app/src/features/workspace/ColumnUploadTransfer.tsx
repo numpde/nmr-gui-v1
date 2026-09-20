@@ -17,6 +17,7 @@ import { formatByteCount } from "../../ui/format-byte-count";
 import { FilePicker } from "../../ui/FilePicker";
 import { SymbolButton } from "../../ui/SymbolButton";
 import { useUploadFileSelection } from "./use-upload-file-selection";
+import { UPLOAD_DESCRIPTION_HINT } from "./upload-input-hints";
 
 export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel, reportIssue }: Readonly<{
   state: UploadTransferState; scope: ProjectRequestScope | undefined; ready: boolean;
@@ -123,7 +124,7 @@ function UploadFileForm({ scope, ready, commands, onCancel, reportIssue }: Reado
           disabled={!enabled}
           onChange={(event) => chooseFile(event.currentTarget.files?.[0] ?? null)} />
         <span className="column-workspace__state-label" role="status">{preparing ? "Preparing upload" : ""}</span>
-        <DescriptionField ref={descriptionRef} label="New Upload description" placeholder="Description (optional)"
+        <DescriptionField ref={descriptionRef} label="New Upload description" placeholder={UPLOAD_DESCRIPTION_HINT}
           value={description} onChange={setDescription} invalid={!isUploadDescription(description)} />
         <div className="column-workspace__actions">
           <button type="submit" disabled={!ready || scope === undefined || file === null}>Upload file</button>

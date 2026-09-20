@@ -16,6 +16,7 @@ import { uploadDescriptionIsActive, type UploadDescriptionState } from "./upload
 import type { ProjectRequestScope } from "./project-request-scope";
 import type { WorkspaceCommands } from "./workspace-view";
 import { useDescriptionDraft } from "./use-description-draft";
+import { UPLOAD_DESCRIPTION_HINT } from "./upload-input-hints";
 
 export function ColumnUploadDescription({ state, target, upload, ready, commands, recoveryControls }: Readonly<{
   state: UploadDescriptionState; target: SelectedUploadTarget; upload: UploadMetadata;
@@ -28,7 +29,7 @@ export function ColumnUploadDescription({ state, target, upload, ready, commands
   const recovery = state.status === "unconfirmed";
   return <DescriptionEditor
     field={{ label: "Upload description", value: editor.draft, readOnly: matching !== null && (busy || recovery),
-      invalid, onChange: editor.changeDraft }}
+      invalid, placeholder: UPLOAD_DESCRIPTION_HINT, onChange: editor.changeDraft }}
     {...(editor.remoteChanged ? { remoteDescription: upload.description } : {})}
     busy={matching !== null && busy} saveDisabled={!ready || busy || recovery || !editor.changed}
     resetDisabled={(matching !== null && (busy || recovery)) || !editor.changed}
