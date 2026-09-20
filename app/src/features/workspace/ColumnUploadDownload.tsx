@@ -9,6 +9,7 @@ import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { formatByteCount } from "../../ui/format-byte-count";
+import { SymbolButton } from "../../ui/SymbolButton";
 
 export function ColumnUploadDownloadAction({ selected, state, deletion, ready, commands }: Readonly<{
   selected: SelectedUploadState; state: UploadDownloadState; deletion: UploadDeletionState;
@@ -17,11 +18,18 @@ export function ColumnUploadDownloadAction({ selected, state, deletion, ready, c
   const active = uploadDownloadIsActive(state);
   return <>
     {selected.status !== "success" ? null : <>
-      <button type="button" disabled={!ready || active || selected.upload.finalizedAt === null || uploadDeletionTargets(deletion, selected.target)}
-        onClick={() => commands.start(selected.target)}>Download file</button>
+      <SymbolButton label="Download file" symbol={<DownloadIcon />} busy={false}
+        disabled={!ready || active || selected.upload.finalizedAt === null || uploadDeletionTargets(deletion, selected.target)}
+        onClick={() => commands.start(selected.target)} />
       {selected.upload.finalizedAt === null ? <p>Downloading is available after finalization.</p> : null}
     </>}
   </>;
+}
+
+function DownloadIcon() {
+  return <svg viewBox="0 0 24 24">
+    <path d="M12 3v12m-5-5 5 5 5-5M5 16v5h14v-5" />
+  </svg>;
 }
 
 export function ColumnUploadDownload({ state, commands }: Readonly<{
