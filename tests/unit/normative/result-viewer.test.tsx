@@ -92,9 +92,10 @@ describe("ResultViewer", () => {
       term.textContent
     )).toEqual(["State", "Analysis", "Reference", "Created"]);
     expect(within(jobDetails).getByText("Open")).toBeTruthy();
-    fireEvent.click(within(jobDetails).getByRole("button", {
-      name: "Additional Job details"
-    }));
+    const reveal = within(jobDetails).getByRole("button", { name: "Show more of Additional Job details" });
+    fireEvent.click(reveal);
+    expect(within(jobDetails).getByRole("region", { name: "Additional Job details" }).querySelectorAll("dt").length).toBe(3);
+    fireEvent.click(reveal);
     const additionalJobDetails = within(jobDetails).getByRole("region", {
       name: "Additional Job details"
     });

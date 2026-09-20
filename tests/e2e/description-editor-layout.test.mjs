@@ -56,9 +56,12 @@ for (const browserType of workspaceBrowsers) {
           if (kind !== "Job panel") {
             await show("idle");
             const label = kind === "Upload" ? "Additional Upload details" : "Additional Job details";
-            const disclosure = page.getByRole("button", { name: label, exact: true });
+            const disclosure = page.getByRole("button", {
+              name: kind === "Upload" ? label : /^(Show more|Show less) of Additional Job details$/,
+              exact: true
+            });
             assert.equal(await disclosure.innerText(), "");
-            assert.equal(await disclosure.getAttribute("title"), label);
+            assert.equal(await disclosure.getAttribute("title"), await disclosure.getAttribute("aria-label"));
             assert.equal(await disclosure.locator("svg").getAttribute("aria-hidden"), "true");
             assert.equal(await disclosure.evaluate(button =>
               getComputedStyle(button.querySelector("svg")).stroke === getComputedStyle(button).color
@@ -68,14 +71,30 @@ for (const browserType of workspaceBrowsers) {
               return { width: rect.width, height: rect.height };
             }), { width: 32, height: 32 });
             await disclosure.focus();
-            for (const [key, expanded] of [["Space", "true"], ["Enter", "false"]]) {
-              await assertStableLayout({ disclosure }, () => disclosure.press(key), `${kind} ${width}rem disclosure`);
-              assert.equal(await disclosure.getAttribute("aria-expanded"), expanded);
+            const counts = kind === "Upload" ? [2, 0] : [3, 5, 0];
+            for (const [index, count] of counts.entries()) {
+              await disclosure.press(index % 2 === 0 ? "Space" : "Enter");
+              assert.equal(await disclosure.getAttribute("aria-expanded"), String(count > 0));
               assert.equal(await disclosure.innerText(), "");
               assert.equal(await disclosure.evaluate(button => document.activeElement === button), true);
               const controlled = await disclosure.getAttribute("aria-controls");
-              assert.equal(await page.locator(`[id="${controlled}"]`).isVisible(), expanded === "true");
+              const content = page.locator(`[id="${controlled}"]`);
+              assert.equal(await content.isVisible(), count > 0);
+              if (count > 0) {
+                assert.equal(await content.locator("dt").count(), count);
+                if (kind === "Job column") {
+                  const contentBounds = await content.boundingBox();
+                  const toggleBounds = await disclosure.boundingBox();
+                  assert.ok(toggleBounds.y >= contentBounds.y + contentBounds.height,
+                    "Progressive reveal control must follow the revealed facts");
+                }
+              }
+              assert.deepEqual(await disclosure.evaluate(button => {
+                const rect = button.getBoundingClientRect();
+                return { width: rect.width, height: rect.height };
+              }), { width: 32, height: 32 });
             }
+            assert.equal(await disclosure.locator("..").evaluate(container => getComputedStyle(container).borderTopStyle), "none");
             assert.equal(await disclosure.evaluate(button => button.scrollWidth <= button.clientWidth), true);
             for (const dark of [false, true]) {
               await page.evaluate(dark => document.body.classList.toggle("dark-mode", dark), dark);
@@ -99,7 +118,10 @@ for (const browserType of workspaceBrowsers) {
               } finally {
                 await page.mouse.up();
               }
-              if (await disclosure.getAttribute("aria-expanded") === "true") await disclosure.press("Enter");
+              for (let remaining = counts.length; remaining > 0 && await disclosure.getAttribute("aria-expanded") === "true"; remaining--) {
+                await disclosure.press("Enter");
+              }
+              assert.equal(await disclosure.getAttribute("aria-expanded"), "false");
             }
             await page.evaluate(() => document.body.classList.remove("dark-mode"));
           }

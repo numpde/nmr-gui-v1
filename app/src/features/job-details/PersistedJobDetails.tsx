@@ -1,7 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 
-import { DetailFacts } from "../../ui/DetailFacts";
-import { InlineDisclosure } from "../../ui/InlineDisclosure";
+import { ProgressiveFacts } from "../../ui/ProgressiveFacts";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { JobDetailsCards } from "./JobDetailsCards";
 import { JobSummaryFacts, type JobSummary } from "./JobSummaryFacts";
@@ -44,54 +43,15 @@ type PersistedJobFacts = JobSummary & Readonly<{
 }>;
 
 function AdditionalJobFacts({ facts }: Readonly<{ facts: PersistedJobFacts }>) {
-  return <InlineDisclosure label="Additional Job details">
-    <DetailFacts>
-      <JobFact
-        label="Project"
-        value={facts.projectRef}
-        identifierLabel="Project reference"
-      />
-      <JobFact
-        label="Submitter"
-        value={facts.submitterRef}
-        identifierLabel="Submitter reference"
-      />
-      <JobFact
-        label="Operation"
-        value={facts.operationRef}
-        identifierLabel="Operation reference"
-      />
-      <JobFact
-        label="Request fingerprint"
-        value={facts.requestFingerprint}
-        identifierLabel="Request fingerprint"
-      />
-      <JobFact
-        label="Input fingerprint"
-        value={facts.specificationFingerprint}
-        identifierLabel="Specification fingerprint"
-      />
-    </DetailFacts>
-  </InlineDisclosure>;
-}
-
-function JobFact({
-  label,
-  value,
-  identifierLabel
-}: Readonly<{
-  label: string;
-  value: string;
-  identifierLabel: string;
-}>) {
-  return <>
-    <dt>{label}</dt>
-    <dd>
-      <OpaqueIdentifier
-        value={value}
-        label={identifierLabel}
-        copy="when-compacted"
-      />
-    </dd>
-  </>;
+  const entries = [
+    { label: "Project", value: facts.projectRef, identifierLabel: "Project reference" },
+    { label: "Submitter", value: facts.submitterRef, identifierLabel: "Submitter reference" },
+    { label: "Operation", value: facts.operationRef, identifierLabel: "Operation reference" },
+    { label: "Request fingerprint", value: facts.requestFingerprint, identifierLabel: "Request fingerprint" },
+    { label: "Input fingerprint", value: facts.specificationFingerprint, identifierLabel: "Specification fingerprint" }
+  ];
+  return <ProgressiveFacts key={facts.jobRef} label="Additional Job details" facts={entries.map(entry => ({
+    label: entry.label,
+    value: <OpaqueIdentifier value={entry.value} label={entry.identifierLabel} copy="when-compacted" />
+  }))} />;
 }

@@ -1,5 +1,6 @@
 import "./disclosure-button.css";
 
+/** The next action can still expand content that is already partially revealed. */
 export function DisclosureButton({
   label,
   contentId,
