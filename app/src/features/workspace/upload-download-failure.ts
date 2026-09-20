@@ -13,6 +13,7 @@ export function uploadDownloadFailure(stage: "blocked" | "open" | "prepare" | "a
   return { status: "failed" as const, message: messages[stage] };
 }
 
+/** Preserve the API's specific remedy; add a fresh-access retry only for a locally explained failure. */
 export function uploadDownloadAccessFailure(failure: SignedJsonMutationFailure, secrets: readonly string[]) {
   const explanation = redactText(failure.message, secrets);
   return { status: "failed" as const, message: failure.evidence === undefined || failure.evidence.problemSource === "fallback"

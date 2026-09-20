@@ -1,5 +1,5 @@
+/** Validates API-issued attachment access; the browser retrieves bytes from the store. */
 import { isUploadFilename, isUploadMediaType } from "./upload-presentation";
-/** Obtains a transient bearer; byte retrieval is a separate store operation. */
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 import { requirePublicApiOperation, requirePublicComponentSchemaId, requirePublicStringSchemaContract, readPublicStringShape, matchesPublicStringShape, PUBLIC_CONTRACT_SOURCE } from "./public-contract-source";
@@ -33,6 +33,7 @@ export type UploadDownloadAccessResult =
 export function buildUploadDownloadUrl(api: ApiClient, ref: UploadRef): string {
   return api.url(`/v1/uploads/${ref}/attachment-capability`);
 }
+/** Validate the full grant against the selected Upload before exposing only the native POST inputs. */
 export async function runUploadDownloadAccess(request: SignedBodylessPostRequest & Readonly<{ upload: UploadMetadata }>,
   fetchImpl: typeof fetch = globalThis.fetch): Promise<UploadDownloadAccessResult> {
   const upload = request.upload;

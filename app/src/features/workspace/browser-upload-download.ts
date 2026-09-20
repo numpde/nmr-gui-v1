@@ -12,6 +12,7 @@ export function openUploadDownload(): UploadDownloadOpening {
   const status = document.createElement("p");
   status.textContent = "Requesting access to the file. You can keep using the workspace.";
   document.body.replaceChildren(heading, status);
+  // Navigation transfers ownership to the user; never submit into or close their replacement document.
   const ownsDocument = () => {
     try { return !tab.closed && tab.document === document; }
     catch (error) {
