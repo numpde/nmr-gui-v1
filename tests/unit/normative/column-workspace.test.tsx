@@ -1008,7 +1008,7 @@ describe("ColumnWorkspace", () => {
       .getAttribute("aria-disabled")).toBe("true");
     view.rerender(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
     const moreJobDetails = within(jobDetails).getByRole("button", {
-      name: "Show more Additional Job details"
+      name: "Additional Job details"
     });
     expect(moreJobDetails.getAttribute("title")).toBe(moreJobDetails.getAttribute("aria-label"));
     expect(moreJobDetails.getAttribute("aria-expanded")).toBe("false");
@@ -1017,7 +1017,7 @@ describe("ColumnWorkspace", () => {
       name: "Additional Job details"
     });
     const lessJobDetails = within(jobDetails).getByRole("button", {
-      name: "Show less Additional Job details"
+      name: "Additional Job details"
     });
     expect(lessJobDetails).toBe(moreJobDetails);
     expect(lessJobDetails.getAttribute("title")).toBe(lessJobDetails.getAttribute("aria-label"));
@@ -1046,7 +1046,7 @@ describe("ColumnWorkspace", () => {
     });
     expect(within(jobDetails).getByText("Created reference job")).toBeTruthy();
     expect(within(jobDetails).getByRole("button", {
-      name: "Show more Additional Job details"
+      name: "Additional Job details"
     })).toBeTruthy();
     renderStateUpdate({ status: "idle" });
     const cancellationTarget = {
@@ -1615,7 +1615,7 @@ describe("ColumnWorkspace", () => {
     expect(within(resultLink).getByText(provider)).toBeTruthy();
     expect(within(resultLink).getByText("42 bytes")).toBeTruthy();
     expect(within(resultCard).getByRole("button", {
-      name: "Show more Additional Result details"
+      name: "Additional Result details"
     })).toBeTruthy();
     const copyResultReference = within(resultCard).getByRole("button", {
       name: "Copy Result reference"

@@ -281,7 +281,7 @@ test(`${browserType.name()}: column workspace keeps stable column and action lay
       const disclosure = document.createElement("div");
       disclosure.className = "inline-disclosure";
       const disclosureToggle = document.createElement("button");
-      disclosureToggle.className = "inline-disclosure__toggle";
+      disclosureToggle.className = "disclosure-button";
       disclosureToggle.textContent = "Details";
       disclosure.append(disclosureToggle);
       card.append(link, copy, disclosure);

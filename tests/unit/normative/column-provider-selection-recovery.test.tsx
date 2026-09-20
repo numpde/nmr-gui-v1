@@ -24,7 +24,7 @@ it("identifies the original Provider recovery authority even with no selected Jo
   expect(screen.getByText(/Open Details for the Job, API and Project/)).toBeTruthy();
   expect(screen.getByText("The provider update may have been saved.")).toBeTruthy();
   expect(screen.getByText(/Could not check the saved providers: API unavailable/)).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Show more Provider recovery" }));
+  fireEvent.click(screen.getByRole("button", { name: "Provider recovery" }));
   for (const ref of [scope.jobRef, scope.projectRef, scope.principalRef]) {
     expect(screen.getByLabelText(ref)).toBeTruthy();
   }

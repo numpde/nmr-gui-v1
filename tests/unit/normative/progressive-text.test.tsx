@@ -34,9 +34,13 @@ describe("ProgressiveText", () => {
     expect(reveal.getAttribute("aria-controls")).toBe(content.id);
     expect(reveal.getAttribute("title")).toBe(reveal.getAttribute("aria-label"));
     expect(reveal.getAttribute("aria-expanded")).toBe("false");
+    expect(reveal.textContent).toBe("");
 
     reveal.focus();
     fireEvent.click(reveal);
+    expect(reveal.textContent).toBe("");
+    expect(reveal.getAttribute("aria-expanded")).toBe("true");
+    expect(reveal.querySelector("svg")?.getAttribute("data-action")).toBe("expand");
     fireEvent.click(reveal);
     fireEvent.click(reveal);
     expect(screen.getByRole("button", {
@@ -45,6 +49,7 @@ describe("ProgressiveText", () => {
     expect(document.activeElement).toBe(reveal);
     expect(reveal.getAttribute("title")).toBe(reveal.getAttribute("aria-label"));
     expect(reveal.getAttribute("aria-expanded")).toBe("true");
+    expect(reveal.textContent).toBe("");
 
     fireEvent.click(reveal);
     expect(screen.getByRole("button", {
@@ -52,6 +57,7 @@ describe("ProgressiveText", () => {
     })).toBe(reveal);
     expect(reveal.getAttribute("title")).toBe(reveal.getAttribute("aria-label"));
     expect(reveal.getAttribute("aria-expanded")).toBe("false");
+    expect(reveal.textContent).toBe("");
 
     view.rerender(
       <ProgressiveText text="Brief text" label="provider report" />
@@ -90,5 +96,6 @@ describe("ProgressiveText", () => {
       name: "Show less of Project description"
     })).toBe(reveal);
     expect(reveal.getAttribute("aria-expanded")).toBe("true");
+    expect(reveal.textContent).toBe("");
   });
 });

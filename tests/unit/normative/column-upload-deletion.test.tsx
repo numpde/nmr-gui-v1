@@ -71,7 +71,7 @@ it("keeps earlier uncertainty visible but disables deletion retry for a purging 
   expect(retry.disabled).toBe(true);
   expect(screen.getByText("Retry is unavailable for this response. The deletion remains unconfirmed.")).toBeTruthy();
   expect(screen.getByText(recovery.message).closest("section")?.hidden).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "Show more Deletion recovery" }));
+  fireEvent.click(screen.getByRole("button", { name: "Deletion recovery" }));
   expect(screen.queryByText(/Retry with this user/)).toBeNull();
   fireEvent.click(retry);
   expect(f.commands.retry).not.toHaveBeenCalled();

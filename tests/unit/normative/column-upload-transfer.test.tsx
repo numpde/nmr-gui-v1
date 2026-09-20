@@ -121,7 +121,7 @@ it.each(["upload_transfer_publish_effect_uncertain", "upload_transfer_filesystem
   expect(check.disabled).toBe(true);
   const reported = controller.read();
   if (reported.status !== "recovery") throw new Error("Expected recovery.");
-  fireEvent.click(screen.getByRole("button", { name: "Show more Upload recovery" }));
+  fireEvent.click(screen.getByRole("button", { name: "Upload recovery" }));
   expect(screen.getByText(reported.failure.message)).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
   fireEvent.click(check);

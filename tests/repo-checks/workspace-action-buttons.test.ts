@@ -5,9 +5,10 @@ import { describe, expect, it } from "vitest";
 import { allFiles } from "./workspace-architecture/inspection";
 
 // These owners render content choices or specialized input/presentation primitives.
-// Ordinary actions, including recovery and disclosure, must use SymbolButton.
+// Commands use SymbolButton; content disclosures use DisclosureButton.
 const nativeOwners = new Map([
   ["ui/AdmittedButton.tsx:AdmittedButton", "admission primitive"],
+  ["ui/DisclosureButton.tsx:DisclosureButton", "unboxed content disclosure"],
   ["ui/CopyValueButton.tsx:CopyValueButton", "compact copy control with live feedback"],
   ["ui/ThemeToggle.tsx:ThemeToggle", "theme preference"],
   ["features/workspace/WorkspaceColumnNavigationControl.tsx:WorkspaceColumnNavigationControl", "navigation preference"],
@@ -80,6 +81,13 @@ function violations(source: string, file: string, counts?: Map<string, number>):
         if (identity !== "ui/AdmittedButton.tsx:AdmittedButton" && !nonemptyDeclaration(finalAttribute(node, "title"))) {
           report("Declare a nonempty tooltip after spreads on this native control.");
         }
+        if (identity === "ui/DisclosureButton.tsx:DisclosureButton" && ts.isJsxOpeningElement(node) && containsWordLabel(node.parent)) {
+          report("Disclosures display a chevron; their contextual name belongs in the accessible label and tooltip.");
+        }
+        if (identity === "ui/DisclosureButton.tsx:DisclosureButton" &&
+          (finalAttribute(node, "aria-expanded") === undefined || !nonemptyDeclaration(finalAttribute(node, "aria-controls")))) {
+          report("Disclosures must declare their expansion state and controlled content.");
+        }
         if (identity.endsWith(":ResultPreview") && finalAttribute(node, "role")?.initializer?.getText() !== '"tab"') {
           report("Only result tabs are native buttons in ResultPreview.");
         }
@@ -87,13 +95,16 @@ function violations(source: string, file: string, counts?: Map<string, number>):
       if (component === "AdmittedButton" && identity !== "ui/SymbolButton.tsx:SymbolButton") {
         report("Use SymbolButton rather than bypassing its icon, accessible name, and tooltip.");
       }
-      if (component === "SymbolButton") {
+      if (component === "SymbolButton" && finalAttribute(node, "aria-expanded") !== undefined) {
+        report("Use DisclosureButton for content disclosure.");
+      }
+      if (component === "SymbolButton" || component === "DisclosureButton") {
         // The compiler checks required props through spreads. Direct declarations
         // must not erase the label/tooltip contract with a known empty value.
         for (const attr of node.attributes.properties) {
           if (!ts.isJsxAttribute(attr)) continue;
           const name = attr.name.getText();
-          if ((name === "label" || name === "tooltip" || name === "symbol") && !nonemptyDeclaration(attr)) report(`Do not provide an empty ${name}.`);
+          if ((name === "label" || name === "contentId" || name === "tooltip" || name === "symbol") && !nonemptyDeclaration(attr)) report(`Do not provide an empty ${name}.`);
           if (name === "symbol" && containsWordLabel(attr.initializer)) {
             report("The symbol must be an icon, not a visible word label.");
           }
@@ -128,7 +139,18 @@ describe("workspace action presentation policy", () => {
     expect(violations('function Other() { return <button title="Save">Save</button>; }', file)).not.toEqual([]);
   });
 
-  it("requires shared icons and tooltip declarations throughout the workspace", () => {
+  it("permits content disclosures only through the shared semantic primitive", () => {
+    const file = "ui/DisclosureButton.tsx";
+    expect(violations('<SymbolButton label="Details" symbol="↓" aria-expanded={false} />', "features/workspace/Example.tsx")).not.toEqual([]);
+    expect(violations('function DisclosureButton() { return <button title="Details">Details</button>; }', file)).not.toEqual([]);
+    expect(violations('function DisclosureButton() { return <button title="Details" aria-expanded={false} aria-controls="facts"><svg /></button>; }', file)).toEqual([]);
+    expect(violations('<DisclosureButton label="Details" contentId="facts" expanded={false} action="expand" onClick={toggle} />', "features/workspace/Example.tsx")).toEqual([]);
+    expect(violations('function DisclosureButton() { return <button title="Details" aria-expanded={false} aria-controls="facts"><span>Details</span></button>; }', file)).not.toEqual([]);
+    expect(violations('<DisclosureButton label="" />', "features/workspace/Example.tsx")).not.toEqual([]);
+    expect(violations('<DisclosureButton contentId="" />', "features/workspace/Example.tsx")).not.toEqual([]);
+  });
+
+  it("requires shared action and disclosure presentation with tooltips throughout the workspace", () => {
     const root = join(process.cwd(), "src");
     const files = ["features/workspace", "ui"].flatMap(dir => allFiles(join(root, dir))).filter(file => file.endsWith(".tsx"));
     expect(files.length).toBeGreaterThan(0);

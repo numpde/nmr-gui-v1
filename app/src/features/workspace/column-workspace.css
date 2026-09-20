@@ -131,7 +131,8 @@
 
 .column-workspace-root :where(
   button:not(.preference-control):not(
-    .copy-value-button
+    .copy-value-button,
+    .disclosure-button
   ),
   .file-picker
 ) {
@@ -156,7 +157,8 @@
 ):not(
   .column-workspace__card-activation
 ):not(
-  .copy-value-button
+  .copy-value-button,
+  .disclosure-button
 ):not(:disabled):not([aria-disabled="true"]):hover {
   box-shadow: 0 2px 5px rgb(23 32 51 / 20%);
 }
@@ -166,7 +168,8 @@
 ):not(
   .column-workspace__card-activation
 ):not(
-  .copy-value-button
+  .copy-value-button,
+  .disclosure-button
 ):not(:disabled):not([aria-disabled="true"]):active {
   box-shadow: inset 0 0 0 1px rgb(23 32 51 / 20%);
   transform: translateY(1px);
@@ -178,7 +181,8 @@
 ):not(
   .column-workspace__card-activation
 ):not(
-  .copy-value-button
+  .copy-value-button,
+  .disclosure-button
 ):focus-visible,
 .column-workspace-root .file-picker:has(input:focus-visible),
 .column-upload-form[data-file-drag="true"],
