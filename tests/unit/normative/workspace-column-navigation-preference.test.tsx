@@ -18,6 +18,20 @@ afterEach(() => {
 });
 
 describe("workspace column navigation preference", () => {
+  it("persists the state selected by scrolling", () => {
+    const view = render(<PreferenceHarness scope={firstUser} />);
+    const control = screen.getByRole("button");
+    fireEvent.wheel(control, { deltaY: -1 });
+    fireEvent.wheel(control, { deltaY: -1 });
+    expect(control.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.wheel(control, { deltaY: 1 });
+    expect(control.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.wheel(control, { deltaY: -1 });
+    view.unmount();
+    render(<PreferenceHarness scope={firstUser} />);
+    expect(screen.getByRole("button").getAttribute("aria-pressed")).toBe("false");
+  });
+
   it("restores one user's setting without changing another user's default", () => {
     const view = render(<PreferenceHarness scope={firstUser} />);
     let control = screen.getByRole("button", {
@@ -43,10 +57,10 @@ describe("workspace column navigation preference", () => {
 });
 
 function PreferenceHarness({ scope }: Readonly<{ scope: ScopedPreferenceScope }>) {
-  const [enabled, toggle] = useWorkspaceColumnNavigationPreference(scope);
+  const [enabled, setEnabled] = useWorkspaceColumnNavigationPreference(scope);
   return <WorkspaceColumnNavigationControl
     enabled={enabled}
-    onToggle={toggle}
+    onChange={setEnabled}
   />;
 }
 

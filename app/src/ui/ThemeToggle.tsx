@@ -1,10 +1,29 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { THEME_KEY, type ThemeMode, parseThemeSetting, readThemeSetting, setTheme } from "./theme";
+import { usePreferenceWheel } from "./use-preference-wheel";
+
+const THEME_MODES: readonly ThemeMode[] = ["system", "light", "dark"];
 
 export default function ThemeToggle() {
   const [mode, setMode] = useState<ThemeMode>(() => {
     return readThemeSetting() ?? "system";
+  });
+
+  const requestedMode = useRef(mode);
+  const control = useRef<HTMLButtonElement>(null);
+
+  function changeMode(nextMode: ThemeMode): void {
+    if (nextMode === requestedMode.current) return;
+    requestedMode.current = nextMode;
+    setMode(nextMode);
+    setTheme(nextMode);
+  }
+
+  usePreferenceWheel(control, (direction) => {
+    const index = THEME_MODES.indexOf(requestedMode.current);
+    const nextIndex = Math.max(0, Math.min(THEME_MODES.length - 1, index + direction));
+    changeMode(THEME_MODES[nextIndex]!);
   });
 
   useEffect(() => {
@@ -13,7 +32,8 @@ export default function ThemeToggle() {
         return;
       }
 
-      setMode(parseThemeSetting(event.newValue) ?? "system");
+      requestedMode.current = parseThemeSetting(event.newValue) ?? "system";
+      setMode(requestedMode.current);
     };
 
     window.addEventListener("storage", handleStorage);
@@ -21,13 +41,12 @@ export default function ThemeToggle() {
   }, []);
 
   const onClick = () => {
-    const nextMode = cycleThemeMode(mode);
-    setMode(nextMode);
-    setTheme(nextMode);
+    changeMode(cycleThemeMode(requestedMode.current));
   };
 
   return (
     <button
+      ref={control}
       type="button"
       className="theme-toggle theme-toggle-button"
       aria-label={`Theme mode ${mode}. Activate ${cycleThemeMode(mode)}.`}
@@ -41,15 +60,7 @@ export default function ThemeToggle() {
 }
 
 function cycleThemeMode(mode: ThemeMode): ThemeMode {
-  if (mode === "system") {
-    return "light";
-  }
-
-  if (mode === "light") {
-    return "dark";
-  }
-
-  return "system";
+  return THEME_MODES[(THEME_MODES.indexOf(mode) + 1) % THEME_MODES.length]!;
 }
 
 function themeIcon(mode: ThemeMode): JSX.Element {

@@ -1,18 +1,26 @@
+import { useRef } from "react";
+
+import { usePreferenceWheel } from "../../ui/use-preference-wheel";
+
 export function WorkspaceColumnNavigationControl({
   enabled,
-  onToggle
+  onChange
 }: Readonly<{
   enabled: boolean;
-  onToggle: () => void;
+  onChange: (enabled: boolean) => void;
 }>) {
+  const control = useRef<HTMLButtonElement>(null);
+  usePreferenceWheel(control, (direction) => onChange(direction > 0));
+
   return (
     <button
+      ref={control}
       className="preference-control workspace-column-navigation-control"
       type="button"
       aria-label="Automatically reveal relevant columns"
       aria-pressed={enabled}
       title={`Automatic column reveal: ${enabled ? "on" : "off"}`}
-      onClick={onToggle}
+      onClick={() => onChange(!enabled)}
     >
       <ColumnNavigationIcon enabled={enabled} />
     </button>

@@ -8,6 +8,8 @@ import {
   useRef
 } from "react";
 
+import { usePreferenceWheel } from "./use-preference-wheel";
+
 import "./preference-controls.css";
 
 type NumericPreferenceRequest = Readonly<{
@@ -129,19 +131,9 @@ export function NumericPreferenceControl({
     latest.current.onCommit?.();
   }, [publishRequestedValue]);
 
-  useEffect(() => {
-    const element = control.current;
-    if (element === null) return;
-    function changeWithWheel(event: WheelEvent): void {
-      if (event.deltaY === 0) return;
-      event.preventDefault();
-      requestValue(
-        requestedValue.current + Math.sign(event.deltaY) * coarseStep
-      );
-    }
-    element.addEventListener("wheel", changeWithWheel, { passive: false });
-    return () => element.removeEventListener("wheel", changeWithWheel);
-  }, [coarseStep, requestValue]);
+  usePreferenceWheel(control, (direction) => {
+    requestValue(requestedValue.current + direction * coarseStep);
+  });
 
   useEffect(() => {
     window.addEventListener("pagehide", commitRequestedValue);

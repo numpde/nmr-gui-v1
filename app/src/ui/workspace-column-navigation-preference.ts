@@ -16,17 +16,16 @@ const workspaceColumnNavigationPreference = {
 
 export function useWorkspaceColumnNavigationPreference(
   scope: ScopedPreferenceScope | null
-): readonly [boolean, () => void] {
+): readonly [boolean, (enabled: boolean) => void] {
   const [stored, setStored] = useScopedIntegerPreference(
     scope,
     workspaceColumnNavigationPreference
   );
   const enabled = stored === ENABLED;
-  const toggle = () => {
-    const next = enabled ? DISABLED : ENABLED;
-    setStored(next);
+  const setEnabled = (nextEnabled: boolean) => {
+    setStored(nextEnabled ? ENABLED : DISABLED);
   };
-  return [enabled, toggle] as const;
+  return [enabled, setEnabled] as const;
 }
 
 function normalizePreference(value: number): number {

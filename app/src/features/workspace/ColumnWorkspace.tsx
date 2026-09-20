@@ -172,7 +172,7 @@ export const ColumnWorkspaceView = forwardRef<
     setIdentityColorKey,
     commitIdentityColorKey
   ] = useIdentityColorKey(preferenceScope);
-  const [columnNavigationEnabled, toggleColumnNavigation] =
+  const [columnNavigationEnabled, setColumnNavigation] =
     useWorkspaceColumnNavigationPreference(preferenceScope);
   const workspaceViewportRef = useRef<HTMLElement>(null);
   const horizontalPan = useRef<{
@@ -199,9 +199,9 @@ export const ColumnWorkspaceView = forwardRef<
     }
   }, []);
 
-  function toggleAutomaticColumnReveal(): void {
+  function setAutomaticColumnReveal(enabled: boolean): void {
     cancelHorizontalMotion();
-    toggleColumnNavigation();
+    setColumnNavigation(enabled);
   }
 
   function revealRelevantColumn(
@@ -470,7 +470,7 @@ export const ColumnWorkspaceView = forwardRef<
           />
           <WorkspaceColumnNavigationControl
             enabled={columnNavigationEnabled}
-            onToggle={toggleAutomaticColumnReveal}
+            onChange={setAutomaticColumnReveal}
           />
         </PreferenceControlDock>
       )}
