@@ -14,6 +14,7 @@ import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { ColumnStateIndicator } from "./ColumnStateIndicator";
 import { sameSigningCredentialIdentity } from "./signing-credential-facts";
 import { useCredentialImportViewHandle } from "./use-credential-import-view-handle";
+import { CREDENTIAL_JSON_IMPORT_HINT } from "./credential-input-hints";
 import { ColumnArmedSymbolButton } from "./ColumnArmedSymbolButton";
 import { InteractiveCard } from "./InteractiveCard";
 import { SymbolButton } from "../../ui/SymbolButton";
@@ -199,6 +200,7 @@ export const ColumnCredential = forwardRef<
             <span>Credential JSON</span>
             <textarea
               className="column-credential__json-input"
+              placeholder={CREDENTIAL_JSON_IMPORT_HINT}
               ref={pasteInputRef}
               autoComplete="off"
               value={workflow.status === "closed" ? "" : workflow.draft}

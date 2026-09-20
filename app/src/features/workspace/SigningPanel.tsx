@@ -12,7 +12,7 @@ import type {
 } from "./credential-import-view";
 import { useCredentialImportViewHandle } from "./use-credential-import-view-handle";
 
-const CREDENTIAL_JSON_IMPORT_HINT = "Paste credential JSON";
+import { CREDENTIAL_JSON_IMPORT_HINT } from "./credential-input-hints";
 
 function rememberedCredentialValue(credential: SigningCredentialFacts): string {
   return `${credential.credentialId}\n${credential.publicKeyFingerprint}`;
