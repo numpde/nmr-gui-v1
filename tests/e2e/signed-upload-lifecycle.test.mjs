@@ -86,7 +86,7 @@ test("chromium: controlled Upload response loss, streaming and recovery", {
       const replay = await page.evaluate((ref) => window.uploadProof.finalize(ref), receipt.upload_ref);
       assert.deepEqual(replay, { uploadRef: receipt.upload_ref, byteLength: prepared.length, contentHash: archiveHash, replayed: true });
     }
-    t.diagnostic("Production Upload details published, downloaded exact bytes, handled cancellation during file closing, edited descriptions, and recovered publication. The file picker and close timing were controlled; writes used real filesystem streams.");
+    t.diagnostic("Production Upload details published, completed native downloads with exact bytes, cancelled before browser handoff, edited descriptions, and recovered publication. Browser download APIs were not replaced.");
 
     const jobRef = await page.evaluate(() => window.uploadProof.createJob());
     const jobReadSignatures = [];
