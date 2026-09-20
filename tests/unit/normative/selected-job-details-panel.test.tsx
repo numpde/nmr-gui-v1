@@ -178,9 +178,9 @@ describe("SelectedJobDetailsPanel", () => {
       descriptionUpdate: { kind: "preparing" }
     }))} actions={bound} />);
     expect(screen.getByRole("button", { name: "Save description" }).getAttribute("aria-busy")).toBe("true");
-    await user.click(screen.getByRole("button", {
-      name: "Cancel preparation"
-    }));
+    const cancel = screen.getByRole("button", { name: "Cancel preparation" });
+    expect(cancel.parentElement).toBe(screen.getByRole("button", { name: "Save description" }).parentElement);
+    await user.click(cancel);
     expect(onCancelDescriptionPreparation).toHaveBeenCalledOnce();
   });
 

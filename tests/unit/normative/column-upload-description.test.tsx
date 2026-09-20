@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { ColumnUploadDescription } from "../../../src/features/workspace/ColumnUploadDescription";
+import { ColumnUploadDescription, ColumnUploadDescriptionRecovery } from "../../../src/features/workspace/ColumnUploadDescription";
 import type { UploadMetadata } from "../../../src/api/upload-metadata";
 import type { SelectedUploadTarget } from "../../../src/features/workspace/selected-upload-state";
 import type { UploadDescriptionState } from "../../../src/features/workspace/upload-description-state";
@@ -66,4 +66,31 @@ it("lets an explicit invalid submission reach its validation owner and focuses t
   expect(document.activeElement).toBe(input);
   expect(input.getAttribute("aria-invalid")).toBe("true");
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it.each(["preparing", "running"] as const)("keeps %s interruption beside Save and Reset", (status) => {
+  const state = { status, target, base: upload, description: "Updated" } as const;
+  render(<ColumnUploadDescription target={target} upload={upload} commands={commands} state={state} ready
+    recoveryControls={<ColumnUploadDescriptionRecovery state={state} scope={target.scope} ready reading={false}
+      commands={commands} reads={{ select: vi.fn(), refresh: vi.fn() }} inline />} />);
+  const stop = screen.getByRole("button", { name: status === "preparing" ? "Cancel preparation" : "Stop waiting" });
+  expect(stop.parentElement).toBe(screen.getByRole("button", { name: "Save description" }).parentElement);
+  fireEvent.click(stop);
+  expect(commands.interrupt).toHaveBeenCalledExactlyOnceWith(state);
+});
+
+it("keeps the active resource interruption reachable after credential replacement", () => {
+  const state = { status: "running", target, base: upload, description: "Updated" } as const;
+  const newTarget = { ...target, scope: { ...target.scope, credentialRevision: 2 } };
+  render(<ColumnUploadDescription target={newTarget} upload={upload} commands={commands} state={state} ready />);
+  fireEvent.click(screen.getByRole("button", { name: "Stop waiting" }));
+  expect(commands.interrupt).toHaveBeenCalledExactlyOnceWith(state);
+});
+
+it("keeps interruption in the recovery card when another Upload is displayed", () => {
+  const state = { status: "preparing", target, base: upload, description: "Updated" } as const;
+  render(<ColumnUploadDescriptionRecovery state={state} scope={target.scope} ready reading={false}
+    commands={commands} reads={{ select: vi.fn(), refresh: vi.fn() }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel preparation" }));
+  expect(commands.interrupt).toHaveBeenCalledExactlyOnceWith(state);
 });

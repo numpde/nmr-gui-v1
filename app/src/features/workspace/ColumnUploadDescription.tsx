@@ -2,7 +2,7 @@ import { StatusIcon } from "../../ui/StatusDisplay";
 import type { ReactNode } from "react";
 import { InlineDisclosure } from "../../ui/InlineDisclosure";
 import { DetailCardActions } from "../../ui/DetailCardHeader";
-import { ColumnOperationInterruptionButton } from "./ColumnOperationInterruptionButton";
+import { OperationInterruptionButton } from "../../ui/OperationInterruptionButton";
 import { DescriptionEditor } from "../../ui/DescriptionEditor";
 import type { UploadMetadata } from "../../api/upload-metadata";
 import { isUploadDescription } from "../../api/upload-metadata";
@@ -11,7 +11,7 @@ import { DetailCardContent } from "../../ui/DetailCardContent";
 import { DetailCardHeader } from "../../ui/DetailCardHeader";
 import { DetailFacts } from "../../ui/DetailFacts";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
-import { sameUploadTarget, type SelectedUploadTarget } from "./selected-upload-state";
+import { sameUploadResource, sameUploadTarget, type SelectedUploadTarget } from "./selected-upload-state";
 import { uploadDescriptionIsActive, type UploadDescriptionState } from "./upload-description-state";
 import type { ProjectRequestScope } from "./project-request-scope";
 import type { WorkspaceCommands } from "./workspace-view";
@@ -34,6 +34,9 @@ export function ColumnUploadDescription({ state, target, upload, ready, commands
     busy={matching !== null && busy} saveDisabled={!ready || busy || recovery || !editor.changed}
     resetDisabled={(matching !== null && (busy || recovery)) || !editor.changed}
     save={() => commands.save(target, editor.draft)} reset={editor.resetDraft}
+    interruption={state.status !== "idle" && sameUploadResource(state.target, target) && busy ? {
+      label: uploadDescriptionInterruptionLabel(state), onClick: () => commands.interrupt(state)
+    } : undefined}
     restoreAttempted={matching?.status === "observed" && matching.description !== editor.draft
       ? () => editor.changeDraft(matching.description) : null}
   >
@@ -51,6 +54,7 @@ export function ColumnUploadDescriptionRecovery({ state, scope, ready, commands,
   const sameContext = scope !== undefined && scope.apiOrigin === state.target.scope.apiOrigin &&
     scope.principalRef === state.target.scope.principalRef && scope.projectRef === state.target.scope.projectRef;
   const busy = uploadDescriptionIsActive(state);
+  if (inline && busy) return null;
   const content = <>
     {state.status === "unconfirmed" || state.status === "observed" ? <>
       <p>{state.status === "unconfirmed" ? "The earlier save is unconfirmed. Read the current description before saving again."
@@ -68,8 +72,8 @@ export function ColumnUploadDescriptionRecovery({ state, scope, ready, commands,
       {state.status === "unconfirmed" || state.status === "observed" ?
         <button type="button" disabled={!ready || !sameContext || reading} aria-busy={reading}
           onClick={() => scope !== undefined && reads.select({ ...state.target, scope })}>Read current description</button> : null}
-      {busy ? <ColumnOperationInterruptionButton
-        label={state.status === "preparing" ? "Cancel preparation" : "Stop waiting"}
+      {busy ? <OperationInterruptionButton
+        label={uploadDescriptionInterruptionLabel(state)}
         onClick={() => commands.interrupt(state)}
       /> : <button type="button" onClick={() => commands.discard(state)}>Forget description recovery</button>}
     </DetailCardActions>
@@ -79,4 +83,8 @@ export function ColumnUploadDescriptionRecovery({ state, scope, ready, commands,
     <ColumnOpaqueIdentifier value={state.target.uploadRef} label="Description update Upload" />
     {content}
   </DetailCardContent></DetailCard>;
+}
+
+function uploadDescriptionInterruptionLabel(state: UploadDescriptionState): string {
+  return state.status === "preparing" ? "Cancel preparation" : "Stop waiting";
 }

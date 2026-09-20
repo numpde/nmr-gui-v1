@@ -4,11 +4,12 @@ import { JOB_DESCRIPTION_HINT } from "./job-input-hints";
 import type { SelectedJobDescriptionEditor } from "./use-selected-job-description-editor";
 
 /** Binds the shared field to Job editing policy; parents retain draft lifetime and recovery layout. */
-export function JobDescriptionEditor({ editor, savedDescription, statusId, onSave, children }: Readonly<{
+export function JobDescriptionEditor({ editor, savedDescription, statusId, onSave, onCancelPreparation, children }: Readonly<{
   editor: SelectedJobDescriptionEditor;
   savedDescription: string;
   statusId: string;
   onSave: (description: string) => void;
+  onCancelPreparation?: (() => void) | undefined;
   children: ReactNode;
 }>) {
   return <DescriptionEditor
@@ -18,6 +19,8 @@ export function JobDescriptionEditor({ editor, savedDescription, statusId, onSav
     {...(editor.remoteChanged ? { remoteDescription: savedDescription } : {})}
     busy={editor.busy} saveDisabled={editor.saveDisabled} resetDisabled={!editor.changed || editor.busy}
     save={() => onSave(editor.draft)} reset={editor.resetDraft}
+    interruption={onCancelPreparation === undefined ? undefined
+      : { label: "Cancel preparation", onClick: onCancelPreparation }}
     restoreAttempted={editor.restoreAttempted}
   >{children}</DescriptionEditor>;
 }

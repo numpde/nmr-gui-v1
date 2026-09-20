@@ -1,6 +1,6 @@
 import { DetailCardHeader, DetailCardActions } from "../../ui/DetailCardHeader";
 import { StatusIcon } from "../../ui/StatusDisplay";
-import { ColumnOperationInterruptionButton } from "./ColumnOperationInterruptionButton";
+import { OperationInterruptionButton } from "../../ui/OperationInterruptionButton";
 import type { SelectedUploadState } from "./selected-upload-state";
 import { uploadDownloadIsActive, type UploadDownloadState } from "./upload-download-state";
 import { uploadDeletionTargets, type UploadDeletionState } from "./upload-deletion-state";
@@ -42,7 +42,7 @@ export function ColumnUploadDownload({ state, commands }: Readonly<{
     <ColumnOpaqueIdentifier value={state.attempt.target.uploadRef} label="Download Upload reference" />
     <p role="status">Requesting download access.</p>
     <DetailCardActions>
-      <ColumnOperationInterruptionButton label="Cancel download" onClick={commands.cancel} />
+      <OperationInterruptionButton label="Cancel download" onClick={commands.cancel} />
     </DetailCardActions>
   </DetailCardContent></DetailCard>;
 }

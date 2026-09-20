@@ -168,17 +168,9 @@ function SelectedJobDescriptionEditor({
         </p>
       ) : null}
       <JobDescriptionEditor editor={editor} savedDescription={selected.currentDescription}
-        statusId="job-description-status" onSave={actions.onSaveDescription}>
+        statusId="job-description-status" onSave={actions.onSaveDescription}
+        onCancelPreparation={preparing ? actions.onCancelDescriptionPreparation : undefined}>
         <div className="workflow-actions">
-          {preparing ? (
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={actions.onCancelDescriptionPreparation}
-            >
-              Cancel preparation
-            </button>
-          ) : null}
           <span id="job-description-status" role="status">
             {editor.statusMessage}
           </span>

@@ -539,9 +539,9 @@ function ColumnJobDescriptionEditor({
 }>) {
   return (
     <JobDescriptionEditor editor={editor} savedDescription={selected.currentDescription}
-      statusId="column-job-description-status" onSave={actions.onSaveDescription}>
-      {selected.descriptionUpdate.kind === "preparing" ?
-        <button type="button" onClick={actions.onCancelDescriptionPreparation}>Cancel preparation</button> : null}
+      statusId="column-job-description-status" onSave={actions.onSaveDescription}
+      onCancelPreparation={selected.descriptionUpdate.kind === "preparing"
+        ? actions.onCancelDescriptionPreparation : undefined}>
       <span
         id="column-job-description-status"
         className="column-workspace__state-label"

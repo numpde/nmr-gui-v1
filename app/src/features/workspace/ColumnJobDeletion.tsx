@@ -5,7 +5,7 @@ import type {
   JobDeletionActions,
   JobDeletionView
 } from "./job-deletion-view";
-import { ColumnOperationInterruptionButton } from "./ColumnOperationInterruptionButton";
+import { OperationInterruptionButton } from "../../ui/OperationInterruptionButton";
 
 export function ColumnJobDeletion({
   model,
@@ -42,7 +42,7 @@ export function ColumnJobDeletion({
   }
   if (model.kind === "preparing") {
     return <ActionGroup>
-      <ColumnOperationInterruptionButton
+      <OperationInterruptionButton
         label={model.actionLabel}
         onClick={() => actions.onCancelPreparation(model.attempt)}
       />
@@ -50,7 +50,7 @@ export function ColumnJobDeletion({
   }
   if (model.kind === "running") {
     return <ActionGroup>
-      <ColumnOperationInterruptionButton
+      <OperationInterruptionButton
         label={model.actionLabel}
         onClick={() => actions.onStopWaiting(model.attempt)}
       />

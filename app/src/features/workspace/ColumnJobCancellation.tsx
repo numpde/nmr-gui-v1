@@ -9,7 +9,7 @@ import type {
 import { AdmittedButton } from "../../ui/AdmittedButton";
 import { SymbolButton } from "../../ui/SymbolButton";
 import { ColumnArmedSymbolButton } from "./ColumnArmedSymbolButton";
-import { ColumnOperationInterruptionButton } from "./ColumnOperationInterruptionButton";
+import { OperationInterruptionButton } from "../../ui/OperationInterruptionButton";
 
 type ColumnJobCancellationProps = JobCancellationPanelProps & Readonly<{
   showSelectedAction: boolean;
@@ -49,12 +49,12 @@ export function ColumnJobCancellation({
       {canBegin || confirming !== null || busy ? (
         <div className="column-workspace__actions">
           {preparing !== null ? (
-            <ColumnOperationInterruptionButton
+            <OperationInterruptionButton
               label={preparing.cancelLabel}
               onClick={actions.onCancelPreparation}
             />
           ) : running !== null ? (
-            <ColumnOperationInterruptionButton
+            <OperationInterruptionButton
               label="Stop waiting"
               onClick={actions.onStopWaiting}
             />

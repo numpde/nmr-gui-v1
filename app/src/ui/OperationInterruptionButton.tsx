@@ -1,6 +1,6 @@
-import { SymbolButton } from "../../ui/SymbolButton";
+import { SymbolButton } from "./SymbolButton";
 
-export function ColumnOperationInterruptionButton({
+export function OperationInterruptionButton({
   label,
   onClick
 }: Readonly<{

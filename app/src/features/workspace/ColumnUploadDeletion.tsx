@@ -7,7 +7,7 @@ import { DetailCardHeader } from "../../ui/DetailCardHeader";
 import { DetailFacts } from "../../ui/DetailFacts";
 import { StatusIcon } from "../../ui/StatusDisplay";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
-import { ColumnOperationInterruptionButton } from "./ColumnOperationInterruptionButton";
+import { OperationInterruptionButton } from "../../ui/OperationInterruptionButton";
 import { InlineDisclosure } from "../../ui/InlineDisclosure";
 import { uploadDeletionMatchesScope, type UploadDeletionState } from "./upload-deletion-state";
 import type { ProjectRequestScope } from "./project-request-scope";
@@ -27,7 +27,7 @@ export function ColumnUploadDeletion({ state, scope, ready, commands }: Readonly
       <DetailCardHeader accessory={state.status === "unconfirmed" ? null : <StatusIcon mark="progress" label="Deleting Upload" />}>
         <strong><ColumnOpaqueIdentifier value={state.target.upload.uploadRef} label="Upload reference" /></strong>
       </DetailCardHeader>
-      {state.status !== "unconfirmed" ? <ColumnOperationInterruptionButton
+      {state.status !== "unconfirmed" ? <OperationInterruptionButton
         label={state.status === "preparing" ? "Cancel deletion preparation" : "Stop waiting for deletion"}
         onClick={() => commands.interrupt(state)} /> : <>
         <p>{state.retry === "blocked"
