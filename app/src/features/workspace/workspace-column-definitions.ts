@@ -21,7 +21,7 @@ export const WORKSPACE_COLUMN_DEFINITIONS = {
   },
   "upload-details": {
     title: "Upload details",
-    description: "View a project file and manage its description and stored bytes."
+    description: "Prepare a new upload, or review details and available actions for an existing upload."
   },
   jobs: {
     title: "Jobs",
@@ -29,7 +29,7 @@ export const WORKSPACE_COLUMN_DEFINITIONS = {
   },
   "job-details": {
     title: "Job details",
-    description: "After creation, the job’s editable settings are its description, provider selection, and state."
+    description: "Prepare a new job, or review details and available actions for an existing job."
   },
   attempts: {
     title: "Attempts",
