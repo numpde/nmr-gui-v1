@@ -1,25 +1,20 @@
 import assert from "node:assert/strict";
 import { createHash, X509Certificate } from "node:crypto";
-import { access, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { replaceSuccessResponse } from "./response-loss.mjs";
 import { qualifyUploadDeletion } from "./signed-upload-deletion-proof.mjs";
 import { qualifyUploadNotificationFocus } from "./signed-upload-notification-proof.mjs";
 import { qualifyUploadDownloadCancellation } from "./signed-upload-cancellation-proof.mjs";
 import { chromium } from "playwright";
-import { build } from "vite";
-import { ZipReader, Uint8ArrayReader, Uint8ArrayWriter } from "@zip.js/zip.js";
+import { workspaceBrowsers } from "./workspace-browsers.mjs";
+import { readUploadScenario, openUploadWorkspace, prepareUpload, verifyUploadPublication, qualifyUploadDescription,
+  waitForSavedDescription, waitForVisibleColumn, requiredEnvironment, uploadSourceBytes } from "./signed-upload-workflow.mjs";
 
-test("browser publishes, recovers and attaches bytes against the real Upload store", {
+test("chromium: controlled Upload response loss, streaming and recovery", {
   timeout: 90_000
 }, async (t) => {
-  assert.equal(process.env.NMR_SIGNED_JOB_LIFECYCLE_PROVIDER_CREDENTIAL, undefined);
-  assert.equal(process.env.NMR_SIGNED_JOB_LIFECYCLE_SIGN_REQUEST_EXAMPLE, undefined);
-  await assert.rejects(() => access("/run/nmr-lifecycle/provider-signing.private.json"), { code: "ENOENT" });
-  const origin = requiredEnvironment("NMR_SIGNED_JOB_LIFECYCLE_ORIGIN");
-  const credentialText = await readFile(
-    requiredEnvironment("NMR_SIGNED_JOB_LIFECYCLE_USER_CREDENTIAL"), "utf8"
-  );
+  const { origin, credentialText } = await readUploadScenario();
   const certificate = new X509Certificate(await readFile(
     requiredEnvironment("NMR_SIGNED_JOB_LIFECYCLE_TLS_CERTIFICATE")
   ));
@@ -31,28 +26,10 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
   });
   try {
     const page = await browser.newPage();
-    page.setDefaultTimeout(10_000);
-    page.setDefaultNavigationTimeout(10_000);
-    await page.goto(origin);
-    const fixtureUrl = `${origin}/__upload-proof.js`;
-    const fixtureCode = await browserFixtureBundle();
-    await page.route(fixtureUrl, (route) => route.fulfill({
-      contentType: "text/javascript", body: fixtureCode
-    }));
-    await page.addScriptTag({ url: fixtureUrl });
-    await page.evaluate(async (text) => {
-      window.uploadProof = await NmrUploadProof.createUploadProof(text);
-    }, credentialText);
+    await openUploadWorkspace(page, origin, credentialText);
 
-    // Include every byte value and cross common buffer boundaries.
-    const bytes = Buffer.from(Array.from({ length: 65_793 }, (_, index) => index % 256));
+    const bytes = uploadSourceBytes;
     const contentHash = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
-    await page.getByLabel("Credential JSON", { exact: true }).fill(credentialText);
-    await page.getByRole("button", { name: "Import", exact: true }).click();
-    await page.getByRole("button", { name: /^Show projects for / }).locator("..").click();
-    await page.getByRole("button", { name: "Select Project project:user-demo", exact: true }).waitFor();
-    await page.getByRole("button", { name: "Select Project project:user-demo", exact: true }).locator("..").click();
-    await page.locator('button[aria-busy="true"]').first().waitFor({ state: "detached" });
     const uploadsColumn = page.getByRole("region", { name: "Uploads", exact: true });
     const uploadDetails = page.getByRole("region", { name: "Upload details", exact: true });
     // Substitute the OS dialog only; the production downloader writes through a real filesystem stream.
@@ -64,28 +41,8 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
     });
     const guiUploadRefs = [];
     for (const losePublication of [false, true]) {
-      await uploadsColumn.getByRole("button", { name: "Add upload", exact: true }).click();
-      await waitForVisibleColumn(page, "upload-details");
-      await uploadDetails.getByLabel("Choose file to upload", { exact: true }).setInputFiles({
-        name: "gui-upload-proof.bin", mimeType: "application/octet-stream", buffer: bytes
-      });
-      await uploadDetails.getByLabel("New Upload description", { exact: true }).fill(
-        losePublication ? "GUI lost publication response" : "GUI byte proof"
-      );
-      await uploadDetails.getByRole("button", { name: "Upload file", exact: true }).and(page.locator(":enabled")).waitFor();
-      const prepared = Buffer.from(await uploadDetails.getByLabel("Choose file to upload", { exact: true }).evaluate(
-        async input => Array.from(new Uint8Array(await input.files[0].arrayBuffer()))
-      ));
-      const archive = new ZipReader(new Uint8ArrayReader(prepared), { useWebWorkers: false });
-      try {
-        const entries = await archive.getEntries();
-        assert.deepEqual(entries.map(entry => entry.filename), ["gui-upload-proof.bin"]);
-        assert.deepEqual(Buffer.from(await entries[0].getData(new Uint8ArrayWriter())), bytes);
-      } finally { await archive.close(); }
-      const archiveHash = `sha256:${createHash("sha256").update(prepared).digest("hex")}`;
-      await page.getByLabel("Upload proof file", { exact: true }).setInputFiles({
-        name: "expected-upload.zip", mimeType: "application/zip", buffer: prepared
-      });
+      const changedDescription = losePublication ? "GUI lost publication response" : "GUI byte proof";
+      const { prepared, archiveHash } = await prepareUpload(page, changedDescription);
       const submit = () => uploadDetails.getByRole("button", { name: "Upload file", exact: true }).click();
       const [response] = await Promise.all([
         page.waitForResponse((response) => response.request().method() === "POST" && response.url() === `${origin}/v1/uploads`),
@@ -101,14 +58,7 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
       assert.equal(response.status(), 201);
       const receipt = await response.json();
       guiUploadRefs.push(receipt.upload_ref);
-      await uploadsColumn.getByRole("button", { name: "Add upload", exact: true }).and(page.locator(":enabled")).waitFor();
-      assert.equal(await uploadDetails.getByRole("button", { name: "Upload file", exact: true }).count(), 0);
-      // Independent fixture reads follow the GUI's automatic refreshes, avoiding
-      // accidental admission contention outside the controlled retry scenario.
-      await page.locator('button[aria-busy="true"]').first().waitFor({ state: "detached" });
-      const metadata = await page.evaluate((ref) => window.uploadProof.readMetadata(ref), receipt.upload_ref);
-      assert.equal(metadata.content_hash, archiveHash);
-      assert.equal(metadata.byte_length, prepared.length);
+      await verifyUploadPublication(page, receipt.upload_ref, { prepared, archiveHash });
       await uploadDetails.getByRole("button", { name: "Download file", exact: true }).click();
       await page.getByRole("region", { name: "Notifications", exact: true }).getByText(`Upload ${receipt.upload_ref}: File saved.`, { exact: true }).waitFor();
       const downloaded = Buffer.from(await page.evaluate(async ref => {
@@ -119,26 +69,10 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
       assert.deepEqual(downloaded, prepared);
       assert.equal(`sha256:${createHash("sha256").update(downloaded).digest("hex")}`, archiveHash);
       if (!losePublication) await qualifyUploadDownloadCancellation({ page, uploadRef: receipt.upload_ref });
-      const changedDescription = losePublication ? "GUI lost publication response" : "GUI byte proof";
-      if (!losePublication) {
-        let invalidSaves = 0;
-        const countInvalidSave = request => {
-          if (request.method() === "PATCH" && request.url() === `${origin}/v1/uploads/${receipt.upload_ref}`) invalidSaves += 1;
-        };
-        page.on("request", countInvalidSave);
-        try {
-          const field = uploadDetails.getByLabel("Upload description", { exact: true });
-          await field.fill("invalid\u0000description");
-          await uploadDetails.getByRole("button", { name: "Save description", exact: true }).click();
-          await page.getByRole("region", { name: "Notifications", exact: true }).getByText(/Upload description is invalid/).waitFor();
-          assert.equal(await field.evaluate(element => document.activeElement === element), true);
-          assert.equal(invalidSaves, 0, "Invalid description must not reach signing transport.");
-          await qualifyUploadDetailsLayout(page, uploadDetails);
-        } finally { page.off("request", countInvalidSave); }
-      }
-      await uploadDetails.getByLabel("Upload description", { exact: true }).fill(`${changedDescription} updated`);
-      const saveDescription = () => uploadDetails.getByRole("button", { name: "Save description", exact: true }).click();
+      if (!losePublication) await qualifyUploadDescription(page, origin, receipt.upload_ref, changedDescription);
       if (losePublication) {
+        await uploadDetails.getByLabel("Upload description", { exact: true }).fill(`${changedDescription} updated`);
+        const saveDescription = () => uploadDetails.getByRole("button", { name: "Save description", exact: true }).click();
         let saves = 0;
         const countSave = request => {
           if (request.method() === "PATCH" && request.url() === `${origin}/v1/uploads/${receipt.upload_ref}`) saves += 1;
@@ -154,21 +88,14 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
           assert.equal(await uploadDetails.getByRole("button", { name: "Save description", exact: true }).isDisabled(), true);
           await uploadDetails.getByRole("button", { name: "Forget description recovery", exact: true }).click();
         } finally { page.off("request", countSave); }
-      } else await saveDescription();
-      await uploadDetails.locator('button[aria-label="Save description"][aria-busy="false"]').waitFor().catch(async error => {
-        console.error("Description save screen:", await uploadDetails.innerText(), await page.getByRole("region", { name: "Notifications", exact: true }).innerText());
-        throw error;
-      });
-      await uploadsColumn.getByText(`${changedDescription} updated`, { exact: true }).waitFor();
+      }
+      await waitForSavedDescription(page, `${changedDescription} updated`);
       if (!losePublication) await qualifyUploadNotificationFocus({ page, origin,
         uploadRef: receipt.upload_ref, description: `${changedDescription} updated` });
       // Restore the description used by the attachment assertions below.
       await uploadDetails.getByLabel("Upload description", { exact: true }).fill(changedDescription);
       await uploadDetails.getByRole("button", { name: "Save description", exact: true }).click();
-      await uploadDetails.locator('button[aria-label="Save description"][aria-busy="false"]').waitFor().catch(async error => {
-        console.error("Description save screen:", await uploadDetails.innerText(), await page.getByRole("region", { name: "Notifications", exact: true }).innerText());
-        throw error;
-      });
+      await waitForSavedDescription(page, changedDescription);
       await page.locator('button[aria-busy="true"]').first().waitFor({ state: "detached" });
       const replay = await page.evaluate((ref) => window.uploadProof.finalize(ref), receipt.upload_ref);
       assert.deepEqual(replay, { uploadRef: receipt.upload_ref, byteLength: prepared.length, contentHash: archiveHash, replayed: true });
@@ -273,73 +200,61 @@ test("browser publishes, recovers and attaches bytes against the real Upload sto
   }
 });
 
+for (const browserType of workspaceBrowsers) {
+  test(`${browserType.name()}: shared signed Upload workflow with native browser APIs`, { timeout: 60_000 }, async t => {
+    const { origin, credentialText } = await readUploadScenario();
+    const browser = await browserType.launch();
+    try {
+      // The isolated scenario owns a disposable TLS certificate; this context never reaches a live API.
+      const page = await browser.newPage({ ignoreHTTPSErrors: true });
+      await openUploadWorkspace(page, origin, credentialText);
+      const description = `Shared Upload workflow (${browserType.name()})`;
+      const archive = await prepareUpload(page, description);
+      const details = page.getByRole("region", { name: "Upload details", exact: true });
+      const [response] = await Promise.all([
+        page.waitForResponse(response => response.request().method() === "POST" && response.url() === `${origin}/v1/uploads`),
+        details.getByRole("button", { name: "Upload file", exact: true }).click()
+      ]);
+      assert.equal(response.status(), 201);
+      const { upload_ref: uploadRef } = await response.json();
+      await verifyUploadPublication(page, uploadRef, archive);
+      await qualifyNativeDownloadAvailability(page, origin, uploadRef, t);
+      await qualifyUploadDescription(page, origin, uploadRef, description);
+      t.diagnostic("The same archive, publication, local-edit, signed-save and layout assertions ran without replacing browser APIs. Fixture byte verification does not establish native file-download support.");
+    } finally { await browser.close(); }
+  });
+}
+
+/** Capability observation is distinct from successful saving through a substituted destination. */
+async function qualifyNativeDownloadAvailability(page, origin, uploadRef, t) {
+  const pickerAvailable = await page.evaluate(() => typeof window.showSaveFilePicker === "function");
+  if (pickerAvailable) {
+    t.diagnostic("Native save picker API is present. Headless availability coverage does not exercise the OS dialog or prove a native file save.");
+    return;
+  }
+  const details = page.getByRole("region", { name: "Upload details", exact: true });
+  let accessRequests = 0;
+  const countAccess = request => {
+    if (request.url() === `${origin}/v1/uploads/${uploadRef}/read-capability`) accessRequests += 1;
+  };
+  page.on("request", countAccess);
+  try {
+    await details.getByRole("button", { name: "Download file", exact: true }).click();
+    const notifications = page.getByRole("region", { name: "Notifications", exact: true });
+    const unavailable = notifications.getByText(/This browser cannot stream downloads to a file/);
+    await unavailable.waitFor();
+    assert.equal(accessRequests, 0, "Unavailable file saving must stop before requesting download access.");
+    assert.equal(await notifications.getByText(`Upload ${uploadRef}: File saved.`, { exact: true }).count(), 0);
+    await notifications.getByRole("button", { name: /Dismiss notification:.*This browser cannot stream downloads/ }).click();
+    await unavailable.waitFor({ state: "detached" });
+    t.diagnostic("PRODUCT GAP: native file download is unavailable. This checks truthful failure reporting and no access request, not successful downloading.");
+  } finally { page.off("request", countAccess); }
+}
+
 async function waitForSelectedUploads(region, references, descriptions) {
   await region.getByRole("button", { name: "Edit upload selection", exact: true }).waitFor();
   const selected = region.getByRole("list", { name: "Selected uploads", exact: true });
   assert.equal(await selected.getByRole("listitem").count(), references.length);
   assert.deepEqual((await selected.getByRole("listitem").evaluateAll((items) => items.map((item) => item.title))).sort(), references.slice().sort());
   for (const description of descriptions) await selected.getByText(description, { exact: true }).waitFor();
-}
-
-async function browserFixtureBundle() {
-  const results = await build({
-    configFile: false,
-    logLevel: "silent",
-    build: {
-      write: false,
-      minify: false,
-      lib: {
-        entry: "/work/tests/e2e/signed-upload-browser.mjs",
-        name: "NmrUploadProof",
-        formats: ["iife"]
-      }
-    }
-  });
-  assert.equal(results.length, 1, "Upload fixture must produce one library format.");
-  const [result] = results;
-  assert.equal(result.output.length, 1, "Upload fixture must produce one browser script.");
-  assert.equal(result.output[0].type, "chunk");
-  return result.output[0].code;
-}
-
-
-function requiredEnvironment(name) {
-  const value = process.env[name];
-  if (!value) throw new Error(`${name} is required for the Upload browser proof.`);
-  return value;
-}
-
-async function waitForVisibleColumn(page, column) {
-  await page.waitForFunction((id) => {
-    const viewport = document.querySelector(".column-workspace-viewport");
-    const destination = document.querySelector(`[data-workspace-column="${id}"]`);
-    if (!(viewport instanceof HTMLElement) || !(destination instanceof HTMLElement)) return false;
-    const bounds = viewport.getBoundingClientRect();
-    const target = destination.getBoundingClientRect();
-    return target.left >= bounds.left - 1 && target.right <= bounds.left + viewport.clientWidth + 1;
-  }, column);
-}
-
-async function qualifyUploadDetailsLayout(page, details) {
-  const originalViewport = page.viewportSize();
-  for (const theme of ["dark", "light"]) {
-    await page.emulateMedia({ colorScheme: theme });
-    await page.waitForFunction(mode => document.documentElement.classList.contains(`${mode}-mode`), theme);
-    for (const width of [390, 1280]) {
-      await page.setViewportSize({ width, height: 800 });
-      const summary = details.locator(".detail-summary");
-      await summary.scrollIntoViewIfNeeded();
-      const geometry = await summary.evaluate(element => ({
-        width: element.clientWidth, content: element.scrollWidth,
-        fieldWidth: element.querySelector("textarea").getBoundingClientRect().width,
-        cardWidth: element.getBoundingClientRect().width
-      }));
-      assert.ok(geometry.width > 0 && geometry.content <= geometry.width + 1, `${theme} ${width}: summary must fit its column`);
-      assert.ok(geometry.fieldWidth <= geometry.cardWidth, `${theme} ${width}: description must fit its summary`);
-      const notification = page.getByRole("region", { name: "Notifications", exact: true });
-      assert.equal(await notification.evaluate(element => element.scrollWidth <= element.clientWidth + 1), true,
-        `${theme} ${width}: long Upload references must wrap in notifications`);
-    }
-  }
-  await page.setViewportSize(originalViewport);
 }
