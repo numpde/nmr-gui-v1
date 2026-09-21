@@ -8,8 +8,8 @@ SHELL := bash
 DOCKER_COMPOSE = docker compose
 LOCAL_UID = $(shell id -u)
 LOCAL_GID = $(shell id -g)
-DOCKER_BASE_IMAGE_NODE = docker.io/library/node:24.4.1-alpine3.22@sha256:820e86612c21d0636580206d802a726f2595366e1b867e564cbc652024151e8a
-DOCKER_BASE_IMAGE_PYTHON_PROXY = docker.io/library/python:3.13-alpine@sha256:420cd0bf0f3998275875e02ecd5808168cf0843cbb4d3c536432f729247b2acc
+DOCKER_BASE_IMAGE_NODE = docker.io/library/node:24.21.0-bookworm-slim@sha256:0e0ff40c39bc087845bfb27465a0df4ea419520094bc35842ff83dd8cbe6f9b6
+DOCKER_BASE_IMAGE_PYTHON_PROXY = docker.io/library/python:3.13.15-alpine3.24@sha256:1a63a53928ce53d2b0baf08092a703f4840ac5dfbd61fd48802dbf48e08c801e
 DOCKER_BASE_IMAGE_NGINX = docker.io/nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
 DOCKER_BASE_IMAGE_PLAYWRIGHT = mcr.microsoft.com/playwright:v1.61.1-noble@sha256:5b8f294aff9041b7191c34a4bab3ac270157a28774d4b0660e9743297b697e48
 override NPM_DEPS_BUILD_FINGERPRINT_LABEL := io.github.numpde.nmr-gui.npm-deps-build-fingerprint
@@ -924,6 +924,11 @@ _npm-deps/images/prune:
 	NPM_DEPS_CURRENT_IMAGE='$(NPM_DEPS_IMAGE_PREFIX)'"$$current_fingerprint" \
 	NPM_DEPS_BUILD_FINGERPRINT_LABEL='$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)' \
 		$(NPM_DEPS_IMAGE_PRUNER)
+
+# Same offline version policy as the API suite; no sibling checkout is needed.
+.PHONY: tests/dependency-versions
+tests/dependency-versions:
+	@$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps python-policy-tests python3 tests/integration/test_dependency_versions.py
 
 tests: tests/unit tests/repo-checks
 

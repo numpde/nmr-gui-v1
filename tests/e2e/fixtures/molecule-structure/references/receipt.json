@@ -2,8 +2,8 @@
   "schema": 2,
   "playwrightImage": "mcr.microsoft.com/playwright:v1.61.1-noble@sha256:5b8f294aff9041b7191c34a4bab3ac270157a28774d4b0660e9743297b697e48",
   "inputs": {
-    "app/package.json": "5f6d7083235f926d9c9bc722cce267c6db1e861110ef992a16958c3baf22ba49",
-    "app/package-lock.json": "413d3415427bf7e2f7a1fcb8d7228d93d405e7fa0b9bab7beff63f00d5b5e8b0",
+    "app/package.json": "c71a514a986cd1611898a228dca3e147a6337d7817d5bdb0530c841180faf931",
+    "app/package-lock.json": "f44508639a2ad039daa8a3a4fad48d00ccc14b8574130c3f55144f0a3afa1bf8",
     "app/dependency-patches/smiles-drawer-svg-csp.mjs": "cb8eb893257afba34256966229fba0f550ef4d61eedf75671943039887969fc5",
     "app/src/assets/fonts/inter-4.1/Inter-Regular.ttf": "40d692fce188e4471e2b3cba937be967878f631ad3ebbbdcd587687c7ebe0c82",
     "app/src/features/workspace/result-presentation/MoleculeStructure.tsx": "b3c2526a1dfa1f5322502f96089634bd539e6cfffef42db57b050722f273eef8",

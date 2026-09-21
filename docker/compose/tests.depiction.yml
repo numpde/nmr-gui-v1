@@ -27,7 +27,14 @@ services:
         bind:
           create_host_path: false
     healthcheck:
-      test: ["CMD", "wget", "--spider", "--quiet", "http://127.0.0.1:5177/"]
+      test:
+        - CMD
+        - node
+        - --input-type=module
+        - -e
+        - >-
+          const response = await fetch('http://127.0.0.1:5177/', { method: 'HEAD' });
+          if (!response.ok) process.exit(1);
       interval: 1s
       timeout: 2s
       retries: 20

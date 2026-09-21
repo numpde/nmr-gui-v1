@@ -2229,8 +2229,8 @@ describe("repository shape", () => {
     );
     expectReadOnlyComposeBind(
       repoChecksService,
-      "../../docker/containers/https-egress-proxy",
-      "/repo/docker/containers/https-egress-proxy"
+      "../../docker/containers",
+      "/repo/docker/containers"
     );
   });
 

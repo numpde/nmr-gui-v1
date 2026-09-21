@@ -148,14 +148,32 @@ services:
     command: ["python3", "-m", "unittest", "discover", "-s", "tests/integration", "-v"]
     volumes:
       - type: bind
-        source: ../../docker/containers/shared
-        target: /repo/docker/containers/shared
+        source: ../../docker/compose
+        target: /repo/docker/compose
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: ../../docker/containers/https-egress-proxy
-        target: /repo/docker/containers/https-egress-proxy
+        source: ../../docker/containers
+        target: /repo/docker/containers
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/package-lock.json
+        target: /repo/app/package-lock.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/package.json
+        target: /repo/app/package.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../Makefile
+        target: /repo/Makefile
         read_only: true
         bind:
           create_host_path: false
