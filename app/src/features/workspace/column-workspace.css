@@ -288,18 +288,6 @@
   visibility: visible;
 }
 
-.column-selection-members {
-  display: grid;
-  gap: 0.5rem;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.column-selection-members > li {
-  min-width: 0;
-}
-
 .detail-card.column-workspace__interactive-card {
   position: relative;
   padding: 0;

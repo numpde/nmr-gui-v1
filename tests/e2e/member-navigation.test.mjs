@@ -31,12 +31,20 @@ for (const browserType of workspaceBrowsers) {
           assert.equal(await link.getAttribute("title"), `Go to ${noun}`);
           assert.ok((await link.getAttribute("aria-label")).startsWith(`Go to ${noun}: `));
           assert.equal(await link.locator("svg").getAttribute("aria-hidden"), "true");
-          const centerOffset = await link.evaluate(anchor => {
+          const alignment = await link.evaluate(anchor => {
+            const row = anchor.parentElement.getBoundingClientRect();
             const label = anchor.previousElementSibling.getBoundingClientRect();
-            const icon = anchor.getBoundingClientRect();
-            return Math.abs(label.y + label.height / 2 - icon.y - icon.height / 2);
+            const icon = anchor.querySelector("svg").getBoundingClientRect();
+            const lineHeight = Number.parseFloat(getComputedStyle(anchor.previousElementSibling).lineHeight);
+            return {
+              trailingOffset: Math.abs(row.right - anchor.getBoundingClientRect().right),
+              firstLineOffset: Math.abs(label.top + lineHeight / 2 - icon.top - icon.height / 2)
+            };
           });
-          assert.ok(centerOffset < 1, `Navigation icon must be centered beside its label (${centerOffset}px)`);
+          assert.ok(alignment.trailingOffset < 1,
+            `Navigation icon must occupy the trailing column (${alignment.trailingOffset}px)`);
+          assert.ok(alignment.firstLineOffset < 5,
+            `Navigation icon must align with the label's first line (${alignment.firstLineOffset}px)`);
         }
         for (const index of [0, 1, 2, 0]) {
           const link = links.nth(index);
