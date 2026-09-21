@@ -22,9 +22,7 @@ export default function ThemeToggle() {
   }
 
   usePreferenceWheel(control, (direction) => {
-    const index = THEME_MODES.indexOf(requestedMode.current);
-    const nextIndex = Math.max(0, Math.min(THEME_MODES.length - 1, index + direction));
-    changeMode(THEME_MODES[nextIndex]!);
+    changeMode(cycleThemeMode(requestedMode.current, direction));
   });
 
   useEffect(() => {
@@ -59,8 +57,8 @@ export default function ThemeToggle() {
   );
 }
 
-function cycleThemeMode(mode: ThemeMode): ThemeMode {
-  return THEME_MODES[(THEME_MODES.indexOf(mode) + 1) % THEME_MODES.length]!;
+function cycleThemeMode(mode: ThemeMode, direction: -1 | 1 = 1): ThemeMode {
+  return THEME_MODES[(THEME_MODES.indexOf(mode) + direction + THEME_MODES.length) % THEME_MODES.length]!;
 }
 
 function themeIcon(mode: ThemeMode): JSX.Element {

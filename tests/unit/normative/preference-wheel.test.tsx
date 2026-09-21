@@ -58,15 +58,24 @@ describe("preference wheel interaction", () => {
     expect(replacement).not.toHaveBeenCalled();
   });
 
-  it("steps themes in order, stays at bounds, and retains click cycling and persistence", () => {
+  it("cycles themes in both wheel directions and retains click cycling and persistence", () => {
     const view = render(<ThemeToggle />);
     const control = screen.getByRole("button");
-    expect(wheel(control, { deltaY: -1 }).defaultPrevented).toBe(true);
-    expect(control.title).toBe("Theme: system");
+    for (const [deltaY, modes] of [
+      [1, ["light", "dark", "system"]],
+      [-1, ["dark", "light", "system"]]
+    ] as const) {
+      for (const mode of modes) {
+        expect(wheel(control, { deltaY }).defaultPrevented).toBe(true);
+        expect(control.title).toBe(`Theme: ${mode}`);
+        expect(localStorage.getItem(THEME_KEY)).toBe(mode);
+      }
+    }
+    // Wheel packets can arrive before React renders the preceding step.
     act(() => {
+      wheel(control, { deltaY: -1 });
       wheel(control, { deltaY: 1 });
-      wheel(control, { deltaY: 1 });
-      wheel(control, { deltaY: 1 });
+      wheel(control, { deltaY: -1 });
     });
     expect(control.title).toBe("Theme: dark");
     expect(document.documentElement.classList.contains("dark-mode")).toBe(true);
