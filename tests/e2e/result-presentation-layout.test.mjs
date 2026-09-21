@@ -74,7 +74,6 @@ test("browser tools adapt to their containing width", {
           const copy = document.createElement("button");
           copy.className = "copy-value-button";
           copy.setAttribute("aria-label", `Copy candidate ${index}`);
-          copy.textContent = "Copy";
           row.append(candidate, copy);
           items.append(row);
         }
