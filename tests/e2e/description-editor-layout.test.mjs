@@ -82,12 +82,10 @@ for (const browserType of workspaceBrowsers) {
               assert.equal(await content.isVisible(), count > 0);
               if (count > 0) {
                 assert.equal(await content.locator("dt").count(), count);
-                if (kind === "Job column") {
-                  const contentBounds = await content.boundingBox();
-                  const toggleBounds = await disclosure.boundingBox();
-                  assert.ok(toggleBounds.y >= contentBounds.y + contentBounds.height,
-                    "Progressive reveal control must follow the revealed facts");
-                }
+                const contentBounds = await content.boundingBox();
+                const toggleBounds = await disclosure.boundingBox();
+                assert.ok(toggleBounds.y >= contentBounds.y + contentBounds.height,
+                  "Disclosure control must follow the revealed content");
               }
               assert.deepEqual(await disclosure.evaluate(button => {
                 const rect = button.getBoundingClientRect();

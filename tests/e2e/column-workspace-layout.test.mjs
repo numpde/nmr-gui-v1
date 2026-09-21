@@ -278,7 +278,7 @@ test(`${browserType.name()}: column workspace keeps stable column and action lay
       copy.className = "copy-value-button";
       copy.setAttribute("aria-label", "Copy Result reference");
       const disclosure = document.createElement("div");
-      disclosure.className = "inline-disclosure";
+      disclosure.className = "disclosure-region";
       const disclosureToggle = document.createElement("button");
       disclosureToggle.className = "disclosure-button";
       disclosureToggle.textContent = "Details";

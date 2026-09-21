@@ -17,6 +17,8 @@ it("keeps an accessible section name and focus while revealing content inside a 
   expect(toggle.textContent).toBe("");
   expect(toggle.title).toBe("Additional details");
   expect(content?.hidden).toBe(true);
+  expect(content?.compareDocumentPosition(toggle) ?? 0)
+    .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   toggle.focus();
   for (const expanded of [true, false]) {
     fireEvent.click(toggle);

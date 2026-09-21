@@ -1,6 +1,5 @@
-import { DisclosureButton } from "./DisclosureButton";
-import { useId, useState, type ReactNode } from "react";
-import "./inline-disclosure.css";
+import { useState, type ReactNode } from "react";
+import { DisclosureRegion } from "./DisclosureRegion";
 
 export function InlineDisclosure({
   label,
@@ -12,20 +11,12 @@ export function InlineDisclosure({
   initiallyExpanded?: boolean;
 }>) {
   const [expanded, setExpanded] = useState(initiallyExpanded);
-  const contentId = useId();
-  return <div className="inline-disclosure">
-    <DisclosureButton
-      label={label}
-      action={expanded ? "collapse" : "expand"}
-      contentId={contentId}
-      expanded={expanded}
-      onClick={() => setExpanded((current) => !current)}
-    />
-    <section
-      id={contentId}
-      className="inline-disclosure__content"
-      aria-label={label}
-      hidden={!expanded}
-    >{children}</section>
-  </div>;
+  return <DisclosureRegion
+    label={label}
+    expanded={expanded}
+    action={expanded ? "collapse" : "expand"}
+    onToggle={() => setExpanded((current) => !current)}
+  >
+    {children}
+  </DisclosureRegion>;
 }

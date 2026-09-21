@@ -1627,9 +1627,16 @@ describe("ColumnWorkspace", () => {
     expect(within(resultLink).getByText(resultSchemaId)).toBeTruthy();
     expect(within(resultLink).getByText(provider)).toBeTruthy();
     expect(within(resultLink).getByText("42 bytes")).toBeTruthy();
-    expect(within(resultCard).getByRole("button", {
+    const resultDisclosure = within(resultCard).getByRole("button", {
       name: "Additional Result details"
-    })).toBeTruthy();
+    });
+    const resultDisclosureContent = document.getElementById(
+      resultDisclosure.getAttribute("aria-controls")!
+    )!;
+    expect(resultDisclosureContent.compareDocumentPosition(resultDisclosure) &
+      Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    fireEvent.click(resultDisclosure);
+    expect(resultDisclosureContent.hidden).toBe(false);
     const copyResultReference = within(resultCard).getByRole("button", {
       name: "Copy Result reference"
     });

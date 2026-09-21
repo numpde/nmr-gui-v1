@@ -17,6 +17,11 @@ const nativeOwners = new Map([
   ["features/workspace/result-presentation/SmilesBrowserTools.tsx:SmilesCandidateOccurrence", "molecule content choice"]
 ]);
 
+const disclosureButtonOwners = new Set([
+  "ui/DisclosureRegion.tsx:DisclosureRegion",
+  "features/workspace/ProgressiveText.tsx:ProgressiveText"
+]);
+
 function owner(node: ts.Node): string {
   for (let parent = node.parent; parent !== undefined; parent = parent.parent) {
     if ((ts.isFunctionDeclaration(parent) || ts.isFunctionExpression(parent)) && parent.name !== undefined) {
@@ -56,6 +61,48 @@ function containsWordLabel(node: ts.Node | undefined): boolean {
   if (ts.isConditionalExpression(node)) return containsWordLabel(node.whenTrue) || containsWordLabel(node.whenFalse);
   if (ts.isJsxElement(node) || ts.isJsxFragment(node)) return node.children.some(containsWordLabel);
   return false;
+}
+
+function disclosureButtonViolations(source: string, file: string): string[] {
+  const tree = ts.createSourceFile(
+    file,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX
+  );
+  const directNames = new Set<string>();
+  const namespaceNames = new Set<string>();
+  for (const statement of tree.statements) {
+    if (!ts.isImportDeclaration(statement)) continue;
+    const bindings = statement.importClause?.namedBindings;
+    if (bindings !== undefined && ts.isNamedImports(bindings)) {
+      for (const binding of bindings.elements) {
+        if ((binding.propertyName?.text ?? binding.name.text) ===
+            "DisclosureButton") directNames.add(binding.name.text);
+      }
+    } else if (bindings !== undefined && ts.isNamespaceImport(bindings)) {
+      namespaceNames.add(bindings.name.text);
+    }
+  }
+  const issues: string[] = [];
+  function visit(node: ts.Node): void {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const tag = node.tagName.getText(tree);
+      const isDisclosureButton = directNames.has(tag) ||
+        [...namespaceNames].some(name => tag === `${name}.DisclosureButton`);
+      const identity = `${file}:${owner(node)}`;
+      if (isDisclosureButton && !disclosureButtonOwners.has(identity)) {
+        issues.push(
+          `${file}:${tree.getLineAndCharacterOfPosition(node.getStart()).line + 1}: ` +
+          "Use DisclosureRegion so revealed content consistently precedes its chevron."
+        );
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(tree);
+  return issues;
 }
 
 function violations(source: string, file: string, counts?: Map<string, number>): string[] {
@@ -148,6 +195,31 @@ describe("workspace action presentation policy", () => {
     expect(violations('function DisclosureButton() { return <button title="Details" aria-expanded={false} aria-controls="facts"><span>Details</span></button>; }', file)).not.toEqual([]);
     expect(violations('<DisclosureButton label="" />', "features/workspace/Example.tsx")).not.toEqual([]);
     expect(violations('<DisclosureButton contentId="" />', "features/workspace/Example.tsx")).not.toEqual([]);
+  });
+
+  it("keeps disclosure-region ordering under shared owners across the application", () => {
+    expect(disclosureButtonViolations(
+      'import { DisclosureButton as Toggle } from "./DisclosureButton"; ' +
+      'function ResultDetails() { return <Toggle label="Details" />; }',
+      "features/result-details/ResultDetails.tsx"
+    )).not.toEqual([]);
+    expect(disclosureButtonViolations(
+      'import * as controls from "./DisclosureButton"; ' +
+      'function ResultDetails() { return <controls.DisclosureButton label="Details" />; }',
+      "features/result-details/ResultDetails.tsx"
+    )).not.toEqual([]);
+    expect(disclosureButtonViolations(
+      'import { DisclosureButton } from "./DisclosureButton"; ' +
+      'function DisclosureRegion() { return <DisclosureButton label="Details" />; }',
+      "ui/DisclosureRegion.tsx"
+    )).toEqual([]);
+
+    const root = join(process.cwd(), "src");
+    const files = allFiles(root).filter(file => file.endsWith(".tsx"));
+    expect(files.flatMap(file => disclosureButtonViolations(
+      readFileSync(file, "utf8"),
+      relative(root, file)
+    ))).toEqual([]);
   });
 
   it("requires shared action and disclosure presentation with tooltips throughout the workspace", () => {

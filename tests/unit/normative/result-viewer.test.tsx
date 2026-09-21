@@ -186,6 +186,14 @@ describe("ResultViewer", () => {
       "Created",
       "SHA-256"
     ]);
+    const resultDisclosure = within(resultDetails).getByRole("button", {
+      name: "Additional Result details"
+    });
+    const resultDisclosureContent = within(resultDetails).getByRole("region", {
+      name: "Additional Result details"
+    });
+    expect(resultDisclosureContent.compareDocumentPosition(resultDisclosure) &
+      Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     expect(await screen.findByText("hello")).toBeTruthy();
   });
 

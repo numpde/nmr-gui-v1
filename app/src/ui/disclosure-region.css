@@ -1,4 +1,4 @@
-.inline-disclosure {
+.disclosure-region {
   display: flex;
   flex-direction: column;
   align-items: start;
@@ -7,11 +7,11 @@
   min-width: 0;
 }
 
-.inline-disclosure__content {
+.disclosure-region__content {
   width: 100%;
   min-width: 0;
 }
 
-.inline-disclosure__content[hidden] {
+.disclosure-region__content[hidden] {
   display: none;
 }
