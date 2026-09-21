@@ -49,7 +49,7 @@ for (const [name, browserType] of Object.entries({ chromium, firefox, webkit }))
           });
         });
       });
-      const response = await page.goto("http://127.0.0.1:8080/index.html");
+      const response = await page.goto("http://127.0.0.1:8080/v1a");
       assert.equal(response?.status(), 200);
       await page.getByRole("heading", {
         name: "Workspace A",

@@ -11,7 +11,7 @@ import test from "node:test";
 import { chromium } from "playwright";
 
 const ORIGIN = "http://127.0.0.1:8080";
-const INDEX_URL = `${ORIGIN}/index.html`;
+const WORKSPACE_URL = `${ORIGIN}/v1a`;
 const CONFIGURED_API_ORIGIN = "https://api.example.test:8443";
 const OPERATION_TIMEOUT_MS = 10_000;
 const MAX_INDEX_HTML_BYTES = 64 * 1024;
@@ -33,7 +33,7 @@ test("production startup contains a failed dynamic dependency", {
     const entryResponsePromise = page.waitForResponse(
       (response) => response.url() === entryUrl.href
     );
-    const indexResponse = await page.goto(INDEX_URL, {
+    const indexResponse = await page.goto(WORKSPACE_URL, {
       waitUntil: "domcontentloaded"
     });
     const entryResponse = await entryResponsePromise;
@@ -84,7 +84,7 @@ test("production startup contains a failed dynamic dependency", {
  * Browser parsing preserves HTML semantics without duplicating Vite's naming.
  */
 async function readProductionEntryUrl(page) {
-  const response = await fetch(INDEX_URL, {
+  const response = await fetch(WORKSPACE_URL, {
     signal: AbortSignal.timeout(OPERATION_TIMEOUT_MS)
   });
   assert.equal(response.status, 200);
@@ -100,7 +100,7 @@ async function readProductionEntryUrl(page) {
       .map((script) => script.getAttribute("src"));
   }, index);
   assert.equal(moduleSources.length, 1);
-  const entryUrl = new URL(moduleSources[0], INDEX_URL);
+  const entryUrl = new URL(moduleSources[0], WORKSPACE_URL);
   assert.equal(entryUrl.origin, ORIGIN);
   assert.match(entryUrl.pathname, /^\/assets\/[^/]+\.js$/);
   return entryUrl;
