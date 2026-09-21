@@ -1,3 +1,4 @@
+import { workspaceMemberId } from "./workspace-member-id";
 import { DetailCardMetadata } from "../../ui/DetailCardMetadata";
 import { InteractiveCard } from "./InteractiveCard";
 import type { SelectedUploadState, SelectedUploadTarget } from "./selected-upload-state";
@@ -57,7 +58,7 @@ export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUp
   return <>
     {uploads.map((upload) => {
       const displayed = currentSelected?.uploadRef === upload.uploadRef ? currentSelected : upload;
-      return <InteractiveCard key={upload.uploadRef} identityColor={uploadIdentityColor(upload.uploadRef, identityColorKey)}
+      return <InteractiveCard id={workspaceMemberId("upload", upload.uploadRef)} key={upload.uploadRef} identityColor={uploadIdentityColor(upload.uploadRef, identityColorKey)}
         activation={activation(upload.uploadRef)} heading={<>
             {descriptionFor(upload.uploadRef).trim() === "" ? <strong>
               <ColumnOpaqueIdentifier value={upload.uploadRef} label="Upload reference" />
@@ -76,7 +77,7 @@ export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUp
               state={jobUploadSet} ready={ready} commands={jobUploadCommands} />
           </DetailFacts>
       </InteractiveCard>; })}
-    {offPageRefs.map((ref) => <InteractiveCard key={ref} identityColor={uploadIdentityColor(ref, identityColorKey)} activation={activation(ref)}
+    {offPageRefs.map((ref) => <InteractiveCard id={workspaceMemberId("upload", ref)} key={ref} identityColor={uploadIdentityColor(ref, identityColorKey)} activation={activation(ref)}
       heading={<strong><ColumnOpaqueIdentifier label="Upload reference" value={ref} /></strong>}>
         <DetailFacts>
           <ColumnUploadMembershipFact uploadRef={ref} job={job} state={jobUploadSet}

@@ -99,7 +99,7 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
       <DetailCardContent>
         <DetailCardHeader><strong>Uploads</strong></DetailCardHeader>
         <div className="column-job-selection-summary" aria-live="polite">
-          {selectedRefs !== undefined ? <ColumnSelectionSummary noun="upload" members={selectedRefs.map((reference) => ({
+          {selectedRefs !== undefined ? <ColumnSelectionSummary linkMembers noun="upload" members={selectedRefs.map((reference) => ({
             reference, label: metadata.get(reference)?.description
           }))} /> : <ColumnStateSymbol
             kind={loadAction.busy ? "loading" : "unknown"}

@@ -21,6 +21,12 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - type: bind
+        source: ../../tests/e2e/fixtures/member-navigation.tsx
+        target: /app/tests/e2e/fixtures/member-navigation.tsx
+        read_only: true
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD", "/runtime/check-gui-health.sh", "dev"]
       interval: 5s
@@ -44,3 +50,4 @@ services:
       - tests/e2e/workspace-pan-interaction.test.mjs
       - tests/e2e/result-presentation-layout.test.mjs
       - tests/e2e/card-press-feedback.test.mjs
+      - tests/e2e/member-navigation.test.mjs

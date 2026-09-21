@@ -202,7 +202,7 @@ describe("columnJobProviderSelection", () => {
     }, { beginEditAllowed: true, showJobMembership: true });
 
     expect(view.cards.map((card) => card.providerRef)).toEqual([
-      ADVERTISED.providerRef
+      ADVERTISED.providerRef, UNADVERTISED
     ]);
     expect(view.cards[0]).toMatchObject({ selected: true });
     expect(view.state).toMatchObject({
@@ -217,7 +217,7 @@ describe("columnJobProviderSelection", () => {
     }, { beginEditAllowed: true, showJobMembership: true }).state).toMatchObject({ kind: "ready", editDisabled: true });
   });
 
-  it("does not invent a Provider card before directory absence is proven", () => {
+  it("keeps selected Provider references reachable before their metadata is loaded", () => {
     const view = columnJobProviderSelection(jobProviderSelectionPanelModel({
       state: {
         workflow: {
@@ -232,7 +232,10 @@ describe("columnJobProviderSelection", () => {
       mutationDisabledReason: undefined
     }), { kind: "incomplete", providers: [] }, { beginEditAllowed: true, showJobMembership: true });
 
-    expect(view.cards).toEqual([]);
+    expect(view.cards).toEqual([expect.objectContaining({
+      providerRef: UNADVERTISED, selected: true, editable: false
+    })]);
+    expect(view.cards[0]?.provider).toBeUndefined();
     expect(view.state).toMatchObject({
       kind: "ready",
       selectedProviders: [expect.objectContaining({ providerRef: UNADVERTISED })],

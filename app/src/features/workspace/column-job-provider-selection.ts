@@ -70,7 +70,7 @@ export function columnJobProviderSelection(
   }));
 
   const cards = !directoryApplicable
-    ? selectionCards(providerDirectory.providers, intended, false)
+    ? selectionCards(providerDirectory.providers, intended)
     : editor.kind === "draft"
       ? draftCards(
           availableProviders,
@@ -78,7 +78,7 @@ export function columnJobProviderSelection(
           directoryComplete,
           model.mutationDisabledReason
         )
-      : selectionCards(availableProviders, intended, directoryComplete);
+      : selectionCards(availableProviders, intended);
   const presentation = { visible: true, cards, recovery, mutationDisabledReason: model.mutationDisabledReason };
   if (recovery?.canReconcile) {
     return {
@@ -168,7 +168,7 @@ function draftCards(
       candidatesByRef.delete(provider.providerRef);
       return [candidate];
     }),
-    ...(directoryComplete ? candidatesByRef.values() : [])
+    ...[...candidatesByRef.values()].filter((candidate) => directoryComplete || candidate.selected)
   ];
   return orderedCandidates.map((candidate) => {
     const provider = providersByRef.get(candidate.providerRef);
@@ -198,8 +198,7 @@ function directoryCards(
 
 function selectionCards(
   providers: readonly AnalysisProviderListItem[],
-  selection: readonly ProviderSelectionDisplayItem[] | null,
-  directoryComplete: boolean
+  selection: readonly ProviderSelectionDisplayItem[] | null
 ): readonly ColumnProviderCard[] {
   const selectedRefs = selection === null ? null : refs(selection);
   const cards = new Map<ProviderRef, ColumnProviderCard>();
@@ -213,7 +212,7 @@ function selectionCards(
       editDisabled: true
     });
   }
-  for (const selected of directoryComplete ? selection ?? [] : []) {
+  for (const selected of selection ?? []) {
     if (cards.has(selected.providerRef)) continue;
     cards.set(selected.providerRef, {
       providerRef: selected.providerRef,

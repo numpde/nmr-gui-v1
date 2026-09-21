@@ -2081,8 +2081,16 @@ describe("ColumnWorkspace", () => {
     expect(missingHello?.tagName).toBe("DD");
     expect(within(missingHello as HTMLElement).getByText("Unknown")).toBeTruthy();
     expect(within(missingHello as HTMLElement).getByTitle(
-      "Not listed in the latest Provider directory for this analysis."
+      "Provider details are not in the loaded directory."
     ).querySelector('[data-status-mark="unknown"]')).not.toBeNull();
+    for (const noun of ["upload", "provider"] as const) {
+      const summary = within(jobDetails).getByRole("list", { name: `Selected ${noun}s` });
+      for (const link of within(summary).getAllByRole("link")) {
+        const destination = document.getElementById(decodeURIComponent(link.getAttribute("href")!.slice(1)));
+        expect(destination?.closest("[data-workspace-column]")?.getAttribute("data-workspace-column")).toBe(`${noun}s`);
+        expect(destination?.getAttribute("tabindex")).toBe("-1");
+      }
+    }
     expect(historicalProviderCard.querySelector("time")).toBeNull();
     expect(within(historicalProviderCard).queryByText("Not currently advertised")).toBeNull();
     expect(within(providersForSelectedJob).queryAllByRole("article"))

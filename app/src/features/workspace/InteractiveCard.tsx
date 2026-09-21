@@ -43,7 +43,8 @@ export function InteractiveCard({
   children,
   heading,
   headingAccessory,
-  identityColor
+  identityColor,
+  id
 }: Readonly<{
   actions?: ReactNode;
   activation: InteractiveCardActivation;
@@ -52,6 +53,7 @@ export function InteractiveCard({
   heading: ReactNode;
   headingAccessory?: ReactNode;
   identityColor?: IdentityColorStyle;
+  id?: string;
 }>) {
   const activationButton = useRef<HTMLButtonElement>(null);
   const scheduledFeedbackClear = useRef<ScheduledFeedbackClear | null>(null);
@@ -165,6 +167,8 @@ export function InteractiveCard({
 
   return (
     <DetailCard
+      id={id}
+      tabIndex={id === undefined ? undefined : -1}
       className={`column-workspace__interactive-card${
         className === undefined ? "" : ` ${className}`
       }`}

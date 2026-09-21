@@ -26,3 +26,24 @@ it.each(["provider", "upload"] as const)("identifies every selected %s even when
   expect(items[3]!.textContent).toBe("No changes");
   expect(within(list).queryByRole("button", { name: /^Copy/ })).toBeNull();
 });
+
+it.each(["provider", "upload"] as const)("links each current %s member to its own card without nesting disclosure controls", (noun) => {
+  const members = [
+    { reference: `${noun}:first`, label: "Spectrum" },
+    { reference: `${noun}:second`, label: "Spectrum" },
+    { reference: `${noun}:third` }
+  ];
+  const { rerender } = render(<ColumnSelectionSummary noun={noun} members={members} linkMembers />);
+  const links = screen.getAllByRole("link");
+  expect(links).toHaveLength(3);
+  members.forEach((member, index) => {
+    expect(decodeURIComponent(links[index]!.getAttribute("href")!)).toBe(`#workspace-${noun}-${member.reference}`);
+    expect(links[index]!.title).toContain(member.reference);
+    expect(links[index]!.getAttribute("aria-label")).toBe(links[index]!.title);
+    expect(links[index]!.textContent).toBe("");
+    expect(links[index]!.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(links[index]!.querySelector("button")).toBeNull();
+  });
+  rerender(<ColumnSelectionSummary noun={noun} members={members} />);
+  expect(screen.queryByRole("link")).toBeNull();
+});

@@ -1,3 +1,4 @@
+import { workspaceMemberId } from "./workspace-member-id";
 import { ColumnUploadSubmissionCard } from "./ColumnUploadSubmissionCard";
 import { sameUploadResource, sameUploadTarget } from "./selected-upload-state";
 import { uploadDeletionIsBlocked, uploadDescriptionBlocksRead } from "./upload-operation-admission";
@@ -288,6 +289,7 @@ export const ColumnWorkspaceView = forwardRef<
   function recordWorkspaceActivationModality(
     event: ReactMouseEvent<HTMLElement>
   ): void {
+    cancelHorizontalMotion();
     // A zero click count identifies activation without a pointing-device click.
     workspaceActivationWasNonPointer.current = event.detail === 0;
   }
@@ -1015,6 +1017,8 @@ function ColumnWorkspaceControls({
         <div className="column-workspace__content" data-horizontal-pan-background>
           {providerSelection.cards.map((card) => (
             <DetailCard
+              id={workspaceMemberId("provider", card.providerRef)}
+              tabIndex={-1}
               style={providerIdentityColor(card.providerRef, identityColorKey)}
               key={card.providerRef}
             >
@@ -1038,7 +1042,7 @@ function ColumnWorkspaceControls({
                       <dd>
                         {card.provider === undefined ? (
                           <StatusDisplay mark="unknown" label="Unknown"
-                            title="Not listed in the latest Provider directory for this analysis." />
+                            title="Provider details are not in the loaded directory." />
                         ) : <StatusDisplay mark="success"
                           label={<RelativeTime timestamp={card.provider.lastHelloAt} />} />}
                       </dd>

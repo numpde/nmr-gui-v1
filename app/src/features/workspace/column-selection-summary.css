@@ -1,0 +1,42 @@
+.column-selection-members > li {
+  display: flex;
+  align-items: start;
+  gap: 0.25rem;
+}
+
+.column-selection-member__label {
+  min-width: 0;
+}
+
+.detail-card:is([id^="workspace-upload-"], [id^="workspace-provider-"]) {
+  position: relative;
+  scroll-margin: 12px;
+}
+
+.detail-card:is([id^="workspace-upload-"], [id^="workspace-provider-"]):focus {
+  outline: none;
+}
+
+.detail-card:is([id^="workspace-upload-"], [id^="workspace-provider-"]):focus::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--color-interactive-accent) 12%, transparent);
+  box-shadow: 0 0 0 3px var(--color-interactive-accent),
+    0 0 18px color-mix(in srgb, var(--color-interactive-accent) 55%, transparent);
+  opacity: 0;
+  animation: workspace-member-arrival 900ms ease-out;
+}
+
+@keyframes workspace-member-arrival {
+  0%, 20% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .detail-card:is([id^="workspace-upload-"], [id^="workspace-provider-"]):focus::after {
+    animation-timing-function: step-end;
+  }
+}
