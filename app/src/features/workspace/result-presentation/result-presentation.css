@@ -74,8 +74,8 @@
 }
 
 .result-preview-tabs button[aria-selected="true"] {
-  border-bottom-color: var(--color-primary-br);
-  color: var(--color-primary-br);
+  border-bottom-color: var(--color-text-link);
+  color: var(--color-text-link);
 }
 
 .result-preview-tabs button:hover {
@@ -329,7 +329,7 @@
 }
 
 .molecule-depiction-formula code {
-  color: var(--color-text);
+  color: var(--color-fg);
 }
 
 .molecule-depiction-graphic {

@@ -31,7 +31,7 @@
   border-radius: 0.5rem;
   background: var(--color-secondary-bg);
   color: var(--color-secondary-fg);
-  box-shadow: 0 0.35rem 1rem rgb(23 32 51 / 18%);
+  box-shadow: 0 0.35rem 1rem color-mix(in srgb, var(--color-shadow) 18%, transparent);
 }
 
 .workspace-notification[data-tone="success"] {

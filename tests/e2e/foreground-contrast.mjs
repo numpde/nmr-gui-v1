@@ -30,7 +30,10 @@ export async function assertForegroundContrast(locator, minimum) {
       }).reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0);
     }
     const values = [luminance(background), luminance(foreground)].sort((a, b) => a - b);
-    return (values[1] + 0.05) / (values[0] + 0.05);
+    return {
+      ratio: (values[1] + 0.05) / (values[0] + 0.05),
+      element: `${button.tagName.toLowerCase()}.${button.className}: ${(button.textContent ?? "").trim().slice(0, 80)}`
+    };
   });
-  assert.ok(contrast >= minimum, `Foreground contrast is ${contrast.toFixed(2)}:1; expected at least ${minimum}:1`);
+  assert.ok(contrast.ratio >= minimum, `Foreground contrast is ${contrast.ratio.toFixed(2)}:1; expected at least ${minimum}:1 (${contrast.element})`);
 }

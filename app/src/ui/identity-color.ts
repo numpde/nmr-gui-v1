@@ -81,7 +81,7 @@ export function normalizeIdentityColorKey(value: number): number {
 
 function identityColor(identity: string, key: number): IdentityColorStyle {
   return {
-    backgroundColor: `oklch(97.5% 0.035 ${
+    backgroundColor: `oklch(var(--color-identity-lightness) var(--color-identity-chroma) ${
       identityColorHue(identity, key)
     }deg)`
   };

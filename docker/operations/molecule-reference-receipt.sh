@@ -28,6 +28,7 @@ inputs=(
   app/src/features/workspace/result-presentation/smiles-depiction-font.ts
   app/src/features/workspace/result-presentation/smiles-depiction-runtime.ts
   app/src/styles/app.css
+  app/src/styles/base.css
   app/src/styles/palette.css
   app/depiction-fixture/main.tsx
   tests/e2e/fixtures/molecule-structure/cases.json

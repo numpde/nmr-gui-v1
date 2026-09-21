@@ -97,13 +97,13 @@ for (const browserType of workspaceBrowsers) {
             assert.equal(await disclosure.locator("..").evaluate(container => getComputedStyle(container).borderTopStyle), "none");
             assert.equal(await disclosure.evaluate(button => button.scrollWidth <= button.clientWidth), true);
             for (const dark of [false, true]) {
-              await page.evaluate(dark => document.body.classList.toggle("dark-mode", dark), dark);
+              await page.evaluate(dark => document.documentElement.classList.toggle("dark-mode", dark), dark);
               await page.mouse.move(0, 0);
               const background = await disclosure.evaluate(button => getComputedStyle(button).backgroundColor);
               await disclosure.hover();
               assert.equal(await disclosure.evaluate(button => getComputedStyle(button).backgroundColor), background);
               if (dark && kind === "Upload" && width === 16) {
-                await disclosure.evaluate(button => { button.style.backgroundColor = "var(--color-button-hover-bg)"; });
+                await disclosure.evaluate(button => { button.style.backgroundColor = "white"; });
                 try {
                   await assert.rejects(assertForegroundContrast(disclosure, 3), /Foreground contrast is/);
                 } finally {
@@ -123,7 +123,7 @@ for (const browserType of workspaceBrowsers) {
               }
               assert.equal(await disclosure.getAttribute("aria-expanded"), "false");
             }
-            await page.evaluate(() => document.body.classList.remove("dark-mode"));
+            await page.evaluate(() => document.documentElement.classList.remove("dark-mode"));
           }
         }
       }

@@ -7,6 +7,23 @@
 --------------------------------------------------------------- */
 
 :root {
+  color-scheme: light;
+  --color-identity-lightness: 97.5%;
+  --color-identity-chroma: 0.035;
+  --color-shadow: #172033;
+  --color-tooltip-bg: #172033;
+  --color-tooltip-fg: #ffffff;
+  --color-on-warning: #ffffff;
+  --color-destructive-bg: oklch(98.5% 0.008 25deg);
+  --color-destructive-fg: oklch(47% 0.07 25deg);
+  --color-destructive-br: oklch(79% 0.035 25deg);
+  --color-destructive-hover-bg: oklch(96% 0.025 25deg);
+  --color-destructive-active-bg: oklch(93% 0.04 25deg);
+  --color-destructive-armed-bg: oklch(91.5% 0.045 25deg);
+  --color-destructive-armed-fg: oklch(42% 0.1 25deg);
+  --color-destructive-armed-br: oklch(66% 0.09 25deg);
+  --color-destructive-armed-hover-bg: oklch(89% 0.055 25deg);
+  --color-destructive-armed-active-bg: oklch(86% 0.065 25deg);
   --font-stack-ui:
     Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     sans-serif;
@@ -78,6 +95,23 @@
 }
 
 .dark-mode {
+  color-scheme: dark;
+  --color-identity-lightness: 27%;
+  --color-identity-chroma: 0.025;
+  --color-shadow: #000000;
+  --color-tooltip-bg: #e1e5e0;
+  --color-tooltip-fg: #172026;
+  --color-on-warning: #172026;
+  --color-destructive-bg: oklch(25% 0.025 25deg);
+  --color-destructive-fg: oklch(83% 0.07 25deg);
+  --color-destructive-br: oklch(55% 0.07 25deg);
+  --color-destructive-hover-bg: oklch(30% 0.035 25deg);
+  --color-destructive-active-bg: oklch(34% 0.045 25deg);
+  --color-destructive-armed-bg: oklch(35% 0.07 25deg);
+  --color-destructive-armed-fg: oklch(93% 0.025 25deg);
+  --color-destructive-armed-br: oklch(70% 0.09 25deg);
+  --color-destructive-armed-hover-bg: oklch(39% 0.08 25deg);
+  --color-destructive-armed-active-bg: oklch(42% 0.09 25deg);
   --color-bg:            #121212;
   --color-fg:            #e1e5e0;
   --color-title-fg:      #8f98a0;

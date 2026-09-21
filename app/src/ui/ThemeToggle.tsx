@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { THEME_KEY, type ThemeMode, parseThemeSetting, readThemeSetting, setTheme } from "./theme";
 import { usePreferenceWheel } from "./use-preference-wheel";
+import "./preference-controls.css";
 
 const THEME_MODES: readonly ThemeMode[] = ["system", "light", "dark"];
 
@@ -28,7 +29,7 @@ export default function ThemeToggle() {
 
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {
-      if (event.key !== THEME_KEY) {
+      if (event.key !== THEME_KEY && event.key !== null) {
         return;
       }
 
@@ -48,12 +49,11 @@ export default function ThemeToggle() {
     <button
       ref={control}
       type="button"
-      className="theme-toggle theme-toggle-button"
+      className="preference-control"
       aria-label={`Theme mode ${mode}. Activate ${cycleThemeMode(mode)}.`}
       onClick={onClick}
       title={`Theme: ${mode}`}
     >
-      <span className="theme-toggle__label">{`Theme mode ${mode}`}</span>
       {themeIcon(mode)}
     </button>
   );

@@ -27,6 +27,12 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - type: bind
+        source: ../../tests/e2e/fixtures/theme-contrast.tsx
+        target: /app/tests/e2e/fixtures/theme-contrast.tsx
+        read_only: true
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD", "/runtime/check-gui-health.sh", "dev"]
       interval: 5s
@@ -51,3 +57,4 @@ services:
       - tests/e2e/result-presentation-layout.test.mjs
       - tests/e2e/card-press-feedback.test.mjs
       - tests/e2e/member-navigation.test.mjs
+      - tests/e2e/theme-contrast.test.mjs

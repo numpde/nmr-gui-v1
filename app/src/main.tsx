@@ -1,5 +1,6 @@
 import { startApplication } from "./startup";
 import { initTheme } from "./ui/theme";
+import "./styles/base.css";
 
 const rootElement = document.getElementById("root");
 

@@ -458,24 +458,26 @@ export const ColumnWorkspaceView = forwardRef<
 
   return (
     <>
-      {preferenceScope === null ? null : (
-        <PreferenceControlDock>
-          <IdentityColorKeyControl
-            value={identityColorKey}
-            onChange={setIdentityColorKey}
-            onCommit={commitIdentityColorKey}
-          />
-          <WorkspaceColumnWidthControl
-            scope={preferenceScope}
-            viewport={workspaceViewportRef}
-            beforeWidthChange={cancelHorizontalMotion}
-          />
-          <WorkspaceColumnNavigationControl
-            enabled={columnNavigationEnabled}
-            onChange={setAutomaticColumnReveal}
-          />
-        </PreferenceControlDock>
-      )}
+      <PreferenceControlDock>
+        {preferenceScope === null ? null : (
+          <>
+            <IdentityColorKeyControl
+              value={identityColorKey}
+              onChange={setIdentityColorKey}
+              onCommit={commitIdentityColorKey}
+            />
+            <WorkspaceColumnWidthControl
+              scope={preferenceScope}
+              viewport={workspaceViewportRef}
+              beforeWidthChange={cancelHorizontalMotion}
+            />
+            <WorkspaceColumnNavigationControl
+              enabled={columnNavigationEnabled}
+              onChange={setAutomaticColumnReveal}
+            />
+          </>
+        )}
+      </PreferenceControlDock>
       <main
         ref={workspaceViewportRef}
         tabIndex={-1}

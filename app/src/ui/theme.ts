@@ -92,6 +92,12 @@ export function initTheme(): void {
   const mode = readStoredTheme() ?? "system";
   applyTheme(mode);
 
+  window.addEventListener("storage", (event) => {
+    if (event.key === THEME_KEY || event.key === null) {
+      applyTheme(parseThemeSetting(event.newValue) ?? "system");
+    }
+  });
+
   const query = getPrefersDarkMediaQuery();
   if (query === null) {
     return;
