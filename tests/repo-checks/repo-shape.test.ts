@@ -882,8 +882,7 @@ describe("repository shape", () => {
     );
 
     expect(storageOwners).toEqual([
-      "app/src/ui/scoped-integer-preference.ts",
-      "app/src/ui/theme.ts"
+      "app/src/ui/preference-storage.ts"
     ]);
   });
 

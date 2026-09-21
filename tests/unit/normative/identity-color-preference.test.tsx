@@ -17,6 +17,10 @@ const secondScope: IdentityColorPreferenceScope = {
   apiOrigin: "https://api.example.test",
   principalRef: principalRef("principal:user:second")
 };
+const otherApiScope: IdentityColorPreferenceScope = {
+  apiOrigin: "https://other-api.example.test",
+  principalRef: firstScope.principalRef
+};
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -74,6 +78,11 @@ describe("identity color preference", () => {
     expect(screen.getByRole("status").textContent).toBe("72");
     act(() => vi.runAllTimers());
     expect(localStorage.getItem(firstStorageKey)).toBe("72");
+
+    view.rerender(
+      <PreferenceProbe scope={otherApiScope} committedKeys={committedKeys} />
+    );
+    expect(screen.getByRole("status").textContent).toBe("0");
 
     localStorage.setItem(secondStorageKey, "invalid");
     view.rerender(

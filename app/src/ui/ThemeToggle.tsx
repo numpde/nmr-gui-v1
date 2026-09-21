@@ -1,46 +1,30 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useSyncExternalStore } from "react";
 
-import { THEME_KEY, type ThemeMode, parseThemeSetting, readThemeSetting, setTheme } from "./theme";
+import {
+  type ThemeMode,
+  readThemeSetting,
+  setTheme,
+  subscribeThemeSetting
+} from "./theme";
 import { usePreferenceWheel } from "./use-preference-wheel";
 import "./preference-controls.css";
 
 const THEME_MODES: readonly ThemeMode[] = ["system", "light", "dark"];
 
 export default function ThemeToggle() {
-  const [mode, setMode] = useState<ThemeMode>(() => {
-    return readThemeSetting() ?? "system";
-  });
-
-  const requestedMode = useRef(mode);
+  const mode = useSyncExternalStore(
+    subscribeThemeSetting,
+    readThemeSetting,
+    readThemeSetting
+  );
   const control = useRef<HTMLButtonElement>(null);
 
-  function changeMode(nextMode: ThemeMode): void {
-    if (nextMode === requestedMode.current) return;
-    requestedMode.current = nextMode;
-    setMode(nextMode);
-    setTheme(nextMode);
-  }
-
   usePreferenceWheel(control, (direction) => {
-    changeMode(cycleThemeMode(requestedMode.current, direction));
+    setTheme(cycleThemeMode(readThemeSetting(), direction));
   });
 
-  useEffect(() => {
-    const handleStorage = (event: StorageEvent) => {
-      if (event.key !== THEME_KEY && event.key !== null) {
-        return;
-      }
-
-      requestedMode.current = parseThemeSetting(event.newValue) ?? "system";
-      setMode(requestedMode.current);
-    };
-
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
-  }, []);
-
   const onClick = () => {
-    changeMode(cycleThemeMode(requestedMode.current));
+    setTheme(cycleThemeMode(readThemeSetting()));
   };
 
   return (

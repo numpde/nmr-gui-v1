@@ -1,14 +1,19 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { WorkspaceColumnNavigationControl } from "../../../src/features/workspace/WorkspaceColumnNavigationControl";
 import { IdentityColorKeyControl } from "../../../src/ui/IdentityColorKeyControl";
 import ThemeToggle from "../../../src/ui/ThemeToggle";
-import { THEME_KEY } from "../../../src/ui/theme";
+import { initTheme, setTheme, THEME_KEY } from "../../../src/ui/theme";
+
+beforeEach(() => {
+  initTheme();
+});
 
 afterEach(() => {
   cleanup();
+  setTheme("system");
   localStorage.clear();
   document.documentElement.classList.remove("dark-mode", "light-mode");
 });
@@ -88,8 +93,22 @@ describe("preference wheel interaction", () => {
     expect(restored.title).toBe("Theme: system");
     wheel(restored, { deltaY: 1 });
     expect(restored.title).toBe("Theme: light");
-    fireEvent(window, new StorageEvent("storage", { key: THEME_KEY, newValue: "dark" }));
+    localStorage.setItem(THEME_KEY, "dark");
+    fireEvent(window, new StorageEvent("storage", {
+      key: THEME_KEY,
+      storageArea: localStorage
+    }));
     wheel(restored, { deltaY: -1 });
     expect(restored.title).toBe("Theme: light");
+  });
+
+  it("publishes one theme state to every mounted control", () => {
+    render(<><ThemeToggle /><ThemeToggle /></>);
+    const controls = screen.getAllByRole("button");
+    fireEvent.click(controls[0]!);
+    expect(controls.map((control) => control.title)).toEqual([
+      "Theme: light",
+      "Theme: light"
+    ]);
   });
 });

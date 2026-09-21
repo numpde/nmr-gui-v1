@@ -7,6 +7,11 @@ import {
 } from "react";
 
 import type { PrincipalRef } from "../api/principal-ref";
+import {
+  readStoredPreference,
+  subscribeStoredPreference,
+  writeStoredPreference
+} from "./preference-storage";
 
 const PERSISTENCE_DELAY_MS = 150;
 
@@ -113,21 +118,21 @@ export function useScopedIntegerPreference(
   }, [storageKey]);
 
   useEffect(() => {
-    function receiveStoredPreference(event: StorageEvent): void {
+    function receiveStoredPreference(): void {
       if (
         currentRef.current.storageKey !== storageKey ||
-        !isPreferenceStorageEvent(event, storageKey)
+        storageKey === null
       ) return;
       cancelPendingWrite(storageKey, pendingWrite, persistenceTimer);
-      const value = event.key === null
-        ? readPreference(storageKey, definition)
-        : definition.parse(event.newValue);
+      const value = readPreference(storageKey, definition);
       if (currentRef.current.value === value) return;
       const next = { storageKey, value };
       currentRef.current = next;
       setPreference(next);
     }
-    window.addEventListener("storage", receiveStoredPreference);
+    const unsubscribe = storageKey === null
+      ? () => undefined
+      : subscribeStoredPreference(storageKey, receiveStoredPreference);
     window.addEventListener("pagehide", flush);
     if (pendingWrite.current?.storageKey !== storageKey) {
       const value = readPreference(storageKey, definition);
@@ -138,7 +143,7 @@ export function useScopedIntegerPreference(
       }
     }
     return () => {
-      window.removeEventListener("storage", receiveStoredPreference);
+      unsubscribe();
       window.removeEventListener("pagehide", flush);
     };
   }, [definition, flush, storageKey]);
@@ -159,19 +164,11 @@ function readPreference(
   if (storageKey === null || typeof window === "undefined") {
     return definition.defaultValue;
   }
-  try {
-    return definition.parse(window.localStorage.getItem(storageKey));
-  } catch {
-    return definition.defaultValue;
-  }
+  return definition.parse(readStoredPreference(storageKey));
 }
 
 function writePreference(pending: PendingWrite): void {
-  try {
-    window.localStorage.setItem(pending.storageKey, String(pending.value));
-  } catch {
-    // The live preference remains effective when browser storage is unavailable.
-  }
+  writeStoredPreference(pending.storageKey, String(pending.value));
 }
 
 function flushPendingWriteForKey(
@@ -199,17 +196,4 @@ function cancelPendingWrite(
   if (persistenceTimer.current === null) return;
   window.clearTimeout(persistenceTimer.current);
   persistenceTimer.current = null;
-}
-
-function isPreferenceStorageEvent(
-  event: StorageEvent,
-  storageKey: string | null
-): boolean {
-  if (storageKey === null) return false;
-  try {
-    return (event.key === storageKey || event.key === null) &&
-      event.storageArea === window.localStorage;
-  } catch {
-    return false;
-  }
 }

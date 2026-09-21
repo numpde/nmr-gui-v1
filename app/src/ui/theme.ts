@@ -1,6 +1,15 @@
+import { createPublishedStateController } from "./published-state-controller";
+import {
+  readStoredPreference,
+  subscribeStoredPreference,
+  writeStoredPreference
+} from "./preference-storage";
+
 export type ThemeMode = "dark" | "light" | "system";
 
 export const THEME_KEY = "theme";
+const themeMode = createPublishedStateController<ThemeMode>("system");
+let initialized = false;
 
 function getPrefersDarkMediaQuery(): MediaQueryList | null {
   if (typeof window === "undefined") {
@@ -18,22 +27,16 @@ function isDarkPreferred(): boolean {
   return getPrefersDarkMediaQuery()?.matches ?? false;
 }
 
-function readStoredTheme(): ThemeMode | null {
-  if (typeof window === "undefined") {
-    return null;
-  }
-
-  try {
-    return parseThemeSetting(window.localStorage.getItem(THEME_KEY));
-  } catch {
-    // Ignore localStorage failures and fallback to system mode.
-  }
-
-  return null;
+function readStoredTheme(): ThemeMode {
+  return parseThemeSetting(readStoredPreference(THEME_KEY)) ?? "system";
 }
 
-export function readThemeSetting(): ThemeMode | null {
-  return readStoredTheme();
+export function readThemeSetting(): ThemeMode {
+  return themeMode.read();
+}
+
+export function subscribeThemeSetting(listener: () => void): () => void {
+  return themeMode.subscribe(listener);
 }
 
 export function parseThemeSetting(value: string | null): ThemeMode | null {
@@ -52,7 +55,7 @@ function effectiveTheme(mode: ThemeMode): "dark" | "light" {
   return mode;
 }
 
-export function applyTheme(mode: ThemeMode): void {
+function applyTheme(mode: ThemeMode): void {
   if (typeof document === "undefined") {
     return;
   }
@@ -63,40 +66,18 @@ export function applyTheme(mode: ThemeMode): void {
 }
 
 export function setTheme(mode: ThemeMode): void {
-  try {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(THEME_KEY, mode);
-    }
-  } catch {
-    // Ignore storage failures, still honor user intent for this session.
-  }
-
-  applyTheme(mode);
-}
-
-export function getCurrentTheme(): "dark" | "light" {
-  if (typeof document === "undefined") {
-    return resolveTheme();
-  }
-
-  return document.documentElement.classList.contains("dark-mode")
-    ? "dark"
-    : "light";
+  publishTheme(mode);
+  writeStoredPreference(THEME_KEY, mode);
 }
 
 export function initTheme(): void {
   if (typeof window === "undefined" || typeof document === "undefined") {
     return;
   }
-
-  const mode = readStoredTheme() ?? "system";
-  applyTheme(mode);
-
-  window.addEventListener("storage", (event) => {
-    if (event.key === THEME_KEY || event.key === null) {
-      applyTheme(parseThemeSetting(event.newValue) ?? "system");
-    }
-  });
+  if (initialized) return;
+  initialized = true;
+  publishTheme(readStoredTheme());
+  subscribeStoredPreference(THEME_KEY, () => publishTheme(readStoredTheme()));
 
   const query = getPrefersDarkMediaQuery();
   if (query === null) {
@@ -104,7 +85,7 @@ export function initTheme(): void {
   }
 
   const onSystemThemeChange = () => {
-    const currentMode = readStoredTheme() ?? "system";
+    const currentMode = themeMode.read();
     if (currentMode === "system") {
       applyTheme(currentMode);
     }
@@ -113,6 +94,7 @@ export function initTheme(): void {
   query.addEventListener("change", onSystemThemeChange);
 }
 
-export function resolveTheme(): "dark" | "light" {
-  return effectiveTheme(readStoredTheme() ?? "system");
+function publishTheme(mode: ThemeMode): void {
+  themeMode.publish(mode);
+  applyTheme(mode);
 }
