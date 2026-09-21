@@ -28,8 +28,15 @@ for (const browserType of workspaceBrowsers) {
         assert.equal(await links.count(), 4);
         for (const link of await links.all()) {
           assert.equal(await link.innerText(), "");
-          assert.equal(await link.getAttribute("title"), await link.getAttribute("aria-label"));
+          assert.equal(await link.getAttribute("title"), `Go to ${noun}`);
+          assert.ok((await link.getAttribute("aria-label")).startsWith(`Go to ${noun}: `));
           assert.equal(await link.locator("svg").getAttribute("aria-hidden"), "true");
+          const centerOffset = await link.evaluate(anchor => {
+            const label = anchor.previousElementSibling.getBoundingClientRect();
+            const icon = anchor.getBoundingClientRect();
+            return Math.abs(label.y + label.height / 2 - icon.y - icon.height / 2);
+          });
+          assert.ok(centerOffset < 1, `Navigation icon must be centered beside its label (${centerOffset}px)`);
         }
         for (const index of [0, 1, 2, 0]) {
           const link = links.nth(index);

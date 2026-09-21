@@ -18,17 +18,19 @@ export function ColumnSelectionSummary({ members, noun, linkMembers = false }: R
   }));
   return <ul className="column-selection-members" aria-label={`Selected ${noun}s`}>
     {items.map(({ reference, label }) => {
+      const duplicateLabel = items.some((other) => other.reference !== reference && other.label === label);
       const identifier = <ColumnOpaqueIdentifier value={reference} label={`${noun} reference`} copy="never" />;
       return <li key={reference} title={reference}>
         <div className="column-selection-member__label">
           {label === reference ? identifier : <>
             <ProgressiveText text={label} label={`${noun} description for ${reference}`} />
-            {items.some((other) => other.reference !== reference && other.label === label) ? identifier : null}
+            {duplicateLabel ? identifier : null}
           </>}
         </div>
         {linkMembers ? <IconLink
           href={`#${encodeURIComponent(workspaceMemberId(noun, reference))}`}
-          label={`Show ${noun} ${reference} in ${noun === "upload" ? "Uploads" : "Providers"}`}
+          title={`Go to ${noun}`}
+          label={`Go to ${noun}: ${label}${duplicateLabel ? ` (${reference})` : ""}`}
         /> : null}
       </li>;
     })}

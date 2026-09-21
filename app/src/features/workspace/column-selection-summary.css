@@ -1,6 +1,6 @@
 .column-selection-members > li {
   display: flex;
-  align-items: start;
+  align-items: center;
   gap: 0.25rem;
 }
 

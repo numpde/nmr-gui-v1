@@ -36,10 +36,14 @@ it.each(["provider", "upload"] as const)("links each current %s member to its ow
   const { rerender } = render(<ColumnSelectionSummary noun={noun} members={members} linkMembers />);
   const links = screen.getAllByRole("link");
   expect(links).toHaveLength(3);
+  expect(links.map((link) => link.getAttribute("aria-label"))).toEqual([
+    `Go to ${noun}: Spectrum (${noun}:first)`,
+    `Go to ${noun}: Spectrum (${noun}:second)`,
+    `Go to ${noun}: ${noun}:third`
+  ]);
   members.forEach((member, index) => {
     expect(decodeURIComponent(links[index]!.getAttribute("href")!)).toBe(`#workspace-${noun}-${member.reference}`);
-    expect(links[index]!.title).toContain(member.reference);
-    expect(links[index]!.getAttribute("aria-label")).toBe(links[index]!.title);
+    expect(links[index]!.title).toBe(`Go to ${noun}`);
     expect(links[index]!.textContent).toBe("");
     expect(links[index]!.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
     expect(links[index]!.querySelector("button")).toBeNull();
