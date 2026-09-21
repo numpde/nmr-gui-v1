@@ -10,8 +10,8 @@
     "app/src/features/workspace/result-presentation/result-presentation.css": "ef8806c7f3df86d11b92672f4bec4b6cdb25f0e3188021285b06dd31f95c43f6",
     "app/src/features/workspace/result-presentation/smiles-depiction-font.ts": "c4ffb1f4eb3f959dcad367473d0340d4c1a4465ba6325a6d107d5bb8551d7d05",
     "app/src/features/workspace/result-presentation/smiles-depiction-runtime.ts": "f7bc08627add75f4db1b544397061cefb34ed24a8830f8baa861b9191cd8eb8e",
-    "app/src/styles/app.css": "99b7b0bc5450ef74bbf45f0852a29ab61b5c1ac432ebe1b65edc380c074bbe67",
-    "app/src/styles/palette.css": "059068f628aaf0ef006c060b8c0a8200a39a83569a211e6acb528797c4621276",
+    "app/src/styles/app.css": "88de2b14c8785aa0304a2a34514854401d67fd525c06b569bd41811b9b57f3ef",
+    "app/src/styles/palette.css": "0f8f82898920dd520c1e945c8000e2eee4d8c26f7c3c0a0749cc74596edb9c6c",
     "app/depiction-fixture/main.tsx": "1009bc7071386c9523df330b8520f3bd8fdc7300049d76c1fd6c8fd9275f640d",
     "tests/e2e/fixtures/molecule-structure/cases.json": "716336309689a2c4a93a752632a8f686038ed212be1fbe57efdf251eb9aa5a63",
     "tests/e2e/molecule-structure-visual.test.mts": "e48c621c5f130e7a338ae7d5d5bc25028684565c931ea3210d7b47efac21a27f"
