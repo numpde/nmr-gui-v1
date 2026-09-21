@@ -30,3 +30,14 @@ select {
   font: inherit;
 }
 
+:where(
+  a[href],
+  button,
+  input,
+  select,
+  summary,
+  textarea,
+  [tabindex]:not([tabindex="-1"])
+) {
+  -webkit-tap-highlight-color: transparent;
+}

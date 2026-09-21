@@ -466,7 +466,9 @@ test(`${browserType.name()}: column workspace keeps stable column and action lay
             if (!(label instanceof HTMLElement)) {
               return {
                 name: trigger.getAttribute("aria-label"),
-                centerDifference: null
+                centerDifference: null,
+                tapHighlightColor: getComputedStyle(trigger)
+                  .getPropertyValue("-webkit-tap-highlight-color")
               };
             }
             const labelContents = document.createRange();
@@ -475,7 +477,9 @@ test(`${browserType.name()}: column workspace keeps stable column and action lay
             if (finalLine === undefined) {
               return {
                 name: trigger.getAttribute("aria-label"),
-                centerDifference: null
+                centerDifference: null,
+                tapHighlightColor: getComputedStyle(trigger)
+                  .getPropertyValue("-webkit-tap-highlight-color")
               };
             }
             const triggerBounds = trigger.getBoundingClientRect();
@@ -484,7 +488,9 @@ test(`${browserType.name()}: column workspace keeps stable column and action lay
               centerDifference: Math.abs(
                 triggerBounds.top + triggerBounds.bottom -
                 finalLine.top - finalLine.bottom
-              ) / 2
+              ) / 2,
+              tapHighlightColor: getComputedStyle(trigger)
+                .getPropertyValue("-webkit-tap-highlight-color")
             };
           })
         };
@@ -505,6 +511,12 @@ test(`${browserType.name()}: column workspace keeps stable column and action lay
           `${alignment.name} must immediately follow its visible label`);
         assert.ok(alignment.centerDifference <= 1,
           `${alignment.name} is not vertically aligned with its label`);
+        assert.ok(
+          alignment.tapHighlightColor === "" ||
+            alignment.tapHighlightColor === "rgba(0, 0, 0, 0)",
+          `${alignment.name} retained browser-default tap feedback: ` +
+            alignment.tapHighlightColor
+        );
       }
     }
     assert.ok(widthPreferenceLayout.widths[0].workspaceWidth <

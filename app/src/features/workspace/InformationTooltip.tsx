@@ -1,3 +1,5 @@
+import "./information-tooltip.css";
+
 export function InformationTooltip({
   description,
   href,

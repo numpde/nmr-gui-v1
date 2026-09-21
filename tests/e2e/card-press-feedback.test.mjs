@@ -6,6 +6,47 @@ import { assertStableLayout } from "./layout-stability.mjs";
 
 const COLUMN_WORKSPACE_URL = "http://127.0.0.1:8080/v1b";
 
+test("semantic and keyboard-focusable controls use application-owned tap feedback", {
+  timeout: 30_000
+}, async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({
+      hasTouch: true,
+      isMobile: true,
+      viewport: { width: 390, height: 844 }
+    });
+    await page.goto(COLUMN_WORKSPACE_URL, { waitUntil: "load" });
+    const controls = await page.evaluate(() => {
+      const fixtures = [
+        Object.assign(document.createElement("a"), { href: "#fixture" }),
+        document.createElement("button"),
+        document.createElement("input"),
+        document.createElement("select"),
+        document.createElement("summary"),
+        document.createElement("textarea"),
+        Object.assign(document.createElement("span"), { tabIndex: 0 })
+      ];
+      document.body.append(...fixtures);
+      return fixtures.map((control) => ({
+        element: control.outerHTML,
+        tapHighlightColor: getComputedStyle(control)
+          .getPropertyValue("-webkit-tap-highlight-color")
+      }));
+    });
+
+    for (const control of controls) {
+      assert.equal(
+        control.tapHighlightColor,
+        "rgba(0, 0, 0, 0)",
+        `${control.element} retained browser-default tap feedback`
+      );
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test("clickable cards share immediate press feedback without moving layout", {
   timeout: 30_000
 }, async () => {
