@@ -17,6 +17,11 @@ export function jobStateIsCancelled(state: JobState): boolean {
   return state === CANCELLED_JOB_STATE;
 }
 
+/** Cancellation freezes Upload and provider selections, not descriptive metadata. */
+export function jobSelectionIsEditable(state: JobState): boolean {
+  return state === "open" || state === "closed";
+}
+
 export function jobStateCanBeCancelled(state: JobState): boolean {
   return !jobStateIsCancelled(state);
 }

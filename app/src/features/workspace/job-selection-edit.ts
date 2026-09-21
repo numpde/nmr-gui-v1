@@ -1,3 +1,5 @@
+import { jobSelectionIsEditable } from "../../api/job-state";
+import type { SelectedJob } from "./selected-job-state";
 import { jobDescriptionUpdateLocksContext } from "./job-description-update-workflow";
 import { jobDeletionLocksContext } from "./job-deletion-state";
 import { jobStateUpdateLocksContext } from "./job-state-update-workflow";
@@ -25,4 +27,14 @@ export function jobSelectionEditCanBegin(job: Pick<WorkspaceSnapshot["jobScoped"
     !jobDeletionLocksContext(job.deletion) &&
     !jobStateUpdateLocksContext(job.stateUpdate) &&
     cancellation !== "confirming" && cancellation !== "preparing" && cancellation !== "running";
+}
+
+/** Shares selection eligibility and its explanation across controls and request admission. */
+export function jobSelectionEditDisabledReason(job: SelectedJob | undefined): string | undefined {
+  if (job === undefined) return "Select a Job before changing its selections.";
+  if (!jobSelectionIsEditable(job.snapshot.state)) {
+    return "This Job is cancelled. Its upload and provider selections cannot be changed. Create a new Job to use a different selection.";
+  }
+  if (job.observation !== "current") return "Refresh Job details before changing its selections.";
+  return undefined;
 }

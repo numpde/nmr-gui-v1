@@ -1,5 +1,5 @@
 /** Binds shared Job workflow state and commands to their existing panels. */
-import { jobSelectionEditCanBegin, jobSelectionEditIsActive } from "./job-selection-edit";
+import { jobSelectionEditDisabledReason, jobSelectionEditCanBegin, jobSelectionEditIsActive } from "./job-selection-edit";
 import type { JobCreatePanelProps } from "./JobCreatePanel";
 import type { JobCancellationPanelProps } from "./JobCancellationPanel";
 import type { JobProviderSelectionPanelBinding } from "./JobProviderSelectionPanel";
@@ -232,7 +232,8 @@ export function jobProviderSelectionPanelProps({
 }>): JobProviderSelectionBinding {
   const selectedJob = snapshot.jobScoped.selectedJob;
   const beginEditAllowed = analysisAllowsEdit && jobSelectionEditCanBegin(snapshot.jobScoped);
-  const mutationAllowed = selectedJob?.observation === "current";
+  const mutationDisabledReason = jobSelectionEditDisabledReason(selectedJob);
+  const mutationAllowed = mutationDisabledReason === undefined;
   const currentJobScope = snapshot.jobScoped.currentJobScope;
   const workflow = snapshot.jobScoped.providerSelection.workflow;
   const selectedResource = selectedJobResourceSelection(
@@ -283,7 +284,7 @@ export function jobProviderSelectionPanelProps({
       state: snapshot.jobScoped.providerSelection,
       selection: selectedResource,
       availableProviders,
-      mutationAllowed
+      mutationDisabledReason
     }),
     actions: {
       onRead: commands.providerSelection.read,

@@ -33,7 +33,7 @@ describe("columnJobProviderSelection", () => {
       state: { workflow: { status: "idle" }, recovery: null },
       selection: { currentJobScope: SCOPE },
       availableProviders: [ADVERTISED],
-      mutationAllowed: true
+      mutationDisabledReason: undefined
     }), { kind: "complete", providers: [ADVERTISED] }, { beginEditAllowed: true, showJobMembership: true });
     const empty = columnJobProviderSelection(jobProviderSelectionPanelModel({
       state: {
@@ -42,7 +42,7 @@ describe("columnJobProviderSelection", () => {
       },
       selection: { currentJobScope: SCOPE },
       availableProviders: [ADVERTISED],
-      mutationAllowed: true
+      mutationDisabledReason: undefined
     }), { kind: "complete", providers: [ADVERTISED] }, { beginEditAllowed: true, showJobMembership: true });
 
     expect(unknown.state.kind).toBe("unknown");
@@ -62,7 +62,7 @@ describe("columnJobProviderSelection", () => {
       },
       selection: { currentJobScope: SCOPE },
       availableProviders: [ADVERTISED],
-      mutationAllowed: true
+      mutationDisabledReason: undefined
     }), { kind: "complete", providers: [ADVERTISED] }, { beginEditAllowed: true, showJobMembership: true });
 
     expect(view.state).toMatchObject({
@@ -91,7 +91,7 @@ describe("columnJobProviderSelection", () => {
         state: { recovery: null, workflow: status === "ready"
           ? { status, scope: SCOPE, currentProviderRefs }
           : { status, scope: SCOPE, currentProviderRefs, draftProviderRefs: currentProviderRefs } },
-        selection: { currentJobScope: SCOPE }, availableProviders: [ADVERTISED], mutationAllowed: true
+        selection: { currentJobScope: SCOPE }, availableProviders: [ADVERTISED], mutationDisabledReason: undefined
       }), { kind: "complete", providers: [ADVERTISED] }, { beginEditAllowed: true, showJobMembership: true });
       expect(view.state).toMatchObject({
         selectedProviders: [
@@ -115,7 +115,7 @@ describe("columnJobProviderSelection", () => {
       },
       selection: { currentJobScope: SCOPE },
       availableProviders: [ADVERTISED],
-      mutationAllowed: true
+      mutationDisabledReason: undefined
     }), { kind: "complete", providers: [ADVERTISED] }, { beginEditAllowed: true, showJobMembership: true });
     const retainedRecovery = columnJobProviderSelection(
       jobProviderSelectionPanelModel({
@@ -134,7 +134,7 @@ describe("columnJobProviderSelection", () => {
         },
         selection: { currentJobScope: SCOPE },
         availableProviders: [ADVERTISED],
-        mutationAllowed: true
+        mutationDisabledReason: undefined
       }),
       { kind: "complete", providers: [ADVERTISED] },
       { beginEditAllowed: true, showJobMembership: true }
@@ -157,7 +157,7 @@ describe("columnJobProviderSelection", () => {
         },
         selection: { currentJobScope: SCOPE },
         availableProviders: [ADVERTISED],
-        mutationAllowed: true
+        mutationDisabledReason: undefined
       }),
       { kind: "complete", providers: [ADVERTISED] },
       { beginEditAllowed: true, showJobMembership: true }
@@ -193,7 +193,7 @@ describe("columnJobProviderSelection", () => {
       },
       selection: { currentJobScope: SCOPE },
       availableProviders: [],
-      mutationAllowed: true
+      mutationDisabledReason: undefined
     });
     const view = columnJobProviderSelection(model, {
       kind: "other-analysis",
@@ -229,7 +229,7 @@ describe("columnJobProviderSelection", () => {
       },
       selection: { currentJobScope: SCOPE },
       availableProviders: [],
-      mutationAllowed: true
+      mutationDisabledReason: undefined
     }), { kind: "incomplete", providers: [] }, { beginEditAllowed: true, showJobMembership: true });
 
     expect(view.cards).toEqual([]);
@@ -251,7 +251,7 @@ describe("columnJobProviderSelection", () => {
       },
       selection: { currentJobScope: SCOPE },
       availableProviders: [ADVERTISED],
-      mutationAllowed: true
+      mutationDisabledReason: undefined
     }), { kind: "incomplete", providers: [ADVERTISED] }, { beginEditAllowed: true, showJobMembership: true });
 
     expect(draft.cards).toEqual([

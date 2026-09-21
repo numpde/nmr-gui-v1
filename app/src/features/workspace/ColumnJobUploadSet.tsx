@@ -1,3 +1,4 @@
+import { jobSelectionEditDisabledReason } from "./job-selection-edit";
 import { SymbolButton } from "../../ui/SymbolButton";
 import type { SelectedUploadState } from "./selected-upload-state";
 import { sameProjectRequestScope } from "./project-request-scope";
@@ -47,8 +48,8 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
   });
   const edit = current && state.view.status === "editing" ? state.view : undefined;
   const needsRead = jobUploadSetNeedsReconciliation(state);
-  const editable = ready && job?.observation === "current" &&
-    job.snapshot.state !== "cancelled" && !needsRead;
+  const selectionDisabledReason = jobSelectionEditDisabledReason(job);
+  const editable = ready && selectionDisabledReason === undefined && !needsRead;
   const pendingAdditions = job?.snapshot.state === "open" && edit !== undefined &&
     jobUploadSetAdditionMetadata(edit, uploads).some((upload) => upload.finalizedAt === null);
   const metadata = new Map(uploadDirectoryItemsForScope(uploads, scope).map((upload) => [upload.uploadRef, upload]));
@@ -107,7 +108,8 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
         {current && state.view.status === "error" && !(recoveringDisplayedJob &&
           state.recovery?.message === state.view.message) ? <p role="alert">{state.view.message}</p> : null}
         <ColumnSelectionActions label="upload selection"
-          disabledReason={pendingAdditions ? "Unselect unfinished uploads before saving changes to an open Job." : undefined}
+          disabledReason={edit !== undefined || (observation !== undefined && !needsRead)
+            ? selectionDisabledReason ?? (pendingAdditions ? "Unselect unfinished uploads before saving changes to an open Job." : undefined) : undefined}
           mode={edit !== undefined || changing ? "save" : observation === undefined || needsRead ? "load" : "edit"}
           busy={changing || (edit === undefined && observation === undefined && loadAction.busy)}
           disabled={edit !== undefined ? !editable || pendingAdditions || !jobUploadSetEditChanged(edit)
@@ -139,11 +141,10 @@ export function ColumnUploadMembershipFact({ uploadRef, upload, job, state, read
   return <ColumnJobMembershipFact selected={attached}
     editing={edit !== undefined} saving={current && jobUploadSetIsChanging(state)}
     unconfirmed={jobUploadSetNeedsReconciliation(state) && state.recovery !== null && sameJobUploadRecoveryAuthority(state.recovery.scope, scope)}
-    disabled={!ready || jobUploadSetNeedsReconciliation(state) || job.observation !== "current" ||
-      job.snapshot.state === "cancelled" || pendingOnOpenJob || full}
-    disabledReason={pendingOnOpenJob ? "Finalize this Upload before selecting it."
+    disabled={!ready || jobUploadSetNeedsReconciliation(state) || jobSelectionEditDisabledReason(job) !== undefined || pendingOnOpenJob || full}
+    disabledReason={jobSelectionEditDisabledReason(job) ?? (pendingOnOpenJob ? "Finalize this Upload before selecting it."
       : full ? "Attachment limit reached. Unselect an Upload before selecting another."
-      : job.snapshot.state === "cancelled" ? "Job is cancelled." : undefined}
+      : undefined)}
     label={`Use ${uploadRef} for this Job`} noun="upload"
     onChange={(selected) => {
       if (edit === undefined) return;

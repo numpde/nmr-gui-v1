@@ -638,6 +638,7 @@ function JobProviderSelection({
         {state.kind === "unknown" && state.failureMessage !== null
           ? <p role="alert">Could not load provider selection. {state.failureMessage}</p> : null}
         <ColumnSelectionActions label="provider selection"
+          disabledReason={state.kind === "ready" || state.kind === "editing" ? selection.mutationDisabledReason : undefined}
           mode={state.kind === "unknown" || state.kind === "unconfirmed" ? "load"
             : state.kind === "ready" ? "edit" : "save"}
           busy={state.kind === "saving" ||

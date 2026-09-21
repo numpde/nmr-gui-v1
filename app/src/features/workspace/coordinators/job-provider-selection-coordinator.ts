@@ -160,6 +160,7 @@ export type JobProviderSelectionCoordinatorPorts = Readonly<{
   }>;
   readApiClient: () => ApiClient;
   readCurrentJobScope: () => JobRequestScope | undefined;
+  readSelectionEditDisabledReason: () => string | undefined;
   credentialIsUsable: (
     credential: ImportedSigningCredential | null,
     apiOrigin: string
@@ -216,6 +217,7 @@ export function createJobProviderSelectionCoordinator(
   }
 
   function beginEdit(candidate: ReadyToEdit): boolean {
+    if (ports.readSelectionEditDisabledReason() !== undefined) return false;
     return controller.beginEdit(candidate) !== undefined;
   }
 
@@ -223,10 +225,12 @@ export function createJobProviderSelectionCoordinator(
     candidate: Draft,
     providerRefs: readonly ProviderRef[]
   ): boolean {
+    if (ports.readSelectionEditDisabledReason() !== undefined) return false;
     return controller.replaceDraft(candidate, providerRefs) !== undefined;
   }
 
   function preview(candidate: Draft): boolean {
+    if (ports.readSelectionEditDisabledReason() !== undefined) return false;
     return controller.previewDraft(candidate) !== undefined;
   }
 
@@ -250,6 +254,7 @@ export function createJobProviderSelectionCoordinator(
   }
 
   function confirm(candidate: Preview): boolean {
+    if (ports.readSelectionEditDisabledReason() !== undefined) return false;
     const preparing = controller.confirmPreview(candidate);
     if (preparing === undefined) return false;
     void executeUpdate(preparing);
@@ -257,6 +262,7 @@ export function createJobProviderSelectionCoordinator(
   }
 
   function applyEdit(candidate: CancelableEdit): boolean {
+    if (ports.readSelectionEditDisabledReason() !== undefined) return false;
     const previewCandidate = candidate.status === "draft"
       ? controller.previewDraft(candidate)
       : candidate.status === "preparation-failed"
@@ -390,6 +396,12 @@ export function createJobProviderSelectionCoordinator(
       }
 
       if (!signedRequests.isCurrentUpdate(request)) return;
+      const blocked = ports.readSelectionEditDisabledReason();
+      if (blocked !== undefined) {
+        const failed = controller.recordPreparationFailure(preparing, `${blocked} No provider-selection update was sent.`);
+        if (failed?.status === "preparation-failed") ports.reportDefinitiveFailure(failed.message);
+        return;
+      }
       if (
         controller.read().workflow !== preparing ||
         !readCurrentAuthorityMatches(

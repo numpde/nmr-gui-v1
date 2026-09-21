@@ -17,7 +17,7 @@ it("identifies the original Provider recovery authority even with no selected Jo
     state: { workflow: { status: "idle" }, recovery: { status: "unconfirmed", scope,
       intendedProviderRefs: [], outcome: { message: "The provider update may have been saved." },
       lastReadFailure: { message: "API unavailable." } } },
-    selection: {}, availableProviders: [], mutationAllowed: false
+    selection: {}, availableProviders: [], mutationDisabledReason: "Job details are unavailable."
   }), { kind: "complete", providers: [] }, { beginEditAllowed: false, showJobMembership: false });
   render(<ColumnProviderSelectionRecovery recovery={selection.recovery} jobDisplayed={selection.visible} />);
   expect(screen.getByText("Previous Job’s provider update unconfirmed")).toBeTruthy();

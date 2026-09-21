@@ -89,10 +89,11 @@ export function JobProviderSelectionPanel({
             currentSelection={currentSelection}
             editor={editor}
             onBeginEdit={actions.onBeginEdit}
+            mutationDisabledReason={model.mutationDisabledReason}
           />
           <ProviderEditor
             editor={editor}
-            mutationAllowed={model.mutationAllowed}
+            mutationDisabledReason={model.mutationDisabledReason}
             actions={actions}
           />
         </div>
@@ -124,11 +125,11 @@ export function JobProviderSelectionPanel({
 
 function ProviderEditor({
   editor,
-  mutationAllowed,
+  mutationDisabledReason,
   actions
 }: {
   editor: JobProviderSelectionEditorView;
-  mutationAllowed: boolean;
+  mutationDisabledReason: string | undefined;
   actions: JobProviderSelectionPanelActions;
 }) {
   switch (editor.kind) {
@@ -145,7 +146,7 @@ function ProviderEditor({
             {editor.candidates.map((candidate) => <ProviderCheckbox
               key={candidate.providerRef}
               candidate={candidate}
-              disabled={!mutationAllowed}
+              disabledReason={mutationDisabledReason}
               onToggle={actions.onToggleProvider}
             />)}
           </fieldset>
@@ -155,7 +156,8 @@ function ProviderEditor({
             label="Clear all"
             symbol="×"
             className="secondary-button"
-            disabled={!mutationAllowed || editor.clearDisabled}
+            {...(mutationDisabledReason === undefined ? {} : { tooltip: mutationDisabledReason })}
+            disabled={mutationDisabledReason !== undefined || editor.clearDisabled}
             busy={false}
             onClick={actions.onClearDraft}
           />
@@ -163,7 +165,8 @@ function ProviderEditor({
             label="Review changes"
             symbol="✓"
             className="primary-button"
-            disabled={!mutationAllowed || editor.reviewDisabled}
+            {...(mutationDisabledReason === undefined ? {} : { tooltip: mutationDisabledReason })}
+            disabled={mutationDisabledReason !== undefined || editor.reviewDisabled}
             busy={false}
             onClick={actions.onPreview}
           />
@@ -186,7 +189,8 @@ function ProviderEditor({
             label={editor.confirmation === "clear-all" ? "Confirm no providers" : "Confirm changes"}
             symbol="✓"
             className="primary-button"
-            disabled={!mutationAllowed}
+            {...(mutationDisabledReason === undefined ? {} : { tooltip: mutationDisabledReason })}
+            disabled={mutationDisabledReason !== undefined}
             busy={false}
             onClick={actions.onConfirm}
           />
@@ -238,9 +242,11 @@ function ProviderList({
 function CurrentProviderSelection({
   currentSelection,
   editor,
+  mutationDisabledReason,
   onBeginEdit
 }: {
   currentSelection: readonly { providerRef: ProviderRef; label: string }[] | null;
+  mutationDisabledReason: string | undefined;
   editor: JobProviderSelectionEditorView;
   onBeginEdit: () => void;
 }) {
@@ -251,7 +257,7 @@ function CurrentProviderSelection({
   return <section className="provider-selection-current" aria-label="Current provider selection">
     <div className="provider-selection-section-heading">
       <h4>Current selection</h4>
-      {canEdit ? <EditSelectionButton disabled={editDisabled} onClick={onBeginEdit} /> : null}
+      {canEdit ? <EditSelectionButton disabledReason={mutationDisabledReason} disabled={editDisabled} onClick={onBeginEdit} /> : null}
     </div>
     {currentSelection === null
       ? <p>Load the provider selection to view the current providers.</p>
@@ -263,27 +269,28 @@ function CurrentProviderSelection({
 
 function ProviderCheckbox({
   candidate,
-  disabled,
+  disabledReason,
   onToggle
 }: {
   candidate: ProviderSelectionCandidateView;
-  disabled: boolean;
+  disabledReason: string | undefined;
   onToggle: (providerRef: ProviderRef, selected: boolean) => void;
 }) {
-  return <label className="job-list-option">
+  return <label className="job-list-option" title={disabledReason}>
     <input
       type="checkbox"
       checked={candidate.selected}
-      disabled={disabled}
+      disabled={disabledReason !== undefined}
       onChange={(event) => onToggle(candidate.providerRef, event.target.checked)}
     />
     <span>{candidate.label}{candidate.unadvertisedSelectionSuffix}</span>
   </label>;
 }
 
-function EditSelectionButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
+function EditSelectionButton({ disabled, disabledReason, onClick }: { disabled: boolean; disabledReason: string | undefined; onClick: () => void }) {
   return <SymbolButton
     label="Edit provider selection"
+    {...(disabledReason === undefined ? {} : { tooltip: disabledReason })}
     symbol="✎"
     className="secondary-button"
     disabled={disabled}

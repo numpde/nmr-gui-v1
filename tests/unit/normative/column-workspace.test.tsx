@@ -1205,6 +1205,14 @@ describe("ColumnWorkspace", () => {
       specification: testJobSpecification("Reference analysis input")
     };
     renderStateUpdate({ status: "idle" }, cancelledSelectedJob);
+    renderJobScoped({ selectedJob: cancelledSelectedJob, currentJobScope: jobScope,
+      stateUpdate: { status: "idle" }, uploadSet: { view: { status: "ready", scope: jobScope, uploadRefs: [] }, recovery: null } });
+    const uploadEdit = within(jobDetails).getByRole<HTMLButtonElement>("button", { name: "Edit upload selection" });
+    const providerEdit = within(jobDetails).getByRole<HTMLButtonElement>("button", { name: "Edit provider selection" });
+    expect(uploadEdit.disabled).toBe(true);
+    expect(providerEdit.disabled).toBe(true);
+    expect(uploadEdit.title).toContain("cancelled");
+    expect(providerEdit.title).toBe(uploadEdit.title);
     fireEvent.click(within(jobDetails).getByRole("button", {
       name: "Delete Job"
     }));

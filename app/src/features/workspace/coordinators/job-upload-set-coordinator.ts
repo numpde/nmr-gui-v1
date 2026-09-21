@@ -1,4 +1,5 @@
 /** Signs complete-set edits for the current Job and settles them only while their captured request authority remains current. */
+import { jobSelectionEditDisabledReason } from "../job-selection-edit";
 import { redactText } from "../../../diagnostics/redaction";
 import { discoveryFailureFromResult } from "../discovery-failure";
 import type { ApiClient } from "../../../api/client";
@@ -78,6 +79,14 @@ export function createJobUploadSetCoordinator(ports: JobUploadSetCoordinatorPort
       const signedRequest = await ports.preparer.json({ credential, expectedApiOrigin: attempt.scope.apiOrigin,
         method: "PUT", url: buildJobUploadSetUrl(api, attempt.scope.jobRef), body });
       if (!signedRequests.isCurrent(request)) return;
+      if (!controller.owns(attempt, ports.readScope())) return;
+      const blocked = jobSelectionEditDisabledReason(ports.readSelectedJob());
+      if (blocked !== undefined) {
+        const message = `${blocked} No upload-selection update was sent.`;
+        controller.failReplace(attempt, ports.readScope(), message, false);
+        ports.reportDefinitiveFailure(message);
+        return;
+      }
       handedOff = controller.handoff(attempt, ports.readScope());
       if (handedOff === undefined) return;
       snapshot = developerRequestSnapshot({ owner: "job-upload-set-replace", method: "PUT", url: signedRequest.url, headers: signedRequest.headers, secrets });
@@ -107,7 +116,7 @@ export function createJobUploadSetCoordinator(ports: JobUploadSetCoordinatorPort
     } finally { signedRequests.release(request); }
   }
   function admitEdit(job: SelectedJob) {
-    return job.observation !== "current" || job.snapshot.state === "cancelled" ? undefined : admit(job);
+    return jobSelectionEditDisabledReason(job) !== undefined ? undefined : admit(job);
   }
   function canAttach(job: SelectedJob, upload: UploadMetadata): boolean {
     return upload.projectRef === job.target.scope.projectRef &&

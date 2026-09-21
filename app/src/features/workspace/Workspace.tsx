@@ -10,7 +10,7 @@ import { uploadDownloadIsActive } from "./upload-download-state";
 import { useSelectedUploadController } from "./use-selected-upload-controller";
 import { createSelectedUploadReadCoordinator } from "./coordinators/selected-upload-read-coordinator";
 import { uploadDeletionTargets, uploadDeletionIsActive, uploadDeletionHasRecovery } from "./upload-deletion-state";
-import { jobSelectionEditCanBegin, jobSelectionEditIsActive } from "./job-selection-edit";
+import { jobSelectionEditDisabledReason, jobSelectionEditCanBegin, jobSelectionEditIsActive } from "./job-selection-edit";
 import { useJobUploadSetController } from "./use-job-upload-set-controller";
 import { createJobUploadSetCoordinator } from "./coordinators/job-upload-set-coordinator";
 import { jobUploadSetIsChanging } from "./job-upload-set-state";
@@ -1749,6 +1749,7 @@ export function Workspace({
       };
     },
     readApiClient: () => apiClientRef.current,
+    readSelectionEditDisabledReason: () => jobSelectionEditDisabledReason(readSelectedJobState()),
     readCurrentJobScope,
     credentialIsUsable: credentialCanSign
   } satisfies JobProviderSelectionCoordinatorPorts);

@@ -19,6 +19,7 @@ export type ColumnProviderCard = Readonly<{
 
 export type ColumnJobProviderSelection = Readonly<{
   visible: boolean;
+  mutationDisabledReason?: string | undefined;
   recovery: JobProviderSelectionUncertaintyView | null;
   cards: readonly ColumnProviderCard[];
   state:
@@ -75,10 +76,10 @@ export function columnJobProviderSelection(
           availableProviders,
           editor.candidates,
           directoryComplete,
-          model.mutationAllowed
+          model.mutationDisabledReason
         )
       : selectionCards(availableProviders, intended, directoryComplete);
-  const presentation = { visible: true, cards, recovery };
+  const presentation = { visible: true, cards, recovery, mutationDisabledReason: model.mutationDisabledReason };
   if (recovery?.canReconcile) {
     return {
       ...presentation,
@@ -103,7 +104,7 @@ export function columnJobProviderSelection(
       state: {
         kind: "editing",
         selectedProviders,
-        saveDisabled: !directoryComplete || !model.mutationAllowed ||
+        saveDisabled: !directoryComplete || model.mutationDisabledReason !== undefined ||
           (editor.kind === "draft" && editor.reviewDisabled)
       }
     };
@@ -150,7 +151,7 @@ function draftCards(
   providers: readonly AnalysisProviderListItem[],
   candidates: readonly ProviderSelectionCandidateView[],
   directoryComplete: boolean,
-  mutationAllowed: boolean
+  mutationDisabledReason: string | undefined
 ): readonly ColumnProviderCard[] {
   const providersByRef = new Map(providers.map((provider) => [
     provider.providerRef,
@@ -177,7 +178,7 @@ function draftCards(
       label: provider?.displayName ?? candidate.label,
       selected: candidate.selected,
       editable: directoryComplete,
-      editDisabled: !mutationAllowed
+      editDisabled: mutationDisabledReason !== undefined
     };
   });
 }

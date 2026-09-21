@@ -24,7 +24,7 @@ export type JobProviderSelectionPanelModelInput = Readonly<{
   state: JobProviderSelectionState;
   selection: SelectedJobResourceSelection;
   availableProviders: readonly AnalysisProviderListItem[];
-  mutationAllowed: boolean;
+  mutationDisabledReason: string | undefined;
 }>;
 
 export type JobProviderSelectionReadActionView = Readonly<{
@@ -101,7 +101,7 @@ export type JobProviderSelectionPanelModel =
   | Readonly<{
       kind: "visible";
       context: SelectedJobResourceContext;
-      mutationAllowed: boolean;
+      mutationDisabledReason: string | undefined;
       lastRefreshedAt: string | null;
       readAction: JobProviderSelectionReadActionView;
       currentSelection: readonly ProviderSelectionDisplayItem[] | null;
@@ -241,7 +241,7 @@ export function jobProviderSelectionPanelModel(
       case "committed":
         editor = freeze({
           kind: "edit",
-          disabled: !input.mutationAllowed || recovery !== null
+          disabled: input.mutationDisabledReason !== undefined || recovery !== null
         });
         break;
       case "reading":
@@ -291,14 +291,14 @@ export function jobProviderSelectionPanelModel(
           kind: "rejected",
           httpStatus: workflow.outcome.httpStatus,
           summary: workflow.outcome.summary,
-          editDisabled: !input.mutationAllowed || recovery !== null
+          editDisabled: input.mutationDisabledReason !== undefined || recovery !== null
         });
         break;
       case "observed":
         editor = freeze({
           kind: "observed",
           message: `Current selection ${jobProviderSelectionComparison(workflow) === "matches-intended" ? "matches the requested update" : "differs from the requested update"}.`,
-          editDisabled: !input.mutationAllowed || recovery !== null
+          editDisabled: input.mutationDisabledReason !== undefined || recovery !== null
         });
         break;
       case "read-failed":
@@ -316,7 +316,7 @@ export function jobProviderSelectionPanelModel(
   return freeze({
     kind: "visible",
     context,
-    mutationAllowed: input.mutationAllowed,
+    mutationDisabledReason: input.mutationDisabledReason,
     lastRefreshedAt: workflow === undefined
       ? null
       : state.lastRefreshedAt ?? null,

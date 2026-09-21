@@ -74,6 +74,7 @@ function setup(initial: JobProviderSelectionState = {
   let currentScope: JobRequestScope | undefined = SCOPE;
   let importRunning = false;
   let usable = true;
+  let selectionDisabledReason: string | undefined;
   let currentApiClient = API_CLIENT;
   const runRead = vi.fn(async (): Promise<JobProviderSelectionReadResult> => ({
     status: "success",
@@ -122,12 +123,14 @@ function setup(initial: JobProviderSelectionState = {
       credentialImportRunning: importRunning
     }),
     readApiClient: () => currentApiClient,
+    readSelectionEditDisabledReason: () => selectionDisabledReason,
     readCurrentJobScope: () => currentScope,
     credentialIsUsable: () => usable
   });
   return {
     controller,
     coordinator,
+    blockSelection: (reason: string) => { selectionDisabledReason = reason; },
     runtime,
     signedRequests,
     preparer,
@@ -384,4 +387,54 @@ describe("Job-provider-selection coordinator", () => {
     expect(failedTest.coordinator.discardEdit(failedCandidate)).toBe(true);
     expect(failedTest.controller.read().workflow.status).toBe("ready");
   });
+});
+
+
+it("blocks selection changes while leaving reads and draft discard available", async () => {
+  const test = setup();
+  const ready = test.controller.read().workflow;
+  if (ready.status !== "ready") throw new Error("Expected ready selection.");
+  test.blockSelection("This Job is cancelled.");
+  expect(test.coordinator.beginEdit(ready)).toBe(false);
+  const candidate = draft(test.controller);
+  expect(test.coordinator.toggle(candidate, ALPHA, true)).toBe(false);
+  expect(test.coordinator.clear(candidate)).toBe(false);
+  expect(test.coordinator.preview(candidate)).toBe(false);
+  expect(test.coordinator.applyEdit(candidate)).toBe(false);
+  expect(test.coordinator.discardEdit(candidate)).toBe(true);
+  await test.coordinator.readCurrent();
+  expect(test.runRead).toHaveBeenCalledOnce();
+  expect(test.runUpdate).not.toHaveBeenCalled();
+});
+
+it("does not send a provider update if cancellation arrives during signing", async () => {
+  const test = setup();
+  const sign = test.preparer.json;
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  vi.mocked(test.preparer.json).mockImplementationOnce(async input => { await waiting; return sign(input); });
+  expect(test.coordinator.confirm(preview(test.controller))).toBe(true);
+  test.blockSelection("This Job is cancelled.");
+  release();
+  await vi.waitFor(() => expect(test.reportDefinitiveFailure).toHaveBeenCalledOnce());
+  expect(test.reportDefinitiveFailure).toHaveBeenCalledWith(expect.stringContaining("No provider-selection update was sent"));
+  expect(test.runUpdate).not.toHaveBeenCalled();
+  expect(test.arm).not.toHaveBeenCalled();
+  expect(test.controller.read().workflow.status).toBe("preparation-failed");
+});
+
+it("settles a dispatched provider update even when cancellation is observed", async () => {
+  const test = setup();
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  test.runUpdate.mockImplementationOnce(async () => {
+    await waiting;
+    return { status: "committed", httpStatus: 200, response: { providerRefs: [BETA] } };
+  });
+  test.coordinator.confirm(preview(test.controller));
+  await vi.waitFor(() => expect(test.runUpdate).toHaveBeenCalledOnce());
+  test.blockSelection("This Job is cancelled.");
+  release();
+  await vi.waitFor(() => expect(test.reportCommitted).toHaveBeenCalledOnce());
+  expect(test.controller.read().workflow.status).toBe("committed");
 });

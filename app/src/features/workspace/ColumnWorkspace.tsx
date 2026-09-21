@@ -1055,6 +1055,7 @@ function ColumnWorkspaceControls({
                       )}
                       {providerSelection.visible ? (
                         <ProviderJobSelectionFact
+                          disabledReason={providerSelection.mutationDisabledReason}
                           card={card}
                           state={providerSelection.state.kind}
                           onToggle={providerSelectionPanel.actions
@@ -1437,9 +1438,11 @@ function ColumnWorkspaceControls({
 function ProviderJobSelectionFact({
   card,
   state,
+  disabledReason,
   onToggle
 }: Readonly<{
   card: ColumnProviderCard;
+  disabledReason: string | undefined;
   state: ColumnJobProviderSelection["state"]["kind"];
   onToggle: (
     providerRef: ColumnProviderCard["providerRef"],
@@ -1447,7 +1450,7 @@ function ProviderJobSelectionFact({
   ) => void;
 }>) {
   return <ColumnJobMembershipFact selected={state === "unknown" ? null : card.selected}
-    editing={card.editable} disabled={card.editDisabled}
+    editing={card.editable} disabled={card.editDisabled} disabledReason={disabledReason}
     saving={state === "saving"} unconfirmed={state === "unconfirmed"}
     label={`Use ${card.label} for this Job`}
     noun="provider" onChange={(selected) => onToggle(card.providerRef, selected)} />;

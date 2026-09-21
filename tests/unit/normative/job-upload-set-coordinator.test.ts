@@ -421,3 +421,44 @@ it("retains each uncertain attachment selection when a newer draft is refused", 
     { message: "First response lost.", intended: refs }, { message: "Second response lost.", intended: [refs[1]] }
   ] });
 });
+
+
+it("does not send an upload update if cancellation arrives during signing", async () => {
+  let selected: SelectedJob;
+  const preparer = createSignedRequestPreparer({ buildSigningMaterial: buildRfc9421SigningMaterial, signSigningMaterial: signRfc9421SigningMaterial });
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  const f = fixture("open", { readSelectedJob: () => selected, preparer: {
+    ...preparer,
+    json: async input => { await waiting; return preparer.json(input); }
+  } });
+  selected = f.job;
+  f.attachAndSave(await f.read());
+  selected = selectJobSnapshot(scope, jobSnapshot({ jobRef: scope.jobRef, projectRef: scope.projectRef, state: "cancelled" }))!;
+  release();
+  await vi.waitFor(() => expect(f.ports.reportDefinitiveFailure).toHaveBeenCalledOnce());
+  expect(f.ports.reportDefinitiveFailure).toHaveBeenCalledWith(expect.stringContaining("No upload-selection update was sent"));
+  expect(f.ports.runJobUploadSetReplace).not.toHaveBeenCalled();
+  expect(f.ports.armTabLocalRecovery).not.toHaveBeenCalled();
+  expect(f.controller.read().recovery?.uncertainties).toEqual([]);
+});
+
+it("settles a dispatched upload update even when cancellation is observed", async () => {
+  let selected: SelectedJob;
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  const f = fixture("open", {
+    readSelectedJob: () => selected,
+    runJobUploadSetReplace: vi.fn<Ports["runJobUploadSetReplace"]>(async () => {
+      await waiting;
+      return { status: "success", httpStatus: 200, response: refs };
+    })
+  });
+  selected = f.job;
+  f.attachAndSave(await f.read());
+  await vi.waitFor(() => expect(f.ports.runJobUploadSetReplace).toHaveBeenCalledOnce());
+  selected = selectJobSnapshot(scope, jobSnapshot({ jobRef: scope.jobRef, projectRef: scope.projectRef, state: "cancelled" }))!;
+  release();
+  await vi.waitFor(() => expect(f.ports.reportCommitted).toHaveBeenCalledOnce());
+  expect(f.controller.read().view.status).toBe("ready");
+});

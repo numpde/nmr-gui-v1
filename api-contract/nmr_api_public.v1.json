@@ -4867,6 +4867,7 @@
                         "upload_finalize_removal_scheduled",
                         "job_upload_selection_pending",
                         "job_upload_selection_cancelled",
+                        "job_provider_selection_cancelled",
                         "job_upload_selection_retention_expired",
                         "job_upload_selection_removal_scheduled",
                         "upload_publish_already_finalized",
@@ -5991,6 +5992,7 @@
                         "upload_finalize_removal_scheduled",
                         "job_upload_selection_pending",
                         "job_upload_selection_cancelled",
+                        "job_provider_selection_cancelled",
                         "job_upload_selection_retention_expired",
                         "job_upload_selection_removal_scheduled",
                         "upload_publish_already_finalized",
@@ -7876,6 +7878,7 @@
                         "upload_finalize_removal_scheduled",
                         "job_upload_selection_pending",
                         "job_upload_selection_cancelled",
+                        "job_provider_selection_cancelled",
                         "job_upload_selection_retention_expired",
                         "job_upload_selection_removal_scheduled",
                         "upload_publish_already_finalized",
@@ -10710,6 +10713,7 @@
                         "upload_finalize_removal_scheduled",
                         "job_upload_selection_pending",
                         "job_upload_selection_cancelled",
+                        "job_provider_selection_cancelled",
                         "job_upload_selection_retention_expired",
                         "job_upload_selection_removal_scheduled",
                         "upload_publish_already_finalized",
@@ -13054,7 +13058,7 @@
         "x-nmr-route-name": "job_provider_selection_read"
       },
       "put": {
-        "description": "Authorizes and atomically replaces the complete provider set. The submitted providers are durable user choices and are not revalidated against current provider-directory freshness. An equal set is an authorized no-op. Removing a provider does not cancel its existing Attempts; owning an Attempt preserves its read access while the Job is open or closed. Fresh Attempts still require current selection and an open Job. After an unconfirmed outcome, including a lost response, read the current selection before deciding whether the whole set should be replaced again. A retry is a new replacement instruction, not receipt replay.",
+        "description": "Authorizes and atomically replaces the complete provider set of an open or closed Job. Cancelled Jobs reject selection updates, including unchanged selections. The submitted providers are durable user choices and are not revalidated against current provider-directory freshness. An equal set is an authorized no-op. Removing a provider does not cancel its existing Attempts; owning an Attempt preserves its read access while the Job is open or closed. Fresh Attempts still require current selection and an open Job. After an unconfirmed outcome, including a lost response, read the current selection before deciding whether the whole set should be replaced again. A retry is a new replacement instruction, not receipt replay.",
         "operationId": "jobProviderSelectionUpdate",
         "parameters": [
           {
@@ -13236,7 +13240,7 @@
                 }
               }
             },
-            "description": "HTTP 401. A 401 can reflect signed-request, replay, target, credential-lifecycle, or trusted-edge configuration. Correct client-controlled facts; if those facts are known correct, require operator investigation. Every retry uses a fresh signature and nonce. For authentication_nonce_reused, this attempt did not run the operation; an earlier attempt may or may not have succeeded. Read this Job's current provider selection before retrying. If it already matches the complete set you want, no retry is needed. Otherwise, resend only the complete provider_refs set you now intend for the same job_ref; do not retry automatically. A retry replaces the whole set and can undo later changes, even ones made since your latest read. It may restore removed providers or remove newly selected ones. Selection affects who may start new Attempts on an open Job; it does not open the Job or start work. Removing providers does not stop their existing work; providers with an existing Attempt may retain access to the Job's inputs.",
+            "description": "HTTP 401. A 401 can reflect signed-request, replay, target, credential-lifecycle, or trusted-edge configuration. Correct client-controlled facts; if those facts are known correct, require operator investigation. Every retry uses a fresh signature and nonce. For authentication_nonce_reused, this attempt did not run the operation; an earlier attempt may or may not have succeeded. Cancelled Jobs reject provider-selection updates, including unchanged selections. For an open or closed Job, read its current provider selection before retrying. If it already matches the complete set you want, no retry is needed. Otherwise, resend only the complete provider_refs set you now intend for the same job_ref; do not retry automatically. A retry replaces the whole set and can undo later changes, even ones made since your latest read. It may restore removed providers or remove newly selected ones. Selection affects who may start new Attempts on an open Job; it does not open the Job or start work. Removing providers does not stop their existing work; providers with an existing Attempt may retain access to the Job's inputs.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -13470,6 +13474,7 @@
                         "upload_finalize_removal_scheduled",
                         "job_upload_selection_pending",
                         "job_upload_selection_cancelled",
+                        "job_provider_selection_cancelled",
                         "job_upload_selection_retention_expired",
                         "job_upload_selection_removal_scheduled",
                         "upload_publish_already_finalized",
@@ -13842,7 +13847,7 @@
                 }
               }
             },
-            "description": "HTTP 500. Follow the response code and detail for the specific cause and any confirmed effects. If the response does not confirm the mutation outcome, use the following recovery guidance: Retain the request_id and require operator diagnosis. Read this Job's current provider selection before retrying. If it already matches the complete set you want, no retry is needed. Otherwise, resend only the complete provider_refs set you now intend for the same job_ref; do not retry automatically. A retry replaces the whole set and can undo later changes, even ones made since your latest read. It may restore removed providers or remove newly selected ones. Selection affects who may start new Attempts on an open Job; it does not open the Job or start work. Removing providers does not stop their existing work; providers with an existing Attempt may retain access to the Job's inputs. Every retry uses a fresh signature and nonce.",
+            "description": "HTTP 500. Follow the response code and detail for the specific cause and any confirmed effects. If the response does not confirm the mutation outcome, use the following recovery guidance: Retain the request_id and require operator diagnosis. Cancelled Jobs reject provider-selection updates, including unchanged selections. For an open or closed Job, read its current provider selection before retrying. If it already matches the complete set you want, no retry is needed. Otherwise, resend only the complete provider_refs set you now intend for the same job_ref; do not retry automatically. A retry replaces the whole set and can undo later changes, even ones made since your latest read. It may restore removed providers or remove newly selected ones. Selection affects who may start new Attempts on an open Job; it does not open the Job or start work. Removing providers does not stop their existing work; providers with an existing Attempt may retain access to the Job's inputs. Every retry uses a fresh signature and nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -13870,7 +13875,7 @@
                   "oneOf": [
                     {
                       "additionalProperties": false,
-                      "description": "Follow the response code and detail for the specific cause and any confirmed effects. If the response does not confirm the mutation outcome, use the following recovery guidance: This response does not confirm whether the change was saved. Read this Job's current provider selection before retrying. If it already matches the complete set you want, no retry is needed. Otherwise, resend only the complete provider_refs set you now intend for the same job_ref; do not retry automatically. A retry replaces the whole set and can undo later changes, even ones made since your latest read. It may restore removed providers or remove newly selected ones. Selection affects who may start new Attempts on an open Job; it does not open the Job or start work. Removing providers does not stop their existing work; providers with an existing Attempt may retain access to the Job's inputs. Every retry uses a fresh signature and nonce.",
+                      "description": "Follow the response code and detail for the specific cause and any confirmed effects. If the response does not confirm the mutation outcome, use the following recovery guidance: This response does not confirm whether the change was saved. Cancelled Jobs reject provider-selection updates, including unchanged selections. For an open or closed Job, read its current provider selection before retrying. If it already matches the complete set you want, no retry is needed. Otherwise, resend only the complete provider_refs set you now intend for the same job_ref; do not retry automatically. A retry replaces the whole set and can undo later changes, even ones made since your latest read. It may restore removed providers or remove newly selected ones. Selection affects who may start new Attempts on an open Job; it does not open the Job or start work. Removing providers does not stop their existing work; providers with an existing Attempt may retain access to the Job's inputs. Every retry uses a fresh signature and nonce.",
                       "properties": {
                         "code": {
                           "enum": [
@@ -13921,7 +13926,7 @@
                     },
                     {
                       "additionalProperties": false,
-                      "description": "Follow the response code and detail for the specific cause and any confirmed effects. If the response does not confirm the mutation outcome, use the following recovery guidance: Retain the request_id. If the failure repeats, require operator diagnosis. Read this Job's current provider selection before retrying. If it already matches the complete set you want, no retry is needed. Otherwise, resend only the complete provider_refs set you now intend for the same job_ref; do not retry automatically. A retry replaces the whole set and can undo later changes, even ones made since your latest read. It may restore removed providers or remove newly selected ones. Selection affects who may start new Attempts on an open Job; it does not open the Job or start work. Removing providers does not stop their existing work; providers with an existing Attempt may retain access to the Job's inputs. Every retry uses a fresh signature and nonce.",
+                      "description": "Follow the response code and detail for the specific cause and any confirmed effects. If the response does not confirm the mutation outcome, use the following recovery guidance: Retain the request_id. If the failure repeats, require operator diagnosis. Cancelled Jobs reject provider-selection updates, including unchanged selections. For an open or closed Job, read its current provider selection before retrying. If it already matches the complete set you want, no retry is needed. Otherwise, resend only the complete provider_refs set you now intend for the same job_ref; do not retry automatically. A retry replaces the whole set and can undo later changes, even ones made since your latest read. It may restore removed providers or remove newly selected ones. Selection affects who may start new Attempts on an open Job; it does not open the Job or start work. Removing providers does not stop their existing work; providers with an existing Attempt may retain access to the Job's inputs. Every retry uses a fresh signature and nonce.",
                       "oneOf": [
                         {
                           "properties": {
@@ -14609,6 +14614,7 @@
                         "upload_finalize_removal_scheduled",
                         "job_upload_selection_pending",
                         "job_upload_selection_cancelled",
+                        "job_provider_selection_cancelled",
                         "job_upload_selection_retention_expired",
                         "job_upload_selection_removal_scheduled",
                         "upload_publish_already_finalized",
@@ -16738,6 +16744,7 @@
                         "upload_finalize_removal_scheduled",
                         "job_upload_selection_pending",
                         "job_upload_selection_cancelled",
+                        "job_provider_selection_cancelled",
                         "job_upload_selection_retention_expired",
                         "job_upload_selection_removal_scheduled",
                         "upload_publish_already_finalized",
@@ -19570,6 +19577,7 @@
                         "upload_finalize_removal_scheduled",
                         "job_upload_selection_pending",
                         "job_upload_selection_cancelled",
+                        "job_provider_selection_cancelled",
                         "job_upload_selection_retention_expired",
                         "job_upload_selection_removal_scheduled",
                         "upload_publish_already_finalized",
@@ -22446,6 +22454,7 @@
                         "upload_finalize_removal_scheduled",
                         "job_upload_selection_pending",
                         "job_upload_selection_cancelled",
+                        "job_provider_selection_cancelled",
                         "job_upload_selection_retention_expired",
                         "job_upload_selection_removal_scheduled",
                         "upload_publish_already_finalized",
@@ -23643,6 +23652,7 @@
                         "upload_finalize_removal_scheduled",
                         "job_upload_selection_pending",
                         "job_upload_selection_cancelled",
+                        "job_provider_selection_cancelled",
                         "job_upload_selection_retention_expired",
                         "job_upload_selection_removal_scheduled",
                         "upload_publish_already_finalized",
@@ -25677,6 +25687,7 @@
                         "upload_finalize_removal_scheduled",
                         "job_upload_selection_pending",
                         "job_upload_selection_cancelled",
+                        "job_provider_selection_cancelled",
                         "job_upload_selection_retention_expired",
                         "job_upload_selection_removal_scheduled",
                         "upload_publish_already_finalized",
@@ -26880,6 +26891,7 @@
                         "upload_finalize_removal_scheduled",
                         "job_upload_selection_pending",
                         "job_upload_selection_cancelled",
+                        "job_provider_selection_cancelled",
                         "job_upload_selection_retention_expired",
                         "job_upload_selection_removal_scheduled",
                         "upload_publish_already_finalized",
@@ -28008,6 +28020,7 @@
                         "upload_finalize_removal_scheduled",
                         "job_upload_selection_pending",
                         "job_upload_selection_cancelled",
+                        "job_provider_selection_cancelled",
                         "job_upload_selection_retention_expired",
                         "job_upload_selection_removal_scheduled",
                         "upload_publish_already_finalized",
@@ -29136,6 +29149,7 @@
                         "upload_finalize_removal_scheduled",
                         "job_upload_selection_pending",
                         "job_upload_selection_cancelled",
+                        "job_provider_selection_cancelled",
                         "job_upload_selection_retention_expired",
                         "job_upload_selection_removal_scheduled",
                         "upload_publish_already_finalized",
@@ -30264,6 +30278,7 @@
                         "upload_finalize_removal_scheduled",
                         "job_upload_selection_pending",
                         "job_upload_selection_cancelled",
+                        "job_provider_selection_cancelled",
                         "job_upload_selection_retention_expired",
                         "job_upload_selection_removal_scheduled",
                         "upload_publish_already_finalized",
