@@ -696,8 +696,10 @@ describe("AnalysisResultsPanel", () => {
     );
 
     const resultContent = screen.getByRole("region", { name: "Result content" });
-    const postprocessing = screen.getByRole("region", { name: "Browser tools" });
-    expect(resultContent.contains(postprocessing)).toBe(false);
+    const moleculeBrowser = screen.getByRole("region", {
+      name: "Molecule browser"
+    });
+    expect(resultContent.contains(moleculeBrowser)).toBe(false);
     expect(screen.getAllByRole("button", { name: /Copy SMILES candidate/ }))
       .toHaveLength(3);
     const third = await screen.findByRole("button", {
@@ -708,11 +710,11 @@ describe("AnalysisResultsPanel", () => {
     expect(first.dataset.moleculeColor).toBe(third.dataset.moleculeColor);
     expect(second.dataset.moleculeColor).not.toBe(first.dataset.moleculeColor);
     expect(screen.getByText("2 distinct molecules shown")).toBeTruthy();
-    const emptyPreview = postprocessing.querySelector(
+    const emptyPreview = moleculeBrowser.querySelector(
       ".molecule-depiction.molecule-depiction-empty[aria-hidden=\"true\"]"
     );
     expect(emptyPreview).not.toBeNull();
-    expect(postprocessing.querySelector(".molecule-depiction-placeholder"))
+    expect(moleculeBrowser.querySelector(".molecule-depiction-placeholder"))
       .toBeNull();
     await user.click(screen.getByRole("button", { name: "Copy SMILES candidate 1" }));
     expect(writeText).toHaveBeenLastCalledWith("C1=CC=CC=C1");
@@ -774,7 +776,7 @@ describe("AnalysisResultsPanel", () => {
     const grouping = screen.getByRole("combobox", {
       name: "Group candidates"
     });
-    const information = screen.getByRole("img", { name: "About Browser tools" });
+    const information = screen.getByRole("img", { name: "About Molecule browser" });
     const tooltip = screen.getByRole("tooltip");
     expect(information.getAttribute("aria-describedby")).toBe(tooltip.id);
     expect(tooltip.textContent).toContain(

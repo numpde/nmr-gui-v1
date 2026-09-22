@@ -604,24 +604,24 @@ async function qualifyCompletedExecutionInGui(page, jobRef, execution) {
     "Downloaded result bytes differ from the provider completion."
   );
 
-  const browserTools = page.getByRole("region", { name: "Browser tools" });
-  await assertVisible(browserTools.getByText("3 distinct molecules shown", {
+  const moleculeBrowser = page.getByRole("region", { name: "Molecule browser" });
+  await assertVisible(moleculeBrowser.getByText("3 distinct molecules shown", {
     exact: true
   }));
-  const ethanolCandidate = smilesCandidate(browserTools, "CCO");
+  const ethanolCandidate = smilesCandidate(moleculeBrowser, "CCO");
   const stereochemicalCandidate = smilesCandidate(
-    browserTools,
+    moleculeBrowser,
     "C[C@H](O)C(=O)O"
   );
-  const benzeneCandidate = smilesCandidate(browserTools, "c1ccccc1");
+  const benzeneCandidate = smilesCandidate(moleculeBrowser, "c1ccccc1");
   await assertVisible(ethanolCandidate);
   await assertVisible(benzeneCandidate);
   await assertVisible(stereochemicalCandidate);
   await ethanolCandidate.click();
-  await assertVisible(browserTools.getByRole("img", {
+  await assertVisible(moleculeBrowser.getByRole("img", {
     name: "Structure preview"
   }));
-  await assertVisible(browserTools.getByLabel("Molecular formula C2H6O"));
+  await assertVisible(moleculeBrowser.getByLabel("Molecular formula C2H6O"));
   await stereochemicalCandidate.click();
   await waitForValue(
     () => stereochemicalCandidate.getAttribute("aria-pressed"),
@@ -630,8 +630,8 @@ async function qualifyCompletedExecutionInGui(page, jobRef, execution) {
   assert.equal(await ethanolCandidate.getAttribute("aria-pressed"), "false");
 }
 
-function smilesCandidate(browserTools, smiles) {
-  return browserTools.getByText(smiles, { exact: true })
+function smilesCandidate(moleculeBrowser, smiles) {
+  return moleculeBrowser.getByText(smiles, { exact: true })
     .first()
     .locator("xpath=ancestor::button[1]");
 }

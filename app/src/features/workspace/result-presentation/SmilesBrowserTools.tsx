@@ -268,10 +268,10 @@ export function SmilesBrowserTools({
   return (
     <section className="result-postprocessing" aria-labelledby={headingId}>
       <div className="result-postprocessing-heading">
-        <Heading id={headingId}>Browser tools</Heading>
+        <Heading id={headingId}>Molecule browser</Heading>
         <InformationTooltip
           description="Enter a formula or SMILES. Use explicit 1s when a formula could be read as SMILES (C1O1). Grouping determines whether SMILES matches include stereochemistry."
-          label="Browser tools"
+          label="Molecule browser"
           tooltipId={informationId}
         />
       </div>

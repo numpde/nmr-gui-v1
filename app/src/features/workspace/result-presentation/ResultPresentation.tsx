@@ -94,8 +94,8 @@ export function ResultPresentation({
         )}
       </div>
       <FeatureErrorBoundary
-        label="Browser tools"
-        retryLabel="Retry browser tools"
+        label="Molecule browser"
+        retryLabel="Retry molecule browser"
       >
         <SmilesBrowserTools text={resultText} headingLevel={headingLevel} />
       </FeatureErrorBoundary>
