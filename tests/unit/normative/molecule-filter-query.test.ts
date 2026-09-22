@@ -118,6 +118,72 @@ describe("formula or structure filter interpretation", () => {
       .toBe(true);
   });
 
+  it("canonicalizes alternate traversals of an involved ester graph", () => {
+    const ethylBenzoate = "CCOC(=O)c1ccccc1";
+    const alternateTraversal = "O=C(OCC)c1ccccc1";
+    const constitutionalIsomer = "COC(=O)Cc1ccccc1";
+
+    expect(matches(
+      requireCanonical(alternateTraversal),
+      ethylBenzoate,
+      "withoutStereo"
+    )).toBe(true);
+    expect(matches(
+      requireCanonical(constitutionalIsomer),
+      ethylBenzoate,
+      "withoutStereo"
+    )).toBe(false);
+    expect(matches(
+      requireCanonical(constitutionalIsomer),
+      "C9H10O2",
+      "withoutStereo"
+    )).toBe(true);
+  });
+
+  it("normalizes fused and heteroaromatic Kekule representations", () => {
+    expect(matches(
+      requireCanonical("C1=CC=C2C=CC=CC2=C1"),
+      "c1ccc2ccccc2c1",
+      "withoutStereo"
+    )).toBe(true);
+
+    const caffeine = "Cn1c(=O)c2c(ncn2C)n(C)c1=O";
+    const alternateCaffeine = "CN1C(=O)N(C)c2ncn(C)c2C1=O";
+    expect(matches(
+      requireCanonical(alternateCaffeine),
+      caffeine,
+      "withoutStereo"
+    )).toBe(true);
+  });
+
+  it("matches an involved heteroaromatic formula exactly or by element count", () => {
+    const caffeine = requireCanonical("Cn1c(=O)c2c(ncn2C)n(C)c1=O");
+    expect(matches(
+      caffeine,
+      "N4 O2 C8 H10",
+      "withoutStereo"
+    )).toBe(true);
+    expect(matches(
+      caffeine,
+      "C8H*N4O2",
+      "withoutStereo"
+    )).toBe(true);
+    expect(matches(
+      caffeine,
+      "C8H10N4O3",
+      "withoutStereo"
+    )).toBe(false);
+  });
+
+  it("accepts complete multi-digit ring closures independent of ring labels", () => {
+    expect(matches(
+      requireCanonical("C1CCCCCCCCCC1"),
+      "C%10CCCCCCCCCC%10",
+      "withoutStereo"
+    )).toBe(true);
+    expect(resolve("C%10CCCCCCCCCC")).toEqual({ kind: "invalid" });
+  });
+
   it.each([
     ["C[C@H](O)C(=O)O", "C[C@@H](O)C(=O)O"],
     ["F/C=C/F", "F/C=C\\F"]
@@ -132,6 +198,88 @@ describe("formula or structure filter interpretation", () => {
     const specified = requireCanonical("C[C@H](O)C(=O)O");
     expect(matches(specified, "CC(O)C(=O)O", "withoutStereo")).toBe(true);
     expect(matches(specified, "CC(O)C(=O)O", "withStereo")).toBe(false);
+  });
+
+  it("preserves absolute stereo across reversed atom traversal", () => {
+    const query = "N[C@@H](Cc1ccccc1)C(=O)O";
+    const sameStereoWithReversedTraversal = "O=C(O)[C@@H](N)Cc1ccccc1";
+    const oppositeStereoWithReversedTraversal = "O=C(O)[C@H](N)Cc1ccccc1";
+
+    expect(matches(
+      requireCanonical(sameStereoWithReversedTraversal),
+      query,
+      "withStereo"
+    )).toBe(true);
+    expect(matches(
+      requireCanonical(oppositeStereoWithReversedTraversal),
+      query,
+      "withStereo"
+    )).toBe(false);
+    expect(matches(
+      requireCanonical(oppositeStereoWithReversedTraversal),
+      query,
+      "withoutStereo"
+    )).toBe(true);
+  });
+
+  it("applies the stereo policy to every stereocenter", () => {
+    const threonine = "N[C@@H]([C@H](O)C)C(=O)O";
+    const enantiomer = "N[C@H]([C@@H](O)C)C(=O)O";
+    const diastereomer = "N[C@@H]([C@@H](O)C)C(=O)O";
+
+    for (const distinctStereoisomer of [enantiomer, diastereomer]) {
+      expect(matches(
+        requireCanonical(distinctStereoisomer),
+        threonine,
+        "withoutStereo"
+      )).toBe(true);
+      expect(matches(
+        requireCanonical(distinctStereoisomer),
+        threonine,
+        "withStereo"
+      )).toBe(false);
+    }
+  });
+
+  it("applies the stereo policy to every stereogenic double bond", () => {
+    const conjugatedDiene = "C/C=C/C=C/C";
+    const sameStereoWithReversedTraversal = "C\\C=C\\C=C\\C";
+    const oneDoubleBondChanged = "C/C=C\\C=C/C";
+
+    expect(matches(
+      requireCanonical(sameStereoWithReversedTraversal),
+      conjugatedDiene,
+      "withStereo"
+    )).toBe(true);
+    expect(matches(
+      requireCanonical(oneDoubleBondChanged),
+      conjugatedDiene,
+      "withStereo"
+    )).toBe(false);
+    expect(matches(
+      requireCanonical(oneDoubleBondChanged),
+      conjugatedDiene,
+      "withoutStereo"
+    )).toBe(true);
+  });
+
+  it("removes stereo without erasing isotope identity", () => {
+    const query = "[13CH3][C@H]([2H])O";
+    const oppositeStereo = "[13CH3][C@@H]([2H])O";
+    const differentCarbonIsotope = "[12CH3][C@H]([2H])O";
+
+    expect(matches(
+      requireCanonical(oppositeStereo),
+      query,
+      "withoutStereo"
+    )).toBe(true);
+    expect(matches(requireCanonical(oppositeStereo), query, "withStereo"))
+      .toBe(false);
+    expect(matches(
+      requireCanonical(differentCarbonIsotope),
+      query,
+      "withoutStereo"
+    )).toBe(false);
   });
 
   it.each([
@@ -150,6 +298,50 @@ describe("formula or structure filter interpretation", () => {
       "[Na+].[Cl-]",
       "withoutStereo"
     )).toBe(true);
+  });
+
+  it("canonicalizes a charged disconnected multiset with multiplicity", () => {
+    const calciumDiacetate = "CC(=O)[O-].CC(=O)[O-].[Ca+2]";
+    const reordered = "[Ca+2].[O-]C(C)=O.[O-]C(=O)C";
+    const missingAcetate = "CC(=O)[O-].[Ca+2]";
+    const preparedReordered = requireCanonical(reordered);
+
+    expect(matches(
+      preparedReordered,
+      calciumDiacetate,
+      "withoutStereo"
+    )).toBe(true);
+    expect(matches(
+      requireCanonical(missingAcetate),
+      calciumDiacetate,
+      "withoutStereo"
+    )).toBe(false);
+    expect(matches(
+      preparedReordered,
+      "C4H6O4Ca",
+      "withoutStereo"
+    )).toBe(true);
+    expect(matches(
+      preparedReordered,
+      "Ca1C4H6O4",
+      "withoutStereo"
+    )).toBe(true);
+    expect(matches(
+      requireCanonical(missingAcetate),
+      "Ca1C4H6O4",
+      "withoutStereo"
+    )).toBe(false);
+  });
+
+  it("distinguishes protonation graphs that share a molecular formula", () => {
+    const neutralGlycine = requireCanonical("NCC(=O)O");
+    const zwitterionicGlycine = requireCanonical("[NH3+]CC(=O)[O-]");
+
+    expect(matches(zwitterionicGlycine, "NCC(=O)O", "withoutStereo"))
+      .toBe(false);
+    expect(matches(neutralGlycine, "C2H5NO2", "withoutStereo")).toBe(true);
+    expect(matches(zwitterionicGlycine, "C2H5NO2", "withoutStereo"))
+      .toBe(true);
   });
 
   it("matches isotope formulas emitted by the canonicalizer", () => {
@@ -189,4 +381,12 @@ function matches(
     resolveMoleculeFilter(input, prepared),
     identityKey
   );
+}
+
+function resolve(value: string) {
+  const input = classifyMoleculeFilterInput(value);
+  const prepared = input.kind === "structure"
+    ? canonicalizeSmiles(input.smiles)
+    : undefined;
+  return resolveMoleculeFilter(input, prepared);
 }

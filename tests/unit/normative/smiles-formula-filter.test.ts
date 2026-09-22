@@ -88,7 +88,8 @@ describe("matchesMolecularFormulaFilter", () => {
     ["C27H35Cl2N4O6P", "C27H35Cl2N4O6P2*"],
     ["C27H35Cl2N4O6P", "C27H35Cl2N4O6P*H"],
     ["C27H35Cl2N4O6P", "C27H35Cl2N4O6P**"],
-    ["C27H35Cl2N4O6P", "C27H35Cl2N4O6X*"]
+    ["C27H35Cl2N4O6P", "C27H35Cl2N4O6X*"],
+    ["C27H35Cl2N4O6P", "C9007199254740992H*"]
   ])("rejects complex formula %j with near-miss filter %j", (formula, filter) => {
     expect(matchesMolecularFormulaFilter(formula, filter)).toBe(false);
   });
