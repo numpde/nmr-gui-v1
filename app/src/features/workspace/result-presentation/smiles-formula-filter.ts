@@ -6,10 +6,14 @@ import {
 type ElementCounts = ReadonlyMap<string, number>;
 type FormulaConstraint = number | "any";
 
-type FormulaFilterQuery = Readonly<{
+export type FormulaFilterQuery = Readonly<{
   constraints: ReadonlyMap<string, FormulaConstraint>;
   allowsUnspecifiedElements: boolean;
 }>;
+
+const ELEMENT_SYMBOLS = new Set(
+  "H D T He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og".split(" ")
+);
 
 export function matchesMolecularFormulaFilter(
   formula: string | undefined,
@@ -17,11 +21,17 @@ export function matchesMolecularFormulaFilter(
 ): boolean {
   const normalizedFilter = normalizeFormulaFilter(filter);
   if (normalizedFilter === "" || normalizedFilter === "*") return true;
-  if (formula === undefined) return false;
+  const query = parseMolecularFormulaFilter(filter);
+  return query !== undefined && matchesMolecularFormulaQuery(formula, query);
+}
 
+export function matchesMolecularFormulaQuery(
+  formula: string | undefined,
+  query: FormulaFilterQuery
+): boolean {
+  if (formula === undefined) return false;
   const formulaCounts = parseFormulaCounts(formula);
-  const query = parseFormulaFilterQuery(normalizedFilter);
-  if (formulaCounts === undefined || query === undefined) return false;
+  if (formulaCounts === undefined) return false;
 
   const constraintsMatch = [...query.constraints].every(
     ([element, count]) => count === "any"
@@ -33,10 +43,13 @@ export function matchesMolecularFormulaFilter(
   return formulaCounts.size === query.constraints.size;
 }
 
-function parseFormulaFilterQuery(
-  compact: string
+export function parseMolecularFormulaFilter(
+  filter: string
 ): FormulaFilterQuery | undefined {
-  if (compact.includes("**")) return undefined;
+  const compact = normalizeFormulaFilter(filter);
+  if (compact === "" || compact === "*" || compact.includes("**")) {
+    return undefined;
+  }
 
   const constraints = new Map<string, FormulaConstraint>();
   let allowsUnspecifiedElements = false;
@@ -50,7 +63,7 @@ function parseFormulaFilterQuery(
     }
 
     const term = readMolecularFormulaTerm(compact.slice(position));
-    if (term === undefined) return undefined;
+    if (term === undefined || !ELEMENT_SYMBOLS.has(term.element)) return undefined;
     position += term.length;
 
     const hasInternalCountWildcard = term.countText === "" &&
@@ -63,12 +76,14 @@ function parseFormulaFilterQuery(
       continue;
     }
 
-    const previous = constraints.get(term.element);
-    if (previous === "any") return undefined;
-    constraints.set(term.element, (previous ?? 0) + term.count);
+    if (constraints.has(term.element)) return undefined;
+    constraints.set(term.element, term.count);
   }
 
-  return Object.freeze({ constraints, allowsUnspecifiedElements });
+  return Object.freeze({
+    constraints,
+    allowsUnspecifiedElements
+  });
 }
 
 const ASCII_DIGIT_BY_SUBSCRIPT: ReadonlyMap<string, string> = new Map([
@@ -84,7 +99,7 @@ const ASCII_DIGIT_BY_SUBSCRIPT: ReadonlyMap<string, string> = new Map([
   ["₉", "9"]
 ]);
 
-function normalizeFormulaFilter(value: string): string {
+export function normalizeFormulaFilter(value: string): string {
   const compactFilter = value.replace(/\s+/gu, "");
   return Array.from(
     compactFilter,

@@ -13,7 +13,6 @@ describe("matchesMolecularFormulaFilter", () => {
     ["C13H11NO3", "N C13 *"],
     ["C13H11NO3", "C13N*"],
     ["C13H11NO3", "C13H11NO3*"],
-    ["C3C10H11NO3", "C13*"],
     ["C13H11NO3", "O3 N C13 H11"],
     ["C13H11NO3", "C13H11*"],
     ["C13H11NO3", "C13H11N1O3*"],
@@ -26,6 +25,8 @@ describe("matchesMolecularFormulaFilter", () => {
     ["C14HN3O2S2", "C14H*N3O2S2"],
     ["C14H16BrN3O2S2", "C14H*N3O2S2*"],
     ["NaCl", "NaCl"],
+    ["CH3D", "CH3D"],
+    ["CH3T", "CH3T"],
     ["C6H6", "C6H6"],
     ["C6H6", "C6*"],
     ["C2H6O", "C2H6O*"]
@@ -57,7 +58,10 @@ describe("matchesMolecularFormulaFilter", () => {
     ["C13H11NO3", "C13**H11"],
     ["C13H11NO3", "C0*"],
     ["C13H11NO3", "C-1*"],
-    ["C13H11NO3", "c13*"]
+    ["C13H11NO3", "c13*"],
+    ["C13H11NO3", "C3C10H11NO3"],
+    ["C27H35Cl2N4O6P", "C20C7Cl2N4O6P"],
+    ["C13H11NO3", "Xx2*"]
   ])("rejects formula %j with filter %j", (formula, filter) => {
     expect(matchesMolecularFormulaFilter(formula, filter)).toBe(false);
   });
@@ -69,7 +73,6 @@ describe("matchesMolecularFormulaFilter", () => {
     ["C27H35Cl2N4O6P", "Cl2C27*"],
     ["C27H35Cl2N4O6P", "C27H35Cl2N4O6*"],
     ["C27H35Cl2N4O6P", "C27H35Cl2N4O6P1*"],
-    ["C20C7H35Cl2N4O6P", "C27Cl2N4*"],
     ["C27H35BrN4O6P", "C27BrN4*"],
     ["C27H35Cl2N4O6P", "C27H35Cl2N4O6P1"]
   ])("accepts complex formula %j with variant filter %j", (formula, filter) => {

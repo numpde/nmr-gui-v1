@@ -289,12 +289,15 @@ def assert_depiction_browsers(config: dict[str, Any], update: bool) -> None:
     if dev.get("environment", {}).get("NMR_GUI_TOPOLOGY") != "dev":
         raise AssertionError("depiction dev must expose its exact topology marker")
 
-    command = ["tests/e2e/molecule-structure-visual.test.mts"]
+    command = [
+        "tests/e2e/molecule-structure-visual.test.mts",
+        "tests/e2e/molecule-filter-browser.test.mjs",
+    ]
     browser = services["browser-visual"]
     if browser.get("network_mode") != "service:web":
-        raise AssertionError("visual browser must share only the web namespace")
+        raise AssertionError("depiction browser must share only the web namespace")
     if browser.get("command") != command:
-        raise AssertionError("visual browser command drifted")
+        raise AssertionError("depiction browser command drifted")
     browser_environment = browser.get("environment", {})
     expected_endpoints = {
         "DEPICTION_DEV_URL": "http://127.0.0.1:5177/",
@@ -304,22 +307,22 @@ def assert_depiction_browsers(config: dict[str, Any], update: bool) -> None:
         name: browser_environment.get(name) for name in expected_endpoints
     }
     if actual_endpoints != expected_endpoints:
-        raise AssertionError(f"visual browser endpoints drifted: {actual_endpoints!r}")
+        raise AssertionError(f"depiction browser endpoints drifted: {actual_endpoints!r}")
     if "UPDATE_MOLECULE_BROWSER_REFERENCES" in browser_environment:
-        raise AssertionError("ordinary visual browser must not enable update mode")
+        raise AssertionError("ordinary depiction browser must not enable update mode")
     if browser.get("read_only") is not True:
-        raise AssertionError("visual browser root must be read-only")
+        raise AssertionError("depiction browser root must be read-only")
     if browser.get("user") != "pwuser":
-        raise AssertionError("visual browser must run as pwuser")
+        raise AssertionError("depiction browser must run as pwuser")
     if browser.get("cap_drop") != ["ALL"]:
-        raise AssertionError("visual browser must drop all capabilities")
+        raise AssertionError("depiction browser must drop all capabilities")
     if browser.get("security_opt") != ["no-new-privileges:true"]:
-        raise AssertionError("visual browser must prevent privilege escalation")
+        raise AssertionError("depiction browser must prevent privilege escalation")
     if any(
         volume.get("type") == "bind" and volume.get("read_only") is not True
         for volume in browser.get("volumes", [])
     ):
-        raise AssertionError("visual browser must have no writable bind")
+        raise AssertionError("depiction browser must have no writable bind")
 
     if not update:
         return

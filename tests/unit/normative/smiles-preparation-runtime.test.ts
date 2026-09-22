@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  prepareSmiles
+  prepareSmiles,
+  prepareSmilesFilter
 } from "../../../src/features/workspace/result-presentation/smiles-preparation-runtime";
 
 class FakeWorker {
@@ -38,6 +39,16 @@ afterEach(() => {
 });
 
 describe("SMILES preparation Worker lifecycle", () => {
+  it("reports a valid but unadmitted filter without starting a Worker", async () => {
+    const existingWorker = FakeWorker.latest;
+
+    await expect(prepareSmilesFilter(
+      "C".repeat(257),
+      new AbortController().signal
+    )).resolves.toEqual({ kind: "not-admitted" });
+    expect(FakeWorker.latest).toBe(existingWorker);
+  });
+
   it("returns validated canonical structures and terminates the Worker", async () => {
     const result = prepareSmiles(["CCO"], new AbortController().signal);
     FakeWorker.latest.respond({

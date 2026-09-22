@@ -69,6 +69,7 @@ services:
       DEPICTION_WEB_URL: http://127.0.0.1:8080/
     command:
       - tests/e2e/molecule-structure-visual.test.mts
+      - tests/e2e/molecule-filter-browser.test.mjs
     volumes:
       - type: bind
         source: ../../tests/image-difference.ts

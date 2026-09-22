@@ -39,6 +39,7 @@ import type { JobRequestScope } from "../../../src/features/workspace/job-reques
 const depictSmiles = vi.hoisted(() => vi.fn());
 const loadSmilesDepictionFont = vi.hoisted(() => vi.fn());
 const prepareSmiles = vi.hoisted(() => vi.fn());
+const prepareSmilesFilter = vi.hoisted(() => vi.fn());
 vi.mock(
   "../../../src/features/workspace/result-presentation/smiles-depiction-font",
   () => ({ loadSmilesDepictionFont })
@@ -49,7 +50,7 @@ vi.mock(
 );
 vi.mock(
   "../../../src/features/workspace/result-presentation/smiles-preparation-runtime",
-  () => ({ prepareSmiles })
+  () => ({ prepareSmiles, prepareSmilesFilter })
 );
 
 const resultRef = (hex: string) =>
@@ -159,6 +160,16 @@ beforeEach(() => {
           withStereo: smiles,
           withoutStereo: smiles
         }));
+  prepareSmilesFilter.mockReset();
+  prepareSmilesFilter.mockImplementation(async (smiles: string) => ({
+    kind: "prepared",
+    canonicalized: {
+      smiles,
+      formula: "C6H6",
+      withStereo: smiles,
+      withoutStereo: smiles
+    }
+  }));
   depictSmiles.mockReset();
   depictSmiles.mockImplementation((smiles: string, _target: SVGSVGElement) => {
     if (smiles.length > 1_024) return "too-large";
@@ -758,11 +769,21 @@ describe("AnalysisResultsPanel", () => {
     );
 
     const filter = await screen.findByRole("searchbox", {
-      name: "Filter by molecular formula"
+      name: "Filter by molecular formula or SMILES"
     });
     const grouping = screen.getByRole("combobox", {
       name: "Group candidates"
     });
+    const formulaGuidance = screen.getByText(
+      /For an ambiguous formula, include counts of 1/
+    );
+    const groupingGuidance = screen.getByText(
+      /Grouping also controls stereochemistry/
+    );
+    expect(filter.getAttribute("aria-describedby")?.split(" "))
+      .toContain(formulaGuidance.id);
+    expect(grouping.getAttribute("aria-describedby")?.split(" "))
+      .toEqual([groupingGuidance.id]);
     await waitFor(() => {
       expect(screen.getByRole("button", {
         name: "1. c1ccccc1"
@@ -812,6 +833,179 @@ describe("AnalysisResultsPanel", () => {
     });
   });
 
+  it("matches structures by the grouping selector's stereo policy", async () => {
+    const clockwise = "C[C@H](O)C(=O)O";
+    const anticlockwise = "C[C@@H](O)C(=O)O";
+    prepareSmiles.mockImplementationOnce(async (candidates: readonly string[]) =>
+      candidates.map((smiles) => ({
+        smiles,
+        formula: smiles === "N#CCCC" ? "C4H7N" : "C3H6O3",
+        withStereo: smiles === anticlockwise ? "lactic-anticlockwise" :
+          smiles === clockwise ? "lactic-clockwise" : "nitrile",
+        withoutStereo: smiles === "N#CCCC" ? "nitrile" : "lactic"
+      }))
+    );
+    prepareSmilesFilter.mockResolvedValue({
+      kind: "prepared",
+      canonicalized: {
+        smiles: clockwise,
+        formula: "C3H6O3",
+        withStereo: "lactic-clockwise",
+        withoutStereo: "lactic"
+      }
+    });
+    const user = userEvent.setup();
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          ...JOB_SCOPE,
+          response: readSuccess(new TextEncoder().encode(
+            `${clockwise} ${anticlockwise} N#CCCC`
+          ))
+        }}
+        {...handlers}
+      />
+    );
+
+    const filter = await screen.findByRole("searchbox", {
+      name: "Filter by molecular formula or SMILES"
+    });
+    fireEvent.change(filter, { target: { value: clockwise } });
+
+    expect(await screen.findByText(
+      "Filtering by SMILES, ignoring stereochemistry."
+    )).toBeTruthy();
+    expect(screen.getByRole("button", { name: `1. ${clockwise}` })).toBeTruthy();
+    expect(screen.getByRole("button", { name: `2. ${anticlockwise}` })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "3. N#CCCC" })).toBeNull();
+
+    const grouping = screen.getByRole("combobox", { name: "Group candidates" });
+    await user.selectOptions(grouping, "stereo-identity");
+    expect(screen.getByText(
+      "Filtering by SMILES, including stereochemistry."
+    )).toBeTruthy();
+    expect(screen.getByRole("button", { name: `1. ${clockwise}` })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: `2. ${anticlockwise}` })).toBeNull();
+
+    await user.selectOptions(grouping, "none");
+    expect(screen.getByText(
+      "Filtering by SMILES, ignoring stereochemistry."
+    )).toBeTruthy();
+    expect(screen.getByRole("button", { name: `2. ${anticlockwise}` })).toBeTruthy();
+  });
+
+  it("uses formula precedence while allowing an explicit-bond structure spelling", async () => {
+    prepareSmiles.mockImplementationOnce(async (candidates: readonly string[]) =>
+      candidates.map((smiles) => smiles === "C1CCCCC1"
+        ? {
+            smiles,
+            formula: "CH3NO",
+            withStereo: "three-membered-ring",
+            withoutStereo: "three-membered-ring"
+          }
+        : {
+            smiles,
+            formula: "C2NO2",
+            withStereo: "formula-match",
+            withoutStereo: "formula-match"
+          })
+    );
+    prepareSmilesFilter.mockResolvedValue({
+      kind: "prepared",
+      canonicalized: {
+        smiles: "C1ON1",
+        formula: "CH3NO",
+        withStereo: "three-membered-ring",
+        withoutStereo: "three-membered-ring"
+      }
+    });
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          ...JOB_SCOPE,
+          response: readSuccess(new TextEncoder().encode("C1CCCCC1 N#CCCC"))
+        }}
+        {...handlers}
+      />
+    );
+
+    const filter = await screen.findByRole("searchbox", {
+      name: "Filter by molecular formula or SMILES"
+    });
+    fireEvent.change(filter, { target: { value: "C2NO2" } });
+    expect(screen.getByText("Filtering by molecular formula “C2NO2”."))
+      .toBeTruthy();
+    expect(screen.queryByRole("button", { name: "1. C1CCCCC1" })).toBeNull();
+    expect(screen.getByRole("button", { name: "2. N#CCCC" })).toBeTruthy();
+    expect(prepareSmilesFilter).not.toHaveBeenCalled();
+
+    fireEvent.change(filter, { target: { value: "C2-N-O2" } });
+    expect(await screen.findByText(
+      "Filtering by SMILES, ignoring stereochemistry."
+    )).toBeTruthy();
+    expect(screen.getByRole("button", { name: "1. C1CCCCC1" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "2. N#CCCC" })).toBeNull();
+  });
+
+  it("distinguishes invalid structure input from a valid structure with no matches", async () => {
+    prepareSmiles.mockImplementationOnce(async (candidates: readonly string[]) =>
+      candidates.map((smiles) => ({
+        smiles,
+        formula: smiles === "CCCC" ? "C4H10" : "C3H9N",
+        withStereo: smiles,
+        withoutStereo: smiles
+      }))
+    );
+    prepareSmilesFilter.mockImplementation(async (smiles: string) => ({
+      kind: "prepared",
+      canonicalized: smiles === "C1CCC"
+        ? undefined
+        : {
+            smiles,
+            formula: "C3H8",
+            withStereo: "propane",
+            withoutStereo: "propane"
+          }
+    }));
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          ...JOB_SCOPE,
+          response: readSuccess(new TextEncoder().encode(JSON.stringify([
+            { smiles: "CCCC" }, { smiles: "CCCN" }
+          ])))
+        }}
+        {...handlers}
+      />
+    );
+
+    const filter = await screen.findByRole("searchbox", {
+      name: "Filter by molecular formula or SMILES"
+    });
+    fireEvent.change(filter, { target: { value: "C1CCC" } });
+    expect(await screen.findByText(
+      "Enter a valid molecular formula or complete SMILES."
+    )).toBeTruthy();
+    expect(filter.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByRole("button", { name: "1. CCCC" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "2. CCCN" })).toBeTruthy();
+
+    fireEvent.change(filter, { target: { value: "CCCO" } });
+    expect(await screen.findByText("No candidates match SMILES “CCCO”."))
+      .toBeTruthy();
+    expect(filter.hasAttribute("aria-invalid")).toBe(false);
+    expect(screen.queryByRole("button", { name: /^\d+\. / })).toBeNull();
+  });
+
   it("keeps neighboring groups distinct after filtering", async () => {
     const candidates = [
       "CCO", "CCN", "CCC", "CCF", "CCCl",
@@ -842,7 +1036,7 @@ describe("AnalysisResultsPanel", () => {
     );
 
     const filter = await screen.findByRole("searchbox", {
-      name: "Filter by molecular formula"
+      name: "Filter by molecular formula or SMILES"
     });
     await user.type(filter, "C6H6");
 
@@ -1079,6 +1273,7 @@ describe("AnalysisResultsPanel", () => {
 
   it("keeps numbered candidates usable when browser chemistry preparation fails", async () => {
     prepareSmiles.mockRejectedValue(new Error("test Worker failure"));
+    const user = userEvent.setup();
     render(
       <AnalysisResultsPanel
         currentJobScope={JOB_SCOPE}
@@ -1097,6 +1292,298 @@ describe("AnalysisResultsPanel", () => {
     )).toBeTruthy();
     expect(screen.getByRole("button", { name: "1. C1CCCCC1" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "2. N#CCCC" })).toBeTruthy();
+
+    await user.type(screen.getByRole("searchbox", {
+      name: "Filter by molecular formula or SMILES"
+    }), "C6H12");
+    expect(screen.getByText(
+      "Filtering is unavailable; all candidates are shown."
+    )).toBeTruthy();
+    expect(screen.getByRole("button", { name: "1. C1CCCCC1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "2. N#CCCC" })).toBeTruthy();
+
+    await user.clear(screen.getByRole("searchbox", {
+      name: "Filter by molecular formula or SMILES"
+    }));
+    await user.type(screen.getByRole("searchbox", {
+      name: "Filter by molecular formula or SMILES"
+    }), "CCCC");
+    await waitFor(() => expect(prepareSmilesFilter).toHaveBeenCalledTimes(1));
+    expect(screen.getByText(
+      "Filtering is unavailable; all candidates are shown."
+    )).toBeTruthy();
+    expect(screen.getByRole("button", { name: "1. C1CCCCC1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "2. N#CCCC" })).toBeTruthy();
+  });
+
+  it("does not claim to filter while candidate preparation is pending", async () => {
+    prepareSmiles.mockImplementationOnce(() => new Promise<never>(() => undefined));
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          ...JOB_SCOPE,
+          response: readSuccess(new TextEncoder().encode("C1CCCCC1 N#CCCC"))
+        }}
+        {...handlers}
+      />
+    );
+
+    fireEvent.change(screen.getByRole("searchbox", {
+      name: "Filter by molecular formula or SMILES"
+    }), { target: { value: "C6H12" } });
+
+    expect(screen.getByText("Preparing candidates for filtering.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "1. C1CCCCC1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "2. N#CCCC" })).toBeTruthy();
+  });
+
+  it("preserves candidates when SMILES filter preparation fails", async () => {
+    prepareSmilesFilter.mockRejectedValue(new Error("test query Worker failure"));
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          ...JOB_SCOPE,
+          response: readSuccess(new TextEncoder().encode("C1CCCCC1 N#CCCC"))
+        }}
+        {...handlers}
+      />
+    );
+
+    fireEvent.change(await screen.findByRole("searchbox", {
+      name: "Filter by molecular formula or SMILES"
+    }), { target: { value: "CCCC" } });
+
+    expect(await screen.findByText(
+      "Filtering is unavailable; all candidates are shown."
+    )).toBeTruthy();
+    expect(screen.getByRole("button", { name: "1. C1CCCCC1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "2. N#CCCC" })).toBeTruthy();
+  });
+
+  it("explains when a valid SMILES is too long for browser filtering", async () => {
+    prepareSmilesFilter.mockResolvedValue({ kind: "not-admitted" });
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          ...JOB_SCOPE,
+          response: readSuccess(new TextEncoder().encode("C1CCCCC1 N#CCCC"))
+        }}
+        {...handlers}
+      />
+    );
+
+    const filter = await screen.findByRole("searchbox", {
+      name: "Filter by molecular formula or SMILES"
+    });
+    fireEvent.change(filter, { target: { value: "C".repeat(257) } });
+
+    expect(await screen.findByText(
+      "This SMILES is too long for browser filtering; all candidates are shown."
+    )).toBeTruthy();
+    expect(filter.hasAttribute("aria-invalid")).toBe(false);
+    expect(screen.getByRole("button", { name: "1. C1CCCCC1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "2. N#CCCC" })).toBeTruthy();
+  });
+
+  it("aborts and ignores an older SMILES query that settles last", async () => {
+    let resolveFirst!: (value: {
+      smiles: string;
+      formula: string;
+      withStereo: string;
+      withoutStereo: string;
+    }) => void;
+    let resolveSecond!: typeof resolveFirst;
+    const first = new Promise<Parameters<typeof resolveFirst>[0]>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const second = new Promise<Parameters<typeof resolveSecond>[0]>((resolve) => {
+      resolveSecond = resolve;
+    });
+    const signals: AbortSignal[] = [];
+    prepareSmilesFilter.mockImplementation((smiles: string, signal: AbortSignal) => {
+      signals.push(signal);
+      return (smiles === "CCCC" ? first : second).then((canonicalized) => ({
+        kind: "prepared",
+        canonicalized
+      }));
+    });
+    prepareSmiles.mockImplementationOnce(async (candidates: readonly string[]) =>
+      candidates.map((smiles) => ({
+        smiles,
+        formula: smiles === "CCCC" ? "C4H10" : "C3H9N",
+        withStereo: smiles,
+        withoutStereo: smiles
+      }))
+    );
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          ...JOB_SCOPE,
+          response: readSuccess(new TextEncoder().encode(JSON.stringify([
+            { smiles: "CCCC" }, { smiles: "CCCN" }
+          ])))
+        }}
+        {...handlers}
+      />
+    );
+
+    const filter = await screen.findByRole("searchbox", {
+      name: "Filter by molecular formula or SMILES"
+    });
+    fireEvent.change(filter, { target: { value: "CCCC" } });
+    await waitFor(() => expect(prepareSmilesFilter).toHaveBeenCalledTimes(1));
+    fireEvent.change(filter, { target: { value: "CCCN" } });
+    await waitFor(() => expect(prepareSmilesFilter).toHaveBeenCalledTimes(2));
+    expect(signals[0]?.aborted).toBe(true);
+
+    resolveSecond({
+      smiles: "CCCN",
+      formula: "C3H9N",
+      withStereo: "CCCN",
+      withoutStereo: "CCCN"
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "1. CCCC" })).toBeNull();
+      expect(screen.getByRole("button", { name: "2. CCCN" })).toBeTruthy();
+    });
+
+    resolveFirst({
+      smiles: "CCCC",
+      formula: "C4H10",
+      withStereo: "CCCC",
+      withoutStereo: "CCCC"
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "1. CCCC" })).toBeNull();
+      expect(screen.getByRole("button", { name: "2. CCCN" })).toBeTruthy();
+    });
+  });
+
+  it("keeps an active SMILES filter through surrounding-whitespace edits", async () => {
+    prepareSmiles.mockImplementationOnce(async (candidates: readonly string[]) =>
+      candidates.map((smiles) => ({
+        smiles,
+        formula: smiles === "CCCC" ? "C4H10" : "C3H9N",
+        withStereo: smiles,
+        withoutStereo: smiles
+      }))
+    );
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          ...JOB_SCOPE,
+          response: readSuccess(new TextEncoder().encode(JSON.stringify([
+            { smiles: "CCCC" }, { smiles: "CCCN" }
+          ])))
+        }}
+        {...handlers}
+      />
+    );
+
+    const filter = await screen.findByRole("searchbox", {
+      name: "Filter by molecular formula or SMILES"
+    });
+    fireEvent.change(filter, { target: { value: "CCCC" } });
+    await waitFor(() => {
+      expect(prepareSmilesFilter).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("button", { name: "1. CCCC" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "2. CCCN" })).toBeNull();
+    });
+
+    fireEvent.change(filter, { target: { value: " CCCC " } });
+
+    expect(prepareSmilesFilter).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Preparing the SMILES filter.")).toBeNull();
+    expect(screen.getByRole("button", { name: "1. CCCC" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "2. CCCN" })).toBeNull();
+  });
+
+  it("clears and cancels a pending filter when the result source changes", async () => {
+    let resolveQuery!: (value: {
+      smiles: string;
+      formula: string;
+      withStereo: string;
+      withoutStereo: string;
+    }) => void;
+    const query = new Promise<Parameters<typeof resolveQuery>[0]>((resolve) => {
+      resolveQuery = resolve;
+    });
+    let querySignal: AbortSignal | undefined;
+    prepareSmilesFilter.mockImplementation((_smiles: string, signal: AbortSignal) => {
+      querySignal = signal;
+      return query.then((canonicalized) => ({ kind: "prepared", canonicalized }));
+    });
+    prepareSmiles.mockImplementation(async (candidates: readonly string[]) =>
+      candidates.map((smiles) => ({
+        smiles,
+        formula: "C4H10",
+        withStereo: smiles,
+        withoutStereo: smiles
+      }))
+    );
+    const { rerender } = render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          ...JOB_SCOPE,
+          response: readSuccess(new TextEncoder().encode(JSON.stringify([
+            { smiles: "CCCC" }, { smiles: "CCCN" }
+          ])))
+        }}
+        {...handlers}
+      />
+    );
+
+    const filter = await screen.findByRole("searchbox", {
+      name: "Filter by molecular formula or SMILES"
+    });
+    fireEvent.change(filter, { target: { value: "CCCC" } });
+    await waitFor(() => expect(prepareSmilesFilter).toHaveBeenCalledTimes(1));
+
+    rerender(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          ...JOB_SCOPE,
+          response: readSuccess(new TextEncoder().encode(JSON.stringify([
+            { smiles: "CCCO" }, { smiles: "CCCF" }
+          ])))
+        }}
+        {...handlers}
+      />
+    );
+
+    await waitFor(() => expect((filter as HTMLInputElement).value).toBe(""));
+    expect(querySignal?.aborted).toBe(true);
+    resolveQuery({
+      smiles: "CCCC",
+      formula: "C4H10",
+      withStereo: "CCCC",
+      withoutStereo: "CCCC"
+    });
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "1. CCCO" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "2. CCCF" })).toBeTruthy();
+    });
   });
 
   it("keeps malformed candidates through no-op filters and explains depiction failure", async () => {
@@ -1121,7 +1608,7 @@ describe("AnalysisResultsPanel", () => {
     });
     expect(malformed.hasAttribute("data-molecule-color")).toBe(false);
     await user.type(screen.getByRole("searchbox", {
-      name: "Filter by molecular formula"
+      name: "Filter by molecular formula or SMILES"
     }), "*");
     expect(screen.getByRole("button", {
       name: `1. ${UNPARSED_SMILES} Not compared`

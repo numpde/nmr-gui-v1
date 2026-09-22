@@ -137,7 +137,7 @@
 
 .smiles-candidate-pane {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
   gap: 8px;
   min-width: 0;
 }
@@ -150,9 +150,24 @@
   min-width: 0;
 }
 
-.smiles-formula-filter,
+.smiles-molecule-filter,
 .smiles-grouping-control {
   min-width: 0;
+}
+
+.smiles-filter-guidance,
+.smiles-filter-status {
+  min-block-size: 1.25em;
+  margin: 0;
+}
+
+.smiles-filter-guidance {
+  display: grid;
+  gap: 4px;
+}
+
+.smiles-filter-guidance p {
+  margin: 0;
 }
 
 .smiles-candidate-list {

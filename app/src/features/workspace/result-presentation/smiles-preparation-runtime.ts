@@ -6,6 +6,11 @@ const MAX_PREPARABLE_SMILES_CODE_UNITS = 256;
 const MAX_TOTAL_PREPARATION_CODE_UNITS = 8_192;
 const PREPARATION_TIMEOUT_MS = 5_000;
 
+export type SmilesFilterPreparation = Readonly<
+  | { kind: "not-admitted" }
+  | { kind: "prepared"; canonicalized: CanonicalizedSmiles | undefined }
+>;
+
 /** Admit bounded batch work before it reaches the chemistry Worker. */
 export function admitSmilesForPreparation(
   candidates: readonly string[]
@@ -39,6 +44,13 @@ export function prepareSmiles(
   signal: AbortSignal
 ): Promise<readonly (CanonicalizedSmiles | undefined)[]> {
   const admitted = admitSmilesForPreparation(candidates);
+  return prepareAdmittedSmiles(admitted, signal);
+}
+
+function prepareAdmittedSmiles(
+  admitted: readonly (string | null)[],
+  signal: AbortSignal
+): Promise<readonly (CanonicalizedSmiles | undefined)[]> {
   if (admitted.length === 0) return Promise.resolve(Object.freeze([]));
   if (signal.aborted) return Promise.reject(abortError());
 
@@ -105,6 +117,18 @@ export function prepareSmiles(
       });
     }
   });
+}
+
+export async function prepareSmilesFilter(
+  smiles: string,
+  signal: AbortSignal
+): Promise<SmilesFilterPreparation> {
+  const admitted = admitSmilesForPreparation([smiles]);
+  if (admitted[0] === null) {
+    return Object.freeze({ kind: "not-admitted" });
+  }
+  const [prepared] = await prepareAdmittedSmiles(admitted, signal);
+  return Object.freeze({ kind: "prepared", canonicalized: prepared });
 }
 
 function readPreparationResponse(
