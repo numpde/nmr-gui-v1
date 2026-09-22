@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { ColumnSelectionSummary } from "/src/features/workspace/ColumnSelectionSummary";
 import { DetailCard } from "/src/ui/DetailCard";
 import { InteractiveCard } from "/src/features/workspace/InteractiveCard";
+import { ProgressiveText } from "/src/features/workspace/ProgressiveText";
 import { analysisIdentityColor } from "/src/ui/identity-color";
 import { workspaceMemberId } from "/src/features/workspace/workspace-member-id";
 import "/src/features/workspace/column-workspace.css";
@@ -37,7 +38,10 @@ export function show() {
             <p>Upload card</p>
           </InteractiveCard> : <DetailCard key={member.reference}
             id={workspaceMemberId(noun, member.reference)} tabIndex={-1}>
-            {member.label ?? member.reference}
+            <ProgressiveText
+              text={member.label ?? member.reference}
+              label={`${member.reference} provider offering`}
+            />
           </DetailCard>)}
           <div style={{ height: "70rem", flexShrink: 0 }}>Later directory entries</div>
         </Column>)}

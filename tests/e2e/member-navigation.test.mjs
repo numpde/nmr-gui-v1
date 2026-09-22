@@ -46,7 +46,7 @@ for (const browserType of workspaceBrowsers) {
           assert.ok(alignment.firstLineOffset < 5,
             `Navigation icon must align with the label's first line (${alignment.firstLineOffset}px)`);
         }
-        for (const index of [0, 1, 2, 0]) {
+        for (const index of [0, 1, 2, 0, 0]) {
           const link = links.nth(index);
           const targetId = decodeURIComponent((await link.getAttribute("href")).slice(1));
           const target = page.locator(`[id="${targetId}"]`);
@@ -80,10 +80,41 @@ for (const browserType of workspaceBrowsers) {
           assert.equal(flash.pointerEvents, "none");
           assert.notEqual(flash.shadow, "none");
           await page.waitForFunction(id =>
-            getComputedStyle(document.getElementById(id), "::after").opacity === "0",
+            getComputedStyle(document.getElementById(id), "::after").animationName === "none",
           targetId, { timeout: 3_000 });
           assert.equal(await target.evaluate(card => document.activeElement === card), true);
-          assert.equal(await target.evaluate(card => getComputedStyle(card, "::after").opacity), "0");
+          assert.deepEqual(await target.evaluate(card => {
+            const style = getComputedStyle(card, "::after");
+            return {
+              active: card.hasAttribute("data-workspace-member-arrival"),
+              animationName: style.animationName,
+              shadow: style.boxShadow
+            };
+          }), { active: false, animationName: "none", shadow: "none" });
+        }
+        if (noun === "provider") {
+          const targetId = decodeURIComponent((await links.first().getAttribute("href")).slice(1));
+          const target = page.locator(`[id="${targetId}"]`);
+          const assertNoArrivalFeedback = async (scenario) => {
+            const feedback = await target.evaluate(card => {
+              const style = getComputedStyle(card, "::after");
+              return {
+                active: card.hasAttribute("data-workspace-member-arrival"),
+                animationName: style.animationName,
+                shadow: style.boxShadow
+              };
+            });
+            assert.deepEqual(feedback,
+              { active: false, animationName: "none", shadow: "none" }, scenario);
+          };
+
+          await links.first().focus();
+          await target.locator(".progressive-text__content").click();
+          await assertNoArrivalFeedback("Clicking a Provider offering must not impersonate member navigation");
+
+          await links.first().focus();
+          await target.evaluate(card => card.focus());
+          await assertNoArrivalFeedback("Programmatic focus must not impersonate member navigation");
         }
         const disclosure = summary.getByRole("button", { name: /^Show more/ });
         await disclosure.scrollIntoViewIfNeeded();

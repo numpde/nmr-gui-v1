@@ -1,4 +1,5 @@
 import { IconLink } from "../../ui/IconLink";
+import { showWorkspaceMemberArrival } from "./workspace-member-arrival";
 import { workspaceMemberId } from "./workspace-member-id";
 import "./column-selection-summary.css";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
@@ -20,6 +21,7 @@ export function ColumnSelectionSummary({ members, noun, linkMembers = false }: R
     {items.map(({ reference, label }) => {
       const duplicateLabel = items.some((other) => other.reference !== reference && other.label === label);
       const identifier = <ColumnOpaqueIdentifier value={reference} label={`${noun} reference`} copy="never" />;
+      const destinationId = workspaceMemberId(noun, reference);
       return <li key={reference} title={reference}>
         <div className="column-selection-member__label">
           {label === reference ? identifier : <>
@@ -28,9 +30,10 @@ export function ColumnSelectionSummary({ members, noun, linkMembers = false }: R
           </>}
         </div>
         {linkMembers ? <IconLink
-          href={`#${encodeURIComponent(workspaceMemberId(noun, reference))}`}
+          href={`#${encodeURIComponent(destinationId)}`}
           title={`Go to ${noun}`}
           label={`Go to ${noun}: ${label}${duplicateLabel ? ` (${reference})` : ""}`}
+          onClick={(event) => showWorkspaceMemberArrival(event, destinationId)}
         /> : null}
       </li>;
     })}
