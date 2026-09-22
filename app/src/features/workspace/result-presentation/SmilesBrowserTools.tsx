@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 
 import { CopyValueButton } from "../../../ui/CopyValueButton";
+import { InformationTooltip } from "../InformationTooltip";
 import {
   MoleculeLoadingIndicator,
   MoleculeStructure
@@ -77,11 +78,11 @@ type ActiveMoleculeFilter = Extract<
 >;
 
 type MoleculeFilterApplication = Readonly<
-  | { kind: "idle"; message: "" }
+  | { kind: "idle" }
   | { kind: "pending"; message: string }
   | { kind: "invalid"; message: string }
   | { kind: "unavailable"; message: string }
-  | { kind: "active"; filter: ActiveMoleculeFilter; message: string }
+  | { kind: "active"; filter: ActiveMoleculeFilter }
 >;
 
 const MOLECULE_COLOR_COUNT = 8;
@@ -94,8 +95,7 @@ export function SmilesBrowserTools({
   headingLevel?: 2 | 4;
 }) {
   const headingId = useId();
-  const moleculeFilterGuidanceId = useId();
-  const groupingGuidanceId = useId();
+  const informationId = useId();
   const filterStatusId = useId();
   const Heading = headingLevel === 2 ? "h2" : "h4";
   const candidates = useMemo(
@@ -139,13 +139,12 @@ export function SmilesBrowserTools({
           )
         : undefined;
   const filterApplication = moleculeFilterApplication(
-    moleculeFilter,
     filterInput,
     resolvedFilter,
     currentStructureFilterPreparation,
-    currentPreparation,
-    CANDIDATE_GROUPINGS[candidateGrouping].filterIdentityKey
+    currentPreparation
   );
+  const filterMessage = moleculeFilterApplicationMessage(filterApplication);
   const visibleCandidateIndexes = candidates === undefined
     ? []
     : candidates.values
@@ -268,7 +267,14 @@ export function SmilesBrowserTools({
 
   return (
     <section className="result-postprocessing" aria-labelledby={headingId}>
-      <Heading id={headingId}>Browser tools</Heading>
+      <div className="result-postprocessing-heading">
+        <Heading id={headingId}>Browser tools</Heading>
+        <InformationTooltip
+          description="Enter a formula or SMILES. Use explicit 1s when a formula could be read as SMILES (C1O1). Grouping determines whether SMILES matches include stereochemistry."
+          label="Browser tools"
+          tooltipId={informationId}
+        />
+      </div>
       {candidates === undefined ? (
         <p>SMILES-like text can only be detected in UTF-8 text results.</p>
       ) : candidates.values.length === 0 ? (
@@ -285,106 +291,97 @@ export function SmilesBrowserTools({
               aria-label="SMILES-like text"
             >
               <div className="smiles-candidate-controls">
-                <label className="field smiles-molecule-filter">
-                  <span>Filter by molecular formula or SMILES</span>
-                  <input
-                    aria-describedby={`${moleculeFilterGuidanceId} ${filterStatusId}`}
-                    aria-invalid={filterApplication.kind === "invalid"
-                      ? "true"
-                      : undefined}
-                    type="search"
-                    value={moleculeFilter}
-                    placeholder="e.g. C6H6, C13*, or c1ccccc1"
-                    onKeyDown={(event) => {
-                      if (event.key !== "Escape") return;
-                      event.preventDefault();
-                      setMoleculeFilter("");
-                    }}
-                    onChange={(event) => setMoleculeFilter(event.currentTarget.value)}
-                  />
-                </label>
-                <label className="field smiles-grouping-control">
-                  <span>Group candidates</span>
-                  <select
-                    aria-describedby={groupingGuidanceId}
-                    disabled={preparedOccurrences === undefined}
-                    value={candidateGrouping}
-                    onChange={(event) => setCandidateGrouping(
-                      event.currentTarget.value as CandidateGrouping
-                    )}
+                <input
+                  aria-describedby={filterMessage === undefined
+                    ? undefined
+                    : filterStatusId}
+                  aria-invalid={filterApplication.kind === "invalid"
+                    ? "true"
+                    : undefined}
+                  aria-label="Filter by molecular formula or SMILES"
+                  className="smiles-molecule-filter"
+                  type="search"
+                  value={moleculeFilter}
+                  placeholder="Formula or SMILES"
+                  onKeyDown={(event) => {
+                    if (event.key !== "Escape") return;
+                    event.preventDefault();
+                    setMoleculeFilter("");
+                  }}
+                  onChange={(event) => setMoleculeFilter(event.currentTarget.value)}
+                />
+                <select
+                  aria-label="Group candidates"
+                  className="smiles-grouping-control"
+                  disabled={preparedOccurrences === undefined}
+                  value={candidateGrouping}
+                  onChange={(event) => setCandidateGrouping(
+                    event.currentTarget.value as CandidateGrouping
+                  )}
+                >
+                  {Object.entries(CANDIDATE_GROUPINGS).map(
+                    ([value, definition]) => (
+                      <option value={value} key={value}>
+                        {definition.optionLabel}
+                      </option>
+                    )
+                  )}
+                </select>
+              </div>
+              <div className="smiles-candidate-results">
+                {filterMessage === undefined ? null : (
+                  <p
+                    className={filterStatusClass(filterApplication)}
+                    id={filterStatusId}
+                    role="status"
                   >
-                    {Object.entries(CANDIDATE_GROUPINGS).map(
-                      ([value, definition]) => (
-                        <option value={value} key={value}>
-                          {definition.optionLabel}
-                        </option>
-                      )
-                    )}
-                  </select>
-                </label>
+                    {filterMessage}
+                  </p>
+                )}
+                {filterApplication.kind === "active" &&
+                visibleCandidateIndexes.length === 0 ? (
+                  <p role="status">No matches.</p>
+                ) : (
+                  <div className="smiles-candidate-list">
+                    {visibleCandidateGroups.map((indexes, groupIndex) => (
+                      <section
+                        className="smiles-candidate-group"
+                        aria-label={candidateGroupLabel(
+                          activeCandidateGrouping,
+                          groupIndex
+                        )}
+                        key={indexes[0]}
+                      >
+                        <ol className="smiles-candidate-group-items">
+                          {indexes.map((index) => {
+                            const smiles = candidates.values[index]!;
+                            const compared = preparedOccurrences === undefined
+                              ? undefined
+                              : preparedOccurrences[index]!;
+                            return (
+                              <SmilesCandidateOccurrence
+                                compared={compared}
+                                index={index}
+                                key={`${index}:${smiles}`}
+                                moleculeColorIndex={moleculeColorIndexes[index]}
+                                onSelect={() => setSelection({
+                                  source: candidates,
+                                  index
+                                })}
+                                selected={selectedIndex === index}
+                                smiles={smiles}
+                              />
+                            );
+                          })}
+                        </ol>
+                      </section>
+                    ))}
+                  </div>
+                )}
               </div>
-              <div
-                className="message-hint smiles-filter-guidance"
-              >
-                <p id={moleculeFilterGuidanceId}>
-                  For an ambiguous formula, include counts of 1 (for example, C1O1).
-                </p>
-                <p id={groupingGuidanceId}>
-                  Grouping also controls stereochemistry in SMILES matches.
-                </p>
-              </div>
-              <p
-                aria-live="polite"
-                className={`${filterStatusClass(filterApplication)} smiles-filter-status`}
-                id={filterStatusId}
-              >
-                {filterApplication.message}
-              </p>
-              {filterApplication.kind === "active" &&
-              visibleCandidateIndexes.length === 0 ? (
-                <p role="status">{noMoleculeFilterMatchesMessage(
-                  moleculeFilter,
-                  filterApplication.filter
-                )}</p>
-              ) : (
-                <div className="smiles-candidate-list">
-                  {visibleCandidateGroups.map((indexes, groupIndex) => (
-                    <section
-                      className="smiles-candidate-group"
-                      aria-label={candidateGroupLabel(
-                        activeCandidateGrouping,
-                        groupIndex
-                      )}
-                      key={indexes[0]}
-                    >
-                      <ol className="smiles-candidate-group-items">
-                        {indexes.map((index) => {
-                          const smiles = candidates.values[index]!;
-                          const compared = preparedOccurrences === undefined
-                            ? undefined
-                            : preparedOccurrences[index]!;
-                          return (
-                            <SmilesCandidateOccurrence
-                              compared={compared}
-                              index={index}
-                              key={`${index}:${smiles}`}
-                              moleculeColorIndex={moleculeColorIndexes[index]}
-                              onSelect={() => setSelection({
-                                source: candidates,
-                                index
-                              })}
-                              selected={selectedIndex === index}
-                              smiles={smiles}
-                            />
-                          );
-                        })}
-                      </ol>
-                    </section>
-                  ))}
-                </div>
-              )}
               <div className="smiles-candidate-notes">
-                {visibleMoleculeSummary === undefined ? null : (
+                {visibleMoleculeSummary === undefined ||
+                visibleCandidateIndexes.length === 0 ? null : (
                   <p className="smiles-molecule-count" role="status">
                     {moleculeCountDiagnostic(visibleMoleculeSummary)}
                   </p>
@@ -568,14 +565,12 @@ function moleculeIdentity(
 }
 
 function moleculeFilterApplication(
-  value: string,
   input: ReturnType<typeof classifyMoleculeFilterInput>,
   resolved: ResolvedMoleculeFilter | undefined,
   structurePreparation: StructureFilterPreparation | undefined,
-  candidatePreparation: PreparationState | undefined,
-  identityKey: "withStereo" | "withoutStereo"
+  candidatePreparation: PreparationState | undefined
 ): MoleculeFilterApplication {
-  if (input.kind === "none") return { kind: "idle", message: "" };
+  if (input.kind === "none") return { kind: "idle" };
   if (structurePreparation?.status === "unavailable") return {
     kind: "unavailable",
     message: "Filtering is unavailable; all candidates are shown."
@@ -602,36 +597,20 @@ function moleculeFilterApplication(
     kind: "pending",
     message: "Preparing candidates for filtering."
   };
-  if (resolved.kind === "formula") {
-    return {
-      kind: "active",
-      filter: resolved,
-      message: `Filtering by molecular formula “${value.trim()}”.`
-    };
-  }
-  if (resolved.kind === "none") return { kind: "idle", message: "" };
-  return {
-    kind: "active",
-    filter: resolved,
-    message: identityKey === "withStereo"
-      ? "Filtering by SMILES, including stereochemistry."
-      : "Filtering by SMILES, ignoring stereochemistry."
-  };
+  if (resolved.kind === "none") return { kind: "idle" };
+  return { kind: "active", filter: resolved };
+}
+
+function moleculeFilterApplicationMessage(
+  application: MoleculeFilterApplication
+): string | undefined {
+  return "message" in application ? application.message : undefined;
 }
 
 function filterStatusClass(application: MoleculeFilterApplication): string {
   if (application.kind === "invalid") return "message-error";
   if (application.kind === "unavailable") return "message-warning";
   return "message-hint";
-}
-
-function noMoleculeFilterMatchesMessage(
-  value: string,
-  filter: ActiveMoleculeFilter
-): string {
-  return filter.kind === "structure"
-    ? `No candidates match SMILES “${value.trim()}”.`
-    : `No candidates match molecular formula “${value.trim()}”.`;
 }
 
 function summarizeVisibleMolecules(

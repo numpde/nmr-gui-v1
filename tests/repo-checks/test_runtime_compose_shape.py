@@ -289,8 +289,9 @@ def assert_depiction_browsers(config: dict[str, Any], update: bool) -> None:
     if dev.get("environment", {}).get("NMR_GUI_TOPOLOGY") != "dev":
         raise AssertionError("depiction dev must expose its exact topology marker")
 
+    visual_command = ["tests/e2e/molecule-structure-visual.test.mts"]
     command = [
-        "tests/e2e/molecule-structure-visual.test.mts",
+        *visual_command,
         "tests/e2e/molecule-filter-browser.test.mjs",
     ]
     browser = services["browser-visual"]
@@ -330,7 +331,7 @@ def assert_depiction_browsers(config: dict[str, Any], update: bool) -> None:
     writer = services["browser-reference-update"]
     if writer.get("network_mode") != "service:web":
         raise AssertionError("reference writer must share only the web namespace")
-    if writer.get("command") != command:
+    if writer.get("command") != visual_command:
         raise AssertionError("reference writer visual command drifted")
     if writer.get("environment", {}).get("DEPICTION_WEB_URL") != (
         "http://127.0.0.1:8080/"

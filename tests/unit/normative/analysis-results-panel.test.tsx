@@ -774,16 +774,20 @@ describe("AnalysisResultsPanel", () => {
     const grouping = screen.getByRole("combobox", {
       name: "Group candidates"
     });
-    const formulaGuidance = screen.getByText(
-      /For an ambiguous formula, include counts of 1/
+    const information = screen.getByRole("img", { name: "About Browser tools" });
+    const tooltip = screen.getByRole("tooltip");
+    expect(information.getAttribute("aria-describedby")).toBe(tooltip.id);
+    expect(tooltip.textContent).toContain(
+      "Use explicit 1s when a formula could be read as SMILES"
     );
-    const groupingGuidance = screen.getByText(
-      /Grouping also controls stereochemistry/
+    expect(tooltip.textContent).toContain(
+      "Grouping determines whether SMILES matches include stereochemistry"
     );
-    expect(filter.getAttribute("aria-describedby")?.split(" "))
-      .toContain(formulaGuidance.id);
-    expect(grouping.getAttribute("aria-describedby")?.split(" "))
-      .toEqual([groupingGuidance.id]);
+    expect(filter.getAttribute("placeholder")).toBe("Formula or SMILES");
+    expect(filter.hasAttribute("aria-describedby")).toBe(false);
+    expect(grouping.hasAttribute("aria-describedby")).toBe(false);
+    expect(screen.queryByText("Filter by molecular formula or SMILES")).toBeNull();
+    expect(screen.queryByText("Group candidates")).toBeNull();
     await waitFor(() => {
       expect(screen.getByRole("button", {
         name: "1. c1ccccc1"
@@ -875,25 +879,19 @@ describe("AnalysisResultsPanel", () => {
     });
     fireEvent.change(filter, { target: { value: clockwise } });
 
-    expect(await screen.findByText(
-      "Filtering by SMILES, ignoring stereochemistry."
-    )).toBeTruthy();
-    expect(screen.getByRole("button", { name: `1. ${clockwise}` })).toBeTruthy();
-    expect(screen.getByRole("button", { name: `2. ${anticlockwise}` })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "3. N#CCCC" })).toBeNull();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: `1. ${clockwise}` })).toBeTruthy();
+      expect(screen.getByRole("button", { name: `2. ${anticlockwise}` })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "3. N#CCCC" })).toBeNull();
+    });
+    expect(screen.queryByText(/^Filtering by /)).toBeNull();
 
     const grouping = screen.getByRole("combobox", { name: "Group candidates" });
     await user.selectOptions(grouping, "stereo-identity");
-    expect(screen.getByText(
-      "Filtering by SMILES, including stereochemistry."
-    )).toBeTruthy();
     expect(screen.getByRole("button", { name: `1. ${clockwise}` })).toBeTruthy();
     expect(screen.queryByRole("button", { name: `2. ${anticlockwise}` })).toBeNull();
 
     await user.selectOptions(grouping, "none");
-    expect(screen.getByText(
-      "Filtering by SMILES, ignoring stereochemistry."
-    )).toBeTruthy();
     expect(screen.getByRole("button", { name: `2. ${anticlockwise}` })).toBeTruthy();
   });
 
@@ -939,18 +937,17 @@ describe("AnalysisResultsPanel", () => {
       name: "Filter by molecular formula or SMILES"
     });
     fireEvent.change(filter, { target: { value: "C2NO2" } });
-    expect(screen.getByText("Filtering by molecular formula “C2NO2”."))
-      .toBeTruthy();
     expect(screen.queryByRole("button", { name: "1. C1CCCCC1" })).toBeNull();
     expect(screen.getByRole("button", { name: "2. N#CCCC" })).toBeTruthy();
+    expect(screen.queryByText(/^Filtering by /)).toBeNull();
     expect(prepareSmilesFilter).not.toHaveBeenCalled();
 
     fireEvent.change(filter, { target: { value: "C2-N-O2" } });
-    expect(await screen.findByText(
-      "Filtering by SMILES, ignoring stereochemistry."
-    )).toBeTruthy();
-    expect(screen.getByRole("button", { name: "1. C1CCCCC1" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "2. N#CCCC" })).toBeNull();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "1. C1CCCCC1" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "2. N#CCCC" })).toBeNull();
+    });
+    expect(screen.queryByText(/^Filtering by /)).toBeNull();
   });
 
   it("distinguishes invalid structure input from a valid structure with no matches", async () => {
@@ -1000,10 +997,10 @@ describe("AnalysisResultsPanel", () => {
     expect(screen.getByRole("button", { name: "2. CCCN" })).toBeTruthy();
 
     fireEvent.change(filter, { target: { value: "CCCO" } });
-    expect(await screen.findByText("No candidates match SMILES “CCCO”."))
-      .toBeTruthy();
+    expect(await screen.findByText("No matches.")).toBeTruthy();
     expect(filter.hasAttribute("aria-invalid")).toBe(false);
     expect(screen.queryByRole("button", { name: /^\d+\. / })).toBeNull();
+    expect(screen.queryByText("0 distinct molecules shown")).toBeNull();
   });
 
   it("keeps neighboring groups distinct after filtering", async () => {

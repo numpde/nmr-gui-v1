@@ -43,23 +43,16 @@ for (const [browserName, browserType] of Object.entries({
           name: "Filter by molecular formula or SMILES"
         });
         await filter.fill("C6H6");
-        await tools.getByText("Filtering by molecular formula “C6H6”.")
-          .waitFor();
         await assertCandidateVisibility(tools, [true, true, false, false, false]);
+        assert.equal(await tools.getByText(/^Filtering by /).count(), 0);
 
         await filter.fill("c1ccccc1");
-        await tools.getByText(
-          "Filtering by SMILES, ignoring stereochemistry."
-        ).waitFor();
         await assertCandidateVisibility(tools, [true, true, false, false, false]);
 
         await filter.fill("C[C@H](O)C(=O)O");
         await assertCandidateVisibility(tools, [false, false, true, true, false]);
         await tools.getByRole("combobox", { name: "Group candidates" })
           .selectOption("stereo-identity");
-        await tools.getByText(
-          "Filtering by SMILES, including stereochemistry."
-        ).waitFor();
         await assertCandidateVisibility(tools, [false, false, true, false, false]);
         assert.equal(await page.evaluate(() =>
           document.documentElement.scrollWidth <= window.innerWidth

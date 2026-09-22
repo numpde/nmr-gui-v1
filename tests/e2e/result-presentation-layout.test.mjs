@@ -52,18 +52,10 @@ test("browser tools adapt to their containing width", {
       const controls = document.createElement("div");
       controls.className = "smiles-candidate-controls";
       controls.textContent = "Candidate controls";
-      const guidance = document.createElement("div");
-      guidance.className = "message-hint smiles-filter-guidance";
-      guidance.append(
-        Object.assign(document.createElement("p"), {
-          textContent: "Formula guidance"
-        }),
-        Object.assign(document.createElement("p"), {
-          textContent: "Grouping guidance"
-        })
-      );
+      const results = document.createElement("div");
+      results.className = "smiles-candidate-results";
       const filterStatus = document.createElement("p");
-      filterStatus.className = "message-hint smiles-filter-status";
+      filterStatus.className = "message-hint";
       filterStatus.textContent = "Filter status";
       const list = document.createElement("div");
       list.className = "smiles-candidate-list";
@@ -97,7 +89,8 @@ test("browser tools adapt to their containing width", {
       const notes = document.createElement("div");
       notes.className = "smiles-candidate-notes";
       notes.textContent = "Candidate notes";
-      candidates.append(controls, guidance, filterStatus, list, notes);
+      results.append(filterStatus, list);
+      candidates.append(controls, results, notes);
       const preview = document.createElement("div");
       preview.className = "molecule-depiction molecule-depiction-empty";
       preview.setAttribute("aria-hidden", "true");

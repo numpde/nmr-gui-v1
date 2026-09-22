@@ -6,6 +6,9 @@ services:
     user: "${LOCAL_UID:?missing_LOCAL_UID}:${LOCAL_GID:?missing_LOCAL_GID}"
     environment:
       UPDATE_MOLECULE_BROWSER_REFERENCES: "1"
+    read_only: true
+    command:
+      - tests/e2e/molecule-structure-visual.test.mts
     volumes:
       - type: bind
         source: ../../tests/e2e/fixtures/molecule-structure/references

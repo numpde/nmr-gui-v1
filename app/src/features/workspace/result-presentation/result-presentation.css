@@ -6,19 +6,7 @@
   border-radius: 6px;
 }
 
-.result-postprocessing .field {
-  display: grid;
-  gap: 6px;
-  color: var(--color-field-label);
-  font-weight: 700;
-}
-
-.result-postprocessing .field span {
-  color: var(--color-field-hint);
-  font-size: 0.875rem;
-}
-
-.result-postprocessing .field :is(input, select) {
+.smiles-candidate-controls :is(input, select) {
   width: 100%;
   min-height: 42px;
   border: 1px solid var(--color-input-br);
@@ -121,6 +109,13 @@
   background: var(--color-surface-soft);
 }
 
+.result-postprocessing-heading {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
 .smiles-postprocessing-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -137,7 +132,7 @@
 
 .smiles-candidate-pane {
   display: grid;
-  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 8px;
   min-width: 0;
 }
@@ -155,18 +150,14 @@
   min-width: 0;
 }
 
-.smiles-filter-guidance,
-.smiles-filter-status {
-  min-block-size: 1.25em;
-  margin: 0;
+.smiles-candidate-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
 }
 
-.smiles-filter-guidance {
-  display: grid;
-  gap: 4px;
-}
-
-.smiles-filter-guidance p {
+.smiles-candidate-results > p {
   margin: 0;
 }
 
@@ -178,6 +169,7 @@
   gap: 10px;
   min-height: 0;
   max-block-size: 24rem;
+  flex: 1 1 auto;
   overflow: auto;
   padding: 4px;
 }
