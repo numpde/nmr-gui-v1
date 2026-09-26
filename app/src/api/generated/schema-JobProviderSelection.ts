@@ -1,1 +1,1 @@
-export const schema = Object.freeze({"type":"array"} as const);
+export const schema = Object.freeze({"type":"array","maxItems":256,"uniqueItems":true} as const);

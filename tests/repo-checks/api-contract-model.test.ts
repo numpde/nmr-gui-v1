@@ -18,6 +18,22 @@ function inspectContract(mutation = "") {
   });
 }
 
+function inspectModel(mutation = "") {
+  const program = `
+    import { readFileSync } from "node:fs";
+    import { buildApiContractModel } from "/repo/app/scripts/api-contract-model.mjs";
+    const document = JSON.parse(readFileSync(
+      "/repo/api-contract/nmr_api_public.v1.json",
+      "utf8"
+    ));
+    ${mutation}
+    process.stdout.write(JSON.stringify(buildApiContractModel(document)));
+  `;
+  return spawnSync(process.execPath, ["--input-type=module", "--eval", program], {
+    encoding: "utf8"
+  });
+}
+
 function inspectTypeProjection(mutation = "") {
   const program = `
     import { readFileSync } from "node:fs";
@@ -75,6 +91,9 @@ it("classifies empty, shared, and multi-status successes without endpoint except
 it("permits different declared schemas at different success statuses", () => {
   const result = inspectContract(`
     document.paths["/v1/analysis-kinds"].get.responses[201] = {
+      headers: structuredClone(
+        document.paths["/v1/analysis-kinds"].get.responses[200].headers
+      ),
       content: {
         "application/json": {
           schema: { $ref: "#/components/schemas/ProjectListResponseV1" }
@@ -190,4 +209,45 @@ it("requires generated component names to be safe module and export identities",
 
   expect(result.status).not.toBe(0);
   expect(result.stderr).toContain("unsafe component schema name unsafe/name");
+});
+
+it("generates transport evidence and exact Problem validators for every operation", () => {
+  const result = inspectModel();
+
+  expect(result.status, result.stderr).toBe(0);
+  const model = JSON.parse(result.stdout);
+  expect(model.root.topology).toEqual({
+    headerName: "Nmr-Api-Topology",
+    values: ["dev-local", "dev", "web"]
+  });
+  expect(model.root.problem).toMatchObject({
+    cacheControl: "no-store",
+    contentType: "application/problem+json",
+    requestId: { type: "string", minLength: 1, maxLength: 128 },
+    detail: { type: "string", minLength: 1, maxLength: 1024 }
+  });
+  expect(model.inlineValidatorSchemas).toHaveProperty("validateProblemRequestId");
+  for (const operation of model.operations) {
+    expect(operation.routeName).toMatch(/^[a-z][a-z0-9_]*$/);
+    expect(operation.requiresNmrHttpSignatures).toBe(true);
+    expect(operation.topology.requiredStatuses).not.toHaveLength(0);
+    expect(operation.problems).not.toHaveLength(0);
+    expect(operation.problems.every(({ validatorExportName }: { validatorExportName: string }) =>
+      model.inlineValidatorSchemas[validatorExportName] !== undefined
+    )).toBe(true);
+  }
+});
+
+it.each([
+  ["root", `document["x-nmr-future-root"] = true;`, "OpenAPI root"],
+  [
+    "operation",
+    `document.paths["/v1/projects"].get["x-nmr-future-operation"] = true;`,
+    "projectList operation"
+  ]
+])("rejects an unknown %s contract extension", (_scope, mutation, owner) => {
+  const result = inspectModel(mutation);
+
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain(`${owner} contains unsupported contract assertion`);
 });

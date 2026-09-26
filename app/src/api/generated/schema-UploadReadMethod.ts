@@ -1,1 +1,1 @@
-export const schema = Object.freeze({"type":"string"} as const);
+export const schema = Object.freeze({"type":"string","const":"GET"} as const);

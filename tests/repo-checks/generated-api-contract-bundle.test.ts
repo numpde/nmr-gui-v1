@@ -38,3 +38,34 @@ it("tree-shakes unrelated generated validators from a production bundle", async 
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+it("keeps an operation bundle isolated from unrelated operations", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "nmr-operation-tree-shake-"));
+  const entry = join(directory, "entry.mjs");
+  writeFileSync(entry, `
+    import { operation } from "/app/src/api/generated/operation-projectList.ts";
+    globalThis.__operationTreeShakeProbe = operation;
+  `);
+
+  try {
+    const result = await build({
+      configFile: false,
+      logLevel: "silent",
+      build: {
+        minify: false,
+        write: false,
+        rollupOptions: { input: entry }
+      }
+    });
+    const buildResults = (Array.isArray(result) ? result : [result]) as Rollup.RollupOutput[];
+    const code = buildResults.flatMap(({ output }) => output)
+      .filter((output): output is Rollup.OutputChunk => output.type === "chunk")
+      .map((output) => output.code)
+      .join("\n");
+
+    expect(code).toContain("project_list");
+    expect(code).not.toContain("nmr.job.create.response.v1");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

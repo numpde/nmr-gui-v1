@@ -1,8 +1,26 @@
+import { createHash } from "node:crypto";
+
 const HTTP_METHODS = [
   "delete", "get", "head", "options", "patch", "post", "put", "trace"
 ];
 const LOCAL_SCHEMA_REF = /^#\/components\/schemas\/([^/]+)$/;
 const SAFE_GENERATED_IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+const ROOT_NMR_EXTENSIONS = new Set([
+  "x-nmr-request-body-delivery-timeout-seconds",
+  "x-nmr-request-signature-profile"
+]);
+const OPERATION_NMR_EXTENSIONS = new Set([
+  "x-nmr-authorization-actions",
+  "x-nmr-max-query-bytes",
+  "x-nmr-max-request-body-bytes",
+  "x-nmr-max-response-bytes",
+  "x-nmr-outcome-certainty",
+  "x-nmr-request-schema-id",
+  "x-nmr-requires-content-digest",
+  "x-nmr-response-schema-id",
+  "x-nmr-route-name",
+  "x-nmr-specification-schema-id"
+]);
 
 export function buildApiContractModel(document) {
   const schemas = document?.components?.schemas;
@@ -15,10 +33,23 @@ export function buildApiContractModel(document) {
     }
   }
 
+  const schemaIds = indexSchemaIds(schemas);
+  const root = readRootContract(document);
+  const inlineValidatorSchemas = {};
+  const problemProfile = { requestIdSchema: undefined, detailSchema: undefined };
+
   const discovered = discoverOperations(document);
   const operations = [...discovered.keys()]
     .sort()
-    .map((operationId) => readOperation(discovered, schemas, operationId));
+    .map((operationId) => readOperation(
+      discovered,
+      schemas,
+      schemaIds,
+      root,
+      inlineValidatorSchemas,
+      problemProfile,
+      operationId
+    ));
   const schemaNames = Object.keys(schemas).sort();
   const validatorSchemas = Object.fromEntries(
     schemaNames.map((name) => [
@@ -29,8 +60,100 @@ export function buildApiContractModel(document) {
   const schemaFacts = Object.fromEntries(
     schemaNames.map((name) => [name, readSchemaFacts(name, schemas[name])])
   );
+  const problem = finalizeProblemProfile(problemProfile);
+  inlineValidatorSchemas.validateProblemRequestId = Object.freeze({
+    schemaId: "urn:nmr-gui:generated-problem:request-id",
+    schema: {
+      $id: "urn:nmr-gui:generated-problem:request-id",
+      ...projectSchema(problemProfile.requestIdSchema)
+    },
+    valueType: "string"
+  });
 
-  return Object.freeze({ operations, schemaFacts, validatorSchemas });
+  return Object.freeze({
+    operations,
+    root: Object.freeze({
+      ...root,
+      problem
+    }),
+    schemaFacts,
+    validatorSchemas,
+    inlineValidatorSchemas
+  });
+}
+
+function indexSchemaIds(schemas) {
+  const indexed = new Map();
+  for (const [name, schema] of Object.entries(schemas)) {
+    if (!isRecord(schema)) {
+      throw new Error(`OpenAPI snapshot component ${name} must be a schema object.`);
+    }
+    const schemaId = schema["x-nmr-schema-id"];
+    if (schemaId === undefined) continue;
+    if (typeof schemaId !== "string" || schemaId.length === 0) {
+      throw new Error(`${name} has an invalid x-nmr-schema-id assertion.`);
+    }
+    const existing = indexed.get(schemaId);
+    if (existing !== undefined) {
+      throw new Error(`OpenAPI schema ID ${schemaId} is shared by ${existing} and ${name}.`);
+    }
+    indexed.set(schemaId, name);
+  }
+  return indexed;
+}
+
+function readRootContract(document) {
+  rejectUnknownNmrExtensions(document, ROOT_NMR_EXTENSIONS, "OpenAPI root");
+  const header = document?.components?.headers?.NmrApiTopology;
+  const headerSchema = header?.schema;
+  if (!isRecord(header) || header.required !== true || !isRecord(headerSchema) ||
+      headerSchema.type !== "string" || !Array.isArray(headerSchema.enum) ||
+      headerSchema.enum.length === 0 ||
+      !headerSchema.enum.every((value) => typeof value === "string" && value.length > 0) ||
+      new Set(headerSchema.enum).size !== headerSchema.enum.length) {
+    throw new Error("OpenAPI NmrApiTopology header must publish a required string enum.");
+  }
+  const schemes = document?.components?.securitySchemes;
+  if (!isRecord(schemes) ||
+      !isSignatureHeaderScheme(schemes.NmrSignature, "Signature") ||
+      !isSignatureHeaderScheme(schemes.NmrSignatureInput, "Signature-Input") ||
+      !isSignatureRequirement(document.security)) {
+    throw new Error("OpenAPI root must publish the NMR HTTP signature requirement.");
+  }
+  if (!isRecord(document["x-nmr-request-signature-profile"])) {
+    throw new Error("OpenAPI root must publish x-nmr-request-signature-profile.");
+  }
+  return Object.freeze({
+    topology: Object.freeze({
+      headerName: "Nmr-Api-Topology",
+      values: Object.freeze([...headerSchema.enum])
+    }),
+    signatureProfile: freezeJson(document["x-nmr-request-signature-profile"]),
+    requestBodyDeliveryTimeoutSeconds: requirePositiveInteger(
+      document["x-nmr-request-body-delivery-timeout-seconds"],
+      "OpenAPI x-nmr-request-body-delivery-timeout-seconds"
+    )
+  });
+}
+
+function isSignatureHeaderScheme(value, name) {
+  return isRecord(value) && value.type === "apiKey" && value.in === "header" &&
+    value.name === name;
+}
+
+function isSignatureRequirement(value) {
+  return Array.isArray(value) && value.length === 1 && isRecord(value[0]) &&
+    sameStringSet(Object.keys(value[0]), ["NmrSignature", "NmrSignatureInput"]) &&
+    Array.isArray(value[0].NmrSignature) && value[0].NmrSignature.length === 0 &&
+    Array.isArray(value[0].NmrSignatureInput) && value[0].NmrSignatureInput.length === 0;
+}
+
+function freezeJson(value) {
+  if (Array.isArray(value)) return Object.freeze(value.map(freezeJson));
+  if (!isRecord(value)) return value;
+  return Object.freeze(Object.fromEntries(
+    Object.entries(value).map(([name, child]) => [name, freezeJson(child)])
+  ));
 }
 
 /**
@@ -77,6 +200,11 @@ function readSchemaFacts(name, schema) {
     ...(schema.minLength === undefined ? {} : { minLength: schema.minLength }),
     ...(schema.maxLength === undefined ? {} : { maxLength: schema.maxLength }),
     ...(schema.format === undefined ? {} : { format: schema.format }),
+    ...(schema.maximum === undefined ? {} : { maximum: schema.maximum }),
+    ...(schema.maxItems === undefined ? {} : { maxItems: schema.maxItems }),
+    ...(schema.uniqueItems === undefined ? {} : { uniqueItems: schema.uniqueItems }),
+    ...(schema.enum === undefined ? {} : { enum: schema.enum }),
+    ...(schema.const === undefined ? {} : { const: schema.const }),
     ...(schema.pattern === undefined ? {} : { pattern: schema.pattern }),
     ...(schema.not?.pattern === undefined ? {} : { excludedPattern: schema.not.pattern }),
     ...(schema["x-nmr-max-utf8-bytes"] === undefined
@@ -121,12 +249,36 @@ function discoverOperations(document) {
   return operations;
 }
 
-function readOperation(discovered, schemas, operationId) {
+function readOperation(
+  discovered,
+  schemas,
+  schemaIds,
+  root,
+  inlineValidatorSchemas,
+  problemProfile,
+  operationId
+) {
   const found = discovered.get(operationId);
   if (found === undefined) {
     throw new Error(`OpenAPI snapshot does not define operationId ${operationId}.`);
   }
-  const responses = Object.entries(found.operation.responses ?? {})
+  rejectUnknownNmrExtensions(
+    found.operation,
+    OPERATION_NMR_EXTENSIONS,
+    `${operationId} operation`
+  );
+  const allResponses = found.operation.responses;
+  if (!isRecord(allResponses)) {
+    throw new Error(`${operationId} must define responses.`);
+  }
+  const declaredStatuses = Object.keys(allResponses);
+  if (declaredStatuses.length === 0 || declaredStatuses.some((status) => !/^[1-5][0-9]{2}$/.test(status))) {
+    throw new Error(`${operationId} responses must use concrete HTTP status codes.`);
+  }
+  for (const [status, response] of Object.entries(allResponses)) {
+    requireResponseHeaders(operationId, status, response, /^2/.test(status));
+  }
+  const responses = Object.entries(allResponses)
     .filter(([status]) => /^2\d\d$/.test(status))
     .sort(([left], [right]) => Number(left) - Number(right))
     .map(([status, response]) => readSuccessResponse(
@@ -138,6 +290,19 @@ function readOperation(discovered, schemas, operationId) {
     throw new Error(`${operationId} must define an explicit success response.`);
   }
   const request = readRequest(operationId, found.operation, schemas);
+  const requestSchema = readNamedSchemaIdentity(
+    found.operation["x-nmr-request-schema-id"],
+    schemaIds,
+    `${operationId} x-nmr-request-schema-id`
+  );
+  if (request.kind === "json" && requestSchema?.schemaName !== request.schemaName) {
+    throw new Error(`${operationId} request body and named request schema disagree.`);
+  }
+  const specificationSchema = readNamedSchemaIdentity(
+    found.operation["x-nmr-specification-schema-id"],
+    schemaIds,
+    `${operationId} x-nmr-specification-schema-id`
+  );
   const responseSchemaNames = [...new Set(
     responses.flatMap(({ schemaName }) => schemaName === undefined ? [] : [schemaName])
   )];
@@ -173,13 +338,36 @@ function readOperation(discovered, schemas, operationId) {
   const pagination = responseSchema === undefined
     ? undefined
     : readPagination(found.operation, responseSchema, operationId);
+  const routeName = found.operation["x-nmr-route-name"];
+  if (typeof routeName !== "string" || routeName.length === 0) {
+    throw new Error(`${operationId} must publish x-nmr-route-name.`);
+  }
+  const effectiveSecurity = found.operation.security ?? [{ NmrSignature: [], NmrSignatureInput: [] }];
+  if (!isSignatureRequirement(effectiveSecurity)) {
+    throw new Error(`${operationId} must use the NMR HTTP signature requirement.`);
+  }
+  const problems = readProblemResponses(
+    operationId,
+    allResponses,
+    inlineValidatorSchemas,
+    problemProfile
+  );
   return Object.freeze({
     operationId,
+    routeName,
     method: found.method,
     path: found.path,
     schemaId,
+    ...(requestSchema === undefined ? {} : { requestSchema }),
+    ...(specificationSchema === undefined ? {} : { specificationSchema }),
     pagination,
     request,
+    requiresNmrHttpSignatures: true,
+    topology: Object.freeze({
+      ...root.topology,
+      requiredStatuses: Object.freeze(declaredStatuses.map(Number).sort((a, b) => a - b))
+    }),
+    problems,
     maxQueryBytes: requireNonNegativeInteger(
       found.operation["x-nmr-max-query-bytes"],
       `${operationId} x-nmr-max-query-bytes`
@@ -208,6 +396,177 @@ function readOperation(discovered, schemas, operationId) {
     )),
     validators
   });
+}
+
+function readNamedSchemaIdentity(value, schemaIds, description) {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || value.length === 0) {
+    throw new Error(`${description} must be a non-empty string.`);
+  }
+  const schemaName = schemaIds.get(value);
+  if (schemaName === undefined) {
+    throw new Error(`${description} references unknown schema ID ${value}.`);
+  }
+  return Object.freeze({ schemaId: value, schemaName });
+}
+
+function requireResponseHeaders(operationId, status, response, success) {
+  if (!isRecord(response) || !isRecord(response.headers)) {
+    throw new Error(`${operationId} ${status} response must publish standard headers.`);
+  }
+  const expected = success
+    ? ["Cache-Control", "Nmr-Api-Topology"]
+    : ["Cache-Control", "Nmr-Api-Topology", "X-Request-ID"];
+  if (!sameStringSet(Object.keys(response.headers), expected) ||
+      !isNoStoreHeader(response.headers["Cache-Control"]) ||
+      !isRecord(response.headers["Nmr-Api-Topology"]) ||
+      !sameStringSet(Object.keys(response.headers["Nmr-Api-Topology"]), ["$ref"]) ||
+      response.headers["Nmr-Api-Topology"].$ref !== "#/components/headers/NmrApiTopology") {
+    throw new Error(`${operationId} ${status} response must publish standard headers.`);
+  }
+  if (!success && !isRecord(response.headers["X-Request-ID"]?.schema)) {
+    throw new Error(`${operationId} ${status} response must publish X-Request-ID schema.`);
+  }
+}
+
+function isNoStoreHeader(value) {
+  return isRecord(value) && isRecord(value.schema) &&
+    sameStringSet(Object.keys(value.schema), ["const", "type"]) &&
+    value.schema.const === "no-store" && value.schema.type === "string";
+}
+
+function readProblemResponses(
+  operationId,
+  responses,
+  inlineValidatorSchemas,
+  problemProfile
+) {
+  const problems = Object.entries(responses)
+    .filter(([status]) => !/^2/.test(status))
+    .sort(([left], [right]) => Number(left) - Number(right))
+    .map(([status, response]) => readProblemResponse(
+      operationId,
+      Number(status),
+      response,
+      inlineValidatorSchemas,
+      problemProfile
+    ));
+  if (problems.length === 0) {
+    throw new Error(`${operationId} must publish at least one Problem response.`);
+  }
+  return Object.freeze(problems);
+}
+
+function readProblemResponse(
+  operationId,
+  status,
+  response,
+  inlineValidatorSchemas,
+  problemProfile
+) {
+  if (status < 400 || status > 599 || !isRecord(response) ||
+      typeof response.description !== "string" || !isRecord(response.content) ||
+      !sameStringSet(Object.keys(response.content), ["application/problem+json"])) {
+    throw new Error(`${operationId} ${status} must publish one Problem JSON response.`);
+  }
+  const representation = response.content["application/problem+json"];
+  const schema = isRecord(representation) ? representation.schema : undefined;
+  if (!isRecord(representation) ||
+      !sameStringSet(Object.keys(representation), ["schema"]) ||
+      !isRecord(schema)) {
+    throw new Error(`${operationId} ${status} must publish one Problem JSON schema.`);
+  }
+  const requestIdSchema = response.headers["X-Request-ID"].schema;
+  collectSharedProblemSchema(problemProfile, "requestIdSchema", requestIdSchema);
+  const variants = isRecord(schema.properties)
+    ? [schema]
+    : Array.isArray(schema.oneOf) ? schema.oneOf : [schema];
+  if (variants.length === 0) {
+    throw new Error(`${operationId} ${status} Problem schema has no variants.`);
+  }
+  const types = [];
+  for (const variant of variants) {
+    if (!isRecord(variant) || !isRecord(variant.properties) ||
+        variant.properties.status?.const !== status ||
+        typeof variant.properties.type?.const !== "string" ||
+        typeof variant.properties.title?.const !== "string" ||
+        !sameJson(variant.properties.request_id, requestIdSchema)) {
+      throw new Error(`${operationId} ${status} Problem variant is inconsistent with its response.`);
+    }
+    types.push(variant.properties.type.const);
+    if (variant.properties.detail !== undefined) {
+      collectSharedProblemSchema(
+        problemProfile,
+        "detailSchema",
+        variant.properties.detail
+      );
+    }
+  }
+  if (new Set(types).size !== types.length) {
+    throw new Error(`${operationId} ${status} Problem variants repeat a type.`);
+  }
+  validateContractExtensions(`${operationId} ${status} Problem`, schema);
+  const validationSchema = stripSchemaAnnotations(projectSchema(schema));
+  const fingerprint = createHash("sha256")
+    .update(JSON.stringify(validationSchema))
+    .digest("hex")
+    .slice(0, 16);
+  const exportName = `validateProblem${status}_${fingerprint}`;
+  const schemaId = `urn:nmr-gui:generated-problem:${status}:${fingerprint}`;
+  inlineValidatorSchemas[exportName] ??= Object.freeze({
+    schemaId,
+    schema: { $id: schemaId, ...validationSchema },
+    valueType: "record"
+  });
+  return Object.freeze({ status, validatorExportName: exportName });
+}
+
+function stripSchemaAnnotations(value) {
+  if (Array.isArray(value)) return value.map(stripSchemaAnnotations);
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([name]) => !["$comment", "default", "description", "examples"].includes(name))
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([name, child]) => [name, stripSchemaAnnotations(child)])
+  );
+}
+
+function collectSharedProblemSchema(profile, name, schema) {
+  if (!isRecord(schema)) throw new Error(`Problem ${name} must be a schema object.`);
+  if (profile[name] === undefined) {
+    profile[name] = structuredClone(schema);
+    return;
+  }
+  if (!sameJson(profile[name], schema)) {
+    throw new Error(`Problem responses must share one ${name}.`);
+  }
+}
+
+function finalizeProblemProfile(profile) {
+  if (!isRecord(profile.requestIdSchema) || !isRecord(profile.detailSchema)) {
+    throw new Error("Problem responses must publish shared request ID and detail schemas.");
+  }
+  return Object.freeze({
+    cacheControl: "no-store",
+    contentType: "application/problem+json",
+    requestId: freezeJson(profile.requestIdSchema),
+    detail: freezeJson(profile.detailSchema)
+  });
+}
+
+function sameJson(left, right) {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function rejectUnknownNmrExtensions(value, allowed, description) {
+  if (!isRecord(value)) return;
+  const unknown = Object.keys(value).find(
+    (name) => name.startsWith("x-nmr-") && !allowed.has(name)
+  );
+  if (unknown !== undefined) {
+    throw new Error(`${description} contains unsupported contract assertion ${unknown}.`);
+  }
 }
 
 function readRequest(operationId, operation, schemas) {

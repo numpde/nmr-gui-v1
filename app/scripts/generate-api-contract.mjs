@@ -13,6 +13,7 @@ import {
 } from "./api-contract-model.mjs";
 import {
   renderOperation,
+  renderRootContract,
   renderSchemaFacts,
   renderValidatorDeclarations
 } from "./render-api-contract.mjs";
@@ -50,8 +51,12 @@ ajv.addKeyword({
 for (const [schemaId, schema] of Object.entries(model.validatorSchemas)) {
   ajv.addSchema(schema, schemaId);
 }
+for (const { schemaId, schema } of Object.values(model.inlineValidatorSchemas)) {
+  ajv.addSchema(schema, schemaId);
+}
 const outputs = new Map([
-  ["public-api.d.ts", generatedTypes]
+  ["public-api.d.ts", generatedTypes],
+  ["root-contract.ts", renderRootContract(model.root)]
 ]);
 for (const operation of model.operations) {
   outputs.set(`operation-${operation.operationId}.ts`, renderOperation(operation));
@@ -61,6 +66,9 @@ const validatorExports = Object.fromEntries(schemaIds.map((schemaId) => {
   const schemaName = schemaId.slice("urn:nmr-gui:generated:".length);
   return [`validate${schemaName}`, schemaId];
 }));
+for (const [exportName, { schemaId }] of Object.entries(model.inlineValidatorSchemas)) {
+  validatorExports[exportName] = schemaId;
+}
 outputs.set(
   "validators.js",
   `${asEsm(standaloneCode(ajv, validatorExports)).trimEnd()}\n`
@@ -68,7 +76,8 @@ outputs.set(
 outputs.set(
   "validators.d.ts",
   renderValidatorDeclarations(
-    schemaIds.map((schemaId) => schemaId.slice("urn:nmr-gui:generated:".length))
+    schemaIds.map((schemaId) => schemaId.slice("urn:nmr-gui:generated:".length)),
+    Object.entries(model.inlineValidatorSchemas).sort(([left], [right]) => left.localeCompare(right))
   )
 );
 for (const schemaId of schemaIds) {
