@@ -6,10 +6,12 @@ import { requireJobDescription } from "../../../src/api/job-description";
 import { requireJobRef } from "../../../src/api/job-ref";
 import {
   createJobDescriptionUpdateController,
-  type JobDescriptionUpdateAttempt,
-  type JobDescriptionUpdateController,
-  type JobDescriptionUpdateState
+  type JobDescriptionUpdateController
 } from "../../../src/features/workspace/job-description-update-controller";
+import type {
+  JobDescriptionUpdateAttempt,
+  JobDescriptionUpdateState
+} from "../../../src/features/workspace/job-description-update-state";
 import {
   useBoundJobDescriptionUpdateController,
   useJobDescriptionUpdateController

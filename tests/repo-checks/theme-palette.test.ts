@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { relative } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { allFiles } from "./workspace-architecture/inspection";
+import { allFiles } from "./source-files";
 
 const root = "/repo/app/src";
 const palettePath = `${root}/styles/palette.css`;

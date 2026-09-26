@@ -6,23 +6,19 @@ import {
 import { requireJobRef } from "../../../src/api/job-ref";
 import {
   createJobCancellationController,
-  jobCancellationProjectScope,
-  recordJobCancellationHandoff as controllerRecordHandoff,
-  transitionJobCancellationRuntime as controllerTransition,
-  type JobCancellationAttempt,
-  type JobCancellationContext,
-  type JobCancellationState
+  type JobCancellationContext
 } from "../../../src/features/workspace/job-cancellation-controller";
+import {
+  jobCancellationProjectScope,
+  type JobCancellationAttempt,
+  type JobCancellationState
+} from "../../../src/features/workspace/job-cancellation-state";
 import {
   beginJobCancellationConfirmation,
   markJobCancellationRunning,
   prepareJobCancellation,
   stopTrackingJobCancellation
-} from "../../../src/features/workspace/job-cancellation-workflow";
-import {
-  recordJobCancellationHandoff,
-  transitionJobCancellationRuntime
-} from "../../../src/features/workspace/job-cancellation-runtime";
+} from "../../../src/features/workspace/job-cancellation-controller";
 import type { JobListState } from "../../../src/features/workspace/job-list-state";
 import { principalRef, projectRef } from "../helpers/public-api-refs";
 import { jobSnapshot } from "../helpers/job-snapshot";
@@ -273,10 +269,5 @@ describe("Job-cancellation controller", () => {
       ...ATTEMPT,
       status: "unconfirmed"
     });
-  });
-
-  it("keeps legacy pure runtime imports as compatibility facades", () => {
-    expect(transitionJobCancellationRuntime).toBe(controllerTransition);
-    expect(recordJobCancellationHandoff).toBe(controllerRecordHandoff);
   });
 });

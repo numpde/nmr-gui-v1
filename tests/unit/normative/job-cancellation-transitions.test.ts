@@ -12,10 +12,6 @@ import {
   cancelJobCancellationPreparation,
   dismissJobCancellationConfirmation,
   jobCancellationHasTabLocalRecovery,
-  jobCancellationIsRetry,
-  jobCancellationCanBeginConfirmation,
-  jobCancellationLifecycleIsCancelled,
-  jobCancellationProjectScope,
   jobCancellationRetryBlock,
   markJobCancellationRunning,
   prepareJobCancellation,
@@ -27,17 +23,23 @@ import {
   resetJobCancellationForContextChange,
   resumeTrackingJobCancellation,
   stopTrackingJobCancellation,
-  stopWaitingForJobCancellation,
+  stopWaitingForJobCancellation
+} from "../../../src/features/workspace/job-cancellation-controller";
+import {
+  jobCancellationIsRetry,
+  jobCancellationCanBeginConfirmation,
+  jobCancellationLifecycleIsCancelled,
+  jobCancellationProjectScope,
   type JobCancellationAttempt,
   type JobCancellationState
-} from "../../../src/features/workspace/job-cancellation-workflow";
+} from "../../../src/features/workspace/job-cancellation-state";
 import {
   recordJobCancellationHandoff,
   recordJobCancellationSettled,
   resetJobCancellationRuntimeForContext,
   stopWaitingForJobCancellationRuntime,
   transitionJobCancellationRuntime
-} from "../../../src/features/workspace/job-cancellation-runtime";
+} from "../../../src/features/workspace/job-cancellation-controller";
 
 const ATTEMPT: JobCancellationAttempt = {
   actorRef: principalRef("principal:one"),

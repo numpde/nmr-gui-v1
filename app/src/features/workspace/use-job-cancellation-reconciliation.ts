@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import type { ImportedSigningCredential } from "../../auth/client-signing-credential";
 import type { ProjectRef } from "../../api/project-ref";
 import type { JobCancellationCoordinator } from "./coordinators/job-cancellation-coordinator";
-import type { JobCancellationState } from "./job-cancellation-controller";
+import type { JobCancellationState } from "./job-cancellation-state";
 import type { JobListState } from "./job-list-state";
 
 export type CommittedJobCancellationReconciliationTriggers = Readonly<{

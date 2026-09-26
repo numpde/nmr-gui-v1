@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { allFiles } from "./workspace-architecture/inspection";
+import { allFiles } from "./source-files";
 
 // These owners render content choices or specialized input/presentation primitives.
 // Commands use SymbolButton; content disclosures use DisclosureButton.

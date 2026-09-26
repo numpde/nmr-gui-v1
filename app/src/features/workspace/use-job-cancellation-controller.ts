@@ -1,9 +1,9 @@
 import { useState, useSyncExternalStore } from "react";
 import {
   createJobCancellationController,
-  type JobCancellationController,
-  type JobCancellationState
+  type JobCancellationController
 } from "./job-cancellation-controller";
+import type { JobCancellationState } from "./job-cancellation-state";
 
 export type JobCancellationControllerBinding = Readonly<{
   state: JobCancellationState;

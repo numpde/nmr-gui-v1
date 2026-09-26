@@ -40,11 +40,9 @@ import {
   jobCancellationHasTabLocalRecovery,
   jobCancellationLocksCredential,
   jobCancellationLocksProjectScope,
-  type JobCancellationState
-} from "./job-cancellation-workflow";
-import {
   type JobCancellationContext
 } from "./job-cancellation-controller";
+import type { JobCancellationState } from "./job-cancellation-state";
 import { useJobCancellationController } from "./use-job-cancellation-controller";
 import { useJobDeletionController } from "./use-job-deletion-controller";
 import { useJobStateUpdateController } from "./use-job-state-update-controller";
@@ -166,9 +164,9 @@ import {
 } from "./job-request-scope";
 import {
   jobDescriptionUpdateHasTabLocalRecovery,
-  jobDescriptionUpdateLocksContext,
-  type JobDescriptionUpdateTarget
-} from "./job-description-update-workflow";
+  jobDescriptionUpdateLocksContext
+} from "./job-description-update-controller";
+import type { JobDescriptionUpdateTarget } from "./job-description-update-state";
 import {
   jobDescriptionUpdateStartAdmission
 } from "./job-description-update-start-admission";

@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import ts from "typescript";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { DescriptionFieldProps } from "../../src/ui/DescriptionField";
-import { allFiles } from "./workspace-architecture/inspection";
+import { allFiles } from "./source-files";
 
 const nonTextInputTypes = new Set([
   "button", "checkbox", "color", "date", "datetime-local", "file", "hidden",

@@ -25,9 +25,9 @@ import {
 import {
   beginJobCancellationConfirmation,
   createJobCancellationController,
-  type JobCancellationContext,
-  type JobCancellationState
+  type JobCancellationContext
 } from "../../../src/features/workspace/job-cancellation-controller";
+import type { JobCancellationState } from "../../../src/features/workspace/job-cancellation-state";
 import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
 import { selectJobSnapshot } from "../../../src/features/workspace/selected-job-state";
 import {

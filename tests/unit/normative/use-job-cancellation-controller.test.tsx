@@ -6,11 +6,13 @@ import { requireJobRef } from "../../../src/api/job-ref";
 import {
   beginJobCancellationConfirmation,
   createJobCancellationController,
+  type JobCancellationController
+} from "../../../src/features/workspace/job-cancellation-controller";
+import {
   jobCancellationProjectScope,
-  type JobCancellationController,
   type JobCancellationAttempt,
   type JobCancellationState
-} from "../../../src/features/workspace/job-cancellation-controller";
+} from "../../../src/features/workspace/job-cancellation-state";
 import {
   useBoundJobCancellationController,
   useJobCancellationController

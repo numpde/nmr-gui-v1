@@ -35,26 +35,6 @@ import {
   type JobCancellationState
 } from "./job-cancellation-state";
 
-export {
-  cancellationAttempt,
-  jobCancellationActorMatches,
-  jobCancellationAttempt,
-  jobCancellationCanBeginConfirmation,
-  jobCancellationIsRetry,
-  jobCancellationLifecycleIsCancelled,
-  jobCancellationProjectScope,
-  sameJobCancellationAttempt,
-  type JobCancellationAttempt,
-  type JobCancellationConfirmationIntent,
-  type JobCancellationNotTracked,
-  type JobCancellationObservation,
-  type JobCancellationPreparing,
-  type JobCancellationRetryBlock,
-  type JobCancellationRunning,
-  type JobCancellationSettled,
-  type JobCancellationState
-} from "./job-cancellation-state";
-
 export function beginJobCancellationConfirmation(
   state: JobCancellationState,
   intent: JobCancellationConfirmationIntent
@@ -711,9 +691,8 @@ export type JobCancellationController =
 /**
  * Own one cancellation runtime outside React.
  *
- * Pure workflow policy, live admission, and request-handoff runtime transitions
- * share this implementation owner. Compatibility modules retain the historical
- * import paths without duplicating authority.
+ * Pure workflow policy, live admission, and request-handoff transitions share
+ * this implementation owner.
  */
 export function createJobCancellationController(
   initial: JobCancellationState = { status: "idle" }

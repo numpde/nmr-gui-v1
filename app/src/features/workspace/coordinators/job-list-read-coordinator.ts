@@ -17,7 +17,7 @@ import type {
   JobDirectoryController,
   JobDirectoryListSettlement
 } from "../job-directory-controller";
-import type { JobDescriptionUpdateState } from "../job-description-update-workflow";
+import type { JobDescriptionUpdateState } from "../job-description-update-state";
 import {
   jobListPageTarget,
   type JobListReadTarget,

@@ -24,13 +24,15 @@ import {
 import { jsonRequestRenderSecrets } from "../developer-request-secrets";
 import {
   type JobDescriptionUpdateController,
-  type JobDescriptionUpdateNotTracked,
-  type JobDescriptionUpdatePreparing,
   type JobDescriptionUpdateResolvedCandidate,
   type JobDescriptionUpdateStartCandidate,
-  type JobDescriptionUpdateTarget,
   type JobDescriptionUpdateUnconfirmed
 } from "../job-description-update-controller";
+import type {
+  JobDescriptionUpdateNotTracked,
+  JobDescriptionUpdatePreparing,
+  JobDescriptionUpdateTarget
+} from "../job-description-update-state";
 import {
   jobDescriptionUpdateStartAdmission
 } from "../job-description-update-start-admission";

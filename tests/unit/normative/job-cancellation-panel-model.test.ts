@@ -8,7 +8,9 @@ import {
   jobCancellationPanelModel,
   type JobCancellationPanelModelInput
 } from "../../../src/features/workspace/job-cancellation-panel-model";
-import type { JobCancellationState } from "../../../src/features/workspace/job-cancellation-workflow";
+import type {
+  JobCancellationState
+} from "../../../src/features/workspace/job-cancellation-state";
 import { selectJobSnapshot } from "../../../src/features/workspace/selected-job-state";
 import { jobSnapshot } from "../helpers/job-snapshot";
 import { principalRef, projectRef } from "../helpers/public-api-refs";

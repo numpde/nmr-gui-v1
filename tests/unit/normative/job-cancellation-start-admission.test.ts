@@ -16,8 +16,10 @@ import {
   prepareCurrentJobCancellationRetry,
   prepareCurrentJobCancellation,
   type JobCancellationAuthority
-} from "../../../src/features/workspace/job-cancellation-admission";
-import type { JobCancellationState } from "../../../src/features/workspace/job-cancellation-workflow";
+} from "../../../src/features/workspace/job-cancellation-controller";
+import type {
+  JobCancellationState
+} from "../../../src/features/workspace/job-cancellation-state";
 import type { JobListState } from "../../../src/features/workspace/job-list-state";
 import {
   JOB_LIST_RESPONSE_SCHEMA_ID
