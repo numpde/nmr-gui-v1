@@ -761,7 +761,7 @@ describe("repository shape", () => {
       "prune-unused-admitted-web-images.sh",
       "prune-unused-npm-deps-images.sh",
       "publish-admitted-web-image.sh",
-      "publish-api-contract-snapshots.sh",
+      "publish-api-contract-artifacts.sh",
       "publish-npm-deps-image.sh",
       "remove-unused-admitted-web-image.sh",
       "signed-job-lifecycle-gateway.conf",
@@ -2899,7 +2899,7 @@ describe("repository shape", () => {
     expect(makefile).toContain("$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) up");
   });
 
-  it("stages and admits one API contract pair before publishing it", () => {
+  it("stages and admits one coherent API contract candidate before publishing it", () => {
     const makefile = readRepoFile("Makefile");
     const publicUpdateRecipe = makeRecipeLinesForTarget(
       makefile,
@@ -2960,18 +2960,25 @@ describe("repository shape", () => {
     expect(
       makeRecipeLinesForTarget(makefile, "_tests/unit").join("\n")
     ).toContain('API_CONTRACT_SOURCE_DIR="$(CURDIR)/api-contract"');
-    expect(apiContractRecipe).toContain("snapshot_state() {");
-    expect(apiContractRecipe).toContain('if [ -L "$$path" ]');
+    expect(apiContractRecipe).toContain("artifact_state() {");
     expect(apiContractRecipe.match(/\$\$source_head:/g)).toHaveLength(2);
     expect(apiContractCheckRecipe.match(/\$\$source_head:/g)).toHaveLength(2);
     expect(apiContractRecipe).toContain('git -C "$(NMR_API_REPO)" show');
     const admission = "npm run check:api-contract-admission";
     expect(apiContractRecipe).toContain(
-      'API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_dir"'
+      'API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_contract"'
     );
+    expect(apiContractRecipe).toContain(
+      'API_CONTRACT_GENERATED_DIR="$(CURDIR)/$$candidate_generated"'
+    );
+    const generation = "run --rm --no-deps api-contract-generate";
+    expect(apiContractRecipe).toContain(generation);
     expect(apiContractRecipe).toContain(admission);
     const publication =
-      '$(API_CONTRACT_SNAPSHOT_PUBLISHER) "$$candidate_dir" api-contract';
+      '$(API_CONTRACT_ARTIFACT_PUBLISHER) "$$candidate_dir" "$(CURDIR)"';
+    expect(apiContractRecipe.indexOf(generation)).toBeLessThan(
+      apiContractRecipe.indexOf(admission)
+    );
     expect(apiContractRecipe.indexOf(admission)).toBeLessThan(
       apiContractRecipe.indexOf(publication)
     );

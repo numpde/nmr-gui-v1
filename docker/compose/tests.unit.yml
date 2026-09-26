@@ -39,6 +39,12 @@ services:
         bind:
           create_host_path: false
       - type: bind
+        source: "${API_CONTRACT_GENERATED_DIR:?missing_API_CONTRACT_GENERATED_DIR}"
+        target: /app/src/api/generated
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
         source: ../../app/tsconfig.json
         target: /app/tsconfig.json
         read_only: true

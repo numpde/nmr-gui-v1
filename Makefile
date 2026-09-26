@@ -85,7 +85,7 @@ NMR_API_PUBLIC_CONTRACT_ARTIFACT = nmr_api/public/openapi/openapi.v1.json
 NMR_API_SIGNING_CONTRACT_ARTIFACT = nmr_api/security/user_private_signing_schema/user_private_signing.v1.schema.json
 GUI_PUBLIC_CONTRACT_SNAPSHOT = api-contract/nmr_api_public.v1.json
 GUI_SIGNING_CONTRACT_SNAPSHOT = api-contract/user_private_signing.v1.schema.json
-API_CONTRACT_SNAPSHOT_PUBLISHER = docker/operations/publish-api-contract-snapshots.sh
+API_CONTRACT_ARTIFACT_PUBLISHER = docker/operations/publish-api-contract-artifacts.sh
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
 LOCAL_DOCKER_LOCK = docker/operations/with-local-docker-lock.py
 COMPOSE_SERVICE_SUPERVISOR = docker/operations/supervise-compose-service.py
@@ -315,7 +315,8 @@ guard-api-contract-update-worktree:
 	@# Contract refresh is a generated write lane. Refuse unrelated local dirt.
 	@dirty="$$(git status --porcelain --untracked-files=all -- . \
 		':!$(GUI_PUBLIC_CONTRACT_SNAPSHOT)' \
-		':!$(GUI_SIGNING_CONTRACT_SNAPSHOT)')"; \
+		':!$(GUI_SIGNING_CONTRACT_SNAPSHOT)' \
+		':!app/src/api/generated/**')"; \
 	if [ -n "$$dirty" ]; then \
 		printf '%s\n' 'Refusing API contract update with unrelated working-tree changes:' >&2; \
 		printf '%s\n' "$$dirty" >&2; \
@@ -980,6 +981,7 @@ tests/unit: guard-npm-deps-build-fingerprint-valid
 _tests/unit:
 	@$(ENSURE_NPM_DEPS_IMAGE); \
 	API_CONTRACT_SOURCE_DIR="$(CURDIR)/api-contract" \
+	API_CONTRACT_GENERATED_DIR="$(CURDIR)/app/src/api/generated" \
 		$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests
 
 tests/repo-checks: guard-reviewed-top-level runtime/compose/check api-contract/check-generated guard-npm-deps-build-fingerprint-valid
@@ -1547,28 +1549,28 @@ _api-contract/update-from-api-repo:
 __api-contract/update-from-api-repo:
 	@$(ENSURE_NPM_DEPS_IMAGE); \
 	$(MAKE) --no-print-directory guard-api-contract-update-worktree; \
-	snapshot_state() { \
-		path="$$1"; \
-		if [ -L "$$path" ]; then \
-			printf '%s\n' "API contract snapshot must be absent or a regular nonsymlink file: $$path." >&2; \
-			return 2; \
-		fi; \
-		if [ -f "$$path" ]; then git hash-object -- "$$path"; return; fi; \
-		if [ -e "$$path" ]; then \
-			printf '%s\n' "API contract snapshot must be absent or a regular nonsymlink file: $$path." >&2; \
-			return 2; \
-		fi; \
-		printf '%s\n' missing; \
+	artifact_state() { \
+		for root in api-contract app/src/api/generated; do \
+			test -d "$$root" && test ! -L "$$root" || return 2; \
+			while IFS= read -r path; do \
+				test -f "$$path" && test ! -L "$$path" || return 2; \
+				printf '%s ' "$$path"; sha256sum "$$path" | cut -d' ' -f1; \
+			done < <(find "$$root" -mindepth 1 -maxdepth 1 -print | sort); \
+		done; \
 	}; \
-	public_before="$$(snapshot_state "$(GUI_PUBLIC_CONTRACT_SNAPSHOT)")"; \
-	credential_before="$$(snapshot_state "$(GUI_SIGNING_CONTRACT_SNAPSHOT)")"; \
+	artifacts_before="$$(artifact_state)" || { \
+		printf '%s\n' 'API contract artifact destinations are unsafe.' >&2; exit 2; \
+	}; \
 	candidate_root=.make/api-contract-update; \
 	mkdir -p "$$candidate_root"; \
 	find "$$candidate_root" -mindepth 1 -maxdepth 1 -type d \
 		-name 'candidate.*' -exec rm -rf -- {} +; \
 	candidate_dir="$$(mktemp -d "$$candidate_root/candidate.XXXXXX")"; \
-	public_snapshot_tmp="$$candidate_dir/$(notdir $(GUI_PUBLIC_CONTRACT_SNAPSHOT))"; \
-	credential_snapshot_tmp="$$candidate_dir/$(notdir $(GUI_SIGNING_CONTRACT_SNAPSHOT))"; \
+	candidate_contract="$$candidate_dir/api-contract"; \
+	candidate_generated="$$candidate_dir/app/src/api/generated"; \
+	mkdir -p "$$candidate_contract" "$$candidate_generated"; \
+	public_snapshot_tmp="$$candidate_contract/$(notdir $(GUI_PUBLIC_CONTRACT_SNAPSHOT))"; \
+	credential_snapshot_tmp="$$candidate_contract/$(notdir $(GUI_SIGNING_CONTRACT_SNAPSHOT))"; \
 	cleanup() { \
 		status="$$?"; \
 		cleanup_status=0; \
@@ -1583,10 +1585,6 @@ __api-contract/update-from-api-repo:
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
-	if [ "$$(stat -c %d "$$candidate_dir")" != "$$(stat -c %d api-contract)" ]; then \
-		printf '%s\n' 'Contract candidates and snapshots must share a filesystem for directory replacement.' >&2; \
-		exit 2; \
-	fi; \
 	source_head="$$(git -C "$(NMR_API_REPO)" rev-parse --verify 'HEAD^{commit}')"; \
 	git -C "$(NMR_API_REPO)" show \
 		"$$source_head:$(NMR_API_PUBLIC_CONTRACT_ARTIFACT)" \
@@ -1594,42 +1592,49 @@ __api-contract/update-from-api-repo:
 	git -C "$(NMR_API_REPO)" show \
 		"$$source_head:$(NMR_API_SIGNING_CONTRACT_ARTIFACT)" \
 		>"$$credential_snapshot_tmp"; \
-	chmod 0755 "$$candidate_dir"; \
+	chmod 0755 "$$candidate_dir" "$$candidate_contract" "$$candidate_dir/app" \
+		"$$candidate_dir/app/src" "$$candidate_dir/app/src/api" "$$candidate_generated"; \
 	chmod 0644 "$$public_snapshot_tmp" "$$credential_snapshot_tmp"; \
-	API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_dir" \
+	$(COMPOSE_HOST_IDENTITY) \
+		API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_contract" \
+		API_CONTRACT_GENERATED_DIR="$(CURDIR)/$$candidate_generated" \
+		$(FINAL_IMAGE_ENV) $(API_CONTRACT_GENERATE_COMPOSE) \
+			run --rm --no-deps api-contract-generate; \
+	$(COMPOSE_HOST_IDENTITY) \
+		API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_contract" \
+		API_CONTRACT_GENERATED_DIR="$(CURDIR)/$$candidate_generated" \
+		$(FINAL_IMAGE_ENV) $(API_CONTRACT_GENERATE_COMPOSE) \
+			run --rm --no-deps api-contract-generate \
+			npm run check:api-contract-generated; \
+	API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_contract" \
+	API_CONTRACT_GENERATED_DIR="$(CURDIR)/$$candidate_generated" \
 		$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) run --rm --no-deps \
-		unit-tests npm run check:api-contract-admission; \
+		unit-tests sh -c 'npm run check:api-contract-admission && ./node_modules/.bin/tsc --noEmit'; \
 	current_source_head="$$(git -C "$(NMR_API_REPO)" rev-parse --verify 'HEAD^{commit}')"; \
 	if [ "$$current_source_head" != "$$source_head" ]; then \
 		printf '%s\n' 'nmr-api-v1 HEAD changed while contract refresh was running; refusing to publish stale snapshots.' >&2; \
 		exit 2; \
 	fi; \
-	public_current="$$(snapshot_state "$(GUI_PUBLIC_CONTRACT_SNAPSHOT)")"; \
-	credential_current="$$(snapshot_state "$(GUI_SIGNING_CONTRACT_SNAPSHOT)")"; \
-	if [ "$$public_current" != "$$public_before" ] || \
-		[ "$$credential_current" != "$$credential_before" ]; then \
-		printf '%s\n' 'API contract snapshots changed while refresh was running; refusing to overwrite them.' >&2; \
+	artifacts_current="$$(artifact_state)" || { \
+		printf '%s\n' 'API contract artifact destinations became unsafe.' >&2; exit 2; \
+	}; \
+	if [ "$$artifacts_current" != "$$artifacts_before" ]; then \
+		printf '%s\n' 'API contract artifacts changed while refresh was running; refusing to overwrite them.' >&2; \
 		exit 2; \
 	fi; \
-	if cmp -s "$$public_snapshot_tmp" "$(GUI_PUBLIC_CONTRACT_SNAPSHOT)" && \
-		cmp -s "$$credential_snapshot_tmp" "$(GUI_SIGNING_CONTRACT_SNAPSHOT)"; then \
-		printf '%s\n' 'API contract snapshots are unchanged.'; \
-		exit 0; \
-	fi; \
 	$(MAKE) --no-print-directory guard-api-contract-unmounted; \
-	$(API_CONTRACT_SNAPSHOT_PUBLISHER) "$$candidate_dir" api-contract; \
-	printf '%s\n' "API contract snapshots refreshed from nmr-api-v1 $$source_head."
+	$(API_CONTRACT_ARTIFACT_PUBLISHER) "$$candidate_dir" "$(CURDIR)"; \
+	printf '%s\n' "API contract snapshots and generated client artifacts refreshed from nmr-api-v1 $$source_head."
 
 .PHONY: guard-api-contract-unmounted
-# Publication replaces the directory inode. The update recipe holds the npm
-# lock through this check and replacement; maintained mount consumers share it.
+# Do not expose maintained containers to a partially published source revision.
 guard-api-contract-unmounted:
-	@consumers="$$(docker ps --quiet --filter "volume=$$(realpath api-contract)")"; \
+	@consumers="$$( { docker ps --quiet --filter "volume=$$(realpath api-contract)"; \
+		docker ps --quiet --filter "volume=$$(realpath app/src)"; } | sort -u )"; \
 	if [ -n "$$consumers" ]; then \
-		printf '%s\n' 'API contract refresh cannot replace a directory mounted by active containers.' \
-			'Replacing it would leave those containers attached to the old directory.' \
+		printf '%s\n' 'API contract refresh cannot change artifacts used by active containers.' \
 			'Run the owning GUI lane down, refresh the snapshots, then bring that lane up again.' \
-			"Containers retaining the directory: $$consumers" >&2; \
+			"Containers retaining the artifacts: $$consumers" >&2; \
 		exit 2; \
 	fi
 
