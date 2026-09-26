@@ -18,6 +18,22 @@ function inspectContract(mutation = "") {
   });
 }
 
+function inspectTypeProjection(mutation = "") {
+  const program = `
+    import { readFileSync } from "node:fs";
+    import { projectOpenApiForTypeGeneration } from "/repo/app/scripts/api-contract-model.mjs";
+    const document = JSON.parse(readFileSync(
+      "/repo/api-contract/nmr_api_public.v1.json",
+      "utf8"
+    ));
+    ${mutation}
+    process.stdout.write(JSON.stringify(projectOpenApiForTypeGeneration(document)));
+  `;
+  return spawnSync(process.execPath, ["--input-type=module", "--eval", program], {
+    encoding: "utf8"
+  });
+}
+
 it("discovers every operation without a maintained operation inventory", () => {
   const result = inspectContract(`
     document.paths["/v1/future"] = {
@@ -121,4 +137,57 @@ it("rejects a UTF-8 byte assertion on a non-string schema", () => {
 
   expect(result.status).not.toBe(0);
   expect(result.stderr).toContain("invalid x-nmr-max-utf8-bytes assertion");
+});
+
+it("preserves ref sibling constraints for generated types at every schema depth", () => {
+  const result = inspectTypeProjection(`
+    document.components.schemas.FutureBase = {
+      type: "object", properties: { base: { type: "string" } }, required: ["base"]
+    };
+    document.components.schemas.FutureDerived = {
+      $ref: "#/components/schemas/FutureBase",
+      properties: {
+        kind: { const: "future", type: "string" },
+        nested: {
+          type: "array",
+          items: {
+            $ref: "#/components/schemas/FutureBase",
+            properties: { child: { type: "boolean" } },
+            required: ["child"]
+          }
+        }
+      },
+      required: ["kind", "nested"],
+      unevaluatedProperties: false
+    };
+  `);
+
+  expect(result.status, result.stderr).toBe(0);
+  const document = JSON.parse(result.stdout);
+  const derived = document.components.schemas.FutureDerived;
+  expect(derived).toEqual({
+    allOf: [{ $ref: "#/components/schemas/FutureBase" }],
+    properties: {
+      kind: { const: "future", type: "string" },
+      nested: {
+        type: "array",
+        items: {
+          allOf: [{ $ref: "#/components/schemas/FutureBase" }],
+          properties: { child: { type: "boolean" } },
+          required: ["child"]
+        }
+      }
+    },
+    required: ["kind", "nested"],
+    unevaluatedProperties: false
+  });
+});
+
+it("requires generated component names to be safe module and export identities", () => {
+  const result = inspectContract(`
+    document.components.schemas["unsafe/name"] = { type: "string" };
+  `);
+
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain("unsafe component schema name unsafe/name");
 });

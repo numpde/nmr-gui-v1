@@ -1,9 +1,5 @@
-import {
-  requirePublicStringExclusionContract
-} from "./public-contract-source";
-
-const CONTRACT = requirePublicStringExclusionContract("ProjectDescription");
+import { validateProjectDescription } from "./generated/validators.js";
 
 export function isProjectDescription(value: unknown): value is string {
-  return CONTRACT.matches(value);
+  return validateProjectDescription(value);
 }

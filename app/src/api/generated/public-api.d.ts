@@ -895,7 +895,10 @@ export interface components {
         UploadMetadataReadRequestV1: {
             upload_ref: components["schemas"]["UploadRef"];
         };
-        UploadMetadataResponseV1: components["schemas"]["UploadMetadataFieldsV1"];
+        UploadMetadataResponseV1: {
+            /** @constant */
+            schema_id: "nmr.upload.metadata.response.v1";
+        } & components["schemas"]["UploadMetadataFieldsV1"];
         /** @description Bodyless request whose upload_ref is supplied in the path. */
         UploadPublishCapabilityRequestV1: {
             upload_ref: components["schemas"]["UploadRef"];

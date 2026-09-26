@@ -102,7 +102,9 @@ function walk(relativePath: string): string[] {
 }
 
 function productionFiles(): string[] {
-  return walk(productionRoot).filter((file) => /\.(?:ts|tsx)$/.test(file));
+  return walk(productionRoot).filter((file) =>
+    /\.(?:ts|tsx)$/.test(file) && !file.startsWith("app/src/api/generated/")
+  );
 }
 
 function sourceFile(relativePath: string): ts.SourceFile {

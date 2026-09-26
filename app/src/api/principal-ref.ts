@@ -1,9 +1,4 @@
-import {
-  requireBoundedPublicStringSchemaContract
-} from "./public-contract-source";
-
-const PRINCIPAL_REF_CONTRACT =
-  requireBoundedPublicStringSchemaContract("PrincipalRef");
+import { validatePrincipalRef } from "./generated/validators.js";
 
 declare const principalRefBrand: unique symbol;
 export type PrincipalRef = string & {
@@ -11,7 +6,7 @@ export type PrincipalRef = string & {
 };
 
 export function isPrincipalRef(value: unknown): value is PrincipalRef {
-  return PRINCIPAL_REF_CONTRACT.matches(value);
+  return validatePrincipalRef(value);
 }
 
 export function requirePrincipalRef(

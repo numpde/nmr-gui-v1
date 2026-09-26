@@ -1,9 +1,4 @@
-import {
-  requireBoundedPublicStringSchemaContract
-} from "./public-contract-source";
-
-const OPERATION_REF_CONTRACT =
-  requireBoundedPublicStringSchemaContract("OperationRef");
+import { validateOperationRef } from "./generated/validators.js";
 
 declare const operationRefBrand: unique symbol;
 export type OperationRef = string & {
@@ -11,7 +6,7 @@ export type OperationRef = string & {
 };
 
 export function isOperationRef(value: unknown): value is OperationRef {
-  return OPERATION_REF_CONTRACT.matches(value);
+  return validateOperationRef(value);
 }
 
 export function requireOperationRef(

@@ -1,16 +1,8 @@
-import { requireBoundedPublicStringSchemaContract } from "./public-contract-source";
+import { validateFingerprint } from "./generated/validators.js";
 
 declare const SHA256_FINGERPRINT_TYPE: unique symbol;
 
 const SHA256_FINGERPRINT_PREFIX = "sha256:";
-const SHA256_FINGERPRINT_CONTRACT =
-  requireBoundedPublicStringSchemaContract("Fingerprint");
-if (
-  SHA256_FINGERPRINT_CONTRACT.minLength !==
-  SHA256_FINGERPRINT_CONTRACT.maxLength
-) {
-  throw new Error("API contract Fingerprint must have one canonical length.");
-}
 export type Sha256Fingerprint = string & {
   readonly [SHA256_FINGERPRINT_TYPE]: true;
 };
@@ -26,7 +18,7 @@ export class Sha256FingerprintUnavailableError extends Error {
 export function isSha256Fingerprint(
   value: unknown
 ): value is Sha256Fingerprint {
-  return SHA256_FINGERPRINT_CONTRACT.matches(value);
+  return validateFingerprint(value);
 }
 
 export function requireSha256Fingerprint(

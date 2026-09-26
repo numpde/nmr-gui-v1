@@ -1,0 +1,1 @@
+export const schema = Object.freeze({"type":"string","minLength":10,"maxLength":128,"pattern":"^(?:principal:[A-Za-z0-9_.-]+(?::[A-Za-z0-9_.-]+)*|provider:[A-Za-z0-9_.-]{1,119})(?![\\s\\S])"} as const);

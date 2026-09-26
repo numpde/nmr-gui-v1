@@ -1,12 +1,7 @@
-import {
-  requireBoundedPublicStringExclusionContract
-} from "./public-contract-source";
-
-const ANALYSIS_KIND_NAME_CONTRACT =
-  requireBoundedPublicStringExclusionContract("AnalysisKindName");
+import { validateAnalysisKindName } from "./generated/validators.js";
 
 export type AnalysisKindName = string;
 
 export function isAnalysisKindName(value: unknown): value is AnalysisKindName {
-  return ANALYSIS_KIND_NAME_CONTRACT.matches(value);
+  return validateAnalysisKindName(value);
 }

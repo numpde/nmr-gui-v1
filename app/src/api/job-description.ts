@@ -1,9 +1,4 @@
-import {
-  requirePublicStringExclusionContract
-} from "./public-contract-source";
-
-const JOB_DESCRIPTION_CONTRACT =
-  requirePublicStringExclusionContract("JobDescription");
+import { validateJobDescription } from "./generated/validators.js";
 
 declare const jobDescriptionBrand: unique symbol;
 export type JobDescription = string & {
@@ -45,9 +40,7 @@ export function jobDescriptionErrorKind(
   if (typeof value !== "string") return "invalid-text";
   const length = [...value].length;
   if (length > JOB_DESCRIPTION_INPUT_MAX_LENGTH) return "too-long";
-  return length === 0 || JOB_DESCRIPTION_CONTRACT.excludes(value)
-    ? "invalid-text"
-    : null;
+  return validateJobDescription(value) ? null : "invalid-text";
 }
 
 export function requireJobDescription(

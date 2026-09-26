@@ -1,34 +1,47 @@
-export function renderContractMetadata(model) {
-  const entries = model.operations.map((operation) => {
-    const pagination = operation.pagination === undefined
-      ? ""
-      : `,\n    pagination: Object.freeze(${JSON.stringify(operation.pagination)})`;
-    const schemaId = operation.schemaId === undefined
-      ? ""
-      : `,\n    responseSchemaId: ${JSON.stringify(operation.schemaId)}`;
-    const request = `,\n    request: Object.freeze(${JSON.stringify(operation.request)})`;
-    const limits = `,\n    maxQueryBytes: ${operation.maxQueryBytes}` +
-      `,\n    maxRequestBodyBytes: ${operation.maxRequestBodyBytes}` +
-      `,\n    maxResponseBytes: ${operation.maxResponseBytes}`;
-    const authorization = `,\n    authorizationActions: Object.freeze(${JSON.stringify(operation.authorizationActions)})`;
-    const outcome = operation.outcomeCertainty === undefined
-      ? ""
-      : `,\n    outcomeCertainty: Object.freeze(${JSON.stringify(operation.outcomeCertainty)})`;
-    const successes = `,\n    successes: Object.freeze(${JSON.stringify(operation.successes)})`;
-    return `  ${operation.operationId}: Object.freeze({\n    method: ${JSON.stringify(operation.method.toUpperCase())},\n    pathTemplate: ${JSON.stringify(operation.path)}${schemaId}${pagination}${request}${limits}${authorization}${outcome}${successes}\n  })`;
-  });
-  return `export const operations = Object.freeze({\n${entries.join(",\n")}\n});\n`;
+export function renderOperation(operation) {
+  const validatorNames = [...new Set(operation.validators.map(({ exportName }) => exportName))];
+  const imports = validatorNames.length === 0
+    ? ""
+    : `import { ${validatorNames.join(", ")} } from "./validators.js";`;
+  const fields = [
+    `operationId: ${JSON.stringify(operation.operationId)}`,
+    `method: ${JSON.stringify(operation.method.toUpperCase())}`,
+    `pathTemplate: ${JSON.stringify(operation.path)}`
+  ];
+  if (operation.schemaId !== undefined) {
+    fields.push(`responseSchemaId: ${JSON.stringify(operation.schemaId)}`);
+  }
+  if (operation.pagination !== undefined) {
+    fields.push(`pagination: Object.freeze(${JSON.stringify(operation.pagination)})`);
+  }
+  fields.push(operation.request.kind === "json"
+    ? `request: Object.freeze({ kind: "json", schemaName: ${JSON.stringify(operation.request.schemaName)}, validate: validate${operation.request.schemaName} })`
+    : `request: Object.freeze({ kind: "empty" })`
+  );
+  fields.push(
+    `maxQueryBytes: ${operation.maxQueryBytes}`,
+    `maxRequestBodyBytes: ${operation.maxRequestBodyBytes}`,
+    `maxResponseBytes: ${operation.maxResponseBytes}`,
+    `authorizationActions: Object.freeze(${JSON.stringify(operation.authorizationActions)})`
+  );
+  if (operation.outcomeCertainty !== undefined) {
+    fields.push(`outcomeCertainty: Object.freeze(${JSON.stringify(operation.outcomeCertainty)})`);
+  }
+  const successes = operation.successes.map((success) => success.kind === "empty"
+    ? `    Object.freeze({ status: ${success.status}, kind: "empty" })`
+    : `    Object.freeze({ status: ${success.status}, kind: "json", schemaName: ${JSON.stringify(success.schemaName)}, validate: validate${success.schemaName} })`
+  ).join(",\n");
+  fields.push(`successes: Object.freeze([\n${successes}\n  ])`);
+  return `${imports}\n\nexport const operation = Object.freeze({\n${fields.map((field) => `  ${field}`).join(",\n")}\n});\n`;
 }
 
-export function renderValidatorDeclarations(model) {
-  const declarations = new Map();
-  for (const operation of model.operations) {
-    for (const validator of operation.validators) {
-      declarations.set(
-        validator.exportName,
-        `export declare const ${validator.exportName}: (\n  value: unknown\n) => value is components["schemas"][${JSON.stringify(validator.schemaName)}];`
-      );
-    }
-  }
-  return `import type { components } from "./public-api";\n\n${[...declarations.values()].join("\n\n")}\n`;
+export function renderValidatorDeclarations(schemaNames) {
+  const declarations = schemaNames.map((schemaName) =>
+    `export declare const validate${schemaName}: (value: unknown) => value is components["schemas"][${JSON.stringify(schemaName)}];`
+  );
+  return `import type { components } from "./public-api";\n\n${declarations.join("\n")}\n`;
+}
+
+export function renderSchemaFacts(facts) {
+  return `export const schema = Object.freeze(${JSON.stringify(facts)} as const);\n`;
 }

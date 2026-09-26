@@ -1,9 +1,5 @@
 /** Admits the provider-owned result schema identifier published by OpenAPI. */
-import {
-  requireBoundedPublicStringExclusionContract
-} from "./public-contract-source";
-
-const CONTRACT = requireBoundedPublicStringExclusionContract("ResultSchemaId");
+import { validateResultSchemaId } from "./generated/validators.js";
 
 declare const resultSchemaIdBrand: unique symbol;
 export type ResultSchemaId = string & {
@@ -11,5 +7,5 @@ export type ResultSchemaId = string & {
 };
 
 export function isResultSchemaId(value: unknown): value is ResultSchemaId {
-  return CONTRACT.matches(value);
+  return validateResultSchemaId(value);
 }

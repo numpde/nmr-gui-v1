@@ -1,13 +1,12 @@
-import { requirePublicStringSchemaContract } from "./public-contract-source";
+import { schema as publicDateTimeSchema } from "./generated/schema-PublicDateTime";
+import { validatePublicDateTime } from "./generated/validators.js";
 
-const PUBLIC_DATE_TIME_CONTRACT =
-  requirePublicStringSchemaContract("PublicDateTime");
-if (PUBLIC_DATE_TIME_CONTRACT.format !== "date-time") {
+if (publicDateTimeSchema.format !== "date-time") {
   throw new Error("API contract PublicDateTime must use date-time format.");
 }
 
 export function isPublicDateTimeString(value: unknown): value is string {
-  if (!PUBLIC_DATE_TIME_CONTRACT.matches(value)) {
+  if (!validatePublicDateTime(value)) {
     return false;
   }
   const year = Number(value.slice(0, 4));

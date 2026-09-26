@@ -1,34 +1,18 @@
-import {
-  PUBLIC_CONTRACT_SOURCE,
-  requireBoundedPublicStringExclusionContract,
-  requirePublicComponentSchemaId
-} from "./public-contract-source";
+import { schema as jobSpecificationSchema } from "./generated/schema-JobSpecificationV1";
+import { validateJobSpecificationV1 } from "./generated/validators.js";
 import {
   sha256Fingerprint,
   type Sha256Fingerprint
 } from "./sha256-fingerprint";
 import { utf8ByteLength } from "../protocol/unicode";
 
-const SCHEMA_NAME = "JobSpecificationV1";
-const CONTRACT = requireBoundedPublicStringExclusionContract(SCHEMA_NAME);
-const maxUtf8Bytes = PUBLIC_CONTRACT_SOURCE.getSchema(SCHEMA_NAME)?.[
-  "x-nmr-max-utf8-bytes"
-];
-
-if (
-  CONTRACT.minLength !== 1 ||
-  !Number.isSafeInteger(maxUtf8Bytes) ||
-  (maxUtf8Bytes as number) <= 0
-) {
-  throw new Error(
-    "API contract JobSpecificationV1 must be nonempty and publish a positive UTF-8 byte limit."
-  );
-}
-
-const JOB_SPECIFICATION_MAX_UNICODE_SCALARS = CONTRACT.maxLength;
-const JOB_SPECIFICATION_MAX_UTF8_BYTES = maxUtf8Bytes as number;
-export const JOB_SPECIFICATION_SCHEMA_ID =
-  requirePublicComponentSchemaId(SCHEMA_NAME);
+const JOB_SPECIFICATION_MAX_UNICODE_SCALARS = jobSpecificationSchema.maxLength;
+const JOB_SPECIFICATION_MAX_UTF8_BYTES = jobSpecificationSchema.maxUtf8Bytes;
+const INVALID_JOB_SPECIFICATION_UNICODE = new RegExp(
+  jobSpecificationSchema.excludedPattern,
+  "u"
+);
+export const JOB_SPECIFICATION_SCHEMA_ID = jobSpecificationSchema.schemaId;
 
 declare const jobSpecificationBrand: unique symbol;
 export type JobSpecification = string & {
@@ -66,11 +50,14 @@ export function jobSpecificationErrorKind(
   if ([...value].length > JOB_SPECIFICATION_MAX_UNICODE_SCALARS) {
     return "too-many-scalars";
   }
-  if (CONTRACT.excludes(value)) return "invalid-unicode";
-  if (!CONTRACT.matches(value)) return "invalid-text";
-  return utf8ByteLength(value) > JOB_SPECIFICATION_MAX_UTF8_BYTES
-    ? "too-many-bytes"
-    : null;
+  if (INVALID_JOB_SPECIFICATION_UNICODE.test(value)) {
+    return "invalid-unicode";
+  }
+  if (utf8ByteLength(value) > JOB_SPECIFICATION_MAX_UTF8_BYTES) {
+    return "too-many-bytes";
+  }
+  if (!validateJobSpecificationV1(value)) return "invalid-text";
+  return null;
 }
 
 export function isJobSpecification(

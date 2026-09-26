@@ -1484,7 +1484,9 @@ describe("repository shape", () => {
     const runtimeAssetFiles = [
       "app/index.html",
       "app/src/styles/app.css",
-      ...sourceFiles()
+      // Generated schema assertions can contain URL syntax as data (for
+      // example, a required https scheme); they do not select browser assets.
+      ...sourceFiles().filter((file) => !file.startsWith("app/src/api/generated/"))
     ];
     for (const relativePath of runtimeAssetFiles) {
       const source = readRepoFile(relativePath);

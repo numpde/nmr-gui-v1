@@ -1,17 +1,11 @@
-import { requirePublicStringSchemaContract } from "./public-contract-source";
-
-const JOB_LIST_CURSOR_CONTRACT =
-  requirePublicStringSchemaContract("JobListCursorToken");
-const PROJECT_LIST_CURSOR_CONTRACT =
-  requirePublicStringSchemaContract("ProjectListCursorToken");
-const ANALYSIS_KIND_LIST_CURSOR_CONTRACT =
-  requirePublicStringSchemaContract("AnalysisKindListCursorToken");
-const ANALYSIS_RESULT_LIST_CURSOR_CONTRACT =
-  requirePublicStringSchemaContract("AnalysisResultListCursorToken");
-const ANALYSIS_PROVIDER_LIST_CURSOR_CONTRACT =
-  requirePublicStringSchemaContract("AnalysisProviderListCursorToken");
-const EXECUTION_ATTEMPT_LIST_CURSOR_CONTRACT =
-  requirePublicStringSchemaContract("ExecutionAttemptListCursorToken");
+import {
+  validateAnalysisKindListCursorToken,
+  validateAnalysisProviderListCursorToken,
+  validateAnalysisResultListCursorToken,
+  validateExecutionAttemptListCursorToken,
+  validateJobListCursorToken,
+  validateProjectListCursorToken
+} from "./generated/validators.js";
 
 declare const JOB_LIST_CURSOR_TYPE: unique symbol;
 declare const PROJECT_LIST_CURSOR_TYPE: unique symbol;
@@ -42,7 +36,7 @@ export type ExecutionAttemptListCursorToken = string & {
 export function isJobListCursorToken(
   value: unknown
 ): value is JobListCursorToken {
-  return JOB_LIST_CURSOR_CONTRACT.matches(value);
+  return validateJobListCursorToken(value);
 }
 
 export function isJobListCursorTokenOrNull(
@@ -54,7 +48,7 @@ export function isJobListCursorTokenOrNull(
 export function isProjectListCursorToken(
   value: unknown
 ): value is ProjectListCursorToken {
-  return PROJECT_LIST_CURSOR_CONTRACT.matches(value);
+  return validateProjectListCursorToken(value);
 }
 
 export function isProjectListCursorTokenOrNull(
@@ -66,7 +60,7 @@ export function isProjectListCursorTokenOrNull(
 export function isAnalysisKindListCursorToken(
   value: unknown
 ): value is AnalysisKindListCursorToken {
-  return ANALYSIS_KIND_LIST_CURSOR_CONTRACT.matches(value);
+  return validateAnalysisKindListCursorToken(value);
 }
 
 export function isAnalysisKindListCursorTokenOrNull(
@@ -78,7 +72,7 @@ export function isAnalysisKindListCursorTokenOrNull(
 export function isAnalysisResultListCursorToken(
   value: unknown
 ): value is AnalysisResultListCursorToken {
-  return ANALYSIS_RESULT_LIST_CURSOR_CONTRACT.matches(value);
+  return validateAnalysisResultListCursorToken(value);
 }
 
 export function isAnalysisResultListCursorTokenOrNull(
@@ -90,7 +84,7 @@ export function isAnalysisResultListCursorTokenOrNull(
 export function isAnalysisProviderListCursorToken(
   value: unknown
 ): value is AnalysisProviderListCursorToken {
-  return ANALYSIS_PROVIDER_LIST_CURSOR_CONTRACT.matches(value);
+  return validateAnalysisProviderListCursorToken(value);
 }
 
 export function isAnalysisProviderListCursorTokenOrNull(
@@ -102,7 +96,7 @@ export function isAnalysisProviderListCursorTokenOrNull(
 export function isExecutionAttemptListCursorToken(
   value: unknown
 ): value is ExecutionAttemptListCursorToken {
-  return EXECUTION_ATTEMPT_LIST_CURSOR_CONTRACT.matches(value);
+  return validateExecutionAttemptListCursorToken(value);
 }
 
 export function isExecutionAttemptListCursorTokenOrNull(

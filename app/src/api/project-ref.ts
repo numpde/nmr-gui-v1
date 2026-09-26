@@ -1,9 +1,4 @@
-import {
-  requireBoundedPublicStringSchemaContract
-} from "./public-contract-source";
-
-const PROJECT_REF_CONTRACT =
-  requireBoundedPublicStringSchemaContract("ProjectRef");
+import { validateProjectRef } from "./generated/validators.js";
 declare const PROJECT_REF_TYPE: unique symbol;
 
 export type ProjectRef = string & {
@@ -11,5 +6,5 @@ export type ProjectRef = string & {
 };
 
 export function isProjectRef(value: unknown): value is ProjectRef {
-  return PROJECT_REF_CONTRACT.matches(value);
+  return validateProjectRef(value);
 }

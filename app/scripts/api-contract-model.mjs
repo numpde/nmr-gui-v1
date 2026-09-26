@@ -2,32 +2,96 @@ const HTTP_METHODS = [
   "delete", "get", "head", "options", "patch", "post", "put", "trace"
 ];
 const LOCAL_SCHEMA_REF = /^#\/components\/schemas\/([^/]+)$/;
+const SAFE_GENERATED_IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
 export function buildApiContractModel(document) {
   const schemas = document?.components?.schemas;
   if (!isRecord(schemas)) {
     throw new Error("OpenAPI snapshot must define component schemas.");
   }
+  for (const name of Object.keys(schemas)) {
+    if (!SAFE_GENERATED_IDENTIFIER.test(name)) {
+      throw new Error(`OpenAPI snapshot has unsafe component schema name ${name}.`);
+    }
+  }
 
   const discovered = discoverOperations(document);
   const operations = [...discovered.keys()]
     .sort()
     .map((operationId) => readOperation(discovered, schemas, operationId));
-  const responseSchemaNames = operations.flatMap((operation) =>
-    operation.validators.map((validator) => validator.schemaName)
-  );
-  const schemaNames = referencedSchemaNames(
-    schemas,
-    responseSchemaNames
-  );
+  const schemaNames = Object.keys(schemas).sort();
   const validatorSchemas = Object.fromEntries(
     schemaNames.map((name) => [
       schemaUrn(name),
       generatedSchema(name, schemas[name])
     ])
   );
+  const schemaFacts = Object.fromEntries(
+    schemaNames.map((name) => [name, readSchemaFacts(name, schemas[name])])
+  );
 
-  return Object.freeze({ operations, validatorSchemas });
+  return Object.freeze({ operations, schemaFacts, validatorSchemas });
+}
+
+/**
+ * Preserve JSON Schema 2020-12 `$ref` siblings for a type generator that drops
+ * them. Replacing only the reference keyword with an equivalent applicator
+ * keeps every sibling at its original evaluation scope.
+ */
+export function projectOpenApiForTypeGeneration(document) {
+  const projected = structuredClone(document);
+  const componentSchemas = projected?.components?.schemas;
+  if (!isRecord(componentSchemas)) {
+    throw new Error("OpenAPI snapshot must define component schemas.");
+  }
+  for (const [name, schema] of Object.entries(componentSchemas)) {
+    componentSchemas[name] = projectSchemaReferenceSiblings(schema);
+  }
+  visitJson(projected?.paths, (value, path) => {
+    if (!isRecord(value) || path.at(-1) !== "schema") return;
+    const parent = path.slice(0, -1).reduce((current, key) => current?.[key], projected.paths);
+    if (isRecord(parent)) parent.schema = projectSchemaReferenceSiblings(value);
+  });
+  return projected;
+}
+
+function projectSchemaReferenceSiblings(value) {
+  if (Array.isArray(value)) return value.map(projectSchemaReferenceSiblings);
+  if (!isRecord(value)) return value;
+  const projected = Object.fromEntries(
+    Object.entries(value).map(([key, child]) => [key, projectSchemaReferenceSiblings(child)])
+  );
+  if (typeof projected.$ref !== "string" || Object.keys(projected).length === 1) {
+    return projected;
+  }
+  const { $ref, ...siblings } = projected;
+  return { allOf: [{ $ref }], ...siblings };
+}
+
+function readSchemaFacts(name, schema) {
+  if (!isRecord(schema)) {
+    throw new Error(`OpenAPI snapshot component ${name} must be a schema object.`);
+  }
+  return Object.freeze({
+    ...(schema.type === undefined ? {} : { type: schema.type }),
+    ...(schema.minLength === undefined ? {} : { minLength: schema.minLength }),
+    ...(schema.maxLength === undefined ? {} : { maxLength: schema.maxLength }),
+    ...(schema.format === undefined ? {} : { format: schema.format }),
+    ...(schema.pattern === undefined ? {} : { pattern: schema.pattern }),
+    ...(schema.not?.pattern === undefined ? {} : { excludedPattern: schema.not.pattern }),
+    ...(schema["x-nmr-max-utf8-bytes"] === undefined
+      ? {}
+      : { maxUtf8Bytes: schema["x-nmr-max-utf8-bytes"] }),
+    ...(schema["x-nmr-schema-id"] === undefined
+      ? {}
+      : { schemaId: schema["x-nmr-schema-id"] }),
+    ...(schema["x-nmr-forbidden-fields"] === undefined
+      ? {}
+      : { forbiddenFields: schema["x-nmr-forbidden-fields"] }),
+    ...(schema["x-nmr-provider-conditions"] === undefined
+      ? {}
+      : { providerConditions: schema["x-nmr-provider-conditions"] })
+  });
 }
 
 function discoverOperations(document) {
@@ -44,7 +108,7 @@ function discoverOperations(document) {
       const operationId = operation.operationId;
       if (
         typeof operationId !== "string" ||
-        !/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(operationId)
+        !SAFE_GENERATED_IDENTIFIER.test(operationId)
       ) {
         throw new Error(`${method.toUpperCase()} ${path} has an unsafe operationId.`);
       }
@@ -308,29 +372,6 @@ function readPagination(operation, responseSchema, operationId) {
 
 function validatorExportName(schemaName) {
   return `validate${schemaName}`;
-}
-
-function referencedSchemaNames(schemas, roots) {
-  const names = new Set();
-  const pending = [...roots];
-  while (pending.length > 0) {
-    const name = pending.pop();
-    if (name === undefined || names.has(name)) continue;
-    const schema = schemas[name];
-    if (!isRecord(schema)) {
-      throw new Error(`OpenAPI snapshot does not define referenced schema ${name}.`);
-    }
-    names.add(name);
-    visitJson(schema, (value) => {
-      if (!isRecord(value) || typeof value.$ref !== "string") return;
-      const match = value.$ref.match(LOCAL_SCHEMA_REF);
-      if (match?.[1] === undefined) {
-        throw new Error(`${name} contains unsupported schema reference ${value.$ref}.`);
-      }
-      pending.push(match[1]);
-    });
-  }
-  return [...names].sort();
 }
 
 function generatedSchema(name, schema) {

@@ -7,9 +7,13 @@ import addFormats from "ajv-formats";
 import standaloneCode from "ajv/dist/standalone/index.js";
 import openapiTS, { astToString } from "openapi-typescript";
 
-import { buildApiContractModel } from "./api-contract-model.mjs";
 import {
-  renderContractMetadata,
+  buildApiContractModel,
+  projectOpenApiForTypeGeneration
+} from "./api-contract-model.mjs";
+import {
+  renderOperation,
+  renderSchemaFacts,
   renderValidatorDeclarations
 } from "./render-api-contract.mjs";
 
@@ -22,7 +26,7 @@ const snapshotText = await readFile(snapshotPath, "utf8");
 const snapshot = JSON.parse(snapshotText);
 const model = buildApiContractModel(snapshot);
 const generatedTypes = `${astToString(
-  await openapiTS(snapshot, { alphabetize: true })
+  await openapiTS(projectOpenApiForTypeGeneration(snapshot), { alphabetize: true })
 ).trimEnd()}\n`;
 const ajv = new Ajv2020({
   code: { esm: true, source: true },
@@ -46,24 +50,34 @@ ajv.addKeyword({
 for (const [schemaId, schema] of Object.entries(model.validatorSchemas)) {
   ajv.addSchema(schema, schemaId);
 }
-const validatorReferences = Object.fromEntries(
-  model.operations.flatMap((operation) =>
-    operation.validators.map((validator) => [
-      validator.exportName,
-      `urn:nmr-gui:generated:${validator.schemaName}`
-    ])
+const outputs = new Map([
+  ["public-api.d.ts", generatedTypes]
+]);
+for (const operation of model.operations) {
+  outputs.set(`operation-${operation.operationId}.ts`, renderOperation(operation));
+}
+const schemaIds = Object.keys(model.validatorSchemas).sort();
+const validatorExports = Object.fromEntries(schemaIds.map((schemaId) => {
+  const schemaName = schemaId.slice("urn:nmr-gui:generated:".length);
+  return [`validate${schemaName}`, schemaId];
+}));
+outputs.set(
+  "validators.js",
+  `${asEsm(standaloneCode(ajv, validatorExports)).trimEnd()}\n`
+);
+outputs.set(
+  "validators.d.ts",
+  renderValidatorDeclarations(
+    schemaIds.map((schemaId) => schemaId.slice("urn:nmr-gui:generated:".length))
   )
 );
-const generatedValidators = `${asEsm(
-  standaloneCode(ajv, validatorReferences)
-).trimEnd()}\n`;
-
-const outputs = new Map([
-  ["contract-metadata.ts", renderContractMetadata(model)],
-  ["public-api.d.ts", generatedTypes],
-  ["success-validators.d.ts", renderValidatorDeclarations(model)],
-  ["success-validators.js", generatedValidators]
-]);
+for (const schemaId of schemaIds) {
+  const schemaName = schemaId.slice("urn:nmr-gui:generated:".length);
+  const facts = model.schemaFacts[schemaName];
+  if (Object.keys(facts).length > 0) {
+    outputs.set(`schema-${schemaName}.ts`, renderSchemaFacts(facts));
+  }
+}
 
 if (checkOnly) {
   const stale = [];
