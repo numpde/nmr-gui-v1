@@ -712,6 +712,7 @@ describe("repository shape", () => {
   it("keeps Docker implementation under the decided roots", () => {
     expect(listDir("docker")).toEqual(["compose", "containers", "operations"]);
     expect(listDir("docker/compose")).toEqual([
+      "api-contract.generate.yml",
       "browser.shared.yml",
       "dev-local.up.yml",
       "dev.base.yml",
@@ -1017,6 +1018,8 @@ describe("repository shape", () => {
       "npm-deps/images/prune",
       "api-contract/update-from-api-repo",
       "api-contract/check-from-api-repo",
+      "api-contract/generate",
+      "api-contract/check-generated",
       "tests",
       "tests/unit",
       "tests/repo-checks",
@@ -1066,6 +1069,7 @@ describe("repository shape", () => {
     expect(makePrerequisiteWordsForTarget(makefile, "tests/repo-checks")).toEqual([
       "guard-reviewed-top-level",
       "runtime/compose/check",
+      "api-contract/check-generated",
       "guard-npm-deps-build-fingerprint-valid"
     ]);
 
@@ -1520,6 +1524,10 @@ describe("repository shape", () => {
   it("keeps compose files inside the reviewed lane inventory", () => {
     const allowedWritableBindByCompose = new Map([
       [
+        "docker/compose/api-contract.generate.yml",
+        "${API_CONTRACT_GENERATED_DIR:?missing_API_CONTRACT_GENERATED_DIR}:/app/src/api/generated"
+      ],
+      [
         "docker/compose/npm-deps.update-package-lock.yml",
         "${NPM_DEPS_OUTPUT_DIR:?missing_NPM_DEPS_OUTPUT_DIR}:/out"
       ],
@@ -1851,6 +1859,10 @@ describe("repository shape", () => {
       "!app/depiction-fixture/**",
       "!app/index.html",
       "!app/package.json",
+      "!app/scripts/",
+      "!app/scripts/api-contract-model.mjs",
+      "!app/scripts/generate-api-contract.mjs",
+      "!app/scripts/render-api-contract.mjs",
       "!app/public/",
       "!app/public/about.css",
       "!app/public/about.html",
@@ -2616,11 +2628,49 @@ describe("repository shape", () => {
     expect(webDockerfile).toContain("COPY api-contract /api-contract");
   });
 
+  it("generates client contracts in one offline narrow-write lane", () => {
+    const compose = readRepoFile("docker/compose/api-contract.generate.yml");
+    const generate = composeServiceBlock(compose, "api-contract-generate");
+    const output = {
+      source: "${API_CONTRACT_GENERATED_DIR:?missing_API_CONTRACT_GENERATED_DIR}",
+      target: "/app/src/api/generated",
+      createHostPath: "false"
+    };
+
+    expect(yamlDirectScalarValue(generate, "network_mode")).toBe('"none"');
+    expect(yamlDirectScalarValue(generate, "read_only")).toBe("true");
+    expect(generate).toContain("no-new-privileges:true");
+    expect(generate).toContain("cap_drop:\n      - ALL");
+    expectReadOnlyComposeBind(
+      generate,
+      "${API_CONTRACT_SOURCE_DIR:?missing_API_CONTRACT_SOURCE_DIR}",
+      "/api-contract"
+    );
+    expectReadOnlyComposeBind(generate, "../../app/scripts", "/app/scripts");
+    expect(composeBindMounts(generate)).toContainEqual({
+      ...output,
+      readOnly: false
+    });
+    expect(yamlDirectScalarValue(generate, "user")).toBe(
+      '"${LOCAL_UID:?missing_LOCAL_UID}:${LOCAL_GID:?missing_LOCAL_GID}"'
+    );
+    expect(compose).not.toContain("api-contract-check-generated:");
+
+    const makefile = readRepoFile("Makefile");
+    expect(makeLogicalRecipeForTarget(makefile, "api-contract/generate"))
+      .toContain("RUN_WITH_NPM_DEPS_IMAGE_LOCK");
+    expect(makeLogicalRecipeForTarget(makefile, "api-contract/check-generated"))
+      .toContain("RUN_WITH_NPM_DEPS_IMAGE_LOCK");
+    expect(makeLogicalRecipeForTarget(makefile, "_api-contract/check-generated"))
+      .toContain("api-contract-generate npm run check:api-contract-generated");
+  });
+
   it("runs one application-graph contract admission before dev and web compilation", () => {
     const packageJson = JSON.parse(readRepoFile("app/package.json")) as {
       scripts: Record<string, string>;
     };
     const admissionCommand = "npm run check:api-contract-admission";
+    const generatedCommand = "npm run check:api-contract-generated";
     const admissionTest =
       "tests/unit/normative/api-contract-admission.test.ts";
     expect(packageJson.scripts["check:api-contract-admission"]).toBe(
@@ -2632,12 +2682,22 @@ describe("repository shape", () => {
         .map((command) => command.trim());
       expect(commands?.filter((command) => command === admissionCommand))
         .toHaveLength(1);
+      expect(commands?.filter((command) => command === generatedCommand))
+        .toHaveLength(1);
+      expect(commands?.indexOf(generatedCommand)).toBeLessThan(
+        commands?.indexOf(admissionCommand) ?? -1
+      );
       expect(commands?.indexOf(admissionCommand)).toBeLessThan(
         commands?.findIndex((command) => /^vite(?:\s|$)/.test(command)) ?? -1
       );
     }
 
     const devCompose = readRepoFile("docker/compose/dev.base.yml");
+    expectReadOnlyComposeBind(
+      composeServiceBlock(devCompose, "dev"),
+      "../../app/scripts",
+      "/app/scripts"
+    );
     expectReadOnlyComposeBind(
       composeServiceBlock(devCompose, "dev"),
       `../../${admissionTest}`,
@@ -2656,6 +2716,7 @@ describe("repository shape", () => {
     ]);
 
     const webDockerfile = readRepoFile("docker/containers/web/Dockerfile");
+    expect(webDockerfile).toContain("COPY app/scripts ./scripts");
     const admissionCopy =
       `COPY ${admissionTest} ./tests/unit/normative/api-contract-admission.test.ts`;
     expect(webDockerfile).toContain(admissionCopy);
@@ -2746,6 +2807,7 @@ describe("repository shape", () => {
 
   it("keeps local service-image consumers from pulling at compose runtime", () => {
     const composeFiles = [
+      "docker/compose/api-contract.generate.yml",
       "docker/compose/dev.base.yml",
       "docker/compose/dev.up.yml",
       "docker/compose/dev.solo.up.yml",

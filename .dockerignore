@@ -13,6 +13,10 @@
 !app/depiction-fixture/**
 !app/index.html
 !app/package.json
+!app/scripts/
+!app/scripts/api-contract-model.mjs
+!app/scripts/generate-api-contract.mjs
+!app/scripts/render-api-contract.mjs
 !app/public/
 !app/public/about.css
 !app/public/about.html

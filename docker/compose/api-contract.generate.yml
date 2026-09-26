@@ -1,0 +1,44 @@
+services:
+  api-contract-generate:
+    image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}
+    pull_policy: never
+    user: "${LOCAL_UID:?missing_LOCAL_UID}:${LOCAL_GID:?missing_LOCAL_GID}"
+    working_dir: /app
+    network_mode: "none"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 128
+    cpus: 1.0
+    mem_limit: 512m
+    environment:
+      HOME: /tmp/npm-home
+    command: ["npm", "run", "generate:api-contract"]
+    volumes:
+      - type: bind
+        source: ../../app/package.json
+        target: /app/package.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/scripts
+        target: /app/scripts
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${API_CONTRACT_SOURCE_DIR:?missing_API_CONTRACT_SOURCE_DIR}"
+        target: /api-contract
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${API_CONTRACT_GENERATED_DIR:?missing_API_CONTRACT_GENERATED_DIR}"
+        target: /app/src/api/generated
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /tmp

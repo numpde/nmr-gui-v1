@@ -10,6 +10,7 @@ WORKDIR /app
 
 COPY app/package.json ./
 COPY --from=npm_deps /app/node_modules ./node_modules
+COPY app/scripts ./scripts
 COPY app/index.html app/tsconfig.json app/vite.config.ts ./
 COPY app/public ./public
 COPY app/src ./src

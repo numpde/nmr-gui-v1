@@ -70,6 +70,7 @@ NPM_DEPS_BUILD_PROJECT = nmr-gui-npm-deps-build
 NPM_DEPS_UPDATE_PROJECT = nmr-gui-npm-deps-update
 TESTS_UNIT_PROJECT = nmr-gui-tests-unit
 TESTS_REPO_CHECKS_PROJECT = nmr-gui-tests-repo-checks
+API_CONTRACT_GENERATE_PROJECT = nmr-gui-api-contract-generate
 TESTS_BROWSER_PROJECT = nmr-gui-tests-browser
 DEV_COMPOSE_PROJECT = nmr-gui-dev
 DEV_LOCAL_COMPOSE_PROJECT = nmr-gui-dev-local
@@ -104,6 +105,9 @@ TESTS_UNIT_COMPOSE := $(DOCKER_COMPOSE) \
 TESTS_REPO_CHECKS_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(TESTS_REPO_CHECKS_PROJECT) \
 	-f docker/compose/tests.repo-checks.yml
+API_CONTRACT_GENERATE_COMPOSE := $(DOCKER_COMPOSE) \
+	-p $(API_CONTRACT_GENERATE_PROJECT) \
+	-f docker/compose/api-contract.generate.yml
 TESTS_PRODUCTION_BROWSER_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(TESTS_BROWSER_PROJECT) \
 	-f docker/compose/web.base.yml \
@@ -178,6 +182,8 @@ INTEGRATION_CHECK_TARGETS := \
 .PHONY: _integration/web/down-with-runtime-lock _integration/web/down _integration/web/down-project
 .PHONY: _integration/web/image/build-from-source
 .PHONY: api-contract/update-from-api-repo api-contract/check-from-api-repo
+.PHONY: api-contract/generate api-contract/check-generated guard-api-contract-generated-output
+.PHONY: _api-contract/generate _api-contract/check-generated
 .PHONY: _npm-deps/update-package-lock __npm-deps/update-package-lock _npm-deps/image/build-from-package-lock
 .PHONY: _npm-deps/image/ensure-built-from-package-lock _npm-deps/images/prune
 .PHONY: _tests/unit _tests/repo-checks
@@ -226,12 +232,14 @@ help:
 		'  make tests/depiction-references/update       Regenerate browser-rendered molecule images for review.' \
 		'  make tests/integration-runtime               Rehearse all edge-wizard lanes on Docker.' \
 		'  make api-contract/check-from-api-repo        Check the API snapshot against ../nmr-api-v1 HEAD.' \
+		'  make api-contract/check-generated            Check generated client contract artifacts.' \
 		'  make runtime/compose/check                    Check rendered runtime Compose lanes.' \
 		'' \
 		'Inputs and images:' \
 		'  make docker/base-images/pull                 Pull pinned base images.' \
 		'  make npm-deps/update-package-lock            Refresh app/package-lock.json through the npm proxy.' \
 		'  make api-contract/update-from-api-repo       Refresh the API snapshot from ../nmr-api-v1.' \
+		'  make api-contract/generate                   Refresh generated client contract artifacts.' \
 		'  make npm-deps/image/build-from-package-lock  Build $(NPM_DEPS_IMAGE).' \
 		'  make npm-deps/images/prune                    Remove unused obsolete dependency images.' \
 		'  make web/image/build-from-source             Build the local web image $(WEB_IMAGE).'
@@ -932,6 +940,40 @@ tests/dependency-versions:
 
 tests: tests/unit tests/repo-checks
 
+guard-api-contract-generated-output:
+	@output_dir="$(CURDIR)/app/src/api/generated"; \
+	test ! -L "$$output_dir" && test -d "$$output_dir" || { \
+		printf '%s\n' 'Generated API contract output must be a pre-existing non-symlink directory.' >&2; \
+		exit 2; \
+	}; \
+	[ "$$(realpath "$$output_dir")" = "$$output_dir" ] || { \
+		printf '%s\n' 'Generated API contract output resolves outside its reviewed directory.' >&2; \
+		exit 2; \
+	}
+
+api-contract/generate: guard-non-root-host-writes guard-api-contract-generated-output guard-npm-deps-build-fingerprint-valid
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_api-contract/generate)
+
+_api-contract/generate:
+	@$(ENSURE_NPM_DEPS_IMAGE); \
+	$(COMPOSE_HOST_IDENTITY) \
+		API_CONTRACT_SOURCE_DIR="$(CURDIR)/api-contract" \
+		API_CONTRACT_GENERATED_DIR="$(CURDIR)/app/src/api/generated" \
+		$(FINAL_IMAGE_ENV) $(API_CONTRACT_GENERATE_COMPOSE) \
+			run --rm --no-deps api-contract-generate
+
+api-contract/check-generated: guard-api-contract-generated-output guard-npm-deps-build-fingerprint-valid
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_api-contract/check-generated)
+
+_api-contract/check-generated:
+	@$(ENSURE_NPM_DEPS_IMAGE); \
+	$(COMPOSE_HOST_IDENTITY) \
+		API_CONTRACT_SOURCE_DIR="$(CURDIR)/api-contract" \
+		API_CONTRACT_GENERATED_DIR="$(CURDIR)/app/src/api/generated" \
+		$(FINAL_IMAGE_ENV) $(API_CONTRACT_GENERATE_COMPOSE) \
+			run --rm --no-deps api-contract-generate \
+			npm run check:api-contract-generated
+
 tests/unit: guard-npm-deps-build-fingerprint-valid
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/unit)
 
@@ -940,7 +982,7 @@ _tests/unit:
 	API_CONTRACT_SOURCE_DIR="$(CURDIR)/api-contract" \
 		$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests
 
-tests/repo-checks: guard-reviewed-top-level runtime/compose/check guard-npm-deps-build-fingerprint-valid
+tests/repo-checks: guard-reviewed-top-level runtime/compose/check api-contract/check-generated guard-npm-deps-build-fingerprint-valid
 	@tests/integration/test-api-contract-mount-guard.sh
 	@tests/integration/test-molecule-reference-receipt.sh
 	@tests/integration/test-npm-deps-build-fingerprint.sh
