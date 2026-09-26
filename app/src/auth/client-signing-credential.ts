@@ -161,6 +161,9 @@ function validateClientSigningDocument(
   if (document.algorithm !== USER_SIGNING_IMPORT_CONTRACT.algorithm) {
     throw new ClientSigningImportError("unsupported-algorithm");
   }
+  if (!USER_SIGNING_IMPORT_CONTRACT.validateDocument(document)) {
+    throw new ClientSigningImportError("invalid-document");
+  }
   const identity = {
     credentialRef: document.credential_ref,
     principalRef: document.principal_ref

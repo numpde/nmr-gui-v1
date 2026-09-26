@@ -1,7 +1,7 @@
 import type { ApiClient } from "../../../api/client";
-import { JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS } from "../../../api/contract";
 import {
   buildJobAnalysisResultListUrl,
+  JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS,
   type JobAnalysisResultListResult,
   type SignedJobAnalysisResultListRequest
 } from "../../../api/job-analysis-result-list";

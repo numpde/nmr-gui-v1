@@ -1,6 +1,6 @@
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
-import { schema as conditionCodeSchema } from "./generated/schema-ExecutionAttemptConditionCode";
-import { validateExecutionAttemptConditionCode } from "./generated/validators.js";
+import { schema as conditionCodeSchema } from "../generated/nmr-api/schema-ExecutionAttemptConditionCode";
+import { validateExecutionAttemptConditionCode } from "../generated/nmr-api/validator-validateExecutionAttemptConditionCode.js";
 
 type ProviderConditionExplanation = Readonly<{
   code: string;

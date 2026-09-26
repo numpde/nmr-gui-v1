@@ -1,11 +1,15 @@
 import { publicProblemResponse } from "../helpers/public-problem-response";
-import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
-import { getJobProviderSelectionUpdateOperation } from "../../../src/api/contract";
+import {
+  JOB_PROVIDER_SELECTION_UPDATE_OPERATION,
+  isDefinitiveJobProviderSelectionUpdateRejectionStatus
+} from "../../../src/api/job-provider-selection-update";
 import { mutationEvidenceChecks } from "../helpers/mutation-evidence-checks";
 import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
-import { JOB_PROVIDER_SELECTION_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  JOB_PROVIDER_SELECTION_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-provider-selection-response";
 import {
   buildJobProviderSelectionUpdateUrl,
   buildUnsignedJobProviderSelectionUpdateBody,
@@ -44,7 +48,7 @@ async function request(body = BODY) {
 }
 
 function problemResponse(status: number): Response {
-  return publicProblemResponse(requirePublicApiOperation("/v1/jobs/{job_ref}/providers", "put"), status, {
+  return publicProblemResponse(JOB_PROVIDER_SELECTION_UPDATE_OPERATION, status, {
     ...(status === 503 ? { type: "urn:nmr-api:problem:service-unavailable" } : {})
   });
 }
@@ -168,4 +172,4 @@ describe("Job-provider-selection update API boundary", () => {
   });
 });
 
-mutationEvidenceChecks(getJobProviderSelectionUpdateOperation(), request, runJobProviderSelectionUpdate);
+mutationEvidenceChecks(JOB_PROVIDER_SELECTION_UPDATE_OPERATION, request, runJobProviderSelectionUpdate, isDefinitiveJobProviderSelectionUpdateRejectionStatus);

@@ -1,7 +1,9 @@
 import { projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it, vi } from "vitest";
 
-import { ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/analysis-kind-list";
 import {
   buildAnalysisKindListUrl,
   runAnalysisKindList,

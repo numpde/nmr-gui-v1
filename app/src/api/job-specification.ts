@@ -1,5 +1,5 @@
-import { schema as jobSpecificationSchema } from "./generated/schema-JobSpecificationV1";
-import { validateJobSpecificationV1 } from "./generated/validators.js";
+import { schema as jobSpecificationSchema } from "../generated/nmr-api/schema-JobSpecificationV1";
+import { validateJobSpecificationV1 } from "../generated/nmr-api/validator-validateJobSpecificationV1.js";
 import {
   sha256Fingerprint,
   type Sha256Fingerprint

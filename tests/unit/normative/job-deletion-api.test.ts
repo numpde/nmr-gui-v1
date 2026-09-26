@@ -1,4 +1,7 @@
-import { getJobDeletionOperation, isDefinitiveJobDeletionRejectionStatus } from "../../../src/api/contract";
+import {
+  JOB_DELETION_OPERATION,
+  isDefinitiveJobDeletionRejectionStatus
+} from "../../../src/api/job-deletion";
 import { runJobDeletion } from "../../../src/api/job-deletion";
 import { importClientSigningJson } from "../../../src/auth/client-signing-credential";
 import { buildRfc9421SigningMaterial, signRfc9421SigningMaterial } from "../../../src/auth/rfc9421-signing";
@@ -15,7 +18,7 @@ const request = async () => ({
   signedRequest: await preparer.delete({ credential, expectedApiOrigin, url: `${expectedApiOrigin}/v1/jobs/job:one` })
 });
 
-mutationEvidenceChecks(getJobDeletionOperation(), request, runJobDeletion, isDefinitiveJobDeletionRejectionStatus);
+mutationEvidenceChecks(JOB_DELETION_OPERATION, request, runJobDeletion, isDefinitiveJobDeletionRejectionStatus);
 
 it("makes possible prior deletion explicit when a response cannot prove refusal", async () => {
   const result = await runJobDeletion(await request(), async () => new Response("Proxy refusal", { status: 403 }));

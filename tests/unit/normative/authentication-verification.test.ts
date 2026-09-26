@@ -6,14 +6,7 @@ import {
   runAuthenticationVerification
 } from "../../../src/api/authentication-verification";
 import { createApiClient } from "../../../src/api/client";
-import {
-  createAuthenticationVerificationOperation,
-  getAuthenticationVerificationOperation
-} from "../../../src/api/contract";
-import {
-  clonePublicApiContractSnapshot,
-  createPublicContractSource
-} from "../../../src/api/public-contract-source";
+import { AUTHENTICATION_VERIFICATION_OPERATION } from "../../../src/api/authentication-verification";
 import { signedTestGet } from "../helpers/signed-request";
 
 const AUTHENTICATION_VERIFICATION_URL =
@@ -22,7 +15,7 @@ const SIGNED_GET = await signedTestGet(AUTHENTICATION_VERIFICATION_URL);
 
 describe("authentication verification", () => {
   it("projects the exact signed no-content operation from OpenAPI", () => {
-    expect(getAuthenticationVerificationOperation()).toMatchObject({
+    expect(AUTHENTICATION_VERIFICATION_OPERATION).toMatchObject({
       method: "GET",
       pathTemplate: "/v1/authentication/verify",
       success: {
@@ -32,99 +25,11 @@ describe("authentication verification", () => {
         maxResponseBytes: 4096
       }
     });
-    expect(Object.isFrozen(getAuthenticationVerificationOperation())).toBe(true);
-    expect(Object.isFrozen(getAuthenticationVerificationOperation().success)).toBe(true);
+    expect(Object.isFrozen(AUTHENTICATION_VERIFICATION_OPERATION)).toBe(true);
+    expect(Object.isFrozen(AUTHENTICATION_VERIFICATION_OPERATION.success)).toBe(true);
     expect(Object.isFrozen(
-      getAuthenticationVerificationOperation().problemResponse
+      AUTHENTICATION_VERIFICATION_OPERATION.problemResponse
     )).toBe(true);
-  });
-
-  it("rejects a new success meaning", () => {
-    const document = clonedAuthenticationContractDocument();
-    const responses = authenticationResponses(document);
-    responses["200"] = {
-      description: "Unexpected success",
-      headers: {
-        "Nmr-Api-Topology": {
-          $ref: "#/components/headers/NmrApiTopology"
-        }
-      }
-    };
-    expect(() => createAuthenticationVerificationOperation(
-      createPublicContractSource(document)
-    )).toThrow("exact signed no-content boundary");
-  });
-
-  it("rejects drift in the complete HTTP signature security profile", () => {
-    const missingScheme = clonedAuthenticationContractDocument();
-    const missingComponents = missingScheme.components as {
-      securitySchemes: Record<string, unknown>;
-    };
-    delete missingComponents.securitySchemes.NmrSignatureInput;
-    expect(() => createAuthenticationVerificationOperation(
-      createPublicContractSource(missingScheme)
-    )).toThrow("exact signed no-content boundary");
-
-    const wrongHeader = clonedAuthenticationContractDocument();
-    const wrongComponents = wrongHeader.components as {
-      securitySchemes: Record<string, Record<string, unknown>>;
-    };
-    const signatureScheme = wrongComponents.securitySchemes.NmrSignature;
-    if (signatureScheme === undefined) {
-      throw new Error("Missing NmrSignature test fixture.");
-    }
-    signatureScheme.name = "Authorization";
-    expect(() => createAuthenticationVerificationOperation(
-      createPublicContractSource(wrongHeader)
-    )).toThrow("exact signed no-content boundary");
-
-    for (const alternative of [{}, { BearerAuth: [] }]) {
-      const bypassAlternative = clonedAuthenticationContractDocument();
-      bypassAlternative.security = [
-        { NmrSignature: [], NmrSignatureInput: [] },
-        alternative
-      ];
-      expect(() => createAuthenticationVerificationOperation(
-        createPublicContractSource(bypassAlternative)
-      )).toThrow("exact signed no-content boundary");
-    }
-
-    const extraScheme = clonedAuthenticationContractDocument();
-    extraScheme.security = [{
-      NmrSignature: [],
-      NmrSignatureInput: [],
-      BearerAuth: []
-    }];
-    expect(() => createAuthenticationVerificationOperation(
-      createPublicContractSource(extraScheme)
-    )).toThrow("exact signed no-content boundary");
-
-    const scopedRequirement = clonedAuthenticationContractDocument();
-    scopedRequirement.security = [{
-      NmrSignature: ["write"],
-      NmrSignatureInput: []
-    }];
-    expect(() => createAuthenticationVerificationOperation(
-      createPublicContractSource(scopedRequirement)
-    )).toThrow("exact signed no-content boundary");
-  });
-
-  it("rejects invalid or misclassified Problem response entries", () => {
-    const document = clonedAuthenticationContractDocument();
-    const responses = authenticationResponses(document);
-    const original400 = responses["400"];
-    if (typeof original400 !== "object" || original400 === null) {
-      throw new Error("Missing authentication Problem response fixture.");
-    }
-    responses["400"] = { ...original400, content: {} };
-    expect(() => createAuthenticationVerificationOperation(
-      createPublicContractSource(document)
-    )).toThrow("API contract Problem responses");
-    responses["400"] = original400;
-    responses["not-a-status"] = original400;
-    expect(() => createAuthenticationVerificationOperation(
-      createPublicContractSource(document)
-    )).toThrow("must use concrete HTTP status codes");
   });
 
   it("builds the verification URL from the reviewed operation", () => {
@@ -216,19 +121,6 @@ describe("authentication verification", () => {
     });
   });
 });
-
-function clonedAuthenticationContractDocument(): Record<string, unknown> {
-  return clonePublicApiContractSnapshot();
-}
-
-function authenticationResponses(
-  document: Record<string, unknown>
-): Record<string, unknown> {
-  const paths = document.paths as Record<string, unknown>;
-  const path = paths["/v1/authentication/verify"] as Record<string, unknown>;
-  const operation = path.get as Record<string, unknown>;
-  return operation.responses as Record<string, unknown>;
-}
 
 function problemResponse(httpStatus: number, title: string): Response {
   return publicApiResponse(

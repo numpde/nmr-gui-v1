@@ -1,6 +1,6 @@
-import { createOperationProblemResponseContract } from "../../../src/api/problem-response";
-import type { PublicApiOperation } from "../../../src/api/public-contract-source";
+import type { ApiMethod, ApiOperation } from "../../../src/api/public-operation-contract";
 import { publicApiResponse } from "./public-api-response";
+import { publicContractOperation } from "./public-contract-fixture";
 
 type ProblemSchema = {
   properties: {
@@ -11,8 +11,14 @@ type ProblemSchema = {
 type Options = { type?: string; code?: string; detail?: string; requestId?: string; instance?: string; uploadRef?: string };
 
 /** Build valid evidence from the supplied operation; malformed tests mutate it afterwards. */
-export function publicProblemBody(operation: PublicApiOperation, status: number, options: Options = {}) {
-  const responses = operation.responses as Record<string, { content: {
+type ProblemOperation = Pick<
+  ApiOperation<ApiMethod>,
+  "method" | "pathTemplate" | "problemResponse"
+>;
+
+export function publicProblemBody(operation: ProblemOperation, status: number, options: Options = {}) {
+  const source = publicContractOperation(operation);
+  const responses = source.responses as Record<string, { content: {
     "application/problem+json": { schema: ProblemSchema | { oneOf: ProblemSchema[] } }
   } }>;
   const outer = responses[String(status)]!.content["application/problem+json"].schema;
@@ -31,13 +37,13 @@ export function publicProblemBody(operation: PublicApiOperation, status: number,
     ...(options.uploadRef === undefined ? {} : { upload_ref: options.uploadRef })
   };
   // Guards fixture callers; decoder tests also keep independent literal and schema-mutation cases.
-  if (createOperationProblemResponseContract(operation).decode(status, "application/problem+json", JSON.stringify(body)).source !== "problem-json") {
+  if (operation.problemResponse.decode(status, "application/problem+json", JSON.stringify(body)).source !== "problem-json") {
     throw new Error("Problem fixture does not satisfy the supplied operation.");
   }
   return body;
 }
 
-export function publicProblemResponse(operation: PublicApiOperation, status: number, options: Options = {}): Response {
+export function publicProblemResponse(operation: ProblemOperation, status: number, options: Options = {}): Response {
   const body = publicProblemBody(operation, status, options);
   return publicApiResponse(JSON.stringify(body), { status, headers: {
     "content-type": "application/problem+json", "cache-control": "no-store", "x-request-id": body.request_id

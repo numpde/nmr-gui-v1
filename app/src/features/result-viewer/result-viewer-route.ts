@@ -1,7 +1,7 @@
 import {
   buildJobAnalysisResultReadPath,
   parseJobAnalysisResultReadRequestUrl
-} from "../../api/contract";
+} from "../../api/job-analysis-result-read";
 import type { AnalysisResultRef } from "../../api/analysis-result-ref";
 import type { JobRef } from "../../api/job-ref";
 import {

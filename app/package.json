@@ -7,10 +7,9 @@
     "node": "24.21.0"
   },
   "scripts": {
-    "build": "npm run check:api-contract-generated && npm run check:api-contract-admission && tsc --noEmit && vite build",
-    "check:api-contract-admission": "vitest run --config vite.config.ts tests/unit/normative/api-contract-admission.test.ts",
+    "build": "tsc --noEmit && vite build",
     "check:api-contract-generated": "node scripts/generate-api-contract.mjs --check",
-    "dev": "npm run check:api-contract-generated && npm run check:api-contract-admission && vite",
+    "dev": "vite",
     "generate:api-contract": "node scripts/generate-api-contract.mjs",
     "test:repo-checks": "tsc --noEmit --project tsconfig.repo-checks.json && vitest run --config vite.config.ts tests/repo-checks",
     "test:unit": "tsc --noEmit --project tsconfig.unit.json && vitest run --config vite.config.ts tests/unit"

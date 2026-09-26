@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { JOB_LIST_RESPONSE_SCHEMA_ID, JOB_READ_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  JOB_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-list";
+import {
+  JOB_READ_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-read";
 import type { JobListItem, JobListSuccess } from "../../../src/api/job-list";
 import type { JobReadSuccess } from "../../../src/api/job-read";
 import type { JobListCursorToken } from "../../../src/api/list-cursor-token";

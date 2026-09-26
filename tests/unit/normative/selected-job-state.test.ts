@@ -2,7 +2,9 @@ import { principalRef, projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 
 import type { JobListItem } from "../../../src/api/job-list";
-import { JOB_READ_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  JOB_READ_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-read";
 import { requireJobDescription } from "../../../src/api/job-description";
 import { requireJobRef } from "../../../src/api/job-ref";
 import {

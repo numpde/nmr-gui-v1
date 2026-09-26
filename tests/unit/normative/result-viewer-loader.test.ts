@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
+  JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-analysis-result-read";
+import {
   JOB_READ_RESPONSE_SCHEMA_ID
-} from "../../../src/api/contract";
+} from "../../../src/api/job-read";
 import type { JobAnalysisResultReadResult } from "../../../src/api/job-analysis-result-read";
 import type { JobReadResult } from "../../../src/api/job-read";
 import { requireJobRef } from "../../../src/api/job-ref";

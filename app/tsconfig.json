@@ -22,7 +22,6 @@
     "types": ["vite/client"]
   },
   "include": [
-    "../api-contract/**/*.json",
     "src",
     "vite.config.ts"
   ]

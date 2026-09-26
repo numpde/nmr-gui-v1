@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildAnalysisProviderListPath,
+  ANALYSIS_PROVIDER_LIST_OPERATION,
+  parseAnalysisProviderListRequestUrl
+} from "../../../src/api/analysis-provider-list";
+import {
   buildJobProviderSelectionReadPath,
-  getAnalysisProviderListOperation,
-  getJobProviderSelectionReadOperation,
-  parseAnalysisProviderListRequestUrl,
+  JOB_PROVIDER_SELECTION_READ_OPERATION,
   parseJobProviderSelectionReadRequestUrl
-} from "../../../src/api/contract";
+} from "../../../src/api/job-provider-selection-read";
 import type { AnalysisProviderListCursorToken } from "../../../src/api/list-cursor-token";
 import type { AnalysisKindRef } from "../../../src/api/analysis-kind-ref";
 import type { JobRef } from "../../../src/api/job-ref";
@@ -19,12 +21,12 @@ const JOB_REF = "job:one" as JobRef;
 
 describe("provider read contracts", () => {
   it("exposes the two signed read operations", () => {
-    expect(getAnalysisProviderListOperation()).toMatchObject({
+    expect(ANALYSIS_PROVIDER_LIST_OPERATION).toMatchObject({
       method: "GET",
       pathTemplate: "/v1/providers",
       maxResponseBytes: 2_097_152
     });
-    expect(getJobProviderSelectionReadOperation()).toMatchObject({
+    expect(JOB_PROVIDER_SELECTION_READ_OPERATION).toMatchObject({
       method: "GET",
       pathTemplate: "/v1/jobs/{job_ref}/providers",
       maxResponseBytes: 65_536

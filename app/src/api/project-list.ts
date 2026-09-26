@@ -1,26 +1,14 @@
 import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
-import { isProjectRef, type ProjectRef } from "./project-ref";
-import { isProjectDescription } from "./project-description";
+import type { ProjectRef } from "./project-ref";
 import {
-  isProjectListCursorTokenOrNull,
+  isProjectListCursorToken,
   type ProjectListCursorToken
 } from "./list-cursor-token";
-import {
-  hasExactKeys,
-  isRecord,
-  parseUniqueArrayItems
-} from "../protocol/object-shape";
-import {
-  buildProjectListPath,
-  getProjectListOperation,
-  PROJECT_ITEM_KEYS,
-  PROJECT_LIST_RESPONSE_KEYS,
-  PROJECT_LIST_RESPONSE_SCHEMA_ID,
-  parseProjectListRequestUrl,
-  type ProjectListQuery
-} from "./contract";
+import { operation as generatedOperation } from "../generated/nmr-api/operation-projectList";
+import { apiOperation, singleJsonSuccess } from "./public-operation-contract";
+import { buildListRequestPath, parseListRequestUrl } from "./public-list-query";
 import {
   executeSignedJsonFetch,
   type SignedGetRequest
@@ -32,7 +20,17 @@ import {
   type SignedReadFailureMessages
 } from "./signed-read-failure";
 
-export type { ProjectListQuery } from "./contract";
+export type ProjectListQuery = {
+  limit?: number;
+  cursor?: ProjectListCursorToken;
+};
+
+export const PROJECT_LIST_RESPONSE_SCHEMA_ID = generatedOperation.responseSchemaId;
+export const PROJECT_LIST_DEFAULT_LIMIT = generatedOperation.pagination.defaultLimit;
+export const PROJECT_LIST_MAX_ITEMS = generatedOperation.pagination.maximumLimit;
+export const PROJECT_LIST_OPERATION = apiOperation(generatedOperation);
+const operation = PROJECT_LIST_OPERATION;
+const generatedSuccess = singleJsonSuccess(generatedOperation);
 
 export type SignedProjectListRequest = SignedGetRequest;
 
@@ -65,11 +63,37 @@ export function buildProjectListUrl(
   return apiClient.url(buildProjectListPath(query));
 }
 
+export function buildProjectListPath(query: ProjectListQuery = {}): `/${string}` {
+  return buildListRequestPath({
+    path: generatedOperation.pathTemplate,
+    limit: query.limit,
+    cursor: query.cursor,
+    maximumLimit: PROJECT_LIST_MAX_ITEMS,
+    maxQueryBytes: generatedOperation.maxQueryBytes,
+    isCursor: isProjectListCursorToken,
+    label: "Project-list"
+  });
+}
+
+export function parseProjectListRequestUrl(url: string): {
+  limit: number;
+  cursor?: ProjectListCursorToken;
+} {
+  return parseListRequestUrl(url, {
+    expectedPath: generatedOperation.pathTemplate,
+    operation: generatedOperation,
+    allowedNames: ["limit", "cursor"],
+    defaultLimit: PROJECT_LIST_DEFAULT_LIMIT,
+    maxItems: PROJECT_LIST_MAX_ITEMS,
+    isCursor: isProjectListCursorToken,
+    label: "Project-list"
+  }).pagination;
+}
+
 export async function runProjectList(
   request: SignedProjectListRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<ProjectListResult> {
-  const operation = getProjectListOperation();
   const { limit: requestedLimit } = parseProjectListRequestUrl(request.signedRequest.url);
   const result = await executeSignedJsonFetch(
     request,
@@ -87,49 +111,31 @@ function decodeProjectListSuccess(
   bodyText: string,
   requestedLimit: number
 ): ProjectListResult {
-  if (httpStatus !== 200) return malformedSuccess(httpStatus);
+  if (httpStatus !== generatedSuccess.status) return malformedSuccess(httpStatus);
   const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
   if (!parsed.ok) return malformedSuccess(httpStatus);
   const value = parsed.value;
   if (
-    !isRecord(value) ||
-    !hasExactKeys(value, PROJECT_LIST_RESPONSE_KEYS) ||
-    value.schema_id !== PROJECT_LIST_RESPONSE_SCHEMA_ID ||
-    !Array.isArray(value.projects) ||
-    value.projects.length > requestedLimit ||
-    !isProjectListCursorTokenOrNull(value.next_cursor)
+    !generatedSuccess.validate(value) ||
+    value.projects.length > requestedLimit
   ) {
     return malformedSuccess(httpStatus);
   }
-  const projects = parseUniqueArrayItems(
-    value.projects,
-    parseProjectListItem,
-    (project) => project.projectRef
-  );
-  if (projects === undefined) return malformedSuccess(httpStatus);
+  const projects = value.projects.map((project) => Object.freeze({
+    projectRef: project.project_ref as ProjectRef,
+    description: project.description
+  }));
+  if (new Set(projects.map((project) => project.projectRef)).size !== projects.length) {
+    return malformedSuccess(httpStatus);
+  }
   return Object.freeze({
     status: "success",
     httpStatus,
     response: Object.freeze({
       schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
       projects: Object.freeze(projects),
-      nextCursor: value.next_cursor
+      nextCursor: value.next_cursor as ProjectListCursorToken | null
     })
-  });
-}
-
-function parseProjectListItem(value: unknown): ProjectListItem | undefined {
-  if (
-    !isRecord(value) ||
-    !hasExactKeys(value, PROJECT_ITEM_KEYS) ||
-    !isProjectRef(value.project_ref) ||
-    !isProjectDescription(value.description)
-  ) {
-    return undefined;
-  }
-  return Object.freeze({
-    projectRef: value.project_ref,
-    description: value.description
   });
 }
 

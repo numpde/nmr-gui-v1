@@ -1,4 +1,4 @@
-import { validateOperationRef } from "./generated/validators.js";
+import { validateOperationRef } from "../generated/nmr-api/validator-validateOperationRef.js";
 
 declare const operationRefBrand: unique symbol;
 export type OperationRef = string & {

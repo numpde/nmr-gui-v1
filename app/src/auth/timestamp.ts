@@ -1,6 +1,12 @@
 /** Owns the bounded creation and expiry window signed into each request. */
-const DEFAULT_SIGNATURE_LIFETIME_SECONDS = 60;
-const MAX_SIGNATURE_LIFETIME_SECONDS = 300;
+import { rootContract } from "../generated/nmr-api/root-contract";
+
+const MAX_SIGNATURE_LIFETIME_SECONDS =
+  rootContract.signatureProfile.maximum_signature_lifetime_seconds;
+const DEFAULT_SIGNATURE_LIFETIME_SECONDS = Math.min(
+  60,
+  MAX_SIGNATURE_LIFETIME_SECONDS
+);
 
 export type SignatureTimestamps = Readonly<{
   created: number;

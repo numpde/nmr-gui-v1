@@ -3,7 +3,9 @@ import { projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 import type { ProblemResponseContractIssue } from "../../../src/api/problem-response";
 
-import { JOB_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  JOB_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-list";
 import type { JobListResult } from "../../../src/api/job-list";
 import {
   developerSnapshotFromSignedJsonMutation,

@@ -1,19 +1,17 @@
 import type { AnalysisKindRef } from "../../../api/analysis-kind-ref";
 import {
   buildAnalysisKindListUrl,
+  ANALYSIS_KIND_LIST_MAX_ITEMS,
   type AnalysisKindListResult,
   type SignedAnalysisKindListRequest
 } from "../../../api/analysis-kind-list";
 import {
   buildAnalysisProviderListUrl,
+  ANALYSIS_PROVIDER_LIST_MAX_ITEMS,
   type AnalysisProviderListResult,
   type SignedAnalysisProviderListRequest
 } from "../../../api/analysis-provider-list";
 import type { ApiClient } from "../../../api/client";
-import {
-  ANALYSIS_KIND_LIST_MAX_ITEMS,
-  ANALYSIS_PROVIDER_LIST_MAX_ITEMS
-} from "../../../api/contract";
 import type { Rfc9421SignedRequest } from "../../../auth/rfc9421-signing";
 import type {
   AnalysisKindController,

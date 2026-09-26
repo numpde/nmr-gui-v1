@@ -3,12 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
 import {
-  getJobStateUpdateOperation,
+  JOB_STATE_UPDATE_OPERATION,
   isDefinitiveJobStateUpdateRejectionStatus,
   JOB_STATE_UPDATE_RESPONSE_SCHEMA_ID,
   parseJobStateUpdateBody,
   parseJobStateUpdateRequestUrl
-} from "../../../src/api/contract";
+} from "../../../src/api/job-state-update";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { parseJobSnapshot } from "../../../src/api/job-snapshot";
 import {
@@ -68,7 +68,7 @@ function response(body: unknown, status = 200): Response {
 
 describe("Job-state update", () => {
   it("derives one exact content-bearing PUT from the public contract", () => {
-    expect(getJobStateUpdateOperation()).toMatchObject({
+    expect(JOB_STATE_UPDATE_OPERATION).toMatchObject({
       method: "PUT",
       pathTemplate: "/v1/jobs/{job_ref}/state",
       requestBody: "json",
@@ -157,4 +157,4 @@ describe("Job-state update", () => {
   });
 });
 
-mutationEvidenceChecks(getJobStateUpdateOperation(), () => request("closed"), runJobStateUpdate);
+mutationEvidenceChecks(JOB_STATE_UPDATE_OPERATION, () => request("closed"), runJobStateUpdate, isDefinitiveJobStateUpdateRejectionStatus);

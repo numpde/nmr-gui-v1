@@ -1,15 +1,13 @@
 /** Checks signed list queries before transport using the selected operation’s parameter and byte limits. */
 import { encodeQueryComponent } from "../protocol/query-component";
 import { utf8ByteLength } from "../protocol/unicode";
-import type { PublicApiOperation } from "./public-contract-source";
-import { isPositiveInteger } from "./public-operation-contract";
 
 /** Rejects noncanonical paths, unknown query fields and oversized requests before any signed read is sent. */
 export function parseListRequestUrl<Cursor extends string>(
   url: string,
   options: {
     expectedPath: string;
-    operation: PublicApiOperation;
+    operation: Readonly<{ maxQueryBytes: number }>;
     allowedNames: readonly string[];
     defaultLimit: number;
     maxItems: number;
@@ -68,11 +66,7 @@ export function parseListRequestUrl<Cursor extends string>(
   if (cursor !== undefined && !options.isCursor(cursor)) {
     throw new Error(`Signed ${options.label} request has an invalid cursor.`);
   }
-  const maxQueryBytes = options.operation["x-nmr-max-query-bytes"];
-  if (
-    !isPositiveInteger(maxQueryBytes) ||
-    utf8ByteLength(parsed.search.slice(1)) > maxQueryBytes
-  ) {
+  if (utf8ByteLength(parsed.search.slice(1)) > options.operation.maxQueryBytes) {
     throw new Error(
       `Signed ${options.label} query exceeds the API contract query budget.`
     );
@@ -81,4 +75,37 @@ export function parseListRequestUrl<Cursor extends string>(
     url: parsed,
     pagination: { limit, ...(cursor === undefined ? {} : { cursor }) }
   };
+}
+
+/** Builds one canonical bounded list path from endpoint-owned scope and pagination facts. */
+export function buildListRequestPath<Cursor extends string>(options: {
+  path: string;
+  leadingQueryParts?: readonly string[];
+  limit?: number | undefined;
+  cursor?: Cursor | undefined;
+  maximumLimit: number;
+  maxQueryBytes: number;
+  isCursor: (value: unknown) => value is Cursor;
+  label: string;
+}): `/${string}` {
+  const queryParts = [...(options.leadingQueryParts ?? [])];
+  if (options.limit !== undefined) {
+    if (!Number.isInteger(options.limit) ||
+      options.limit < 1 || options.limit > options.maximumLimit) {
+      throw new Error(`${options.label} limit must match the API contract bounds.`);
+    }
+    queryParts.push(`limit=${encodeQueryComponent(String(options.limit))}`);
+  }
+  if (options.cursor !== undefined) {
+    if (!options.isCursor(options.cursor)) {
+      throw new Error(`${options.label} cursor must be an unpadded base64url token.`);
+    }
+    queryParts.push(`cursor=${encodeQueryComponent(options.cursor)}`);
+  }
+  if (queryParts.length === 0) return options.path as `/${string}`;
+  const query = queryParts.join("&");
+  if (utf8ByteLength(query) > options.maxQueryBytes) {
+    throw new Error(`${options.label} query exceeds the API contract query budget.`);
+  }
+  return `${options.path}?${query}` as `/${string}`;
 }

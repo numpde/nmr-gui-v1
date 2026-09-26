@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildJobExecutionAttemptListPath,
-  getJobExecutionAttemptListOperation,
+  JOB_EXECUTION_ATTEMPT_LIST_OPERATION,
   parseJobExecutionAttemptListRequestUrl
-} from "../../../src/api/contract";
+} from "../../../src/api/job-execution-attempt-list";
 import { requireJobRef, type JobRef } from "../../../src/api/job-ref";
 import type { ExecutionAttemptListCursorToken } from "../../../src/api/list-cursor-token";
 import { testExecutionAttemptListCursor } from "../helpers/list-cursor-token";
@@ -13,7 +13,7 @@ const JOB_REF = requireJobRef("test Job reference", "job:one");
 
 describe("Job ExecutionAttempt list API contract helpers", () => {
   it("exposes the validated signed list operation", () => {
-    expect(getJobExecutionAttemptListOperation()).toMatchObject({
+    expect(JOB_EXECUTION_ATTEMPT_LIST_OPERATION).toMatchObject({
       method: "GET",
       pathTemplate: "/v1/jobs/{job_ref}/execution-attempts",
       requestBody: "none",

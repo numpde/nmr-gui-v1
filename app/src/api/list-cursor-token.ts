@@ -1,11 +1,9 @@
-import {
-  validateAnalysisKindListCursorToken,
-  validateAnalysisProviderListCursorToken,
-  validateAnalysisResultListCursorToken,
-  validateExecutionAttemptListCursorToken,
-  validateJobListCursorToken,
-  validateProjectListCursorToken
-} from "./generated/validators.js";
+import { validateAnalysisKindListCursorToken } from "../generated/nmr-api/validator-validateAnalysisKindListCursorToken.js";
+import { validateAnalysisProviderListCursorToken } from "../generated/nmr-api/validator-validateAnalysisProviderListCursorToken.js";
+import { validateAnalysisResultListCursorToken } from "../generated/nmr-api/validator-validateAnalysisResultListCursorToken.js";
+import { validateExecutionAttemptListCursorToken } from "../generated/nmr-api/validator-validateExecutionAttemptListCursorToken.js";
+import { validateJobListCursorToken } from "../generated/nmr-api/validator-validateJobListCursorToken.js";
+import { validateProjectListCursorToken } from "../generated/nmr-api/validator-validateProjectListCursorToken.js";
 
 declare const JOB_LIST_CURSOR_TYPE: unique symbol;
 declare const PROJECT_LIST_CURSOR_TYPE: unique symbol;

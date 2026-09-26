@@ -1,4 +1,4 @@
-import { validateAnalysisKindRef } from "./generated/validators.js";
+import { validateAnalysisKindRef } from "../generated/nmr-api/validator-validateAnalysisKindRef.js";
 
 declare const ANALYSIS_KIND_REF_TYPE: unique symbol;
 

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { PROJECT_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  PROJECT_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/project-list";
 import type { ProjectListItem } from "../../../src/api/project-list";
 import type { ProjectListCursorToken } from "../../../src/api/list-cursor-token";
 import { principalRef, projectRef } from "../helpers/public-api-refs";

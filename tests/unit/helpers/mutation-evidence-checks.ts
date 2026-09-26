@@ -1,20 +1,20 @@
 import { expect, it, vi } from "vitest";
 import type { ApiOperation } from "../../../src/api/public-operation-contract";
-import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
 import { publicProblemResponse } from "./public-problem-response";
+import { publicContractOperation } from "./public-contract-fixture";
 
 /** Exercise each runner using its own declared outcomes and Problem alternatives. */
 export function mutationEvidenceChecks<Request>(
-  execution: Pick<ApiOperation<"DELETE" | "PATCH" | "POST" | "PUT">, "pathTemplate" | "method">,
+  operation: Pick<
+    ApiOperation<"DELETE" | "PATCH" | "POST" | "PUT">,
+    "method" | "pathTemplate" | "problemResponse"
+  >,
   prepare: () => Promise<Request>,
   run: (request: Request, fetch: typeof globalThis.fetch) => Promise<{ status: string }>,
-  undeclaredRejectionPolicy?: (status: number) => boolean
+  isDefinitiveRejectionStatus: (status: number) => boolean
 ) {
-  const operation = requirePublicApiOperation(execution.pathTemplate, execution.method.toLowerCase() as "delete" | "patch" | "post" | "put");
-  const certainty = operation["x-nmr-outcome-certainty"] as { "rejected-statuses": number[] } | undefined;
-  if (!certainty && !undeclaredRejectionPolicy) throw new Error("This operation needs its source-referenced rejection policy.");
-  const rejects = certainty ? (status: number) => certainty["rejected-statuses"].includes(status) : undeclaredRejectionPolicy!;
-  const responses = operation.responses as Record<string, { content?: {
+  const source = publicContractOperation(operation);
+  const responses = source.responses as Record<string, { content?: {
     "application/problem+json"?: { schema: { properties?: { type: { const: string } }; oneOf?: { properties: { type: { const: string } } }[] } }
   } }>;
   const cases = Object.entries(responses).flatMap(([status, response]) => {
@@ -34,7 +34,7 @@ export function mutationEvidenceChecks<Request>(
     if (evidence === "proxy") response = new Response("<h1>Proxy refusal</h1>", { status });
     const fetch = vi.fn<typeof globalThis.fetch>(async () => response);
     expect(await run(await prepare(), fetch)).toMatchObject({
-      status: evidence === "verified" && rejects(status) ? "rejected" : "unconfirmed"
+      status: evidence === "verified" && isDefinitiveRejectionStatus(status) ? "rejected" : "unconfirmed"
     });
     expect(fetch).toHaveBeenCalledOnce();
   });

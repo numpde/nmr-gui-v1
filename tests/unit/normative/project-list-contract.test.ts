@@ -2,15 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildProjectListPath,
-  getProjectListOperation,
+  PROJECT_LIST_OPERATION,
   parseProjectListRequestUrl
-} from "../../../src/api/contract";
+} from "../../../src/api/project-list";
 import type { ProjectListCursorToken } from "../../../src/api/list-cursor-token";
 import { testProjectListCursor } from "../helpers/list-cursor-token";
 
 describe("project-list API contract helper", () => {
   it("selects the reviewed signed bodyless operation and closed response", () => {
-    expect(getProjectListOperation()).toMatchObject({
+    expect(PROJECT_LIST_OPERATION).toMatchObject({
       method: "GET",
       pathTemplate: "/v1/projects",
       maxResponseBytes: 1_048_576

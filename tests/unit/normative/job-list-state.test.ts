@@ -1,7 +1,9 @@
 import { analysisKindRef, principalRef, projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 
-import { JOB_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  JOB_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-list";
 import type { JobListSuccess } from "../../../src/api/job-list";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireJobDescription } from "../../../src/api/job-description";

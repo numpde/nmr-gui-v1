@@ -2,16 +2,16 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildJobReadPath,
-  getJobReadOperation,
+  JOB_READ_OPERATION,
   parseJobReadRequestUrl
-} from "../../../src/api/contract";
+} from "../../../src/api/job-read";
 import { requireJobRef, type JobRef } from "../../../src/api/job-ref";
 
 const JOB_REF = requireJobRef("test Job reference", "job:one");
 
 describe("Job-read API contract", () => {
   it("exposes the reviewed exact-resource operation", () => {
-    expect(getJobReadOperation()).toMatchObject({
+    expect(JOB_READ_OPERATION).toMatchObject({
       method: "GET",
       pathTemplate: "/v1/jobs/{job_ref}",
       maxResponseBytes: 524_288

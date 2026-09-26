@@ -4,17 +4,19 @@ import {
   type ProblemResponseEvidence
 } from "./problem-response";
 import type { ApiClient } from "./client";
-import {
-  buildJobDeletionPath,
-  getJobDeletionOperation,
-  isDefinitiveJobDeletionRejectionStatus,
-  parseJobDeletionRequestUrl
-} from "./contract";
+import { operation as generatedOperation } from "../generated/nmr-api/operation-job_deletion";
+import { noContentApiOperation } from "./public-operation-contract";
+import { parseLiteralPathParameter } from "./literal-path-parameter";
 import {
   executeSignedNoContentFetch,
   type SignedDeleteRequest
 } from "./signed-fetch-transport";
-import type { JobRef } from "./job-ref";
+import { isJobRef, requireJobRef, type JobRef } from "./job-ref";
+
+export const JOB_DELETION_OPERATION = noContentApiOperation(generatedOperation);
+export const isDefinitiveJobDeletionRejectionStatus = (status: number): boolean =>
+  status === 400 || status === 401 || status === 403;
+const operation = JOB_DELETION_OPERATION;
 
 export type SignedJobDeletionRequest = SignedDeleteRequest;
 
@@ -47,12 +49,29 @@ export function buildJobDeletionUrl(apiClient: ApiClient, jobRef: JobRef): strin
   return apiClient.url(buildJobDeletionPath(jobRef));
 }
 
+export function buildJobDeletionPath(jobRef: JobRef): `/${string}` {
+  return generatedOperation.pathTemplate.replace(
+    "{job_ref}", requireJobRef("Job reference", jobRef)
+  ) as `/${string}`;
+}
+
+export type JobDeletionPath = { jobRef: JobRef };
+export function parseJobDeletionRequestUrl(url: string): JobDeletionPath {
+  const parsed = new URL(url);
+  const jobRef = parseLiteralPathParameter(
+    parsed.pathname, generatedOperation.pathTemplate, "{job_ref}", isJobRef
+  );
+  if (parsed.search !== "" || parsed.hash !== "" || jobRef === undefined) {
+    throw new Error("Signed Job-deletion request must contain valid literal Job path scope.");
+  }
+  return { jobRef };
+}
+
 export async function runJobDeletion(
   request: SignedJobDeletionRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobDeletionResult> {
   const { jobRef } = parseJobDeletionRequestUrl(request.signedRequest.url);
-  const operation = getJobDeletionOperation();
   const result = await executeSignedNoContentFetch(request, operation, fetchImpl);
   if (result.kind === "no-content-response") {
     return { status: "committed", httpStatus: result.httpStatus };

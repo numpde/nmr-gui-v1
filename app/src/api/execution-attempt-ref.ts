@@ -1,6 +1,6 @@
 // Owns the public ExecutionAttemptRef scalar shared by attempt and result
 // transports.
-import { validateExecutionAttemptRef } from "./generated/validators.js";
+import { validateExecutionAttemptRef } from "../generated/nmr-api/validator-validateExecutionAttemptRef.js";
 
 declare const EXECUTION_ATTEMPT_REF_TYPE: unique symbol;
 

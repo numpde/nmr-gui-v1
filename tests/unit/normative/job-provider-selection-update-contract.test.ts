@@ -3,12 +3,14 @@ import { describe, expect, it } from "vitest";
 import {
   buildJobProviderSelectionUpdateBody,
   buildJobProviderSelectionUpdatePath,
-  getJobProviderSelectionUpdateOperation,
+  JOB_PROVIDER_SELECTION_UPDATE_OPERATION,
   isDefinitiveJobProviderSelectionUpdateRejectionStatus,
-  JOB_PROVIDER_SELECTION_MAX_ITEMS,
   parseJobProviderSelectionUpdateBody,
   parseJobProviderSelectionUpdateRequestUrl
-} from "../../../src/api/contract";
+} from "../../../src/api/job-provider-selection-update";
+import {
+  JOB_PROVIDER_SELECTION_MAX_ITEMS
+} from "../../../src/api/job-provider-selection-response";
 import { requireJobRef } from "../../../src/api/job-ref";
 import type { ProviderRef } from "../../../src/api/provider-ref";
 
@@ -18,7 +20,7 @@ const BETA = "provider:beta" as ProviderRef;
 
 describe("Job-provider-selection update contract", () => {
   it("exposes one content-bearing PUT and its certainty partition", () => {
-    expect(getJobProviderSelectionUpdateOperation()).toMatchObject({
+    expect(JOB_PROVIDER_SELECTION_UPDATE_OPERATION).toMatchObject({
       method: "PUT",
       pathTemplate: "/v1/jobs/{job_ref}/providers",
       maxResponseBytes: 65_536

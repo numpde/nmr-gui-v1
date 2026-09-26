@@ -1,38 +1,15 @@
 import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
-import {
-  hasExactKeys,
-  isRecord,
-  parseUniqueArrayItems
-} from "../protocol/object-shape";
+import type { components } from "../generated/nmr-api/public-api";
 
 import type { ApiClient } from "./client";
-import {
-  buildJobExecutionAttemptListPath,
-  EXECUTION_ATTEMPT_LIST_ITEM_KEYS,
-  EXECUTION_ATTEMPT_LIST_ITEM_REQUIRED_KEYS,
-  getJobExecutionAttemptListOperation,
-  JOB_EXECUTION_ATTEMPT_LIST_RESPONSE_KEYS,
-  JOB_EXECUTION_ATTEMPT_LIST_RESPONSE_SCHEMA_ID,
-  parseJobExecutionAttemptListRequestUrl,
-  PROVIDER_EXECUTION_CONDITION_KEYS,
-  PROVIDER_EXECUTION_FAILURE_KEYS,
-  type JobExecutionAttemptListQuery
-} from "./contract";
-import {
-  isExecutionAttemptListCursorTokenOrNull,
-  type ExecutionAttemptListCursorToken
-} from "./list-cursor-token";
-import type { JobRef } from "./job-ref";
-import { isProviderRef, type ProviderRef } from "./provider-ref";
-import { isPublicDateTimeString } from "./public-date-time";
-import {
-  requireBoundedPublicStringExclusionContract,
-  requirePublicStringSchemaContract
-} from "./public-contract-source";
-import {
-  isExecutionAttemptRef,
-  type ExecutionAttemptRef
-} from "./execution-attempt-ref";
+import { operation as generatedOperation } from "../generated/nmr-api/operation-jobExecutionAttemptList";
+import { apiOperation, singleJsonSuccess } from "./public-operation-contract";
+import { buildListRequestPath, parseListRequestUrl } from "./public-list-query";
+import { parseLiteralPathParameter } from "./literal-path-parameter";
+import { isExecutionAttemptListCursorToken, type ExecutionAttemptListCursorToken } from "./list-cursor-token";
+import { isJobRef, requireJobRef, type JobRef } from "./job-ref";
+import type { ProviderRef } from "./provider-ref";
+import type { ExecutionAttemptRef } from "./execution-attempt-ref";
 import {
   executeSignedJsonFetch,
   type SignedGetRequest
@@ -44,12 +21,22 @@ import {
   type SignedReadFailureMessages
 } from "./signed-read-failure";
 
-const CONDITION_CODE_CONTRACT =
-  requirePublicStringSchemaContract("ExecutionAttemptConditionCode");
-const FAILURE_CODE_CONTRACT =
-  requirePublicStringSchemaContract("ExecutionAttemptFailureCode");
-const FAILURE_MESSAGE_CONTRACT =
-  requireBoundedPublicStringExclusionContract("ExecutionAttemptFailureMessage");
+export type JobExecutionAttemptListQuery = {
+  jobRef: JobRef;
+  limit?: number;
+  cursor?: ExecutionAttemptListCursorToken;
+};
+export type ParsedJobExecutionAttemptListRequest = Readonly<{
+  jobRef: JobRef;
+  limit: number;
+  cursor?: ExecutionAttemptListCursorToken;
+}>;
+export const JOB_EXECUTION_ATTEMPT_LIST_RESPONSE_SCHEMA_ID = generatedOperation.responseSchemaId;
+export const JOB_EXECUTION_ATTEMPT_LIST_DEFAULT_LIMIT = generatedOperation.pagination.defaultLimit;
+export const JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS = generatedOperation.pagination.maximumLimit;
+export const JOB_EXECUTION_ATTEMPT_LIST_OPERATION = apiOperation(generatedOperation);
+const operation = JOB_EXECUTION_ATTEMPT_LIST_OPERATION;
+const generatedSuccess = singleJsonSuccess(generatedOperation);
 
 export type { ExecutionAttemptRef } from "./execution-attempt-ref";
 
@@ -123,11 +110,49 @@ export function buildJobExecutionAttemptListUrl(
   return apiClient.url(buildJobExecutionAttemptListPath(query));
 }
 
+export function buildJobExecutionAttemptListPath(
+  query: JobExecutionAttemptListQuery
+): `/${string}` {
+  const path = generatedOperation.pathTemplate.replace(
+    "{job_ref}", requireJobRef("Job reference", query.jobRef)
+  );
+  return buildListRequestPath({
+    path,
+    limit: query.limit,
+    cursor: query.cursor,
+    maximumLimit: JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS,
+    maxQueryBytes: generatedOperation.maxQueryBytes,
+    isCursor: isExecutionAttemptListCursorToken,
+    label: "Job-execution-attempt-list"
+  });
+}
+
+export function parseJobExecutionAttemptListRequestUrl(
+  url: string
+): ParsedJobExecutionAttemptListRequest {
+  const parsedUrl = new URL(url);
+  const jobRef = parseLiteralPathParameter(
+    parsedUrl.pathname, generatedOperation.pathTemplate, "{job_ref}", isJobRef
+  );
+  if (jobRef === undefined) {
+    throw new Error("Signed Job-execution-attempt-list request must contain one valid literal job_ref path scope.");
+  }
+  const parsed = parseListRequestUrl(url, {
+    expectedPath: parsedUrl.pathname,
+    operation: generatedOperation,
+    allowedNames: ["limit", "cursor"],
+    defaultLimit: JOB_EXECUTION_ATTEMPT_LIST_DEFAULT_LIMIT,
+    maxItems: JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS,
+    isCursor: isExecutionAttemptListCursorToken,
+    label: "Job-execution-attempt-list"
+  });
+  return { jobRef, ...parsed.pagination };
+}
+
 export async function runJobExecutionAttemptList(
   request: SignedJobExecutionAttemptListRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobExecutionAttemptListResult> {
-  const operation = getJobExecutionAttemptListOperation();
   const scope = parseJobExecutionAttemptListRequestUrl(
     request.signedRequest.url
   );
@@ -142,26 +167,22 @@ function decodeSuccess(
   bodyText: string,
   scope: Readonly<{ jobRef: JobRef; limit: number }>
 ): JobExecutionAttemptListResult {
-  if (httpStatus !== 200) return malformedSuccess(httpStatus);
+  if (httpStatus !== generatedSuccess.status) return malformedSuccess(httpStatus);
   const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
-  if (!parsed.ok || !isRecord(parsed.value)) return malformedSuccess(httpStatus);
+  if (!parsed.ok || !generatedSuccess.validate(parsed.value)) {
+    return malformedSuccess(httpStatus);
+  }
   const value = parsed.value;
   if (
-    !hasExactKeys(value, JOB_EXECUTION_ATTEMPT_LIST_RESPONSE_KEYS) ||
-    value.schema_id !== JOB_EXECUTION_ATTEMPT_LIST_RESPONSE_SCHEMA_ID ||
     value.job_ref !== scope.jobRef ||
-    !Array.isArray(value.attempts) ||
-    value.attempts.length > scope.limit ||
-    !isExecutionAttemptListCursorTokenOrNull(value.next_cursor)
+    value.attempts.length > scope.limit
   ) {
     return malformedSuccess(httpStatus);
   }
-  const attempts = parseUniqueArrayItems(
-    value.attempts,
-    parseItem,
-    (item) => item.executionAttemptRef
-  );
-  if (attempts === undefined) return malformedSuccess(httpStatus);
+  const attempts = value.attempts.map(transformItem);
+  if (new Set(attempts.map((item) => item.executionAttemptRef)).size !== attempts.length) {
+    return malformedSuccess(httpStatus);
+  }
   // The signed URL owns Job scope; the matching wire job_ref is correlation
   // proof, not a second fact for consumers to carry.
   return Object.freeze({
@@ -169,85 +190,48 @@ function decodeSuccess(
     httpStatus,
     response: Object.freeze({
       attempts: Object.freeze(attempts),
-      nextCursor: value.next_cursor
+      nextCursor: value.next_cursor as ExecutionAttemptListCursorToken | null
     })
   });
 }
 
-function parseItem(value: unknown): ExecutionAttemptListItem | undefined {
-  if (!isRecord(value)) return undefined;
-  const state = value.state;
-  const expectedKeys = state === "failed"
-    ? EXECUTION_ATTEMPT_LIST_ITEM_KEYS
-    : EXECUTION_ATTEMPT_LIST_ITEM_REQUIRED_KEYS;
-  if (
-    !hasExactKeys(value, expectedKeys) ||
-    !isExecutionAttemptRef(value.execution_attempt_ref) ||
-    !isProviderRef(value.provider_ref) ||
-    !isPublicDateTimeString(value.started_at) ||
-    !isPublicDateTimeString(value.updated_at)
-  ) {
-    return undefined;
-  }
+function transformItem(
+  candidate: components["schemas"]["ExecutionAttemptListItemV1"]
+): ExecutionAttemptListItem {
+  const state = candidate.state;
   const base = {
-    executionAttemptRef: value.execution_attempt_ref,
-    providerRef: value.provider_ref,
-    startedAt: value.started_at,
-    updatedAt: value.updated_at
+    executionAttemptRef: candidate.execution_attempt_ref as ExecutionAttemptRef,
+    providerRef: candidate.provider_ref as ProviderRef,
+    startedAt: candidate.started_at as string,
+    updatedAt: candidate.updated_at as string
   };
   if (state === "in_progress") {
-    const condition = value.provider_condition === null
+    const condition = candidate.provider_condition === null
       ? null
-      : parseCondition(value.provider_condition);
-    return condition === undefined
-      ? undefined
-      : Object.freeze({
-          ...base,
-          state,
-          providerCondition: condition
-        });
+      : transformCondition(candidate.provider_condition!);
+    return Object.freeze({ ...base, state, providerCondition: condition });
   }
   if (state === "succeeded" || state === "expired") {
-    return value.provider_condition === null
-      ? Object.freeze({ ...base, state, providerCondition: null })
-      : undefined;
+    return Object.freeze({ ...base, state, providerCondition: null });
   }
-  if (state !== "failed" || value.provider_condition !== null) {
-    return undefined;
-  }
-  const failure = parseFailure(value.provider_failure);
-  return failure === undefined
-    ? undefined
-    : Object.freeze({
-        ...base,
-        state,
-        providerCondition: null,
-        providerFailure: failure
-      });
+  return Object.freeze({
+    ...base,
+    state: "failed",
+    providerCondition: null,
+    providerFailure: transformFailure(candidate.provider_failure!)
+  });
 }
 
-function parseCondition(value: unknown): ProviderExecutionCondition | undefined {
-  if (
-    !isRecord(value) ||
-    !hasExactKeys(value, PROVIDER_EXECUTION_CONDITION_KEYS) ||
-    !CONDITION_CODE_CONTRACT.matches(value.code) ||
-    !isPublicDateTimeString(value.observed_at)
-  ) {
-    return undefined;
-  }
-  return Object.freeze({ code: value.code, observedAt: value.observed_at });
+function transformCondition(
+  condition: components["schemas"]["ProviderExecutionConditionV1"]
+): ProviderExecutionCondition {
+  return Object.freeze({ code: condition.code, observedAt: condition.observed_at });
 }
 
-function parseFailure(value: unknown): ProviderExecutionFailure | undefined {
-  if (
-    !isRecord(value) ||
-    !hasExactKeys(value, PROVIDER_EXECUTION_FAILURE_KEYS) ||
-    !FAILURE_CODE_CONTRACT.matches(value.code) ||
-    !FAILURE_MESSAGE_CONTRACT.matches(value.message)
-  ) {
-    return undefined;
-  }
-  return Object.freeze({ code: value.code, message: value.message });
+function transformFailure(
+  failure: components["schemas"]["ProviderExecutionFailureV1"]
+): ProviderExecutionFailure {
+  return Object.freeze({ code: failure.code, message: failure.message });
 }
 
 function malformedSuccess(httpStatus: number): JobExecutionAttemptListResult {

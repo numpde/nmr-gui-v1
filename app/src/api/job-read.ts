@@ -1,17 +1,11 @@
 import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
-import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import type { ApiClient } from "./client";
-import {
-  buildJobReadPath,
-  getJobReadOperation,
-  JOB_READ_RESPONSE_KEYS,
-  JOB_READ_RESPONSE_SCHEMA_ID,
-  parseJobReadRequestUrl,
-  type JobReadPath
-} from "./contract";
+import { operation as generatedOperation } from "../generated/nmr-api/operation-jobRead";
+import { apiOperation, singleJsonSuccess } from "./public-operation-contract";
+import { parseLiteralPathParameter } from "./literal-path-parameter";
 import { parseJobSnapshot, type JobSnapshot } from "./job-snapshot";
-import type { JobRef } from "./job-ref";
+import { isJobRef, requireJobRef, type JobRef } from "./job-ref";
 import {
   jobSpecificationFingerprint,
   isJobSpecification,
@@ -31,7 +25,11 @@ import {
   type SignedReadFailureMessages
 } from "./signed-read-failure";
 
-export type { JobReadPath } from "./contract";
+export type JobReadPath = { jobRef: JobRef };
+export const JOB_READ_RESPONSE_SCHEMA_ID = generatedOperation.responseSchemaId;
+export const JOB_READ_OPERATION = apiOperation(generatedOperation);
+const operation = JOB_READ_OPERATION;
+const generatedSuccess = singleJsonSuccess(generatedOperation);
 
 export type SignedJobReadRequest = SignedGetRequest;
 
@@ -57,11 +55,31 @@ export function buildJobReadUrl(apiClient: ApiClient, path: JobReadPath): string
   return apiClient.url(buildJobReadPath(path));
 }
 
+export function buildJobReadPath(input: JobReadPath): `/${string}` {
+  return generatedOperation.pathTemplate.replace(
+    "{job_ref}",
+    requireJobRef("Job reference", input.jobRef)
+  ) as `/${string}`;
+}
+
+export function parseJobReadRequestUrl(url: string): JobReadPath {
+  const parsed = new URL(url);
+  const jobRef = parseLiteralPathParameter(
+    parsed.pathname,
+    generatedOperation.pathTemplate,
+    "{job_ref}",
+    isJobRef
+  );
+  if (parsed.search !== "" || parsed.hash !== "" || jobRef === undefined) {
+    throw new Error("Signed Job-read request must contain one valid literal job_ref.");
+  }
+  return { jobRef };
+}
+
 export async function runJobRead(
   request: SignedJobReadRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobReadResult> {
-  const operation = getJobReadOperation();
   const { jobRef } = parseJobReadRequestUrl(request.signedRequest.url);
   const result = await executeSignedJsonFetch(
     request,
@@ -79,14 +97,12 @@ async function decodeJobReadSuccess(
   bodyText: string,
   expectedJobRef: JobRef
 ): Promise<JobReadResult> {
-  if (httpStatus !== 200) return malformedSuccess(httpStatus);
+  if (httpStatus !== generatedSuccess.status) return malformedSuccess(httpStatus);
   const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
   if (!parsed.ok) return malformedSuccess(httpStatus);
   const value = parsed.value;
   if (
-    !isRecord(value) ||
-    !hasExactKeys(value, JOB_READ_RESPONSE_KEYS) ||
-    value.schema_id !== JOB_READ_RESPONSE_SCHEMA_ID
+    !generatedSuccess.validate(value)
   ) {
     return malformedSuccess(httpStatus);
   }

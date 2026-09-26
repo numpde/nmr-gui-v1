@@ -1,23 +1,15 @@
 /** Reads one Project-owned Upload independently of directory pagination. */
 import type { ApiClient } from "./client";
 import type { ProjectRef } from "./project-ref";
-import { isRecord } from "../protocol/object-shape";
 import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
-import { requirePublicApiOperation } from "./public-contract-source";
-import { admitPublicApiOperation, jsonApiOperation, operationRequiresNmrHttpSignatures } from "./public-operation-contract";
-import { isStandardJsonSuccessResponse } from "./standard-json-response";
+import { operation as generatedOperation } from "../generated/nmr-api/operation-uploadMetadataRead";
+import { apiOperation, singleJsonSuccess } from "./public-operation-contract";
 import { executeSignedJsonFetch, type SignedGetRequest } from "./signed-fetch-transport";
 import { mapSignedReadFailure, malformedSignedReadFailure, type SignedReadFailure } from "./signed-read-failure";
 import { parseUploadMetadataResponse, type UploadMetadata, type UploadRef } from "./upload-metadata";
 
-const path = "/v1/uploads/{upload_ref}";
-const contract = requirePublicApiOperation(path, "get");
-if (!operationRequiresNmrHttpSignatures(contract) || contract["x-nmr-requires-content-digest"] !== false ||
-  contract["x-nmr-max-request-body-bytes"] !== 0 || !isRecord(contract.responses) ||
-  !isStandardJsonSuccessResponse(contract.responses["200"], "UploadMetadataResponseV1")) {
-  throw new Error("Upload details must remain a signed, bodyless metadata read.");
-}
-const operation = jsonApiOperation("GET", path, admitPublicApiOperation(contract));
+const operation = apiOperation(generatedOperation);
+const success = singleJsonSuccess(generatedOperation);
 const messages = {
   malformedResponseTitle: "The Upload details could not be verified.",
   timeout: "Loading Upload details timed out. Refresh details to try again.",
@@ -43,10 +35,10 @@ export async function runUploadRead(request: SignedGetRequest & Readonly<{
   const result = await executeSignedJsonFetch(request, operation, fetchImpl);
   if (result.kind !== "response") return mapSignedReadFailure(result, messages);
   const parsed = tryParseJsonWithUniqueObjectNames(result.bodyText);
-  const upload = parsed.ok ? parseUploadMetadataResponse(parsed.value) : undefined;
-  if (result.httpStatus !== 200 || upload === undefined || upload.uploadRef !== uploadRef ||
+  const upload = parsed.ok ? parseUploadMetadataResponse(parsed.value, success.validate) : undefined;
+  if (result.httpStatus !== success.status || upload === undefined || upload.uploadRef !== uploadRef ||
     upload.projectRef !== projectRef) {
     return malformedSignedReadFailure(result.httpStatus, messages.malformedResponseTitle);
   }
-  return { status: "success", httpStatus: 200, response: upload };
+  return { status: "success", httpStatus: success.status, response: upload };
 }

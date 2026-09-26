@@ -1,6 +1,6 @@
+import { UPLOAD_FINALIZE_OPERATION, UPLOAD_PUBLISH_CAPABILITY_OPERATION } from "../../../src/api/upload-transfer-api";
 import { describe, expect, it, vi } from "vitest";
 import { runUploadPublishCapability as publishThroughTransport, runUploadFinalize as finalizeThroughTransport } from "../../../src/api/upload-transfer-api";
-import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
 import { publicProblemResponse } from "../helpers/public-problem-response";
 import { createApiClient } from "../../../src/api/client";
 import { requireOperationRef } from "../../../src/api/operation-ref";
@@ -228,7 +228,7 @@ it.each([
   ["upload_finalize_storage_connection_timeout", true, "same-step"],
   ["upload_finalize_storage_cleanup_unconfirmed", false, "same-step"]
 ] as const)("uses admitted finalization cause %s (verified %s) for recovery", async (code, verified, retry) => {
-  const response = publicProblemResponse(requirePublicApiOperation("/v1/uploads/{upload_ref}/finalize", "post"), 503, { code, type: "urn:nmr-api:problem:service-unavailable" });
+  const response = publicProblemResponse(UPLOAD_FINALIZE_OPERATION, 503, { code, type: "urn:nmr-api:problem:service-unavailable" });
   if (!verified) response.headers.delete("cache-control");
   const runUploadFinalize = vi.fn<Ports["runUploadFinalize"]>()
     .mockImplementationOnce(request => finalizeThroughTransport(request, vi.fn(async () => response)))
@@ -260,7 +260,7 @@ it.each([
   ["upload_finalize_bytes_incomplete", false, true, "republish"],
   ["upload_finalize_bytes_absent", true, false, "same-step"]
 ] as const)("recovers %s with prior publication success %s and verified evidence %s", async (code, published, verified, retry) => {
-  const response = publicProblemResponse(requirePublicApiOperation("/v1/uploads/{upload_ref}/finalize", "post"), 409, { code });
+  const response = publicProblemResponse(UPLOAD_FINALIZE_OPERATION, 409, { code });
   if (!verified) response.headers.delete("cache-control");
   const runUploadFinalize = vi.fn<Ports["runUploadFinalize"]>()
     .mockImplementationOnce(request => finalizeThroughTransport(request, vi.fn(async () => response)))
@@ -298,7 +298,7 @@ it.each([
 
 it("starts a deliberate new Upload after disclosed removal while retaining the file, description and previous identity", async () => {
   const replacement = { ...upload, uploadRef: `upload:sha256:${"c".repeat(64)}` as typeof upload.uploadRef };
-  const response = publicProblemResponse(requirePublicApiOperation("/v1/uploads/{upload_ref}/finalize", "post"), 409,
+  const response = publicProblemResponse(UPLOAD_FINALIZE_OPERATION, 409,
     { code: "upload_finalize_removal_scheduled" });
   const runUploadFinalize = vi.fn<Ports["runUploadFinalize"]>()
     .mockImplementationOnce(request => finalizeThroughTransport(request, vi.fn(async () => response)))
@@ -340,7 +340,7 @@ it.each([
   ["upload_publish_already_finalized", true], ["upload_publish_removal_scheduled", true],
   ["upload_publish_already_finalized", false], ["upload_publish_removal_scheduled", false]
 ] as const)("recovers publication refusal %s with verified evidence %s", async (code, verified) => {
-  const response = publicProblemResponse(requirePublicApiOperation("/v1/uploads/{upload_ref}/publish-capability", "post"), 409, { code });
+  const response = publicProblemResponse(UPLOAD_PUBLISH_CAPABILITY_OPERATION, 409, { code });
   if (!verified) response.headers.delete("cache-control");
   const runUploadPublishCapability = vi.fn<Ports["runUploadPublishCapability"]>()
     .mockImplementationOnce(request => publishThroughTransport(request, vi.fn(async () => response)))
@@ -374,7 +374,7 @@ it.each([
 });
 
 it("retains uncertain finalization when the same Upload retry is refused", async () => {
-  const response = publicProblemResponse(requirePublicApiOperation("/v1/uploads/{upload_ref}/finalize", "post"), 404,
+  const response = publicProblemResponse(UPLOAD_FINALIZE_OPERATION, 404,
     { code: "resource_not_found", detail: "Upload not found." });
   const runUploadFinalize = vi.fn<Ports["runUploadFinalize"]>()
     .mockResolvedValueOnce({ status: "unconfirmed", message: "Finalization response lost." })
@@ -415,7 +415,7 @@ it("retains reservation uncertainty through a local refusal and clears it on its
 
 it("does not resolve an older Upload's uncertain finalization when a new Upload succeeds", async () => {
   const replacement = { ...upload, uploadRef: `upload:sha256:${"c".repeat(64)}` as typeof upload.uploadRef };
-  const response = publicProblemResponse(requirePublicApiOperation("/v1/uploads/{upload_ref}/finalize", "post"), 409,
+  const response = publicProblemResponse(UPLOAD_FINALIZE_OPERATION, 409,
     { code: "upload_finalize_removal_scheduled" });
   const f = fixture({
     runUploadCreate: vi.fn<Ports["runUploadCreate"]>().mockResolvedValueOnce({ status: "success", httpStatus: 201, response: upload })
@@ -447,7 +447,7 @@ it("does not resolve an older Upload's uncertain finalization when a new Upload 
 });
 
 it("retains uncertain file publication when the finalization check is refused", async () => {
-  const response = publicProblemResponse(requirePublicApiOperation("/v1/uploads/{upload_ref}/finalize", "post"), 404,
+  const response = publicProblemResponse(UPLOAD_FINALIZE_OPERATION, 404,
     { code: "resource_not_found", detail: "Upload not found." });
   const f = fixture({
     runUploadBytePublication: vi.fn<Ports["runUploadBytePublication"]>().mockResolvedValue({ status: "unconfirmed", message: "File publication response lost." }),
@@ -476,7 +476,7 @@ it("retains the interrupted publication phase without claiming finalization was 
 });
 
 it.each(["cache-drift", "informative"])("shows %s diagnostics without admitting the apparent republish cause", async evidence => {
-  let response = publicProblemResponse(requirePublicApiOperation("/v1/uploads/{upload_ref}/finalize", "post"), 409,
+  let response = publicProblemResponse(UPLOAD_FINALIZE_OPERATION, 409,
     { code: "upload_finalize_bytes_absent" });
   const body = await response.clone().json();
   if (evidence === "cache-drift") response.headers.delete("cache-control");

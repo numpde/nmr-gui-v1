@@ -4,7 +4,7 @@ import { createApiClient } from "../../../src/api/client";
 import {
   PROJECT_LIST_MAX_ITEMS,
   PROJECT_LIST_RESPONSE_SCHEMA_ID
-} from "../../../src/api/contract";
+} from "../../../src/api/project-list";
 import {
   buildProjectListUrl,
   type ProjectListResult

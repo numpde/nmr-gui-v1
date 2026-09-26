@@ -11,9 +11,11 @@ import {
 import { createApiClient } from "../../../src/api/client";
 import {
   ANALYSIS_KIND_LIST_MAX_ITEMS,
-  ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
+  ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/analysis-kind-list";
+import {
   ANALYSIS_PROVIDER_LIST_MAX_ITEMS
-} from "../../../src/api/contract";
+} from "../../../src/api/analysis-provider-list";
 import type { Rfc9421SignedRequest } from "../../../src/auth/rfc9421-signing";
 import { importClientSigningJson } from "../../../src/auth/client-signing-credential";
 import { createAnalysisKindController } from "../../../src/features/workspace/analysis-kind-controller";

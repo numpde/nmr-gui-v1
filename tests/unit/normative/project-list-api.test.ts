@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { PROJECT_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  PROJECT_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/project-list";
 import {
   runProjectList,
   type SignedProjectListRequest

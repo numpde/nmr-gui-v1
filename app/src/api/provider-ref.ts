@@ -1,4 +1,4 @@
-import { validateProviderRef } from "./generated/validators.js";
+import { validateProviderRef } from "../generated/nmr-api/validator-validateProviderRef.js";
 
 declare const PROVIDER_REF_TYPE: unique symbol;
 

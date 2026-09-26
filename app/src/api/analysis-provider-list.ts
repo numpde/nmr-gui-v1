@@ -1,34 +1,22 @@
 import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
+import { isAnalysisKindRef, type AnalysisKindRef } from "./analysis-kind-ref";
+import { isProjectRef, type ProjectRef } from "./project-ref";
 import {
-  ANALYSIS_PROVIDER_ITEM_KEYS,
-  ANALYSIS_PROVIDER_LIST_RESPONSE_KEYS,
-  ANALYSIS_PROVIDER_LIST_RESPONSE_SCHEMA_ID,
-  buildAnalysisProviderListPath,
-  getAnalysisProviderListOperation,
-  parseAnalysisProviderListRequestUrl,
-  type AnalysisProviderListQuery
-} from "./contract";
-import {
-  isAnalysisProviderListCursorTokenOrNull,
+  isAnalysisProviderListCursorToken,
   type AnalysisProviderListCursorToken
 } from "./list-cursor-token";
+import { encodeQueryComponent } from "../protocol/query-component";
 import {
-  hasExactKeys,
-  isRecord,
-  parseUniqueArrayItems
-} from "../protocol/object-shape";
-import {
-  isProviderDirectoryDescription,
-  isProviderDirectoryDisplayName,
-  isProviderOfferingDescription,
   type ProviderDirectoryDescription,
   type ProviderDirectoryDisplayName,
   type ProviderOfferingDescription
 } from "./provider-directory-text";
-import { isProviderRef, type ProviderRef } from "./provider-ref";
-import { isPublicDateTimeString } from "./public-date-time";
+import type { ProviderRef } from "./provider-ref";
+import { operation as generatedOperation } from "../generated/nmr-api/operation-analysisProviderList";
+import { apiOperation, singleJsonSuccess } from "./public-operation-contract";
+import { buildListRequestPath, parseListRequestUrl } from "./public-list-query";
 import {
   executeSignedJsonFetch,
   type SignedGetRequest
@@ -40,7 +28,18 @@ import {
   type SignedReadFailureMessages
 } from "./signed-read-failure";
 
-export type { AnalysisProviderListQuery } from "./contract";
+export type AnalysisProviderListQuery = {
+  projectRef: ProjectRef;
+  analysisKindRef: AnalysisKindRef;
+  limit?: number;
+  cursor?: AnalysisProviderListCursorToken;
+};
+export const ANALYSIS_PROVIDER_LIST_RESPONSE_SCHEMA_ID = generatedOperation.responseSchemaId;
+export const ANALYSIS_PROVIDER_LIST_DEFAULT_LIMIT = generatedOperation.pagination.defaultLimit;
+export const ANALYSIS_PROVIDER_LIST_MAX_ITEMS = generatedOperation.pagination.maximumLimit;
+export const ANALYSIS_PROVIDER_LIST_OPERATION = apiOperation(generatedOperation);
+const operation = ANALYSIS_PROVIDER_LIST_OPERATION;
+const generatedSuccess = singleJsonSuccess(generatedOperation);
 export type SignedAnalysisProviderListRequest = SignedGetRequest;
 
 export type AnalysisProviderListItem = Readonly<{
@@ -74,11 +73,61 @@ export function buildAnalysisProviderListUrl(
   return apiClient.url(buildAnalysisProviderListPath(query));
 }
 
+export function buildAnalysisProviderListPath(query: AnalysisProviderListQuery): `/${string}` {
+  if (!isProjectRef(query.projectRef) || !isAnalysisKindRef(query.analysisKindRef)) {
+    throw new Error("Project and analysis-kind references are required for provider discovery.");
+  }
+  return buildListRequestPath({
+    path: generatedOperation.pathTemplate,
+    leadingQueryParts: [
+      `project_ref=${encodeQueryComponent(query.projectRef)}`,
+      `analysis_kind_ref=${encodeQueryComponent(query.analysisKindRef)}`
+    ],
+    limit: query.limit,
+    cursor: query.cursor,
+    maximumLimit: ANALYSIS_PROVIDER_LIST_MAX_ITEMS,
+    maxQueryBytes: generatedOperation.maxQueryBytes,
+    isCursor: isAnalysisProviderListCursorToken,
+    label: "Analysis-provider-list"
+  });
+}
+
+export function parseAnalysisProviderListRequestUrl(url: string): {
+  projectRef: ProjectRef;
+  analysisKindRef: AnalysisKindRef;
+  limit: number;
+  cursor?: AnalysisProviderListCursorToken;
+} {
+  const parsed = parseListRequestUrl(url, {
+    expectedPath: generatedOperation.pathTemplate,
+    operation: generatedOperation,
+    allowedNames: ["project_ref", "analysis_kind_ref", "limit", "cursor"],
+    defaultLimit: ANALYSIS_PROVIDER_LIST_DEFAULT_LIMIT,
+    maxItems: ANALYSIS_PROVIDER_LIST_MAX_ITEMS,
+    isCursor: isAnalysisProviderListCursorToken,
+    label: "Analysis-provider-list"
+  });
+  const projectRef = requireSingleQueryValue(parsed.url, "project_ref", isProjectRef);
+  const analysisKindRef = requireSingleQueryValue(parsed.url, "analysis_kind_ref", isAnalysisKindRef);
+  return { projectRef, analysisKindRef, ...parsed.pagination };
+}
+
+function requireSingleQueryValue<Value extends string>(
+  url: URL,
+  name: string,
+  accepts: (value: unknown) => value is Value
+): Value {
+  const values = url.searchParams.getAll(name);
+  if (values.length !== 1 || !accepts(values[0])) {
+    throw new Error("Signed provider discovery must contain valid Project and analysis-kind references.");
+  }
+  return values[0];
+}
+
 export async function runAnalysisProviderList(
   request: SignedAnalysisProviderListRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<AnalysisProviderListResult> {
-  const operation = getAnalysisProviderListOperation();
   const { limit } = parseAnalysisProviderListRequestUrl(request.signedRequest.url);
   const result = await executeSignedJsonFetch(request, operation, fetchImpl);
   if (result.kind !== "response") {
@@ -96,64 +145,26 @@ function decodeAnalysisProviderListSuccess(
   bodyText: string,
   limit: number
 ): AnalysisProviderListResult {
-  if (httpStatus !== 200) return malformedSuccess(httpStatus);
+  if (httpStatus !== generatedSuccess.status) return malformedSuccess(httpStatus);
   const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
-  if (!parsed.ok || !isAnalysisProviderListEnvelope(parsed.value, limit)) {
+  if (!parsed.ok || !generatedSuccess.validate(parsed.value) ||
+    parsed.value.providers.length > limit) {
     return malformedSuccess(httpStatus);
   }
-  const providers = parseUniqueArrayItems(
-    parsed.value.providers,
-    parseAnalysisProviderListItem,
-    (item) => item.providerRef
-  );
-  if (providers === undefined) return malformedSuccess(httpStatus);
-  return providerListSuccess(providers, parsed.value.next_cursor);
-}
-
-function isAnalysisProviderListEnvelope(
-  value: unknown,
-  limit: number
-): value is Record<string, unknown> & {
-  providers: unknown[];
-  next_cursor: AnalysisProviderListCursorToken | null;
-} {
-  return isRecord(value) &&
-    hasExactKeys(value, ANALYSIS_PROVIDER_LIST_RESPONSE_KEYS) &&
-    value.schema_id === ANALYSIS_PROVIDER_LIST_RESPONSE_SCHEMA_ID &&
-    Array.isArray(value.providers) &&
-    value.providers.length <= limit &&
-    isAnalysisProviderListCursorTokenOrNull(value.next_cursor);
-}
-
-function parseAnalysisProviderListItem(
-  value: unknown
-): AnalysisProviderListItem | undefined {
-  if (!isProviderListItem(value)) return undefined;
-  return Object.freeze({
-    providerRef: value.provider_ref,
-    displayName: value.display_name,
-    providerDescription: value.provider_description,
-    offeringDescription: value.offering_description,
+  const providers = parsed.value.providers.map((value) => Object.freeze({
+    providerRef: value.provider_ref as ProviderRef,
+    displayName: value.display_name as ProviderDirectoryDisplayName,
+    providerDescription: value.provider_description as ProviderDirectoryDescription,
+    offeringDescription: value.offering_description as ProviderOfferingDescription,
     lastHelloAt: value.last_hello_at
-  });
-}
-
-type ProviderListWireItem = {
-  provider_ref: ProviderRef;
-  display_name: ProviderDirectoryDisplayName;
-  provider_description: ProviderDirectoryDescription;
-  offering_description: ProviderOfferingDescription;
-  last_hello_at: string;
-};
-
-function isProviderListItem(value: unknown): value is ProviderListWireItem {
-  return isRecord(value) &&
-    hasExactKeys(value, ANALYSIS_PROVIDER_ITEM_KEYS) &&
-    isProviderRef(value.provider_ref) &&
-    isProviderDirectoryDisplayName(value.display_name) &&
-    isProviderDirectoryDescription(value.provider_description) &&
-    isProviderOfferingDescription(value.offering_description) &&
-    isPublicDateTimeString(value.last_hello_at);
+  }));
+  if (new Set(providers.map((item) => item.providerRef)).size !== providers.length) {
+    return malformedSuccess(httpStatus);
+  }
+  return providerListSuccess(
+    providers,
+    parsed.value.next_cursor as AnalysisProviderListCursorToken | null
+  );
 }
 
 function providerListSuccess(

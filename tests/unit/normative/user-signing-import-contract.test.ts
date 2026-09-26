@@ -1,24 +1,25 @@
 import { describe, expect, it } from "vitest";
 
-import userSigningSchema from "../../../../api-contract/user_private_signing.v1.schema.json";
 import {
   matchesUserSigningIdentity,
-  readUserSigningImportContract,
   USER_SIGNING_IMPORT_CONTRACT
 } from "../../../src/auth/user-signing-import-contract";
 
+const DOCUMENT = {
+  schema_id: "nmr.user.private_signing_credential.v1",
+  principal_ref: "principal:user:alice-smith",
+  credential_ref: "credential:user:alice-smith:initial",
+  algorithm: "ed25519",
+  public_key_spki_der_b64: "AQID",
+  private_key_pkcs8_pem: "private key"
+};
+
 describe("user signing credential import contract", () => {
-  it("projects the consumed API constraints and user identity relationship", () => {
+  it("projects generated identity facts and their user relationship", () => {
     expect(USER_SIGNING_IMPORT_CONTRACT).toMatchObject({
       algorithm: "ed25519",
-      credentialRef: {
-        maxLength: 128,
-        pattern: userSigningSchema.properties.credential_ref.pattern
-      },
-      principalRef: {
-        maxLength: 128,
-        pattern: userSigningSchema.properties.principal_ref.pattern
-      },
+      credentialRef: { maxLength: 128 },
+      principalRef: { maxLength: 128 },
       schemaId: "nmr.user.private_signing_credential.v1"
     });
     expect(USER_SIGNING_IMPORT_CONTRACT.credentialRef.matches(
@@ -45,105 +46,22 @@ describe("user signing credential import contract", () => {
     )).toBe(true);
   });
 
-  it("rejects unsupported constraints on consumed credential fields", () => {
-    const driftedSchemas = [
-      (() => {
-        const schema = structuredClone(userSigningSchema);
-        schema.$schema = "unsupported-dialect";
-        return schema;
-      })(),
-      (() => {
-        const schema = structuredClone(userSigningSchema);
-        Object.assign(schema, { not: { required: ["credential_ref"] } });
-        return schema;
-      })(),
-      (() => {
-        const schema = structuredClone(userSigningSchema);
-        schema.properties.algorithm.const = "rsa";
-        return schema;
-      })(),
-      (() => {
-        const schema = structuredClone(userSigningSchema);
-        schema.properties.schema_id.const = "future.schema";
-        return schema;
-      })(),
-      (() => {
-        const schema = structuredClone(userSigningSchema);
-        schema.required = schema.required.filter(
-          (field) => field !== "principal_ref"
-        );
-        return schema;
-      })(),
-      (() => {
-        const schema = structuredClone(userSigningSchema);
-        schema.properties.credential_ref.maxLength = 0;
-        return schema;
-      })(),
-      (() => {
-        const schema = structuredClone(userSigningSchema);
-        schema.properties.principal_ref.pattern = "[";
-        return schema;
-      })(),
-      (() => {
-        const schema = structuredClone(userSigningSchema);
-        schema.properties.principal_ref.pattern =
-          "^principal:user:[a-z]+(?![\\s\\S])";
-        return schema;
-      })(),
-      (() => {
-        const schema = structuredClone(userSigningSchema);
-        schema.properties.credential_ref.pattern =
-          "^credential:user:[a-z]+:initial(?![\\s\\S])";
-        return schema;
-      })(),
-      (() => {
-        const schema = structuredClone(userSigningSchema);
-        Object.assign(schema.properties.principal_ref, { minLength: 1 });
-        return schema;
-      })(),
-      (() => {
-        const schema = structuredClone(userSigningSchema);
-        Object.assign(schema.properties.private_key_pkcs8_pem, {
-          maxLength: 8_192
-        });
-        return schema;
-      })(),
-      (() => {
-        const schema = structuredClone(userSigningSchema);
-        Object.assign(schema.properties.public_key_spki_der_b64, {
-          maxLength: 128
-        });
-        return schema;
-      })()
-    ];
-
-    for (const schema of driftedSchemas) {
-      expect(() => readUserSigningImportContract(schema)).toThrow(
-        "User signing credential schema snapshot is incompatible with this client."
-      );
-    }
-  });
-
-  it("admits annotations and fields outside the credential projection", () => {
-    const schema = structuredClone(userSigningSchema);
-    Object.assign(schema.properties.credential_ref, {
-      description: "Stable identifier used as the HTTP signature key ID."
-    });
-    Object.assign(schema.properties, {
-      region: { type: "string" }
-    });
-    schema.required.push("region");
-    Object.assign(schema.properties.profile, {
-      enum: ["dev-next", "run-next"]
-    });
-
-    const contract = readUserSigningImportContract(schema);
-
-    expect(contract.consumedDocumentKeys).not.toContain("profile");
-    expect(contract.consumedDocumentKeys).not.toContain("region");
-    expect(contract.matchesIdentity({
-      credentialRef: "credential:user:alice:initial",
-      principalRef: "principal:user:alice"
+  it("validates every consumed field while allowing unconsumed metadata", () => {
+    expect(USER_SIGNING_IMPORT_CONTRACT.validateDocument({
+      ...DOCUMENT,
+      profile: "future-profile",
+      region: "future-region"
     })).toBe(true);
+    expect(USER_SIGNING_IMPORT_CONTRACT.validateDocument({
+      ...DOCUMENT,
+      credential_ref: "credential:user:alice-smith:other"
+    })).toBe(false);
+    expect(USER_SIGNING_IMPORT_CONTRACT.validateDocument({
+      ...DOCUMENT,
+      public_key_spki_der_b64: "not canonical base64"
+    })).toBe(false);
+    const withoutPrincipal: Record<string, unknown> = { ...DOCUMENT };
+    delete withoutPrincipal.principal_ref;
+    expect(USER_SIGNING_IMPORT_CONTRACT.validateDocument(withoutPrincipal)).toBe(false);
   });
 });

@@ -61,7 +61,7 @@ export const inspector = createTypeScriptInspector(WORKSPACE_ROOT);
 export const appInspector = createTypeScriptInspector(APP_SOURCE_ROOT);
 export const workspaceFiles = allFiles(WORKSPACE_ROOT).filter(isTypeScriptSource);
 export const appFiles = allFiles(APP_SOURCE_ROOT).filter((path) =>
-  isTypeScriptSource(path) && !path.startsWith(`${join(APP_SOURCE_ROOT, "api/generated")}${sep}`)
+  isTypeScriptSource(path) && !path.startsWith(`${join(APP_SOURCE_ROOT, "generated/nmr-api")}${sep}`)
 );
 
 export type OwnedCall = Readonly<{

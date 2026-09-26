@@ -3,16 +3,16 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildJobListPath,
-  getJobListOperation,
-  parseJobListRequestUrl,
-} from "../../../src/api/contract";
+  JOB_LIST_OPERATION,
+  parseJobListRequestUrl
+} from "../../../src/api/job-list";
 import type { JobListCursorToken } from "../../../src/api/list-cursor-token";
 import { type ProjectRef } from "../../../src/api/project-ref";
 import { testJobListCursor } from "../helpers/list-cursor-token";
 
 describe("job-list API contract helper", () => {
   it("selects the contract-owned signed bodyless Job-list operation", () => {
-    expect(getJobListOperation()).toMatchObject({
+    expect(JOB_LIST_OPERATION).toMatchObject({
       method: "GET",
       pathTemplate: "/v1/jobs",
       maxResponseBytes: 262_144

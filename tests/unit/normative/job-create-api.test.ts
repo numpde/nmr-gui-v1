@@ -1,9 +1,14 @@
-import { getJobCreateOperation } from "../../../src/api/contract";
+import {
+  JOB_CREATE_OPERATION,
+  isDefinitiveJobCreateRejectionStatus
+} from "../../../src/api/job-create";
 import { mutationEvidenceChecks } from "../helpers/mutation-evidence-checks";
 import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
-import { JOB_CREATE_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  JOB_CREATE_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-create";
 import {
   buildJobCreateUrl,
   buildUnsignedJobCreateBody,
@@ -82,7 +87,8 @@ describe("Job-create API", () => {
       project_ref: PROJECT_REF,
       analysis_kind_ref: ANALYSIS_KIND_REF,
       description: DESCRIPTION,
-      specification: SPECIFICATION
+      specification: SPECIFICATION,
+      state: "closed"
     });
     expect(BODY).not.toContain("job_ref");
   });
@@ -177,4 +183,4 @@ describe("Job-create API", () => {
   });
 });
 
-mutationEvidenceChecks(getJobCreateOperation(), request, runJobCreate);
+mutationEvidenceChecks(JOB_CREATE_OPERATION, request, runJobCreate, isDefinitiveJobCreateRejectionStatus);

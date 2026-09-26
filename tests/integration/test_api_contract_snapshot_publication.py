@@ -21,9 +21,9 @@ class ApiContractArtifactPublicationTests(unittest.TestCase):
         self.candidate = self.root / "candidate"
         self.target = self.root / "target"
         self.candidate_contract = self.candidate / "api-contract"
-        self.candidate_generated = self.candidate / "app/src/api/generated"
+        self.candidate_generated = self.candidate / "app/src/generated/nmr-api"
         self.target_contract = self.target / "api-contract"
-        self.target_generated = self.target / "app/src/api/generated"
+        self.target_generated = self.target / "app/src/generated/nmr-api"
         for directory in (
             self.candidate_contract,
             self.candidate_generated,

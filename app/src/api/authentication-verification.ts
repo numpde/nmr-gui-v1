@@ -4,12 +4,16 @@ import {
 } from "./problem-response";
 
 import type { ApiClient } from "./client";
-import { getAuthenticationVerificationOperation } from "./contract";
+import { operation as generatedOperation } from "../generated/nmr-api/operation-authenticationVerify";
+import { noContentApiOperation } from "./public-operation-contract";
 import {
   executeSignedNoContentFetch,
   type SignedGetRequest,
   type SignedNoContentFetchResult
 } from "./signed-fetch-transport";
+
+export const AUTHENTICATION_VERIFICATION_OPERATION = noContentApiOperation(generatedOperation);
+const operation = AUTHENTICATION_VERIFICATION_OPERATION;
 
 export type SignedAuthenticationVerificationRequest = SignedGetRequest;
 
@@ -30,15 +34,13 @@ export type AuthenticationVerificationResult =
   | { status: "network-error"; message: string };
 
 export function buildAuthenticationVerificationUrl(apiClient: ApiClient): string {
-  const operation = getAuthenticationVerificationOperation();
-  return apiClient.url(operation.pathTemplate);
+  return apiClient.url(operation.pathTemplate as `/${string}`);
 }
 
 export async function runAuthenticationVerification(
   request: SignedAuthenticationVerificationRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<AuthenticationVerificationResult> {
-  const operation = getAuthenticationVerificationOperation();
   const parsedUrl = new URL(request.signedRequest.url);
   if (
     parsedUrl.pathname !== operation.pathTemplate ||

@@ -3,7 +3,9 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { JOB_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  JOB_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-list";
 import { requireJobDescription } from "../../../src/api/job-description";
 import type {
   JobDeletionResult,

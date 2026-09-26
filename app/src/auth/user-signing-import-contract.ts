@@ -1,37 +1,8 @@
-import userSigningSchema from "../../../api-contract/user_private_signing.v1.schema.json";
-import { CANONICAL_BASE64_PATTERN } from "../protocol/canonical-base64";
-import { isRecord } from "../protocol/object-shape";
+import { userSigningContract } from "../generated/nmr-api/user-signing-contract";
 
-const SUPPORTED_SCHEMA_ID = "nmr.user.private_signing_credential.v1";
-const SUPPORTED_ALGORITHM = "ed25519";
-const SUPPORTED_SCHEMA_DIALECT =
-  "https://json-schema.org/draft/2020-12/schema";
 const USER_PRINCIPAL_PREFIX = "principal:user:";
 const USER_CREDENTIAL_PREFIX = "credential:user:";
 const INITIAL_CREDENTIAL_SUFFIX = ":initial";
-const USER_ID_PATTERN = "[a-z0-9]+(?:-[a-z0-9]+)*";
-const USER_PRINCIPAL_REF_PATTERN =
-  `^${USER_PRINCIPAL_PREFIX}${USER_ID_PATTERN}(?![\\s\\S])`;
-const USER_CREDENTIAL_REF_PATTERN =
-  `^${USER_CREDENTIAL_PREFIX}${USER_ID_PATTERN}${INITIAL_CREDENTIAL_SUFFIX}(?![\\s\\S])`;
-const CONSUMED_DOCUMENT_FIELDS = [
-  "schema_id",
-  "principal_ref",
-  "credential_ref",
-  "algorithm",
-  "public_key_spki_der_b64",
-  "private_key_pkcs8_pem"
-] as const;
-const SCHEMA_ANNOTATION_KEYWORDS = new Set([
-  "$comment",
-  "default",
-  "deprecated",
-  "description",
-  "examples",
-  "readOnly",
-  "title",
-  "writeOnly"
-]);
 
 type UserSigningImportContract = Readonly<{
   algorithm: string;
@@ -42,6 +13,7 @@ type UserSigningImportContract = Readonly<{
   ) => candidate is UserSigningIdentity;
   principalRef: StringContract<string>;
   schemaId: string;
+  validateDocument: (value: unknown) => value is Record<string, unknown>;
 }>;
 
 type StringContract<Value extends string> = Readonly<{
@@ -66,66 +38,16 @@ export type UserSigningIdentity = Readonly<{
   principalRef: string;
 }>;
 
-export const USER_SIGNING_IMPORT_CONTRACT =
-  readUserSigningImportContract(userSigningSchema);
+const credentialRef = stringContract<CredentialRef>(userSigningContract.credentialRef);
+const principalRef = stringContract<string>(userSigningContract.principalRef);
 
-export function readUserSigningImportContract(
-  value: unknown
-): UserSigningImportContract {
-  if (
-    !isRecord(value) ||
-    !hasOnlySupportedSchemaKeywords(value, [
-      "$id",
-      "$schema",
-      "additionalProperties",
-      "properties",
-      "required",
-      "type"
-    ]) ||
-    value.$schema !== SUPPORTED_SCHEMA_DIALECT ||
-    value.type !== "object" ||
-    !Array.isArray(value.required) ||
-    !isRecord(value.properties)
-  ) {
-    throw incompatibleContract();
-  }
-  const requiredKeys = uniqueStrings(value.required);
-  if (
-    requiredKeys === undefined ||
-    !CONSUMED_DOCUMENT_FIELDS.every((field) => requiredKeys.includes(field))
-  ) {
-    throw incompatibleContract();
-  }
-  const schemaId = exactStringConst(value.properties.schema_id);
-  const algorithm = exactStringConst(value.properties.algorithm);
-  if (
-    schemaId === undefined ||
-    value.$id !== schemaId ||
-    schemaId !== SUPPORTED_SCHEMA_ID ||
-    algorithm !== SUPPORTED_ALGORITHM
-  ) {
-    throw incompatibleContract();
-  }
-  const credentialRef = readStringContract<CredentialRef>(
-    value.properties.credential_ref
-  );
-  const principalRef = readStringContract<string>(
-    value.properties.principal_ref
-  );
-  if (
-    credentialRef === undefined ||
-    principalRef === undefined ||
-    credentialRef.pattern !== USER_CREDENTIAL_REF_PATTERN ||
-    principalRef.pattern !== USER_PRINCIPAL_REF_PATTERN ||
-    !hasNonEmptyStringSchema(value.properties.private_key_pkcs8_pem) ||
-    !hasCanonicalBase64Schema(value.properties.public_key_spki_der_b64)
-  ) {
-    throw incompatibleContract();
-  }
-  return Object.freeze({
-    algorithm,
+export const USER_SIGNING_IMPORT_CONTRACT: UserSigningImportContract =
+  Object.freeze({
+    algorithm: userSigningContract.algorithm,
     credentialRef,
-    consumedDocumentKeys: Object.freeze([...CONSUMED_DOCUMENT_FIELDS]),
+    consumedDocumentKeys: Object.freeze([
+      ...userSigningContract.consumedDocumentKeys
+    ]),
     matchesIdentity: (
       candidate: UserSigningIdentityCandidate
     ): candidate is UserSigningIdentity =>
@@ -135,9 +57,9 @@ export function readUserSigningImportContract(
         candidate.credentialRef
       ),
     principalRef,
-    schemaId
+    schemaId: userSigningContract.schemaId,
+    validateDocument: userSigningContract.validateDocument
   });
-}
 
 export function matchesUserSigningIdentity(
   candidate: UserSigningIdentityCandidate
@@ -154,85 +76,15 @@ export function principalRefForCredentialRef(
   );
 }
 
-function exactStringConst(value: unknown): string | undefined {
-  return isRecord(value) &&
-    typeof value.const === "string" &&
-    hasOnlySupportedSchemaKeywords(value, ["const"])
-    ? value.const
-    : undefined;
-}
-
-function readStringContract<Value extends string>(
-  value: unknown
-): StringContract<Value> | undefined {
-  if (
-    !isRecord(value) ||
-    !hasOnlySupportedSchemaKeywords(value, ["maxLength", "pattern", "type"]) ||
-    value.type !== "string" ||
-    !Number.isSafeInteger(value.maxLength) ||
-    (value.maxLength as number) < 1 ||
-    typeof value.pattern !== "string"
-  ) {
-    return undefined;
-  }
-  let regexp: RegExp;
-  try {
-    regexp = new RegExp(value.pattern, "u");
-  } catch {
-    return undefined;
-  }
-  const maxLength = value.maxLength as number;
+function stringContract<Value extends string>(
+  facts: Readonly<{ maxLength: number; pattern: string }>
+): StringContract<Value> {
+  const regexp = new RegExp(facts.pattern, "u");
   return Object.freeze({
-    maxLength,
-    pattern: value.pattern,
+    ...facts,
     matches: (candidate: unknown): candidate is Value =>
       typeof candidate === "string" &&
-      [...candidate].length <= maxLength &&
+      [...candidate].length <= facts.maxLength &&
       regexp.test(candidate)
   });
-}
-
-function hasNonEmptyStringSchema(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    hasOnlySupportedSchemaKeywords(value, ["minLength", "type"]) &&
-    value.minLength === 1 &&
-    value.type === "string"
-  );
-}
-
-function hasCanonicalBase64Schema(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    hasOnlySupportedSchemaKeywords(
-      value,
-      ["contentEncoding", "minLength", "pattern", "type"]
-    ) &&
-    value.contentEncoding === "base64" &&
-    value.minLength === 1 &&
-    value.pattern === CANONICAL_BASE64_PATTERN &&
-    value.type === "string"
-  );
-}
-
-function hasOnlySupportedSchemaKeywords(
-  value: Readonly<Record<string, unknown>>,
-  supportedKeywords: readonly string[]
-): boolean {
-  return Object.keys(value).every((key) =>
-    supportedKeywords.includes(key) || SCHEMA_ANNOTATION_KEYWORDS.has(key)
-  );
-}
-
-function uniqueStrings(value: readonly unknown[]): string[] | undefined {
-  if (!value.every((item): item is string => typeof item === "string")) {
-    return undefined;
-  }
-  return new Set(value).size === value.length ? [...value] : undefined;
-}
-
-function incompatibleContract(): Error {
-  return new Error(
-    "User signing credential schema snapshot is incompatible with this client."
-  );
 }

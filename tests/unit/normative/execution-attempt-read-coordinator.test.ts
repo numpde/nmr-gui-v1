@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
-import { JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS } from "../../../src/api/contract";
+import {
+  JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS
+} from "../../../src/api/job-execution-attempt-list";
 import {
   buildJobExecutionAttemptListUrl,
   type JobExecutionAttemptListResult

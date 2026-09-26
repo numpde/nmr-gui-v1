@@ -34,24 +34,6 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: ../../app/scripts
-        target: /app/scripts
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ../../api-contract
-        target: /api-contract
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ../../tests/unit/normative/api-contract-admission.test.ts
-        target: /app/tests/unit/normative/api-contract-admission.test.ts
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
         source: ../containers/shared/validate-runtime-origin.sh
         target: /runtime/validate-runtime-origin.sh
         read_only: true

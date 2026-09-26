@@ -3,12 +3,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildJobAnalysisResultListPath,
+  JOB_ANALYSIS_RESULT_LIST_OPERATION,
+  parseJobAnalysisResultListRequestUrl
+} from "../../../src/api/job-analysis-result-list";
+import {
   buildJobAnalysisResultReadPath,
-  getJobAnalysisResultListOperation,
-  getJobAnalysisResultReadOperation,
-  parseJobAnalysisResultListRequestUrl,
+  JOB_ANALYSIS_RESULT_READ_OPERATION,
   parseJobAnalysisResultReadRequestUrl
-} from "../../../src/api/contract";
+} from "../../../src/api/job-analysis-result-read";
 import { requireJobRef, type JobRef } from "../../../src/api/job-ref";
 import {
   type AnalysisResultRef
@@ -21,12 +23,12 @@ const JOB_REF = requireJobRef("test Job reference", "job:one");
 
 describe("Job AnalysisResult API contract helpers", () => {
   it("exposes the validated execution operations", () => {
-    expect(getJobAnalysisResultListOperation()).toMatchObject({
+    expect(JOB_ANALYSIS_RESULT_LIST_OPERATION).toMatchObject({
       method: "GET",
       pathTemplate: "/v1/jobs/{job_ref}/analysis-results",
       maxResponseBytes: 1_048_576
     });
-    expect(getJobAnalysisResultReadOperation()).toMatchObject({
+    expect(JOB_ANALYSIS_RESULT_READ_OPERATION).toMatchObject({
       method: "GET",
       pathTemplate:
         "/v1/jobs/{job_ref}/analysis-results/{analysis_result_ref}",

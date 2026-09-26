@@ -1,25 +1,13 @@
 /** Confirms logical Upload deletion only from the API's admitted bodyless 204 response. */
 import type { ApiClient } from "./client";
 import type { UploadRef } from "./upload-metadata";
-import { isRecord } from "../protocol/object-shape";
-import { requirePublicApiOperation } from "./public-contract-source";
-import { admitPublicApiOperation, jsonApiOperation, operationRequiresNmrHttpSignatures } from "./public-operation-contract";
-import { hasStandardNoStoreHeaders } from "./standard-json-response";
+import { operation } from "../generated/nmr-api/operation-uploadDelete";
+import { noContentApiOperation } from "./public-operation-contract";
 import { executeSignedNoContentFetch, type SignedDeleteRequest } from "./signed-fetch-transport";
 import { isVerifiedMutationRejection, isVerifiedProblemResponse, problemResponseSummary, problemResponseEvidence, type ProblemResponseEvidence } from "./problem-response";
 
-const path = "/v1/uploads/{upload_ref}";
-const contract = requirePublicApiOperation(path, "delete");
-const response = isRecord(contract.responses) ? contract.responses["204"] : undefined;
-if (!operationRequiresNmrHttpSignatures(contract) || contract.requestBody !== undefined ||
-  contract["x-nmr-requires-content-digest"] !== false || contract["x-nmr-max-request-body-bytes"] !== 0 ||
-  contract["x-nmr-max-query-bytes"] !== 0 || !isRecord(response) || response.content !== undefined ||
-  !isRecord(response.headers) || !hasStandardNoStoreHeaders(response.headers)) {
-  throw new Error("Upload deletion must remain a signed, bodyless, no-store 204 operation.");
-}
-const { maxResponseBytes, ...operation } = jsonApiOperation("DELETE", path, admitPublicApiOperation(contract));
-const deletion = { ...operation, success: { kind: "no-content" as const, httpStatus: 204 as const,
-  cacheControl: "no-store" as const, maxResponseBytes } };
+const deletion = noContentApiOperation(operation);
+export const UPLOAD_DELETION_OPERATION = deletion;
 
 export type UploadDeletionResult =
   | Readonly<{ status: "committed"; httpStatus: 204 }>

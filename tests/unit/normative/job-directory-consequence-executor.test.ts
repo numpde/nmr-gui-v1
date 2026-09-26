@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  JOB_LIST_RESPONSE_SCHEMA_ID,
+  JOB_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-list";
+import {
   JOB_READ_RESPONSE_SCHEMA_ID
-} from "../../../src/api/contract";
+} from "../../../src/api/job-read";
 import { requireJobRef } from "../../../src/api/job-ref";
 import type { JobListItem } from "../../../src/api/job-list";
 import type { JobCreateWorkflow } from "../../../src/features/workspace/job-create-workflow";

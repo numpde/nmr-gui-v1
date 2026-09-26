@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
-import { JOB_STATE_UPDATE_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  JOB_STATE_UPDATE_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-state-update";
 import type { JobStateUpdateResult } from "../../../src/api/job-state-update";
 import type { Rfc9421SignedRequest } from "../../../src/auth/rfc9421-signing";
 import {

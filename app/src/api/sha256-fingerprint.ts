@@ -1,4 +1,4 @@
-import { validateFingerprint } from "./generated/validators.js";
+import { validateFingerprint } from "../generated/nmr-api/validator-validateFingerprint.js";
 
 declare const SHA256_FINGERPRINT_TYPE: unique symbol;
 

@@ -1,7 +1,7 @@
 import type { ApiClient } from "../../../api/client";
-import { JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS } from "../../../api/contract";
 import {
   buildJobExecutionAttemptListUrl,
+  JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS,
   type JobExecutionAttemptListResult,
   type SignedJobExecutionAttemptListRequest
 } from "../../../api/job-execution-attempt-list";

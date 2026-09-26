@@ -8,9 +8,11 @@ import {
 import { describe, expect, it } from "vitest";
 
 import {
-  JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
+  JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-analysis-result-list";
+import {
   JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID
-} from "../../../src/api/contract";
+} from "../../../src/api/job-analysis-result-read";
 import type { AnalysisResultListItem } from "../../../src/api/job-analysis-result-list";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";

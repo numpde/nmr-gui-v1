@@ -2,7 +2,7 @@
 import type { ApiClient } from "./client";
 import { isProjectRef, type ProjectRef } from "./project-ref";
 import { encodeQueryComponent } from "../protocol/query-component";
-import { hasExactKeys, isRecord, parseUniqueArrayItems } from "../protocol/object-shape";
+import { parseUniqueArrayItems } from "../protocol/object-shape";
 import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 import { parseListRequestUrl } from "./public-list-query";
 import { executeSignedJsonFetch, type SignedGetRequest } from "./signed-fetch-transport";
@@ -10,8 +10,11 @@ import { mapSignedReadFailure, malformedSignedReadFailure, type SignedReadFailur
 import { parseUploadMetadata, type UploadMetadata } from "./upload-metadata";
 import {
   UPLOAD_LIST_OPERATION, UPLOAD_LIST_CONTRACT_OPERATION, UPLOAD_LIST_DEFAULT_LIMIT,
-  UPLOAD_LIST_MAX_ITEMS, UPLOAD_LIST_SCHEMA_ID, isUploadListCursor, type UploadListCursor
+  UPLOAD_LIST_MAX_ITEMS, isUploadListCursor, type UploadListCursor
 } from "./upload-contract";
+import { singleJsonSuccess } from "./public-operation-contract";
+
+const success = singleJsonSuccess(UPLOAD_LIST_CONTRACT_OPERATION);
 
 export type UploadPage = Readonly<{
   uploads: readonly UploadMetadata[];
@@ -46,13 +49,14 @@ export async function runUploadList(request: SignedGetRequest, fetchImpl: typeof
   if (result.kind !== "response") return mapSignedReadFailure(result, messages);
   const invalid = () => malformedSignedReadFailure(result.httpStatus, messages.malformedResponseTitle);
   const parsed = tryParseJsonWithUniqueObjectNames(result.bodyText);
-  if (result.httpStatus !== 200 || !parsed.ok) return invalid();
+  if (result.httpStatus !== success.status || !parsed.ok) return invalid();
   const value = parsed.value;
-  if (!isRecord(value) || !hasExactKeys(value, ["schema_id", "project_ref", "uploads", "next_cursor"]) ||
-    value.schema_id !== UPLOAD_LIST_SCHEMA_ID || value.project_ref !== projectRef ||
-    !Array.isArray(value.uploads) || value.uploads.length > pagination.limit ||
-    !(value.next_cursor === null || isUploadListCursor(value.next_cursor))) return invalid();
+  if (!success.validate(value) ||
+    value.project_ref !== projectRef || value.uploads.length > pagination.limit) return invalid();
   const uploads = parseUniqueArrayItems(value.uploads, parseUploadMetadata, (item) => item.uploadRef);
   if (uploads === undefined || uploads.some((item) => item.projectRef !== projectRef)) return invalid();
-  return { status: "success", httpStatus: 200, response: { uploads, nextCursor: value.next_cursor } };
+  return { status: "success", httpStatus: success.status, response: {
+    uploads,
+    nextCursor: value.next_cursor as UploadListCursor | null
+  } };
 }

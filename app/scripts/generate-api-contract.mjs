@@ -1,5 +1,5 @@
 import { readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 
 import Ajv2020 from "ajv/dist/2020.js";
 import { _ } from "ajv/dist/compile/codegen/index.js";
@@ -11,75 +11,101 @@ import {
   buildApiContractModel,
   projectOpenApiForTypeGeneration
 } from "./api-contract-model.mjs";
+import { buildUserSigningContractModel } from "./user-signing-contract-model.mjs";
 import {
   renderOperation,
   renderRootContract,
   renderSchemaFacts,
-  renderValidatorDeclarations
+  renderInlineValidatorDeclaration,
+  renderSchemaValidatorDeclaration,
+  renderUserSigningContract,
+  validatorModuleBasename
 } from "./render-api-contract.mjs";
 
 const options = parseOptions(process.argv.slice(2));
 const snapshotPath = resolve(options.snapshot ?? "../api-contract/nmr_api_public.v1.json");
-const outputDirectory = resolve(options.output ?? "src/api/generated");
+const outputDirectory = resolve(options.output ?? "src/generated/nmr-api");
 const checkOnly = options.check;
 
 const snapshotText = await readFile(snapshotPath, "utf8");
 const snapshot = JSON.parse(snapshotText);
 const model = buildApiContractModel(snapshot);
+const userSigningSnapshotPath = resolve(
+  dirname(snapshotPath),
+  "user_private_signing.v1.schema.json"
+);
+const userSigningModel = buildUserSigningContractModel(
+  JSON.parse(await readFile(userSigningSnapshotPath, "utf8"))
+);
 const generatedTypes = `${astToString(
   await openapiTS(projectOpenApiForTypeGeneration(snapshot), { alphabetize: true })
 ).trimEnd()}\n`;
-const ajv = new Ajv2020({
-  code: { esm: true, source: true },
-  strict: true,
-  // OpenAPI uses conditional `required` branches against properties declared
-  // by their enclosing object. JSON Schema permits that shape.
-  strictRequired: false,
-  // Composed schemas may apply object keywords beside an object-valued $ref.
-  strictTypes: false
-});
-addFormats(ajv);
-ajv.addKeyword({
-  keyword: "x-nmr-max-utf8-bytes",
-  type: "string",
-  schemaType: "number",
-  code(context) {
-    const { data, schemaCode } = context;
-    context.fail(_`new TextEncoder().encode(${data}).byteLength > ${schemaCode}`);
-  }
-});
+const publicAjv = createAjv();
 for (const [schemaId, schema] of Object.entries(model.validatorSchemas)) {
-  ajv.addSchema(schema, schemaId);
+  publicAjv.addSchema(schema, schemaId);
 }
 for (const { schemaId, schema } of Object.values(model.inlineValidatorSchemas)) {
-  ajv.addSchema(schema, schemaId);
+  publicAjv.addSchema(schema, schemaId);
 }
+const userSigningAjv = createAjv();
+userSigningAjv.addSchema(
+  userSigningModel.validator.schema,
+  userSigningModel.validator.schemaId
+);
 const outputs = new Map([
   ["public-api.d.ts", generatedTypes],
-  ["root-contract.ts", renderRootContract(model.root)]
+  ["root-contract.ts", renderRootContract(model.root)],
+  ["user-signing-contract.ts", renderUserSigningContract(
+    userSigningModel.facts,
+    userSigningModel.validator.exportName
+  )]
 ]);
 for (const operation of model.operations) {
   outputs.set(`operation-${operation.operationId}.ts`, renderOperation(operation));
 }
 const schemaIds = Object.keys(model.validatorSchemas).sort();
-const validatorExports = Object.fromEntries(schemaIds.map((schemaId) => {
+const validatorDescriptors = schemaIds.map((schemaId) => {
   const schemaName = schemaId.slice("urn:nmr-gui:generated:".length);
-  return [`validate${schemaName}`, schemaId];
-}));
-for (const [exportName, { schemaId }] of Object.entries(model.inlineValidatorSchemas)) {
-  validatorExports[exportName] = schemaId;
+  const exportName = `validate${schemaName}`;
+  return {
+    ajv: publicAjv,
+    declaration: renderSchemaValidatorDeclaration(schemaName),
+    exportName,
+    moduleName: validatorModuleBasename(exportName),
+    schemaId
+  };
+});
+for (const [exportName, validator] of Object.entries(model.inlineValidatorSchemas)) {
+  validatorDescriptors.push({
+    ajv: publicAjv,
+    declaration: renderInlineValidatorDeclaration(exportName, validator),
+    exportName,
+    moduleName: validatorModuleBasename(exportName),
+    schemaId: validator.schemaId
+  });
 }
-outputs.set(
-  "validators.js",
-  `${asEsm(standaloneCode(ajv, validatorExports)).trimEnd()}\n`
-);
-outputs.set(
-  "validators.d.ts",
-  renderValidatorDeclarations(
-    schemaIds.map((schemaId) => schemaId.slice("urn:nmr-gui:generated:".length)),
-    Object.entries(model.inlineValidatorSchemas).sort(([left], [right]) => left.localeCompare(right))
-  )
-);
+validatorDescriptors.push({
+  ajv: userSigningAjv,
+  declaration: renderInlineValidatorDeclaration(
+    userSigningModel.validator.exportName,
+    userSigningModel.validator
+  ),
+  exportName: userSigningModel.validator.exportName,
+  moduleName: validatorModuleBasename(userSigningModel.validator.exportName),
+  schemaId: userSigningModel.validator.schemaId
+});
+const validatorNames = validatorDescriptors.map(({ exportName }) => exportName);
+if (new Set(validatorNames).size !== validatorNames.length) {
+  throw new Error("Generated validator export names must be unique.");
+}
+for (const descriptor of validatorDescriptors.sort(({ exportName: left }, { exportName: right }) => left.localeCompare(right))) {
+  const { ajv, declaration, exportName, moduleName, schemaId } = descriptor;
+  outputs.set(
+    `${moduleName}.js`,
+    `${asEsm(standaloneCode(ajv, { [exportName]: schemaId })).trimEnd()}\n`
+  );
+  outputs.set(`${moduleName}.d.ts`, declaration);
+}
 for (const schemaId of schemaIds) {
   const schemaName = schemaId.slice("urn:nmr-gui:generated:".length);
   const facts = model.schemaFacts[schemaName];
@@ -141,6 +167,29 @@ function asEsm(source) {
     );
   }
   return converted;
+}
+
+function createAjv() {
+  const ajv = new Ajv2020({
+    code: { esm: true, source: true },
+    strict: true,
+    // OpenAPI uses conditional `required` branches against properties declared
+    // by their enclosing object. JSON Schema permits that shape.
+    strictRequired: false,
+    // Composed schemas may apply object keywords beside an object-valued $ref.
+    strictTypes: false
+  });
+  addFormats(ajv);
+  ajv.addKeyword({
+    keyword: "x-nmr-max-utf8-bytes",
+    type: "string",
+    schemaType: "number",
+    code(context) {
+      const { data, schemaCode } = context;
+      context.fail(_`new TextEncoder().encode(${data}).byteLength > ${schemaCode}`);
+    }
+  });
+  return ajv;
 }
 
 async function replaceFile(path, contents) {

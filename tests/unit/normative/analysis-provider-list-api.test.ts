@@ -5,7 +5,9 @@ import {
   runAnalysisProviderList,
   type SignedAnalysisProviderListRequest
 } from "../../../src/api/analysis-provider-list";
-import { ANALYSIS_PROVIDER_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  ANALYSIS_PROVIDER_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/analysis-provider-list";
 import { createApiClient } from "../../../src/api/client";
 import { analysisKindRef, projectRef } from "../helpers/public-api-refs";
 import { publicApiResponse } from "../helpers/public-api-response";

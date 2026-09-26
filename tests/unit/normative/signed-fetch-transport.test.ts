@@ -1,9 +1,8 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { publicApiResponse } from "../helpers/public-api-response";
 import { publicProblemBody, publicProblemResponse } from "../helpers/public-problem-response";
-import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
 
-const JOB_LIST_PROBLEMS = requirePublicApiOperation("/v1/jobs", "get");
+const JOB_LIST_PROBLEMS = JOB_LIST_OPERATION;
 
 import {
   executeSignedJsonFetch as executeSignedJsonFetchWithMethod,
@@ -13,13 +12,23 @@ import {
   type SignedGetRequest
 } from "../../../src/api/signed-fetch-transport";
 import {
-  getAuthenticationVerificationOperation,
-  getJobCancellationOperation,
-  getJobCreateOperation,
-  getJobDescriptionUpdateOperation,
-  getJobListOperation,
-  getJobProviderSelectionUpdateOperation
-} from "../../../src/api/contract";
+  AUTHENTICATION_VERIFICATION_OPERATION
+} from "../../../src/api/authentication-verification";
+import {
+  JOB_CANCELLATION_OPERATION
+} from "../../../src/api/job-cancellation";
+import {
+  JOB_CREATE_OPERATION
+} from "../../../src/api/job-create";
+import {
+  JOB_DESCRIPTION_UPDATE_OPERATION
+} from "../../../src/api/job-description-update";
+import {
+  JOB_LIST_OPERATION
+} from "../../../src/api/job-list";
+import {
+  JOB_PROVIDER_SELECTION_UPDATE_OPERATION
+} from "../../../src/api/job-provider-selection-update";
 import {
   signedTestGet,
   signedTestPatch,
@@ -44,7 +53,7 @@ function executeSignedJsonFetch(
   return executeSignedJsonFetchWithMethod(
     signedRequest,
     {
-      ...getJobListOperation(),
+      ...JOB_LIST_OPERATION,
       maxResponseBytes: options.maxResponseBytes ?? TEST_MAX_RESPONSE_BYTES
     },
     fetchImpl
@@ -59,7 +68,7 @@ function executeSignedNoContentFetch(
   return executeSignedNoContentFetchWithMethod(
     signedRequest,
     {
-      ...getAuthenticationVerificationOperation(),
+      ...AUTHENTICATION_VERIFICATION_OPERATION,
       method: signedRequest.signedRequest.method,
       success
     },
@@ -94,7 +103,7 @@ describe("signed fetch transport", () => {
     await expect(executeSignedJsonFetchWithMethod(
       request(),
       {
-        ...getJobListOperation(),
+        ...JOB_LIST_OPERATION,
         method: "PUT",
         maxResponseBytes: TEST_MAX_RESPONSE_BYTES
       },
@@ -104,7 +113,7 @@ describe("signed fetch transport", () => {
     await expect(executeSignedJsonFetchWithMethod(
       put,
       {
-        ...getJobListOperation(),
+        ...JOB_LIST_OPERATION,
         method: "POST",
         maxResponseBytes: TEST_MAX_RESPONSE_BYTES
       },
@@ -158,7 +167,7 @@ describe("signed fetch transport", () => {
     };
     await expect(executeSignedJsonFetchWithMethod(
       postRequest,
-      getJobCreateOperation(),
+      JOB_CREATE_OPERATION,
       fetchImpl
     )).rejects.toThrow("expected API origin");
     expect(fetchImpl).not.toHaveBeenCalled();
@@ -174,7 +183,7 @@ describe("signed fetch transport", () => {
     );
     await expect(executeSignedJsonFetchWithMethod(
       signed,
-      getJobDescriptionUpdateOperation(),
+      JOB_DESCRIPTION_UPDATE_OPERATION,
       fetchImpl
     )).rejects.toThrow(
       "must use application/json"
@@ -490,7 +499,7 @@ describe("signed fetch transport", () => {
 
     await executeSignedJsonFetchWithMethod(
       putRequest,
-      getJobCancellationOperation(),
+      JOB_CANCELLATION_OPERATION,
       fetchImpl
     );
 
@@ -514,7 +523,7 @@ describe("signed fetch transport", () => {
 
     await executeSignedJsonFetchWithMethod(
       putRequest,
-      getJobProviderSelectionUpdateOperation(),
+      JOB_PROVIDER_SELECTION_UPDATE_OPERATION,
       fetchImpl
     );
 
@@ -539,7 +548,7 @@ describe("signed fetch transport", () => {
     );
     await expect(executeSignedJsonFetchWithMethod(
       bodyfulCancellation,
-      getJobCancellationOperation(),
+      JOB_CANCELLATION_OPERATION,
       fetchImpl
     )).rejects.toThrow("must be bodyless");
 
@@ -548,7 +557,7 @@ describe("signed fetch transport", () => {
     );
     await expect(executeSignedJsonFetchWithMethod(
       bodylessUpdate,
-      getJobProviderSelectionUpdateOperation(),
+      JOB_PROVIDER_SELECTION_UPDATE_OPERATION,
       fetchImpl
     )).rejects.toThrow("must carry a JSON body");
     expect(fetchImpl).not.toHaveBeenCalled();
@@ -563,7 +572,7 @@ describe("signed fetch transport", () => {
     );
     await expect(executeSignedJsonFetchWithMethod(
       request,
-      getJobProviderSelectionUpdateOperation(),
+      JOB_PROVIDER_SELECTION_UPDATE_OPERATION,
       fetchImpl
     )).rejects.toThrow("must use application/json");
     expect(fetchImpl).not.toHaveBeenCalled();
@@ -681,7 +690,7 @@ describe("signed fetch transport", () => {
 
   it("preserves non-success Problems in the no-content lane", async () => {
     const response = publicProblemResponse(
-      requirePublicApiOperation(getAuthenticationVerificationOperation().pathTemplate, "get"),
+      AUTHENTICATION_VERIFICATION_OPERATION,
       401, { requestId: "request:test" }
     );
 
@@ -980,7 +989,7 @@ describe("signed fetch transport", () => {
       executeSignedJsonFetchWithMethod(
         malformedRequest,
         {
-          ...getJobListOperation(),
+          ...JOB_LIST_OPERATION,
           method: "GET",
           maxResponseBytes: TEST_MAX_RESPONSE_BYTES
         },

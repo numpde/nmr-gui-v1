@@ -16,7 +16,9 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-analysis-result-read";
 import type { AnalysisResultListItem } from "../../../src/api/job-analysis-result-list";
 import type { JobAnalysisResultReadSuccess } from "../../../src/api/job-analysis-result-read";
 import { requireJobRef } from "../../../src/api/job-ref";

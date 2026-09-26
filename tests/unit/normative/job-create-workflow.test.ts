@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  JOB_CREATE_RESPONSE_SCHEMA_ID,
+  JOB_CREATE_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-create";
+import {
   JOB_READ_RESPONSE_SCHEMA_ID
-} from "../../../src/api/contract";
+} from "../../../src/api/job-read";
 import { requireJobDescription } from "../../../src/api/job-description";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireOperationRef } from "../../../src/api/operation-ref";

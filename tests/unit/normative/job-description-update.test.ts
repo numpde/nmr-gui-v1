@@ -1,5 +1,4 @@
 import { publicProblemResponse } from "../helpers/public-problem-response";
-import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
 import { mutationEvidenceChecks } from "../helpers/mutation-evidence-checks";
 import { describe, expect, it, vi } from "vitest";
 import { publicApiResponse } from "../helpers/public-api-response";
@@ -7,9 +6,9 @@ import { publicApiResponse } from "../helpers/public-api-response";
 import { createApiClient } from "../../../src/api/client";
 import {
   JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID,
-  getJobDescriptionUpdateOperation,
+  JOB_DESCRIPTION_UPDATE_OPERATION,
   isDefinitiveJobDescriptionUpdateRejectionStatus
-} from "../../../src/api/contract";
+} from "../../../src/api/job-description-update";
 import {
   buildJobDescriptionUpdateUrl,
   buildUnsignedJobDescriptionUpdateBody,
@@ -99,14 +98,14 @@ describe("Job-description update", () => {
   });
 
   it("derives one content-bearing PATCH from the public contract", () => {
-    const operation = getJobDescriptionUpdateOperation();
+    const operation = JOB_DESCRIPTION_UPDATE_OPERATION;
     expect(operation).toMatchObject({
       method: "PATCH",
       pathTemplate: "/v1/jobs/{job_ref}",
       maxResponseBytes: 65_536
     });
     expect(Object.isFrozen(operation)).toBe(true);
-    expect(getJobDescriptionUpdateOperation()).toBe(operation);
+    expect(JOB_DESCRIPTION_UPDATE_OPERATION).toBe(operation);
     expect(buildJobDescriptionUpdateUrl(API_CLIENT, { jobRef: JOB_REF }))
       .toBe("https://api.example.test/v1/jobs/job:one");
     expect(BODY).toBe(
@@ -181,7 +180,7 @@ describe("Job-description update", () => {
 
     await expect(runJobDescriptionUpdate(
       await request(),
-      vi.fn(async () => publicProblemResponse(requirePublicApiOperation(getJobDescriptionUpdateOperation().pathTemplate, "patch"), 403))
+      vi.fn(async () => publicProblemResponse(JOB_DESCRIPTION_UPDATE_OPERATION, 403))
     )).resolves.toMatchObject({
       status: "rejected",
       httpStatus: 403
@@ -241,4 +240,4 @@ describe("Job-description update", () => {
   });
 });
 
-mutationEvidenceChecks(getJobDescriptionUpdateOperation(), request, runJobDescriptionUpdate);
+mutationEvidenceChecks(JOB_DESCRIPTION_UPDATE_OPERATION, request, runJobDescriptionUpdate, isDefinitiveJobDescriptionUpdateRejectionStatus);

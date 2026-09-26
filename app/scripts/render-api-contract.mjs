@@ -3,9 +3,9 @@ export function renderOperation(operation) {
     ...operation.validators.map(({ exportName }) => exportName),
     ...operation.problems.map(({ validatorExportName }) => validatorExportName)
   ])];
-  const imports = validatorNames.length === 0
-    ? ""
-    : `import { ${validatorNames.join(", ")} } from "./validators.js";`;
+  const imports = validatorNames.map((validatorName) =>
+    `import { ${validatorName} } from "./${validatorModuleBasename(validatorName)}.js";`
+  ).join("\n");
   const fields = [
     `operationId: ${JSON.stringify(operation.operationId)}`,
     `routeName: ${JSON.stringify(operation.routeName)}`,
@@ -47,18 +47,16 @@ export function renderOperation(operation) {
     ? `    Object.freeze({ status: ${success.status}, kind: "empty" })`
     : `    Object.freeze({ status: ${success.status}, kind: "json", schemaName: ${JSON.stringify(success.schemaName)}, validate: validate${success.schemaName} })`
   ).join(",\n");
-  fields.push(`successes: Object.freeze([\n${successes}\n  ])`);
+  fields.push(`successes: Object.freeze([\n${successes}\n  ] as const)`);
   return `${imports}\n\nexport const operation = Object.freeze({\n${fields.map((field) => `  ${field}`).join(",\n")}\n});\n`;
 }
 
-export function renderValidatorDeclarations(schemaNames, inlineValidators) {
-  const declarations = schemaNames.map((schemaName) =>
-    `export declare const validate${schemaName}: (value: unknown) => value is components["schemas"][${JSON.stringify(schemaName)}];`
-  );
-  const inlineDeclarations = inlineValidators.map(([name, validator]) =>
-    `export declare const ${name}: (value: unknown) => value is ${validator.valueType === "string" ? "string" : "Record<string, unknown>"};`
-  );
-  return `import type { components } from "./public-api";\n\n${[...declarations, ...inlineDeclarations].join("\n")}\n`;
+export function renderSchemaValidatorDeclaration(schemaName) {
+  return `import type { components } from "./public-api";\n\nexport declare const validate${schemaName}: (value: unknown) => value is components["schemas"][${JSON.stringify(schemaName)}];\n`;
+}
+
+export function renderInlineValidatorDeclaration(name, validator) {
+  return `export declare const ${name}: (value: unknown) => value is ${validator.valueType === "string" ? "string" : "Record<string, unknown>"};\n`;
 }
 
 export function renderSchemaFacts(facts) {
@@ -67,4 +65,12 @@ export function renderSchemaFacts(facts) {
 
 export function renderRootContract(root) {
   return `export const rootContract = Object.freeze(${JSON.stringify(root)} as const);\n`;
+}
+
+export function renderUserSigningContract(facts, validatorExportName) {
+  return `import { ${validatorExportName} } from "./${validatorModuleBasename(validatorExportName)}.js";\n\nexport const userSigningContract = Object.freeze({\n  algorithm: ${JSON.stringify(facts.algorithm)},\n  consumedDocumentKeys: Object.freeze(${JSON.stringify(facts.consumedDocumentKeys)}),\n  credentialRef: Object.freeze(${JSON.stringify(facts.credentialRef)}),\n  principalRef: Object.freeze(${JSON.stringify(facts.principalRef)}),\n  schemaId: ${JSON.stringify(facts.schemaId)},\n  validateDocument: ${validatorExportName}\n} as const);\n`;
+}
+
+export function validatorModuleBasename(exportName) {
+  return `validator-${exportName}`;
 }

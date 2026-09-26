@@ -1,8 +1,8 @@
+import { UPLOAD_FINALIZE_OPERATION, UPLOAD_PUBLISH_CAPABILITY_OPERATION } from "../../../src/api/upload-transfer-api";
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { publicProblemBody } from "../helpers/public-problem-response";
-import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
 import { signedJsonMutationFailure } from "../../../src/api/signed-json-mutation-failure";
 import { ColumnUploadTransfer } from "../../../src/features/workspace/ColumnUploadTransfer";
 import { createUploadTransferController } from "../../../src/features/workspace/upload-transfer-controller";
@@ -155,7 +155,7 @@ it("requires diagnosis of a disclosed finalization cleanup failure without inven
   const finalizing = controller.advance(reserved, { kind: "finalize", upload: {
     uploadRef: ref, projectRef: scope.projectRef, byteLength: 3, createdAt: "2026-09-09T00:00:00Z"
   } })!;
-  const problem = publicProblemBody(requirePublicApiOperation("/v1/uploads/{upload_ref}/finalize", "post"), 503, {
+  const problem = publicProblemBody(UPLOAD_FINALIZE_OPERATION, 503, {
     type: "urn:nmr-api:problem:service-unavailable", code: "upload_finalize_storage_cleanup_unconfirmed",
     // nmr_api/problem_mapping.py: upload_control_inspect_effect_uncertain mapping.
     detail: "This attempt did not finalize the Upload because the storage service could not confirm that storage cleanup completed durably. " +
@@ -201,7 +201,7 @@ it.each([
   } })!;
   const publication = code.startsWith("upload_publish_");
   const attempt = publication ? publishing : controller.recordPublicationSuccess(publishing)!;
-  const problem = publicProblemBody(requirePublicApiOperation(publication ? "/v1/uploads/{upload_ref}/publish-capability" : "/v1/uploads/{upload_ref}/finalize", "post"), 409, { code, detail });
+  const problem = publicProblemBody(publication ? UPLOAD_PUBLISH_CAPABILITY_OPERATION : UPLOAD_FINALIZE_OPERATION, 409, { code, detail });
   controller.recordFailure(attempt, signedJsonMutationFailure({ kind: "problem", httpStatus: 409,
     problemSource: "problem-json", problem }, () => true, publication ? "File upload authorization" : "Upload finalization"));
   const view = render(<ColumnUploadTransfer reportIssue={vi.fn()} onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);

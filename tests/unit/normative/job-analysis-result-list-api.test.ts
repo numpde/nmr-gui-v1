@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
-import { JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-analysis-result-list";
 import {
   buildJobAnalysisResultListUrl,
   runJobAnalysisResultList,

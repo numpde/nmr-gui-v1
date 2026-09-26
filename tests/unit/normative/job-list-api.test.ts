@@ -1,11 +1,14 @@
+import { JOB_LIST_OPERATION } from "../../../src/api/job-list";
 import { projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
 import {
-  JOB_CREATE_RESPONSE_SCHEMA_ID,
+  JOB_CREATE_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-create";
+import {
   JOB_LIST_RESPONSE_SCHEMA_ID
-} from "../../../src/api/contract";
+} from "../../../src/api/job-list";
 import {
   buildJobListUrl,
   runJobList,
@@ -14,7 +17,6 @@ import {
 import { testJobListCursor } from "../helpers/list-cursor-token";
 import { publicApiResponse } from "../helpers/public-api-response";
 import { publicProblemBody, publicProblemResponse } from "../helpers/public-problem-response";
-import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
 import { signedTestGet } from "../helpers/signed-request";
 
 const apiClient = createApiClient({
@@ -585,7 +587,7 @@ describe("job-list API transport", () => {
   });
 
   it("distinguishes authentication failure from authorization denial", async () => {
-    const operation = requirePublicApiOperation("/v1/jobs", "get");
+    const operation = JOB_LIST_OPERATION;
     const authFailure = vi.fn(async () => publicProblemResponse(operation, 401, { requestId: "req-401" }));
     const authorizationDenied = vi.fn(async () => publicProblemResponse(operation, 403, { requestId: "req-403" }));
 

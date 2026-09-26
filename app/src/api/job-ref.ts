@@ -1,4 +1,4 @@
-import { validateJobRef } from "./generated/validators.js";
+import { validateJobRef } from "../generated/nmr-api/validator-validateJobRef.js";
 
 const JOB_REF_RANDOM_BYTES = 16;
 const JOB_REF_PREFIX = "job:";

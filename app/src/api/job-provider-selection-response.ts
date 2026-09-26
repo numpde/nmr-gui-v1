@@ -1,20 +1,37 @@
-import { hasExactKeys, isRecord, parseUniqueArrayItems } from "../protocol/object-shape";
+import { parseUniqueArrayItems } from "../protocol/object-shape";
 import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
-
-import {
-  canonicalJobProviderSelection,
-  JOB_PROVIDER_SELECTION_MAX_ITEMS,
-  JOB_PROVIDER_SELECTION_RESPONSE_KEYS,
-  JOB_PROVIDER_SELECTION_RESPONSE_SCHEMA_ID
-} from "./contract";
+import { schema as selectionSchema } from "../generated/nmr-api/schema-JobProviderSelection";
+import { schema as responseSchema } from "../generated/nmr-api/schema-JobProviderSelectionResponseV1";
 import { isProviderRef, type ProviderRef } from "./provider-ref";
+
+export const JOB_PROVIDER_SELECTION_MAX_ITEMS = selectionSchema.maxItems;
+export const JOB_PROVIDER_SELECTION_RESPONSE_SCHEMA_ID = responseSchema.schemaId;
+
+export function canonicalJobProviderSelection(
+  values: readonly unknown[]
+): readonly ProviderRef[] {
+  if (values.length > JOB_PROVIDER_SELECTION_MAX_ITEMS) {
+    throw new Error("Job-provider selection exceeds the API contract limit.");
+  }
+  const refs: ProviderRef[] = [];
+  const seen = new Set<ProviderRef>();
+  for (const value of values) {
+    if (!isProviderRef(value) || seen.has(value)) {
+      throw new Error("Job-provider selection must contain unique valid provider refs.");
+    }
+    seen.add(value);
+    refs.push(value);
+  }
+  return Object.freeze(refs.sort());
+}
 
 /** Returns a canonical provider set, or undefined for any malformed response. */
 export function parseJobProviderSelectionResponse(
-  bodyText: string
+  bodyText: string,
+  validate: (value: unknown) => value is { provider_refs: readonly unknown[] }
 ): readonly ProviderRef[] | undefined {
   const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
-  if (!parsed.ok || !isSelectionEnvelope(parsed.value)) return undefined;
+  if (!parsed.ok || !validate(parsed.value)) return undefined;
   const providerRefs = parseUniqueArrayItems(
     parsed.value.provider_refs,
     (value) => isProviderRef(value) ? value : undefined,
@@ -25,14 +42,4 @@ export function parseJobProviderSelectionResponse(
   return providerRefs === undefined
     ? undefined
     : canonicalJobProviderSelection(providerRefs);
-}
-
-function isSelectionEnvelope(
-  value: unknown
-): value is Record<string, unknown> & { provider_refs: unknown[] } {
-  return isRecord(value) &&
-    hasExactKeys(value, JOB_PROVIDER_SELECTION_RESPONSE_KEYS) &&
-    value.schema_id === JOB_PROVIDER_SELECTION_RESPONSE_SCHEMA_ID &&
-    Array.isArray(value.provider_refs) &&
-    value.provider_refs.length <= JOB_PROVIDER_SELECTION_MAX_ITEMS;
 }

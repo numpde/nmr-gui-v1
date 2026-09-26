@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildAnalysisKindListPath,
-  getAnalysisKindListOperation,
+  ANALYSIS_KIND_LIST_OPERATION,
   parseAnalysisKindListRequestUrl
-} from "../../../src/api/contract";
+} from "../../../src/api/analysis-kind-list";
 import type { AnalysisKindListCursorToken } from "../../../src/api/list-cursor-token";
 import {
   type ProjectRef
@@ -15,7 +15,7 @@ import { testAnalysisKindListCursor } from "../helpers/list-cursor-token";
 describe("analysis-kind-list API contract helper", () => {
   const testProjectRef = projectRef("project:alpha");
   it("selects the reviewed signed bodyless operation and closed response", () => {
-    expect(getAnalysisKindListOperation()).toMatchObject({
+    expect(ANALYSIS_KIND_LIST_OPERATION).toMatchObject({
       method: "GET",
       pathTemplate: "/v1/analysis-kinds",
       maxResponseBytes: 262_144

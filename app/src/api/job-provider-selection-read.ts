@@ -1,10 +1,8 @@
 import type { ApiClient } from "./client";
-import {
-  buildJobProviderSelectionReadPath,
-  getJobProviderSelectionReadOperation,
-  parseJobProviderSelectionReadRequestUrl,
-  type JobProviderSelectionReadPath
-} from "./contract";
+import { operation as generatedOperation } from "../generated/nmr-api/operation-jobProviderSelectionRead";
+import { apiOperation, singleJsonSuccess } from "./public-operation-contract";
+import { parseLiteralPathParameter } from "./literal-path-parameter";
+import { isJobRef, requireJobRef, type JobRef } from "./job-ref";
 import type { ProviderRef } from "./provider-ref";
 import { parseJobProviderSelectionResponse } from "./job-provider-selection-response";
 import {
@@ -18,7 +16,10 @@ import {
   type SignedReadFailureMessages
 } from "./signed-read-failure";
 
-export type { JobProviderSelectionReadPath } from "./contract";
+export type JobProviderSelectionReadPath = { jobRef: JobRef };
+export const JOB_PROVIDER_SELECTION_READ_OPERATION = apiOperation(generatedOperation);
+const operation = JOB_PROVIDER_SELECTION_READ_OPERATION;
+const success = singleJsonSuccess(generatedOperation);
 export type SignedJobProviderSelectionReadRequest = SignedGetRequest;
 
 export type JobProviderSelectionReadSuccess = Readonly<{
@@ -44,11 +45,27 @@ export function buildJobProviderSelectionReadUrl(
   return apiClient.url(buildJobProviderSelectionReadPath(path));
 }
 
+export function buildJobProviderSelectionReadPath(path: JobProviderSelectionReadPath): `/${string}` {
+  return generatedOperation.pathTemplate.replace(
+    "{job_ref}", requireJobRef("Job reference", path.jobRef)
+  ) as `/${string}`;
+}
+
+export function parseJobProviderSelectionReadRequestUrl(url: string): JobProviderSelectionReadPath {
+  const parsed = new URL(url);
+  const jobRef = parseLiteralPathParameter(
+    parsed.pathname, generatedOperation.pathTemplate, "{job_ref}", isJobRef
+  );
+  if (parsed.search !== "" || parsed.hash !== "" || jobRef === undefined) {
+    throw new Error("Signed Job-provider-selection read must contain valid literal Job path scope.");
+  }
+  return { jobRef };
+}
+
 export async function runJobProviderSelectionRead(
   request: SignedJobProviderSelectionReadRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobProviderSelectionReadResult> {
-  const operation = getJobProviderSelectionReadOperation();
   parseJobProviderSelectionReadRequestUrl(request.signedRequest.url);
   const result = await executeSignedJsonFetch(request, operation, fetchImpl);
   if (result.kind !== "response") {
@@ -61,12 +78,12 @@ function decodeJobProviderSelectionRead(
   httpStatus: number,
   bodyText: string
 ): JobProviderSelectionReadResult {
-  if (httpStatus !== 200) return malformedSuccess(httpStatus);
-  const providerRefs = parseJobProviderSelectionResponse(bodyText);
+  if (httpStatus !== success.status) return malformedSuccess(httpStatus);
+  const providerRefs = parseJobProviderSelectionResponse(bodyText, success.validate);
   if (providerRefs === undefined) return malformedSuccess(httpStatus);
   return Object.freeze({
     status: "success",
-    httpStatus: 200,
+    httpStatus: success.status,
     response: Object.freeze({
       providerRefs
     })

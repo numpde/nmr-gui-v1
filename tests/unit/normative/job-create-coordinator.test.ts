@@ -2,9 +2,11 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
 import {
-  JOB_CREATE_RESPONSE_SCHEMA_ID,
+  JOB_CREATE_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-create";
+import {
   JOB_READ_RESPONSE_SCHEMA_ID
-} from "../../../src/api/contract";
+} from "../../../src/api/job-read";
 import type { JobCreateResult, SignedJobCreateRequest } from "../../../src/api/job-create";
 import type { JobReadResult } from "../../../src/api/job-read";
 import { requireJobDescription } from "../../../src/api/job-description";

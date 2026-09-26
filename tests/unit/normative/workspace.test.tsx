@@ -46,7 +46,9 @@ import type {
   JobStateUpdateResult,
   SignedJobStateUpdateRequest
 } from "../../../src/api/job-state-update";
-import { JOB_STATE_UPDATE_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  JOB_STATE_UPDATE_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-state-update";
 import type {
   JobDeletionResult,
   SignedJobDeletionRequest
@@ -85,16 +87,32 @@ import type {
 } from "../../../src/api/job-provider-selection-update";
 import type { ProjectListResult } from "../../../src/api/project-list";
 import {
-  ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
-  JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
-  JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
-  JOB_CANCELLATION_RESPONSE_SCHEMA_ID,
-  JOB_CREATE_RESPONSE_SCHEMA_ID,
-  JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID,
-  JOB_LIST_RESPONSE_SCHEMA_ID,
-  JOB_READ_RESPONSE_SCHEMA_ID,
+  ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/analysis-kind-list";
+import {
+  JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-analysis-result-list";
+import {
+  JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-analysis-result-read";
+import {
+  JOB_CANCELLATION_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-cancellation";
+import {
+  JOB_CREATE_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-create";
+import {
+  JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-description-update";
+import {
+  JOB_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-list";
+import {
+  JOB_READ_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-read";
+import {
   PROJECT_LIST_RESPONSE_SCHEMA_ID
-} from "../../../src/api/contract";
+} from "../../../src/api/project-list";
 import type { AnalysisKindListResult } from "../../../src/api/analysis-kind-list";
 import type {
   AnalysisProviderListItem,
@@ -1809,7 +1827,8 @@ describe("Workspace credential and signed workflows", () => {
         project_ref: "project:alpha",
         analysis_kind_ref: "nmr",
         description: "Proton reference calculation",
-        specification: JSON.stringify({ charge: 0, basis: "sto-3g" })
+        specification: JSON.stringify({ charge: 0, basis: "sto-3g" }),
+        state: "closed"
       })
     });
     const createSigningMaterial = signSigningMaterial.mock.calls.find(
@@ -1841,7 +1860,8 @@ describe("Workspace credential and signed workflows", () => {
             project_ref: "project:alpha",
             analysis_kind_ref: "nmr",
             description: "Proton reference calculation",
-            specification: JSON.stringify({ charge: 0, basis: "sto-3g" })
+            specification: JSON.stringify({ charge: 0, basis: "sto-3g" }),
+            state: "closed"
           })
         }),
         expectedApiOrigin: "https://api.example.test",
@@ -3695,7 +3715,7 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", {
       name: "Load more analysis kinds"
     }));
-    expect(runAnalysisKindList).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(runAnalysisKindList).toHaveBeenCalledTimes(2));
     act(staleCompoundEdit);
     expect(within(panel).queryByRole("button", {
       name: "Cancel editing"

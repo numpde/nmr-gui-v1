@@ -1,7 +1,8 @@
 /** Owns the canonical, entropy-checked wire value used as a request nonce. */
 import { base64UrlDecode, base64UrlEncode } from "./encoding";
+import { rootContract } from "../generated/nmr-api/root-contract";
 
-const MINIMUM_NONCE_BYTES = 16;
+const MINIMUM_NONCE_BYTES = rootContract.signatureProfile.minimum_nonce_bytes;
 declare const REQUEST_NONCE_TYPE: unique symbol;
 
 export type RequestNonce = string & { readonly [REQUEST_NONCE_TYPE]: true };

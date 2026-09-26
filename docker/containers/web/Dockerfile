@@ -10,13 +10,9 @@ WORKDIR /app
 
 COPY app/package.json ./
 COPY --from=npm_deps /app/node_modules ./node_modules
-COPY app/scripts ./scripts
 COPY app/index.html app/tsconfig.json app/vite.config.ts ./
 COPY app/public ./public
 COPY app/src ./src
-COPY api-contract /api-contract
-COPY tests/unit/normative/api-contract-admission.test.ts ./tests/unit/normative/api-contract-admission.test.ts
-
 RUN npm run build
 
 FROM ${NGINX_IMAGE}

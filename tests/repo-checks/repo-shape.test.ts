@@ -905,6 +905,7 @@ describe("repository shape", () => {
       "config",
       "diagnostics",
       "features",
+      "generated",
       "protocol",
       "styles",
       "ui"
@@ -985,15 +986,52 @@ describe("repository shape", () => {
       sourceFiles().filter((relativePath) =>
         readRepoFile(relativePath).includes("nmr_api_public.v1.json")
       )
-    ).toEqual(["app/src/api/public-contract-source.ts"]);
+    ).toEqual([]);
     expect(
       walk("tests/unit")
         .filter((relativePath) => relativePath.endsWith(".ts"))
         .filter((relativePath) =>
           readRepoFile(relativePath).includes("nmr_api_public.v1.json")
         )
-    ).toEqual([]);
+    ).toEqual(["tests/unit/helpers/public-contract-fixture.ts"]);
     expect(observedApiAuthEdges).toEqual(admittedApiAuthEdges);
+  });
+
+  it("keeps generated NMR API facts behind transport and signing boundaries", () => {
+    for (const relativePath of sourceFiles().filter(
+      (file) => !file.startsWith("app/src/generated/nmr-api/")
+    )) {
+      const generatedImports = importSpecifiers(readRepoFile(relativePath))
+        .map((specifier) => resolvedSourceImport(relativePath, specifier))
+        .filter((specifier) =>
+          specifier?.startsWith("app/src/generated/nmr-api/") === true
+        );
+      if (generatedImports.length === 0) continue;
+
+      expect(
+        relativePath,
+        `${relativePath} must consume generated API facts only at a boundary`
+      ).toMatch(/^app\/src\/(?:api|auth)\//);
+      if (relativePath.startsWith("app/src/auth/")) {
+        const allowed = new Map([
+          ["app/src/auth/nonce.ts", ["app/src/generated/nmr-api/root-contract"]],
+          ["app/src/auth/rfc9421-signing.ts", ["app/src/generated/nmr-api/root-contract"]],
+          ["app/src/auth/timestamp.ts", ["app/src/generated/nmr-api/root-contract"]],
+          ["app/src/auth/user-signing-import-contract.ts", [
+            "app/src/generated/nmr-api/user-signing-contract"
+          ]]
+        ]);
+        expect(generatedImports).toEqual(allowed.get(relativePath));
+      }
+      if (relativePath.startsWith("app/src/api/")) {
+        expect(
+          readRepoFile(relativePath),
+          `${relativePath} must obtain versioned request and response validators from its exact generated operation`
+        ).not.toMatch(
+          /import\s*\{[^}]*\bvalidate[A-Za-z0-9_]+(?:Request|Response)V\d+\b[^}]*\}\s*from\s*["'][^"']*generated\/nmr-api\/(?:validators|validator-validate[A-Za-z0-9_]+(?:Request|Response)V\d+)\.js["']/s
+        );
+      }
+    }
   });
 
   it("imports the browser Workspace service composition only at the production entrypoint", () => {
@@ -1486,7 +1524,7 @@ describe("repository shape", () => {
       "app/src/styles/app.css",
       // Generated schema assertions can contain URL syntax as data (for
       // example, a required https scheme); they do not select browser assets.
-      ...sourceFiles().filter((file) => !file.startsWith("app/src/api/generated/"))
+      ...sourceFiles().filter((file) => !file.startsWith("app/src/generated/nmr-api/"))
     ];
     for (const relativePath of runtimeAssetFiles) {
       const source = readRepoFile(relativePath);
@@ -1527,7 +1565,7 @@ describe("repository shape", () => {
     const allowedWritableBindByCompose = new Map([
       [
         "docker/compose/api-contract.generate.yml",
-        "${API_CONTRACT_GENERATED_DIR:?missing_API_CONTRACT_GENERATED_DIR}:/app/src/api/generated"
+        "${API_CONTRACT_GENERATED_DIR:?missing_API_CONTRACT_GENERATED_DIR}:/app/src/generated/nmr-api"
       ],
       [
         "docker/compose/npm-deps.update-package-lock.yml",
@@ -1853,18 +1891,11 @@ describe("repository shape", () => {
       .filter((line) => line !== "" && !line.startsWith("#"));
     expect(dockerignoreLines).toEqual([
       "*",
-      "!api-contract/",
-      "!api-contract/nmr_api_public.v1.json",
-      "!api-contract/user_private_signing.v1.schema.json",
       "!app/",
       "!app/depiction-fixture/",
       "!app/depiction-fixture/**",
       "!app/index.html",
       "!app/package.json",
-      "!app/scripts/",
-      "!app/scripts/api-contract-model.mjs",
-      "!app/scripts/generate-api-contract.mjs",
-      "!app/scripts/render-api-contract.mjs",
       "!app/public/",
       "!app/public/about.css",
       "!app/public/about.html",
@@ -1872,10 +1903,6 @@ describe("repository shape", () => {
       "!app/vite.config.ts",
       "!app/src/",
       "!app/src/**",
-      "!tests/",
-      "!tests/unit/",
-      "!tests/unit/normative/",
-      "!tests/unit/normative/api-contract-admission.test.ts",
       "!docker/",
       "!docker/containers/",
       "!docker/containers/depiction-web/",
@@ -2606,17 +2633,9 @@ describe("repository shape", () => {
     }
   });
 
-  it("makes the contract snapshot available to TypeScript lanes without copying it under app", () => {
-    const devCompose = readRepoFile("docker/compose/dev.base.yml");
+  it("makes the contract snapshot available only to contract-aware validation lanes", () => {
     const unitCompose = readRepoFile("docker/compose/tests.unit.yml");
     const repoChecksCompose = readRepoFile("docker/compose/tests.repo-checks.yml");
-    const webDockerfile = readRepoFile("docker/containers/web/Dockerfile");
-
-    expectReadOnlyComposeBind(
-      composeServiceBlock(devCompose, "dev"),
-      "../../api-contract",
-      "/api-contract"
-    );
     expectReadOnlyComposeBind(
       composeServiceBlock(unitCompose, "unit-tests"),
       "${API_CONTRACT_SOURCE_DIR:?missing_API_CONTRACT_SOURCE_DIR}",
@@ -2627,7 +2646,6 @@ describe("repository shape", () => {
       "../../api-contract",
       "/api-contract"
     );
-    expect(webDockerfile).toContain("COPY api-contract /api-contract");
   });
 
   it("generates client contracts in one offline narrow-write lane", () => {
@@ -2635,7 +2653,7 @@ describe("repository shape", () => {
     const generate = composeServiceBlock(compose, "api-contract-generate");
     const output = {
       source: "${API_CONTRACT_GENERATED_DIR:?missing_API_CONTRACT_GENERATED_DIR}",
-      target: "/app/src/api/generated",
+      target: "/app/src/generated/nmr-api",
       createHostPath: "false"
     };
 
@@ -2667,65 +2685,45 @@ describe("repository shape", () => {
       .toContain("api-contract-generate npm run check:api-contract-generated");
   });
 
-  it("runs one application-graph contract admission before dev and web compilation", () => {
+  it("keeps raw API contracts and generators out of application runtime builds", () => {
     const packageJson = JSON.parse(readRepoFile("app/package.json")) as {
       scripts: Record<string, string>;
     };
-    const admissionCommand = "npm run check:api-contract-admission";
-    const generatedCommand = "npm run check:api-contract-generated";
-    const admissionTest =
-      "tests/unit/normative/api-contract-admission.test.ts";
-    expect(packageJson.scripts["check:api-contract-admission"]).toBe(
-      `vitest run --config vite.config.ts ${admissionTest}`
-    );
+    expect(packageJson.scripts).not.toHaveProperty("check:api-contract-admission");
     for (const scriptName of ["dev", "build"] as const) {
-      const commands = packageJson.scripts[scriptName]
-        ?.split("&&")
-        .map((command) => command.trim());
-      expect(commands?.filter((command) => command === admissionCommand))
-        .toHaveLength(1);
-      expect(commands?.filter((command) => command === generatedCommand))
-        .toHaveLength(1);
-      expect(commands?.indexOf(generatedCommand)).toBeLessThan(
-        commands?.indexOf(admissionCommand) ?? -1
-      );
-      expect(commands?.indexOf(admissionCommand)).toBeLessThan(
-        commands?.findIndex((command) => /^vite(?:\s|$)/.test(command)) ?? -1
+      expect(packageJson.scripts[scriptName]).not.toMatch(
+        /api-contract|tests\/unit|vitest/
       );
     }
 
     const devCompose = readRepoFile("docker/compose/dev.base.yml");
-    expectReadOnlyComposeBind(
-      composeServiceBlock(devCompose, "dev"),
-      "../../app/scripts",
-      "/app/scripts"
+    expect(composeServiceBlock(devCompose, "dev")).not.toMatch(
+      /api-contract|app\/scripts|tests\/unit/
     );
-    expectReadOnlyComposeBind(
-      composeServiceBlock(devCompose, "dev"),
-      `../../${admissionTest}`,
-      `/app/${admissionTest}`
-    );
-    expect(devCompose).not.toContain("../../tests:/app/tests");
 
-    const dockerignoreTestEntries = readRepoFile(".dockerignore")
-      .split("\n")
-      .filter((line) => line.startsWith("!tests"));
-    expect(dockerignoreTestEntries).toEqual([
-      "!tests/",
-      "!tests/unit/",
-      "!tests/unit/normative/",
-      `!${admissionTest}`
-    ]);
+    const dockerignore = readRepoFile(".dockerignore");
+    expect(dockerignore).not.toMatch(/^!api-contract(?:\/|$)/m);
+    expect(dockerignore).not.toMatch(/^!app\/scripts(?:\/|$)/m);
+    expect(dockerignore).not.toMatch(/^!tests(?:\/|$)/m);
 
     const webDockerfile = readRepoFile("docker/containers/web/Dockerfile");
-    expect(webDockerfile).toContain("COPY app/scripts ./scripts");
-    const admissionCopy =
-      `COPY ${admissionTest} ./tests/unit/normative/api-contract-admission.test.ts`;
-    expect(webDockerfile).toContain(admissionCopy);
-    expect(webDockerfile.indexOf(admissionCopy)).toBeLessThan(
-      webDockerfile.indexOf("RUN npm run build")
-    );
-    expect(webDockerfile).not.toContain("COPY tests ./tests");
+    expect(webDockerfile).not.toMatch(/api-contract|app\/scripts|COPY tests/);
+
+    const makefile = readRepoFile("Makefile");
+    for (const target of [
+      "dev/up",
+      "dev/solo/up",
+      "integration/dev-local/up",
+      "integration/dev/up",
+      "integration/web/up",
+      "web/image/build-from-source",
+      "web/up"
+    ]) {
+      expect(
+        makePrerequisiteWordsForTarget(makefile, target),
+        `${target} must verify the generated contract before taking runtime locks`
+      ).toContain("api-contract/check-generated");
+    }
   });
 
   it("keeps container consumers on explicit identities and hardening", () => {
@@ -2966,7 +2964,6 @@ describe("repository shape", () => {
     expect(apiContractRecipe.match(/\$\$source_head:/g)).toHaveLength(2);
     expect(apiContractCheckRecipe.match(/\$\$source_head:/g)).toHaveLength(2);
     expect(apiContractRecipe).toContain('git -C "$(NMR_API_REPO)" show');
-    const admission = "npm run check:api-contract-admission";
     expect(apiContractRecipe).toContain(
       'API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_contract"'
     );
@@ -2975,13 +2972,13 @@ describe("repository shape", () => {
     );
     const generation = "run --rm --no-deps api-contract-generate";
     expect(apiContractRecipe).toContain(generation);
-    expect(apiContractRecipe).toContain(admission);
+    expect(apiContractRecipe).toContain("./node_modules/.bin/tsc --noEmit");
     const publication =
       '$(API_CONTRACT_ARTIFACT_PUBLISHER) "$$candidate_dir" "$(CURDIR)"';
     expect(apiContractRecipe.indexOf(generation)).toBeLessThan(
-      apiContractRecipe.indexOf(admission)
+      apiContractRecipe.indexOf("./node_modules/.bin/tsc --noEmit")
     );
-    expect(apiContractRecipe.indexOf(admission)).toBeLessThan(
+    expect(apiContractRecipe.indexOf("./node_modules/.bin/tsc --noEmit")).toBeLessThan(
       apiContractRecipe.indexOf(publication)
     );
     expect(apiContractRecipe).toContain(publication);

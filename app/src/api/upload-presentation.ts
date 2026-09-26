@@ -1,9 +1,7 @@
 /** Presentation constraints come from the Upload API contract for both create and download. */
-import { schema as uploadFilenameSchema } from "./generated/schema-UploadFilename";
-import {
-  validateUploadFilename,
-  validateUploadMediaType
-} from "./generated/validators.js";
+import { schema as uploadFilenameSchema } from "../generated/nmr-api/schema-UploadFilename";
+import { validateUploadFilename } from "../generated/nmr-api/validator-validateUploadFilename.js";
+import { validateUploadMediaType } from "../generated/nmr-api/validator-validateUploadMediaType.js";
 
 export const isUploadFilename = validateUploadFilename;
 export const isUploadMediaType = validateUploadMediaType;

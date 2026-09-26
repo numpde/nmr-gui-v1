@@ -1,4 +1,4 @@
-import { validateAnalysisKindName } from "./generated/validators.js";
+import { validateAnalysisKindName } from "../generated/nmr-api/validator-validateAnalysisKindName.js";
 
 export type AnalysisKindName = string;
 

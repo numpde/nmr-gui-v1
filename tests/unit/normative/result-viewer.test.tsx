@@ -10,7 +10,12 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID, JOB_READ_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-analysis-result-read";
+import {
+  JOB_READ_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-read";
 import type { JobAnalysisResultReadSuccess } from "../../../src/api/job-analysis-result-read";
 import type { JobReadSuccess } from "../../../src/api/job-read";
 import { requireJobRef } from "../../../src/api/job-ref";

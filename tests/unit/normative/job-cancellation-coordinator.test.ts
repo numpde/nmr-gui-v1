@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
-import { JOB_CANCELLATION_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  JOB_CANCELLATION_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-cancellation";
 import {
   buildJobCancellationUrl,
   type JobCancellationResult,

@@ -1,10 +1,14 @@
 import { useMemo, useState } from "react";
 
 import {
-  ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
-  JOB_LIST_RESPONSE_SCHEMA_ID,
+  ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/analysis-kind-list";
+import {
+  JOB_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-list";
+import {
   PROJECT_LIST_RESPONSE_SCHEMA_ID
-} from "../../../src/api/contract";
+} from "../../../src/api/project-list";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireOperationRef } from "../../../src/api/operation-ref";
 import { importClientSigningJson } from "../../../src/auth/client-signing-credential";

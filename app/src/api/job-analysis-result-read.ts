@@ -3,24 +3,14 @@ import {
   parseCanonicalBase64,
   type CanonicalBase64
 } from "../protocol/canonical-base64";
-import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
-import {
-  isSafeIntegerInRange
-} from "./api-scalars";
-import { isResultSchemaId, type ResultSchemaId } from "./result-schema-id";
-import type { AnalysisResultRef } from "./analysis-result-ref";
-import {
-  buildJobAnalysisResultReadPath,
-  getAnalysisResultMaxBytes,
-  getJobAnalysisResultReadOperation,
-  JOB_ANALYSIS_RESULT_READ_RESPONSE_KEYS,
-  JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
-  parseJobAnalysisResultReadRequestUrl,
-  type JobAnalysisResultReadPath
-} from "./contract";
+import type { ResultSchemaId } from "./result-schema-id";
+import { isAnalysisResultRef, type AnalysisResultRef } from "./analysis-result-ref";
+import { operation as generatedOperation } from "../generated/nmr-api/operation-jobAnalysisResultRead";
+import { apiOperation, singleJsonSuccess } from "./public-operation-contract";
+import { parseLiteralPathParameter } from "./literal-path-parameter";
 import {
   executeSignedJsonFetch,
   type SignedGetRequest
@@ -34,20 +24,22 @@ import {
   type SignedReadFailureMessages
 } from "./signed-read-failure";
 import {
-  isSha256Fingerprint,
   sha256Fingerprint,
   Sha256FingerprintUnavailableError,
   type Sha256Fingerprint
 } from "./sha256-fingerprint";
-import type { JobRef } from "./job-ref";
-import {
-  isExecutionAttemptRef,
-  type ExecutionAttemptRef
-} from "./execution-attempt-ref";
-import { isProviderRef, type ProviderRef } from "./provider-ref";
-import { isPublicDateTimeString } from "./public-date-time";
+import { isJobRef, requireJobRef, type JobRef } from "./job-ref";
+import type { ExecutionAttemptRef } from "./execution-attempt-ref";
+import type { ProviderRef } from "./provider-ref";
 
-export type { JobAnalysisResultReadPath } from "./contract";
+export type JobAnalysisResultReadPath = {
+  jobRef: JobRef;
+  analysisResultRef: AnalysisResultRef;
+};
+export const JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID = generatedOperation.responseSchemaId;
+export const JOB_ANALYSIS_RESULT_READ_OPERATION = apiOperation(generatedOperation);
+const operation = JOB_ANALYSIS_RESULT_READ_OPERATION;
+const generatedSuccess = singleJsonSuccess(generatedOperation);
 
 export type SignedJobAnalysisResultReadRequest = SignedGetRequest;
 
@@ -88,11 +80,45 @@ export function buildJobAnalysisResultReadUrl(
   return apiClient.url(buildJobAnalysisResultReadPath(path));
 }
 
+export function buildJobAnalysisResultReadPath(
+  input: JobAnalysisResultReadPath
+): `/${string}` {
+  const jobRef = requireJobRef("Job reference", input.jobRef);
+  if (!isAnalysisResultRef(input.analysisResultRef)) {
+    throw new Error("Analysis-result reference is required for the job-analysis-result-read path.");
+  }
+  return generatedOperation.pathTemplate
+    .replace("{job_ref}", jobRef)
+    .replace("{analysis_result_ref}", input.analysisResultRef) as `/${string}`;
+}
+
+export function parseJobAnalysisResultReadRequestUrl(
+  url: string
+): JobAnalysisResultReadPath {
+  const parsed = new URL(url);
+  const marker = "/{analysis_result_ref}";
+  const collectionTemplate = generatedOperation.pathTemplate.slice(0, -marker.length);
+  const separator = parsed.pathname.lastIndexOf("/");
+  const collectionPath = parsed.pathname.slice(0, separator);
+  const analysisResultRef = parsed.pathname.slice(separator + 1);
+  const jobRef = parseLiteralPathParameter(
+    collectionPath, collectionTemplate, "{job_ref}", isJobRef
+  );
+  if (!generatedOperation.pathTemplate.endsWith(marker) || parsed.search !== "" ||
+    parsed.hash !== "" || jobRef === undefined || analysisResultRef.includes("%") ||
+    !isAnalysisResultRef(analysisResultRef) ||
+    parsed.pathname !== generatedOperation.pathTemplate
+      .replace("{job_ref}", jobRef)
+      .replace("{analysis_result_ref}", analysisResultRef)) {
+    throw new Error("Signed Job-analysis-result-read request must contain valid literal result path scope.");
+  }
+  return { jobRef, analysisResultRef };
+}
+
 export async function runJobAnalysisResultRead(
   request: SignedJobAnalysisResultReadRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobAnalysisResultReadResult> {
-  const operation = getJobAnalysisResultReadOperation();
   const requestScope = parseJobAnalysisResultReadRequestUrl(request.signedRequest.url);
   const result = await executeSignedJsonFetch(
     request,
@@ -110,23 +136,14 @@ async function decodeSuccess(
   bodyText: string,
   requestScope: JobAnalysisResultReadPath
 ): Promise<JobAnalysisResultReadResult> {
-  if (httpStatus !== 200) return malformedSuccess(httpStatus);
+  if (httpStatus !== generatedSuccess.status) return malformedSuccess(httpStatus);
   const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
   if (!parsed.ok) return malformedSuccess(httpStatus);
   const value = parsed.value;
-  const maxResultBytes = getAnalysisResultMaxBytes();
   if (
-    !isRecord(value) ||
-    !hasExactKeys(value, JOB_ANALYSIS_RESULT_READ_RESPONSE_KEYS) ||
-    value.schema_id !== JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID ||
+    !generatedSuccess.validate(value) ||
     value.job_ref !== requestScope.jobRef ||
-    value.analysis_result_ref !== requestScope.analysisResultRef ||
-    !isExecutionAttemptRef(value.execution_attempt_ref) ||
-    !isProviderRef(value.provider_ref) ||
-    !isResultSchemaId(value.result_schema_id) ||
-    !isSha256Fingerprint(value.result_fingerprint) ||
-    !isSafeIntegerInRange(value.result_byte_length, 1, maxResultBytes) ||
-    !isPublicDateTimeString(value.created_at)
+    value.analysis_result_ref !== requestScope.analysisResultRef
   ) {
     return malformedSuccess(httpStatus);
   }
@@ -159,10 +176,10 @@ async function decodeSuccess(
       schemaId: JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
       jobRef: requestScope.jobRef,
       analysisResultRef: requestScope.analysisResultRef,
-      executionAttemptRef: value.execution_attempt_ref,
-      providerRef: value.provider_ref,
-      resultSchemaId: value.result_schema_id,
-      resultFingerprint: value.result_fingerprint,
+      executionAttemptRef: value.execution_attempt_ref as ExecutionAttemptRef,
+      providerRef: value.provider_ref as ProviderRef,
+      resultSchemaId: value.result_schema_id as ResultSchemaId,
+      resultFingerprint: value.result_fingerprint as Sha256Fingerprint,
       resultByteLength: value.result_byte_length,
       createdAt: value.created_at,
       canonicalResultBase64: canonicalResult

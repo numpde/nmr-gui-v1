@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { JOB_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  JOB_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-list";
 import { requireJobRef } from "../../../src/api/job-ref";
 import {
   createJobCancellationController,

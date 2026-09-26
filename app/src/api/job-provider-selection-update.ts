@@ -1,16 +1,15 @@
 import type { ApiClient } from "./client";
+import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
+import { utf8ByteLength } from "../protocol/unicode";
+import { operation as generatedOperation } from "../generated/nmr-api/operation-jobProviderSelectionUpdate";
+import { createMutationExecutionContract, singleJsonSuccess } from "./public-operation-contract";
+import { parseLiteralPathParameter } from "./literal-path-parameter";
 import {
-  buildJobProviderSelectionUpdateBody,
-  buildJobProviderSelectionUpdatePath,
-  getJobProviderSelectionUpdateOperation,
-  isDefinitiveJobProviderSelectionUpdateRejectionStatus,
-  parseJobProviderSelectionUpdateBody,
-  parseJobProviderSelectionUpdateRequestUrl,
-  type JobProviderSelectionUpdatePath,
-  type JobProviderSelectionUpdateRequestBody
-} from "./contract";
-import { parseJobProviderSelectionResponse } from "./job-provider-selection-response";
+  canonicalJobProviderSelection,
+  parseJobProviderSelectionResponse
+} from "./job-provider-selection-response";
 import type { ProviderRef } from "./provider-ref";
+import { isJobRef, requireJobRef, type JobRef } from "./job-ref";
 import {
   isVerifiedMutationRejection,
   problemResponseEvidence,
@@ -20,6 +19,17 @@ import {
   executeSignedJsonFetch,
   type SignedJsonPutRequest
 } from "./signed-fetch-transport";
+
+const execution = createMutationExecutionContract(generatedOperation);
+export const JOB_PROVIDER_SELECTION_UPDATE_OPERATION = execution.operation;
+export const isDefinitiveJobProviderSelectionUpdateRejectionStatus =
+  execution.isDefinitiveRejectionStatus;
+const operation = JOB_PROVIDER_SELECTION_UPDATE_OPERATION;
+const success = singleJsonSuccess(generatedOperation);
+export type JobProviderSelectionUpdatePath = { jobRef: JobRef };
+export type JobProviderSelectionUpdateRequestBody = Readonly<{
+  providerRefs: readonly ProviderRef[];
+}>;
 
 export type SignedJobProviderSelectionUpdateRequest = SignedJsonPutRequest;
 
@@ -50,6 +60,57 @@ export function buildUnsignedJobProviderSelectionUpdateBody(
   return buildJobProviderSelectionUpdateBody(body);
 }
 
+export function buildJobProviderSelectionUpdatePath(
+  input: JobProviderSelectionUpdatePath
+): `/${string}` {
+  return generatedOperation.pathTemplate.replace(
+    "{job_ref}", requireJobRef("Job-provider-selection update", input.jobRef)
+  ) as `/${string}`;
+}
+
+export function parseJobProviderSelectionUpdateRequestUrl(
+  url: string
+): JobProviderSelectionUpdatePath {
+  const parsed = new URL(url);
+  const jobRef = parseLiteralPathParameter(
+    parsed.pathname, generatedOperation.pathTemplate, "{job_ref}", isJobRef
+  );
+  if (jobRef === undefined || parsed.search !== "" || parsed.hash !== "") {
+    throw new Error("Signed Job-provider-selection request must target its exact contract route.");
+  }
+  return { jobRef };
+}
+
+export function buildJobProviderSelectionUpdateBody(
+  body: JobProviderSelectionUpdateRequestBody
+): string {
+  const providerRefs = canonicalJobProviderSelection(body.providerRefs);
+  const bodyText = JSON.stringify({ provider_refs: providerRefs });
+  requireBodyBudget(bodyText, "Unsigned");
+  return bodyText;
+}
+
+export function parseJobProviderSelectionUpdateBody(
+  bodyText: string
+): JobProviderSelectionUpdateRequestBody {
+  requireBodyBudget(bodyText, "Signed");
+  const value = parseJsonWithUniqueObjectNames(bodyText);
+  if (!generatedOperation.request.validate(value)) {
+    throw new Error("Signed Job-provider-selection update body must match its request schema.");
+  }
+  const providerRefs = canonicalJobProviderSelection(value.provider_refs);
+  if (!value.provider_refs.every((item, index) => item === providerRefs[index])) {
+    throw new Error("Signed Job-provider-selection update body must use sorted provider refs.");
+  }
+  return Object.freeze({ providerRefs });
+}
+
+function requireBodyBudget(bodyText: string, source: "Signed" | "Unsigned"): void {
+  if (utf8ByteLength(bodyText) > generatedOperation.maxRequestBodyBytes) {
+    throw new Error(`${source} Job-provider-selection update body exceeds its contract budget.`);
+  }
+}
+
 export async function runJobProviderSelectionUpdate(
   request: SignedJobProviderSelectionUpdateRequest,
   fetchImpl: typeof fetch = globalThis.fetch
@@ -60,7 +121,7 @@ export async function runJobProviderSelectionUpdate(
   ).providerRefs;
   const result = await executeSignedJsonFetch(
     request,
-    getJobProviderSelectionUpdateOperation(),
+    operation,
     fetchImpl
   );
   if (result.kind === "response") {
@@ -85,14 +146,14 @@ function decodeCommittedSelection(
   bodyText: string,
   intended: readonly ProviderRef[]
 ): JobProviderSelectionUpdateResult {
-  if (httpStatus !== 200) return unconfirmedResponse(httpStatus, "malformed-success");
-  const observed = parseJobProviderSelectionResponse(bodyText);
+  if (httpStatus !== success.status) return unconfirmedResponse(httpStatus, "malformed-success");
+  const observed = parseJobProviderSelectionResponse(bodyText, success.validate);
   if (observed === undefined || !sameProviderSet(observed, intended)) {
     return unconfirmedResponse(httpStatus, "malformed-success");
   }
   return Object.freeze({
     status: "committed",
-    httpStatus: 200,
+    httpStatus: success.status,
     response: Object.freeze({
       providerRefs: intended
     })
@@ -112,7 +173,7 @@ function problemOutcome(
   result: Extract<Awaited<ReturnType<typeof executeSignedJsonFetch>>, { kind: "problem" }>
 ): JobProviderSelectionUpdateResult {
   const evidence = problemResponseEvidence(result);
-  if (isVerifiedMutationRejection(result, isDefinitiveJobProviderSelectionUpdateRejectionStatus)) {
+  if (isVerifiedMutationRejection(result, execution.isDefinitiveRejectionStatus)) {
     return { status: "rejected", httpStatus: result.httpStatus, ...evidence };
   }
   return {

@@ -1,6 +1,6 @@
 import { expectTypeOf, it } from "vitest";
 
-import type { components } from "../../src/api/generated/public-api";
+import type { components } from "../../src/generated/nmr-api/public-api";
 
 it("retains ref sibling fields in generated component types", () => {
   expectTypeOf<components["schemas"]["UploadMetadataResponseV1"]>()

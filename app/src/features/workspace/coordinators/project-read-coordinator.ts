@@ -5,9 +5,9 @@
  */
 
 import type { ApiClient } from "../../../api/client";
-import { PROJECT_LIST_MAX_ITEMS } from "../../../api/contract";
 import {
   buildProjectListUrl,
+  PROJECT_LIST_MAX_ITEMS,
   type ProjectListResult,
   type SignedProjectListRequest
 } from "../../../api/project-list";

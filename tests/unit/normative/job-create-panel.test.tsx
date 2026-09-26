@@ -1,15 +1,17 @@
+import { JOB_CREATE_OPERATION } from "../../../src/api/job-create";
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { buildUnsignedJobCreateBody, runJobCreate } from "../../../src/api/job-create";
-import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
 import { recordJobCreateResult } from "../../../src/features/workspace/job-create-workflow";
 import { publicProblemResponse } from "../helpers/public-problem-response";
 import { signedTestPost } from "../helpers/signed-request";
 
-import { JOB_CREATE_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  JOB_CREATE_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-create";
 import { requireJobDescription } from "../../../src/api/job-description";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireOperationRef } from "../../../src/api/operation-ref";
@@ -237,7 +239,7 @@ describe("JobCreatePanel", () => {
 
   it.each(["verified", "cache-drift", "informative", "fallback"] as const)(
     "keeps exact retry available without duplicating the reported failure: %s", async evidence => {
-      const operation = requirePublicApiOperation("/v1/jobs", "post");
+      const operation = JOB_CREATE_OPERATION;
       let response = publicProblemResponse(operation, 503, {
         type: "urn:nmr-api:problem:mutation-outcome-unconfirmed", detail: "Upstream timed out."
       });

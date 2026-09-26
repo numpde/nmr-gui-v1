@@ -4,7 +4,7 @@ import { createApiClient } from "../../../src/api/client";
 import { requireJobDescription } from "../../../src/api/job-description";
 import {
   JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID
-} from "../../../src/api/contract";
+} from "../../../src/api/job-description-update";
 import type {
   JobDescriptionUpdateResult,
   SignedJobDescriptionUpdateRequest

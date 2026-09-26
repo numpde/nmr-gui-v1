@@ -400,23 +400,19 @@ describe("RFC 9421 signing", () => {
     expect(material.signatureBase).toContain('"@query": ?\n');
   });
 
-  it("preserves and escapes a printable RFC 9421 key identifier", async () => {
-    const credentialId = 'operator key "primary"\\ed25519';
-    const material = await buildRfc9421SigningMaterial({
-      method: "GET",
-      url: "https://api.example.test/v1/jobs/job:abc",
-      credentialId,
-      nonce: NONCE,
-      timestamps: TIMESTAMPS
-    });
-
-    expect(material.credentialId).toBe(credentialId);
-    expect(material.signatureInputHeader).toContain(
-      'keyid="operator key \\"primary\\"\\\\ed25519"'
-    );
-    expect(material.signatureBase).toContain(
-      'keyid="operator key \\"primary\\"\\\\ed25519"'
-    );
+  it("rejects key identifiers outside the generated API profile", async () => {
+    for (const credentialId of [
+      'operator key "primary"\\ed25519',
+      `credential:${"a".repeat(129)}`
+    ]) {
+      await expect(buildRfc9421SigningMaterial({
+        method: "GET",
+        url: "https://api.example.test/v1/jobs/job:abc",
+        credentialId,
+        nonce: NONCE,
+        timestamps: TIMESTAMPS
+      })).rejects.toThrow(/credential-reference pattern.*at most 128 characters/);
+    }
   });
 
   it("rejects targets and body headers outside the API request profile", async () => {
@@ -515,7 +511,7 @@ describe("RFC 9421 signing", () => {
           nonce: NONCE,
           timestamps: TIMESTAMPS
         })
-      ).rejects.toThrow(/credential id must not be empty|printable ASCII/);
+      ).rejects.toThrow(/credential-reference pattern|printable ASCII/);
     }
 
     await expect(

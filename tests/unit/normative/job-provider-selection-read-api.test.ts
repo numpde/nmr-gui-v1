@@ -4,7 +4,7 @@ import { createApiClient } from "../../../src/api/client";
 import {
   JOB_PROVIDER_SELECTION_MAX_ITEMS,
   JOB_PROVIDER_SELECTION_RESPONSE_SCHEMA_ID
-} from "../../../src/api/contract";
+} from "../../../src/api/job-provider-selection-response";
 import {
   buildJobProviderSelectionReadUrl,
   runJobProviderSelectionRead

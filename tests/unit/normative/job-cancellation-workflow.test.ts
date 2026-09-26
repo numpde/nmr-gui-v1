@@ -1,7 +1,9 @@
 import { principalRef, projectRef } from "../helpers/public-api-refs";
 import { jobSnapshot } from "../helpers/job-snapshot";
 import { describe, expect, it } from "vitest";
-import { JOB_CANCELLATION_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  JOB_CANCELLATION_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-cancellation";
 import { requireJobRef } from "../../../src/api/job-ref";
 
 import {

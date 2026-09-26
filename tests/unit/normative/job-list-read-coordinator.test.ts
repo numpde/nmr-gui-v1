@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
-import { JOB_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  JOB_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-list";
 import { requireJobDescription } from "../../../src/api/job-description";
 import type { JobListResult } from "../../../src/api/job-list";
 import { requireJobRef } from "../../../src/api/job-ref";

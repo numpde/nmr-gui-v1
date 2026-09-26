@@ -148,6 +148,43 @@ it("rejects an unknown contract assertion anywhere in a reachable schema", () =>
   );
 });
 
+it.each([
+  'document["x-nmr-request-signature-profile"].algorithm = "rsa-pss-sha512";',
+  'document["x-nmr-request-signature-profile"].bodyless_covered_components.push("content-type");',
+  'delete document["x-nmr-request-signature-profile"].minimum_nonce_bytes;',
+  'document["x-nmr-request-signature-profile"].future_rule = "unsupported";'
+])("rejects signing-profile drift before generating runtime facts", (mutation) => {
+  const result = inspectContract(mutation);
+
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain("x-nmr-request-signature-profile");
+});
+
+it("does not turn explanatory signature prose into runtime state", () => {
+  const result = inspectModel(`
+    document["x-nmr-request-signature-profile"].retry_rule = "Fresh signatures are required.";
+  `);
+
+  expect(result.status, result.stderr).toBe(0);
+  const profile = JSON.parse(result.stdout).root.signatureProfile;
+  expect(profile).not.toHaveProperty("retry_rule");
+  expect(profile).not.toHaveProperty("target_rule");
+  expect(profile.keyid).toEqual({
+    maximum_characters: 128,
+    pattern: String.raw`^credential:[A-Za-z0-9_.-]+(?::[A-Za-z0-9_.-]+)*(?![\s\S])`
+  });
+});
+
+it.each([
+  'document["x-nmr-request-signature-profile"].profile_tag = "bad\\nvalue";',
+  'document["x-nmr-request-signature-profile"].keyid.pattern = "[";'
+])("rejects signature facts that runtime serialization cannot use", (mutation) => {
+  const result = inspectContract(mutation);
+
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain("x-nmr-request-signature-profile");
+});
+
 it("rejects a UTF-8 byte assertion on a non-string schema", () => {
   const result = inspectContract(`
     document.components.schemas.AnalysisKindListResponseV1
@@ -200,6 +237,73 @@ it("preserves ref sibling constraints for generated types at every schema depth"
     required: ["kind", "nested"],
     unevaluatedProperties: false
   });
+});
+
+it("preserves ref sibling constraints in reusable OpenAPI component schemas", () => {
+  const result = inspectTypeProjection(`
+    document.components.responses ??= {};
+    document.components.responses.FutureResponse = {
+      description: "Future",
+      content: {
+        "application/json": {
+          schema: {
+            $ref: "#/components/schemas/ProjectListResponseV1",
+            description: "Constrained reuse"
+          }
+        }
+      }
+    };
+    document.components.requestBodies = {
+      FutureBody: {
+        content: {
+          "application/json": {
+            schema: {
+              $ref: "#/components/schemas/JobCreateRequestV1",
+              description: "Constrained request"
+            }
+          }
+        }
+      }
+    };
+  `);
+
+  expect(result.status, result.stderr).toBe(0);
+  const document = JSON.parse(result.stdout);
+  expect(document.components.responses.FutureResponse.content["application/json"].schema)
+    .toEqual({
+      allOf: [{ $ref: "#/components/schemas/ProjectListResponseV1" }],
+      description: "Constrained reuse"
+    });
+  expect(document.components.requestBodies.FutureBody.content["application/json"].schema)
+    .toEqual({
+      allOf: [{ $ref: "#/components/schemas/JobCreateRequestV1" }],
+      description: "Constrained request"
+    });
+});
+
+it("rejects operations whose HTTP method has no GUI transport", () => {
+  const result = inspectContract(`
+    document.paths["/v1/future"] = {
+      head: {
+        ...structuredClone(document.paths["/v1/projects"].get),
+        operationId: "futureHead"
+      }
+    };
+  `);
+
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain(
+    "HEAD /v1/future uses an HTTP method unsupported by the GUI transport"
+  );
+});
+
+it("rejects route names that cannot be stable generated identifiers", () => {
+  const result = inspectContract(`
+    document.paths["/v1/projects"].get["x-nmr-route-name"] = "bad route";
+  `);
+
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain("lowercase x-nmr-route-name identifier");
 });
 
 it("requires generated component names to be safe module and export identities", () => {

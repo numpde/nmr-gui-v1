@@ -2,33 +2,21 @@
 import type { ApiClient } from "./client";
 import type { JobRef } from "./job-ref";
 import { isUploadRef, type UploadRef } from "./upload-metadata";
-import { hasExactKeys, isRecord, parseUniqueArrayItems } from "../protocol/object-shape";
+import { parseUniqueArrayItems } from "../protocol/object-shape";
 import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
-import { PUBLIC_CONTRACT_SOURCE, requirePublicApiOperation, requirePublicComponentSchemaId } from "./public-contract-source";
-import { admitPublicApiOperation, createMutationExecutionContract, jsonApiOperation, operationRequiresNmrHttpSignatures } from "./public-operation-contract";
-import { isStandardJsonSuccessResponse } from "./standard-json-response";
+import { operation as readGeneratedOperation } from "../generated/nmr-api/operation-jobUploadSetRead";
+import { operation as replaceGeneratedOperation } from "../generated/nmr-api/operation-jobUploadSetReplace";
+import { schema as uploadSetSchema } from "../generated/nmr-api/schema-JobUploadSet";
+import { apiOperation, createMutationExecutionContract, singleJsonSuccess } from "./public-operation-contract";
 import { executeSignedJsonFetch, type SignedGetRequest, type SignedJsonPutRequest } from "./signed-fetch-transport";
 import { mapSignedReadFailure, malformedSignedReadFailure, type SignedReadFailure } from "./signed-read-failure";
 import { signedJsonMutationFailure, type SignedJsonMutationFailure } from "./signed-json-mutation-failure";
 
-const path = "/v1/jobs/{job_ref}/uploads";
-const readContract = requirePublicApiOperation(path, "get");
-const replaceContract = requirePublicApiOperation(path, "put");
-for (const operation of [readContract, replaceContract]) {
-  if (!operationRequiresNmrHttpSignatures(operation) || !isRecord(operation.responses) ||
-    !isStandardJsonSuccessResponse(operation.responses["200"], "JobUploadSetResponseV1")) {
-    throw new Error("Job Upload sets must preserve their signed JSON response contract.");
-  }
-}
-const readOperation = jsonApiOperation("GET", path, admitPublicApiOperation(readContract));
-const replace = createMutationExecutionContract("PUT", path, admitPublicApiOperation(replaceContract), "Job Upload replacement", [200]);
-const schemaId = requirePublicComponentSchemaId("JobUploadSetResponseV1");
-const setSchema = PUBLIC_CONTRACT_SOURCE.getSchema("JobUploadSet");
-if (setSchema?.type !== "array" || setSchema.uniqueItems !== true ||
-  typeof setSchema.maxItems !== "number" || !Number.isSafeInteger(setSchema.maxItems) || setSchema.maxItems < 1) {
-  throw new Error("Job Upload sets must publish a positive unique-reference limit.");
-}
-export const JOB_UPLOAD_SET_MAX_ITEMS = setSchema.maxItems;
+const readOperation = apiOperation(readGeneratedOperation);
+const replace = createMutationExecutionContract(replaceGeneratedOperation);
+const readSuccess = singleJsonSuccess(readGeneratedOperation);
+const replaceSuccess = singleJsonSuccess(replaceGeneratedOperation);
+export const JOB_UPLOAD_SET_MAX_ITEMS = uploadSetSchema.maxItems;
 export type JobUploadSet = readonly UploadRef[];
 type Success = Readonly<{ status: "success"; httpStatus: 200; response: JobUploadSet }>;
 export type JobUploadSetReadResult = Success | SignedReadFailure;
@@ -43,7 +31,11 @@ export function buildJobUploadSetBody(refs: JobUploadSet): string {
   if (refs.length > JOB_UPLOAD_SET_MAX_ITEMS || refs.some((ref) => !isUploadRef(ref)) || new Set(refs).size !== refs.length) {
     throw new Error(`A Job can attach at most ${JOB_UPLOAD_SET_MAX_ITEMS} distinct Upload references.`);
   }
-  return JSON.stringify({ upload_refs: refs });
+  const body = { upload_refs: refs };
+  if (!replaceGeneratedOperation.request.validate(body)) {
+    throw new Error("The Job Upload set does not match the generated request contract.");
+  }
+  return JSON.stringify(body);
 }
 function requireRequestUrl(url: string, jobRef: JobRef): void {
   const parsed = new URL(url);
@@ -51,12 +43,13 @@ function requireRequestUrl(url: string, jobRef: JobRef): void {
     throw new Error("Signed attachment request must target the expected Job Upload set.");
   }
 }
-function parseSet(body: string): JobUploadSet | undefined {
+function parseSet(
+  body: string,
+  validate: (value: unknown) => value is { upload_refs: unknown }
+): JobUploadSet | undefined {
   const parsed = tryParseJsonWithUniqueObjectNames(body);
-  if (!parsed.ok || !isRecord(parsed.value)) return undefined;
+  if (!parsed.ok || !validate(parsed.value)) return undefined;
   const value = parsed.value;
-  if (!hasExactKeys(value, ["schema_id", "upload_refs"]) || value.schema_id !== schemaId ||
-    !Array.isArray(value.upload_refs) || value.upload_refs.length > JOB_UPLOAD_SET_MAX_ITEMS) return undefined;
   return parseRefs(value.upload_refs);
 }
 function parseRefs(value: unknown): JobUploadSet | undefined {
@@ -74,9 +67,9 @@ export async function runJobUploadSetRead(request: SignedGetRequest & Readonly<{
     timeout: "Reading Job attachments timed out.", responseTooLarge: "The Job attachment set exceeded the response limit.",
     networkError: "Job attachments could not be loaded. Read them again before making changes." };
   if (result.kind !== "response") return mapSignedReadFailure(result, messages);
-  const response = parseSet(result.bodyText);
-  return result.httpStatus === 200 && response !== undefined
-    ? { status: "success", httpStatus: 200, response }
+  const response = parseSet(result.bodyText, readSuccess.validate);
+  return result.httpStatus === readSuccess.status && response !== undefined
+    ? { status: "success", httpStatus: readSuccess.status, response }
     : malformedSignedReadFailure(result.httpStatus, messages.malformedResponseTitle);
 }
 
@@ -85,16 +78,16 @@ export async function runJobUploadSetReplace(request: SignedJsonPutRequest & Rea
   fetchImpl: typeof fetch = globalThis.fetch): Promise<JobUploadSetReplaceResult> {
   requireRequestUrl(request.signedRequest.url, request.jobRef);
   const parsed = tryParseJsonWithUniqueObjectNames(request.signedRequest.body);
-  const intended = parsed.ok && isRecord(parsed.value) && hasExactKeys(parsed.value, ["upload_refs"])
+  const intended = parsed.ok && replaceGeneratedOperation.request.validate(parsed.value)
     ? parseRefs(parsed.value.upload_refs) : undefined;
   if (intended === undefined) {
     throw new Error("Signed attachment replacement must contain one valid complete Upload set.");
   }
   const result = await executeSignedJsonFetch(request, replace.operation, fetchImpl);
-  if (result.kind === "response" && result.httpStatus === 200) {
-    const response = parseSet(result.bodyText);
+  if (result.kind === "response" && result.httpStatus === replaceSuccess.status) {
+    const response = parseSet(result.bodyText, replaceSuccess.validate);
     if (response !== undefined && response.length === intended.length && response.every((ref) => intended.includes(ref))) {
-      return { status: "success", httpStatus: 200, response };
+      return { status: "success", httpStatus: replaceSuccess.status, response };
     }
   }
   return signedJsonMutationFailure(result, replace.isDefinitiveRejectionStatus, "Job attachment update");

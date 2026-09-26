@@ -5,7 +5,9 @@ import {
 } from "../helpers/public-api-refs";
 import { describe, expect, it, vi } from "vitest";
 
-import { JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-analysis-result-read";
 import {
   runJobAnalysisResultRead,
   type SignedJobAnalysisResultReadRequest

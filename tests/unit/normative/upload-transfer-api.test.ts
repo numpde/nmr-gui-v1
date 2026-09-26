@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { requireOperationRef } from "../../../src/api/operation-ref";
 import { createApiClient } from "../../../src/api/client";
-import { buildUploadOperationUrl, buildUploadReservationBody, runUploadCreate, runUploadFinalize, runUploadPublishCapability } from "../../../src/api/upload-transfer-api";
+import { buildUploadOperationUrl, buildUploadReservationBody, runUploadCreate, runUploadFinalize, runUploadPublishCapability, UPLOAD_FINALIZE_OPERATION, UPLOAD_PUBLISH_CAPABILITY_OPERATION } from "../../../src/api/upload-transfer-api";
 import { runUploadBytePublication } from "../../../src/api/upload-byte-publication";
 import { isUploadRef } from "../../../src/api/upload-metadata";
 import { importClientSigningJson } from "../../../src/auth/client-signing-credential";
@@ -11,7 +11,6 @@ import { projectRef } from "../helpers/public-api-refs";
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
 import { publicApiResponse } from "../helpers/public-api-response";
 import { publicProblemResponse } from "../helpers/public-problem-response";
-import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
 
 const credential = await importClientSigningJson(CLIENT_SIGNING_JSON);
 const api = createApiClient({ nmrApiOrigin: "https://api.example.test" });
@@ -135,7 +134,7 @@ it.each([
   ["upload_publish_removal_scheduled", "This Upload is scheduled for storage removal and cannot accept a file transfer. This request did not issue an upload link or change the Upload. The API cannot cancel this removal; retrying this request will not make the Upload accept transfers. This does not confirm whether a stored file exists or has been removed. To upload your file, create a new Upload and transfer your copy to it."]
 ] as const)("preserves the disclosed publication cause %s", async (code, detail) => {
   for (const verified of [true, false]) {
-    const response = publicProblemResponse(requirePublicApiOperation("/v1/uploads/{upload_ref}/publish-capability", "post"), 409, {
+    const response = publicProblemResponse(UPLOAD_PUBLISH_CAPABILITY_OPERATION, 409, {
       code, detail, requestId: "publication-conflict"
     });
     if (!verified) response.headers.delete("cache-control");
@@ -178,7 +177,7 @@ it.each([
 
 it.each(["publish-capability", "finalize"] as const)("preserves qualified diagnostic explanations without trusting %s refusal evidence", async operation => {
   for (const evidence of ["verified", "cache-drift", "informative", "malformed"] as const) {
-    const response = publicProblemResponse(requirePublicApiOperation(`/v1/uploads/{upload_ref}/${operation}`, "post"), 404,
+    const response = publicProblemResponse(operation === "finalize" ? UPLOAD_FINALIZE_OPERATION : UPLOAD_PUBLISH_CAPABILITY_OPERATION, 404,
       { code: "resource_not_found", detail: "The requested Upload is not visible to this user." });
     let actual = response;
     if (evidence === "cache-drift") actual.headers.delete("cache-control");

@@ -1,5 +1,5 @@
-import { schema as publicDateTimeSchema } from "./generated/schema-PublicDateTime";
-import { validatePublicDateTime } from "./generated/validators.js";
+import { schema as publicDateTimeSchema } from "../generated/nmr-api/schema-PublicDateTime";
+import { validatePublicDateTime } from "../generated/nmr-api/validator-validatePublicDateTime.js";
 
 if (publicDateTimeSchema.format !== "date-time") {
   throw new Error("API contract PublicDateTime must use date-time format.");

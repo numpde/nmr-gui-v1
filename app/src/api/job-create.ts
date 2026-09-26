@@ -3,39 +3,53 @@ import {
   problemResponseEvidence,
   type ProblemResponseEvidence
 } from "./problem-response";
-import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
+import {
+  DuplicateJsonObjectNameError,
+  parseJsonWithUniqueObjectNames,
+  tryParseJsonWithUniqueObjectNames
+} from "../protocol/strict-json";
+import { utf8ByteLength } from "../protocol/unicode";
 
 import type { ApiClient } from "./client";
+import { operation as generatedOperation } from "../generated/nmr-api/operation-jobCreate";
 import {
-  hasExactKeys,
-  isRecord
-} from "../protocol/object-shape";
+  createMutationExecutionContract,
+  pairedJsonSuccesses
+} from "./public-operation-contract";
 import {
-  buildJobCreateBody,
-  buildJobCreatePath,
-  getJobCreateOperation,
-  isDefinitiveJobCreateRejectionStatus,
-  JOB_CREATE_RESPONSE_KEYS,
-  JOB_CREATE_RESPONSE_SCHEMA_ID,
-  parseJobCreateBody,
-  type JobCreateRequestBody
-} from "./contract";
-import { jobSpecificationFingerprint } from "./job-specification";
-import type { AnalysisKindRef } from "./analysis-kind-ref";
-import { isPublicDateTimeString } from "./public-date-time";
-import { isJobRef, type JobRef } from "./job-ref";
-import type { OperationRef } from "./operation-ref";
+  jobSpecificationErrorKind,
+  jobSpecificationFingerprint,
+  type JobSpecification
+} from "./job-specification";
+import { isAnalysisKindRef, type AnalysisKindRef } from "./analysis-kind-ref";
+import { type JobRef } from "./job-ref";
+import { isOperationRef, type OperationRef } from "./operation-ref";
 import { isPrincipalRef, type PrincipalRef } from "./principal-ref";
-import type { ProjectRef } from "./project-ref";
+import { isProjectRef, type ProjectRef } from "./project-ref";
+import { jobDescriptionErrorKind, type JobDescription } from "./job-description";
+import { RequestInputError } from "./request-input-error";
 import {
   executeSignedJsonFetch,
   type SignedPostRequest
 } from "./signed-fetch-transport";
-import {
-  isSha256Fingerprint,
-  Sha256FingerprintUnavailableError,
-  type Sha256Fingerprint
-} from "./sha256-fingerprint";
+import { Sha256FingerprintUnavailableError, type Sha256Fingerprint } from "./sha256-fingerprint";
+
+export const JOB_CREATE_RESPONSE_SCHEMA_ID = generatedOperation.responseSchemaId;
+export const JOB_CREATE_REQUEST_SCHEMA_ID = generatedOperation.requestSchema.schemaId;
+const execution = createMutationExecutionContract(generatedOperation);
+export const JOB_CREATE_OPERATION = execution.operation;
+export const isDefinitiveJobCreateRejectionStatus =
+  execution.isDefinitiveRejectionStatus;
+const operation = JOB_CREATE_OPERATION;
+const [replayedSuccess, createdSuccess] = pairedJsonSuccesses(generatedOperation);
+
+export type JobCreateRequestBody = {
+  operationRef: OperationRef;
+  projectRef: ProjectRef;
+  analysisKindRef: AnalysisKindRef;
+  description: JobDescription;
+  specification: JobSpecification;
+};
 
 export type SignedJobCreateRequest = SignedPostRequest & {
   expectedActorRef: string;
@@ -92,11 +106,88 @@ export function buildUnsignedJobCreateBody(body: JobCreateRequestBody): string {
   return buildJobCreateBody(body);
 }
 
+export function buildJobCreatePath(): `/${string}` {
+  return generatedOperation.pathTemplate as `/${string}`;
+}
+
+export function buildJobCreateBody(body: JobCreateRequestBody): string {
+  if (!isOperationRef(body.operationRef)) {
+    throw new RequestInputError({ code: "job-create-operation-ref-invalid" });
+  }
+  if (!isProjectRef(body.projectRef)) {
+    throw new RequestInputError({ code: "job-create-project-ref-invalid" });
+  }
+  if (!isAnalysisKindRef(body.analysisKindRef)) {
+    throw new RequestInputError({ code: "job-create-analysis-kind-invalid" });
+  }
+  const descriptionError = jobDescriptionErrorKind(body.description);
+  if (descriptionError !== null) {
+    throw new RequestInputError({ code: "job-create-description-invalid", reason: descriptionError });
+  }
+  const specification = requireJobCreateSpecification(body.specification);
+  const wire = {
+    operation_ref: body.operationRef,
+    project_ref: body.projectRef,
+    analysis_kind_ref: body.analysisKindRef,
+    description: body.description,
+    specification,
+    state: "closed" as const
+  };
+  if (!generatedOperation.request.validate(wire)) {
+    throw new Error("Job-create request does not match the generated request contract.");
+  }
+  const bodyText = JSON.stringify(wire);
+  assertJobCreateBodyBudget(bodyText);
+  return bodyText;
+}
+
+export function parseJobCreateBody(bodyText: string): JobCreateRequestBody {
+  assertJobCreateBodyBudget(bodyText);
+  let value: unknown;
+  try {
+    value = parseJsonWithUniqueObjectNames(bodyText);
+  } catch (error) {
+    if (error instanceof DuplicateJsonObjectNameError) {
+      throw new Error("Signed Job-create request body must not contain duplicate object names.");
+    }
+    if (error instanceof SyntaxError) {
+      throw new Error("Signed Job-create request body must be valid JSON.");
+    }
+    throw error;
+  }
+  if (!generatedOperation.request.validate(value)) {
+    throw new Error("Signed Job-create request body must match JobCreateRequestV1.");
+  }
+  if (value.state !== "closed") {
+    throw new Error("Signed Job-create request body must explicitly create a Closed Job.");
+  }
+  return {
+    operationRef: value.operation_ref as OperationRef,
+    projectRef: value.project_ref as ProjectRef,
+    analysisKindRef: value.analysis_kind_ref as AnalysisKindRef,
+    description: value.description as JobDescription,
+    specification: value.specification as JobSpecification
+  };
+}
+
+export function requireJobCreateSpecification(value: unknown): JobSpecification {
+  const reason = jobSpecificationErrorKind(value);
+  if (reason !== null) {
+    throw new RequestInputError({ code: "job-create-specification-invalid", reason });
+  }
+  return value as JobSpecification;
+}
+
+function assertJobCreateBodyBudget(bodyText: string): void {
+  if (utf8ByteLength(bodyText) > generatedOperation.maxRequestBodyBytes) {
+    throw new RequestInputError({ code: "job-create-body-too-large" });
+  }
+}
+
 export async function runJobCreate(
   request: SignedJobCreateRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobCreateResult> {
-  const operation = getJobCreateOperation();
   const expected = expectedJobCreateFromSignedRequest(request);
   const result = await executeSignedJsonFetch(
     request,
@@ -131,7 +222,7 @@ export async function runJobCreate(
   }
   if (result.kind === "problem") {
     const { httpStatus } = result;
-    if (isVerifiedMutationRejection(result, isDefinitiveJobCreateRejectionStatus)) {
+    if (isVerifiedMutationRejection(result, execution.isDefinitiveRejectionStatus)) {
       return {
         status: "rejected",
         httpStatus,
@@ -180,14 +271,20 @@ async function decodeJobCreateSuccess(
   expectedRequest: JobCreateRequestBody,
   expectedActorRef: PrincipalRef
 ): Promise<JobCreateResult> {
-  if (httpStatus !== 200 && httpStatus !== 201) {
+  const success = httpStatus === replayedSuccess.status
+    ? replayedSuccess
+    : httpStatus === createdSuccess.status
+      ? createdSuccess
+      : undefined;
+  if (success === undefined) {
     return malformedSuccess(httpStatus);
   }
   const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
   if (!parsed.ok) return malformedSuccess(httpStatus);
   const response = parseJobCreateResponse(
-    httpStatus,
+    success.status,
     parsed.value,
+    success.validate,
     expectedRequest,
     expectedActorRef
   );
@@ -200,19 +297,30 @@ async function decodeJobCreateSuccess(
       await jobSpecificationFingerprint(expectedRequest.specification);
   } catch (error) {
     if (error instanceof Sha256FingerprintUnavailableError) {
-      return responseProcessingFailure(httpStatus);
+      return responseProcessingFailure(success.status);
     }
     throw error;
   }
   if (
     response.specificationFingerprint !== expectedSpecificationFingerprint
-  ) return malformedSuccess(httpStatus);
-  return Object.freeze({ status: "committed", httpStatus, response });
+  ) return malformedSuccess(success.status);
+  return Object.freeze({ status: "committed", httpStatus: success.status, response });
 }
 
 function parseJobCreateResponse(
   httpStatus: 200 | 201,
   value: unknown,
+  validate: (value: unknown) => value is {
+    submitter_ref: unknown;
+    operation_ref: unknown;
+    project_ref: unknown;
+    analysis_kind_ref: unknown;
+    replayed: unknown;
+    created_at: string;
+    job_ref: unknown;
+    request_fingerprint: unknown;
+    specification_fingerprint: unknown;
+  },
   expectedIdentifiers: Pick<
     JobCreateRequestBody,
     "operationRef" | "projectRef" | "analysisKindRef"
@@ -220,19 +328,12 @@ function parseJobCreateResponse(
   expectedActorRef: PrincipalRef
 ): JobCreateSuccess | undefined {
   if (
-    !isRecord(value) ||
-    !hasExactKeys(value, JOB_CREATE_RESPONSE_KEYS) ||
-    value.schema_id !== JOB_CREATE_RESPONSE_SCHEMA_ID ||
+    !validate(value) ||
     value.submitter_ref !== expectedActorRef ||
-    !isJobRef(value.job_ref) ||
     value.operation_ref !== expectedIdentifiers.operationRef ||
     value.project_ref !== expectedIdentifiers.projectRef ||
     value.analysis_kind_ref !== expectedIdentifiers.analysisKindRef ||
-    typeof value.replayed !== "boolean" ||
-    value.replayed !== (httpStatus === 200) ||
-    !isSha256Fingerprint(value.request_fingerprint) ||
-    !isSha256Fingerprint(value.specification_fingerprint) ||
-    !isPublicDateTimeString(value.created_at)
+    value.replayed !== (httpStatus === replayedSuccess.status)
   ) {
     return undefined;
   }
@@ -241,12 +342,12 @@ function parseJobCreateResponse(
     submitterRef: expectedActorRef,
     analysisKindRef: expectedIdentifiers.analysisKindRef,
     createdAt: value.created_at,
-    jobRef: value.job_ref,
+    jobRef: value.job_ref as JobRef,
     operationRef: expectedIdentifiers.operationRef,
     projectRef: expectedIdentifiers.projectRef,
     replayed: value.replayed,
-    requestFingerprint: value.request_fingerprint,
-    specificationFingerprint: value.specification_fingerprint
+    requestFingerprint: value.request_fingerprint as Sha256Fingerprint,
+    specificationFingerprint: value.specification_fingerprint as Sha256Fingerprint
   });
 }
 

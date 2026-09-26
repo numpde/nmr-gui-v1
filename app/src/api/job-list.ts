@@ -1,23 +1,16 @@
 import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
-import type { ProjectRef } from "./project-ref";
+import { isProjectRef, type ProjectRef } from "./project-ref";
 import {
-  isJobListCursorTokenOrNull,
+  isJobListCursorToken,
   type JobListCursorToken
 } from "./list-cursor-token";
-import {
-  hasExactKeys,
-  isRecord
-} from "../protocol/object-shape";
-import {
-  buildJobListPath,
-  getJobListOperation,
-  JOB_LIST_RESPONSE_KEYS,
-  JOB_LIST_RESPONSE_SCHEMA_ID,
-  parseJobListRequestUrl,
-  type JobListQuery
-} from "./contract";
+import { encodeQueryComponent } from "../protocol/query-component";
+import { RequestInputError } from "./request-input-error";
+import { operation as generatedOperation } from "../generated/nmr-api/operation-jobList";
+import { apiOperation, singleJsonSuccess } from "./public-operation-contract";
+import { buildListRequestPath, parseListRequestUrl } from "./public-list-query";
 import { parseJobSnapshot, type JobSnapshot } from "./job-snapshot";
 import {
   executeSignedJsonFetch,
@@ -30,7 +23,17 @@ import {
   type SignedReadFailureMessages
 } from "./signed-read-failure";
 
-export type { JobListQuery } from "./contract";
+export type JobListQuery = {
+  projectRef: ProjectRef;
+  limit?: number;
+  cursor?: JobListCursorToken;
+};
+export const JOB_LIST_RESPONSE_SCHEMA_ID = generatedOperation.responseSchemaId;
+export const JOB_LIST_DEFAULT_LIMIT = generatedOperation.pagination.defaultLimit;
+export const JOB_LIST_MAX_ITEMS = generatedOperation.pagination.maximumLimit;
+export const JOB_LIST_OPERATION = apiOperation(generatedOperation);
+const operation = JOB_LIST_OPERATION;
+const generatedSuccess = singleJsonSuccess(generatedOperation);
 
 export type SignedJobListRequest = SignedGetRequest;
 
@@ -58,11 +61,47 @@ export function buildJobListUrl(apiClient: ApiClient, query: JobListQuery): stri
   return apiClient.url(buildJobListPath(query));
 }
 
+export function buildJobListPath(query: JobListQuery): `/${string}` {
+  if (!isProjectRef(query.projectRef)) {
+    throw new RequestInputError({ code: "job-list-project-ref-missing" });
+  }
+  return buildListRequestPath({
+    path: generatedOperation.pathTemplate,
+    leadingQueryParts: [`project_ref=${encodeQueryComponent(query.projectRef)}`],
+    limit: query.limit,
+    cursor: query.cursor,
+    maximumLimit: JOB_LIST_MAX_ITEMS,
+    maxQueryBytes: generatedOperation.maxQueryBytes,
+    isCursor: isJobListCursorToken,
+    label: "Job-list"
+  });
+}
+
+export function parseJobListRequestUrl(url: string): {
+  projectRef: ProjectRef;
+  limit: number;
+  cursor?: JobListCursorToken;
+} {
+  const parsed = parseListRequestUrl(url, {
+    expectedPath: generatedOperation.pathTemplate,
+    operation: generatedOperation,
+    allowedNames: ["project_ref", "limit", "cursor"],
+    defaultLimit: JOB_LIST_DEFAULT_LIMIT,
+    maxItems: JOB_LIST_MAX_ITEMS,
+    isCursor: isJobListCursorToken,
+    label: "Job-list"
+  });
+  const refs = parsed.url.searchParams.getAll("project_ref");
+  if (refs.length !== 1 || !isProjectRef(refs[0])) {
+    throw new Error("Signed Job-list request must contain one valid project_ref.");
+  }
+  return { projectRef: refs[0], ...parsed.pagination };
+}
+
 export async function runJobList(
   request: SignedJobListRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobListResult> {
-  const operation = getJobListOperation();
   const expectedRequest = parseJobListRequestUrl(request.signedRequest.url);
   const result = await executeSignedJsonFetch(
     request,
@@ -86,7 +125,7 @@ function decodeJobListSuccess(
   expectedProjectRef: ProjectRef,
   requestedLimit: number
 ): JobListResult {
-  if (httpStatus !== 200) return malformedSuccess(httpStatus);
+  if (httpStatus !== generatedSuccess.status) return malformedSuccess(httpStatus);
   const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
   if (!parsed.ok) return malformedSuccess(httpStatus);
   const response = parseJobListResponse(
@@ -103,16 +142,10 @@ function parseJobListResponse(
   expectedProjectRef: ProjectRef,
   requestedLimit: number
 ): JobListSuccess | undefined {
-  if (!isRecord(value)) {
-    return undefined;
-  }
   if (
-    !hasExactKeys(value, JOB_LIST_RESPONSE_KEYS) ||
-    value.schema_id !== JOB_LIST_RESPONSE_SCHEMA_ID ||
+    !generatedSuccess.validate(value) ||
     value.project_ref !== expectedProjectRef ||
-    !Array.isArray(value.jobs) ||
-    value.jobs.length > requestedLimit ||
-    !isJobListCursorTokenOrNull(value.next_cursor)
+    value.jobs.length > requestedLimit
   ) {
     return undefined;
   }
@@ -137,7 +170,7 @@ function parseJobListResponse(
     schemaId: JOB_LIST_RESPONSE_SCHEMA_ID,
     projectRef: expectedProjectRef,
     jobs: Object.freeze(jobs),
-    nextCursor: value.next_cursor
+    nextCursor: value.next_cursor as JobListCursorToken | null
   });
 }
 

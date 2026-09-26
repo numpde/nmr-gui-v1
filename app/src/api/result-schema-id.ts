@@ -1,5 +1,5 @@
 /** Admits the provider-owned result schema identifier published by OpenAPI. */
-import { validateResultSchemaId } from "./generated/validators.js";
+import { validateResultSchemaId } from "../generated/nmr-api/validator-validateResultSchemaId.js";
 
 declare const resultSchemaIdBrand: unique symbol;
 export type ResultSchemaId = string & {

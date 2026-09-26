@@ -1,22 +1,15 @@
 # Root Docker builds are deny-by-default because the production web image uses
-# the repo root as context to copy app source, API contract data, and container
+# the repo root as context to copy application and container source. Generated
+# API code is already part of app/src; raw contract inputs stay out of web builds.
 # entrypoint files. Future notes, local config, and test fixtures stay out of
 # build-context uploads unless they are deliberately allowed here.
 *
-
-!api-contract/
-!api-contract/nmr_api_public.v1.json
-!api-contract/user_private_signing.v1.schema.json
 
 !app/
 !app/depiction-fixture/
 !app/depiction-fixture/**
 !app/index.html
 !app/package.json
-!app/scripts/
-!app/scripts/api-contract-model.mjs
-!app/scripts/generate-api-contract.mjs
-!app/scripts/render-api-contract.mjs
 !app/public/
 !app/public/about.css
 !app/public/about.html
@@ -24,11 +17,6 @@
 !app/vite.config.ts
 !app/src/
 !app/src/**
-
-!tests/
-!tests/unit/
-!tests/unit/normative/
-!tests/unit/normative/api-contract-admission.test.ts
 
 !docker/
 !docker/containers/

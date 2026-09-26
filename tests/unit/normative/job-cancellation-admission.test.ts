@@ -19,7 +19,9 @@ import {
 } from "../../../src/features/workspace/job-cancellation-admission";
 import type { JobCancellationState } from "../../../src/features/workspace/job-cancellation-workflow";
 import type { JobListState } from "../../../src/features/workspace/job-list-state";
-import { JOB_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  JOB_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-list";
 import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
 import {
   selectJobSnapshot,

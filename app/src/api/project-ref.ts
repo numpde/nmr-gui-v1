@@ -1,4 +1,4 @@
-import { validateProjectRef } from "./generated/validators.js";
+import { validateProjectRef } from "../generated/nmr-api/validator-validateProjectRef.js";
 declare const PROJECT_REF_TYPE: unique symbol;
 
 export type ProjectRef = string & {

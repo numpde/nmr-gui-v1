@@ -1,4 +1,4 @@
-import { validateAnalysisResultRef } from "./generated/validators.js";
+import { validateAnalysisResultRef } from "../generated/nmr-api/validator-validateAnalysisResultRef.js";
 
 declare const ANALYSIS_RESULT_REF_TYPE: unique symbol;
 

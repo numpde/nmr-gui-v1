@@ -4,12 +4,12 @@ import { describe, expect, it } from "vitest";
 import {
   buildJobCreateBody,
   buildJobCreatePath,
-  getJobCreateOperation,
+  JOB_CREATE_OPERATION,
   isDefinitiveJobCreateRejectionStatus,
   parseJobCreateBody,
   requireJobCreateSpecification,
   type JobCreateRequestBody
-} from "../../../src/api/contract";
+} from "../../../src/api/job-create";
 import {
   isJobSpecification,
   type JobSpecificationErrorKind
@@ -34,14 +34,14 @@ const PROJECT_REF = projectRef("project:alpha");
 
 describe("job-create API contract helper", () => {
   it("exposes the validated execution operation", () => {
-    const operation = getJobCreateOperation();
+    const operation = JOB_CREATE_OPERATION;
     expect(operation).toMatchObject({
       method: "POST",
       pathTemplate: "/v1/jobs",
       maxResponseBytes: 65_536
     });
     expect(Object.isFrozen(operation)).toBe(true);
-    expect(getJobCreateOperation()).toBe(operation);
+    expect(JOB_CREATE_OPERATION).toBe(operation);
   });
 
   it("derives definitive rejection statuses from the API contract", () => {
@@ -63,14 +63,15 @@ describe("job-create API contract helper", () => {
       '{"operation_ref":"operation:one",' +
       '"project_ref":"project:alpha","analysis_kind_ref":"nmr",' +
       `"description":"${DESCRIPTION}",` +
-      '"specification":"  1H NMR\\nδ 7.45 (m, 5H)\\n"}'
+      '"specification":"  1H NMR\\nδ 7.45 (m, 5H)\\n","state":"closed"}'
     );
     expect(JSON.parse(body)).toEqual({
       operation_ref: "operation:one",
       project_ref: "project:alpha",
       analysis_kind_ref: "nmr",
       description: DESCRIPTION,
-      specification
+      specification,
+      state: "closed"
     });
     expect(parseJobCreateBody(body).specification).toBe(specification);
   });
@@ -153,6 +154,17 @@ describe("job-create API contract helper", () => {
     );
     expect(() => parseJobCreateBody(external)).toThrow(
       "Signed Job-create request body must match JobCreateRequestV1."
+    );
+  });
+
+  it("rejects a signed request that would create an Open Job", () => {
+    const body = JSON.parse(buildJobCreateBody(request(
+      requireJobCreateSpecification("provider input")
+    )));
+    body.state = "open";
+
+    expect(() => parseJobCreateBody(JSON.stringify(body))).toThrow(
+      "must explicitly create a Closed Job"
     );
   });
 

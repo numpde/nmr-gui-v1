@@ -1,4 +1,4 @@
-import { validateJobDescription } from "./generated/validators.js";
+import { validateJobDescription } from "../generated/nmr-api/validator-validateJobDescription.js";
 
 declare const jobDescriptionBrand: unique symbol;
 export type JobDescription = string & {

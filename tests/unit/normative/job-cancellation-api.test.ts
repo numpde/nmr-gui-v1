@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
 import {
-  getJobCancellationOperation,
+  JOB_CANCELLATION_OPERATION,
   isDefinitiveJobCancellationRejectionStatus,
   JOB_CANCELLATION_RESPONSE_SCHEMA_ID
-} from "../../../src/api/contract";
+} from "../../../src/api/job-cancellation";
 import {
   buildJobCancellationUrl,
   runJobCancellation
@@ -18,12 +18,11 @@ import { publicProblemResponse } from "../helpers/public-problem-response";
 import { signedTestPost, signedTestPut } from "../helpers/signed-request";
 import { jobSnapshot } from "../helpers/job-snapshot";
 import { principalRef } from "../helpers/public-api-refs";
-import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
+import { publicContractProblemStatuses } from "../helpers/public-contract-fixture";
 
-const cancellationContract = requirePublicApiOperation("/v1/jobs/{job_ref}/cancellation", "put");
-const rejectedStatuses = (cancellationContract["x-nmr-outcome-certainty"] as {
-  "rejected-statuses": number[];
-})["rejected-statuses"];
+const cancellationContract = JOB_CANCELLATION_OPERATION;
+const rejectedStatuses = publicContractProblemStatuses(cancellationContract)
+  .filter(isDefinitiveJobCancellationRejectionStatus);
 
 const JOB_REF = requireJobRef("test Job reference", "job:nmr-dev");
 const PATH = `/v1/jobs/${JOB_REF}/cancellation`;
@@ -39,9 +38,9 @@ const REQUEST = {
 
 describe("Job cancellation API", () => {
   it("exposes one frozen execution operation", () => {
-    const operation = getJobCancellationOperation();
+    const operation = JOB_CANCELLATION_OPERATION;
     expect(Object.isFrozen(operation)).toBe(true);
-    expect(getJobCancellationOperation()).toBe(operation);
+    expect(JOB_CANCELLATION_OPERATION).toBe(operation);
   });
 
   it("derives definitive rejection statuses from the API contract", () => {
@@ -366,4 +365,4 @@ function problemResponse(httpStatus: number): Response {
   });
 }
 
-mutationEvidenceChecks(getJobCancellationOperation(), async () => REQUEST, runJobCancellation);
+mutationEvidenceChecks(JOB_CANCELLATION_OPERATION, async () => REQUEST, runJobCancellation, isDefinitiveJobCancellationRejectionStatus);

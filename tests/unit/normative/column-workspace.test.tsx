@@ -7,7 +7,9 @@ import type { AnalysisProviderListItem } from "../../../src/api/analysis-provide
 import { isUploadRef } from "../../../src/api/upload-metadata";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireJobDescription } from "../../../src/api/job-description";
-import { JOB_CANCELLATION_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  JOB_CANCELLATION_RESPONSE_SCHEMA_ID
+} from "../../../src/api/job-cancellation";
 import {
   ColumnWorkspaceView,
   columnFailureMessage

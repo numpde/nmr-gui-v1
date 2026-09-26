@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 const HTTP_METHODS = [
   "delete", "get", "head", "options", "patch", "post", "put", "trace"
 ];
+const SUPPORTED_HTTP_METHODS = new Set(["delete", "get", "patch", "post", "put"]);
 const LOCAL_SCHEMA_REF = /^#\/components\/schemas\/([^/]+)$/;
 const SAFE_GENERATED_IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const ROOT_NMR_EXTENSIONS = new Set([
@@ -21,6 +22,19 @@ const OPERATION_NMR_EXTENSIONS = new Set([
   "x-nmr-route-name",
   "x-nmr-specification-schema-id"
 ]);
+const SIGNATURE_PROFILE_KEYS = [
+  "algorithm", "body_covered_components", "bodyless_covered_components",
+  "content_digest", "keyid", "maximum_clock_skew_seconds",
+  "maximum_signature_lifetime_seconds", "minimum_nonce_bytes",
+  "nonce_encoding", "optional_covered_components", "profile_tag",
+  "required_parameters", "retry_rule", "signature_label_rule", "target_rule",
+  "transport_and_authority_rule"
+];
+const BODY_COVERED_COMPONENTS = [
+  "@method", "@authority", "@path", "@query", "content-type", "content-digest"
+];
+const BODYLESS_COVERED_COMPONENTS = ["@method", "@authority", "@path", "@query"];
+const REQUIRED_SIGNATURE_PARAMETERS = ["created", "expires", "keyid", "nonce", "tag"];
 
 export function buildApiContractModel(document) {
   const schemas = document?.components?.schemas;
@@ -74,6 +88,7 @@ export function buildApiContractModel(document) {
     operations,
     root: Object.freeze({
       ...root,
+      responseCacheControl: "no-store",
       problem
     }),
     schemaFacts,
@@ -120,19 +135,80 @@ function readRootContract(document) {
       !isSignatureRequirement(document.security)) {
     throw new Error("OpenAPI root must publish the NMR HTTP signature requirement.");
   }
-  if (!isRecord(document["x-nmr-request-signature-profile"])) {
-    throw new Error("OpenAPI root must publish x-nmr-request-signature-profile.");
-  }
+  const signatureProfile = readSignatureProfile(
+    document["x-nmr-request-signature-profile"]
+  );
   return Object.freeze({
     topology: Object.freeze({
       headerName: "Nmr-Api-Topology",
       values: Object.freeze([...headerSchema.enum])
     }),
-    signatureProfile: freezeJson(document["x-nmr-request-signature-profile"]),
+    signatureProfile,
     requestBodyDeliveryTimeoutSeconds: requirePositiveInteger(
       document["x-nmr-request-body-delivery-timeout-seconds"],
       "OpenAPI x-nmr-request-body-delivery-timeout-seconds"
     )
+  });
+}
+
+function readSignatureProfile(value) {
+  const description = "OpenAPI x-nmr-request-signature-profile";
+  if (!isRecord(value) || !sameStringSet(Object.keys(value), SIGNATURE_PROFILE_KEYS) ||
+      value.algorithm !== "ed25519" ||
+      !sameJson(value.body_covered_components, BODY_COVERED_COMPONENTS) ||
+      !sameJson(value.bodyless_covered_components, BODYLESS_COVERED_COMPONENTS) ||
+      value.content_digest !== "sha-256 RFC 9530 binary content digest" ||
+      value.nonce_encoding !== "base64url-no-padding" ||
+      !sameJson(value.optional_covered_components, ["range"]) ||
+      !sameJson(value.required_parameters, REQUIRED_SIGNATURE_PARAMETERS)) {
+    throw new Error(`${description} contains signing behavior this client does not support.`);
+  }
+  for (const name of [
+    "retry_rule", "signature_label_rule", "target_rule", "transport_and_authority_rule"
+  ]) {
+    if (typeof value[name] !== "string" || value[name].length === 0) {
+      throw new Error(`${description}.${name} must be non-empty explanatory text.`);
+    }
+  }
+  if (!isRecord(value.keyid) ||
+      !sameStringSet(Object.keys(value.keyid), ["maximum_characters", "pattern"]) ||
+      typeof value.keyid.pattern !== "string" || value.keyid.pattern.length === 0) {
+    throw new Error(`${description}.keyid must publish a maximum and pattern.`);
+  }
+  try {
+    new RegExp(value.keyid.pattern, "u");
+  } catch {
+    throw new Error(`${description}.keyid.pattern must be a valid regular expression.`);
+  }
+  const maximumCharacters = requirePositiveInteger(
+    value.keyid.maximum_characters,
+    `${description}.keyid.maximum_characters`
+  );
+  const maximumLifetime = requirePositiveInteger(
+    value.maximum_signature_lifetime_seconds,
+    `${description}.maximum_signature_lifetime_seconds`
+  );
+  const minimumNonceBytes = requirePositiveInteger(
+    value.minimum_nonce_bytes,
+    `${description}.minimum_nonce_bytes`
+  );
+  requirePositiveInteger(
+    value.maximum_clock_skew_seconds,
+    `${description}.maximum_clock_skew_seconds`
+  );
+  if (typeof value.profile_tag !== "string" || !/^[\x20-\x7e]+$/.test(value.profile_tag)) {
+    throw new Error(`${description}.profile_tag must be a non-empty printable ASCII string.`);
+  }
+  return Object.freeze({
+    body_covered_components: Object.freeze([...BODY_COVERED_COMPONENTS]),
+    bodyless_covered_components: Object.freeze([...BODYLESS_COVERED_COMPONENTS]),
+    keyid: Object.freeze({
+      maximum_characters: maximumCharacters,
+      pattern: value.keyid.pattern
+    }),
+    maximum_signature_lifetime_seconds: maximumLifetime,
+    minimum_nonce_bytes: minimumNonceBytes,
+    profile_tag: value.profile_tag
   });
 }
 
@@ -156,6 +232,23 @@ function freezeJson(value) {
   ));
 }
 
+function sameJson(left, right) {
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return Array.isArray(left) && Array.isArray(right) &&
+      left.length === right.length &&
+      left.every((value, index) => sameJson(value, right[index]));
+  }
+  if (isRecord(left) || isRecord(right)) {
+    if (!isRecord(left) || !isRecord(right)) return false;
+    const leftKeys = Object.keys(left).sort();
+    const rightKeys = Object.keys(right).sort();
+    return leftKeys.length === rightKeys.length &&
+      leftKeys.every((key, index) => key === rightKeys[index] &&
+        sameJson(left[key], right[key]));
+  }
+  return left === right;
+}
+
 /**
  * Preserve JSON Schema 2020-12 `$ref` siblings for a type generator that drops
  * them. Replacing only the reference keyword with an equivalent applicator
@@ -170,12 +263,23 @@ export function projectOpenApiForTypeGeneration(document) {
   for (const [name, schema] of Object.entries(componentSchemas)) {
     componentSchemas[name] = projectSchemaReferenceSiblings(schema);
   }
-  visitJson(projected?.paths, (value, path) => {
-    if (!isRecord(value) || path.at(-1) !== "schema") return;
-    const parent = path.slice(0, -1).reduce((current, key) => current?.[key], projected.paths);
-    if (isRecord(parent)) parent.schema = projectSchemaReferenceSiblings(value);
-  });
+  projectNamedSchemaFields(projected);
   return projected;
+}
+
+function projectNamedSchemaFields(value) {
+  if (Array.isArray(value)) {
+    value.forEach(projectNamedSchemaFields);
+    return;
+  }
+  if (!isRecord(value)) return;
+  for (const [name, child] of Object.entries(value)) {
+    if (name === "schema") {
+      value[name] = projectSchemaReferenceSiblings(child);
+    } else {
+      projectNamedSchemaFields(child);
+    }
+  }
 }
 
 function projectSchemaReferenceSiblings(value) {
@@ -233,6 +337,11 @@ function discoverOperations(document) {
     for (const method of HTTP_METHODS) {
       const operation = pathItem[method];
       if (!isRecord(operation)) continue;
+      if (!SUPPORTED_HTTP_METHODS.has(method)) {
+        throw new Error(
+          `${method.toUpperCase()} ${path} uses an HTTP method unsupported by the GUI transport.`
+        );
+      }
       const operationId = operation.operationId;
       if (
         typeof operationId !== "string" ||
@@ -339,8 +448,8 @@ function readOperation(
     ? undefined
     : readPagination(found.operation, responseSchema, operationId);
   const routeName = found.operation["x-nmr-route-name"];
-  if (typeof routeName !== "string" || routeName.length === 0) {
-    throw new Error(`${operationId} must publish x-nmr-route-name.`);
+  if (typeof routeName !== "string" || !/^[a-z][a-z0-9_]*$/.test(routeName)) {
+    throw new Error(`${operationId} must publish a lowercase x-nmr-route-name identifier.`);
   }
   const effectiveSecurity = found.operation.security ?? [{ NmrSignature: [], NmrSignatureInput: [] }];
   if (!isSignatureRequirement(effectiveSecurity)) {
@@ -509,15 +618,20 @@ function readProblemResponse(
   const validationSchema = stripSchemaAnnotations(projectSchema(schema));
   const fingerprint = createHash("sha256")
     .update(JSON.stringify(validationSchema))
-    .digest("hex")
-    .slice(0, 16);
+    .digest("hex");
   const exportName = `validateProblem${status}_${fingerprint}`;
   const schemaId = `urn:nmr-gui:generated-problem:${status}:${fingerprint}`;
-  inlineValidatorSchemas[exportName] ??= Object.freeze({
+  const generatedValidator = Object.freeze({
     schemaId,
     schema: { $id: schemaId, ...validationSchema },
     valueType: "record"
   });
+  const existingValidator = inlineValidatorSchemas[exportName];
+  if (existingValidator !== undefined &&
+      !sameJson(existingValidator, generatedValidator)) {
+    throw new Error(`${operationId} ${status} Problem validator identity collided.`);
+  }
+  inlineValidatorSchemas[exportName] ??= generatedValidator;
   return Object.freeze({ status, validatorExportName: exportName });
 }
 
@@ -553,10 +667,6 @@ function finalizeProblemProfile(profile) {
     requestId: freezeJson(profile.requestIdSchema),
     detail: freezeJson(profile.detailSchema)
   });
-}
-
-function sameJson(left, right) {
-  return JSON.stringify(left) === JSON.stringify(right);
 }
 
 function rejectUnknownNmrExtensions(value, allowed, description) {

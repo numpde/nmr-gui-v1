@@ -1,4 +1,4 @@
-import { validatePrincipalRef } from "./generated/validators.js";
+import { validatePrincipalRef } from "../generated/nmr-api/validator-validatePrincipalRef.js";
 
 declare const principalRefBrand: unique symbol;
 export type PrincipalRef = string & {

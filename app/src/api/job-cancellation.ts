@@ -6,15 +6,9 @@ import {
 import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
-import {
-  buildJobCancellationPath,
-  getJobCancellationOperation,
-  isDefinitiveJobCancellationRejectionStatus,
-  JOB_CANCELLATION_RESPONSE_KEYS,
-  JOB_CANCELLATION_RESPONSE_SCHEMA_ID,
-  parseJobCancellationRequestUrl
-} from "./contract";
-import { hasExactKeys, isRecord } from "../protocol/object-shape";
+import { operation as generatedOperation } from "../generated/nmr-api/operation-jobCancellation";
+import { createMutationExecutionContract, singleJsonSuccess } from "./public-operation-contract";
+import { parseLiteralPathParameter } from "./literal-path-parameter";
 import {
   admitCurrentJobSnapshot,
   parseJobSnapshot,
@@ -25,7 +19,16 @@ import {
   executeSignedJsonFetch,
   type SignedBodylessPutRequest
 } from "./signed-fetch-transport";
-import type { JobRef } from "./job-ref";
+import { isJobRef, requireJobRef, type JobRef } from "./job-ref";
+
+export const JOB_CANCELLATION_RESPONSE_SCHEMA_ID = generatedOperation.responseSchemaId;
+export const JOB_CANCELLATION_REQUEST_SCHEMA_ID = generatedOperation.requestSchema.schemaId;
+const execution = createMutationExecutionContract(generatedOperation);
+export const JOB_CANCELLATION_OPERATION = execution.operation;
+export const isDefinitiveJobCancellationRejectionStatus =
+  execution.isDefinitiveRejectionStatus;
+const operation = JOB_CANCELLATION_OPERATION;
+const generatedSuccess = singleJsonSuccess(generatedOperation);
 
 export type SignedJobCancellationRequest = SignedBodylessPutRequest & {
   expectedJob: JobSnapshot;
@@ -77,11 +80,28 @@ export function buildJobCancellationUrl(
   return apiClient.url(buildJobCancellationPath(jobRef));
 }
 
+export function buildJobCancellationPath(jobRef: JobRef): `/${string}` {
+  return generatedOperation.pathTemplate.replace(
+    "{job_ref}", requireJobRef("Job reference", jobRef)
+  ) as `/${string}`;
+}
+
+export type JobCancellationPath = { jobRef: JobRef };
+export function parseJobCancellationRequestUrl(url: string): JobCancellationPath {
+  const parsed = new URL(url);
+  const jobRef = parseLiteralPathParameter(
+    parsed.pathname, generatedOperation.pathTemplate, "{job_ref}", isJobRef
+  );
+  if (parsed.search !== "" || parsed.hash !== "" || jobRef === undefined) {
+    throw new Error("Signed Job-cancellation request must contain valid literal Job path scope.");
+  }
+  return { jobRef };
+}
+
 export async function runJobCancellation(
   request: SignedJobCancellationRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobCancellationResult> {
-  const operation = getJobCancellationOperation();
   const expectedJob = expectedCancellationFromSignedRequest(request);
   const result = await executeSignedJsonFetch(request, operation, fetchImpl);
   if (result.kind === "response") {
@@ -110,7 +130,7 @@ export async function runJobCancellation(
     };
   }
   if (result.kind === "problem") {
-    if (isVerifiedMutationRejection(result, isDefinitiveJobCancellationRejectionStatus)) {
+    if (isVerifiedMutationRejection(result, execution.isDefinitiveRejectionStatus)) {
       return {
         status: "rejected",
         cause: jobCancellationRejectionCause(result.httpStatus),
@@ -168,14 +188,12 @@ function decodeJobCancellationSuccess(
   bodyText: string,
   expectedJob: JobSnapshot
 ): JobCancellationResult {
-  if (httpStatus !== 200) return malformedSuccess(httpStatus);
+  if (httpStatus !== generatedSuccess.status) return malformedSuccess(httpStatus);
   const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
   if (!parsed.ok) return malformedSuccess(httpStatus);
   const value = parsed.value;
   if (
-    !isRecord(value) ||
-    !hasExactKeys(value, JOB_CANCELLATION_RESPONSE_KEYS) ||
-    value.schema_id !== JOB_CANCELLATION_RESPONSE_SCHEMA_ID
+    !generatedSuccess.validate(value)
   ) {
     return malformedSuccess(httpStatus);
   }

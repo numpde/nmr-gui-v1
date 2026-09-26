@@ -1,7 +1,9 @@
 import { principalRef, projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 
-import { PROJECT_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  PROJECT_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/project-list";
 import {
   admitProjectSelection,
   projectItemsForScope,

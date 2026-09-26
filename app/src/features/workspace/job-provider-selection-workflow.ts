@@ -7,7 +7,7 @@ import type {
 } from "../../api/job-provider-selection-read";
 import {
   canonicalJobProviderSelection
-} from "../../api/contract";
+} from "../../api/job-provider-selection-response";
 import type { ProviderRef } from "../../api/provider-ref";
 import {
   sameJobRequestScope,

@@ -9,7 +9,7 @@ import type {
 } from "../../../src/api/job-execution-attempt-list";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { ColumnExecutionAttempt } from "../../../src/features/workspace/ColumnExecutionAttempt";
-import { PUBLIC_CONTRACT_SOURCE } from "../../../src/api/public-contract-source";
+import { schema as executionAttemptConditionSchema } from "../../../src/generated/nmr-api/schema-ExecutionAttemptConditionCode";
 import { ExecutionAttemptsPanel as DetachedExecutionAttemptsPanel } from "../../../src/features/workspace/ExecutionAttemptsPanel";
 import { executionAttemptsPanelModel } from "../../../src/features/workspace/execution-attempts-panel-model";
 import { executionAttemptPageTarget } from "../../../src/features/workspace/execution-attempt-list-state";
@@ -76,7 +76,7 @@ describe("ExecutionAttemptsPanel", () => {
 
     for (const state of ["retrying", "reconciling", "held"] as const) {
       it(`${surface} presents the API-owned ${state} explanation and next action`, () => {
-        const catalog = PUBLIC_CONTRACT_SOURCE.getSchema("ExecutionAttemptConditionCode")?.["x-nmr-provider-conditions"] as {
+        const catalog = executionAttemptConditionSchema.providerConditions as {
           conditions: Record<string, { code: string; message: string; next_action: string }>;
         };
         expect(catalog).toBeDefined();

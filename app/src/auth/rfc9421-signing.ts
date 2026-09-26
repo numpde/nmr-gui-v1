@@ -18,11 +18,14 @@ import {
   requireNmrSignedRequestMethod,
   type NmrSignedRequestMethod
 } from "../protocol/nmr-signed-request-method";
+import { rootContract } from "../generated/nmr-api/root-contract";
 
-const PROFILE_TAG = "nmr-api-v1";
+const SIGNATURE_PROFILE = rootContract.signatureProfile;
+const PROFILE_TAG = SIGNATURE_PROFILE.profile_tag;
+const CREDENTIAL_ID_PATTERN = new RegExp(SIGNATURE_PROFILE.keyid.pattern, "u");
+const MAXIMUM_CREDENTIAL_ID_CHARACTERS =
+  SIGNATURE_PROFILE.keyid.maximum_characters;
 const SIGNATURE_LABEL = "sig-abc";
-const BASE_COMPONENTS = ["@method", "@authority", "@path", "@query"] as const;
-const BODY_COMPONENTS = ["content-type", "content-digest"] as const;
 const URI_UNRESERVED = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
 const URI_SUB_DELIMS = "!$&'()*+,;=";
 const PATH_CHARACTERS = new Set(`${URI_UNRESERVED}${URI_SUB_DELIMS}:@/`);
@@ -134,10 +137,11 @@ class Rfc9421SigningMaterial<
     const timestamps = providedTimestamps === undefined
       ? createSignatureTimestamps()
       : requireSignatureTimestamps(providedTimestamps);
-    const coveredComponents = [
-      ...BASE_COMPONENTS,
-      ...(body === undefined ? [] : BODY_COMPONENTS)
-    ];
+    const coveredComponents = [...(
+      body === undefined
+        ? SIGNATURE_PROFILE.bodyless_covered_components
+        : SIGNATURE_PROFILE.body_covered_components
+    )];
 
     const signatureInputMember = serializeSignatureInputMember({
       coveredComponents,
@@ -335,8 +339,13 @@ export async function buildRfc9421SigningMaterial<
 }
 
 function validateCredentialId(credentialId: string): string {
-  if (credentialId === "") {
-    throw new Error("RFC 9421 credential id must not be empty.");
+  if (
+    credentialId.length > MAXIMUM_CREDENTIAL_ID_CHARACTERS ||
+    !CREDENTIAL_ID_PATTERN.test(credentialId)
+  ) {
+    throw new Error(
+      `RFC 9421 credential id must match the API credential-reference pattern and contain at most ${MAXIMUM_CREDENTIAL_ID_CHARACTERS} characters.`
+    );
   }
   assertSfStringValue(credentialId);
   return credentialId;

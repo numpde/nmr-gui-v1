@@ -1,6 +1,6 @@
 import { buildJobCreateUrl, buildUnsignedJobCreateBody } from "../../api/job-create";
 import type { ApiClient } from "../../api/client";
-import { requireJobCreateSpecification } from "../../api/contract";
+import { requireJobCreateSpecification } from "../../api/job-create";
 import type { JobDescription } from "../../api/job-description";
 import { JobDescriptionError, requireJobDescription } from "../../api/job-description";
 import type { PrincipalRef } from "../../api/principal-ref";

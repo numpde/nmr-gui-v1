@@ -1,33 +1,17 @@
 import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
-import {
-  isAnalysisKindRef,
-  type AnalysisKindRef
-} from "./analysis-kind-ref";
+import type { AnalysisKindRef } from "./analysis-kind-ref";
 import type { ApiClient } from "./client";
+import type { AnalysisKindName } from "./analysis-kind-name";
+import { isProjectRef, type ProjectRef } from "./project-ref";
 import {
-  isAnalysisKindName,
-  type AnalysisKindName
-} from "./analysis-kind-name";
-import type { ProjectRef } from "./project-ref";
-import {
-  isAnalysisKindListCursorTokenOrNull,
+  isAnalysisKindListCursorToken,
   type AnalysisKindListCursorToken
 } from "./list-cursor-token";
-import {
-  hasExactKeys,
-  isRecord,
-  parseUniqueArrayItems
-} from "../protocol/object-shape";
-import {
-  ANALYSIS_KIND_ITEM_KEYS,
-  ANALYSIS_KIND_LIST_RESPONSE_KEYS,
-  ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
-  buildAnalysisKindListPath,
-  getAnalysisKindListOperation,
-  parseAnalysisKindListRequestUrl,
-  type AnalysisKindListQuery
-} from "./contract";
+import { encodeQueryComponent } from "../protocol/query-component";
+import { operation as generatedOperation } from "../generated/nmr-api/operation-analysisKindList";
+import { apiOperation, singleJsonSuccess } from "./public-operation-contract";
+import { buildListRequestPath, parseListRequestUrl } from "./public-list-query";
 import {
   executeSignedJsonFetch,
   type SignedGetRequest
@@ -39,7 +23,18 @@ import {
   type SignedReadFailureMessages
 } from "./signed-read-failure";
 
-export type { AnalysisKindListQuery } from "./contract";
+export type AnalysisKindListQuery = {
+  projectRef: ProjectRef;
+  limit?: number;
+  cursor?: AnalysisKindListCursorToken;
+};
+
+export const ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID = generatedOperation.responseSchemaId;
+export const ANALYSIS_KIND_LIST_DEFAULT_LIMIT = generatedOperation.pagination.defaultLimit;
+export const ANALYSIS_KIND_LIST_MAX_ITEMS = generatedOperation.pagination.maximumLimit;
+export const ANALYSIS_KIND_LIST_OPERATION = apiOperation(generatedOperation);
+const operation = ANALYSIS_KIND_LIST_OPERATION;
+const generatedSuccess = singleJsonSuccess(generatedOperation);
 
 export type SignedAnalysisKindListRequest = SignedGetRequest;
 
@@ -73,11 +68,48 @@ export function buildAnalysisKindListUrl(
   return apiClient.url(buildAnalysisKindListPath(query));
 }
 
+export function buildAnalysisKindListPath(query: AnalysisKindListQuery): `/${string}` {
+  if (!isProjectRef(query.projectRef)) {
+    throw new Error("Project reference is required for the analysis-kind-list query.");
+  }
+  return buildListRequestPath({
+    path: generatedOperation.pathTemplate,
+    leadingQueryParts: [`project_ref=${encodeQueryComponent(query.projectRef)}`],
+    limit: query.limit,
+    cursor: query.cursor,
+    maximumLimit: ANALYSIS_KIND_LIST_MAX_ITEMS,
+    maxQueryBytes: generatedOperation.maxQueryBytes,
+    isCursor: isAnalysisKindListCursorToken,
+    label: "Analysis-kind-list"
+  });
+}
+
+export function parseAnalysisKindListRequestUrl(url: string): {
+  projectRef: ProjectRef;
+  limit: number;
+  cursor?: AnalysisKindListCursorToken;
+} {
+  const parsed = parseListRequestUrl(url, {
+    expectedPath: generatedOperation.pathTemplate,
+    operation: generatedOperation,
+    allowedNames: ["project_ref", "limit", "cursor"],
+    defaultLimit: ANALYSIS_KIND_LIST_DEFAULT_LIMIT,
+    maxItems: ANALYSIS_KIND_LIST_MAX_ITEMS,
+    isCursor: isAnalysisKindListCursorToken,
+    label: "Analysis-kind-list"
+  });
+  const projectRefs = parsed.url.searchParams.getAll("project_ref");
+  const projectRef = projectRefs[0];
+  if (projectRefs.length !== 1 || !isProjectRef(projectRef)) {
+    throw new Error("Signed AnalysisKind-list request must contain one valid project_ref.");
+  }
+  return { projectRef, ...parsed.pagination };
+}
+
 export async function runAnalysisKindList(
   request: SignedAnalysisKindListRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<AnalysisKindListResult> {
-  const operation = getAnalysisKindListOperation();
   const requestScope = parseAnalysisKindListRequestUrl(request.signedRequest.url);
   const result = await executeSignedJsonFetch(
     request,
@@ -99,27 +131,24 @@ function decodeAnalysisKindListSuccess(
   bodyText: string,
   scope: { projectRef: ProjectRef; limit: number }
 ): AnalysisKindListResult {
-  if (httpStatus !== 200) return malformedSuccess(httpStatus);
+  if (httpStatus !== generatedSuccess.status) return malformedSuccess(httpStatus);
   const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
   if (!parsed.ok) return malformedSuccess(httpStatus);
   const value = parsed.value;
   if (
-    !isRecord(value) ||
-    !hasExactKeys(value, ANALYSIS_KIND_LIST_RESPONSE_KEYS) ||
-    value.schema_id !== ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID ||
+    !generatedSuccess.validate(value) ||
     value.project_ref !== scope.projectRef ||
-    !Array.isArray(value.analysis_kinds) ||
-    value.analysis_kinds.length > scope.limit ||
-    !isAnalysisKindListCursorTokenOrNull(value.next_cursor)
+    value.analysis_kinds.length > scope.limit
   ) {
     return malformedSuccess(httpStatus);
   }
-  const analysisKinds = parseUniqueArrayItems(
-    value.analysis_kinds,
-    parseAnalysisKindListItem,
-    (item) => item.analysisKindRef
-  );
-  if (analysisKinds === undefined) return malformedSuccess(httpStatus);
+  const analysisKinds = value.analysis_kinds.map((item) => Object.freeze({
+    analysisKindRef: item.analysis_kind_ref as AnalysisKindRef,
+    name: item.name as AnalysisKindName
+  }));
+  if (new Set(analysisKinds.map((item) => item.analysisKindRef)).size !== analysisKinds.length) {
+    return malformedSuccess(httpStatus);
+  }
   return Object.freeze({
     status: "success",
     httpStatus,
@@ -127,25 +156,8 @@ function decodeAnalysisKindListSuccess(
       schemaId: ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
       projectRef: scope.projectRef,
       analysisKinds: Object.freeze(analysisKinds),
-      nextCursor: value.next_cursor
+      nextCursor: value.next_cursor as AnalysisKindListCursorToken | null
     })
-  });
-}
-
-function parseAnalysisKindListItem(
-  value: unknown
-): AnalysisKindListItem | undefined {
-  if (
-    !isRecord(value) ||
-    !hasExactKeys(value, ANALYSIS_KIND_ITEM_KEYS) ||
-    !isAnalysisKindRef(value.analysis_kind_ref) ||
-    !isAnalysisKindName(value.name)
-  ) {
-    return undefined;
-  }
-  return Object.freeze({
-    analysisKindRef: value.analysis_kind_ref,
-    name: value.name
   });
 }
 

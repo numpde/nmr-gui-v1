@@ -316,7 +316,7 @@ guard-api-contract-update-worktree:
 	@dirty="$$(git status --porcelain --untracked-files=all -- . \
 		':!$(GUI_PUBLIC_CONTRACT_SNAPSHOT)' \
 		':!$(GUI_SIGNING_CONTRACT_SNAPSHOT)' \
-		':!app/src/api/generated/**')"; \
+		':!app/src/generated/nmr-api/**')"; \
 	if [ -n "$$dirty" ]; then \
 		printf '%s\n' 'Refusing API contract update with unrelated working-tree changes:' >&2; \
 		printf '%s\n' "$$dirty" >&2; \
@@ -942,7 +942,7 @@ tests/dependency-versions:
 tests: tests/unit tests/repo-checks
 
 guard-api-contract-generated-output:
-	@output_dir="$(CURDIR)/app/src/api/generated"; \
+	@output_dir="$(CURDIR)/app/src/generated/nmr-api"; \
 	test ! -L "$$output_dir" && test -d "$$output_dir" || { \
 		printf '%s\n' 'Generated API contract output must be a pre-existing non-symlink directory.' >&2; \
 		exit 2; \
@@ -959,7 +959,7 @@ _api-contract/generate:
 	@$(ENSURE_NPM_DEPS_IMAGE); \
 	$(COMPOSE_HOST_IDENTITY) \
 		API_CONTRACT_SOURCE_DIR="$(CURDIR)/api-contract" \
-		API_CONTRACT_GENERATED_DIR="$(CURDIR)/app/src/api/generated" \
+		API_CONTRACT_GENERATED_DIR="$(CURDIR)/app/src/generated/nmr-api" \
 		$(FINAL_IMAGE_ENV) $(API_CONTRACT_GENERATE_COMPOSE) \
 			run --rm --no-deps api-contract-generate
 
@@ -970,7 +970,7 @@ _api-contract/check-generated:
 	@$(ENSURE_NPM_DEPS_IMAGE); \
 	$(COMPOSE_HOST_IDENTITY) \
 		API_CONTRACT_SOURCE_DIR="$(CURDIR)/api-contract" \
-		API_CONTRACT_GENERATED_DIR="$(CURDIR)/app/src/api/generated" \
+		API_CONTRACT_GENERATED_DIR="$(CURDIR)/app/src/generated/nmr-api" \
 		$(FINAL_IMAGE_ENV) $(API_CONTRACT_GENERATE_COMPOSE) \
 			run --rm --no-deps api-contract-generate \
 			npm run check:api-contract-generated
@@ -981,7 +981,7 @@ tests/unit: guard-npm-deps-build-fingerprint-valid
 _tests/unit:
 	@$(ENSURE_NPM_DEPS_IMAGE); \
 	API_CONTRACT_SOURCE_DIR="$(CURDIR)/api-contract" \
-	API_CONTRACT_GENERATED_DIR="$(CURDIR)/app/src/api/generated" \
+	API_CONTRACT_GENERATED_DIR="$(CURDIR)/app/src/generated/nmr-api" \
 		$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests
 
 tests/repo-checks: guard-reviewed-top-level runtime/compose/check api-contract/check-generated guard-npm-deps-build-fingerprint-valid
@@ -1194,10 +1194,10 @@ define CONVERGE_INTEGRATION_VITE
 	$(MAKE) --no-print-directory integration/$(1)/status
 endef
 
-integration/dev-local/up:
+integration/dev-local/up: api-contract/check-generated
 	$(call RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK,dev-local-runtime,_integration/dev-local/up-with-npm-lock)
 
-integration/dev/up:
+integration/dev/up: api-contract/check-generated
 	$(call RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK,dev-runtime,_integration/dev/up-with-npm-lock)
 
 _integration/dev-local/up-with-npm-lock:
@@ -1212,7 +1212,7 @@ _integration/dev-local/up:
 _integration/dev/up:
 	$(call CONVERGE_INTEGRATION_VITE,dev,$(DEV_COMPOSE),$(DEV_STOP_REQUEST_DIR))
 
-integration/web/up:
+integration/web/up: api-contract/check-generated
 	$(call RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK,web-runtime,_integration/web/up-with-image-lock)
 
 _integration/web/up-with-image-lock:
@@ -1273,7 +1273,7 @@ _integration/web/down:
 _integration/web/down-project:
 	$(call DOWN_OWNED_PROJECT,,web,$(WEB_COMPOSE_PROJECT),$(WEB_COMPOSE))
 
-dev/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
+dev/up: api-contract/check-generated guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
 	$(call RUN_WITH_RUNTIME_LOCK,dev-runtime,_dev/run)
 
 _dev/run:
@@ -1295,7 +1295,7 @@ _dev/down:
 _dev/down-final:
 	$(call DOWN_OWNED_PROJECT,,dev,$(DEV_COMPOSE_PROJECT),$(DEV_COMPOSE))
 
-dev/solo/up: guard-nmr-api-origin-https
+dev/solo/up: api-contract/check-generated guard-nmr-api-origin-https
 	$(call RUN_WITH_RUNTIME_LOCK,dev-solo-runtime,_dev/solo/run)
 
 _dev/solo/run:
@@ -1317,7 +1317,7 @@ _dev/solo/down:
 _dev/solo/down-final:
 	$(call DOWN_OWNED_PROJECT,,dev-solo,$(DEV_SOLO_COMPOSE_PROJECT),$(DEV_SOLO_COMPOSE))
 
-web/image/build-from-source:
+web/image/build-from-source: api-contract/check-generated
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/image/build-from-source)
 
 web/deployment-images/prune:
@@ -1517,7 +1517,7 @@ _web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-fr
 		$(DOCKER_BASE_IMAGE_PYTHON_PROXY) \
 		/probe/live-web-smoke.py
 
-web/up:
+web/up: api-contract/check-generated
 	$(call RUN_WITH_RUNTIME_LOCK,web-runtime,_web/run)
 
 _web/run:
@@ -1550,7 +1550,7 @@ __api-contract/update-from-api-repo:
 	@$(ENSURE_NPM_DEPS_IMAGE); \
 	$(MAKE) --no-print-directory guard-api-contract-update-worktree; \
 	artifact_state() { \
-		for root in api-contract app/src/api/generated; do \
+		for root in api-contract app/src/generated/nmr-api; do \
 			test -d "$$root" && test ! -L "$$root" || return 2; \
 			while IFS= read -r path; do \
 				test -f "$$path" && test ! -L "$$path" || return 2; \
@@ -1567,7 +1567,7 @@ __api-contract/update-from-api-repo:
 		-name 'candidate.*' -exec rm -rf -- {} +; \
 	candidate_dir="$$(mktemp -d "$$candidate_root/candidate.XXXXXX")"; \
 	candidate_contract="$$candidate_dir/api-contract"; \
-	candidate_generated="$$candidate_dir/app/src/api/generated"; \
+	candidate_generated="$$candidate_dir/app/src/generated/nmr-api"; \
 	mkdir -p "$$candidate_contract" "$$candidate_generated"; \
 	public_snapshot_tmp="$$candidate_contract/$(notdir $(GUI_PUBLIC_CONTRACT_SNAPSHOT))"; \
 	credential_snapshot_tmp="$$candidate_contract/$(notdir $(GUI_SIGNING_CONTRACT_SNAPSHOT))"; \
@@ -1593,7 +1593,7 @@ __api-contract/update-from-api-repo:
 		"$$source_head:$(NMR_API_SIGNING_CONTRACT_ARTIFACT)" \
 		>"$$credential_snapshot_tmp"; \
 	chmod 0755 "$$candidate_dir" "$$candidate_contract" "$$candidate_dir/app" \
-		"$$candidate_dir/app/src" "$$candidate_dir/app/src/api" "$$candidate_generated"; \
+		"$$candidate_dir/app/src" "$$candidate_dir/app/src/generated" "$$candidate_generated"; \
 	chmod 0644 "$$public_snapshot_tmp" "$$credential_snapshot_tmp"; \
 	$(COMPOSE_HOST_IDENTITY) \
 		API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_contract" \
@@ -1609,7 +1609,7 @@ __api-contract/update-from-api-repo:
 	API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_contract" \
 	API_CONTRACT_GENERATED_DIR="$(CURDIR)/$$candidate_generated" \
 		$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) run --rm --no-deps \
-		unit-tests sh -c 'npm run check:api-contract-admission && ./node_modules/.bin/tsc --noEmit'; \
+		unit-tests ./node_modules/.bin/tsc --noEmit; \
 	current_source_head="$$(git -C "$(NMR_API_REPO)" rev-parse --verify 'HEAD^{commit}')"; \
 	if [ "$$current_source_head" != "$$source_head" ]; then \
 		printf '%s\n' 'nmr-api-v1 HEAD changed while contract refresh was running; refusing to publish stale snapshots.' >&2; \
@@ -1623,14 +1623,14 @@ __api-contract/update-from-api-repo:
 		exit 2; \
 	fi; \
 	candidate_names="$$(find "$$candidate_generated" -mindepth 1 -maxdepth 1 -type f -printf '%f\n' | sort)"; \
-	target_names="$$(find app/src/api/generated -mindepth 1 -maxdepth 1 -type f -printf '%f\n' | sort)"; \
+	target_names="$$(find app/src/generated/nmr-api -mindepth 1 -maxdepth 1 -type f -printf '%f\n' | sort)"; \
 	unchanged=1; \
 	cmp -s "$$public_snapshot_tmp" "$(GUI_PUBLIC_CONTRACT_SNAPSHOT)" || unchanged=0; \
 	cmp -s "$$credential_snapshot_tmp" "$(GUI_SIGNING_CONTRACT_SNAPSHOT)" || unchanged=0; \
 	[ "$$candidate_names" = "$$target_names" ] || unchanged=0; \
 	if [ "$$unchanged" -eq 1 ]; then \
 		for source in "$$candidate_generated"/*; do \
-			cmp -s "$$source" "app/src/api/generated/$$(basename "$$source")" || unchanged=0; \
+			cmp -s "$$source" "app/src/generated/nmr-api/$$(basename "$$source")" || unchanged=0; \
 		done; \
 	fi; \
 	if [ "$$unchanged" -eq 1 ]; then \
