@@ -1622,6 +1622,21 @@ __api-contract/update-from-api-repo:
 		printf '%s\n' 'API contract artifacts changed while refresh was running; refusing to overwrite them.' >&2; \
 		exit 2; \
 	fi; \
+	candidate_names="$$(find "$$candidate_generated" -mindepth 1 -maxdepth 1 -type f -printf '%f\n' | sort)"; \
+	target_names="$$(find app/src/api/generated -mindepth 1 -maxdepth 1 -type f -printf '%f\n' | sort)"; \
+	unchanged=1; \
+	cmp -s "$$public_snapshot_tmp" "$(GUI_PUBLIC_CONTRACT_SNAPSHOT)" || unchanged=0; \
+	cmp -s "$$credential_snapshot_tmp" "$(GUI_SIGNING_CONTRACT_SNAPSHOT)" || unchanged=0; \
+	[ "$$candidate_names" = "$$target_names" ] || unchanged=0; \
+	if [ "$$unchanged" -eq 1 ]; then \
+		for source in "$$candidate_generated"/*; do \
+			cmp -s "$$source" "app/src/api/generated/$$(basename "$$source")" || unchanged=0; \
+		done; \
+	fi; \
+	if [ "$$unchanged" -eq 1 ]; then \
+		printf '%s\n' "API contract artifacts already match nmr-api-v1 $$source_head."; \
+		exit 0; \
+	fi; \
 	$(MAKE) --no-print-directory guard-api-contract-unmounted; \
 	$(API_CONTRACT_ARTIFACT_PUBLISHER) "$$candidate_dir" "$(CURDIR)"; \
 	printf '%s\n' "API contract snapshots and generated client artifacts refreshed from nmr-api-v1 $$source_head."
