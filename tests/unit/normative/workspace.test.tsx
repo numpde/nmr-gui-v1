@@ -3695,7 +3695,7 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", {
       name: "Load more analysis kinds"
     }));
-    expect(runAnalysisKindList).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(runAnalysisKindList).toHaveBeenCalledTimes(2));
     act(staleCompoundEdit);
     expect(within(panel).queryByRole("button", {
       name: "Cancel editing"

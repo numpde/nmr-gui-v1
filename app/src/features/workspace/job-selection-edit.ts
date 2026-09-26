@@ -1,6 +1,6 @@
 import { jobSelectionIsEditable } from "../../api/job-state";
 import type { SelectedJob } from "./selected-job-state";
-import { jobDescriptionUpdateLocksContext } from "./job-description-update-workflow";
+import { jobDescriptionUpdateLocksContext } from "./job-description-update-controller";
 import { jobDeletionLocksContext } from "./job-deletion-state";
 import { jobStateUpdateLocksContext } from "./job-state-update-workflow";
 import type { WorkspaceSnapshot } from "./workspace-view";

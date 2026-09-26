@@ -13,10 +13,12 @@ import type {
   JobDirectorySelectionChange
 } from "./job-directory-controller";
 import type {
-  JobDescriptionUpdateController,
-  JobDescriptionUpdateTarget
+  JobDescriptionUpdateController
 } from "./job-description-update-controller";
-import type { JobDescriptionUpdateState } from "./job-description-update-state";
+import type {
+  JobDescriptionUpdateState,
+  JobDescriptionUpdateTarget
+} from "./job-description-update-state";
 import {
   jobListRequestScope,
   jobListResponseForScope,

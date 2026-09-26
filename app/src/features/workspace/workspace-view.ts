@@ -27,12 +27,12 @@ import type { CredentialImportWorkflow } from "./credential-import-workflow";
 import type { CredentialPersistenceState } from "./credential-persistence-state";
 import type { DeveloperSnapshot } from "./developer-request-evidence";
 import type { ExecutionAttemptListState } from "./execution-attempt-list-state";
-import type { JobCancellationTarget } from "./job-cancellation-admission";
+import type { JobCancellationTarget } from "./job-cancellation-controller";
 import type {
   JobCancellationNotTracked,
   JobCancellationPreparing,
   JobCancellationRunning
-} from "./job-cancellation-workflow";
+} from "./job-cancellation-state";
 import type { JobCancellationObservation, JobCancellationRetryBlock, JobCancellationState } from "./job-cancellation-state";
 import type { JobCreateStartAdmission } from "./job-create-start-admission";
 import type {
@@ -47,7 +47,7 @@ import type {
 import type {
   JobDescriptionUpdateState,
   JobDescriptionUpdateTarget
-} from "./job-description-update-workflow";
+} from "./job-description-update-state";
 import type { JobListState } from "./job-list-state";
 import type {
   JobProviderSelectionCancelableEdit,

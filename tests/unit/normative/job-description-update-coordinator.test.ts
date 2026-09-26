@@ -29,9 +29,9 @@ import {
 import {
   createJobDescriptionUpdateController,
   type JobDescriptionUpdateController,
-  type JobDescriptionUpdateState,
   type JobDescriptionUpdateUnconfirmed
 } from "../../../src/features/workspace/job-description-update-controller";
+import type { JobDescriptionUpdateState } from "../../../src/features/workspace/job-description-update-state";
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
 import type { JobListState } from "../../../src/features/workspace/job-list-state";
 import { selectJobSnapshot, type SelectedJob } from "../../../src/features/workspace/selected-job-state";

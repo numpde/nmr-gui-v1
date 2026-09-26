@@ -18,10 +18,12 @@ import {
   recordUnconfirmedJobDescriptionUpdate,
   resetJobDescriptionUpdateForContextChange,
   resumeTrackingJobDescriptionUpdate,
-  stopTrackingJobDescriptionUpdate,
+  stopTrackingJobDescriptionUpdate
+} from "../../../src/features/workspace/job-description-update-controller";
+import {
   type JobDescriptionUpdateAttempt,
   type JobDescriptionUpdateTarget
-} from "../../../src/features/workspace/job-description-update-workflow";
+} from "../../../src/features/workspace/job-description-update-state";
 import {
   discardJobDescriptionUpdateRecoveryRuntime,
   endJobDescriptionUpdateBeforeHandoff,
@@ -29,7 +31,7 @@ import {
   recordJobDescriptionUpdateSettled,
   resetJobDescriptionUpdateRuntimeForContext,
   transitionJobDescriptionUpdateRuntime
-} from "../../../src/features/workspace/job-description-update-runtime";
+} from "../../../src/features/workspace/job-description-update-controller";
 const ATTEMPT: JobDescriptionUpdateAttempt = {
   apiOrigin: "https://api.example.test",
   actorRef: principalRef("principal:one"),

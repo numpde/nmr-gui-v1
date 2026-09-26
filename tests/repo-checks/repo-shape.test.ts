@@ -801,7 +801,6 @@ describe("repository shape", () => {
       "tests/e2e/fixtures/molecule-structure/references",
       "tests/integration",
       "tests/repo-checks",
-      "tests/repo-checks/workspace-architecture",
       "tests/system",
       "tests/unit",
       "tests/unit/adversarial",

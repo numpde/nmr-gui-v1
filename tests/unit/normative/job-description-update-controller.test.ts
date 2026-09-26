@@ -3,9 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import { requireJobDescription } from "../../../src/api/job-description";
 import { requireJobRef } from "../../../src/api/job-ref";
 import {
-  createJobDescriptionUpdateController,
-  type JobDescriptionUpdateAttempt
+  createJobDescriptionUpdateController
 } from "../../../src/features/workspace/job-description-update-controller";
+import type { JobDescriptionUpdateAttempt } from "../../../src/features/workspace/job-description-update-state";
 import { principalRef, projectRef } from "../helpers/public-api-refs";
 
 const ATTEMPT: JobDescriptionUpdateAttempt = Object.freeze({

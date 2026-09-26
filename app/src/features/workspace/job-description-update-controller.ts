@@ -21,26 +21,6 @@ import {
   type JobDescriptionUpdateTarget
 } from "./job-description-update-state";
 
-export {
-  jobDescriptionUpdateMatchesTarget,
-  sameJobDescriptionUpdateAttempt,
-  type JobDescriptionRecovery,
-  type JobDescriptionUpdateAttempt,
-  type JobDescriptionUpdateBeforeHandoffOutcome,
-  type JobDescriptionUpdateInvalid,
-  type JobDescriptionUpdateInputInvalid,
-  type JobDescriptionUpdateNotTracked,
-  type JobDescriptionUpdateObservable,
-  type JobDescriptionUpdateObserved,
-  type JobDescriptionUpdatePreparing,
-  type JobDescriptionUpdateRejectionOutcome,
-  type JobDescriptionUpdateReportableFailure,
-  type JobDescriptionUpdateRunning,
-  type JobDescriptionUpdateSettled,
-  type JobDescriptionUpdateState,
-  type JobDescriptionUpdateTarget
-} from "./job-description-update-state";
-
 type Idle = Extract<JobDescriptionUpdateState, { status: "idle" }>;
 type Saved = Extract<JobDescriptionUpdateState, { status: "saved" }>;
 type Unconfirmed = Extract<

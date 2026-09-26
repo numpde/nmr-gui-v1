@@ -14,15 +14,17 @@ import {
 } from "../developer-request-evidence";
 import { bodylessRequestRenderSecrets } from "../developer-request-secrets";
 import {
-  jobCancellationProjectScope,
   type JobCancellationController,
   type JobCancellationContext,
+  type JobCancellationTarget
+} from "../job-cancellation-controller";
+import {
+  jobCancellationProjectScope,
   type JobCancellationNotTracked,
   type JobCancellationPreparing,
   type JobCancellationRunning,
-  type JobCancellationState,
-  type JobCancellationTarget
-} from "../job-cancellation-controller";
+  type JobCancellationState
+} from "../job-cancellation-state";
 import type { JobListState } from "../job-list-state";
 import {
   sameProjectRequestScope,

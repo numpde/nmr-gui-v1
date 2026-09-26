@@ -1,9 +1,9 @@
 import { useState, useSyncExternalStore } from "react";
 import {
   createJobDescriptionUpdateController,
-  type JobDescriptionUpdateController,
-  type JobDescriptionUpdateState
+  type JobDescriptionUpdateController
 } from "./job-description-update-controller";
+import type { JobDescriptionUpdateState } from "./job-description-update-state";
 
 export type JobDescriptionUpdateControllerBinding = Readonly<{
   state: JobDescriptionUpdateState;
