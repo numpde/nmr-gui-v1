@@ -1,6 +1,10 @@
 #!/bin/sh
 set -eu
 
+# The caller validates a complete candidate before publication and excludes
+# live mount consumers. Per-file replacement may stop partway through, so each
+# write is atomic and a rerun converges the owned artifact set to the candidate.
+
 [ "$#" -eq 2 ] || {
   printf '%s\n' 'Usage: publish-api-contract-artifacts.sh CANDIDATE_ROOT TARGET_ROOT' >&2
   exit 2
@@ -38,16 +42,18 @@ done
 
 unexpected_contract="$({ find "$candidate_contract" -mindepth 1 -maxdepth 1 \
   ! -name "$public_snapshot" ! -name "$signing_snapshot" -print -quit; } 2>/dev/null)"
-[ -z "$unexpected_contract" ] || fail 'API contract candidate contains an unexpected snapshot entry.'
+[ -z "$unexpected_contract" ] || \
+  fail "API contract candidate contains an unexpected snapshot entry: $unexpected_contract"
 unexpected_target_contract="$({ find "$target_contract" -mindepth 1 -maxdepth 1 \
   ! -name "$public_snapshot" ! -name "$signing_snapshot" -print -quit; } 2>/dev/null)"
-[ -z "$unexpected_target_contract" ] || fail 'API contract target contains an unexpected snapshot entry.'
+[ -z "$unexpected_target_contract" ] || \
+  fail "API contract target contains an unexpected snapshot entry: $unexpected_target_contract"
 
 candidate_generated_count=0
 for source in "$candidate_generated"/*; do
   [ -e "$source" ] || continue
   [ -f "$source" ] && [ ! -L "$source" ] || \
-    fail 'Generated API contract candidate contains a non-regular entry.'
+    fail "Generated API contract candidate contains a non-regular entry: $source"
   candidate_generated_count=$((candidate_generated_count + 1))
 done
 [ "$candidate_generated_count" -gt 0 ] || fail 'Generated API contract candidate is empty.'
@@ -55,7 +61,7 @@ done
 for target in "$target_contract"/* "$target_generated"/*; do
   [ -e "$target" ] || continue
   [ -f "$target" ] && [ ! -L "$target" ] || \
-    fail 'API contract target contains a non-regular entry.'
+    fail "API contract target contains a non-regular entry: $target"
 done
 
 partial_failure() {

@@ -22,6 +22,10 @@ import {
   validatorModuleBasename
 } from "./render-api-contract.mjs";
 
+// Generate the checked-in browser contract from repository snapshots. The
+// check mode performs the same derivation without writing, so CI detects both
+// changed files and obsolete generated files.
+
 const options = parseOptions(process.argv.slice(2));
 const snapshotPath = resolve(options.snapshot ?? "../api-contract/nmr_api_public.v1.json");
 const outputDirectory = resolve(options.output ?? "src/generated/nmr-api");

@@ -138,6 +138,7 @@ class ApiContractArtifactPublicationTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 2)
         self.assertIn("non-regular entry", result.stderr)
+        self.assertIn(str(unsafe), result.stderr)
         self.assertEqual(list(self.target_contract.iterdir()), [])
         self.assertEqual(list(self.target_generated.iterdir()), [])
 
@@ -148,6 +149,7 @@ class ApiContractArtifactPublicationTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 2)
         self.assertIn("unexpected snapshot entry", result.stderr)
+        self.assertIn(str(self.target_contract / "surprise.json"), result.stderr)
 
 
 if __name__ == "__main__":

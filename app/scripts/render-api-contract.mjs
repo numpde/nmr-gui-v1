@@ -1,3 +1,6 @@
+// Render the validated contract model into small modules so application imports
+// include only the operation facts and validators they use.
+
 export function renderOperation(operation) {
   const validatorNames = [...new Set([
     ...operation.validators.map(({ exportName }) => exportName),

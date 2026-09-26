@@ -51,6 +51,7 @@ function inspectTypeProjection(mutation = "") {
 }
 
 it("discovers every operation without a maintained operation inventory", () => {
+  const baseline = inspectContract();
   const result = inspectContract(`
     document.paths["/v1/future"] = {
       get: {
@@ -60,9 +61,11 @@ it("discovers every operation without a maintained operation inventory", () => {
     };
   `);
 
+  expect(baseline.status, baseline.stderr).toBe(0);
   expect(result.status, result.stderr).toBe(0);
+  const baselineOperations = JSON.parse(baseline.stdout) as Array<{ operationId: string }>;
   const operations = JSON.parse(result.stdout) as Array<{ operationId: string }>;
-  expect(operations).toHaveLength(30);
+  expect(operations).toHaveLength(baselineOperations.length + 1);
   expect(operations.map(({ operationId }) => operationId)).toContain("futureRead");
 });
 
@@ -74,7 +77,6 @@ it("classifies empty, shared, and multi-status successes without endpoint except
     operationId: string;
     successes: Array<{ status: number; kind: string; schemaName?: string }>;
   }>;
-  expect(operations).toHaveLength(29);
   expect(operations.find(({ operationId }) => operationId === "authenticationVerify")?.successes)
     .toEqual([{ status: 204, kind: "empty" }]);
   expect(operations.find(({ operationId }) => operationId === "jobCreate")?.successes)

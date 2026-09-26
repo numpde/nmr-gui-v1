@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
 
+// Derive every supported browser contract fact from the OpenAPI snapshot.
+// Unsupported protocol meaning fails here instead of being silently omitted
+// from generated runtime code.
+
 const HTTP_METHODS = [
   "delete", "get", "head", "options", "patch", "post", "put", "trace"
 ];

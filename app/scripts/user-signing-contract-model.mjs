@@ -1,3 +1,7 @@
+// Project the private signing document schema into the exact facts consumed by
+// credential import. Schema changes outside that supported contract fail before
+// browser code is generated.
+
 const SUPPORTED_SCHEMA_ID = "nmr.user.private_signing_credential.v1";
 const SUPPORTED_ALGORITHM = "ed25519";
 const SUPPORTED_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema";
