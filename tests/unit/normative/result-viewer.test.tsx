@@ -187,7 +187,7 @@ describe("ResultViewer", () => {
       "Reference",
       "Provider",
       "Size",
-      "Execution attempt",
+      "Attempt",
       "Created",
       "SHA-256"
     ]);

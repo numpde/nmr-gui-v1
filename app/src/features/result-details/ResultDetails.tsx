@@ -194,7 +194,7 @@ function ResultAdditionalFacts({
   facts: ResultProvenance;
 }>) {
   return <DetailFacts>
-    <dt>Execution attempt</dt>
+    <dt>Attempt</dt>
     <dd><OpaqueIdentifier
       value={facts.executionAttemptRef}
       label="execution attempt reference"

@@ -61,12 +61,12 @@ export function ColumnExecutionAttempt({
               <dt>Condition code</dt>
               <dd>{attempt.providerCondition.code}</dd>
               {explanation === undefined ? null : <>
-                <dt>Provider condition</dt>
+                <dt>Condition</dt>
                 <dd>{explanation.message}</dd>
                 <dt>Next action</dt>
                 <dd>{explanation.next_action}</dd>
               </>}
-              <dt>{explanation === undefined ? "Progress updated" : "Condition accepted"}</dt>
+              <dt>{explanation === undefined ? "Progress updated" : "Accepted"}</dt>
               <dd>
                 <RelativeTime
                   timestamp={attempt.providerCondition.observedAt}
@@ -74,7 +74,7 @@ export function ColumnExecutionAttempt({
               </dd>
             </>
           ) : attempt.state === "in_progress" ? <>
-            <dt>Provider condition</dt>
+            <dt>Condition</dt>
             <dd>{NO_PROVIDER_CONDITION_MESSAGE}</dd>
           </> : null}
           <dt>Updated</dt>

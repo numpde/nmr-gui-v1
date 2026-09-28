@@ -1,0 +1,32 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { schema as conditionSchema } from "../../../src/generated/nmr-api/schema-ExecutionAttemptConditionCode";
+import { ColumnExecutionAttempt } from "../../../src/features/workspace/ColumnExecutionAttempt";
+import { NO_PROVIDER_CONDITION_MESSAGE } from "../../../src/features/workspace/provider-condition-presentation";
+import { executionAttemptRef, providerRef } from "../helpers/public-api-refs";
+
+describe("Attempt condition captions", () => {
+  afterEach(cleanup);
+
+  it.each([null, {
+    code: conditionSchema.providerConditions.conditions.held.code,
+    observedAt: "2026-09-28T10:00:00Z"
+  }])("keeps the condition caption contextual without dropping its evidence: %j", condition => {
+    render(<ColumnExecutionAttempt identityColorKey={0} attempt={{
+      executionAttemptRef: executionAttemptRef(`execution_attempt:sha256:${"a".repeat(64)}`),
+      providerRef: providerRef("provider:example"),
+      state: "in_progress", providerCondition: condition,
+      startedAt: "2026-09-28T09:00:00Z", updatedAt: "2026-09-28T10:00:00Z"
+    }} />);
+    const caption = screen.getAllByRole("term").find(term => term.textContent === "Condition");
+    expect(caption?.nextElementSibling?.textContent).toBe(condition === null
+      ? NO_PROVIDER_CONDITION_MESSAGE
+      : conditionSchema.providerConditions.conditions.held.message);
+    if (condition !== null) {
+      const accepted = screen.getAllByRole("term").find(term => term.textContent === "Accepted");
+      expect(accepted?.nextElementSibling?.querySelector("time")?.getAttribute("datetime"))
+        .toBe(condition.observedAt);
+    }
+  });
+});
