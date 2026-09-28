@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import gzip
 import http.client
 import os
 import re
@@ -54,10 +55,12 @@ def expected_runtime_config() -> bytes:
         return rendered.read()
 
 
-def fetch(path: str) -> tuple[int, dict[str, str], bytes]:
+def fetch(
+    path: str, request_headers: dict[str, str] | None = None
+) -> tuple[int, dict[str, str], bytes]:
     connection = http.client.HTTPConnection(HOST, PORT, timeout=1.0)
     try:
-        connection.request("GET", path, headers={"Connection": "close"})
+        connection.request("GET", path, headers={"Connection": "close", **(request_headers or {})})
         response = connection.getresponse()
         headers = {name.lower(): value for name, value in response.getheaders()}
         body = response.read(RESPONSE_LIMIT_BYTES + 1)
@@ -115,6 +118,29 @@ def require_security_headers(path: str, headers: dict[str, str]) -> None:
     require_header(path, headers, "Referrer-Policy", "no-referrer")
     require_header(path, headers, "X-Content-Type-Options", "nosniff")
     require_header(path, headers, "X-Nmr-Gui-Topology", "web")
+
+
+def require_asset_compression(path: str, identity: bytes) -> None:
+    for request_headers in (
+        {"Accept-Encoding": "gzip"},
+        {"Accept-Encoding": "gzip", "Via": "1.1 test-proxy"},
+        {"Accept-Encoding": "gzip;q=0"},
+    ):
+        status, headers, body = fetch(path, request_headers)
+        require_status(path, status)
+        require_security_headers(path, headers)
+        require_header(path, headers, "Cache-Control", "public, max-age=31536000, immutable")
+        accepts_gzip = request_headers["Accept-Encoding"] == "gzip"
+        if accepts_gzip:
+            require_header(path, headers, "Content-Encoding", "gzip")
+            if "accept-encoding" not in {value.strip().lower() for value in headers.get("vary", "").split(",")}:
+                raise SmokeFailure(f"{path}: compressed asset did not vary by Accept-Encoding")
+            if gzip.decompress(body) != identity:
+                raise SmokeFailure(f"{path}: compressed response did not decode to the original asset")
+            if len(body) >= len(identity):
+                raise SmokeFailure(f"{path}: compression did not reduce the text asset's transfer size")
+        elif "content-encoding" in headers or body != identity:
+            raise SmokeFailure(f"{path}: gzip;q=0 did not return the original uncompressed asset")
 
 
 def main() -> int:
@@ -194,6 +220,16 @@ def main() -> int:
         )
         if not asset_body:
             raise SmokeFailure(f"{asset_path}: asset body was empty")
+        if len(asset_body) >= 1024:
+            require_asset_compression(asset_path, asset_body)
+
+    for path in ("/index.html", "/about.html", "/runtime-config.js", "/runtime-config.json"):
+        status, headers, _ = fetch(path, {"Accept-Encoding": "gzip"})
+        require_status(path, status)
+        require_security_headers(path, headers)
+        require_header(path, headers, "Cache-Control", "no-store")
+        if "content-encoding" in headers:
+            raise SmokeFailure(f"{path}: compression escaped the public asset boundary")
     return 0
 
 
