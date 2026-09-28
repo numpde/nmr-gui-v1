@@ -8,10 +8,14 @@ import {
   waitFor,
   within
 } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NotificationQueue } from "../../../src/ui/NotificationQueue";
 import { enqueueNotification, type Notification } from "../../../src/ui/notification-queue";
+
+beforeEach(() => {
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+});
 
 afterEach(() => {
   cleanup();
@@ -42,6 +46,83 @@ it.each(["notification", "editor", "background"] as const)("preserves %s focus w
 });
 
 describe("NotificationQueue", () => {
+  it("gives toasts created in a visible background window their full lifetime on return", () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    vi.mocked(document.hasFocus).mockReturnValue(false);
+    const dismiss = vi.fn();
+    render(<NotificationQueue restorePageFocus={vi.fn()} dismiss={dismiss}
+      queue={[
+        { id: "success", message: "Saved.", tone: "success" },
+        { id: "info", message: "The GUI has changed.", tone: "info" },
+        { id: "error", message: "Failed.", tone: "error" }
+      ]} />);
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(dismiss).not.toHaveBeenCalled();
+    vi.mocked(document.hasFocus).mockReturnValue(true);
+    fireEvent(window, new Event("focus"));
+    act(() => vi.advanceTimersByTime(6_999));
+    expect(dismiss).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(dismiss.mock.calls).toEqual([["success"], ["info"]]);
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(dismiss).not.toHaveBeenCalledWith("error");
+  });
+
+  it.each(["success", "info"] as const)("preserves a %s toast's remaining time across repeated window switches", tone => {
+    vi.useFakeTimers();
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const dismiss = vi.fn();
+    render(<NotificationQueue restorePageFocus={vi.fn()} dismiss={dismiss}
+      queue={[{ id: "notice", message: "Outcome.", tone }]} />);
+    for (const elapsed of [1_000, 2_000]) {
+      act(() => vi.advanceTimersByTime(elapsed));
+      vi.mocked(document.hasFocus).mockReturnValue(false);
+      fireEvent(window, new Event("blur"));
+      act(() => vi.advanceTimersByTime(60_000));
+      expect(dismiss).not.toHaveBeenCalled();
+      vi.mocked(document.hasFocus).mockReturnValue(true);
+      fireEvent(window, new Event("focus"));
+    }
+    act(() => vi.advanceTimersByTime(3_999));
+    expect(dismiss).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(dismiss).toHaveBeenCalledExactlyOnceWith("notice");
+  });
+
+  it.each(["success", "info"] as const)("resumes a %s toast only after every overlapping pause clears", tone => {
+    vi.useFakeTimers();
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const dismiss = vi.fn();
+    render(<NotificationQueue restorePageFocus={vi.fn()} dismiss={dismiss}
+      queue={[{ id: "notice", message: "Outcome.", tone }]} />);
+    const control = screen.getByRole("button", { name: "Dismiss notification: Outcome." });
+    const card = control.parentElement!;
+    act(() => vi.advanceTimersByTime(1_000));
+    vi.mocked(document.hasFocus).mockReturnValue(false);
+    fireEvent(window, new Event("blur"));
+    visibility.mockReturnValue("hidden");
+    fireEvent(document, new Event("visibilitychange"));
+    fireEvent.mouseEnter(card);
+    fireEvent.focus(control);
+    visibility.mockReturnValue("visible");
+    fireEvent(document, new Event("visibilitychange"));
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(dismiss).not.toHaveBeenCalled();
+    vi.mocked(document.hasFocus).mockReturnValue(true);
+    fireEvent(window, new Event("focus"));
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(dismiss).not.toHaveBeenCalled();
+    fireEvent.mouseLeave(card);
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(dismiss).not.toHaveBeenCalled();
+    fireEvent.blur(control);
+    act(() => vi.advanceTimersByTime(5_999));
+    expect(dismiss).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(dismiss).toHaveBeenCalledExactlyOnceWith("notice");
+  });
+
   it("announces only newly added outcomes while showing every retained one", async () => {
     const dismiss = vi.fn();
     const view = render(<NotificationQueue restorePageFocus={vi.fn()} queue={[]} dismiss={dismiss} />);

@@ -9,6 +9,10 @@ const NOTIFICATION_DURATION_MS = 7_000;
 type NotificationPlacement = "top-right" | "bottom-right";
 const NOTIFICATION_PLACEMENT: NotificationPlacement = "bottom-right";
 
+function isPageInactive(): boolean {
+  return document.visibilityState !== "visible" || !document.hasFocus();
+}
+
 export function NotificationQueue({
   queue,
   dismiss,
@@ -22,19 +26,21 @@ export function NotificationQueue({
   const previousNotificationIds = useRef<ReadonlySet<string>>(new Set());
   const [announcements, setAnnouncements] = useState<readonly Notification[]>([]);
   const previousFocus = useRef<HTMLElement | null>(null);
-  const [documentHidden, setDocumentHidden] = useState(
-    () => document.visibilityState !== "visible"
-  );
+  const [pageInactive, setPageInactive] = useState(isPageInactive);
 
   useEffect(() => {
-    const updateDocumentVisibility = () => {
-      setDocumentHidden(document.visibilityState !== "visible");
+    const updatePageActivity = () => {
+      setPageInactive(isPageInactive());
     };
-    document.addEventListener("visibilitychange", updateDocumentVisibility);
-    return () => document.removeEventListener(
-      "visibilitychange",
-      updateDocumentVisibility
-    );
+    document.addEventListener("visibilitychange", updatePageActivity);
+    window.addEventListener("focus", updatePageActivity);
+    window.addEventListener("blur", updatePageActivity);
+    updatePageActivity();
+    return () => {
+      document.removeEventListener("visibilitychange", updatePageActivity);
+      window.removeEventListener("focus", updatePageActivity);
+      window.removeEventListener("blur", updatePageActivity);
+    };
   }, []);
 
   useEffect(() => {
@@ -108,7 +114,7 @@ export function NotificationQueue({
             <NotificationItem
               key={notification.id}
               notification={notification}
-              documentHidden={documentHidden}
+              pageInactive={pageInactive}
               dismiss={dismiss}
               onFocusedRemoval={restoreRemovedFocus}
             />
@@ -121,12 +127,12 @@ export function NotificationQueue({
 
 function NotificationItem({
   notification,
-  documentHidden,
+  pageInactive,
   dismiss,
   onFocusedRemoval
 }: Readonly<{
   notification: Notification;
-  documentHidden: boolean;
+  pageInactive: boolean;
   dismiss: (notificationId: string) => void;
   onFocusedRemoval: (control: HTMLButtonElement) => void;
 }>) {
@@ -145,7 +151,7 @@ function NotificationItem({
   const remainingDuration = useRef(NOTIFICATION_DURATION_MS);
   const timerStartedAt = useRef<number | null>(null);
   const dismissRef = useRef(dismiss);
-  const paused = hovered || focusWithin || documentHidden;
+  const paused = hovered || focusWithin || pageInactive;
   dismissRef.current = dismiss;
 
   useEffect(() => {
