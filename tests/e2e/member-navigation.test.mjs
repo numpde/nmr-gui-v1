@@ -3,6 +3,20 @@ import test from "node:test";
 import { assertForegroundContrast } from "./foreground-contrast.mjs";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
 
+const TRANSPARENT = "rgba(0, 0, 0, 0)";
+
+function buttonPresentation(button) {
+  return button.evaluate(control => {
+    const style = getComputedStyle(control);
+    return {
+      backgroundColor: style.backgroundColor,
+      borderColor: style.borderColor,
+      boxShadow: style.boxShadow,
+      transform: style.transform
+    };
+  });
+}
+
 for (const browserType of workspaceBrowsers) {
   for (const reducedMotion of ["no-preference", "reduce"]) {
   test(`${browserType.name()} (${reducedMotion}): member navigation reveals and briefly highlights the exact directory card`, { timeout: 30_000 }, async () => {
@@ -20,6 +34,12 @@ for (const browserType of workspaceBrowsers) {
         await page.evaluate(dark => document.documentElement.classList.toggle("dark-mode", dark), dark);
         for (const button of await page.getByRole("button", { name: /^Go to/ }).all()) {
           await assertForegroundContrast(button, 4.5);
+          assert.deepEqual(await buttonPresentation(button), {
+            backgroundColor: TRANSPARENT,
+            borderColor: TRANSPARENT,
+            boxShadow: "none",
+            transform: "none"
+          });
         }
       }
       const initialUrl = page.url();
@@ -30,6 +50,19 @@ for (const browserType of workspaceBrowsers) {
         const summary = page.getByRole("list", { name: `Selected ${noun}s` });
         const buttons = summary.getByRole("button", { name: new RegExp(`^Go to ${noun}:`) });
         assert.equal(await buttons.count(), 4);
+        const firstButton = buttons.first();
+        await firstButton.hover();
+        const hoverPresentation = await buttonPresentation(firstButton);
+        assert.notEqual(hoverPresentation.backgroundColor, TRANSPARENT);
+        assert.notEqual(hoverPresentation.borderColor, TRANSPARENT);
+        assert.notEqual(hoverPresentation.boxShadow, "none");
+        await page.mouse.down();
+        const pressedPresentation = await buttonPresentation(firstButton);
+        assert.notEqual(pressedPresentation.borderColor, TRANSPARENT);
+        assert.notEqual(pressedPresentation.boxShadow, "none");
+        assert.notEqual(pressedPresentation.transform, "none");
+        await page.mouse.move(0, 0);
+        await page.mouse.up();
         for (const button of await buttons.all()) {
           assert.equal(await button.innerText(), "");
           assert.equal(await button.getAttribute("title"), `Go to ${noun}`);

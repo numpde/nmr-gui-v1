@@ -18,8 +18,27 @@
   min-width: 0;
 }
 
-button.symbol-button.column-selection-member__navigation {
+.column-workspace-root button.symbol-button.column-selection-member__navigation {
   align-self: baseline;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.column-workspace-root button.symbol-button.column-selection-member__navigation:not(
+  :disabled
+):active {
+  border-color: var(--color-secondary-br);
+  background: var(--color-secondary-bg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .column-workspace-root button.symbol-button.column-selection-member__navigation:not(
+    :disabled
+  ):hover {
+    border-color: var(--color-secondary-br);
+    background: var(--color-secondary-bg);
+  }
 }
 
 .detail-card:is([id^="workspace-upload-"], [id^="workspace-provider-"]) {
