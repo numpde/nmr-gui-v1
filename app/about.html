@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="stylesheet" href="/about.css" />
+    <link rel="icon" type="image/svg+xml" href="/src/assets/favicon.svg" />
     <title>About</title>
   </head>
   <body>
@@ -15,7 +15,10 @@
         the available analysis types, choose providers for each job, and follow
         their progress and results.
       </p>
-      <a href="/">Open the workspace</a>
+      <a href="/v1b">Open the workspace</a>
+      <p id="build-information" class="about-build">Build information unavailable.</p>
     </main>
+    <script src="/runtime-config.js"></script>
+    <script type="module" src="/src/about.ts"></script>
   </body>
 </html>

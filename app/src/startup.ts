@@ -8,6 +8,8 @@ type ApplicationRoute =
 
 export async function startApplication(rootElement: HTMLElement): Promise<void> {
   try {
+    const { initTheme } = await import("./ui/theme");
+    initTheme();
     const route = resolveAndCanonicalizeApplicationRoute();
     switch (route) {
       case "v1b-result-viewer-candidate": {

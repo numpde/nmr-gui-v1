@@ -22,14 +22,8 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: ../../app/public/about.css
-        target: /app/public/about.css
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ../../app/public/about.html
-        target: /app/public/about.html
+        source: ../../app/about.html
+        target: /app/about.html
         read_only: true
         bind:
           create_host_path: false

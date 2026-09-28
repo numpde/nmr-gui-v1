@@ -1,4 +1,6 @@
 import react from "@vitejs/plugin-react";
+import { readdirSync } from "node:fs";
+import { resolve } from "node:path";
 import { defineConfig } from "vitest/config";
 
 const guiTopology = process.env.NMR_GUI_TOPOLOGY;
@@ -15,7 +17,24 @@ if (
 
 export default defineConfig({
   cacheDir: "/tmp/vite-cache",
-  plugins: [react()],
+  define: { __NMR_GUI_BUILT_AT__: "null" },
+  // Native imports still load dependencies; keep the optional legacy preload
+  // polyfill from becoming a shared dependency ahead of the startup boundary.
+  build: { modulePreload: { polyfill: false } },
+  plugins: [react(), {
+    name: "application-html-pages",
+    config(config, { command }) {
+      if (command !== "build") return;
+      // Build every HTML page in the selected root, including fixture roots.
+      const root = resolve(config.root ?? process.cwd());
+      const input = readdirSync(root).filter(file => file.endsWith(".html"))
+        .map(file => resolve(root, file));
+      return {
+        define: { __NMR_GUI_BUILT_AT__: JSON.stringify(new Date().toISOString()) },
+        build: { rollupOptions: { input } }
+      };
+    }
+  }],
   // Result post-processing reaches OpenChemLib through a Worker only after a
   // matching result opens; pre-optimize it so first use does not reload Vite.
   optimizeDeps: {

@@ -22,7 +22,25 @@ describe("application startup", () => {
     vi.doUnmock(resultViewerBootstrapPath);
     vi.doUnmock(resultViewerRoutePath);
     vi.doUnmock(browserCompositionPath);
+    vi.doUnmock("../../../src/ui/theme");
     vi.resetModules();
+  });
+
+  it("contains a shared startup dependency failure before opening the workspace", async () => {
+    const composeWorkspace = vi.fn();
+    vi.doMock(browserCompositionPath, () => {
+      composeWorkspace();
+      return { BROWSER_WORKSPACE_PORTS: {} };
+    });
+    vi.doMock("../../../src/ui/theme", () => {
+      throw new Error("Shared theme dependency could not load.");
+    });
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const rootElement = appendRoot();
+    const { startApplication } = await import("../../../src/startup");
+    await startApplication(rootElement);
+    expectSafeStartupFailure(rootElement, consoleError, "generic");
+    expect(composeWorkspace).not.toHaveBeenCalled();
   });
 
   it("contains a browser-composition load failure without loading React", async () => {

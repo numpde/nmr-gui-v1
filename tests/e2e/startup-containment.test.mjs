@@ -11,7 +11,7 @@ import test from "node:test";
 import { chromium } from "playwright";
 
 const ORIGIN = "http://127.0.0.1:8080";
-const WORKSPACE_URL = `${ORIGIN}/v1a`;
+const WORKSPACE_URL = `${ORIGIN}/v1b`;
 const CONFIGURED_API_ORIGIN = "https://api.example.test:8443";
 const OPERATION_TIMEOUT_MS = 10_000;
 const MAX_INDEX_HTML_BYTES = 64 * 1024;

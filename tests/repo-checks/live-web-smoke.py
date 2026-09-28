@@ -136,13 +136,8 @@ def main() -> int:
     require_security_headers(about_path, about_headers)
     require_header(about_path, about_headers, "Cache-Control", "no-store")
     about_text = about_body.decode("utf-8", errors="strict")
-    if "<script" in about_text:
-        raise SmokeFailure(f"{about_path}: unexpectedly loads a script")
-
-    about_css_path = "/about.css"
-    about_css_status, about_css_headers, _ = fetch(about_css_path)
-    require_status(about_css_path, about_css_status)
-    require_content_type(about_css_path, about_css_headers, {"text/css"})
+    if 'src="/runtime-config.js"' not in about_text:
+        raise SmokeFailure(f"{about_path}: missing runtime-config.js script")
 
     missing_path = "/assets/missing.js"
     missing_status, missing_headers, _ = fetch(missing_path)
@@ -172,10 +167,14 @@ def main() -> int:
 
     assets = {
         match.group("path"): match.group("extension")
-        for match in ASSET_RE.finditer(index_text)
+        for match in ASSET_RE.finditer(index_text + about_text)
     }
-    if "js" not in assets.values():
+    index_extensions = {match.group("extension") for match in ASSET_RE.finditer(index_text)}
+    if "js" not in index_extensions:
         raise SmokeFailure("/index.html: no hash-named JavaScript asset found")
+    about_extensions = {match.group("extension") for match in ASSET_RE.finditer(about_text)}
+    if not {"js", "css"}.issubset(about_extensions):
+        raise SmokeFailure(f"{about_path}: missing bundled JavaScript or stylesheet")
     for asset_path, extension in assets.items():
         asset_status, asset_headers, asset_body = fetch(asset_path)
         require_status(asset_path, asset_status)

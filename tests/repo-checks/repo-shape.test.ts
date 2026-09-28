@@ -929,6 +929,7 @@ describe("repository shape", () => {
       } else {
         expect([
           "App.tsx",
+          "about.ts",
           "bootstrap.tsx",
           "column-bootstrap.tsx",
           "main.tsx",
@@ -1896,11 +1897,8 @@ describe("repository shape", () => {
       "!app/",
       "!app/depiction-fixture/",
       "!app/depiction-fixture/**",
-      "!app/index.html",
+      "!app/*.html",
       "!app/package.json",
-      "!app/public/",
-      "!app/public/about.css",
-      "!app/public/about.html",
       "!app/tsconfig.json",
       "!app/vite.config.ts",
       "!app/src/",
