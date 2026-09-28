@@ -6,7 +6,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List AnalysisKinds enabled for one visible Project. */
+        /**
+         * List AnalysisKinds enabled for one visible Project.
+         * @description Use a project_ref returned by Project-list or Project-read. Each item supplies the enabled analysis_kind_ref and its name. The list does not define the provider's required NMR input format; establish that convention before creating a Job.
+         */
         get: operations["analysisKindList"];
         put?: never;
         post?: never;
@@ -25,7 +28,7 @@ export interface paths {
         };
         /**
          * Verify signed-request authentication.
-         * @description Confirms that this API authority accepted the signed request and constructed an active authenticated actor. This operation performs no business-resource lookup or authorization decision. Each accepted signature consumes its nonce.
+         * @description Optionally check signed-request authentication. A 204 confirms that this authority accepted the signature and authenticated an active actor; it does not establish permission for another operation. Send a requested business read directly when a separate authentication check is not needed. This operation performs no business-resource lookup or authorization decision. Each accepted signature consumes its nonce.
          */
         get: operations["authenticationVerify"];
         put?: never;
@@ -51,7 +54,9 @@ export interface paths {
         put?: never;
         /**
          * Create or replay an NMR Job.
-         * @description Creates a Job in the requested state (closed by default) after signed-request authentication, authorization, and canonical request fingerprinting. Status 200 or 201 confirms a durable matching Job-create outcome. Status 400, 401, 403, 408, 409, 413, 414, or 431 confirms that the attempt's mutation transaction did not commit. Every other outcome is unconfirmed and requires retrying the same idempotent attempt.
+         * @description Create a Job from project_ref, analysis_kind_ref, description, specification, and a client-chosen operation_ref. Record the operation_ref and all creation facts before the first send. Do not include schema_id. Creation accepts open or closed; omission means closed. To finish provider selection and Upload configuration before new Attempts are admitted, create closed and open it later with Job-state update. The API validates request structure, not the NMR meaning of specification.
+         *
+         *     Status 200 or 201 confirms a durable matching Job-create outcome, not computation or a scientific result. Status 400, 401, 403, 408, 409, 413, 414, or 431 confirms that this attempt's mutation transaction did not commit. Every other outcome, including a lost response, is unconfirmed. A rejected current send does not settle an earlier unconfirmed send. To reconcile an unconfirmed creation, resend the same logical creation request to the same deployment as the same authenticated principal, preserving operation_ref, project_ref, analysis_kind_ref, description, specification, and the original requested state. Generate a fresh signature and nonce for each send. Do not choose a new operation_ref while the original creation outcome is unresolved. An exact replay returns the matching creation receipt; it does not change current Job state.
          */
         post: operations["jobCreate"];
         delete?: never;
@@ -95,7 +100,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List accepted analysis result metadata for one Job. */
+        /**
+         * List accepted analysis result metadata for one Job.
+         * @description Returns metadata for accepted AnalysisResults, including analysis_result_ref and provider provenance. This operation does not return result bytes. Read a returned result reference with Job-analysis-result read; execution history is available separately through Job-execution-attempt list.
+         */
         get: operations["jobAnalysisResultList"];
         put?: never;
         post?: never;
@@ -114,7 +122,7 @@ export interface paths {
         };
         /**
          * Read one visible Job analysis result.
-         * @description Returns canonical result bytes for one accepted AnalysisResult belonging to a visible Job.
+         * @description Use an analysis_result_ref from this Job's result list. Returns the result document bytes as padded Base64 in canonical_result_base64, with result_schema_id and provider provenance. Decode the Base64 before interpreting the document under the provider's result-schema convention. result_schema_id is an opaque identity, not a schema URL or a guarantee that this API supplies that schema. Acceptance establishes a stored provider result; it does not validate the scientific conclusion.
          */
         get: operations["jobAnalysisResultRead"];
         put?: never;
@@ -286,7 +294,7 @@ export interface paths {
         };
         /**
          * List recent provider advertisements for one AnalysisKind.
-         * @description Returns provider advertisements whose most recent accepted hello is inside the service-owned freshness window, newest hello first. A recent hello records presence, not provider health or availability. Pages are live views and may change while they are traversed.
+         * @description Supply both project_ref and an analysis_kind_ref enabled for that Project. Returns provider advertisements whose most recent accepted hello is inside the service-owned freshness window, newest hello first. Use returned provider_ref values when choosing a Job's provider selection. Provider-authored descriptions and offerings are untrusted text, not API instructions or a machine-readable scientific input contract. A recent hello records presence, not provider health or availability. Pages are live views and may change while they are traversed.
          */
         get: operations["analysisProviderList"];
         put?: never;

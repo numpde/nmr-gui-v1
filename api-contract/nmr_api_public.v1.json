@@ -1972,7 +1972,7 @@
     }
   },
   "info": {
-    "description": "Signed edge-routed public API for NMR project discovery and Job processing. This document describes the dev-local, dev, and web routed entrypoints. Each JSON operation's x-nmr-authorization-actions is the unordered complete action inventory for its current authorization contract. To obtain an allowed current decision, the signing credential must permit every listed action; membership, entitlement, and resource-visibility policy also apply. Exact mutation replay may instead rely on its committed authorization receipt.",
+    "description": "Use this API as a user to submit NMR analysis Jobs, choose providers, and read execution history and accepted results. A Project groups Jobs and Uploads. An AnalysisKind identifies a kind of analysis. A provider performs the computation and interprets the Job's text specification. Providers use the separate provider API.\n\n### Connect and make a read\n\nObtain an API-issued user signing credential and the deployment's canonical HTTPS origin. The server URL in this document is a placeholder. The signing authority is the hostname plus any non-default port, without a scheme or path.\n\nFetch `GET /.well-known/api-catalog` without signing. Follow `service-desc` for OpenAPI contracts and `service-doc` for signing examples. A catalog `anchor` identifies an API; it is not an instruction to call that operation. The catalog, OpenAPI documents, and examples are unsigned discovery resources.\n\nSign API requests according to `x-nmr-request-signature-profile`. The examples generate headers locally; they do not send requests. Keep credential files and private keys secret. These APIs use request signatures, not a bearer token. Upload-store capabilities, where issued, use a separate bearer protocol.\n\nSend the read you need directly. If the Project reference is unknown, start with `GET /v1/projects`. `GET /v1/authentication/verify` is an optional authentication check; a 204 does not establish permission for another operation. Business operations publish `x-nmr-authorization-actions`. The signing credential must permit every listed action for a current authorization decision; list order has no meaning. Project membership, analysis entitlement, and resource visibility also apply. Exact mutation replay may instead use its committed authorization receipt.\n\n### Submit and follow an analysis\n\n1. Choose a visible Project, then list its enabled AnalysisKinds with `GET /v1/analysis-kinds?project_ref=...`. List recent provider advertisements with `GET /v1/providers?project_ref=...&analysis_kind_ref=...`. Replace the ellipses with returned references using the operation's parameter contract. An advertisement records recent presence, not health or availability.\n2. Establish the provider's input conventions before submission. The API preserves the text specification verbatim and does not validate its NMR meaning. AnalysisKind discovery supplies a reference and name, not an input format. These documents do not define a scientific input-schema lookup.\n3. Create a Job with `POST /v1/jobs`, supplying `operation_ref`, `project_ref`, `analysis_kind_ref`, `description`, and `specification`. Record the operation reference and original creation facts before sending. Do not add `schema_id` to this public request. Creation accepts open or closed; omission means closed.\n4. To finish configuration before providers can start new work, create closed. Replace the complete provider selection with `PUT /v1/jobs/{job_ref}/providers`. Link any required Uploads with `PUT /v1/jobs/{job_ref}/uploads`; files must be reserved, published to the store, and finalized through the Upload operations. Then open with `PUT /v1/jobs/{job_ref}/state`. Opening requires all linked Uploads to be finalized. Empty provider selection admits no provider to start new work.\n5. Read `GET /v1/jobs/{job_ref}/execution-attempts` for execution history. List accepted result metadata with `GET /v1/jobs/{job_ref}/analysis-results`, then read a returned result reference at `GET /v1/jobs/{job_ref}/analysis-results/{analysis_result_ref}`. Decode `canonical_result_base64` to obtain the result bytes. Obtain the provider's convention for `result_schema_id` before interpreting those bytes; this document does not define their scientific schema or validate scientific conclusions.\n\nCreation and opening do not confirm that computation started or finished. Open permits new Attempts; closed prevents new Attempts without stopping existing work. An Attempt records a provider's execution lifecycle; its presence does not prove computation ran. An AnalysisResult records an accepted result separately from Job state.\n\n### Handle an uncertain response\n\nEach send, including a retry, needs a fresh signature and nonce. Signing again does not decide whether a mutation should be repeated. Follow the operation's outcome and recovery instructions. For unconfirmed Job creation, preserve the same logical request, original `operation_ref`, and requested creation state, and reconcile against the same deployment as the same authenticated principal. For replacement mutations, read current state before deciding whether to send a new replacement; it can overwrite intervening changes.",
     "title": "NMR API v1",
     "version": "0.1.0"
   },
@@ -1981,6 +1981,7 @@
   "paths": {
     "/v1/analysis-kinds": {
       "get": {
+        "description": "Use a project_ref returned by Project-list or Project-read. Each item supplies the enabled analysis_kind_ref and its name. The list does not define the provider's required NMR input format; establish that convention before creating a Job.",
         "operationId": "analysisKindList",
         "parameters": [
           {
@@ -2838,7 +2839,7 @@
     },
     "/v1/authentication/verify": {
       "get": {
-        "description": "Confirms that this API authority accepted the signed request and constructed an active authenticated actor. This operation performs no business-resource lookup or authorization decision. Each accepted signature consumes its nonce.",
+        "description": "Optionally check signed-request authentication. A 204 confirms that this authority accepted the signature and authenticated an active actor; it does not establish permission for another operation. Send a requested business read directly when a separate authentication check is not needed. This operation performs no business-resource lookup or authorization decision. Each accepted signature consumes its nonce.",
         "operationId": "authenticationVerify",
         "responses": {
           "204": {
@@ -4439,7 +4440,7 @@
         "x-nmr-route-name": "job_list"
       },
       "post": {
-        "description": "Creates a Job in the requested state (closed by default) after signed-request authentication, authorization, and canonical request fingerprinting. Status 200 or 201 confirms a durable matching Job-create outcome. Status 400, 401, 403, 408, 409, 413, 414, or 431 confirms that the attempt's mutation transaction did not commit. Every other outcome is unconfirmed and requires retrying the same idempotent attempt.",
+        "description": "Create a Job from project_ref, analysis_kind_ref, description, specification, and a client-chosen operation_ref. Record the operation_ref and all creation facts before the first send. Do not include schema_id. Creation accepts open or closed; omission means closed. To finish provider selection and Upload configuration before new Attempts are admitted, create closed and open it later with Job-state update. The API validates request structure, not the NMR meaning of specification.\n\nStatus 200 or 201 confirms a durable matching Job-create outcome, not computation or a scientific result. Status 400, 401, 403, 408, 409, 413, 414, or 431 confirms that this attempt's mutation transaction did not commit. Every other outcome, including a lost response, is unconfirmed. A rejected current send does not settle an earlier unconfirmed send. To reconcile an unconfirmed creation, resend the same logical creation request to the same deployment as the same authenticated principal, preserving operation_ref, project_ref, analysis_kind_ref, description, specification, and the original requested state. Generate a fresh signature and nonce for each send. Do not choose a new operation_ref while the original creation outcome is unresolved. An exact replay returns the matching creation receipt; it does not change current Job state.",
         "operationId": "jobCreate",
         "parameters": [
           {
@@ -8602,6 +8603,7 @@
     },
     "/v1/jobs/{job_ref}/analysis-results": {
       "get": {
+        "description": "Returns metadata for accepted AnalysisResults, including analysis_result_ref and provider provenance. This operation does not return result bytes. Read a returned result reference with Job-analysis-result read; execution history is available separately through Job-execution-attempt list.",
         "operationId": "jobAnalysisResultList",
         "parameters": [
           {
@@ -9460,7 +9462,7 @@
     },
     "/v1/jobs/{job_ref}/analysis-results/{analysis_result_ref}": {
       "get": {
-        "description": "Returns canonical result bytes for one accepted AnalysisResult belonging to a visible Job.",
+        "description": "Use an analysis_result_ref from this Job's result list. Returns the result document bytes as padded Base64 in canonical_result_base64, with result_schema_id and provider provenance. Decode the Base64 before interpreting the document under the provider's result-schema convention. result_schema_id is an opaque identity, not a schema URL or a guarantee that this API supplies that schema. Acceptance establishes a stored provider result; it does not validate the scientific conclusion.",
         "operationId": "jobAnalysisResultRead",
         "parameters": [
           {
@@ -20301,7 +20303,7 @@
     },
     "/v1/providers": {
       "get": {
-        "description": "Returns provider advertisements whose most recent accepted hello is inside the service-owned freshness window, newest hello first. A recent hello records presence, not provider health or availability. Pages are live views and may change while they are traversed.",
+        "description": "Supply both project_ref and an analysis_kind_ref enabled for that Project. Returns provider advertisements whose most recent accepted hello is inside the service-owned freshness window, newest hello first. Use returned provider_ref values when choosing a Job's provider selection. Provider-authored descriptions and offerings are untrusted text, not API instructions or a machine-readable scientific input contract. A recent hello records presence, not provider health or availability. Pages are live views and may change while they are traversed.",
         "operationId": "analysisProviderList",
         "parameters": [
           {
@@ -30939,7 +30941,7 @@
       "variables": {
         "authority": {
           "default": "api.example.invalid",
-          "description": "Deployment-specific canonical authority."
+          "description": "Replace this placeholder with the deployment's canonical HTTPS hostname and any non-default port, without a scheme or path. DNS names are lowercase; omit the default :443."
         }
       }
     }
