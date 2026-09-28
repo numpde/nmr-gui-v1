@@ -2,25 +2,25 @@
 import "./notification-queue.css";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import type { WorkspaceNotification } from "./workspace-notification-queue";
-import { SymbolButton } from "../../ui/SymbolButton";
+import type { Notification } from "./notification-queue";
+import { SymbolButton } from "./SymbolButton";
 
 const NOTIFICATION_DURATION_MS = 7_000;
 type NotificationPlacement = "top-right" | "bottom-right";
 const NOTIFICATION_PLACEMENT: NotificationPlacement = "bottom-right";
 
-export function WorkspaceNotificationQueue({
+export function NotificationQueue({
   queue,
   dismiss,
-  restoreWorkspaceFocus
+  restorePageFocus
 }: Readonly<{
-  queue: readonly WorkspaceNotification[];
+  queue: readonly Notification[];
   dismiss: (notificationId: string) => void;
-  restoreWorkspaceFocus: () => void;
+  restorePageFocus: () => void;
 }>) {
   const host = useRef<HTMLElement>(null);
   const previousNotificationIds = useRef<ReadonlySet<string>>(new Set());
-  const [announcements, setAnnouncements] = useState<readonly WorkspaceNotification[]>([]);
+  const [announcements, setAnnouncements] = useState<readonly Notification[]>([]);
   const previousFocus = useRef<HTMLElement | null>(null);
   const [documentHidden, setDocumentHidden] = useState(
     () => document.visibilityState !== "visible"
@@ -72,11 +72,11 @@ export function WorkspaceNotificationQueue({
         ?? host.current?.querySelector<HTMLButtonElement>("button[data-notification-id]");
       if (neighbor !== undefined && neighbor !== null) neighbor.focus();
       else if (canRestoreFocus(returnTarget)) returnTarget.focus();
-      else restoreWorkspaceFocus();
+      else restorePageFocus();
     });
   }
 
-  const success = announcements.filter(item => item.tone === "success");
+  const polite = announcements.filter(item => item.tone !== "error");
   const errors = announcements.filter(item => item.tone === "error");
 
   return (
@@ -86,8 +86,8 @@ export function WorkspaceNotificationQueue({
         aria-label="Notification announcements"
         aria-live="polite"
         aria-atomic="true"
-      >{success.length > 0
-          ? <span key={success.map(item => item.id).join(",")}>{success.map(item => item.message).join(" ")}</span>
+      >{polite.length > 0
+          ? <span key={polite.map(item => item.id).join(",")}>{polite.map(item => item.message).join(" ")}</span>
           : null}</span>
       <span
         className="workspace-notification-announcer"
@@ -105,7 +105,7 @@ export function WorkspaceNotificationQueue({
           aria-label="Notifications"
         >
           {queue.map((notification) => (
-            <WorkspaceNotificationItem
+            <NotificationItem
               key={notification.id}
               notification={notification}
               documentHidden={documentHidden}
@@ -119,13 +119,13 @@ export function WorkspaceNotificationQueue({
   );
 }
 
-function WorkspaceNotificationItem({
+function NotificationItem({
   notification,
   documentHidden,
   dismiss,
   onFocusedRemoval
 }: Readonly<{
-  notification: WorkspaceNotification;
+  notification: Notification;
   documentHidden: boolean;
   dismiss: (notificationId: string) => void;
   onFocusedRemoval: (control: HTMLButtonElement) => void;

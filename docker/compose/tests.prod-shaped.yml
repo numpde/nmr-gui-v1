@@ -58,3 +58,4 @@ services:
       - tests/e2e/card-press-feedback.test.mjs
       - tests/e2e/member-navigation.test.mjs
       - tests/e2e/theme-contrast.test.mjs
+      - tests/e2e/gui-update-notice.test.mjs

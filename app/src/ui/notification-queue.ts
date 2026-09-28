@@ -1,19 +1,19 @@
-export type WorkspaceNotification = Readonly<{
+export type Notification = Readonly<{
   id: string;
   message: string;
-  tone: "success" | "error";
+  tone: "success" | "info" | "error";
 }>;
 
 const NOTIFICATION_TARGET_SIZE = 4;
 
-export function enqueueWorkspaceNotification(
-  queue: readonly WorkspaceNotification[],
-  notification: WorkspaceNotification
-): readonly WorkspaceNotification[] {
+export function enqueueNotification(
+  queue: readonly Notification[],
+  notification: Notification
+): readonly Notification[] {
   if (queue.length < NOTIFICATION_TARGET_SIZE) {
     return [...queue, notification];
   }
-  const oldestTransientIndex = queue.findIndex(({ tone }) => tone === "success");
+  const oldestTransientIndex = queue.findIndex(({ tone }) => tone !== "error");
   if (oldestTransientIndex < 0) {
     return [...queue, notification];
   }
@@ -24,10 +24,10 @@ export function enqueueWorkspaceNotification(
   ];
 }
 
-export function dismissWorkspaceNotification(
-  queue: readonly WorkspaceNotification[],
+export function dismissNotification(
+  queue: readonly Notification[],
   notificationId: string
-): readonly WorkspaceNotification[] {
+): readonly Notification[] {
   const remaining = queue.filter(({ id }) => id !== notificationId);
   return remaining.length === queue.length ? queue : remaining;
 }

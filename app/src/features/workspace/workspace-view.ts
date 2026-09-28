@@ -72,7 +72,7 @@ import type {
 } from "./selected-job-state";
 import type { SigningCredentialFacts } from "./signing-credential-facts";
 import type { CredentialImportViewHandle } from "./credential-import-view";
-import type { WorkspaceNotification } from "./workspace-notification-queue";
+import type { Notification } from "../../ui/notification-queue";
 
 
 type ReadyToEdit = JobProviderSelectionReadyToEdit;
@@ -130,7 +130,7 @@ export type WorkspaceSnapshot = Readonly<{
   uploadTransfer: UploadTransferState;
   uploadDeletion: UploadDeletionState;
   apiOrigin: string;
-  notifications: readonly WorkspaceNotification[];
+  notifications: readonly Notification[];
   identity: WorkspaceIdentitySnapshot;
   tabLocalMutationRecovery: boolean;
   signingReadiness: "credential-required" | "https-required" | "ready";

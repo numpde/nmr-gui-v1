@@ -1473,6 +1473,9 @@ describe("repository shape", () => {
       "runtime-config.js",
       "app/public/runtime-config.js",
       "app/dist/runtime-config.js",
+      "runtime-config.json",
+      "app/public/runtime-config.json",
+      "app/dist/runtime-config.json",
       ".env"
     ]) {
       expectMissing(relativePath);
@@ -2588,6 +2591,8 @@ describe("repository shape", () => {
         expect(readFileSync(outputPath, "utf8")).toBe(
           `window.__NMR_GUI_RUNTIME_CONFIG__ = {"nmrApiOrigin":"https://api.example.test","sourceCommit":"${sourceCommit}"};\n`
         );
+        expect(JSON.parse(readFileSync(path.join(tempDir, "runtime-config.json"), "utf8")))
+          .toEqual({ nmrApiOrigin: "https://api.example.test", sourceCommit });
       } finally {
         rmSync(tempDir, { recursive: true, force: true });
       }

@@ -5,6 +5,7 @@ import {
   readRuntimeConfig,
   type ApiRuntimeConfig
 } from "./config/runtime-config";
+import { GuiUpdateProvider } from "./ui/GuiUpdateNotice";
 import { ColumnWorkspaceView } from "./features/workspace/ColumnWorkspace";
 import { Workspace } from "./features/workspace/Workspace";
 import { WorkspaceRecoveryBoundary } from "./features/workspace/WorkspaceRecoveryBoundary";
@@ -21,10 +22,12 @@ export function mountColumnWorkspace(
   const root = createRoot(rootElement);
   root.render(
     <StrictMode>
-      <ColumnWorkspaceApplication
-        runtimeConfig={runtimeConfig}
-        workspacePorts={workspacePorts}
-      />
+      <GuiUpdateProvider runtimeConfig={runtimeConfig}>
+        <ColumnWorkspaceApplication
+          runtimeConfig={runtimeConfig}
+          workspacePorts={workspacePorts}
+        />
+      </GuiUpdateProvider>
     </StrictMode>
   );
   return root;

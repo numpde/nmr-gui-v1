@@ -254,10 +254,10 @@ import {
   type CredentialNavigationResume
 } from "./credential-navigation-retention";
 import {
-  dismissWorkspaceNotification,
-  enqueueWorkspaceNotification,
-  type WorkspaceNotification
-} from "./workspace-notification-queue";
+  dismissNotification,
+  enqueueNotification,
+  type Notification
+} from "../../ui/notification-queue";
 
 type WorkspaceProps = {
   automaticallyReadCreatedJob?: boolean;
@@ -283,16 +283,16 @@ export function Workspace({
   view: View
 }: WorkspaceProps) {
   const [notifications, setNotifications] = useState<
-    readonly WorkspaceNotification[]
+    readonly Notification[]
   >([]);
   const notificationSequence = useRef(0);
 
   function enqueueOutcomeNotification(
-    notification: Omit<WorkspaceNotification, "id">
+    notification: Omit<Notification, "id">
   ): void {
     notificationSequence.current += 1;
     setNotifications((current) =>
-      enqueueWorkspaceNotification(current, {
+      enqueueNotification(current, {
         id: `workspace-notification:${notificationSequence.current}`,
         ...notification
       })
@@ -1985,7 +1985,7 @@ export function Workspace({
     notifications: {
       reportIssue: (message) => enqueueOutcomeNotification({ message, tone: "error" }),
       dismiss: (notificationId) => setNotifications((current) =>
-        dismissWorkspaceNotification(current, notificationId)
+        dismissNotification(current, notificationId)
       )
     },
     identity: {

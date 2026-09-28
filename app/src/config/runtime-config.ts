@@ -101,8 +101,17 @@ export function readRuntimeConfig(): RuntimeConfig {
     throw new Error("Missing runtime config.");
   }
 
+  return validateRuntimeConfig(rawConfig);
+}
+
+/** Admit the same deployment data for initial bootstrap and update checks. */
+export function validateRuntimeConfig(rawConfig: unknown): RuntimeConfig {
+  if (rawConfig === null || typeof rawConfig !== "object") {
+    throw new Error("Runtime config must be an object.");
+  }
+  const config = rawConfig as Record<string, unknown>;
   return Object.freeze({
-    nmrApiOrigin: validateHttpOrigin(rawConfig.nmrApiOrigin),
-    sourceCommit: validateSourceCommit(rawConfig.sourceCommit)
+    nmrApiOrigin: validateHttpOrigin(config.nmrApiOrigin),
+    sourceCommit: validateSourceCommit(config.sourceCommit)
   });
 }

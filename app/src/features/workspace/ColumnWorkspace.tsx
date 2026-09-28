@@ -58,7 +58,7 @@ import {
   analysisResultRequestScope
 } from "./analysis-result-state";
 import { ColumnCredential } from "./ColumnCredential";
-import { WorkspaceNotificationQueue } from "./WorkspaceNotificationQueue";
+import { NotificationQueue } from "../../ui/NotificationQueue";
 import { ColumnExecutionAttempt } from "./ColumnExecutionAttempt";
 import {
   ColumnJobDetails,
@@ -69,6 +69,7 @@ import { ResultDetails } from "../result-details/ResultDetails";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { SymbolButton } from "../../ui/SymbolButton";
 import { IdentityColorKeyControl } from "../../ui/IdentityColorKeyControl";
+import { useGuiUpdateNotice } from "../../ui/GuiUpdateNotice";
 import { PreferenceControlDock } from "../../ui/PreferenceControlDock";
 import { ColumnCollectionState } from "./ColumnStateIndicator";
 import { InteractiveCard } from "./InteractiveCard";
@@ -168,6 +169,7 @@ export const ColumnWorkspaceView = forwardRef<
     apiOrigin: snapshot.apiOrigin,
     principalRef
   };
+  const updateNotice = useGuiUpdateNotice(preferenceScope);
   const [
     identityColorKey,
     setIdentityColorKey,
@@ -536,10 +538,10 @@ export const ColumnWorkspaceView = forwardRef<
           </FeatureErrorBoundary>
         </div>
       </main>
-      <WorkspaceNotificationQueue
-        restoreWorkspaceFocus={() => workspaceViewportRef.current?.focus()}
-        queue={snapshot.notifications}
-        dismiss={commands.notifications.dismiss}
+      <NotificationQueue
+        restorePageFocus={() => workspaceViewportRef.current?.focus()}
+        queue={[...snapshot.notifications, ...updateNotice.queue]}
+        dismiss={id => updateNotice.queue.some(item => item.id === id) ? updateNotice.dismiss() : commands.notifications.dismiss(id)}
       />
     </>
   );

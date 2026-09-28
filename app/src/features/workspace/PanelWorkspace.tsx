@@ -1,4 +1,4 @@
-import { WorkspaceNotificationQueue } from "./WorkspaceNotificationQueue";
+import { NotificationQueue } from "../../ui/NotificationQueue";
 /** Owns the panel workspace page shell, visible panels, and presentation-only models. */
 import { forwardRef, useRef, type ReactNode } from "react";
 
@@ -110,7 +110,7 @@ export const PanelWorkspaceView = forwardRef<
           tab. Reloading or closing the tab discards it.
         </p>
       ) : null}
-      <WorkspaceNotificationQueue restoreWorkspaceFocus={() => workspaceElement.current?.focus()} queue={snapshot.notifications} dismiss={commands.notifications.dismiss} />
+      <NotificationQueue restorePageFocus={() => workspaceElement.current?.focus()} queue={snapshot.notifications} dismiss={commands.notifications.dismiss} />
       {/* Keep workflow and request state mounted when only its view fails. */}
       <FeatureErrorBoundary
         failureMessage="Any request already in progress continues, and recovery information is preserved."

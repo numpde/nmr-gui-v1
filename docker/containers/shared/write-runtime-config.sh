@@ -31,6 +31,7 @@ case "$revision" in
     ;;
 esac
 
-cat > "$output_path" <<EOF_RUNTIME_CONFIG
-window.__NMR_GUI_RUNTIME_CONFIG__ = {"nmrApiOrigin":"$origin","sourceCommit":$source_commit};
-EOF_RUNTIME_CONFIG
+# Both bootstrap and later deployment checks read the same admitted values.
+config="{\"nmrApiOrigin\":\"$origin\",\"sourceCommit\":$source_commit}"
+printf '%s\n' "$config" > "${output_path%.js}.json"
+printf 'window.__NMR_GUI_RUNTIME_CONFIG__ = %s;\n' "$config" > "$output_path"

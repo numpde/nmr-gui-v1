@@ -7,6 +7,8 @@ import { principalRefForCredentialRef } from "../../auth/user-signing-import-con
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import { IdentityColorKeyControl } from "../../ui/IdentityColorKeyControl";
+import { useGuiUpdateNotice } from "../../ui/GuiUpdateNotice";
+import { NotificationQueue } from "../../ui/NotificationQueue";
 import { PreferenceControlDock } from "../../ui/PreferenceControlDock";
 import { StatusMark } from "../../ui/StatusDisplay";
 import {
@@ -54,6 +56,7 @@ export function ResultViewer({
       principalRefForCredentialRef(route.credentialRef)
     )
   };
+  const updateNotice = useGuiUpdateNotice(identityColorScope);
   const [
     identityColorKey,
     setIdentityColorKey,
@@ -132,6 +135,8 @@ export function ResultViewer({
 
   return (
     <>
+      <NotificationQueue queue={updateNotice.queue} dismiss={updateNotice.dismiss}
+        restorePageFocus={() => document.querySelector<HTMLElement>("main")?.focus()} />
       <PreferenceControlDock>
         <IdentityColorKeyControl
           value={identityColorKey}
@@ -142,6 +147,7 @@ export function ResultViewer({
       <main
         className="result-viewer"
         aria-label="Result"
+        tabIndex={-1}
       >
       {noResourceSettled && visibleSettlement.loadMessage !== undefined ? (
         <ResourceState

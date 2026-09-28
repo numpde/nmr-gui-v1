@@ -51,3 +51,7 @@
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
 }
+
+.workspace-notification[data-tone="info"] {
+  border-inline-start: 0.25rem solid var(--color-text-emphasis);
+}

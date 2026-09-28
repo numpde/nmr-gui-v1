@@ -258,6 +258,7 @@ def assert_production_browser(config: dict[str, Any]) -> None:
         "tests/e2e/card-press-feedback.test.mjs",
         "tests/e2e/member-navigation.test.mjs",
         "tests/e2e/theme-contrast.test.mjs",
+        "tests/e2e/gui-update-notice.test.mjs",
     ]:
         raise AssertionError("production browser proof inventory drifted")
     for name, service in (("web", web), ("browser probe", browser), ("Vite", dev)):
