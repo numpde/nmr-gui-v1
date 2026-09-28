@@ -1,27 +1,16 @@
-import type { MouseEvent } from "react";
-
 const ARRIVAL_ATTRIBUTE = "data-workspace-member-arrival";
 const ARRIVAL_DURATION_MS = 900;
 const ARRIVAL_DURATION_PROPERTY = "--workspace-member-arrival-duration";
 
 const activeArrivals = new WeakMap<HTMLElement, number>();
 
-/** Shows destination feedback only for navigation in the current page. */
-export function showWorkspaceMemberArrival(
-  event: MouseEvent<HTMLAnchorElement>,
-  destinationId: string
-): void {
-  if (
-    event.defaultPrevented ||
-    event.button !== 0 ||
-    event.altKey ||
-    event.ctrlKey ||
-    event.metaKey ||
-    event.shiftKey
-  ) return;
-
+/** Brings a workspace member into view without creating durable URL state. */
+export function navigateToWorkspaceMember(destinationId: string): void {
   const destination = document.getElementById(destinationId);
   if (destination === null) return;
+
+  destination.focus({ preventScroll: true });
+  destination.scrollIntoView({ block: "nearest", inline: "nearest" });
 
   const activeArrival = activeArrivals.get(destination);
   if (activeArrival !== undefined) window.clearTimeout(activeArrival);

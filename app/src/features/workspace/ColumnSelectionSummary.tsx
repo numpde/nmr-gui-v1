@@ -1,5 +1,5 @@
-import { IconLink } from "../../ui/IconLink";
-import { showWorkspaceMemberArrival } from "./workspace-member-arrival";
+import { SymbolButton } from "../../ui/SymbolButton";
+import { navigateToWorkspaceMember } from "./workspace-member-navigation";
 import { workspaceMemberId } from "./workspace-member-id";
 import "./column-selection-summary.css";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
@@ -8,10 +8,10 @@ import { ProgressiveText } from "./ProgressiveText";
 export type ColumnSelectionMember = Readonly<{ reference: string; label?: string | undefined }>;
 
 /** Lists complete membership; a missing description never hides a selected reference. */
-export function ColumnSelectionSummary({ members, noun, linkMembers = false }: Readonly<{
+export function ColumnSelectionSummary({ members, noun, navigateMembers = false }: Readonly<{
   members: readonly ColumnSelectionMember[];
   noun: "provider" | "upload";
-  linkMembers?: boolean;
+  navigateMembers?: boolean;
 }>) {
   if (members.length === 0) return <span>No {noun}s selected.</span>;
   const items = members.map(({ reference, label }) => ({
@@ -29,11 +29,14 @@ export function ColumnSelectionSummary({ members, noun, linkMembers = false }: R
             {duplicateLabel ? identifier : null}
           </>}
         </div>
-        {linkMembers ? <IconLink
-          href={`#${encodeURIComponent(destinationId)}`}
-          title={`Go to ${noun}`}
+        {navigateMembers ? <SymbolButton
+          className="column-selection-member__navigation"
+          tooltip={`Go to ${noun}`}
           label={`Go to ${noun}: ${label}${duplicateLabel ? ` (${reference})` : ""}`}
-          onClick={(event) => showWorkspaceMemberArrival(event, destinationId)}
+          symbol={<svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>}
+          busy={false}
+          disabled={false}
+          onClick={() => navigateToWorkspaceMember(destinationId)}
         /> : null}
       </li>;
     })}

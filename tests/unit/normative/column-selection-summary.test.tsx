@@ -27,27 +27,26 @@ it.each(["provider", "upload"] as const)("identifies every selected %s even when
   expect(within(list).queryByRole("button", { name: /^Copy/ })).toBeNull();
 });
 
-it.each(["provider", "upload"] as const)("links each current %s member to its own card without nesting disclosure controls", (noun) => {
+it.each(["provider", "upload"] as const)("offers navigation to each current %s member without nesting disclosure controls", (noun) => {
   const members = [
     { reference: `${noun}:first`, label: "Spectrum" },
     { reference: `${noun}:second`, label: "Spectrum" },
     { reference: `${noun}:third` }
   ];
-  const { rerender } = render(<ColumnSelectionSummary noun={noun} members={members} linkMembers />);
-  const links = screen.getAllByRole("link");
-  expect(links).toHaveLength(3);
-  expect(links.map((link) => link.getAttribute("aria-label"))).toEqual([
+  const { rerender } = render(<ColumnSelectionSummary noun={noun} members={members} navigateMembers />);
+  const buttons = screen.getAllByRole("button");
+  expect(buttons).toHaveLength(3);
+  expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
     `Go to ${noun}: Spectrum (${noun}:first)`,
     `Go to ${noun}: Spectrum (${noun}:second)`,
     `Go to ${noun}: ${noun}:third`
   ]);
-  members.forEach((member, index) => {
-    expect(decodeURIComponent(links[index]!.getAttribute("href")!)).toBe(`#workspace-${noun}-${member.reference}`);
-    expect(links[index]!.title).toBe(`Go to ${noun}`);
-    expect(links[index]!.textContent).toBe("");
-    expect(links[index]!.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
-    expect(links[index]!.querySelector("button")).toBeNull();
+  members.forEach((_member, index) => {
+    expect(buttons[index]!.title).toBe(`Go to ${noun}`);
+    expect(buttons[index]!.getAttribute("type")).toBe("button");
+    expect(buttons[index]!.querySelector('span[aria-hidden="true"] > svg')).not.toBeNull();
+    expect(buttons[index]!.querySelector("button")).toBeNull();
   });
   rerender(<ColumnSelectionSummary noun={noun} members={members} />);
-  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.queryByRole("button")).toBeNull();
 });

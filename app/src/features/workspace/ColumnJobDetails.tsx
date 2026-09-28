@@ -630,7 +630,7 @@ function JobProviderSelection({
             />
           ) : (
             state.kind === "unconfirmed" ? <ColumnStateSymbol kind="unknown" label="Provider selection unconfirmed" />
-              : <ColumnSelectionSummary linkMembers noun="provider" members={state.selectedProviders.map((provider) => ({
+              : <ColumnSelectionSummary navigateMembers noun="provider" members={state.selectedProviders.map((provider) => ({
                 reference: provider.providerRef, label: provider.label
               }))} />
           )}

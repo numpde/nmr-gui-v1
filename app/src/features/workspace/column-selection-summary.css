@@ -18,6 +18,10 @@
   min-width: 0;
 }
 
+button.symbol-button.column-selection-member__navigation {
+  align-self: baseline;
+}
+
 .detail-card:is([id^="workspace-upload-"], [id^="workspace-provider-"]) {
   position: relative;
   scroll-margin: 12px;

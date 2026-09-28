@@ -2094,10 +2094,16 @@ describe("ColumnWorkspace", () => {
     ).querySelector('[data-status-mark="unknown"]')).not.toBeNull();
     for (const noun of ["upload", "provider"] as const) {
       const summary = within(jobDetails).getByRole("list", { name: `Selected ${noun}s` });
-      for (const link of within(summary).getAllByRole("link")) {
-        const destination = document.getElementById(decodeURIComponent(link.getAttribute("href")!.slice(1)));
-        expect(destination?.closest("[data-workspace-column]")?.getAttribute("data-workspace-column")).toBe(`${noun}s`);
-        expect(destination?.getAttribute("tabindex")).toBe("-1");
+      const navigationControls = within(summary).getAllByRole("button", {
+        name: new RegExp(`^Go to ${noun}:`)
+      });
+      const destinations = Array.from(document.querySelectorAll<HTMLElement>(
+        `[id^="workspace-${noun}-"]`
+      ));
+      expect(navigationControls).toHaveLength(destinations.length);
+      for (const destination of destinations) {
+        expect(destination.closest("[data-workspace-column]")?.getAttribute("data-workspace-column")).toBe(`${noun}s`);
+        expect(destination.getAttribute("tabindex")).toBe("-1");
       }
     }
     expect(historicalProviderCard.querySelector("time")).toBeNull();

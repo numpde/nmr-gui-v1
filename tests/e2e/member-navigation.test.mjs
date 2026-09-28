@@ -5,7 +5,7 @@ import { workspaceBrowsers } from "./workspace-browsers.mjs";
 
 for (const browserType of workspaceBrowsers) {
   for (const reducedMotion of ["no-preference", "reduce"]) {
-  test(`${browserType.name()} (${reducedMotion}): member links reveal and briefly highlight the exact directory card`, { timeout: 30_000 }, async () => {
+  test(`${browserType.name()} (${reducedMotion}): member navigation reveals and briefly highlights the exact directory card`, { timeout: 30_000 }, async () => {
     const browser = await browserType.launch();
     try {
       const page = await browser.newPage({ viewport: { width: 480, height: 700 }, reducedMotion });
@@ -18,26 +18,30 @@ for (const browserType of workspaceBrowsers) {
       });
       for (const dark of [false, true]) {
         await page.evaluate(dark => document.documentElement.classList.toggle("dark-mode", dark), dark);
-        for (const link of await page.getByRole("link").all()) await assertForegroundContrast(link, 4.5);
+        for (const button of await page.getByRole("button", { name: /^Go to/ }).all()) {
+          await assertForegroundContrast(button, 4.5);
+        }
       }
+      const initialUrl = page.url();
+      const memberReferences = ["first", "second", "unloaded", "long"];
       const requests = [];
       page.on("request", request => requests.push(request.url()));
       for (const noun of ["upload", "provider"]) {
         const summary = page.getByRole("list", { name: `Selected ${noun}s` });
-        const links = summary.getByRole("link");
-        assert.equal(await links.count(), 4);
-        for (const link of await links.all()) {
-          assert.equal(await link.innerText(), "");
-          assert.equal(await link.getAttribute("title"), `Go to ${noun}`);
-          assert.ok((await link.getAttribute("aria-label")).startsWith(`Go to ${noun}: `));
-          assert.equal(await link.locator("svg").getAttribute("aria-hidden"), "true");
-          const alignment = await link.evaluate(anchor => {
-            const row = anchor.parentElement.getBoundingClientRect();
-            const label = anchor.previousElementSibling.getBoundingClientRect();
-            const icon = anchor.querySelector("svg").getBoundingClientRect();
-            const lineHeight = Number.parseFloat(getComputedStyle(anchor.previousElementSibling).lineHeight);
+        const buttons = summary.getByRole("button", { name: new RegExp(`^Go to ${noun}:`) });
+        assert.equal(await buttons.count(), 4);
+        for (const button of await buttons.all()) {
+          assert.equal(await button.innerText(), "");
+          assert.equal(await button.getAttribute("title"), `Go to ${noun}`);
+          assert.ok((await button.getAttribute("aria-label")).startsWith(`Go to ${noun}: `));
+          assert.equal(await button.locator("span").getAttribute("aria-hidden"), "true");
+          const alignment = await button.evaluate(control => {
+            const row = control.parentElement.getBoundingClientRect();
+            const label = control.previousElementSibling.getBoundingClientRect();
+            const icon = control.querySelector("svg").getBoundingClientRect();
+            const lineHeight = Number.parseFloat(getComputedStyle(control.previousElementSibling).lineHeight);
             return {
-              trailingOffset: Math.abs(row.right - anchor.getBoundingClientRect().right),
+              trailingOffset: Math.abs(row.right - control.getBoundingClientRect().right),
               firstLineOffset: Math.abs(label.top + lineHeight / 2 - icon.top - icon.height / 2)
             };
           });
@@ -47,31 +51,31 @@ for (const browserType of workspaceBrowsers) {
             `Navigation icon must align with the label's first line (${alignment.firstLineOffset}px)`);
         }
         for (const index of [0, 1, 2, 0, 0]) {
-          const link = links.nth(index);
-          const targetId = decodeURIComponent((await link.getAttribute("href")).slice(1));
+          const button = buttons.nth(index);
+          const targetId = `workspace-${noun}-${memberReferences[index]}`;
           const target = page.locator(`[id="${targetId}"]`);
           await target.evaluate(card => { card.closest(".column-workspace__body").scrollTop = 0; });
-          await link.scrollIntoViewIfNeeded();
+          await button.scrollIntoViewIfNeeded();
           if (index === 1) {
-            await links.first().focus();
+            await buttons.first().focus();
             await page.keyboard.press("Tab");
-            assert.equal(await link.evaluate(anchor => document.activeElement === anchor), true);
-            assert.equal(await link.evaluate(anchor =>
-              getComputedStyle(anchor).outlineStyle
+            assert.equal(await button.evaluate(control => document.activeElement === control), true);
+            assert.equal(await button.evaluate(control =>
+              getComputedStyle(control).outlineStyle
             ), "solid");
-            await link.press("Enter");
-          } else await link.click();
+            await button.press("Enter");
+          } else await button.click();
           assert.equal(await target.evaluate(card => document.activeElement === card), true);
           const visibility = await target.evaluate(card => {
             const rect = card.getBoundingClientRect();
             const body = card.closest(".column-workspace__body").getBoundingClientRect();
             return {
               visible: rect.left >= 0 && rect.right <= innerWidth && rect.top >= body.top && rect.bottom <= body.bottom,
-              targeted: card.matches(":target"),
               pageScroll: scrollY
             };
           });
-          assert.deepEqual(visibility, { visible: true, targeted: true, pageScroll: 0 });
+          assert.deepEqual(visibility, { visible: true, pageScroll: 0 });
+          assert.equal(page.url(), initialUrl);
           const flash = await target.evaluate(card => {
             const style = getComputedStyle(card, "::after");
             return { opacity: Number(style.opacity), pointerEvents: style.pointerEvents, shadow: style.boxShadow };
@@ -93,7 +97,7 @@ for (const browserType of workspaceBrowsers) {
           }), { active: false, animationName: "none", shadow: "none" });
         }
         if (noun === "provider") {
-          const targetId = decodeURIComponent((await links.first().getAttribute("href")).slice(1));
+          const targetId = `workspace-${noun}-${memberReferences[0]}`;
           const target = page.locator(`[id="${targetId}"]`);
           const assertNoArrivalFeedback = async (scenario) => {
             const feedback = await target.evaluate(card => {
@@ -108,23 +112,19 @@ for (const browserType of workspaceBrowsers) {
               { active: false, animationName: "none", shadow: "none" }, scenario);
           };
 
-          await links.first().focus();
+          await buttons.first().focus();
           await target.locator(".progressive-text__content").click();
           await assertNoArrivalFeedback("Clicking a Provider offering must not impersonate member navigation");
 
-          await links.first().focus();
+          await buttons.first().focus();
           await target.evaluate(card => card.focus());
           await assertNoArrivalFeedback("Programmatic focus must not impersonate member navigation");
         }
         const disclosure = summary.getByRole("button", { name: /^Show more/ });
         await disclosure.scrollIntoViewIfNeeded();
-        const hash = await page.evaluate(() => location.hash);
         await disclosure.click();
-        assert.equal(await page.evaluate(() => location.hash), hash);
-        const previousTarget = page.locator(`[id="${decodeURIComponent(hash.slice(1))}"]`);
-        assert.equal(await previousTarget.evaluate(card => card.matches(":target")), true);
-        assert.equal(await previousTarget.evaluate(card => getComputedStyle(card).outlineStyle), "none");
-        assert.equal(await summary.locator("a button").count(), 0);
+        assert.equal(page.url(), initialUrl);
+        assert.equal(await summary.locator("button button").count(), 0);
       }
       assert.deepEqual(pageErrors, []);
       assert.deepEqual(requests, []);

@@ -47,7 +47,7 @@ export function show() {
         </Column>)}
         <Column id="job-details">
           {["provider", "upload"].map(noun => <DetailCard key={noun} style={analysisIdentityColor("analysis:fixture", 0)}><ColumnSelectionSummary
-            noun={noun} members={members} linkMembers /></DetailCard>)}
+            noun={noun} members={members} navigateMembers /></DetailCard>)}
         </Column>
       </div>
     </main>
