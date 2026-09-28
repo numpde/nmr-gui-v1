@@ -43,16 +43,15 @@ describe("application startup", () => {
     expect(composeWorkspace).not.toHaveBeenCalled();
   });
 
-  it("contains a browser-composition load failure without loading React", async () => {
-    const columnBootstrapEvaluated = vi.fn();
+  it("contains a browser-composition load failure without mounting the workspace", async () => {
+    const mountColumnWorkspace = vi.fn();
     vi.doMock(browserCompositionPath, () => {
       throw new Error(
         "API contract job-execution-attempt-list operation and schemas must keep the reviewed shapes."
       );
     });
     vi.doMock(columnBootstrapPath, () => {
-      columnBootstrapEvaluated();
-      return { mountColumnWorkspace: vi.fn() };
+      return { mountColumnWorkspace };
     });
     const consoleError = vi
       .spyOn(console, "error")
@@ -63,7 +62,37 @@ describe("application startup", () => {
     await startApplication(rootElement);
 
     expectSafeStartupFailure(rootElement, consoleError, "generic");
-    expect(columnBootstrapEvaluated).not.toHaveBeenCalled();
+    expect(mountColumnWorkspace).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["/v1b", columnBootstrapPath, "mountColumnWorkspace"],
+    ["/v1b/result-candidate", resultViewerBootstrapPath, "mountResultViewer"]
+  ])("loads %s independently of pending browser ports, but waits to mount", async (path, bootstrap, mountName) => {
+    window.history.replaceState(null, "", path);
+    let releasePorts!: () => void;
+    const pendingPorts = new Promise<void>(resolve => { releasePorts = resolve; });
+    const browserWorkspacePorts = Object.freeze({ fixture: "browser ports" });
+    const bootstrapStarted = vi.fn();
+    const mount = vi.fn();
+    vi.doMock(browserCompositionPath, async () => {
+      await pendingPorts;
+      return { BROWSER_WORKSPACE_PORTS: browserWorkspacePorts };
+    });
+    vi.doMock(bootstrap, () => { bootstrapStarted(); return { [mountName]: mount }; });
+    vi.doMock(resultViewerRoutePath, () => ({ parseResultViewerRoute: () => ({ jobRef: "job:one" }) }));
+    const root = appendRoot();
+    const { startApplication } = await import("../../../src/startup");
+    const starting = startApplication(root);
+    try {
+      await vi.waitFor(() => expect(bootstrapStarted).toHaveBeenCalledOnce());
+      expect(mount).not.toHaveBeenCalled();
+    } finally {
+      releasePorts();
+      await starting;
+    }
+    expect(mount).toHaveBeenCalledOnce();
+    expect(mount.mock.calls[0]?.slice(0, 2)).toEqual([root, browserWorkspacePorts]);
   });
 
   it("contains a v1a workspace bootstrap load failure", async () => {
@@ -83,6 +112,32 @@ describe("application startup", () => {
     await startApplication(rootElement);
 
     expectSafeStartupFailure(rootElement, consoleError, "generic");
+  });
+
+  it.each([
+    ["/v1b", columnBootstrapPath],
+    ["/v1b/result-candidate", resultViewerBootstrapPath]
+  ])("contains a failed %s bootstrap even when browser ports finish later", async (path, bootstrap) => {
+    window.history.replaceState(null, "", path);
+    let releasePorts!: () => void;
+    const pendingPorts = new Promise<void>(resolve => { releasePorts = resolve; });
+    vi.doMock(browserCompositionPath, async () => {
+      await pendingPorts;
+      return { BROWSER_WORKSPACE_PORTS: {} };
+    });
+    vi.doMock(bootstrap, () => { throw new Error("Application chunk could not load."); });
+    vi.doMock(resultViewerRoutePath, () => ({ parseResultViewerRoute: () => ({ jobRef: "job:one" }) }));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const root = appendRoot();
+    const { startApplication } = await import("../../../src/startup");
+    const starting = startApplication(root);
+    try {
+      await vi.waitFor(() => expect(within(root).getByRole("heading", { name: "Workspace unavailable" })).toBeTruthy());
+    } finally {
+      releasePorts();
+      await starting;
+    }
+    expectSafeStartupFailure(root, consoleError, "generic");
   });
 
   it("opens v1a with its workspace bootstrap", async () => {

@@ -98,7 +98,7 @@ case "$topology" in
           );
         }
         const healthy = index.contentType.startsWith("text/html") &&
-          index.body.includes("<div id=\"root\"></div>") &&
+          index.body.includes("<div id=\"root\">") &&
           index.body.includes("src=\"/runtime-config.js\"") &&
           config.contentType.includes("javascript") &&
           config.body.trim() === expected &&
@@ -132,7 +132,7 @@ case "$topology" in
     download_bounded "$origin/runtime-config.js" 4096
     config="$(cat "$download_path")"
     [ "$(printf '%s' "$config" | tr -d '\r\n')" = "$expected_config" ]
-    printf '%s\n' "$index" | grep -F '<div id="root"></div>' >/dev/null
+    printf '%s\n' "$index" | grep -F '<div id="root">' >/dev/null
     printf '%s\n' "$index" | grep -F 'src="/runtime-config.js"' >/dev/null
     entries="$(printf '%s\n' "$index" | sed -n '/<script[^>]*type="module"/s/.*src="\([^"]*\)".*/\1/p')"
     set -- $entries

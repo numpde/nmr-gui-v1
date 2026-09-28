@@ -250,6 +250,7 @@ def assert_production_browser(config: dict[str, Any]) -> None:
     if browser.get("command") != [
         "tests/e2e/csp-svg-presentation.test.mjs",
         "tests/e2e/startup-containment.test.mjs",
+        "tests/e2e/startup-loading.test.mjs",
         "tests/e2e/workspace-dev-startup.test.mjs",
         "tests/e2e/description-editor-layout.test.mjs",
         "tests/e2e/column-workspace-layout.test.mjs",

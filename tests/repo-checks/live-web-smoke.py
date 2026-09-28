@@ -150,7 +150,7 @@ def main() -> int:
     require_security_headers("/index.html", index_headers)
     require_header("/index.html", index_headers, "Cache-Control", "no-store")
     index_text = index_body.decode("utf-8", errors="strict")
-    if '<div id="root"></div>' not in index_text:
+    if '<div id="root">' not in index_text:
         raise SmokeFailure("/index.html: missing application root")
     if 'src="/runtime-config.js"' not in index_text:
         raise SmokeFailure("/index.html: missing runtime-config.js script")

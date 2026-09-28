@@ -28,18 +28,18 @@ export async function startApplication(rootElement: HTMLElement): Promise<void> 
         renderNotFound(rootElement);
         return;
       case "v1b-workspace": {
-        const { BROWSER_WORKSPACE_PORTS } = await import(
-          "./features/workspace/browser-workspace-ports"
-        );
-        const { mountColumnWorkspace } = await import("./column-bootstrap");
+        const [{ BROWSER_WORKSPACE_PORTS }, { mountColumnWorkspace }] = await Promise.all([
+          import("./features/workspace/browser-workspace-ports"),
+          import("./column-bootstrap")
+        ]);
         mountColumnWorkspace(rootElement, BROWSER_WORKSPACE_PORTS);
         return;
       }
       case "v1a-workspace": {
-        const { BROWSER_WORKSPACE_PORTS } = await import(
-          "./features/workspace/browser-workspace-ports"
-        );
-        const { mountApplication } = await import("./bootstrap");
+        const [{ BROWSER_WORKSPACE_PORTS }, { mountApplication }] = await Promise.all([
+          import("./features/workspace/browser-workspace-ports"),
+          import("./bootstrap")
+        ]);
         mountApplication(rootElement, BROWSER_WORKSPACE_PORTS);
         return;
       }
@@ -91,10 +91,10 @@ async function mountViewer(
   rootElement: HTMLElement,
   route: ResultViewerRoute
 ): Promise<void> {
-  const { BROWSER_WORKSPACE_PORTS } = await import(
-    "./features/workspace/browser-workspace-ports"
-  );
-  const { mountResultViewer } = await import("./result-viewer-bootstrap");
+  const [{ BROWSER_WORKSPACE_PORTS }, { mountResultViewer }] = await Promise.all([
+    import("./features/workspace/browser-workspace-ports"),
+    import("./result-viewer-bootstrap")
+  ]);
   mountResultViewer(rootElement, BROWSER_WORKSPACE_PORTS, route);
 }
 
