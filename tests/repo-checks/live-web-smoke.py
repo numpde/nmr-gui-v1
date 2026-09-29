@@ -11,6 +11,7 @@ import socket
 import subprocess
 import tempfile
 import time
+from html.parser import HTMLParser
 
 
 HOST = "127.0.0.1"
@@ -36,6 +37,19 @@ ASSET_RE = re.compile(
 
 class SmokeFailure(AssertionError):
     pass
+
+
+class ApiCatalogLinks(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.hrefs: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag != "link":
+            return
+        attributes = dict(attrs)
+        if "api-catalog" in (attributes.get("rel") or "").split():
+            self.hrefs.append(attributes.get("href") or "")
 
 
 def expected_runtime_config() -> bytes:
@@ -154,6 +168,14 @@ def main() -> int:
         raise SmokeFailure("/index.html: missing application root")
     if 'src="/runtime-config.js"' not in index_text:
         raise SmokeFailure("/index.html: missing runtime-config.js script")
+    root_path = "/"
+    root_status, root_headers, root_body = fetch(root_path)
+    require_status(root_path, root_status)
+    require_content_type(root_path, root_headers, {"text/html"})
+    catalog_links = ApiCatalogLinks()
+    catalog_links.feed(root_body.decode("utf-8", errors="strict"))
+    if catalog_links.hrefs != ["/.well-known/api-catalog"]:
+        raise SmokeFailure(f"{root_path}: expected one API catalog link, got {catalog_links.hrefs!r}")
 
     about_path = "/about.html"
     about_status, about_headers, about_body = fetch(about_path)
