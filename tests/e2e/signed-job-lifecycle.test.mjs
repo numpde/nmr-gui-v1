@@ -9,6 +9,7 @@ import test from "node:test";
 import { chromium } from "playwright";
 import { replaceSuccessResponse } from "./response-loss.mjs";
 import { createSignedLifecycleProviderRequests } from "./signed-job-lifecycle-provider-requests.mjs";
+import { NMRPEAK_MODEL_REPORT_FAILURE } from "./nmrpeak-public-failure.mjs";
 
 const ORIGIN = requiredEnvironment("NMR_SIGNED_JOB_LIFECYCLE_ORIGIN");
 const USER_CREDENTIAL_PATH = requiredEnvironment(
@@ -32,10 +33,6 @@ const SUCCESSFUL_SPECIFICATION = JSON.stringify({
   candidate: "success"
 });
 const PROVIDER_ATTEMPT_KEY = "signed-job-lifecycle-success";
-const INTERPRETATION_FAILURE_MESSAGE =
-  "The interpreter route reported a problem with the submitted description, " +
-  "but the exact cause has not been independently verified. Generation did " +
-  "not start. Review the description before submitting a new Job.";
 const MARKUP_FAILURE_MESSAGE =
   "Literal <img src=x onerror=alert(1)> and <script>window.fixtureRan=true</script> are display text.";
 const RESULT_SCHEMA_ID = "nmr.result.signed_job_lifecycle.v1";
@@ -107,8 +104,8 @@ test("qualifies one signed Job lifecycle in the panel workspace against the real
         description: "Signed NMRPeak interpretation failure candidate",
         specification: "Source with a model-reported interpretation problem.",
         attemptKey: "signed-job-lifecycle-interpretation-failure",
-        code: "interpretation_failed",
-        message: INTERPRETATION_FAILURE_MESSAGE
+        code: NMRPEAK_MODEL_REPORT_FAILURE.code,
+        message: NMRPEAK_MODEL_REPORT_FAILURE.message
       },
       {
         description: "Signed provider diagnostic text rendering candidate",

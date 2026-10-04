@@ -80,6 +80,7 @@ RUNTIME_COMPOSE_WORKING_DIR = $(CURDIR)/docker/compose
 RUNTIME_WORKING_DIR = $(realpath $(RUNTIME_COMPOSE_WORKING_DIR))
 RUNTIME_OWNER_ENV = NMR_GUI_RUNTIME_WORKING_DIR=$(RUNTIME_WORKING_DIR)
 NMR_API_REPO = ../nmr-api-v1
+NMRPEAK_REPO = ../nmrpeak-repro
 NMR_API_PUBLIC_CONTRACT_ARTIFACT = nmr_api/public/openapi/openapi.v1.json
 NMR_API_SIGNING_CONTRACT_ARTIFACT = nmr_api/security/user_private_signing_schema/user_private_signing.v1.schema.json
 GUI_PUBLIC_CONTRACT_SNAPSHOT = api-contract/nmr_api_public.v1.json
@@ -164,10 +165,10 @@ INTEGRATION_CHECK_TARGETS := \
 # Keep public aggregate targets folder-shaped. `make tests` means the tests/
 # inventory; deploy-image checks stay explicit so operators can see when a
 # target builds or runs production-like containers.
-.PHONY: tests tests/unit tests/repo-checks tests/browser tests/signed-job-lifecycle tests/depiction-references/update tests/integration-runtime guard-molecule-reference-receipt
+.PHONY: tests tests/unit tests/repo-checks tests/browser tests/signed-job-lifecycle tests/signed-nmrpeak-failure tests/depiction-references/update tests/integration-runtime guard-molecule-reference-receipt
 .PHONY: dev/up dev/down dev/solo/up dev/solo/down
 .PHONY: web/image/build-from-source web/deployment-images/prune web/test/runtime web/up web/down
-.PHONY: _web/image/build-from-source _web/admitted-images/prune _web/test/runtime _tests/browser _tests/browser/production _tests/browser/depiction _tests/signed-job-lifecycle _tests/depiction-references/update
+.PHONY: _web/image/build-from-source _web/admitted-images/prune _web/test/runtime _tests/browser _tests/browser/production _tests/browser/depiction _tests/signed-job-lifecycle _tests/signed-nmrpeak-failure _tests/depiction-references/update
 .PHONY: integration/dev-local/check integration/dev-local/up integration/dev-local/status integration/dev-local/down
 .PHONY: integration/dev/check integration/dev/up integration/dev/status integration/dev/down
 .PHONY: integration/web/check integration/web/up integration/web/status integration/web/down
@@ -221,6 +222,7 @@ help:
 		'  make tests/browser                           Exercise production browser boundaries and dev/web molecule rendering.' \
 		'  make tests/browser/startup                   Load both workspaces through the real Vite source graph.' \
 		'  make tests/signed-job-lifecycle              Exercise one real signed Job lifecycle in Chromium against an ephemeral API.' \
+		'  make tests/signed-nmrpeak-failure NMRPEAK_PROVIDER_IMAGE=<image>  Exercise one synthetic NMRPeak FAIL through a disposable signed API.' \
 		'  make tests/signed-upload-lifecycle           Prove browser Upload transfer and recovery against a disposable API and store.' \
 		'    NMR_API_TEST_REVISION=<commit>             Select an API revision matching api-contract; defaults to its local origin/main ref.' \
 		'  make tests/depiction-references/update       Regenerate browser-rendered molecule images for review.' \
@@ -966,19 +968,25 @@ _tests/browser/startup: guard-docker-base-images/browser-present _web/image/buil
 tests/signed-job-lifecycle:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/signed-job-lifecycle)
 
+tests/signed-nmrpeak-failure:
+	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/signed-nmrpeak-failure)
+
 .PHONY: tests/signed-upload-lifecycle _tests/signed-upload-lifecycle
 tests/signed-upload-lifecycle:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/signed-upload-lifecycle)
 
 _tests/signed-job-lifecycle: SIGNED_LIFECYCLE_SCENARIO = job
+_tests/signed-nmrpeak-failure: SIGNED_LIFECYCLE_SCENARIO = nmrpeak
 _tests/signed-upload-lifecycle: SIGNED_LIFECYCLE_SCENARIO = upload
-_tests/signed-job-lifecycle _tests/signed-upload-lifecycle: guard-docker-base-images/browser-present _web/image/build-from-source
+_tests/signed-job-lifecycle _tests/signed-nmrpeak-failure _tests/signed-upload-lifecycle: guard-docker-base-images/browser-present _web/image/build-from-source
 	@$(ENSURE_NPM_DEPS_IMAGE); \
 	DOCKER_BASE_IMAGE_PLAYWRIGHT='$(DOCKER_BASE_IMAGE_PLAYWRIGHT)' \
 	BROWSER_TESTS_IMAGE='$(BROWSER_TESTS_IMAGE)' \
 	NPM_DEPS_IMAGE='$(NPM_DEPS_IMAGE)' \
 	WEB_IMAGE='$(WEB_IMAGE)' \
 	NMR_API_REPO='$(NMR_API_REPO)' \
+	NMRPEAK_REPO='$(NMRPEAK_REPO)' \
+	NMRPEAK_PROVIDER_IMAGE='$(NMRPEAK_PROVIDER_IMAGE)' \
 		$(LOCAL_DOCKER_LOCK) npm-deps -- \
 			tests/system/rehearse-signed-job-lifecycle.sh $(SIGNED_LIFECYCLE_SCENARIO)
 

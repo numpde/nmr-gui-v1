@@ -1,0 +1,214 @@
+import assert from "node:assert/strict";
+import { createHash, X509Certificate } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
+import test from "node:test";
+
+import { chromium } from "playwright";
+import { NMRPEAK_MODEL_REPORT_FAILURE } from "./nmrpeak-public-failure.mjs";
+import { createSignedLifecycleProviderRequests } from "./signed-job-lifecycle-provider-requests.mjs";
+
+const ORIGIN = requiredEnvironment("NMR_SIGNED_JOB_LIFECYCLE_ORIGIN");
+const USER_CREDENTIAL_PATH = requiredEnvironment("NMR_SIGNED_JOB_LIFECYCLE_USER_CREDENTIAL");
+const PROVIDER_CREDENTIAL_PATH = requiredEnvironment("NMR_SIGNED_JOB_LIFECYCLE_PROVIDER_CREDENTIAL");
+const TLS_CERTIFICATE_PATH = requiredEnvironment("NMR_SIGNED_JOB_LIFECYCLE_TLS_CERTIFICATE");
+const SIGN_REQUEST_EXAMPLE_PATH = requiredEnvironment("NMR_SIGNED_JOB_LIFECYCLE_SIGN_REQUEST_EXAMPLE");
+const STATE_PATH = requiredEnvironment("NMR_SIGNED_NMRPEAK_SMOKE_STATE");
+const RESULT_PATH = requiredEnvironment("NMR_SIGNED_NMRPEAK_SMOKE_RESULT");
+const PHASE = requiredEnvironment("NMR_SIGNED_NMRPEAK_SMOKE_PHASE");
+const JOB_DESCRIPTION = "Signed NMRPeak provider-origin failure smoke";
+const JOB_SOURCE = "Synthetic proton peaks whose interpretation is reported as problematic.";
+const PROJECT_REF = "project:user-demo";
+const ANALYSIS_KIND_REF = "mol_from_1h_peaks";
+const PROVIDER_REF = "provider:dev";
+
+if (PHASE !== "setup" && PHASE !== "verify") {
+  throw new Error("NMRPeak smoke phase must be setup or verify.");
+}
+
+test(`signed NMRPeak provider failure ${PHASE}`, { timeout: 60_000 }, async () => {
+  const [credentialText, certificateText] = await Promise.all([
+    readFile(USER_CREDENTIAL_PATH, "utf8"),
+    readFile(TLS_CERTIFICATE_PATH, "utf8")
+  ]);
+  const certificate = new X509Certificate(certificateText);
+  const pin = createHash("sha256").update(certificate.publicKey.export({
+    type: "spki", format: "der"
+  })).digest("base64");
+  const browser = await chromium.launch({
+    args: [`--ignore-certificate-errors-spki-list=${pin}`]
+  });
+  try {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(10_000);
+    await page.goto(new URL("/v1a", ORIGIN).href);
+    await importCredential(page, credentialText);
+    if (PHASE === "setup") {
+      await setup(page);
+    } else {
+      const state = {
+        ...JSON.parse(await readFile(STATE_PATH, "utf8")),
+        ...JSON.parse(await readFile(RESULT_PATH, "utf8"))
+      };
+      assert.equal(state.failure_code, NMRPEAK_MODEL_REPORT_FAILURE.code);
+      assert.equal(state.failure_message, NMRPEAK_MODEL_REPORT_FAILURE.message);
+      assert.equal(state.replayed, true);
+      await verifyPanel(page, state);
+      const columnPage = await browser.newPage();
+      try {
+        columnPage.setDefaultTimeout(10_000);
+        await verifyColumn(columnPage, credentialText, state);
+      } finally {
+        await columnPage.close();
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+async function setup(page) {
+  const providerRequests = createSignedLifecycleProviderRequests({
+    credentialPath: PROVIDER_CREDENTIAL_PATH,
+    operationTimeoutMs: 10_000,
+    origin: ORIGIN,
+    page,
+    signingExamplePath: SIGN_REQUEST_EXAMPLE_PATH
+  });
+  const hello = await providerRequests.post("/provider/v1/hello", {
+    schema_id: "nmr.provider.hello_request.v1",
+    display_name: "NMRPeak smoke provider",
+    description: "Disposable provider identity for a signed failure smoke.",
+    analysis_offerings: [{
+      analysis_kind_ref: ANALYSIS_KIND_REF,
+      description: "Synthetic HF preparation failure."
+    }]
+  });
+  assert.equal(hello.provider_ref, PROVIDER_REF);
+
+  await page.getByRole("button", { name: "Refresh projects" }).click();
+  await page.getByRole("combobox", { name: "Project", exact: true }).selectOption(PROJECT_REF);
+  await page.getByRole("combobox", { name: "Analysis kind", exact: true })
+    .selectOption(ANALYSIS_KIND_REF);
+  await page.getByRole("button", { name: "Refresh providers" }).click();
+  await page.getByText(PROVIDER_REF, { exact: false }).first().waitFor();
+  const create = page.getByRole("region", { name: "Create job" });
+  await create.getByLabel("New Job description").fill(JOB_DESCRIPTION);
+  await create.getByLabel("Analysis input").fill(JOB_SOURCE);
+  const receipt = await successfulResponse(page, "POST", "/v1/jobs", () =>
+    create.getByRole("button", { name: "Create job" }).click(), 201
+  );
+  assert.equal(receipt.schema_id, "nmr.job.create.response.v1");
+  assert.equal(receipt.analysis_kind_ref, ANALYSIS_KIND_REF);
+  const jobRef = receipt.job_ref;
+
+  await successfulResponse(page, "GET", `/v1/jobs/${jobRef}`, () =>
+    create.getByRole("button", { name: "Open created Job" }).click()
+  );
+  await page.getByRole("button", { name: "Refresh jobs" }).click();
+  const option = page.locator(`input[name="selected-job"][value="${jobRef}"]`);
+  await option.waitFor();
+  await option.check();
+  const providers = page.getByRole("region", { name: "Selected Analysis providers" });
+  await successfulResponse(page, "GET", `/v1/jobs/${jobRef}/providers`, () =>
+    providers.getByRole("button", { name: "Refresh provider selection" }).click()
+  );
+  await providers.getByRole("button", { name: "Edit provider selection" }).click();
+  await providers.getByRole("checkbox", { name: new RegExp(PROVIDER_REF) }).check();
+  await providers.getByRole("button", { name: "Review changes" }).click();
+  await successfulResponse(page, "PUT", `/v1/jobs/${jobRef}/providers`, () =>
+    providers.getByRole("button", { name: "Confirm changes" }).click()
+  );
+  const reopened = await successfulResponse(page, "PUT", `/v1/jobs/${jobRef}/state`, () =>
+    page.getByRole("button", { name: "Reopen Job", exact: true }).click()
+  );
+  assert.equal(reopened.job.state, "open");
+  await writeFile(STATE_PATH, JSON.stringify({
+    job_ref: jobRef,
+    created_at: receipt.created_at,
+    source: JOB_SOURCE,
+    description: JOB_DESCRIPTION
+  }) + "\n", { mode: 0o644 });
+}
+
+async function verifyPanel(page, state) {
+  await page.getByRole("button", { name: "Refresh projects" }).click();
+  await page.getByRole("combobox", { name: "Project", exact: true }).selectOption(PROJECT_REF);
+  await successfulResponse(page, "GET", "/v1/jobs", () =>
+    page.getByRole("button", { name: "Refresh jobs" }).click()
+  );
+  await page.locator(`input[name="selected-job"][value="${state.job_ref}"]`).check();
+  const attempts = page.getByRole("region", { name: "Execution attempts" });
+  const list = await successfulResponse(page, "GET", `/v1/jobs/${state.job_ref}/execution-attempts`, () =>
+    attempts.getByRole("button", { name: "Refresh execution attempts" }).click()
+  );
+  assert.equal(list.schema_id, "nmr.job.execution_attempt.list.response.v1");
+  assert.equal(list.job_ref, state.job_ref);
+  const attempt = list.attempts.find(item => item.execution_attempt_ref === state.execution_attempt_ref);
+  assert.equal(attempt?.state, "failed");
+  assert.deepEqual(attempt?.provider_failure, NMRPEAK_MODEL_REPORT_FAILURE);
+  const card = attempts.locator("li").filter({
+    has: page.getByLabel(state.execution_attempt_ref, { exact: true })
+  });
+  await card.waitFor();
+  await card.getByText(NMRPEAK_MODEL_REPORT_FAILURE.code, { exact: true }).waitFor();
+  await assertLiteralText(card.locator("dd.provider-failure-message"), NMRPEAK_MODEL_REPORT_FAILURE.message);
+}
+
+async function verifyColumn(page, credentialText, state) {
+  await page.goto(new URL("/v1b", ORIGIN).href);
+  await page.getByLabel("Credential JSON", { exact: true }).fill(credentialText);
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByRole("button", { name: /^Show projects for / }).locator("..").click();
+  await page.getByRole("button", { name: `Select Project ${PROJECT_REF}`, exact: true })
+    .locator("..").click();
+  await successfulResponse(page, "GET", "/v1/jobs", () =>
+    page.getByRole("button", { name: "Refresh jobs", exact: true }).click()
+  );
+  await page.getByRole("button", { name: `Select ${state.description}`, exact: true })
+    .locator("..").click();
+  const attempts = page.getByRole("region", { name: "Attempts", exact: true });
+  const list = await successfulResponse(page, "GET", `/v1/jobs/${state.job_ref}/execution-attempts`, () =>
+    attempts.getByRole("button", { name: "Refresh attempts", exact: true }).click()
+  );
+  const attempt = list.attempts.find(item => item.execution_attempt_ref === state.execution_attempt_ref);
+  assert.deepEqual(attempt?.provider_failure, NMRPEAK_MODEL_REPORT_FAILURE);
+  const card = attempts.locator(".column-execution-attempt").filter({
+    has: page.getByLabel(state.execution_attempt_ref, { exact: true })
+  });
+  await card.waitFor();
+  await card.getByText(NMRPEAK_MODEL_REPORT_FAILURE.code, { exact: true }).waitFor();
+  await assertLiteralText(
+    card.locator(".column-execution-attempt__failure .progressive-text__content"),
+    NMRPEAK_MODEL_REPORT_FAILURE.message
+  );
+}
+
+async function assertLiteralText(locator, expected) {
+  await locator.waitFor();
+  assert.equal(await locator.textContent(), expected);
+  assert.equal(await locator.locator("img, script, svg, iframe").count(), 0);
+}
+
+async function importCredential(page, credentialText) {
+  await page.getByRole("textbox", { name: "Credential JSON", exact: true }).fill(credentialText);
+  await page.getByRole("button", { name: "Import typed JSON" }).click();
+  await page.getByText(/Credential ready/).waitFor();
+}
+
+async function successfulResponse(page, method, path, action, status = 200) {
+  const url = `${new URL(ORIGIN).origin}${path}`;
+  const pending = page.waitForResponse(response =>
+    response.request().method() === method &&
+    response.url().split("?")[0] === url
+  );
+  await action();
+  const response = await pending;
+  assert.equal(response.status(), status, `${method} ${path} returned ${response.status()}`);
+  return response.json();
+}
+
+function requiredEnvironment(name) {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is required.`);
+  return value;
+}
