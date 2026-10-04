@@ -222,7 +222,7 @@ help:
 		'  make tests/browser                           Exercise production browser boundaries and dev/web molecule rendering.' \
 		'  make tests/browser/startup                   Load both workspaces through the real Vite source graph.' \
 		'  make tests/signed-job-lifecycle              Exercise one real signed Job lifecycle in Chromium against an ephemeral API.' \
-		'  make tests/signed-nmrpeak-failure NMRPEAK_PROVIDER_IMAGE=<image>  Exercise one synthetic NMRPeak FAIL through a disposable signed API.' \
+		'  make tests/signed-nmrpeak-failure NMRPEAK_PROVIDER_IMAGE=<image>  Exercise HF and CHF FAILs through a disposable signed API.' \
 		'  make tests/signed-upload-lifecycle           Prove browser Upload transfer and recovery against a disposable API and store.' \
 		'    NMR_API_TEST_REVISION=<commit>             Select an API revision matching api-contract; defaults to its local origin/main ref.' \
 		'  make tests/depiction-references/update       Regenerate browser-rendered molecule images for review.' \
