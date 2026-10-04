@@ -173,18 +173,9 @@ async function setup(page) {
 
 async function verifyPanel(page, cases) {
   await page.getByRole("button", { name: "Refresh projects" }).click();
-  // Selecting a project launches an automatic Jobs read. Drain that exact
-  // response before waiting for the explicit refresh below; otherwise its
-  // transient 503 can be mistaken for the refresh response.
-  const automaticJobs = page.waitForResponse(response =>
-    response.request().method() === "GET" &&
-    response.url().split("?")[0] === `${new URL(ORIGIN).origin}/v1/jobs`
+  await drainAutomaticJobsRead(page, () =>
+    page.getByRole("combobox", { name: "Project", exact: true }).selectOption(PROJECT_REF)
   );
-  await page.getByRole("combobox", { name: "Project", exact: true }).selectOption(PROJECT_REF);
-  const automaticResponse = await automaticJobs;
-  if (automaticResponse.status() !== 200) {
-    console.log(`Automatic Jobs read returned ${automaticResponse.status()}; checking explicit refresh.`);
-  }
   await successfulResponse(page, "GET", "/v1/jobs", () =>
     page.getByRole("button", { name: "Refresh jobs" }).click()
   );
@@ -215,8 +206,10 @@ async function verifyColumn(page, credentialText, cases) {
   await page.getByLabel("Credential JSON", { exact: true }).fill(credentialText);
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await page.getByRole("button", { name: /^Show projects for / }).locator("..").click();
-  await page.getByRole("button", { name: `Select Project ${PROJECT_REF}`, exact: true })
-    .locator("..").click();
+  await drainAutomaticJobsRead(page, () =>
+    page.getByRole("button", { name: `Select Project ${PROJECT_REF}`, exact: true })
+      .locator("..").click()
+  );
   await successfulResponse(page, "GET", "/v1/jobs", () =>
     page.getByRole("button", { name: "Refresh jobs", exact: true }).click()
   );
@@ -259,6 +252,21 @@ function assertNoReportDisclosure(text, state) {
     `${state.lane} failure disclosed the source credential marker`);
   assert.equal(text.includes(state.report_markup), false,
     `${state.lane} failure disclosed raw model markup`);
+}
+
+async function drainAutomaticJobsRead(page, action) {
+  // Project selection launches an automatic Jobs read. Drain that response
+  // before the manual refresh so its transient 503 cannot be mistaken for
+  // the refresh response in either workspace.
+  const automaticJobs = page.waitForResponse(response =>
+    response.request().method() === "GET" &&
+    response.url().split("?")[0] === `${new URL(ORIGIN).origin}/v1/jobs`
+  );
+  await action();
+  const response = await automaticJobs;
+  if (response.status() !== 200) {
+    console.log(`Automatic Jobs read returned ${response.status()}; checking explicit refresh.`);
+  }
 }
 
 async function importCredential(page, credentialText) {
