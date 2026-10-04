@@ -23,8 +23,9 @@ from nmrpeak_provider.attempt_lifecycle import (
     prepare_execution,
     start_attempt,
 )
-from nmrpeak_provider.interpreter import ReportedInputProblem
+from nmrpeak_provider.interpreter import CandidateConstructionExhausted, ReportedInputProblem
 from nmrpeak_provider.lifecycle_lane import CHF_LIFECYCLE_LANE, HF_LIFECYCLE_LANE
+from nmrpeak_provider.product_input import InputIssue, InputRejectionReason
 from nmrpeak_provider.provider_api import ProviderApiClient
 from nmrpeak_provider.provider_credential import parse_provider_signing_credential
 from nmrpeak_provider.provider_https import ProviderHttpsEndpoint
@@ -62,10 +63,32 @@ class SyntheticModelReport:
         ))
 
 
+class SyntheticCandidateExhaustion:
+    def __init__(self, marker: str, literal: str) -> None:
+        self.marker = marker
+        self.literal = literal
+
+    def validate_freeform_input(self, *, source: bytes, **_facts: object) -> object:
+        source_text = source.decode("utf-8")
+        if self.marker not in source_text or self.literal not in source_text:
+            raise AssertionError("The admitted source lacks its candidate smoke markers")
+        # Connected TLS tests own the actual repair cycle; this deterministic
+        # outcome exercises its distinct publication rule against the real API.
+        raise CandidateConstructionExhausted(
+            InputIssue(
+                InputRejectionReason.UNSUPPORTED_MULTIPLICITY,
+                ("model_input", "spectra", "1H", "peaks", 0, "multiplicity"),
+            ),
+            ("primary",),
+        )
+
+
 def main() -> None:
     state = json.loads((STATE_ROOT / "state.json").read_text("utf-8"))
-    if [job["lane"] for job in state["jobs"]] != ["hf", "chf"]:
-        raise AssertionError("Smoke requires one HF and one CHF Job")
+    if len(state["jobs"]) != 4 or {
+        (job["lane"], job["kind"]) for job in state["jobs"]
+    } != {("hf", "report"), ("chf", "report"), ("hf", "candidate"), ("chf", "candidate")}:
+        raise AssertionError("Smoke requires report and candidate Jobs in both lanes")
     credential = parse_provider_signing_credential(
         (STATE_ROOT / "provider-signing.private.json").read_bytes()
     )
@@ -85,9 +108,13 @@ def main() -> None:
     journal_root = STATE_ROOT / "journal"
     journal_root.mkdir(mode=0o700)
     with AttemptJournalStore(journal_root, maximum_records=1) as journal:
+        # The provider feed is newest-first within each analysis kind. Finish
+        # each Job before admitting the next one in that lane.
+        jobs = sorted(state["jobs"], key=lambda job: job["job_ref"])
+        jobs.sort(key=lambda job: parse_canonical_utc_timestamp(job["created_at"]), reverse=True)
         attempts = [
             run_case(api, journal, credential.provider_ref, case)
-            for case in state["jobs"]
+            for case in jobs
         ]
     (STATE_ROOT / "result.json").write_text(
         json.dumps({"attempts": attempts}, separators=(",", ":")) + "\n",
@@ -110,7 +137,7 @@ def run_case(
     generation = RunGenerationIdentity(
         provider_ref=provider_ref,
         analysis_kind_ref=lane.offering.analysis_kind_ref,
-        generation_id=f"signed-failure-smoke-{case['lane']}",
+        generation_id=f"signed-failure-smoke-{case['lane']}-{case['kind']}",
         scope=CreatedAtWindow(parse_canonical_utc_timestamp(case["created_at"])),
     )
     admitted = admit_next_job(
@@ -134,14 +161,17 @@ def run_case(
     )
     if type(started) is not StartContinues:
         raise AssertionError(f"NMRPeak {case['lane']} did not start the synthetic Attempt: {type(started).__name__}")
+    interpreter = (
+        SyntheticModelReport(case["lane"], case["credential_marker"], case["report_markup"])
+        if case["kind"] == "report"
+        else SyntheticCandidateExhaustion(case["credential_marker"], case["source_literal"])
+    )
     pending = prepare_execution(
         lane=lane,
         api=api,
         journal=journal,
         session=object(),
-        interpreter=SyntheticModelReport(
-            case["lane"], case["credential_marker"], case["report_markup"]
-        ),
+        interpreter=interpreter,
         record=started.record,
         canonical_input=admitted.canonical_input,
     )
@@ -152,9 +182,21 @@ def run_case(
         raise AssertionError("NMRPeak selected an unexpected failure classification")
     retained_body = pending.record.terminal_request_body
     decoded_body = json.dumps(command, ensure_ascii=False)
-    for private_text in (case["credential_marker"], case["report_markup"]):
+    forbidden = (
+        (case["credential_marker"], case["report_markup"])
+        if case["kind"] == "report"
+        else (case["credential_marker"], case["source_literal"])
+    )
+    for private_text in forbidden:
         if private_text.encode("utf-8") in retained_body or private_text in decoded_body:
-            raise AssertionError("NMRPeak published the synthetic model report in signed FAIL")
+            raise AssertionError("NMRPeak published untrusted source text in signed FAIL")
+    expected_kind = "model_reported_problem" if case["kind"] == "report" else "candidate_issue"
+    if pending.record.latest_diagnostic.kind != expected_kind:
+        raise AssertionError("NMRPeak retained the wrong preparation provenance")
+    if case["kind"] == "candidate":
+        diagnostic = pending.record.latest_diagnostic
+        if diagnostic.producer != "interpreter_candidate" or diagnostic.path != "/model_input/spectra/1H/peaks/0/multiplicity":
+            raise AssertionError("NMRPeak lost the candidate issue's owned path")
     delivered = deliver_terminal(api=api, journal=journal, record=pending.record)
     if type(delivered) is not TerminalDelivered:
         raise AssertionError(f"NMRPeak {case['lane']} did not confirm FAIL delivery: {type(delivered).__name__}")
@@ -166,6 +208,7 @@ def run_case(
         raise AssertionError(f"The API did not confirm exact NMRPeak {case['lane']} FAIL replay")
     return {
         "lane": case["lane"],
+        "kind": case["kind"],
         "job_ref": case["job_ref"],
         "execution_attempt_ref": started.record.execution_attempt_ref,
         "failure_code": command["failure_code"],

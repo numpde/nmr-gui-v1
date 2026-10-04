@@ -4,7 +4,10 @@ import { readFile, writeFile } from "node:fs/promises";
 import test from "node:test";
 
 import { chromium } from "playwright";
-import { NMRPEAK_MODEL_REPORT_FAILURE } from "./nmrpeak-public-failure.mjs";
+import {
+  NMRPEAK_CANDIDATE_ISSUE_FAILURE,
+  NMRPEAK_MODEL_REPORT_FAILURE
+} from "./nmrpeak-public-failure.mjs";
 import { createSignedLifecycleProviderRequests } from "./signed-job-lifecycle-provider-requests.mjs";
 
 const ORIGIN = requiredEnvironment("NMR_SIGNED_JOB_LIFECYCLE_ORIGIN");
@@ -18,22 +21,48 @@ const PHASE = requiredEnvironment("NMR_SIGNED_NMRPEAK_SMOKE_PHASE");
 const PROJECT_REF = "project:user-demo";
 const PROVIDER_REF = "provider:dev";
 const REPORT_MARKUP = "<script>nmrpeak-smoke-do-not-publish</script><svg/onload=alert(1)>";
+const ANALYSIS_KIND_REFS = Object.freeze({
+  hf: "mol_from_1h_peaks",
+  chf: "mol_from_1h_13c_formula"
+});
 const SCENARIOS = [
   {
     lane: "hf",
-    analysisKindRef: "mol_from_1h_peaks",
-    description: "Signed NMRPeak HF provider-origin failure smoke",
+    kind: "report",
+    analysisKindRef: ANALYSIS_KIND_REFS.hf,
+    description: "Signed NMRPeak HF model-report failure smoke",
     credentialMarker: "API_KEY=sk-test-nmrpeak-hf-source-marker",
     source: "Synthetic proton peaks whose interpretation is reported as problematic. " +
       "API_KEY=sk-test-nmrpeak-hf-source-marker"
   },
   {
     lane: "chf",
-    analysisKindRef: "mol_from_1h_13c_formula",
-    description: "Signed NMRPeak CHF provider-origin failure smoke",
+    kind: "report",
+    analysisKindRef: ANALYSIS_KIND_REFS.chf,
+    description: "Signed NMRPeak CHF model-report failure smoke",
     credentialMarker: "API_KEY=sk-test-nmrpeak-chf-source-marker",
     source: "Synthetic proton and carbon peaks with a formula whose interpretation is reported as problematic. " +
       "API_KEY=sk-test-nmrpeak-chf-source-marker"
+  },
+  {
+    lane: "hf",
+    kind: "candidate",
+    analysisKindRef: ANALYSIS_KIND_REFS.hf,
+    description: "Signed NMRPeak HF candidate-construction failure smoke",
+    credentialMarker: "API_KEY=sk-test-nmrpeak-hf-candidate-marker",
+    sourceLiteral: "xy",
+    source: "Synthetic proton peaks with unsupported multiplicity xy. " +
+      "API_KEY=sk-test-nmrpeak-hf-candidate-marker"
+  },
+  {
+    lane: "chf",
+    kind: "candidate",
+    analysisKindRef: ANALYSIS_KIND_REFS.chf,
+    description: "Signed NMRPeak CHF candidate-construction failure smoke",
+    credentialMarker: "API_KEY=sk-test-nmrpeak-chf-candidate-marker",
+    sourceLiteral: "xy",
+    source: "Synthetic proton and carbon peaks with formula and unsupported multiplicity xy. " +
+      "API_KEY=sk-test-nmrpeak-chf-candidate-marker"
   }
 ];
 
@@ -69,9 +98,10 @@ test(`signed NMRPeak provider failure ${PHASE}`, { timeout: 60_000 }, async () =
         const attempt = result.attempts.find(item => item.job_ref === job.job_ref);
         assert.ok(attempt, `Missing NMRPeak ${job.lane} result`);
         assert.equal(attempt.lane, job.lane);
-        assert.equal(attempt.failure_code, NMRPEAK_MODEL_REPORT_FAILURE.code);
-        assert.equal(attempt.failure_message, NMRPEAK_MODEL_REPORT_FAILURE.message);
-        assertNoReportDisclosure(attempt.failure_message, job);
+        assert.equal(attempt.kind, job.kind);
+        assert.equal(attempt.failure_code, expectedFailure(job).code);
+        assert.equal(attempt.failure_message, expectedFailure(job).message);
+        assertNoSourceDisclosure(attempt.failure_message, job);
         assert.match(attempt.terminal_body_sha256, /^sha256:[0-9a-f]{64}$/u);
         assert.equal(attempt.replayed, true);
         return { ...job, ...attempt };
@@ -86,6 +116,7 @@ test(`signed NMRPeak provider failure ${PHASE}`, { timeout: 60_000 }, async () =
       }
       console.log("NMRPeak signed failure references:", JSON.stringify(cases.map(item => ({
         lane: item.lane,
+        kind: item.kind,
         job_ref: item.job_ref,
         execution_attempt_ref: item.execution_attempt_ref,
         terminal_body_sha256: item.terminal_body_sha256
@@ -108,9 +139,9 @@ async function setup(page) {
     schema_id: "nmr.provider.hello_request.v1",
     display_name: "NMRPeak smoke provider",
     description: "Disposable provider identity for a signed failure smoke.",
-    analysis_offerings: SCENARIOS.map(scenario => ({
-      analysis_kind_ref: scenario.analysisKindRef,
-      description: `Synthetic ${scenario.lane.toUpperCase()} preparation failure.`
+    analysis_offerings: Object.entries(ANALYSIS_KIND_REFS).map(([lane, analysisKindRef]) => ({
+      analysis_kind_ref: analysisKindRef,
+      description: `Synthetic ${lane.toUpperCase()} preparation failure.`
     }))
   });
   assert.equal(hello.provider_ref, PROVIDER_REF);
@@ -159,12 +190,14 @@ async function setup(page) {
     assert.equal(reopened.job.state, "open");
     jobs.push({
       lane: scenario.lane,
+      kind: scenario.kind,
       analysis_kind_ref: scenario.analysisKindRef,
       job_ref: jobRef,
       created_at: receipt.created_at,
       source: scenario.source,
       credential_marker: scenario.credentialMarker,
       report_markup: REPORT_MARKUP,
+      source_literal: scenario.sourceLiteral ?? null,
       description: scenario.description
     });
   }
@@ -187,17 +220,17 @@ async function verifyPanel(page, cases) {
     );
     assert.equal(list.schema_id, "nmr.job.execution_attempt.list.response.v1");
     assert.equal(list.job_ref, state.job_ref);
-    assertNoReportDisclosure(JSON.stringify(list), state);
+    assertNoSourceDisclosure(JSON.stringify(list), state);
     const attempt = list.attempts.find(item => item.execution_attempt_ref === state.execution_attempt_ref);
     assert.equal(attempt?.state, "failed", `Missing failed ${state.lane} Attempt`);
-    assert.deepEqual(attempt?.provider_failure, NMRPEAK_MODEL_REPORT_FAILURE);
+    assert.deepEqual(attempt?.provider_failure, expectedFailure(state));
     const card = attempts.locator("li").filter({
       has: page.getByLabel(state.execution_attempt_ref, { exact: true })
     });
     await card.waitFor();
-    await card.getByText(NMRPEAK_MODEL_REPORT_FAILURE.code, { exact: true }).waitFor();
-    await assertLiteralText(card.locator("dd.provider-failure-message"), NMRPEAK_MODEL_REPORT_FAILURE.message);
-    assertNoReportDisclosure(await card.locator("dd.provider-failure-message").textContent(), state);
+    await card.getByText(expectedFailure(state).code, { exact: true }).waitFor();
+    await assertLiteralText(card.locator("dd.provider-failure-message"), expectedFailure(state).message);
+    assertNoSourceDisclosure(await card.locator("dd.provider-failure-message").textContent(), state);
   }
 }
 
@@ -221,20 +254,20 @@ async function verifyColumn(page, credentialText, cases) {
       attempts.getByRole("button", { name: "Refresh attempts", exact: true }).click()
     );
     assert.equal(list.job_ref, state.job_ref);
-    assertNoReportDisclosure(JSON.stringify(list), state);
+    assertNoSourceDisclosure(JSON.stringify(list), state);
     const attempt = list.attempts.find(item => item.execution_attempt_ref === state.execution_attempt_ref);
     assert.equal(attempt?.state, "failed", `Missing failed ${state.lane} Attempt`);
-    assert.deepEqual(attempt?.provider_failure, NMRPEAK_MODEL_REPORT_FAILURE);
+    assert.deepEqual(attempt?.provider_failure, expectedFailure(state));
     const card = attempts.locator(".column-execution-attempt").filter({
       has: page.getByLabel(state.execution_attempt_ref, { exact: true })
     });
     await card.waitFor();
-    await card.getByText(NMRPEAK_MODEL_REPORT_FAILURE.code, { exact: true }).waitFor();
+    await card.getByText(expectedFailure(state).code, { exact: true }).waitFor();
     await assertLiteralText(
       card.locator(".column-execution-attempt__failure .progressive-text__content"),
-      NMRPEAK_MODEL_REPORT_FAILURE.message
+      expectedFailure(state).message
     );
-    assertNoReportDisclosure(
+    assertNoSourceDisclosure(
       await card.locator(".column-execution-attempt__failure .progressive-text__content").textContent(),
       state
     );
@@ -247,11 +280,18 @@ async function assertLiteralText(locator, expected) {
   assert.equal(await locator.locator("img, script, svg, iframe").count(), 0);
 }
 
-function assertNoReportDisclosure(text, state) {
+function expectedFailure(state) {
+  if (state.kind === "report") return NMRPEAK_MODEL_REPORT_FAILURE;
+  if (state.kind === "candidate") return NMRPEAK_CANDIDATE_ISSUE_FAILURE;
+  throw new Error(`Unknown NMRPeak smoke failure kind: ${state.kind}`);
+}
+
+function assertNoSourceDisclosure(text, state) {
   assert.equal(text.includes(state.credential_marker), false,
     `${state.lane} failure disclosed the source credential marker`);
-  assert.equal(text.includes(state.report_markup), false,
-    `${state.lane} failure disclosed raw model markup`);
+  const privateText = state.kind === "report" ? state.report_markup : state.source_literal;
+  assert.equal(text.includes(privateText), false,
+    `${state.lane} ${state.kind} failure disclosed untrusted text`);
 }
 
 async function drainAutomaticJobsRead(page, action) {
