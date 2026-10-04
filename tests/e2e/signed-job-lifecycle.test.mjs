@@ -32,6 +32,12 @@ const SUCCESSFUL_SPECIFICATION = JSON.stringify({
   candidate: "success"
 });
 const PROVIDER_ATTEMPT_KEY = "signed-job-lifecycle-success";
+const INTERPRETATION_FAILURE_MESSAGE =
+  "The interpreter route reported a problem with the submitted description, " +
+  "but the exact cause has not been independently verified. Generation did " +
+  "not start. Review the description before submitting a new Job.";
+const MARKUP_FAILURE_MESSAGE =
+  "Literal <img src=x onerror=alert(1)> and <script>window.fixtureRan=true</script> are display text.";
 const RESULT_SCHEMA_ID = "nmr.result.signed_job_lifecycle.v1";
 const RESULT_TEXT = JSON.stringify({
   fixture: "signed-job-lifecycle",
@@ -45,7 +51,7 @@ const EXPECTED_ORIGIN = new URL(ORIGIN).origin;
 const OPERATION_TIMEOUT_MS = 10_000;
 
 test("qualifies one signed Job lifecycle in the panel workspace against the real API", {
-  timeout: 60_000
+  timeout: 120_000
 }, async () => {
   const [userCredentialText, certificateText] = await Promise.all([
     readFile(USER_CREDENTIAL_PATH, "utf8"),
@@ -96,6 +102,49 @@ test("qualifies one signed Job lifecycle in the panel workspace against the real
       completedExecution
     );
 
+    const failedScenarios = [
+      {
+        description: "Signed NMRPeak interpretation failure candidate",
+        specification: "Source with a model-reported interpretation problem.",
+        attemptKey: "signed-job-lifecycle-interpretation-failure",
+        code: "interpretation_failed",
+        message: INTERPRETATION_FAILURE_MESSAGE
+      },
+      {
+        description: "Signed provider diagnostic text rendering candidate",
+        specification: "Source for a literal markup display check.",
+        attemptKey: "signed-job-lifecycle-markup-failure",
+        code: "fixture_diagnostic",
+        message: MARKUP_FAILURE_MESSAGE
+      }
+    ];
+    const failedExecutions = [];
+    for (const scenario of failedScenarios) {
+      const jobRef = await createAndOpenJob(page, scenario);
+      await selectProvider(page, jobRef);
+      await assertStateFact(jobOption(page, jobRef), "Closed");
+      await runAndRequireSuccess(page, "PUT", `/v1/jobs/${jobRef}/state`, () =>
+        page.getByRole("button", { name: "Reopen Job", exact: true }).click()
+      );
+      await refreshJobs(page);
+      await assertStateFact(jobOption(page, jobRef), "Open");
+      const executionAttemptRef = await driveProviderExecutionToFailure(
+        providerRequests, jobRef, scenario.attemptKey, scenario.code, scenario.message
+      );
+      await qualifyFailedExecutionInPanel(
+        page, jobRef, executionAttemptRef, scenario.code, scenario.message
+      );
+      failedExecutions.push({ ...scenario, jobRef, executionAttemptRef });
+    }
+    const columnPage = await browser.newPage();
+    try {
+      await qualifyFailedExecutionsInColumn(
+        columnPage, userCredentialText, failedExecutions
+      );
+    } finally {
+      await columnPage.close();
+    }
+
     const cancelledJobRef = await createAndOpenJob(page, {
       description: "Signed lifecycle cancellation candidate",
       specification: '{"fixture":"signed-job-lifecycle","candidate":"cancel"}'
@@ -135,6 +184,9 @@ test("qualifies one signed Job lifecycle in the panel workspace against the real
     await assertSelectedProvider(page, cancelledJobRef);
     console.log("Signed lifecycle references:", JSON.stringify({
       successfulJobRef,
+      failedExecutionAttemptRefs: failedExecutions.map(
+        ({ executionAttemptRef }) => executionAttemptRef
+      ),
       cancelledJobRef,
       deletedJobRef,
       executionAttemptRef: completedExecution.executionAttemptRef,
@@ -435,6 +487,119 @@ async function qualifyLostDeletion(page, jobRef) {
   } finally { page.off("request", count); }
 }
 
+async function driveProviderExecutionToFailure(
+  providerRequests, jobRef, providerAttemptKey, failureCode, failureMessage
+) {
+  const started = await providerRequests.post(
+    "/provider/v1/execution-attempts/start",
+    {
+      schema_id: "nmr.provider.execution_attempt_start_request.v1",
+      job_ref: jobRef,
+      provider_attempt_key: providerAttemptKey
+    }
+  );
+  assert.equal(started.schema_id, "nmr.provider.execution_attempt_start_response.v1");
+  assert.equal(started.job_ref, jobRef);
+  assert.equal(started.provider_ref, PROVIDER_REF);
+  assert.equal(started.state, "in_progress");
+  assert.equal(started.replayed, false);
+  await reportProgress(providerRequests, started.execution_attempt_ref, {
+    phase: "preparing", conditionCode: null
+  });
+  const failed = await providerRequests.post(
+    "/provider/v1/execution-attempts/fail",
+    {
+      schema_id: "nmr.provider.execution_attempt_fail_request.v1",
+      execution_attempt_ref: started.execution_attempt_ref,
+      failure_code: failureCode,
+      failure_message: failureMessage
+    }
+  );
+  assert.equal(failed.schema_id, "nmr.provider.execution_attempt_fail_response.v1");
+  assert.equal(failed.execution_attempt_ref, started.execution_attempt_ref);
+  assert.equal(failed.failure_code, failureCode);
+  assert.equal(failed.failure_message, failureMessage);
+  assert.equal(failed.replayed, false);
+  return started.execution_attempt_ref;
+}
+
+async function qualifyFailedExecutionInPanel(
+  page, jobRef, executionAttemptRef, expectedCode, expectedMessage
+) {
+  const response = await refreshExecutionAttempts(page, jobRef);
+  const list = await response.json();
+  assert.equal(list.schema_id, "nmr.job.execution_attempt.list.response.v1");
+  assert.equal(list.job_ref, jobRef);
+  const stored = list.attempts.find(
+    attempt => attempt.execution_attempt_ref === executionAttemptRef
+  );
+  assert.ok(stored, "The authorized public Attempt list omitted the signed failure.");
+  assert.equal(stored.state, "failed");
+  assert.equal(stored.provider_ref, PROVIDER_REF);
+  assert.deepEqual(stored.provider_failure, {
+    code: expectedCode, message: expectedMessage
+  });
+
+  const attempt = executionAttemptItem(page, executionAttemptRef);
+  await assertStateFact(attempt, "Failed");
+  await assertVisible(attempt.getByText(expectedCode, { exact: true }));
+  const displayed = attempt.locator("dd.provider-failure-message");
+  await assertVisible(displayed);
+  await assertLiteralFailureText(displayed, expectedMessage);
+}
+
+async function qualifyFailedExecutionsInColumn(
+  page, credentialText, executions
+) {
+  page.setDefaultTimeout(OPERATION_TIMEOUT_MS);
+  page.setDefaultNavigationTimeout(OPERATION_TIMEOUT_MS);
+  await page.goto(new URL("/v1b", ORIGIN).href);
+  await page.getByLabel("Credential JSON", { exact: true }).fill(credentialText);
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByRole("button", { name: /^Show projects for / }).locator("..").click();
+  await page.getByRole("button", {
+    name: `Select Project ${PROJECT_REF}`, exact: true
+  }).locator("..").click();
+  await runAndRequireSuccess(page, "GET", "/v1/jobs", () =>
+    page.getByRole("button", { name: "Refresh jobs", exact: true }).click()
+  );
+  const attemptsColumn = page.getByRole("region", { name: "Attempts", exact: true });
+  for (const execution of executions) {
+    await page.getByRole("button", {
+      name: `Select ${execution.description}`, exact: true
+    }).locator("..").click();
+    const response = await runAndRequireSuccess(
+      page, "GET", `/v1/jobs/${execution.jobRef}/execution-attempts`, () =>
+        attemptsColumn.getByRole("button", { name: "Refresh attempts", exact: true }).click()
+    );
+    const listed = await response.json();
+    const stored = listed.attempts.find(
+      attempt => attempt.execution_attempt_ref === execution.executionAttemptRef
+    );
+    assert.deepEqual(stored?.provider_failure, {
+      code: execution.code, message: execution.message
+    });
+    const card = attemptsColumn.locator(".column-execution-attempt").filter({
+      has: page.getByLabel(execution.executionAttemptRef, { exact: true })
+    });
+    await assertVisible(card);
+    await assertVisible(card.getByText(execution.code, { exact: true }));
+    await assertLiteralFailureText(
+      card.locator(".column-execution-attempt__failure .progressive-text__content"),
+      execution.message
+    );
+  }
+}
+
+async function assertLiteralFailureText(locator, expectedMessage) {
+  await assertVisible(locator);
+  assert.equal(await locator.textContent(), expectedMessage);
+  assert.equal(
+    await locator.locator("img, script, svg, iframe").count(), 0,
+    "Provider failure text must not create markup nodes."
+  );
+}
+
 async function driveProviderExecutionToCompletion(
   page,
   providerRequests,
@@ -662,13 +827,14 @@ async function refreshExecutionAttempts(page, jobRef) {
   const refresh = page.getByRole("button", {
     name: "Refresh execution attempts"
   });
-  await runAndRequireSuccess(
+  const response = await runAndRequireSuccess(
     page,
     "GET",
     `/v1/jobs/${jobRef}/execution-attempts`,
     () => refresh.click()
   );
   await assertEnabled(refresh);
+  return response;
 }
 
 async function refreshAnalysisResults(page, jobRef) {
@@ -698,6 +864,7 @@ async function runAndRequireSuccess(page, method, path, action) {
   await action();
   const response = await responsePromise;
   assert.equal(response.status(), 200, `${method} ${path} returned ${response.status()}.`);
+  return response;
 }
 
 function providerSelectionPath(jobRef) {
