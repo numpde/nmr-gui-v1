@@ -1,4 +1,4 @@
-"""One synthetic NMRPeak FAIL through the disposable signed NMR API stack.
+"""Synthetic HF and CHF FAILs through the disposable signed NMR API stack.
 
 This drives the committed provider image's lifecycle and publication policy.
 The interpreter is deterministic by design; this smoke does not claim model
@@ -45,13 +45,20 @@ FROZEN_GENERATION_ID = "sha256:" + "4" * 64
 
 
 class SyntheticModelReport:
-    def __init__(self, lane: str) -> None:
+    def __init__(self, lane: str, marker: str, markup: str) -> None:
         self.lane = lane
+        self.marker = marker
+        self.markup = markup
 
-    def validate_freeform_input(self, **_facts: object) -> object:
+    def validate_freeform_input(self, *, source: bytes, **_facts: object) -> object:
+        source_text = source.decode("utf-8")
+        if self.marker not in source_text:
+            raise AssertionError("The admitted source lacks its synthetic credential marker")
+        # A model report can reproduce all caller input plus hostile presentation
+        # text. Neither part is eligible for publication as an Attempt failure.
         raise ReportedInputProblem(ModelGeneratedText(
-            f"Unverified synthetic {self.lane} model report: "
-            "<script>do not publish</script>"
+            f"Unverified synthetic {self.lane} model report:\n"
+            f"{source_text}\n{self.markup}"
         ))
 
 
@@ -132,7 +139,9 @@ def run_case(
         api=api,
         journal=journal,
         session=object(),
-        interpreter=SyntheticModelReport(case["lane"]),
+        interpreter=SyntheticModelReport(
+            case["lane"], case["credential_marker"], case["report_markup"]
+        ),
         record=started.record,
         canonical_input=admitted.canonical_input,
     )
@@ -141,8 +150,11 @@ def run_case(
     command = json.loads(pending.record.terminal_request_body)
     if command["failure_code"] != "interpretation_failed":
         raise AssertionError("NMRPeak selected an unexpected failure classification")
-    if "<script>" in command["failure_message"]:
-        raise AssertionError("NMRPeak published the synthetic model report")
+    retained_body = pending.record.terminal_request_body
+    decoded_body = json.dumps(command, ensure_ascii=False)
+    for private_text in (case["credential_marker"], case["report_markup"]):
+        if private_text.encode("utf-8") in retained_body or private_text in decoded_body:
+            raise AssertionError("NMRPeak published the synthetic model report in signed FAIL")
     delivered = deliver_terminal(api=api, journal=journal, record=pending.record)
     if type(delivered) is not TerminalDelivered:
         raise AssertionError(f"NMRPeak {case['lane']} did not confirm FAIL delivery: {type(delivered).__name__}")
