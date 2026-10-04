@@ -62,6 +62,14 @@ api_make() {
   make --no-print-directory -C "$api_repo" "$@"
 }
 
+api_tools() {
+  NMR_API_CHECKOUT_ID="$api_repo" \
+  NMR_API_DEV_IMAGE_REF="${api_project}-runtime:local" \
+  docker --context "$docker_context" compose -p "$api_project" \
+    -f "$api_repo/compose/dev.shared.yml" \
+    -f "$api_repo/compose/dev-local.lifecycle.yml" "$@"
+}
+
 lifecycle_compose() {
   NMR_SIGNED_JOB_LIFECYCLE_NETWORK="$network" \
   NMR_SIGNED_JOB_LIFECYCLE_ORIGIN="$origin" \
@@ -192,6 +200,23 @@ browser_cleanup_required=1
 lifecycle_compose up --detach --no-build --wait --wait-timeout 60 gateway
 api_cleanup_required=1
 api_make integration/dev-local/up
+if [ "${1:-job}" = nmrpeak ]; then
+  # The demo account starts with only the HF entitlement. Grant CHF only in
+  # this disposable API database through its existing authority operation.
+  api_tools run --rm --no-deps -T tools shell -c '
+from django.utils import timezone
+from nmr_api.operations.project_analysis_entitlement_grant import (
+    ProjectAnalysisEntitlementGrantCommand,
+    ProjectAnalysisEntitlementGrantService,
+)
+result = ProjectAnalysisEntitlementGrantService(now=timezone.now, using="default").grant(
+    ProjectAnalysisEntitlementGrantCommand(
+        project_ref="project:user-demo", analysis_kind_ref="mol_from_1h_13c_formula"
+    )
+)
+assert result.outcome.value in {"enabled", "already_enabled"}
+'
+fi
 install -m 0444 \
   "$api_repo/secrets/dev-local/users/demo/signing.private.json" \
   "$credential_fixture_dir/user-signing.private.json"

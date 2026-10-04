@@ -7,6 +7,7 @@ behavior or runner execution evidence.
 
 from __future__ import annotations
 
+from hashlib import sha256
 import json
 from pathlib import Path
 
@@ -23,7 +24,7 @@ from nmrpeak_provider.attempt_lifecycle import (
     start_attempt,
 )
 from nmrpeak_provider.interpreter import ReportedInputProblem
-from nmrpeak_provider.lifecycle_lane import HF_LIFECYCLE_LANE
+from nmrpeak_provider.lifecycle_lane import CHF_LIFECYCLE_LANE, HF_LIFECYCLE_LANE
 from nmrpeak_provider.provider_api import ProviderApiClient
 from nmrpeak_provider.provider_credential import parse_provider_signing_credential
 from nmrpeak_provider.provider_https import ProviderHttpsEndpoint
@@ -44,14 +45,20 @@ FROZEN_GENERATION_ID = "sha256:" + "4" * 64
 
 
 class SyntheticModelReport:
+    def __init__(self, lane: str) -> None:
+        self.lane = lane
+
     def validate_freeform_input(self, **_facts: object) -> object:
         raise ReportedInputProblem(ModelGeneratedText(
-            "Unverified synthetic model report: <script>do not publish</script>"
+            f"Unverified synthetic {self.lane} model report: "
+            "<script>do not publish</script>"
         ))
 
 
 def main() -> None:
     state = json.loads((STATE_ROOT / "state.json").read_text("utf-8"))
+    if [job["lane"] for job in state["jobs"]] != ["hf", "chf"]:
+        raise AssertionError("Smoke requires one HF and one CHF Job")
     credential = parse_provider_signing_credential(
         (STATE_ROOT / "provider-signing.private.json").read_bytes()
     )
@@ -68,68 +75,92 @@ def main() -> None:
         credential_ref=credential.credential_ref,
         private_key=credential.private_key,
     )
-    generation = RunGenerationIdentity(
-        provider_ref=credential.provider_ref,
-        analysis_kind_ref=HF_LIFECYCLE_LANE.offering.analysis_kind_ref,
-        generation_id="signed-failure-smoke",
-        scope=CreatedAtWindow(parse_canonical_utc_timestamp(state["created_at"])),
-    )
     journal_root = STATE_ROOT / "journal"
     journal_root.mkdir(mode=0o700)
     with AttemptJournalStore(journal_root, maximum_records=1) as journal:
-        admitted = admit_next_job(
-            lane=HF_LIFECYCLE_LANE,
-            api=api,
-            journal=journal,
-            generation=generation,
-            frozen_generation_id=FROZEN_GENERATION_ID,
-        )
-        if type(admitted) is not JobAdmitted:
-            raise AssertionError(f"NMRPeak did not admit the synthetic Job: {type(admitted).__name__}")
-        if admitted.record.job_ref != state["job_ref"] or admitted.canonical_input != state["source"].encode("utf-8"):
-            raise AssertionError("NMRPeak selected a Job outside the smoke fixture")
-        started = start_attempt(
-            lane=HF_LIFECYCLE_LANE,
-            api=api,
-            journal=journal,
-            generation=generation,
-            frozen_generation_id=FROZEN_GENERATION_ID,
-            record=admitted.record,
-        )
-        if type(started) is not StartContinues:
-            raise AssertionError(f"NMRPeak did not start the synthetic Attempt: {type(started).__name__}")
-        pending = prepare_execution(
-            lane=HF_LIFECYCLE_LANE,
-            api=api,
-            journal=journal,
-            session=object(),
-            interpreter=SyntheticModelReport(),
-            record=started.record,
-            canonical_input=admitted.canonical_input,
-        )
-        if type(pending) is not InputFailurePending:
-            raise AssertionError(f"NMRPeak did not retain a FAIL command: {type(pending).__name__}")
-        command = json.loads(pending.record.terminal_request_body)
-        if command["failure_code"] != "interpretation_failed":
-            raise AssertionError("NMRPeak selected an unexpected failure classification")
-        if "<script>" in command["failure_message"]:
-            raise AssertionError("NMRPeak published the synthetic model report")
-        delivered = deliver_terminal(api=api, journal=journal, record=pending.record)
-        if type(delivered) is not TerminalDelivered:
-            raise AssertionError(f"NMRPeak did not confirm FAIL delivery: {type(delivered).__name__}")
-        if journal.records():
-            raise AssertionError("NMRPeak retained a confirmed terminal obligation")
-        replay = prepared_terminal_replay(pending.record)
-        repeated = interpret_execution_attempt_fail(replay, api.send(replay))
-        if type(repeated) is not AttemptMutationCommitted or not repeated.receipt.replayed:
-            raise AssertionError("The API did not confirm exact NMRPeak FAIL replay")
-        (STATE_ROOT / "result.json").write_text(json.dumps({
-            "job_ref": state["job_ref"],
-            "execution_attempt_ref": started.record.execution_attempt_ref,
-            "failure_code": command["failure_code"],
-            "failure_message": command["failure_message"],
-            "replayed": repeated.receipt.replayed,
-        }, separators=(",", ":")) + "\n", encoding="utf-8")
+        attempts = [
+            run_case(api, journal, credential.provider_ref, case)
+            for case in state["jobs"]
+        ]
+    (STATE_ROOT / "result.json").write_text(
+        json.dumps({"attempts": attempts}, separators=(",", ":")) + "\n",
+        encoding="utf-8",
+    )
+
+
+def run_case(
+    api: ProviderApiClient,
+    journal: AttemptJournalStore,
+    provider_ref: str,
+    case: dict[str, str],
+) -> dict[str, object]:
+    lane = {
+        "hf": HF_LIFECYCLE_LANE,
+        "chf": CHF_LIFECYCLE_LANE,
+    }[case["lane"]]
+    if case["analysis_kind_ref"] != lane.offering.analysis_kind_ref:
+        raise AssertionError("Smoke Job used another analysis kind")
+    generation = RunGenerationIdentity(
+        provider_ref=provider_ref,
+        analysis_kind_ref=lane.offering.analysis_kind_ref,
+        generation_id=f"signed-failure-smoke-{case['lane']}",
+        scope=CreatedAtWindow(parse_canonical_utc_timestamp(case["created_at"])),
+    )
+    admitted = admit_next_job(
+        lane=lane,
+        api=api,
+        journal=journal,
+        generation=generation,
+        frozen_generation_id=FROZEN_GENERATION_ID,
+    )
+    if type(admitted) is not JobAdmitted:
+        raise AssertionError(f"NMRPeak {case['lane']} did not admit the synthetic Job: {type(admitted).__name__}")
+    if admitted.record.job_ref != case["job_ref"] or admitted.canonical_input != case["source"].encode("utf-8"):
+        raise AssertionError("NMRPeak selected a Job outside the smoke fixture")
+    started = start_attempt(
+        lane=lane,
+        api=api,
+        journal=journal,
+        generation=generation,
+        frozen_generation_id=FROZEN_GENERATION_ID,
+        record=admitted.record,
+    )
+    if type(started) is not StartContinues:
+        raise AssertionError(f"NMRPeak {case['lane']} did not start the synthetic Attempt: {type(started).__name__}")
+    pending = prepare_execution(
+        lane=lane,
+        api=api,
+        journal=journal,
+        session=object(),
+        interpreter=SyntheticModelReport(case["lane"]),
+        record=started.record,
+        canonical_input=admitted.canonical_input,
+    )
+    if type(pending) is not InputFailurePending:
+        raise AssertionError(f"NMRPeak {case['lane']} did not retain a FAIL command: {type(pending).__name__}")
+    command = json.loads(pending.record.terminal_request_body)
+    if command["failure_code"] != "interpretation_failed":
+        raise AssertionError("NMRPeak selected an unexpected failure classification")
+    if "<script>" in command["failure_message"]:
+        raise AssertionError("NMRPeak published the synthetic model report")
+    delivered = deliver_terminal(api=api, journal=journal, record=pending.record)
+    if type(delivered) is not TerminalDelivered:
+        raise AssertionError(f"NMRPeak {case['lane']} did not confirm FAIL delivery: {type(delivered).__name__}")
+    if journal.records():
+        raise AssertionError("NMRPeak retained a confirmed terminal obligation")
+    replay = prepared_terminal_replay(pending.record)
+    repeated = interpret_execution_attempt_fail(replay, api.send(replay))
+    if type(repeated) is not AttemptMutationCommitted or not repeated.receipt.replayed:
+        raise AssertionError(f"The API did not confirm exact NMRPeak {case['lane']} FAIL replay")
+    return {
+        "lane": case["lane"],
+        "job_ref": case["job_ref"],
+        "execution_attempt_ref": started.record.execution_attempt_ref,
+        "failure_code": command["failure_code"],
+        "failure_message": command["failure_message"],
+        "terminal_body_sha256": "sha256:" + sha256(replay.body).hexdigest(),
+        "replayed": repeated.receipt.replayed,
+    }
 
 
 if __name__ == "__main__":
