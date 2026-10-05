@@ -1,0 +1,27 @@
+services:
+  browser-tests:
+    extends:
+      file: browser.shared.yml
+      service: browser
+    cpus: 1.0
+    user: "${LOCAL_UID:?missing_LOCAL_UID}:${LOCAL_GID:?missing_LOCAL_GID}"
+    environment:
+      NMR_LIVE_GUI_ORIGIN: ${NMR_LIVE_GUI_ORIGIN:?missing_NMR_LIVE_GUI_ORIGIN}
+      NMR_LIVE_API_ORIGIN: ${NMR_LIVE_API_ORIGIN:?missing_NMR_LIVE_API_ORIGIN}
+      NMR_LIVE_USER_CREDENTIAL: /run/nmr-live/user-signing.private.json
+      NMR_LIVE_SMOKE_STATE: /run/nmr-live/state.json
+    volumes:
+      - type: bind
+        source: "${NMR_LIVE_USER_CREDENTIAL:?missing_NMR_LIVE_USER_CREDENTIAL}"
+        target: /run/nmr-live/user-signing.private.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${NMR_LIVE_SMOKE_STATE:?missing_NMR_LIVE_SMOKE_STATE}"
+        target: /run/nmr-live/state.json
+        read_only: true
+        bind:
+          create_host_path: false
+    command:
+      - tests/e2e/live-nmrpeak-failure.test.mjs

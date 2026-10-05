@@ -723,10 +723,12 @@ describe("repository shape", () => {
       "shared-edge.yml",
       "tests.depiction-reference-update.yml",
       "tests.depiction.yml",
+      "tests.live-nmrpeak.yml",
       "tests.prod-shaped.yml",
       "tests.repo-checks.yml",
       "tests.signed-job-browser.yml",
       "tests.signed-job-lifecycle.yml",
+      "tests.signed-nmrpeak-browser.yml",
       "tests.signed-upload-browser.yml",
       "tests.unit.yml",
       "vite.shared.yml",
@@ -1531,6 +1533,10 @@ describe("repository shape", () => {
       [
         "docker/compose/tests.depiction-reference-update.yml",
         "../../tests/e2e/fixtures/molecule-structure/references:/work/tests/e2e/fixtures/molecule-structure/references"
+      ],
+      [
+        "docker/compose/tests.signed-nmrpeak-browser.yml",
+        "${NMR_SIGNED_NMRPEAK_SMOKE_DIRECTORY:?missing_smoke_directory}:/run/nmrpeak-smoke"
       ]
     ]);
     for (const relativePath of walk("docker/compose")) {
