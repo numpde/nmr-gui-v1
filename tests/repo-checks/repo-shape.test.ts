@@ -727,6 +727,7 @@ describe("repository shape", () => {
       "tests.repo-checks.yml",
       "tests.signed-job-browser.yml",
       "tests.signed-job-lifecycle.yml",
+      "tests.signed-nmrpeak-browser.yml",
       "tests.signed-upload-browser.yml",
       "tests.unit.yml",
       "vite.shared.yml",
@@ -1520,6 +1521,10 @@ describe("repository shape", () => {
 
   it("keeps compose files inside the reviewed lane inventory", () => {
     const allowedWritableBindByCompose = new Map([
+      [
+        "docker/compose/tests.signed-nmrpeak-browser.yml",
+        "${NMR_SIGNED_NMRPEAK_SMOKE_DIRECTORY:?missing_smoke_directory}:/run/nmrpeak-smoke"
+      ],
       [
         "docker/compose/npm-deps.update-package-lock.yml",
         "${NPM_DEPS_OUTPUT_DIR:?missing_NPM_DEPS_OUTPUT_DIR}:/out"
