@@ -51,6 +51,12 @@ describe("Workspace credential storage", () => {
 
   afterEach(cleanup);
 
+  it("offers API information before importing a credential", () => {
+    render(<ColumnWorkspaceApplication runtimeConfig={RUNTIME_CONFIG} workspacePorts={testWorkspacePorts()} />);
+    expect(screen.getByRole("link", { name: "About the NMR API" }).getAttribute("href"))
+      .toBe("https://api.example.test/api/about/");
+  });
+
   it("keeps imported credential material out of localStorage", async () => {
     const user = userEvent.setup();
     render(<Workspace runtimeConfig={RUNTIME_CONFIG} />);

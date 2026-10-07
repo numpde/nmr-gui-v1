@@ -14,7 +14,7 @@ type AppProps = {
 
 export function App({ runtimeConfig, workspacePorts }: AppProps) {
   return (
-    <PanelWorkspace sourceCommit={runtimeConfig.sourceCommit}>
+    <PanelWorkspace sourceCommit={runtimeConfig.sourceCommit} apiOrigin={runtimeConfig.nmrApiOrigin}>
       <WorkspaceRecoveryBoundary label="Workspace A">
         <Workspace
           importedCredentialRetention="session-only"

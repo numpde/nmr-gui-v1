@@ -38,6 +38,24 @@ for (const path of ["/v1a", "/v1b"]) {
         name: path === "/v1a" ? "Import typed JSON" : "Import",
         exact: true
       }).waitFor({ state: "visible" });
+      const about = page.getByRole("link", { name: "About the NMR API", exact: true });
+      assert.equal(await about.getAttribute("href"), "https://api.example.test:8443/api/about/");
+      for (const width of [1280, 320]) {
+        await page.setViewportSize({ width, height: 800 });
+        if (path === "/v1b") {
+          await page.locator(".column-workspace-viewport").evaluate(element => {
+            element.style.setProperty("--column-workspace-column-width", "16rem");
+          });
+          const bounds = await about.boundingBox();
+          assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width, "API About link must be visible before credential import");
+          const info = await page.getByLabel("About Users", { exact: true }).boundingBox();
+          assert.ok(info && (bounds.x >= info.x + info.width || bounds.y >= info.y + info.height), "API About link overlaps the Users heading");
+        }
+        await about.focus();
+        await page.keyboard.press("Shift+Tab");
+        await page.keyboard.press("Tab");
+        assert.ok(await about.evaluate(element => document.activeElement === element && element.matches(":focus-visible")), "API About link is not keyboard reachable");
+      }
       assert.deepEqual(failures, []);
     } finally {
       await browser.close();

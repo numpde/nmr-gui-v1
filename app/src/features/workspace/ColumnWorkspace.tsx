@@ -57,6 +57,7 @@ import {
   analysisResultRequestScope
 } from "./analysis-result-state";
 import { ColumnCredential } from "./ColumnCredential";
+import { ApiAboutLink } from "../../ui/ApiAboutLink";
 import { WorkspaceNotificationQueue } from "./WorkspaceNotificationQueue";
 import { ColumnExecutionAttempt } from "./ColumnExecutionAttempt";
 import {
@@ -491,6 +492,8 @@ export const ColumnWorkspaceView = forwardRef<
           <WorkspaceColumn
             id="users"
             actions={(
+              <>
+              <ApiAboutLink apiOrigin={snapshot.apiOrigin} />
               <SymbolButton
                 ref={addCredentialButtonRef}
                 label="Add user"
@@ -501,6 +504,7 @@ export const ColumnWorkspaceView = forwardRef<
                 }
                 onClick={commands.identity.beginReplacement}
               />
+              </>
             )}
           >
             <ColumnCredential

@@ -23,8 +23,10 @@ describe("App skeleton", () => {
     );
 
     expect(
-      screen.getByRole("contentinfo", { name: "Build information" }).textContent
-    ).toBe("Development build");
+      screen.getByText("Development build")
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "About the NMR API" }).getAttribute("href"))
+      .toBe("http://127.0.0.1:8000/api/about/");
   });
 
 });

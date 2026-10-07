@@ -85,6 +85,10 @@
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
+.column-workspace__column[data-workspace-column="users"] > .column-workspace__header {
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+
 .column-workspace__heading {
   position: relative;
   display: flex;
