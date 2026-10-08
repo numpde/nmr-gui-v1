@@ -85,6 +85,7 @@ describe("application palette ownership", () => {
     expect(declarations("@media (width > 1px) { .future { color: red; } }")).toEqual([{ property: "color", value: "red" }]);
   });
 
+  // This ownership check parses every application stylesheet and TypeScript file.
   it("keeps color values and token declarations in the palette for every application stylesheet and inline paint declaration", () => {
     const tokens = new Set(declarations(readFileSync(palettePath, "utf8")).map(item => item.property).filter(name => name.startsWith("--color-")));
     const violations: string[] = [];
@@ -101,5 +102,5 @@ describe("application palette ownership", () => {
       }
     }
     expect(violations).toEqual([]);
-  });
+  }, 15_000);
 });

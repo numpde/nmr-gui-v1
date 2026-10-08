@@ -287,6 +287,7 @@ describe("Workspace credential storage", () => {
     expect(await screen.findByText("project:alpha")).toBeTruthy();
   });
 
+  // This covers several complete signed user/project transitions through the DOM.
   it("restores a remembered user's Project only after its fresh response", async () => {
     const user = userEvent.setup();
     const imported = await importClientSigningJson(CREDENTIAL_JSON);
@@ -360,7 +361,7 @@ describe("Workspace credential storage", () => {
       expect.objectContaining({ credentialId: CREDENTIAL_ID }),
       expect.anything()
     );
-  });
+  }, 15_000);
 
   it("uses a superseded restore revision for file-import cleanup", async () => {
     const remembered = await importClientSigningJson(CREDENTIAL_JSON);

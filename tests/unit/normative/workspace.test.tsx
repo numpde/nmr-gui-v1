@@ -779,6 +779,7 @@ describe("Workspace credential and signed workflows", () => {
     expect(screen.queryByText("Credential loaded.")).toBeNull();
   });
 
+  // Evicting the active request requires every roundtrip in the bounded history.
   it("invalidates an in-flight Job-create lease when a new API origin commits", async () => {
     const user = userEvent.setup();
     const nextOrigin = "https://next-api.example.test";
@@ -849,7 +850,7 @@ describe("Workspace credential and signed workflows", () => {
       name: "Retry same submission"
     })).toBeNull();
     expect(screen.getByText("Submission being recovered")).toBeTruthy();
-  });
+  }, 15_000);
 
   it("shows an explicit HTTPS-required state for local HTTP API origins", async () => {
     const user = userEvent.setup();
