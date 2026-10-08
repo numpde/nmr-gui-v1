@@ -724,6 +724,7 @@ describe("repository shape", () => {
       "shared-edge.yml",
       "tests.depiction-reference-update.yml",
       "tests.depiction.yml",
+      "tests.live-nmrpeak.yml",
       "tests.prod-shaped.yml",
       "tests.repo-checks.yml",
       "tests.signed-job-browser.yml",

@@ -118,6 +118,9 @@ TESTS_DEPICTION_COMPOSE := $(DOCKER_COMPOSE) \
 	-f docker/compose/tests.depiction.yml
 TESTS_DEPICTION_UPDATE_COMPOSE := $(TESTS_DEPICTION_COMPOSE) \
 	-f docker/compose/tests.depiction-reference-update.yml
+TESTS_LIVE_NMRPEAK_COMPOSE := $(DOCKER_COMPOSE) \
+	-p $(TESTS_BROWSER_PROJECT) \
+	-f docker/compose/tests.live-nmrpeak.yml
 MOLECULE_REFERENCE_RECEIPT := tests/e2e/fixtures/molecule-structure/references/receipt.json
 MOLECULE_REFERENCE_RECEIPT_TOOL := docker/operations/molecule-reference-receipt.sh
 TESTS_BROWSER_ENV := \
@@ -169,7 +172,7 @@ INTEGRATION_CHECK_TARGETS := \
 # Keep public aggregate targets folder-shaped. `make tests` means the tests/
 # inventory; deploy-image checks stay explicit so operators can see when a
 # target builds or runs production-like containers.
-.PHONY: tests tests/unit tests/repo-checks tests/browser tests/signed-job-lifecycle tests/signed-nmrpeak-failure tests/depiction-references/update tests/integration-runtime guard-molecule-reference-receipt
+.PHONY: tests tests/unit tests/repo-checks tests/browser tests/live-nmrpeak-failure tests/signed-job-lifecycle tests/signed-nmrpeak-failure tests/depiction-references/update tests/integration-runtime guard-molecule-reference-receipt
 .PHONY: dev/up dev/down dev/solo/up dev/solo/down
 .PHONY: web/image/build-from-source web/deployment-images/prune web/test/runtime web/up web/down
 .PHONY: _web/image/build-from-source _web/admitted-images/prune _web/test/runtime _tests/browser _tests/browser/production _tests/browser/depiction _tests/signed-job-lifecycle _tests/signed-nmrpeak-failure _tests/depiction-references/update
@@ -223,6 +226,8 @@ help:
 		'' \
 		'Validation:' \
 		'  make tests                                   Run unit and repository checks.' \
+		'  make tests/live-nmrpeak-failure LIVE_GUI_ORIGIN=https://... LIVE_API_ORIGIN=https://... LIVE_USER_CREDENTIAL=... LIVE_SMOKE_STATE=... CONFIRM_LIVE_READS=1' \
+		'                                                Opt in to signed API and literal DOM checks against a deployed GUI.' \
 		'  make tests/unit                              Typecheck the app and run unit tests.' \
 		'  make tests/repo-checks                       Run repository posture checks.' \
 		'  make tests/browser                           Exercise production browser boundaries and dev/web molecule rendering.' \
@@ -1019,6 +1024,27 @@ tests/signed-job-lifecycle:
 
 tests/signed-nmrpeak-failure:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/signed-nmrpeak-failure)
+
+tests/live-nmrpeak-failure: private export NMR_LIVE_GUI_ORIGIN := $(value LIVE_GUI_ORIGIN)
+tests/live-nmrpeak-failure: private export NMR_LIVE_API_ORIGIN := $(value LIVE_API_ORIGIN)
+tests/live-nmrpeak-failure: private export NMR_LIVE_USER_CREDENTIAL := $(value LIVE_USER_CREDENTIAL)
+tests/live-nmrpeak-failure: private export NMR_LIVE_SMOKE_STATE := $(value LIVE_SMOKE_STATE)
+tests/live-nmrpeak-failure: guard-docker-base-images/browser-present guard-non-root-host-writes
+	@test "$(origin LIVE_GUI_ORIGIN)" = command\ line || { echo 'LIVE_GUI_ORIGIN must be set on the make command line' >&2; exit 2; }
+	@test "$(origin LIVE_API_ORIGIN)" = command\ line || { echo 'LIVE_API_ORIGIN must be set on the make command line' >&2; exit 2; }
+	@test "$(origin LIVE_USER_CREDENTIAL)" = command\ line || { echo 'LIVE_USER_CREDENTIAL must be set on the make command line' >&2; exit 2; }
+	@test "$(origin LIVE_SMOKE_STATE)" = command\ line || { echo 'LIVE_SMOKE_STATE must be set on the make command line' >&2; exit 2; }
+	@test "$(origin CONFIRM_LIVE_READS)" = command\ line -a "$(value CONFIRM_LIVE_READS)" = 1 || { echo 'set CONFIRM_LIVE_READS=1 to use the credential against the deployed endpoints' >&2; exit 2; }
+	@$(ENSURE_NPM_DEPS_IMAGE); \
+	LOCAL_UID='$(LOCAL_UID)' LOCAL_GID='$(LOCAL_GID)' \
+	DOCKER_BASE_IMAGE_PLAYWRIGHT='$(DOCKER_BASE_IMAGE_PLAYWRIGHT)' \
+	BROWSER_TESTS_IMAGE='$(BROWSER_TESTS_IMAGE)' NPM_DEPS_IMAGE='$(NPM_DEPS_IMAGE)' \
+		$(TESTS_LIVE_NMRPEAK_COMPOSE) build browser-tests; \
+	$(MAKE) --no-print-directory guard-project-ownership/browser; \
+	LOCAL_UID='$(LOCAL_UID)' LOCAL_GID='$(LOCAL_GID)' \
+	DOCKER_BASE_IMAGE_PLAYWRIGHT='$(DOCKER_BASE_IMAGE_PLAYWRIGHT)' \
+	BROWSER_TESTS_IMAGE='$(BROWSER_TESTS_IMAGE)' NPM_DEPS_IMAGE='$(NPM_DEPS_IMAGE)' \
+		$(TESTS_LIVE_NMRPEAK_COMPOSE) run --rm --no-deps browser-tests
 
 .PHONY: tests/signed-upload-lifecycle _tests/signed-upload-lifecycle
 tests/signed-upload-lifecycle:
