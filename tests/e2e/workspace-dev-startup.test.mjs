@@ -7,7 +7,7 @@ import { workspaceBrowsers } from "./workspace-browsers.mjs";
 for (const browserType of workspaceBrowsers) {
 for (const path of ["/v1a", "/v1b"]) {
   test(`${browserType.name()}: Vite opens ${path} without broken startup dependencies`, {
-    timeout: 30_000
+    timeout: 60_000
   }, async () => {
     const browser = await browserType.launch();
     try {
@@ -26,18 +26,20 @@ for (const path of ["/v1a", "/v1b"]) {
           failures.push(`${response.url()}: HTTP ${response.status()}`);
         }
       });
+      // Cold Vite transforms took 17 seconds on the single-core test host.
+      // Readiness is the imported form, with a bounded source-loading budget.
       const response = await page.goto(`http://127.0.0.1:5177${path}`, {
-        waitUntil: "networkidle"
+        waitUntil: "domcontentloaded"
       });
       assert.equal(response?.status(), 200);
-      assert.deepEqual(failures, []);
-      assert.equal(await page.locator("vite-error-overlay").count(), 0);
       await page.getByRole("textbox", { name: "Credential JSON", exact: true })
-        .waitFor({ state: "visible" });
+        .waitFor({ state: "visible", timeout: 30_000 });
       await page.getByRole("button", {
         name: path === "/v1a" ? "Import typed JSON" : "Import",
         exact: true
-      }).waitFor({ state: "visible" });
+      }).waitFor({ state: "visible", timeout: 30_000 });
+      assert.deepEqual(failures, []);
+      assert.equal(await page.locator("vite-error-overlay").count(), 0);
       const about = page.getByRole("link", { name: "About the NMR API", exact: true });
       assert.equal(await about.getAttribute("href"), "https://api.example.test:8443/api/about/");
       for (const width of [1280, 320]) {
