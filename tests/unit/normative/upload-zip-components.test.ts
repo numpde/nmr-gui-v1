@@ -1,15 +1,28 @@
 import { readFile } from "node:fs/promises";
-import { BlobReader, ZipReader } from "@zip.js/zip.js";
+import { BlobReader, configure, resetConfiguration, ZipReader } from "@zip.js/zip.js";
 import { unzipSync } from "fflate";
-import { expect, it } from "vitest";
+import { afterAll, expect, it } from "vitest";
 import { recompressUploadZip } from "../../../src/features/workspace/upload-zip-reader";
 import { writeUploadZip } from "../../../src/features/workspace/upload-zip-writer";
 import { archiveUpload } from "../../../src/features/workspace/upload-archive";
+
+configure({ maxWorkers: 1 });
+afterAll(resetConfiguration);
 
 async function fixture(name: string): Promise<File> {
   return new File([await readFile(new URL(`../fixtures/upload-zip/${name}`, import.meta.url))], name);
 }
 const signal = () => new AbortController().signal;
+
+it("recompresses concurrent ZIPs when the shared codec pool has one slot", async () => {
+  const originals = await Promise.all([fixture("metadata-no-extra.zip"), fixture("metadata-no-extra.zip")]);
+  const packed = await Promise.all(originals.map(file => recompressUploadZip(file, signal())));
+  for (const [index, file] of packed.entries()) {
+    expect(file.size).toBeLessThan(originals[index].size);
+    expect(unzipSync(new Uint8Array(await file.arrayBuffer()))["unicode/α.jdx"])
+      .toEqual(new TextEncoder().encode("##TITLE=Example\n".repeat(10_000)));
+  }
+});
 
 it("writes streamed file contents with DEFLATE and preserves empty directories", async () => {
   const source = new Blob(["##TITLE=Example\n".repeat(20_000)]);

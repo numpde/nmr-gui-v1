@@ -1,6 +1,10 @@
-import { BlobReader, ZipWriter, type Entry } from "@zip.js/zip.js";
+import { BlobReader, configure, ZipWriter, type Entry } from "@zip.js/zip.js";
 import { utf8ByteLength } from "../../protocol/unicode";
 import { UploadPreparationError } from "./upload-drop";
+
+// Inline codecs share a pool too. Recompression's queued reader/writer partner
+// must make progress when a single core supplies only one codec slot.
+configure({ workerStarvationTimeout: 0 });
 
 export const MAX_PREPARED_ZIP_BYTES = 0xffff_ffff;
 export type AddUploadZipEntry = (
