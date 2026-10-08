@@ -38,6 +38,7 @@ import { SigningPanel } from "./SigningPanel";
 import { signingPanelModel } from "./signing-panel-model";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import ThemeToggle from "../../ui/ThemeToggle";
+import { ApiAboutLink } from "../../ui/ApiAboutLink";
 import type {
   WorkspaceViewProps
 } from "./workspace-view";
@@ -46,9 +47,10 @@ import type { CredentialImportViewHandle } from "./credential-import-view";
 type PanelWorkspaceProps = Readonly<{
   children: ReactNode;
   sourceCommit: string | null;
+  apiOrigin: string;
 }>;
 
-export function PanelWorkspace({ children, sourceCommit }: PanelWorkspaceProps) {
+export function PanelWorkspace({ children, sourceCommit, apiOrigin }: PanelWorkspaceProps) {
   const shortCommit = sourceCommit === null ? null : sourceCommit.slice(0, 7);
   return (
     <div className="app-page">
@@ -61,7 +63,7 @@ export function PanelWorkspace({ children, sourceCommit }: PanelWorkspaceProps) 
         </header>
         {children}
       </main>
-      <footer className="app-footer" aria-label="Build information">
+      <footer className="app-footer" aria-label="Workspace information">
         {shortCommit === null ? (
           "Development build"
         ) : (
@@ -69,6 +71,7 @@ export function PanelWorkspace({ children, sourceCommit }: PanelWorkspaceProps) 
             Commit <code>{shortCommit}</code>
           </>
         )}
+        <nav aria-label="Service information"><ApiAboutLink apiOrigin={apiOrigin} /></nav>
       </footer>
     </div>
   );

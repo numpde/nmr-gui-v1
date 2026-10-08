@@ -728,6 +728,7 @@ describe("repository shape", () => {
       "tests.repo-checks.yml",
       "tests.signed-job-browser.yml",
       "tests.signed-job-lifecycle.yml",
+      "tests.signed-nmrpeak-browser.yml",
       "tests.signed-upload-browser.yml",
       "tests.unit.yml",
       "vite.shared.yml",
@@ -1569,6 +1570,10 @@ describe("repository shape", () => {
       [
         "docker/compose/api-contract.generate.yml",
         "${API_CONTRACT_GENERATED_DIR:?missing_API_CONTRACT_GENERATED_DIR}:/app/src/generated/nmr-api"
+      ],
+      [
+        "docker/compose/tests.signed-nmrpeak-browser.yml",
+        "${NMR_SIGNED_NMRPEAK_SMOKE_DIRECTORY:?missing_smoke_directory}:/run/nmrpeak-smoke"
       ],
       [
         "docker/compose/npm-deps.update-package-lock.yml",
