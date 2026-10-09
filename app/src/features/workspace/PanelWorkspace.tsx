@@ -37,8 +37,7 @@ import { AuthenticationVerificationPanel } from "./AuthenticationVerificationPan
 import { SigningPanel } from "./SigningPanel";
 import { signingPanelModel } from "./signing-panel-model";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
-import ThemeToggle from "../../ui/ThemeToggle";
-import { ApiAboutLink } from "../../ui/ApiAboutLink";
+import { PreferenceControlDock } from "../../ui/PreferenceControlDock";
 import type {
   WorkspaceViewProps
 } from "./workspace-view";
@@ -54,12 +53,12 @@ export function PanelWorkspace({ children, sourceCommit, apiOrigin }: PanelWorks
   const shortCommit = sourceCommit === null ? null : sourceCommit.slice(0, 7);
   return (
     <div className="app-page">
+      <PreferenceControlDock apiOrigin={apiOrigin}>{null}</PreferenceControlDock>
       <main className="app-shell" aria-labelledby="app-title">
         <header className="app-header">
           <h1 id="app-title" className="app-title">
             Workspace A
           </h1>
-          <ThemeToggle />
         </header>
         {children}
       </main>
@@ -71,7 +70,6 @@ export function PanelWorkspace({ children, sourceCommit, apiOrigin }: PanelWorks
             Commit <code>{shortCommit}</code>
           </>
         )}
-        <nav aria-label="Service information"><ApiAboutLink apiOrigin={apiOrigin} /></nav>
       </footer>
     </div>
   );

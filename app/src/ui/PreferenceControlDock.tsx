@@ -1,12 +1,15 @@
 import type { ReactNode } from "react";
 import ThemeToggle from "./ThemeToggle";
+import { ApiAboutLink } from "./ApiAboutLink";
 
 import "./preference-controls.css";
 
 export function PreferenceControlDock({
+  apiOrigin,
   children
-}: Readonly<{ children: ReactNode }>) {
+}: Readonly<{ apiOrigin?: string; children: ReactNode }>) {
   return <div className="preference-control-dock">
+    {apiOrigin === undefined ? null : <ApiAboutLink apiOrigin={apiOrigin} />}
     <ThemeToggle />
     {children}
     <a className="preference-control" href="/about.html" target="_blank"

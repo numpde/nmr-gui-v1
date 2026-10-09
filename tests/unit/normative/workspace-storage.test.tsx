@@ -53,7 +53,7 @@ describe("Workspace credential storage", () => {
 
   it("offers API information before importing a credential", () => {
     render(<ColumnWorkspaceApplication runtimeConfig={RUNTIME_CONFIG} workspacePorts={testWorkspacePorts()} />);
-    expect(screen.getByRole("link", { name: "About the NMR API" }).getAttribute("href"))
+    expect(screen.getByRole("link", { name: "About the NMR API (opens in a new tab)" }).getAttribute("href"))
       .toBe("https://api.example.test/api/about/");
   });
 

@@ -25,7 +25,7 @@ describe("App skeleton", () => {
     expect(
       screen.getByText("Development build")
     ).toBeTruthy();
-    expect(screen.getByRole("link", { name: "About the NMR API" }).getAttribute("href"))
+    expect(screen.getByRole("link", { name: "About the NMR API (opens in a new tab)" }).getAttribute("href"))
       .toBe("http://127.0.0.1:8000/api/about/");
   });
 
