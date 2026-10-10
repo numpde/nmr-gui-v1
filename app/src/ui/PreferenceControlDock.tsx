@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import ThemeToggle from "./ThemeToggle";
 import { ApiAboutLink } from "./ApiAboutLink";
+import { useTrayOverlap } from "./use-tray-overlap";
 
 import "./preference-controls.css";
 
@@ -8,7 +9,9 @@ export function PreferenceControlDock({
   apiOrigin,
   children
 }: Readonly<{ apiOrigin?: string; children: ReactNode }>) {
-  return <div className="preference-control-dock">
+  const tray = useRef<HTMLDivElement>(null);
+  const overlapping = useTrayOverlap(tray);
+  return <div ref={tray} className="preference-control-dock" data-overlapping={overlapping}>
     {apiOrigin === undefined ? null : <ApiAboutLink apiOrigin={apiOrigin} />}
     <ThemeToggle />
     {children}

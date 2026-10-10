@@ -30,6 +30,109 @@ async function openSubmission(browser, viewport) {
 }
 
 for (const browserType of workspaceBrowsers) {
+  test(`${browserType.name()}: new controls hide the tray without flickering at their edge`, { timeout: 30_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      const { page } = await openSubmission(browser, { width: 700, height: 390 });
+      await page.locator('[data-workspace-column="job-details"] .column-workspace__body').evaluate(body => { body.scrollTop = 0; });
+      await page.waitForFunction(() => getComputedStyle(document.querySelector(".preference-control-dock")).opacity === "1");
+      await page.evaluate(() => {
+        const tray = document.querySelector(".preference-control-dock").getBoundingClientRect();
+        const control = document.createElement("button");
+        control.textContent = "New workspace action";
+        control.id = "new-workspace-action";
+        Object.assign(control.style, {
+          position: "fixed", left: `${tray.left}px`, top: `${tray.top}px`,
+          width: "32px", height: "32px"
+        });
+        document.querySelector("main").append(control);
+      });
+      await page.waitForFunction(() => getComputedStyle(document.querySelector(".preference-control-dock")).opacity === "0");
+      const stayedHidden = await page.evaluate(async () => {
+        const tray = document.querySelector(".preference-control-dock");
+        const control = document.querySelector("#new-workspace-action");
+        const edge = tray.getBoundingClientRect().top;
+        let hidden = true;
+        for (let frame = 0; frame < 30; frame += 1) {
+          control.style.top = `${edge - 32 + (frame % 2 ? 2 : -2)}px`;
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          hidden &&= getComputedStyle(tray).opacity === "0";
+        }
+        return hidden;
+      });
+      assert.equal(stayedHidden, true, "Crossing the collision edge by two pixels must not flash the tray");
+      await page.locator("#new-workspace-action").evaluate(control => { control.remove(); });
+      await page.waitForFunction(() => getComputedStyle(document.querySelector(".preference-control-dock")).opacity === "1");
+
+      await page.evaluate(() => {
+        const tray = document.querySelector(".preference-control-dock").getBoundingClientRect();
+        const clip = document.createElement("div");
+        Object.assign(clip.style, { position: "fixed", top: "0", left: `${tray.left}px`,
+          width: "100px", height: "20px", overflow: "hidden" });
+        const control = document.createElement("button");
+        control.textContent = "Clipped action";
+        Object.assign(control.style, { position: "absolute", top: `${tray.top}px`,
+          left: "0", width: "32px", height: "32px" });
+        clip.append(control);
+        document.querySelector("main").append(clip);
+      });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await page.locator(".preference-control-dock").evaluate(tray => getComputedStyle(tray).opacity), "1",
+        "A control clipped out of its scrollport must not hide the tray");
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test(`${browserType.name()}: tray fades on overlap, returns over text, and remains keyboard accessible`, { timeout: 30_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      const { page } = await openSubmission(browser, { width: 700, height: 390 });
+      const tray = page.locator(".preference-control-dock");
+      await page.waitForFunction(() => getComputedStyle(document.querySelector(".preference-control-dock")).opacity === "0");
+      assert.equal(await tray.evaluate(element => getComputedStyle(element).transitionProperty), "opacity");
+
+      await page.keyboard.press("Tab");
+      assert.equal(await page.getByRole("link", { name: "About the NMR API (opens in a new tab)" }).evaluate(link => document.activeElement === link), true);
+      assert.equal(await tray.evaluate(element => getComputedStyle(element).opacity), "1",
+        "Keyboard focus must reveal the tray immediately");
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Space");
+      assert.equal(await page.getByRole("button", { name: "Theme mode light. Activate dark." }).evaluate(button => document.activeElement === button), true);
+
+      await page.locator("main").focus();
+      await page.waitForFunction(() => getComputedStyle(document.querySelector(".preference-control-dock")).opacity === "0");
+      await page.locator('[data-workspace-column="job-details"] .column-workspace__body').evaluate(body => { body.scrollTop = 0; });
+      await page.waitForFunction(() => getComputedStyle(document.querySelector(".preference-control-dock")).opacity === "1");
+      assert.equal(await page.getByText("Earlier job details").isVisible(), true,
+        "Ordinary text under the tray must not keep it hidden");
+
+      await page.getByRole("button", { name: "Theme mode light. Activate dark." }).click();
+      await page.locator('[data-workspace-column="job-details"] .column-workspace__body').evaluate(body => { body.scrollTop = body.scrollHeight; });
+      await page.waitForFunction(() => getComputedStyle(document.querySelector(".preference-control-dock")).opacity === "0");
+      assert.equal(await page.getByRole("button", { name: "Theme mode dark. Activate system." }).evaluate(button => document.activeElement === button), true,
+        "Pointer focus must not pin the tray over workspace controls");
+      await page.setViewportSize({ width: 1200, height: 390 });
+      await page.waitForFunction(() => getComputedStyle(document.querySelector(".preference-control-dock")).opacity === "1");
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test(`${browserType.name()}: reduced motion disables the tray fade`, { timeout: 30_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      const { page } = await openSubmission(browser, { width: 700, height: 390 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const tray = page.locator(".preference-control-dock");
+      await page.waitForFunction(() => getComputedStyle(document.querySelector(".preference-control-dock")).opacity === "0");
+      assert.equal(await tray.evaluate(element => getComputedStyle(element).transitionDuration), "0s");
+      assert.equal(await tray.evaluate(element => getComputedStyle(element).pointerEvents), "none");
+    } finally {
+      await browser.close();
+    }
+  });
+
   for (const viewport of [{ width: 390, height: 700 }, { width: 700, height: 390 }]) {
     const scenario = `${browserType.name()} ${viewport.width}x${viewport.height}`;
 
@@ -37,6 +140,9 @@ for (const browserType of workspaceBrowsers) {
       const browser = await browserType.launch();
       try {
         const { page, button } = await openSubmission(browser, viewport);
+        await page.locator(".preference-control-dock").evaluate(async tray => {
+          await Promise.all(tray.getAnimations().map(animation => animation.finished));
+        });
         const overlaps = await button.evaluate(button => {
           const action = button.getBoundingClientRect();
           return [...document.querySelectorAll('.preference-control-dock .preference-control')]

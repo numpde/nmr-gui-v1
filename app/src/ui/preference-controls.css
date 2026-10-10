@@ -5,6 +5,22 @@
   inset-inline-start: 0.5rem;
   display: flex;
   gap: 0.35rem;
+  transition: opacity 120ms ease;
+}
+
+.preference-control-dock[data-overlapping="true"]:not(:has(:focus-visible)) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.preference-control-dock:has(:focus-visible) {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preference-control-dock {
+    transition: none;
+  }
 }
 
 .preference-control {
