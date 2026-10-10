@@ -41,7 +41,7 @@ services:
     network_mode: "none"
     build:
       context: ${NPM_DEPS_BUILD_CONTEXT:?missing_NPM_DEPS_BUILD_CONTEXT}
-      dockerfile: ${NPM_DEPS_DOCKERFILE:?missing_NPM_DEPS_DOCKERFILE}
+      dockerfile: Dockerfile
       network: none
       args:
         NODE_IMAGE: ${DOCKER_BASE_IMAGE_NODE:?missing_DOCKER_BASE_IMAGE_NODE}

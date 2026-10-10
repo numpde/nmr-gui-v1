@@ -597,8 +597,7 @@ define NPM_DEPS_BUILD_COMPOSE_ENV
 		NPM_DEPS_BUILD_FINGERPRINT_LABEL="$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)" \
 		NPM_DEPS_BUILD_FINGERPRINT="$$admitted_fingerprint" \
 		NPM_DEPS_INPUT_DIR="$$input_dir" \
-		NPM_DEPS_BUILD_CONTEXT="$$build_context" \
-		NPM_DEPS_DOCKERFILE="$$snapshot_root/docker/containers/npm-deps/Dockerfile"
+		NPM_DEPS_BUILD_CONTEXT="$$build_context"
 endef
 
 define NPM_DEPS_SNAPSHOT_COMPOSE
@@ -683,6 +682,7 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 	$(NPM_DEPS_BUILD_COMPOSE_ENV) \
 		$(NPM_DEPS_SNAPSHOT_COMPOSE) run --build --rm npm-deps-stage-node-modules; \
 	test -d "$$build_context/node_modules"; \
+	cp "$$snapshot_root/docker/containers/npm-deps/Dockerfile" "$$build_context/Dockerfile"; \
 	$(NPM_DEPS_BUILD_COMPOSE_ENV) \
 		$(NPM_DEPS_SNAPSHOT_COMPOSE) build npm-deps; \
 	candidate_id="$$(docker image inspect --format '{{.Id}}' "$$candidate_image")"; \

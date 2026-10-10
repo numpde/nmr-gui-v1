@@ -2143,9 +2143,7 @@ describe("repository shape", () => {
     expect(yamlBlock(finalNpmDepsService, "build")).toContain(
       "context: ${NPM_DEPS_BUILD_CONTEXT:?missing_NPM_DEPS_BUILD_CONTEXT}"
     );
-    expect(yamlBlock(finalNpmDepsService, "build")).toContain(
-      "dockerfile: ${NPM_DEPS_DOCKERFILE:?missing_NPM_DEPS_DOCKERFILE}"
-    );
+    expect(yamlScalarValueText(yamlBlock(finalNpmDepsService, "build"), "dockerfile")).toBe("Dockerfile");
     expect(yamlScalarValue(yamlBlock(finalNpmDepsService, "build"), "network")).toBe(
       "none"
     );
@@ -2174,9 +2172,7 @@ describe("repository shape", () => {
     expect(npmDepsDockerfile).not.toMatch(/\bRUN\s+npm\s+(?:ci|install)\b/);
     expect(npmDepsDockerfile).not.toContain("registry.npmjs.org");
 
-    expect(makefile).toContain(
-      'NPM_DEPS_DOCKERFILE="$$snapshot_root/docker/containers/npm-deps/Dockerfile"'
-    );
+    expect(makefile).not.toContain("NPM_DEPS_DOCKERFILE");
     expectMakeComposeLane(
       makefile,
       "NPM_DEPS_UPDATE_COMPOSE",
@@ -2192,6 +2188,11 @@ describe("repository shape", () => {
       makefile,
       "NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE"
     );
+    const dockerfileCapture = npmBuildRecipe.indexOf(
+      'cp "$$snapshot_root/docker/containers/npm-deps/Dockerfile" "$$build_context/Dockerfile"'
+    );
+    expect(dockerfileCapture).toBeGreaterThan(npmBuildRecipe.indexOf("run --build --rm npm-deps-stage-node-modules"));
+    expect(dockerfileCapture).toBeLessThan(npmBuildRecipe.indexOf("build npm-deps;"));
     const lockfileUpdateCleanup = makeRecipeLinesForTarget(
       makefile,
       "__npm-deps/update-package-lock"
