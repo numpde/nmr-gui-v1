@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState, type RefObject } from "react";
 
-const CONTROL_SELECTOR = "main :is(button, a[href], input:not([type=hidden]), textarea, select, summary, [role=button], [role=slider], [tabindex]:not([tabindex='-1']))";
+const PROTECTED_CONTROL_SELECTOR = "main :is(button:not([data-card-activation]), a[href], input:not([type=hidden]), textarea, select, summary)";
 const RETURN_CLEARANCE = 8;
 const RETURN_DELAY_MS = 180;
 
@@ -51,7 +51,7 @@ export function useTrayOverlap(tray: RefObject<HTMLDivElement>): boolean {
       ? null : new ResizeObserver(scheduleMeasurement);
     sizes?.observe(dock);
     function refreshControls() {
-      const next = new Set([...document.querySelectorAll<HTMLElement>(CONTROL_SELECTOR)]
+      const next = new Set([...document.querySelectorAll<HTMLElement>(PROTECTED_CONTROL_SELECTOR)]
         .filter(control => !dock.contains(control)));
       for (const control of controls) if (!next.has(control)) sizes?.unobserve(control);
       for (const control of next) if (!controls.has(control)) sizes?.observe(control);
@@ -66,7 +66,7 @@ export function useTrayOverlap(tray: RefObject<HTMLDivElement>): boolean {
     });
     content.observe(document.body, {
       subtree: true, childList: true, characterData: true, attributes: true,
-      attributeFilter: ["class", "style", "hidden", "open", "tabindex", "role", "href"]
+      attributeFilter: ["class", "style", "hidden", "open", "href", "type", "data-card-activation"]
     });
     document.addEventListener("scroll", scheduleMeasurement, true);
     window.addEventListener("resize", scheduleMeasurement);

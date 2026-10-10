@@ -30,6 +30,65 @@ async function openSubmission(browser, viewport) {
 }
 
 for (const browserType of workspaceBrowsers) {
+  test(`${browserType.name()}: card surfaces keep the tray visible while nested actions remain protected`, { timeout: 30_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 700, height: 390 } });
+      await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
+      await page.evaluate(async () => {
+        window.trayOverlap = await import("/tests/e2e/fixtures/tray-overlap.tsx");
+        window.trayOverlap.showCardOverlap();
+      });
+      await page.locator(".column-workspace__interactive-card").evaluate(card => {
+        const tray = document.querySelector(".preference-control-dock").getBoundingClientRect();
+        Object.assign(card.style, { position: "fixed", left: `${tray.left}px`,
+          top: `${tray.top - 90}px`, width: "260px", height: "140px" });
+      });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await page.locator(".preference-control-dock").getAttribute("data-overlapping"), "false",
+        "A selectable card's corner must not hide the tray");
+      assert.equal(await page.getByRole("button", { name: "Select result", exact: true }).evaluate(button => {
+        const card = button.getBoundingClientRect();
+        const tray = document.querySelector(".preference-control-dock").getBoundingClientRect();
+        return card.left < tray.right && card.right > tray.left && card.top < tray.bottom && card.bottom > tray.top;
+      }), true, "The full-card activation footprint must overlap the tray");
+      const point = await page.getByRole("button", { name: "Result action", exact: true }).evaluate(button => {
+        const tray = document.querySelector(".preference-control-dock").getBoundingClientRect();
+        Object.assign(button.style, { position: "fixed", left: `${tray.left}px`, top: `${tray.top}px` });
+        const bounds = button.getBoundingClientRect();
+        return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+      });
+      await page.waitForFunction(() => getComputedStyle(document.querySelector(".preference-control-dock")).opacity === "0");
+      await page.mouse.click(point.x, point.y);
+      assert.equal(await page.evaluate(() => window.trayOverlap.submissionCount()), 1,
+        "Excluding card activation must still protect its nested action from interception");
+    } finally { await browser.close(); }
+  });
+
+  test(`${browserType.name()}: focusable preview content does not hide the tray`, { timeout: 30_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      const { page } = await openSubmission(browser, { width: 700, height: 390 });
+      await page.locator('[data-workspace-column="job-details"] .column-workspace__body').evaluate(body => { body.scrollTop = 0; });
+      await page.waitForFunction(() => {
+        const tray = document.querySelector(".preference-control-dock");
+        return tray.dataset.overlapping === "false" && getComputedStyle(tray).opacity === "1";
+      });
+      await page.evaluate(() => {
+        const tray = document.querySelector(".preference-control-dock").getBoundingClientRect();
+        const preview = document.createElement("pre");
+        preview.tabIndex = 0;
+        preview.textContent = "Scrollable result preview";
+        Object.assign(preview.style, { position: "fixed", margin: "0", left: `${tray.left}px`,
+          top: `${tray.top}px`, width: "260px", height: "120px", overflow: "auto" });
+        document.querySelector("main").append(preview);
+      });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await page.locator(".preference-control-dock").getAttribute("data-overlapping"), "false",
+        "Keyboard scrolling support must not turn the whole preview into a protected action");
+    } finally { await browser.close(); }
+  });
+
   test(`${browserType.name()}: open About links fade with the tray and preserve workspace clicks`, { timeout: 30_000 }, async () => {
     const browser = await browserType.launch();
     try {

@@ -2,6 +2,8 @@ import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { ColumnJobDetails } from "/src/features/workspace/ColumnJobDetails";
 import { PreferenceControlDock } from "/src/ui/PreferenceControlDock";
+import { InteractiveCard } from "/src/features/workspace/InteractiveCard";
+import { SymbolButton } from "/src/ui/SymbolButton";
 import "/src/features/workspace/column-workspace.css";
 
 const noop = () => {};
@@ -9,6 +11,25 @@ let submissions = 0;
 
 export function submissionCount() {
   return submissions;
+}
+
+export function showCardOverlap() {
+  submissions = 0;
+  const host = document.createElement("div");
+  document.body.replaceChildren(host);
+  flushSync(() => createRoot(host).render(<div className="column-workspace-root">
+    <PreferenceControlDock apiOrigin="https://api.example.test">{null}</PreferenceControlDock>
+    <main className="column-workspace" aria-label="Workspace">
+      <div className="column-workspace__content">
+        <InteractiveCard heading="Selectable result"
+          activation={{ label: "Select result", disabled: false, selected: false, onActivate: noop }}
+          actions={<SymbolButton label="Result action" symbol="+" disabled={false} busy={false}
+            onClick={() => { submissions += 1; }} />}>
+          <p>Result contents</p>
+        </InteractiveCard>
+      </div>
+    </main>
+  </div>));
 }
 
 export function show() {
