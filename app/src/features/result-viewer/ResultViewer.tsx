@@ -137,7 +137,7 @@ export function ResultViewer({
     <>
       <NotificationQueue queue={updateNotice.queue} dismiss={updateNotice.dismiss}
         restorePageFocus={() => document.querySelector<HTMLElement>("main")?.focus()} />
-      <PreferenceControlDock>
+      <PreferenceControlDock apiOrigin={runtimeConfig.nmrApiOrigin}>
         <IdentityColorKeyControl
           value={identityColorKey}
           onChange={setIdentityColorKey}

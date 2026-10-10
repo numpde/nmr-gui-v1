@@ -8,6 +8,52 @@ const sourceCommit = "0123456789abcdef0123456789abcdef01234567";
 const resultPath = `/v1b/jobs/job:about/analysis-results/analysis_result:sha256:${"a".repeat(64)}#credential=credential:user:about:initial`;
 
 for (const browserType of workspaceBrowsers) {
+  test(`${browserType.name()}: About disclosure supports keyboard, dismissal, and narrow screens`, { timeout: 30_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 320, height: 390 } });
+      await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
+      const trigger = page.getByRole("button", { name: "About", exact: true });
+      const links = page.getByRole("navigation", { name: "About links" });
+      const app = page.getByRole("link", { name: "About this app (opens in a new tab)", exact: true });
+      const api = page.getByRole("link", { name: "About the NMR API (opens in a new tab)", exact: true });
+      await trigger.focus();
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Tab");
+      assert.equal(await app.evaluate(link => document.activeElement === link), true);
+      await page.keyboard.press("Tab");
+      assert.equal(await api.evaluate(link => document.activeElement === link), true);
+      const bounds = await links.boundingBox();
+      assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= 320 && bounds.y + bounds.height <= 390,
+        "About links must fit inside the narrow viewport");
+      await page.keyboard.press("Escape");
+      assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+      assert.equal(await trigger.evaluate(button => document.activeElement === button), true);
+      await page.keyboard.press("Space");
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Tab");
+      assert.equal(await trigger.getAttribute("aria-expanded"), "false", "Leaving the links must close the disclosure");
+      assert.equal(await page.getByRole("button", { name: /^Theme mode/ }).evaluate(button => document.activeElement === button), true);
+      await trigger.click();
+      await trigger.click();
+      assert.equal(await trigger.getAttribute("aria-expanded"), "false", "Repeated activation toggles the disclosure");
+      await trigger.click();
+      const draft = page.getByRole("textbox", { name: "Credential JSON", exact: true });
+      await draft.click();
+      assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+      assert.equal(await draft.evaluate(input => document.activeElement === input), true,
+        "Outside dismissal must preserve the workspace click");
+      await trigger.click();
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate(theme => { localStorage.setItem("theme", theme); window.dispatchEvent(new StorageEvent("storage", { key: "theme", storageArea: localStorage })); }, theme);
+        await page.waitForFunction(theme => document.documentElement.classList.contains(`${theme}-mode`), theme);
+        await assertForegroundContrast(app, 4.5);
+        await assertForegroundContrast(api, 4.5);
+      }
+    } finally { await browser.close(); }
+  });
+
   test(`${browserType.name()}: shared tray opens About with immutable build information and preserves the current page`, { timeout: 60_000 }, async () => {
     const browser = await browserType.launch();
     try {
@@ -16,16 +62,38 @@ for (const browserType of workspaceBrowsers) {
         contentType: "application/javascript",
         body: `window.__NMR_GUI_RUNTIME_CONFIG__ = ${JSON.stringify({ nmrApiOrigin: "https://api.example.test:8443", sourceCommit })};`
       }));
-      for (const path of ["/v1b", resultPath]) {
+      await context.route("https://api.example.test:8443/api/about/", route => route.fulfill({
+        contentType: "text/html", body: "<h1>About the NMR API</h1>"
+      }));
+      for (const path of ["/v1a", "/v1b", resultPath]) {
         const page = await context.newPage();
         page.setDefaultTimeout(10_000);
         await page.goto(`${origin}${path}`, { waitUntil: "networkidle" });
         const initialUrl = page.url();
         const draft = page.getByRole("textbox", { name: "Credential JSON", exact: true });
-        if (path === "/v1b") await draft.fill("Unsaved credential draft");
-        const link = page.getByRole("link", { name: "About (opens in a new tab)", exact: true });
-        assert.equal(await link.getAttribute("title"), "About");
-        assert.equal(await link.innerText(), "");
+        if (path !== resultPath) await draft.fill("Unsaved credential draft");
+        const trigger = page.getByRole("button", { name: "About", exact: true });
+        assert.equal(await trigger.count(), 1);
+        assert.equal(await page.locator(".preference-control-dock .preference-control").first().getAttribute("aria-label"), "About");
+        assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+        const link = page.getByRole("link", { name: "About this app (opens in a new tab)", exact: true });
+        assert.equal(await link.count(), 0);
+        await trigger.click();
+        const links = page.getByRole("navigation", { name: "About links" });
+        assert.equal(await links.getByRole("link").count(), 2);
+        for (const destination of [link, page.getByRole("link", { name: "About the NMR API (opens in a new tab)", exact: true })]) {
+          assert.equal(await destination.getAttribute("target"), "_blank");
+          assert.equal(await destination.getAttribute("rel"), "noopener noreferrer");
+        }
+        const apiPopup = page.waitForEvent("popup");
+        await page.getByRole("link", { name: "About the NMR API (opens in a new tab)", exact: true }).click();
+        const apiAbout = await apiPopup;
+        await apiAbout.waitForLoadState("networkidle");
+        assert.equal(apiAbout.url(), "https://api.example.test:8443/api/about/");
+        assert.equal(await apiAbout.evaluate(() => window.opener), null);
+        assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+        await apiAbout.close();
+        await trigger.click();
         const popup = page.waitForEvent("popup");
         await link.click();
         const about = await popup;
@@ -33,7 +101,7 @@ for (const browserType of workspaceBrowsers) {
         assert.equal(about.url(), `${origin}/about.html`);
         assert.equal(await about.evaluate(() => window.opener), null);
         assert.equal(page.url(), initialUrl);
-        if (path === "/v1b") assert.equal(await draft.inputValue(), "Unsaved credential draft");
+        if (path !== resultPath) assert.equal(await draft.inputValue(), "Unsaved credential draft");
         await about.getByRole("heading", { name: "About", exact: true }).waitFor();
         const build = about.locator("#build-information");
         assert.equal(await build.locator("code").innerText(), sourceCommit.slice(0, 7));

@@ -10,7 +10,7 @@ export async function show(pageKind) {
     const { PreferenceControlDock } = await import("/src/ui/PreferenceControlDock");
     const host = document.createElement("div");
     document.querySelector('[data-workspace-column="job-details"] .column-workspace__content').append(host);
-    createRoot(host).render(<><PreferenceControlDock>{null}</PreferenceControlDock><ArmedDestructiveAction label="Delete fixture" confirmationLabel="Confirm fixture deletion" onConfirm={() => { throw new Error("Contrast checks must not confirm deletion"); }} /></>);
+    createRoot(host).render(<><PreferenceControlDock apiOrigin="https://api.example.test">{null}</PreferenceControlDock><ArmedDestructiveAction label="Delete fixture" confirmationLabel="Confirm fixture deletion" onConfirm={() => { throw new Error("Contrast checks must not confirm deletion"); }} /></>);
     return;
   }
   const { ResultViewer } = await import("/src/features/result-viewer/ResultViewer");

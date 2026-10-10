@@ -11,6 +11,7 @@ const nativeOwners = new Map([
   ["ui/DisclosureButton.tsx:DisclosureButton", "unboxed content disclosure"],
   ["ui/CopyValueButton.tsx:CopyValueButton", "compact copy control with live feedback"],
   ["ui/ThemeToggle.tsx:ThemeToggle", "theme preference"],
+  ["ui/AboutControl.tsx:AboutControl", "About navigation disclosure"],
   ["features/workspace/WorkspaceColumnNavigationControl.tsx:WorkspaceColumnNavigationControl", "navigation preference"],
   ["features/workspace/InteractiveCard.tsx:InteractiveCard", "card activation hit area"],
   ["features/workspace/result-presentation/ResultPresentation.tsx:ResultPreview", "result representation tabs"],

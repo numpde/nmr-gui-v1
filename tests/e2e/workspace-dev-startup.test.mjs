@@ -40,7 +40,9 @@ for (const path of ["/v1a", "/v1b"]) {
       }).waitFor({ state: "visible", timeout: 30_000 });
       assert.deepEqual(failures, []);
       assert.equal(await page.locator("vite-error-overlay").count(), 0);
-      const about = page.getByRole("link", { name: "About the NMR API", exact: true });
+      const aboutButton = page.getByRole("button", { name: "About", exact: true });
+      await aboutButton.click();
+      const about = page.getByRole("link", { name: "About the NMR API (opens in a new tab)", exact: true });
       assert.equal(await about.getAttribute("href"), "https://api.example.test:8443/api/about/");
       for (const width of [1280, 320]) {
         await page.setViewportSize({ width, height: 800 });

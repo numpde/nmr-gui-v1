@@ -51,6 +51,10 @@ export function show() {
           <header className="column-workspace__header"><h2>Attempts</h2></header>
           <div className="column-workspace__body" />
         </section>
+        <section className="column-workspace__column">
+          <header className="column-workspace__header"><h2>Results</h2></header>
+          <div className="column-workspace__body" />
+        </section>
       </div>
     </main>
   </div>));

@@ -30,6 +30,39 @@ async function openSubmission(browser, viewport) {
 }
 
 for (const browserType of workspaceBrowsers) {
+  test(`${browserType.name()}: open About links fade with the tray and preserve workspace clicks`, { timeout: 30_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      const { page, bounds } = await openSubmission(browser, { width: 700, height: 390 });
+      const body = page.locator('[data-workspace-column="job-details"] .column-workspace__body');
+      const trigger = page.getByRole("button", { name: "About", exact: true });
+      const links = page.getByRole("navigation", { name: "About links" });
+      await body.evaluate(body => { body.scrollTop = 0; });
+      await page.waitForFunction(() => getComputedStyle(document.querySelector(".preference-control-dock")).opacity === "1");
+      await trigger.click();
+      await body.evaluate(body => { body.scrollTop = body.scrollHeight; });
+      await page.waitForFunction(() => getComputedStyle(document.querySelector(".preference-control-dock")).opacity === "0");
+      assert.equal(await links.evaluate(menu => menu.checkVisibility({ checkOpacity: true })), false,
+        "The open links must fade along with the tray");
+      await page.mouse.click(bounds.x + bounds.width * 0.75, bounds.y + bounds.height / 2);
+      assert.equal(await page.evaluate(() => window.trayOverlap.submissionCount()), 1);
+      assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+      await body.evaluate(body => { body.scrollTop = 0; });
+      await page.waitForFunction(() => getComputedStyle(document.querySelector(".preference-control-dock")).opacity === "1");
+      await trigger.click();
+      await page.keyboard.press("Tab");
+      const app = page.getByRole("link", { name: "About this app (opens in a new tab)", exact: true });
+      assert.equal(await app.evaluate(link => document.activeElement === link), true);
+      await body.evaluate(body => { body.scrollTop = body.scrollHeight; });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await links.evaluate(menu => menu.checkVisibility({ checkOpacity: true })), true,
+        "Keyboard use must keep the disclosed links visible");
+      await page.keyboard.press("Escape");
+      assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+      assert.equal(await trigger.evaluate(button => document.activeElement === button), true);
+    } finally { await browser.close(); }
+  });
+
   test(`${browserType.name()}: new controls hide the tray without flickering at their edge`, { timeout: 30_000 }, async () => {
     const browser = await browserType.launch();
     try {
@@ -93,7 +126,7 @@ for (const browserType of workspaceBrowsers) {
       assert.equal(await tray.evaluate(element => getComputedStyle(element).transitionProperty), "opacity");
 
       await page.keyboard.press("Tab");
-      assert.equal(await page.getByRole("link", { name: "About the NMR API (opens in a new tab)" }).evaluate(link => document.activeElement === link), true);
+      assert.equal(await page.getByRole("button", { name: "About", exact: true }).evaluate(button => document.activeElement === button), true);
       assert.equal(await tray.evaluate(element => getComputedStyle(element).opacity), "1",
         "Keyboard focus must reveal the tray immediately");
       await page.keyboard.press("Tab");
