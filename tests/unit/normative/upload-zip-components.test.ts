@@ -17,8 +17,8 @@ const signal = () => new AbortController().signal;
 it("recompresses concurrent ZIPs when the shared codec pool has one slot", async () => {
   const originals = await Promise.all([fixture("metadata-no-extra.zip"), fixture("metadata-no-extra.zip")]);
   const packed = await Promise.all(originals.map(file => recompressUploadZip(file, signal())));
-  for (const [index, file] of packed.entries()) {
-    expect(file.size).toBeLessThan(originals[index].size);
+  for (const file of packed) {
+    expect(file.size).toBeLessThan(originals[0].size);
     expect(unzipSync(new Uint8Array(await file.arrayBuffer()))["unicode/α.jdx"])
       .toEqual(new TextEncoder().encode("##TITLE=Example\n".repeat(10_000)));
   }
