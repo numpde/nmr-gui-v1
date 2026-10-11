@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
 import test from "node:test";
 
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
@@ -6,6 +7,73 @@ import { workspaceBrowsers } from "./workspace-browsers.mjs";
 const COLUMN_WORKSPACE_URL = "http://127.0.0.1:8080/v1b";
 
 for (const browserType of workspaceBrowsers) {
+test(`${browserType.name()}: numeric preferences retain dragging across rendered changes`, {
+  timeout: 30_000
+}, async () => {
+  const browser = await browserType.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 700, height: 700 } });
+    page.setDefaultTimeout(5_000);
+    await page.route("https://api.example.test:8443/**", route => route.abort());
+    await page.goto(COLUMN_WORKSPACE_URL, { waitUntil: "networkidle" });
+    const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+    await page.getByRole("textbox", { name: "Credential JSON", exact: true }).fill(JSON.stringify({
+      schema_id: "nmr.user.private_signing_credential.v1", algorithm: "ed25519",
+      principal_ref: "principal:user:preferences", credential_ref: "credential:user:preferences:initial",
+      public_key_spki_der_b64: publicKey.export({ format: "der", type: "spki" }).toString("base64"),
+      private_key_pkcs8_pem: privateKey.export({ format: "pem", type: "pkcs8" })
+    }));
+    await page.getByRole("button", { name: "Import", exact: true }).click();
+
+    for (const { label, orientation, initial, coarseStep, pixelsPerStep, increment } of [
+      { label: "Column width", orientation: "horizontal", initial: 20, coarseStep: 2, pixelsPerStep: 12, increment: 1 },
+      { label: "Card color key", orientation: "vertical", initial: 100, coarseStep: 4, pixelsPerStep: 1, increment: 12 }
+    ]) {
+      const slider = page.getByRole("slider", { name: label });
+      await slider.focus();
+      await slider.press("Home");
+      const minimum = Number(await slider.getAttribute("aria-valuemin"));
+      for (let value = minimum; value < initial; value += coarseStep) {
+        await slider.press("PageUp");
+      }
+      await waitForPreference(slider, initial);
+      assert.equal(await slider.getAttribute("aria-orientation"), orientation);
+
+      const bounds = await slider.boundingBox();
+      const start = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      for (const steps of [increment, increment * 2, increment * 3, increment, 0]) {
+        const distance = steps * pixelsPerStep;
+        await page.mouse.move(
+          start.x + (orientation === "horizontal" ? distance : 0),
+          start.y - (orientation === "vertical" ? distance : 0)
+        );
+        await waitForPreference(slider, initial + steps);
+      }
+      await page.mouse.up();
+      await page.mouse.move(start.x + 100, start.y - 100);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+      assert.equal(await slider.getAttribute("aria-valuenow"), String(initial),
+        `${label} must stop changing after releasing the pointer`);
+
+      const maximum = Number(await slider.getAttribute("aria-valuemax"));
+      await slider.press("End");
+      await waitForPreference(slider, maximum);
+      await slider.press("ArrowUp");
+      await slider.press("PageUp");
+      assert.equal(await slider.getAttribute("aria-valuenow"), String(maximum));
+      await slider.press("Home");
+      await waitForPreference(slider, minimum);
+      await slider.press("ArrowDown");
+      await slider.press("PageDown");
+      assert.equal(await slider.getAttribute("aria-valuenow"), String(minimum));
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test(`${browserType.name()}: column workspace keeps stable column and action layout`, {
   timeout: 30_000
 }, async () => {
@@ -528,4 +596,11 @@ test(`${browserType.name()}: column workspace keeps stable column and action lay
     await browser.close();
   }
 });
+}
+
+async function waitForPreference(slider, expected) {
+  await slider.page().waitForFunction(({ label, expected }) =>
+    document.querySelector(`[role="slider"][aria-label="${label}"]`)
+      ?.getAttribute("aria-valuenow") === String(expected),
+  { label: await slider.getAttribute("aria-label"), expected });
 }
