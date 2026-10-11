@@ -161,7 +161,10 @@ for (const browserType of workspaceBrowsers) {
             viewport: [innerWidth, innerHeight],
             trigger: document.querySelector(".column-information__trigger").getBoundingClientRect().toJSON(),
             help: document.querySelector("#fixture-help").getBoundingClientRect().toJSON(),
-            side: document.querySelector("#fixture-help").dataset.side
+            placement: {
+              top: getComputedStyle(document.querySelector("#fixture-help")).top,
+              bottom: getComputedStyle(document.querySelector("#fixture-help")).bottom
+            }
           }));
           assert.fail(`Help must remain readable ${side}: ${JSON.stringify(measured)}; ${error.message}`);
         }
@@ -176,6 +179,128 @@ for (const browserType of workspaceBrowsers) {
       await assertReadableOnSide("below");
       await page.keyboard.press("Escape");
       await tooltip.waitFor({ state: "hidden" });
+    } finally { await browser.close(); }
+  });
+
+  test(`${browserType.name()}: focused column help follows panning and layout preferences`, { timeout: 60_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 700, height: 320 } });
+      for (const url of [`${origin}/v1b`, "http://127.0.0.1:5177/v1b"]) {
+        await page.goto(url, { waitUntil: "networkidle" });
+        const trigger = page.locator(".column-information__trigger").first();
+        const tooltip = page.locator(`[id="${await trigger.getAttribute("aria-describedby")}"]`);
+        const viewport = page.locator(".column-workspace-viewport");
+        async function assertFollows(control) {
+          const id = await control.getAttribute("aria-describedby");
+          await page.waitForFunction(id => {
+            const trigger = document.querySelector(`[aria-describedby="${id}"]`).getBoundingClientRect();
+            const help = document.getElementById(id).getBoundingClientRect();
+            return Math.abs(help.left - trigger.left) <= 1 && Math.abs(help.top - trigger.bottom) <= 1;
+          }, id, { timeout: 5_000 });
+          await assertHelpFits(page, page.locator(`[id="${id}"]`));
+        }
+        await trigger.evaluate(element => {
+          element.focus();
+          document.querySelector(".column-workspace-viewport").scrollLeft = 30;
+        });
+        await tooltip.waitFor({ state: "visible" });
+        await assertFollows(trigger);
+        await viewport.evaluate(element => { element.scrollLeft = 640; });
+        await tooltip.waitFor({ state: "hidden", timeout: 5_000 });
+        await viewport.evaluate(element => { element.scrollLeft = 0; });
+        assert.equal(await tooltip.isVisible(), false);
+        await viewport.focus();
+        await trigger.focus();
+        await tooltip.waitFor({ state: "visible" });
+        await page.keyboard.press("Escape");
+        await tooltip.waitFor({ state: "hidden" });
+        await viewport.focus();
+        await viewport.evaluate(element => { element.scrollLeft = 320; });
+        const nextTrigger = page.locator(".column-information__trigger").nth(1);
+        const nextTooltip = page.locator(`[id="${await nextTrigger.getAttribute("aria-describedby")}"]`);
+        await nextTrigger.focus();
+        await nextTooltip.waitFor({ state: "visible" });
+        await assertFollows(nextTrigger);
+        await viewport.evaluate(element => { element.style.setProperty("--column-workspace-column-width", "24rem"); });
+        await assertFollows(nextTrigger);
+        await page.evaluate(() => { document.documentElement.style.fontSize = "20px"; });
+        await assertFollows(nextTrigger);
+        await page.keyboard.press("Escape");
+        await nextTooltip.waitFor({ state: "hidden" });
+      }
+    } finally { await browser.close(); }
+  });
+
+  test(`${browserType.name()}: help follows both scroll axes and dismisses when its trigger is clipped`, { timeout: 60_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 700, height: 500 } });
+      await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
+      for (const direction of ["ltr", "rtl"]) {
+        for (const linked of [false, true]) {
+          await page.evaluate(async ({ direction, linked }) => {
+            const fixture = await import("/tests/e2e/fixtures/layout-containment.tsx");
+            fixture.showNestedHelp(direction, linked);
+          }, { direction, linked });
+          const trigger = page.locator(".column-information__trigger");
+          const tooltip = page.locator("#fixture-help");
+          const scrollport = page.locator('[aria-label="Help scrollport"]');
+          await trigger.focus();
+          await tooltip.waitFor({ state: "visible" });
+          async function assertTracksTrigger() {
+            await page.waitForFunction(direction => {
+              const trigger = document.querySelector(".column-information__trigger").getBoundingClientRect();
+              const help = document.querySelector("#fixture-help").getBoundingClientRect();
+              const left = direction === "rtl" ? trigger.right - help.width : trigger.left;
+              const expectedLeft = Math.min(Math.max(8, left), document.documentElement.clientWidth - help.width - 8);
+              return Math.abs(help.left - expectedLeft) <= 1 && Math.abs(help.top - trigger.bottom) <= 1;
+            }, direction, { timeout: 5_000 });
+            await assertHelpFits(page, tooltip);
+          }
+          await assertTracksTrigger();
+          await scrollport.evaluate(element => { element.scrollLeft = 80; });
+          await assertTracksTrigger();
+          await scrollport.evaluate(element => { element.scrollTop = 60; });
+          await assertTracksTrigger();
+          for (const axis of ["horizontal", "vertical"]) {
+            await scrollport.evaluate((element, axis) => {
+              const trigger = document.querySelector(".column-information__trigger").getBoundingClientRect();
+              const owner = element.getBoundingClientRect();
+              if (axis === "horizontal") element.scrollLeft += trigger.right - owner.left + 40;
+              else element.scrollTop += trigger.bottom - owner.top + 20;
+            }, axis);
+            const control = await trigger.boundingBox();
+            assert.ok(control.x > 0 && control.y > 0,
+              "The trigger must remain inside the viewport while its ancestor clips it");
+            try {
+              await tooltip.waitFor({ state: "hidden", timeout: 5_000 });
+            } catch (error) {
+              const measured = await page.evaluate(() => {
+                const control = document.querySelector(".column-information__trigger");
+                return { control: control.getBoundingClientRect().toJSON(),
+                  owner: document.querySelector('[aria-label="Help scrollport"]').getBoundingClientRect().toJSON() };
+              });
+              assert.fail(`Clipped help must close (${direction}, linked=${linked}, ${axis}): ${JSON.stringify(measured)}; ${error.message}`);
+            }
+            await scrollport.evaluate(element => { element.scrollLeft = 0; element.scrollTop = 0; });
+            assert.equal(await tooltip.isVisible(), false, "Scrolling back must not reopen dismissed help");
+            await trigger.evaluate(element => { element.blur(); element.focus(); });
+            await tooltip.waitFor({ state: "visible" });
+            await assertTracksTrigger();
+          }
+          await page.keyboard.press("Tab");
+          assert.equal(await tooltip.evaluate(element => document.activeElement === element), true);
+          const pan = await scrollport.evaluate(element => {
+            const control = document.querySelector(".column-information__trigger").getBoundingClientRect();
+            element.scrollLeft += control.right - element.getBoundingClientRect().left + 40;
+            return element.scrollLeft;
+          });
+          await tooltip.waitFor({ state: "hidden", timeout: 5_000 });
+          assert.equal(await scrollport.evaluate(element => element.scrollLeft), pan,
+            "Dismissing keyboard-focused help must preserve the user's pan");
+        }
+      }
     } finally { await browser.close(); }
   });
 

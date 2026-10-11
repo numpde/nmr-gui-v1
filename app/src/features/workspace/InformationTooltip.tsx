@@ -1,10 +1,38 @@
-import { useEffect, useId, useRef, type CSSProperties, type FocusEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useRef, type FocusEvent, type KeyboardEvent, type MouseEvent } from "react";
 import "./information-tooltip.css";
 
+function triggerIntersectsScrollports(trigger: HTMLElement) {
+  const bounds = trigger.getBoundingClientRect();
+  let left = Math.max(0, bounds.left);
+  let right = Math.min(document.documentElement.clientWidth, bounds.right);
+  let top = Math.max(0, bounds.top);
+  let bottom = Math.min(document.documentElement.clientHeight, bounds.bottom);
+  for (let parent = trigger.parentElement; parent !== null; parent = parent.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(parent);
+    if (overflowX === "visible" && overflowY === "visible") continue;
+    const clip = parent.getBoundingClientRect();
+    if (overflowX !== "visible") {
+      left = Math.max(left, clip.left + parent.clientLeft);
+      right = Math.min(right, clip.left + parent.clientLeft + parent.clientWidth);
+    }
+    if (overflowY !== "visible") {
+      top = Math.max(top, clip.top + parent.clientTop);
+      bottom = Math.min(bottom, clip.top + parent.clientTop + parent.clientHeight);
+    }
+  }
+  return left < right && top < bottom;
+}
+
 function placeHelp(trigger: HTMLElement, tooltip: HTMLElement) {
-  const { top, bottom } = trigger.getBoundingClientRect();
-  const below = document.documentElement.clientHeight - bottom;
-  tooltip.dataset.side = top > below ? "above" : "below";
+  const { left, right, top, bottom } = trigger.getBoundingClientRect();
+  const height = document.documentElement.clientHeight;
+  const below = height - bottom;
+  const above = top > below;
+  const inlineStart = getComputedStyle(trigger).direction === "rtl"
+    ? document.documentElement.clientWidth - right : left;
+  tooltip.style.top = above ? "auto" : `${bottom}px`;
+  tooltip.style.bottom = above ? `${height - top}px` : "auto";
+  tooltip.style.setProperty("--information-inline-start", `${inlineStart}px`);
   tooltip.style.setProperty("--information-available-height", `${Math.max(0, top, below)}px`);
 }
 
@@ -21,27 +49,37 @@ export function InformationTooltip({
 }>) {
   const trigger = useRef<HTMLElement | null>(null);
   const tooltip = useRef<HTMLSpanElement>(null);
-  const anchorName = `--information-${useId().replaceAll(":", "")}`;
-  const anchorStyle = { "--information-anchor": anchorName } as CSSProperties;
 
   useEffect(() => {
     const help = tooltip.current!;
-    const reposition = () => { if (trigger.current) placeHelp(trigger.current, help); };
+    let layoutObserver: ResizeObserver | undefined;
+    const reposition = () => {
+      const control = trigger.current;
+      if (control === null) return;
+      if (triggerIntersectsScrollports(control)) placeHelp(control, help);
+      else help.hidePopover();
+    };
     const stopTracking = () => {
       window.removeEventListener("resize", reposition);
       document.removeEventListener("scroll", reposition, true);
+      layoutObserver?.disconnect();
+      layoutObserver = undefined;
     };
-    const trackOpenHelp = () => {
+    const trackOpenHelp = (event: Event) => {
       stopTracking();
-      if (help.matches(":popover-open")) {
+      if ((event as ToggleEvent).newState === "open") {
         window.addEventListener("resize", reposition);
         document.addEventListener("scroll", reposition, true);
+        layoutObserver = new ResizeObserver(reposition);
+        for (let ancestor = trigger.current; ancestor !== null; ancestor = ancestor.parentElement) {
+          layoutObserver.observe(ancestor);
+        }
       }
     };
-    help.addEventListener("toggle", trackOpenHelp);
+    help.addEventListener("beforetoggle", trackOpenHelp);
     return () => {
       stopTracking();
-      help.removeEventListener("toggle", trackOpenHelp);
+      help.removeEventListener("beforetoggle", trackOpenHelp);
     };
   }, []);
 
@@ -72,7 +110,7 @@ export function InformationTooltip({
 
   const interaction = {
     onFocus: show, onMouseEnter: show, onBlur: hide, onMouseLeave: hide,
-    onKeyDown: dismiss, style: anchorStyle
+    onKeyDown: dismiss
   };
   const icon = <svg viewBox="0 0 16 16" aria-hidden="true">
     <circle cx="8" cy="8" r="6.25" />

@@ -43,6 +43,23 @@ export function showMovingHelp() {
   </div>));
 }
 
+export function showNestedHelp(direction: "ltr" | "rtl", linked: boolean) {
+  const root = resetFixture();
+  const description = "See https://api.example.test/help. " +
+    "Long explanatory help must remain readable and scrollable. ".repeat(40);
+  flushSync(() => root.render(<div aria-label="Help scrollport"
+    style={{ position: "fixed", left: "120px", top: "60px", width: "400px", height: "280px",
+      overflow: "auto", direction: "ltr" }}>
+    <div style={{ position: "relative", width: "1000px", height: "900px" }}>
+      <div dir={direction} style={{ position: "absolute", top: "100px", left: direction === "rtl" ? "360px" : "180px" }}>
+        {linked
+          ? <ProviderInfo description={description} label="Moving fixture" tooltipId="fixture-help" />
+          : <InformationTooltip description={description} label="Moving fixture" tooltipId="fixture-help" />}
+      </div>
+    </div>
+  </div>));
+}
+
 export function showStateLabels(kind: "empty" | "loading" | "unknown") {
   const root = resetFixture();
   flushSync(() => root.render(<div className="column-workspace-root">
