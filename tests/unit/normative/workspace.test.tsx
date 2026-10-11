@@ -3945,7 +3945,7 @@ describe("Workspace credential and signed workflows", () => {
     await selectProjectScope(user);
     await user.click(await findJobListRadio("job:first"));
     const panel = screen.getByRole("region", { name: "Selected Analysis providers" });
-    await within(panel).findByText("provider:alpha");
+    await waitForCurrentProviderSelection(panel, "provider:alpha");
     await user.click(within(panel).getByRole("button", {
       name: "Edit provider selection"
     }));
@@ -4023,7 +4023,7 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(within(panel).getByRole("button", {
       name: "Refresh provider selection"
     }));
-    await within(panel).findByText("provider:alpha");
+    await waitForCurrentProviderSelection(panel, "provider:alpha");
     await user.click(within(panel).getByRole("button", {
       name: "Edit provider selection"
     }));
@@ -4086,7 +4086,7 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(within(panel).getByRole("button", {
       name: "Refresh provider selection"
     }));
-    await within(panel).findByText("provider:alpha");
+    await waitForCurrentProviderSelection(panel, "provider:alpha");
     await user.click(within(panel).getByRole("button", {
       name: "Edit provider selection"
     }));
@@ -4147,7 +4147,7 @@ describe("Workspace credential and signed workflows", () => {
     await user.click(within(panel).getByRole("button", {
       name: "Refresh provider selection"
     }));
-    await within(panel).findByText("provider:alpha");
+    await waitForCurrentProviderSelection(panel, "provider:alpha");
     await user.click(within(panel).getByRole("button", {
       name: "Edit provider selection"
     }));
@@ -10011,6 +10011,13 @@ function expectDeveloperAggregationConflict(owner: string, message: string) {
 
 function projectScopeSelect(): HTMLSelectElement {
   return screen.getByLabelText("Project") as HTMLSelectElement;
+}
+
+async function waitForCurrentProviderSelection(panel: HTMLElement, reference: string) {
+  await within(panel).findByText(reference);
+  await waitFor(() => expect(within(panel).getByRole("button", {
+    name: "Refresh provider selection"
+  }).getAttribute("aria-busy")).toBe("false"));
 }
 
 async function selectProjectScope(
