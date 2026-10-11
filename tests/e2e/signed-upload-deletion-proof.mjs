@@ -51,7 +51,7 @@ export async function qualifyUploadDeletion({ page, origin, jobRef, refs }) {
     await notifications.getByText(`Upload ${refs[0]}: Deletion is unconfirmed. This Upload is missing, already deleted, or unavailable to this user. ${missingProblem.title}: ${missingProblem.detail}`, { exact: true }).waitFor();
     assert.equal(deleteCount, 2);
     assert.equal(await notifications.getByText(`Upload ${refs[0]}: Deleted.`, { exact: true }).count(), 0);
-    await recovery.getByRole("button", { name: "Show more Deletion recovery", exact: true }).click();
+    await recovery.getByRole("button", { name: "Deletion recovery", exact: true }).click();
     await recovery.getByText("Forgetting recovery stops tracking this attempt. It does not undo deletion.", { exact: true }).waitFor();
     console.log("Lost Upload deletion screen:", await recovery.innerText());
     await recovery.getByRole("button", { name: "Forget recovery", exact: true }).click();

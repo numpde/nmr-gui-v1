@@ -38,8 +38,12 @@ test("chromium: controlled Upload response loss, streaming and recovery", {
       const changedDescription = losePublication ? "GUI lost publication response" : "GUI byte proof";
       const { prepared, archiveHash } = await prepareUpload(page, changedDescription);
       const submit = () => uploadDetails.getByRole("button", { name: "Upload file", exact: true }).click();
-      const [response] = await Promise.all([
-        page.waitForResponse((response) => response.request().method() === "POST" && response.url() === `${origin}/v1/uploads`),
+      const [receipt] = await Promise.all([
+        page.waitForResponse((response) => response.request().method() === "POST" && response.url() === `${origin}/v1/uploads`)
+          .then(response => {
+            assert.equal(response.status(), 201);
+            return response.json();
+          }),
         (async () => {
           if (losePublication) {
             await replaceSuccessResponse(page, `${origin}/upload/v1/uploads/*/bytes`, "PUT", 201, submit);
@@ -49,8 +53,6 @@ test("chromium: controlled Upload response loss, streaming and recovery", {
           }
         })()
       ]);
-      assert.equal(response.status(), 201);
-      const receipt = await response.json();
       guiUploadRefs.push(receipt.upload_ref);
       await verifyUploadPublication(page, receipt.upload_ref, { prepared, archiveHash });
       await qualifyUploadDownload(page, receipt.upload_ref, prepared);
@@ -187,6 +189,103 @@ test("chromium: controlled Upload response loss, streaming and recovery", {
 });
 
 for (const browserType of workspaceBrowsers) {
+  test(`${browserType.name()}: GUI upload-to-job handoff isolates saved attachments from independent drafts`, { timeout: 90_000 }, async () => {
+    const { origin, credentialText } = await readUploadScenario();
+    const browser = await browserType.launch();
+    try {
+      const page = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 700 } });
+      await openUploadWorkspace(page, origin, credentialText);
+      const description = `Upload-to-job handoff (${browserType.name()})`;
+      const archive = await prepareUpload(page, description);
+      const uploadDetails = page.getByRole("region", { name: "Upload details", exact: true });
+      const uploads = page.getByRole("region", { name: "Uploads", exact: true });
+      const jobs = page.getByRole("region", { name: "Jobs", exact: true });
+      const jobDetails = page.getByRole("region", { name: "Job details", exact: true });
+      const [publication] = await Promise.all([
+        page.waitForResponse(response => response.request().method() === "POST" && response.url() === `${origin}/v1/uploads`),
+        uploadDetails.getByRole("button", { name: "Upload file", exact: true }).click()
+      ]);
+      assert.equal(publication.status(), 201);
+      const { upload_ref: uploadRef } = await publication.json();
+      await verifyUploadPublication(page, uploadRef, archive);
+
+      const mutations = [];
+      page.on("request", request => {
+        if (request.method() === "POST" && request.url() === `${origin}/v1/jobs` ||
+            request.method() === "PUT" && /^\/v1\/jobs\/[^/]+\/uploads$/.test(new URL(request.url()).pathname) ||
+            request.method() === "PATCH" && request.url() === `${origin}/v1/uploads/${uploadRef}`) {
+          mutations.push({ method: request.method(), path: new URL(request.url()).pathname, body: JSON.parse(request.postData()) });
+        }
+      });
+      const unsavedUploadDescription = `${description} — unsaved upload edit`;
+      await uploadDetails.getByLabel("Upload description", { exact: true }).fill(unsavedUploadDescription);
+      const analysis = page.getByRole("region", { name: "Analyses", exact: true })
+        .locator("article").filter({ hasText: "mol_from_1h_peaks" }).getByRole("button", { name: /^Select / });
+      await activateReadyButtonWithKeyboard(analysis);
+      await activateReadyButtonWithKeyboard(jobs.getByRole("button", { name: "Add job", exact: true }));
+      const jobDescription = `${description} — saved job`;
+      const specification = "Analysis input for the published Upload.\nKeep this text unchanged.";
+      await jobDetails.getByLabel("New Job description", { exact: true }).fill(jobDescription);
+      await jobDetails.getByRole("textbox", { name: "Analysis input", exact: true }).fill(specification);
+      await page.keyboard.press("Tab");
+      assert.equal(await jobDetails.getByRole("button", { name: "Create job", exact: true })
+        .evaluate(button => document.activeElement === button), true,
+      "Keyboard traversal from analysis input must reach the submission action.");
+      const [creation] = await Promise.all([
+        page.waitForResponse(response => response.request().method() === "POST" && response.url() === `${origin}/v1/jobs`),
+        page.keyboard.press("Enter")
+      ]);
+      assert.equal(creation.status(), 201);
+      const { job_ref: jobRef } = await creation.json();
+      const jobUploads = jobDetails.getByRole("region", { name: "Job uploads", exact: true });
+      await jobUploads.getByText("No uploads selected.", { exact: true }).waitFor();
+      await activateReadyButtonWithKeyboard(jobUploads.getByRole("button", { name: "Edit upload selection", exact: true }));
+      const attachment = uploads.getByRole("checkbox", { name: `Use ${uploadRef} for this Job`, exact: true });
+      await attachment.press("Space");
+      assert.equal(await attachment.isChecked(), true);
+      await activateReadyButtonWithKeyboard(jobUploads.getByRole("button", { name: "Save upload selection", exact: true }));
+      await waitForSelectedUploads(jobUploads, [uploadRef], [description]);
+
+      await activateReadyButtonWithKeyboard(jobs.getByRole("button", { name: "Add job", exact: true }));
+      const draftDescription = `${description} — independent job draft`;
+      const draftSpecification = "Unsubmitted input must stay with this draft.";
+      await jobDetails.getByLabel("New Job description", { exact: true }).fill(draftDescription);
+      await jobDetails.getByRole("textbox", { name: "Analysis input", exact: true }).fill(draftSpecification);
+      await activateReadyButtonWithKeyboard(jobs.getByRole("button", { name: `Select ${jobDescription}`, exact: true }));
+      await waitForSelectedUploads(jobUploads, [uploadRef], [description]);
+      await activateReadyButtonWithKeyboard(jobUploads.getByRole("button", { name: "Edit upload selection", exact: true }));
+      await attachment.press("Space");
+      assert.equal(await attachment.isChecked(), false);
+      const draft = jobs.getByRole("button", { name: "Select Job submission", exact: true });
+      assert.equal(await draft.isDisabled(), true, "Changing targets during attachment editing must be blocked.");
+      await activateReadyButtonWithKeyboard(jobUploads.getByRole("button", { name: "Cancel upload selection edit", exact: true }));
+      await waitForSelectedUploads(jobUploads, [uploadRef], [description]);
+      await activateReadyButtonWithKeyboard(draft);
+      assert.equal(await jobDetails.getByLabel("New Job description", { exact: true }).inputValue(), draftDescription);
+      assert.equal(await jobDetails.getByRole("textbox", { name: "Analysis input", exact: true }).inputValue(), draftSpecification);
+      await activateReadyButtonWithKeyboard(uploads.getByRole("button", { name: `Show Upload ${uploadRef}`, exact: true }));
+      assert.equal(await uploadDetails.getByLabel("Upload description", { exact: true }).inputValue(), unsavedUploadDescription);
+
+      await activateReadyButtonWithKeyboard(jobs.getByRole("button", { name: `Select ${jobDescription}`, exact: true }));
+      await activateReadyButtonWithKeyboard(jobDetails.getByRole("button", { name: "Refresh job details", exact: true }));
+      await waitForSelectedUploads(jobUploads, [uploadRef], [description]);
+      await page.locator('button[aria-busy="true"]').first().waitFor({ state: "detached" });
+      assert.deepEqual((await page.evaluate(ref => window.uploadProof.readAttachments(ref), jobRef)).upload_refs, [uploadRef]);
+      assert.equal((await page.evaluate(ref => window.uploadProof.readMetadata(ref), uploadRef)).description, description);
+      await activateReadyButtonWithKeyboard(draft);
+      assert.equal(await jobDetails.getByLabel("New Job description", { exact: true }).inputValue(), draftDescription);
+      assert.equal(await jobDetails.getByRole("textbox", { name: "Analysis input", exact: true }).inputValue(), draftSpecification);
+      assert.equal(mutations.length, 2, "Navigation, refresh, and cancelled edits must not publish either draft or repeat mutations.");
+      assert.deepEqual(mutations.map(({ method, path }) => ({ method, path })), [
+        { method: "POST", path: "/v1/jobs" }, { method: "PUT", path: `/v1/jobs/${jobRef}/uploads` }
+      ]);
+      assert.equal(mutations[0].body.description, jobDescription);
+      assert.equal(mutations[0].body.specification, specification);
+      assert.deepEqual(mutations[1].body.upload_refs, [uploadRef]);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+    } finally { await browser.close(); }
+  });
+
   test(`${browserType.name()}: shared signed Upload workflow with native browser APIs`, { timeout: 60_000 }, async t => {
     const { origin, credentialText } = await readUploadScenario();
     const browser = await browserType.launch();
@@ -219,4 +318,9 @@ async function waitForSelectedUploads(region, references, descriptions) {
   assert.equal(await selected.getByRole("listitem").count(), references.length);
   assert.deepEqual((await selected.getByRole("listitem").evaluateAll((items) => items.map((item) => item.title))).sort(), references.slice().sort());
   for (const description of descriptions) await selected.getByText(description, { exact: true }).waitFor();
+}
+
+async function activateReadyButtonWithKeyboard(button) {
+  await button.and(button.page().locator(":enabled:not([aria-disabled=true])")).waitFor();
+  await button.press("Enter");
 }
