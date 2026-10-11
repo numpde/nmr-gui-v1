@@ -1236,6 +1236,7 @@ describe("repository shape", () => {
       ["web/deployment-images/prune", "$(call RUN_WITH_WEB_IMAGE_LOCK,_web/admitted-images/prune)"],
       ["web/test/runtime", "$(call RUN_WITH_WEB_IMAGE_LOCK,_web/test/runtime)"],
       ["tests/browser", "$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/browser)"],
+      ["tests/live-nmrpeak-failure", "$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/live-nmrpeak-failure)"],
       [
         "tests/depiction-references/update",
         "$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/depiction-references/update)"
@@ -2787,6 +2788,12 @@ describe("repository shape", () => {
       .toContain("$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/browser/production)");
     expect(browserProofs)
       .toContain("$(MAKE) --no-print-directory _tests/browser/depiction");
+    expect(makeLogicalRecipeForTarget(makefile, "_tests/live-nmrpeak-failure"))
+      .toContain("$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/live-nmrpeak-failure/browser)");
+    const liveBrowser = makeLogicalRecipeForTarget(makefile, "_tests/live-nmrpeak-failure/browser");
+    expect(liveBrowser).toContain("$(ENSURE_NPM_DEPS_IMAGE)");
+    expect(liveBrowser).toContain("build browser-tests");
+    expect(liveBrowser).toContain("run --rm --no-deps browser-tests");
     expect(makeLogicalRecipeForTarget(
       makefile,
       "_tests/browser/production"
