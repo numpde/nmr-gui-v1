@@ -10,10 +10,16 @@ const loaded = { nmrApiOrigin: "https://api.example.test", sourceCommit: "a".rep
 const user = { apiOrigin: loaded.nmrApiOrigin, principalRef: "user:alice" };
 let current: unknown;
 let fetchConfig: ReturnType<typeof vi.fn>;
+const sessionCookies = new Map<string, string>();
+const sessionCookieStore = {
+  get: async (name: string) => {
+    const value = sessionCookies.get(name);
+    return value === undefined ? null : { value };
+  },
+  set: async ({ name, value }: { name: string; value: string }) => { sessionCookies.set(name, value); }
+};
 function clearSessionCookies() {
-  for (const entry of document.cookie.split(";")) {
-    document.cookie = `${entry.split("=")[0]!.trim()}=; Max-Age=0; Path=/`;
-  }
+  sessionCookies.clear();
 }
 
 function Page({ principalRef = user.principalRef }: { principalRef?: string | null }) {
@@ -34,6 +40,7 @@ function notifications() { return screen.queryByRole("region", { name: "Notifica
 beforeEach(() => {
   vi.useFakeTimers();
   clearSessionCookies();
+  vi.stubGlobal("cookieStore", sessionCookieStore);
   vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
   current = loaded;
   fetchConfig = vi.fn(async () => new Response(JSON.stringify(current), { headers: { "content-type": "application/json" } }));
@@ -101,8 +108,8 @@ describe("GUI deployment notice", () => {
     const show = vi.fn();
     await showGuiUpdateNoticeOnce(user, signal, () => true, show);
     const otherApi = { ...user, apiOrigin: "https://other.example.test" };
-    expect(guiUpdateNoticeWasShown(user)).toBe(true);
-    expect(guiUpdateNoticeWasShown(otherApi)).toBe(false);
+    expect(await guiUpdateNoticeWasShown(user)).toBe(true);
+    expect(await guiUpdateNoticeWasShown(otherApi)).toBe(false);
     await showGuiUpdateNoticeOnce(otherApi, signal, () => true, show);
     expect(show).toHaveBeenCalledTimes(2);
   });
@@ -110,6 +117,27 @@ describe("GUI deployment notice", () => {
     current = { ...loaded, sourceCommit: "b".repeat(40) };
     mount(); await settle(); cleanup(); clearSessionCookies();
     mount(); await settle(); expect(notifications()).not.toBeNull();
+  });
+  it("does not show a notice when the browser discards the session cookie write", async () => {
+    const write = vi.spyOn(sessionCookieStore, "set").mockResolvedValue(undefined);
+    current = { ...loaded, sourceCommit: "b".repeat(40) };
+    mount(); await settle(); expect(notifications()).toBeNull();
+    write.mockRestore();
+    await check(); expect(notifications()).not.toBeNull();
+  });
+  it("does not consume the allowance if interrupted during the shared cookie read", async () => {
+    let resolve!: (cookie: null) => void;
+    vi.spyOn(sessionCookieStore, "get").mockImplementationOnce(() =>
+      new Promise(done => { resolve = done; })
+    );
+    const write = vi.spyOn(sessionCookieStore, "set");
+    const lifetime = new AbortController();
+    const show = vi.fn();
+    const claim = showGuiUpdateNoticeOnce(user, lifetime.signal, () => true, show);
+    await settle();
+    lifetime.abort(); resolve(null); await claim;
+    expect(write).not.toHaveBeenCalled();
+    expect(show).not.toHaveBeenCalled();
   });
   it.each([null, {}, { ...loaded, sourceCommit: "short" }, { ...loaded, nmrApiOrigin: "bad" }])(
     "does not consume the allowance for an invalid signal %j", async signal => {
@@ -151,6 +179,7 @@ describe("GUI deployment notice", () => {
     fetchConfig.mockImplementationOnce(() => new Promise<Response>(done => { resolve = done; }));
     const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
     render(<GuiUpdateProvider runtimeConfig={loaded}><Page /></GuiUpdateProvider>);
+    await settle();
     visibility.mockReturnValue("hidden"); fireEvent(document, new Event("visibilitychange"));
     current = { ...loaded, sourceCommit: "b".repeat(40) };
     resolve(new Response(JSON.stringify(current), { headers: { "Content-Type": "application/json" } })); await settle();

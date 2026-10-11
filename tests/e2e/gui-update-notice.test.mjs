@@ -73,12 +73,25 @@ for (const browserType of workspaceBrowsers) {
       await newPage.locator('[data-tone="info"]').waitFor();
     } finally { await browser.close(); }
   });
-  test(`${browserType.name()}: simultaneous tabs produce one update toast total`, { timeout: 30_000 }, async () => {
+  test(`${browserType.name()}: simultaneous tabs produce one update toast despite stale document cookies`, { timeout: 30_000 }, async () => {
     const browser = await browserType.launch();
     try {
       const context = await browser.newContext();
       let current = loaded;
       await installDeploymentSignal(context, () => current);
+      // Firefox can release a Web Lock before another content process receives
+      // its cookie update. Keep each document's snapshot local to its own writes.
+      await context.addInitScript(() => {
+        const native = Object.getOwnPropertyDescriptor(Document.prototype, "cookie");
+        let snapshot = native.get.call(document);
+        Object.defineProperty(document, "cookie", {
+          get: () => snapshot,
+          set(value) {
+            native.set.call(document, value);
+            snapshot = native.get.call(document);
+          }
+        });
+      });
       const pages = await Promise.all([context.newPage(), context.newPage()]);
       await Promise.all(pages.map(page => page.goto(`${origin}${viewerPath}`, { waitUntil: "networkidle" })));
       current = { ...loaded, sourceCommit: "b".repeat(40) };

@@ -38,7 +38,8 @@ export function useGuiUpdateNotice(user: GuiUpdateUser | null) {
       if (!eligible() || inFlight || notified) return;
       inFlight = true;
       try {
-        if (guiUpdateNoticeWasShown(scope)) return;
+        if (await guiUpdateNoticeWasShown(scope)) return;
+        if (!eligible()) return;
         const response = await fetch("/runtime-config.json", {
           cache: "no-store",
           credentials: "omit",
