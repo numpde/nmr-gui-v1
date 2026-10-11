@@ -1560,7 +1560,7 @@ describe("ColumnWorkspace", () => {
     const providerInfo = within(providerCard).getByRole("img", {
       name: "About Reference provider"
     });
-    const providerTooltip = within(providerCard).getByRole("tooltip");
+    const providerTooltip = within(providerCard).getByRole("tooltip", { hidden: true });
     expect(providerInfo.tabIndex).toBe(0);
     expect(providerInfo.getAttribute("aria-describedby"))
       .toBe(providerTooltip.id);

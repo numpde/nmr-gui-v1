@@ -19,7 +19,7 @@ describe("ProviderInfo", () => {
     const link = screen.getByRole("link", {
       name: "Open information about Example provider in a new tab"
     });
-    const tooltip = screen.getByRole("tooltip");
+    const tooltip = screen.getByRole("tooltip", { hidden: true });
     expect(link.getAttribute("href")).toBe("https://example.test/about");
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
@@ -37,7 +37,7 @@ describe("ProviderInfo", () => {
     const info = screen.getByRole("img", { name: "About Example provider" });
     expect(info.tabIndex).toBe(0);
     expect(info.getAttribute("aria-describedby"))
-      .toBe(screen.getByRole("tooltip").id);
+      .toBe(screen.getByRole("tooltip", { hidden: true }).id);
     expect(screen.queryByRole("link")).toBeNull();
   });
 });

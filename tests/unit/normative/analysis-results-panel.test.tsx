@@ -779,7 +779,7 @@ describe("AnalysisResultsPanel", () => {
       name: "Group candidates"
     });
     const information = screen.getByRole("img", { name: "About Molecule browser" });
-    const tooltip = screen.getByRole("tooltip");
+    const tooltip = screen.getByRole("tooltip", { hidden: true });
     expect(information.getAttribute("aria-describedby")).toBe(tooltip.id);
     expect(tooltip.textContent).toContain(
       "Use explicit 1s when a formula could be read as SMILES"

@@ -39,6 +39,12 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - type: bind
+        source: ../../tests/e2e/fixtures/layout-containment.tsx
+        target: /app/tests/e2e/fixtures/layout-containment.tsx
+        read_only: true
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD", "/runtime/check-gui-health.sh", "dev"]
       interval: 5s
@@ -60,6 +66,7 @@ services:
       - tests/e2e/workspace-dev-startup.test.mjs
       - tests/e2e/description-editor-layout.test.mjs
       - tests/e2e/column-workspace-layout.test.mjs
+      - tests/e2e/layout-containment.test.mjs
       - tests/e2e/tray-overlap.test.mjs
       - tests/e2e/workspace-pan-interaction.test.mjs
       - tests/e2e/result-presentation-layout.test.mjs
