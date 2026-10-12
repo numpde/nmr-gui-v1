@@ -67,7 +67,7 @@ export async function qualifyUploadDeletion({ page, origin, jobRef, refs }) {
     details.getByRole("button", { name: "Save upload selection", exact: true }).click()
   ]);
   assert.equal(detached.status(), 200);
-  assert.deepEqual((await detached.json()).upload_refs, []);
+  assert.deepEqual(detached.request().postDataJSON(), { upload_refs: [] });
   await details.getByText("No uploads selected.", { exact: true }).waitFor();
   assert.deepEqual((await page.evaluate(ref => window.uploadProof.readAttachments(ref), jobRef)).upload_refs, []);
   await deletionResponse(refs[1], 204, () => deleteUpload(refs[1]));
