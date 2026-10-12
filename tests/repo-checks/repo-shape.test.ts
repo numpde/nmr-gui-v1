@@ -1451,6 +1451,7 @@ describe("repository shape", () => {
     );
     expect(usesLines).toEqual([
       "        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5",
+      "        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5",
       "        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5"
     ]);
     for (const line of usesLines) {
@@ -1468,12 +1469,14 @@ describe("repository shape", () => {
       "        run: make tests/browser",
       "        run: make tests/integration-runtime",
       "        run: make docker/base-images/pull",
-      "        run: make tests/signed-upload-lifecycle"
+      "        run: make tests/signed-upload-lifecycle",
+      "        run: make docker/base-images/pull",
+      "        run: make tests/signed-job-lifecycle"
     ]);
     expect(workflow).not.toContain("secrets.");
     expect(workflow).not.toContain("numpde/nmr-api-v1");
     expect(workflow).not.toContain("NMR_API_TEST_REVISION");
-    expect(workflow.match(/persist-credentials: false/g)).toHaveLength(1);
+    expect(workflow.match(/persist-credentials: false/g)).toHaveLength(2);
     expect(workflow).not.toContain("actions/setup-node");
   });
 
