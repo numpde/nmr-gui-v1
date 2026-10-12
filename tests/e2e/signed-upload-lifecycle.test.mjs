@@ -221,12 +221,14 @@ for (const browserType of workspaceBrowsers) {
       assert.equal(await jobDetails.getByRole("button", { name: "Create job", exact: true })
         .evaluate(button => document.activeElement === button), true,
       "Keyboard traversal from analysis input must reach the submission action.");
-      const [creation] = await Promise.all([
+      const [creation, jobRead] = await Promise.all([
         page.waitForResponse(response => response.request().method() === "POST" && response.url() === `${origin}/v1/jobs`),
+        page.waitForRequest(request => request.method() === "GET" &&
+          new URL(request.url()).origin === origin && /^\/v1\/jobs\/[^/]+$/.test(new URL(request.url()).pathname)),
         page.keyboard.press("Enter")
       ]);
       assert.equal(creation.status(), 201);
-      const { job_ref: jobRef } = await creation.json();
+      const jobRef = decodeURIComponent(new URL(jobRead.url()).pathname.split("/")[3]);
       const jobUploads = jobDetails.getByRole("region", { name: "Job uploads", exact: true });
       await jobUploads.getByText("No uploads selected.", { exact: true }).waitFor();
       await activateReadyButtonWithKeyboard(jobUploads.getByRole("button", { name: "Edit upload selection", exact: true }));
