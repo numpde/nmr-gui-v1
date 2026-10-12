@@ -805,6 +805,8 @@ describe("repository shape", () => {
       "tests/integration",
       "tests/repo-checks",
       "tests/system",
+      "tests/system/fixtures",
+      "tests/system/fixtures/nmr-api",
       "tests/unit",
       "tests/unit/adversarial",
       "tests/unit/helpers",
@@ -1066,6 +1068,8 @@ describe("repository shape", () => {
       "tests/browser",
       "tests/depiction-references/update",
       "tests/integration-runtime",
+      "tests/api-fixture/check",
+      "tests/api-fixture/update",
       "runtime/compose/check",
       "dev/solo/up",
       "dev/solo/down",
@@ -1446,6 +1450,7 @@ describe("repository shape", () => {
       /^\s*uses:/.test(line)
     );
     expect(usesLines).toEqual([
+      "        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5",
       "        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5"
     ]);
     for (const line of usesLines) {
@@ -1454,15 +1459,21 @@ describe("repository shape", () => {
     }
 
     const runLines = activeYamlLines(workflow).filter((line) =>
-      /^\s*run:/.test(line)
+      /^\s*run:\s*\S/.test(line)
     );
     expect(runLines).toEqual([
       "        run: make docker/base-images/pull",
       "        run: make tests",
       "        run: make web/test/runtime",
       "        run: make tests/browser",
-      "        run: make tests/integration-runtime"
+      "        run: make tests/integration-runtime",
+      "        run: make docker/base-images/pull",
+      "        run: make tests/signed-upload-lifecycle"
     ]);
+    expect(workflow).not.toContain("secrets.");
+    expect(workflow).not.toContain("numpde/nmr-api-v1");
+    expect(workflow).not.toContain("NMR_API_TEST_REVISION");
+    expect(workflow.match(/persist-credentials: false/g)).toHaveLength(1);
     expect(workflow).not.toContain("actions/setup-node");
   });
 

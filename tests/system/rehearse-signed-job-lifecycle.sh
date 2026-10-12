@@ -18,10 +18,6 @@ case "${1:-job}" in
 esac
 
 repo_root="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
-api_source="${NMR_API_REPO:-$repo_root/../nmr-api-v1}"
-# Qualify the GUI against the published API line, even when the sibling
-# checkout contains unrelated local work. Callers may pin another revision.
-api_revision="${NMR_API_TEST_REVISION:-origin/main}"
 docker_context="${NMR_DOCKER_CONTEXT:-$(docker context show)}"
 # The GUI image lock may project the selected endpoint through DOCKER_HOST.
 # The API integration lane intentionally accepts only its named context.
@@ -34,8 +30,6 @@ if [ -n "$production_changes" ]; then
   exit 2
 fi
 gui_commit="$(git -C "$repo_root" rev-parse --verify HEAD)"
-api_commit="$(git -C "$api_source" rev-parse --verify "${api_revision}^{commit}")"
-printf '%s\n' "Qualifying GUI $gui_commit against API $api_commit"
 temporary="$(mktemp -d)"
 api_repo="$temporary/api"
 tls_dir="$temporary/tls"
@@ -121,6 +115,8 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 mkdir -p "$api_repo" "$tls_dir" "$credential_fixture_dir"
+api_commit="$(python3 -I -B "$repo_root/tests/system/api-fixture.py" extract "$api_repo")"
+printf '%s\n' "Qualifying GUI $gui_commit against API fixture $api_commit"
 if [ "${1:-job}" = nmrpeak ]; then
   : "${NMRPEAK_PROVIDER_IMAGE:?NMRPEAK_PROVIDER_IMAGE must name a committed provider image}"
   nmrpeak_repo="${NMRPEAK_REPO:?NMRPEAK_REPO must name the committed source checkout}"
@@ -137,7 +133,6 @@ if [ "${1:-job}" = nmrpeak ]; then
   fi
   mkdir -m 0777 "$smoke_directory"
 fi
-git -C "$api_source" archive "$api_commit" | tar -x -C "$api_repo"
 git -C "$api_repo" init --quiet --initial-branch=main
 git -C "$api_repo" add -- .
 git -C "$api_repo" \
@@ -175,11 +170,6 @@ git -C "$api_repo" \
   -c user.name=nmr-gui-signed-lifecycle \
   -c user.email=nmr-gui-signed-lifecycle@example.invalid \
   commit --quiet -m 'Isolate signed lifecycle API fixture'
-
-cmp "$repo_root/api-contract/nmr_api_public.v1.json" \
-  "$api_repo/nmr_api/public/openapi/openapi.v1.json"
-cmp "$repo_root/api-contract/user_private_signing.v1.schema.json" \
-  "$api_repo/nmr_api/security/user_private_signing_schema/user_private_signing.v1.schema.json"
 
 docker --context "$docker_context" network create "$network" >/dev/null
 network_created=1

@@ -189,5 +189,11 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - type: bind
+        source: ../../tests/system
+        target: /repo/tests/system
+        read_only: true
+        bind:
+          create_host_path: false
     tmpfs:
       - /tmp:size=8m,mode=1777,noexec,nosuid,nodev

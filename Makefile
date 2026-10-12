@@ -235,7 +235,8 @@ help:
 		'  make tests/signed-job-lifecycle              Exercise one real signed Job lifecycle in Chromium against an ephemeral API.' \
 		'  make tests/signed-nmrpeak-failure NMRPEAK_PROVIDER_IMAGE=<image>  Exercise HF and CHF FAILs through a disposable signed API.' \
 		'  make tests/signed-upload-lifecycle           Prove browser Upload transfer and recovery against a disposable API and store.' \
-		'    NMR_API_TEST_REVISION=<commit>             Select an API revision matching api-contract; defaults to its local origin/main ref.' \
+		'  make tests/api-fixture/check                 Verify the bundled API system-test dependency.' \
+		'  make tests/api-fixture/update API_REVISION=<commit>  Refresh it from NMR_API_REPO using committed source only.' \
 		'  make tests/depiction-references/update       Regenerate browser-rendered molecule images for review.' \
 		'  make tests/integration-runtime               Rehearse all edge-wizard lanes on Docker.' \
 		'  make api-contract/check-from-api-repo        Check the API snapshot against ../nmr-api-v1 HEAD.' \
@@ -1003,6 +1004,8 @@ tests/repo-checks: guard-reviewed-top-level runtime/compose/check api-contract/c
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/repo-checks)
 
 _tests/repo-checks:
+	python3 -I -B tests/system/api-fixture.py check
+	python3 -I -B tests/integration/api-fixture-import-proof.py
 	@$(ENSURE_NPM_DEPS_IMAGE); \
 	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks; \
 	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps python-policy-tests
@@ -1052,20 +1055,30 @@ _tests/live-nmrpeak-failure/browser:
 	BROWSER_TESTS_IMAGE='$(BROWSER_TESTS_IMAGE)' NPM_DEPS_IMAGE='$(NPM_DEPS_IMAGE)' \
 		$(TESTS_LIVE_NMRPEAK_COMPOSE) run --rm --no-deps browser-tests
 
-.PHONY: tests/signed-upload-lifecycle _tests/signed-upload-lifecycle
+.PHONY: tests/signed-upload-lifecycle _tests/signed-upload-lifecycle tests/api-fixture/check tests/api-fixture/update
+tests/api-fixture/check:
+	python3 -I -B tests/system/api-fixture.py check
+
+tests/api-fixture/update: private export NMR_API_FIXTURE_REVISION := $(value API_REVISION)
+tests/api-fixture/update: private export NMR_API_FIXTURE_REPOSITORY := $(value NMR_API_REPO)
+tests/api-fixture/update:
+	python3 -I -B tests/system/api-fixture.py update \
+		--repository "$$NMR_API_FIXTURE_REPOSITORY" --revision "$${NMR_API_FIXTURE_REVISION:?API_REVISION must select an explicit API commit}"
+
 tests/signed-upload-lifecycle:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/signed-upload-lifecycle)
 
 _tests/signed-job-lifecycle: SIGNED_LIFECYCLE_SCENARIO = job
 _tests/signed-nmrpeak-failure: SIGNED_LIFECYCLE_SCENARIO = nmrpeak
 _tests/signed-upload-lifecycle: SIGNED_LIFECYCLE_SCENARIO = upload
-_tests/signed-job-lifecycle _tests/signed-nmrpeak-failure _tests/signed-upload-lifecycle: guard-docker-base-images/browser-present _web/image/build-from-source
+_tests/signed-job-lifecycle _tests/signed-nmrpeak-failure _tests/signed-upload-lifecycle: guard-docker-base-images/browser-present
+	python3 -I -B tests/system/api-fixture.py check
+	$(MAKE) --no-print-directory _web/image/build-from-source
 	@$(ENSURE_NPM_DEPS_IMAGE); \
 	DOCKER_BASE_IMAGE_PLAYWRIGHT='$(DOCKER_BASE_IMAGE_PLAYWRIGHT)' \
 	BROWSER_TESTS_IMAGE='$(BROWSER_TESTS_IMAGE)' \
 	NPM_DEPS_IMAGE='$(NPM_DEPS_IMAGE)' \
 	WEB_IMAGE='$(WEB_IMAGE)' \
-	NMR_API_REPO='$(NMR_API_REPO)' \
 	NMRPEAK_REPO='$(NMRPEAK_REPO)' \
 	NMRPEAK_PROVIDER_IMAGE='$(NMRPEAK_PROVIDER_IMAGE)' \
 		$(LOCAL_DOCKER_LOCK) npm-deps -- \

@@ -9,7 +9,7 @@ import { qualifyUploadDownloadFailure } from "./signed-upload-download-failure-p
 import { qualifyUploadDownloadCancellation } from "./signed-upload-cancellation-proof.mjs";
 import { chromium } from "playwright";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
-import { readUploadScenario, openUploadWorkspace, prepareUpload, verifyUploadPublication, qualifyUploadDescription, qualifyUploadDownload,
+import { readUploadScenario, openUploadWorkspace, prepareUpload, submitUpload, verifyUploadPublication, qualifyUploadDescription, qualifyUploadDownload,
   waitForSavedDescription, waitForVisibleColumn, requiredEnvironment, uploadSourceBytes } from "./signed-upload-workflow.mjs";
 
 test("chromium: controlled Upload response loss, streaming and recovery", {
@@ -38,25 +38,14 @@ test("chromium: controlled Upload response loss, streaming and recovery", {
       const changedDescription = losePublication ? "GUI lost publication response" : "GUI byte proof";
       const { prepared, archiveHash } = await prepareUpload(page, changedDescription);
       const submit = () => uploadDetails.getByRole("button", { name: "Upload file", exact: true }).click();
-      const [reservationStatus, transfer] = await Promise.all([
-        page.waitForResponse((response) => response.request().method() === "POST" && response.url() === `${origin}/v1/uploads`)
-          .then(response => response.status()),
-        page.waitForRequest(request => {
-          const url = new URL(request.url());
-          return request.method() === "PUT" && url.origin === origin &&
-            url.pathname.startsWith("/upload/v1/uploads/") && url.pathname.endsWith("/bytes");
-        }),
-        (async () => {
-          if (losePublication) {
-            await replaceSuccessResponse(page, `${origin}/upload/v1/uploads/*/bytes`, "PUT", 201, submit);
-            await uploadDetails.getByRole("button", { name: "Finalize upload", exact: true }).click();
-          } else {
-            await submit();
-          }
-        })()
-      ]);
-      assert.equal(reservationStatus, 201);
-      const uploadRef = decodeURIComponent(new URL(transfer.url()).pathname.split("/").at(-2));
+      const uploadRef = await submitUpload(page, origin, async () => {
+        if (losePublication) {
+          await replaceSuccessResponse(page, `${origin}/upload/v1/uploads/*/bytes`, "PUT", 201, submit);
+          await uploadDetails.getByRole("button", { name: "Finalize upload", exact: true }).click();
+        } else {
+          await submit();
+        }
+      });
       assert.equal(guiUploadRefs.includes(uploadRef), false, "Each submission must publish its own reserved Upload.");
       guiUploadRefs.push(uploadRef);
       await verifyUploadPublication(page, uploadRef, { prepared, archiveHash });
@@ -206,12 +195,8 @@ for (const browserType of workspaceBrowsers) {
       const uploads = page.getByRole("region", { name: "Uploads", exact: true });
       const jobs = page.getByRole("region", { name: "Jobs", exact: true });
       const jobDetails = page.getByRole("region", { name: "Job details", exact: true });
-      const [publication] = await Promise.all([
-        page.waitForResponse(response => response.request().method() === "POST" && response.url() === `${origin}/v1/uploads`),
-        uploadDetails.getByRole("button", { name: "Upload file", exact: true }).click()
-      ]);
-      assert.equal(publication.status(), 201);
-      const { upload_ref: uploadRef } = await publication.json();
+      const uploadRef = await submitUpload(page, origin,
+        () => uploadDetails.getByRole("button", { name: "Upload file", exact: true }).click());
       await verifyUploadPublication(page, uploadRef, archive);
 
       const mutations = [];
@@ -301,12 +286,8 @@ for (const browserType of workspaceBrowsers) {
       const description = `Shared Upload workflow (${browserType.name()})`;
       const archive = await prepareUpload(page, description);
       const details = page.getByRole("region", { name: "Upload details", exact: true });
-      const [response] = await Promise.all([
-        page.waitForResponse(response => response.request().method() === "POST" && response.url() === `${origin}/v1/uploads`),
-        details.getByRole("button", { name: "Upload file", exact: true }).click()
-      ]);
-      assert.equal(response.status(), 201);
-      const { upload_ref: uploadRef } = await response.json();
+      const uploadRef = await submitUpload(page, origin,
+        () => details.getByRole("button", { name: "Upload file", exact: true }).click());
       await verifyUploadPublication(page, uploadRef, archive);
       await qualifyUploadDownload(page, uploadRef, archive.prepared);
       await qualifyUploadDownloadCancellation({ page, uploadRef });

@@ -68,6 +68,22 @@ export async function prepareUpload(page, description) {
   return { prepared, archiveHash };
 }
 
+/** Observe the resource the browser publishes without relying on retained DevTools response bodies. */
+export async function submitUpload(page, origin, action) {
+  const [reservationStatus, transfer] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === "POST" && response.url() === `${origin}/v1/uploads`)
+      .then(response => response.status()),
+    page.waitForRequest(request => {
+      const url = new URL(request.url());
+      return request.method() === "PUT" && url.origin === origin &&
+        url.pathname.startsWith("/upload/v1/uploads/") && url.pathname.endsWith("/bytes");
+    }),
+    action()
+  ]);
+  assert.equal(reservationStatus, 201);
+  return decodeURIComponent(new URL(transfer.url()).pathname.split("/").at(-2));
+}
+
 /** Publication includes settled GUI reads before the independent signed metadata check. */
 export async function verifyUploadPublication(page, uploadRef, { prepared, archiveHash }) {
   const uploadsColumn = page.getByRole("region", { name: "Uploads", exact: true });
