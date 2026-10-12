@@ -8,6 +8,20 @@ import { ZipReader, Uint8ArrayReader, Uint8ArrayWriter } from "@zip.js/zip.js";
 // Include every byte value and cross common buffer boundaries in every browser.
 export const uploadSourceBytes = Buffer.from(Array.from({ length: 65_793 }, (_, index) => index % 256));
 
+export function observeWorkspaceMutations(context, origin) {
+  const mutations = [];
+  context.on("request", request => {
+    const url = new URL(request.url());
+    if (url.origin === origin && ["POST", "PUT", "PATCH", "DELETE"].includes(request.method()) &&
+        (/^\/v1\/(jobs|uploads)(\/|$)/.test(url.pathname) &&
+          !/\/(read-capability|attachment-capability)$/.test(url.pathname) ||
+         request.method() === "PUT" && /^\/upload\/v1\/uploads\/[^/]+\/bytes$/.test(url.pathname))) {
+      mutations.push({ request, method: request.method(), path: url.pathname, body: request.postData() });
+    }
+  });
+  return mutations;
+}
+
 export async function readUploadScenario() {
   assert.equal(process.env.NMR_SIGNED_JOB_LIFECYCLE_PROVIDER_CREDENTIAL, undefined);
   assert.equal(process.env.NMR_SIGNED_JOB_LIFECYCLE_SIGN_REQUEST_EXAMPLE, undefined);

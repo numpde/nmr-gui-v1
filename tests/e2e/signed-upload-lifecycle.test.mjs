@@ -8,10 +8,11 @@ import { qualifyUploadNotificationFocus } from "./signed-upload-notification-pro
 import { qualifyUploadDownloadFailure } from "./signed-upload-download-failure-proof.mjs";
 import { qualifyUploadDownloadCancellation } from "./signed-upload-cancellation-proof.mjs";
 import { qualifyWorkspaceReentry } from "./signed-workspace-reentry-proof.mjs";
+import { qualifyConcurrentDescriptions } from "./signed-concurrent-description-proof.mjs";
 import { chromium } from "playwright";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
 import { readUploadScenario, openUploadWorkspace, prepareUpload, submitUpload, verifyUploadPublication, qualifyUploadDescription, qualifyUploadDownload,
-  waitForSavedDescription, waitForVisibleColumn, waitForSelectedUploads, requiredEnvironment, uploadSourceBytes } from "./signed-upload-workflow.mjs";
+  waitForSavedDescription, waitForVisibleColumn, waitForSelectedUploads, observeWorkspaceMutations, requiredEnvironment, uploadSourceBytes } from "./signed-upload-workflow.mjs";
 
 test("chromium: controlled Upload response loss, streaming and recovery", {
   timeout: 90_000
@@ -201,16 +202,7 @@ for (const browserType of workspaceBrowsers) {
         () => uploadDetails.getByRole("button", { name: "Upload file", exact: true }).click());
       await verifyUploadPublication(page, uploadRef, archive);
 
-      const mutations = [];
-      page.context().on("request", request => {
-        const url = new URL(request.url());
-        if (url.origin === origin && ["POST", "PUT", "PATCH", "DELETE"].includes(request.method()) &&
-            (/^\/v1\/(jobs|uploads)(\/|$)/.test(url.pathname) &&
-              !/\/(read-capability|attachment-capability)$/.test(url.pathname) ||
-             request.method() === "PUT" && /^\/upload\/v1\/uploads\/[^/]+\/bytes$/.test(url.pathname))) {
-          mutations.push({ method: request.method(), path: url.pathname, body: request.postData() });
-        }
-      });
+      const mutations = observeWorkspaceMutations(page.context(), origin);
       const unsavedUploadDescription = `${description} — unsaved upload edit`;
       await uploadDetails.getByLabel("Upload description", { exact: true }).fill(unsavedUploadDescription);
       const analysis = page.getByRole("region", { name: "Analyses", exact: true })
@@ -286,6 +278,8 @@ for (const browserType of workspaceBrowsers) {
       assert.equal(JSON.parse(mutations[0].body).specification, specification);
       assert.deepEqual(JSON.parse(mutations[1].body).upload_refs, [uploadRef]);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+      await qualifyConcurrentDescriptions({ page, origin, credentialText, jobRef, uploadRef,
+        jobDescription, uploadDescription: description });
     } finally { await browser.close(); }
   });
 
