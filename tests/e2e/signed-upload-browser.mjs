@@ -86,6 +86,7 @@ export async function createUploadProof(credentialText) {
     download,
     readMetadata: (ref) => request("GET", `/v1/uploads/${ref}`),
     createJob,
+    readJob: (ref) => request("GET", `/v1/jobs/${ref}`),
     readAttachments: (jobRef) => request("GET", `/v1/jobs/${jobRef}/uploads`)
   };
 }

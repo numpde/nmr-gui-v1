@@ -7,10 +7,11 @@ import { qualifyUploadDeletion } from "./signed-upload-deletion-proof.mjs";
 import { qualifyUploadNotificationFocus } from "./signed-upload-notification-proof.mjs";
 import { qualifyUploadDownloadFailure } from "./signed-upload-download-failure-proof.mjs";
 import { qualifyUploadDownloadCancellation } from "./signed-upload-cancellation-proof.mjs";
+import { qualifyWorkspaceReentry } from "./signed-workspace-reentry-proof.mjs";
 import { chromium } from "playwright";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
 import { readUploadScenario, openUploadWorkspace, prepareUpload, submitUpload, verifyUploadPublication, qualifyUploadDescription, qualifyUploadDownload,
-  waitForSavedDescription, waitForVisibleColumn, requiredEnvironment, uploadSourceBytes } from "./signed-upload-workflow.mjs";
+  waitForSavedDescription, waitForVisibleColumn, waitForSelectedUploads, requiredEnvironment, uploadSourceBytes } from "./signed-upload-workflow.mjs";
 
 test("chromium: controlled Upload response loss, streaming and recovery", {
   timeout: 90_000
@@ -183,11 +184,12 @@ test("chromium: controlled Upload response loss, streaming and recovery", {
 });
 
 for (const browserType of workspaceBrowsers) {
-  test(`${browserType.name()}: GUI upload-to-job handoff isolates saved attachments from independent drafts`, { timeout: 90_000 }, async () => {
+  test(`${browserType.name()}: saved Upload and Job state survives navigation, reload and a new tab`, { timeout: 90_000 }, async () => {
     const { origin, credentialText } = await readUploadScenario();
     const browser = await browserType.launch();
     try {
-      const page = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 700 } });
+      const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 700 } });
+      const page = await context.newPage();
       await openUploadWorkspace(page, origin, credentialText);
       const description = `Upload-to-job handoff (${browserType.name()})`;
       const archive = await prepareUpload(page, description);
@@ -200,11 +202,13 @@ for (const browserType of workspaceBrowsers) {
       await verifyUploadPublication(page, uploadRef, archive);
 
       const mutations = [];
-      page.on("request", request => {
-        if (request.method() === "POST" && request.url() === `${origin}/v1/jobs` ||
-            request.method() === "PUT" && /^\/v1\/jobs\/[^/]+\/uploads$/.test(new URL(request.url()).pathname) ||
-            request.method() === "PATCH" && request.url() === `${origin}/v1/uploads/${uploadRef}`) {
-          mutations.push({ method: request.method(), path: new URL(request.url()).pathname, body: JSON.parse(request.postData()) });
+      page.context().on("request", request => {
+        const url = new URL(request.url());
+        if (url.origin === origin && ["POST", "PUT", "PATCH", "DELETE"].includes(request.method()) &&
+            (/^\/v1\/(jobs|uploads)(\/|$)/.test(url.pathname) &&
+              !/\/(read-capability|attachment-capability)$/.test(url.pathname) ||
+             request.method() === "PUT" && /^\/upload\/v1\/uploads\/[^/]+\/bytes$/.test(url.pathname))) {
+          mutations.push({ method: request.method(), path: url.pathname, body: request.postData() });
         }
       });
       const unsavedUploadDescription = `${description} — unsaved upload edit`;
@@ -267,13 +271,20 @@ for (const browserType of workspaceBrowsers) {
       await activateReadyButtonWithKeyboard(draft);
       assert.equal(await jobDetails.getByLabel("New Job description", { exact: true }).inputValue(), draftDescription);
       assert.equal(await jobDetails.getByRole("textbox", { name: "Analysis input", exact: true }).inputValue(), draftSpecification);
-      assert.equal(mutations.length, 2, "Navigation, refresh, and cancelled edits must not publish either draft or repeat mutations.");
+      await activateReadyButtonWithKeyboard(jobs.getByRole("button", { name: `Select ${jobDescription}`, exact: true }));
+      await waitForSelectedUploads(jobUploads, [uploadRef], [description]);
+      await activateReadyButtonWithKeyboard(jobUploads.getByRole("button", { name: "Edit upload selection", exact: true }));
+      await attachment.uncheck();
+      assert.equal(await attachment.isChecked(), false);
+      await qualifyWorkspaceReentry({ page, origin, credentialText, uploadRef, jobRef,
+        uploadDescription: description, jobDescription, specification, draftDescription, archive });
+      assert.equal(mutations.length, 2, "Navigation, reload and a new tab must not publish unsaved edits or repeat mutations.");
       assert.deepEqual(mutations.map(({ method, path }) => ({ method, path })), [
         { method: "POST", path: "/v1/jobs" }, { method: "PUT", path: `/v1/jobs/${jobRef}/uploads` }
       ]);
-      assert.equal(mutations[0].body.description, jobDescription);
-      assert.equal(mutations[0].body.specification, specification);
-      assert.deepEqual(mutations[1].body.upload_refs, [uploadRef]);
+      assert.equal(JSON.parse(mutations[0].body).description, jobDescription);
+      assert.equal(JSON.parse(mutations[0].body).specification, specification);
+      assert.deepEqual(JSON.parse(mutations[1].body).upload_refs, [uploadRef]);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
     } finally { await browser.close(); }
   });
@@ -298,14 +309,6 @@ for (const browserType of workspaceBrowsers) {
       t.diagnostic("The same archive, publication, native file download, local-edit, signed-save and layout assertions ran without replacing browser APIs.");
     } finally { await browser.close(); }
   });
-}
-
-async function waitForSelectedUploads(region, references, descriptions) {
-  await region.getByRole("button", { name: "Edit upload selection", exact: true }).waitFor();
-  const selected = region.getByRole("list", { name: "Selected uploads", exact: true });
-  assert.equal(await selected.getByRole("listitem").count(), references.length);
-  assert.deepEqual((await selected.getByRole("listitem").evaluateAll((items) => items.map((item) => item.title))).sort(), references.slice().sort());
-  for (const description of descriptions) await selected.getByText(description, { exact: true }).waitFor();
 }
 
 async function activateReadyButtonWithKeyboard(button) {

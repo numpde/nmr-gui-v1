@@ -22,8 +22,23 @@ export async function openUploadWorkspace(page, origin, credentialText) {
   page.setDefaultTimeout(10_000);
   page.setDefaultNavigationTimeout(10_000);
   await page.goto(origin);
+  await installUploadProof(page, origin, credentialText);
+  await page.getByLabel("Credential JSON", { exact: true }).fill(credentialText);
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await selectUploadProject(page);
+}
+
+export async function restoreUploadWorkspace(page, origin, credentialText) {
+  await installUploadProof(page, origin, credentialText);
+  await page.getByRole("button", { name: /^Show projects for / }).waitFor();
+  await page.getByLabel("Credential JSON", { exact: true }).waitFor({ state: "detached" });
+  await selectUploadProject(page);
+}
+
+async function installUploadProof(page, origin, credentialText) {
   const fixtureUrl = `${origin}/__upload-proof.js`;
   const fixtureCode = await browserFixtureBundle();
+  await page.unroute(fixtureUrl);
   await page.route(fixtureUrl, (route) => route.fulfill({
     contentType: "text/javascript", body: fixtureCode
   }));
@@ -32,12 +47,23 @@ export async function openUploadWorkspace(page, origin, credentialText) {
     window.uploadProof = await NmrUploadProof.createUploadProof(text);
   }, credentialText);
 
-  await page.getByLabel("Credential JSON", { exact: true }).fill(credentialText);
-  await page.getByRole("button", { name: "Import", exact: true }).click();
-  await page.getByRole("button", { name: /^Show projects for / }).locator("..").click();
+}
+
+async function selectUploadProject(page) {
+  const user = page.getByRole("button", { name: /^Show projects for / });
+  await user.and(page.locator(":enabled:not([aria-disabled=true])")).waitFor();
+  await user.locator("..").click();
   await page.getByRole("button", { name: "Select Project project:user-demo", exact: true }).waitFor();
   await page.getByRole("button", { name: "Select Project project:user-demo", exact: true }).locator("..").click();
   await page.locator('button[aria-busy="true"]').first().waitFor({ state: "detached" });
+}
+
+export async function waitForSelectedUploads(region, references, descriptions) {
+  await region.getByRole("button", { name: "Edit upload selection", exact: true }).waitFor();
+  const selected = region.getByRole("list", { name: "Selected uploads", exact: true });
+  assert.equal(await selected.getByRole("listitem").count(), references.length);
+  assert.deepEqual((await selected.getByRole("listitem").evaluateAll(items => items.map(item => item.title))).sort(), references.slice().sort());
+  for (const description of descriptions) await selected.getByText(description, { exact: true }).waitFor();
 }
 
 /** Verifies the archive the GUI actually prepared, before submitting those exact bytes. */
