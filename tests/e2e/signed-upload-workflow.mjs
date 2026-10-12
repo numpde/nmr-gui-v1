@@ -73,6 +73,7 @@ export async function prepareUpload(page, description) {
   const bytes = uploadSourceBytes;
   await uploadsColumn.getByRole("button", { name: "Add upload", exact: true }).click();
   await waitForVisibleColumn(page, "upload-details");
+  await uploadDetails.getByText("Choose a file, or drop one file or folder here. Files and folders are packaged as ZIP archives. ZIP files are checked and may be recompressed.", { exact: true }).waitFor();
   await uploadDetails.getByLabel("Choose file to upload", { exact: true }).setInputFiles({
     name: "gui-upload-épreuve.bin", mimeType: "application/octet-stream", buffer: bytes
   });

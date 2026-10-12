@@ -1,6 +1,6 @@
 import { DescriptionField } from "../../ui/DescriptionField";
 /** Presents the selected File and controller-owned recovery actions without parsing file contents or retaining store credentials. */
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { DetailFacts } from "../../ui/DetailFacts";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardHeader } from "../../ui/DetailCardHeader";
@@ -96,6 +96,7 @@ function UploadFileForm({ scope, ready, commands, onCancel, reportIssue }: Reado
   scope: ProjectRequestScope | undefined; ready: boolean; onCancel: () => void; reportIssue: (message: string) => void;
   commands: WorkspaceCommands["uploadTransfer"];
 }>) {
+  const fileHelpId = useId();
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
   const { selection, inputRef, chooseFile, drop } = useUploadFileSelection(message => reportIssue(`Upload preparation${scope === undefined ? "" : ` in Project ${scope.projectRef}`}: ${message}`));
   const file = selection.kind === "selected" ? selection.file : null;
@@ -131,9 +132,14 @@ function UploadFileForm({ scope, ready, commands, onCancel, reportIssue }: Reado
     }}>
       <DetailCardContent>
         <FilePicker ref={inputRef} label="Choose file to upload"
+          describedBy={fileHelpId}
           prompt={preparing ? "Preparing upload…" : "Choose file"} fileName={file?.name}
           disabled={!enabled}
           onChange={(event) => chooseFile(event.currentTarget.files?.[0] ?? null)} />
+        <p id={fileHelpId}>
+          Choose a file, or drop one file or folder here. Files and folders are packaged as ZIP archives.
+          {" "}ZIP files are checked and may be recompressed.
+        </p>
         <span className="column-workspace__state-label" role="status">{preparing ? "Preparing upload" : ""}</span>
         <DescriptionField ref={descriptionRef} label="New Upload description" placeholder={UPLOAD_DESCRIPTION_HINT}
           value={description} onChange={setDescription} invalid={!isUploadDescription(description)} />
