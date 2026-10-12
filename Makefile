@@ -505,7 +505,6 @@ runtime/compose/check:
 	for scenario in job upload; do \
 		NMR_SIGNED_JOB_LIFECYCLE_NETWORK=nmr_gui_signed_probe \
 		NMR_SIGNED_JOB_LIFECYCLE_ORIGIN=https://nmr-lifecycle.test:8443 \
-		NMR_SIGNED_JOB_LIFECYCLE_PROXY_IPV4=172.28.0.10 \
 		NMR_SIGNED_JOB_LIFECYCLE_CERTIFICATE="$$rendered_configs/tls.crt" \
 		NMR_SIGNED_JOB_LIFECYCLE_PRIVATE_KEY="$$rendered_configs/tls.key" \
 		NMR_SIGNED_JOB_LIFECYCLE_USER_CREDENTIAL="$$rendered_configs/user.json" \

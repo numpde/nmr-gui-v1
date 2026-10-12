@@ -38,7 +38,6 @@ services:
           create_host_path: false
     networks:
       edge:
-        ipv4_address: "${NMR_SIGNED_JOB_LIFECYCLE_PROXY_IPV4:?missing_NMR_SIGNED_JOB_LIFECYCLE_PROXY_IPV4}"
         aliases:
           - nmr-lifecycle.test
 

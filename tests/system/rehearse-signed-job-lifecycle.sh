@@ -67,7 +67,6 @@ api_tools() {
 lifecycle_compose() {
   NMR_SIGNED_JOB_LIFECYCLE_NETWORK="$network" \
   NMR_SIGNED_JOB_LIFECYCLE_ORIGIN="$origin" \
-  NMR_SIGNED_JOB_LIFECYCLE_PROXY_IPV4="$proxy_ipv4" \
   NMR_SIGNED_JOB_LIFECYCLE_CERTIFICATE="$tls_dir/tls.crt" \
   NMR_SIGNED_JOB_LIFECYCLE_PRIVATE_KEY="$tls_dir/tls.key" \
   NMR_SIGNED_JOB_LIFECYCLE_USER_CREDENTIAL="$credential_fixture_dir/user-signing.private.json" \
@@ -173,9 +172,6 @@ git -C "$api_repo" \
 
 docker --context "$docker_context" network create "$network" >/dev/null
 network_created=1
-gateway="$(docker --context "$docker_context" network inspect \
-  --format '{{(index .IPAM.Config 0).Gateway}}' "$network")"
-proxy_ipv4="${gateway%.*}.10"
 
 openssl req -x509 -newkey rsa:2048 -nodes \
   -keyout "$tls_dir/tls.key" \
@@ -185,9 +181,13 @@ openssl req -x509 -newkey rsa:2048 -nodes \
   -addext 'subjectAltName=DNS:nmr-lifecycle.test' >/dev/null 2>&1
 chmod 0644 "$tls_dir/tls.key" "$tls_dir/tls.crt"
 
-api_make integration/dev-local/check
 browser_cleanup_required=1
 lifecycle_compose up --detach --no-build --wait --wait-timeout 60 gateway
+gateway_container="$(lifecycle_compose ps --quiet gateway)"
+proxy_ipv4="$(docker --context "$docker_context" container inspect \
+  --format "{{(index .NetworkSettings.Networks \"$network\").IPAddress}}" \
+  "$gateway_container")"
+api_make integration/dev-local/check
 api_cleanup_required=1
 api_make integration/dev-local/up
 if [ "${1:-job}" = nmrpeak ]; then
