@@ -38,12 +38,14 @@ test("chromium: controlled Upload response loss, streaming and recovery", {
       const changedDescription = losePublication ? "GUI lost publication response" : "GUI byte proof";
       const { prepared, archiveHash } = await prepareUpload(page, changedDescription);
       const submit = () => uploadDetails.getByRole("button", { name: "Upload file", exact: true }).click();
-      const [receipt] = await Promise.all([
+      const [reservationStatus, transfer] = await Promise.all([
         page.waitForResponse((response) => response.request().method() === "POST" && response.url() === `${origin}/v1/uploads`)
-          .then(response => {
-            assert.equal(response.status(), 201);
-            return response.json();
-          }),
+          .then(response => response.status()),
+        page.waitForRequest(request => {
+          const url = new URL(request.url());
+          return request.method() === "PUT" && url.origin === origin &&
+            url.pathname.startsWith("/upload/v1/uploads/") && url.pathname.endsWith("/bytes");
+        }),
         (async () => {
           if (losePublication) {
             await replaceSuccessResponse(page, `${origin}/upload/v1/uploads/*/bytes`, "PUT", 201, submit);
@@ -53,21 +55,24 @@ test("chromium: controlled Upload response loss, streaming and recovery", {
           }
         })()
       ]);
-      guiUploadRefs.push(receipt.upload_ref);
-      await verifyUploadPublication(page, receipt.upload_ref, { prepared, archiveHash });
-      await qualifyUploadDownload(page, receipt.upload_ref, prepared);
-      if (!losePublication) await qualifyUploadDownloadCancellation({ page, uploadRef: receipt.upload_ref });
-      if (!losePublication) await qualifyUploadDescription(page, origin, receipt.upload_ref, changedDescription);
+      assert.equal(reservationStatus, 201);
+      const uploadRef = decodeURIComponent(new URL(transfer.url()).pathname.split("/").at(-2));
+      assert.equal(guiUploadRefs.includes(uploadRef), false, "Each submission must publish its own reserved Upload.");
+      guiUploadRefs.push(uploadRef);
+      await verifyUploadPublication(page, uploadRef, { prepared, archiveHash });
+      await qualifyUploadDownload(page, uploadRef, prepared);
+      if (!losePublication) await qualifyUploadDownloadCancellation({ page, uploadRef });
+      if (!losePublication) await qualifyUploadDescription(page, origin, uploadRef, changedDescription);
       if (losePublication) {
         await uploadDetails.getByLabel("Upload description", { exact: true }).fill(`${changedDescription} updated`);
         const saveDescription = () => uploadDetails.getByRole("button", { name: "Save description", exact: true }).click();
         let saves = 0;
         const countSave = request => {
-          if (request.method() === "PATCH" && request.url() === `${origin}/v1/uploads/${receipt.upload_ref}`) saves += 1;
+          if (request.method() === "PATCH" && request.url() === `${origin}/v1/uploads/${uploadRef}`) saves += 1;
         };
         page.on("request", countSave);
         try {
-          await replaceSuccessResponse(page, `${origin}/v1/uploads/${receipt.upload_ref}`, "PATCH", 200, saveDescription);
+          await replaceSuccessResponse(page, `${origin}/v1/uploads/${uploadRef}`, "PATCH", 200, saveDescription);
           await uploadDetails.getByRole("button", { name: "Read current description", exact: true }).waitFor();
           assert.equal(await uploadDetails.getByRole("button", { name: "Save description", exact: true }).isDisabled(), true);
           await uploadDetails.getByRole("button", { name: "Read current description", exact: true }).click();
@@ -79,14 +84,14 @@ test("chromium: controlled Upload response loss, streaming and recovery", {
       }
       await waitForSavedDescription(page, `${changedDescription} updated`);
       if (!losePublication) await qualifyUploadNotificationFocus({ page, origin,
-        uploadRef: receipt.upload_ref, description: `${changedDescription} updated` });
+        uploadRef, description: `${changedDescription} updated` });
       // Restore the description used by the attachment assertions below.
       await uploadDetails.getByLabel("Upload description", { exact: true }).fill(changedDescription);
       await uploadDetails.getByRole("button", { name: "Save description", exact: true }).click();
       await waitForSavedDescription(page, changedDescription);
       await page.locator('button[aria-busy="true"]').first().waitFor({ state: "detached" });
-      const replay = await page.evaluate((ref) => window.uploadProof.finalize(ref), receipt.upload_ref);
-      assert.deepEqual(replay, { uploadRef: receipt.upload_ref, byteLength: prepared.length, contentHash: archiveHash, replayed: true });
+      const replay = await page.evaluate((ref) => window.uploadProof.finalize(ref), uploadRef);
+      assert.deepEqual(replay, { uploadRef, byteLength: prepared.length, contentHash: archiveHash, replayed: true });
     }
     t.diagnostic("Production Upload details published, completed native downloads with exact bytes, cancelled before browser handoff, edited descriptions, and recovered publication. Browser download APIs were not replaced.");
 
