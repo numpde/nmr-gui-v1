@@ -275,6 +275,7 @@ describe("ResultViewer", () => {
     );
 
     const retry = await screen.findByRole("button", { name: "Retry" });
+    expect(screen.getByRole("link", { name: "Open workspace" }).getAttribute("href")).toBe("/");
     await user.click(retry);
 
     expect((retry as HTMLButtonElement).disabled).toBe(true);

@@ -10,6 +10,8 @@ import { chromium } from "playwright";
 import { replaceSuccessResponse } from "./response-loss.mjs";
 import { createSignedLifecycleProviderRequests } from "./signed-job-lifecycle-provider-requests.mjs";
 import { NMRPEAK_MODEL_REPORT_FAILURE } from "./nmrpeak-public-failure.mjs";
+import { qualifyResultContent } from "./signed-result-content-proof.mjs";
+import { qualifyResultHandoff } from "./signed-result-handoff-proof.mjs";
 
 const ORIGIN = requiredEnvironment("NMR_SIGNED_JOB_LIFECYCLE_ORIGIN");
 const USER_CREDENTIAL_PATH = requiredEnvironment(
@@ -58,7 +60,8 @@ test("qualifies one signed Job lifecycle in the panel workspace against the real
     args: [`--ignore-certificate-errors-spki-list=${certificateSpkiPin(certificateText)}`]
   });
   try {
-    const page = await browser.newPage();
+    const context = await browser.newContext();
+    const page = await context.newPage();
     page.setDefaultTimeout(OPERATION_TIMEOUT_MS);
     page.setDefaultNavigationTimeout(OPERATION_TIMEOUT_MS);
     const providerRequests = createSignedLifecycleProviderRequests({
@@ -98,6 +101,9 @@ test("qualifies one signed Job lifecycle in the panel workspace against the real
       successfulJobRef,
       completedExecution
     );
+    await qualifyResultHandoff({ browser, context, origin: ORIGIN, credentialText: userCredentialText,
+      jobRef: successfulJobRef, execution: completedExecution,
+      content: { text: RESULT_TEXT, schemaId: RESULT_SCHEMA_ID } });
 
     const failedScenarios = [
       {
@@ -133,13 +139,14 @@ test("qualifies one signed Job lifecycle in the panel workspace against the real
       );
       failedExecutions.push({ ...scenario, jobRef, executionAttemptRef });
     }
-    const columnPage = await browser.newPage();
+    const columnContext = await browser.newContext();
+    const columnPage = await columnContext.newPage();
     try {
       await qualifyFailedExecutionsInColumn(
         columnPage, userCredentialText, failedExecutions
       );
     } finally {
-      await columnPage.close();
+      await columnContext.close();
     }
 
     const cancelledJobRef = await createAndOpenJob(page, {
@@ -730,72 +737,7 @@ async function qualifyCompletedExecutionInGui(page, jobRef, execution) {
       name: `View result ${execution.analysisResultRef} from ${PROVIDER_REF}`
     }).click()
   );
-  const formatted = page.getByRole("tabpanel", { name: "Formatted JSON" });
-  await assertVisible(formatted);
-  const formattedText = await formatted.textContent();
-  assert.ok(
-    /"fixture": "signed-job-lifecycle"/u.test(formattedText ?? ""),
-    "Formatted result omitted the fixture identity."
-  );
-
-  await page.getByRole("tab", { name: "Text" }).click();
-  const original = page.getByRole("tabpanel", { name: "Text" });
-  await assertVisible(original);
-  assert.ok(
-    (await original.textContent()) === RESULT_TEXT,
-    "Original result text differs from the provider completion."
-  );
-
-  const download = page.getByRole("link", { name: "Download result bytes" });
-  await assertVisible(download);
-  const downloadFilename = await download.getAttribute("download");
-  assert.ok(downloadFilename, "The result download must name its payload.");
-  assert.match(downloadFilename, /^[A-Za-z0-9._-]+\.bin$/u);
-  assert.ok(downloadFilename.includes(
-    execution.analysisResultRef.replaceAll(":", "-")
-  ));
-  assert.ok(downloadFilename.includes(RESULT_SCHEMA_ID));
-  const downloadStarted = page.waitForEvent("download");
-  await download.click();
-  const downloadedResult = await downloadStarted;
-  assert.equal(downloadedResult.suggestedFilename(), downloadFilename);
-  const downloadedResultPath = await downloadedResult.path();
-  assert.ok(downloadedResultPath, "The result download did not produce a file.");
-  assert.ok(
-    (await readFile(downloadedResultPath)).equals(execution.resultBytes),
-    "Downloaded result bytes differ from the provider completion."
-  );
-
-  const moleculeBrowser = page.getByRole("region", { name: "Molecule browser" });
-  await assertVisible(moleculeBrowser.getByText("3 distinct molecules shown", {
-    exact: true
-  }));
-  const ethanolCandidate = smilesCandidate(moleculeBrowser, "CCO");
-  const stereochemicalCandidate = smilesCandidate(
-    moleculeBrowser,
-    "C[C@H](O)C(=O)O"
-  );
-  const benzeneCandidate = smilesCandidate(moleculeBrowser, "c1ccccc1");
-  await assertVisible(ethanolCandidate);
-  await assertVisible(benzeneCandidate);
-  await assertVisible(stereochemicalCandidate);
-  await ethanolCandidate.click();
-  await assertVisible(moleculeBrowser.getByRole("img", {
-    name: "Structure preview"
-  }));
-  await assertVisible(moleculeBrowser.getByLabel("Molecular formula C2H6O"));
-  await stereochemicalCandidate.click();
-  await waitForValue(
-    () => stereochemicalCandidate.getAttribute("aria-pressed"),
-    "true"
-  );
-  assert.equal(await ethanolCandidate.getAttribute("aria-pressed"), "false");
-}
-
-function smilesCandidate(moleculeBrowser, smiles) {
-  return moleculeBrowser.getByText(smiles, { exact: true })
-    .first()
-    .locator("xpath=ancestor::button[1]");
+  await qualifyResultContent(page, execution, { text: RESULT_TEXT, schemaId: RESULT_SCHEMA_ID });
 }
 
 async function reportProgress(

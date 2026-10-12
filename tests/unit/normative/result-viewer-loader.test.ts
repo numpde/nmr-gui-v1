@@ -120,8 +120,27 @@ describe("result viewer loading", () => {
 
     expect(result).toEqual({
       status: "error",
-      message: "The requested credential is not saved for this API."
+      message: "The requested credential is not saved for this API. Open the workspace and import this user's credential, then retry."
     });
+    expect(runJobRead).not.toHaveBeenCalled();
+    expect(runJobAnalysisResultRead).not.toHaveBeenCalled();
+  });
+
+  it("reports unavailable credential storage before preparing signed reads", async () => {
+    const runJobRead = vi.fn();
+    const runJobAnalysisResultRead = vi.fn();
+    const get = vi.fn();
+    const ports = viewerPorts({ credentials: [], runJobRead, runJobAnalysisResultRead, get });
+    const result = await prepareResultViewerReads(route, { nmrApiOrigin: API_ORIGIN }, {
+      ...ports,
+      rememberedSigningCredentialStore: {
+        ...ports.rememberedSigningCredentialStore,
+        read: async () => { throw new DOMException("Storage denied", "SecurityError"); }
+      }
+    }, new AbortController().signal);
+    expect(result).toEqual({ status: "error",
+      message: "This page could not read the saved user credential from browser storage. Allow storage for this site, then retry." });
+    expect(get).not.toHaveBeenCalled();
     expect(runJobRead).not.toHaveBeenCalled();
     expect(runJobAnalysisResultRead).not.toHaveBeenCalled();
   });

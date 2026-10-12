@@ -49,7 +49,15 @@ export async function prepareResultViewerReads(
   ports: ResultViewerPorts,
   signal: AbortSignal
 ): Promise<ResultViewerReadPreparation> {
-  const remembered = await ports.rememberedSigningCredentialStore.read();
+  let remembered;
+  try {
+    remembered = await ports.rememberedSigningCredentialStore.read();
+  } catch {
+    return {
+      status: "error",
+      message: "This page could not read the saved user credential from browser storage. Allow storage for this site, then retry."
+    };
+  }
   const matches = remembered.credentials.filter((candidate) =>
     candidate.apiOrigin === runtimeConfig.nmrApiOrigin &&
     candidate.credential.credentialId === route.credentialRef
@@ -58,7 +66,7 @@ export async function prepareResultViewerReads(
     return {
       status: "error",
       message: matches.length === 0
-        ? "The requested credential is not saved for this API."
+        ? "The requested credential is not saved for this API. Open the workspace and import this user's credential, then retry."
         : "More than one saved credential matches this link."
     };
   }
@@ -166,7 +174,7 @@ async function loadViewerResult(
 export function resultViewerLoadFailure(): ResultViewerReadPreparation {
   return {
     status: "error",
-    message: "This page could not be loaded."
+    message: "Signed requests for this result could not be prepared. Retry, or open the workspace to check your credential."
   };
 }
 

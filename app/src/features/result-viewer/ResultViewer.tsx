@@ -150,12 +150,15 @@ export function ResultViewer({
         tabIndex={-1}
       >
       {noResourceSettled && visibleSettlement.loadMessage !== undefined ? (
-        <ResourceState
-          kind="error"
-          message={visibleSettlement.loadMessage}
-          retryBusy={visibleSettlement.loading}
-          onRetry={() => setAttempt((value) => value + 1)}
-        />
+        <>
+          <ResourceState
+            kind="error"
+            message={visibleSettlement.loadMessage}
+            retryBusy={visibleSettlement.loading}
+            onRetry={() => setAttempt((value) => value + 1)}
+          />
+          <a className="secondary-button" href="/">Open workspace</a>
+        </>
       ) : noResourceSettled && visibleSettlement.loading ? (
         <ResourceState kind="loading" label="Loading result" />
       ) : (
