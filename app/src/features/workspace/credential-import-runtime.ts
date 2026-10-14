@@ -35,6 +35,7 @@ export type CredentialImportRuntime = Readonly<{
   editDraft: (nextValue: string) => boolean;
   paste: (jsonText: string) => boolean;
   submitDraft: () => void;
+  importFrom: (loadDocument: () => Promise<string>) => Promise<boolean>;
   selectFile: (file: File | undefined) => void;
   applyForgottenCredentialConsequences: () => void;
 }>;
@@ -105,10 +106,11 @@ export function createCredentialImportRuntime(
 
   async function importText(
     jsonText: string,
-    existingAttempt?: CredentialImportAttempt
-  ): Promise<void> {
+    existingAttempt?: CredentialImportAttempt,
+    reuseIdenticalCredential = false
+  ): Promise<boolean> {
     const admitted = admittedCapabilities();
-    if (admitted === null) return;
+    if (admitted === null) return false;
     let attempt: CredentialImportAttempt | undefined;
     if (existingAttempt === undefined) {
       admitted.supersedeRestore();
@@ -119,7 +121,7 @@ export function createCredentialImportRuntime(
         ? undefined
         : existingAttempt;
     }
-    if (attempt === undefined) return;
+    if (attempt === undefined) return false;
     if (!clientSigningDocumentFitsByteLimit(jsonText)) {
       if (controller.rejectImport(
         attempt,
@@ -127,20 +129,47 @@ export function createCredentialImportRuntime(
       ) !== undefined) {
         resetAndFocus("paste");
       }
-      return;
+      return false;
     }
     try {
       const imported = await admitted.importClientSigningJson(jsonText);
-      if (capabilities === null || !controller.ownsImport(attempt)) return;
-      const change = controller.completeImport(attempt, imported);
-      if (change === undefined || change.credential === null) return;
+      if (capabilities === null || !controller.ownsImport(attempt)) return false;
+      const change = controller.completeImport(attempt, imported, reuseIdenticalCredential);
+      if (change === undefined || change.credential === null) return false;
       const current = capabilities;
-      if (current === null) return;
-      current.applyCredentialSessionChange(change);
+      if (current === null) return false;
+      if (change.previousCredential !== change.credential) {
+        current.applyCredentialSessionChange(change);
+      }
       resetAndFocus("replace");
       current.retainImportedCredential(change.credential);
+      return true;
     } catch (error) {
       finishFailure(attempt, safeCredentialImportError(error));
+      return false;
+    }
+  }
+
+  async function importFrom(
+    loadDocument: () => Promise<string>
+  ): Promise<boolean> {
+    const admitted = admittedCapabilities();
+    if (admitted === null || controller.read().importWorkflow.status === "importing") {
+      return false;
+    }
+    controller.openImport();
+    admitted.supersedeRestore();
+    const attempt = controller.beginImport("");
+    if (attempt === undefined) return false;
+    try {
+      const document = await loadDocument();
+      if (capabilities === null || !controller.ownsImport(attempt)) return false;
+      return await importText(document, attempt, true);
+    } catch {
+      finishFailure(attempt,
+        "Invitation activation could not be confirmed. Retry Activate to receive the same credential."
+      );
+      return false;
     }
   }
 
@@ -229,6 +258,7 @@ export function createCredentialImportRuntime(
     editDraft,
     paste,
     submitDraft,
+    importFrom,
     selectFile,
     applyForgottenCredentialConsequences
   });

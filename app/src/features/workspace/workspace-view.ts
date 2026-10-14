@@ -1,3 +1,4 @@
+import type { CredentialInvitationState } from "./credential-invitation";
 import type { UploadDescriptionState, UploadDescriptionAttempt } from "./upload-description-state";
 import type { UploadDownloadState } from "./upload-download-state";
 import type { SelectedUploadState, SelectedUploadTarget } from "./selected-upload-state";
@@ -87,6 +88,7 @@ type JobDescriptionUpdateStartCandidate = Extract<JobDescriptionUpdateState, { s
 type JobDescriptionUpdateUnconfirmed = Extract<JobDescriptionUpdateState, { status: "unconfirmed" }>;
 type JobDescriptionUpdateNotTracked = Extract<JobDescriptionUpdateState, { status: "not-tracked" }>;
 export type WorkspaceIdentitySnapshot = Readonly<{
+  invitation?: CredentialInvitationState;
   contextKey: string;
   credential: SigningCredentialFacts | null;
   rememberedCredentials: readonly SigningCredentialFacts[];
@@ -98,6 +100,8 @@ export type WorkspaceIdentitySnapshot = Readonly<{
 }>;
 
 export type WorkspaceIdentityCommands = Readonly<{
+  activateInvitation?: () => void;
+  dismissInvitation?: () => void;
   remember: () => void;
   removeSavedCopy: () => void;
   useRememberedCredential: (

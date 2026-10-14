@@ -1,3 +1,4 @@
+import { CredentialInvitationCard } from "./CredentialInvitationCard";
 import { NotificationQueue } from "../../ui/NotificationQueue";
 /** Owns the panel workspace page shell, visible panels, and presentation-only models. */
 import { forwardRef, useRef, type ReactNode } from "react";
@@ -83,6 +84,7 @@ export const PanelWorkspaceView = forwardRef<
   const signingModel = signingPanelModel(snapshot.identity);
   return (
     <div className="workspace-sections" ref={workspaceElement} tabIndex={-1}>
+      <CredentialInvitationCard identity={snapshot.identity} commands={commands.identity} />
       <SigningPanel
         ref={ref}
         model={signingModel}

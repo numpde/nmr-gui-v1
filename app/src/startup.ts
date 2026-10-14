@@ -8,8 +8,14 @@ type ApplicationRoute =
 
 export async function startApplication(rootElement: HTMLElement): Promise<void> {
   try {
+    let invitationToken = captureCredentialInvitationToken();
     const { initTheme } = await import("./ui/theme");
     initTheme();
+    const invitation = invitationToken === undefined
+      ? undefined
+      : (await import("./features/workspace/credential-invitation"))
+          .createCredentialInvitation(invitationToken);
+    invitationToken = undefined;
     const route = resolveAndCanonicalizeApplicationRoute();
     switch (route) {
       case "v1b-result-viewer-candidate": {
@@ -32,7 +38,7 @@ export async function startApplication(rootElement: HTMLElement): Promise<void> 
           import("./features/workspace/browser-workspace-ports"),
           import("./column-bootstrap")
         ]);
-        mountColumnWorkspace(rootElement, BROWSER_WORKSPACE_PORTS);
+        mountColumnWorkspace(rootElement, BROWSER_WORKSPACE_PORTS, ...(invitation ? [invitation] as const : []));
         return;
       }
       case "v1a-workspace": {
@@ -40,7 +46,7 @@ export async function startApplication(rootElement: HTMLElement): Promise<void> 
           import("./features/workspace/browser-workspace-ports"),
           import("./bootstrap")
         ]);
-        mountApplication(rootElement, BROWSER_WORKSPACE_PORTS);
+        mountApplication(rootElement, BROWSER_WORKSPACE_PORTS, ...(invitation ? [invitation] as const : []));
         return;
       }
     }
@@ -52,6 +58,15 @@ export async function startApplication(rootElement: HTMLElement): Promise<void> 
     );
     renderStartupFailure(rootElement, diagnostic);
   }
+}
+
+export function captureCredentialInvitationToken(): string | undefined {
+  if (!window.location.hash.startsWith("#invite=")) return undefined;
+  const token = new URLSearchParams(window.location.hash.slice(1)).get("invite") ?? "";
+  window.history.replaceState(window.history.state, "",
+    `${window.location.pathname}${window.location.search}`
+  );
+  return token;
 }
 
 function resolveAndCanonicalizeApplicationRoute(): ApplicationRoute {

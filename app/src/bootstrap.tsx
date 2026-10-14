@@ -1,3 +1,4 @@
+import type { CredentialInvitation } from "./features/workspace/credential-invitation";
 import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
@@ -5,7 +6,7 @@ import { App } from "./App";
 import { readRuntimeConfig, type RuntimeConfig } from "./config/runtime-config";
 import type { WorkspacePorts } from "./features/workspace/workspace-ports";
 
-function applicationContent(workspacePorts: WorkspacePorts) {
+function applicationContent(workspacePorts: WorkspacePorts, invitation?: CredentialInvitation) {
   let runtimeConfig: RuntimeConfig;
   try {
     runtimeConfig = readRuntimeConfig();
@@ -29,16 +30,17 @@ function applicationContent(workspacePorts: WorkspacePorts) {
 
   return (
     <StrictMode>
-      <App runtimeConfig={runtimeConfig} workspacePorts={workspacePorts} />
+      <App runtimeConfig={runtimeConfig} workspacePorts={workspacePorts} invitation={invitation} />
     </StrictMode>
   );
 }
 
 export function mountApplication(
   rootElement: HTMLElement,
-  workspacePorts: WorkspacePorts
+  workspacePorts: WorkspacePorts,
+  invitation?: CredentialInvitation
 ): Root {
   const root = createRoot(rootElement);
-  root.render(applicationContent(workspacePorts));
+  root.render(applicationContent(workspacePorts, invitation));
   return root;
 }

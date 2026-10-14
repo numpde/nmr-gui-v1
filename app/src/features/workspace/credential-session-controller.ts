@@ -78,7 +78,8 @@ export type CredentialSessionController = PublicStateController & Readonly<{
   ) => CredentialImportWorkflow | undefined;
   completeImport: (
     attempt: CredentialImportAttempt,
-    imported: ImportedSigningCredential
+    imported: ImportedSigningCredential,
+    reuseIdenticalCredential?: boolean
   ) => CredentialSessionChange | undefined;
   abandonActiveImport: () => void;
   installRestoredCredential: (
@@ -244,15 +245,20 @@ export function createCredentialSessionController(
 
   const completeImport = (
     attempt: CredentialImportAttempt,
-    imported: ImportedSigningCredential
+    imported: ImportedSigningCredential,
+    reuseIdenticalCredential = false
   ) => {
     const current = state.read();
     if (
       activeImportAttempt !== attempt ||
       current.importWorkflow.status !== "importing"
     ) return undefined;
-    const credential = admitSigningCredential(imported);
-    const revision = nextCredentialSessionRevision(current.revision);
+    const sameCredential = reuseIdenticalCredential && current.credential?.credentialId === imported.credentialId &&
+      current.credential.publicKeyFingerprint === imported.publicKeyFingerprint;
+    const credential = sameCredential ? current.credential! : admitSigningCredential(imported);
+    const revision = sameCredential
+      ? current.revision
+      : nextCredentialSessionRevision(current.revision);
     const change = sessionChange(
       "manual-import",
       current.credential,

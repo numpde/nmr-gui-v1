@@ -1,3 +1,4 @@
+import type { CredentialInvitation } from "./features/workspace/credential-invitation";
 import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
@@ -15,7 +16,8 @@ const MINIMUM_REFRESH_DURATION_MS = 300;
 
 export function mountColumnWorkspace(
   rootElement: HTMLElement,
-  workspacePorts: WorkspacePorts
+  workspacePorts: WorkspacePorts,
+  invitation?: CredentialInvitation
 ): Root {
   document.title = "Workspace";
   const runtimeConfig = readRuntimeConfig();
@@ -26,6 +28,7 @@ export function mountColumnWorkspace(
         <ColumnWorkspaceApplication
           runtimeConfig={runtimeConfig}
           workspacePorts={workspacePorts}
+          invitation={invitation}
         />
       </GuiUpdateProvider>
     </StrictMode>
@@ -35,15 +38,18 @@ export function mountColumnWorkspace(
 
 export function ColumnWorkspaceApplication({
   runtimeConfig,
-  workspacePorts
+  workspacePorts,
+  invitation
 }: Readonly<{
   runtimeConfig: ApiRuntimeConfig;
   workspacePorts: WorkspacePorts;
+  invitation?: CredentialInvitation | undefined;
 }>) {
   return (
     <div className="column-workspace-root">
       <WorkspaceRecoveryBoundary label="Workspace">
         <Workspace
+          invitation={invitation}
           automaticallyReadCreatedJob
           importedCredentialRetention="remember"
           minimumReadDurationMs={MINIMUM_REFRESH_DURATION_MS}

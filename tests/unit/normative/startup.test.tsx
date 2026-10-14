@@ -13,6 +13,25 @@ const contractDiagnostic =
   "API contract job-execution-attempt-list operation and schemas must keep the reviewed shapes.";
 
 describe("application startup", () => {
+  it("strips an invitation before asynchronous startup and passes only its clearable controller to the workspace", async () => {
+    window.history.replaceState(null, "", "/#invite=synthetic-startup-invitation");
+    const mountColumnWorkspace = vi.fn();
+    vi.doMock("../../../src/ui/theme", () => {
+      expect(window.location.hash).toBe("");
+      return { initTheme: vi.fn() };
+    });
+    vi.doMock(browserCompositionPath, () => ({ BROWSER_WORKSPACE_PORTS: {} }));
+    vi.doMock(columnBootstrapPath, () => ({ mountColumnWorkspace }));
+    const { startApplication } = await import("../../../src/startup");
+    await startApplication(appendRoot());
+    expect(window.location.pathname).toBe("/v1b");
+    expect(mountColumnWorkspace).toHaveBeenCalledOnce();
+    const invitation = mountColumnWorkspace.mock.calls[0]?.[2];
+    expect(invitation.read()).toEqual({ status: "pending" });
+    invitation.dismiss();
+    expect(invitation.read()).toEqual({ status: "closed" });
+  });
+
   afterEach(() => {
     document.body.replaceChildren();
     document.title = "";

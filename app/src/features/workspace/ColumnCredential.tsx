@@ -1,3 +1,4 @@
+import { CredentialInvitationCard } from "./CredentialInvitationCard";
 import {
   forwardRef,
   type RefObject
@@ -174,6 +175,7 @@ export const ColumnCredential = forwardRef<
           </DetailFacts>
         </InteractiveCard>
       ))}
+      <CredentialInvitationCard identity={identity} commands={commands} />
       {loadingLabel === null ? null : (
         <ColumnStateIndicator kind="loading" label={loadingLabel} />
       )}
@@ -184,7 +186,7 @@ export const ColumnCredential = forwardRef<
       identity.persistence.source === "read" ? (
         <p role="alert">{identity.persistence.message}</p>
       ) : null}
-      {credential !== null && !importOpen ? null : (
+      {identity.invitation && identity.invitation.status !== "closed" || credential !== null && !importOpen ? null : (
         <>
           <FilePicker
             ref={fileInputRef}

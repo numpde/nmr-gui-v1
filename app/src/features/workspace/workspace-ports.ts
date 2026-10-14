@@ -1,4 +1,5 @@
 import type { UploadDownloadOpening } from "./upload-download-target";
+import type { runInvitationAcceptance } from "../../api/invitation-acceptance";
 import type { runUploadDescriptionUpdate } from "../../api/upload-description-update";
 import type { runUploadDownloadAccess } from "../../api/upload-download";
 import type { runUploadRead } from "../../api/upload-read";
@@ -42,6 +43,7 @@ type WorkspaceRunner<Runner> = Runner extends (
   : never;
 
 export type WorkspacePorts = Readonly<{
+  runInvitationAcceptance: WorkspaceRunner<typeof runInvitationAcceptance>;
   importClientSigningJson: (
     jsonText: ByteBoundedClientSigningDocumentText
   ) => Promise<ImportedSigningCredential>;

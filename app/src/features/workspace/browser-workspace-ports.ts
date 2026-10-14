@@ -1,4 +1,5 @@
 import { runUploadDescriptionUpdate } from "../../api/upload-description-update";
+import { runInvitationAcceptance } from "../../api/invitation-acceptance";
 import { runUploadDownloadAccess } from "../../api/upload-download";
 import { openUploadDownload } from "./browser-upload-download";
 import { runUploadRead } from "../../api/upload-read";
@@ -35,6 +36,7 @@ import {
 import type { WorkspacePorts } from "./workspace-ports";
 
 export const BROWSER_WORKSPACE_PORTS = Object.freeze({
+  runInvitationAcceptance,
   importClientSigningJson,
   rememberedSigningCredentialStore: browserRememberedSigningCredentialStore,
   buildSigningMaterial: buildRfc9421SigningMaterial,

@@ -1,3 +1,4 @@
+import { type CredentialInvitation, CLOSED_INVITATION, subscribeWithoutInvitation } from "./credential-invitation";
 import { uploadDeletionIsBlocked, uploadDescriptionBlocksRead } from "./upload-operation-admission";
 import { useUploadDeletionController } from "./use-upload-deletion-controller";
 import { createUploadDeletionCoordinator } from "./coordinators/upload-deletion-coordinator";
@@ -24,7 +25,8 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
-  useState
+  useState,
+  useSyncExternalStore
 } from "react";
 
 import {
@@ -260,6 +262,7 @@ import {
 } from "../../ui/notification-queue";
 
 type WorkspaceProps = {
+  invitation?: CredentialInvitation | undefined;
   automaticallyReadCreatedJob?: boolean;
   importedCredentialRetention: "session-only" | "remember";
   minimumReadDurationMs?: number;
@@ -273,6 +276,7 @@ type WorkspaceProps = {
 type SigningReadiness = "credential-required" | "https-required" | "ready";
 
 export function Workspace({
+  invitation,
   automaticallyReadCreatedJob = false,
   importedCredentialRetention,
   minimumReadDurationMs = 0,
@@ -282,6 +286,10 @@ export function Workspace({
   workspacePorts,
   view: View
 }: WorkspaceProps) {
+  const invitationState = useSyncExternalStore(
+    invitation?.subscribe ?? subscribeWithoutInvitation,
+    invitation?.read ?? (() => CLOSED_INVITATION)
+  );
   const [notifications, setNotifications] = useState<
     readonly Notification[]
   >([]);
@@ -1900,6 +1908,7 @@ export function Workspace({
       rememberedCredentials: rememberedSigningCredentialFacts(
         credentialPersistence.rememberedCredentials
       ),
+      invitation: invitationState,
       importWorkflow: credentialSession.importWorkflow,
       persistence: credentialPersistence.state,
       credentialChangeLocked,
@@ -2009,6 +2018,20 @@ export function Workspace({
       selectFile: (file) => void handleCredentialFileSelected(file),
       changeDraft: updateCredentialJsonDraft,
       pasteCredentialText: handleCredentialTextPaste,
+      activateInvitation: () => {
+        if (invitation === undefined || credentialChangeIsLocked() ||
+            credentialImportIsRunning(readCredentialSession().importWorkflow)) return;
+        void invitation.activate(
+          (token) => ports.runInvitationAcceptance({ apiOrigin: apiClient.origin, token }),
+          credentialImportRuntime.importFrom
+        );
+      },
+      dismissInvitation: () => {
+        const pending = invitation?.read();
+        if (pending?.status !== "pending") return;
+        invitation?.dismiss();
+        if (pending.error !== undefined) credentialImportRuntime.cancel();
+      },
       importDraft: importCredentialJsonDraft,
       cancelImport: cancelCredentialImport,
       verifyAuthentication: authenticationVerificationCoordinator.verify

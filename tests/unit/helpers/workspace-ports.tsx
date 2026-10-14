@@ -87,6 +87,7 @@ function inertCredentialStore(): RememberedSigningCredentialStore {
 
 function baseTestWorkspacePorts(): WorkspacePorts {
   return {
+    runInvitationAcceptance: async () => unavailablePort("runInvitationAcceptance"),
     importClientSigningJson,
     rememberedSigningCredentialStore: inertCredentialStore(),
     buildSigningMaterial: buildRfc9421SigningMaterial,
