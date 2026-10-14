@@ -17,6 +17,35 @@ async function installDeploymentSignal(context, current) {
   await context.route(`${loaded.nmrApiOrigin}/**`, route => route.abort());
 }
 
+async function rememberViewerUser(context) {
+  const page = await context.newPage();
+  await page.route(`${origin}/runtime-config.json`, route => route.fulfill({
+    contentType: "application/json", body: JSON.stringify(loaded)
+  }));
+  await page.goto(`${origin}/v1b`, { waitUntil: "networkidle" });
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  await page.getByRole("textbox", { name: "Credential JSON", exact: true }).fill(JSON.stringify({
+    schema_id: "nmr.user.private_signing_credential.v2", algorithm: "ed25519",
+    principal_ref: "principal:user:update-proof", credential_ref: viewerPath.split("#credential=")[1],
+    public_key_spki_der_b64: publicKey.export({ format: "der", type: "spki" }).toString("base64"),
+    private_key_pkcs8_pem: privateKey.export({ format: "pem", type: "pkcs8" })
+  }));
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.waitForFunction(async () => {
+    const db = await new Promise(resolve => {
+      const request = indexedDB.open("nmr-gui-v1");
+      request.onsuccess = () => resolve(request.result);
+    });
+    const saved = await new Promise(resolve => {
+      const request = db.transaction("remembered-signing-credentials").objectStore("remembered-signing-credentials").get("client-signing");
+      request.onsuccess = () => resolve(request.result?.credentials?.length === 1);
+    });
+    db.close();
+    return saved;
+  });
+  await page.close();
+}
+
 // Real production bootstrap and shared toast; only the deployment signal and
 // unavailable API are controlled. The loaded document stays on revision A.
 for (const browserType of workspaceBrowsers) {
@@ -68,6 +97,7 @@ for (const browserType of workspaceBrowsers) {
       assert.equal(await freshPage.locator('[data-tone="info"]').count(), 0);
       const newSession = await browser.newContext();
       await installDeploymentSignal(newSession, () => current);
+      await rememberViewerUser(newSession);
       const newPage = await newSession.newPage();
       await newPage.goto(`${origin}${viewerPath}`, { waitUntil: "networkidle" });
       await newPage.locator('[data-tone="info"]').waitFor();
@@ -79,6 +109,7 @@ for (const browserType of workspaceBrowsers) {
       const context = await browser.newContext();
       let current = loaded;
       await installDeploymentSignal(context, () => current);
+      await rememberViewerUser(context);
       // Firefox can release a Web Lock before another content process receives
       // its cookie update. Keep each document's snapshot local to its own writes.
       await context.addInitScript(() => {

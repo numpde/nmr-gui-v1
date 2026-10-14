@@ -161,11 +161,13 @@ replace_exact_occurrences "$api_repo/Makefile" \
   nmr_api_edge_dev_local "$network" 1
 replace_exact_occurrences "$api_repo/Makefile" \
   nmr-api-v1-dev-local "$api_project" 2
-if [ "$(git -C "$api_repo" diff --name-only)" != "$(printf '%s\n' Makefile integration/nmr_edge.v1.json)" ]; then
+# Invitations and their fixture issuer must share an explicit deployment profile.
+sed -i '/^  NMR_API_DEV_PGHOST: postgres$/a\  NMR_USER_CREDENTIAL_PROFILE: dev-local' "$api_repo/compose/dev.shared.yml"
+if [ "$(git -C "$api_repo" diff --name-only)" != "$(printf '%s\n' Makefile compose/dev.shared.yml integration/nmr_edge.v1.json)" ]; then
   printf '%s\n' "Disposable API adaptation changed an unexpected file." >&2
   exit 2
 fi
-git -C "$api_repo" add -- Makefile integration/nmr_edge.v1.json
+git -C "$api_repo" add -- Makefile compose/dev.shared.yml integration/nmr_edge.v1.json
 git -C "$api_repo" \
   -c user.name=nmr-gui-signed-lifecycle \
   -c user.email=nmr-gui-signed-lifecycle@example.invalid \

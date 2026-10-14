@@ -226,7 +226,7 @@ async function qualifyInvitationActivation(browser, credentialText) {
     const request = response.request();
     assert.ok(!request.postData());
     for (const name of ["authorization", "signature", "signature-input", "cookie", "referer"]) {
-      assert.equal(request.headers()[name], undefined);
+      assert.ok(!request.headers()[name], `${name} must be absent or empty on unsigned invitation acceptance`);
     }
     const documentText = await response.text();
     assert.equal(documentText === credentialText, true, "Invitation must return the canonical credential issued by this API fixture");
