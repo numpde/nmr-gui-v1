@@ -25,7 +25,7 @@ async function savedCredentials(page) {
     });
     try {
       return await new Promise((resolve, reject) => {
-        const request = db.transaction("remembered-v2-credentials").objectStore("remembered-v2-credentials").get("client-signing");
+        const request = db.transaction("remembered-signing-credentials").objectStore("remembered-signing-credentials").get("client-signing");
         request.onsuccess = () => resolve(request.result?.credentials?.map(item => item.credentialId) ?? []);
         request.onerror = () => reject(new Error("Credential records could not be read."));
       });
@@ -34,7 +34,7 @@ async function savedCredentials(page) {
 }
 
 for (const browserType of workspaceBrowsers) {
-  test(`${browserType.name()}: an accepted v1 response explains the version failure and preserves the pending invitation`, { timeout: 30_000 }, async () => {
+  test(`${browserType.name()}: an accepted unsupported response explains the format failure and preserves the pending invitation`, { timeout: 30_000 }, async () => {
     const browser = await browserType.launch();
     try {
       const page = await browser.newPage({ viewport: { width: 320, height: 800 } });
@@ -43,7 +43,7 @@ for (const browserType of workspaceBrowsers) {
       await page.route(`${api}/invite/**`, route => {
         requests++;
         return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
-          ...JSON.parse(credential("unsupported")), schema_id: "nmr.user.private_signing_credential.v1"
+          ...JSON.parse(credential("unsupported")), schema_id: "nmr.user.private_signing_credential.v99"
         }) });
       });
       await page.goto(`${gui}/#invite=${token}`, { waitUntil: "networkidle" });
@@ -53,7 +53,7 @@ for (const browserType of workspaceBrowsers) {
       await message.waitFor();
       const text = await message.innerText();
       assert.match(text, /The API accepted the invitation/);
-      assert.match(text, /This credential document is not v2/);
+      assert.match(text, /This credential document has an unsupported schema/);
       assert.match(text, /Ask the sender.*dismiss this invitation card/s);
       assert.equal(text.includes(token), false);
       assert.equal(requests, 1);
@@ -72,7 +72,8 @@ for (const browserType of workspaceBrowsers) {
       page.setDefaultTimeout(10_000);
       const token = randomBytes(32).toString("base64url");
       const document = credential("invited");
-      const prior = credential("existing");
+      const prior = JSON.stringify({ ...JSON.parse(credential("existing")),
+        schema_id: "nmr.user.private_signing_credential.v1", credential_ref: "credential:user:existing:initial" });
       const messages = [];
       page.on("console", message => messages.push(message.text()));
       page.on("pageerror", error => messages.push(error.message));
@@ -116,7 +117,7 @@ for (const browserType of workspaceBrowsers) {
         return await new Promise(resolve => {
           request.onsuccess = () => {
             const db = request.result;
-            const read = db.transaction("remembered-v2-credentials").objectStore("remembered-v2-credentials").get("client-signing");
+            const read = db.transaction("remembered-signing-credentials").objectStore("remembered-signing-credentials").get("client-signing");
             read.onsuccess = () => { db.close(); resolve(read.result?.credentials?.length === 1); };
           };
         });
@@ -151,7 +152,7 @@ for (const browserType of workspaceBrowsers) {
         const request = indexedDB.open("nmr-gui-v1");
         return await new Promise(resolve => { request.onsuccess = () => {
           const db = request.result;
-          const read = db.transaction("remembered-v2-credentials").objectStore("remembered-v2-credentials").get("client-signing");
+          const read = db.transaction("remembered-signing-credentials").objectStore("remembered-signing-credentials").get("client-signing");
           read.onsuccess = () => { db.close(); resolve(read.result?.credentials?.length === 2); };
         }; });
       });
@@ -189,4 +190,78 @@ for (const browserType of workspaceBrowsers) {
       assert.equal(requests.length, 0);
     } finally { await browser.close(); }
   });
+}
+
+for (const browserType of workspaceBrowsers) {
+  for (const previousVersion of [3, 4, 5]) {
+    test(`${browserType.name()}: restores usable v1 credentials from storage v${previousVersion} alongside saved v2`, { timeout: 30_000 }, async () => {
+      const browser = await browserType.launch();
+      try {
+        const page = await browser.newPage();
+        await page.goto(gui, { waitUntil: "networkidle" });
+        const legacy = JSON.parse(credential("legacy"));
+        legacy.schema_id = "nmr.user.private_signing_credential.v1";
+        legacy.credential_ref = "credential:user:legacy:initial";
+        const modern = JSON.parse(credential("modern"));
+        const before = await page.evaluate(async ({ legacy, modern, previousVersion, api }) => {
+          const done = request => new Promise((resolve, reject) => {
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(new Error("Fixture storage operation failed."));
+          });
+          await done(indexedDB.deleteDatabase("nmr-gui-v1"));
+          const request = indexedDB.open("nmr-gui-v1", previousVersion);
+          request.onupgradeneeded = () => {
+            request.result.createObjectStore("remembered-credentials", { keyPath: "key" });
+            if (previousVersion === 5) request.result.createObjectStore("remembered-v2-credentials", { keyPath: "key" });
+          };
+          const db = await done(request);
+          async function stored(document) {
+            const pem = document.private_key_pkcs8_pem.replace(/-----[^\n]+-----/g, "").replace(/\s/g, "");
+            const key = await crypto.subtle.importKey("pkcs8", Uint8Array.from(atob(pem), c => c.charCodeAt(0)), "Ed25519", false, ["sign"]);
+            const publicBytes = Uint8Array.from(atob(document.public_key_spki_der_b64), c => c.charCodeAt(0));
+            const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", publicBytes));
+            const fingerprint = btoa(String.fromCharCode(...digest)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+            return { apiOrigin: api, credentialId: document.credential_ref, principalRef: document.principal_ref,
+              publicKeyFingerprint: fingerprint, signingKey: key };
+          }
+          const old = await stored(legacy);
+          const current = await stored(modern);
+          const stores = previousVersion === 5 ? ["remembered-credentials", "remembered-v2-credentials"] : ["remembered-credentials"];
+          const transaction = db.transaction(stores, "readwrite");
+          const completion = new Promise((resolve, reject) => {
+            transaction.oncomplete = resolve;
+            transaction.onabort = () => reject(new Error("Fixture transaction failed."));
+          });
+          transaction.objectStore("remembered-credentials").put(previousVersion === 3
+            ? { key: "client-signing", version: 3, revision: 7, remembered: old }
+            : { key: "client-signing", version: 4, revision: 7, credentials: [old] });
+          if (previousVersion === 5) transaction.objectStore("remembered-v2-credentials").put({
+            key: "client-signing", version: 5, revision: 2, credentials: [current] });
+          await completion;
+          const signature = await crypto.subtle.sign("Ed25519", old.signingKey, new TextEncoder().encode("migration-proof"));
+          db.close();
+          return Array.from(new Uint8Array(signature));
+        }, { legacy, modern, previousVersion, api });
+        await page.reload({ waitUntil: "networkidle" });
+        await page.getByText("principal:user:legacy", { exact: true }).waitFor();
+        await page.getByText("Credential (v1)", { exact: true }).waitFor();
+        const after = await page.evaluate(async () => {
+          const db = await new Promise(resolve => { const r = indexedDB.open("nmr-gui-v1"); r.onsuccess = () => resolve(r.result); });
+          const envelope = await new Promise(resolve => {
+            const r = db.transaction("remembered-signing-credentials").objectStore("remembered-signing-credentials").get("client-signing");
+            r.onsuccess = () => resolve(r.result);
+          });
+          const old = envelope.credentials.find(item => item.credentialId === "credential:user:legacy:initial");
+          const signature = await crypto.subtle.sign("Ed25519", old.signingKey, new TextEncoder().encode("migration-proof"));
+          db.close();
+          return { ids: envelope.credentials.map(item => item.credentialId), signature: Array.from(new Uint8Array(signature)), extractable: old.signingKey.extractable };
+        });
+        assert.deepEqual(after.signature, before);
+        assert.equal(after.extractable, false);
+        assert.deepEqual(after.ids.sort(), (previousVersion === 5 ? [legacy.credential_ref, modern.credential_ref] : [legacy.credential_ref]).sort());
+        await page.reload({ waitUntil: "networkidle" });
+        assert.equal((await savedCredentials(page)).length, previousVersion === 5 ? 2 : 1);
+      } finally { await browser.close(); }
+    });
+  }
 }

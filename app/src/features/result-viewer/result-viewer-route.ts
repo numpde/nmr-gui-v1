@@ -5,7 +5,7 @@ import {
 import type { AnalysisResultRef } from "../../api/analysis-result-ref";
 import type { JobRef } from "../../api/job-ref";
 import {
-  USER_SIGNING_IMPORT_CONTRACT,
+  matchesSigningCredentialRef,
   type CredentialRef
 } from "../../auth/user-signing-import-contract";
 
@@ -45,7 +45,7 @@ function credentialRefFromHash(hash: string): CredentialRef | undefined {
   const credentialRef = parameters.get("credential");
   return [...parameters.keys()].length === 1 &&
     credentialRef !== null &&
-    USER_SIGNING_IMPORT_CONTRACT.credentialRef.matches(credentialRef)
+    matchesSigningCredentialRef(credentialRef)
       ? credentialRef
       : undefined;
 }

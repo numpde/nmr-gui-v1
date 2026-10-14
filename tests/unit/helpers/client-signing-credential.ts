@@ -4,7 +4,7 @@ import {
 } from "../../../src/auth/client-signing-credential";
 import {
   type CredentialRef,
-  USER_SIGNING_IMPORT_CONTRACT
+  matchesSigningCredentialRef
 } from "../../../src/auth/user-signing-import-contract";
 
 export const CLIENT_SIGNING_PRIVATE_KEY_PEM = `-----BEGIN PRIVATE KEY-----
@@ -19,7 +19,7 @@ export const CLIENT_SIGNING_CREDENTIAL_ID = credentialRef(
 export const CLIENT_SIGNING_PRINCIPAL_REF = "principal:user:test-user";
 
 export function credentialRef(value: unknown): CredentialRef {
-  if (!USER_SIGNING_IMPORT_CONTRACT.credentialRef.matches(value)) {
+  if (!matchesSigningCredentialRef(value)) {
     throw new Error("Invalid test CredentialRef fixture.");
   }
   return value;

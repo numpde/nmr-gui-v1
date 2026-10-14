@@ -18,6 +18,7 @@ target_contract="$target_root/api-contract"
 target_generated="$target_root/app/src/generated/nmr-api"
 public_snapshot=nmr_api_public.v1.json
 signing_snapshot=user_private_signing.v2.schema.json
+legacy_signing_snapshot=user_private_signing.v1.schema.json
 publication_started=0
 current_temporary=
 
@@ -35,17 +36,17 @@ done
 [ "$(realpath "$candidate_root")" != "$(realpath "$target_root")" ] || \
   fail 'API contract candidate and target roots must differ.'
 
-for snapshot in "$public_snapshot" "$signing_snapshot"; do
+for snapshot in "$public_snapshot" "$signing_snapshot" "$legacy_signing_snapshot"; do
   [ -f "$candidate_contract/$snapshot" ] && [ ! -L "$candidate_contract/$snapshot" ] || \
     fail "API contract candidate is missing $snapshot."
 done
 
 unexpected_contract="$({ find "$candidate_contract" -mindepth 1 -maxdepth 1 \
-  ! -name "$public_snapshot" ! -name "$signing_snapshot" -print -quit; } 2>/dev/null)"
+  ! -name "$public_snapshot" ! -name "$signing_snapshot" ! -name "$legacy_signing_snapshot" -print -quit; } 2>/dev/null)"
 [ -z "$unexpected_contract" ] || \
   fail "API contract candidate contains an unexpected snapshot entry: $unexpected_contract"
 unexpected_target_contract="$({ find "$target_contract" -mindepth 1 -maxdepth 1 \
-  ! -name "$public_snapshot" ! -name "$signing_snapshot" -print -quit; } 2>/dev/null)"
+  ! -name "$public_snapshot" ! -name "$signing_snapshot" ! -name "$legacy_signing_snapshot" -print -quit; } 2>/dev/null)"
 [ -z "$unexpected_target_contract" ] || \
   fail "API contract target contains an unexpected snapshot entry: $unexpected_target_contract"
 
@@ -98,6 +99,7 @@ replace_file() {
 
 replace_file "$candidate_contract/$public_snapshot" "$target_contract/$public_snapshot"
 replace_file "$candidate_contract/$signing_snapshot" "$target_contract/$signing_snapshot"
+replace_file "$candidate_contract/$legacy_signing_snapshot" "$target_contract/$legacy_signing_snapshot"
 
 for source in "$candidate_generated"/*; do
   replace_file "$source" "$target_generated/$(basename "$source")"
@@ -112,7 +114,7 @@ for target in "$target_generated"/*; do
   fi
 done
 
-for snapshot in "$public_snapshot" "$signing_snapshot"; do
+for snapshot in "$public_snapshot" "$signing_snapshot" "$legacy_signing_snapshot"; do
   cmp -s "$candidate_contract/$snapshot" "$target_contract/$snapshot" || \
     fail "Published API contract snapshot does not match the candidate: $snapshot"
 done

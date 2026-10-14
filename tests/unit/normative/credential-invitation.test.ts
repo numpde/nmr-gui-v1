@@ -33,9 +33,9 @@ function setup() {
 }
 
 describe("credential invitations", () => {
-  it("reports confirmed acceptance and the v1 rejection reason without retrying automatically", async () => {
+  it("reports confirmed acceptance and the unsupported format reason without retrying automatically", async () => {
     const fetch = vi.fn(async () => new Response(clientSigningJson({
-      schema_id: "nmr.user.private_signing_credential.v1"
+      schema_id: "nmr.user.private_signing_credential.v99"
     })));
     vi.stubGlobal("fetch", fetch);
     const { invitation, runtime } = setup();
@@ -44,7 +44,7 @@ describe("credential invitations", () => {
       status: "pending", error: expect.stringContaining("The API accepted the invitation")
     });
     const message = JSON.stringify(invitation.read());
-    expect(message).toContain("This credential document is not v2");
+    expect(message).toContain("This credential document has an unsupported schema");
     expect(message).toContain("Ask the sender");
     expect(message).toContain("dismiss this invitation card");
     expect(message).not.toContain(token);

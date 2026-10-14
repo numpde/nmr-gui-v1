@@ -41,6 +41,9 @@ const userSigningSnapshotPath = resolve(
 const userSigningModel = buildUserSigningContractModel(
   JSON.parse(await readFile(userSigningSnapshotPath, "utf8"))
 );
+const legacyUserSigningModel = buildUserSigningContractModel(
+  JSON.parse(await readFile(resolve(dirname(snapshotPath), "user_private_signing.v1.schema.json"), "utf8"))
+);
 const generatedTypes = `${astToString(
   await openapiTS(projectOpenApiForTypeGeneration(snapshot), { alphabetize: true })
 ).trimEnd()}\n`;
@@ -56,7 +59,9 @@ userSigningAjv.addSchema(
   userSigningModel.validator.schema,
   userSigningModel.validator.schemaId
 );
+userSigningAjv.addSchema(legacyUserSigningModel.validator.schema, legacyUserSigningModel.validator.schemaId);
 const outputs = new Map([
+  ["user-signing-v1-contract.ts", renderUserSigningContract(legacyUserSigningModel.facts, legacyUserSigningModel.validator.exportName)],
   ["public-api.d.ts", generatedTypes],
   ["root-contract.ts", renderRootContract(model.root)],
   ["user-signing-contract.ts", renderUserSigningContract(
@@ -97,6 +102,13 @@ validatorDescriptors.push({
   exportName: userSigningModel.validator.exportName,
   moduleName: validatorModuleBasename(userSigningModel.validator.exportName),
   schemaId: userSigningModel.validator.schemaId
+});
+validatorDescriptors.push({
+  ajv: userSigningAjv,
+  declaration: renderInlineValidatorDeclaration(legacyUserSigningModel.validator.exportName, legacyUserSigningModel.validator),
+  exportName: legacyUserSigningModel.validator.exportName,
+  moduleName: validatorModuleBasename(legacyUserSigningModel.validator.exportName),
+  schemaId: legacyUserSigningModel.validator.schemaId
 });
 const validatorNames = validatorDescriptors.map(({ exportName }) => exportName);
 if (new Set(validatorNames).size !== validatorNames.length) {

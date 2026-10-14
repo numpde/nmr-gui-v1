@@ -31,6 +31,12 @@ describe("result viewer route", () => {
     expect(parseResultViewerRoute(window.location)).toEqual(route);
   });
 
+  it("retains existing v1 credential identities in viewer links", () => {
+    const legacyRoute = { ...route, credentialRef: credentialRef("credential:user:test-user:initial") };
+    window.history.replaceState(null, "", buildResultViewerHref(legacyRoute));
+    expect(parseResultViewerRoute(window.location)).toEqual(legacyRoute);
+  });
+
   it.each([
     ["missing credential", `/v1b/jobs/job:one/analysis-results/${route.analysisResultRef}`],
     ["extra fragment field", `${buildResultViewerHref(route)}&extra=1`],

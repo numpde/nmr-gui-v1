@@ -86,6 +86,8 @@ NMR_API_PUBLIC_CONTRACT_ARTIFACT = nmr_api/public/openapi/openapi.v1.json
 NMR_API_SIGNING_CONTRACT_ARTIFACT = nmr_api/security/user_private_signing_schema/user_private_signing.v2.schema.json
 GUI_PUBLIC_CONTRACT_SNAPSHOT = api-contract/nmr_api_public.v1.json
 GUI_SIGNING_CONTRACT_SNAPSHOT = api-contract/user_private_signing.v2.schema.json
+NMR_API_LEGACY_SIGNING_CONTRACT_ARTIFACT = nmr_api/security/user_private_signing_schema/user_private_signing.v1.schema.json
+GUI_LEGACY_SIGNING_CONTRACT_SNAPSHOT = api-contract/user_private_signing.v1.schema.json
 API_CONTRACT_ARTIFACT_PUBLISHER = docker/operations/publish-api-contract-artifacts.sh
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
 LOCAL_DOCKER_LOCK = docker/operations/with-local-docker-lock.py
@@ -1624,6 +1626,7 @@ __api-contract/update-from-api-repo:
 	mkdir -p "$$candidate_contract" "$$candidate_generated"; \
 	public_snapshot_tmp="$$candidate_contract/$(notdir $(GUI_PUBLIC_CONTRACT_SNAPSHOT))"; \
 	credential_snapshot_tmp="$$candidate_contract/$(notdir $(GUI_SIGNING_CONTRACT_SNAPSHOT))"; \
+	legacy_credential_snapshot_tmp="$$candidate_contract/$(notdir $(GUI_LEGACY_SIGNING_CONTRACT_SNAPSHOT))"; \
 	cleanup() { \
 		status="$$?"; \
 		cleanup_status=0; \
@@ -1645,9 +1648,12 @@ __api-contract/update-from-api-repo:
 	git -C "$(NMR_API_REPO)" show \
 		"$$source_head:$(NMR_API_SIGNING_CONTRACT_ARTIFACT)" \
 		>"$$credential_snapshot_tmp"; \
+	git -C "$(NMR_API_REPO)" show \
+		"$$source_head:$(NMR_API_LEGACY_SIGNING_CONTRACT_ARTIFACT)" \
+		>"$$legacy_credential_snapshot_tmp"; \
 	chmod 0755 "$$candidate_dir" "$$candidate_contract" "$$candidate_dir/app" \
 		"$$candidate_dir/app/src" "$$candidate_dir/app/src/generated" "$$candidate_generated"; \
-	chmod 0644 "$$public_snapshot_tmp" "$$credential_snapshot_tmp"; \
+	chmod 0644 "$$public_snapshot_tmp" "$$credential_snapshot_tmp" "$$legacy_credential_snapshot_tmp"; \
 	$(COMPOSE_HOST_IDENTITY) \
 		API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_contract" \
 		API_CONTRACT_GENERATED_DIR="$(CURDIR)/$$candidate_generated" \
@@ -1680,6 +1686,7 @@ __api-contract/update-from-api-repo:
 	unchanged=1; \
 	cmp -s "$$public_snapshot_tmp" "$(GUI_PUBLIC_CONTRACT_SNAPSHOT)" || unchanged=0; \
 	cmp -s "$$credential_snapshot_tmp" "$(GUI_SIGNING_CONTRACT_SNAPSHOT)" || unchanged=0; \
+	cmp -s "$$legacy_credential_snapshot_tmp" "$(GUI_LEGACY_SIGNING_CONTRACT_SNAPSHOT)" || unchanged=0; \
 	[ "$$candidate_names" = "$$target_names" ] || unchanged=0; \
 	if [ "$$unchanged" -eq 1 ]; then \
 		for source in "$$candidate_generated"/*; do \
@@ -1740,7 +1747,18 @@ api-contract/check-from-api-repo:
 		printf '%s\n' 'Signing contract could not be read from $(NMR_API_REPO) HEAD.' >&2; \
 		exit 2; \
 	fi; \
+	git -C "$(NMR_API_REPO)" show \
+		"$$source_head:$(NMR_API_LEGACY_SIGNING_CONTRACT_ARTIFACT)" \
+		>"$$source_dir/legacy-signing-contract" || exit 2; \
 	contracts_differ=0; \
+	if [ -L "$(GUI_LEGACY_SIGNING_CONTRACT_SNAPSHOT)" ] || [ ! -f "$(GUI_LEGACY_SIGNING_CONTRACT_SNAPSHOT)" ]; then \
+		printf '%s\n' 'Legacy signing contract snapshot must be a regular nonsymlink file.' >&2; \
+		exit 2; \
+	fi; \
+	if ! cmp -s "$$source_dir/legacy-signing-contract" "$(GUI_LEGACY_SIGNING_CONTRACT_SNAPSHOT)"; then \
+		printf '%s\n' 'Legacy signing contract snapshot differs from API source HEAD.' >&2; \
+		contracts_differ=1; \
+	fi; \
 	if [ -L "$(GUI_PUBLIC_CONTRACT_SNAPSHOT)" ]; then \
 		printf '%s\n' 'Public API contract snapshot must be a regular nonsymlink file.' >&2; \
 		exit 2; \

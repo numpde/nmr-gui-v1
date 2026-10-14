@@ -2,14 +2,15 @@
 // credential import. Schema changes outside that supported contract fail before
 // browser code is generated.
 
-const SUPPORTED_SCHEMA_ID = "nmr.user.private_signing_credential.v2";
+const SUPPORTED_SCHEMA_IDS = new Map([
+  ["nmr.user.private_signing_credential.v1", "^credential:user:[a-z0-9]+(?:-[a-z0-9]+)*:initial(?![\\s\\S])"],
+  ["nmr.user.private_signing_credential.v2", "^credential:user:key:v1:[0-9a-f]{64}(?![\\s\\S])"]
+]);
 const SUPPORTED_ALGORITHM = "ed25519";
 const SUPPORTED_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema";
 const USER_ID_PATTERN = "[a-z0-9]+(?:-[a-z0-9]+)*";
 const USER_PRINCIPAL_REF_PATTERN =
   `^principal:user:${USER_ID_PATTERN}(?![\\s\\S])`;
-const USER_CREDENTIAL_REF_PATTERN =
-  "^credential:user:key:v1:[0-9a-f]{64}(?![\\s\\S])";
 const CONSUMED_DOCUMENT_FIELDS = [
   "schema_id",
   "principal_ref",
@@ -41,17 +42,18 @@ export function buildUserSigningContractModel(value) {
   const algorithm = exactStringConst(value.properties.algorithm);
   const credentialRef = readStringContract(value.properties.credential_ref);
   const principalRef = readStringContract(value.properties.principal_ref);
-  if (schemaId !== SUPPORTED_SCHEMA_ID || value.$id !== schemaId ||
+  if (!SUPPORTED_SCHEMA_IDS.has(schemaId) || value.$id !== schemaId ||
       algorithm !== SUPPORTED_ALGORITHM || credentialRef === undefined ||
       principalRef === undefined ||
-      credentialRef.pattern !== USER_CREDENTIAL_REF_PATTERN ||
+      credentialRef.pattern !== SUPPORTED_SCHEMA_IDS.get(schemaId) ||
       principalRef.pattern !== USER_PRINCIPAL_REF_PATTERN ||
       !hasNonEmptyStringSchema(value.properties.private_key_pkcs8_pem) ||
       !hasPublicKeySchema(value.properties.public_key_spki_der_b64)) {
     throw incompatibleContract();
   }
 
-  const validatorSchemaId = "urn:nmr-gui:generated:UserSigningCredentialDocument";
+  const versionSuffix = schemaId.endsWith(".v1") ? "V1" : "";
+  const validatorSchemaId = `urn:nmr-gui:generated:UserSigningCredentialDocument${versionSuffix}`;
   return Object.freeze({
     facts: Object.freeze({
       algorithm,
@@ -61,7 +63,7 @@ export function buildUserSigningContractModel(value) {
       schemaId
     }),
     validator: Object.freeze({
-      exportName: "validateUserSigningCredentialDocument",
+      exportName: `validateUserSigningCredentialDocument${versionSuffix}`,
       schemaId: validatorSchemaId,
       schema: {
         $id: validatorSchemaId,

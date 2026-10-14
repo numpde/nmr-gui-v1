@@ -1,5 +1,7 @@
 import { userSigningContract } from "../generated/nmr-api/user-signing-contract";
 
+import { userSigningContract as legacyUserSigningContract } from "../generated/nmr-api/user-signing-v1-contract";
+
 type UserSigningImportContract = Readonly<{
   algorithm: string;
   credentialRef: StringContract<CredentialRef>;
@@ -34,30 +36,42 @@ export type UserSigningIdentity = Readonly<{
   principalRef: string;
 }>;
 
-const credentialRef = stringContract<CredentialRef>(userSigningContract.credentialRef);
-const principalRef = stringContract<string>(userSigningContract.principalRef);
+export const USER_SIGNING_IMPORT_CONTRACT = importContract(userSigningContract);
+export const LEGACY_USER_SIGNING_IMPORT_CONTRACT = importContract(legacyUserSigningContract);
 
-export const USER_SIGNING_IMPORT_CONTRACT: UserSigningImportContract =
-  Object.freeze({
-    algorithm: userSigningContract.algorithm,
+export function userSigningImportContract(schemaId: unknown): UserSigningImportContract | undefined {
+  return [USER_SIGNING_IMPORT_CONTRACT, LEGACY_USER_SIGNING_IMPORT_CONTRACT]
+    .find(contract => contract.schemaId === schemaId);
+}
+
+export function isLegacySigningCredentialRef(value: unknown): value is CredentialRef {
+  return LEGACY_USER_SIGNING_IMPORT_CONTRACT.credentialRef.matches(value);
+}
+
+export function matchesSigningCredentialRef(value: unknown): value is CredentialRef {
+  return USER_SIGNING_IMPORT_CONTRACT.credentialRef.matches(value) || isLegacySigningCredentialRef(value);
+}
+
+function importContract(facts: typeof userSigningContract | typeof legacyUserSigningContract): UserSigningImportContract {
+  const credentialRef = stringContract<CredentialRef>(facts.credentialRef);
+  const principalRef = stringContract<string>(facts.principalRef);
+  return Object.freeze({
+    ...facts,
     credentialRef,
-    consumedDocumentKeys: Object.freeze([
-      ...userSigningContract.consumedDocumentKeys
-    ]),
-    matchesIdentity: (
-      candidate: UserSigningIdentityCandidate
-    ): candidate is UserSigningIdentity =>
-      credentialRef.matches(candidate.credentialRef) &&
-      principalRef.matches(candidate.principalRef),
     principalRef,
-    schemaId: userSigningContract.schemaId,
-    validateDocument: userSigningContract.validateDocument
+    matchesIdentity: (candidate: UserSigningIdentityCandidate): candidate is UserSigningIdentity =>
+      credentialRef.matches(candidate.credentialRef) &&
+      principalRef.matches(candidate.principalRef) &&
+      (facts.schemaId !== legacyUserSigningContract.schemaId ||
+        candidate.credentialRef === `credential:user:${candidate.principalRef.slice("principal:user:".length)}:initial`)
   });
+}
 
 export function matchesUserSigningIdentity(
   candidate: UserSigningIdentityCandidate
 ): candidate is UserSigningIdentity {
-  return USER_SIGNING_IMPORT_CONTRACT.matchesIdentity(candidate);
+  return USER_SIGNING_IMPORT_CONTRACT.matchesIdentity(candidate) ||
+    LEGACY_USER_SIGNING_IMPORT_CONTRACT.matchesIdentity(candidate);
 }
 
 function stringContract<Value extends string>(

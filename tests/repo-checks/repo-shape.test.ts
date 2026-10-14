@@ -1022,7 +1022,8 @@ describe("repository shape", () => {
           ["app/src/auth/rfc9421-signing.ts", ["app/src/generated/nmr-api/root-contract"]],
           ["app/src/auth/timestamp.ts", ["app/src/generated/nmr-api/root-contract"]],
           ["app/src/auth/user-signing-import-contract.ts", [
-            "app/src/generated/nmr-api/user-signing-contract"
+            "app/src/generated/nmr-api/user-signing-contract",
+            "app/src/generated/nmr-api/user-signing-v1-contract"
           ]]
         ]);
         expect(generatedImports).toEqual(allowed.get(relativePath));
@@ -2646,6 +2647,7 @@ describe("repository shape", () => {
   it("does not copy API contract snapshots under app", () => {
     expect(listDir("api-contract")).toEqual([
       "nmr_api_public.v1.json",
+      "user_private_signing.v1.schema.json",
       "user_private_signing.v2.schema.json"
     ]);
     for (const relativePath of walk("app")) {
@@ -2991,8 +2993,8 @@ describe("repository shape", () => {
       makeRecipeLinesForTarget(makefile, "_tests/unit").join("\n")
     ).toContain('API_CONTRACT_SOURCE_DIR="$(CURDIR)/api-contract"');
     expect(apiContractRecipe).toContain("artifact_state() {");
-    expect(apiContractRecipe.match(/\$\$source_head:/g)).toHaveLength(2);
-    expect(apiContractCheckRecipe.match(/\$\$source_head:/g)).toHaveLength(2);
+    expect(apiContractRecipe.match(/\$\$source_head:/g)).toHaveLength(3);
+    expect(apiContractCheckRecipe.match(/\$\$source_head:/g)).toHaveLength(3);
     expect(apiContractRecipe).toContain('git -C "$(NMR_API_REPO)" show');
     expect(apiContractRecipe).toContain(
       'API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_contract"'

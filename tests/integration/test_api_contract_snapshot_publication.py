@@ -12,6 +12,7 @@ PUBLISHER = REPO_ROOT / "docker" / "operations" / "publish-api-contract-artifact
 FAKE_CP = REPO_ROOT / "tests" / "integration" / "fake-cp-publication.py"
 PUBLIC_SNAPSHOT = "nmr_api_public.v1.json"
 SIGNING_SNAPSHOT = "user_private_signing.v2.schema.json"
+LEGACY_SIGNING_SNAPSHOT = "user_private_signing.v1.schema.json"
 
 
 class ApiContractArtifactPublicationTests(unittest.TestCase):
@@ -39,6 +40,7 @@ class ApiContractArtifactPublicationTests(unittest.TestCase):
     def write_candidate(self) -> None:
         (self.candidate_contract / PUBLIC_SNAPSHOT).write_bytes(b"new-public")
         (self.candidate_contract / SIGNING_SNAPSHOT).write_bytes(b"new-signing")
+        (self.candidate_contract / LEGACY_SIGNING_SNAPSHOT).write_bytes(b"new-legacy-signing")
         (self.candidate_generated / "operations.ts").write_bytes(b"new-operations")
         (self.candidate_generated / "validators.js").write_bytes(b"new-validators")
 
@@ -61,6 +63,7 @@ class ApiContractArtifactPublicationTests(unittest.TestCase):
         self.assertEqual(
             (self.target_contract / SIGNING_SNAPSHOT).read_bytes(), b"new-signing"
         )
+        self.assertEqual((self.target_contract / LEGACY_SIGNING_SNAPSHOT).read_bytes(), b"new-legacy-signing")
         self.assertEqual(
             {path.name: path.read_bytes() for path in self.target_generated.iterdir()},
             {
@@ -87,7 +90,7 @@ class ApiContractArtifactPublicationTests(unittest.TestCase):
         fake_cp.symlink_to(FAKE_CP)
         real_cp = subprocess.check_output(["sh", "-c", "command -v cp"], text=True).strip()
 
-        for failure in range(1, 5):
+        for failure in range(1, 6):
             for mutate in (False, True):
                 with self.subTest(failure=failure, mutate=mutate):
                     for directory in (self.target_contract, self.target_generated):

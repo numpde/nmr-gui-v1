@@ -1,3 +1,4 @@
+import { isLegacySigningCredentialRef } from "../../auth/user-signing-import-contract";
 import { CredentialInvitationCard } from "./CredentialInvitationCard";
 import {
   forwardRef,
@@ -164,7 +165,7 @@ export const ColumnCredential = forwardRef<
           )}
         >
           <DetailFacts>
-            <dt>Credential</dt>
+            <dt>{isLegacySigningCredentialRef(facts.credentialId) ? "Credential (v1)" : "Credential"}</dt>
             <dd>
               <ColumnOpaqueIdentifier
                 value={facts.credentialId}

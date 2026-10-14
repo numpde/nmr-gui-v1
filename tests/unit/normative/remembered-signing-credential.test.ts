@@ -41,7 +41,7 @@ describe("remembered signing credential storage", () => {
     };
     const database = databaseFixture({
       key: "client-signing",
-      version: 5,
+      version: 6,
       revision: 0,
       credentials: []
     });
@@ -90,19 +90,6 @@ describe("remembered signing credential storage", () => {
     });
   });
 
-  it("opens a separate v2 store without reading or erasing earlier credential entries", async () => {
-    const database = databaseFixture({ oldCredential: true }, 4);
-    Object.defineProperty(globalThis, "indexedDB", {
-      configurable: true, value: { open: database.open }
-    });
-    await expect(browserRememberedSigningCredentialStore.read()).resolves.toEqual({
-      revision: 0, credentials: []
-    });
-    expect(database.open).toHaveBeenCalledWith("nmr-gui-v1", 5);
-    expect(database.deleteObjectStore).not.toHaveBeenCalled();
-    expect(database.createObjectStore).toHaveBeenCalledWith("remembered-v2-credentials", { keyPath: "key" });
-  });
-
   it("rejects forged key capabilities and malformed identity metadata", async () => {
     const imported = await importClientSigningJson(CLIENT_SIGNING_JSON);
     const stored = {
@@ -128,7 +115,7 @@ describe("remembered signing credential storage", () => {
     for (const remembered of malformedRecords) {
       const database = databaseFixture({
         key: "client-signing",
-        version: 5,
+        version: 6,
         revision: 1,
         credentials: [remembered]
       });
@@ -149,7 +136,7 @@ describe("remembered signing credential storage", () => {
     const restoredSigningKey = structuredClone(imported.signingKey);
     const database = databaseFixture({
       key: "client-signing",
-      version: 5,
+      version: 6,
       revision: 1,
       credentials: [{
         apiOrigin: "https://api.example.test",

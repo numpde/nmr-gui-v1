@@ -15,15 +15,15 @@ import {
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import {
   matchesUserSigningIdentity,
-  USER_SIGNING_IMPORT_CONTRACT,
+  matchesSigningCredentialRef,
   type CredentialRef
 } from "./user-signing-import-contract";
 
 const DATABASE_NAME = "nmr-gui-v1";
-const DATABASE_VERSION = 5;
-const STORE_NAME = "remembered-v2-credentials";
+const DATABASE_VERSION = 6;
+const STORE_NAME = "remembered-signing-credentials";
 const RECORD_KEY = "client-signing";
-const RECORD_VERSION = 5;
+const RECORD_VERSION = 6;
 const ENVELOPE_KEYS = Object.freeze([
   "key",
   "version",
@@ -235,15 +235,6 @@ function snapshotFromEnvelope(
   });
 }
 
-function emptyEnvelope(): RememberedCredentialEnvelope {
-  return Object.freeze({
-    key: RECORD_KEY,
-    version: RECORD_VERSION,
-    revision: 0,
-    credentials: Object.freeze([])
-  });
-}
-
 function emptySnapshot(): RememberedSigningCredentialSnapshot {
   return Object.freeze({ revision: 0, credentials: Object.freeze([]) });
 }
@@ -300,7 +291,7 @@ function requireRememberedSigningCredentialIdentity(
 ): void {
   if (
     !isHttpsOrigin(identity.apiOrigin) ||
-    !USER_SIGNING_IMPORT_CONTRACT.credentialRef.matches(identity.credentialId) ||
+    !matchesSigningCredentialRef(identity.credentialId) ||
     !isEd25519PublicKeyFingerprint(identity.publicKeyFingerprint)
   ) {
     throw invalidStoredCredential();
@@ -385,10 +376,7 @@ function isHttpsOrigin(value: string): boolean {
 async function openDatabase(): Promise<IDBDatabase | null> {
   if (globalThis.indexedDB === undefined) return null;
   const request = globalThis.indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
-  request.onupgradeneeded = () => {
-    request.result.createObjectStore(STORE_NAME, { keyPath: "key" })
-      .put(emptyEnvelope());
-  };
+  request.onupgradeneeded = () => migrateRememberedCredentials(request);
   return new Promise((resolve, reject) => {
     let settled = false;
     request.onsuccess = () => {
@@ -397,6 +385,7 @@ async function openDatabase(): Promise<IDBDatabase | null> {
         return;
       }
       settled = true;
+      request.result.onversionchange = () => request.result.close();
       resolve(request.result);
     };
     request.onerror = () => {
@@ -412,6 +401,63 @@ async function openDatabase(): Promise<IDBDatabase | null> {
       reject(new Error("Remembered credential database upgrade is blocked."));
     };
   });
+}
+
+/** Merge saved capabilities without changing their API-owned identities or keys. */
+function migrateRememberedCredentials(request: IDBOpenDBRequest): void {
+  const database = request.result;
+  const upgradeTransaction = request.transaction;
+  if (upgradeTransaction === null) {
+    throw new Error("Remembered credential migration transaction is unavailable.");
+  }
+  const transaction = upgradeTransaction;
+  const destination = database.createObjectStore(STORE_NAME, { keyPath: "key" });
+  const sources = ["remembered-v2-credentials", "remembered-credentials"]
+    .filter(name => database.objectStoreNames.contains(name));
+  const credentials: StoredSigningCredential[] = [];
+  let revision = 0;
+  function readNext(): void {
+    const source = sources.shift();
+    if (source === undefined) {
+      destination.put({
+        key: RECORD_KEY, version: RECORD_VERSION, revision, credentials
+      });
+      return;
+    }
+    const read = transaction.objectStore(source).get(RECORD_KEY);
+    read.onerror = () => transaction.abort();
+    read.onsuccess = () => {
+      try {
+        const envelope = migrationEnvelope(read.result, source);
+        revision = Math.max(revision, envelope.revision);
+        for (const credential of envelope.credentials) {
+          const identity = rememberedSigningCredentialIdentity(rememberedCredential(credential));
+          if (!credentials.some(saved => sameStoredSigningCredentialIdentity(saved, identity))) {
+            credentials.push(credential);
+          }
+        }
+        readNext();
+      } catch {
+        transaction.abort();
+      }
+    };
+  }
+  readNext();
+}
+
+function migrationEnvelope(value: unknown, source: string): RememberedCredentialEnvelope {
+  if (!isRecord(value) || value.key !== RECORD_KEY ||
+      (source === "remembered-v2-credentials" ? value.version !== 5 : value.version !== 3 && value.version !== 4)) {
+    throw new Error("The earlier remembered signing credential envelope is invalid.");
+  }
+  if (value.version === 3) {
+    if (!hasExactKeys(value, ["key", "version", "revision", "remembered"])) {
+      throw new Error("The earlier remembered signing credential envelope is invalid.");
+    }
+    return requireEnvelope({ key: RECORD_KEY, version: RECORD_VERSION, revision: value.revision,
+      credentials: value.remembered === null ? [] : [value.remembered] });
+  }
+  return requireEnvelope({ ...value, version: RECORD_VERSION });
 }
 
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {

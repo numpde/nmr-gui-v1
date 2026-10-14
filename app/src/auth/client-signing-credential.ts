@@ -13,7 +13,7 @@ import {
 import { isRecord } from "../protocol/object-shape";
 import { utf8ByteLength } from "../protocol/unicode";
 import {
-  matchesUserSigningIdentity,
+  userSigningImportContract,
   USER_SIGNING_IMPORT_CONTRACT,
   type CredentialRef
 } from "./user-signing-import-contract";
@@ -33,7 +33,7 @@ const ERROR_REASONS = {
   "invalid-json":
     "The credential text is not valid JSON. Ask the sender for the complete JSON document.",
   "unsupported-schema":
-    "This credential document is not v2. This workspace accepts only v2 user signing credentials. Ask the sender for a v2 credential document.",
+    "This credential document has an unsupported schema. This workspace accepts v1 and v2 user signing credentials. Ask the sender to check the document format.",
   "invalid-document":
     "Required credential fields are missing or invalid. Ask the sender to check the credential document.",
   "malformed-pem":
@@ -156,7 +156,8 @@ function validateClientSigningDocument(
   ) {
     throw new ClientSigningImportError("invalid-document");
   }
-  if (document.schema_id !== USER_SIGNING_IMPORT_CONTRACT.schemaId) {
+  const contract = userSigningImportContract(document.schema_id);
+  if (contract === undefined) {
     throw new ClientSigningImportError("unsupported-schema");
   }
   if (typeof document.algorithm !== "string") {
@@ -165,14 +166,14 @@ function validateClientSigningDocument(
   if (document.algorithm !== USER_SIGNING_IMPORT_CONTRACT.algorithm) {
     throw new ClientSigningImportError("unsupported-algorithm");
   }
-  if (!USER_SIGNING_IMPORT_CONTRACT.validateDocument(document)) {
+  if (!contract.validateDocument(document)) {
     throw new ClientSigningImportError("invalid-document");
   }
   const identity = {
     credentialRef: document.credential_ref,
     principalRef: document.principal_ref
   };
-  if (!matchesUserSigningIdentity(identity)) {
+  if (!contract.matchesIdentity(identity)) {
     throw new ClientSigningImportError("invalid-document");
   }
   if (

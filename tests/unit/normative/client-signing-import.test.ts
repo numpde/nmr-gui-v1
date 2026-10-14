@@ -16,14 +16,16 @@ const EXPECTED_FINGERPRINT =
   "oFCDfYUHBYLM9zlLCYiEfMMSy4glm4lImfbyOc8XkaU";
 
 describe("client signing credential import", () => {
-  it("rejects v1 documents and legacy credential references with a useful reason", async () => {
+  it("accepts v1 without renaming its credential and rejects mismatched accounts", async () => {
     await expect(importClientSigningJson(clientSigningJson({
       schema_id: "nmr.user.private_signing_credential.v1",
       credential_ref: "credential:user:test-user:initial"
-    }))).rejects.toMatchObject({
-      kind: "unsupported-schema",
-      message: expect.stringContaining("accepts only v2 user signing credentials")
-    });
+    }))).resolves.toMatchObject({ credentialId: "credential:user:test-user:initial", principalRef: "principal:user:test-user" });
+    await expect(importClientSigningJson(clientSigningJson({
+      schema_id: "nmr.user.private_signing_credential.v1",
+      credential_ref: "credential:user:test-user:initial",
+      principal_ref: "principal:user:other-user"
+    }))).rejects.toMatchObject({ kind: "invalid-document" });
     await expect(importClientSigningJson(clientSigningJson({
       credential_ref: "credential:user:test-user:initial"
     }))).rejects.toMatchObject({ kind: "invalid-document" });
