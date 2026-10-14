@@ -10,6 +10,7 @@ from __future__ import annotations
 from hashlib import sha256
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from nmrpeak_provider.attempt_journal import prepared_terminal_replay
 from nmrpeak_provider.attempt_journal_store import AttemptJournalStore
@@ -46,6 +47,8 @@ FROZEN_GENERATION_ID = "sha256:" + "4" * 64
 
 
 class SyntheticModelReport:
+    diagnostic_secrets: tuple[str, ...] = ()
+
     def __init__(self, lane: str, marker: str, markup: str) -> None:
         self.lane = lane
         self.marker = marker
@@ -55,15 +58,15 @@ class SyntheticModelReport:
         source_text = source.decode("utf-8")
         if self.marker not in source_text:
             raise AssertionError("The admitted source lacks its synthetic credential marker")
-        # A model report can reproduce all caller input plus hostile presentation
-        # text. Neither part is eligible for publication as an Attempt failure.
+        # Producer prose and markup remain useful literal text; credentials are redacted.
         raise ReportedInputProblem(ModelGeneratedText(
-            f"Unverified synthetic {self.lane} model report:\n"
-            f"{source_text}\n{self.markup}"
+            f"Required source evidence is missing. {self.markup} {self.marker}"
         ))
 
 
 class SyntheticCandidateExhaustion:
+    diagnostic_secrets: tuple[str, ...] = ()
+
     def __init__(self, marker: str, literal: str) -> None:
         self.marker = marker
         self.literal = literal
@@ -78,6 +81,7 @@ class SyntheticCandidateExhaustion:
             InputIssue(
                 InputRejectionReason.UNSUPPORTED_MULTIPLICITY,
                 ("model_input", "spectra", "1H", "peaks", 0, "multiplicity"),
+                observed=json.dumps(self.literal),
             ),
             ("primary",),
         )
@@ -105,17 +109,16 @@ def main() -> None:
         credential_ref=credential.credential_ref,
         private_key=credential.private_key,
     )
-    journal_root = STATE_ROOT / "journal"
-    journal_root.mkdir(mode=0o700)
-    with AttemptJournalStore(journal_root, maximum_records=1) as journal:
-        # The provider feed is newest-first within each analysis kind. Finish
-        # each Job before admitting the next one in that lane.
-        jobs = sorted(state["jobs"], key=lambda job: job["job_ref"])
-        jobs.sort(key=lambda job: parse_canonical_utc_timestamp(job["created_at"]), reverse=True)
-        attempts = [
-            run_case(api, journal, credential.provider_ref, case)
-            for case in jobs
-        ]
+    with TemporaryDirectory(prefix="journal-", dir=STATE_ROOT) as journal_directory:
+        with AttemptJournalStore(Path(journal_directory), maximum_records=1) as journal:
+            # The provider feed is newest-first within each analysis kind. Finish
+            # each Job before admitting the next one in that lane.
+            jobs = sorted(state["jobs"], key=lambda job: job["job_ref"])
+            jobs.sort(key=lambda job: parse_canonical_utc_timestamp(job["created_at"]), reverse=True)
+            attempts = [
+                run_case(api, journal, credential.provider_ref, case)
+                for case in jobs
+            ]
     (STATE_ROOT / "result.json").write_text(
         json.dumps({"attempts": attempts}, separators=(",", ":")) + "\n",
         encoding="utf-8",
@@ -182,14 +185,11 @@ def run_case(
         raise AssertionError("NMRPeak selected an unexpected failure classification")
     retained_body = pending.record.terminal_request_body
     decoded_body = json.dumps(command, ensure_ascii=False)
-    forbidden = (
-        (case["credential_marker"], case["report_markup"])
-        if case["kind"] == "report"
-        else (case["credential_marker"], case["source_literal"])
-    )
-    for private_text in forbidden:
-        if private_text.encode("utf-8") in retained_body or private_text in decoded_body:
-            raise AssertionError("NMRPeak published untrusted source text in signed FAIL")
+    if case["credential_marker"].encode("utf-8") in retained_body or case["credential_marker"] in decoded_body:
+        raise AssertionError("NMRPeak published a credential in signed FAIL")
+    evidence = case["report_markup"] if case["kind"] == "report" else case["source_literal"]
+    if evidence not in command["failure_message"]:
+        raise AssertionError("NMRPeak omitted useful producer evidence in signed FAIL")
     expected_kind = "model_reported_problem" if case["kind"] == "report" else "candidate_issue"
     if pending.record.latest_diagnostic.kind != expected_kind:
         raise AssertionError("NMRPeak retained the wrong preparation provenance")

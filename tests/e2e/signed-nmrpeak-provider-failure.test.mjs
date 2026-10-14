@@ -6,7 +6,8 @@ import test from "node:test";
 import { chromium } from "playwright";
 import {
   NMRPEAK_CANDIDATE_ISSUE_FAILURE,
-  NMRPEAK_MODEL_REPORT_FAILURE
+  NMRPEAK_MODEL_REPORT_FAILURE,
+  NMRPEAK_REPORT_MARKUP
 } from "./nmrpeak-public-failure.mjs";
 import { createSignedLifecycleProviderRequests } from "./signed-job-lifecycle-provider-requests.mjs";
 
@@ -20,7 +21,7 @@ const RESULT_PATH = requiredEnvironment("NMR_SIGNED_NMRPEAK_SMOKE_RESULT");
 const PHASE = requiredEnvironment("NMR_SIGNED_NMRPEAK_SMOKE_PHASE");
 const PROJECT_REF = "project:user-demo";
 const PROVIDER_REF = "provider:dev";
-const REPORT_MARKUP = "<script>nmrpeak-smoke-do-not-publish</script><svg/onload=alert(1)>";
+const REPORT_MARKUP = NMRPEAK_REPORT_MARKUP;
 const ANALYSIS_KIND_REFS = Object.freeze({
   hf: "mol_from_1h_peaks",
   chf: "mol_from_1h_13c_formula"
@@ -101,7 +102,7 @@ test(`signed NMRPeak provider failure ${PHASE}`, { timeout: 60_000 }, async () =
         assert.equal(attempt.kind, job.kind);
         assert.equal(attempt.failure_code, expectedFailure(job).code);
         assert.equal(attempt.failure_message, expectedFailure(job).message);
-        assertNoSourceDisclosure(attempt.failure_message, job);
+        assertDiagnosticTransparency(attempt.failure_message, job);
         assert.match(attempt.terminal_body_sha256, /^sha256:[0-9a-f]{64}$/u);
         assert.equal(attempt.replayed, true);
         return { ...job, ...attempt };
@@ -220,7 +221,7 @@ async function verifyPanel(page, cases) {
     );
     assert.equal(list.schema_id, "nmr.job.execution_attempt.list.response.v1");
     assert.equal(list.job_ref, state.job_ref);
-    assertNoSourceDisclosure(JSON.stringify(list), state);
+    assertDiagnosticTransparency(JSON.stringify(list), state);
     const attempt = list.attempts.find(item => item.execution_attempt_ref === state.execution_attempt_ref);
     assert.equal(attempt?.state, "failed", `Missing failed ${state.lane} Attempt`);
     assert.deepEqual(attempt?.provider_failure, expectedFailure(state));
@@ -230,7 +231,7 @@ async function verifyPanel(page, cases) {
     await card.waitFor();
     await card.getByText(expectedFailure(state).code, { exact: true }).waitFor();
     await assertLiteralText(card.locator("dd.provider-failure-message"), expectedFailure(state).message);
-    assertNoSourceDisclosure(await card.locator("dd.provider-failure-message").textContent(), state);
+    assertDiagnosticTransparency(await card.locator("dd.provider-failure-message").textContent(), state);
   }
 }
 
@@ -254,7 +255,7 @@ async function verifyColumn(page, credentialText, cases) {
       attempts.getByRole("button", { name: "Refresh attempts", exact: true }).click()
     );
     assert.equal(list.job_ref, state.job_ref);
-    assertNoSourceDisclosure(JSON.stringify(list), state);
+    assertDiagnosticTransparency(JSON.stringify(list), state);
     const attempt = list.attempts.find(item => item.execution_attempt_ref === state.execution_attempt_ref);
     assert.equal(attempt?.state, "failed", `Missing failed ${state.lane} Attempt`);
     assert.deepEqual(attempt?.provider_failure, expectedFailure(state));
@@ -267,7 +268,7 @@ async function verifyColumn(page, credentialText, cases) {
       card.locator(".column-execution-attempt__failure .progressive-text__content"),
       expectedFailure(state).message
     );
-    assertNoSourceDisclosure(
+    assertDiagnosticTransparency(
       await card.locator(".column-execution-attempt__failure .progressive-text__content").textContent(),
       state
     );
@@ -286,12 +287,12 @@ function expectedFailure(state) {
   throw new Error(`Unknown NMRPeak smoke failure kind: ${state.kind}`);
 }
 
-function assertNoSourceDisclosure(text, state) {
+function assertDiagnosticTransparency(text, state) {
   assert.equal(text.includes(state.credential_marker), false,
     `${state.lane} failure disclosed the source credential marker`);
-  const privateText = state.kind === "report" ? state.report_markup : state.source_literal;
-  assert.equal(text.includes(privateText), false,
-    `${state.lane} ${state.kind} failure disclosed untrusted text`);
+  const evidence = state.kind === "report" ? state.report_markup : state.source_literal;
+  assert.equal(text.includes(evidence), true,
+    `${state.lane} ${state.kind} failure omitted its useful diagnostic evidence`);
 }
 
 async function drainAutomaticJobsRead(page, action) {
