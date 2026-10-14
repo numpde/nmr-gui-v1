@@ -3,7 +3,7 @@ import test from "node:test";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
 
 const origin = "http://127.0.0.1:8080";
-const viewer = `/v1b/jobs/job:layout/analysis-results/analysis_result:sha256:${"a".repeat(64)}#credential=credential:user:layout:initial`;
+const viewer = `/v1b/jobs/job:layout/analysis-results/analysis_result:sha256:${"a".repeat(64)}#credential=credential:user:key:v1:bafbf632504ce0b3ae04c2bb2e70ec528e1d1e53cdad617bd7465f8834f07310`;
 
 async function assertHelpFits(page, tooltip) {
   const measured = await tooltip.evaluate(element => ({

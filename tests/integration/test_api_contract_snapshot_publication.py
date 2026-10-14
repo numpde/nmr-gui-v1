@@ -11,7 +11,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 PUBLISHER = REPO_ROOT / "docker" / "operations" / "publish-api-contract-artifacts.sh"
 FAKE_CP = REPO_ROOT / "tests" / "integration" / "fake-cp-publication.py"
 PUBLIC_SNAPSHOT = "nmr_api_public.v1.json"
-SIGNING_SNAPSHOT = "user_private_signing.v1.schema.json"
+SIGNING_SNAPSHOT = "user_private_signing.v2.schema.json"
 
 
 class ApiContractArtifactPublicationTests(unittest.TestCase):

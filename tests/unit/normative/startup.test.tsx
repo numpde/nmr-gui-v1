@@ -235,7 +235,7 @@ describe("application startup", () => {
     const viewerRoute = {
       jobRef: "job:one",
       analysisResultRef: resultRef,
-      credentialRef: "credential:user:test-user:initial"
+      credentialRef: "credential:user:key:v1:36f4a029d90d54fd38dc088257f68413261cbc7d82bec9d4627592edb885a266"
     };
     const mountResultViewer = vi.fn();
     const browserWorkspacePorts = Object.freeze({ fixture: "browser ports" });
@@ -280,7 +280,7 @@ describe("application startup", () => {
       null,
       "",
       `/v1b/jobs/job:one/analysis-results/analysis_result:sha256:${"a".repeat(64)}` +
-        "#credential=credential:user:test-user:initial"
+        "#credential=credential:user:key:v1:36f4a029d90d54fd38dc088257f68413261cbc7d82bec9d4627592edb885a266"
     );
     vi.doMock(resultViewerRoutePath, () => {
       throw new Error(contractDiagnostic);

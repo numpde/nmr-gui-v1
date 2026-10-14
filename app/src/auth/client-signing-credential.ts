@@ -26,22 +26,24 @@ export type ByteBoundedClientSigningDocumentText = string & Readonly<{
   [clientSigningDocumentByteLimitBrand]: true;
 }>;
 
-const IMPORT_ERROR_PREFIX = "User signing credential import failed.";
+const IMPORT_ERROR_PREFIX = "The credential could not be loaded.";
 const ERROR_REASONS = {
   "document-too-large":
     "The document exceeds the 64 KiB limit.",
   "invalid-json":
-    "The input is not valid JSON.",
+    "The credential text is not valid JSON. Ask the sender for the complete JSON document.",
+  "unsupported-schema":
+    "This credential document is not v2. This workspace accepts only v2 user signing credentials. Ask the sender for a v2 credential document.",
   "invalid-document":
-    "The required user signing credential fields are missing or invalid.",
+    "Required credential fields are missing or invalid. Ask the sender to check the credential document.",
   "malformed-pem":
-    "The private signing key PEM is malformed.",
+    "The private signing key PEM is malformed. Ask the sender to check the credential document.",
   "unsupported-algorithm":
-    "The document declares an unsupported signing algorithm.",
+    "Only Ed25519 signing credentials are supported. Ask the sender for an Ed25519 credential document.",
   "unsupported-browser":
-    "This browser does not support Ed25519 Web Crypto.",
+    "This browser does not support Ed25519 Web Crypto. Use a browser with Ed25519 Web Crypto support.",
   "unusable-key":
-    "The supplied Ed25519 key material is unusable."
+    "The supplied Ed25519 key material is unusable. Ask the sender to check the key pair."
 } as const;
 
 type ClientSigningImportErrorKind = keyof typeof ERROR_REASONS;
@@ -150,10 +152,12 @@ function validateClientSigningDocument(
   if (
     !USER_SIGNING_IMPORT_CONTRACT.consumedDocumentKeys.every(
       (key) => key in document
-    ) ||
-    document.schema_id !== USER_SIGNING_IMPORT_CONTRACT.schemaId
+    )
   ) {
     throw new ClientSigningImportError("invalid-document");
+  }
+  if (document.schema_id !== USER_SIGNING_IMPORT_CONTRACT.schemaId) {
+    throw new ClientSigningImportError("unsupported-schema");
   }
   if (typeof document.algorithm !== "string") {
     throw new ClientSigningImportError("invalid-document");

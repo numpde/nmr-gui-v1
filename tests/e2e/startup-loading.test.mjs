@@ -6,7 +6,7 @@ const origin = "http://127.0.0.1:8080";
 const apiOrigin = "https://api.example.test:8443";
 const destinations = [
   { path: "/v1b", bootstrap: "column-bootstrap", view: "Workspace" },
-  { path: `/v1b/jobs/job:startup/analysis-results/analysis_result:sha256:${"a".repeat(64)}#credential=credential:user:startup:initial`,
+  { path: `/v1b/jobs/job:startup/analysis-results/analysis_result:sha256:${"a".repeat(64)}#credential=credential:user:key:v1:673a626b28779bb1498fa401468d3911b9c5aacce9301261817c916992b2d1a7`,
     bootstrap: "result-viewer-bootstrap", view: "Result" }
 ];
 

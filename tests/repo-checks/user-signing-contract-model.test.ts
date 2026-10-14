@@ -7,7 +7,7 @@ function inspectModel(mutation = "") {
     import { readFileSync } from "node:fs";
     import { buildUserSigningContractModel } from "/repo/app/scripts/user-signing-contract-model.mjs";
     const document = JSON.parse(readFileSync(
-      "/repo/api-contract/user_private_signing.v1.schema.json",
+      "/repo/api-contract/user_private_signing.v2.schema.json",
       "utf8"
     ));
     ${mutation}
@@ -26,7 +26,7 @@ describe("generated user signing contract", () => {
     const model = JSON.parse(result.stdout);
     expect(model.facts).toMatchObject({
       algorithm: "ed25519",
-      schemaId: "nmr.user.private_signing_credential.v1",
+      schemaId: "nmr.user.private_signing_credential.v2",
       credentialRef: { maxLength: 128 },
       principalRef: { maxLength: 128 }
     });

@@ -425,7 +425,7 @@ describe("Workspace credential and signed workflows", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toContain("import failed");
+      expect(screen.getByRole("alert").textContent).toMatch(/could not be loaded|prevented credential loading/);
     });
     expect(credentialJson.value).toBe("");
     expect(removeAbortListener).toHaveBeenCalledWith(
@@ -476,7 +476,7 @@ describe("Workspace credential and signed workflows", () => {
     await user.paste(CREDENTIAL_JSON);
 
     await waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toContain("import failed");
+      expect(screen.getByRole("alert").textContent).toMatch(/could not be loaded|prevented credential loading/);
     });
     expect(screen.queryByText(CREDENTIAL_ID)).toBeNull();
   });
@@ -522,7 +522,7 @@ describe("Workspace credential and signed workflows", () => {
     await user.paste("not-json");
 
     await waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toContain("import failed");
+      expect(screen.getByRole("alert").textContent).toMatch(/could not be loaded|prevented credential loading/);
     });
     expect(credentialJson.value).toBe("not-json");
     expect(document.activeElement).toBe(credentialJson);
@@ -684,7 +684,7 @@ describe("Workspace credential and signed workflows", () => {
     await user.type(screen.getByLabelText("Credential JSON"), "not-json");
     await user.click(screen.getByRole("button", { name: "Import typed JSON" }));
 
-    expect(screen.getByRole("alert").textContent).toContain("import failed");
+    expect(screen.getByRole("alert").textContent).toMatch(/could not be loaded|prevented credential loading/);
     expect((screen.getByLabelText("Credential JSON") as HTMLTextAreaElement).value)
       .toBe("not-json");
     expect(screen.getByText("principal:user:test-user")).toBeTruthy();
@@ -716,7 +716,7 @@ describe("Workspace credential and signed workflows", () => {
     });
 
     expect(screen.getByRole("alert").textContent).toBe(
-      "User signing credential import failed.\nThe document exceeds the 64 KiB limit."
+      "The credential could not be loaded.\nThe document exceeds the 64 KiB limit."
     );
     expect(textarea.value).toBe("");
     const importButton = screen.getByRole("button", {
@@ -773,7 +773,7 @@ describe("Workspace credential and signed workflows", () => {
 
     await waitFor(() => {
       expect(screen.getByRole("alert").textContent).toBe(
-        "User signing credential import failed.\nThe document exceeds the 64 KiB limit."
+        "The credential could not be loaded.\nThe document exceeds the 64 KiB limit."
       );
     });
     expect(screen.queryByText("Credential loaded.")).toBeNull();
@@ -882,7 +882,7 @@ describe("Workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(
         screen.getByText(
-          "User signing credential import failed. The document could not be imported."
+          "An unexpected error prevented credential loading. Try importing it again. If the problem continues, contact the workspace operator."
         )
       ).toBeTruthy();
     });
@@ -919,7 +919,7 @@ describe("Workspace credential and signed workflows", () => {
   it("lets a newer credential file supersede an older deferred import", async () => {
     const user = userEvent.setup();
     const replacementJson = clientSigningJson({
-      credential_ref: "credential:user:other-user:initial",
+      credential_ref: "credential:user:key:v1:51375897995b2e790bddd7dc18a1da4da2d987748d174e0b3408846c6c2e9264",
       principal_ref: "principal:user:other-user"
     });
     const initialCredential = await importClientSigningJsonImpl(CREDENTIAL_JSON);
@@ -1821,7 +1821,7 @@ describe("Workspace credential and signed workflows", () => {
     expect(createSigningInput).toMatchObject({
       method: "POST",
       url: "https://api.example.test/v1/jobs",
-      credentialId: "credential:user:test-user:initial",
+      credentialId: "credential:user:key:v1:36f4a029d90d54fd38dc088257f68413261cbc7d82bec9d4627592edb885a266",
       contentType: "application/json",
       body: JSON.stringify({
         operation_ref: generatedOperationRef,
@@ -7964,7 +7964,7 @@ describe("Workspace credential and signed workflows", () => {
       importCount += 1;
       return importClientSigningJsonImpl(importCount === 2
         ? clientSigningJson({
-            credential_ref: "credential:user:run-user:initial",
+            credential_ref: "credential:user:key:v1:2b1e446cfd4076790aac2fa2686d16d2954f6de011ee03f5e65fb3ea6c7b0811",
             principal_ref: "principal:user:run-user"
           })
         : jsonText);

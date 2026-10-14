@@ -14,7 +14,7 @@ const route = {
   analysisResultRef: analysisResultRef(
     `analysis_result:sha256:${"a".repeat(64)}`
   ),
-  credentialRef: credentialRef("credential:user:test-user:initial")
+  credentialRef: credentialRef("credential:user:key:v1:36f4a029d90d54fd38dc088257f68413261cbc7d82bec9d4627592edb885a266")
 };
 
 afterEach(() => window.history.replaceState(null, "", "/"));
@@ -26,7 +26,7 @@ describe("result viewer route", () => {
 
     expect(href).toBe(
       `/v1b/jobs/job:one/analysis-results/${route.analysisResultRef}` +
-      "#credential=credential:user:test-user:initial"
+      "#credential=credential:user:key:v1:36f4a029d90d54fd38dc088257f68413261cbc7d82bec9d4627592edb885a266"
     );
     expect(parseResultViewerRoute(window.location)).toEqual(route);
   });

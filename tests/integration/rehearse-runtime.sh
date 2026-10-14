@@ -157,8 +157,8 @@ mkdir -p \
   "$api_repo/nmr_api/security/user_private_signing_schema"
 cp api-contract/nmr_api_public.v1.json \
   "$api_repo/nmr_api/public/openapi/openapi.v1.json"
-cp api-contract/user_private_signing.v1.schema.json \
-  "$api_repo/nmr_api/security/user_private_signing_schema/user_private_signing.v1.schema.json"
+cp api-contract/user_private_signing.v2.schema.json \
+  "$api_repo/nmr_api/security/user_private_signing_schema/user_private_signing.v2.schema.json"
 git -C "$api_repo" init --quiet --initial-branch=main
 git -C "$api_repo" add -- nmr_api
 git -C "$api_repo" \
@@ -206,7 +206,7 @@ mounted_consumer="$(DOCKER_CONTEXT="$context" docker ps --quiet \
   --filter 'label=com.docker.compose.service=dev')"
 [ -n "$mounted_consumer" ]
 # Whitespace changes the admitted artifact bytes without changing the schema.
-fixture_signing="$api_repo/nmr_api/security/user_private_signing_schema/user_private_signing.v1.schema.json"
+fixture_signing="$api_repo/nmr_api/security/user_private_signing_schema/user_private_signing.v2.schema.json"
 printf '\n' >>"$fixture_signing"
 git -C "$api_repo" add --all
 git -C "$api_repo" -c user.name=nmr-gui-runtime-rehearsal \
@@ -221,7 +221,7 @@ grep -q 'API contract refresh.*active containers' \
 grep -Fq "$mounted_consumer" "$api_repo/blocked-refresh.log"
 [ "$(stat -c '%d:%i' api-contract)" = "$snapshot_identity" ]
 git diff --exit-code -- api-contract
-cp api-contract/user_private_signing.v1.schema.json "$fixture_signing"
+cp api-contract/user_private_signing.v2.schema.json "$fixture_signing"
 git -C "$api_repo" add "$fixture_signing"
 git -C "$api_repo" -c user.name=nmr-gui-runtime-rehearsal \
   -c user.email=nmr-gui-runtime-rehearsal@example.invalid \

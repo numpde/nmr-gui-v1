@@ -5,7 +5,7 @@ import { assertForegroundContrast } from "./foreground-contrast.mjs";
 
 const origin = "http://127.0.0.1:8080";
 const sourceCommit = "0123456789abcdef0123456789abcdef01234567";
-const resultPath = `/v1b/jobs/job:about/analysis-results/analysis_result:sha256:${"a".repeat(64)}#credential=credential:user:about:initial`;
+const resultPath = `/v1b/jobs/job:about/analysis-results/analysis_result:sha256:${"a".repeat(64)}#credential=credential:user:key:v1:d9f6cb381f018e5f9c983f592ca24d0bbe511ac7f6419168dcb31b77a7b8263c`;
 
 for (const browserType of workspaceBrowsers) {
   test(`${browserType.name()}: About disclosure supports keyboard, dismissal, and narrow screens`, { timeout: 30_000 }, async () => {

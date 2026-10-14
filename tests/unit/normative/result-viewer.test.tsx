@@ -50,7 +50,7 @@ const route: ResultViewerRoute = {
   analysisResultRef: analysisResultRef(
     `analysis_result:sha256:${"a".repeat(64)}`
   ),
-  credentialRef: credentialRef("credential:user:test-user:initial")
+  credentialRef: credentialRef("credential:user:key:v1:36f4a029d90d54fd38dc088257f68413261cbc7d82bec9d4627592edb885a266")
 };
 const RESULT_PROVIDER_REF = providerRef("provider:test");
 const RESULT_SCHEMA_ID = testResultSchemaId(
@@ -77,6 +77,7 @@ describe("ResultViewer", () => {
     });
     prepareResultViewerReads.mockResolvedValue({
       status: "ready",
+      principalRef: "principal:user:test-user",
       readJob: vi.fn(async () => successfulJobResource()),
       readResult: vi.fn(() => pendingResult)
     });
@@ -212,6 +213,7 @@ describe("ResultViewer", () => {
     prepareResultViewerReads
       .mockResolvedValueOnce({
         status: "ready",
+      principalRef: "principal:user:test-user",
         readJob: vi.fn(async () => ({
           status: "error",
           message: "Job details unavailable."
@@ -220,6 +222,7 @@ describe("ResultViewer", () => {
       })
       .mockResolvedValueOnce({
         status: "ready",
+      principalRef: "principal:user:test-user",
         readJob: vi.fn(() => retry),
         readResult: retryResultRead
       });
@@ -262,6 +265,7 @@ describe("ResultViewer", () => {
       })
       .mockResolvedValueOnce({
         status: "ready",
+      principalRef: "principal:user:test-user",
         readJob,
         readResult
       });
@@ -302,11 +306,13 @@ describe("ResultViewer", () => {
     prepareResultViewerReads
       .mockResolvedValueOnce({
         status: "ready",
+      principalRef: "principal:user:test-user",
         readJob: vi.fn(async () => successfulJobResource()),
         readResult: vi.fn(async () => successfulResultResource())
       })
       .mockResolvedValueOnce({
         status: "ready",
+      principalRef: "principal:user:test-user",
         readJob: nextJobRead,
         readResult: nextResultRead
       });

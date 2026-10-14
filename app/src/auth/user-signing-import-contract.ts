@@ -1,9 +1,5 @@
 import { userSigningContract } from "../generated/nmr-api/user-signing-contract";
 
-const USER_PRINCIPAL_PREFIX = "principal:user:";
-const USER_CREDENTIAL_PREFIX = "credential:user:";
-const INITIAL_CREDENTIAL_SUFFIX = ":initial";
-
 type UserSigningImportContract = Readonly<{
   algorithm: string;
   credentialRef: StringContract<CredentialRef>;
@@ -52,10 +48,7 @@ export const USER_SIGNING_IMPORT_CONTRACT: UserSigningImportContract =
       candidate: UserSigningIdentityCandidate
     ): candidate is UserSigningIdentity =>
       credentialRef.matches(candidate.credentialRef) &&
-      principalRef.matches(candidate.principalRef) &&
-      candidate.principalRef === principalRefForCredentialRef(
-        candidate.credentialRef
-      ),
+      principalRef.matches(candidate.principalRef),
     principalRef,
     schemaId: userSigningContract.schemaId,
     validateDocument: userSigningContract.validateDocument
@@ -65,15 +58,6 @@ export function matchesUserSigningIdentity(
   candidate: UserSigningIdentityCandidate
 ): candidate is UserSigningIdentity {
   return USER_SIGNING_IMPORT_CONTRACT.matchesIdentity(candidate);
-}
-
-export function principalRefForCredentialRef(
-  credentialRef: CredentialRef
-): string {
-  return USER_PRINCIPAL_PREFIX + credentialRef.slice(
-    USER_CREDENTIAL_PREFIX.length,
-    -INITIAL_CREDENTIAL_SUFFIX.length
-  );
 }
 
 function stringContract<Value extends string>(

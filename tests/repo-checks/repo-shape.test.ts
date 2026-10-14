@@ -2646,7 +2646,7 @@ describe("repository shape", () => {
   it("does not copy API contract snapshots under app", () => {
     expect(listDir("api-contract")).toEqual([
       "nmr_api_public.v1.json",
-      "user_private_signing.v1.schema.json"
+      "user_private_signing.v2.schema.json"
     ]);
     for (const relativePath of walk("app")) {
       expect(relativePath).not.toMatch(/nmr_api_public\.v1\.json$/);
@@ -2961,10 +2961,10 @@ describe("repository shape", () => {
     expect(
       makeSimpleVariables(makefile).get("NMR_API_SIGNING_CONTRACT_ARTIFACT")
     ).toBe(
-      "nmr_api/security/user_private_signing_schema/user_private_signing.v1.schema.json"
+      "nmr_api/security/user_private_signing_schema/user_private_signing.v2.schema.json"
     );
     expect(makeSimpleVariables(makefile).get("GUI_SIGNING_CONTRACT_SNAPSHOT")).toBe(
-      "api-contract/user_private_signing.v1.schema.json"
+      "api-contract/user_private_signing.v2.schema.json"
     );
     expect(apiContractCheckRecipe).toContain('git -C "$(NMR_API_REPO)" show');
     expect(apiContractCheckRecipe).toContain(

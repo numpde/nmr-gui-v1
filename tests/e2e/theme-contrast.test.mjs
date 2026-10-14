@@ -25,7 +25,7 @@ for (const browserType of workspaceBrowsers) {
         const context = await browser.newContext({ viewport: { width: 1100, height: 900 }, colorScheme: "light" });
         const page = await context.newPage();
         const route = pageKind === "result"
-          ? `/v1b/jobs/job:theme/analysis-results/analysis_result:sha256:${"a".repeat(64)}#credential=credential:user:theme:initial`
+          ? `/v1b/jobs/job:theme/analysis-results/analysis_result:sha256:${"a".repeat(64)}#credential=credential:user:key:v1:a5de15fa1535a8525d72d9264759d8dc7aeba0d64454cd20ab0152c66294ef71`
           : "/v1b";
         await page.goto(`http://127.0.0.1:5177${route}`, { waitUntil: "networkidle" });
         await page.evaluate(async kind => { const fixture = await import("/tests/e2e/fixtures/theme-contrast.tsx"); await fixture.show(kind); }, pageKind);
@@ -75,7 +75,7 @@ for (const browserType of workspaceBrowsers) {
     const browser = await browserType.launch();
     try {
       const context = await browser.newContext({ colorScheme: "dark" });
-      const routes = ["/v1b", "/v1a", `/v1b/jobs/job:theme/analysis-results/analysis_result:sha256:${"a".repeat(64)}#credential=credential:user:theme:initial`];
+      const routes = ["/v1b", "/v1a", `/v1b/jobs/job:theme/analysis-results/analysis_result:sha256:${"a".repeat(64)}#credential=credential:user:key:v1:a5de15fa1535a8525d72d9264759d8dc7aeba0d64454cd20ab0152c66294ef71`];
       const pages = [];
       for (const route of routes) {
         const page = await context.newPage();

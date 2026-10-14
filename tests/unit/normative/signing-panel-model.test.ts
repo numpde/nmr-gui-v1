@@ -171,7 +171,7 @@ describe("signingPanelModel", () => {
   it("excludes the active credential from remembered replacement choices", () => {
     const otherCredential = Object.freeze({
       ...credential,
-      credentialId: credentialRef("credential:user:other:initial"),
+      credentialId: credentialRef("credential:user:key:v1:1d61c33b825add64525128956b177ace4409d33790c314edffbfeb59f19dbaa5"),
       principalRef: principalRef("principal:user:other")
     });
     expect(signingPanelModel({

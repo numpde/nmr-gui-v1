@@ -14,7 +14,7 @@ MC4CAQAwBQYDK2VwBCIEIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f
 export const CLIENT_SIGNING_PUBLIC_KEY_SPKI_BASE64 =
   "MCowBQYDK2VwAyEAA6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=";
 export const CLIENT_SIGNING_CREDENTIAL_ID = credentialRef(
-  "credential:user:test-user:initial"
+  "credential:user:key:v1:36f4a029d90d54fd38dc088257f68413261cbc7d82bec9d4627592edb885a266"
 );
 export const CLIENT_SIGNING_PRINCIPAL_REF = "principal:user:test-user";
 
@@ -29,7 +29,7 @@ export function clientSigningJson(
   overrides: Record<string, unknown> = {}
 ): ByteBoundedClientSigningDocumentText {
   const value = JSON.stringify({
-    schema_id: "nmr.user.private_signing_credential.v1",
+    schema_id: "nmr.user.private_signing_credential.v2",
     profile: "dev",
     principal_ref: CLIENT_SIGNING_PRINCIPAL_REF,
     credential_ref: CLIENT_SIGNING_CREDENTIAL_ID,

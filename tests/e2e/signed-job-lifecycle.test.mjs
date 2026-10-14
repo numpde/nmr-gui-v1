@@ -64,6 +64,7 @@ test("qualifies one signed Job lifecycle in the panel workspace against the real
     const page = await context.newPage();
     page.setDefaultTimeout(OPERATION_TIMEOUT_MS);
     page.setDefaultNavigationTimeout(OPERATION_TIMEOUT_MS);
+    await qualifyInvitationActivation(browser, userCredentialText);
     const providerRequests = createSignedLifecycleProviderRequests({
       credentialPath: PROVIDER_CREDENTIAL_PATH,
       operationTimeoutMs: OPERATION_TIMEOUT_MS,
@@ -200,6 +201,50 @@ test("qualifies one signed Job lifecycle in the panel workspace against the real
     await browser.close();
   }
 });
+
+async function qualifyInvitationActivation(browser, credentialText) {
+  const context = await browser.newContext();
+  const token = (await readFile(requiredEnvironment("NMR_SIGNED_JOB_LIFECYCLE_INVITATION"), "utf8")).trim();
+  const page = await context.newPage();
+  page.setDefaultTimeout(OPERATION_TIMEOUT_MS);
+  let requests = 0;
+  page.on("request", request => {
+    if (new URL(request.url()).pathname.startsWith("/invite/")) requests++;
+  });
+  try {
+    await page.goto(`${ORIGIN}/#invite=${token}`, { waitUntil: "networkidle" });
+    const card = page.getByRole("article", { name: "Pending invitation" });
+    await card.waitFor();
+    assert.equal(new URL(page.url()).hash, "");
+    assert.equal(requests, 0);
+    const acceptance = page.waitForResponse(response =>
+      new URL(response.url()).pathname.startsWith("/invite/") && response.request().method() === "POST"
+    );
+    await card.getByRole("button", { name: "Activate", exact: true }).click();
+    const response = await acceptance;
+    assert.equal(response.status(), 200);
+    const request = response.request();
+    assert.ok(!request.postData());
+    for (const name of ["authorization", "signature", "signature-input", "cookie", "referer"]) {
+      assert.equal(request.headers()[name], undefined);
+    }
+    const documentText = await response.text();
+    assert.equal(documentText === credentialText, true, "Invitation must return the canonical credential issued by this API fixture");
+    const document = JSON.parse(documentText);
+    assert.equal(document.schema_id, "nmr.user.private_signing_credential.v2");
+    await card.waitFor({ state: "detached" });
+    await page.getByText(document.principal_ref, { exact: true }).first().waitFor();
+    await page.reload({ waitUntil: "networkidle" });
+    await page.getByText(document.principal_ref, { exact: true }).first().waitFor();
+    assert.equal(requests, 1);
+  } catch (error) {
+    if (error instanceof Error) {
+      error.message = error.message.replaceAll(token, "[redacted invitation]");
+      if (error.stack) error.stack = error.stack.replaceAll(token, "[redacted invitation]");
+    }
+    throw error;
+  } finally { await context.close(); }
+}
 
 async function qualifyLostStateUpdate(page, jobRef) {
   const path = `/v1/jobs/${jobRef}/state`;

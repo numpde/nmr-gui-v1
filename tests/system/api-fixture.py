@@ -20,7 +20,7 @@ FIXTURE = ROOT / "tests/system/fixtures/nmr-api"
 UPSTREAM = "numpde/nmr-api-v1"
 CONTRACTS = {
     "nmr_api_public.v1.json": "nmr_api/public/openapi/openapi.v1.json",
-    "user_private_signing.v1.schema.json": "nmr_api/security/user_private_signing_schema/user_private_signing.v1.schema.json",
+    "user_private_signing.v2.schema.json": "nmr_api/security/user_private_signing_schema/user_private_signing.v2.schema.json",
 }
 
 

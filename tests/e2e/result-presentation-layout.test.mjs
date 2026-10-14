@@ -6,7 +6,7 @@ import { chromium } from "playwright";
 const RESULT_REF = `analysis_result:sha256:${"a".repeat(64)}`;
 const RESULT_VIEWER_URL =
   `http://127.0.0.1:8080/v1b/jobs/job:one/analysis-results/${RESULT_REF}` +
-  "#credential=credential:user:test-user:initial";
+  "#credential=credential:user:key:v1:36f4a029d90d54fd38dc088257f68413261cbc7d82bec9d4627592edb885a266";
 const MINIMUM_NARROW_LIST_HEIGHT_REM = 20;
 
 test("browser tools adapt to their containing width", {

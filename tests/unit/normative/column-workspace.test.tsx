@@ -268,13 +268,13 @@ describe("ColumnWorkspace", () => {
         contextKey: "credential-a",
         credential: {
           principalRef: principal,
-          credentialId: "credential:user:demo-user:initial",
+          credentialId: "credential:user:key:v1:346822938c16feb5f9ac2abf931f6d48bf70e46f3f36c9a67f150a16e71660c9",
           publicKeyFingerprint: "sha256:fixture",
           ignoredDocumentKeys: []
         },
         rememberedCredentials: [{
           principalRef: rememberedPrincipal,
-          credentialId: "credential:user:remembered-user:initial",
+          credentialId: "credential:user:key:v1:c5bee3a8e59e0d7c0b8970f886981e6385a15ea290c1db3b2f03ab67442b276e",
           publicKeyFingerprint: "sha256:remembered-fixture",
           ignoredDocumentKeys: []
         }],
@@ -1546,7 +1546,7 @@ describe("ColumnWorkspace", () => {
     loadProjectsForCredential.mockClear();
     fireEvent.click(rememberedUser, { detail: 0 });
     expect(loadProjectsForCredential).toHaveBeenCalledWith(
-      "credential:user:remembered-user:initial",
+      "credential:user:key:v1:c5bee3a8e59e0d7c0b8970f886981e6385a15ea290c1db3b2f03ab67442b276e",
       "sha256:remembered-fixture"
     );
     animationFrames.flush(700);
@@ -1619,7 +1619,7 @@ describe("ColumnWorkspace", () => {
     );
     expect(resultLink.getAttribute("href")).toBe(
       `/v1b/jobs/${job}/analysis-results/${result}` +
-      "#credential=credential:user:demo-user:initial"
+      "#credential=credential:user:key:v1:346822938c16feb5f9ac2abf931f6d48bf70e46f3f36c9a67f150a16e71660c9"
     );
     expect(resultLink.target).toBe("_blank");
     expect(resultLink.rel).toBe("noopener");

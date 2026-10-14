@@ -17,7 +17,7 @@ candidate_generated="$candidate_root/app/src/generated/nmr-api"
 target_contract="$target_root/api-contract"
 target_generated="$target_root/app/src/generated/nmr-api"
 public_snapshot=nmr_api_public.v1.json
-signing_snapshot=user_private_signing.v1.schema.json
+signing_snapshot=user_private_signing.v2.schema.json
 publication_started=0
 current_temporary=
 

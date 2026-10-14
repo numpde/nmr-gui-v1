@@ -187,7 +187,7 @@ describe("credential import runtime", () => {
       expect(controller.read().importWorkflow).toEqual({
         status: "editing",
         draft: "inspectable draft",
-        error: "User signing credential import failed. The document could not be imported."
+        error: "An unexpected error prevented credential loading. Try importing it again. If the problem continues, contact the workspace operator."
       });
     });
     expect(JSON.stringify(controller.read())).not.toContain("private PEM");

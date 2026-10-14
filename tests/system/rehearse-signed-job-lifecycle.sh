@@ -69,6 +69,7 @@ lifecycle_compose() {
   NMR_SIGNED_JOB_LIFECYCLE_ORIGIN="$origin" \
   NMR_SIGNED_JOB_LIFECYCLE_CERTIFICATE="$tls_dir/tls.crt" \
   NMR_SIGNED_JOB_LIFECYCLE_PRIVATE_KEY="$tls_dir/tls.key" \
+  NMR_SIGNED_JOB_LIFECYCLE_INVITATION="$credential_fixture_dir/user-invitation.txt" \
   NMR_SIGNED_JOB_LIFECYCLE_USER_CREDENTIAL="$credential_fixture_dir/user-signing.private.json" \
   NMR_SIGNED_JOB_LIFECYCLE_PROVIDER_CREDENTIAL="$credential_fixture_dir/provider-signing.private.json" \
   NMR_SIGNED_JOB_LIFECYCLE_SIGN_REQUEST_EXAMPLE="$api_repo/nmr_api/discovery_examples/sign_request.js" \
@@ -207,9 +208,57 @@ result = ProjectAnalysisEntitlementGrantService(now=timezone.now, using="default
 assert result.outcome.value in {"enabled", "already_enabled"}
 '
 fi
-install -m 0444 \
-  "$api_repo/secrets/dev-local/users/demo/signing.private.json" \
-  "$credential_fixture_dir/user-signing.private.json"
+# Exercise the generic key issuance used by invitations, independently of the
+# legacy development seed that creates the demo account and Project.
+(
+  umask 077
+  api_tools run --rm --no-deps -T -e NMR_API_CANONICAL_AUTHORITY="$authority" tools shell --verbosity=0 -c '
+import json
+import os
+import secrets
+import sys
+from datetime import timedelta
+from django.conf import settings
+from django.utils import timezone
+from nmr_api.operations.user_create import UserCredentialStoragePolicy
+from nmr_api.operations.user_credential_issue import UserCredentialIssueCommand, UserCredentialIssueService
+from nmr_api.operations.user_credential_invitation import UserCredentialInvitationService
+from nmr_api.security.default_authority_policy import current_default_authority_policy
+from nmr_api.security.user_credential_identity import UserCredentialIdentity
+from nmr_api.user_credential_admission_policy import UserCredentialAdmissionPolicy
+identity = UserCredentialIdentity(secrets.token_bytes(32), timezone.now() + timedelta(hours=1))
+service = UserCredentialIssueService(
+    now=timezone.now, profile=settings.NMR_API_USER_CREDENTIAL_PROFILE, using="default",
+    storage_policy=UserCredentialStoragePolicy.load(),
+    admission_policy=UserCredentialAdmissionPolicy.load(settings),
+)
+command = UserCredentialIssueCommand(
+    principal_ref="principal:user:demo", credential_ref=identity.credential_ref,
+    identity=identity, credential_actions=current_default_authority_policy().credential_actions,
+)
+invitation_service = UserCredentialInvitationService(
+    now=timezone.now, profile=settings.NMR_API_USER_CREDENTIAL_PROFILE, using="default",
+    audience=os.environ["NMR_API_CANONICAL_AUTHORITY"],
+    storage_policy=UserCredentialStoragePolicy.load(),
+    admission_policy=UserCredentialAdmissionPolicy.load(settings),
+    invitation_policy=settings.NMR_API_INVITATION_POLICY,
+)
+invitation = invitation_service.create_issuance(command)
+result = service.issue(command)
+json.dump({"document": result.canonical_private_credential.decode("utf-8"), "token": invitation.secret}, sys.stdout)
+' >"$credential_fixture_dir/issued-invitation.json"
+  python3 - "$credential_fixture_dir" <<'PYFIXTURE'
+import json
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+issued = json.loads((root / "issued-invitation.json").read_text())
+(root / "user-signing.private.json").write_text(issued["document"])
+(root / "user-invitation.txt").write_text(issued["token"])
+(root / "issued-invitation.json").unlink()
+PYFIXTURE
+)
+chmod 0444 "$credential_fixture_dir/user-signing.private.json" "$credential_fixture_dir/user-invitation.txt"
 if [ "$browser_overlay" = tests.signed-job-browser.yml ] || [ "$browser_overlay" = tests.signed-nmrpeak-browser.yml ]; then
   install -m 0444 \
     "$api_repo/secrets/dev-local/providers/dev/signing.private.json" \

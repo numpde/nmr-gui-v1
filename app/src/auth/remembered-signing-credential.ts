@@ -20,21 +20,15 @@ import {
 } from "./user-signing-import-contract";
 
 const DATABASE_NAME = "nmr-gui-v1";
-const DATABASE_VERSION = 4;
-const STORE_NAME = "remembered-credentials";
+const DATABASE_VERSION = 5;
+const STORE_NAME = "remembered-v2-credentials";
 const RECORD_KEY = "client-signing";
-const RECORD_VERSION = 4;
+const RECORD_VERSION = 5;
 const ENVELOPE_KEYS = Object.freeze([
   "key",
   "version",
   "revision",
   "credentials"
-]);
-const LEGACY_ENVELOPE_KEYS = Object.freeze([
-  "key",
-  "version",
-  "revision",
-  "remembered"
 ]);
 const STORED_CREDENTIAL_KEYS = Object.freeze([
   "apiOrigin",
@@ -391,16 +385,8 @@ function isHttpsOrigin(value: string): boolean {
 async function openDatabase(): Promise<IDBDatabase | null> {
   if (globalThis.indexedDB === undefined) return null;
   const request = globalThis.indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
-  request.onupgradeneeded = (event) => {
-    const database = request.result;
-    if (event.oldVersion === 3 && database.objectStoreNames.contains(STORE_NAME)) {
-      migrateVersionThreeCredential(request);
-      return;
-    }
-    if (database.objectStoreNames.contains(STORE_NAME)) {
-      database.deleteObjectStore(STORE_NAME);
-    }
-    database.createObjectStore(STORE_NAME, { keyPath: "key" })
+  request.onupgradeneeded = () => {
+    request.result.createObjectStore(STORE_NAME, { keyPath: "key" })
       .put(emptyEnvelope());
   };
   return new Promise((resolve, reject) => {
@@ -425,44 +411,6 @@ async function openDatabase(): Promise<IDBDatabase | null> {
       settled = true;
       reject(new Error("Remembered credential database upgrade is blocked."));
     };
-  });
-}
-
-function migrateVersionThreeCredential(
-  request: IDBOpenDBRequest
-): void {
-  const transaction = request.transaction;
-  if (transaction === null) {
-    throw new Error("Remembered credential migration transaction is unavailable.");
-  }
-  const store = transaction.objectStore(STORE_NAME);
-  const read = store.get(RECORD_KEY);
-  read.onsuccess = () => {
-    try {
-      store.put(versionFourEnvelopeFromLegacy(read.result));
-    } catch {
-      transaction.abort();
-    }
-  };
-  read.onerror = () => transaction.abort();
-}
-
-function versionFourEnvelopeFromLegacy(value: unknown): RememberedCredentialEnvelope {
-  if (
-    !isRecord(value) ||
-    !hasExactKeys(value, LEGACY_ENVELOPE_KEYS) ||
-    value.key !== RECORD_KEY ||
-    value.version !== 3
-  ) throw new Error("The remembered signing credential envelope is invalid.");
-  const revision = requireRevision("Remembered-credential revision", value.revision);
-  const credentials = value.remembered === null
-    ? Object.freeze([])
-    : Object.freeze([requireStoredCredential(value.remembered)]);
-  return Object.freeze({
-    key: RECORD_KEY,
-    version: RECORD_VERSION,
-    revision,
-    credentials
   });
 }
 

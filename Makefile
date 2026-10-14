@@ -83,9 +83,9 @@ RUNTIME_OWNER_ENV = NMR_GUI_RUNTIME_WORKING_DIR=$(RUNTIME_WORKING_DIR)
 NMR_API_REPO = ../nmr-api-v1
 NMRPEAK_REPO = ../nmrpeak-repro
 NMR_API_PUBLIC_CONTRACT_ARTIFACT = nmr_api/public/openapi/openapi.v1.json
-NMR_API_SIGNING_CONTRACT_ARTIFACT = nmr_api/security/user_private_signing_schema/user_private_signing.v1.schema.json
+NMR_API_SIGNING_CONTRACT_ARTIFACT = nmr_api/security/user_private_signing_schema/user_private_signing.v2.schema.json
 GUI_PUBLIC_CONTRACT_SNAPSHOT = api-contract/nmr_api_public.v1.json
-GUI_SIGNING_CONTRACT_SNAPSHOT = api-contract/user_private_signing.v1.schema.json
+GUI_SIGNING_CONTRACT_SNAPSHOT = api-contract/user_private_signing.v2.schema.json
 API_CONTRACT_ARTIFACT_PUBLISHER = docker/operations/publish-api-contract-artifacts.sh
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
 LOCAL_DOCKER_LOCK = docker/operations/with-local-docker-lock.py
@@ -507,6 +507,7 @@ runtime/compose/check:
 		NMR_SIGNED_JOB_LIFECYCLE_ORIGIN=https://nmr-lifecycle.test:8443 \
 		NMR_SIGNED_JOB_LIFECYCLE_CERTIFICATE="$$rendered_configs/tls.crt" \
 		NMR_SIGNED_JOB_LIFECYCLE_PRIVATE_KEY="$$rendered_configs/tls.key" \
+		NMR_SIGNED_JOB_LIFECYCLE_INVITATION="$$rendered_configs/invitation.txt" \
 		NMR_SIGNED_JOB_LIFECYCLE_USER_CREDENTIAL="$$rendered_configs/user.json" \
 		NMR_SIGNED_JOB_LIFECYCLE_PROVIDER_CREDENTIAL="$$rendered_configs/provider.json" \
 		NMR_SIGNED_JOB_LIFECYCLE_SIGN_REQUEST_EXAMPLE="$$rendered_configs/sign-request.js" \

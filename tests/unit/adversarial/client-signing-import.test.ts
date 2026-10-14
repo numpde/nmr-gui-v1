@@ -26,10 +26,10 @@ const SECRET_CANDIDATE = "SUPER-SECRET-PEM-CANDIDATE";
 const INJECTED_EXCEPTION_TEXT = "secret underlying crypto exception";
 
 const BASE_DOCUMENT = {
-  schema_id: "nmr.user.private_signing_credential.v1",
+  schema_id: "nmr.user.private_signing_credential.v2",
   profile: "dev",
   principal_ref: "principal:user:test-user",
-  credential_ref: "credential:user:test-user:initial",
+  credential_ref: "credential:user:key:v1:36f4a029d90d54fd38dc088257f68413261cbc7d82bec9d4627592edb885a266",
   algorithm: "ed25519",
   private_key_pkcs8_pem: PRIVATE_KEY_PEM,
   public_key_spki_der_b64: PUBLIC_KEY_SPKI_BASE64
@@ -188,7 +188,7 @@ describe("client signing credential import adversarial behavior", () => {
 
     await expectImportError(
       documentWith({ schema_id: "wrong.schema" }),
-      "invalid-document"
+      "unsupported-schema"
     );
     await expectImportError(
       documentWith({ algorithm: { name: "Ed25519" } }),
@@ -203,7 +203,7 @@ describe("client signing credential import adversarial behavior", () => {
       "invalid-document"
     );
     await expectImportError(
-      documentWith({ principal_ref: "principal:user:other-user" }),
+      documentWith({ principal_ref: "principal:provider:other-user" }),
       "invalid-document",
       null
     );
@@ -268,7 +268,7 @@ describe("client signing credential import adversarial behavior", () => {
     await expectImportError(documentWith(), "unsupported-browser", null);
     await expectImportError(
       documentWith({ schema_id: "wrong.schema" }),
-      "invalid-document",
+      "unsupported-schema",
       null
     );
   });

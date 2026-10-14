@@ -36,7 +36,7 @@ const snapshot = JSON.parse(snapshotText);
 const model = buildApiContractModel(snapshot);
 const userSigningSnapshotPath = resolve(
   dirname(snapshotPath),
-  "user_private_signing.v1.schema.json"
+  "user_private_signing.v2.schema.json"
 );
 const userSigningModel = buildUserSigningContractModel(
   JSON.parse(await readFile(userSigningSnapshotPath, "utf8"))

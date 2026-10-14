@@ -1,4 +1,5 @@
 import { createPublishedStateController } from "../../ui/published-state-controller";
+import type { CredentialAcquisitionResult } from "./credential-import-runtime";
 
 export type CredentialInvitationState =
   | Readonly<{ status: "pending"; error?: string }>
@@ -11,7 +12,7 @@ export type CredentialInvitation = Readonly<{
   dismiss: () => void;
   activate: (
     accept: (token: string) => Promise<string>,
-    importFrom: (load: () => Promise<string>) => Promise<boolean>
+    importFrom: (load: () => Promise<string>) => Promise<CredentialAcquisitionResult>
   ) => Promise<void>;
 }>;
 
@@ -24,18 +25,16 @@ export function createCredentialInvitation(initialToken: string): CredentialInvi
 
   async function activate(
     accept: (token: string) => Promise<string>,
-    importFrom: (load: () => Promise<string>) => Promise<boolean>
+    importFrom: (load: () => Promise<string>) => Promise<CredentialAcquisitionResult>
   ): Promise<void> {
     if (state.read().status !== "pending" || token === undefined) return;
     state.publish({ status: "activating" });
     const imported = await importFrom(() => accept(token!));
-    if (imported) {
+    if (imported.status === "imported") {
       token = undefined;
       state.publish({ status: "closed" });
     } else {
-      state.publish({ status: "pending", error:
-        "Activation could not be completed. Retry Activate to receive the same credential. Each accepted attempt counts as an invitation use."
-      });
+      state.publish({ status: "pending", error: imported.message });
     }
   }
 

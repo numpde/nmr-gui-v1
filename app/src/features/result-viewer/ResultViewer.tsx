@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import type { JobAnalysisResultReadSuccess } from "../../api/job-analysis-result-read";
 import type { JobReadSuccess } from "../../api/job-read";
 import { requirePrincipalRef } from "../../api/principal-ref";
-import { principalRefForCredentialRef } from "../../auth/user-signing-import-contract";
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import { IdentityColorKeyControl } from "../../ui/IdentityColorKeyControl";
@@ -49,11 +48,11 @@ export function ResultViewer({
     targetKey,
     ports
   );
-  const identityColorScope = {
+  const identityColorScope = visibleSettlement.principalRef === undefined ? null : {
     apiOrigin: runtimeConfig.nmrApiOrigin,
     principalRef: requirePrincipalRef(
       "Result credential principal reference",
-      principalRefForCredentialRef(route.credentialRef)
+      visibleSettlement.principalRef
     )
   };
   const updateNotice = useGuiUpdateNotice(identityColorScope);
@@ -96,6 +95,7 @@ export function ResultViewer({
         }));
         return;
       }
+      publish((current) => ({ ...current, principalRef: preparation.principalRef }));
       if (retryJob) {
         const jobSettlement = await preparation.readJob(controller.signal);
         if (jobSettlement === undefined || controller.signal.aborted) return;
@@ -200,6 +200,7 @@ export function ResultViewer({
 }
 
 type ViewerSettlement = Readonly<{
+  principalRef?: string;
   targetKey: string;
   ports: ResultViewerPorts;
   loading: boolean;

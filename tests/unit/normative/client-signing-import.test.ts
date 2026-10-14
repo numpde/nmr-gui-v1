@@ -16,6 +16,25 @@ const EXPECTED_FINGERPRINT =
   "oFCDfYUHBYLM9zlLCYiEfMMSy4glm4lImfbyOc8XkaU";
 
 describe("client signing credential import", () => {
+  it("rejects v1 documents and legacy credential references with a useful reason", async () => {
+    await expect(importClientSigningJson(clientSigningJson({
+      schema_id: "nmr.user.private_signing_credential.v1",
+      credential_ref: "credential:user:test-user:initial"
+    }))).rejects.toMatchObject({
+      kind: "unsupported-schema",
+      message: expect.stringContaining("accepts only v2 user signing credentials")
+    });
+    await expect(importClientSigningJson(clientSigningJson({
+      credential_ref: "credential:user:test-user:initial"
+    }))).rejects.toMatchObject({ kind: "invalid-document" });
+  });
+
+  it("accepts the account reference independently of the opaque v2 key reference", async () => {
+    await expect(importClientSigningJson(clientSigningJson({
+      principal_ref: "principal:user:another-account"
+    }))).resolves.toMatchObject({ principalRef: "principal:user:another-account" });
+  });
+
   function admitted(value: string): ByteBoundedClientSigningDocumentText {
     if (!clientSigningDocumentFitsByteLimit(value)) {
       throw new Error("Fixture exceeds credential document limit.");
@@ -44,7 +63,7 @@ describe("client signing credential import", () => {
 
     expect(clientSigningDocumentFitsByteLimit(atLimit)).toBe(true);
     await expect(importClientSigningJson(admitted(atLimit))).resolves.toMatchObject({
-      credentialId: "credential:user:test-user:initial"
+      credentialId: "credential:user:key:v1:36f4a029d90d54fd38dc088257f68413261cbc7d82bec9d4627592edb885a266"
     });
   });
 
@@ -59,7 +78,7 @@ describe("client signing credential import", () => {
     const imported = await importClientSigningJson(clientSigningJson());
 
     expect(imported).toMatchObject({
-      credentialId: "credential:user:test-user:initial",
+      credentialId: "credential:user:key:v1:36f4a029d90d54fd38dc088257f68413261cbc7d82bec9d4627592edb885a266",
       ignoredDocumentKeys: ["profile"],
       principalRef: "principal:user:test-user",
       publicKeyFingerprint: EXPECTED_FINGERPRINT
@@ -74,7 +93,7 @@ describe("client signing credential import", () => {
   });
 
   it("preserves the API credential reference and supports actual signing", async () => {
-    const credentialRef = "credential:user:run-user:initial";
+    const credentialRef = "credential:user:key:v1:2b1e446cfd4076790aac2fa2686d16d2954f6de011ee03f5e65fb3ea6c7b0811";
     const credential: ImportedSigningCredential = await importClientSigningJson(
       clientSigningJson({
         profile: "run",
@@ -115,12 +134,12 @@ describe("client signing credential import", () => {
     const imported = await importClientSigningJson(clientSigningJson({
       profile: "dev-local",
       principal_ref: "principal:user:local-user",
-      credential_ref: "credential:user:local-user:initial",
+      credential_ref: "credential:user:key:v1:2fb1ef48bf0a98be0d3cd662936fd3abc33d0f38cbbb7a4667cf1bfe9d6646c4",
       issued_for: "local edge"
     }));
 
     expect(imported).toMatchObject({
-      credentialId: "credential:user:local-user:initial",
+      credentialId: "credential:user:key:v1:2fb1ef48bf0a98be0d3cd662936fd3abc33d0f38cbbb7a4667cf1bfe9d6646c4",
       ignoredDocumentKeys: ["profile", "issued_for"],
       principalRef: "principal:user:local-user"
     });

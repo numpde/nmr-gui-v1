@@ -37,6 +37,7 @@ export type ResultViewerReadPreparation =
   | Readonly<{ status: "error"; message: string }>
   | Readonly<{
       status: "ready";
+      principalRef: string;
       readJob: (signal: AbortSignal) => Promise<ViewerResource<JobReadSuccess> | undefined>;
       readResult: (
         signal: AbortSignal
@@ -75,6 +76,7 @@ export async function prepareResultViewerReads(
   const apiClient = createApiClient(runtimeConfig);
   return Object.freeze({
     status: "ready",
+    principalRef: credential.principalRef,
     readJob: (readSignal: AbortSignal) => loadViewerJob(
       route,
       credential,

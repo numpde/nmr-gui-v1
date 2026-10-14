@@ -41,7 +41,7 @@ import { ColumnWorkspaceApplication } from "../../../src/column-bootstrap";
 const RUNTIME_CONFIG = {
   nmrApiOrigin: "https://api.example.test"
 };
-const OTHER_CREDENTIAL_ID = credentialRef("credential:user:other-user:initial");
+const OTHER_CREDENTIAL_ID = credentialRef("credential:user:key:v1:51375897995b2e790bddd7dc18a1da4da2d987748d174e0b3408846c6c2e9264");
 
 describe("Workspace credential storage", () => {
   beforeEach(() => {

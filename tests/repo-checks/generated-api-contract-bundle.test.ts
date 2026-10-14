@@ -35,7 +35,7 @@ it("isolates the real credential-import entry from public API validators", async
     globalThis.__contractIsolationProbe = USER_SIGNING_IMPORT_CONTRACT;
   `);
 
-  expect(code).toContain("nmr.user.private_signing_credential.v1");
+  expect(code).toContain("nmr.user.private_signing_credential.v2");
   expect(code).not.toContain("nmr.upload.metadata.response.v1");
   expect(code).not.toContain("nmr.job.create.response.v1");
 });

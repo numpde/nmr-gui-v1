@@ -18,8 +18,8 @@ test(`${browserType.name()}: numeric preferences retain dragging across rendered
     await page.goto(COLUMN_WORKSPACE_URL, { waitUntil: "networkidle" });
     const { privateKey, publicKey } = generateKeyPairSync("ed25519");
     await page.getByRole("textbox", { name: "Credential JSON", exact: true }).fill(JSON.stringify({
-      schema_id: "nmr.user.private_signing_credential.v1", algorithm: "ed25519",
-      principal_ref: "principal:user:preferences", credential_ref: "credential:user:preferences:initial",
+      schema_id: "nmr.user.private_signing_credential.v2", algorithm: "ed25519",
+      principal_ref: "principal:user:preferences", credential_ref: "credential:user:key:v1:051ba2249e17fc7e9e1c2cd7ee4c4a1a9188352d504f45dac89b2938c28ee875",
       public_key_spki_der_b64: publicKey.export({ format: "der", type: "spki" }).toString("base64"),
       private_key_pkcs8_pem: privateKey.export({ format: "pem", type: "pkcs8" })
     }));

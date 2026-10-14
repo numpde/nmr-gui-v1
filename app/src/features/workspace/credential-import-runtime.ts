@@ -5,6 +5,7 @@ import {
   type ByteBoundedClientSigningDocumentText,
   type ImportedSigningCredential
 } from "../../auth/client-signing-credential";
+import { InvitationAcceptanceError } from "../../api/invitation-acceptance";
 import type {
   AdmittedSigningCredential,
   CredentialImportAttempt,
@@ -35,10 +36,14 @@ export type CredentialImportRuntime = Readonly<{
   editDraft: (nextValue: string) => boolean;
   paste: (jsonText: string) => boolean;
   submitDraft: () => void;
-  importFrom: (loadDocument: () => Promise<string>) => Promise<boolean>;
+  importFrom: (loadDocument: () => Promise<string>) => Promise<CredentialAcquisitionResult>;
   selectFile: (file: File | undefined) => void;
   applyForgottenCredentialConsequences: () => void;
 }>;
+
+export type CredentialAcquisitionResult =
+  | Readonly<{ status: "imported" }>
+  | Readonly<{ status: "failed"; message: string }>;
 
 export function createCredentialImportRuntime(
   controller: CredentialSessionController
@@ -108,9 +113,9 @@ export function createCredentialImportRuntime(
     jsonText: string,
     existingAttempt?: CredentialImportAttempt,
     reuseIdenticalCredential = false
-  ): Promise<boolean> {
+  ): Promise<CredentialAcquisitionResult> {
     const admitted = admittedCapabilities();
-    if (admitted === null) return false;
+    if (admitted === null) return { status: "failed", message: "Credential loading was interrupted in this browser." };
     let attempt: CredentialImportAttempt | undefined;
     if (existingAttempt === undefined) {
       admitted.supersedeRestore();
@@ -121,7 +126,7 @@ export function createCredentialImportRuntime(
         ? undefined
         : existingAttempt;
     }
-    if (attempt === undefined) return false;
+    if (attempt === undefined) return { status: "failed", message: "Credential loading was interrupted in this browser." };
     if (!clientSigningDocumentFitsByteLimit(jsonText)) {
       if (controller.rejectImport(
         attempt,
@@ -129,48 +134,63 @@ export function createCredentialImportRuntime(
       ) !== undefined) {
         resetAndFocus("paste");
       }
-      return false;
+      return { status: "failed", message: credentialDocumentTooLargeMessage() };
     }
+    let change: CredentialSessionChange | undefined;
     try {
       const imported = await admitted.importClientSigningJson(jsonText);
-      if (capabilities === null || !controller.ownsImport(attempt)) return false;
-      const change = controller.completeImport(attempt, imported, reuseIdenticalCredential);
-      if (change === undefined || change.credential === null) return false;
-      const current = capabilities;
-      if (current === null) return false;
-      if (change.previousCredential !== change.credential) {
-        current.applyCredentialSessionChange(change);
-      }
-      resetAndFocus("replace");
-      current.retainImportedCredential(change.credential);
-      return true;
+      if (capabilities === null || !controller.ownsImport(attempt)) return { status: "failed", message: "Credential loading was interrupted in this browser." };
+      change = controller.completeImport(attempt, imported, reuseIdenticalCredential);
     } catch (error) {
-      finishFailure(attempt, safeCredentialImportError(error));
-      return false;
+      const message = safeCredentialImportError(error);
+      finishFailure(attempt, message);
+      return { status: "failed", message };
     }
+    if (change === undefined || change.credential === null) return { status: "failed", message: "Credential loading was interrupted in this browser." };
+    const current = capabilities;
+    if (current === null) return { status: "failed", message: "Credential loading was interrupted in this browser." };
+    if (change.previousCredential !== change.credential) {
+      current.applyCredentialSessionChange(change);
+    }
+    resetAndFocus("replace");
+    current.retainImportedCredential(change.credential);
+    return { status: "imported" };
   }
 
   async function importFrom(
     loadDocument: () => Promise<string>
-  ): Promise<boolean> {
+  ): Promise<CredentialAcquisitionResult> {
     const admitted = admittedCapabilities();
     if (admitted === null || controller.read().importWorkflow.status === "importing") {
-      return false;
+      return { status: "failed", message: "Activation did not start because another credential operation is in progress. Finish that operation before retrying." };
     }
     controller.openImport();
     admitted.supersedeRestore();
     const attempt = controller.beginImport("");
-    if (attempt === undefined) return false;
+    if (attempt === undefined) return { status: "failed", message: "Activation did not start because credential loading is unavailable. Reopen the workspace and the original invitation link." };
+    let document: string;
     try {
-      const document = await loadDocument();
-      if (capabilities === null || !controller.ownsImport(attempt)) return false;
-      return await importText(document, attempt, true);
-    } catch {
-      finishFailure(attempt,
-        "Invitation activation could not be confirmed. Retry Activate to receive the same credential."
-      );
-      return false;
+      document = await loadDocument();
+    } catch (error) {
+      const message = error instanceof InvitationAcceptanceError
+        ? error.message
+        : "No credential response was received, so invitation acceptance is unconfirmed. Check your connection before retrying Activate. Each accepted request is recorded as an invitation use.";
+      finishFailure(attempt, message);
+      return { status: "failed", message };
     }
+    let completion: CredentialAcquisitionResult;
+    try {
+      completion = capabilities !== null && controller.ownsImport(attempt)
+        ? await importText(document, attempt, true)
+        : { status: "failed", message: "Credential loading was interrupted in this browser. Reopen the workspace and the original invitation link." };
+    } catch {
+      return { status: "failed", message:
+        "The API accepted the invitation, but this browser could not finish setting up the credential. Report this error to the workspace operator before retrying. Each accepted request is recorded as an invitation use."
+      };
+    }
+    return completion.status === "imported" ? completion : { status: "failed", message:
+      `The API accepted the invitation. ${completion.message} To import a replacement document, dismiss this invitation card first. Each accepted request is recorded as an invitation use.`
+    };
   }
 
   function editDraft(nextValue: string): boolean {
@@ -306,7 +326,7 @@ function readFileText(file: File, signal: AbortSignal): Promise<string> {
 function safeCredentialImportError(error: unknown): string {
   return error instanceof ClientSigningImportError
     ? error.message
-    : "User signing credential import failed. The document could not be imported.";
+    : "An unexpected error prevented credential loading. Try importing it again. If the problem continues, contact the workspace operator.";
 }
 
 function credentialDocumentTooLargeMessage(): string {

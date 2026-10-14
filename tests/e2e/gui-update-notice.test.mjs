@@ -5,7 +5,7 @@ import { workspaceBrowsers } from "./workspace-browsers.mjs";
 
 const origin = "http://127.0.0.1:8080";
 const loaded = { nmrApiOrigin: "https://api.example.test:8443", sourceCommit: "a".repeat(40) };
-const viewerPath = `/v1b/jobs/job:update-proof/analysis-results/analysis_result:sha256:${"a".repeat(64)}#credential=credential:user:update-proof:initial`;
+const viewerPath = `/v1b/jobs/job:update-proof/analysis-results/analysis_result:sha256:${"a".repeat(64)}#credential=credential:user:key:v1:d870ddd34237c42a6e84f5a5f2ba11476921317f7f43a3e46b2a40b1b1ec363a`;
 
 async function installDeploymentSignal(context, current) {
   await context.route(`${origin}/runtime-config.js`, route => route.fulfill({
@@ -33,8 +33,8 @@ for (const browserType of workspaceBrowsers) {
       await page.goto(`${origin}/v1b`, { waitUntil: "networkidle" });
       const { privateKey, publicKey } = generateKeyPairSync("ed25519");
       await page.getByRole("textbox", { name: "Credential JSON", exact: true }).fill(JSON.stringify({
-        schema_id: "nmr.user.private_signing_credential.v1", algorithm: "ed25519",
-        principal_ref: "principal:user:update-proof", credential_ref: "credential:user:update-proof:initial",
+        schema_id: "nmr.user.private_signing_credential.v2", algorithm: "ed25519",
+        principal_ref: "principal:user:update-proof", credential_ref: "credential:user:key:v1:d870ddd34237c42a6e84f5a5f2ba11476921317f7f43a3e46b2a40b1b1ec363a",
         public_key_spki_der_b64: publicKey.export({ format: "der", type: "spki" }).toString("base64"),
         private_key_pkcs8_pem: privateKey.export({ format: "pem", type: "pkcs8" })
       }));

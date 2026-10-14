@@ -2,14 +2,14 @@
 // credential import. Schema changes outside that supported contract fail before
 // browser code is generated.
 
-const SUPPORTED_SCHEMA_ID = "nmr.user.private_signing_credential.v1";
+const SUPPORTED_SCHEMA_ID = "nmr.user.private_signing_credential.v2";
 const SUPPORTED_ALGORITHM = "ed25519";
 const SUPPORTED_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema";
 const USER_ID_PATTERN = "[a-z0-9]+(?:-[a-z0-9]+)*";
 const USER_PRINCIPAL_REF_PATTERN =
   `^principal:user:${USER_ID_PATTERN}(?![\\s\\S])`;
 const USER_CREDENTIAL_REF_PATTERN =
-  `^credential:user:${USER_ID_PATTERN}:initial(?![\\s\\S])`;
+  "^credential:user:key:v1:[0-9a-f]{64}(?![\\s\\S])";
 const CONSUMED_DOCUMENT_FIELDS = [
   "schema_id",
   "principal_ref",

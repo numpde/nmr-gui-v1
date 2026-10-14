@@ -401,7 +401,7 @@ class RuntimeComposeShapeTests(unittest.TestCase):
                 config = self.config(f"signed-{scenario}")
                 browser = config["services"]["browser"]
                 expected = common_targets | (
-                    {"/run/nmr-lifecycle/provider-signing.private.json", "/run/nmr-lifecycle/sign-request.js"}
+                    {"/run/nmr-lifecycle/provider-signing.private.json", "/run/nmr-lifecycle/sign-request.js", "/run/nmr-lifecycle/user-invitation.txt"}
                     if scenario == "job" else {"/work/app/src", "/work/api-contract"}
                 )
                 mounts = browser["volumes"]

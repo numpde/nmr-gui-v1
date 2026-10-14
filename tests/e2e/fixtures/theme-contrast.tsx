@@ -14,11 +14,11 @@ export async function show(pageKind) {
     return;
   }
   const { ResultViewer } = await import("/src/features/result-viewer/ResultViewer");
-  const route = { jobRef: "job:theme", analysisResultRef: `analysis_result:sha256:${"a".repeat(64)}`, credentialRef: "credential:user:theme:initial" };
+  const route = { jobRef: "job:theme", analysisResultRef: `analysis_result:sha256:${"a".repeat(64)}`, credentialRef: "credential:user:key:v1:a5de15fa1535a8525d72d9264759d8dc7aeba0d64454cd20ab0152c66294ef71" };
   const host = document.createElement("div");
   document.body.replaceChildren(host);
   createRoot(host).render(<ResultViewer route={route} runtimeConfig={{ nmrApiOrigin: "https://api.example.test" }} ports={{
-    rememberedSigningCredentialStore: { read: async () => ({ credentials: [{ apiOrigin: "https://api.example.test", credential: { credentialId: route.credentialRef } }] }) },
+    rememberedSigningCredentialStore: { read: async () => ({ credentials: [{ apiOrigin: "https://api.example.test", credential: { credentialId: route.credentialRef, principalRef: "principal:user:theme" } }] }) },
     signedRequestPreparer: { get: async () => ({}) },
     runJobRead: async () => ({ status: "success", response: {
       job: { jobRef: route.jobRef, description: "Theme fixture Job", state: "open", analysisKindRef: "nmr", createdAt: "2026-08-01T10:00:00Z", projectRef: "project:theme", submitterRef: "principal:theme", operationRef: "operation:theme", requestFingerprint: `sha256:${"b".repeat(64)}`, specificationFingerprint: `sha256:${"c".repeat(64)}` },

@@ -6,36 +6,36 @@ import {
 } from "../../../src/auth/user-signing-import-contract";
 
 const DOCUMENT = {
-  schema_id: "nmr.user.private_signing_credential.v1",
+  schema_id: "nmr.user.private_signing_credential.v2",
   principal_ref: "principal:user:alice-smith",
-  credential_ref: "credential:user:alice-smith:initial",
+  credential_ref: "credential:user:key:v1:5cd237fa97d79f829d28e19994be7caff93731f49c8029d62400ef2570ab2754",
   algorithm: "ed25519",
   public_key_spki_der_b64: "AQID",
   private_key_pkcs8_pem: "private key"
 };
 
 describe("user signing credential import contract", () => {
-  it("projects generated identity facts and their user relationship", () => {
+  it("validates independent principal and key identities from the v2 schema", () => {
     expect(USER_SIGNING_IMPORT_CONTRACT).toMatchObject({
       algorithm: "ed25519",
       credentialRef: { maxLength: 128 },
       principalRef: { maxLength: 128 },
-      schemaId: "nmr.user.private_signing_credential.v1"
+      schemaId: "nmr.user.private_signing_credential.v2"
     });
     expect(USER_SIGNING_IMPORT_CONTRACT.credentialRef.matches(
-      "credential:user:alice-smith:initial"
+      "credential:user:key:v1:5cd237fa97d79f829d28e19994be7caff93731f49c8029d62400ef2570ab2754"
     )).toBe(true);
     expect(USER_SIGNING_IMPORT_CONTRACT.credentialRef.matches(
       "credential:user:alice-smith:other"
     )).toBe(false);
     expect(matchesUserSigningIdentity({
-      credentialRef: "credential:user:alice-smith:initial",
+      credentialRef: "credential:user:key:v1:5cd237fa97d79f829d28e19994be7caff93731f49c8029d62400ef2570ab2754",
       principalRef: "principal:user:alice-smith"
     })).toBe(true);
     expect(matchesUserSigningIdentity({
-      credentialRef: "credential:user:alice-smith:initial",
+      credentialRef: "credential:user:key:v1:5cd237fa97d79f829d28e19994be7caff93731f49c8029d62400ef2570ab2754",
       principalRef: "principal:user:other-user"
-    })).toBe(false);
+    })).toBe(true);
     expect(USER_SIGNING_IMPORT_CONTRACT.consumedDocumentKeys)
       .not.toContain("profile");
     expect(Object.isFrozen(USER_SIGNING_IMPORT_CONTRACT)).toBe(true);
