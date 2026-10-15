@@ -296,6 +296,45 @@ describe("application startup", () => {
     expectSafeStartupFailure(rootElement, consoleError, "generic");
   });
 
+  it.each([
+    "Failed to fetch dynamically imported module: https://example.test/private-module.js",
+    "error loading dynamically imported module: https://example.test/private-module.js",
+    "Importing a module script failed."
+  ])("offers connection guidance and reload for a module loading failure: %s", async (diagnostic) => {
+    vi.doMock("../../../src/ui/theme", () => ({
+      initTheme: () => { throw new TypeError(diagnostic); }
+    }));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const rootElement = appendRoot();
+    const { startApplication } = await import("../../../src/startup");
+    await startApplication(rootElement);
+
+    expect(within(rootElement).getByRole("alert").textContent)
+      .toContain("could not load an application file");
+    expect(rootElement.textContent).toContain("Check your internet connection");
+    expect(rootElement.textContent).toContain("can interrupt loading");
+    expect(rootElement.textContent).not.toContain(diagnostic);
+    expect(rootElement.textContent).not.toContain("private-module.js");
+    expect(within(rootElement).getByRole("button", { name: "Reload page" })).toBeTruthy();
+    expect(consoleError).toHaveBeenCalledWith("Workspace application could not start:", diagnostic);
+  });
+
+  it("explains how to resume an invitation after startup fails without exposing its token", async () => {
+    window.history.replaceState(null, "", "/#invite=synthetic-startup-invitation");
+    vi.doMock("../../../src/ui/theme", () => ({
+      initTheme: () => { throw new TypeError("Failed to fetch dynamically imported module: https://example.test/theme.js"); }
+    }));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const rootElement = appendRoot();
+    const { startApplication } = await import("../../../src/startup");
+    await startApplication(rootElement);
+
+    expect(window.location.hash).toBe("");
+    expect(rootElement.textContent).toContain("reopen your original invitation link");
+    expect(rootElement.textContent).toContain("Reloading this page alone will not restore the invitation");
+    expect(rootElement.textContent).not.toContain("synthetic-startup-invitation");
+  });
+
   it("explains an API-contract rejection without exposing its diagnostic", async () => {
     window.history.replaceState(null, "", "/v1a");
     vi.doMock(browserCompositionPath, () => ({
@@ -357,6 +396,7 @@ function expectSafeStartupFailure(
     expect(renderedFailure).not.toContain("API contract");
   }
   expect(document.title).toBe("Workspace unavailable");
+  expect(within(rootElement).getByRole("button", { name: "Reload page" })).toBeTruthy();
   expect(consoleError).toHaveBeenCalledOnce();
   expect(consoleError).toHaveBeenCalledWith(
     "Workspace application could not start:",

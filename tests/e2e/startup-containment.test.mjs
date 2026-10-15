@@ -61,7 +61,9 @@ test("production startup contains a failed dynamic dependency", {
     const alertText = await page.getByRole("alert").textContent();
     assert.match(alertText ?? "", /workspace was not opened/i);
     const pageText = await page.locator("body").innerText();
-    assert.match(pageText, /reload the page/i);
+    assert.match(pageText, /could not load an application file/i);
+    assert.match(pageText, /check your internet connection/i);
+    assert.match(pageText, /connection change or an application update can interrupt loading/i);
     assert.match(pageText, /contact the application operator/i);
     assert.doesNotMatch(pageText, /API contract job-execution-attempt-list/);
     assert.doesNotMatch(
@@ -72,6 +74,12 @@ test("production startup contains a failed dynamic dependency", {
       pageText,
       new RegExp(escapeRegExp(CONFIGURED_API_ORIGIN))
     );
+    await page.getByRole("button", { name: "Reload page", exact: true }).click();
+    await page.getByRole("textbox", { name: "Credential JSON", exact: true })
+      .waitFor({ state: "visible" });
+    assert.equal(await page.getByRole("heading", {
+      name: "Workspace unavailable", exact: true
+    }).count(), 0);
   } finally {
     await browser.close();
   }

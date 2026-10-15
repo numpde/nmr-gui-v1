@@ -7,8 +7,10 @@ type ApplicationRoute =
   | "not-found";
 
 export async function startApplication(rootElement: HTMLElement): Promise<void> {
+  let invitationCaptured = false;
   try {
     let invitationToken = captureCredentialInvitationToken();
+    invitationCaptured = invitationToken !== undefined;
     const { initTheme } = await import("./ui/theme");
     initTheme();
     const invitation = invitationToken === undefined
@@ -56,7 +58,7 @@ export async function startApplication(rootElement: HTMLElement): Promise<void> 
       "Workspace application could not start:",
       diagnostic ?? "startup threw a non-Error value"
     );
-    renderStartupFailure(rootElement, diagnostic);
+    renderStartupFailure(rootElement, diagnostic, invitationCaptured);
   }
 }
 
@@ -138,7 +140,8 @@ function renderNotFound(rootElement: HTMLElement): void {
 
 function renderStartupFailure(
   rootElement: HTMLElement,
-  diagnostic: string | undefined
+  diagnostic: string | undefined,
+  invitationCaptured: boolean
 ): void {
   document.title = "Workspace unavailable";
 
@@ -147,21 +150,40 @@ function renderStartupFailure(
   heading.textContent = "Workspace unavailable";
 
   const contractMismatch = diagnostic?.startsWith("API contract ") ?? false;
+  const applicationFileFailure = diagnostic !== undefined && (
+    diagnostic.startsWith("Failed to fetch dynamically imported module:") ||
+    diagnostic.startsWith("error loading dynamically imported module:") ||
+    diagnostic === "Importing a module script failed."
+  );
   const message = document.createElement("p");
   message.setAttribute("role", "alert");
   message.textContent = contractMismatch
     ? "The installed application files do not agree about the API contract, so the workspace was not opened."
-    : "The application could not complete startup, so the workspace was not opened.";
+    : applicationFileFailure
+      ? "The browser could not load an application file, so the workspace was not opened."
+      : "The application could not complete startup, so the workspace was not opened.";
 
   const recovery = document.createElement("p");
   recovery.textContent = contractMismatch
     ? "Reload the page to fetch a complete copy of the current application. If the problem continues, contact the application operator and ask them to rebuild and redeploy the application from one revision."
-    : "Reload the page to fetch the current application. If the problem continues, contact the application operator and report a startup failure.";
+    : applicationFileFailure
+      ? "Check your internet connection, then reload the page to try again. A connection change or an application update can interrupt loading. If the problem continues, contact the application operator and report an application-file loading failure."
+      : "Reload the page to fetch the current application. If the problem continues, contact the application operator and report a startup failure.";
+
+  const reload = document.createElement("button");
+  reload.type = "button";
+  reload.textContent = "Reload page";
+  reload.addEventListener("click", () => window.location.reload());
 
   const main = document.createElement("main");
   main.className = "app-shell";
   main.setAttribute("aria-labelledby", heading.id);
-  main.append(heading, message, recovery);
+  main.append(heading, message, recovery, reload);
+  if (invitationCaptured) {
+    const invitationRecovery = document.createElement("p");
+    invitationRecovery.textContent = "To continue activation after reloading, reopen your original invitation link. Reloading this page alone will not restore the invitation.";
+    main.append(invitationRecovery);
+  }
 
   rootElement.replaceChildren(main);
 }
