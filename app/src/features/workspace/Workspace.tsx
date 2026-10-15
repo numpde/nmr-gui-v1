@@ -631,12 +631,6 @@ export function Workspace({
     };
   }
 
-  function restoreRememberedCredential(
-    remembered: ImportedSigningCredential
-  ): boolean {
-    return credentialAuthorityRuntime.restore(remembered);
-  }
-
   function retainImportedCredential(
     current: AdmittedSigningCredential
   ): void {
@@ -651,7 +645,6 @@ export function Workspace({
     apiOrigin: apiClient.origin,
     credential,
     store: ports.rememberedSigningCredentialStore,
-    onRestore: restoreRememberedCredential,
     onDefinitiveFailure: (message) => enqueueOutcomeNotification({
       message,
       tone: "error"
@@ -676,7 +669,6 @@ export function Workspace({
   );
   const credentialImportCapabilities = {
     credentialChangeIsLocked,
-    supersedeRestore: credentialPersistence.supersedeRestore,
     importClientSigningJson: ports.importClientSigningJson,
     applyCredentialSessionChange,
     retainImportedCredential,
@@ -879,8 +871,6 @@ export function Workspace({
   const credentialAuthorityRuntime = createCredentialAuthorityRuntime({
     controller: {
       read: credentialSessionController.read,
-      installRestoredCredential:
-        credentialSessionController.installRestoredCredential,
       selectRememberedCredential:
         credentialSessionController.selectRememberedCredential,
       forgetCredential: credentialSessionController.forgetCredential

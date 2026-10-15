@@ -92,7 +92,7 @@ describe("Workspace credential storage", () => {
     expectNoCredentialMaterialInLocalStorage();
   });
 
-  it("remembers a non-extractable signing capability and restores it", async () => {
+  it("remembers a non-extractable signing capability for explicit selection", async () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
     render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
@@ -115,6 +115,10 @@ describe("Workspace credential storage", () => {
       rememberedSigningCredentialStore: store.port
     }} />);
 
+    await screen.findByText("Saved credential");
+    expect(screen.queryByText("Credential ready and saved in this browser.")).toBeNull();
+    expect(screen.getByLabelText("Use a credential")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Use" }));
     await screen.findByText("Credential ready and saved in this browser.");
     expect(screen.queryByLabelText("Use a credential")).toBeNull();
     expect(store.port.read).toHaveBeenCalledWith();
@@ -162,10 +166,20 @@ describe("Workspace credential storage", () => {
       "button",
       { name: "Show projects for principal:user:test-user" }
     );
-    expect(restoredUserCard.getAttribute("aria-pressed")).toBe("true");
-    expect(screen.queryByLabelText("Use a credential")).toBeNull();
+    expect(restoredUserCard.getAttribute("aria-pressed")).toBe("false");
+    expect(restoredUserCard.closest("article")?.hasAttribute("aria-current")).toBe(false);
+    expect(screen.getByLabelText("Use a credential")).toBeTruthy();
+    expect(document.activeElement).toBe(document.body);
+    expect(runProjectList).not.toHaveBeenCalled();
+    const readsBeforeWindowFocus = store.port.read.mock.calls.length;
+    fireEvent.focus(window);
+    await waitFor(() => expect(store.port.read).toHaveBeenCalledTimes(readsBeforeWindowFocus + 1));
+    expect(restoredUserCard.getAttribute("aria-pressed")).toBe("false");
+    expect(runProjectList).not.toHaveBeenCalled();
     await user.click(restoredUserCard);
     await waitFor(() => expect(runProjectList).toHaveBeenCalledOnce());
+    expect(restoredUserCard.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByLabelText("Use a credential")).toBeNull();
     expect(await screen.findByText("project:alpha")).toBeTruthy();
   });
 

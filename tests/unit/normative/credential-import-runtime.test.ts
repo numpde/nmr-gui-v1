@@ -50,7 +50,6 @@ function setup({ credential = false, locked = false } = {}) {
   }
   let currentLocked = locked;
   const effects = {
-    supersedeRestore: vi.fn(),
     importClientSigningJson: vi.fn(async () => imported()),
     applyCredentialSessionChange: vi.fn(),
     retainImportedCredential: vi.fn(),
@@ -132,7 +131,6 @@ describe("credential import runtime", () => {
     runtime.cancel();
 
     expect(controller.read()).toBe(before);
-    expect(effects.supersedeRestore).not.toHaveBeenCalled();
     expect(effects.importClientSigningJson).not.toHaveBeenCalled();
     expect(effects.resetFileInput).not.toHaveBeenCalled();
     expect(effects.requestFocus).not.toHaveBeenCalled();
@@ -304,7 +302,6 @@ describe("credential import runtime", () => {
 
     expect(controller.read()).toBe(before);
     expect(notify).not.toHaveBeenCalled();
-    expect(effects.supersedeRestore).not.toHaveBeenCalled();
     expect(effects.importClientSigningJson).not.toHaveBeenCalled();
     expect(effects.resetFileInput).not.toHaveBeenCalled();
     expect(effects.requestFocus).not.toHaveBeenCalled();

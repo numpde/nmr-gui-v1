@@ -20,7 +20,7 @@ const API_ORIGIN = "https://api.example.test";
 const ignoreDefinitiveFailure = () => undefined;
 
 describe("credential persistence", () => {
-  it("distinguishes a stored credential rejected by session admission", async () => {
+  it("keeps a sole saved credential available without putting it in use", async () => {
     const credential = await importClientSigningJson(CLIENT_SIGNING_JSON);
     const store = fixedStore({
       revision: 1,
@@ -30,7 +30,6 @@ describe("credential persistence", () => {
       apiOrigin: API_ORIGIN,
       credential: null,
       store,
-      onRestore: () => false,
       onDefinitiveFailure: ignoreDefinitiveFailure
     }));
 
@@ -53,7 +52,6 @@ describe("credential persistence", () => {
         apiOrigin,
         credential: null,
         store: initial,
-        onRestore: () => false,
         onDefinitiveFailure: ignoreDefinitiveFailure
       }),
       { initialProps: { apiOrigin: API_ORIGIN } }
@@ -94,14 +92,12 @@ describe("credential persistence", () => {
         apiOrigin: API_ORIGIN,
         credential: current,
         store,
-        onRestore: () => false,
         onDefinitiveFailure: ignoreDefinitiveFailure
       }),
       { initialProps: { current: null as typeof credential | null } }
     );
     await waitFor(() => expect(store.read).toHaveBeenCalledOnce());
 
-    act(() => result.current.supersedeRestore());
     rerender({ current: credential });
     const cleanup = result.current.removeSavedCopy(credential);
     act(() => resolveRead({
@@ -132,7 +128,6 @@ describe("credential persistence", () => {
       apiOrigin: API_ORIGIN,
       credential: null,
       store,
-      onRestore: () => false,
       onDefinitiveFailure: ignoreDefinitiveFailure
     }));
     await waitFor(() => expect(store.read).toHaveBeenCalledOnce());
@@ -166,7 +161,6 @@ describe("credential persistence", () => {
       apiOrigin: API_ORIGIN,
       credential,
       store,
-      onRestore: () => false,
       onDefinitiveFailure
     }));
     await waitFor(() => expect(result.current.state.status)
@@ -195,7 +189,6 @@ describe("credential persistence", () => {
       apiOrigin: API_ORIGIN,
       credential,
       store,
-      onRestore: () => false,
       onDefinitiveFailure: ignoreDefinitiveFailure
     }));
     await waitFor(() => expect(result.current.state.status)

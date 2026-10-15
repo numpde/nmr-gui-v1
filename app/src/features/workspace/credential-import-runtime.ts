@@ -17,7 +17,6 @@ import type { CredentialImportFocusTarget } from "./credential-import-view";
 
 export type CredentialImportRuntimeCapabilities = Readonly<{
   credentialChangeIsLocked: () => boolean;
-  supersedeRestore: () => void;
   importClientSigningJson: (
     jsonText: ByteBoundedClientSigningDocumentText
   ) => Promise<ImportedSigningCredential>;
@@ -119,7 +118,6 @@ export function createCredentialImportRuntime(
     if (admitted === null) return { status: "failed", message: "Credential loading was interrupted in this browser." };
     let attempt: CredentialImportAttempt | undefined;
     if (existingAttempt === undefined) {
-      admitted.supersedeRestore();
       attempt = controller.beginImport(jsonText);
     } else if (controller.ownsImport(existingAttempt)) {
       attempt = controller.replaceImportDraft(existingAttempt, jsonText) ===
@@ -166,7 +164,6 @@ export function createCredentialImportRuntime(
       return { status: "failed", message: "Activation did not start because another credential operation is in progress. Finish that operation before retrying." };
     }
     controller.openImport();
-    admitted.supersedeRestore();
     const attempt = controller.beginImport("");
     if (attempt === undefined) return { status: "failed", message: "Activation did not start because credential loading is unavailable. Reopen the workspace and the original invitation link." };
     let document: string;
@@ -199,7 +196,6 @@ export function createCredentialImportRuntime(
     if (admitted === null) return false;
     const current = controller.read().importWorkflow;
     if (current.status !== "editing") return false;
-    admitted.supersedeRestore();
     if (!clientSigningDocumentFitsByteLimit(nextValue)) {
       controller.rejectOpenImport(credentialDocumentTooLargeMessage());
       return false;
@@ -230,7 +226,6 @@ export function createCredentialImportRuntime(
   async function importFile(file: File): Promise<void> {
     const admitted = admittedCapabilities();
     if (admitted === null) return;
-    admitted.supersedeRestore();
     abortActiveFileRead();
     if (file.size > CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES) {
       if (controller.rejectOpenImport(

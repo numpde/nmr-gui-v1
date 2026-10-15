@@ -1,7 +1,7 @@
 /**
  * Coordinates the active in-memory signing credential with its optional
  * browser projection. CredentialSessionController owns the live credential;
- * this hook owns durable retention, origin-correlated restore, and effect
+ * this hook owns durable retention, the saved credential inventory, and effect
  * status.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -38,13 +38,11 @@ export function useCredentialPersistence({
   apiOrigin,
   credential,
   store,
-  onRestore,
   onDefinitiveFailure
 }: {
   apiOrigin: string;
   credential: ImportedSigningCredential | null;
   store: RememberedSigningCredentialStore;
-  onRestore: (credential: ImportedSigningCredential) => boolean;
   onDefinitiveFailure: (message: string) => void;
 }) {
   const [snapshot, setSnapshot] = useState<CredentialPersistenceSnapshot>(
@@ -58,8 +56,6 @@ export function useCredentialPersistence({
   stateRef.current = state;
   const credentialRef = useRef(credential);
   credentialRef.current = credential;
-  const onRestoreRef = useRef(onRestore);
-  onRestoreRef.current = onRestore;
   const onDefinitiveFailureRef = useRef(onDefinitiveFailure);
   onDefinitiveFailureRef.current = onDefinitiveFailure;
   const generationRef = useRef(0);
@@ -123,11 +119,11 @@ export function useCredentialPersistence({
         observedRevisionRef.current = snapshot.revision;
         if (generationRef.current !== generation) {
           if (!persistenceIsBusy(stateRef.current)) {
-            reconcileSnapshot(snapshot, false);
+            reconcileSnapshot(snapshot);
           }
           return;
         }
-        reconcileSnapshot(snapshot, true);
+        reconcileSnapshot(snapshot);
       }).catch(() => {
         if (
           !active ||
@@ -171,36 +167,12 @@ export function useCredentialPersistence({
   }, [apiOrigin, store]);
 
   function reconcileSnapshot(
-    snapshot: RememberedSigningCredentialSnapshot,
-    allowRestore: boolean
+    snapshot: RememberedSigningCredentialSnapshot
   ) {
-    const matching = snapshot.credentials.filter(
-      (remembered) => remembered.apiOrigin === apiOrigin
+    publishState(
+      knownRetentionStateForOptionalCredential(snapshot, credentialRef.current, apiOrigin),
+      snapshot.credentials
     );
-    const current = credentialRef.current;
-    if (current !== null) {
-      publishState(
-        knownRetentionState(snapshot, current, apiOrigin),
-        snapshot.credentials
-      );
-      return;
-    }
-    if (matching.length === 0) {
-      publishState({ status: "session-only" }, snapshot.credentials);
-      return;
-    }
-    if (!allowRestore || matching.length !== 1) {
-      publishState({ status: "remembered-not-loaded" }, snapshot.credentials);
-      return;
-    }
-    const restored = onRestoreRef.current(matching[0]!.credential);
-    publishState({
-      status: restored ? "remembered" : "remembered-not-loaded"
-    }, snapshot.credentials);
-  }
-
-  function supersedeRestore() {
-    generationRef.current += 1;
   }
 
   function findRememberedCredential(
@@ -396,7 +368,7 @@ export function useCredentialPersistence({
           ), result.snapshot.credentials);
           return;
         }
-        reconcileSnapshot(result.snapshot, false);
+        reconcileSnapshot(result.snapshot);
       } catch {
         if (
           generationRef.current === generation &&
@@ -482,7 +454,6 @@ export function useCredentialPersistence({
     rememberedCredentials,
     busy: persistenceIsBusy(state),
     commandIsActive: () => persistenceCommandActiveRef.current,
-    supersedeRestore,
     findRememberedCredential,
     credentialSelected,
     remember,

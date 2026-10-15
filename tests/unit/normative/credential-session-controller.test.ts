@@ -185,42 +185,6 @@ describe("CredentialSessionController", () => {
     expect(notifications).toBe(0);
   });
 
-  it("restores only into an empty session without an explicit import", () => {
-    const controller = createCredentialSessionController();
-    let notifications = 0;
-    controller.subscribe(() => notifications++);
-    const restored = controller.installRestoredCredential(imported())!;
-    expect(restored).toMatchObject({
-      reason: "browser-restore",
-      previousCredential: null,
-      revision: 1
-    });
-    expect(controller.read().importWorkflow).toEqual({ status: "closed" });
-    expect(notifications).toBe(1);
-    expect(controller.installRestoredCredential(imported())).toBeUndefined();
-
-    const importing = createCredentialSessionController();
-    importing.beginImport("explicit");
-    expect(importing.installRestoredCredential(imported())).toBeUndefined();
-
-    const edited = createCredentialSessionController();
-    edited.editImportDraft("explicit draft");
-    expect(edited.installRestoredCredential(imported())).toBeUndefined();
-    expect(edited.read().importWorkflow).toEqual({
-      status: "editing",
-      draft: "explicit draft"
-    });
-
-    const rejected = createCredentialSessionController();
-    rejected.rejectOpenImport("Explicit input is invalid.");
-    expect(rejected.installRestoredCredential(imported())).toBeUndefined();
-    expect(rejected.read().importWorkflow).toEqual({
-      status: "editing",
-      draft: "",
-      error: "Explicit input is invalid."
-    });
-  });
-
   it("forgets only the exact credential after durable admission", () => {
     const { controller, credential } = installCredential();
     const stale: AdmittedSigningCredential = Object.freeze({ ...credential });

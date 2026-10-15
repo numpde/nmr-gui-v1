@@ -41,7 +41,6 @@ export type CredentialImportAttempt = Readonly<{
 
 export type CredentialSessionChangeReason =
   | "manual-import"
-  | "browser-restore"
   | "browser-selection"
   | "forget";
 
@@ -82,9 +81,6 @@ export type CredentialSessionController = PublicStateController & Readonly<{
     reuseIdenticalCredential?: boolean
   ) => CredentialSessionChange | undefined;
   abandonActiveImport: () => void;
-  installRestoredCredential: (
-    imported: ImportedSigningCredential
-  ) => CredentialSessionChange | undefined;
   selectRememberedCredential: (
     imported: ImportedSigningCredential
   ) => CredentialSessionChange | undefined;
@@ -278,33 +274,6 @@ export function createCredentialSessionController(
     activeImportAttempt = undefined;
   };
 
-  const installRestoredCredential = (imported: ImportedSigningCredential) => {
-    const current = state.read();
-    if (
-      current.credential !== null ||
-      activeImportAttempt !== undefined ||
-      current.importWorkflow.status !== "editing" ||
-      current.importWorkflow.draft !== "" ||
-      current.importWorkflow.error !== undefined
-    ) {
-      return undefined;
-    }
-    const credential = admitSigningCredential(imported);
-    const revision = nextCredentialSessionRevision(current.revision);
-    const change = sessionChange(
-      "browser-restore",
-      null,
-      credential,
-      revision
-    );
-    state.publish(Object.freeze({
-      credential,
-      revision,
-      importWorkflow: { status: "closed" as const }
-    }));
-    return change;
-  };
-
   const selectRememberedCredential = (imported: ImportedSigningCredential) => {
     const current = state.read();
     if (
@@ -370,7 +339,6 @@ export function createCredentialSessionController(
     failImport,
     completeImport,
     abandonActiveImport,
-    installRestoredCredential,
     selectRememberedCredential,
     forgetCredential,
     requestScope,

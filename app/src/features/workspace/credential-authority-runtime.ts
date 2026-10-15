@@ -11,7 +11,6 @@ import type {
 } from "./credential-session-controller";
 
 export type CredentialAuthorityRuntime = Readonly<{
-  restore: (credential: ImportedSigningCredential) => boolean;
   selectRemembered: (
     credentialId: ImportedSigningCredential["credentialId"],
     publicKeyFingerprint: ImportedSigningCredential["publicKeyFingerprint"]
@@ -29,7 +28,6 @@ export type CredentialAuthorityRuntimePorts = Readonly<{
   controller: Pick<
     CredentialSessionController,
     | "read"
-    | "installRestoredCredential"
     | "selectRememberedCredential"
     | "forgetCredential"
   >;
@@ -58,14 +56,6 @@ export type CredentialAuthorityRuntimePorts = Readonly<{
 export function createCredentialAuthorityRuntime(
   ports: CredentialAuthorityRuntimePorts
 ): CredentialAuthorityRuntime {
-  function restore(credential: ImportedSigningCredential): boolean {
-    if (ports.credentialChangeIsLocked()) return false;
-    const change = ports.controller.installRestoredCredential(credential);
-    if (change === undefined) return false;
-    ports.applySessionChange(change);
-    return true;
-  }
-
   function selectRemembered(
     credentialId: ImportedSigningCredential["credentialId"],
     publicKeyFingerprint: ImportedSigningCredential["publicKeyFingerprint"]
@@ -134,7 +124,6 @@ export function createCredentialAuthorityRuntime(
   }
 
   return Object.freeze({
-    restore,
     selectRemembered,
     removeRemembered,
     remember,

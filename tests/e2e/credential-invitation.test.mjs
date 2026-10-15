@@ -34,6 +34,48 @@ async function savedCredentials(page) {
 }
 
 for (const browserType of workspaceBrowsers) {
+  test(`${browserType.name()}: saved credentials start with none in use until clicked`, { timeout: 40_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      for (const colorScheme of ["light", "dark"]) {
+        const page = await browser.newPage({ colorScheme });
+        let projectReads = 0;
+        await page.route(`${api}/**`, route => {
+          if (new URL(route.request().url()).pathname !== "/v1/projects") return route.abort();
+          projectReads++;
+          return route.fulfill({ status: 200, contentType: "application/json", headers: {
+            "Cache-Control": "no-store", "Nmr-Api-Topology": "web",
+            "Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "Nmr-Api-Topology"
+          }, body: JSON.stringify({ schema_id: "nmr.project.list.response.v1",
+            projects: [{ project_ref: "project:startup", description: "Startup Project" }], next_cursor: null }) });
+        });
+        await page.goto(`${gui}/v1b`, { waitUntil: "networkidle" });
+        await page.getByRole("textbox", { name: "Use a credential", exact: true }).fill(credential("startup"));
+        await page.getByRole("button", { name: "Import", exact: true }).click();
+        await page.getByRole("button", { name: "Show projects for principal:user:startup", exact: true }).waitFor();
+        // Waiting for the next read transaction also waits for the preceding retention write.
+        assert.equal((await savedCredentials(page)).length, 1);
+        await page.reload({ waitUntil: "networkidle" });
+        const activation = page.getByRole("button", { name: "Show projects for principal:user:startup", exact: true });
+        await activation.waitFor();
+        const card = activation.locator("..");
+        assert.equal(await activation.getAttribute("aria-pressed"), "false");
+        assert.equal(await card.getAttribute("aria-current"), null);
+        assert.equal(await page.evaluate(() => document.activeElement === document.body), true);
+        assert.equal(projectReads, 0, "Startup must not send a signed Project read");
+        const border = await card.evaluate(node => getComputedStyle(node).borderColor);
+        await card.click({ position: { x: 12, y: 12 } });
+        await page.getByRole("region", { name: "Projects", exact: true }).getByText("project:startup", { exact: true }).waitFor();
+        assert.equal(await activation.getAttribute("aria-pressed"), "true");
+        assert.equal(await card.getAttribute("aria-current"), "true");
+        assert.equal(projectReads, 1);
+        assert.notEqual(await card.evaluate(node => getComputedStyle(node).borderColor), border);
+        assert.equal((await savedCredentials(page)).length, 1, "Selection must preserve the saved credential");
+        await page.close();
+      }
+    } finally { await browser.close(); }
+  });
+
   test(`${browserType.name()}: an accepted unsupported response explains the format failure and preserves the pending invitation`, { timeout: 30_000 }, async () => {
     const browser = await browserType.launch();
     try {

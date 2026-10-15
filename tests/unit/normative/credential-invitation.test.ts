@@ -24,7 +24,7 @@ function setup() {
   const change = vi.fn();
   runtime.attach({
     credentialChangeIsLocked: () => false,
-    supersedeRestore: vi.fn(), importClientSigningJson,
+    importClientSigningJson,
     applyCredentialSessionChange: change,
     retainImportedCredential: retain,
     resetFileInput: vi.fn(), requestFocus: vi.fn()

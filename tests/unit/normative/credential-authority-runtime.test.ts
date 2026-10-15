@@ -54,11 +54,12 @@ function setup(controller = createCredentialSessionController()) {
   };
 }
 
-function restore(test: ReturnType<typeof setup>): AdmittedSigningCredential {
-  expect(test.runtime.restore(credential)).toBe(true);
-  const restored = test.controller.read().credential;
-  if (restored === null) throw new Error("Expected restored credential.");
-  return restored;
+function selectSaved(test: ReturnType<typeof setup>): AdmittedSigningCredential {
+  test.persistence.findRememberedCredential.mockReturnValue({ apiOrigin: "https://api.example.test", credential });
+  expect(test.runtime.selectRemembered(credential.credentialId, credential.publicKeyFingerprint)).toBe(true);
+  const selected = test.controller.read().credential;
+  if (selected === null) throw new Error("Expected selected credential.");
+  return selected;
 }
 
 describe("Credential-authority runtime", () => {
@@ -72,20 +73,16 @@ describe("Credential-authority runtime", () => {
     expect(test.persistence.forget).not.toHaveBeenCalled();
   });
 
-  it("applies only an admitted browser restore", () => {
+  it("requires an unlocked explicit selection to put a saved credential in use", () => {
     const test = setup();
-
+    test.persistence.findRememberedCredential.mockReturnValue({ apiOrigin: "https://api.example.test", credential });
     test.setLocked(true);
-    expect(test.runtime.restore(credential)).toBe(false);
+    expect(test.runtime.selectRemembered(credential.credentialId, credential.publicKeyFingerprint)).toBe(false);
+    expect(test.controller.read().credential).toBeNull();
+    expect(test.applySessionChange).not.toHaveBeenCalled();
     test.setLocked(false);
-
-    expect(test.runtime.restore(credential)).toBe(true);
-    expect(test.applySessionChange).toHaveBeenCalledOnce();
-    expect(test.applySessionChange.mock.calls[0]?.[0].reason).toBe(
-      "browser-restore"
-    );
-    expect(test.runtime.restore(credential)).toBe(false);
-    expect(test.applySessionChange).toHaveBeenCalledOnce();
+    expect(test.runtime.selectRemembered(credential.credentialId, credential.publicKeyFingerprint)).toBe(true);
+    expect(test.applySessionChange.mock.calls[0]?.[0].reason).toBe("browser-selection");
   });
 
   it("selects and removes only a credential still present in browser storage", () => {
@@ -125,7 +122,7 @@ describe("Credential-authority runtime", () => {
 
   it("admits Remember and saved-copy removal only for exact live authority", () => {
     const test = setup();
-    const current = restore(test);
+    const current = selectSaved(test);
 
     test.runtime.remember({ ...current });
     test.runtime.remember(current);
@@ -146,7 +143,7 @@ describe("Credential-authority runtime", () => {
 
   it("removes durable authority before the exact live credential", async () => {
     const test = setup();
-    const current = restore(test);
+    const current = selectSaved(test);
     const order: string[] = [];
     test.persistence.forget.mockImplementation(async () => {
       order.push("durable");
@@ -166,15 +163,15 @@ describe("Credential-authority runtime", () => {
 
   it("retains live authority when durable removal fails or becomes stale", async () => {
     const failed = setup();
-    const failedCredential = restore(failed);
+    const failedCredential = selectSaved(failed);
     failed.persistence.forget.mockResolvedValue(false);
     await failed.runtime.forget(failedCredential);
     expect(failed.controller.read().credential).toBe(failedCredential);
     expect(failed.applyForgottenCredentialConsequences).not.toHaveBeenCalled();
 
     const stale = setup();
-    const staleCredential = restore(stale);
-    const restoreChangeCount = stale.applySessionChange.mock.calls.length;
+    const staleCredential = selectSaved(stale);
+    const selectionChangeCount = stale.applySessionChange.mock.calls.length;
     let release!: (removed: boolean) => void;
     stale.persistence.forget.mockImplementation(() => new Promise((resolve) => {
       release = resolve;
@@ -185,13 +182,13 @@ describe("Credential-authority runtime", () => {
     stale.controller.forgetCredential(staleCredential);
     release(true);
     await operation;
-    expect(stale.applySessionChange).toHaveBeenCalledTimes(restoreChangeCount);
+    expect(stale.applySessionChange).toHaveBeenCalledTimes(selectionChangeCount);
     expect(stale.applyForgottenCredentialConsequences).not.toHaveBeenCalled();
   });
 
   it("keeps live authority when persistence locks before or during deletion", async () => {
     const test = setup();
-    const current = restore(test);
+    const current = selectSaved(test);
     test.setActivePersistenceLocked(true);
     await test.runtime.forget(current);
     expect(test.persistence.forget).not.toHaveBeenCalled();
@@ -210,7 +207,7 @@ describe("Credential-authority runtime", () => {
     expect(test.applyForgottenCredentialConsequences).not.toHaveBeenCalled();
 
     const active = setup();
-    const activeCredential = restore(active);
+    const activeCredential = selectSaved(active);
     let releaseActive!: (removed: boolean) => void;
     active.persistence.forget.mockImplementation(() => new Promise((resolve) => {
       releaseActive = resolve;

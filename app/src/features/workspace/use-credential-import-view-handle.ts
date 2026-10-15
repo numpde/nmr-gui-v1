@@ -28,7 +28,7 @@ export function useCredentialImportViewHandle({
 }: CredentialImportViewHandleOptions) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pasteInputRef = useRef<HTMLTextAreaElement>(null);
-  const pendingFocusRef = useRef<CredentialImportFocusTarget | null>("paste");
+  const pendingFocusRef = useRef<CredentialImportFocusTarget | null>(null);
   const [focusRequestRevision, setFocusRequestRevision] = useState(0);
 
   function requestFocus(target: CredentialImportFocusTarget): void {

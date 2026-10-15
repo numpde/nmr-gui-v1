@@ -88,6 +88,15 @@ function panelActions(
 afterEach(cleanup);
 
 describe("SigningPanel", () => {
+  it.each([true, false])("preserves page focus on mount with importOpen=%s", (importOpen) => {
+    const initialFocus = document.activeElement;
+    render(<SigningPanel
+      model={panelModel({ importOpen, ...(importOpen ? { credential: null } : {}) })}
+      actions={panelActions()}
+    />);
+    expect(document.activeElement).toBe(initialFocus);
+  });
+
   it("checks the resulting text when paste replaces a selection", () => {
     const pasted = vi.fn(() => true);
     render(<SigningPanel
