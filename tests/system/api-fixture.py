@@ -1,4 +1,4 @@
-"""Import and materialize the pinned API source used by signed system tests."""
+"""Materialize verified fixture or explicitly selected candidate API source."""
 from __future__ import annotations
 
 import argparse
@@ -25,6 +25,24 @@ CONTRACTS = {
 }
 
 
+def archive_members(archive: tarfile.TarFile) -> list[tarfile.TarInfo]:
+    members = archive.getmembers()
+    paths = set()
+    for member in members:
+        path = PurePosixPath(member.name)
+        if path.is_absolute() or ".." in path.parts or not path.parts:
+            raise ValueError(f"API source archive contains an unsafe member path: {member.name!r}.")
+        if not (member.isfile() or member.isdir()) or path in paths:
+            raise ValueError(f"API source archive member must be a unique file or directory: {member.name!r}.")
+        paths.add(path)
+    return members
+
+
+def require_empty_destination(destination: Path) -> None:
+    if not destination.is_dir() or destination.is_symlink() or any(destination.iterdir()):
+        raise ValueError("API source extraction requires an existing, empty directory.")
+
+
 @contextmanager
 def verified_archive(fixture: Path, contracts: Path):
     receipt = json.loads((fixture / "receipt.json").read_text())
@@ -46,15 +64,7 @@ def verified_archive(fixture: Path, contracts: Path):
         with tarfile.open(fileobj=source, mode="r:gz") as archive:
             if archive.pax_headers.get("comment") != receipt["revision"]:
                 raise ValueError("API fixture archive commit does not match its receipt.")
-            members = archive.getmembers()
-            paths = set()
-            for member in members:
-                path = PurePosixPath(member.name)
-                if path.is_absolute() or ".." in path.parts or not path.parts:
-                    raise ValueError(f"API fixture contains an unsafe member path: {member.name!r}.")
-                if not (member.isfile() or member.isdir()) or path in paths:
-                    raise ValueError(f"API fixture member must be a unique file or directory: {member.name!r}.")
-                paths.add(path)
+            members = archive_members(archive)
             for local, remote in CONTRACTS.items():
                 content = archive.extractfile(remote)
                 if content is None or content.read() != (contracts / local).read_bytes():
@@ -63,11 +73,29 @@ def verified_archive(fixture: Path, contracts: Path):
 
 
 def extract(fixture: Path, contracts: Path, destination: Path) -> str:
-    if not destination.is_dir() or destination.is_symlink() or any(destination.iterdir()):
-        raise ValueError("API fixture extraction requires an existing, empty directory.")
+    require_empty_destination(destination)
     with verified_archive(fixture, contracts) as (revision, archive, members):
         archive.extractall(destination, members=members, filter="data")
         return revision
+
+
+def capture_candidate(repository: Path, revision: str, destination: Path) -> str:
+    require_empty_destination(destination)
+    commit = subprocess.check_output(
+        ["git", "-C", str(repository), "rev-parse", "--verify", "--end-of-options", f"{revision}^{{commit}}"],
+        text=True,
+    ).strip()
+    with tempfile.TemporaryDirectory(prefix="api-candidate-") as temporary:
+        source = Path(temporary) / "source.tar"
+        subprocess.run(
+            ["git", "-C", str(repository), "archive", "--format=tar", f"--output={source}", commit], check=True
+        )
+        with tarfile.open(source, mode="r:") as archive:
+            if archive.pax_headers.get("comment") != commit:
+                raise ValueError("API candidate archive does not identify the selected commit.")
+            members = archive_members(archive)
+            archive.extractall(destination, members=members, filter="data")
+    return commit
 
 
 def update(fixture: Path, contracts: Path, repository: Path, revision: str) -> str:
@@ -110,9 +138,15 @@ def main() -> None:
     refresh = commands.add_parser("update")
     refresh.add_argument("--repository", type=Path, required=True)
     refresh.add_argument("--revision", required=True)
+    candidate = commands.add_parser("candidate", help="Extract a committed API candidate without changing the pinned fixture or GUI contracts.")
+    candidate.add_argument("--repository", type=Path, required=True)
+    candidate.add_argument("--revision", required=True)
+    candidate.add_argument("destination", type=Path)
     arguments = parser.parse_args()
     try:
-        if arguments.command == "update":
+        if arguments.command == "candidate":
+            revision = capture_candidate(arguments.repository, arguments.revision, arguments.destination)
+        elif arguments.command == "update":
             revision = update(arguments.fixture, arguments.contracts, arguments.repository, arguments.revision)
         elif arguments.command == "extract":
             revision = extract(arguments.fixture, arguments.contracts, arguments.destination)
@@ -121,7 +155,8 @@ def main() -> None:
                 pass
         print(revision)
     except (ValueError, OSError, EOFError, KeyError, tarfile.TarError, subprocess.CalledProcessError) as error:
-        parser.exit(1, f"Cannot {arguments.command} the API fixture: {error}\n")
+        operation = "capture the API candidate" if arguments.command == "candidate" else f"{arguments.command} the API fixture"
+        parser.exit(1, f"Cannot {operation}: {error}\n")
 
 
 if __name__ == "__main__":
