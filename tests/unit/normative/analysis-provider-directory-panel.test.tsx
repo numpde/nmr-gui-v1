@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
+import { refreshResource } from "../helpers/refreshable-resource";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  AnalysisProviderDirectoryPanel,
+  AnalysisProviderDirectoryPanel as DetachedAnalysisProviderDirectoryPanel,
   type AnalysisProviderDirectoryPanelActions
 } from "../../../src/features/workspace/AnalysisProviderDirectoryPanel";
 import type { AnalysisProviderDirectoryPanelModel } from "../../../src/features/workspace/analysis-provider-directory-panel-model";
@@ -13,6 +14,10 @@ import {
   projectRef,
   providerRef
 } from "../helpers/public-api-refs";
+
+function AnalysisProviderDirectoryPanel(props: { model: AnalysisProviderDirectoryPanelModel; actions: AnalysisProviderDirectoryPanelActions }) {
+  return <DetachedAnalysisProviderDirectoryPanel {...props} refreshResource={refreshResource(props.actions.onRefresh)} />;
+}
 
 const PROJECT = projectRef("project:alpha");
 const KIND = analysisKindRef("predict");
@@ -70,7 +75,7 @@ describe("AnalysisProviderDirectoryPanel", () => {
     const refresh = screen.getByRole("button", {
       name: "Refresh providers"
     });
-    expect(refresh.getAttribute("title")).toBe(refresh.getAttribute("aria-label"));
+    expect(refresh.getAttribute("title")).toContain(refresh.getAttribute("aria-label"));
     expect((refresh as HTMLButtonElement).disabled).toBe(true);
   });
 

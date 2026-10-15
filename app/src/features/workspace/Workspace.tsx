@@ -1,3 +1,4 @@
+import { createWorkspaceRefreshResources } from "./workspace-refresh-resources";
 import { type CredentialInvitation, CLOSED_INVITATION, subscribeWithoutInvitation } from "./credential-invitation";
 import { uploadDeletionIsBlocked, uploadDescriptionBlocksRead } from "./upload-operation-admission";
 import { useUploadDeletionController } from "./use-upload-deletion-controller";
@@ -1974,7 +1975,53 @@ export function Workspace({
     },
     developerRequestHistory
   };
+  function readRefreshProviderScope() {
+    const scope = readCurrentProjectScope();
+    const kind = readSelectedAnalysisKindRef();
+    return admittedAnalysisProviderRequestScope(scope,
+      scope === undefined || kind === null ? undefined : analysisKindController.selectionTarget(scope, kind));
+  }
+  const refreshCommands = useRef<WorkspaceCommands | undefined>(undefined);
+  const [resources] = useState(() => createWorkspaceRefreshResources({
+    controllers: {
+      credential: credentialSessionController, analysisSelection: jobCreateController,
+      jobDeletion: jobDeletionController, projects: projectDirectoryController,
+      kinds: analysisKindController, providers: analysisProviderController,
+      uploads: uploadDirectoryController, uploadDetails: selectedUploadController,
+      jobs: jobDirectoryController, providerSelection: jobProviderSelectionController,
+      attempts: executionAttemptController, results: analysisResultController
+    },
+    scope: {
+      credential: readCurrentCredentialScope, project: readCurrentProjectScope,
+      job: readCurrentJobScope, provider: readRefreshProviderScope
+    },
+    refresh: {
+      projects: () => refreshCommands.current?.projectScope.refreshProjects(),
+      kinds: () => refreshCommands.current?.projectScope.refreshAnalysisKindsPreservingProviderEdit(),
+      providers: () => refreshCommands.current?.analysisProvider.refresh(),
+      uploads: () => {
+        const scope = readCurrentProjectScope();
+        if (scope !== undefined) refreshCommands.current?.uploads.read({ kind: "refresh", scope });
+      },
+      uploadDetails: () => {
+        const state = selectedUploadController.read();
+        if (state.status !== "idle") refreshCommands.current?.selectedUpload.refresh(state.target);
+      },
+      jobs: () => refreshCommands.current?.jobList.refresh(),
+      jobDetails: () => {
+        const selected = jobDirectoryController.read().selected;
+        if (selected !== undefined) refreshCommands.current?.selectedJob.refresh(selected);
+      },
+      providerSelection: () => refreshCommands.current?.providerSelection.read(),
+      attempts: () => refreshCommands.current?.executionAttempts.refresh(),
+      results: () => refreshCommands.current?.analysisResults.refresh()
+    }
+  }));
+  useEffect(() => () => {
+    Object.values(resources).forEach(resource => resource.dispose());
+  }, [resources, apiClient.origin]);
   const workspaceCommands: WorkspaceCommands = {
+    resources,
     uploads: uploadListReadCoordinator,
     uploadTransfer: {
       ...uploadTransferCoordinator,
@@ -2210,6 +2257,7 @@ export function Workspace({
       retryRead: analysisResultReadCoordinator.result.retry
     }
   };
+  refreshCommands.current = workspaceCommands;
   return <View ref={viewRef} snapshot={workspaceSnapshot} commands={workspaceCommands} />;
 }
 

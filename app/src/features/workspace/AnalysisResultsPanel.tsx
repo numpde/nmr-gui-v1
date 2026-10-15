@@ -1,3 +1,5 @@
+import { ResourceRefreshButton } from "./ResourceRefreshButton";
+import type { RefreshableResource } from "./refreshable-resource";
 import { SymbolButton } from "../../ui/SymbolButton";
 import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
@@ -24,12 +26,13 @@ export type AnalysisResultsPanelActions = Readonly<{
 }>;
 
 export type AnalysisResultsPanelProps = Readonly<{
+  refreshResource: RefreshableResource;
   model: AnalysisResultsPanelModel;
   actions: AnalysisResultsPanelActions;
   manualReadStatus: SelectedJobManualReadStatus;
 }>;
 
-export function AnalysisResultsPanel({
+export function AnalysisResultsPanel({ refreshResource,
   model,
   actions,
   manualReadStatus
@@ -78,14 +81,13 @@ export function AnalysisResultsPanel({
             : undefined}>{scopeMessage}</div>
           <LastRefreshed timestamp={model.header.lastRefreshedAt} />
         </div>
-        <SymbolButton
+        <ResourceRefreshButton
           label="Refresh results"
-          symbol="↻"
           className="secondary-button"
           aria-describedby="analysis-results-scope-status"
-          disabled={false}
+          disabled={readActions.refresh.busy}
           busy={readActions.refresh.busy}
-          {...(readActions.refresh.blocked ? { blocked: true } : { onClick: actions.onRefresh })}
+          blocked={readActions.refresh.blocked} resource={refreshResource}
         />
       </div>
 

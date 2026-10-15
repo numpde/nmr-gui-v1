@@ -188,6 +188,7 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
     beginEditAllowed: true
   });
   const executionPanel: ExecutionAttemptsPanelProps = {
+    refreshResource: commands.resources.attempts,
     manualReadStatus: snapshot.jobScoped.manualReadStatus,
     model: executionAttemptsPanelModel({
       state: snapshot.jobScoped.executionAttempts,
@@ -199,6 +200,7 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
     }
   };
   const resultsPanel: AnalysisResultsPanelProps = {
+    refreshResource: commands.resources.results,
     manualReadStatus: snapshot.jobScoped.manualReadStatus,
     model: analysisResultsPanelModel({
       state: snapshot.jobScoped.analysisResults,
@@ -215,10 +217,10 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
 
   return (
     <>
-      <ProjectScopePanel model={projectScopePanel.model} actions={projectScopePanel.actions} />
+      <ProjectScopePanel refreshProjects={commands.resources.projects} refreshKinds={commands.resources.kinds} model={projectScopePanel.model} actions={projectScopePanel.actions} />
       <JobCreatePanel {...jobCreatePanel} />
-      <AnalysisProviderDirectoryPanel model={analysisProviderPanel.model} actions={analysisProviderPanel.actions} />
-      <JobListPanel model={jobListPanel.model} actions={jobListPanel.actions} />
+      <AnalysisProviderDirectoryPanel refreshResource={commands.resources.providers} model={analysisProviderPanel.model} actions={analysisProviderPanel.actions} />
+      <JobListPanel refreshResource={commands.resources.jobs} model={jobListPanel.model} actions={jobListPanel.actions} />
       <section className="workspace-panel" aria-label="Selected Job">
         <SelectedJobDetailsPanel
           {...selectedJobDetailsPanel}
@@ -231,7 +233,7 @@ function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
         <JobDeletionPanel {...jobDeletion} />
         <JobCancellationPanel {...jobCancellationPanel} />
       </section>
-      <JobProviderSelectionPanel
+      <JobProviderSelectionPanel refreshResource={commands.resources.providerSelection}
         model={providerPanel.model}
         actions={providerPanel.actions}
         manualReadStatus={snapshot.jobScoped.manualReadStatus}

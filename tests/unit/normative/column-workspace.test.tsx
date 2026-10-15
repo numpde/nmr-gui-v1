@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { refreshResource } from "../helpers/refreshable-resource";
 import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -436,6 +437,13 @@ describe("ColumnWorkspace", () => {
     const dismissNotification = vi.fn();
     const beginUploadEdit = vi.fn(() => true);
     const commands = {
+      resources: {
+        projects: refreshResource(refreshProjects), kinds: refreshResource(refreshAnalysisKinds),
+        providers: refreshResource(refreshProviders), jobs: refreshResource(refreshJobs),
+        jobDetails: refreshResource(() => refreshJobDetails(snapshot.jobScoped.selectedJob)),
+        uploads: refreshResource(vi.fn()), uploadDetails: refreshResource(vi.fn()),
+        providerSelection: refreshResource(vi.fn()), attempts: refreshResource(refreshAttempts), results: refreshResource(refreshResults)
+      },
       jobUploadSet: { read: vi.fn(), beginEdit: beginUploadEdit, save: vi.fn(), cancelEdit: vi.fn(), attach: vi.fn(), detach: vi.fn(), restore: vi.fn(), discardRecovery: vi.fn() },
       uploads: { read: vi.fn() },
       uploadDescription: { save: vi.fn(), discard: vi.fn(), interrupt: vi.fn() },
@@ -2528,6 +2536,7 @@ describe("ColumnWorkspace", () => {
     expect(refreshProviders).toHaveBeenCalledOnce();
     expect(refreshAttempts).toHaveBeenCalledOnce();
     expect(refreshResults).toHaveBeenCalledOnce();
+    Object.values(commands.resources).forEach(resource => resource.stop());
     view.rerender(<ColumnWorkspaceView
       snapshot={{
         ...snapshot,
@@ -2566,6 +2575,7 @@ describe("ColumnWorkspace", () => {
       expect(refresh.disabled).toBe(true);
       expect(refresh.getAttribute("aria-busy")).toBe("false");
     }
+    Object.values(commands.resources).forEach(resource => resource.stop());
     view.rerender(<ColumnWorkspaceView
       snapshot={{
         ...snapshot,

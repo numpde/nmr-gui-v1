@@ -1,0 +1,9 @@
+button.resource-refresh-button {
+  touch-action: manipulation;
+}
+
+button.resource-refresh-button[aria-pressed="true"] {
+  border-color: var(--color-interactive-accent);
+  background: color-mix(in srgb, var(--color-interactive-accent) 15%, var(--color-input-bg));
+  color: var(--color-interactive-accent);
+}

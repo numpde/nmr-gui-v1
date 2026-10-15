@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { refreshResource } from "../helpers/refreshable-resource";
 import {
   analysisResultRef,
   executionAttemptRef,
@@ -122,7 +123,7 @@ function ProjectedAnalysisResultsPanel(props: Parameters<typeof AnalysisResultsP
     selection
   });
   return (
-    <DetachedAnalysisResultsPanel
+    <DetachedAnalysisResultsPanel refreshResource={refreshResource(props.onRefresh)}
       manualReadStatus="ready"
       model={model}
       actions={{
@@ -235,7 +236,7 @@ describe("AnalysisResultsPanel", () => {
       />
     );
     const refresh = screen.getByRole("button", { name: "Refresh results" });
-    expect(refresh.getAttribute("title")).toBe(refresh.getAttribute("aria-label"));
+    expect(refresh.getAttribute("title")).toContain(refresh.getAttribute("aria-label"));
     expect(refresh.getAttribute("aria-disabled")).toBe("true");
     expect(refresh.getAttribute("aria-describedby"))
       .toBe(screen.getByText("No job selected.").id);

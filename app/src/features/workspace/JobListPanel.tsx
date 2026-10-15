@@ -1,3 +1,5 @@
+import { ResourceRefreshButton } from "./ResourceRefreshButton";
+import type { RefreshableResource } from "./refreshable-resource";
 import { SymbolButton } from "../../ui/SymbolButton";
 import type { JobRef } from "../../api/job-ref";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
@@ -17,11 +19,12 @@ export type JobListPanelActions = Readonly<{
 }>;
 
 export type JobListPanelProps = Readonly<{
+  refreshResource: RefreshableResource;
   model: JobListPanelModel;
   actions: JobListPanelActions;
 }>;
 
-export function JobListPanel({ model, actions }: JobListPanelProps) {
+export function JobListPanel({ refreshResource, model, actions }: JobListPanelProps) {
   const { readBlocked, header, body } = model;
   return (
     <section className="workspace-panel" aria-label="Job list">
@@ -38,14 +41,13 @@ export function JobListPanel({ model, actions }: JobListPanelProps) {
           </div>
           <LastRefreshed timestamp={header.lastRefreshedAt} />
         </div>
-        <SymbolButton
+        <ResourceRefreshButton
           label="Refresh jobs"
-          symbol="↻"
           className="secondary-button"
           aria-describedby="job-list-scope-status"
-          disabled={false}
+          disabled={header.busy}
           busy={header.busy}
-          {...(readBlocked ? { blocked: true } : { onClick: actions.onRefresh })}
+          blocked={readBlocked} resource={refreshResource}
         />
       </div>
       {body.kind === "idle" ? null : body.kind === "initial-loading" ? (

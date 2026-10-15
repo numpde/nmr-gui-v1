@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { refreshResource } from "../helpers/refreshable-resource";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -36,7 +37,7 @@ function ExecutionAttemptsPanel(props: {
   onLoadMore: (target: unknown) => void;
 }) {
   return (
-    <DetachedExecutionAttemptsPanel
+    <DetachedExecutionAttemptsPanel refreshResource={refreshResource(props.onRefresh)}
       manualReadStatus="ready"
       model={executionAttemptsPanelModel({
         state: props.listState,
@@ -143,7 +144,7 @@ describe("ExecutionAttemptsPanel", () => {
     const refresh = screen.getByRole("button", {
       name: "Refresh execution attempts"
     });
-    expect(refresh.getAttribute("title")).toBe(refresh.getAttribute("aria-label"));
+    expect(refresh.getAttribute("title")).toContain(refresh.getAttribute("aria-label"));
     await userEvent.click(refresh);
     expect(onRefresh).toHaveBeenCalledOnce();
   });

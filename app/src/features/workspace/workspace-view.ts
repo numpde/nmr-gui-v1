@@ -1,3 +1,4 @@
+import type { WorkspaceRefreshResources } from "./workspace-refresh-resources";
 import type { CredentialInvitationState } from "./credential-invitation";
 import type { UploadDescriptionState, UploadDescriptionAttempt } from "./upload-description-state";
 import type { UploadDownloadState } from "./upload-download-state";
@@ -199,6 +200,7 @@ export type WorkspaceCancellationSnapshot = Readonly<{
 }>;
 
 export type WorkspaceCommands = Readonly<{
+  resources: WorkspaceRefreshResources;
   jobUploadSet: Readonly<{
     read: (job: SelectedJob) => void;
     beginEdit: (candidate: JobUploadSetReady, job: SelectedJob) => boolean;

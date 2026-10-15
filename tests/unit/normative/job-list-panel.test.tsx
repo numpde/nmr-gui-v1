@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { refreshResource } from "../helpers/refreshable-resource";
 import {
   cleanup,
   fireEvent,
@@ -10,10 +11,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { analysisKindRef, projectRef } from "../helpers/public-api-refs";
 import {
-  JobListPanel,
+  JobListPanel as DetachedJobListPanel,
   type JobListPanelActions
 } from "../../../src/features/workspace/JobListPanel";
 import type { JobListPanelModel } from "../../../src/features/workspace/job-list-panel-model";
+
+function JobListPanel(props: { model: JobListPanelModel; actions: JobListPanelActions }) {
+  return <DetachedJobListPanel {...props} refreshResource={refreshResource(props.actions.onRefresh)} />;
+}
 
 const JOB_REF = requireJobRef(
   "test Job",
@@ -82,7 +87,7 @@ describe("Job-list panel", () => {
     render(<JobListPanel model={contentModel()} actions={callbacks} />);
 
     const refresh = screen.getByRole("button", { name: "Refresh jobs" });
-    expect(refresh.getAttribute("title")).toBe(refresh.getAttribute("aria-label"));
+    expect(refresh.getAttribute("title")).toContain(refresh.getAttribute("aria-label"));
     fireEvent.click(refresh);
     fireEvent.click(screen.getByRole("button", { name: "Load more jobs" }));
 

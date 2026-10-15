@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { refreshResource } from "../helpers/refreshable-resource";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -19,11 +20,11 @@ function actions(overrides: Partial<JobProviderSelectionPanelActions> = {}): Job
 }
 
 function JobProviderSelectionPanel(
-  props: Omit<JobProviderSelectionPanelProps, "manualReadStatus"> & Readonly<{
+  props: Omit<JobProviderSelectionPanelProps, "manualReadStatus" | "refreshResource"> & Readonly<{
     manualReadStatus?: SelectedJobManualReadStatus;
   }>
 ) {
-  return <DetachedJobProviderSelectionPanel
+  return <DetachedJobProviderSelectionPanel refreshResource={refreshResource(props.actions.onRead)}
     {...props}
     manualReadStatus={props.manualReadStatus ?? "ready"}
   />;
@@ -184,7 +185,7 @@ describe("JobProviderSelectionPanel", () => {
     const button = screen.getByRole("button", {
       name: "Refresh provider selection"
     });
-    expect(button.getAttribute("title")).toBe(button.getAttribute("aria-label"));
+    expect(button.getAttribute("title")).toContain(button.getAttribute("aria-label"));
     expect((button as HTMLButtonElement).disabled).toBe(true);
     expect(button.getAttribute("aria-busy")).toBe("true");
     await userEvent.click(button);

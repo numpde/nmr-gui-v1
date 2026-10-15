@@ -827,7 +827,8 @@ describe("Workspace credential and signed workflows", () => {
     await waitFor(() => expect(runJobCreate).toHaveBeenCalledOnce());
     expect(screen.getByRole("button", { name: "Stop waiting" })).toBeTruthy();
     for (let index = 0; index <= DEVELOPER_REQUEST_HISTORY_LIMIT; index += 1) {
-      await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
+      screen.getByRole<HTMLButtonElement>("button", { name: "Refresh jobs" }).focus();
+      await user.keyboard("{Enter}");
       await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(index + 1));
     }
 
@@ -3526,6 +3527,7 @@ describe("Workspace credential and signed workflows", () => {
       name: "Cancel editing"
     })).toBeNull();
 
+    await new Promise(resolve => setTimeout(resolve, 510));
     await user.click(within(panel).getByRole("button", {
       name: "Refresh provider selection"
     }));
@@ -4539,6 +4541,7 @@ describe("Workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(screen.getByText("No projects are available for this credential.")).toBeTruthy();
     });
+    await new Promise(resolve => setTimeout(resolve, 510));
     await user.click(screen.getByRole("button", { name: "Refresh projects" }));
     await waitFor(() => {
       expect(screen.getByRole("alert").textContent).toBe("Project-list request failed.");

@@ -1,14 +1,21 @@
 // @vitest-environment jsdom
+import { refreshResource } from "../helpers/refreshable-resource";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  ProjectScopePanel,
+  ProjectScopePanel as DetachedProjectScopePanel,
   type ProjectScopePanelActions
 } from "../../../src/features/workspace/ProjectScopePanel";
 import type { ProjectScopePanelModel } from "../../../src/features/workspace/project-scope-panel-model";
 import { analysisKindRef, projectRef } from "../helpers/public-api-refs";
+
+function ProjectScopePanel(props: { model: ProjectScopePanelModel; actions: ProjectScopePanelActions }) {
+  return <DetachedProjectScopePanel {...props}
+    refreshProjects={refreshResource(props.actions.onRefreshProjects)}
+    refreshKinds={refreshResource(props.actions.onRefreshAnalysisKinds)} />;
+}
 
 const PROJECT = projectRef("project:alpha");
 const KIND = analysisKindRef("predict");
@@ -110,7 +117,7 @@ describe("ProjectScopePanel", () => {
     />);
     const user = userEvent.setup();
     const refresh = screen.getByRole("button", { name: "Refresh projects" });
-    expect(refresh.getAttribute("title")).toBe(refresh.getAttribute("aria-label"));
+    expect(refresh.getAttribute("title")).toContain(refresh.getAttribute("aria-label"));
     await user.click(refresh);
     await user.click(screen.getByRole("button", { name: "Load more projects" }));
     await user.click(screen.getByRole("button", { name: "Load more analysis kinds" }));

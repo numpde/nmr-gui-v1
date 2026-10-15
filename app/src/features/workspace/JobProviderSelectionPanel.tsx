@@ -1,3 +1,5 @@
+import { ResourceRefreshButton } from "./ResourceRefreshButton";
+import type { RefreshableResource } from "./refreshable-resource";
 import { SymbolButton } from "../../ui/SymbolButton";
 import { useEffect, useRef } from "react";
 import { useFocusOwnership } from "../focus-ownership";
@@ -29,10 +31,11 @@ export type JobProviderSelectionPanelBinding = Readonly<{
 }>;
 
 export type JobProviderSelectionPanelProps = JobProviderSelectionPanelBinding & Readonly<{
+  refreshResource: RefreshableResource;
   manualReadStatus: SelectedJobManualReadStatus;
 }>;
 
-export function JobProviderSelectionPanel({
+export function JobProviderSelectionPanel({ refreshResource,
   model,
   actions,
   manualReadStatus
@@ -71,15 +74,13 @@ export function JobProviderSelectionPanel({
           </div>
           <LastRefreshed timestamp={model.lastRefreshedAt} />
         </div>
-        <SymbolButton
+        <ResourceRefreshButton
           label="Refresh provider selection"
-          symbol="↻"
           className="secondary-button"
           disabled={admittedReadAction.blocked}
           aria-describedby="job-provider-selection-scope"
-          aria-busy={admittedReadAction.busy}
-          busy={false}
-          onClick={actions.onRead}
+          busy={admittedReadAction.busy}
+          resource={refreshResource}
         />
       </div>
       {failureMessage === null ? null : <p role="alert">{failureMessage}</p>}

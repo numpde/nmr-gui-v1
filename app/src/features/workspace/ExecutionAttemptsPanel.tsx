@@ -1,3 +1,5 @@
+import { ResourceRefreshButton } from "./ResourceRefreshButton";
+import type { RefreshableResource } from "./refreshable-resource";
 import { SymbolButton } from "../../ui/SymbolButton";
 import { PROVIDER_CONDITION_CATALOG } from "../../api/provider-condition-catalog";
 import { RelativeTime } from "../RelativeTime";
@@ -19,12 +21,13 @@ export type ExecutionAttemptsPanelActions = Readonly<{
 }>;
 
 export type ExecutionAttemptsPanelProps = Readonly<{
+  refreshResource: RefreshableResource;
   model: ExecutionAttemptsPanelModel;
   actions: ExecutionAttemptsPanelActions;
   manualReadStatus: SelectedJobManualReadStatus;
 }>;
 
-export function ExecutionAttemptsPanel({
+export function ExecutionAttemptsPanel({ refreshResource,
   model,
   actions,
   manualReadStatus
@@ -51,14 +54,13 @@ export function ExecutionAttemptsPanel({
             : undefined}>{scopeMessage}</div>
           <LastRefreshed timestamp={model.header.lastRefreshedAt} />
         </div>
-        <SymbolButton
+        <ResourceRefreshButton
           label="Refresh execution attempts"
-          symbol="↻"
           className="secondary-button"
           aria-describedby="execution-attempts-scope-status"
-          disabled={false}
+          disabled={readActions.refresh.busy}
           busy={readActions.refresh.busy}
-          {...(readActions.refresh.blocked ? { blocked: true } : { onClick: actions.onRefresh })}
+          blocked={readActions.refresh.blocked} resource={refreshResource}
         />
       </div>
 

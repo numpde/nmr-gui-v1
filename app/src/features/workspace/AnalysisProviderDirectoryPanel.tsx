@@ -1,3 +1,5 @@
+import { ResourceRefreshButton } from "./ResourceRefreshButton";
+import type { RefreshableResource } from "./refreshable-resource";
 import { SymbolButton } from "../../ui/SymbolButton";
 import { RelativeTime } from "../RelativeTime";
 import { StatusDisplay } from "../../ui/StatusDisplay";
@@ -14,11 +16,12 @@ export type AnalysisProviderDirectoryPanelActions = Readonly<{
 }>;
 
 export type AnalysisProviderDirectoryPanelProps = Readonly<{
+  refreshResource: RefreshableResource;
   model: AnalysisProviderDirectoryPanelModel;
   actions: AnalysisProviderDirectoryPanelActions;
 }>;
 
-export function AnalysisProviderDirectoryPanel({
+export function AnalysisProviderDirectoryPanel({ refreshResource,
   model,
   actions
 }: AnalysisProviderDirectoryPanelProps) {
@@ -40,15 +43,13 @@ export function AnalysisProviderDirectoryPanel({
           </div>
           <LastRefreshed timestamp={model.lastRefreshedAt} />
         </div>
-        <SymbolButton
+        <ResourceRefreshButton
           label="Refresh providers"
-          symbol="↻"
           className="secondary-button"
           disabled={model.action.state === "disabled"}
           aria-describedby="analysis-provider-scope-status"
-          aria-busy={model.action.state === "busy"}
-          busy={false}
-          onClick={actions.onRefresh}
+          busy={model.action.state === "busy"}
+          resource={refreshResource}
         />
       </div>
       {model.body.kind === "hidden" ? null : (

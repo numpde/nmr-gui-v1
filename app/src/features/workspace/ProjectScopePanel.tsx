@@ -1,3 +1,5 @@
+import { ResourceRefreshButton } from "./ResourceRefreshButton";
+import type { RefreshableResource } from "./refreshable-resource";
 import { SymbolButton } from "../../ui/SymbolButton";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import type { ProjectRef } from "../../api/project-ref";
@@ -19,6 +21,8 @@ export type ProjectScopePanelActions = Readonly<{
 }>;
 
 export type ProjectScopePanelProps = Readonly<{
+  refreshProjects: RefreshableResource;
+  refreshKinds: RefreshableResource;
   model: ProjectScopePanelModel;
   actions: ProjectScopePanelActions;
 }>;
@@ -98,9 +102,11 @@ function ProjectDirectory({
 }
 
 function AnalysisKindDirectory({
+  resource,
   view,
   actions
 }: Readonly<{
+  resource: RefreshableResource;
   view: AnalysisKindDirectoryView;
   actions: ProjectScopePanelActions;
 }>) {
@@ -110,6 +116,9 @@ function AnalysisKindDirectory({
       subject="Analysis kinds"
     />
   );
+  const refresh = <ResourceRefreshButton label="Refresh analysis kinds" resource={resource}
+    className="secondary-button" busy={view.kind === "loading"}
+    disabled={view.kind === "loading" || (view.kind === "populated" ? view.selectionDisabled : view.actionDisabled)} />;
   if (view.kind === "idle") {
     return (
       <div className="scope-controls">
@@ -129,6 +138,7 @@ function AnalysisKindDirectory({
     return (
       <div className="scope-controls">
         {recency}
+        {refresh}
         <p role="status">{view.message}</p>
       </div>
     );
@@ -137,15 +147,9 @@ function AnalysisKindDirectory({
     return (
       <div className="scope-controls">
         {recency}
+        {refresh}
         <p role="status">{view.message}</p>
-        <SymbolButton
-          label="Refresh analysis kinds"
-          symbol="↻"
-          className="secondary-button"
-          disabled={view.actionDisabled}
-          busy={false}
-          onClick={actions.onRefreshAnalysisKinds}
-        />
+
       </div>
     );
   }
@@ -153,6 +157,7 @@ function AnalysisKindDirectory({
     return (
       <div className="scope-controls">
         {recency}
+        {refresh}
         <p role="alert">{view.message}</p>
         <SymbolButton
           label="Retry analysis kinds"
@@ -168,6 +173,7 @@ function AnalysisKindDirectory({
   return (
     <div className="scope-controls">
       {recency}
+        {refresh}
       {view.retainedFailure === null ? null : (
         <>
           <p role="alert">{view.retainedFailure.message}</p>
@@ -227,6 +233,7 @@ function AnalysisKindDirectory({
 }
 
 export function ProjectScopePanel({
+  refreshProjects, refreshKinds,
   model,
   actions
 }: ProjectScopePanelProps) {
@@ -246,14 +253,12 @@ export function ProjectScopePanel({
           ) : null}
         </div>
         {model.mode === "interactive" ? (
-          <SymbolButton
+          <ResourceRefreshButton
             label="Refresh projects"
-            symbol="↻"
             className="secondary-button"
             disabled={model.projects.action.state !== "ready"}
-            aria-busy={model.projects.action.state === "busy"}
-            busy={false}
-            onClick={actions.onRefreshProjects}
+            busy={model.projects.action.state === "busy"}
+            resource={refreshProjects}
           />
         ) : null}
       </div>
@@ -266,7 +271,7 @@ export function ProjectScopePanel({
         <>
           <ProjectDirectory view={model.projects} actions={actions} />
           {model.analysisKinds === null ? null : (
-            <AnalysisKindDirectory view={model.analysisKinds} actions={actions} />
+            <AnalysisKindDirectory resource={refreshKinds} view={model.analysisKinds} actions={actions} />
           )}
         </>
       )}

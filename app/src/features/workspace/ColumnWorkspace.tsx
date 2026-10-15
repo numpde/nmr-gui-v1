@@ -1,3 +1,4 @@
+import { ResourceRefreshButton } from "./ResourceRefreshButton";
 import { workspaceMemberId } from "./workspace-member-id";
 import { ColumnUploadSubmissionCard } from "./ColumnUploadSubmissionCard";
 import { sameUploadResource, sameUploadTarget } from "./selected-upload-state";
@@ -846,12 +847,11 @@ function ColumnWorkspaceControls({
       <WorkspaceColumn
         id="projects"
         actions={(
-          <ColumnRefreshButton
+          <ResourceRefreshButton
             label="Refresh projects"
             busy={projectsLoading && !projectsContinuing}
             disabled={projectReadLocked}
-            onClick={commands.projectScope.refreshProjects}
-          />
+            resource={commands.resources.projects} />
         )}
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
@@ -929,7 +929,7 @@ function ColumnWorkspaceControls({
       <WorkspaceColumn
         id="analyses"
         actions={(
-          <ColumnRefreshButton
+          <ResourceRefreshButton
             label="Refresh analyses"
             busy={analysesLoading && !analysesContinuing}
             disabled={
@@ -938,10 +938,7 @@ function ColumnWorkspaceControls({
               providerEditKeepsJobAnalysis ||
               analysesContinuing
             }
-            onClick={
-              commands.projectScope.refreshAnalysisKindsPreservingProviderEdit
-            }
-          />
+            resource={commands.resources.kinds} />
         )}
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
@@ -1007,15 +1004,14 @@ function ColumnWorkspaceControls({
       <WorkspaceColumn
         id="providers"
         actions={(
-          <ColumnRefreshButton
+          <ResourceRefreshButton
             label="Refresh providers"
             busy={providersLoading && !providersContinuing}
             disabled={
               providerScope === undefined ||
               providersContinuing
             }
-            onClick={commands.analysisProvider.refresh}
-          />
+            resource={commands.resources.providers} />
         )}
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
@@ -1110,13 +1106,10 @@ function ColumnWorkspaceControls({
         <SymbolButton label="Add upload" symbol="+" busy={false}
           disabled={uploadFormOpen || uploadTransferActive || uploadDeletionIsActive(snapshot.uploadDeletion) || projectScope === undefined || snapshot.signingReadiness !== "ready"}
           onClick={() => { setUploadFormOpen(true); setUploadDetailsTarget("creation"); revealRelevantColumn("upload-draft-opened"); }} />
-        <ColumnRefreshButton label="Refresh uploads"
+        <ResourceRefreshButton label="Refresh uploads"
           busy={snapshot.uploads.status === "running" && snapshot.uploads.cursor === undefined}
           disabled={snapshot.projectScope.currentScope === undefined || snapshot.signingReadiness !== "ready" || snapshot.uploads.status === "running"}
-          onClick={() => {
-            const scope = snapshot.projectScope.currentScope;
-            if (scope !== undefined) commands.uploads.read({ kind: "refresh", scope });
-          }} />
+          resource={commands.resources.uploads} />
       </>}>
         <div className="column-workspace__content" data-horizontal-pan-background>
           {!uploadFormOpen && !uploadTransferActive ? null : <ColumnUploadSubmissionCard state={snapshot.uploadTransfer}
@@ -1132,12 +1125,12 @@ function ColumnWorkspaceControls({
             ready={snapshot.signingReadiness === "ready"} />
         </div>
       </WorkspaceColumn>
-      <WorkspaceColumn id="upload-details" actions={<ColumnRefreshButton label="Refresh Upload details"
+      <WorkspaceColumn id="upload-details" actions={<ResourceRefreshButton label="Refresh Upload details"
         busy={snapshot.selectedUpload.status === "running"}
         disabled={uploadDetailsTarget !== "selected" || snapshot.signingReadiness !== "ready" ||
           snapshot.selectedUpload.status === "idle" || snapshot.selectedUpload.status === "running" ||
           uploadDescriptionBlocksRead(snapshot.uploadDescription, snapshot.selectedUpload.target)}
-        onClick={() => { if (snapshot.selectedUpload.status !== "idle") commands.selectedUpload.refresh(snapshot.selectedUpload.target); }} />} >
+        resource={commands.resources.uploadDetails} />} >
         <div className="column-workspace__content" data-horizontal-pan-background>
           <div className="column-upload-stack" ref={uploadCreationElement} hidden={uploadDetailsTarget !== "creation"}>
           {!uploadFormOpen && !uploadTransferActive ? null : <ColumnUploadTransfer
@@ -1198,12 +1191,11 @@ function ColumnWorkspaceControls({
                 revealRelevantColumn("job-draft-opened");
               }}
             />
-            <ColumnRefreshButton
+            <ResourceRefreshButton
               label="Refresh jobs"
               busy={jobsLoading && !jobsContinuing}
               disabled={jobListRead.status !== "ready"}
-              onClick={commands.jobList.refresh}
-            />
+              resource={commands.resources.jobs} />
           </>
         )}
       >
@@ -1269,28 +1261,29 @@ function ColumnWorkspaceControls({
       <WorkspaceColumn
         id="job-details"
         actions={(
-          <ColumnRefreshButton
-            label="Refresh job details"
-            busy={createdJobRead?.status === "pending" ||
-              createdJobRead?.status === "running" ||
-              (createdJobRead === undefined &&
-                selectedJobDetailsReadAction.busy)}
-            disabled={
-              createdJobRead === undefined
-                ? selectedJobDetailsReadAction.blocked
-                : jobCreateMode.kind !== "committed" ||
-                  !jobCreateMode.committedReadAllowed
-            }
-            onClick={() => {
-              if (createdJobRead?.status === "failed") {
-                jobCreatePanel.actions.onReadCommittedJob();
-                return;
-              }
-              if (selectedJob !== undefined && selectedJobActionsAdmitted) {
-                commands.selectedJob.refresh(selectedJob);
-              }
-            }}
-          />
+          createdJobRead === undefined ? (
+            <ResourceRefreshButton
+              label="Refresh job details"
+              busy={selectedJobDetailsReadAction.busy}
+              disabled={selectedJobDetailsReadAction.blocked}
+              resource={commands.resources.jobDetails}
+            />
+          ) : (
+            <ColumnRefreshButton
+              label="Refresh job details"
+              busy={createdJobRead.status === "pending" || createdJobRead.status === "running"}
+              disabled={jobCreateMode.kind !== "committed" || !jobCreateMode.committedReadAllowed}
+              onClick={() => {
+                if (createdJobRead.status === "failed") {
+                  jobCreatePanel.actions.onReadCommittedJob();
+                  return;
+                }
+                if (selectedJob !== undefined && selectedJobActionsAdmitted) {
+                  commands.selectedJob.refresh(selectedJob);
+                }
+              }}
+            />
+          )
         )}
       >
         <ColumnJobDetails
@@ -1344,12 +1337,11 @@ function ColumnWorkspaceControls({
       <WorkspaceColumn
         id="attempts"
         actions={(
-          <ColumnRefreshButton
+          <ResourceRefreshButton
             label="Refresh attempts"
             busy={attemptsRefreshAction.busy}
             disabled={attemptsRefreshAction.blocked}
-            onClick={commands.executionAttempts.refresh}
-          />
+            resource={commands.resources.attempts} />
         )}
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
@@ -1388,12 +1380,11 @@ function ColumnWorkspaceControls({
       <WorkspaceColumn
         id="results"
         actions={(
-          <ColumnRefreshButton
+          <ResourceRefreshButton
             label="Refresh results"
             busy={resultsRefreshAction.busy}
             disabled={resultsRefreshAction.blocked}
-            onClick={commands.analysisResults.refresh}
-          />
+            resource={commands.resources.results} />
         )}
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
