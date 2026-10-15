@@ -270,3 +270,16 @@ describe("AnalysisKindController", () => {
     })).toBeUndefined();
   });
 });
+
+it("retains the accepted Analysis kind array on an equal refresh", () => {
+  const accepted = [kind()];
+  const controller = createAnalysisKindController({ status: "success", ...SCOPE, httpStatus: 200,
+    analysisKinds: accepted, cursorHistory: [], nextCursor: null });
+  const attempt = controller.beginRead(SCOPE, refreshTarget(SCOPE))!;
+  expect(attempt.running.analysisKinds).toBe(accepted);
+  controller.completeRead(attempt, success([{ ...accepted[0]! }]), {
+    currentScope: SCOPE, selectedAnalysisKindRef: KIND, allowSelectionChange: false });
+  const state = controller.read();
+  if (state.status === "idle") throw new Error("Expected accepted kinds.");
+  expect(state.analysisKinds).toBe(accepted);
+});

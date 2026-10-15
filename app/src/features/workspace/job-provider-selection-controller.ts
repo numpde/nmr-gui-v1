@@ -1,3 +1,4 @@
+import { reconcileResourceValue } from "./resource-revalidation";
 import type { JobProviderSelectionReadResult } from "../../api/job-provider-selection-read";
 import {
   createPublishedStateController,
@@ -169,7 +170,10 @@ export function createJobProviderSelectionController(
   const recordRead = (reading: Reading, result: ReadOutcome) =>
     reviseWorkflow<JobProviderSelectionWorkflow>((current) => {
       if (current.workflow !== reading) return { state: current };
-      const next = recordJobProviderSelectionRead(reading, result);
+      const settled = recordJobProviderSelectionRead(reading, result);
+      const next = "currentProviderRefs" in reading && "currentProviderRefs" in settled
+        ? { ...settled, currentProviderRefs: reconcileResourceValue(reading.currentProviderRefs, settled.currentProviderRefs) }
+        : settled;
       return {
         state: settleRefreshRecency(
           { ...current, workflow: next },

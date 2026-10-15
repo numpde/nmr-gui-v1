@@ -1,3 +1,5 @@
+import { reconcileResourceRecords, type ResourceRevalidation } from "./resource-revalidation";
+import type { ProjectListCursorToken } from "../../api/list-cursor-token";
 import type {
   ProjectListResult
 } from "../../api/project-list";
@@ -70,7 +72,7 @@ export type ProjectDirectoryController = PublicStateController & Readonly<{
     result:
       | Extract<ProjectListResult, { status: "success" }>
       | DiscoveryAttemptFailure,
-    options: Readonly<{ allowAutomaticSelectionChange: boolean }>
+    options: Readonly<{ allowAutomaticSelectionChange: boolean }> & ResourceRevalidation<ProjectListCursorToken>
   ) => ProjectDirectoryReadSettlement | undefined;
   selectRef: (
     currentScope: CredentialRequestScope,
@@ -154,7 +156,8 @@ export function createProjectDirectoryController(
         : undefined;
       const cursorHistory = admitted.kind === "continuation"
         ? admitted.consumedCursors
-        : [];
+        : current.discovery.status !== "idle" && sameCredentialRequestScope(current.discovery, scope)
+          ? current.discovery.cursorHistory : [];
       const previousProjects = projectItemsForScope(current.discovery, scope);
       const previousScope = projectDiscoveryScope(current.discovery);
       const running = carryRefreshRecency(
@@ -187,19 +190,26 @@ export function createProjectDirectoryController(
     result:
       | Extract<ProjectListResult, { status: "success" }>
       | DiscoveryAttemptFailure,
-    options: Readonly<{ allowAutomaticSelectionChange: boolean }>
+    options: Readonly<{ allowAutomaticSelectionChange: boolean }> & ResourceRevalidation<ProjectListCursorToken>
   ) => {
     const settled = revise<ProjectDirectoryReadSettlement>((current) => {
       if (current.discovery !== attempt.running) return { state: current };
       const running = attempt.running;
       const scope = projectDiscoveryScope(running)!;
-      const update = projectDiscoveryUpdateFromResult(
+      let update = projectDiscoveryUpdateFromResult(
         result,
         scope,
         running.projects,
-        running.cursorHistory,
+        attempt.kind === "refresh" && result.status === "success"
+        ? options.cursorHistory ?? [] : running.cursorHistory,
         running.loadingCursor
       );
+      if (update.state.status === "success") {
+        update = { ...update, state: { ...update.state,
+          projects: reconcileResourceRecords(running.projects, update.state.projects, item => item.projectRef),
+          cursorHistory: options.cursorHistory ?? update.state.cursorHistory
+        } };
+      }
       const discovery = settleRefreshRecency(
         update.state,
         running,

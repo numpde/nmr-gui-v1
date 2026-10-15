@@ -1,3 +1,5 @@
+import { createResourcePageRevalidation, executeResourcePageRevalidation, type ResourceRevalidation } from "../resource-revalidation";
+import type { ReadRejection } from "../read-update";
 import type { ApiClient } from "../../../api/client";
 import {
   buildJobListUrl,
@@ -7,7 +9,7 @@ import {
 } from "../../../api/job-list";
 import type { Rfc9421SignedRequest } from "../../../auth/rfc9421-signing";
 import type { AdmittedSigningCredential } from "../credential-session-controller";
-import { developerSnapshotFromReadUpdate } from "../developer-request-evidence";
+import { developerSnapshotFromReadUpdate, developerSnapshotFromResult } from "../developer-request-evidence";
 import {
   bodylessRequestRenderSecrets,
   projectQueryRenderSecrets,
@@ -101,60 +103,84 @@ export function createJobListReadCoordinator(
     const attempt = ports.controller.beginListRead(scope, target);
     if (attempt === undefined) return;
 
-    const request = ports.requests.begin();
-    const cursor = attempt.running.loadingCursor;
-    const evidenceSecrets = bodylessRequestRenderSecrets(
-      credential.credentialId,
-      paginationRenderSecrets(projectQueryRenderSecrets(scope.projectRef), cursor)
-    );
+    const initialCursor = attempt.running.loadingCursor;
+    const pageRead = attempt.kind === "refresh" && (attempt.running.response?.jobs.length ?? 0) > 0
+      ? createResourcePageRevalidation<NonNullable<typeof attempt.running.response>["jobs"][number], (typeof attempt.running.cursorHistory)[number]>(
+          attempt.running.cursorHistory.length + 1, item => item.jobRef, attempt.running.response?.jobs.length ?? 0) : undefined;
+    void executeResourcePageRevalidation(initialCursor, () => ports.controller.ownsListRead(attempt), (cursor, continueWith) => {
+      const request = ports.requests.begin();
+      const evidenceSecrets = bodylessRequestRenderSecrets(
+        credential.credentialId,
+        paginationRenderSecrets(projectQueryRenderSecrets(scope.projectRef), cursor)
+      );
 
-    void ports.requests.executeRead({
-      request,
-      renderSecrets: evidenceSecrets,
-      sensitiveQueryNames: ["project_ref"],
-      ownsRequest: () => ports.controller.ownsListRead(attempt),
-      prepare: () => ports.signedRequestPreparer.sign({
-        credential,
-        url: buildJobListUrl(apiClient, {
-          projectRef: scope.projectRef,
-          limit: JOB_LIST_MAX_ITEMS,
-          ...(cursor === undefined ? {} : { cursor })
+      return ports.requests.executeRead({
+        request,
+        renderSecrets: evidenceSecrets,
+        sensitiveQueryNames: ["project_ref"],
+        ownsRequest: () => ports.controller.ownsListRead(attempt),
+        prepare: () => ports.signedRequestPreparer.sign({
+          credential,
+          url: buildJobListUrl(apiClient, {
+            projectRef: scope.projectRef,
+            limit: JOB_LIST_MAX_ITEMS,
+            ...(cursor === undefined ? {} : { cursor })
+          }),
+          expectedApiOrigin: scope.apiOrigin
         }),
-        expectedApiOrigin: scope.apiOrigin
-      }),
-      invoke: (signedRequest, signal) => ports.runJobList({
-        signedRequest,
-        expectedApiOrigin: scope.apiOrigin,
-        signal
-      }),
-      accept: (result, secrets) => {
-        const settlement = ports.controller.completeListRead(
-          attempt,
-          result.status === "success"
-            ? result
-            : discoveryFailureFromResult(result, secrets)
-        );
-        if (settlement === undefined) {
-          throw new Error("Job-list settlement lost its active read attempt.");
+        invoke: (signedRequest, signal) => ports.runJobList({
+          signedRequest,
+          expectedApiOrigin: scope.apiOrigin,
+          signal
+        }),
+        accept: (incoming, secrets) => {
+          let result = incoming;
+          let revalidation: ResourceRevalidation<(typeof attempt.running.cursorHistory)[number]> = {};
+          let pageRejection: ReadRejection | null = null;
+          if (incoming.status === "success" && incoming.response.projectRef === scope.projectRef && pageRead !== undefined) {
+            const decision = pageRead.accept({ items: incoming.response.jobs, nextCursor: incoming.response.nextCursor });
+            if (decision.kind === "continue") {
+              continueWith(decision.cursor);
+              return developerSnapshotFromResult(incoming, secrets);
+            }
+            if (decision.kind === "rejected") {
+              pageRejection = decision.rejection;
+              revalidation = { rejection: decision.rejection };
+              result = { status: "malformed-success", httpStatus: incoming.httpStatus, problem: { status: incoming.httpStatus, title: decision.rejection.message } };
+            } else {
+              result = { ...incoming, response: { ...incoming.response, jobs: decision.page.items, nextCursor: decision.page.nextCursor } };
+              revalidation = { cursorHistory: decision.page.cursorHistory };
+            }
+          }
+          const settlement = ports.controller.completeListRead(
+            attempt,
+            result.status === "success"
+              ? result
+              : discoveryFailureFromResult(result, secrets),
+            revalidation
+          );
+          if (settlement === undefined) {
+            throw new Error("Job-list settlement lost its active read attempt.");
+          }
+          ports.applyJobListSettlement(Object.freeze({ scope, settlement }));
+          return developerSnapshotFromReadUpdate(
+            incoming,
+            settlement.rejection ?? pageRejection,
+            secrets
+          );
+        },
+        fail: (phase, error) => {
+          const settlement = ports.controller.completeListRead(attempt, {
+            status: "invalid",
+            message: phase === "preparation"
+              ? safeSignedActionError(error, "Job list could not be signed.")
+              : "Job list could not be loaded."
+          });
+          if (settlement === undefined) {
+            throw new Error("Job-list failure lost its active read attempt.");
+          }
         }
-        ports.applyJobListSettlement(Object.freeze({ scope, settlement }));
-        return developerSnapshotFromReadUpdate(
-          result,
-          settlement.rejection,
-          secrets
-        );
-      },
-      fail: (phase, error) => {
-        const settlement = ports.controller.completeListRead(attempt, {
-          status: "invalid",
-          message: phase === "preparation"
-            ? safeSignedActionError(error, "Job list could not be signed.")
-            : "Job list could not be loaded."
-        });
-        if (settlement === undefined) {
-          throw new Error("Job-list failure lost its active read attempt.");
-        }
-      }
+      });
     });
   }
 

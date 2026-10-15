@@ -1,3 +1,5 @@
+import { createResourcePageRevalidation, executeResourcePageRevalidation, type ResourceRevalidation } from "../resource-revalidation";
+import type { ReadRejection } from "../read-update";
 import type { ApiClient } from "../../../api/client";
 import {
   buildJobExecutionAttemptListUrl,
@@ -7,7 +9,7 @@ import {
 } from "../../../api/job-execution-attempt-list";
 import type { Rfc9421SignedRequest } from "../../../auth/rfc9421-signing";
 import type { AdmittedSigningCredential } from "../credential-session-controller";
-import { developerSnapshotFromReadUpdate } from "../developer-request-evidence";
+import { developerSnapshotFromReadUpdate, developerSnapshotFromResult } from "../developer-request-evidence";
 import {
   bodylessRequestRenderSecrets,
   paginationRenderSecrets
@@ -87,8 +89,12 @@ export function createExecutionAttemptReadCoordinator(
 
     const attempt = ports.controller.beginRead(scope, target);
     if (attempt === undefined) return Promise.resolve();
+    const initialCursor = attempt.running.loadingCursor;
+    const pageRead = attempt.kind === "refresh" && attempt.running.attempts.length > 0
+      ? createResourcePageRevalidation<(typeof attempt.running.attempts)[number], (typeof attempt.running.cursorHistory)[number]>(
+          attempt.running.cursorHistory.length + 1, item => item.executionAttemptRef, attempt.running.attempts.length) : undefined;
+    return executeResourcePageRevalidation(initialCursor, () => ports.controller.ownsRead(attempt), (cursor, continueWith) => {
     const request = ports.requests.begin();
-    const cursor = attempt.running.loadingCursor;
     const evidenceSecrets = bodylessRequestRenderSecrets(
       credential.credentialId,
       paginationRenderSecrets([scope.jobRef], cursor)
@@ -111,7 +117,25 @@ export function createExecutionAttemptReadCoordinator(
         expectedApiOrigin: scope.apiOrigin,
         signal
       }),
-      accept: (result, secrets) => {
+      accept: (incoming, secrets) => {
+        let result = incoming;
+        let revalidation: ResourceRevalidation<(typeof attempt.running.cursorHistory)[number]> = {};
+        let pageRejection: ReadRejection | null = null;
+        if (incoming.status === "success" && pageRead !== undefined) {
+          const decision = pageRead.accept({ items: incoming.response.attempts, nextCursor: incoming.response.nextCursor });
+          if (decision.kind === "continue") {
+            continueWith(decision.cursor);
+            return developerSnapshotFromResult(incoming, secrets);
+          }
+          if (decision.kind === "rejected") {
+            pageRejection = decision.rejection;
+            revalidation = { rejection: decision.rejection };
+            result = { status: "malformed-success", httpStatus: incoming.httpStatus, problem: { status: incoming.httpStatus, title: decision.rejection.message } };
+          } else {
+            result = { ...incoming, response: { ...incoming.response, attempts: decision.page.items, nextCursor: decision.page.nextCursor } };
+            revalidation = { cursorHistory: decision.page.cursorHistory };
+          }
+        }
         const update = ports.controller.completeRead(
           attempt,
           result.status === "success"
@@ -124,7 +148,8 @@ export function createExecutionAttemptReadCoordinator(
                     ? "malformed-response"
                     : "request-failure",
                 message: redactedReadFailureMessage(result, secrets)
-              }
+              },
+          revalidation
         );
         if (update === undefined) {
           throw new Error(
@@ -132,8 +157,8 @@ export function createExecutionAttemptReadCoordinator(
           );
         }
         return developerSnapshotFromReadUpdate(
-          result,
-          update.rejection,
+          incoming,
+          update.rejection ?? pageRejection,
           secrets
         );
       },
@@ -159,6 +184,7 @@ export function createExecutionAttemptReadCoordinator(
           );
         }
       }
+    });
     });
   }
 

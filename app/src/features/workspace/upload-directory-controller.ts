@@ -1,3 +1,5 @@
+import { reconcileResourceRecords, type ResourceRevalidation } from "./resource-revalidation";
+import type { UploadListCursor } from "../../api/upload-contract";
 import type { UploadMetadata } from "../../api/upload-metadata";
 /** Owns accepted Upload pages and cursor lineage, rejecting detached controls and stale settlements. */
 import { uploadDirectoryPageTarget, type UploadDirectoryState, type UploadReadTarget } from "./upload-directory-state";
@@ -28,9 +30,11 @@ export function createUploadDirectoryController() {
     return attempt;
   }
   function beginFirstPageRead(scope: ProjectRequestScope): UploadReadAttempt {
+    const current = state.read();
+    const accepted = current.status !== "idle" && sameProjectRequestScope(current.scope, scope) ? current : undefined;
     const attempt: UploadReadAttempt = {
-      status: "running", scope, page: { uploads: [], nextCursor: null },
-      consumedCursors: [], cursor: undefined
+      status: "running", scope, page: accepted?.page ?? { uploads: [], nextCursor: null },
+      consumedCursors: accepted?.consumedCursors ?? [], cursor: undefined
     };
     state.publish(attempt);
     return attempt;
@@ -39,19 +43,21 @@ export function createUploadDirectoryController() {
     return state.read() === attempt && scope !== undefined && sameProjectRequestScope(attempt.scope, scope);
   }
   function completeRead(attempt: UploadReadAttempt, scope: ProjectRequestScope | undefined,
-    result: { status: "success"; response: UploadPage } | DiscoveryAttemptFailure): void {
+    result: { status: "success"; response: UploadPage } | DiscoveryAttemptFailure,
+    revalidation: ResourceRevalidation<UploadListCursor> = {}): void {
     if (!ownsRead(attempt, scope)) return;
     if (result.status !== "success") {
       state.publish({ ...attempt, status: "error", message: "message" in result ? result.message : result.title });
       return;
     }
-    const consumedCursors = advanceCursorHistory(attempt.consumedCursors, attempt.cursor, result.response.nextCursor);
-    const uploads = [...attempt.page.uploads, ...result.response.uploads];
+    const consumedCursors = advanceCursorHistory(attempt.cursor === undefined ? [] : attempt.consumedCursors, attempt.cursor, result.response.nextCursor);
+    const incoming = attempt.cursor === undefined ? result.response.uploads : [...attempt.page.uploads, ...result.response.uploads];
+    const uploads = reconcileResourceRecords(attempt.page.uploads, incoming, item => item.uploadRef);
     if (consumedCursors === undefined || new Set(uploads.map((item) => item.uploadRef)).size !== uploads.length) {
       state.publish({ ...attempt, status: "error", message: "The service repeated an Upload or page. Refresh Uploads to start again." });
       return;
     }
-    state.publish({ status: "success", scope: attempt.scope, consumedCursors,
+    state.publish({ status: "success", scope: attempt.scope, consumedCursors: revalidation.cursorHistory ?? consumedCursors,
       page: { uploads, nextCursor: result.response.nextCursor } });
   }
   return {

@@ -834,3 +834,26 @@ describe("Job-directory controller", () => {
     expect("revise" in controller).toBe(false);
   });
 });
+
+it("retains accepted Job records on an equal refresh", () => {
+  const initial = listState([job()]);
+  const controller = createJobDirectoryController(initial);
+  const refresh = controller.beginListRead(scope, refreshTarget(scope))!;
+  expect(refresh.running.response).toBe(initial.list.response);
+  controller.completeListRead(refresh, { status: "success", httpStatus: 200,
+    response: list(initial.list.response.jobs.map(item => ({ ...item }))) });
+  const state = controller.read().list;
+  if (state.status === "idle") throw new Error("Expected accepted Jobs.");
+  expect(state.response?.jobs).toBe(initial.list.response.jobs);
+});
+
+it("retains selected Job content across observation status changes", () => {
+  const snapshot = job();
+  const selected = { ...selectJobSnapshot(scope, snapshot)!, specification: testJobSpecification("Loaded") };
+  const controller = createJobDirectoryController({ ...listState([snapshot]), selected });
+  const refresh = controller.beginListRead(scope, refreshTarget(scope))!;
+  controller.completeListRead(refresh, { status: "success", httpStatus: 200,
+    response: list([{ ...snapshot }]) });
+  expect(controller.read().selected?.snapshot).toBe(snapshot);
+  expect(controller.read().selected?.specification).toBe(selected.specification);
+});

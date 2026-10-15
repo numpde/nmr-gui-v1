@@ -1,3 +1,5 @@
+import { reconcileResourceRecords, type ResourceRevalidation } from "./resource-revalidation";
+import type { AnalysisProviderListCursorToken } from "../../api/list-cursor-token";
 import type { AnalysisProviderListResult } from "../../api/analysis-provider-list";
 import {
   createPublishedStateController,
@@ -45,7 +47,8 @@ export type AnalysisProviderController = PublicStateController & Readonly<{
     currentScope: AnalysisProviderRequestScope | undefined,
     result:
       | Extract<AnalysisProviderListResult, { status: "success" }>
-      | DiscoveryAttemptFailure
+      | DiscoveryAttemptFailure,
+    revalidation?: ResourceRevalidation<AnalysisProviderListCursorToken>
   ) => ReadUpdate<AnalysisProviderDiscoveryState> | undefined;
   reset: () => AnalysisProviderDiscoveryState;
 }>;
@@ -101,7 +104,8 @@ export function createAnalysisProviderController(
     currentScope: AnalysisProviderRequestScope | undefined,
     result:
       | Extract<AnalysisProviderListResult, { status: "success" }>
-      | DiscoveryAttemptFailure
+      | DiscoveryAttemptFailure,
+    revalidation: ResourceRevalidation<AnalysisProviderListCursorToken> = {}
   ) => {
     if (state.read() !== attempt.running || currentScope === undefined) {
       return undefined;
@@ -110,13 +114,20 @@ export function createAnalysisProviderController(
     if (!sameAnalysisProviderRequestScope(currentScope, attemptScope)) {
       return undefined;
     }
-    const update = completeAnalysisProviderDiscovery(
-      attempt.running,
+    let update = completeAnalysisProviderDiscovery(
+      result.status === "success" && attempt.kind === "refresh"
+        ? { ...attempt.running, cursorHistory: revalidation.cursorHistory ?? [] } : attempt.running,
       currentScope,
       attempt.running.attempt,
       result
     );
     if (update === undefined) return undefined;
+    if (update.state.status === "success") {
+      update = { ...update, state: { ...update.state,
+        providers: reconcileResourceRecords(attempt.running.providers, update.state.providers, item => item.providerRef),
+        cursorHistory: revalidation.cursorHistory ?? update.state.cursorHistory
+      } };
+    }
     const discovery = settleRefreshRecency(
       update.state,
       attempt.running,

@@ -1,3 +1,5 @@
+import { reconcileResourceRecords } from "./resource-revalidation";
+import type { AnalysisKindListCursorToken } from "../../api/list-cursor-token";
 import type { AnalysisKindListResult } from "../../api/analysis-kind-list";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import {
@@ -71,6 +73,7 @@ export type AnalysisKindController = PublicStateController & Readonly<{
       currentScope: ProjectRequestScope | undefined;
       selectedAnalysisKindRef: AnalysisKindRef | null;
       allowSelectionChange: boolean;
+      cursorHistory?: readonly AnalysisKindListCursorToken[];
     }>
   ) => AnalysisKindReadSettlement | undefined;
   selectionTarget: (
@@ -108,7 +111,8 @@ export function createAnalysisKindController(
         : undefined;
       const cursorHistory = admitted.kind === "continuation"
         ? admitted.consumedCursors
-        : [];
+        : current.status !== "idle" && sameProjectRequestScope(current, scope)
+          ? current.cursorHistory : [];
       const previousKinds = analysisKindItemsForScope(current, scope);
       const previousScope = analysisKindRequestScope(current);
       const running = carryRefreshRecency(
@@ -158,6 +162,7 @@ export function createAnalysisKindController(
       currentScope: ProjectRequestScope | undefined;
       selectedAnalysisKindRef: AnalysisKindRef | null;
       allowSelectionChange: boolean;
+      cursorHistory?: readonly AnalysisKindListCursorToken[];
     }>
   ) => {
     let settled: AnalysisKindReadSettlement | undefined;
@@ -171,13 +176,20 @@ export function createAnalysisKindController(
       if (!sameProjectRequestScope(context.currentScope, attemptScope)) {
         return current;
       }
-      const update = analysisKindDiscoveryUpdateFromResult(
+      let update = analysisKindDiscoveryUpdateFromResult(
         result,
         attemptScope,
         attempt.running.analysisKinds,
-        attempt.running.cursorHistory,
+        attempt.kind === "refresh" && result.status === "success"
+        ? context.cursorHistory ?? [] : attempt.running.cursorHistory,
         attempt.running.loadingCursor
       );
+      if (update.state.status === "success") {
+        update = { ...update, state: { ...update.state,
+          analysisKinds: reconcileResourceRecords(attempt.running.analysisKinds, update.state.analysisKinds, item => item.analysisKindRef),
+          cursorHistory: context.cursorHistory ?? update.state.cursorHistory
+        } };
+      }
       const discovery = settleRefreshRecency(
         update.state,
         attempt.running,

@@ -1,3 +1,5 @@
+import { createResourcePageRevalidation, executeResourcePageRevalidation, type ResourceRevalidation } from "../resource-revalidation";
+import type { ReadRejection } from "../read-update";
 import type { AnalysisKindRef } from "../../../api/analysis-kind-ref";
 import {
   buildAnalysisKindListUrl,
@@ -36,7 +38,7 @@ import {
   admittedAnalysisProviderRequestScope,
   type AnalysisProviderRequestScope
 } from "../analysis-provider-request-scope";
-import { developerSnapshotFromReadUpdate } from "../developer-request-evidence";
+import { developerSnapshotFromReadUpdate, developerSnapshotFromResult } from "../developer-request-evidence";
 import {
   bodylessRequestRenderSecrets,
   projectQueryRenderSecrets,
@@ -130,7 +132,8 @@ export function createDirectoryDiscoveryReadCoordinator(
 ): DirectoryDiscoveryReadCoordinator {
   function settleAnalysisKindRead(
     attempt: AnalysisKindReadAttempt,
-    result: AnalysisKindReadCompletion
+    result: AnalysisKindReadCompletion,
+    revalidation: ResourceRevalidation<(typeof attempt.running.cursorHistory)[number]> = {}
   ): AnalysisKindReadSettlement {
     const settlement = ports.analysisKindController.completeRead(
       attempt,
@@ -138,7 +141,8 @@ export function createDirectoryDiscoveryReadCoordinator(
       {
         currentScope: ports.readCurrentProjectScope(),
         selectedAnalysisKindRef: ports.readSelectedAnalysisKindRef(),
-        allowSelectionChange: ports.analysisKindSelectionChangeAllowed()
+        allowSelectionChange: ports.analysisKindSelectionChangeAllowed(),
+        ...revalidation
       }
     );
     if (settlement === undefined) {
@@ -166,59 +170,84 @@ export function createDirectoryDiscoveryReadCoordinator(
 
     const attempt = ports.analysisKindController.beginRead(scope, target);
     if (attempt === undefined) return;
-    const request = ports.analysisKindRequests.begin();
-    const cursor = attempt.running.loadingCursor;
-    const renderSecrets = bodylessRequestRenderSecrets(
-      credential.credentialId,
-      paginationRenderSecrets(
-        projectQueryRenderSecrets(scope.projectRef),
-        cursor
-      )
-    );
+    const initialCursor = attempt.running.loadingCursor;
+    const pageRead = attempt.kind === "refresh" && attempt.running.analysisKinds.length > 0
+      ? createResourcePageRevalidation<(typeof attempt.running.analysisKinds)[number], (typeof attempt.running.cursorHistory)[number]>(
+          attempt.running.cursorHistory.length + 1, item => item.analysisKindRef, attempt.running.analysisKinds.length) : undefined;
+    void executeResourcePageRevalidation(initialCursor,
+      () => ports.analysisKindController.ownsRead(attempt, ports.readCurrentProjectScope()), (cursor, continueWith) => {
+      const request = ports.analysisKindRequests.begin();
+      const renderSecrets = bodylessRequestRenderSecrets(
+        credential.credentialId,
+        paginationRenderSecrets(
+          projectQueryRenderSecrets(scope.projectRef),
+          cursor
+        )
+      );
 
-    void ports.analysisKindRequests.executeRead({
-      request,
-      renderSecrets,
-      ownsRequest: () => ports.analysisKindController.ownsRead(
-        attempt,
-        ports.readCurrentProjectScope()
-      ),
-      prepare: () => ports.signedRequestPreparer.sign({
-        credential,
-        url: buildAnalysisKindListUrl(apiClient, {
-          projectRef: scope.projectRef,
-          limit: ANALYSIS_KIND_LIST_MAX_ITEMS,
-          ...(cursor === undefined ? {} : { cursor })
-        }),
-        expectedApiOrigin: scope.apiOrigin
-      }),
-      invoke: (signedRequest, signal) => ports.runAnalysisKindList({
-        signedRequest,
-        expectedApiOrigin: scope.apiOrigin,
-        signal
-      }),
-      sensitiveQueryNames: ["project_ref"],
-      accept: (result, evidenceSecrets) => {
-        const settlement = settleAnalysisKindRead(
+      return ports.analysisKindRequests.executeRead({
+        request,
+        renderSecrets,
+        ownsRequest: () => ports.analysisKindController.ownsRead(
           attempt,
-          result.status === "success"
-            ? result
-            : discoveryFailureFromResult(result, evidenceSecrets)
-        );
-        return developerSnapshotFromReadUpdate(
-          result,
-          settlement.rejection,
-          evidenceSecrets
-        );
-      },
-      fail: (phase) => {
-        settleAnalysisKindRead(attempt, {
-          status: "invalid",
-          message: phase === "preparation"
-            ? "Analysis kinds could not be signed."
-            : "Analysis kinds could not be loaded."
-        });
-      }
+          ports.readCurrentProjectScope()
+        ),
+        prepare: () => ports.signedRequestPreparer.sign({
+          credential,
+          url: buildAnalysisKindListUrl(apiClient, {
+            projectRef: scope.projectRef,
+            limit: ANALYSIS_KIND_LIST_MAX_ITEMS,
+            ...(cursor === undefined ? {} : { cursor })
+          }),
+          expectedApiOrigin: scope.apiOrigin
+        }),
+        invoke: (signedRequest, signal) => ports.runAnalysisKindList({
+          signedRequest,
+          expectedApiOrigin: scope.apiOrigin,
+          signal
+        }),
+        sensitiveQueryNames: ["project_ref"],
+        accept: (incoming, evidenceSecrets) => {
+          let result = incoming;
+          let revalidation: ResourceRevalidation<(typeof attempt.running.cursorHistory)[number]> = {};
+          let pageRejection: ReadRejection | null = null;
+          if (incoming.status === "success" && incoming.response.projectRef === scope.projectRef && pageRead !== undefined) {
+            const decision = pageRead.accept({ items: incoming.response.analysisKinds, nextCursor: incoming.response.nextCursor });
+            if (decision.kind === "continue") {
+              continueWith(decision.cursor);
+              return developerSnapshotFromResult(incoming, evidenceSecrets);
+            }
+            if (decision.kind === "rejected") {
+              pageRejection = decision.rejection;
+              revalidation = { rejection: decision.rejection };
+              result = { status: "malformed-success", httpStatus: incoming.httpStatus, problem: { status: incoming.httpStatus, title: decision.rejection.message } };
+            } else {
+              result = { ...incoming, response: { ...incoming.response, analysisKinds: decision.page.items, nextCursor: decision.page.nextCursor } };
+              revalidation = { cursorHistory: decision.page.cursorHistory };
+            }
+          }
+          const settlement = settleAnalysisKindRead(
+            attempt,
+            result.status === "success"
+              ? result
+              : discoveryFailureFromResult(result, evidenceSecrets),
+            revalidation
+          );
+          return developerSnapshotFromReadUpdate(
+            incoming,
+            settlement.rejection ?? pageRejection,
+            evidenceSecrets
+          );
+        },
+        fail: (phase) => {
+          settleAnalysisKindRead(attempt, {
+            status: "invalid",
+            message: phase === "preparation"
+              ? "Analysis kinds could not be signed."
+              : "Analysis kinds could not be loaded."
+          });
+        }
+      });
     });
   }
 
@@ -270,77 +299,103 @@ export function createDirectoryDiscoveryReadCoordinator(
       !ports.credentialIsUsable(credential, scope.apiOrigin)
     ) return;
 
+    if (ports.readAnalysisProviderDiscovery().status === "running") return;
     const attempt = ports.analysisProviderController.beginRead(scope, target);
     if (attempt === undefined) return;
-    const request = ports.analysisProviderRequests.begin();
-    const cursor = attempt.running.loadingCursor;
-    const renderSecrets = bodylessRequestRenderSecrets(
-      credential.credentialId,
-      paginationRenderSecrets(
-        [scope.projectRef, scope.analysisKindRef],
-        cursor
-      )
-    );
+    const initialCursor = attempt.running.loadingCursor;
+    const pageRead = attempt.kind === "refresh" && attempt.running.providers.length > 0
+      ? createResourcePageRevalidation<(typeof attempt.running.providers)[number], (typeof attempt.running.cursorHistory)[number]>(
+          attempt.running.cursorHistory.length + 1, item => item.providerRef, attempt.running.providers.length) : undefined;
+    void executeResourcePageRevalidation(initialCursor,
+      () => ports.analysisProviderController.ownsRead(attempt, admittedCurrentAnalysisProviderScope()), (cursor, continueWith) => {
+      const request = ports.analysisProviderRequests.begin();
+      const renderSecrets = bodylessRequestRenderSecrets(
+        credential.credentialId,
+        paginationRenderSecrets(
+          [scope.projectRef, scope.analysisKindRef],
+          cursor
+        )
+      );
 
-    void ports.analysisProviderRequests.executeRead({
-      request,
-      renderSecrets,
-      ownsRequest: () => ports.analysisProviderController.ownsRead(
-        attempt,
-        admittedCurrentAnalysisProviderScope()
-      ),
-      prepare: () => ports.signedRequestPreparer.sign({
-        credential,
-        url: buildAnalysisProviderListUrl(apiClient, {
-          projectRef: scope.projectRef,
-          analysisKindRef: scope.analysisKindRef,
-          limit: ANALYSIS_PROVIDER_LIST_MAX_ITEMS,
-          ...(cursor === undefined ? {} : { cursor })
+      return ports.analysisProviderRequests.executeRead({
+        request,
+        renderSecrets,
+        ownsRequest: () => ports.analysisProviderController.ownsRead(
+          attempt,
+          admittedCurrentAnalysisProviderScope()
+        ),
+        prepare: () => ports.signedRequestPreparer.sign({
+          credential,
+          url: buildAnalysisProviderListUrl(apiClient, {
+            projectRef: scope.projectRef,
+            analysisKindRef: scope.analysisKindRef,
+            limit: ANALYSIS_PROVIDER_LIST_MAX_ITEMS,
+            ...(cursor === undefined ? {} : { cursor })
+          }),
+          expectedApiOrigin: scope.apiOrigin
         }),
-        expectedApiOrigin: scope.apiOrigin
-      }),
-      invoke: (signedRequest, signal) => ports.runAnalysisProviderList({
-        signedRequest,
-        expectedApiOrigin: scope.apiOrigin,
-        signal
-      }),
-      sensitiveQueryNames: ["project_ref", "analysis_kind_ref"],
-      accept: (result, evidenceSecrets) => {
-        const update = ports.analysisProviderController.completeRead(
-          attempt,
-          admittedCurrentAnalysisProviderScope(),
-          result.status === "success"
-            ? result
-            : discoveryFailureFromResult(result, evidenceSecrets)
-        );
-        if (update === undefined) {
-          throw new Error(
-            "Analysis-provider settlement lost its active read attempt."
-          );
-        }
-        return developerSnapshotFromReadUpdate(
-          result,
-          update.rejection,
-          evidenceSecrets
-        );
-      },
-      fail: (phase) => {
-        const update = ports.analysisProviderController.completeRead(
-          attempt,
-          admittedCurrentAnalysisProviderScope(),
-          {
-            status: "invalid",
-            message: phase === "preparation"
-              ? "Analysis providers could not be signed."
-              : "Analysis providers could not be loaded."
+        invoke: (signedRequest, signal) => ports.runAnalysisProviderList({
+          signedRequest,
+          expectedApiOrigin: scope.apiOrigin,
+          signal
+        }),
+        sensitiveQueryNames: ["project_ref", "analysis_kind_ref"],
+        accept: (incoming, evidenceSecrets) => {
+          let result = incoming;
+          let revalidation: ResourceRevalidation<(typeof attempt.running.cursorHistory)[number]> = {};
+          let pageRejection: ReadRejection | null = null;
+          if (incoming.status === "success" && pageRead !== undefined) {
+            const decision = pageRead.accept({ items: incoming.response.providers, nextCursor: incoming.response.nextCursor });
+            if (decision.kind === "continue") {
+              continueWith(decision.cursor);
+              return developerSnapshotFromResult(incoming, evidenceSecrets);
+            }
+            if (decision.kind === "rejected") {
+              pageRejection = decision.rejection;
+              revalidation = { rejection: decision.rejection };
+              result = { status: "malformed-success", httpStatus: incoming.httpStatus, problem: { status: incoming.httpStatus, title: decision.rejection.message } };
+            } else {
+              result = { ...incoming, response: { ...incoming.response, providers: decision.page.items, nextCursor: decision.page.nextCursor } };
+              revalidation = { cursorHistory: decision.page.cursorHistory };
+            }
           }
-        );
-        if (update === undefined) {
-          throw new Error(
-            "Analysis-provider failure lost its active read attempt."
+          const update = ports.analysisProviderController.completeRead(
+            attempt,
+            admittedCurrentAnalysisProviderScope(),
+            result.status === "success"
+              ? result
+              : discoveryFailureFromResult(result, evidenceSecrets),
+            revalidation
           );
+          if (update === undefined) {
+            throw new Error(
+              "Analysis-provider settlement lost its active read attempt."
+            );
+          }
+          return developerSnapshotFromReadUpdate(
+            incoming,
+            update.rejection ?? pageRejection,
+            evidenceSecrets
+          );
+        },
+        fail: (phase) => {
+          const update = ports.analysisProviderController.completeRead(
+            attempt,
+            admittedCurrentAnalysisProviderScope(),
+            {
+              status: "invalid",
+              message: phase === "preparation"
+                ? "Analysis providers could not be signed."
+                : "Analysis providers could not be loaded."
+            }
+          );
+          if (update === undefined) {
+            throw new Error(
+              "Analysis-provider failure lost its active read attempt."
+            );
+          }
         }
-      }
+      });
     });
   }
 

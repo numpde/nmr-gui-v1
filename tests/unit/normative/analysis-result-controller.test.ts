@@ -138,7 +138,7 @@ describe("AnalysisResult controller", () => {
     expect(controller.beginResultReadRef(scope, analysisResultRef(`analysis_result:sha256:${"d".repeat(64)}`))).toBeUndefined();
   });
 
-  it("starts a full refresh and clears the selected read atomically", () => {
+  it("preserves an active result read through an unchanged list refresh", () => {
     const controller = createAnalysisResultController(
       successfulState(),
       () => REFRESHED_AT
@@ -153,10 +153,9 @@ describe("AnalysisResult controller", () => {
     const start = controller.beginListRead(scope, refreshTarget(scope));
 
     expect(Object.keys(start!.attempt)).toEqual(["kind", "running"]);
-    expect(start?.resultReadInvalidated).toBe(true);
-    expect(controller.ownsResultRead(resultAttempt)).toBe(false);
+    expect(controller.ownsResultRead(resultAttempt)).toBe(true);
     expect(controller.read().list.status).toBe("running");
-    expect(controller.read().read).toEqual({ status: "idle" });
+    expect(controller.read().read).toBe(resultAttempt.running);
     expect(notifications).toBe(1);
     controller.completeListRead(start!.attempt, listResult());
     expect(controller.read().list).toMatchObject({
@@ -176,9 +175,8 @@ describe("AnalysisResult controller", () => {
     });
     const target = pageTarget(scope, cursor, [])!;
 
-    const start = controller.beginListRead(scope, target);
+    controller.beginListRead(scope, target);
 
-    expect(start?.resultReadInvalidated).toBe(false);
     expect(controller.read().read.status).toBe("error");
   });
 
@@ -345,4 +343,52 @@ describe("AnalysisResult controller", () => {
     expect("publish" in controller).toBe(false);
     expect("revise" in controller).toBe(false);
   });
+});
+
+it("preserves accepted Result records and opened content through equal revalidation", () => {
+  const initial = successfulState();
+  const controller = createAnalysisResultController(initial);
+  const read = controller.beginResultReadRef(scope, item.analysisResultRef)!;
+  controller.completeResultRead(read, readResult());
+  const acceptedRead = controller.read().read;
+  const refresh = controller.beginListRead(scope, refreshTarget(scope))!;
+  expect(controller.read().read).toBe(acceptedRead);
+  controller.completeListRead(refresh.attempt, listResult([{ ...item }]));
+  expect(controller.read().read).toBe(acceptedRead);
+  const list = controller.read().list;
+  if (list.status === "idle") throw new Error("Expected accepted results.");
+  expect(list.results).toBe(initial.list.results);
+});
+it("preserves an opened Result outside a refreshed partial window", () => {
+  const controller = createAnalysisResultController(successfulState());
+  const read = controller.beginResultReadRef(scope, item.analysisResultRef)!;
+  controller.completeResultRead(read, readResult());
+  const accepted = controller.read().read;
+  const refresh = controller.beginListRead(scope, refreshTarget(scope))!;
+  controller.completeListRead(refresh.attempt, listResult([], cursor));
+  expect(controller.read().read).toBe(accepted);
+});
+
+it("keeps an opened Result read when refreshed pagination is rejected", () => {
+  const controller = createAnalysisResultController(successfulState());
+  const opened = controller.beginResultReadRef(scope, item.analysisResultRef)!;
+  const refresh = controller.beginListRead(scope, refreshTarget(scope))!;
+  const settlement = controller.completeListRead(refresh.attempt, {
+    status: "error", message: "Repeated page"
+  }, { rejection: { cause: "aggregation-conflict", responseStatus: 200, message: "Repeated page" } });
+  expect(settlement?.resultReadInvalidated).toBe(false);
+  expect(controller.ownsResultRead(opened)).toBe(true);
+});
+
+it("keeps accepted Result content when a different Job supplies conflicting metadata", () => {
+  const controller = createAnalysisResultController(successfulState());
+  const opened = controller.beginResultReadRef(scope, item.analysisResultRef)!;
+  const refresh = controller.beginListRead(scope, refreshTarget(scope))!;
+  const wrong = listResult([{ ...item, resultByteLength: item.resultByteLength + 1 }]);
+  const settlement = controller.completeListRead(refresh.attempt, { ...wrong, response: {
+    ...wrong.response, jobRef: requireJobRef("Other Job", "job:other")
+  } });
+  expect(settlement?.rejection).not.toBeNull();
+  expect(settlement?.resultReadInvalidated).toBe(false);
+  expect(controller.ownsResultRead(opened)).toBe(true);
 });

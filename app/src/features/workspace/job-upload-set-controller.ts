@@ -1,10 +1,12 @@
 /** Owns local attachment edits and Cancel; Save starts one complete-set replacement, with uncertain updates reconciled by reading the original Job. */
+import { reconcileResourceValue } from "./resource-revalidation";
 import { createPublishedStateController } from "../../ui/published-state-controller";
 import { JOB_UPLOAD_SET_MAX_ITEMS, type JobUploadSet } from "../../api/job-upload-set";
 import type { UploadMetadata, UploadRef } from "../../api/upload-metadata";
 import { sameJobRequestScope, type JobRequestScope } from "./job-request-scope";
 import {
   jobUploadSetIsChanging,
+  jobUploadSetObservedRefs,
   jobUploadSetNeedsReconciliation,
   jobUploadSetEditChanged,
   jobUploadSetIntendedRefs,
@@ -16,7 +18,7 @@ import {
   type JobUploadSetRecovery
 } from "./job-upload-set-state";
 
-type ReadAttempt = Readonly<{ status: "reading"; scope: JobRequestScope }>;
+type ReadAttempt = Readonly<{ status: "reading"; scope: JobRequestScope; uploadRefs?: JobUploadSet }>;
 
 /** Reconcile before a deliberate complete-set replacement; see the public API JOB_UPLOAD_SET_REPLACE_ROUTE recovery contract. */
 export function createJobUploadSetController() {
@@ -36,7 +38,9 @@ export function createJobUploadSetController() {
     if (state.read().view.status === "reading" || state.read().view.status === "editing" || jobUploadSetIsChanging(state.read())) {
       return undefined;
     }
-    const attempt: ReadAttempt = { status: "reading", scope };
+    const previous = jobUploadSetObservedRefs(state.read(), scope);
+    const attempt: ReadAttempt = { status: "reading", scope,
+      ...(previous === undefined ? {} : { uploadRefs: previous }) };
     state.publish({ ...state.read(), view: attempt });
     return attempt;
   }
@@ -47,6 +51,7 @@ export function createJobUploadSetController() {
     refs: JobUploadSet
   ): void {
     if (!owns(candidate, scope)) return;
+    refs = reconcileResourceValue(candidate.uploadRefs ?? refs, refs);
     const recovery = state.read().recovery;
     state.publish({
       view: { status: "ready", scope: candidate.scope, uploadRefs: refs },
@@ -179,12 +184,12 @@ export function createJobUploadSetController() {
     resetForContext,
     failRead: (candidate: ReadAttempt, scope: JobRequestScope | undefined, message: string) => {
       if (owns(candidate, scope)) {
-        state.publish({ ...state.read(), view: { status: "error", scope: candidate.scope, message } });
+        state.publish({ ...state.read(), view: { ...candidate, status: "error", message } });
       }
     },
     completeReplace: (candidate: JobUploadSetReplacement, scope: JobRequestScope | undefined, refs: JobUploadSet) => {
       if (owns(candidate, scope)) {
-        state.publish({ view: { status: "ready", scope: candidate.scope, uploadRefs: refs }, recovery: null });
+        state.publish({ view: { status: "ready", scope: candidate.scope, uploadRefs: reconcileResourceValue(candidate.observedUploadRefs ?? candidate.uploadRefs, refs) }, recovery: null });
       }
     },
     discardRecovery: (candidate: JobUploadSetRecovery) => {

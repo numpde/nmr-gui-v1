@@ -1,3 +1,5 @@
+import { createResourcePageRevalidation, executeResourcePageRevalidation, type ResourceRevalidation } from "../resource-revalidation";
+import type { ReadRejection } from "../read-update";
 import type { ApiClient } from "../../../api/client";
 import {
   buildJobAnalysisResultListUrl,
@@ -13,7 +15,7 @@ import {
 import type { AnalysisResultRef } from "../../../api/analysis-result-ref";
 import type { Rfc9421SignedRequest } from "../../../auth/rfc9421-signing";
 import type { AdmittedSigningCredential } from "../credential-session-controller";
-import { developerSnapshotFromReadUpdate } from "../developer-request-evidence";
+import { developerSnapshotFromReadUpdate, developerSnapshotFromResult } from "../developer-request-evidence";
 import {
   bodylessRequestRenderSecrets,
   paginationRenderSecrets
@@ -118,15 +120,16 @@ export function createAnalysisResultReadCoordinator(
 
     const started = ports.controller.beginListRead(scope, target);
     if (started === undefined) return Promise.resolve();
+    const initialCursor = started.attempt.running.loadingCursor;
+    const pageRead = started.attempt.kind === "refresh" && started.attempt.running.results.length > 0
+      ? createResourcePageRevalidation<(typeof started.attempt.running.results)[number], (typeof started.attempt.running.cursorHistory)[number]>(
+          started.attempt.running.cursorHistory.length + 1, item => item.analysisResultRef, started.attempt.running.results.length) : undefined;
+    return executeResourcePageRevalidation(initialCursor, () => ports.controller.ownsListRead(started.attempt), (cursor, continueWith) => {
     const request = ports.listRequests.begin();
-    const cursor = started.attempt.running.loadingCursor;
     const renderSecrets = bodylessRequestRenderSecrets(
       credential.credentialId,
       paginationRenderSecrets([scope.jobRef], cursor)
     );
-    if (started.resultReadInvalidated) {
-      ports.resultRequests.cancelCurrent();
-    }
     return ports.listRequests.executeRead({
       request,
       renderSecrets,
@@ -145,7 +148,25 @@ export function createAnalysisResultReadCoordinator(
         expectedApiOrigin: scope.apiOrigin,
         signal
       }),
-      accept: (result, evidenceSecrets) => {
+      accept: (incoming, evidenceSecrets) => {
+        let result = incoming;
+        let revalidation: ResourceRevalidation<(typeof started.attempt.running.cursorHistory)[number]> = {};
+        let pageRejection: ReadRejection | null = null;
+        if (incoming.status === "success" && incoming.response.jobRef === scope.jobRef && pageRead !== undefined) {
+          const decision = pageRead.accept({ items: incoming.response.results, nextCursor: incoming.response.nextCursor });
+          if (decision.kind === "continue") {
+            continueWith(decision.cursor);
+            return developerSnapshotFromResult(incoming, evidenceSecrets);
+          }
+          if (decision.kind === "rejected") {
+            pageRejection = decision.rejection;
+            revalidation = { rejection: decision.rejection };
+            result = { status: "malformed-success", httpStatus: incoming.httpStatus, problem: { status: incoming.httpStatus, title: decision.rejection.message } };
+          } else {
+            result = { ...incoming, response: { ...incoming.response, results: decision.page.items, nextCursor: decision.page.nextCursor } };
+            revalidation = { cursorHistory: decision.page.cursorHistory };
+          }
+        }
         const update = ports.controller.completeListRead(
           started.attempt,
           result.status === "success"
@@ -153,15 +174,16 @@ export function createAnalysisResultReadCoordinator(
             : {
                 status: "error",
                 message: redactedReadFailureMessage(result, evidenceSecrets)
-              }
+              },
+          revalidation
         );
         if (update === undefined) {
           throw new Error("AnalysisResult-list success lost its active read attempt.");
         }
         if (update.resultReadInvalidated) ports.resultRequests.cancelCurrent();
         return developerSnapshotFromReadUpdate(
-          result,
-          update.rejection,
+          incoming,
+          update.rejection ?? pageRejection,
           evidenceSecrets
         );
       },
@@ -176,6 +198,7 @@ export function createAnalysisResultReadCoordinator(
           throw new Error("AnalysisResult-list failure lost its active read attempt.");
         }
       }
+    });
     });
   }
 

@@ -191,3 +191,15 @@ describe("AnalysisProviderController", () => {
     expect(controller.completeRead(second, SCOPE, success([provider("provider:new")]))).toBeDefined();
   });
 });
+
+it("retains accepted provider objects and array on an equal refresh", () => {
+  const accepted = [provider("provider:one")];
+  const controller = createAnalysisProviderController({ status: "success", ...SCOPE, httpStatus: 200,
+    providers: accepted, cursorHistory: [], nextCursor: null });
+  const attempt = controller.beginRead(SCOPE, refreshTarget(SCOPE))!;
+  expect(attempt.running.providers).toBe(accepted);
+  controller.completeRead(attempt, SCOPE, success([{ ...accepted[0]! }]));
+  const state = controller.read();
+  if (state.status === "idle") throw new Error("Expected accepted providers.");
+  expect(state.providers).toBe(accepted);
+});

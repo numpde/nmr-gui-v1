@@ -1,3 +1,4 @@
+import { reconcileResourceValue } from "./resource-revalidation";
 import { type SelectedUploadTarget, type SelectedUploadState, type UploadReadAttempt, sameUploadTarget, sameUploadResource } from "./selected-upload-state";
 /** Owns one selected Upload observation independently of Job selection and list pagination. */
 import type { UploadMetadata } from "../../api/upload-metadata";
@@ -26,7 +27,7 @@ export function createSelectedUploadController() {
       result: { status: "success"; response: UploadMetadata } | DiscoveryAttemptFailure) => {
       if (!owns(attempt, scope)) return;
       const settled: SelectedUploadState = result.status === "success"
-        ? { status: "success", target: attempt.target, upload: result.response }
+        ? { status: "success", target: attempt.target, upload: attempt.upload === undefined ? result.response : reconcileResourceValue(attempt.upload, result.response) }
         : { ...attempt, status: "error", message: "message" in result ? result.message : result.title };
       state.publish(settled);
       return settled;
@@ -34,7 +35,7 @@ export function createSelectedUploadController() {
     acceptMetadata: (target: SelectedUploadTarget, upload: UploadMetadata) => {
       const current = state.read();
       if (current.status !== "idle" && sameUploadTarget(current.target, target)) {
-        state.publish({ status: "success", target: current.target, upload });
+        state.publish({ status: "success", target: current.target, upload: current.upload === undefined ? upload : reconcileResourceValue(current.upload, upload) });
       }
     },
     requireRefresh: (target: SelectedUploadTarget) => {

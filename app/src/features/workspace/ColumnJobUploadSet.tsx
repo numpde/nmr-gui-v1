@@ -53,7 +53,7 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
   const pendingAdditions = job?.snapshot.state === "open" && edit !== undefined &&
     jobUploadSetAdditionMetadata(edit, uploads).some((upload) => upload.finalizedAt === null);
   const metadata = new Map(uploadDirectoryItemsForScope(uploads, scope).map((upload) => [upload.uploadRef, upload]));
-  if (selectedUpload.status === "success" && scope !== undefined && sameProjectRequestScope(selectedUpload.target.scope, scope)) {
+  if (selectedUpload.status !== "idle" && selectedUpload.upload !== undefined && scope !== undefined && sameProjectRequestScope(selectedUpload.target.scope, scope)) {
     metadata.set(selectedUpload.upload.uploadRef, selectedUpload.upload);
   }
   return <>

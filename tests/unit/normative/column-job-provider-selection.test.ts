@@ -270,3 +270,12 @@ describe("columnJobProviderSelection", () => {
     });
   });
 });
+
+it("retains provider membership while revalidation is reading", () => {
+  const view = columnJobProviderSelection(jobProviderSelectionPanelModel({
+    state: { workflow: { status: "reading", scope: SCOPE, currentProviderRefs: [ADVERTISED.providerRef] }, recovery: null },
+    selection: { currentJobScope: SCOPE }, availableProviders: [ADVERTISED], mutationDisabledReason: undefined
+  }), { kind: "complete", providers: [ADVERTISED] }, { beginEditAllowed: true, showJobMembership: true });
+  expect(view.state).toMatchObject({ kind: "unknown", loading: true,
+    selectedProviders: [{ providerRef: ADVERTISED.providerRef, label: ADVERTISED.displayName }] });
+});

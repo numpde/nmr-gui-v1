@@ -812,6 +812,16 @@ describe("ColumnWorkspace", () => {
       snapshot.jobScoped.providerSelection.workflow
     );
     expect(beginProviderEdit).not.toHaveBeenCalled();
+    const acceptedProviderSummary = within(jobDetails).getByRole("region", { name: "Job providers" });
+    const acceptedProviderLink = within(acceptedProviderSummary).getByRole("button", { name: "Go to provider: Reference provider" });
+    view.rerender(<ColumnWorkspaceView snapshot={{ ...snapshot, jobScoped: {
+      ...snapshot.jobScoped, providerSelection: { recovery: null, workflow: {
+        status: "reading", scope: jobScope, currentProviderRefs: [provider]
+      } }
+    } }} commands={commands} />);
+    expect(acceptedProviderLink.isConnected).toBe(true);
+    expect(within(acceptedProviderSummary).queryByRole("img", { name: "Provider selection unknown" })).toBeNull();
+
     const providerDraft = {
       status: "draft" as const,
       scope: jobScope,

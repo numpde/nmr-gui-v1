@@ -23,7 +23,7 @@ export type ColumnJobProviderSelection = Readonly<{
   recovery: JobProviderSelectionUncertaintyView | null;
   cards: readonly ColumnProviderCard[];
   state:
-    | Readonly<{ kind: "unknown"; failureMessage: string | null; loading: boolean }>
+    | Readonly<{ kind: "unknown"; failureMessage: string | null; loading: boolean; selectedProviders?: readonly ProviderSelectionDisplayItem[] }>
     | Readonly<{ kind: "ready"; selectedProviders: readonly ProviderSelectionDisplayItem[]; editDisabled: boolean }>
     | Readonly<{ kind: "editing"; selectedProviders: readonly ProviderSelectionDisplayItem[]; saveDisabled: boolean }>
     | Readonly<{ kind: "saving"; selectedProviders: readonly ProviderSelectionDisplayItem[] }>
@@ -115,7 +115,8 @@ export function columnJobProviderSelection(
       state: {
         kind: "unknown",
         failureMessage: model.failureMessage,
-        loading: model.readAction.state === "busy"
+        loading: model.readAction.state === "busy",
+        ...(current === null ? {} : { selectedProviders })
       }
     };
   }

@@ -98,9 +98,6 @@ export function createWorkspaceRefreshResources(ports: WorkspaceRefreshResourceP
     const state = c.uploads.read();
     const scope = scopes.project();
     if (scope === undefined || state.status === "idle" || !sameProjectRequestScope(state.scope, scope)) return;
-    // A first-page read clears its page before any response has been accepted.
-    if (state.status === "running" && state.cursor === undefined ||
-        state.status === "error" && state.page.uploads.length === 0) return;
     return resourceRecords(state.page.uploads, item => item.uploadRef,
       state.status === "success" && state.page.nextCursor === null);
   });

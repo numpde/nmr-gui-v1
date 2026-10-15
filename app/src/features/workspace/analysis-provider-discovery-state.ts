@@ -137,9 +137,9 @@ export function startAnalysisProviderDiscovery(
     state,
     currentScope
   );
-  const cursorHistory = admitted.kind === "refresh" || state.status === "idle"
-    ? []
-    : state.cursorHistory;
+  const cursorHistory = state.status !== "idle" && analysisProviderDiscoveryScope(state) !== undefined &&
+      sameAnalysisProviderRequestScope(analysisProviderDiscoveryScope(state)!, currentScope)
+    ? state.cursorHistory : [];
   const attempt = Object.freeze({ kind: "analysis-provider-discovery" as const });
   return Object.freeze({
     attempt,
@@ -184,7 +184,7 @@ export function completeAnalysisProviderDiscovery(
     result,
     currentScope,
     state.providers,
-    state.cursorHistory,
+    requestedCursor === undefined ? [] : state.cursorHistory,
     requestedCursor
   );
 }

@@ -32,7 +32,7 @@ export function ColumnUploadDetails({ state, identityColorKey, actions, descript
         </InlineDisclosure>
       </>}
     />}
-    {state.status === "running" ? <ColumnStateIndicator kind="loading" label="Loading Upload details." /> : null}
+    {state.status === "running" && state.upload === undefined ? <ColumnStateIndicator kind="loading" label="Loading Upload details." /> : null}
     {state.status === "error" ? <ColumnStateIndicator kind="unknown" label="Upload details unavailable. Refresh details to try again." /> : null}
     {actions}
   </>;

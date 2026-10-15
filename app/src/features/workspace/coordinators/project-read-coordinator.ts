@@ -1,3 +1,5 @@
+import { createResourcePageRevalidation, executeResourcePageRevalidation, type ResourceRevalidation } from "../resource-revalidation";
+import type { ReadRejection } from "../read-update";
 /**
  * Runs signed Project-directory reads without owning Project selection
  * transitions. The Project controller owns exact attempt admission and
@@ -14,7 +16,7 @@ import {
 import type { Rfc9421SignedRequest } from "../../../auth/rfc9421-signing";
 import type { AdmittedSigningCredential } from "../credential-session-controller";
 import type { CredentialRequestScope } from "../credential-request-scope";
-import { developerSnapshotFromReadUpdate } from "../developer-request-evidence";
+import { developerSnapshotFromReadUpdate, developerSnapshotFromResult } from "../developer-request-evidence";
 import {
   bodylessRequestRenderSecrets,
   paginationRenderSecrets
@@ -95,12 +97,14 @@ export function createProjectReadCoordinator(
   /** Settle one exact attempt before the request runtime can finalize evidence. */
   function settleProjectRead(
     attempt: ProjectDirectoryReadAttempt,
-    result: ProjectReadCompletion
+    result: ProjectReadCompletion,
+    revalidation: ResourceRevalidation<(typeof attempt.running.cursorHistory)[number]> = {}
   ): ProjectDirectoryReadSettlement {
     const settlement = ports.controller.completeRead(attempt, result, {
       // Mutation state may change while the request is in flight, so automatic
       // Project selection must use current authority rather than admission-time state.
-      allowAutomaticSelectionChange: ports.projectSelectionChangeAllowed()
+      allowAutomaticSelectionChange: ports.projectSelectionChangeAllowed(),
+      ...revalidation
     });
     if (settlement === undefined) {
       throw new Error(
@@ -132,54 +136,78 @@ export function createProjectReadCoordinator(
 
     const attempt = ports.controller.beginRead(scope, target);
     if (attempt === undefined) return;
-    const request = ports.requests.begin();
-    const cursor = attempt.running.loadingCursor;
-    const renderSecrets = bodylessRequestRenderSecrets(
-      credential.credentialId,
-      paginationRenderSecrets([], cursor)
-    );
+    const initialCursor = attempt.running.loadingCursor;
+    const pageRead = attempt.kind === "refresh" && attempt.running.projects.length > 0
+      ? createResourcePageRevalidation<(typeof attempt.running.projects)[number], (typeof attempt.running.cursorHistory)[number]>(
+          attempt.running.cursorHistory.length + 1, item => item.projectRef, attempt.running.projects.length) : undefined;
+    void executeResourcePageRevalidation(initialCursor, () => ports.controller.ownsRead(attempt), (cursor, continueWith) => {
+      const request = ports.requests.begin();
+      const renderSecrets = bodylessRequestRenderSecrets(
+        credential.credentialId,
+        paginationRenderSecrets([], cursor)
+      );
 
-    void ports.requests.executeRead({
-      request,
-      renderSecrets,
-      ownsRequest: () => ports.controller.ownsRead(attempt),
-      prepare: () => ports.signedRequestPreparer.sign({
-        credential,
-        url: buildProjectListUrl(apiClient, {
-          limit: PROJECT_LIST_MAX_ITEMS,
-          ...(cursor === undefined ? {} : { cursor })
+      return ports.requests.executeRead({
+        request,
+        renderSecrets,
+        ownsRequest: () => ports.controller.ownsRead(attempt),
+        prepare: () => ports.signedRequestPreparer.sign({
+          credential,
+          url: buildProjectListUrl(apiClient, {
+            limit: PROJECT_LIST_MAX_ITEMS,
+            ...(cursor === undefined ? {} : { cursor })
+          }),
+          expectedApiOrigin: scope.apiOrigin
         }),
-        expectedApiOrigin: scope.apiOrigin
-      }),
-      invoke: (signedRequest, signal) => ports.runProjectList({
-        signedRequest,
-        expectedApiOrigin: scope.apiOrigin,
-        signal
-      }),
-      accept: (result, evidenceSecrets) => {
-        const settlement = settleProjectRead(
-          attempt,
-          result.status === "success"
-            ? result
-            : discoveryFailureFromResult(result, evidenceSecrets)
-        );
-        return developerSnapshotFromReadUpdate(
-          result,
-          settlement.rejection,
-          evidenceSecrets
-        );
-      },
-      fail: (phase) => {
-        settleProjectRead(
-          attempt,
-          {
-            status: "invalid",
-            message: phase === "preparation"
-              ? "Project list could not be signed."
-              : "Project list could not be loaded."
+        invoke: (signedRequest, signal) => ports.runProjectList({
+          signedRequest,
+          expectedApiOrigin: scope.apiOrigin,
+          signal
+        }),
+        accept: (incoming, evidenceSecrets) => {
+          let result = incoming;
+          let revalidation: ResourceRevalidation<(typeof attempt.running.cursorHistory)[number]> = {};
+          let pageRejection: ReadRejection | null = null;
+          if (incoming.status === "success" && pageRead !== undefined) {
+            const decision = pageRead.accept({ items: incoming.response.projects, nextCursor: incoming.response.nextCursor });
+            if (decision.kind === "continue") {
+              continueWith(decision.cursor);
+              return developerSnapshotFromResult(incoming, evidenceSecrets);
+            }
+            if (decision.kind === "rejected") {
+              pageRejection = decision.rejection;
+              revalidation = { rejection: decision.rejection };
+              result = { status: "malformed-success", httpStatus: incoming.httpStatus, problem: { status: incoming.httpStatus, title: decision.rejection.message } };
+            } else {
+              result = { ...incoming, response: { ...incoming.response, projects: decision.page.items, nextCursor: decision.page.nextCursor } };
+              revalidation = { cursorHistory: decision.page.cursorHistory };
+            }
           }
-        );
-      }
+          const settlement = settleProjectRead(
+            attempt,
+            result.status === "success"
+              ? result
+              : discoveryFailureFromResult(result, evidenceSecrets),
+            revalidation
+          );
+          return developerSnapshotFromReadUpdate(
+            incoming,
+            settlement.rejection ?? pageRejection,
+            evidenceSecrets
+          );
+        },
+        fail: (phase) => {
+          settleProjectRead(
+            attempt,
+            {
+              status: "invalid",
+              message: phase === "preparation"
+                ? "Project list could not be signed."
+                : "Project list could not be loaded."
+            }
+          );
+        }
+      });
     });
   }
 

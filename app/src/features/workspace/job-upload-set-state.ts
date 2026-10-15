@@ -49,8 +49,8 @@ export type JobUploadSetRecovery = Readonly<{
 }>;
 export type JobUploadSetView =
   | Readonly<{ status: "idle" }>
-  | Readonly<{ status: "reading"; scope: JobRequestScope }>
-  | Readonly<{ status: "error"; scope: JobRequestScope; message: string }>
+  | Readonly<{ status: "reading"; scope: JobRequestScope; uploadRefs?: JobUploadSet }>
+  | Readonly<{ status: "error"; scope: JobRequestScope; message: string; uploadRefs?: JobUploadSet }>
   | JobUploadSetReady
   | JobUploadSetEdit
   | JobUploadSetReplacement;
@@ -100,7 +100,7 @@ export function jobUploadSetDisplayedRefs(
   if (state.view.status === "idle" || scope === undefined || !sameJobRequestScope(state.view.scope, scope)) return undefined;
   if (state.view.status === "editing") return jobUploadSetIntendedRefs(state.view);
   if (state.view.status === "preparing" || state.view.status === "updating") return state.view.intended;
-  return state.view.status === "ready" ? state.view.uploadRefs : undefined;
+  return "uploadRefs" in state.view ? state.view.uploadRefs : undefined;
 }
 
 /** Supplies display metadata during the scoped edit or pending save, never committed membership; other states return no additions. */

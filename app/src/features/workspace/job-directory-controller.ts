@@ -1,3 +1,5 @@
+import { reconcileResourceRecords, reconcileResourceValue, type ResourceRevalidation } from "./resource-revalidation";
+import type { JobListCursorToken } from "../../api/list-cursor-token";
 import type {
   JobListItem,
   JobListResult
@@ -35,9 +37,9 @@ import {
   reconcileSelectedJob,
   reselectJobSnapshot,
   replaceSelectedJobSnapshot,
-  retainSelectedJobObservation,
   selectJobRead,
   selectJobSnapshot,
+  retainSelectedJobObservation,
   type SelectedJob,
   type SelectedJobDetailReadAttempt,
   type SelectedJobDetailReadState,
@@ -121,7 +123,8 @@ export type JobDirectoryController = PublicStateController & Readonly<{
   ownsListRead: (attempt: JobListReadAttempt) => boolean;
   completeListRead: (
     attempt: JobListReadAttempt,
-    result: Extract<JobListResult, { status: "success" }> | DiscoveryFailure
+    result: Extract<JobListResult, { status: "success" }> | DiscoveryFailure,
+    revalidation?: ResourceRevalidation<JobListCursorToken>
   ) => JobDirectoryListSettlement | undefined;
   selectSoleCompleteJob: () => JobDirectorySelectionChange | undefined;
   selectFromListRef: (
@@ -370,7 +373,8 @@ export function createJobDirectoryController(
       : undefined;
     const cursorHistory = admitted.kind === "continuation"
       ? admitted.consumedCursors
-      : [];
+      : current.list.status !== "idle" && sameProjectRequestScope(current.list, scope)
+        ? current.list.cursorHistory : [];
     const previousResponse = jobListResponseForScope(current.list, scope);
     const previousScope = jobListRequestScope(current.list);
     const running = carryRefreshRecency(
@@ -384,8 +388,7 @@ export function createJobDirectoryController(
       previousScope !== undefined && sameProjectRequestScope(previousScope, scope)
     ) as Extract<JobListState, { status: "running" }>;
     const selected = cursor === undefined
-      ? retainSelectedJobObservation(current.selected, scope)
-      : current.selected;
+      ? retainSelectedJobObservation(current.selected, scope) : current.selected;
     const attempt = Object.freeze({ kind: admitted.kind, running });
     return {
       state: Object.freeze({
@@ -410,7 +413,8 @@ export function createJobDirectoryController(
 
   const completeListRead = (
     attempt: JobListReadAttempt,
-    result: Extract<JobListResult, { status: "success" }> | DiscoveryFailure
+    result: Extract<JobListResult, { status: "success" }> | DiscoveryFailure,
+    revalidation: ResourceRevalidation<JobListCursorToken> = {}
   ) => revise<JobDirectoryListSettlement>((current) => {
     if (current.list !== attempt.running) return { state: current };
     const running = attempt.running;
@@ -419,7 +423,8 @@ export function createJobDirectoryController(
       result,
       scope,
       running.response,
-      running.cursorHistory,
+      attempt.kind === "refresh" && result.status === "success"
+        ? revalidation.cursorHistory ?? [] : running.cursorHistory,
       running.loadingCursor
     );
     let selected = current.selected;
@@ -470,7 +475,7 @@ export function createJobDirectoryController(
           : [...result.response.jobs, ...createdFallbacks],
         exhaustiveList && !selectedAppearsInAggregate
       );
-      selected = reconciliation.state;
+      selected = reconcileSelectedContent(current.selected, reconciliation.state);
       if (selected !== current.selected) detailRead = { status: "idle" };
       if (reconciliation.conflict || createdReconciliation.conflict) {
         update = jobListUpdateFromResult(
@@ -487,6 +492,13 @@ export function createJobDirectoryController(
           running.loadingCursor
         );
       }
+    }
+    if (update.state.status === "success") {
+      update = { ...update, state: { ...update.state,
+        response: { ...update.state.response,
+          jobs: reconcileResourceRecords(running.response?.jobs ?? [], update.state.response.jobs, item => item.jobRef) },
+        cursorHistory: revalidation.cursorHistory ?? update.state.cursorHistory
+      } };
     }
     const list = settleRefreshRecency(
       update.state,
@@ -728,7 +740,7 @@ export function createJobDirectoryController(
         }
       };
     }
-    const selected = reselectJobSnapshot(current.selected, admitted);
+    const selected = reconcileSelectedContent(current.selected, reselectJobSnapshot(current.selected, admitted));
     const detailRead = { status: "idle" as const };
     const next = Object.freeze({ ...current, selected, detailRead });
     const conflict = selected?.observation === "conflicted";
@@ -887,5 +899,15 @@ export function createJobDirectoryController(
     mergeJobSnapshot,
     removeJob,
     reset
+  });
+}
+
+function reconcileSelectedContent(accepted: SelectedJobState, candidate: SelectedJobState): SelectedJobState {
+  if (accepted === undefined || candidate === undefined) return candidate;
+  return reconcileResourceValue(accepted, { ...candidate,
+    snapshot: reconcileResourceValue(accepted.snapshot, candidate.snapshot),
+    ...(candidate.specification === undefined ? {} : {
+      specification: reconcileResourceValue(accepted.specification ?? candidate.specification, candidate.specification)
+    })
   });
 }

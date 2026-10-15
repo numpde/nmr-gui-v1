@@ -254,6 +254,7 @@ def assert_production_browser(config: dict[str, Any]) -> None:
         "tests/e2e/startup-containment.test.mjs",
         "tests/e2e/startup-loading.test.mjs",
         "tests/e2e/workspace-dev-startup.test.mjs",
+        "tests/e2e/resource-revalidation.test.mjs",
         "tests/e2e/resource-refresh.test.mjs",
         "tests/e2e/credential-invitation.test.mjs",
         "tests/e2e/description-editor-layout.test.mjs",

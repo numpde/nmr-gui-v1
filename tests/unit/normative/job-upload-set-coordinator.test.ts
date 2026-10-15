@@ -462,3 +462,16 @@ it("settles a dispatched upload update even when cancellation is observed", asyn
   await vi.waitFor(() => expect(f.ports.reportCommitted).toHaveBeenCalledOnce());
   expect(f.controller.read().view.status).toBe("ready");
 });
+
+it("retains observed attachments during an equal or failed reread", () => {
+  const controller = createJobUploadSetController();
+  const first = controller.beginRead(scope)!;
+  controller.completeRead(first, scope, refs);
+  const refresh = controller.beginRead(scope)!;
+  expect(jobUploadSetObservedRefs(controller.read(), scope)).toBe(refs);
+  controller.completeRead(refresh, scope, [...refs]);
+  expect(jobUploadSetObservedRefs(controller.read(), scope)).toBe(refs);
+  const failed = controller.beginRead(scope)!;
+  controller.failRead(failed, scope, "Request failed");
+  expect(jobUploadSetObservedRefs(controller.read(), scope)).toBe(refs);
+});

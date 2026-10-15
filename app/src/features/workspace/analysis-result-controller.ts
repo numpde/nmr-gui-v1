@@ -1,3 +1,5 @@
+import { reconcileResourceRecords, type ResourceRevalidation } from "./resource-revalidation";
+import type { AnalysisResultListCursorToken } from "../../api/list-cursor-token";
 import type {
   AnalysisResultListItem,
   JobAnalysisResultListResult
@@ -19,6 +21,7 @@ import {
   analysisResultReadStateFromResult,
   runningAnalysisResultList,
   runningAnalysisResultRead,
+  sameAnalysisResultItem,
   type AnalysisResultState,
   type AnalysisResultListReadTarget,
   type AnalysisResultListState,
@@ -47,7 +50,6 @@ export type AnalysisResultListAttempt = Readonly<{
 
 export type AnalysisResultListStart = Readonly<{
   attempt: AnalysisResultListAttempt;
-  resultReadInvalidated: boolean;
 }>;
 
 export type AnalysisResultListSettlement = Readonly<{
@@ -79,7 +81,8 @@ export type AnalysisResultController = PublicStateController & Readonly<{
     attempt: AnalysisResultListAttempt,
     result:
       | Extract<JobAnalysisResultListResult, { status: "success" }>
-      | Readonly<{ status: "error"; message: string }>
+      | Readonly<{ status: "error"; message: string }>,
+    revalidation?: ResourceRevalidation<AnalysisResultListCursorToken>
   ) => AnalysisResultListSettlement | undefined;
   beginResultReadRef: (
     currentScope: JobRequestScope,
@@ -140,7 +143,8 @@ export function createAnalysisResultController(
         : undefined;
       const cursorHistory = admitted.kind === "continuation"
         ? admitted.consumedCursors
-        : [];
+        : current.list.status !== "idle" && sameJobRequestScope(current.list, scope)
+          ? current.list.cursorHistory : [];
       const previousResults = analysisResultItemsForScope(current.list, scope);
       const previousScope = analysisResultRequestScope(current.list);
       const running = carryRefreshRecency(
@@ -153,18 +157,13 @@ export function createAnalysisResultController(
         current.list,
         previousScope !== undefined && sameJobRequestScope(previousScope, scope)
       ) as Extract<AnalysisResultListState, { status: "running" }>;
-      const resultReadInvalidated =
-        cursor === undefined && current.read.status !== "idle";
       const attempt = Object.freeze({ kind: admitted.kind, running });
-      if (resultReadInvalidated) activeResultAttempt = undefined;
       return {
         state: Object.freeze({
           list: running,
-          read: resultReadInvalidated
-            ? { status: "idle" as const }
-            : current.read
+          read: current.read
         }),
-        result: Object.freeze({ attempt, resultReadInvalidated })
+        result: Object.freeze({ attempt })
       };
     });
     return started;
@@ -177,27 +176,44 @@ export function createAnalysisResultController(
     attempt: AnalysisResultListAttempt,
     result:
       | Extract<JobAnalysisResultListResult, { status: "success" }>
-      | Readonly<{ status: "error"; message: string }>
+      | Readonly<{ status: "error"; message: string }>,
+    revalidation: ResourceRevalidation<AnalysisResultListCursorToken> = {}
   ) => revise<AnalysisResultListSettlement>((current) => {
     if (current.list !== attempt.running) return { state: current };
     const running = attempt.running;
-    const update = analysisResultListUpdateFromResult(
+    let update = analysisResultListUpdateFromResult(
       result,
       jobRequestScope(running, running.jobRef),
       running.results,
-      running.cursorHistory,
+      attempt.kind === "refresh" && result.status === "success"
+        ? revalidation.cursorHistory ?? [] : running.cursorHistory,
       running.loadingCursor
     );
+    if (revalidation.rejection !== undefined) {
+      update = { ...update, rejection: revalidation.rejection,
+        state: update.state.status === "error" ? { ...update.state, cause: "aggregation-conflict" } : update.state };
+    }
+    if (update.state.status === "success") {
+      update = { ...update, state: { ...update.state,
+        results: reconcileResourceRecords(running.results, update.state.results, item => item.analysisResultRef),
+        cursorHistory: revalidation.cursorHistory ?? update.state.cursorHistory
+      } };
+    }
     const list = settleRefreshRecency(
       update.state,
       running,
       update.state.status === "success" && attempt.kind === "refresh",
       now
     );
-    const shouldInvalidateRead =
-      current.read.status !== "idle" &&
-      (running.loadingCursor === undefined ||
-        update.rejection?.cause === "aggregation-conflict");
+    const opened = current.read.status === "success" ? current.read.response
+      : current.read.status === "error" ? current.read.item : activeResultAttempt?.item;
+    const accepted = list.status === "success" && opened !== undefined
+      ? list.results.find(item => item.analysisResultRef === opened.analysisResultRef) : undefined;
+    const shouldInvalidateRead = current.read.status !== "idle" &&
+      (result.status === "success" && result.response.jobRef === running.jobRef && opened !== undefined && result.response.results.some(
+        item => item.analysisResultRef === opened.analysisResultRef && !sameAnalysisResultItem(opened, item)) ||
+        list.status === "success" && opened !== undefined &&
+          (accepted === undefined ? list.nextCursor === null : !sameAnalysisResultItem(opened, accepted)));
     if (shouldInvalidateRead) activeResultAttempt = undefined;
     const next = {
       state: Object.freeze({

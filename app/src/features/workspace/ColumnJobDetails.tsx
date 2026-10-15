@@ -623,14 +623,14 @@ function JobProviderSelection({
           className="column-job-selection-summary"
           aria-live="polite"
         >
-          {state.kind === "unknown" ? (
+          {state.kind === "unknown" && state.selectedProviders === undefined ? (
             <ColumnStateSymbol
               kind={state.loading ? "loading" : "unknown"}
               label={state.loading ? "Loading provider selection" : "Provider selection unknown"}
             />
           ) : (
             state.kind === "unconfirmed" ? <ColumnStateSymbol kind="unknown" label="Provider selection unconfirmed" />
-              : <ColumnSelectionSummary navigateMembers noun="provider" members={state.selectedProviders.map((provider) => ({
+              : <ColumnSelectionSummary navigateMembers noun="provider" members={(state.selectedProviders ?? []).map((provider) => ({
                 reference: provider.providerRef, label: provider.label
               }))} />
           )}

@@ -1,3 +1,5 @@
+import { reconcileResourceRecords, type ResourceRevalidation } from "./resource-revalidation";
+import type { ExecutionAttemptListCursorToken } from "../../api/list-cursor-token";
 import type {
   JobExecutionAttemptListResult
 } from "../../api/job-execution-attempt-list";
@@ -55,7 +57,8 @@ export type ExecutionAttemptController = PublicStateController & Readonly<{
             | "malformed-response"
             | "response-processing-failure";
           message: string;
-        }>
+        }>,
+    revalidation?: ResourceRevalidation<ExecutionAttemptListCursorToken>
   ) => ReadUpdate<ExecutionAttemptListState> | undefined;
   reset: () => ExecutionAttemptListState;
 }>;
@@ -101,7 +104,8 @@ export function createExecutionAttemptController(
       : undefined;
     const cursorHistory = admitted.kind === "continuation"
       ? admitted.consumedCursors
-      : [];
+      : current.status !== "idle" && sameJobRequestScope(current, scope)
+        ? current.cursorHistory : [];
     const previousAttempts = executionAttemptsForScope(current, scope);
     const previousScope = executionAttemptRequestScope(current);
     const running = carryRefreshRecency(
@@ -137,19 +141,27 @@ export function createExecutionAttemptController(
             | "malformed-response"
             | "response-processing-failure";
           message: string;
-        }>
+        }>,
+    revalidation: ResourceRevalidation<ExecutionAttemptListCursorToken> = {}
   ) => revise<ReadUpdate<ExecutionAttemptListState>>((current) => {
     if (current !== attempt.running) {
       return { state: current };
     }
     const running = attempt.running;
-    const update = executionAttemptListUpdateFromResult(
+    let update = executionAttemptListUpdateFromResult(
       result,
       jobRequestScope(running, running.jobRef),
       running.attempts,
-      running.cursorHistory,
+      attempt.kind === "refresh" && result.status === "success"
+        ? revalidation.cursorHistory ?? [] : running.cursorHistory,
       running.loadingCursor
     );
+    if (update.state.status === "success") {
+      update = { ...update, state: { ...update.state,
+        attempts: reconcileResourceRecords(running.attempts, update.state.attempts, item => item.executionAttemptRef),
+        cursorHistory: revalidation.cursorHistory ?? update.state.cursorHistory
+      } };
+    }
     const list = settleRefreshRecency(
       update.state,
       running,

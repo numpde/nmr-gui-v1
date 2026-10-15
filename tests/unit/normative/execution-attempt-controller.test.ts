@@ -161,3 +161,14 @@ describe("ExecutionAttempt controller", () => {
   });
 
 });
+
+it("retains accepted Attempt objects and array on an equal refresh", () => {
+  const initial = successfulState();
+  const controller = createExecutionAttemptController(initial);
+  const attempt = controller.beginRead(scope, refreshTarget(scope))!;
+  expect(attempt.running.attempts).toBe(initial.attempts);
+  controller.completeRead(attempt, result([{ ...attemptItem }]));
+  const state = controller.read();
+  if (state.status === "idle") throw new Error("Expected accepted attempts.");
+  expect(state.attempts).toBe(initial.attempts);
+});

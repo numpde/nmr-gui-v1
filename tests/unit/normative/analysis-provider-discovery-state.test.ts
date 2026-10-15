@@ -81,7 +81,7 @@ describe("analysis-provider discovery state", () => {
     }
   });
 
-  it("starts only from an explicit read target and replaces evidence on refresh", () => {
+  it("retains accepted evidence while an explicit refresh is running", () => {
     const oldCursor = testAnalysisProviderListCursor("b2xk");
     const previous: AnalysisProviderDiscoveryState = {
       status: "success",
@@ -99,7 +99,7 @@ describe("analysis-provider discovery state", () => {
     expect(started.state).toMatchObject({
       status: "running",
       providers: [{ providerRef: "provider:old" }],
-      cursorHistory: [],
+      cursorHistory: [oldCursor],
       retainedCompleteProviders: true
     });
     const failedRefresh = completeAnalysisProviderDiscovery(

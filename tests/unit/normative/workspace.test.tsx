@@ -9446,7 +9446,7 @@ describe("Workspace credential and signed workflows", () => {
     await waitFor(() => expect(runJobAnalysisResultRead).toHaveBeenCalledOnce());
   });
 
-  it("preserves reads across pagination but invalidates them for replacement refresh", async () => {
+  it("preserves result reads and content across pagination, revalidation and failed revalidation", async () => {
     const user = userEvent.setup();
     const resultRef = testAnalysisResultRef("e".repeat(64));
     const listedResult = {
@@ -9545,13 +9545,13 @@ describe("Workspace credential and signed workflows", () => {
     await waitFor(() => expect(runJobAnalysisResultRead).toHaveBeenCalledTimes(2));
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledTimes(3));
-    expect(readSignals[1]?.aborted).toBe(true);
+    expect(readSignals[1]?.aborted).toBe(false);
     expect(screen.queryByRole("region", { name: "Result content" })).toBeNull();
     finishRead(readSuccess);
-    await Promise.resolve();
-    expect(screen.queryByRole("region", { name: "Result content" })).toBeNull();
+    await screen.findByRole("region", { name: "Result content" });
     finishRefresh({ status: "network-error", message: "Refresh failed." });
     await screen.findByText("Refresh failed.");
+    expect(screen.getByRole("region", { name: "Result content" })).toBeTruthy();
   });
 
   it("retains result metadata when a full refresh fails", async () => {

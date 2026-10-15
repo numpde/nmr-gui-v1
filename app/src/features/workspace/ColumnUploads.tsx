@@ -39,7 +39,7 @@ export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUp
   const jobScope = job === undefined ? undefined : jobRequestScope(job.target.scope, job.target.selection);
   const selectedInScope = selected.status !== "idle" && scope !== undefined && sameProjectRequestScope(selected.target.scope, scope)
     ? selected : undefined;
-  const currentSelected = selectedInScope?.status === "success" ? selectedInScope.upload : undefined;
+  const currentSelected = selectedInScope?.upload;
   const uploads = [...loadedUploads, ...jobUploadSetAddedUploads(jobUploadSet, jobScope).filter((added) =>
     !loadedUploads.some((upload) => upload.uploadRef === added.uploadRef))];
   if (currentSelected !== undefined && !uploads.some(upload => upload.uploadRef === currentSelected.uploadRef)) uploads.push(currentSelected);

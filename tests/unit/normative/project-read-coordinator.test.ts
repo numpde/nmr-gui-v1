@@ -458,3 +458,73 @@ describe("Project read coordinator", () => {
     });
   });
 });
+
+it("revalidates the loaded window without publishing partial pages or replacing equal content", async () => {
+  const beta = { projectRef: projectRef("project:beta"), description: "Beta" };
+  const accepted = [PROJECT_ITEM, beta];
+  const oldCursor = testProjectListCursor("b2xk");
+  const freshCursor = testProjectListCursor("ZnJlc2g");
+  const lastPage = deferred<ProjectListResult>();
+  const harness = createHarness({ initialState: {
+    discovery: { status: "success", ...SCOPE, httpStatus: 200, projects: accepted,
+      cursorHistory: [oldCursor], nextCursor: null }, selection: undefined
+  }, runner: async request => new URL(request.signedRequest.url).searchParams.has("cursor")
+    ? lastPage.promise : { ...successResult(freshCursor), response: { ...successResult(freshCursor).response,
+      projects: [{ ...PROJECT_ITEM }] } }
+  });
+  harness.coordinator.refresh();
+  await waitUntil(() => harness.runProjectList.mock.calls.length === 2, "Second revalidation page was not requested.");
+  expect(harness.completeRead).not.toHaveBeenCalled();
+  const running = harness.controller.read().discovery;
+  expect(running.status).toBe("running");
+  if (running.status === "idle") throw new Error("Expected retained directory.");
+  expect(running.projects).toBe(accepted);
+  expect(harness.runtime.readHistory().some(entry => entry.snapshot.outcome?.kind === "response")).toBe(true);
+  lastPage.resolve({ ...successResult(), response: { ...successResult().response, projects: [{ ...beta }] } });
+  await waitUntil(() => harness.controller.read().discovery.status === "success", "Revalidation did not settle.");
+  const settled = harness.controller.read().discovery;
+  if (settled.status === "idle") throw new Error("Expected accepted directory.");
+  expect(settled.projects).toBe(accepted);
+  expect(settled.cursorHistory).toEqual([freshCursor]);
+  expect(harness.completeRead).toHaveBeenCalledOnce();
+});
+it("keeps the accepted window when a later revalidation page fails and retries from the start", async () => {
+  const accepted = [PROJECT_ITEM];
+  const cursor = testProjectListCursor("page-two");
+  let call = 0;
+  const harness = createHarness({ initialState: {
+    discovery: { status: "success", ...SCOPE, httpStatus: 200, projects: accepted,
+      cursorHistory: [cursor], nextCursor: null }, selection: undefined
+  }, runner: async () => ++call === 2 ? { status: "network-error", message: "Second page failed." }
+    : successResult(cursor)
+  });
+  harness.coordinator.refresh();
+  await waitUntil(() => harness.controller.read().discovery.status === "network-error", "Failure did not settle.");
+  const failed = harness.controller.read().discovery;
+  if (failed.status === "idle") throw new Error("Expected retained directory.");
+  expect(failed.projects).toBe(accepted);
+  expect(failed.cursorHistory).toEqual([cursor]);
+  harness.coordinator.refresh();
+  await waitUntil(() => harness.runProjectList.mock.calls.length >= 3, "Retry was not dispatched.");
+  expect(new URL(harness.runProjectList.mock.calls[2]![0].signedRequest.url).searchParams.has("cursor")).toBe(false);
+});
+
+it("covers one previously loaded page even when the server now splits it into two", async () => {
+  const beta = { projectRef: projectRef("project:beta"), description: "Beta" };
+  const accepted = [PROJECT_ITEM, beta];
+  const cursor = testProjectListCursor("ZnJlc2g");
+  const harness = createHarness({ initialState: {
+    discovery: { status: "success", ...SCOPE, httpStatus: 200, projects: accepted,
+      cursorHistory: [], nextCursor: null }, selection: undefined
+  }, runner: async request => ({ ...successResult(), response: {
+    ...successResult().response,
+    projects: new URL(request.signedRequest.url).searchParams.has("cursor") ? [{ ...beta }] : [{ ...PROJECT_ITEM }],
+    nextCursor: new URL(request.signedRequest.url).searchParams.has("cursor") ? null : cursor
+  } }) });
+  harness.coordinator.refresh();
+  await waitUntil(() => harness.controller.read().discovery.status === "success", "Revalidation did not settle.");
+  const settled = harness.controller.read().discovery;
+  if (settled.status === "idle") throw new Error("Expected accepted directory.");
+  expect(settled.projects).toBe(accepted);
+  expect(harness.runProjectList).toHaveBeenCalledTimes(2);
+});
