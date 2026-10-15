@@ -281,7 +281,7 @@ async function qualifyLostStateUpdate(page, jobRef) {
 }
 
 async function importCredential(page, credentialText) {
-  await page.getByRole("textbox", { name: "Credential JSON", exact: true }).fill(credentialText);
+  await page.getByRole("textbox", { name: "Use a credential", exact: true }).fill(credentialText);
   await page.getByRole("button", { name: "Import typed JSON" }).click();
   await assertVisible(page.getByText(/Credential ready/));
 }
@@ -603,7 +603,7 @@ async function qualifyFailedExecutionsInColumn(
   page.setDefaultTimeout(OPERATION_TIMEOUT_MS);
   page.setDefaultNavigationTimeout(OPERATION_TIMEOUT_MS);
   await page.goto(new URL("/v1b", ORIGIN).href);
-  await page.getByLabel("Credential JSON", { exact: true }).fill(credentialText);
+  await page.getByLabel("Use a credential", { exact: true }).fill(credentialText);
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await page.getByRole("button", { name: /^Show projects for / }).locator("..").click();
   await page.getByRole("button", {

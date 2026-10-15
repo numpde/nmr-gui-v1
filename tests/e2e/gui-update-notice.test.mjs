@@ -24,7 +24,7 @@ async function rememberViewerUser(context) {
   }));
   await page.goto(`${origin}/v1b`, { waitUntil: "networkidle" });
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-  await page.getByRole("textbox", { name: "Credential JSON", exact: true }).fill(JSON.stringify({
+  await page.getByRole("textbox", { name: "Use a credential", exact: true }).fill(JSON.stringify({
     schema_id: "nmr.user.private_signing_credential.v2", algorithm: "ed25519",
     principal_ref: "principal:user:update-proof", credential_ref: viewerPath.split("#credential=")[1],
     public_key_spki_der_b64: publicKey.export({ format: "der", type: "spki" }).toString("base64"),
@@ -61,7 +61,7 @@ for (const browserType of workspaceBrowsers) {
       page.on("pageerror", error => errors.push(error.message));
       await page.goto(`${origin}/v1b`, { waitUntil: "networkidle" });
       const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-      await page.getByRole("textbox", { name: "Credential JSON", exact: true }).fill(JSON.stringify({
+      await page.getByRole("textbox", { name: "Use a credential", exact: true }).fill(JSON.stringify({
         schema_id: "nmr.user.private_signing_credential.v2", algorithm: "ed25519",
         principal_ref: "principal:user:update-proof", credential_ref: "credential:user:key:v1:d870ddd34237c42a6e84f5a5f2ba11476921317f7f43a3e46b2a40b1b1ec363a",
         public_key_spki_der_b64: publicKey.export({ format: "der", type: "spki" }).toString("base64"),
@@ -71,7 +71,7 @@ for (const browserType of workspaceBrowsers) {
       await page.waitForLoadState("networkidle");
       assert.equal(await page.locator('[data-tone="info"]').count(), 0);
       const initialUrl = page.url();
-      const input = page.getByRole("textbox", { name: "Credential JSON", exact: true });
+      const input = page.getByRole("textbox", { name: "Use a credential", exact: true });
       await page.getByRole("button", { name: "Add user", exact: true }).click();
       await input.fill("Unsaved replacement draft");
       current = { ...loaded, sourceCommit: "b".repeat(40) };

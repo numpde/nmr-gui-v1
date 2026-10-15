@@ -59,7 +59,7 @@ for (const browserType of workspaceBrowsers) {
       assert.equal(requests, 1);
       assert.equal(await card.getByRole("button", { name: "Activate", exact: true }).isEnabled(), true);
       await card.getByRole("button", { name: "Dismiss invitation" }).click();
-      await page.getByRole("textbox", { name: "Credential JSON", exact: true }).waitFor();
+      await page.getByRole("textbox", { name: "Use a credential", exact: true }).waitFor();
       assert.equal((await savedCredentials(page)).length, 0);
     } finally { await browser.close(); }
   });
@@ -110,7 +110,7 @@ for (const browserType of workspaceBrowsers) {
       });
 
       await page.goto(`${gui}/v1b`, { waitUntil: "networkidle" });
-      await page.getByRole("textbox", { name: "Credential JSON", exact: true }).fill(prior);
+      await page.getByRole("textbox", { name: "Use a credential", exact: true }).fill(prior);
       await page.getByRole("button", { name: "Import", exact: true }).click();
       await page.waitForFunction(async () => {
         const request = indexedDB.open("nmr-gui-v1");
@@ -186,7 +186,7 @@ for (const browserType of workspaceBrowsers) {
       await page.goto(`${gui}/#invite=${token}`, { waitUntil: "networkidle" });
       await card.getByRole("button", { name: "Dismiss invitation" }).click();
       await card.waitFor({ state: "detached" });
-      assert.equal(await page.getByRole("textbox", { name: "Credential JSON", exact: true }).isVisible(), true);
+      assert.equal(await page.getByRole("textbox", { name: "Use a credential", exact: true }).isVisible(), true);
       assert.equal(requests.length, 0);
     } finally { await browser.close(); }
   });

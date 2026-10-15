@@ -51,7 +51,7 @@ async function openResult(context, origin, credentialText, analysisResultRef) {
   const workspace = await context.newPage();
   workspace.setDefaultTimeout(10_000);
   await workspace.goto(new URL("/v1b", origin).href);
-  await workspace.getByLabel("Credential JSON", { exact: true }).fill(credentialText);
+  await workspace.getByLabel("Use a credential", { exact: true }).fill(credentialText);
   await workspace.getByRole("button", { name: "Import", exact: true }).click();
   await workspace.getByRole("button", { name: /^Show projects for / }).locator("..").click();
   await workspace.getByRole("button", { name: "Select Project project:user-demo", exact: true }).locator("..").click();

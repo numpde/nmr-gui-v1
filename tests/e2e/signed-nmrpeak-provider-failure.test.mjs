@@ -237,7 +237,7 @@ async function verifyPanel(page, cases) {
 
 async function verifyColumn(page, credentialText, cases) {
   await page.goto(new URL("/v1b", ORIGIN).href);
-  await page.getByLabel("Credential JSON", { exact: true }).fill(credentialText);
+  await page.getByLabel("Use a credential", { exact: true }).fill(credentialText);
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await page.getByRole("button", { name: /^Show projects for / }).locator("..").click();
   await drainAutomaticJobsRead(page, () =>
@@ -311,7 +311,7 @@ async function drainAutomaticJobsRead(page, action) {
 }
 
 async function importCredential(page, credentialText) {
-  await page.getByRole("textbox", { name: "Credential JSON", exact: true }).fill(credentialText);
+  await page.getByRole("textbox", { name: "Use a credential", exact: true }).fill(credentialText);
   await page.getByRole("button", { name: "Import typed JSON" }).click();
   await page.getByText(/Credential ready/).waitFor();
 }

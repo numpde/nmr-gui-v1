@@ -284,7 +284,7 @@ function openJob(jobRef = "job:first"): JobListItem {
 async function establishReadyDeletionTarget(
   user: ReturnType<typeof userEvent.setup>
 ) {
-  await user.click(screen.getByLabelText("Credential JSON"));
+  await user.click(screen.getByLabelText("Use a credential"));
   await user.paste(CLIENT_SIGNING_JSON);
   await waitFor(() => screen.getByRole("button", { name: "Replace" }));
   await user.click(screen.getByRole("button", { name: "Refresh projects" }));

@@ -37,7 +37,7 @@ export async function openUploadWorkspace(page, origin, credentialText) {
   page.setDefaultNavigationTimeout(10_000);
   await page.goto(origin);
   await installUploadProof(page, origin, credentialText);
-  await page.getByLabel("Credential JSON", { exact: true }).fill(credentialText);
+  await page.getByLabel("Use a credential", { exact: true }).fill(credentialText);
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await selectUploadProject(page);
 }
@@ -45,7 +45,7 @@ export async function openUploadWorkspace(page, origin, credentialText) {
 export async function restoreUploadWorkspace(page, origin, credentialText) {
   await installUploadProof(page, origin, credentialText);
   await page.getByRole("button", { name: /^Show projects for / }).waitFor();
-  await page.getByLabel("Credential JSON", { exact: true }).waitFor({ state: "detached" });
+  await page.getByLabel("Use a credential", { exact: true }).waitFor({ state: "detached" });
   await selectUploadProject(page);
 }
 

@@ -22,7 +22,6 @@ import { InteractiveCard } from "./InteractiveCard";
 import { SymbolButton } from "../../ui/SymbolButton";
 import { principalIdentityColor } from "../../ui/identity-color";
 import { DetailFacts } from "../../ui/DetailFacts";
-import { FilePicker } from "../../ui/FilePicker";
 import type {
   WorkspaceIdentityCommands,
   WorkspaceIdentitySnapshot
@@ -189,20 +188,19 @@ export const ColumnCredential = forwardRef<
       ) : null}
       {identity.invitation && identity.invitation.status !== "closed" || credential !== null && !importOpen ? null : (
         <>
-          <div className="column-workspace__actions">
-            <FilePicker
-              ref={fileInputRef}
-              label="Import file"
-              prompt="Import file…"
-              accept="application/json,.json"
-              disabled={credentialInputLocked}
-              onChange={(event) => {
-                commands.selectFile(event.currentTarget.files?.[0]);
-              }}
-            />
-          </div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            hidden
+            aria-label="Credential file"
+            accept="application/json,.json"
+            disabled={credentialInputLocked}
+            onChange={(event) => {
+              commands.selectFile(event.currentTarget.files?.[0]);
+            }}
+          />
           <label className="column-workspace__field">
-            <span>Credential JSON</span>
+            <span>Use a credential</span>
             <textarea
               className="column-credential__json-input"
               placeholder={CREDENTIAL_JSON_IMPORT_HINT}
@@ -220,6 +218,13 @@ export const ColumnCredential = forwardRef<
             />
           </label>
           <div className="column-workspace__actions">
+            <SymbolButton
+              label="Import credential file"
+              symbol={<svg viewBox="0 0 24 24"><path d="M14 2H6v20h12V6zM14 2v4h4M12 18v-8m-3 3 3-3 3 3" /></svg>}
+              disabled={credentialInputLocked}
+              busy={false}
+              onClick={() => fileInputRef.current?.click()}
+            />
             <SymbolButton
               label="Import"
               symbol="↑"

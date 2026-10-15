@@ -81,7 +81,7 @@ describe("Workspace Strict Mode lifecycle", () => {
       </StrictMode>
     );
 
-    const draft = screen.getByLabelText("Credential JSON");
+    const draft = screen.getByLabelText("Use a credential");
     fireEvent.change(draft, { target: { value: "editable draft" } });
     expect((draft as HTMLTextAreaElement).value).toBe("editable draft");
     expect(store.remove).not.toHaveBeenCalled();
@@ -99,7 +99,7 @@ describe("Workspace Strict Mode lifecycle", () => {
     await waitFor(() => expect(document.activeElement).toBe(replaceCredential));
 
     await user.click(replaceCredential);
-    const replacementDraft = screen.getByLabelText("Credential JSON");
+    const replacementDraft = screen.getByLabelText("Use a credential");
     await waitFor(() => expect(document.activeElement).toBe(replacementDraft));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
@@ -156,7 +156,7 @@ describe("Workspace Strict Mode lifecycle", () => {
     }
 
     render(<Harness />);
-    fireEvent.change(screen.getByLabelText("Credential JSON"), {
+    fireEvent.change(screen.getByLabelText("Use a credential"), {
       target: { value: CLIENT_SIGNING_JSON }
     });
     await user.click(screen.getByRole("button", {
@@ -189,7 +189,7 @@ describe("Workspace Strict Mode lifecycle", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "Replace" }));
-    fireEvent.change(screen.getByLabelText("Credential JSON"), {
+    fireEvent.change(screen.getByLabelText("Use a credential"), {
       target: { value: CLIENT_SIGNING_JSON }
     });
     await user.click(screen.getByRole("button", {

@@ -39,7 +39,7 @@ for (const browserType of workspaceBrowsers) {
       await trigger.click();
       assert.equal(await trigger.getAttribute("aria-expanded"), "false", "Repeated activation toggles the disclosure");
       await trigger.click();
-      const draft = page.getByRole("textbox", { name: "Credential JSON", exact: true });
+      const draft = page.getByRole("textbox", { name: "Use a credential", exact: true });
       await draft.click();
       assert.equal(await trigger.getAttribute("aria-expanded"), "false");
       assert.equal(await draft.evaluate(input => document.activeElement === input), true,
@@ -70,7 +70,7 @@ for (const browserType of workspaceBrowsers) {
         page.setDefaultTimeout(10_000);
         await page.goto(`${origin}${path}`, { waitUntil: "networkidle" });
         const initialUrl = page.url();
-        const draft = page.getByRole("textbox", { name: "Credential JSON", exact: true });
+        const draft = page.getByRole("textbox", { name: "Use a credential", exact: true });
         if (path !== resultPath) await draft.fill("Unsaved credential draft");
         const trigger = page.getByRole("button", { name: "About", exact: true });
         assert.equal(await trigger.count(), 1);

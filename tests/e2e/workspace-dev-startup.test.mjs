@@ -32,7 +32,7 @@ for (const path of ["/v1a", "/v1b"]) {
         waitUntil: "domcontentloaded"
       });
       assert.equal(response?.status(), 200);
-      await page.getByRole("textbox", { name: "Credential JSON", exact: true })
+      await page.getByRole("textbox", { name: "Use a credential", exact: true })
         .waitFor({ state: "visible", timeout: 30_000 });
       await page.getByRole("button", {
         name: path === "/v1a" ? "Import typed JSON" : "Import",

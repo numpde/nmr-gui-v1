@@ -111,7 +111,7 @@ describe("SigningPanel", () => {
     expect(screen.getByRole("status").textContent).toBe(
       "Choose a JSON file or paste a credential."
     );
-    expect(screen.getByLabelText("Credential JSON")).toBeTruthy();
+    expect(screen.getByLabelText("Use a credential")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
   });
 
@@ -168,7 +168,7 @@ describe("SigningPanel", () => {
     fireEvent.change(screen.getByLabelText("API user signing credential JSON"), {
       target: { files: [file] }
     });
-    fireEvent.change(screen.getByLabelText("Credential JSON"), {
+    fireEvent.change(screen.getByLabelText("Use a credential"), {
       target: { value: "credential-json" }
     });
     expect(onFileSelected).toHaveBeenCalledWith(file);
@@ -181,7 +181,7 @@ describe("SigningPanel", () => {
       model={panelModel({ importOpen: true })}
       actions={panelActions({ onCredentialTextPasted: handled })}
     />);
-    const textarea = screen.getByLabelText("Credential JSON");
+    const textarea = screen.getByLabelText("Use a credential");
     const accepted = new Event("paste", { bubbles: true, cancelable: true });
     Object.defineProperty(accepted, "clipboardData", {
       value: { getData: () => "credential-json" }
@@ -240,7 +240,7 @@ describe("SigningPanel", () => {
       name: "Cancel"
     }) as HTMLButtonElement).disabled).toBe(false);
     expect((screen.getByLabelText(
-      "Credential JSON"
+      "Use a credential"
     ) as HTMLTextAreaElement).disabled).toBe(true);
   });
 
@@ -295,13 +295,13 @@ describe("SigningPanel", () => {
       actions={panelActions()}
     />);
     ref.current?.requestFocus("paste");
-    expect(document.activeElement).not.toBe(screen.getByLabelText("Credential JSON"));
+    expect(document.activeElement).not.toBe(screen.getByLabelText("Use a credential"));
     rerender(<SigningPanel
       ref={ref}
       model={panelModel({ importOpen: true, importing: false })}
       actions={panelActions()}
     />);
-    expect(document.activeElement).toBe(screen.getByLabelText("Credential JSON"));
+    expect(document.activeElement).toBe(screen.getByLabelText("Use a credential"));
   });
 
   it("focuses Replace when the closed view becomes available", () => {

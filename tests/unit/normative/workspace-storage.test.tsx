@@ -116,7 +116,7 @@ describe("Workspace credential storage", () => {
     }} />);
 
     await screen.findByText("Credential ready and saved in this browser.");
-    expect(screen.queryByLabelText("Credential JSON")).toBeNull();
+    expect(screen.queryByLabelText("Use a credential")).toBeNull();
     expect(store.port.read).toHaveBeenCalledWith();
   });
 
@@ -138,7 +138,7 @@ describe("Workspace credential storage", () => {
       />
     );
 
-    await user.click(screen.getByLabelText("Credential JSON"));
+    await user.click(screen.getByLabelText("Use a credential"));
     await user.paste(CREDENTIAL_JSON);
     const addedUserCard = await screen.findByRole<HTMLButtonElement>(
       "button",
@@ -163,7 +163,7 @@ describe("Workspace credential storage", () => {
       { name: "Show projects for principal:user:test-user" }
     );
     expect(restoredUserCard.getAttribute("aria-pressed")).toBe("true");
-    expect(screen.queryByLabelText("Credential JSON")).toBeNull();
+    expect(screen.queryByLabelText("Use a credential")).toBeNull();
     await user.click(restoredUserCard);
     await waitFor(() => expect(runProjectList).toHaveBeenCalledOnce());
     expect(await screen.findByText("project:alpha")).toBeTruthy();
@@ -184,7 +184,7 @@ describe("Workspace credential storage", () => {
       />
     );
 
-    await user.click(screen.getByLabelText("Credential JSON"));
+    await user.click(screen.getByLabelText("Use a credential"));
     await user.paste(CREDENTIAL_JSON);
 
     expect(await screen.findByText("principal:user:test-user")).toBeTruthy();
@@ -430,7 +430,7 @@ describe("Workspace credential storage", () => {
       rememberedSigningCredentialStore: store.port
     }} />);
     await waitFor(() => expect(store.port.read).toHaveBeenCalledOnce());
-    const editor = screen.getByLabelText("Credential JSON");
+    const editor = screen.getByLabelText("Use a credential");
 
     fireEvent.change(editor, { target: { value: "explicit draft" } });
     await act(async () => {
@@ -488,7 +488,7 @@ describe("Workspace credential storage", () => {
 
     await user.click(screen.getByRole("button", { name: "Forget" }));
 
-    await screen.findByLabelText("Credential JSON");
+    await screen.findByLabelText("Use a credential");
     expect(store.port.replace).toHaveBeenCalledWith(expect.any(Number), null);
     expect(store.current()).toBeNull();
   });
@@ -605,7 +605,7 @@ describe("Workspace credential storage", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "Forget" }));
-    await screen.findByLabelText("Credential JSON");
+    await screen.findByLabelText("Use a credential");
     expect(store.current()?.credential.credentialId)
       .toBe(OTHER_CREDENTIAL_ID);
     expect(screen.getByText(
@@ -634,7 +634,7 @@ describe("Workspace credential storage", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "Forget" }));
-    await screen.findByLabelText("Credential JSON");
+    await screen.findByLabelText("Use a credential");
     expect(store.current()).toBeNull();
   });
 
@@ -717,7 +717,7 @@ describe("Workspace credential storage", () => {
     await enterRememberedCredential(user);
 
     await user.click(screen.getByRole("button", { name: "Replace" }));
-    await user.click(screen.getByLabelText("Credential JSON"));
+    await user.click(screen.getByLabelText("Use a credential"));
     await user.paste(CREDENTIAL_JSON);
 
     await screen.findByText("Credential ready for this session only.");
@@ -748,7 +748,7 @@ describe("Workspace credential storage", () => {
       runtimeConfig={{ nmrApiOrigin: "https://other-api.example.test" }}
       workspacePorts={{ rememberedSigningCredentialStore: store.port }}
     />);
-    await screen.findByLabelText("Credential JSON");
+    await screen.findByLabelText("Use a credential");
     expect(store.current()).not.toBeNull();
   });
 
@@ -770,7 +770,7 @@ describe("Workspace credential storage", () => {
       "Credential ready for this session. A credential is saved for another API origin."
     );
     await user.click(screen.getByRole("button", { name: "Replace" }));
-    await user.click(screen.getByLabelText("Credential JSON"));
+    await user.click(screen.getByLabelText("Use a credential"));
     await user.paste(CREDENTIAL_JSON);
 
     await screen.findByText(
@@ -806,7 +806,7 @@ describe("Workspace credential storage", () => {
     await user.click(screen.getByRole("button", { name: "Forget" }));
 
     expect(screen.queryByText(CREDENTIAL_ID)).toBeNull();
-    expect(document.activeElement).toBe(screen.getByLabelText("Credential JSON"));
+    expect(document.activeElement).toBe(screen.getByLabelText("Use a credential"));
     expect(screen.queryByLabelText("Signature base")).toBeNull();
     expect(removeItem).not.toHaveBeenCalled();
   });
@@ -817,14 +817,14 @@ describe("Workspace credential storage", () => {
 
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Replace" }));
-    expect(document.activeElement).toBe(screen.getByLabelText("Credential JSON"));
-    fireEvent.change(screen.getByLabelText("Credential JSON"), {
+    expect(document.activeElement).toBe(screen.getByLabelText("Use a credential"));
+    fireEvent.change(screen.getByLabelText("Use a credential"), {
       target: { value: "replacement draft" }
     });
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
     expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
-    expect(screen.queryByLabelText("Credential JSON")).toBeNull();
+    expect(screen.queryByLabelText("Use a credential")).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Replace" }));
   });
 
@@ -843,7 +843,7 @@ function button(name: string): HTMLButtonElement {
 }
 
 async function enterReadyCredential(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByLabelText("Credential JSON"));
+  await user.click(screen.getByLabelText("Use a credential"));
   await user.paste(CREDENTIAL_JSON);
   await screen.findAllByText(CREDENTIAL_ID);
 }

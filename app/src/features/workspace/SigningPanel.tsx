@@ -258,7 +258,7 @@ export const SigningPanel = forwardRef<
           </label>
           <div className="paste-import">
             <label className="preview-block" htmlFor="credential-json">
-              <span>Credential JSON</span>
+              <span>Use a credential</span>
               <textarea
                 id="credential-json"
                 ref={pasteInputRef}

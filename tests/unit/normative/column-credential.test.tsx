@@ -73,8 +73,12 @@ describe("ColumnCredential", () => {
         onProjectsRevealRequested={onProjectsRevealRequested}
       />
     );
-    const fileInput = screen.getByLabelText("Import file") as HTMLInputElement;
-    const pasteInput = screen.getByLabelText("Credential JSON");
+    const fileInput = screen.getByLabelText("Credential file") as HTMLInputElement;
+    const fileAction = screen.getByRole("button", { name: "Import credential file" });
+    const openFileChooser = vi.spyOn(fileInput, "click");
+    fireEvent.click(fileAction);
+    expect(openFileChooser).not.toHaveBeenCalled();
+    const pasteInput = screen.getByLabelText("Use a credential");
     const rememberedUser = screen.getByRole("button", {
       name: "Show projects for principal:user:remembered"
     }) as HTMLButtonElement;
@@ -120,6 +124,11 @@ describe("ColumnCredential", () => {
       />
     );
     expect(document.activeElement).toBe(pasteInput);
+    fireEvent.click(fileAction);
+    expect(openFileChooser).toHaveBeenCalledOnce();
+    const file = new File(["{}"], "credential.json", { type: "application/json" });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+    expect(commands.selectFile).toHaveBeenCalledWith(file);
     fireEvent.click(rememberedUser);
     expect(commands.loadProjectsForCredential).toHaveBeenCalledOnce();
     expect(onProjectsRevealRequested).not.toHaveBeenCalled();

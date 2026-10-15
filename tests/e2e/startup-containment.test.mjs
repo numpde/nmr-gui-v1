@@ -75,7 +75,7 @@ test("production startup contains a failed dynamic dependency", {
       new RegExp(escapeRegExp(CONFIGURED_API_ORIGIN))
     );
     await page.getByRole("button", { name: "Reload page", exact: true }).click();
-    await page.getByRole("textbox", { name: "Credential JSON", exact: true })
+    await page.getByRole("textbox", { name: "Use a credential", exact: true })
       .waitFor({ state: "visible" });
     assert.equal(await page.getByRole("heading", {
       name: "Workspace unavailable", exact: true

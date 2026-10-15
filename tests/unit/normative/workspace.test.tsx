@@ -415,7 +415,7 @@ describe("Workspace credential and signed workflows", () => {
     vi.stubGlobal("FileReader", ThrowingFileReader);
     render(<Workspace runtimeConfig={RUNTIME_CONFIG} />);
     const credentialJson = screen.getByLabelText(
-      "Credential JSON"
+      "Use a credential"
     ) as HTMLTextAreaElement;
     fireEvent.change(credentialJson, { target: { value: "unrelated paste" } });
 
@@ -445,7 +445,7 @@ describe("Workspace credential and signed workflows", () => {
     );
 
     expect(screen.getByLabelText("API user signing credential JSON")).toBeTruthy();
-    const credentialJson = screen.getByLabelText("Credential JSON");
+    const credentialJson = screen.getByLabelText("Use a credential");
     await waitFor(() => expect(document.activeElement).toBe(credentialJson));
 
     await user.paste(CREDENTIAL_JSON);
@@ -472,7 +472,7 @@ describe("Workspace credential and signed workflows", () => {
       />
     );
 
-    await user.click(screen.getByLabelText("Credential JSON"));
+    await user.click(screen.getByLabelText("Use a credential"));
     await user.paste(CREDENTIAL_JSON);
 
     await waitFor(() => {
@@ -491,7 +491,7 @@ describe("Workspace credential and signed workflows", () => {
         workspacePorts={{ importClientSigningJson }}
       />
     );
-    fireEvent.change(screen.getByLabelText("Credential JSON"), {
+    fireEvent.change(screen.getByLabelText("Use a credential"), {
       target: { value: CREDENTIAL_JSON }
     });
     const importButton = screen.getByRole("button", {
@@ -515,7 +515,7 @@ describe("Workspace credential and signed workflows", () => {
     const user = userEvent.setup();
     render(<Workspace runtimeConfig={RUNTIME_CONFIG} />);
     const credentialJson = screen.getByLabelText(
-      "Credential JSON"
+      "Use a credential"
     ) as HTMLTextAreaElement;
     await user.click(credentialJson);
 
@@ -681,16 +681,16 @@ describe("Workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
 
     await user.click(screen.getByRole("button", { name: "Replace" }));
-    await user.type(screen.getByLabelText("Credential JSON"), "not-json");
+    await user.type(screen.getByLabelText("Use a credential"), "not-json");
     await user.click(screen.getByRole("button", { name: "Import typed JSON" }));
 
     expect(screen.getByRole("alert").textContent).toMatch(/could not be loaded|prevented credential loading/);
-    expect((screen.getByLabelText("Credential JSON") as HTMLTextAreaElement).value)
+    expect((screen.getByLabelText("Use a credential") as HTMLTextAreaElement).value)
       .toBe("not-json");
     expect(screen.getByText("principal:user:test-user")).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByLabelText("Credential JSON")).toBeNull();
+    expect(screen.queryByLabelText("Use a credential")).toBeNull();
     expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
   });
 
@@ -703,7 +703,7 @@ describe("Workspace credential and signed workflows", () => {
         workspacePorts={{ importClientSigningJson }}
       />
     );
-    const textarea = screen.getByLabelText("Credential JSON") as HTMLTextAreaElement;
+    const textarea = screen.getByLabelText("Use a credential") as HTMLTextAreaElement;
     const accepted = `${CREDENTIAL_JSON}${" ".repeat(
       64 * 1024 - new TextEncoder().encode(CREDENTIAL_JSON).length
     )}`;
@@ -876,7 +876,7 @@ describe("Workspace credential and signed workflows", () => {
       />
     );
 
-    await user.type(screen.getByLabelText("Credential JSON"), "secret PEM text");
+    await user.type(screen.getByLabelText("Use a credential"), "secret PEM text");
     await user.click(screen.getByRole("button", { name: "Import typed JSON" }));
 
     await waitFor(() => {
@@ -887,7 +887,7 @@ describe("Workspace credential and signed workflows", () => {
       ).toBeTruthy();
     });
     expect(screen.getByRole("alert").textContent).not.toContain("secret PEM text");
-    expect((screen.getByLabelText("Credential JSON") as HTMLTextAreaElement).value)
+    expect((screen.getByLabelText("Use a credential") as HTMLTextAreaElement).value)
       .toBe("secret PEM text");
   });
 
@@ -905,7 +905,7 @@ describe("Workspace credential and signed workflows", () => {
       />
     );
 
-    await user.type(screen.getByLabelText("Credential JSON"), "pending");
+    await user.type(screen.getByLabelText("Use a credential"), "pending");
     await user.click(screen.getByRole("button", { name: "Import typed JSON" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
@@ -936,7 +936,7 @@ describe("Workspace credential and signed workflows", () => {
       importClientSigningJson
     }} />);
 
-    fireEvent.change(screen.getByLabelText("Credential JSON"), {
+    fireEvent.change(screen.getByLabelText("Use a credential"), {
       target: { value: CREDENTIAL_JSON }
     });
     await user.click(screen.getByRole("button", { name: "Import typed JSON" }));
@@ -975,7 +975,7 @@ describe("Workspace credential and signed workflows", () => {
       />
     );
 
-    await user.type(screen.getByLabelText("Credential JSON"), "pending");
+    await user.type(screen.getByLabelText("Use a credential"), "pending");
     await user.click(screen.getByRole("button", { name: "Import typed JSON" }));
     await waitFor(() => {
       expect(importClientSigningJson).toHaveBeenCalledTimes(1);
@@ -3037,7 +3037,7 @@ describe("Workspace credential and signed workflows", () => {
     importClientSigningJson.mockClear();
     await enterJobCreateForm(user);
     await user.click(screen.getByRole("button", { name: "Replace" }));
-    fireEvent.change(screen.getByLabelText("Credential JSON"), {
+    fireEvent.change(screen.getByLabelText("Use a credential"), {
       target: { value: CREDENTIAL_JSON }
     });
 
@@ -3064,7 +3064,7 @@ describe("Workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
     await user.click(screen.getByRole("button", { name: "Replace" }));
-    fireEvent.change(screen.getByLabelText("Credential JSON"), {
+    fireEvent.change(screen.getByLabelText("Use a credential"), {
       target: { value: CREDENTIAL_JSON }
     });
     importClientSigningJson.mockImplementationOnce(
@@ -10047,7 +10047,7 @@ async function enterReadyCredential(user: ReturnType<typeof userEvent.setup>) {
 }
 
 async function enterCredential(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByLabelText("Credential JSON"));
+  await user.click(screen.getByLabelText("Use a credential"));
   await user.paste(CREDENTIAL_JSON);
   await waitFor(() => {
     expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
