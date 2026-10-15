@@ -73,7 +73,7 @@ describe("ColumnCredential", () => {
         onProjectsRevealRequested={onProjectsRevealRequested}
       />
     );
-    const fileInput = screen.getByLabelText("Choose credential file") as HTMLInputElement;
+    const fileInput = screen.getByLabelText("Import file") as HTMLInputElement;
     const pasteInput = screen.getByLabelText("Credential JSON");
     const rememberedUser = screen.getByRole("button", {
       name: "Show projects for principal:user:remembered"

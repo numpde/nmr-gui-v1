@@ -189,16 +189,18 @@ export const ColumnCredential = forwardRef<
       ) : null}
       {identity.invitation && identity.invitation.status !== "closed" || credential !== null && !importOpen ? null : (
         <>
-          <FilePicker
-            ref={fileInputRef}
-            label="Choose credential file"
-            prompt="Choose credential file"
-            accept="application/json,.json"
-            disabled={credentialInputLocked}
-            onChange={(event) => {
-              commands.selectFile(event.currentTarget.files?.[0]);
-            }}
-          />
+          <div className="column-workspace__actions">
+            <FilePicker
+              ref={fileInputRef}
+              label="Import file"
+              prompt="Import file…"
+              accept="application/json,.json"
+              disabled={credentialInputLocked}
+              onChange={(event) => {
+                commands.selectFile(event.currentTarget.files?.[0]);
+              }}
+            />
+          </div>
           <label className="column-workspace__field">
             <span>Credential JSON</span>
             <textarea
