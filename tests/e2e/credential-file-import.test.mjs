@@ -31,12 +31,18 @@ async function assertShape(input, shape) {
     const css = getComputedStyle(element);
     return {
       actual: css.borderTopColor,
+      focused: document.activeElement === element,
+      outline: css.outlineColor,
+      outlineStyle: css.outlineStyle,
       expected: css.getPropertyValue(element.dataset.credentialShape === "invalid"
         ? "--color-message-error" : "--color-message-success").trim()
     };
   });
   const rgb = colors.expected.slice(1).match(/../g).map(value => parseInt(value, 16));
   assert.equal(colors.actual, `rgb(${rgb.join(", ")})`);
+  assert.equal(colors.focused, true);
+  assert.equal(colors.outlineStyle, "solid");
+  assert.equal(colors.outline, colors.actual);
 }
 
 for (const browserType of workspaceBrowsers) {
