@@ -3,9 +3,38 @@ import { flushSync } from "react-dom";
 import { InformationTooltip } from "/src/features/workspace/InformationTooltip";
 import { ProviderInfo } from "/src/features/workspace/ProviderInfo";
 import { ColumnStateIndicator, ColumnStateSymbol } from "/src/features/workspace/ColumnStateIndicator";
+import { CopyValueButton } from "/src/ui/CopyValueButton";
+import { DetailCard } from "/src/ui/DetailCard";
 import "/src/features/workspace/column-workspace.css";
 
 let fixtureRoot: ReturnType<typeof createRoot> | undefined;
+
+export function showColumnContainment(kind: "references" | "collection-feedback" | "action-feedback") {
+  const root = resetFixture();
+  flushSync(() => root.render(<div className="column-workspace-root">
+    <main className="column-workspace-viewport" aria-label="Workspace">
+      <div className="column-workspace">
+        {[1, 2, 3, 4].map(column => <section key={column} className="column-workspace__column">
+          <header className="column-workspace__header">Collection {column}</header>
+          <div className="column-workspace__body">
+            <div className="column-workspace__content">
+              {Array.from({ length: 12 }, (_, record) => <DetailCard key={record}>
+                <p>{"Record details that wrap within their column. ".repeat(4)}</p>
+                {kind === "references"
+                  ? <CopyValueButton value={`record:${column}:${record}`} label="record reference" />
+                  : kind === "collection-feedback"
+                    ? <ColumnStateIndicator kind="loading" label="Reading record" />
+                    : <button type="button" className="symbol-button" aria-label="Record action">
+                        <ColumnStateSymbol kind="loading" label="Reading record" />
+                      </button>}
+              </DetailCard>)}
+            </div>
+          </div>
+        </section>)}
+      </div>
+    </main>
+  </div>));
+}
 
 function resetFixture() {
   fixtureRoot?.unmount();
