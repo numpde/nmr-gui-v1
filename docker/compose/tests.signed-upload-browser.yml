@@ -1,6 +1,14 @@
 services:
   browser:
+    environment:
+      NMR_SIGNED_JOB_LIFECYCLE_USER_CREDENTIAL: /run/nmr-lifecycle/user-signing.private.json
     volumes:
+      - type: bind
+        source: "${NMR_SIGNED_JOB_LIFECYCLE_USER_CREDENTIAL:?missing_NMR_SIGNED_JOB_LIFECYCLE_USER_CREDENTIAL}"
+        target: /run/nmr-lifecycle/user-signing.private.json
+        read_only: true
+        bind:
+          create_host_path: false
       - type: bind
         source: ../../app/src
         target: /work/app/src

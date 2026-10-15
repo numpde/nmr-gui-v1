@@ -1,0 +1,65 @@
+Pinned GUI client and API compatibility
+======================================
+
+The committed api-contract snapshots and generated browser client are reviewed
+GUI dependencies. Deployment builds that client without refreshing it from a
+sibling checkout. The API owns compatibility with supported public-v1 clients.
+Existing clients remain supported until an explicit migration or retirement
+policy says otherwise; publishing a new GUI does not retire already open tabs.
+Public protocol versions and private credential document versions are separate.
+
+GUI integration admission does not require identical API source documents, or
+an API checkout at all. It still checks topology, input and resource ownership.
+The up/build lanes retain generated-output consistency and production source
+admission. Browser response and credential validators remain authoritative for
+what this client can consume. Safe rejection can still mean incompatibility;
+these guards do not establish that every client workflow works.
+
+Deliberate dependency updates
+----------------------------
+
+make api-contract/check-generated
+    Verify generated artifacts against this GUI's own pinned snapshots.
+make api-contract/check-from-api-repo
+    Read-only document comparison against committed NMR_API_REPO HEAD.
+    A difference is not a compatibility verdict or an instruction to regenerate
+    during deployment. Documentation and unrelated endpoints can differ.
+make api-contract/update-from-api-repo
+    Adopt a newer client dependency deliberately. Review generated and handwritten
+    consumers, run relevant tests, then commit the reviewed source change.
+    Active source consumers must first be stopped through their owning lane.
+
+Behavioral qualification
+-------------------------
+
+make tests/signed-job-lifecycle
+    Use the checksum- and receipt-verified bundled API source fixture. Its
+    contracts must match the pinned GUI snapshots. NMR_API_REPO alone does not
+    select a different API for this test.
+make tests/signed-job-lifecycle CANDIDATE_API_REVISION=<revision> NMR_API_REPO=<path>
+    Resolve the explicit revision once and archive that committed API tree.
+    Candidate documents may differ from this client's pinned snapshots.
+    Invalid selection fails; it never falls back to the fixture or implicit HEAD.
+    The same selector applies to the signed Upload and NMRPeak scenarios.
+make tests/signed-invitation-projects CANDIDATE_API_REVISION=<revision> NMR_API_REPO=<path>
+    Qualify native Project create/join invitation destinations through the GUI,
+    signed Project discovery, reload and server-revoked invitation rejection.
+    The selected API must provide those native intents; absence is a failure.
+
+Each scenario has its own prerequisites and coverage. The harness prints the
+GUI checkout observed at startup and the actual test image ID, the upstream API
+selection and commit, its disposable topology projection commit, and the running
+API container/image IDs. The projection changes test topology settings and is
+not the upstream production image. A fixture run is not candidate evidence.
+GUI image identity does not by itself attest the startup checkout revision.
+Bad fixture/candidate selection fails before API/network creation, but GUI image
+building may already have occurred in the maintained Make lane.
+
+Review changed behavior at affected consumer boundaries. Include relevant
+rejection, uncertain-outcome and predecessor-data cases. Do not infer complete
+compatibility from matching documents, health checks or a finite happy-path run.
+Known supported-client incompatibilities must be fixed, excluded from the update,
+or handled by an explicit migration/retirement decision before release.
+
+Deployment remains non-atomic. Lazy assets needed by older browser tabs, image
+preparation, partial updates and cross-owner concurrency are separate concerns.

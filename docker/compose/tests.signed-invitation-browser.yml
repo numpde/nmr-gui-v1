@@ -1,0 +1,11 @@
+services:
+  browser:
+    environment:
+      NMR_SIGNED_JOB_LIFECYCLE_INVITATION: /run/nmr-lifecycle/user-invitation.txt
+    volumes:
+      - type: bind
+        source: "${NMR_SIGNED_JOB_LIFECYCLE_INVITATION:?missing_NMR_SIGNED_JOB_LIFECYCLE_INVITATION}"
+        target: /run/nmr-lifecycle/user-invitation.txt
+        read_only: true
+        bind:
+          create_host_path: false

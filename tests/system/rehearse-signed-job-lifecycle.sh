@@ -6,6 +6,10 @@ case "${1:-job}" in
     browser_test=tests/e2e/signed-job-lifecycle.test.mjs
     browser_overlay=tests.signed-job-browser.yml
     ;;
+  invitations)
+    browser_test=tests/e2e/signed-invitation-projects.test.mjs
+    browser_overlay=tests.signed-invitation-browser.yml
+    ;;
   upload)
     browser_test=tests/e2e/signed-upload-lifecycle.test.mjs
     browser_overlay=tests.signed-upload-browser.yml
@@ -14,7 +18,7 @@ case "${1:-job}" in
     browser_test=tests/e2e/signed-nmrpeak-provider-failure.test.mjs
     browser_overlay=tests.signed-nmrpeak-browser.yml
     ;;
-  *) printf '%s\n' "Lifecycle proof must select job, upload, or nmrpeak." >&2; exit 2 ;;
+  *) printf '%s\n' "Lifecycle proof must select job, upload, nmrpeak, or invitations." >&2; exit 2 ;;
 esac
 
 repo_root="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
@@ -115,8 +119,17 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 mkdir -p "$api_repo" "$tls_dir" "$credential_fixture_dir"
-api_commit="$(python3 -I -B "$repo_root/tests/system/api-fixture.py" extract "$api_repo")"
-printf '%s\n' "Qualifying GUI $gui_commit against API fixture $api_commit"
+if [ -n "${NMR_API_CANDIDATE_REVISION:-}" ]; then
+  api_input=candidate
+  api_commit="$(python3 -I -B "$repo_root/tests/system/api-fixture.py" candidate \
+    --repository "${NMR_API_CANDIDATE_REPOSITORY:?Candidate API repository is required}" \
+    --revision "$NMR_API_CANDIDATE_REVISION" "$api_repo")"
+else
+  api_input=fixture
+  api_commit="$(python3 -I -B "$repo_root/tests/system/api-fixture.py" extract "$api_repo")"
+fi
+gui_image_id="$(docker --context "$docker_context" image inspect "$WEB_IMAGE" --format '{{.Id}}')"
+printf '%s\n' "GUI checkout at harness start $gui_commit; test image $gui_image_id; upstream API $api_input $api_commit"
 if [ "${1:-job}" = nmrpeak ]; then
   : "${NMRPEAK_PROVIDER_IMAGE:?NMRPEAK_PROVIDER_IMAGE must name a committed provider image}"
   nmrpeak_repo="${NMRPEAK_REPO:?NMRPEAK_REPO must name the committed source checkout}"
@@ -172,6 +185,8 @@ git -C "$api_repo" \
   -c user.name=nmr-gui-signed-lifecycle \
   -c user.email=nmr-gui-signed-lifecycle@example.invalid \
   commit --quiet -m 'Isolate signed lifecycle API fixture'
+api_projection_commit="$(git -C "$api_repo" rev-parse --verify HEAD)"
+printf '%s\n' "Disposable API projection $api_projection_commit from upstream $api_input $api_commit; runtime image ${api_project}-runtime:local"
 
 docker --context "$docker_context" network create "$network" >/dev/null
 network_created=1
@@ -193,6 +208,9 @@ proxy_ipv4="$(docker --context "$docker_context" container inspect \
 api_make integration/dev-local/check
 api_cleanup_required=1
 api_make integration/dev-local/up
+api_public_container="$(api_tools ps --quiet public-api)"
+api_runtime_image_id="$(docker --context "$docker_context" container inspect "$api_public_container" --format '{{.Image}}')"
+printf '%s\n' "Running API public container $api_public_container; runtime image $api_runtime_image_id; disposable source $api_projection_commit"
 if [ "${1:-job}" = nmrpeak ]; then
   # The demo account starts with only the HF entitlement. Grant CHF only in
   # this disposable API database through its existing authority operation.
@@ -210,6 +228,13 @@ result = ProjectAnalysisEntitlementGrantService(now=timezone.now, using="default
 assert result.outcome.value in {"enabled", "already_enabled"}
 '
 fi
+if [ "${1:-job}" = invitations ]; then
+  (
+    umask 077
+    api_tools run --rm --no-deps -T -e NMR_API_CANONICAL_AUTHORITY="$authority" tools shell --verbosity=0 \
+      -c "$(cat "$repo_root/tests/system/invitation-project-cases.py")" >"$credential_fixture_dir/user-invitation.txt"
+  )
+else
 # Exercise the generic key issuance used by invitations, independently of the
 # legacy development seed that creates the demo account and Project.
 (
@@ -260,7 +285,11 @@ issued = json.loads((root / "issued-invitation.json").read_text())
 (root / "issued-invitation.json").unlink()
 PYFIXTURE
 )
-chmod 0444 "$credential_fixture_dir/user-signing.private.json" "$credential_fixture_dir/user-invitation.txt"
+fi
+chmod 0444 "$credential_fixture_dir/user-invitation.txt"
+if [ "${1:-job}" != invitations ]; then
+  chmod 0444 "$credential_fixture_dir/user-signing.private.json"
+fi
 if [ "$browser_overlay" = tests.signed-job-browser.yml ] || [ "$browser_overlay" = tests.signed-nmrpeak-browser.yml ]; then
   install -m 0444 \
     "$api_repo/secrets/dev-local/providers/dev/signing.private.json" \
@@ -281,4 +310,16 @@ if [ "${1:-job}" = nmrpeak ]; then
   lifecycle_compose run --rm --no-deps -e NMR_SIGNED_NMRPEAK_SMOKE_PHASE=verify browser "$browser_test"
 else
   lifecycle_compose run --rm --no-deps browser "$browser_test"
+fi
+
+if [ "${1:-job}" = invitations ]; then
+  api_tools run --rm --no-deps -T tools shell --verbosity=0 -c '
+from nmr_api.security.persistence.models import Principal, Project, ProjectMembership
+assert ProjectMembership.objects.filter(principal__ref="principal:user:native-create", project__ref="project:user-native-create", role="owner").exists()
+assert ProjectMembership.objects.filter(principal__ref="principal:user:native-join", project__ref="project:user-demo", role="viewer").exists()
+assert not Project.objects.filter(ref="project:user-native-join").exists()
+assert not Principal.objects.filter(ref="principal:user:native-revoked").exists()
+assert not ProjectMembership.objects.filter(principal__ref="principal:user:native-revoked").exists()
+print("Native Project invitation effects verified: owner creation, viewer membership, no extra join Project, no revoked-invitation account or grant.")
+'
 fi

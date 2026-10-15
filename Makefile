@@ -234,21 +234,24 @@ help:
 		'  make tests/repo-checks                       Run repository posture checks.' \
 		'  make tests/browser                           Exercise production browser boundaries and dev/web molecule rendering.' \
 		'  make tests/browser/startup                   Load both workspaces through the real Vite source graph.' \
+		'  make tests/signed-invitation-projects CANDIDATE_API_REVISION=<commit>  Qualify native Project create/join invitations and rejection.' \
 		'  make tests/signed-job-lifecycle              Exercise one real signed Job lifecycle in Chromium against an ephemeral API.' \
 		'  make tests/signed-nmrpeak-failure NMRPEAK_PROVIDER_IMAGE=<image>  Exercise HF and CHF FAILs through a disposable signed API.' \
 		'  make tests/signed-upload-lifecycle           Prove browser Upload transfer and recovery against a disposable API and store.' \
+		'  Candidate API: add CANDIDATE_API_REVISION=<commit> NMR_API_REPO=<path> to a signed lifecycle target.' \
+		'  Without CANDIDATE_API_REVISION, signed lifecycle tests use the verified bundled API fixture.' \
 		'  make tests/api-fixture/check                 Verify the bundled API system-test dependency.' \
 		'  make tests/api-fixture/update API_REVISION=<commit>  Refresh it from NMR_API_REPO using committed source only.' \
 		'  make tests/depiction-references/update       Regenerate browser-rendered molecule images for review.' \
 		'  make tests/integration-runtime               Rehearse all edge-wizard lanes on Docker.' \
-		'  make api-contract/check-from-api-repo        Check the API snapshot against ../nmr-api-v1 HEAD.' \
+		'  make api-contract/check-from-api-repo        Compare source documents with ../nmr-api-v1 HEAD; this does not establish compatibility.' \
 		'  make api-contract/check-generated            Check generated client contract artifacts.' \
 		'  make runtime/compose/check                    Check rendered runtime Compose lanes.' \
 		'' \
 		'Inputs and images:' \
 		'  make docker/base-images/pull                 Pull pinned base images.' \
 		'  make npm-deps/update-package-lock            Refresh app/package-lock.json through the npm proxy.' \
-		'  make api-contract/update-from-api-repo       Refresh the API snapshot from ../nmr-api-v1.' \
+		'  make api-contract/update-from-api-repo       Deliberately update the pinned client dependency from ../nmr-api-v1 for review.' \
 		'  make api-contract/generate                   Refresh generated client contract artifacts.' \
 		'  make npm-deps/image/build-from-package-lock  Build $(NPM_DEPS_IMAGE).' \
 		'  make npm-deps/images/prune                    Remove unused obsolete dependency images.' \
@@ -504,7 +507,7 @@ runtime/compose/check:
 		config --format json >"$$rendered_configs/depiction.json"; \
 	$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
 		config --format json >"$$rendered_configs/depiction-update.json"; \
-	for scenario in job upload; do \
+	for scenario in job upload invitation nmrpeak; do \
 		NMR_SIGNED_JOB_LIFECYCLE_NETWORK=nmr_gui_signed_probe \
 		NMR_SIGNED_JOB_LIFECYCLE_ORIGIN=https://nmr-lifecycle.test:8443 \
 		NMR_SIGNED_JOB_LIFECYCLE_CERTIFICATE="$$rendered_configs/tls.crt" \
@@ -513,6 +516,7 @@ runtime/compose/check:
 		NMR_SIGNED_JOB_LIFECYCLE_USER_CREDENTIAL="$$rendered_configs/user.json" \
 		NMR_SIGNED_JOB_LIFECYCLE_PROVIDER_CREDENTIAL="$$rendered_configs/provider.json" \
 		NMR_SIGNED_JOB_LIFECYCLE_SIGN_REQUEST_EXAMPLE="$$rendered_configs/sign-request.js" \
+		NMR_SIGNED_NMRPEAK_SMOKE_DIRECTORY="$$rendered_configs/smoke" \
 		$(TESTS_BROWSER_ENV) $(DOCKER_COMPOSE) -p nmr-gui-signed-lifecycle-shape \
 			-f docker/compose/tests.signed-job-lifecycle.yml \
 			-f "docker/compose/tests.signed-$$scenario-browser.yml" \
@@ -1024,6 +1028,9 @@ _tests/browser/startup: guard-docker-base-images/browser-present _web/image/buil
 	@$(MAKE) --no-print-directory guard-project-ownership/browser
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/browser/production BROWSER_TEST_ARGUMENTS=tests/e2e/workspace-dev-startup.test.mjs)
 
+tests/signed-invitation-projects:
+	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/signed-invitation-projects)
+
 tests/signed-job-lifecycle:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/signed-job-lifecycle)
 
@@ -1070,11 +1077,19 @@ tests/api-fixture/update:
 tests/signed-upload-lifecycle:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/signed-upload-lifecycle)
 
+_tests/signed-invitation-projects: SIGNED_LIFECYCLE_SCENARIO = invitations
 _tests/signed-job-lifecycle: SIGNED_LIFECYCLE_SCENARIO = job
 _tests/signed-nmrpeak-failure: SIGNED_LIFECYCLE_SCENARIO = nmrpeak
 _tests/signed-upload-lifecycle: SIGNED_LIFECYCLE_SCENARIO = upload
-_tests/signed-job-lifecycle _tests/signed-nmrpeak-failure _tests/signed-upload-lifecycle: guard-docker-base-images/browser-present
-	python3 -I -B tests/system/api-fixture.py check
+_tests/signed-job-lifecycle _tests/signed-nmrpeak-failure _tests/signed-upload-lifecycle _tests/signed-invitation-projects: private export NMR_API_CANDIDATE_REVISION := $(value CANDIDATE_API_REVISION)
+_tests/signed-job-lifecycle _tests/signed-nmrpeak-failure _tests/signed-upload-lifecycle _tests/signed-invitation-projects: private export NMR_API_CANDIDATE_REPOSITORY := $(NMR_API_REPO)
+_tests/signed-job-lifecycle _tests/signed-nmrpeak-failure _tests/signed-upload-lifecycle _tests/signed-invitation-projects: guard-docker-base-images/browser-present
+	@if [ "$(origin CANDIDATE_API_REVISION)" != undefined ]; then \
+		if [ "$(origin CANDIDATE_API_REVISION)" != 'command line' ] || [ -z "$$NMR_API_CANDIDATE_REVISION" ]; then \
+			printf '%s\n' 'CANDIDATE_API_REVISION must be a nonempty Make command-line assignment.' >&2; exit 2; \
+		fi; \
+	fi
+	@test "$(SIGNED_LIFECYCLE_SCENARIO)" != invitations || test -n "$$NMR_API_CANDIDATE_REVISION" || { echo 'Native Project invitation qualification requires CANDIDATE_API_REVISION=<commit>.' >&2; exit 2; }
 	$(MAKE) --no-print-directory _web/image/build-from-source
 	@$(ENSURE_NPM_DEPS_IMAGE); \
 	DOCKER_BASE_IMAGE_PLAYWRIGHT='$(DOCKER_BASE_IMAGE_PLAYWRIGHT)' \
@@ -1214,8 +1229,6 @@ _integration/dev/down-with-runtime-lock:
 
 _integration/web/down-with-runtime-lock:
 	$(call RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK,web-runtime,_integration/web/down)
-
-$(INTEGRATION_CHECK_TARGETS): api-contract/check-from-api-repo
 
 _integration/dev-local/check: guard-integration-topology/dev-local guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff guard-integration-npm-deps-inputs
 	$(call CHECK_INTEGRATION_ADMISSION,dev-local,$(DEV_LOCAL_COMPOSE),$(DEV_LOCAL_COMPOSE_PROJECT),dev,nmr-gui-dev-local,dev-local)
@@ -1802,6 +1815,8 @@ api-contract/check-from-api-repo:
 		fi; \
 	fi; \
 	if [ "$$contracts_differ" -ne 0 ]; then \
-		printf '%s\n' 'Run make api-contract/update-from-api-repo to refresh the snapshots.' >&2; \
+		printf '%s\n' 'Source documents differ. Inspect the differences; use make api-contract/update-from-api-repo when deliberately updating the pinned client dependency.' >&2; \
 		exit 1; \
 	fi
+
+.PHONY: tests/signed-invitation-projects _tests/signed-invitation-projects

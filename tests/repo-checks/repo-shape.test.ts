@@ -727,6 +727,7 @@ describe("repository shape", () => {
       "tests.live-nmrpeak.yml",
       "tests.prod-shaped.yml",
       "tests.repo-checks.yml",
+      "tests.signed-invitation-browser.yml",
       "tests.signed-job-browser.yml",
       "tests.signed-job-lifecycle.yml",
       "tests.signed-nmrpeak-browser.yml",
@@ -1206,10 +1207,10 @@ describe("repository shape", () => {
       "_integration/dev/check",
       "_integration/web/check"
     ]);
-    expect(
-      makePrerequisiteWordsForTarget(makefile, "$(INTEGRATION_CHECK_TARGETS)")
-    ).toEqual(["api-contract/check-from-api-repo"]);
+    expect(makefile).not.toMatch(/^\$\(INTEGRATION_CHECK_TARGETS\):[^\n]*api-contract\/check-from-api-repo/m);
     for (const target of makeVariableWords(makefile, "INTEGRATION_CHECK_TARGETS")) {
+      expect(makePrerequisiteWordsForTarget(makefile, target))
+        .not.toContain("api-contract/check-from-api-repo");
       expect(makeRecipeLinesForTarget(makefile, target).join("\n").match(
         /\$\(call CHECK_INTEGRATION_ADMISSION,/g
       )).toHaveLength(1);

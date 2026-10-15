@@ -468,8 +468,8 @@ Checklist:
 - [x] Keep the refresh and comparison operations distinct: the write lane is
       `make api-contract/update-from-api-repo`; the no-write comparison lane is
       `make api-contract/check-from-api-repo`.
-- [x] Add contract drift checking once sibling discovery routes make drift a
-      demonstrated integration risk.
+- [x] Add explicit document-difference checking. Automatic sibling equality
+      was retired by notes/011_pinned_client_api_compatibility_20261015.txt.
 - [x] Read comparison bytes directly from sibling `HEAD`; do not make ordinary
       repo checks depend on a sibling checkout.
 

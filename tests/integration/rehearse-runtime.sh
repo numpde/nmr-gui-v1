@@ -147,16 +147,16 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# Runtime lifecycle is a GUI-local concern. Admission still receives an
-# immutable Git source, but cross-repository drift remains the responsibility
-# of the explicit contract check and the coordinator that supplies the real API
-# checkout.
+# The synthetic sibling is used only by explicit contract-refresh checks.
+# GUI admission must remain independent of this checkout and its documents.
 api_repo="$(mktemp -d)"
 mkdir -p \
   "$api_repo/nmr_api/public/openapi" \
   "$api_repo/nmr_api/security/user_private_signing_schema"
 cp api-contract/nmr_api_public.v1.json \
   "$api_repo/nmr_api/public/openapi/openapi.v1.json"
+cp api-contract/user_private_signing.v1.schema.json \
+  "$api_repo/nmr_api/security/user_private_signing_schema/user_private_signing.v1.schema.json"
 cp api-contract/user_private_signing.v2.schema.json \
   "$api_repo/nmr_api/security/user_private_signing_schema/user_private_signing.v2.schema.json"
 git -C "$api_repo" init --quiet --initial-branch=main
@@ -190,6 +190,33 @@ for lane in dev-local dev web; do
   NMR_TOPOLOGY="$lane" run_make "integration/$lane/check"
 done
 assert_admission_left_no_daemon_state
+
+for lane in dev-local dev web; do
+  NMR_TOPOLOGY="$lane" run_make NMR_API_REPO="$api_repo/absent" "integration/$lane/check"
+done
+python3 - "$api_repo/nmr_api/public/openapi/openapi.v1.json" <<'PYCONTRACT'
+import json
+from pathlib import Path
+import sys
+path = Path(sys.argv[1])
+document = json.loads(path.read_text())
+document["components"]["schemas"]["ProviderExecutionFailureV1"]["description"] += " Documentation-only sibling change."
+document["paths"]["/v1/unrelated-capability"] = {"get": {"operationId": "unrelatedCapability", "responses": {"204": {"description": "Unrelated capability"}}}}
+path.write_text(json.dumps(document))
+PYCONTRACT
+git -C "$api_repo" add --all
+git -C "$api_repo" -c user.name=nmr-gui-runtime-rehearsal \
+  -c user.email=nmr-gui-runtime-rehearsal@example.invalid \
+  commit --quiet -m 'Change sibling documents without changing the pinned GUI client'
+for lane in dev-local dev web; do
+  NMR_TOPOLOGY="$lane" run_make "integration/$lane/check"
+done
+assert_admission_left_no_daemon_state
+cp api-contract/nmr_api_public.v1.json "$api_repo/nmr_api/public/openapi/openapi.v1.json"
+git -C "$api_repo" add --all
+git -C "$api_repo" -c user.name=nmr-gui-runtime-rehearsal \
+  -c user.email=nmr-gui-runtime-rehearsal@example.invalid \
+  commit --quiet -m 'Restore sibling fixture for explicit refresh tests'
 
 DOCKER_CONTEXT="$context" docker network create "$network" >/dev/null
 
