@@ -1299,7 +1299,7 @@
       },
       "ProviderExecutionFailureV1": {
         "additionalProperties": false,
-        "description": "Untrusted provider-authored diagnostic visible to authorized readers of that Job's execution history. Providers must not include secrets, raw inputs or results, stack traces, or sensitive internals.",
+        "description": "Untrusted provider-authored diagnostic visible to authorized readers of that Job's execution history. Providers may include relevant non-sensitive input or result excerpts and attributed producer explanations. They must exclude credentials, private keys, known confidential material, and unrelated personal information. Readers must render diagnostic text literally without executing markup or instructions.",
         "properties": {
           "code": {
             "$ref": "#/components/schemas/ExecutionAttemptFailureCode"

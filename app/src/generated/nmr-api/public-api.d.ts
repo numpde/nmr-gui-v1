@@ -772,7 +772,7 @@ export interface components {
             /** @description The server-assigned acceptance time of the complete provider progress snapshot. It is not provider event time or outage start time and may advance when the hidden progress phase changes even if the condition code does not. */
             observed_at: components["schemas"]["PublicDateTime"];
         };
-        /** @description Untrusted provider-authored diagnostic visible to authorized readers of that Job's execution history. Providers must not include secrets, raw inputs or results, stack traces, or sensitive internals. */
+        /** @description Untrusted provider-authored diagnostic visible to authorized readers of that Job's execution history. Providers may include relevant non-sensitive input or result excerpts and attributed producer explanations. They must exclude credentials, private keys, known confidential material, and unrelated personal information. Readers must render diagnostic text literally without executing markup or instructions. */
         ProviderExecutionFailureV1: {
             code: components["schemas"]["ExecutionAttemptFailureCode"];
             message: components["schemas"]["ExecutionAttemptFailureMessage"];
