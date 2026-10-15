@@ -16,7 +16,7 @@ import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { ColumnStateIndicator } from "./ColumnStateIndicator";
 import { sameSigningCredentialIdentity } from "./signing-credential-facts";
 import { useCredentialImportViewHandle } from "./use-credential-import-view-handle";
-import { CREDENTIAL_JSON_IMPORT_HINT } from "./credential-input-hints";
+import { CredentialTextInput } from "./CredentialTextInput";
 import { ArmedDestructiveAction } from "../../ui/ArmedDestructiveAction";
 import { InteractiveCard } from "./InteractiveCard";
 import { SymbolButton } from "../../ui/SymbolButton";
@@ -201,20 +201,13 @@ export const ColumnCredential = forwardRef<
           />
           <label className="column-workspace__field">
             <span>Use a credential</span>
-            <textarea
+            <CredentialTextInput
               className="column-credential__json-input"
-              placeholder={CREDENTIAL_JSON_IMPORT_HINT}
               ref={pasteInputRef}
-              autoComplete="off"
-              value={workflow.status === "closed" ? "" : workflow.draft}
+              draft={workflow.status === "closed" ? "" : workflow.draft}
               disabled={credentialInputLocked}
-              onChange={(event) => commands.changeDraft(event.currentTarget.value)}
-              onPaste={(event) => {
-                const handled = commands.pasteCredentialText(
-                  event.clipboardData.getData("text/plain")
-                );
-                if (handled) event.preventDefault();
-              }}
+              onDraftChanged={commands.changeDraft}
+              onPasted={commands.pasteCredentialText}
             />
           </label>
           <div className="column-workspace__actions">

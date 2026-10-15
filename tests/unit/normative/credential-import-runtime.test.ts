@@ -14,7 +14,8 @@ import {
   createCredentialSessionController
 } from "../../../src/features/workspace/credential-session-controller";
 import {
-  CLIENT_SIGNING_CREDENTIAL_ID
+  CLIENT_SIGNING_CREDENTIAL_ID,
+  CLIENT_SIGNING_JSON
 } from "../helpers/client-signing-credential";
 
 function imported(): ImportedSigningCredential {
@@ -144,6 +145,17 @@ describe("credential import runtime", () => {
     expect(effects.importClientSigningJson).not.toHaveBeenCalled();
   });
 
+  it("retains implausible pasted or typed text without attempting an import", () => {
+    const { runtime, controller, effects } = setup();
+    expect(runtime.paste("{")).toBe(true);
+    expect(controller.read().importWorkflow).toEqual({ status: "editing", draft: "{" });
+    runtime.submitDraft();
+    runtime.editDraft("{}");
+    runtime.submitDraft();
+    expect(effects.importClientSigningJson).not.toHaveBeenCalled();
+    expect(effects.retainImportedCredential).not.toHaveBeenCalled();
+  });
+
   it("handles one valid paste and applies success consequences in order", async () => {
     const { runtime, effects } = setup();
     const order: string[] = [];
@@ -156,7 +168,7 @@ describe("credential import runtime", () => {
       order.push("retention");
     });
 
-    expect(runtime.paste("credential-json")).toBe(true);
+    expect(runtime.paste(CLIENT_SIGNING_JSON)).toBe(true);
     await vi.waitFor(() => {
       expect(effects.retainImportedCredential).toHaveBeenCalledOnce();
     });
@@ -169,7 +181,7 @@ describe("credential import runtime", () => {
     const { runtime, effects } = setup();
     effects.importClientSigningJson.mockReturnValue(new Promise(() => {}));
 
-    expect(runtime.editDraft("credential-json")).toBe(true);
+    expect(runtime.editDraft(CLIENT_SIGNING_JSON)).toBe(true);
     runtime.submitDraft();
     runtime.submitDraft();
 
@@ -182,11 +194,11 @@ describe("credential import runtime", () => {
       new Error("private PEM and parser internals")
     );
 
-    runtime.paste("inspectable draft");
+    runtime.paste(CLIENT_SIGNING_JSON);
     await vi.waitFor(() => {
       expect(controller.read().importWorkflow).toEqual({
         status: "editing",
-        draft: "inspectable draft",
+        draft: CLIENT_SIGNING_JSON,
         error: "An unexpected error prevented credential loading. Try importing it again. If the problem continues, contact the workspace operator."
       });
     });
@@ -199,7 +211,7 @@ describe("credential import runtime", () => {
     const approved = new ClientSigningImportError("invalid-document");
     effects.importClientSigningJson.mockRejectedValue(approved);
 
-    runtime.paste("invalid document");
+    runtime.paste(CLIENT_SIGNING_JSON);
 
     await vi.waitFor(() => {
       expect(controller.read().importWorkflow).toMatchObject({
@@ -212,14 +224,14 @@ describe("credential import runtime", () => {
     const success = deferred<ImportedSigningCredential>();
     const first = setup();
     first.effects.importClientSigningJson.mockReturnValue(success.promise);
-    first.runtime.paste("first");
+    first.runtime.paste(CLIENT_SIGNING_JSON);
     first.controller.cancelImport();
     success.resolve(imported());
 
     const failure = deferred<ImportedSigningCredential>();
     const second = setup();
     second.effects.importClientSigningJson.mockReturnValue(failure.promise);
-    second.runtime.paste("second");
+    second.runtime.paste(CLIENT_SIGNING_JSON);
     second.controller.cancelImport();
     failure.reject(new Error("stale private failure"));
     await Promise.allSettled([success.promise, failure.promise]);
@@ -237,7 +249,7 @@ describe("credential import runtime", () => {
     const pending = deferred<ImportedSigningCredential>();
     const { controller, runtime, effects, capabilities } = setup();
     effects.importClientSigningJson.mockReturnValue(pending.promise);
-    runtime.paste("pending");
+    runtime.paste(CLIENT_SIGNING_JSON);
 
     runtime.detach();
     runtime.attach(capabilities());
@@ -255,7 +267,7 @@ describe("credential import runtime", () => {
     const pending = deferred<ImportedSigningCredential>();
     const { controller, runtime, effects, capabilities } = setup();
     effects.importClientSigningJson.mockReturnValue(pending.promise);
-    runtime.paste("pending");
+    runtime.paste(CLIENT_SIGNING_JSON);
 
     runtime.detach();
     runtime.attach(capabilities());
@@ -265,7 +277,7 @@ describe("credential import runtime", () => {
 
     expect(controller.read().importWorkflow).toEqual({
       status: "importing",
-      draft: "pending"
+      draft: CLIENT_SIGNING_JSON
     });
     expect(effects.applyCredentialSessionChange).not.toHaveBeenCalled();
     expect(effects.retainImportedCredential).not.toHaveBeenCalled();

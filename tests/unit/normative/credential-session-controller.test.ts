@@ -11,7 +11,8 @@ import {
   type AdmittedSigningCredential
 } from "../../../src/features/workspace/credential-session-controller";
 import {
-  CLIENT_SIGNING_CREDENTIAL_ID
+  CLIENT_SIGNING_CREDENTIAL_ID,
+  CLIENT_SIGNING_JSON
 } from "../helpers/client-signing-credential";
 
 const signingKey = Object.freeze({}) as CryptoKey;
@@ -59,11 +60,11 @@ describe("CredentialSessionController", () => {
     expect(controller.openImport()).toEqual({ status: "editing", draft: "" });
     expect(controller.openImport()).toBeUndefined();
     controller.rejectOpenImport("Invalid credential.");
-    expect(controller.editImportDraft("replacement")).toEqual({
+    expect(controller.editImportDraft(CLIENT_SIGNING_JSON)).toEqual({
       status: "editing",
-      draft: "replacement"
+      draft: CLIENT_SIGNING_JSON
     });
-    expect(controller.draftForSubmission()).toBe("replacement");
+    expect(controller.draftForSubmission()).toBe(CLIENT_SIGNING_JSON);
   });
 
   it("installs one branded credential and advances revision atomically", () => {

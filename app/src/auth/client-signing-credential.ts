@@ -68,6 +68,17 @@ export type ImportedSigningCredential = Readonly<{
 
 export type ClientSigningSubtleCrypto = Ed25519CredentialSubtleCrypto;
 
+export function clientSigningDocumentHasExpectedShape(jsonText: string): boolean {
+  if (!clientSigningDocumentFitsByteLimit(jsonText)) return false;
+  try {
+    validateClientSigningDocument(parseJsonDocument(jsonText));
+    return true;
+  } catch (error) {
+    if (error instanceof ClientSigningImportError) return false;
+    throw error;
+  }
+}
+
 export async function importClientSigningJson(
   jsonText: ByteBoundedClientSigningDocumentText,
   subtle: ClientSigningSubtleCrypto | null = globalThis.crypto?.subtle ?? null

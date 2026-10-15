@@ -9,6 +9,7 @@ import {
 import { principalRef } from "../helpers/public-api-refs";
 import {
   CLIENT_SIGNING_CREDENTIAL_ID,
+  CLIENT_SIGNING_JSON,
   credentialRef
 } from "../helpers/client-signing-credential";
 import type { SigningCredentialFacts } from "../../../src/features/workspace/signing-credential-facts";
@@ -74,28 +75,28 @@ describe("signingPanelModel", () => {
   it("projects empty editing, failed editing, and importing workflows", () => {
     expect(model(
       { status: "session-only" },
-      { status: "editing", draft: "credential-json" },
+      { status: "editing", draft: CLIENT_SIGNING_JSON },
       null
     )).toMatchObject({
       credentialStatus: "Choose a JSON file or paste a credential.",
-      credentialJsonDraft: "credential-json",
+      credentialJsonDraft: CLIENT_SIGNING_JSON,
       importError: null,
       importDraftSubmittable: true,
       importing: false
     });
     expect(model(
       { status: "session-only" },
-      { status: "editing", draft: "credential-json", error: "Import failed." }
+      { status: "editing", draft: CLIENT_SIGNING_JSON, error: "Import failed." }
     )).toMatchObject({
       importError: "Import failed.",
-      importDraftSubmittable: false
+      importDraftSubmittable: true
     });
     expect(model(
       { status: "session-only" },
-      { status: "importing", draft: "credential-json" }
+      { status: "importing", draft: CLIENT_SIGNING_JSON }
     )).toMatchObject({
       importing: true,
-      credentialJsonDraft: "credential-json",
+      credentialJsonDraft: CLIENT_SIGNING_JSON,
       importError: null,
       importDraftSubmittable: false
     });

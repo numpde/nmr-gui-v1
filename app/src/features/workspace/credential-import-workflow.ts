@@ -1,3 +1,10 @@
+import { clientSigningDocumentHasExpectedShape } from "../../auth/client-signing-credential";
+
+export function credentialImportDraftShape(draft: string): "empty" | "invalid" | "plausible" {
+  if (draft.trim() === "") return "empty";
+  return clientSigningDocumentHasExpectedShape(draft) ? "plausible" : "invalid";
+}
+
 export type CredentialImportWorkflow =
   | Readonly<{ status: "closed" }>
   | Readonly<{
@@ -85,8 +92,7 @@ export function credentialImportDraftForSubmission(
   workflow: CredentialImportWorkflow
 ): string | undefined {
   return workflow.status === "editing" &&
-      workflow.error === undefined &&
-      workflow.draft !== ""
+      credentialImportDraftShape(workflow.draft) === "plausible"
     ? workflow.draft
     : undefined;
 }

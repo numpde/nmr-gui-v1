@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES,
   clientSigningDocumentFitsByteLimit,
+  clientSigningDocumentHasExpectedShape,
   importClientSigningJson,
   type ByteBoundedClientSigningDocumentText,
   type ImportedSigningCredential
@@ -16,6 +17,30 @@ const EXPECTED_FINGERPRINT =
   "oFCDfYUHBYLM9zlLCYiEfMMSy4glm4lImfbyOc8XkaU";
 
 describe("client signing credential import", () => {
+  it("recognizes supported credential shapes without treating structure as usable keys", async () => {
+    expect(clientSigningDocumentHasExpectedShape(clientSigningJson())).toBe(true);
+    expect(clientSigningDocumentHasExpectedShape(clientSigningJson({
+      schema_id: "nmr.user.private_signing_credential.v1",
+      credential_ref: "credential:user:test-user:initial"
+    }))).toBe(true);
+    const badKey = clientSigningJson({ private_key_pkcs8_pem: "not a PEM key" });
+    expect(clientSigningDocumentHasExpectedShape(badKey)).toBe(true);
+    await expect(importClientSigningJson(badKey)).rejects.toMatchObject({ kind: "malformed-pem" });
+  });
+
+  it.each([
+    "", " ", "{", "{}", "[]", "null",
+    clientSigningJson({ schema_id: "unknown" }),
+    clientSigningJson({ algorithm: "rsa" }),
+    clientSigningJson({ private_key_pkcs8_pem: undefined }),
+    clientSigningJson({ principal_ref: "not a principal" }),
+    clientSigningJson({ public_key_spki_der_b64: "!" }),
+    clientSigningJson().replace('"algorithm":"ed25519"', '"algorithm":"ed25519","algorithm":"ed25519"'),
+    `${clientSigningJson()}${" ".repeat(CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES)}`
+  ])("does not recognize malformed, incomplete or unsupported input (%#)", (text) => {
+    expect(clientSigningDocumentHasExpectedShape(text)).toBe(false);
+  });
+
   it("accepts v1 without renaming its credential and rejects mismatched accounts", async () => {
     await expect(importClientSigningJson(clientSigningJson({
       schema_id: "nmr.user.private_signing_credential.v1",

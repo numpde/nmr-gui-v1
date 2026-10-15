@@ -88,6 +88,18 @@ function panelActions(
 afterEach(cleanup);
 
 describe("SigningPanel", () => {
+  it("checks the resulting text when paste replaces a selection", () => {
+    const pasted = vi.fn(() => true);
+    render(<SigningPanel
+      model={panelModel({ importOpen: true, credentialJsonDraft: "prefix OLD suffix" })}
+      actions={panelActions({ onCredentialTextPasted: pasted })}
+    />);
+    const input = screen.getByLabelText("Use a credential") as HTMLTextAreaElement;
+    input.setSelectionRange(7, 10);
+    fireEvent.paste(input, { clipboardData: { getData: () => "NEW" } });
+    expect(pasted).toHaveBeenCalledWith("prefix NEW suffix");
+  });
+
   it("renders admitted credential facts without private key material", () => {
     const { container } = render(
       <SigningPanel model={panelModel()} actions={panelActions()} />

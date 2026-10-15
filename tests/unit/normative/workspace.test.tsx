@@ -511,9 +511,10 @@ describe("Workspace credential and signed workflows", () => {
       .toBeTruthy();
   });
 
-  it("retains invalid pasted JSON for inspection and correction", async () => {
+  it("retains invalid pasted JSON without attempting import", async () => {
     const user = userEvent.setup();
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} />);
+    const importClientSigningJson = vi.fn(importClientSigningJsonImpl);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ importClientSigningJson }} />);
     const credentialJson = screen.getByLabelText(
       "Use a credential"
     ) as HTMLTextAreaElement;
@@ -521,9 +522,10 @@ describe("Workspace credential and signed workflows", () => {
 
     await user.paste("not-json");
 
-    await waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toMatch(/could not be loaded|prevented credential loading/);
-    });
+    expect(importClientSigningJson).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(credentialJson.getAttribute("aria-invalid")).toBe("true");
+    expect((screen.getByRole("button", { name: "Import typed JSON" }) as HTMLButtonElement).disabled).toBe(true);
     expect(credentialJson.value).toBe("not-json");
     expect(document.activeElement).toBe(credentialJson);
   });
@@ -684,7 +686,8 @@ describe("Workspace credential and signed workflows", () => {
     await user.type(screen.getByLabelText("Use a credential"), "not-json");
     await user.click(screen.getByRole("button", { name: "Import typed JSON" }));
 
-    expect(screen.getByRole("alert").textContent).toMatch(/could not be loaded|prevented credential loading/);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByLabelText("Use a credential").getAttribute("aria-invalid")).toBe("true");
     expect((screen.getByLabelText("Use a credential") as HTMLTextAreaElement).value)
       .toBe("not-json");
     expect(screen.getByText("principal:user:test-user")).toBeTruthy();
@@ -876,7 +879,7 @@ describe("Workspace credential and signed workflows", () => {
       />
     );
 
-    await user.type(screen.getByLabelText("Use a credential"), "secret PEM text");
+    fireEvent.change(screen.getByLabelText("Use a credential"), { target: { value: CREDENTIAL_JSON } });
     await user.click(screen.getByRole("button", { name: "Import typed JSON" }));
 
     await waitFor(() => {
@@ -888,7 +891,7 @@ describe("Workspace credential and signed workflows", () => {
     });
     expect(screen.getByRole("alert").textContent).not.toContain("secret PEM text");
     expect((screen.getByLabelText("Use a credential") as HTMLTextAreaElement).value)
-      .toBe("secret PEM text");
+      .toBe(CREDENTIAL_JSON);
   });
 
   it("cancels a pending import and ignores its eventual result", async () => {
@@ -905,7 +908,7 @@ describe("Workspace credential and signed workflows", () => {
       />
     );
 
-    await user.type(screen.getByLabelText("Use a credential"), "pending");
+    fireEvent.change(screen.getByLabelText("Use a credential"), { target: { value: CREDENTIAL_JSON } });
     await user.click(screen.getByRole("button", { name: "Import typed JSON" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
@@ -975,7 +978,7 @@ describe("Workspace credential and signed workflows", () => {
       />
     );
 
-    await user.type(screen.getByLabelText("Use a credential"), "pending");
+    fireEvent.change(screen.getByLabelText("Use a credential"), { target: { value: CREDENTIAL_JSON } });
     await user.click(screen.getByRole("button", { name: "Import typed JSON" }));
     await waitFor(() => {
       expect(importClientSigningJson).toHaveBeenCalledTimes(1);

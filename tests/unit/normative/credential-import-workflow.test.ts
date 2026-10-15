@@ -5,14 +5,29 @@ import {
   completeCredentialImport,
   credentialImportIsOpen,
   credentialImportIsRunning,
+  credentialImportDraftForSubmission,
+  credentialImportDraftShape,
   editCredentialImportDraft,
   failCredentialImport,
   openCredentialImport,
   rejectCredentialImportDraft,
   startCredentialImport
 } from "../../../src/features/workspace/credential-import-workflow";
+import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
 
 describe("credential-import workflow", () => {
+  it("admits only plausible drafts and allows retry after an import failure", () => {
+    for (const draft of ["", " ", "{", "{}", "not-json"]) {
+      expect(credentialImportDraftForSubmission({ status: "editing", draft })).toBeUndefined();
+    }
+    expect(credentialImportDraftShape(" \n")).toBe("empty");
+    expect(credentialImportDraftShape("{")).toBe("invalid");
+    expect(credentialImportDraftShape(CLIENT_SIGNING_JSON)).toBe("plausible");
+    expect(credentialImportDraftForSubmission({
+      status: "editing", draft: CLIENT_SIGNING_JSON, error: "Browser import failed."
+    })).toBe(CLIENT_SIGNING_JSON);
+  });
+
   it("retains a failed document for inspection and clears the error on edit", () => {
     const editing = openCredentialImport();
     const importing = startCredentialImport(editing, "not-json");

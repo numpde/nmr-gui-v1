@@ -13,7 +13,7 @@ import type {
 } from "./credential-import-view";
 import { useCredentialImportViewHandle } from "./use-credential-import-view-handle";
 
-import { CREDENTIAL_JSON_IMPORT_HINT } from "./credential-input-hints";
+import { CredentialTextInput } from "./CredentialTextInput";
 
 function rememberedCredentialValue(credential: SigningCredentialFacts): string {
   return `${credential.credentialId}\n${credential.publicKeyFingerprint}`;
@@ -259,22 +259,13 @@ export const SigningPanel = forwardRef<
           <div className="paste-import">
             <label className="preview-block" htmlFor="credential-json">
               <span>Use a credential</span>
-              <textarea
+              <CredentialTextInput
                 id="credential-json"
                 ref={pasteInputRef}
-                autoComplete="off"
-                placeholder={CREDENTIAL_JSON_IMPORT_HINT}
-                value={credentialJsonDraft}
-                onChange={(event) => {
-                  actions.onDraftChanged(event.currentTarget.value);
-                }}
-                onPaste={(event) => {
-                  const handled = actions.onCredentialTextPasted(
-                    event.clipboardData.getData("text/plain")
-                  );
-                  if (handled) event.preventDefault();
-                }}
+                draft={credentialJsonDraft}
                 disabled={importing || credentialChangeLocked}
+                onDraftChanged={actions.onDraftChanged}
+                onPasted={actions.onCredentialTextPasted}
               />
             </label>
             <div className="credential-actions">

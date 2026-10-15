@@ -2,6 +2,7 @@ import {
   CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES,
   ClientSigningImportError,
   clientSigningDocumentFitsByteLimit,
+  clientSigningDocumentHasExpectedShape,
   type ByteBoundedClientSigningDocumentText,
   type ImportedSigningCredential
 } from "../../auth/client-signing-credential";
@@ -209,7 +210,9 @@ export function createCredentialImportRuntime(
   function paste(jsonText: string): boolean {
     if (jsonText === "" || admittedCapabilities() === null) return false;
     if (controller.read().importWorkflow.status !== "editing") return false;
-    if (editDraft(jsonText)) void importText(jsonText);
+    if (editDraft(jsonText) && clientSigningDocumentHasExpectedShape(jsonText)) {
+      void importText(jsonText);
+    }
     return true;
   }
 
