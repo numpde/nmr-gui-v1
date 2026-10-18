@@ -70,7 +70,7 @@ export function columnJobProviderSelection(
   }));
 
   const cards = !directoryApplicable
-    ? selectionCards(providerDirectory.providers, intended)
+    ? directoryCards(providerDirectory.providers, intended)
     : editor.kind === "draft"
       ? draftCards(
           availableProviders,
@@ -185,13 +185,15 @@ function draftCards(
 }
 
 function directoryCards(
-  providers: readonly AnalysisProviderListItem[]
+  providers: readonly AnalysisProviderListItem[],
+  selection: readonly ProviderSelectionDisplayItem[] | null = null
 ): readonly ColumnProviderCard[] {
+  const selectedRefs = selection === null ? null : refs(selection);
   return providers.map((provider) => ({
     providerRef: provider.providerRef,
     provider,
     label: provider.displayName,
-    selected: null,
+    selected: selectedRefs?.has(provider.providerRef) ?? null,
     editable: false,
     editDisabled: true
   }));
@@ -201,18 +203,7 @@ function selectionCards(
   providers: readonly AnalysisProviderListItem[],
   selection: readonly ProviderSelectionDisplayItem[] | null
 ): readonly ColumnProviderCard[] {
-  const selectedRefs = selection === null ? null : refs(selection);
-  const cards = new Map<ProviderRef, ColumnProviderCard>();
-  for (const provider of providers) {
-    cards.set(provider.providerRef, {
-      providerRef: provider.providerRef,
-      provider,
-      label: provider.displayName,
-      selected: selectedRefs?.has(provider.providerRef) ?? null,
-      editable: false,
-      editDisabled: true
-    });
-  }
+  const cards = new Map(directoryCards(providers, selection).map(card => [card.providerRef, card]));
   for (const selected of selection ?? []) {
     if (cards.has(selected.providerRef)) continue;
     cards.set(selected.providerRef, {

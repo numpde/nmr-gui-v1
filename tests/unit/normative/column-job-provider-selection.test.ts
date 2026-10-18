@@ -181,13 +181,41 @@ describe("columnJobProviderSelection", () => {
     });
   });
 
-  it("keeps known Job membership on a different Analysis directory", () => {
+  it.each([
+    {
+      scenario: "empty directory",
+      providers: [],
+      currentProviderRefs: [ADVERTISED.providerRef, UNADVERTISED]
+    },
+    {
+      scenario: "directory disjoint from the saved selection",
+      providers: [ADVERTISED],
+      currentProviderRefs: [UNADVERTISED]
+    },
+    {
+      scenario: "directory partially overlapping the saved selection",
+      providers: [ADVERTISED],
+      currentProviderRefs: [ADVERTISED.providerRef, UNADVERTISED]
+    },
+    {
+      scenario: "directory containing the entire saved selection",
+      providers: [ADVERTISED],
+      currentProviderRefs: [ADVERTISED.providerRef]
+    },
+    {
+      scenario: "directory with an empty saved selection",
+      providers: [ADVERTISED],
+      currentProviderRefs: []
+    }
+  ])("scopes provider cards to the selected Analysis when the Job uses another kind: $scenario", ({
+    providers, currentProviderRefs
+  }) => {
     const model = jobProviderSelectionPanelModel({
       state: {
         workflow: {
           status: "ready",
           scope: SCOPE,
-          currentProviderRefs: [ADVERTISED.providerRef, UNADVERTISED]
+          currentProviderRefs
         },
         recovery: null
       },
@@ -195,26 +223,30 @@ describe("columnJobProviderSelection", () => {
       availableProviders: [],
       mutationDisabledReason: undefined
     });
-    const view = columnJobProviderSelection(model, {
-      kind: "other-analysis",
-      providers: [ADVERTISED],
-      jobAnalysisSelectable: true
-    }, { beginEditAllowed: true, showJobMembership: true });
 
-    expect(view.cards.map((card) => card.providerRef)).toEqual([
-      ADVERTISED.providerRef, UNADVERTISED
-    ]);
-    expect(view.cards[0]).toMatchObject({ selected: true });
-    expect(view.state).toMatchObject({
-      kind: "ready",
-      editDisabled: false
-    });
+    for (const jobAnalysisSelectable of [true, false]) {
+      const view = columnJobProviderSelection(model, {
+        kind: "other-analysis",
+        providers,
+        jobAnalysisSelectable
+      }, { beginEditAllowed: true, showJobMembership: true });
 
-    expect(columnJobProviderSelection(model, {
-      kind: "other-analysis",
-      providers: [ADVERTISED],
-      jobAnalysisSelectable: false
-    }, { beginEditAllowed: true, showJobMembership: true }).state).toMatchObject({ kind: "ready", editDisabled: true });
+      expect(view.state).toMatchObject({
+        kind: "ready",
+        selectedProviders: currentProviderRefs.map((providerRef) => ({
+          providerRef, label: providerRef
+        })),
+        editDisabled: !jobAnalysisSelectable
+      });
+      expect(view.cards.map((card) => card.providerRef)).toEqual(
+        providers.map((provider) => provider.providerRef)
+      );
+      expect(view.cards).toEqual(providers.map((provider) => expect.objectContaining({
+        provider,
+        selected: currentProviderRefs.includes(provider.providerRef),
+        editable: false
+      })));
+    }
   });
 
   it("keeps selected Provider references reachable before their metadata is loaded", () => {
