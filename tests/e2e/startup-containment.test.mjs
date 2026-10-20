@@ -9,12 +9,43 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { chromium } from "playwright";
+import { workspaceBrowsers } from "./workspace-browsers.mjs";
 
 const ORIGIN = "http://127.0.0.1:8080";
 const WORKSPACE_URL = `${ORIGIN}/v1b`;
 const CONFIGURED_API_ORIGIN = "https://api.example.test:8443";
 const OPERATION_TIMEOUT_MS = 10_000;
 const MAX_INDEX_HTML_BYTES = 64 * 1024;
+
+for (const browserType of workspaceBrowsers) {
+  for (const target of ["production entry", "development dependency"]) {
+    test(`${browserType.name()}: reports a blocked ${target} before application startup`, { timeout: 30_000 }, async () => {
+      const browser = await browserType.launch();
+      try {
+        const page = await browser.newPage();
+        page.setDefaultTimeout(OPERATION_TIMEOUT_MS);
+        const production = target === "production entry";
+        const origin = production ? ORIGIN : "http://127.0.0.1:5177";
+        const url = production
+          ? (await readProductionEntryUrl(page)).href
+          : `${origin}/node_modules/vite/dist/client/env.mjs`;
+        await page.route(url, route => route.fulfill({ status: 403, contentType: "text/plain", body: "Blocked" }));
+        await page.goto(`${origin}/v1b`, { waitUntil: "domcontentloaded" });
+        await page.getByRole("heading", { name: "Workspace unavailable", exact: true }).waitFor();
+        const message = await page.locator("#root").innerText();
+        assert.match(message, /startup script or one of its dependencies/i);
+        assert.match(message, /application operator/i);
+        assert.doesNotMatch(message, /Loading…/);
+        assert.match(message, /HTTP 403|browser did not provide.*HTTP status/i);
+        if (production) assert.ok(message.includes(new URL(url).pathname));
+        await page.unroute(url);
+        await page.getByRole("button", { name: "Reload page", exact: true }).click();
+        await page.getByRole("textbox", { name: "Use a credential", exact: true }).waitFor();
+        assert.equal(await page.getByRole("heading", { name: "Workspace unavailable", exact: true }).count(), 0);
+      } finally { await browser.close(); }
+    });
+  }
+}
 
 test("production startup contains a failed dynamic dependency", {
   timeout: 30_000
@@ -117,8 +148,8 @@ async function readProductionEntryUrl(page) {
 /**
  * Allow the entry module, then fail exactly its first JavaScript dependency.
  *
- * The entry module owns the fallback renderer. Failing an earlier asset would
- * test a blank-document failure that no application code can contain.
+ * The entry module owns the fallback for asynchronous application imports;
+ * the classic-script guard separately contains failures of the entry itself.
  */
 async function installStartupDependencyFailure(page, entryUrl) {
   const observation = {

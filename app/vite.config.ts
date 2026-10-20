@@ -1,5 +1,5 @@
 import react from "@vitejs/plugin-react";
-import { readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig } from "vitest/config";
 
@@ -22,6 +22,16 @@ export default defineConfig({
   // polyfill from becoming a shared dependency ahead of the startup boundary.
   build: { modulePreload: { polyfill: false } },
   plugins: [react(), {
+    name: "startup-script-failure-guard",
+    apply: "build",
+    generateBundle() {
+      this.emitFile({
+        type: "asset",
+        fileName: "src/startup-guard.js",
+        source: readFileSync(new URL("./src/startup-guard.js", import.meta.url), "utf8")
+      });
+    }
+  }, {
     name: "application-html-pages",
     config(config, { command }) {
       if (command !== "build") return;
