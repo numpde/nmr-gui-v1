@@ -1,7 +1,5 @@
 import { readRuntimeConfig } from "./config/runtime-config";
 import { initTheme } from "./ui/theme";
-import "./styles/base.css";
-import "./styles/about.css";
 
 declare const __NMR_GUI_BUILT_AT__: string | null;
 
@@ -26,3 +24,5 @@ if (__NMR_GUI_BUILT_AT__ !== null) {
   date.title = `Built ${__NMR_GUI_BUILT_AT__} (UTC)`;
   information.append(" · ", date);
 }
+
+information.hidden = false;

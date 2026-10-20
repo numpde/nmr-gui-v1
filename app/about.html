@@ -3,21 +3,73 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Explore molecular structures through computational NMR analysis. Organize analysis jobs, choose providers, and review execution attempts and results."
+    />
+    <link rel="canonical" href="https://nmr.dapp32.com/about.html" />
     <link rel="icon" type="image/svg+xml" href="/src/assets/favicon.svg" />
-    <title>About</title>
+    <link rel="stylesheet" href="/src/styles/base.css" />
+    <link rel="stylesheet" href="/src/styles/about.css" />
+    <title>About the NMR workspace: molecular structure and NMR analysis</title>
   </head>
   <body>
     <main>
-      <h1>About</h1>
+      <h1>Explore molecular structures through NMR analysis</h1>
       <p>
-        This service provides a shared workspace for requesting analyses and
-        reviewing results. People can collaborate on projects, create jobs for
-        the available analysis types, choose providers for each job, and follow
-        their progress and results.
+        The NMR workspace brings computational analysis services together to
+        help you connect nuclear magnetic resonance (NMR) measurements with
+        molecular structure.
       </p>
-      <p>More information coming soon.</p>
+      <section>
+        <h2>Connect structures and measurements</h2>
+        <p>
+          Which questions you can explore depends on the analysis types enabled
+          for your Project and the providers offering them:
+        </p>
+        <ul>
+          <li>
+            Given a proposed molecular structure, what chemical shifts and other
+            NMR features would we expect?
+          </li>
+          <li>
+            Given a molecular formula and NMR measurements, which candidate
+            structures might explain them?
+          </li>
+        </ul>
+        <p>
+          Predictions and candidate structures are outputs to assess alongside
+          your experimental evidence.
+        </p>
+      </section>
+      <section>
+        <h2>Organize and follow the work</h2>
+        <p>
+          A Project groups related jobs and uploaded files. Each job requests a
+          kind of analysis from the providers you select. Providers are services
+          that perform the computation. You can follow execution attempts,
+          inspect reported failures, and review returned results.
+        </p>
+      </section>
+      <section>
+        <h2>Getting started</h2>
+        <p>
+          You need a user credential and access to a Project. If you need either,
+          ask the service operator or your Project contact.
+        </p>
+        <p>
+          Open the workspace and choose a saved credential, or import one you
+          have received. Choose a Project to see its enabled analysis types,
+          then select an analysis type to see its provider listings.
+        </p>
+        <p>
+          Check the provider’s input requirements before submitting a job. The
+          required inputs and the meaning of the results depend on the analysis
+          and provider.
+        </p>
+      </section>
       <a href="/v1b">Open the workspace</a>
-      <p id="build-information" class="about-build">Build information unavailable.</p>
+      <p id="build-information" class="about-build" hidden></p>
     </main>
     <script src="/runtime-config.js"></script>
     <script type="module" src="/src/about.ts"></script>
