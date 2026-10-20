@@ -5,9 +5,44 @@ import { assertForegroundContrast } from "./foreground-contrast.mjs";
 
 const origin = "http://127.0.0.1:8080";
 const sourceCommit = "0123456789abcdef0123456789abcdef01234567";
+const aboutHeading = "Explore molecular structures through NMR analysis";
 const resultPath = `/v1b/jobs/job:about/analysis-results/analysis_result:sha256:${"a".repeat(64)}#credential=credential:user:key:v1:d9f6cb381f018e5f9c983f592ca24d0bbe511ac7f6419168dcb31b77a7b8263c`;
 
 for (const browserType of workspaceBrowsers) {
+  test(`${browserType.name()}: public About content, metadata, and styles work without JavaScript`, { timeout: 30_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      for (const javaScriptEnabled of [true, false]) {
+        const page = await browser.newPage({ javaScriptEnabled, viewport: { width: 320, height: 800 } });
+        const response = await page.goto(`${origin}/about.html`, { waitUntil: "networkidle" });
+        assert.equal(response.status(), 200);
+        assert.match(response.headers()["content-type"], /text\/html/);
+        assert.ok((await response.text()).includes(aboutHeading), "The scientific introduction must be in the served HTML");
+        await page.getByRole("heading", { name: aboutHeading, exact: true }).waitFor();
+        await page.getByRole("heading", { name: "Getting started", exact: true }).waitFor();
+        assert.match(await page.title(), /NMR workspace.*molecular structure/);
+        assert.match(await page.locator('meta[name="description"]').getAttribute("content"), /computational NMR analysis/);
+        assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), "https://nmr.dapp32.com/about.html");
+        assert.equal(await page.getByRole("link", { name: "Open the workspace", exact: true }).getAttribute("href"), "/v1b");
+        assert.match(await page.locator("main").innerText(), /user credential and access to a Project/);
+        assert.equal(await page.getByText("More information coming soon.", { exact: true }).count(), 0);
+        const stylesheets = await page.locator('link[rel="stylesheet"]').evaluateAll(links => links.map(link => link.href));
+        assert.ok(stylesheets.length > 0, "Styles must load from HTML without executing a module");
+        for (const url of stylesheets) {
+          assert.equal(new URL(url).origin, origin);
+          const stylesheet = await page.request.get(url);
+          assert.equal(stylesheet.status(), 200);
+          assert.match(stylesheet.headers()["content-type"], /text\/css/);
+        }
+        assert.equal(await page.locator("main").evaluate(element => getComputedStyle(element).display), "grid");
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        await assertForegroundContrast(page.getByRole("heading", { name: aboutHeading, exact: true }), 4.5);
+        if (!javaScriptEnabled) assert.equal(await page.locator("#build-information").isVisible(), false);
+        await page.close();
+      }
+    } finally { await browser.close(); }
+  });
+
   test(`${browserType.name()}: About disclosure supports keyboard, dismissal, and narrow screens`, { timeout: 30_000 }, async () => {
     const browser = await browserType.launch();
     try {
@@ -102,7 +137,7 @@ for (const browserType of workspaceBrowsers) {
         assert.equal(await about.evaluate(() => window.opener), null);
         assert.equal(page.url(), initialUrl);
         if (path !== resultPath) assert.equal(await draft.inputValue(), "Unsaved credential draft");
-        await about.getByRole("heading", { name: "About", exact: true }).waitFor();
+        await about.getByRole("heading", { name: aboutHeading, exact: true }).waitFor();
         const build = about.locator("#build-information");
         assert.equal(await build.locator("code").innerText(), sourceCommit.slice(0, 7));
         assert.equal(await build.locator("code").getAttribute("title"), sourceCommit);
@@ -119,7 +154,7 @@ for (const browserType of workspaceBrowsers) {
           await about.reload({ waitUntil: "networkidle" });
           assert.equal(await about.evaluate(() => getComputedStyle(document.documentElement).colorScheme), theme);
           for (const text of [build, build.locator("code"), time,
-            about.getByRole("heading", { name: "About", exact: true }),
+            about.getByRole("heading", { name: aboutHeading, exact: true }),
             about.getByRole("link", { name: "Open the workspace", exact: true })]) {
             await assertForegroundContrast(text, 4.5);
           }
