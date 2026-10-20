@@ -5,6 +5,30 @@
   min-width: 0;
 }
 
+.progressive-text__content.progressive-text__markdown {
+  white-space: normal;
+}
+
+.progressive-text__markdown > * + * {
+  margin-top: 0.75em;
+}
+
+.progressive-text__markdown > :first-child {
+  margin-top: 0;
+}
+
+.progressive-text__markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.progressive-text__markdown pre {
+  white-space: pre-wrap;
+}
+
+.progressive-text__markdown img {
+  max-width: 100%;
+}
+
 .progressive-text__content {
   display: -webkit-box;
   max-width: 100%;

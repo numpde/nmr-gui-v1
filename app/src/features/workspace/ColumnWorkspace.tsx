@@ -1069,6 +1069,7 @@ function ColumnWorkspaceControls({
                     </DetailFacts>}
                 {card.provider === undefined ? null : (
                   <ProgressiveText
+                    format="markdown"
                     text={card.provider.offeringDescription}
                     label={`${card.label} offering`}
                   />

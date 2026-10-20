@@ -1,4 +1,5 @@
 import { DisclosureButton } from "../../ui/DisclosureButton";
+import Markdown from "react-markdown";
 import {
   useCallback,
   useId,
@@ -18,10 +19,12 @@ type ProgressiveTextPresentation = keyof typeof PRESENTATIONS;
 
 export function ProgressiveText({
   label,
+  format = "plain",
   presentation = "body",
   text
 }: Readonly<{
   label: string;
+  format?: "plain" | "markdown";
   presentation?: ProgressiveTextPresentation;
   text: string;
 }>) {
@@ -71,6 +74,13 @@ export function ProgressiveText({
         className="progressive-text__content"
         style={{ WebkitLineClamp: visibleLineCount }}
       >{text}</strong>
+    ) : format === "markdown" ? (
+      <div
+        ref={setContentElement}
+        id={contentId}
+        className="progressive-text__content progressive-text__markdown"
+        style={{ WebkitLineClamp: visibleLineCount }}
+      ><Markdown skipHtml>{text}</Markdown></div>
     ) : (
       <p
         ref={setContentElement}

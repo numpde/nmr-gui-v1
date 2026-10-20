@@ -11,6 +11,27 @@ afterEach(() => {
 });
 
 describe("ProgressiveText", () => {
+  it("flows Markdown soft breaks while preserving paragraphs and structured content", () => {
+    const { container } = render(<ProgressiveText format="markdown" label="offering"
+      text={'Proposes ranked candidate\nmolecular structures.\n\nProvide **both** spectra:\n\n- Proton\n- Carbon-13\n\n[Instructions](https://example.com/input)\n\n```text\nfirst\nsecond\n```'} />);
+    expect(container.querySelectorAll("p")).toHaveLength(3);
+    expect(container.querySelector("p")?.textContent)
+      .toBe("Proposes ranked candidate\nmolecular structures.");
+    expect(container.querySelector("br")).toBeNull();
+    expect(screen.getByText("both").tagName).toBe("STRONG");
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.getByRole("link", { name: "Instructions" }).getAttribute("href"))
+      .toBe("https://example.com/input");
+    expect(container.querySelector("pre code")?.textContent).toBe("first\nsecond\n");
+  });
+
+  it("does not render raw HTML or executable Markdown links", () => {
+    const { container } = render(<ProgressiveText format="markdown" label="offering"
+      text={'<img src="x" onerror="alert(1)">\n\n[Unsafe](javascript:alert%281%29)'} />);
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByText("Unsafe").getAttribute("href")).toBe("");
+  });
+
   it("reveals overflowing text in stable chunks and resets for new text", () => {
     vi.spyOn(HTMLElement.prototype, "scrollHeight", "get")
       .mockImplementation(function (this: HTMLElement) {
