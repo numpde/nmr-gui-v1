@@ -36,6 +36,17 @@ describe("ProgressiveText", () => {
     expect(screen.getByText("Unsafe").getAttribute("href")).toBe("");
   });
 
+  it("preserves a focused Markdown link when the text rerenders", () => {
+    const view = render(<ProgressiveText format="markdown" label="offering"
+      text="[Instructions](https://example.com/input)" />);
+    const link = screen.getByRole("link", { name: "Instructions" });
+    link.focus();
+    view.rerender(<ProgressiveText format="markdown" label="offering"
+      text="[Instructions](https://example.com/input)\n\nMore details." />);
+    expect(screen.getByRole("link", { name: "Instructions" })).toBe(link);
+    expect(document.activeElement).toBe(link);
+  });
+
   it("reveals overflowing text in stable chunks and resets for new text", () => {
     vi.spyOn(HTMLElement.prototype, "scrollHeight", "get")
       .mockImplementation(function (this: HTMLElement) {

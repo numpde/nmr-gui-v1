@@ -1,5 +1,5 @@
 import { DisclosureButton } from "../../ui/DisclosureButton";
-import Markdown from "react-markdown";
+import Markdown, { type Components } from "react-markdown";
 import {
   useCallback,
   useId,
@@ -14,6 +14,11 @@ const PRESENTATIONS = {
   body: { previewLineCount: 3, revealLineCount: 12 },
   "card-heading": { previewLineCount: 2, revealLineCount: 6 }
 } as const;
+
+const MARKDOWN_COMPONENTS: Components = {
+  a: ({ children, href, title }) => <a href={href} title={title}
+    target="_blank" rel="noopener noreferrer">{children}</a>
+};
 
 type ProgressiveTextPresentation = keyof typeof PRESENTATIONS;
 
@@ -80,10 +85,7 @@ export function ProgressiveText({
         id={contentId}
         className="progressive-text__content progressive-text__markdown"
         style={{ WebkitLineClamp: visibleLineCount }}
-      ><Markdown skipHtml components={{
-        a: ({ children, href, title }) => <a href={href} title={title}
-          target="_blank" rel="noopener noreferrer">{children}</a>
-      }}>{text}</Markdown></div>
+      ><Markdown skipHtml components={MARKDOWN_COMPONENTS}>{text}</Markdown></div>
     ) : (
       <p
         ref={setContentElement}
