@@ -42,7 +42,7 @@ describe("ProgressiveText", () => {
     const link = screen.getByRole("link", { name: "Instructions" });
     link.focus();
     view.rerender(<ProgressiveText format="markdown" label="offering"
-      text="[Instructions](https://example.com/input)\n\nMore details." />);
+      text={"[Instructions](https://example.com/input)\n\nMore details."} />);
     expect(screen.getByRole("link", { name: "Instructions" })).toBe(link);
     expect(document.activeElement).toBe(link);
   });
