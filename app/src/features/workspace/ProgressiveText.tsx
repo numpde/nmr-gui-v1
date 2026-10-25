@@ -80,7 +80,10 @@ export function ProgressiveText({
         id={contentId}
         className="progressive-text__content progressive-text__markdown"
         style={{ WebkitLineClamp: visibleLineCount }}
-      ><Markdown skipHtml>{text}</Markdown></div>
+      ><Markdown skipHtml components={{
+        a: ({ children, href, title }) => <a href={href} title={title}
+          target="_blank" rel="noopener noreferrer">{children}</a>
+      }}>{text}</Markdown></div>
     ) : (
       <p
         ref={setContentElement}

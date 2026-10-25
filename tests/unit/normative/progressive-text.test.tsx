@@ -22,6 +22,10 @@ describe("ProgressiveText", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
     expect(screen.getByRole("link", { name: "Instructions" }).getAttribute("href"))
       .toBe("https://example.com/input");
+    expect(screen.getByRole("link", { name: "Instructions" }).getAttribute("target"))
+      .toBe("_blank");
+    expect(screen.getByRole("link", { name: "Instructions" }).getAttribute("rel"))
+      .toBe("noopener noreferrer");
     expect(container.querySelector("pre code")?.textContent).toBe("first\nsecond\n");
   });
 
