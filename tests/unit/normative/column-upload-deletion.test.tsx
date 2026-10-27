@@ -52,7 +52,7 @@ it("keeps recovery visible after list disappearance and only retries in the orig
   const f = fixture();
   const recovery = { status: "unconfirmed" as const, target: { scope, upload }, message: "Deletion remains unconfirmed." };
   const view = render(f.show(recovery, { ...scope, projectRef: projectRef("project:other") }, false));
-  expect(screen.getByText("Retry targets this same Upload. A missing Upload does not confirm that deletion succeeded.")).toBeTruthy();
+  expect(screen.getByText("A missing Upload may already be deleted or unavailable. That does not confirm that your deletion request succeeded.")).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Retry deletion" }).disabled).toBe(true);
   view.rerender(f.show(recovery, { ...scope, credentialRevision: 2 }, false));

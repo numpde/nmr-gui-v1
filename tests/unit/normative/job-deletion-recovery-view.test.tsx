@@ -45,8 +45,8 @@ it.each(["panel", "column"])("explains deletion retry and local dismissal in the
   render(presentation === "panel"
     ? <JobDeletionPanel state={state} candidate={undefined} actions={actions} />
     : <ColumnJobDeletion model={jobDeletionView(state, undefined)} actions={actions} />);
-  expect(screen.getByRole("alert").textContent).toContain("a refused retry leaves the earlier outcome unknown");
-  expect(screen.getByRole("alert").textContent).toContain("only clears this tab's recovery record");
+  expect(screen.getByRole("alert").textContent).toContain("A rejected retry does not tell us whether the earlier deletion succeeded.");
+  expect(screen.getByRole("alert").textContent).toContain("stops tracking this deletion in this tab; it does not undo deletion.");
   fireEvent.click(screen.getByRole("button", { name: "Retry same deletion" }));
   expect(actions.onRetry).toHaveBeenCalledExactlyOnceWith(state);
   fireEvent.click(screen.getByRole("button", { name: "Dismiss deletion recovery" }));

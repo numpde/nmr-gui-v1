@@ -83,9 +83,9 @@ export function jobDeletionView(
         attempt: state,
         /**
          * @displayWhen A Job deletion remains unconfirmed and recovery actions are displayed.
-         * @evidence Retry retains the same Job reference; clearing tab-local recovery cannot undo a server-side deletion.
+         * @evidence A rejected retry leaves the earlier outcome unknown; dismissal clears tab-local tracking without sending a server request.
          */
-        message: `${state.message} Retrying targets this same Job; a refused retry leaves the earlier outcome unknown. Dismissing recovery only clears this tab's recovery record and does not undo deletion.`,
+        message: `${state.message} A rejected retry does not tell us whether the earlier deletion succeeded. Dismiss deletion recovery stops tracking this deletion in this tab; it does not undo deletion.`,
         retryLabel: "Retry same deletion",
         discardLabel: "Dismiss deletion recovery"
       };

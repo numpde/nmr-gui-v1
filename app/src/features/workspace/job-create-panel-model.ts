@@ -20,6 +20,12 @@ import { PROJECT_DIRECTORY_LABELS } from "./directory-presentation";
 import { JOB_CREATE_LABELS } from "./job-create-presentation";
 import { ACTION_LABELS } from "../../ui/action-presentation";
 
+/**
+ * @displayWhen Job creation is blocked by a missing admitted credential or a non-HTTPS API origin.
+ * @evidence The gate establishes these prerequisites only, not authorization; API origin is deployment configuration and cannot be changed with a GUI selector.
+ */
+const JOB_CREATE_CREDENTIAL_REQUIRED_MESSAGE = "To create a Job, choose a credential for this API. The API address must also start with https://. If it does not, contact the service operator.";
+
 export type JobCreateStartView =
   | Readonly<{ status: "ready" }>
   | Readonly<{
@@ -130,7 +136,7 @@ export function panelJobCreateBlockedMessage(
     case "credential-import":
       return "Finish or cancel adding the user before creating a Job.";
     case "credential-required":
-      return "Add or select a user with signing access under an HTTPS API origin before creating a Job.";
+      return JOB_CREATE_CREDENTIAL_REQUIRED_MESSAGE;
     case "project-loading":
       return "Wait for Project loading to finish before creating a Job.";
     case "project-required":

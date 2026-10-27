@@ -15,6 +15,12 @@ import type { ProjectRequestScope } from "./project-request-scope";
 import type { WorkspaceCommands } from "./workspace-view";
 import { METADATA_LABELS, REFERENCE_LABELS, RESOURCE_LABELS } from "../../ui/resource-presentation";
 
+/**
+ * @displayWhen Upload deletion is unconfirmed and retry has not been blocked by a response.
+ * @evidence A captured Upload may be deleted or inaccessible; missing-list or missing-resource observations do not establish that this deletion succeeded.
+ */
+const UPLOAD_DELETION_MISSING_MESSAGE = "A missing Upload may already be deleted or unavailable. That does not confirm that your deletion request succeeded.";
+
 /** Keeps uncertain deletion visible even when the Upload has disappeared from the current list. */
 export function ColumnUploadDeletion({ state, scope, ready, commands }: Readonly<{
   state: Exclude<UploadDeletionState, { status: "idle" }>;
@@ -34,7 +40,7 @@ export function ColumnUploadDeletion({ state, scope, ready, commands }: Readonly
         onClick={() => commands.interrupt(state)} /> : <>
         <p>{state.retry === "blocked"
           ? "Retry is unavailable for this response. The deletion remains unconfirmed."
-          : "Retry targets this same Upload. A missing Upload does not confirm that deletion succeeded."}</p>
+          : UPLOAD_DELETION_MISSING_MESSAGE}</p>
         <div className="column-workspace__actions">
             <SymbolButton
               label="Retry deletion"

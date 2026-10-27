@@ -124,7 +124,7 @@ function selectedActionView({
        * @evidence The observation is conflicted; no single admitted Job identity supports state-dependent commands.
        */
       alertMessage:
-        "This Job reference was returned with conflicting identity details. State-dependent actions remain unavailable; select another Job or refresh after the API data is corrected.",
+        "The API returned inconsistent details for this Job. Cancellation is unavailable. Refresh the Jobs list or choose another Job. If the details still disagree, contact the service operator.",
       statusMessage:
         "Cancellation is unavailable while Job identity details conflict."
     });

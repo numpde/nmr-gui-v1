@@ -50,7 +50,7 @@ export function createResourcePageRevalidation<Item, Cursor extends string>(
       if (page.nextCursor !== null && (pages < previousPages || items.length < minimumItems)) {
         if (pages >= previousPages + minimumItems) return { kind: "rejected", rejection: {
           cause: "aggregation-conflict", responseStatus: 200,
-          message: "The refreshed list did not cover the loaded records within the page limit. The previous list is still shown. Refresh to try again."
+          message: "We couldn’t finish refreshing the list. The previous list is still shown. Try refreshing again."
         } };
         cursor = page.nextCursor;
         return { kind: "continue", cursor };

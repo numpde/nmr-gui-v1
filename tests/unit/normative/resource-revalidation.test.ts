@@ -54,5 +54,9 @@ it("rejects unbounded empty pagination without replacing accepted content", () =
   const read = createResourcePageRevalidation(2, (item: { id: string }) => item.id, 1);
   expect(read.accept({ items: [], nextCursor: "a" }).kind).toBe("continue");
   expect(read.accept({ items: [], nextCursor: "b" }).kind).toBe("continue");
-  expect(read.accept({ items: [], nextCursor: "c" }).kind).toBe("rejected");
+  expect(read.accept({ items: [], nextCursor: "c" })).toEqual({
+    kind: "rejected",
+    rejection: { cause: "aggregation-conflict", responseStatus: 200,
+      message: "We couldn’t finish refreshing the list. The previous list is still shown. Try refreshing again." }
+  });
 });
