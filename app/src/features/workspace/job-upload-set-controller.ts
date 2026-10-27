@@ -137,14 +137,14 @@ export function createJobUploadSetController() {
   ): void {
     if (!owns(candidate, scope)) return;
     state.publish({
-      view: { status: "error", scope: candidate.scope, message },
+      view: { status: "error", scope: candidate.scope, message, messagePlacement: "recovery" },
       recovery: retainAttempt(candidate, message, unconfirmed)
     });
   }
 
   /** Keep the latest draft distinct from the earlier request whose effect remains unknown. */
   function retainAttempt(attempt: JobUploadSetReplacement, message: string, unconfirmed: boolean): JobUploadSetRecovery {
-    return { scope: attempt.scope, message, attempt,
+    return { scope: attempt.scope, message, attempt, latestAttemptOutcome: unconfirmed ? "unconfirmed" : "known",
       uncertainties: [...(state.read().recovery?.uncertainties ?? []), ...(unconfirmed ? [{ message, intended: attempt.intended }] : [])] };
   }
 
@@ -184,7 +184,7 @@ export function createJobUploadSetController() {
     resetForContext,
     failRead: (candidate: ReadAttempt, scope: JobRequestScope | undefined, message: string) => {
       if (owns(candidate, scope)) {
-        state.publish({ ...state.read(), view: { ...candidate, status: "error", message } });
+        state.publish({ ...state.read(), view: { ...candidate, status: "error", message, messagePlacement: "inline" } });
       }
     },
     completeReplace: (candidate: JobUploadSetReplacement, scope: JobRequestScope | undefined, refs: JobUploadSet) => {

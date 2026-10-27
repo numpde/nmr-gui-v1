@@ -65,7 +65,8 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
         <p role="alert">{state.recovery.message}</p>
         {state.recovery.uncertainties.map((uncertain, index) => <div key={index} role="group" aria-label="Unconfirmed attachment selection">
           <p>The earlier request’s outcome remains unknown for this selection:</p>
-          {uncertain.message === state.recovery?.message ? null : <p>{uncertain.message}</p>}
+          {state.recovery?.latestAttemptOutcome === "unconfirmed" &&
+            index === state.recovery.uncertainties.length - 1 ? null : <p>{uncertain.message}</p>}
           <ColumnSelectionSummary noun="upload" members={uncertain.intended.map((reference) => ({ reference }))} />
         </div>)}
         <div role="group" aria-label="Retained attachment draft">
@@ -105,8 +106,8 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
             kind={loadAction.busy ? "loading" : "unknown"}
             label={loadAction.busy ? "Loading upload selection" : "Upload selection unknown"} />}
         </div>
-        {current && state.view.status === "error" && !(recoveringDisplayedJob &&
-          state.recovery?.message === state.view.message) ? <p role="alert">{state.view.message}</p> : null}
+        {current && state.view.status === "error" && state.view.messagePlacement === "inline"
+          ? <p role="alert">{state.view.message}</p> : null}
         <ColumnSelectionActions label="upload selection"
           disabledReason={edit !== undefined || (observation !== undefined && !needsRead)
             ? selectionDisabledReason ?? (pendingAdditions ? "Unselect unfinished uploads before saving changes to an open Job." : undefined) : undefined}

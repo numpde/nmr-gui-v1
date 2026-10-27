@@ -1,0 +1,122 @@
+GUI user message ownership
+==========================
+
+Status: inventory and convention; expanded repo-check flags outstanding findings
+Date: 2026-10-27
+
+This note records where GUI-owned messages live and proposes a consistent
+ownership rule. It is not an exhaustive copy catalogue or a localization
+framework proposal.
+
+Current ownership
+-----------------
+
+Most one-use control labels, accessible names, headings, status text and
+instructions are written in the TSX component that renders them.
+
+Several feature-level modules hold shared or state-selected display text:
+
+* app/src/features/workspace/state-display.ts maps workspace states to labels
+  and status marks. Job lists, selected Job details and execution-attempt views
+  consume it.
+* app/src/features/job-details/job-state-display.ts maps Job states for the Job
+  details view. A closed Job is presented there as "Paused".
+* app/src/features/workspace/provider-condition-presentation.ts owns the
+  explanatory text shown when no provider condition was reported. Both
+  execution-attempt views use this wording.
+* app/src/features/workspace/job-input-hints.ts,
+  upload-input-hints.ts and credential-input-hints.ts hold field hints. Job
+  hints are shared by both workspace layouts.
+* Workspace panel models, workflows and coordinators produce operation outcomes
+  and recovery messages. Examples include Job creation, authentication
+  verification, cancellation, description updates and Upload recovery.
+* API presentation modules convert or redact service and transport outcomes
+  before rendering. Provider names, offerings and provider-reported failures
+  can contain service-authored text; those values are not GUI-owned copy.
+* app/src/startup.ts and app/src/startup-guard.js own separate startup failure
+  screens. The guard runs before the application bundle can load. About copy is
+  static HTML, with build information added by app/src/about.ts.
+
+Findings
+--------
+
+The source has no single message catalogue or localization framework. Finding
+wording requires searching components, display modules, panel models and
+workflow code. This is not by itself a reason to move one-use strings into a
+global file.
+
+The original none-reported variant used
+typeof NO_PROVIDER_CONDITION_MESSAGE as its message type. The model now carries
+only the none-reported kind, and the panel selects the sentence at the
+presentation boundary.
+
+Upload recovery previously compared message strings to suppress duplicate
+rendering. The recovery state now records the latest attempt outcome and
+whether an error belongs inline or in the recovery card. Rendering uses these
+semantic facts instead of comparing prose.
+
+The two state maps look similar but represent different contexts and state
+sets. state-display.ts presents a state as "Closed"; job-state-display.ts
+presents a closed Job as "Paused". Keep those mappings separate unless the
+product deliberately unifies that terminology.
+
+Convention
+----------
+
+* Keep a one-use label or sentence beside the component that renders it.
+* Keep reused wording in a feature-owned hints or presentation module, imported
+  by its consumers.
+* Keep domain state and machine decisions in typed values. Select display copy
+  at the presentation boundary.
+* For consequential explanations, record the display condition and the
+  evidence or limit the sentence communicates.
+* If central copy review becomes a recurring need, generate a searchable
+  inventory from source with each message's definition and consumers. Do not
+  maintain a second handwritten copy of the text.
+
+Repo-check enforcement
+----------------------
+
+tests/repo-checks/user-message-ownership.test.ts scans application TS, TSX and
+JavaScript, plus the static HTML entry pages. The source-derived inventory
+includes visible JSX, captions and accessible names, hints, message properties,
+named copy constants, presentation functions, startup DOM text, reported
+outcomes and static exception explanations. Definitions resolve to their source
+owner and consuming modules, including aliased imports.
+
+The guideline checks flag:
+
+* Repeated wording with multiple definitions, including short labels, template
+  text and text split by JSX markup.
+* Shared copy exported from a component or unrelated utility, cross-feature
+  copy dependencies, isolated one-use copy modules and unused definitions.
+* Display wording used as type vocabulary or to classify behavior through
+  equality, aliases, destructuring, switches and text matching. Comparisons of
+  user-entered descriptions, data labels and protocol codes remain valid.
+* Substantive explanations without recorded display conditions and evidence.
+
+The ownership, duplication and explanation findings are review candidates.
+Identical English does not prove identical meaning, and a file name does not
+prove ownership. The check keeps those decisions visible instead of silently
+treating the repository as compliant. The production assertion remains red
+while findings are unresolved; it has no grandfathered baseline.
+
+Use distinct @messageContext comments where the same words deliberately have
+different meanings. For substantive explanations, record @displayWhen and
+@evidence in comments beside the owning source. The current review trigger is
+24 words; shorter consequential messages and the truth of these annotations
+still require review. These comments describe actual context and evidence;
+they are not blanket permission to suppress findings.
+
+Run make messages/inventory to generate JSON containing every detected message,
+its owner, source location, consumers and current findings. There is no second
+handwritten copy registry or committed inventory snapshot.
+
+The test requires at least 95 percent detection on a declared mutation corpus
+covering ownership, reuse, discoverability, explanation context, semantic state
+and semantic decisions. Permitted-case tests cover contextual differences,
+proper sharing, local copy, service-authored data and machine contracts. This
+measured benchmark is not evidence of 95 percent recall on all possible
+guideline violations: omitted dynamic surfaces and semantic correctness remain
+limits of static analysis. The percentage must not be presented as full note
+compliance.

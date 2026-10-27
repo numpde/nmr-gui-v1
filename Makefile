@@ -193,6 +193,7 @@ INTEGRATION_CHECK_TARGETS := \
 .PHONY: _npm-deps/update-package-lock __npm-deps/update-package-lock _npm-deps/image/build-from-package-lock
 .PHONY: _npm-deps/image/ensure-built-from-package-lock _npm-deps/images/prune
 .PHONY: _tests/unit _tests/repo-checks
+.PHONY: messages/inventory _messages/inventory
 .PHONY: _integration/dev-local/up-with-npm-lock _integration/dev-local/up
 .PHONY: _integration/dev/up-with-npm-lock _integration/dev/up
 .PHONY: _dev/run _dev/start _dev/down _dev/down-final
@@ -232,6 +233,7 @@ help:
 		'                                                Opt in to signed API and literal DOM checks against a deployed GUI.' \
 		'  make tests/unit                              Typecheck the app and run unit tests.' \
 		'  make tests/repo-checks                       Run repository posture checks.' \
+		'  make messages/inventory                     Print GUI message definitions, consumers and guideline findings as JSON.' \
 		'  make tests/browser                           Exercise production browser boundaries and dev/web molecule rendering.' \
 		'  make tests/browser/startup                   Load both workspaces through the real Vite source graph.' \
 		'  make tests/signed-invitation-projects CANDIDATE_API_REVISION=<commit>  Qualify native Project create/join invitations and rejection.' \
@@ -1008,6 +1010,14 @@ tests/repo-checks: guard-reviewed-top-level runtime/compose/check api-contract/c
 	@tests/integration/test-web-image-pruning-admission.sh
 	@tests/integration/test-web-image-pruning-cleanup.sh
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/repo-checks)
+
+messages/inventory: guard-npm-deps-build-fingerprint-valid
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_messages/inventory)
+
+_messages/inventory:
+	@$(ENSURE_NPM_DEPS_IMAGE); \
+	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks \
+		node tests/repo-checks/user-message-inventory.mjs
 
 _tests/repo-checks:
 	python3 -I -B tests/system/api-fixture.py check

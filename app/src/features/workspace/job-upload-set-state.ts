@@ -43,6 +43,7 @@ export type JobUploadSetReplacement = Readonly<{
 export type JobUploadSetRecovery = Readonly<{
   attempt: JobUploadSetReplacement;
   uncertainties: readonly Readonly<{ message: string; intended: JobUploadSet }>[];
+  latestAttemptOutcome: "known" | "unconfirmed";
   observed?: JobUploadSet;
   scope: JobRequestScope;
   message: string;
@@ -50,7 +51,13 @@ export type JobUploadSetRecovery = Readonly<{
 export type JobUploadSetView =
   | Readonly<{ status: "idle" }>
   | Readonly<{ status: "reading"; scope: JobRequestScope; uploadRefs?: JobUploadSet }>
-  | Readonly<{ status: "error"; scope: JobRequestScope; message: string; uploadRefs?: JobUploadSet }>
+  | Readonly<{
+      status: "error";
+      scope: JobRequestScope;
+      message: string;
+      messagePlacement: "inline" | "recovery";
+      uploadRefs?: JobUploadSet;
+    }>
   | JobUploadSetReady
   | JobUploadSetEdit
   | JobUploadSetReplacement;

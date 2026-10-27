@@ -26,7 +26,8 @@ const upload = { uploadRef: refs[1]!, projectRef: scope.projectRef, creatorRef: 
   description: "New spectrum", byteLength: 3, createdAt: "2026-09-09T00:00:00Z",
   contentHash: `sha256:${"c".repeat(64)}`, finalizedAt: "2026-09-09T00:01:00Z" };
 function recovery(target = scope, message = "Response lost.") {
-  return { scope: target, message, uncertainties: [{ message, intended: refs }], attempt: {
+  return { scope: target, message, latestAttemptOutcome: "unconfirmed" as const,
+    uncertainties: [{ message, intended: refs }], attempt: {
     status: "updating" as const, scope: target, uploadRefs: [refs[0]!], additions: [upload], intended: refs
   } };
 }
@@ -83,7 +84,7 @@ it("keeps the selected identities stable on edit and undo, and shows intent whil
     expect(membership.getAttribute("aria-busy")).toBe("true");
     cards.unmount();
   }
-  view.rerender(renderState({ recovery: null, view: { status: "error", scope, message: "Could not read the selection." } }));
+  view.rerender(renderState({ recovery: null, view: { status: "error", scope, message: "Could not read the selection.", messagePlacement: "inline" } }));
   expect(screen.queryByText("No uploads selected.")).toBeNull();
   expect(screen.getByText("Upload selection unknown")).toBeTruthy();
 });
@@ -190,12 +191,12 @@ it("shows unconfirmed membership after a lost attachment response until a read c
     <ColumnUploads selectedVisible selected={{ status: "idle" }} onSelect={vi.fn()} identityColorKey={0} job={job}
     jobUploadSet={state} jobUploadCommands={commands()} ready state={directory}
     scope={scope} commands={{ read: vi.fn() }} /></>;
-  const view = render(show({ view: { status: "error", scope, message: "Response lost." },
+  const view = render(show({ view: { status: "error", scope, message: "Response lost.", messagePlacement: "recovery" },
     recovery: recovery() }));
   expect(screen.getByText("Selection unconfirmed")).toBeTruthy();
   expect(screen.getAllByText("Response lost.")).toHaveLength(1);
   expect(screen.queryByRole("checkbox")).toBeNull();
-  view.rerender(show({ view: { status: "error", scope, message: "Readback unavailable." },
+  view.rerender(show({ view: { status: "error", scope, message: "Readback unavailable.", messagePlacement: "inline" },
     recovery: recovery() }));
   expect(screen.getByText("Response lost.")).toBeTruthy();
   expect(screen.getByText("Readback unavailable.")).toBeTruthy();

@@ -2,6 +2,7 @@ import { ResourceRefreshButton } from "./ResourceRefreshButton";
 import type { RefreshableResource } from "./refreshable-resource";
 import { SymbolButton } from "../../ui/SymbolButton";
 import { PROVIDER_CONDITION_CATALOG } from "../../api/provider-condition-catalog";
+import { NO_PROVIDER_CONDITION_MESSAGE } from "./provider-condition-presentation";
 import { RelativeTime } from "../RelativeTime";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { StatusDisplay } from "../../ui/StatusDisplay";
@@ -137,7 +138,7 @@ function ExecutionAttemptSummary({
       value: <OpaqueIdentifier value={attempt.executionAttemptRef} label="execution attempt reference" />
     },
     ...(attempt.providerEvidence.kind === "none-reported"
-      ? [{ label: "Provider condition", value: attempt.providerEvidence.message }]
+      ? [{ label: "Provider condition", value: NO_PROVIDER_CONDITION_MESSAGE }]
       : attempt.providerEvidence.kind === "condition"
         ? [
             { label: "Provider condition code", value: <code>{attempt.providerEvidence.code}</code> },
