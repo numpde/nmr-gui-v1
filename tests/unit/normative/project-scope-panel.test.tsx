@@ -97,7 +97,7 @@ describe("ProjectScopePanel", () => {
     />);
     const panel = screen.getByRole("region", { name: "Project scope" });
     expect(within(panel).getByText(
-      "The unconfirmed submission keeps its original project while workspace scope is reset."
+      /Your submission is still unconfirmed.*Retrying it will use its original Project/
     )).toBeTruthy();
     expect(within(panel).getByText(PROJECT)).toBeTruthy();
     expect(within(panel).queryByRole("button")).toBeNull();

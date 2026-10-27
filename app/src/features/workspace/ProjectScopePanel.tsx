@@ -13,6 +13,12 @@ import type {
 import { PROJECT_DIRECTORY_LABELS } from "./directory-presentation";
 import { RESOURCE_LABELS } from "../../ui/resource-presentation";
 
+/**
+ * @displayWhen An unconfirmed submission is retained while the workspace Project selection is null.
+ * @evidence The original attempt keeps its captured Project; a retry does not retarget it or establish the earlier outcome.
+ */
+const FROZEN_SUBMISSION_PROJECT_MESSAGE = "Your submission is still unconfirmed. Retrying it will use its original Project, even though the workspace’s Project selection has been cleared.";
+
 export type ProjectScopePanelActions = Readonly<{
   onRefreshProjects: () => void;
   onContinueProjects: () => void;
@@ -249,8 +255,7 @@ export function ProjectScopePanel({
           ) : null}
           {model.mode === "frozen-recovery" ? (
             <p>
-              The unconfirmed submission keeps its original project while
-              workspace scope is reset.
+              {FROZEN_SUBMISSION_PROJECT_MESSAGE}
             </p>
           ) : null}
         </div>

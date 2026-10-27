@@ -70,9 +70,9 @@ describe("ExecutionAttemptsPanel", () => {
 
     it(`${surface} explains the observation limit when no condition was received`, () => {
       show({ ...inProgressAttempt(), state: "in_progress", providerCondition: null });
-      expect(screen.getByText(/No temporary-unavailability report has reached the API/)).toBeTruthy();
-      expect(screen.getByText(/does not confirm that the provider is still working/)).toBeTruthy();
-      expect(screen.getByText(/contact the provider operator with this Attempt reference/)).toBeTruthy();
+      expect(screen.getByText(/We can’t confirm whether this run is still progressing/)).toBeTruthy();
+      expect(screen.getByText(/If it stays unchanged longer than expected/)).toBeTruthy();
+      expect(screen.getByText(/contact the provider operator and include this Attempt reference/)).toBeTruthy();
     });
 
     for (const state of ["retrying", "reconciling", "held"] as const) {
@@ -95,14 +95,14 @@ describe("ExecutionAttemptsPanel", () => {
     it(`${surface} keeps unknown codes visible without inventing meaning`, () => {
       show(inProgressAttempt());
       expect(screen.getByText("temporarily_unavailable")).toBeTruthy();
-      expect(screen.queryByText(/No temporary-unavailability report has reached/)).toBeNull();
+      expect(screen.queryByText(/We can’t confirm whether this run is still progressing/)).toBeNull();
     });
 
     it.each(["expired", "succeeded", "failed"] as const)(`${surface} does not attach reporting conditions to %s Attempts`, (state) => {
       show(state === "failed"
         ? { ...expiredAttempt(), state, providerFailure: { code: "input_rejected", message: "Input could not be prepared." } }
         : { ...expiredAttempt(), state });
-      expect(screen.queryByText(/No temporary-unavailability report has reached/)).toBeNull();
+      expect(screen.queryByText(/We can’t confirm whether this run is still progressing/)).toBeNull();
       expect(screen.queryByText("temporarily_unavailable")).toBeNull();
     });
   }

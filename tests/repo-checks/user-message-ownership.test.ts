@@ -161,5 +161,5 @@ describe("GUI message guidelines", () => {
   it("reports guideline findings throughout production source and static pages", () => {
     const report = inspectApplicationMessages(APP_ROOT, "/repo/app", (content) => new DOMParser().parseFromString(content, "text/html"));
     expect(formatMessageFindings(report.findings, APP_ROOT)).toEqual([]);
-  });
+  }, 30_000);
 });

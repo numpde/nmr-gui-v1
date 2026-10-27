@@ -198,8 +198,12 @@ function cancellationView(
         jobCancellationLifecycleIsCancelled(state, input.observation);
       return Object.freeze({
         kind: "unconfirmed",
+        /**
+         * @displayWhen An unconfirmed cancellation has a matching cancelled Job observation.
+         * @evidence Readback establishes the current state; accepting clears local recovery, and retry sends a fresh cancellation request.
+         */
         message: observedCancelled
-          ? "A current Job observation confirms cancellation. Accept that state or retry the same cancellation if an authoritative response is still wanted."
+          ? "The Job is already cancelled. Accept its current state to finish recovery. Retrying asks the API to confirm cancellation again."
           : state.message,
         retry: retryView(input.retryBlock, state),
         secondary: observedCancelled

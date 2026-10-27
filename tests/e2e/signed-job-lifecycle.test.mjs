@@ -487,7 +487,7 @@ async function qualifyLostCancellation(page, jobRef) {
     assert.deepEqual(requests, [url]);
     await refreshJobs(page);
     await assertStateFact(jobOption(page, jobRef), "Cancelled");
-    await assertVisible(recovery.getByText(/A current Job observation confirms cancellation\./));
+    await assertVisible(recovery.getByText(/The Job is already cancelled\./));
     console.log("Observed cancellation recovery screen:", await recovery.innerText());
     await recovery.getByRole("button", { name: "Accept observed cancellation", exact: true }).click();
     await assertCount(recovery.getByRole("button", { name: "Retry same cancellation", exact: true }), 0);

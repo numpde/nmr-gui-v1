@@ -24,6 +24,12 @@ import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 import type { SelectedJobManualReadStatus, WorkspaceCommands } from "./workspace-view";
 import { RESOURCE_LABELS } from "../../ui/resource-presentation";
 
+/**
+ * @displayWhen The user opens recovery details before another attachment change.
+ * @evidence Readback requires matching API, principal, Project and Job; it returns current membership, not an earlier receipt or proof of file-byte availability.
+ */
+const ATTACHMENT_RECOVERY_READ_MESSAGE = "Check that this workspace uses the API shown here. Choose a credential for the listed user, then select this Project and Job. Choose Load upload selection to read the Job’s current attachment list before making changes.";
+
 type Props = Readonly<{
   job: SelectedJob | undefined;
   state: JobUploadSetState;
@@ -82,7 +88,7 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
         {recoveringDisplayedJob ? null : <p>Open Details for the user, Job, API and Project needed to check the saved attachments.</p>}
         <InlineDisclosure label="Attachment recovery">
           <ColumnJobRecoveryFacts jobRef={state.recovery.scope.jobRef} context={state.recovery.scope} />
-          <p>Use the user shown under Signed by, this API and Project, then select this Job and Load upload selection before making another change.</p>
+          <p>{ATTACHMENT_RECOVERY_READ_MESSAGE}</p>
           <p>Forgetting recovery removes this reminder and its retained requested selection. It does not change the Job’s attachments or an open edit.</p>
           <div className="column-workspace__actions">
             <SymbolButton

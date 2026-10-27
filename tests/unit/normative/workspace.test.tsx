@@ -7858,7 +7858,7 @@ describe("Workspace credential and signed workflows", () => {
 
     const activity = screen.getByRole("region", { name: "Cancellation attempt" });
     expect(await within(activity).findByText(
-      /current Job observation confirms cancellation/
+      /Job is already cancelled/
     )).toBeTruthy();
     expect(within(activity).getByRole("button", {
       name: "Accept observed cancellation"
@@ -8724,7 +8724,7 @@ describe("Workspace credential and signed workflows", () => {
     })).findByText("provider:one")).toBeTruthy();
     expect(within(screen.getByRole("region", {
       name: "Execution attempts"
-    })).getByText(/No temporary-unavailability report has reached the API/)).toBeTruthy();
+    })).getByText(/We can’t confirm whether this run is still progressing/)).toBeTruthy();
     const evidence = developerRequestSnapshot("execution-attempt-list");
     expect(evidence.url).toBe(
       "https://api.example.test/v1/jobs/[redacted]/execution-attempts?limit=100"

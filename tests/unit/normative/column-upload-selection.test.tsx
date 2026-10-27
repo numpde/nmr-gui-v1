@@ -232,6 +232,10 @@ it("keeps a same-Job recovery heading when another user must restore the origina
   expect(screen.getByText("Attachment update unconfirmed")).toBeTruthy();
   expect(screen.queryByText(/Previous Job/)).toBeNull();
   expect(screen.getByText(/Open Details for the user, Job, API and Project/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Attachment recovery" }));
+  const details = screen.getByRole("region", { name: "Attachment recovery" });
+  expect(within(details).getByText(/Job’s current attachment list/).textContent)
+    .toMatch(/uses the API shown here.*credential for the listed user.*Load upload selection/);
 });
 
 it("updates Save admission when a staged Upload is finalized after the Job opens", () => {

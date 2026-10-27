@@ -170,7 +170,7 @@ describe("Job-cancellation panel model", () => {
     })).cancellation;
     expect(observed).toMatchObject({
       kind: "unconfirmed",
-      message: expect.stringMatching(/confirms cancellation/),
+      message: expect.stringMatching(/already cancelled.*Retrying asks the API/),
       retry: { kind: "ready", label: "Retry same cancellation" },
       secondary: { kind: "accept-observed" }
     });

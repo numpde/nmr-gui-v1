@@ -1,0 +1,208 @@
+GUI recovery copy workshop
+==========================
+
+Date: 2026-10-27
+Status: selected copy approved against source and checked by independent readers.
+
+This is the requested set of 60 alternatives and the reasoning for six choices.
+It is a decision record, not a message catalogue; application source owns the
+delivered wording. Alternatives remain proposals, not behavior guarantees.
+
+Authority and reader findings
+-----------------------------
+
+* Readback of a cancelled Job does not recover the original cancellation reply.
+* A stale confirmation must be left before starting another; refresh alone is
+  not guaranteed to repair the original confirmation.
+* A cleared workspace Project selector does not retarget an unconfirmed submission.
+* Missing provider conditions say nothing certain about current computation.
+* Attachment readback means current Job membership, not retained client intent,
+  an earlier update receipt, or availability of the file bytes.
+* Cancelling blocks new Attempts, not necessarily physical work already running.
+
+The original reader hesitated over authoritative versus observed cancellation,
+could not identify the disabled confirmation prerequisite, inferred waiting from
+scope reset, and had to infer that matching the listed user meant a credential.
+The first revised attachment draft still sounded like reading a locally saved
+recovery list. The final version explicitly names the Job’s current attachment
+list; a fresh reader correctly understood current membership readback.
+
+A source reviewer checked the selections against the cancellation/readback
+controllers, the Project recovery condition, attachment authority matching,
+and the checked-in Job cancellation contract. A fresh reader understood the
+remaining five selections without treating retries as undo, progress labels as
+proof of computation, or cancellation as terminating provider processes.
+
+1. Cancellation already visible in Job details
+----------------------------------------------
+
+Owner: app/src/features/workspace/job-cancellation-panel-model.ts, cancellationView/unconfirmed
+
+Meaning: The matching Job observation is cancelled. The original cancellation reply remains unresolved. Accepting clears local recovery; retry sends a fresh cancellation request, not an original receipt replay.
+
+Selected: variant 1. Lead with the established Job state, then explain the two choices without making retry sound necessary to cancellation.
+
+1. [SELECTED] The Job is already cancelled. Accept its current state to finish recovery. Retrying asks the API to confirm cancellation again.
+
+2. The latest Job details show it is cancelled. You can finish recovery now, or send a fresh cancellation request.
+
+3. Cancellation is visible in the current Job details. Accept that state to finish recovery; retrying sends a new cancellation request.
+
+4. The Job is cancelled. Accept its current state to finish recovery, or retry cancellation if you need a fresh response from the API.
+
+5. You can finish recovery: the Job is cancelled. Retrying is optional and asks the API to confirm cancellation again.
+
+6. The Job now shows as cancelled. Accept that state to clear this recovery reminder, or retry for a fresh cancellation response.
+
+7. This Job is already cancelled. You may accept its current state or retry cancellation to request a response to a new request.
+
+8. The Job is cancelled, although the earlier request has no confirmed response. Accept the current state or retry with a new cancellation request.
+
+9. The Job’s current state is cancelled. Accept it to finish recovery, or retry to request another cancellation response.
+
+10. Current Job details confirm cancellation. Finish recovery by accepting that state, or request a fresh cancellation response by retrying.
+
+2. Cancellation confirmation is unavailable
+-------------------------------------------
+
+Owner: app/src/features/workspace/JobCancellationPanel.tsx, confirming/confirmationAllowed=false
+
+Meaning: Keep Job exits confirmation without sending this cancellation. Confirmation requires usable credentials, no active credential import, current scope and a matching selected Job snapshot. Refreshing alone need not repair an old confirmation.
+
+Selected: variant 7. Start with the enabled action, then give a safe route to a new confirmation. Do not diagnose one failed prerequisite from a combined boolean.
+
+1. Confirmation is unavailable. Choose Keep Job, check your credential and Project, refresh Jobs and select the intended Job, then start cancellation again.
+
+2. This confirmation can’t be used right now. Choose Keep Job, check your credential and Project, refresh Jobs, then try Cancel Job again for the intended Job.
+
+3. Before trying again, choose Keep Job. Check your credential and Project, refresh Jobs and reselect the intended Job, then choose Cancel Job.
+
+4. To restart cancellation, choose Keep Job, check your credential and Project, refresh Jobs and select the intended Job again.
+
+5. The current Job or signing setup does not allow confirmation. Choose Keep Job, check your credential and Project, refresh Jobs and select the intended Job again.
+
+6. Cancellation can’t be confirmed right now. Choose Keep Job, check your credential and Project, refresh Jobs and select the Job you want to cancel. Then try again.
+
+7. [SELECTED] Choose Keep Job to leave this confirmation. Check your credential and Project, refresh Jobs and select the intended Job before trying cancellation again.
+
+8. Restart confirmation by choosing Keep Job. Check your credential and Project, refresh Jobs, reselect the intended Job and choose Cancel Job again.
+
+9. Your selection or credential isn’t ready for this confirmation. Choose Keep Job, check your credential and Project, refresh Jobs and select the intended Job again.
+
+10. Nothing has been sent from this confirmation. Choose Keep Job, check your credential and Project, refresh Jobs and reselect the intended Job before trying again.
+
+3. Project selection cleared during submission recovery
+-------------------------------------------------------
+
+Owner: app/src/features/workspace/ProjectScopePanel.tsx, frozen-recovery
+
+Meaning: The submission is unconfirmed and workspace projectRef is null. The original submission retains its Project. The panel has no Project selector in this mode. Retrying preserves the original target and does not establish earlier success.
+
+Selected: variant 7. Lead with uncertainty and explain the retry target. Avoid suggesting the server Project was reset, or directing the reader to a missing selector.
+
+1. No Project is selected here. Your submission is still unconfirmed, and any retry will use its original Project.
+
+2. The workspace has no Project selected. Your pending submission still targets its original Project; its outcome is not confirmed.
+
+3. Your submission is still unconfirmed. Clearing the workspace’s Project selection has not changed where it was submitted.
+
+4. The original Project is saved with the submission. Its outcome is still unconfirmed, even though no Project is selected here.
+
+5. The Project selection was cleared. The unconfirmed submission still targets its original Project.
+
+6. No Project is selected in the workspace, but the submission’s original Project is preserved for recovery. We still cannot confirm its outcome.
+
+7. [SELECTED] Your submission is still unconfirmed. Retrying it will use its original Project, even though the workspace’s Project selection has been cleared.
+
+8. Your Project selection is empty. The earlier submission remains unconfirmed and keeps its original Project.
+
+9. No Project is selected here. The unconfirmed submission keeps its original Project independently of that workspace selection.
+
+10. The submission’s outcome is unknown. Its original Project is still saved for a retry, despite the cleared workspace selection.
+
+4. In-progress Attempt without a provider condition
+---------------------------------------------------
+
+Owner: app/src/features/workspace/provider-condition-presentation.ts, NO_PROVIDER_CONDITION_MESSAGE
+
+Meaning: The Attempt has no temporary-unavailability condition accepted by the API. This does not prove current progress, provider health, or whether a report was sent. Escalation is conditional on remaining unchanged longer than expected, using the Attempt reference.
+
+Selected: variant 1. Answer the user’s progress question first and preserve the conditional next step. The technical absent-report detail stays in the source condition and nearby provider-condition explanation; it is not needed in this short guidance.
+
+1. [SELECTED] We can’t confirm whether this run is still progressing. If it stays unchanged longer than expected, contact the provider operator and include this Attempt reference.
+
+2. We can’t confirm whether this run is still progressing. No report of a temporary interruption is recorded in the API. If it stays unchanged longer than expected, contact the provider operator with this Attempt reference.
+
+3. This run is marked In progress, but its current progress is unknown. Contact the provider operator with this Attempt reference if it stays unchanged longer than expected.
+
+4. The API has no recorded report of a temporary interruption for this run. That does not establish current progress. If it stays unchanged longer than expected, contact the provider operator and include this Attempt reference.
+
+5. The provider’s current progress on this run is unknown. If the run stays unchanged longer than expected, contact the provider operator with this Attempt reference.
+
+6. We have no confirmation that this run is still progressing. If it stays unchanged beyond the time you expect, contact the provider operator and share this Attempt reference.
+
+7. A temporary interruption is not recorded for this run in the API. Its current progress is unknown. If it stays unchanged longer than expected, contact the provider operator with this Attempt reference.
+
+8. The In progress label does not confirm ongoing work. If this run remains unchanged longer than expected, contact the provider operator and include this Attempt reference.
+
+9. The available information does not establish whether the run is still progressing. Contact the provider operator with this Attempt reference if it stays unchanged longer than expected.
+
+10. We cannot tell whether work on this run is continuing. If it stays unchanged longer than expected, contact the provider operator with this Attempt reference.
+
+5. Restore the context needed to read Job attachments
+-----------------------------------------------------
+
+Owner: app/src/features/workspace/ColumnJobUploadSet.tsx, Attachment recovery details
+
+Meaning: Readback requires the same API origin, user principal, Project and Job. A different usable credential for the same user may work; the original credential revision is not required. No API selector exists. Reading establishes present membership, not an earlier request receipt or file-byte availability.
+
+Selected: variant 6. Give a concrete sequence and explicitly say current attachment list. The earlier draft’s saved list sounded to a reader like client-retained recovery state, so that wording was rejected.
+
+1. Before changing attachments, check that this workspace uses the API shown here. Choose a credential for the listed user, select this Project and Job, then choose Load upload selection.
+
+2. To check the Job’s current attachment list, use a workspace connected to the API shown here. Choose a credential for the user under Signed by, select this Project and Job, then choose Load upload selection.
+
+3. Check the API shown here, then choose a credential for the listed user. Select the listed Project and Job and choose Load upload selection before changing attachments.
+
+4. Use a credential for the user under Signed by in a workspace connected to this API. Select the listed Project and Job, then choose Load upload selection before making changes.
+
+5. First match the API, user, Project and Job shown here. A credential for that user is needed. Then choose Load upload selection to read the Job’s current attachment list.
+
+6. [SELECTED] Check that this workspace uses the API shown here. Choose a credential for the listed user, then select this Project and Job. Choose Load upload selection to read the Job’s current attachment list before making changes.
+
+7. To continue, check the API shown here and use a credential for the user under Signed by. Select the listed Project and Job, then read the current attachment list with Load upload selection.
+
+8. Read the Job’s current attachment list before making another change. In a workspace connected to the listed API, choose a credential for the listed user, select this Project and Job, then choose Load upload selection.
+
+9. Choose a credential for the user under Signed by. Check that this workspace uses the listed API, select this Project and Job, then choose Load upload selection to read the current attachment list.
+
+10. The recovery details identify the API, user, Project and Job needed for this read. Use a credential for that user, select the listed Project and Job, and choose Load upload selection.
+
+6. Consequences of cancelling a Job
+-----------------------------------
+
+Owner: app/src/features/workspace/JobCancellationPanel.tsx, cancellation confirmation
+
+Meaning: Cancellation is terminal. The API admits no new Attempts (called provider runs in the GUI). Existing Attempts may still report progress or outcomes, and physical work need not stop. Cancellation does not remove existing results; this makes no promise of perpetual retention or future download availability.
+
+Selected: variant 1. Use ordinary words for admission and current work. Keep permanence prominent and distinguish new runs, existing-run updates, and existing results. Do not promise acceptance of new result documents or physical process termination.
+
+1. [SELECTED] Cancelling is permanent. No new runs can be added to this Job. Existing runs may continue and send updates. Cancellation does not delete existing results.
+
+2. A cancelled Job cannot be reopened. It accepts no new runs, but existing runs may continue and send updates. Existing results are not deleted by cancellation.
+
+3. This permanently cancels the Job and blocks new runs from being added. Runs already recorded may still continue and send updates. Cancellation does not delete existing results.
+
+4. Cancellation is permanent. This Job will accept no new runs, while existing runs may continue and send updates. Results already received are not removed by cancellation.
+
+5. Once cancelled, this Job cannot be reopened or accept new runs. Existing runs may still continue and send updates; results already received are not deleted by cancellation.
+
+6. Cancelling permanently blocks new runs from being added to this Job. Work already running may continue and send updates. Cancellation does not remove results already received.
+
+7. You cannot undo cancellation. No new runs can be added to the Job, but existing runs may continue and send updates. Existing results are not removed by cancellation.
+
+8. Cancellation cannot be reversed. It blocks new runs from joining this Job. Existing runs may keep working and sending updates, and cancellation does not delete earlier results.
+
+9. This Job will no longer accept new runs, and you cannot reopen it after cancellation. Existing runs may continue and send updates. Cancellation leaves existing results in place.
+
+10. Cancelling is final for this Job. Runs already recorded may still continue and send updates, but no new runs can be added. Results already received are not deleted by cancellation.
