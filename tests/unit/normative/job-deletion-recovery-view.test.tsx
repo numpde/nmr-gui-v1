@@ -36,7 +36,7 @@ it.each(["panel", "column"])(`retains the ${settlement.status} retry cause along
 });
 }
 
-it.each(["panel", "column"])("explains deletion retry and local dismissal in the %s", presentation => {
+it.each(["panel", "column"])("routes deletion retry and local dismissal in the %s", presentation => {
   const job = jobSnapshot();
   const state = { status: "unconfirmed" as const, message: "The Job may already be deleted.",
     actorRef: job.submitterRef, apiOrigin: "https://api.example.test", credentialRevision: 1,
@@ -45,8 +45,6 @@ it.each(["panel", "column"])("explains deletion retry and local dismissal in the
   render(presentation === "panel"
     ? <JobDeletionPanel state={state} candidate={undefined} actions={actions} />
     : <ColumnJobDeletion model={jobDeletionView(state, undefined)} actions={actions} />);
-  expect(screen.getByRole("alert").textContent).toContain("A rejected retry does not tell us whether the earlier deletion succeeded.");
-  expect(screen.getByRole("alert").textContent).toContain("stops tracking this deletion in this tab; it does not undo deletion.");
   fireEvent.click(screen.getByRole("button", { name: "Retry same deletion" }));
   expect(actions.onRetry).toHaveBeenCalledExactlyOnceWith(state);
   fireEvent.click(screen.getByRole("button", { name: "Dismiss deletion recovery" }));

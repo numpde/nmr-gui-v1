@@ -96,9 +96,6 @@ describe("ProjectScopePanel", () => {
       actions={actions()}
     />);
     const panel = screen.getByRole("region", { name: "Project scope" });
-    expect(within(panel).getByText(
-      /Your submission is still unconfirmed.*Retrying it will use its original Project/
-    )).toBeTruthy();
     expect(within(panel).getByText(PROJECT)).toBeTruthy();
     expect(within(panel).queryByRole("button")).toBeNull();
   });

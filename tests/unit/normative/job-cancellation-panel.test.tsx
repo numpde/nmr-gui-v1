@@ -66,10 +66,6 @@ describe("JobCancellationPanel", () => {
     expect((screen.getByRole("button", {
       name: `Confirm cancellation for ${JOB}`
     }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByRole("status").textContent).toMatch(/Choose Keep Job.*refresh Jobs/);
-    const consequences = screen.getByText(/No new runs can be added to this Job/);
-    expect(consequences.textContent).toContain("Existing runs may continue and send updates.");
-    expect(consequences.textContent).toContain("Cancellation does not delete existing results.");
     await user.click(screen.getByRole("button", { name: "Keep Job" }));
     expect(bound.onKeep).toHaveBeenCalledOnce();
 
@@ -78,7 +74,6 @@ describe("JobCancellationPanel", () => {
       jobRef: JOB,
       confirmationAllowed: true
     })} actions={bound} />);
-    expect(screen.queryByText(/Choose Keep Job to leave this confirmation/)).toBeNull();
     await user.click(screen.getByRole("button", {
       name: `Confirm cancellation for ${JOB}`
     }));

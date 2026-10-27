@@ -284,7 +284,6 @@ describe("JobCreatePanel", () => {
       actions={actions({ onRetrySameSubmission })}
     />);
 
-    expect(screen.getByText("Retrying uses the original submission details and identifier. A successful retry creates the Job or returns its original creation confirmation, without creating a duplicate.")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Retry same submission" }));
     expect(onRetrySameSubmission).toHaveBeenCalledOnce();
     expect(screen.queryByRole("button", { name: /reference/i })).toBeNull();

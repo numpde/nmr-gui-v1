@@ -9,6 +9,7 @@ import type {
   ExecutionAttemptRef
 } from "../../../src/api/job-execution-attempt-list";
 import { requireJobRef } from "../../../src/api/job-ref";
+import { NO_PROVIDER_CONDITION_MESSAGE } from "../../../src/features/workspace/provider-condition-presentation";
 import { ColumnExecutionAttempt } from "../../../src/features/workspace/ColumnExecutionAttempt";
 import { schema as executionAttemptConditionSchema } from "../../../src/generated/nmr-api/schema-ExecutionAttemptConditionCode";
 import { ExecutionAttemptsPanel as DetachedExecutionAttemptsPanel } from "../../../src/features/workspace/ExecutionAttemptsPanel";
@@ -70,9 +71,7 @@ describe("ExecutionAttemptsPanel", () => {
 
     it(`${surface} explains the observation limit when no condition was received`, () => {
       show({ ...inProgressAttempt(), state: "in_progress", providerCondition: null });
-      expect(screen.getByText(/We can’t confirm whether this run is still progressing/)).toBeTruthy();
-      expect(screen.getByText(/If it stays unchanged longer than expected/)).toBeTruthy();
-      expect(screen.getByText(/contact the provider operator and include this Attempt reference/)).toBeTruthy();
+      expect(screen.getByText(NO_PROVIDER_CONDITION_MESSAGE)).toBeTruthy();
     });
 
     for (const state of ["retrying", "reconciling", "held"] as const) {
@@ -95,14 +94,14 @@ describe("ExecutionAttemptsPanel", () => {
     it(`${surface} keeps unknown codes visible without inventing meaning`, () => {
       show(inProgressAttempt());
       expect(screen.getByText("temporarily_unavailable")).toBeTruthy();
-      expect(screen.queryByText(/We can’t confirm whether this run is still progressing/)).toBeNull();
+      expect(screen.queryByText(NO_PROVIDER_CONDITION_MESSAGE)).toBeNull();
     });
 
     it.each(["expired", "succeeded", "failed"] as const)(`${surface} does not attach reporting conditions to %s Attempts`, (state) => {
       show(state === "failed"
         ? { ...expiredAttempt(), state, providerFailure: { code: "input_rejected", message: "Input could not be prepared." } }
         : { ...expiredAttempt(), state });
-      expect(screen.queryByText(/We can’t confirm whether this run is still progressing/)).toBeNull();
+      expect(screen.queryByText(NO_PROVIDER_CONDITION_MESSAGE)).toBeNull();
       expect(screen.queryByText("temporarily_unavailable")).toBeNull();
     });
   }

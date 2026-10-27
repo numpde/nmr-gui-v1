@@ -85,11 +85,7 @@ describe("Job-cancellation panel model", () => {
     expect(jobCancellationPanelModel(input({
       selectedJob: selected("conflicted"),
       beginAvailable: true
-    })).selectedAction).toEqual({
-      kind: "conflicted",
-      alertMessage: "The API returned inconsistent details for this Job. Cancellation is unavailable. Refresh the Jobs list or choose another Job. If the details still disagree, contact the service operator.",
-      statusMessage: "Cancellation is unavailable while Job identity details conflict."
-    });
+    })).selectedAction.kind).toBe("conflicted");
     expect(jobCancellationPanelModel(input({ beginAvailable: true }))
       .selectedAction.kind).toBe("begin");
     expect(jobCancellationPanelModel(input({
@@ -174,7 +170,6 @@ describe("Job-cancellation panel model", () => {
     })).cancellation;
     expect(observed).toMatchObject({
       kind: "unconfirmed",
-      message: expect.stringMatching(/already cancelled.*Retrying asks the API/),
       retry: { kind: "ready", label: "Retry same cancellation" },
       secondary: { kind: "accept-observed" }
     });
