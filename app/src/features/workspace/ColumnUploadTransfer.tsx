@@ -23,6 +23,18 @@ import { ACTION_LABELS } from "../../ui/action-presentation";
 import { METADATA_LABELS, REFERENCE_LABELS, RESOURCE_LABELS } from "../../ui/resource-presentation";
 
 /**
+ * @displayWhen The user can discard retained local file-transfer recovery.
+ * @evidence Discard clears controller state and its File reference; it invokes neither device-file deletion nor API Upload deletion.
+ */
+const FORGET_UPLOAD_RECOVERY_MESSAGE = "Forget local upload recovery clears this tab’s selected file. It does not delete the file from your device or delete the Upload from the API.";
+
+/**
+ * @displayWhen A file transfer has retained recovery and displays the original API, user and Project.
+ * @evidence Resumption matches API origin, principal and Project, not credential revision; the selected File is held in memory and is not restored on reload.
+ */
+const UPLOAD_RECOVERY_CONTEXT_MESSAGE = "Resume with a credential for the listed user, using the listed API and Project. Keep this tab open without reloading to retain the file selection.";
+
+/**
  * @displayWhen The upload form offers file selection and drag-and-drop input.
  * @evidence The shared preparation workflow packages non-ZIP inputs and validates or recompresses ZIP input before reservation.
  */
@@ -56,7 +68,7 @@ export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel, 
           {recovery.retry === "operator" ? <OperatorUploadRecovery recovery={recovery}
             enabled={ready && scope !== undefined && uploadRecoveryMatchesScope(recovery, scope)}
             retry={() => commands.retryAfterDiagnosis(recovery)} /> : <>
-            {recovery.retry === "republish" ? <p>Publish the retained file again for this Upload, then finalize it.</p> : null}
+            {recovery.retry === "republish" ? <p>Republish same file sends the file to storage again. If that succeeds, it asks the API to finish the Upload.</p> : null}
             {recovery.retry === "new-upload" ? <p>{NEW_UPLOAD_RECOVERY_MESSAGE}</p> : null}
             {recovery.retry === "same-step" && recovery.step.kind === "finalize" ? <p>Finalize upload checks or completes finalization for this same Upload using bytes already stored.</p> : null}
             <div className="column-workspace__actions">
@@ -79,8 +91,8 @@ export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel, 
               <dt>{RESOURCE_LABELS.project}</dt><dd><ColumnOpaqueIdentifier label={METADATA_LABELS.recoveryProject} value={state.transfer.scope.projectRef} /></dd>
               <dt>{METADATA_LABELS.signedBy}</dt><dd><ColumnOpaqueIdentifier label={METADATA_LABELS.recoveryUser} value={state.transfer.scope.principalRef} /></dd>
             </DetailFacts>
-            <p>Use this user and Project at this API to resume. Keep this tab open to retain the selected file.</p>
-            <p>Forgetting recovery releases the local file. It does not delete the Upload from the API.</p>
+            <p>{UPLOAD_RECOVERY_CONTEXT_MESSAGE}</p>
+            <p>{FORGET_UPLOAD_RECOVERY_MESSAGE}</p>
             <div className="column-workspace__actions">
               <SymbolButton
                 label="Forget local upload recovery"

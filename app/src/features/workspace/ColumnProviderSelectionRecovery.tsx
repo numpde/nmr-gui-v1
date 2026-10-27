@@ -20,7 +20,7 @@ export function ColumnProviderSelectionRecovery({ recovery, jobDisplayed }: Read
       </p>}
       <p>{recovery.canReconcile
         ? jobDisplayed
-          ? "Select Load provider selection to check this Job’s saved providers before making another change."
+          ? "Choose Load provider selection to read the Job’s current provider list before making another change."
           : "Select the Job shown in Details, then Load provider selection to check its saved providers before making another change."
         : "Open Details for the Job, API and Project needed to check the saved providers."}</p>
       <InlineDisclosure label="Provider recovery">

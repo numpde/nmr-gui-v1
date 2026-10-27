@@ -43,7 +43,7 @@ export function ColumnUploadDescription({ state, target, upload, ready, commands
     restoreAttempted={matching?.status === "observed" && matching.description !== editor.draft
       ? () => editor.changeDraft(matching.description) : null}
   >
-    {state.status === "unconfirmed" && matching === null ? <p>Resolve the pending description update before saving another Upload.</p> : null}
+    {state.status === "unconfirmed" && matching === null ? <p>An earlier description save is unconfirmed. Read that Upload’s current description or forget its recovery before saving another description.</p> : null}
     {recoveryControls}
   </DescriptionEditor>;
 }
@@ -60,8 +60,8 @@ export function ColumnUploadDescriptionRecovery({ state, scope, ready, commands,
   if (inline && busy) return null;
   const content = <>
     {state.status === "unconfirmed" || state.status === "observed" ? <>
-      <p>{state.status === "unconfirmed" ? "The earlier save is unconfirmed. Read the current description before saving again."
-        : "The current description was read. The earlier save's outcome remains unknown."}</p>
+      <p>{state.status === "unconfirmed" ? "We don’t know whether the description was saved. Choose Read current description before saving again."
+        : "The current description was read. We still don’t know whether the earlier save succeeded."}</p>
       <InlineDisclosure label={ACTION_LABELS.descriptionRecovery}>
         <DetailFacts>
           <dt>{METADATA_LABELS.apiOrigin}</dt><dd>{state.target.scope.apiOrigin}</dd>

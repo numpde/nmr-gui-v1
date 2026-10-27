@@ -1,0 +1,401 @@
+GUI copy workshop: twelve more messages
+=======================================
+
+Date: 2026-10-27
+Status: exact selections approved against source; independent reader reviews recorded below.
+
+This record contains ten alternatives for each of twelve messages. Application
+source owns the delivered wording. The alternatives are proposals, not additional
+behavior guarantees. These are wording changes only; no tests are added or run.
+
+Review boundaries
+-----------------
+
+The source audit distinguishes the current resource read from an earlier mutation
+receipt, local waiting from server cancellation, browser File selection from the
+file on a device, and whole-list replacement from incremental attachment edits.
+Recovery credentials are not uniformly interchangeable: file-transfer recovery
+requires the original principal/API/Project, while provider readback can use a
+currently authorized principal for the original API/Project/Job.
+
+The original blind reader had to infer retained/intervening, publish/finalize,
+which credential to choose, and whether releasing a file deletes it. Resolve a
+pending save did not name a recovery action. The revised copy supplies those
+actions and preserves the uncertainty of earlier writes after current readback.
+
+1. Reviewing an attachment draft before replacement
+---------------------------------------------------
+
+Owner: app/src/features/workspace/ColumnJobUploadSet.tsx, recovery with an observed attachment list
+
+Meaning: The retained draft is local intent, not current saved membership. Save replaces the complete list, without optimistic concurrency protection; other changes may be overwritten. Reading current membership does not establish the earlier request’s outcome.
+
+Selected: variant 1. Explain the action and complete-list consequence. Replace retained and intervening with familiar words and an explicit time boundary.
+
+1. [SELECTED] Choose Edit upload selection to review your draft. Saving replaces the Job’s entire attachment list and may overwrite changes made since the last read.
+
+2. Review your draft with Edit upload selection before saving. Save replaces all of this Job’s attachments and may overwrite changes since you last read them.
+
+3. Edit upload selection opens your draft for review. Saving writes the whole attachment list, so changes made after the last read could be lost.
+
+4. Check your attachment draft before saving again. The saved list will be replaced in full, including any changes you have not read.
+
+5. Your draft is ready to review with Edit upload selection. Saving replaces the entire list and can overwrite newer attachment choices.
+
+6. Before saving, choose Edit upload selection and review the draft. Saving replaces the complete attachment list; changes since the last read may be overwritten.
+
+7. Saving this draft replaces every attachment choice for the Job. Use Edit upload selection to review it, especially if the saved list may have changed.
+
+8. Use Edit upload selection to review your draft against the list just read. Save replaces the whole list and may overwrite later changes.
+
+9. The draft is separate from the saved attachment list. Choose Edit upload selection to review it; saving replaces the saved list in full.
+
+10. Review the draft before replacing the Job’s attachments. Choose Edit upload selection. A later save may overwrite attachment changes made since the last read.
+
+2. Reading attachments before another save
+------------------------------------------
+
+Owner: app/src/features/workspace/ColumnJobUploadSet.tsx, recovery without a matching completed read
+
+Meaning: Load upload selection reads present Job membership. It is not a replay receipt or proof that an earlier write succeeded. A matching API, principal, Project and Job is required; separate nearby recovery details explain how to restore that context.
+
+Selected: variant 1. Name the visible control and what it reads; avoid saved sounding like a browser draft.
+
+1. [SELECTED] Choose Load upload selection to read the Job’s current attachments before deciding whether to save again.
+
+2. Before saving again, choose Load upload selection and check the attachments currently recorded for this Job.
+
+3. Load upload selection reads this Job’s current attachment list. Check that list before deciding on another save.
+
+4. Check the Job’s current attachments with Load upload selection before making another save.
+
+5. Read the Job’s current attachment list first. Choose Load upload selection, then decide whether another save is needed.
+
+6. Choose Load upload selection before another save so you can inspect the attachments currently recorded for the Job.
+
+7. To check the current list of attachments, choose Load upload selection. Review it before saving again.
+
+8. Use Load upload selection to see the Job’s attachments as the API now reports them, then decide whether to save again.
+
+9. Before repeating the save, read the Job’s current attachment list with Load upload selection.
+
+10. Load the Job’s current attachments before deciding what to save next. Choose Load upload selection.
+
+3. Sending a retained file again
+--------------------------------
+
+Owner: app/src/features/workspace/ColumnUploadTransfer.tsx, recovery.retry republish
+
+Meaning: This action follows admitted absent/incomplete-byte finalization rejection without a confirmed earlier publication. It sends the retained file for the same Upload; successful publication advances to API finalization, which may check stored bytes or replay existing finalization facts. Further rejection or uncertainty is possible.
+
+Selected: variant 1. Explain publish as sending to storage, followed by a request for API completion. Make the second step conditional on a successful transfer.
+
+1. [SELECTED] Republish same file sends the file to storage again. If that succeeds, it asks the API to finish the Upload.
+
+2. Choose Republish same file to send the file to storage again for this Upload. After a successful transfer, the API checks it before completing the Upload.
+
+3. Try sending the retained file to storage again with Republish same file. A successful transfer is followed by the API’s completion check for this Upload.
+
+4. This sends the selected file again for the same Upload. If the transfer succeeds, the API checks the stored file before confirming completion.
+
+5. The same file will be sent to storage for this Upload. The API then tries to complete the Upload if the transfer succeeds.
+
+6. Republish same file repeats the file transfer for this Upload. After transfer success, the API checks the stored file as part of completing it.
+
+7. To try this Upload again, choose Republish same file. It sends the file to storage, then asks the API to complete the Upload after a successful transfer.
+
+8. Send the file to storage again for this Upload. A successful transfer lets the API check the stored file and attempt completion.
+
+9. Republish same file retries sending the file for this Upload; success moves on to the API’s check of the stored file.
+
+10. This recovery uses the same Upload and file. It tries the storage transfer again, followed by API completion checks if the transfer succeeds.
+
+4. Restoring the context for file-transfer recovery
+---------------------------------------------------
+
+Owner: app/src/features/workspace/ColumnUploadTransfer.tsx, Upload recovery disclosure
+
+Meaning: Recovery requires the original API origin, principal and Project. A reimported credential for the same principal is allowed. The File is retained in browser state, not persisted recovery storage. The GUI has no API-origin selector.
+
+Selected: variant 1. Replace use this user with credential selection and identify the displayed scope. State the practical reason to keep this tab open.
+
+1. [SELECTED] Resume with a credential for the listed user, using the listed API and Project. Keep this tab open without reloading to retain the file selection.
+
+2. Resume with a credential for the listed user, in the listed Project at this API. Keep this tab open so the selected file stays available.
+
+3. Use a credential for the user under Signed by and the API and Project shown here. Keep this tab open to retain the file for recovery.
+
+4. The listed API, user and Project identify this upload’s recovery context. Choose a credential for that user and keep this tab open to retain the file.
+
+5. Before resuming, match the API and Project shown here and select a credential for the listed user. Keep this tab open to retain the selected file.
+
+6. Return to the listed API and Project with a credential for the user shown here. The selected file remains available while you keep this tab open.
+
+7. Recovery uses the API and Project shown here and a credential for this user. Keep the tab open so recovery can reuse the selected file.
+
+8. To reuse this file, keep this tab open. Resume with a credential for the listed user in the API and Project shown here.
+
+9. Choose a credential for the user under Signed by, and use the listed API and Project to resume. Keep this tab open to retain the file selection.
+
+10. This upload must resume in its listed API and Project using a credential for the listed user. Keep this tab open to keep the file available.
+
+5. Forgetting local file-transfer recovery
+------------------------------------------
+
+Owner: app/src/features/workspace/ColumnUploadTransfer.tsx, Upload recovery disclosure
+
+Meaning: Discard clears the local transfer state and its File reference. It does not call device file deletion or API Upload deletion. It ends this recovery path; it does not revoke external copies or promises about garbage collection.
+
+Selected: variant 1. Describe the lost file selection, rather than releasing a file, and explicitly distinguish browser state from the device file.
+
+1. [SELECTED] Forget local upload recovery clears this tab’s selected file. It does not delete the file from your device or delete the Upload from the API.
+
+2. Forgetting recovery clears the file selection kept in this tab. Your device’s file and the API’s Upload are not deleted.
+
+3. This forgets the file selection used by this tab for recovery. It does not remove your local file or delete the Upload in the API.
+
+4. Forget local upload recovery removes this tab’s recovery state and selected file reference. It leaves the device file and API Upload in place.
+
+5. Your file will remain on your device. Forgetting recovery only clears this tab’s file selection; it does not delete the Upload from the API.
+
+6. The tab will no longer keep this file selected for recovery. Forgetting does not delete the original file or the API Upload.
+
+7. This clears local recovery for the upload, including its file selection. Neither the device file nor the API Upload is deleted by this action.
+
+8. Forget recovery to stop keeping this file selected in this tab. The action does not delete your device’s file or the API’s Upload.
+
+9. Forgetting recovery removes the selected file from this tab’s recovery state. It sends no request to delete the Upload and does not delete your device’s file.
+
+10. Forget local upload recovery ends this tab’s recovery for the file. The file on your device and the Upload at the API are not deleted.
+
+6. A description editor blocked by an uncertain save
+----------------------------------------------------
+
+Owner: app/src/features/workspace/ColumnUploadDescription.tsx, unconfirmed state not matching this exact editor target
+
+Meaning: The shared description controller blocks new saves while unconfirmed. A successful matching read changes it to observed; explicit discard clears recovery. A different credential revision can cause the editor mismatch even for the same Upload, so another Upload is not established.
+
+Selected: variant 1. Name the uncertain save and two real ways to unblock saving. Avoid claiming a different Upload caused the block.
+
+1. [SELECTED] An earlier description save is unconfirmed. Read that Upload’s current description or forget its recovery before saving another description.
+
+2. Before saving another description, check the earlier uncertain save with Read current description, or choose Forget description recovery.
+
+3. Another description cannot be saved until the earlier save is checked or its recovery is forgotten. Use Read current description or Forget description recovery.
+
+4. The earlier description save has no confirmed result. Read that Upload’s current description, or forget its recovery, before saving a description again.
+
+5. Saving is blocked by an earlier unconfirmed description update. Read the affected Upload’s current description or forget its recovery to continue.
+
+6. Check the current description for the Upload with an unconfirmed save, or forget its recovery. Another description save is blocked until then.
+
+7. We still do not know whether an earlier description was saved. Use its recovery controls to read the current description or forget recovery before saving again.
+
+8. There is an unconfirmed description save to handle first. Read that Upload’s current description or choose Forget description recovery before another save.
+
+9. Before another description save, use Read current description for the unresolved save, or clear it with Forget description recovery.
+
+10. An earlier save needs attention before you can save a description here. Read that Upload’s current description or forget the saved recovery attempt.
+
+7. Checking an uncertain description save
+-----------------------------------------
+
+Owner: app/src/features/workspace/ColumnUploadDescription.tsx, recovery state unconfirmed
+
+Meaning: The prior update may have taken effect. Read current description performs a safe point read when original origin/principal/Project are available. An accepted read permits review and another save; it is not a historical receipt.
+
+Selected: variant 1. Say what is unknown in plain language, and quote the actual control for the next action.
+
+1. [SELECTED] We don’t know whether the description was saved. Choose Read current description before saving again.
+
+2. Choose Read current description before another save. We do not yet know whether the earlier description update succeeded.
+
+3. The description may already have been saved. Check it with Read current description before trying another save.
+
+4. The earlier save has no confirmed outcome. Use Read current description to check the stored text before saving again.
+
+5. Read the current description before saving again; the earlier save may have succeeded.
+
+6. We cannot confirm the earlier save. Choose Read current description to check the text currently stored before another save.
+
+7. Check the description with Read current description before saving again. The earlier update may already have changed it.
+
+8. The earlier description save remains uncertain. Read current description lets you check the stored text before deciding on another save.
+
+9. It is not yet clear whether the description was saved. Read the current description before saving another change.
+
+10. Before another save, use Read current description to check the stored text. The result of the earlier save is still unknown.
+
+8. Description readback without a save receipt
+----------------------------------------------
+
+Owner: app/src/features/workspace/ColumnUploadDescription.tsx, recovery state observed
+
+Meaning: An accepted point read establishes the description at read time. It cannot establish the earlier write outcome, even if the text matches. The attempted text remains available for restoration and another explicit save is permitted.
+
+Selected: variant 1. Keep the read/save distinction while replacing outcome with whether the save succeeded.
+
+1. [SELECTED] The current description was read. We still don’t know whether the earlier save succeeded.
+
+2. The description has been read from the API. That does not tell us whether the earlier save succeeded.
+
+3. We read the current description, but the earlier save’s success is still unknown.
+
+4. The current description was read successfully. Reading it does not confirm the earlier save’s outcome.
+
+5. The API returned the current description. We still cannot confirm whether the earlier save succeeded.
+
+6. You can review the description just read. The result of the earlier save remains unknown.
+
+7. The read completed and returned the current description. It did not confirm whether the earlier save succeeded.
+
+8. We now have a description read from the API, but no confirmation of the earlier save.
+
+9. The current description was checked. The read does not establish whether your earlier save succeeded.
+
+10. The description shown comes from the latest read. We still do not know what happened to the earlier save.
+
+9. Repeated data during list refresh
+------------------------------------
+
+Owner: app/src/features/workspace/resource-revalidation.ts, duplicate record or cursor-history rejection
+
+Meaning: The staged refresh rejects a repeated record, duplicates within one page, or a repeated/invalid next cursor history. It does not accept partial candidate records. The existing accepted list is retained by active consumers, and retry is a safe read, not a guaranteed repair.
+
+Selected: variant 1. Distinguish duplicate entries from a page loop without exposing cursor machinery or claiming that page contents were identical.
+
+1. [SELECTED] The service returned duplicate entries or pointed back to a page already read. We couldn’t accept this refresh. Try refreshing again.
+
+2. This refresh included repeated list data and could not be accepted. Try refreshing again.
+
+3. We could not accept the refreshed list because the service repeated part of it. Refresh to try again.
+
+4. The list refresh was rejected because it repeated earlier data or a page reference. Try refreshing again.
+
+5. The service’s list response repeated a record or page reference. The refresh was not accepted; try again.
+
+6. Refresh could not complete because the service repeated list data. Try refreshing again.
+
+7. We stopped this refresh after the service repeated part of the list. Try another refresh.
+
+8. The refreshed list could not be accepted: part of the response was repeated. Try refreshing again.
+
+9. The service returned repeated information while refreshing the list. We did not accept this refresh. Try again.
+
+10. Try refreshing again. This refresh repeated part of the list and could not be accepted.
+
+10. Provider selection readback before further changes
+-----------------------------------------------------
+
+Owner: app/src/features/workspace/ColumnProviderSelectionRecovery.tsx, canReconcile and jobDisplayed
+
+Meaning: The displayed Job has a provider-selection recovery that can be read with current authorized scope. Readback establishes current selection, not the earlier PUT receipt. Other principal credentials may be authorized here; do not import the attachment recovery’s same-principal requirement.
+
+Selected: variant 1. Use Choose consistently for the actual control and say current provider list rather than a potentially local saved selection.
+
+1. [SELECTED] Choose Load provider selection to read the Job’s current provider list before making another change.
+
+2. Before changing providers again, choose Load provider selection and review the Job’s current list.
+
+3. Load provider selection reads the providers currently selected for this Job. Check that list before another change.
+
+4. Read the Job’s current provider selection before changing it again. Choose Load provider selection.
+
+5. Use Load provider selection to check this Job’s current providers before you make another change.
+
+6. Check the providers currently selected for this Job with Load provider selection before making another change.
+
+7. To review the Job’s current providers, choose Load provider selection. Do this before another update.
+
+8. Choose Load provider selection before another update so you can inspect the Job’s current provider list.
+
+9. Before another provider change, read the Job’s current list using Load provider selection.
+
+10. Load the Job’s current provider selection first, then decide on further changes. Choose Load provider selection.
+
+11. Stopping the wait for an Upload description save
+---------------------------------------------------
+
+Owner: app/src/features/workspace/upload-description-controller.ts, interrupt while running
+
+Meaning: A handed-off PATCH may have taken effect; stopping local waiting cannot establish failure or reverse it. The controller retains an unconfirmed attempt. Nearby recovery actions offer readback or explicit discard.
+
+Selected: variant 1. Name the save response as what waiting stopped for, and name the Upload’s description as the uncertain effect.
+
+1. [SELECTED] Stopped waiting for the save response. The Upload’s description may already have changed.
+
+2. The wait for the save response stopped. The description may still have been saved.
+
+3. We stopped waiting for confirmation. The API may already have saved the Upload’s description.
+
+4. Waiting for this save stopped, but the Upload’s description may already have changed.
+
+5. You are no longer waiting for the response. This does not establish whether the Upload’s description was saved.
+
+6. The description save remains unconfirmed after waiting stopped. It may already have succeeded.
+
+7. We stopped waiting for the description save. The request may already have changed the Upload’s description.
+
+8. Stopped waiting for confirmation of the description save. The API may have applied it.
+
+9. The response is no longer being awaited here. The description update may already have succeeded.
+
+10. The save response was not confirmed before waiting stopped. The Upload’s description may have changed.
+
+12. Leaving an in-flight attachment update
+-----------------------------------------
+
+Owner: app/src/features/workspace/job-upload-set-controller.ts, resetForContext while updating
+
+Meaning: Context reset retains the attempted complete attachment list and uncertainty, while returning the current view to idle. The request was handed off and may have taken effect. A reset during preparation is a distinct unsent case and is not changed here.
+
+Selected: variant 1. Replace the GUI and unknown outcome language with the concrete uncertain attachment effect. Do not claim the request was cancelled or rolled back.
+
+1. [SELECTED] Stopped waiting for the attachment update. The Job’s attachments may already have changed.
+
+2. The attachment update is unconfirmed after waiting stopped. The Job may already have the requested attachments.
+
+3. We stopped waiting for the attachment response. The request may already have changed the Job’s attachment list.
+
+4. The Job’s attachment update may have succeeded before waiting stopped. Its result remains unconfirmed.
+
+5. Waiting for the attachment update stopped. This does not tell us whether the Job’s attachments were changed.
+
+6. The response to the attachment update was not confirmed. The Job’s attachment list may already have changed.
+
+7. We no longer have a confirmed response for the attachment update. The requested list may already have been saved.
+
+8. The attachment update may already have taken effect. Waiting stopped before its result was confirmed.
+
+9. Stopped waiting for confirmation of the attachment change. The requested list may already be saved for the Job.
+
+10. The Job’s attachments may have changed even though waiting stopped. The update’s result is still unconfirmed.
+
+Review results and final refinements
+------------------------------------
+
+A source reviewer checked all twelve triggering conditions against the owning
+controllers/coordinators and pinned API contract. Exact final selections passed.
+A fresh blind reader understood the full-list overwrite, read versus earlier
+write receipt, credential identity, local file selection versus disk file,
+read/forget options for an uncertain description save, and stopping waiting
+without cancelling a server mutation. No material misunderstanding remained.
+
+Three drafts changed after review:
+
+* File-transfer recovery now says to avoid reloading as well as closing the tab.
+  A fresh reader understood that file selection is not durable recovery storage.
+* Republication now asks the API to finish the Upload instead of promising a new
+  inspection of stored bytes: finalization can replay existing final facts
+  (api-contract/nmr_api_public.v1.json:27716,28323). A fresh reader correctly kept
+  successful transfer separate from successful Upload completion.
+* Refresh rejection now names duplicate entries or a reference back to an already
+  read page. Repeated cursor history does not prove repeated page contents
+  (resource-revalidation.ts:42-47; page-target.ts:48-52). A fresh reader understood
+  that another refresh is an attempt, not a guaranteed repair.
+
+Reader limitations: finishing an Upload does not enumerate all downstream uses;
+the refresh error does not restate whether an older list remains visible. Those
+omissions do not change the immediate recovery action or claim broader evidence.
+Descriptions observed by a read remain snapshots, not continuous currentness.
+No tests were added, changed or run for these twelve wording changes.

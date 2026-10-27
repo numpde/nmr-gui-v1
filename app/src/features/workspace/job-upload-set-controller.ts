@@ -152,7 +152,7 @@ export function createJobUploadSetController() {
     const current = state.read();
     const recovery = current.view.status === "updating" || current.view.status === "preparing"
       ? retainAttempt(current.view, current.view.status === "updating"
-        ? "The GUI stopped waiting for the attachment update. Its outcome is unknown."
+        ? "Stopped waiting for the attachment update. The Job’s attachments may already have changed."
         : "Attachment preparation stopped. No update was sent.", current.view.status === "updating")
       : current.recovery;
     state.publish({ view: { status: "idle" }, recovery });

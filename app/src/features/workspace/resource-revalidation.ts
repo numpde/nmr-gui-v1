@@ -43,7 +43,7 @@ export function createResourcePageRevalidation<Item, Cursor extends string>(
       if (nextHistory === undefined || page.items.some(item => refs.has(key(item))) ||
           new Set(page.items.map(key)).size !== page.items.length) return { kind: "rejected", rejection: {
             cause: "aggregation-conflict", responseStatus: 200,
-            message: "The service repeated a record or page, so the refreshed list could not be accepted. Refresh to try again."
+            message: "The service returned duplicate entries or pointed back to a page already read. We couldn’t accept this refresh. Try refreshing again."
           } };
       page.items.forEach(item => refs.add(key(item)));
       items = [...items, ...page.items]; history = nextHistory; pages += 1;

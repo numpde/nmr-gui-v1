@@ -25,6 +25,12 @@ import type { SelectedJobManualReadStatus, WorkspaceCommands } from "./workspace
 import { RESOURCE_LABELS } from "../../ui/resource-presentation";
 
 /**
+ * @displayWhen Attachment recovery has a current matching Job read and retains a draft for review.
+ * @evidence A later Save replaces the entire attachment list without a concurrency precondition; readback does not establish the earlier write outcome.
+ */
+const ATTACHMENT_RECOVERY_SAVE_MESSAGE = "Choose Edit upload selection to review your draft. Saving replaces the Job’s entire attachment list and may overwrite changes made since the last read.";
+
+/**
  * @displayWhen The user opens recovery details before another attachment change.
  * @evidence Readback requires matching API, principal, Project and Job; it returns current membership, not an earlier receipt or proof of file-byte availability.
  */
@@ -83,8 +89,8 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
         {recoveringDisplayedJob && state.recovery.observed !== undefined ? <>
           <p>Current saved selection:</p>
           <ColumnSelectionSummary noun="upload" members={state.recovery.observed.map((reference) => ({ reference }))} />
-          <p>Edit upload selection to review your retained draft. Saving replaces the complete saved selection and can overwrite intervening changes.</p>
-        </> : <p>Load upload selection to read the saved attachments before deciding whether to save again.</p>}
+          <p>{ATTACHMENT_RECOVERY_SAVE_MESSAGE}</p>
+        </> : <p>Choose Load upload selection to read the Job’s current attachments before deciding whether to save again.</p>}
         {recoveringDisplayedJob ? null : <p>Open Details for the user, Job, API and Project needed to check the saved attachments.</p>}
         <InlineDisclosure label="Attachment recovery">
           <ColumnJobRecoveryFacts jobRef={state.recovery.scope.jobRef} context={state.recovery.scope} />
