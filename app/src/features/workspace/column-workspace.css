@@ -55,10 +55,6 @@
   font: inherit;
 }
 
-.column-workspace-root :where(h2, p) {
-  margin: 0;
-}
-
 .column-workspace__column {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
