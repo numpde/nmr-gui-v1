@@ -5,6 +5,7 @@ import {
   type SignedJobDeletionRequest
 } from "../../../api/job-deletion";
 import { problemSummary } from "../../../api/problem-response";
+import { UNCONFIRMED_DELETION_STOP_RETRY_MESSAGE } from "../../../api/deletion-presentation";
 import type { ImportedSigningCredential } from "../../../auth/client-signing-credential";
 import type { Rfc9421SignedRequest } from "../../../auth/rfc9421-signing";
 import { redactText } from "../../../diagnostics/redaction";
@@ -258,7 +259,7 @@ export function createJobDeletionCoordinator(
       if (!ports.signedRequests.isCurrent(request)) return;
       const settled = ports.controller.recordResult(
         running,
-        deletionSettlement(result, renderSecrets)
+        deletionSettlement(result, renderSecrets, running.resume)
       );
       if (settled === undefined) return;
       if (!ports.signedRequests.publishSettlement(
@@ -339,14 +340,19 @@ export function createJobDeletionCoordinator(
 
 function deletionSettlement(
   result: JobDeletionResult,
-  renderSecrets: readonly string[]
+  renderSecrets: readonly string[],
+  resume: JobDeletionRunning["resume"]
 ): JobDeletionSettlement {
   if (result.status === "committed") return { status: "committed" };
   if (result.status === "rejected") {
+    const summary = redactText(problemSummary(result.problem), renderSecrets);
     return {
       status: "rejected",
       httpStatus: result.httpStatus,
-      summary: redactText(problemSummary(result.problem), renderSecrets)
+      summary: resume === "unconfirmed" && result.httpStatus === 403 &&
+        result.problem.code === "authorization_denied"
+        ? `${summary} ${UNCONFIRMED_DELETION_STOP_RETRY_MESSAGE}`
+        : summary
     };
   }
   return {

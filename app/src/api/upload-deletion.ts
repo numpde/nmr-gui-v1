@@ -1,6 +1,7 @@
 /** Confirms logical Upload deletion only from the API's admitted bodyless 204 response. */
 import type { ApiClient } from "./client";
 import type { UploadRef } from "./upload-metadata";
+import { UNCONFIRMED_DELETION_STOP_RETRY_MESSAGE } from "./deletion-presentation";
 import { operation } from "../generated/nmr-api/operation-uploadDelete";
 import { noContentApiOperation } from "./public-operation-contract";
 import { executeSignedNoContentFetch, type SignedDeleteRequest } from "./signed-fetch-transport";
@@ -29,7 +30,6 @@ export async function runUploadDeletion(request: SignedDeleteRequest & Readonly<
   const result = await executeSignedNoContentFetch(request, deletion, fetchImpl);
   if (result.kind === "no-content-response") return { status: "committed", httpStatus: 204 };
   const httpStatus = "httpStatus" in result ? result.httpStatus : undefined;
-  const verifiedProblem = result.kind === "problem" && isVerifiedProblemResponse(result);
   const explanation = result.kind === "timeout" ? "The request timed out."
     : result.kind === "network-error" ? "The network request failed."
     : result.kind === "problem" ? problemResponseSummary(result) : undefined;
@@ -39,8 +39,9 @@ export async function runUploadDeletion(request: SignedDeleteRequest & Readonly<
       ...(result.problem.code === "project_purge_in_progress" ? { retry: "blocked" as const } : {}),
       message: `Upload deletion was rejected. ${explanation}` };
   }
-  const message = verifiedProblem && httpStatus === 404
-    ? "Deletion is unconfirmed. This Upload is missing, already deleted, or unavailable to this user."
+  const message = result.kind === "problem" && isVerifiedProblemResponse(result) &&
+    result.httpStatus === 404 && result.problem.code === "resource_not_found"
+    ? UNCONFIRMED_DELETION_STOP_RETRY_MESSAGE
     : UPLOAD_DELETION_UNCONFIRMED_MESSAGE;
   return { status: "unconfirmed",
     ...(result.kind === "timeout" || result.kind === "network-error" ? { transportCause: result.kind } : {}),
