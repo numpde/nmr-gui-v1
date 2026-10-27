@@ -1,6 +1,7 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { DetailFacts } from "./DetailFacts";
 import { DisclosureRegion } from "./DisclosureRegion";
+import { progressiveDisclosureLabel } from "./disclosure-presentation";
 
 const FACTS_PER_REVEAL = 3;
 
@@ -18,7 +19,7 @@ export function ProgressiveFacts({ label, facts }: Readonly<{
   if (facts.length === 0) return null;
   return <DisclosureRegion
     label={label}
-    buttonLabel={`${hasMore ? "Show more" : "Show less"} of ${label}`}
+    buttonLabel={progressiveDisclosureLabel(hasMore, label)}
     action={hasMore ? "expand" : "collapse"}
     expanded={expanded}
     onToggle={() => setVisibleCount(count => hasMore

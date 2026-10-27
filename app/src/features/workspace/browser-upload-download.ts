@@ -1,4 +1,5 @@
 import type { UploadDownloadOpening } from "./upload-download-target";
+import { UPLOAD_LABELS } from "./upload-presentation";
 
 /** Reserve the tab in the click stack; credentials stay in a POST body, never a URL. */
 export function openUploadDownload(): UploadDownloadOpening {
@@ -8,7 +9,7 @@ export function openUploadDownload(): UploadDownloadOpening {
   const document = tab.document;
   document.title = "Preparing download";
   const heading = document.createElement("h1");
-  heading.textContent = "Preparing download";
+  heading.textContent = UPLOAD_LABELS.preparingDownload;
   const status = document.createElement("p");
   status.textContent = "Requesting access to the file. You can keep using the workspace.";
   document.body.replaceChildren(heading, status);

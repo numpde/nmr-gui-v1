@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import "./progressive-text.css";
+import { progressiveDisclosureLabel } from "../../ui/disclosure-presentation";
 
 const PRESENTATIONS = {
   body: { previewLineCount: 3, revealLineCount: 12 },
@@ -96,7 +97,7 @@ export function ProgressiveText({
     )}
     {hasMore || expanded ? (
       <DisclosureButton
-        label={`${hasMore ? "Show more" : "Show less"} of ${label}`}
+        label={progressiveDisclosureLabel(hasMore, label)}
         action={hasMore ? "expand" : "collapse"}
         contentId={contentId}
         expanded={expanded}

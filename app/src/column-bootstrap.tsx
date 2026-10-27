@@ -11,6 +11,7 @@ import { ColumnWorkspaceView } from "./features/workspace/ColumnWorkspace";
 import { Workspace } from "./features/workspace/Workspace";
 import { WorkspaceRecoveryBoundary } from "./features/workspace/WorkspaceRecoveryBoundary";
 import type { WorkspacePorts } from "./features/workspace/workspace-ports";
+import { APPLICATION_LABELS } from "./ui/application-presentation";
 
 const MINIMUM_REFRESH_DURATION_MS = 300;
 
@@ -47,7 +48,7 @@ export function ColumnWorkspaceApplication({
 }>) {
   return (
     <div className="column-workspace-root">
-      <WorkspaceRecoveryBoundary label="Workspace">
+      <WorkspaceRecoveryBoundary label={APPLICATION_LABELS.workspace}>
         <Workspace
           invitation={invitation}
           automaticallyReadCreatedJob

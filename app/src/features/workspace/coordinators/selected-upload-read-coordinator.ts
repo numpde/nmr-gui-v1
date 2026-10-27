@@ -10,6 +10,7 @@ import type { SignedRequestRuntime } from "../signed-request-runtime";
 import { bodylessRequestRenderSecrets } from "../developer-request-secrets";
 import { developerSnapshotFromResult } from "../developer-request-evidence";
 import { discoveryFailureFromResult } from "../discovery-failure";
+import { uploadOutcomeMessage } from "../operation-outcome-presentation";
 
 export function createSelectedUploadReadCoordinator(ports: Readonly<{
   controller: SelectedUploadController; signedRequests: SignedRequestRuntime;
@@ -44,7 +45,7 @@ export function createSelectedUploadReadCoordinator(ports: Readonly<{
       accept: (result) => {
         const settled = ports.controller.complete(attempt, ports.readScope(), result.status === "success"
           ? result : discoveryFailureFromResult(result, renderSecrets));
-        if (settled?.status === "error") ports.reportIssue(`Upload ${target.uploadRef}: ${settled.message}`);
+        if (settled?.status === "error") ports.reportIssue(uploadOutcomeMessage(target.uploadRef, settled.message));
         if (settled?.status === "success" && result.status === "success") {
           ports.observed(target);
           ports.reconcileDirectory(target, result.response);
@@ -55,7 +56,7 @@ export function createSelectedUploadReadCoordinator(ports: Readonly<{
         const settled = ports.controller.complete(attempt, ports.readScope(), {
           status: "invalid", message: "Could not load Upload details. Refresh details to try again."
         });
-        if (settled?.status === "error") ports.reportIssue(`Upload ${target.uploadRef}: ${settled.message}`);
+        if (settled?.status === "error") ports.reportIssue(uploadOutcomeMessage(target.uploadRef, settled.message));
       }
     });
   }

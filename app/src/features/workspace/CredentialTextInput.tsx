@@ -1,6 +1,5 @@
 import { forwardRef } from "react";
 
-import { CREDENTIAL_JSON_IMPORT_HINT } from "./credential-input-hints";
 import { credentialImportDraftShape } from "./credential-import-workflow";
 import "./credential-text-input.css";
 
@@ -18,7 +17,7 @@ export const CredentialTextInput = forwardRef<HTMLTextAreaElement, Readonly<{
     className={className}
     data-credential-shape={shape}
     aria-invalid={shape === "invalid" || undefined}
-    placeholder={CREDENTIAL_JSON_IMPORT_HINT}
+    placeholder="Paste credential JSON"
     ref={ref}
     autoComplete="off"
     value={draft}

@@ -9,6 +9,7 @@ import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { SymbolButton } from "../../ui/SymbolButton";
+import { UPLOAD_LABELS } from "./upload-presentation";
 
 export function ColumnUploadDownloadAction({ selected, state, deletion, ready, commands }: Readonly<{
   selected: SelectedUploadState; state: UploadDownloadState; deletion: UploadDeletionState;
@@ -36,8 +37,8 @@ export function ColumnUploadDownload({ state, commands }: Readonly<{
 }>) {
   if (state.status !== "preparing") return null;
   return <DetailCard><DetailCardContent>
-    <DetailCardHeader accessory={<StatusIcon mark="progress" label="Preparing download" />}>
-      <strong>Preparing download</strong>
+    <DetailCardHeader accessory={<StatusIcon mark="progress" label={UPLOAD_LABELS.preparingDownload} />}>
+      <strong>{UPLOAD_LABELS.preparingDownload}</strong>
     </DetailCardHeader>
     <ColumnOpaqueIdentifier value={state.attempt.target.uploadRef} label="Download Upload reference" />
     <p role="status">Requesting download access.</p>

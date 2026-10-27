@@ -43,6 +43,8 @@ import type {
   WorkspaceViewProps
 } from "./workspace-view";
 import type { CredentialImportViewHandle } from "./credential-import-view";
+import { CREDENTIAL_MESSAGES } from "./credential-presentation";
+import { APPLICATION_LABELS } from "../../ui/application-presentation";
 
 type PanelWorkspaceProps = Readonly<{
   children: ReactNode;
@@ -57,15 +59,13 @@ export function PanelWorkspace({ children, sourceCommit, apiOrigin }: PanelWorks
       <PreferenceControlDock apiOrigin={apiOrigin}>{null}</PreferenceControlDock>
       <main className="app-shell" aria-labelledby="app-title">
         <header className="app-header">
-          <h1 id="app-title" className="app-title">
-            Workspace A
-          </h1>
+          <h1 id="app-title" className="app-title">{APPLICATION_LABELS.panelWorkspace}</h1>
         </header>
         {children}
       </main>
       <footer className="app-footer" aria-label="Workspace information">
         {shortCommit === null ? (
-          "Development build"
+          APPLICATION_LABELS.developmentBuild
         ) : (
           <>
             Commit <code>{shortCommit}</code>
@@ -116,9 +116,8 @@ export const PanelWorkspaceView = forwardRef<
       <NotificationQueue restorePageFocus={() => workspaceElement.current?.focus()} queue={snapshot.notifications} dismiss={commands.notifications.dismiss} />
       {/* Keep workflow and request state mounted when only its view fails. */}
       <FeatureErrorBoundary
-        failureMessage="Any request already in progress continues, and recovery information is preserved."
+        failureMessage={CREDENTIAL_MESSAGES.deactivationEffects}
         label="Workspace controls"
-        retryLabel="Try again"
       >
         <PanelWorkspaceControls snapshot={snapshot} commands={commands} />
       </FeatureErrorBoundary>
@@ -129,7 +128,7 @@ export const PanelWorkspaceView = forwardRef<
 function PanelWorkspaceControls({ snapshot, commands }: WorkspaceViewProps) {
   if (snapshot.signingReadiness === "credential-required") return null;
   if (snapshot.signingReadiness === "https-required") {
-    return <p role="alert">Signed requests require an HTTPS API origin.</p>;
+    return <p role="alert">{CREDENTIAL_MESSAGES.httpsRequired}</p>;
   }
 
   const project = snapshot.projectScope;

@@ -30,6 +30,7 @@ import type {
   SignedReadRequestOwner,
   SignedRequestOwner
 } from "./request-lifetime";
+import { httpStatusLabel } from "../../diagnostics/http-status-presentation";
 
 export type DeveloperOutcome =
   | {
@@ -585,7 +586,7 @@ function developerJobCreateResponseOutcome(
       status: response.httpStatus,
       summary: response.problemSource === "problem-json"
         ? problem.title
-        : `HTTP ${response.httpStatus}`,
+        : httpStatusLabel(response.httpStatus),
       problemSource: response.problemSource,
       ...(problem.requestId === undefined
         ? {}

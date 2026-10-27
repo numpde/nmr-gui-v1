@@ -8,6 +8,8 @@ import { formatByteCount } from "../../ui/format-byte-count";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { ColumnStateIndicator } from "./ColumnStateIndicator";
 import { RelativeTime } from "../RelativeTime";
+import { UPLOAD_LABELS } from "./upload-presentation";
+import { METADATA_LABELS, REFERENCE_LABELS, RESOURCE_LABELS } from "../../ui/resource-presentation";
 
 export function ColumnUploadDetails({ state, identityColorKey, actions, description }: Readonly<{
   state: SelectedUploadState; identityColorKey: number; actions: ReactNode; description: ReactNode;
@@ -19,14 +21,14 @@ export function ColumnUploadDetails({ state, identityColorKey, actions, descript
       description={description}
       facts={<>
         <DetailFacts>
-          <dt>Size</dt><dd>{formatByteCount(state.upload.byteLength)}</dd>
-          <dt>Reference</dt><dd><ColumnOpaqueIdentifier value={state.target.uploadRef} label="Upload reference" /></dd>
-          <dt>Created</dt><dd><RelativeTime timestamp={state.upload.createdAt} /></dd>
-          <dt>Finalized</dt><dd>{state.upload.finalizedAt === null ? "Not finalized" : <RelativeTime timestamp={state.upload.finalizedAt} />}</dd>
+          <dt>{METADATA_LABELS.size}</dt><dd>{formatByteCount(state.upload.byteLength)}</dd>
+          <dt>{METADATA_LABELS.reference}</dt><dd><ColumnOpaqueIdentifier value={state.target.uploadRef} label={REFERENCE_LABELS.upload} /></dd>
+          <dt>{METADATA_LABELS.created}</dt><dd><RelativeTime timestamp={state.upload.createdAt} /></dd>
+          <dt>{UPLOAD_LABELS.finalized}</dt><dd>{state.upload.finalizedAt === null ? UPLOAD_LABELS.notFinalized : <RelativeTime timestamp={state.upload.finalizedAt} />}</dd>
         </DetailFacts>
         <InlineDisclosure label="Additional Upload details">
           <DetailFacts>
-            <dt>Project</dt><dd><ColumnOpaqueIdentifier value={state.target.scope.projectRef} label="Project reference" /></dd>
+            <dt>{RESOURCE_LABELS.project}</dt><dd><ColumnOpaqueIdentifier value={state.target.scope.projectRef} label={REFERENCE_LABELS.project} /></dd>
             <dt>Created by</dt><dd><ColumnOpaqueIdentifier value={state.upload.creatorRef} label="Upload creator" /></dd>
           </DetailFacts>
         </InlineDisclosure>

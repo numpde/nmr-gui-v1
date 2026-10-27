@@ -1,10 +1,11 @@
+import { STATE_DISPLAY } from "../../ui/state-display";
 import type { JobState } from "../../api/job-state";
 import type { StatusMarkKind } from "../../ui/StatusDisplay";
 
 const JOB_STATE_DISPLAY = {
-  open: { mark: "play", label: "Open" },
+  open: STATE_DISPLAY.open,
   closed: { mark: "pause", label: "Paused" },
-  cancelled: { mark: "failure", label: "Cancelled" }
+  cancelled: STATE_DISPLAY.cancelled
 } as const satisfies Readonly<Record<JobState, {
   mark: StatusMarkKind;
   label: string;

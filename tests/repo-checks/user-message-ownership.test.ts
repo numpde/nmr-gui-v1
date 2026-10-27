@@ -49,13 +49,16 @@ const mutations: readonly Mutation[] = [
   { name: "copied sentence", guideline: "reuse", rule: "duplicate-copy", sources: duplicate('<p>The request could not be completed.</p>', '<p>The request could not be completed.</p>') },
   { name: "copied short label", guideline: "reuse", rule: "duplicate-copy", sources: duplicate('<button>Retry</button>', '<button>Retry</button>') },
   { name: "copied accessible name", guideline: "reuse", rule: "duplicate-copy", sources: duplicate('<button aria-label="Retry loading attempts" />', '<button aria-label="Retry loading attempts" />') },
+  { name: "copied component action caption", guideline: "reuse", rule: "duplicate-copy", sources: duplicate('<Disclosure buttonLabel="Show more details" />', '<Disclosure buttonLabel="Show more details" />') },
   { name: "copied placeholder", guideline: "reuse", rule: "duplicate-copy", sources: duplicate('<input placeholder="Describe the upload" />', '<input placeholder="Describe the upload" />') },
   { name: "copied conditional wording", guideline: "reuse", rule: "duplicate-copy", sources: duplicate('<p>{busy ? "Loading uploads" : null}</p>', '<p>Loading uploads</p>') },
+  { name: "copied collection label map", guideline: "reuse", rule: "duplicate-copy", sources: duplicate('<Collection labels={{ loading: "Loading uploads" }} />', '<p>Loading uploads</p>') },
   { name: "copied wording split by markup", guideline: "reuse", rule: "duplicate-copy", sources: duplicate('<p>The request <em>could not</em> complete.</p>', '<p>The request could not complete.</p>') },
   { name: "copied message properties", guideline: "reuse", rule: "duplicate-copy", sources: { "a.ts": 'export const A = { message: "Refresh before submitting again." };', "b.ts": 'export const B = { message: "Refresh before submitting again." };' } },
   { name: "copied failure-message map", guideline: "reuse", rule: "duplicate-copy", sources: { "a.ts": 'export const FAILURE_MESSAGES = { timeout: "The request timed out." };', "b.ts": 'export const FAILURE_MESSAGES = { timeout: "The request timed out." };' } },
   { name: "copied exception explanation", guideline: "reuse", rule: "duplicate-copy", sources: { "a.ts": 'throw new Error("The credential could not be loaded.");', "b.ts": 'throw new Error("The credential could not be loaded.");' } },
   { name: "copied reported outcome", guideline: "reuse", rule: "duplicate-copy", sources: { "a.ts": 'ports.reportIssue("The request could not be completed.");', "b.ts": 'ports.reportIssue("The request could not be completed.");' } },
+  { name: "copied report message after an identity argument", guideline: "reuse", rule: "duplicate-copy", sources: { "a.ts": 'function reportIssue(ref: string, message: string) {} reportIssue("upload:one", "No receipt was received.");', "b.ts": 'function reportIssue(ref: string, message: string) {} reportIssue("upload:two", "No receipt was received.");' } },
   { name: "copied local message binding", guideline: "reuse", rule: "duplicate-copy", sources: { "a.ts": 'const message = "No acknowledgement was received."; send(message);', "b.ts": 'const message = "No acknowledgement was received."; send(message);' } },
   { name: "copied dynamic explanation", guideline: "reuse", rule: "duplicate-copy", sources: duplicate('<p>{`Request ${ref} was not confirmed.`}</p>', '<p>{`Request ${other} was not confirmed.`}</p>') },
   { name: "copy exported from component", guideline: "shared owner", rule: "shared-copy-owner", sources: importedCopy("features/jobs/Owner.tsx", "features/jobs/Consumer.tsx") },
@@ -112,20 +115,33 @@ describe("GUI message guidelines", () => {
       "features/uploads/Closed.tsx": '/** @messageContext A dismissed upload panel. */\nexport const Closed = () => <p>Closed</p>;',
       "protocol.ts": 'const SCHEMA_ID = "https://api.example.test/schema"; type Response = { schemaId: typeof SCHEMA_ID }; const ERROR_CODE = "ERR_INVALID"; export function invalid(error: Error) { return error.message === ERROR_CODE; }',
       "Data.tsx": 'const OPEN_CODE = "Open"; type Mode = typeof OPEN_CODE; export const Panel = ({ left, right }) => <p>{left.description === right.description || left.label === right.label ? "Open" : null}</p>;',
+      "DataAliases.ts": 'export function unchanged(left, right) { const { description: prior } = left; const { description: next } = right; return prior === next; }',
       "LocalOutcome.ts": 'export function outcome() { const message = "Local outcome only."; const label = "Inspect this result" as const; return { message, label }; }',
+      "features/jobs/job-view.ts": 'export const DELETED_MESSAGE = "The Job was removed.";',
+      "features/jobs/Deleted.tsx": 'import { DELETED_MESSAGE } from "./job-view"; export const Deleted = () => <p>{DELETED_MESSAGE}</p>;',
+      "features/jobs/Notice.tsx": 'import { DELETED_MESSAGE } from "./job-view"; export const Notice = () => <p>{DELETED_MESSAGE}</p>;',
+      "InternalA.tsx": 'export const A = () => <Control mode={busy ? "busy" : "ready"} aria-busy={busy ? "true" : "false"} onClick={() => send("ready")} />;',
+      "InternalB.tsx": 'export const B = () => <Control mode={busy ? "busy" : "ready"} aria-busy={busy ? "true" : "false"} onClick={() => send("ready")} />;',
+      "ToneA.ts": 'ports.reportIssue("Only the first message.", "error");',
+      "ToneB.ts": 'ports.reportIssue("Only the second message.", "error");',
+      "Plural.ts": 'function firstMessage(n) { return `First resource${n === 1 ? "" : "s"}`; } function secondMessage(n) { return `Second resource${n === 1 ? "" : "s"}`; } consume(firstMessage(1), secondMessage(2));',
       "ServiceText.tsx": 'export const ServiceText = ({ response }) => <p>{response.providerFailure.message}</p>;',
-      "Explanation.tsx": `/**\n * @displayWhen A request completed without acknowledgement.\n * @evidence The client knows only that confirmation was not received.\n */\nexport const Explanation = () => <p>${explanation}</p>;`
+      "Explanation.tsx": `/**\n * @displayWhen A request completed without acknowledgement.\n * @evidence The client knows only that confirmation was not received.\n */\nexport const Explanation = () => <p>${explanation}</p>;`,
+      "explanation-presentation.ts": `/**\n * @displayWhen The request outcome has no acknowledgement.\n * @evidence Only the missing response is known.\n */\nfunction explanationMessage() { return "${explanation} Different operation."; } consume(explanationMessage());`
     };
     expect(formatMessageFindings(inspectFixture(sources).findings, FIXTURE_ROOT)).toEqual([]);
   });
 
   it("generates definitions and resolved consumers directly from source", () => {
+    const definitionSource = '// 🧪\nexport const JOB_HINT = "Describe the Job";';
     const report = inspectFixture({
-      "features/jobs/job-hints.ts": 'export const JOB_HINT = "Describe the Job";',
+      "features/jobs/job-hints.ts": definitionSource,
       "features/jobs/Panel.tsx": 'import { JOB_HINT as hint } from "./job-hints"; export const Panel = () => <input placeholder={hint} />;'
     });
     expect(report.inventory).toContainEqual(expect.objectContaining({ text: "Describe the Job", owner: "JOB_HINT",
       file: resolve(FIXTURE_ROOT, "features/jobs/job-hints.ts"), consumers: [resolve(FIXTURE_ROOT, "features/jobs/Panel.tsx")] }));
+    const definition = report.inventory.find(({ owner }) => owner === "JOB_HINT")!;
+    expect(definitionSource.slice(definition.source!.start, definition.source!.end)).toBe('"Describe the Job"');
   });
 
   it("includes static HTML and detects duplicate wording across HTML and application code", () => {
@@ -134,6 +150,12 @@ describe("GUI message guidelines", () => {
     const code = inspectFixture({ "Panel.tsx": '<p>The workspace could not start.</p>' });
     expect(html.map(({ text }) => text)).toEqual(["The workspace could not start."]);
     expect(duplicateMessageFindings([...html, ...code.inventory])).toHaveLength(1);
+    const scoped = htmlMessageInventory([{ file: "about.html", content: '<html><body><!-- @messageContext Invitation access --><p>Access</p><p>Help</p></body></html>' }],
+      (content) => new DOMParser().parseFromString(content, "text/html"));
+    expect(scoped.map(({ text, context }) => [text, context])).toEqual([["Access", "Invitation access"], ["Help", ""]]);
+    const documentComment = htmlMessageInventory([{ file: "about.html", content: '<!-- @messageContext Document-wide comment --><html><body><p>Help</p></body></html>' }],
+      (content) => new DOMParser().parseFromString(content, "text/html"));
+    expect(documentComment[0]?.context).toBe("");
   });
 
   it("reports guideline findings throughout production source and static pages", () => {

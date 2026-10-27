@@ -10,6 +10,8 @@ import type {
   ProjectDirectoryView,
   ProjectScopePanelModel
 } from "./project-scope-panel-model";
+import { PROJECT_DIRECTORY_LABELS } from "./directory-presentation";
+import { RESOURCE_LABELS } from "../../ui/resource-presentation";
 
 export type ProjectScopePanelActions = Readonly<{
   onRefreshProjects: () => void;
@@ -61,7 +63,7 @@ function ProjectDirectory({
       <div className="field">
         <select
           id="project-scope"
-          aria-label="Project"
+          aria-label={RESOURCE_LABELS.project}
           value={view.selectedProjectRef ?? ""}
           disabled={view.selectionDisabled}
           onChange={(event) => {
@@ -88,7 +90,7 @@ function ProjectDirectory({
       </div>
       {view.continuation === null ? null : (
         <SymbolButton
-          label="Load more projects"
+          label={PROJECT_DIRECTORY_LABELS.more}
           symbol="↓"
           className="secondary-button"
           disabled={view.continuation.state !== "ready"}
@@ -192,7 +194,7 @@ function AnalysisKindDirectory({
       <div className="field">
         <select
           id="analysis-kind-scope"
-          aria-label="Analysis kind"
+          aria-label={RESOURCE_LABELS.analysisKind}
           value={view.selectedAnalysisKindRef ?? ""}
           disabled={view.selectionDisabled}
           onChange={(event) => {
@@ -241,7 +243,7 @@ export function ProjectScopePanel({
     <section className="workspace-panel" aria-label="Project scope">
       <div className="job-list-controls">
         <div>
-          <h3>Project</h3>
+          <h3>{RESOURCE_LABELS.project}</h3>
           {model.mode === "interactive" ? (
             <LastRefreshed timestamp={model.projects.lastRefreshedAt} />
           ) : null}
@@ -254,7 +256,7 @@ export function ProjectScopePanel({
         </div>
         {model.mode === "interactive" ? (
           <ResourceRefreshButton
-            label="Refresh projects"
+            label={PROJECT_DIRECTORY_LABELS.refresh}
             className="secondary-button"
             disabled={model.projects.action.state !== "ready"}
             busy={model.projects.action.state === "busy"}

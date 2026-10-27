@@ -17,6 +17,10 @@ import {
   type JobCreatePanelMode,
   type JobCreatePanelModel
 } from "./job-create-panel-model";
+import { JOB_CREATE_LABELS } from "./job-create-presentation";
+import { JOB_LABELS } from "./job-presentation";
+import { ACTION_LABELS } from "../../ui/action-presentation";
+import { METADATA_LABELS, REFERENCE_LABELS, RESOURCE_LABELS } from "../../ui/resource-presentation";
 
 export type JobCreatePanelActions = Readonly<{
   onDescriptionChange: (description: string) => void;
@@ -89,27 +93,27 @@ export function JobCreatePanel({ model, actions, contextChangeBlocked = false }:
   }, [focusStatus, mode.kind]);
 
   return (
-    <section className="workspace-panel" aria-label="Create job">
-      <h3>Create job</h3>
+    <section className="workspace-panel" aria-label={JOB_CREATE_LABELS.create}>
+      <h3>{JOB_CREATE_LABELS.create}</h3>
       <details className="submission-identity">
         <summary>Advanced submission identity</summary>
         <PreviewFacts facts={[
           {
-            label: "Project",
+            label: RESOURCE_LABELS.project,
             value: draft.displayedProjectRef || "Not selected"
           },
           {
-            label: "Analysis kind",
+            label: RESOURCE_LABELS.analysisKind,
             value: draft.analysisKindRef ?? "Not selected"
           },
           {
-            label: "Operation reference",
+            label: REFERENCE_LABELS.operation,
             value: draft.operationRef ?? "Not assigned"
           }
         ]} />
       </details>
       <div className="preview-block">
-        <DescriptionField ref={descriptionRef} label="New Job description"
+        <DescriptionField ref={descriptionRef} label={JOB_LABELS.newDescription}
           invalid={issueTarget === "description"}
           value={draft.description} readOnly={draft.locked} placeholder={JOB_DESCRIPTION_HINT}
           onChange={actions.onDescriptionChange}
@@ -118,7 +122,7 @@ export function JobCreatePanel({ model, actions, contextChangeBlocked = false }:
       <div className="preview-block">
         <textarea
           className="job-analysis-input"
-          aria-label="Analysis input"
+          aria-label={RESOURCE_LABELS.analysisInput}
           aria-invalid={issueTarget === "analysis-input" || undefined}
           ref={editingRef}
           value={draft.specification}
@@ -181,7 +185,7 @@ export function JobCreatePanel({ model, actions, contextChangeBlocked = false }:
               busy
             />
             <SymbolButton
-              label="Stop waiting"
+              label={ACTION_LABELS.stopWaiting}
               symbol={<StopOperationIcon />}
               busy={false}
               disabled={false}
@@ -191,7 +195,7 @@ export function JobCreatePanel({ model, actions, contextChangeBlocked = false }:
           </>
         ) : mode.kind === "rejected" ? (
           <SymbolButton
-            label="Try same submission again"
+            label={JOB_CREATE_LABELS.tryAgain}
             symbol="↻"
             busy={false}
             ref={nextActionRef}
@@ -201,7 +205,7 @@ export function JobCreatePanel({ model, actions, contextChangeBlocked = false }:
         ) : (
           <SymbolButton
             className="primary-button"
-            label="Create job"
+            label={JOB_CREATE_LABELS.create}
             symbol="+"
             busy={false}
             disabled={false}
@@ -243,15 +247,15 @@ function JobCreateResultView({ mode }: { mode: JobCreatePanelMode }) {
       <p>
         {mode.result.replayed ? "Already submitted" : "Submitted"} ({
           mode.result.httpStatus
-        }): <OpaqueIdentifier value={mode.result.jobRef} label="Job reference" />
+        }): <OpaqueIdentifier value={mode.result.jobRef} label={REFERENCE_LABELS.job} />
       </p>
       <JobCreateReadFailure read={mode.jobRead} />
       <PreviewFacts facts={[
-        { label: "Project", value: mode.result.projectRef },
-        { label: "Analysis kind", value: mode.result.analysisKindRef },
+        { label: RESOURCE_LABELS.project, value: mode.result.projectRef },
+        { label: RESOURCE_LABELS.analysisKind, value: mode.result.analysisKindRef },
         {
-          label: "Specification fingerprint",
-          value: <OpaqueIdentifier value={mode.result.specificationFingerprint} label="specification fingerprint" />
+          label: METADATA_LABELS.specificationFingerprint,
+          value: <OpaqueIdentifier value={mode.result.specificationFingerprint} label={REFERENCE_LABELS.specificationHashValue} />
         }
       ]} />
     </div>

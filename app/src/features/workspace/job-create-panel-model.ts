@@ -16,6 +16,9 @@ import type {
   JobCreateStartAdmission,
   JobCreateStartBlockReason
 } from "./job-create-start-admission";
+import { PROJECT_DIRECTORY_LABELS } from "./directory-presentation";
+import { JOB_CREATE_LABELS } from "./job-create-presentation";
+import { ACTION_LABELS } from "../../ui/action-presentation";
 
 export type JobCreateStartView =
   | Readonly<{ status: "ready" }>
@@ -48,7 +51,7 @@ export type JobCreateEditingView = Readonly<{
 export type JobCreateSigningView = Readonly<{
   kind: "signing";
   busyCommand: string;
-  cancelPreparationLabel: "Cancel preparation" | "Cancel retry preparation";
+  cancelPreparationLabel: string;
   statusMessage: string;
 }>;
 
@@ -131,7 +134,7 @@ export function panelJobCreateBlockedMessage(
     case "project-loading":
       return "Wait for Project loading to finish before creating a Job.";
     case "project-required":
-      return "No project selected.";
+      return PROJECT_DIRECTORY_LABELS.noSelection;
     case "analysis-kind-required":
       return "No Analysis kind selected.";
     case "workflow-unavailable":
@@ -185,8 +188,8 @@ function projectMode({
         kind: "signing",
         busyCommand: commandLabel(workflow.resume.tag),
         cancelPreparationLabel: workflow.resume.tag === "editing"
-          ? "Cancel preparation"
-          : "Cancel retry preparation",
+          ? ACTION_LABELS.cancelPreparation
+          : ACTION_LABELS.cancelRetryPreparation,
         statusMessage: jobCreateMessage(workflow)
       });
     case "awaiting-confirmation":
@@ -244,9 +247,9 @@ function commandLabel(
   resumeTag: "editing" | "rejected" | "unconfirmed"
 ): string {
   switch (resumeTag) {
-    case "editing": return "Create job";
-    case "rejected": return "Try same submission again";
-    case "unconfirmed": return "Retry same submission";
+    case "editing": return JOB_CREATE_LABELS.create;
+    case "rejected": return JOB_CREATE_LABELS.tryAgain;
+    case "unconfirmed": return JOB_CREATE_LABELS.retry;
   }
 }
 

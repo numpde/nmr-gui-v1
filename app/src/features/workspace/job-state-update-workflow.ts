@@ -193,7 +193,7 @@ function unconfirmedJobStateUpdate(
 
 function changedContext(
   reason: JobStateUpdateContextChange
-): "signing credential" | "API origin" | "Project" | "selected Job" {
+): string {
   switch (reason) {
     case "credential-change": return "signing credential";
     case "origin-change": return "API origin";

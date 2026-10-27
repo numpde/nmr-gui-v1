@@ -17,6 +17,7 @@ import {
   jobListReadAdmission,
   type JobListReadAdmission
 } from "./job-list-read-admission";
+import { JOB_DIRECTORY_LABELS, PROJECT_DIRECTORY_LABELS } from "./directory-presentation";
 
 export type JobListItemView = Readonly<{
   jobRef: JobRef;
@@ -33,7 +34,7 @@ type JobListHeaderScopeView =
 type JobListFailureView = Readonly<{
   message: string;
   command: "refresh" | "continue";
-  label: "Retry jobs" | "Retry loading more jobs";
+  label: string;
 }>;
 
 export type JobListPanelModel = Readonly<{
@@ -45,7 +46,7 @@ export type JobListPanelModel = Readonly<{
   }>;
   body:
     | Readonly<{ kind: "idle" }>
-    | Readonly<{ kind: "initial-loading"; message: "Loading jobs." }>
+    | Readonly<{ kind: "initial-loading"; message: string }>
     | Readonly<{
         kind: "content";
         failure: JobListFailureView | null;
@@ -101,7 +102,7 @@ function headerScope(
     }
   }
   return currentScope === undefined
-    ? Object.freeze({ kind: "message", message: "No project selected." })
+    ? Object.freeze({ kind: "message", message: PROJECT_DIRECTORY_LABELS.noSelection })
     : Object.freeze({
         kind: "selected-project",
         projectRef: currentScope.projectRef
@@ -140,7 +141,7 @@ function summaryMessage(
       count === 1 ? " remains" : "s remain"
     } visible.`;
   }
-  return count === 0 ? "No jobs." : `${count} job${count === 1 ? "" : "s"}.`;
+  return count === 0 ? JOB_DIRECTORY_LABELS.empty : `${count} job${count === 1 ? "" : "s"}.`;
 }
 
 export function jobListPanelModel({
@@ -180,7 +181,7 @@ export function jobListPanelModel({
       header,
       body: Object.freeze({
         kind: "initial-loading",
-        message: "Loading jobs." as const
+        message: JOB_DIRECTORY_LABELS.loading
       })
     });
   }

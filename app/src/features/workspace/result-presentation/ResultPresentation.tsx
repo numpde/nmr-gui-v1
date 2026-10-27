@@ -12,6 +12,7 @@ import { decodeUtf8ResultText } from "./result-text";
 import { SmilesBrowserTools } from "./SmilesBrowserTools";
 import type { ResultPresentationSource } from "./result-presentation-source";
 import "./result-presentation.css";
+import { RESULT_TOOL_LABELS } from "./result-display-presentation";
 
 export function ResultPresentation({
   source,
@@ -94,7 +95,7 @@ export function ResultPresentation({
         )}
       </div>
       <FeatureErrorBoundary
-        label="Molecule browser"
+        label={RESULT_TOOL_LABELS.moleculeBrowser}
         retryLabel="Retry molecule browser"
       >
         <SmilesBrowserTools text={resultText} headingLevel={headingLevel} />

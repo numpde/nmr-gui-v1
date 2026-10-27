@@ -6,6 +6,8 @@ import { useFocusOwnership } from "../focus-ownership";
 import type { JobStateUpdateBinding } from "./job-state-update-panel-model";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 import type { SelectedJobManualReadStatus } from "./workspace-view";
+import { JOB_LABELS } from "./job-presentation";
+import { ACTION_LABELS } from "../../ui/action-presentation";
 
 export type JobStateUpdatePanelProps = Pick<
   JobStateUpdateBinding,
@@ -36,7 +38,7 @@ function JobStateUpdateContent({
       status={`Preparing to ${verb(model.operation.desiredState)} the Job.`}
     >
       <SymbolButton
-        label="Cancel preparation"
+        label={ACTION_LABELS.cancelPreparation}
         symbol={<StopOperationIcon />}
         className="secondary-button"
         disabled={false}
@@ -50,7 +52,7 @@ function JobStateUpdateContent({
       status={`Waiting for the Job to ${verb(model.operation.desiredState)}.`}
     >
       <SymbolButton
-        label="Stop waiting"
+        label={ACTION_LABELS.stopWaiting}
         symbol={<StopOperationIcon />}
         className="secondary-button"
         disabled={false}
@@ -68,7 +70,7 @@ function JobStateUpdateContent({
     return <StateUpdateGroup alert={model.recovery.message}>
       {refreshCandidate === undefined ? null : (
         <SymbolButton
-          label="Refresh Job"
+          label={JOB_LABELS.refresh}
           symbol="↻"
           className="primary-button"
           disabled={refreshAction.blocked}
@@ -111,14 +113,14 @@ function StateUpdateGroup({
   alert?: string;
   children: ReactNode;
 }>) {
-  return <section className="job-lifecycle-group" aria-label="Job admission state">
+  return <section className="job-lifecycle-group" aria-label={JOB_LABELS.admissionState}>
     {status === undefined ? null : <p role="status">{status}</p>}
     {alert === undefined ? null : <p role="alert">{alert}</p>}
     <div className="workflow-actions">{children}</div>
   </section>;
 }
 
-function actionLabel(state: JobAdmissionState): "Close Job" | "Reopen Job" {
+function actionLabel(state: JobAdmissionState): string {
   return state === "closed" ? "Close Job" : "Reopen Job";
 }
 

@@ -29,12 +29,12 @@ export function jobSelectionEditCanBegin(job: Pick<WorkspaceSnapshot["jobScoped"
     cancellation !== "confirming" && cancellation !== "preparing" && cancellation !== "running";
 }
 
-/** Shares selection eligibility and its explanation across controls and request admission. */
-export function jobSelectionEditDisabledReason(job: SelectedJob | undefined): string | undefined {
-  if (job === undefined) return "Select a Job before changing its selections.";
-  if (!jobSelectionIsEditable(job.snapshot.state)) {
-    return "This Job is cancelled. Its upload and provider selections cannot be changed. Create a new Job to use a different selection.";
-  }
-  if (job.observation !== "current") return "Refresh Job details before changing its selections.";
+export type JobSelectionEditBlock = "no-job" | "cancelled" | "stale-job";
+
+/** Names the admission block independently of its explanation. */
+export function jobSelectionEditBlock(job: SelectedJob | undefined): JobSelectionEditBlock | undefined {
+  if (job === undefined) return "no-job";
+  if (!jobSelectionIsEditable(job.snapshot.state)) return "cancelled";
+  if (job.observation !== "current") return "stale-job";
   return undefined;
 }

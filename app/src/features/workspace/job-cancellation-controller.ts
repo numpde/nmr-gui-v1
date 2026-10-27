@@ -296,6 +296,10 @@ export function resetJobCancellationForContextChange(
   return {
     ...cancellationAttempt(state),
     status: "unconfirmed",
+    /**
+     * @displayWhen An active cancellation is interrupted by a request-context change.
+     * @evidence The controller has no authoritative settlement and retains the original cancellation identity for recovery.
+     */
     message:
       state.resume === "unconfirmed"
         ? "The earlier cancellation remains unconfirmed. Its retry was interrupted when the request context changed. The Job may already be cancelled. Restore the request context before retrying the same cancellation."

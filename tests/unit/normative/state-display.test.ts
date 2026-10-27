@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   stateLabel,
   stateDisplay
-} from "../../../src/features/workspace/state-display";
+} from "../../../src/ui/state-display";
 
 describe("workspace state display", () => {
   it("presents a state without a mark", () => {

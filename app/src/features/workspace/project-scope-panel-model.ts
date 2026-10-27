@@ -9,6 +9,7 @@ import {
   projectPageTarget,
   type ProjectDiscoveryState
 } from "./project-discovery-state";
+import { PROJECT_DIRECTORY_LABELS } from "./directory-presentation";
 
 export type ProjectDirectoryOptionView = Readonly<{
   projectRef: ProjectRef;
@@ -44,10 +45,10 @@ type ProjectDirectoryPopulatedView = Readonly<{
 
 export type ProjectDirectoryView = ProjectDirectoryHeaderView & (
   | Readonly<{ kind: "idle" }>
-  | Readonly<{ kind: "loading"; message: "Loading projects." }>
+  | Readonly<{ kind: "loading"; message: string }>
   | Readonly<{
       kind: "empty";
-      message: "No projects are available for this credential.";
+      message: string;
     }>
   | Readonly<{ kind: "failure"; message: string }>
   | ProjectDirectoryPopulatedView
@@ -67,11 +68,11 @@ export type AnalysisKindDirectoryView = Readonly<{
     }>
   | Readonly<{
       kind: "loading";
-      message: "Loading analysis kinds.";
+      message: string;
     }>
   | Readonly<{
       kind: "empty";
-      message: "No analysis kinds are available for this project.";
+      message: string;
       actionDisabled: boolean;
     }>
   | Readonly<{
@@ -169,7 +170,7 @@ function projectDirectoryView(
     });
   }
   if (state.status === "running" && projects.length === 0) {
-    return Object.freeze({ ...header, kind: "loading", message: "Loading projects." });
+    return Object.freeze({ ...header, kind: "loading", message: PROJECT_DIRECTORY_LABELS.loading });
   }
   if (state.status === "success" && projects.length === 0) {
     return Object.freeze({

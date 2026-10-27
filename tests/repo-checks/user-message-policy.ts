@@ -2,10 +2,11 @@ import { readFileSync, readdirSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import ts from "typescript";
 
-const contentNames = /^(?:message|text|label|title|description|hint|summary|notice|placeholder|alt|aria-label|failureMessage|statusMessage|disabledReason)$/;
+const contentNames = /^(?:messages?|text|labels?|title|heading|caption|description|hints?|summary|notice|placeholder|prompt|alt|aria-label|disabledReason|[a-zA-Z]+(?:Label|Message|Hint|Title|Description))$/;
 const copyName = /(?:MESSAGES?|HINTS?|LABELS?|COPY|TEXT|NOTICES?|INSTRUCTIONS)$|(?:Messages?|Hints?|Labels?|Notices?|Instructions)$|^(?:messages?|hints?|labels?|text|notices?|instructions)$/;
-const sharedOwner = /(?:^|\/)(?:ui|api)\/|(?:hints|presentation|display)\.[cm]?[jt]sx?$/;
+const sharedOwner = /(?:^|\/)(?:ui|api)\/|(?:hints|presentation|display|view)\.[cm]?[jt]sx?$/;
 const outcomeOwner = /(?:workflow|coordinator|controller|panel-model)\.[cm]?[jt]s$/;
+const messageFields = /^(?:message|statusMessage|failureMessage|notice|hint)$/;
 
 export type MessageFinding = Readonly<{
   kind: "violation" | "review";
@@ -24,6 +25,7 @@ export type UserMessage = Readonly<{
   context: string;
   displayWhen: string;
   evidence: string;
+  source?: Readonly<{ start: number; end: number; form: "expression" | "jsx-attribute" | "jsx-text"; arguments?: readonly string[] }>;
 }>;
 
 type Definition = { node: ts.Node; symbol: ts.Symbol | undefined; message: UserMessage };
@@ -57,7 +59,7 @@ function documentation(node: ts.Node): string {
     for (const range of ts.getLeadingCommentRanges(source.text, parent.getFullStart()) ?? []) {
       parts.push(source.text.slice(range.pos, range.end));
     }
-    if (ts.isStatement(parent)) break;
+    if (ts.isStatement(parent) && !ts.isReturnStatement(parent) && !ts.isBlock(parent)) break;
   }
   return parts.join("\n");
 }
@@ -82,17 +84,22 @@ function insideStaticJsx(node: ts.Node): boolean {
   return false;
 }
 
-function visibleLiteral(node: ts.Node): boolean {
+function visibleLiteral(node: ts.Node, checker: ts.TypeChecker): boolean {
   if (ts.isJsxElement(node)) return staticJsxText(node) !== undefined && !insideStaticJsx(node);
   if (ts.isJsxText(node)) return !insideStaticJsx(node);
   if (!ts.isStringLiteralLike(node) && !ts.isTemplateExpression(node)) return false;
   let child: ts.Node = node;
   for (let parent: ts.Node | undefined = node.parent; parent !== undefined; child = parent, parent = parent.parent) {
     if (ts.isTypeNode(parent)) return false;
+    if (ts.isTemplateSpan(parent) || ts.isTemplateExpression(parent)) return false;
+    if (ts.isPropertyAssignment(parent) && parent.name === child) return false;
     if (ts.isJsxAttribute(parent)) return contentNames.test(propertyName(parent) ?? "");
     if (ts.isPropertyAssignment(parent) && contentNames.test(propertyName(parent) ?? "")) return true;
     if (ts.isConditionalExpression(parent) && parent.condition === child) return false;
-    if (ts.isJsxExpression(parent)) return !insideStaticJsx(parent);
+    if (ts.isBinaryExpression(parent) && ![ts.SyntaxKind.PlusToken, ts.SyntaxKind.BarBarToken,
+      ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.EqualsToken].includes(parent.operatorToken.kind)) return false;
+    if (ts.isJsxExpression(parent)) return ts.isJsxAttribute(parent.parent)
+      ? contentNames.test(propertyName(parent.parent) ?? "") : !insideStaticJsx(parent);
     if (ts.isVariableDeclaration(parent)) return copyName.test(parent.name.getText());
     if (ts.isBinaryExpression(parent) && parent.right === child &&
       ["textContent", "innerText"].includes(propertyName(parent.left) ?? "")) return true;
@@ -101,8 +108,14 @@ function visibleLiteral(node: ts.Node): boolean {
       return (ts.isFunctionDeclaration(owner) || ts.isMethodDeclaration(owner)) &&
         /(?:message|label|hint|display|reason)/i.test(owner.name?.getText() ?? "");
     }
-    if (ts.isNewExpression(parent)) return /(?:^|\.)\w*Error$/.test(parent.expression.getText()) && /\s|^[A-Z][a-z]+[.!]?$/.test(literalText(node));
-    if (ts.isCallExpression(parent)) return /^(?:report[A-Z]\w*|setError|setMessage|toast|alert|notify)$/.test(propertyName(parent.expression) ?? parent.expression.getText());
+    if (ts.isNewExpression(parent)) return parent.arguments?.[0] === child && /(?:^|\.)\w*Error$/.test(parent.expression.getText()) && /\s|^[A-Z][a-z]+[.!]?$/.test(literalText(node));
+    if (ts.isCallExpression(parent)) {
+      if (!/^(?:report[A-Z]\w*|setError|setMessage|toast|alert|notify)$/.test(propertyName(parent.expression) ?? parent.expression.getText())) return false;
+      const index = parent.arguments.findIndex((argument) => argument === child);
+      const parameter = checker.getResolvedSignature(parent)?.parameters[index];
+      return parameter === undefined ? index === 0 : contentNames.test(parameter.name);
+    }
+    if (ts.isFunctionLike(parent)) return false;
     if (ts.isStatement(parent)) return false;
   }
   return false;
@@ -115,6 +128,16 @@ function literalText(node: ts.Node): string {
   if (ts.isTemplateExpression(node)) return (node.head.text + node.templateSpans.map((span) =>
     `\uFFFC${span.literal.text}`).join("")).replace(/\s+/g, " ").trim();
   return "";
+}
+
+function definitionSource(node: ts.Node): UserMessage["source"] {
+  if (ts.isJsxElement(node)) {
+    return node.children.length === 1 && ts.isJsxText(node.children[0]!)
+      ? { start: node.children[0]!.pos, end: node.children[0]!.end, form: "jsx-text" } : undefined;
+  }
+  return { start: ts.isJsxText(node) ? node.pos : node.getStart(), end: node.end,
+    form: ts.isJsxText(node) ? "jsx-text" : ts.isJsxAttribute(node.parent) ? "jsx-attribute" : "expression",
+    ...(ts.isTemplateExpression(node) ? { arguments: node.templateSpans.map((span) => span.expression.getText()) } : {}) };
 }
 
 function symbolFor(checker: ts.TypeChecker, node: ts.Node): ts.Symbol | undefined {
@@ -157,7 +180,7 @@ export function inspectUserMessages(program: ts.Program, files: readonly string[
           references.set(symbol, consumers);
         }
       }
-      if (visibleLiteral(node)) {
+      if (visibleLiteral(node, checker)) {
         const text = literalText(node);
         if (/[\p{L}]/u.test(text)) {
           const owner = ownerNode(node);
@@ -168,13 +191,14 @@ export function inspectUserMessages(program: ts.Program, files: readonly string[
             (copyName.test(owner.name.getText()) || (owner.initializer !== undefined &&
               (ts.isStringLiteralLike(unwrap(owner.initializer)) || ts.isTemplateExpression(unwrap(owner.initializer)))))) ||
             ((ts.isFunctionDeclaration(owner) || ts.isMethodDeclaration(owner)) && /message|label|hint|reason/i.test(name?.getText() ?? ""));
+          const sourceSpan = definitionSource(node);
           definitions.push({ node,
             symbol: name === undefined || !copyOwner ? undefined : symbolFor(checker, name),
             message: { file: source.fileName,
               line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
               text, owner: name?.getText() ?? "inline", consumers: [],
               context: tag(comments, "messageContext"), displayWhen: tag(comments, "displayWhen"),
-              evidence: tag(comments, "evidence") } });
+              evidence: tag(comments, "evidence"), ...(sourceSpan === undefined ? {} : { source: sourceSpan }) } });
         }
       }
       ts.forEachChild(node, visit);
@@ -191,7 +215,7 @@ export function inspectUserMessages(program: ts.Program, files: readonly string[
   const knownTexts = new Set(definitions.map(({ message }) => message.text));
   function copyValue(expression: ts.Expression, seen = new Set<ts.Symbol>()): boolean {
     expression = unwrap(expression);
-    if (/^(?:message|statusMessage|failureMessage|notice|hint)$/.test(propertyName(expression) ?? "")) return true;
+    if (messageFields.test(propertyName(expression) ?? "")) return true;
     const propertySymbol = symbolFor(checker, expression);
     if (propertySymbol !== undefined && authoredProperties.has(propertySymbol)) return true;
     if (!ts.isIdentifier(expression)) return false;
@@ -203,7 +227,7 @@ export function inspectUserMessages(program: ts.Program, files: readonly string[
     if (declaration !== undefined && ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined) {
       return copyValue(declaration.initializer, seen);
     }
-    if (declaration !== undefined && ts.isBindingElement(declaration)) return contentNames.test(declaration.propertyName?.getText() ?? declaration.name.getText());
+    if (declaration !== undefined && ts.isBindingElement(declaration)) return messageFields.test(declaration.propertyName?.getText() ?? declaration.name.getText());
     return false;
   }
   function prose(expression: ts.Expression): boolean {
@@ -295,22 +319,31 @@ export function htmlMessageInventory(
   return files.flatMap(({ file, content }) => {
     const document = parse(content);
     const messages: UserMessage[] = [];
-    const comments = (content.match(/<!--[\s\S]*?-->/g) ?? []).join("\n");
-    const add = (text: string): void => {
+    const commentsFor = (element: Element | null): string => {
+      for (let current = element; current !== null; current = current.parentElement) {
+        if (["HTML", "HEAD", "BODY"].includes(current.tagName)) return "";
+        let previous = current.previousSibling;
+        while (previous?.nodeType === 3 && previous.nodeValue?.trim() === "") previous = previous.previousSibling;
+        if (previous?.nodeType === 8) return previous.nodeValue ?? "";
+      }
+      return "";
+    };
+    const add = (text: string, element: Element | null): void => {
       const normalized = text.replace(/\s+/g, " ").trim();
       if (!/\p{L}/u.test(normalized)) return;
+      const comments = commentsFor(element);
       messages.push({ file, line: content.slice(0, Math.max(0, content.indexOf(text))).split("\n").length,
         text: normalized, owner: "static page", consumers: [file], context: tag(comments, "messageContext"),
         displayWhen: tag(comments, "displayWhen"), evidence: tag(comments, "evidence") });
     };
     const walker = document.createTreeWalker(document.documentElement, 4);
     for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-      if (node.parentElement?.closest("script,style,code,pre") === null) add(node.nodeValue ?? "");
+      if (node.parentElement?.closest("script,style,code,pre") === null) add(node.nodeValue ?? "", node.parentElement);
     }
     for (const element of document.querySelectorAll("[aria-label],[placeholder],[title],[alt]")) {
       for (const attribute of ["aria-label", "placeholder", "title", "alt"]) {
         const text = element.getAttribute(attribute);
-        if (text !== null) add(text);
+        if (text !== null) add(text, element);
       }
     }
     return messages;

@@ -12,7 +12,8 @@ import { StatusDisplay } from "../../ui/StatusDisplay";
 import { RelativeTime } from "../RelativeTime";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { ProgressiveText } from "./ProgressiveText";
-import { stateDisplay } from "./state-display";
+import { stateDisplay } from "../../ui/state-display";
+import { METADATA_LABELS, REFERENCE_LABELS, RESOURCE_LABELS } from "../../ui/resource-presentation";
 
 export function ColumnExecutionAttempt({
   attempt,
@@ -34,11 +35,11 @@ export function ColumnExecutionAttempt({
           <strong><StatusDisplay {...stateDisplay(attempt.state)} /></strong>
         </DetailCardHeader>
         <DetailFacts>
-          <dt>Provider</dt>
+          <dt>{RESOURCE_LABELS.provider}</dt>
           <dd>
             <ColumnOpaqueIdentifier
               value={attempt.providerRef}
-              label="Provider reference"
+              label={REFERENCE_LABELS.provider}
             />
           </dd>
           {attempt.state === "failed" ? (
@@ -63,7 +64,7 @@ export function ColumnExecutionAttempt({
               {explanation === undefined ? null : <>
                 <dt>Condition</dt>
                 <dd>{explanation.message}</dd>
-                <dt>Next action</dt>
+                <dt>{METADATA_LABELS.nextAction}</dt>
                 <dd>{explanation.next_action}</dd>
               </>}
               <dt>{explanation === undefined ? "Progress updated" : "Accepted"}</dt>
@@ -77,11 +78,11 @@ export function ColumnExecutionAttempt({
             <dt>Condition</dt>
             <dd>{NO_PROVIDER_CONDITION_MESSAGE}</dd>
           </> : null}
-          <dt>Updated</dt>
+          <dt>{METADATA_LABELS.updated}</dt>
           <dd><RelativeTime timestamp={attempt.updatedAt} /></dd>
-          <dt>Started</dt>
+          <dt>{METADATA_LABELS.started}</dt>
           <dd><RelativeTime timestamp={attempt.startedAt} /></dd>
-          <dt>Reference</dt>
+          <dt>{METADATA_LABELS.reference}</dt>
           <dd>
             <ColumnOpaqueIdentifier
               value={attempt.executionAttemptRef}

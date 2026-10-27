@@ -13,6 +13,7 @@ import { InlineDisclosure } from "../../ui/InlineDisclosure";
 import { uploadDeletionMatchesScope, type UploadDeletionState } from "./upload-deletion-state";
 import type { ProjectRequestScope } from "./project-request-scope";
 import type { WorkspaceCommands } from "./workspace-view";
+import { METADATA_LABELS, REFERENCE_LABELS, RESOURCE_LABELS } from "../../ui/resource-presentation";
 
 /** Keeps uncertain deletion visible even when the Upload has disappeared from the current list. */
 export function ColumnUploadDeletion({ state, scope, ready, commands }: Readonly<{
@@ -26,7 +27,7 @@ export function ColumnUploadDeletion({ state, scope, ready, commands }: Readonly
   return <DetailCard>
     <DetailCardContent>
       <DetailCardHeader accessory={state.status === "unconfirmed" ? null : <StatusIcon mark="progress" label="Deleting Upload" />}>
-        <strong><ColumnOpaqueIdentifier value={state.target.upload.uploadRef} label="Upload reference" /></strong>
+        <strong><ColumnOpaqueIdentifier value={state.target.upload.uploadRef} label={REFERENCE_LABELS.upload} /></strong>
       </DetailCardHeader>
       {state.status !== "unconfirmed" ? <OperationInterruptionButton
         label={state.status === "preparing" ? "Cancel deletion preparation" : "Stop waiting for deletion"}
@@ -53,9 +54,9 @@ export function ColumnUploadDeletion({ state, scope, ready, commands }: Readonly
         <InlineDisclosure label="Deletion recovery">
           <p>{state.message}</p>
           <DetailFacts>
-            <dt>API origin</dt><dd>{original.apiOrigin}</dd>
-            <dt>Project</dt><dd><ColumnOpaqueIdentifier value={original.projectRef} label="Recovery Project" /></dd>
-            <dt>Signed by</dt><dd><ColumnOpaqueIdentifier value={original.principalRef} label="Recovery user" /></dd>
+            <dt>{METADATA_LABELS.apiOrigin}</dt><dd>{original.apiOrigin}</dd>
+            <dt>{RESOURCE_LABELS.project}</dt><dd><ColumnOpaqueIdentifier value={original.projectRef} label={METADATA_LABELS.recoveryProject} /></dd>
+            <dt>{METADATA_LABELS.signedBy}</dt><dd><ColumnOpaqueIdentifier value={original.principalRef} label={METADATA_LABELS.recoveryUser} /></dd>
           </DetailFacts>
           <p>This recovery belongs to this user and Project at this API.</p>
           <p>Forgetting recovery stops tracking this attempt. It does not undo deletion.</p>

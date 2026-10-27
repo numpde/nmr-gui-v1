@@ -13,7 +13,8 @@ import {
   type JobCancellationState
 } from "./job-cancellation-state";
 import type { SelectedJobState } from "./selected-job-state";
-import { stateLabel } from "./state-display";
+import { stateLabel } from "../../ui/state-display";
+import { ACTION_LABELS } from "../../ui/action-presentation";
 
 export type JobCancellationPanelModelInput = Readonly<{
   selectedJob: SelectedJobState;
@@ -44,10 +45,10 @@ export type JobCancellationRetryBlockView =
   | Readonly<{ kind: "credential-not-ready" }>;
 
 export type JobCancellationRetryView =
-  | Readonly<{ kind: "ready"; label: "Retry same cancellation" }>
+  | Readonly<{ kind: "ready"; label: string }>
   | Readonly<{
       kind: "blocked";
-      label: "Retry same cancellation";
+      label: string;
       reason: JobCancellationRetryBlockView;
     }>;
 
@@ -70,9 +71,9 @@ export type JobCancellationAttemptView =
   | Readonly<{
       kind: "preparing";
       message: string;
-      cancelLabel: "Cancel preparation" | "Cancel retry preparation";
+      cancelLabel: string;
     }>
-  | Readonly<{ kind: "running"; message: "Cancelling job." }>
+  | Readonly<{ kind: "running"; message: string }>
   | Readonly<{
       kind: "unconfirmed";
       message: string;
@@ -118,6 +119,10 @@ function selectedActionView({
   if (selectedJob.observation === "conflicted") {
     return Object.freeze({
       kind: "conflicted",
+      /**
+       * @displayWhen The selected Job snapshot has conflicting identity details.
+       * @evidence The observation is conflicted; no single admitted Job identity supports state-dependent commands.
+       */
       alertMessage:
         "This Job reference was returned with conflicting identity details. State-dependent actions remain unavailable; select another Job or refresh after the API data is corrected.",
       statusMessage:
@@ -182,8 +187,8 @@ function cancellationView(
           ? `Preparing retry for ${state.jobRef}.`
           : `Preparing cancellation for ${state.jobRef}.`,
         cancelLabel: retry
-          ? "Cancel retry preparation"
-          : "Cancel preparation"
+          ? ACTION_LABELS.cancelRetryPreparation
+          : ACTION_LABELS.cancelPreparation
       });
     }
     case "running":

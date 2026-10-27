@@ -1,4 +1,4 @@
-import { jobSelectionEditDisabledReason } from "./job-selection-edit";
+import { jobSelectionEditDisabledReason, jobSelectionChoiceLabel } from "./job-selection-presentation";
 import { SymbolButton } from "../../ui/SymbolButton";
 import type { SelectedUploadState } from "./selected-upload-state";
 import { sameProjectRequestScope } from "./project-request-scope";
@@ -22,6 +22,7 @@ import { jobUploadSetNeedsReconciliation, jobUploadSetEditChanged, jobUploadSetF
 import { selectedJobRequestTarget, type SelectedJob } from "./selected-job-state";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 import type { SelectedJobManualReadStatus, WorkspaceCommands } from "./workspace-view";
+import { RESOURCE_LABELS } from "../../ui/resource-presentation";
 
 type Props = Readonly<{
   job: SelectedJob | undefined;
@@ -98,7 +99,7 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
     {job === undefined ? null : <DetailCard as="section" aria-label="Job uploads"
       style={analysisIdentityColor(job.snapshot.analysisKindRef, identityColorKey)}>
       <DetailCardContent>
-        <DetailCardHeader><strong>Uploads</strong></DetailCardHeader>
+        <DetailCardHeader><strong>{RESOURCE_LABELS.uploads}</strong></DetailCardHeader>
         <div className="column-job-selection-summary" aria-live="polite">
           {selectedRefs !== undefined ? <ColumnSelectionSummary navigateMembers noun="upload" members={selectedRefs.map((reference) => ({
             reference, label: metadata.get(reference)?.description
@@ -146,7 +147,7 @@ export function ColumnUploadMembershipFact({ uploadRef, upload, job, state, read
     disabledReason={jobSelectionEditDisabledReason(job) ?? (pendingOnOpenJob ? "Finalize this Upload before selecting it."
       : full ? "Attachment limit reached. Unselect an Upload before selecting another."
       : undefined)}
-    label={`Use ${uploadRef} for this Job`} noun="upload"
+    label={jobSelectionChoiceLabel(uploadRef)} noun="upload"
     onChange={(selected) => {
       if (edit === undefined) return;
       if (!selected) commands.detach(edit, job, uploadRef);

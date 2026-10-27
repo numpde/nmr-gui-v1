@@ -18,6 +18,21 @@ import { FilePicker } from "../../ui/FilePicker";
 import { SymbolButton } from "../../ui/SymbolButton";
 import { useUploadFileSelection } from "./use-upload-file-selection";
 import { UPLOAD_DESCRIPTION_HINT } from "./upload-input-hints";
+import { UPLOAD_LABELS } from "./upload-presentation";
+import { ACTION_LABELS } from "../../ui/action-presentation";
+import { METADATA_LABELS, REFERENCE_LABELS, RESOURCE_LABELS } from "../../ui/resource-presentation";
+
+/**
+ * @displayWhen The upload form offers file selection and drag-and-drop input.
+ * @evidence The shared preparation workflow packages non-ZIP inputs and validates or recompresses ZIP input before reservation.
+ */
+const UPLOAD_FILE_HINT = "Choose a file, or drop one file or folder here. Files and folders are packaged as ZIP archives. ZIP files are checked and may be recompressed.";
+
+/**
+ * @displayWhen Retained Upload recovery requires creating a new Upload.
+ * @evidence The new-upload recovery action preserves the earlier Upload identity and cannot establish whether its bytes remain available.
+ */
+const NEW_UPLOAD_RECOVERY_MESSAGE = "Create a separate Upload using the retained file and description. This leaves the previous Upload unchanged and does not establish whether its bytes are available.";
 
 export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel, reportIssue }: Readonly<{
   state: UploadTransferState; scope: ProjectRequestScope | undefined; ready: boolean;
@@ -42,7 +57,7 @@ export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel, 
             enabled={ready && scope !== undefined && uploadRecoveryMatchesScope(recovery, scope)}
             retry={() => commands.retryAfterDiagnosis(recovery)} /> : <>
             {recovery.retry === "republish" ? <p>Publish the retained file again for this Upload, then finalize it.</p> : null}
-            {recovery.retry === "new-upload" ? <p>Create a separate Upload using the retained file and description. This leaves the previous Upload unchanged and does not establish whether its bytes are available.</p> : null}
+            {recovery.retry === "new-upload" ? <p>{NEW_UPLOAD_RECOVERY_MESSAGE}</p> : null}
             {recovery.retry === "same-step" && recovery.step.kind === "finalize" ? <p>Finalize upload checks or completes finalization for this same Upload using bytes already stored.</p> : null}
             <div className="column-workspace__actions">
                 <SymbolButton
@@ -54,15 +69,15 @@ export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel, 
                 />
             </div>
           </>}
-          <InlineDisclosure label="Upload recovery">
+          <InlineDisclosure label={UPLOAD_LABELS.recovery}>
             <p>{recovery.failure.message}</p>
-            {state.step.kind === "reserve" ? null : <ColumnOpaqueIdentifier value={state.step.upload.uploadRef} label="Upload reference" />}
+            {state.step.kind === "reserve" ? null : <ColumnOpaqueIdentifier value={state.step.upload.uploadRef} label={REFERENCE_LABELS.upload} />}
             {state.transfer.previousUploadRefs?.map(ref => <p key={ref}>Previous Upload: <ColumnOpaqueIdentifier value={ref} label="Previous Upload reference" />. Starting this new reservation did not change the previous Upload.</p>)}
             {recovery.failure.evidence?.problem.requestId === undefined ? null : <p>Request ID: {recovery.failure.evidence?.problem.requestId}</p>}
             <DetailFacts>
-              <dt>API origin</dt><dd>{state.transfer.scope.apiOrigin}</dd>
-              <dt>Project</dt><dd><ColumnOpaqueIdentifier label="Recovery Project" value={state.transfer.scope.projectRef} /></dd>
-              <dt>Signed by</dt><dd><ColumnOpaqueIdentifier label="Recovery user" value={state.transfer.scope.principalRef} /></dd>
+              <dt>{METADATA_LABELS.apiOrigin}</dt><dd>{state.transfer.scope.apiOrigin}</dd>
+              <dt>{RESOURCE_LABELS.project}</dt><dd><ColumnOpaqueIdentifier label={METADATA_LABELS.recoveryProject} value={state.transfer.scope.projectRef} /></dd>
+              <dt>{METADATA_LABELS.signedBy}</dt><dd><ColumnOpaqueIdentifier label={METADATA_LABELS.recoveryUser} value={state.transfer.scope.principalRef} /></dd>
             </DetailFacts>
             <p>Use this user and Project at this API to resume. Keep this tab open to retain the selected file.</p>
             <p>Forgetting recovery releases the local file. It does not delete the Upload from the API.</p>
@@ -136,10 +151,7 @@ function UploadFileForm({ scope, ready, commands, onCancel, reportIssue }: Reado
           prompt={preparing ? "Preparing upload…" : "Choose file"} fileName={file?.name}
           disabled={!enabled}
           onChange={(event) => chooseFile(event.currentTarget.files?.[0] ?? null)} />
-        <p id={fileHelpId}>
-          Choose a file, or drop one file or folder here. Files and folders are packaged as ZIP archives.
-          {" "}ZIP files are checked and may be recompressed.
-        </p>
+        <p id={fileHelpId}>{UPLOAD_FILE_HINT}</p>
         <span className="column-workspace__state-label" role="status">{preparing ? "Preparing upload" : ""}</span>
         <DescriptionField ref={descriptionRef} label="New Upload description" placeholder={UPLOAD_DESCRIPTION_HINT}
           value={description} onChange={setDescription} invalid={!isUploadDescription(description)} />
@@ -151,7 +163,7 @@ function UploadFileForm({ scope, ready, commands, onCancel, reportIssue }: Reado
             type="submit"
             busy={false}
           />
-          <SymbolButton label="Cancel" symbol="×" busy={false}
+          <SymbolButton label={ACTION_LABELS.cancel} symbol="×" busy={false}
             disabled={false} onClick={onCancel} />
         </div>
       </DetailCardContent>

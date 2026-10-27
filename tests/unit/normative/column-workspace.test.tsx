@@ -1593,8 +1593,9 @@ describe("ColumnWorkspace", () => {
     });
     expect(revealProviderOffering.getAttribute("title")).toBe(revealProviderOffering.getAttribute("aria-label"));
     expect(revealProviderOffering.getAttribute("aria-expanded")).toBe("false");
-    expect(revealProviderOffering.getAttribute("aria-controls"))
-      .toBe(providerOffering.id);
+    const offeringContentId = revealProviderOffering.getAttribute("aria-controls");
+    expect(offeringContentId).toBeTruthy();
+    expect(document.getElementById(offeringContentId!)?.contains(providerOffering)).toBe(true);
     const attemptsColumn = screen.getByRole("region", { name: "Attempts" });
     const succeededAttemptCard = within(attemptsColumn)
       .getByText("Succeeded").closest("article");

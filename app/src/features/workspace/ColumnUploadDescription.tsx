@@ -18,6 +18,8 @@ import type { ProjectRequestScope } from "./project-request-scope";
 import type { WorkspaceCommands } from "./workspace-view";
 import { useDescriptionDraft } from "./use-description-draft";
 import { UPLOAD_DESCRIPTION_HINT } from "./upload-input-hints";
+import { ACTION_LABELS } from "../../ui/action-presentation";
+import { METADATA_LABELS, RESOURCE_LABELS } from "../../ui/resource-presentation";
 
 export function ColumnUploadDescription({ state, target, upload, ready, commands, recoveryControls }: Readonly<{
   state: UploadDescriptionState; target: SelectedUploadTarget; upload: UploadMetadata;
@@ -60,11 +62,11 @@ export function ColumnUploadDescriptionRecovery({ state, scope, ready, commands,
     {state.status === "unconfirmed" || state.status === "observed" ? <>
       <p>{state.status === "unconfirmed" ? "The earlier save is unconfirmed. Read the current description before saving again."
         : "The current description was read. The earlier save's outcome remains unknown."}</p>
-      <InlineDisclosure label="Description recovery">
+      <InlineDisclosure label={ACTION_LABELS.descriptionRecovery}>
         <DetailFacts>
-          <dt>API origin</dt><dd>{state.target.scope.apiOrigin}</dd>
-          <dt>Project</dt><dd><ColumnOpaqueIdentifier value={state.target.scope.projectRef} label="Recovery Project" /></dd>
-          <dt>Signed by</dt><dd><ColumnOpaqueIdentifier value={state.target.scope.principalRef} label="Recovery user" /></dd>
+          <dt>{METADATA_LABELS.apiOrigin}</dt><dd>{state.target.scope.apiOrigin}</dd>
+          <dt>{RESOURCE_LABELS.project}</dt><dd><ColumnOpaqueIdentifier value={state.target.scope.projectRef} label={METADATA_LABELS.recoveryProject} /></dd>
+          <dt>{METADATA_LABELS.signedBy}</dt><dd><ColumnOpaqueIdentifier value={state.target.scope.principalRef} label={METADATA_LABELS.recoveryUser} /></dd>
         </DetailFacts>
         <p>Forgetting recovery stops tracking this attempt. It does not undo the update.</p>
       </InlineDisclosure>
@@ -92,12 +94,12 @@ export function ColumnUploadDescriptionRecovery({ state, scope, ready, commands,
     </DetailCardActions>
   </>;
   return inline ? content : <DetailCard><DetailCardContent>
-    <DetailCardHeader accessory={busy ? <StatusIcon mark="progress" label="Saving description" /> : null}><strong>Description update</strong></DetailCardHeader>
+    <DetailCardHeader accessory={busy ? <StatusIcon mark="progress" label="Saving description" /> : null}><strong>{ACTION_LABELS.descriptionUpdate}</strong></DetailCardHeader>
     <ColumnOpaqueIdentifier value={state.target.uploadRef} label="Description update Upload" />
     {content}
   </DetailCardContent></DetailCard>;
 }
 
 function uploadDescriptionInterruptionLabel(state: UploadDescriptionState): string {
-  return state.status === "preparing" ? "Cancel preparation" : "Stop waiting";
+  return state.status === "preparing" ? ACTION_LABELS.cancelPreparation : ACTION_LABELS.stopWaiting;
 }

@@ -44,7 +44,7 @@ export type ExecutionAttemptsPanelModel = Readonly<{
         failure: Readonly<{
           message: string;
           command: "refresh" | "continue";
-          label: "Retry loading attempts" | "Load execution attempts again";
+          label: string;
           disabled: boolean;
         }> | null;
         continuation: Readonly<{ state: "ready" | "busy" }> | null;

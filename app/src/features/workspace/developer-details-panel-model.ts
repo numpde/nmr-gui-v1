@@ -23,10 +23,7 @@ export type DeveloperDetailsPanelModel = Readonly<{
     text: string;
   }>;
   earlier: readonly DeveloperDetailsEntryView[];
-  historyEmptyMessage:
-    | "No signed request attempts are retained."
-    | "The latest request above is the only retained request."
-    | null;
+  historyEmptyMessage: string | null;
 }>;
 
 function freeze<T extends object>(value: T): Readonly<T> {

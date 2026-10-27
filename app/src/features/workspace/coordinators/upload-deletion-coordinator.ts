@@ -2,7 +2,7 @@
 import { safeSignedActionError } from "../signed-action-error";
 import { redactText } from "../../../diagnostics/redaction";
 import type { ApiClient } from "../../../api/client";
-import { buildUploadDeletionUrl, type runUploadDeletion, type UploadDeletionResult } from "../../../api/upload-deletion";
+import { UPLOAD_DELETION_UNCONFIRMED_MESSAGE, buildUploadDeletionUrl, type runUploadDeletion, type UploadDeletionResult } from "../../../api/upload-deletion";
 import type { AdmittedSigningCredential } from "../credential-session-controller";
 import type { SignedRequestPreparer } from "../signed-request-preparation";
 import type { SignedRequestRuntime } from "../signed-request-runtime";
@@ -12,6 +12,7 @@ import { sameProjectRequestScope, type ProjectRequestScope } from "../project-re
 import { sameUploadTarget, type SelectedUploadTarget, type SelectedUploadState } from "../selected-upload-state";
 import type { UploadDeletionController } from "../upload-deletion-controller";
 import type { UploadDeletionAttempt, UploadDeletionRecovery, UploadDeletionTarget } from "../upload-deletion-state";
+import { uploadOutcomeMessage } from "../operation-outcome-presentation";
 
 type Ports = Readonly<{
   controller: UploadDeletionController; signedRequests: SignedRequestRuntime; preparer: SignedRequestPreparer;
@@ -31,7 +32,7 @@ type Ports = Readonly<{
 export function createUploadDeletionCoordinator(ports: Ports) {
   const { controller, signedRequests } = ports;
   function report(target: UploadDeletionTarget, message: string, tone: "success" | "error"): void {
-    ports.reportOutcome(`Upload ${target.upload.uploadRef}: ${message}`, tone);
+    ports.reportOutcome(uploadOutcomeMessage(target.upload.uploadRef, message), tone);
   }
   function reportRecovery(recovery: UploadDeletionRecovery | undefined): void {
     if (recovery !== undefined) report(recovery.target, recovery.message, "error");
@@ -90,7 +91,7 @@ export function createUploadDeletionCoordinator(ports: Ports) {
         result = await ports.runUploadDeletion({ signedRequest, uploadRef: upload.uploadRef,
           expectedApiOrigin: scope.apiOrigin, signal: request.lease.signal });
       } catch {
-        result = { status: "unconfirmed", message: "Upload deletion is unconfirmed. The API may have deleted it." };
+        result = { status: "unconfirmed", message: UPLOAD_DELETION_UNCONFIRMED_MESSAGE };
       }
       if (!controller.owns(attempt) || !signedRequests.isCurrent(request)) return;
       const currentScope = ports.readScope();

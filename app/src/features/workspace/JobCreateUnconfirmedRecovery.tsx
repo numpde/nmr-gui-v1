@@ -3,6 +3,7 @@ import type { Ref } from "react";
 import { SymbolButton } from "../../ui/SymbolButton";
 
 import type { JobCreateUnconfirmedRecoveryView } from "./job-create-panel-model";
+import { JOB_CREATE_LABELS } from "./job-create-presentation";
 
 export function JobCreateUnconfirmedRecovery({
   view,
@@ -30,7 +31,7 @@ export function JobCreateUnconfirmedRecovery({
       {view.canRetrySubmission ? (
         <div className="workflow-actions">
           <SymbolButton
-            label="Retry same submission"
+            label={JOB_CREATE_LABELS.retry}
             symbol="↻"
             busy={false}
             disabled={false}

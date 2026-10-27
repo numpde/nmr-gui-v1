@@ -13,6 +13,7 @@ import { InlineDisclosure } from "../../ui/InlineDisclosure";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { RelativeTime } from "../RelativeTime";
 import "./result-details.css";
+import { METADATA_LABELS, REFERENCE_LABELS, RESOURCE_LABELS } from "../../ui/resource-presentation";
 
 type ResultProvenance = Pick<
   JobAnalysisResultReadSuccess,
@@ -69,7 +70,7 @@ export function ResultDetails({
       >{summary}</a>
     )}
     {mode === "summary" ? (
-      <CopyValueButton value={reference} label="Result reference" />
+      <CopyValueButton value={reference} label={REFERENCE_LABELS.result} />
     ) : null}
     {facts === undefined ? null : (
       <InlineDisclosure
@@ -131,11 +132,11 @@ function ResultReferenceFactRow({
   copy: "never" | "when-compacted";
 }>) {
   return <>
-    <dt>Reference</dt>
+    <dt>{METADATA_LABELS.reference}</dt>
     <dd>
       <OpaqueIdentifier
         value={reference}
-        label="result reference"
+        label={REFERENCE_LABELS.resultValue}
         copy={copy}
       />
     </dd>
@@ -150,7 +151,7 @@ function ResultContextFactRows({
   copy: "never" | "when-compacted";
 }>) {
   return <>
-    <dt>Provider</dt>
+    <dt>{RESOURCE_LABELS.provider}</dt>
     <dd>
       <OpaqueIdentifier
         value={facts.providerRef}
@@ -158,7 +159,7 @@ function ResultContextFactRows({
         copy={copy}
       />
     </dd>
-    <dt>Size</dt>
+    <dt>{METADATA_LABELS.size}</dt>
     <dd>{formatByteCount(facts.resultByteLength)}</dd>
   </>;
 }
@@ -197,15 +198,15 @@ function ResultAdditionalFacts({
     <dt>Attempt</dt>
     <dd><OpaqueIdentifier
       value={facts.executionAttemptRef}
-      label="execution attempt reference"
+      label={REFERENCE_LABELS.attemptValue}
       copy="when-compacted"
     /></dd>
-    <dt>Created</dt>
+    <dt>{METADATA_LABELS.created}</dt>
     <dd><RelativeTime timestamp={facts.createdAt} /></dd>
-    <dt>SHA-256</dt>
+    <dt>{METADATA_LABELS.sha256}</dt>
     <dd><OpaqueIdentifier
       value={facts.resultFingerprint}
-      label="result SHA-256"
+      label={REFERENCE_LABELS.resultHashValue}
       copy="when-compacted"
     /></dd>
   </DetailFacts>;

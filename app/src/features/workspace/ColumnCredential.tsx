@@ -26,6 +26,8 @@ import type {
   WorkspaceIdentityCommands,
   WorkspaceIdentitySnapshot
 } from "./workspace-view";
+import { CREDENTIAL_LABELS, CREDENTIAL_MESSAGES } from "./credential-presentation";
+import { ACTION_LABELS } from "../../ui/action-presentation";
 
 type ColumnCredentialProps = Readonly<{
   addButtonRef: RefObject<HTMLButtonElement | null>;
@@ -180,7 +182,7 @@ export const ColumnCredential = forwardRef<
         <ColumnStateIndicator kind="loading" label={loadingLabel} />
       )}
       {projectLoadUnavailable ? (
-        <p role="alert">Signed requests require an HTTPS API origin.</p>
+        <p role="alert">{CREDENTIAL_MESSAGES.httpsRequired}</p>
       ) : null}
       {identity.persistence.status === "error" &&
       identity.persistence.source === "read" ? (
@@ -200,7 +202,7 @@ export const ColumnCredential = forwardRef<
             }}
           />
           <label className="column-workspace__field">
-            <span>Use a credential</span>
+            <span>{CREDENTIAL_LABELS.use}</span>
             <CredentialTextInput
               className="column-credential__json-input"
               ref={pasteInputRef}
@@ -231,7 +233,7 @@ export const ColumnCredential = forwardRef<
             />
             {credential !== null || importing ? (
               <SymbolButton
-                label="Cancel"
+                label={ACTION_LABELS.cancel}
                 symbol="×"
                 disabled={identity.credentialChangeLocked}
                 busy={false}

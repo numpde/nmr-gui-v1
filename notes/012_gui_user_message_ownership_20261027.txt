@@ -1,7 +1,7 @@
 GUI user message ownership
 ==========================
 
-Status: inventory and convention; expanded repo-check flags outstanding findings
+Status: inventory and convention; findings resolved through presentation owners
 Date: 2026-10-27
 
 This note records where GUI-owned messages live and proposes a consistent
@@ -16,17 +16,23 @@ instructions are written in the TSX component that renders them.
 
 Several feature-level modules hold shared or state-selected display text:
 
-* app/src/features/workspace/state-display.ts maps workspace states to labels
-  and status marks. Job lists, selected Job details and execution-attempt views
-  consume it.
+* app/src/ui/state-display.ts maps resource states to labels and status marks.
+  Job lists, selected Job details and execution-attempt views consume it.
 * app/src/features/job-details/job-state-display.ts maps Job states for the Job
   details view. A closed Job is presented there as "Paused".
 * app/src/features/workspace/provider-condition-presentation.ts owns the
   explanatory text shown when no provider condition was reported. Both
   execution-attempt views use this wording.
-* app/src/features/workspace/job-input-hints.ts,
-  upload-input-hints.ts and credential-input-hints.ts hold field hints. Job
-  hints are shared by both workspace layouts.
+* app/src/features/workspace/job-input-hints.ts and upload-input-hints.ts hold
+  shared field hints. CredentialTextInput.tsx owns its one-use import hint.
+* app/src/ui/resource-presentation.ts owns shared resource names, reference
+  labels and fact captions; action-presentation.ts owns equivalent client
+  controls. Feature presentation modules own directory wording, credential
+  actions, Job submission/cancellation controls and Upload captions.
+* authentication-verification-presentation.ts projects verification outcomes.
+  job-selection-presentation.ts explains typed selection-admission blocks.
+  Operation notification formatters add captured resource identities without
+  changing the outcome supplied by its workflow.
 * Workspace panel models, workflows and coordinators produce operation outcomes
   and recovery messages. Examples include Job creation, authentication
   verification, cancellation, description updates and Upload recovery.
@@ -56,9 +62,9 @@ whether an error belongs inline or in the recovery card. Rendering uses these
 semantic facts instead of comparing prose.
 
 The two state maps look similar but represent different contexts and state
-sets. state-display.ts presents a state as "Closed"; job-state-display.ts
-presents a closed Job as "Paused". Keep those mappings separate unless the
-product deliberately unifies that terminology.
+sets. The shared state-display.ts presents a state as "Closed";
+job-state-display.ts presents a closed Job as "Paused". The latter reuses the
+shared Open and Cancelled entries while keeping its contextual Paused label.
 
 Convention
 ----------
@@ -98,19 +104,22 @@ The guideline checks flag:
 The ownership, duplication and explanation findings are review candidates.
 Identical English does not prove identical meaning, and a file name does not
 prove ownership. The check keeps those decisions visible instead of silently
-treating the repository as compliant. The production assertion remains red
-while findings are unresolved; it has no grandfathered baseline.
+treating the repository as compliant. The production assertion fails while
+findings are unresolved; it has no grandfathered baseline.
 
 Use distinct @messageContext comments where the same words deliberately have
-different meanings. For substantive explanations, record @displayWhen and
+different meanings or must be independently owned at runtime boundaries. The
+startup guard and entry renderer retain local fallback copy because their
+failure screens must not acquire application-module dependencies.
+For substantive explanations, record @displayWhen and
 @evidence in comments beside the owning source. The current review trigger is
 24 words; shorter consequential messages and the truth of these annotations
 still require review. These comments describe actual context and evidence;
 they are not blanket permission to suppress findings.
 
 Run make messages/inventory to generate JSON containing every detected message,
-its owner, source location, consumers and current findings. There is no second
-handwritten copy registry or committed inventory snapshot.
+its owner, source location, source span, consumers and current findings. There is
+no second handwritten copy registry or committed inventory snapshot.
 
 The test requires at least 95 percent detection on a declared mutation corpus
 covering ownership, reuse, discoverability, explanation context, semantic state

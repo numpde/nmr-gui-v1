@@ -3,7 +3,7 @@ import { SymbolButton } from "../../ui/SymbolButton";
 import { jobDescriptionRecoveryMessage } from "./selected-job-details-panel-model";
 import { JobDescriptionEditor } from "./JobDescriptionEditor";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
-import { stateDisplay } from "./state-display";
+import { stateDisplay } from "../../ui/state-display";
 import { StatusDisplay } from "../../ui/StatusDisplay";
 import { PreviewFacts } from "./PreviewFacts";
 import {
@@ -19,6 +19,8 @@ import type {
 import { useSelectedJobDescriptionEditor } from "./use-selected-job-description-editor";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 import type { SelectedJobManualReadStatus } from "./workspace-view";
+import { JOB_MESSAGES } from "./job-presentation";
+import { METADATA_LABELS, REFERENCE_LABELS, RESOURCE_LABELS } from "../../ui/resource-presentation";
 
 export type SelectedJobDetailsPanelActions = Readonly<{
   onSaveDescription: (description: string) => void;
@@ -58,7 +60,7 @@ export function SelectedJobDetailsPanel({
           aria-label="Selected Job details"
         >
           <h3>Selected job</h3>
-          <p>No job selected.</p>
+          <p>{JOB_MESSAGES.noSelection}</p>
         </section>
       ) : (
         <SelectedJobDescriptionEditor
@@ -84,10 +86,10 @@ function JobDescriptionRecoveryPanel({
       <h3>Description update recovery</h3>
       <p>{jobDescriptionRecoveryMessage(view.kind)}</p>
       <PreviewFacts facts={[
-        { label: "Job", value: <OpaqueIdentifier value={view.jobRef} label="Job reference" /> },
-        { label: "Project", value: view.projectRef },
-        { label: "Principal", value: view.actorRef },
-        { label: "API origin", value: view.apiOrigin }
+        { label: RESOURCE_LABELS.job, value: <OpaqueIdentifier value={view.jobRef} label={REFERENCE_LABELS.job} /> },
+        { label: RESOURCE_LABELS.project, value: view.projectRef },
+        { label: METADATA_LABELS.principal, value: view.actorRef },
+        { label: METADATA_LABELS.apiOrigin, value: view.apiOrigin }
       ]} />
       <div className="workflow-actions">
         <JobDescriptionRecoveryAction
@@ -193,32 +195,32 @@ function SelectedJobDescriptionEditor({
       />
       <PreviewFacts facts={[
         {
-          label: "Reference",
-          value: <OpaqueIdentifier value={selected.facts.jobRef} label="Job reference" />
+          label: METADATA_LABELS.reference,
+          value: <OpaqueIdentifier value={selected.facts.jobRef} label={REFERENCE_LABELS.job} />
         },
         {
-          label: "State",
+          label: METADATA_LABELS.state,
           value: <StatusDisplay {...stateDisplay(selected.facts.state)} />
         },
         {
-          label: "Created",
+          label: METADATA_LABELS.created,
           value: <>
             <RelativeTime timestamp={selected.facts.createdAt} /> ({
               formatTimestampForDisplay(selected.facts.createdAt)
             })
           </>
         },
-        { label: "Project", value: selected.facts.projectRef },
-        { label: "Analysis kind", value: selected.facts.analysisKindRef },
-        { label: "Submitter", value: selected.facts.submitterRef },
-        { label: "Operation", value: selected.facts.operationRef },
+        { label: RESOURCE_LABELS.project, value: selected.facts.projectRef },
+        { label: RESOURCE_LABELS.analysisKind, value: selected.facts.analysisKindRef },
+        { label: METADATA_LABELS.submitter, value: selected.facts.submitterRef },
+        { label: METADATA_LABELS.operation, value: selected.facts.operationRef },
         {
-          label: "Request fingerprint",
+          label: METADATA_LABELS.requestFingerprint,
           value: <OpaqueIdentifier value={selected.facts.requestFingerprint} label="request fingerprint" />
         },
         {
-          label: "Specification fingerprint",
-          value: <OpaqueIdentifier value={selected.facts.specificationFingerprint} label="specification fingerprint" />
+          label: METADATA_LABELS.specificationFingerprint,
+          value: <OpaqueIdentifier value={selected.facts.specificationFingerprint} label={REFERENCE_LABELS.specificationHashValue} />
         }
       ]} />
     </section>

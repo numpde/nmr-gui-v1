@@ -1,4 +1,5 @@
 /** Owns the canonical, entropy-checked wire value used as a request nonce. */
+import { secureRandomBytes } from "./secure-random";
 import { base64UrlDecode, base64UrlEncode } from "./encoding";
 import { rootContract } from "../generated/nmr-api/root-contract";
 
@@ -9,12 +10,7 @@ export type RequestNonce = string & { readonly [REQUEST_NONCE_TYPE]: true };
 
 /** Create a nonce with at least 128 bits of browser-generated entropy. */
 export function createRequestNonce(): RequestNonce {
-  const bytes = new Uint8Array(MINIMUM_NONCE_BYTES);
-  const crypto = globalThis.crypto;
-  if (crypto === undefined) {
-    throw new Error("Web Crypto random source is not available in this browser.");
-  }
-  crypto.getRandomValues(bytes);
+  const bytes = secureRandomBytes(MINIMUM_NONCE_BYTES);
 
   return requireRequestNonce(base64UrlEncode(bytes));
 }

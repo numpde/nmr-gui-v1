@@ -14,7 +14,9 @@ import type {
 } from "./execution-attempts-panel-model";
 import { selectedJobListReadActions } from "./selected-job-manual-read-action";
 import type { SelectedJobManualReadStatus } from "./workspace-view";
-import { stateDisplay } from "./state-display";
+import { stateDisplay } from "../../ui/state-display";
+import { JOB_MESSAGES } from "./job-presentation";
+import { METADATA_LABELS, REFERENCE_LABELS, RESOURCE_LABELS } from "../../ui/resource-presentation";
 
 export type ExecutionAttemptsPanelActions = Readonly<{
   onRefresh: () => void;
@@ -37,12 +39,12 @@ export function ExecutionAttemptsPanel({ refreshResource,
   const scopeMessage = model.context.kind === "identity-conflict"
     ? <p id="execution-attempts-scope-status">Execution attempts are unavailable because identity details conflict for <strong>{model.context.jobRef}</strong>.</p>
     : model.context.kind === "no-job"
-      ? <p id="execution-attempts-scope-status">No job selected.</p>
+      ? <p id="execution-attempts-scope-status">{JOB_MESSAGES.noSelection}</p>
       : <PreviewFacts facts={[{
-        label: "Job",
-        value: <OpaqueIdentifier value={model.context.jobRef} label="Job reference" />
+        label: RESOURCE_LABELS.job,
+        value: <OpaqueIdentifier value={model.context.jobRef} label={REFERENCE_LABELS.job} />
       }, ...(model.context.description === undefined ? [] : [{
-        label: "Description",
+        label: METADATA_LABELS.description,
         value: <span className="job-description">{model.context.description}</span>
       }])]} />;
   return (
@@ -127,15 +129,15 @@ function ExecutionAttemptSummary({
     ? PROVIDER_CONDITION_CATALOG.get(attempt.providerEvidence.code) : undefined;
   const facts = [
     {
-      label: "State",
+      label: METADATA_LABELS.state,
       value: <StatusDisplay {...stateDisplay(attempt.state)} />
     },
-    { label: "Provider", value: attempt.providerRef },
-    { label: "Started", value: <RelativeTime timestamp={attempt.startedAt} /> },
-    { label: "Updated", value: <RelativeTime timestamp={attempt.updatedAt} /> },
+    { label: RESOURCE_LABELS.provider, value: attempt.providerRef },
+    { label: METADATA_LABELS.started, value: <RelativeTime timestamp={attempt.startedAt} /> },
+    { label: METADATA_LABELS.updated, value: <RelativeTime timestamp={attempt.updatedAt} /> },
     {
       label: "Attempt reference",
-      value: <OpaqueIdentifier value={attempt.executionAttemptRef} label="execution attempt reference" />
+      value: <OpaqueIdentifier value={attempt.executionAttemptRef} label={REFERENCE_LABELS.attemptValue} />
     },
     ...(attempt.providerEvidence.kind === "none-reported"
       ? [{ label: "Provider condition", value: NO_PROVIDER_CONDITION_MESSAGE }]
@@ -144,7 +146,7 @@ function ExecutionAttemptSummary({
             { label: "Provider condition code", value: <code>{attempt.providerEvidence.code}</code> },
             ...(explanation === undefined ? [] : [
               { label: "Provider condition", value: explanation.message },
-              { label: "Next action", value: explanation.next_action }
+              { label: METADATA_LABELS.nextAction, value: explanation.next_action }
             ]),
             { label: "Condition accepted", value: <RelativeTime timestamp={attempt.providerEvidence.observedAt} /> }
           ]

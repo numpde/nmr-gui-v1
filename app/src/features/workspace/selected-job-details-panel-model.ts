@@ -65,11 +65,11 @@ export type SelectedJobFactsView = Readonly<{
 export type SelectedJobSpecificationView =
   | Readonly<{
       kind: "conflicted";
-      message: "Analysis input is unavailable because this Job was returned with conflicting identity details.";
+      message: string;
     }>
   | Readonly<{ kind: "loaded"; specification: string }>
   | Readonly<{ kind: "error"; message: string }>
-  | Readonly<{ kind: "loading"; message: "Loading analysis input." }>;
+  | Readonly<{ kind: "loading"; message: string }>;
 
 export type SelectedJobDescriptionUpdateView =
   | Readonly<{ kind: "none" }>

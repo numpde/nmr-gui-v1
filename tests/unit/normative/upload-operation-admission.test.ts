@@ -8,7 +8,7 @@ const target = { scope: { apiOrigin: "https://api.test", principalRef: "principa
 const base = { uploadRef: target.uploadRef, description: "Saved" } as UploadMetadata;
 
 it("keeps deletion blocked by uncertainty after replacing the same user's credential", () => {
-  const conflicts = { description: { status: "unconfirmed" as const, target, base, description: "Attempted" },
+  const conflicts = { description: { status: "unconfirmed" as const, target, base, description: "Attempted", message: "The save is unconfirmed." },
     download: { status: "idle" as const }, transfer: { status: "idle" as const }, selectionEditing: false };
   expect(uploadDeletionIsBlocked({ ...target, scope: { ...target.scope, credentialRevision: 2 } }, conflicts)).toBe(true);
   expect(uploadDeletionIsBlocked({ ...target, scope: { ...target.scope, apiOrigin: "https://other.test" } }, conflicts)).toBe(false);
@@ -17,5 +17,5 @@ it("keeps deletion blocked by uncertainty after replacing the same user's creden
 it("allows the point read needed to resolve uncertainty, but not a read racing the active save", () => {
   const attempt = { target, base, description: "Attempted" };
   expect(uploadDescriptionBlocksRead({ ...attempt, status: "running" }, target)).toBe(true);
-  expect(uploadDescriptionBlocksRead({ ...attempt, status: "unconfirmed" }, target)).toBe(false);
+  expect(uploadDescriptionBlocksRead({ ...attempt, status: "unconfirmed", message: "The save is unconfirmed." }, target)).toBe(false);
 });

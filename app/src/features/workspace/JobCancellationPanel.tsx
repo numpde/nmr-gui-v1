@@ -11,6 +11,10 @@ import type {
   JobCancellationRetryBlockView,
   SelectedJobCancellationActionView
 } from "./job-cancellation-panel-model";
+import { CREDENTIAL_MESSAGES } from "./credential-presentation";
+import { JOB_CANCELLATION_LABELS } from "./job-cancellation-presentation";
+import { ACTION_LABELS } from "../../ui/action-presentation";
+import { METADATA_LABELS, REFERENCE_LABELS, RESOURCE_LABELS } from "../../ui/resource-presentation";
 
 export type JobCancellationPanelActions = Readonly<{
   onBegin: () => void;
@@ -152,7 +156,7 @@ function SelectedAction({
         </>
       ) : view.kind === "begin" ? (
           <SymbolButton
-            label="Cancel Job"
+            label={JOB_CANCELLATION_LABELS.cancel}
             symbol={<StopOperationIcon />}
             className="secondary-button"
             disabled={blocked}
@@ -259,7 +263,7 @@ function CancellationAttempt({
         <div className="workflow-actions">
           <p role="status">{view.message}</p>
               <SymbolButton
-                label="Stop waiting"
+                label={ACTION_LABELS.stopWaiting}
                 symbol={<StopOperationIcon />}
                 className="secondary-button"
                 ref={nextActionRef}
@@ -286,7 +290,7 @@ function CancellationAttempt({
                 <SymbolButton
                   label={view.secondary.kind === "accept-observed"
                     ? "Accept observed cancellation"
-                    : "Pause cancellation recovery"}
+                    : JOB_CANCELLATION_LABELS.pauseRecovery}
                   symbol={view.secondary.kind === "accept-observed" ? "✓" : <PauseOperationIcon />}
                   className="secondary-button"
                   ref={view.retry.kind === "blocked" ? nextActionRef : undefined}
@@ -303,8 +307,8 @@ function CancellationAttempt({
       ) : view.kind === "committed" ? (
         <div ref={outcomeRef} tabIndex={-1}>
           <PreviewFacts facts={[
-            { label: "Job", value: <OpaqueIdentifier value={view.jobRef} label="Job reference" /> },
-            { label: "State", value: view.state },
+            { label: RESOURCE_LABELS.job, value: <OpaqueIdentifier value={view.jobRef} label={REFERENCE_LABELS.job} /> },
+            { label: METADATA_LABELS.state, value: view.state },
             { label: "HTTP status", value: view.httpStatus }
           ]} />
         </div>
@@ -312,7 +316,7 @@ function CancellationAttempt({
         <div ref={outcomeRef} tabIndex={-1}>
           <p role="alert">{view.message}</p>
                     <SymbolButton
-                      label="Resume cancellation recovery"
+                      label={JOB_CANCELLATION_LABELS.resumeRecovery}
                       symbol="▶"
                       className="secondary-button"
                       disabled={view.resume.kind === "blocked"}
@@ -321,8 +325,7 @@ function CancellationAttempt({
                     />
           {view.resume.kind === "blocked" &&
               view.resume.restoreApiOrigin !== null ? (
-            <p role="status">
-              Restore API origin <strong>{view.resume.restoreApiOrigin}</strong>
+            <p role="status">{JOB_CANCELLATION_LABELS.restoreOrigin}<strong>{view.resume.restoreApiOrigin}</strong>
               {" "}to resume this cancellation.
             </p>
           ) : null}
@@ -340,7 +343,7 @@ function CancellationAttempt({
             </p>
           ) : null}
                     <SymbolButton
-                      label="Discard cancellation recovery"
+                      label={JOB_CANCELLATION_LABELS.discardRecovery}
                       symbol="×"
                       className="secondary-button"
                       disabled={false}
@@ -356,8 +359,7 @@ function CancellationAttempt({
 function RetryBlock({ view }: Readonly<{ view: JobCancellationRetryBlockView }>) {
   switch (view.kind) {
     case "api-origin":
-      return <p role="status">
-        Restore API origin <strong>{view.origin}</strong> before retrying this
+      return <p role="status">{JOB_CANCELLATION_LABELS.restoreOrigin}<strong>{view.origin}</strong> before retrying this
         request.
       </p>;
     case "actor":
@@ -366,14 +368,11 @@ function RetryBlock({ view }: Readonly<{ view: JobCancellationRetryBlockView }>)
         Import a credential for that principal to retry it.
       </p>;
     case "project":
-      return <p role="status">
-        Restore Project <strong>{view.projectRef}</strong> before retrying this
+      return <p role="status">{JOB_CANCELLATION_LABELS.restoreProject}<strong>{view.projectRef}</strong> before retrying this
         cancellation.
       </p>;
     case "credential-import":
-      return <p role="status">
-        Finish or cancel adding the user before retrying.
-      </p>;
+      return <p role="status">{CREDENTIAL_MESSAGES.finishImportBeforeRetry}</p>;
     case "credential-not-ready":
       return <p role="status">
         Import the required signing credential under an HTTPS API origin before

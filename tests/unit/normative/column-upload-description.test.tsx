@@ -45,10 +45,10 @@ it("keeps remounted running saves read-only and restores observed intent only on
     state={{ ...attempt, status: "running" }} ready />);
   expect(screen.getByRole<HTMLTextAreaElement>("textbox").readOnly).toBe(true);
   view.rerender(<ColumnUploadDescription target={target} upload={upload} commands={commands}
-    state={{ ...attempt, status: "observed" }} ready />);
+    state={{ ...attempt, status: "observed", message: "The earlier save remains unconfirmed." }} ready />);
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "Newer local text" } });
   view.rerender(<ColumnUploadDescription target={target} upload={{ ...upload, description: "Read back" }} commands={commands}
-    state={{ ...attempt, status: "observed" }} ready />);
+    state={{ ...attempt, status: "observed", message: "The earlier save remains unconfirmed." }} ready />);
   expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("Newer local text");
   fireEvent.click(screen.getByRole("button", { name: "Restore attempted text to editor" }));
   expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("Attempted");

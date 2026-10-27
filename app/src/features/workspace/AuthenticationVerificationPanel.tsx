@@ -1,8 +1,6 @@
+import { authenticationVerificationMessage } from "./authentication-verification-presentation";
 import { SymbolButton } from "../../ui/SymbolButton";
-import {
-  authenticationVerificationMessage,
-  type AuthenticationVerificationState
-} from "./authentication-verification-state";
+import type { AuthenticationVerificationState } from "./authentication-verification-state";
 
 export type AuthenticationVerificationPanelProps = Readonly<{
   state: AuthenticationVerificationState;

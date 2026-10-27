@@ -1,3 +1,5 @@
+import { JOB_DELETED_MESSAGE } from "./job-deletion-view";
+import { jobSelectionEditDisabledReason } from "./job-selection-presentation";
 import { createWorkspaceRefreshResources } from "./workspace-refresh-resources";
 import { type CredentialInvitation, CLOSED_INVITATION, subscribeWithoutInvitation } from "./credential-invitation";
 import { uploadDeletionIsBlocked, uploadDescriptionBlocksRead } from "./upload-operation-admission";
@@ -12,7 +14,7 @@ import { uploadDownloadIsActive } from "./upload-download-state";
 import { useSelectedUploadController } from "./use-selected-upload-controller";
 import { createSelectedUploadReadCoordinator } from "./coordinators/selected-upload-read-coordinator";
 import { uploadDeletionTargets, uploadDeletionIsActive, uploadDeletionHasRecovery } from "./upload-deletion-state";
-import { jobSelectionEditDisabledReason, jobSelectionEditCanBegin, jobSelectionEditIsActive } from "./job-selection-edit";
+import { jobSelectionEditCanBegin, jobSelectionEditIsActive } from "./job-selection-edit";
 import { useJobUploadSetController } from "./use-job-upload-set-controller";
 import { createJobUploadSetCoordinator } from "./coordinators/job-upload-set-coordinator";
 import { jobUploadSetIsChanging } from "./job-upload-set-state";
@@ -261,6 +263,7 @@ import {
   enqueueNotification,
   type Notification
 } from "../../ui/notification-queue";
+import { jobOutcomeMessage } from "./operation-outcome-presentation";
 
 type WorkspaceProps = {
   invitation?: CredentialInvitation | undefined;
@@ -1526,7 +1529,7 @@ export function Workspace({
       });
     },
     reportIssue: (jobRef, message) =>
-      enqueueOutcomeNotification({ message: `Job ${jobRef}: ${message}`, tone: "error" })
+      enqueueOutcomeNotification({ message: jobOutcomeMessage(jobRef, message), tone: "error" })
   } satisfies JobDescriptionUpdateCoordinatorPorts);
   const jobCancellationCoordinator = createJobCancellationCoordinator({
     controller: {
@@ -1626,7 +1629,7 @@ export function Workspace({
     applyCommittedDeletion: (committed) => {
       jobDirectoryConsequenceExecutor.applyCommittedDeletion(committed);
       enqueueOutcomeNotification({
-        message: "Job deleted.",
+        message: JOB_DELETED_MESSAGE,
         tone: "success"
       });
     }

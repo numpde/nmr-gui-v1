@@ -71,6 +71,10 @@ import {
   analysisIdentityColor,
   type IdentityColorStyle
 } from "../../ui/identity-color";
+import { JOB_CREATE_LABELS } from "./job-create-presentation";
+import { JOB_LABELS } from "./job-presentation";
+import { ACTION_LABELS } from "../../ui/action-presentation";
+import { METADATA_LABELS, RESOURCE_LABELS, REFERENCE_LABELS } from "../../ui/resource-presentation";
 
 export type ColumnJobDetailsTarget = "job-create" | "selected-job";
 
@@ -246,7 +250,7 @@ function JobCreateDetails({
       {...(jobAnalysisColor === undefined ? {} : { style: jobAnalysisColor })}
       description={(
         <div className="column-workspace__field">
-          <DescriptionField ref={descriptionRef} label="New Job description" placeholder={JOB_DESCRIPTION_HINT}
+          <DescriptionField ref={descriptionRef} label={JOB_LABELS.newDescription} placeholder={JOB_DESCRIPTION_HINT}
             value={model.draft.description}
             readOnly={model.draft.locked}
             invalid={issueTarget === "description"}
@@ -257,19 +261,19 @@ function JobCreateDetails({
       facts={(
         <DetailFacts>
           <JobFact
-            label="Project"
+            label={RESOURCE_LABELS.project}
             value={model.draft.displayedProjectRef}
-            identifierLabel="Project reference"
+            identifierLabel={REFERENCE_LABELS.project}
           />
           <JobFact
-            label="Analysis"
+            label={RESOURCE_LABELS.analysis}
             value={model.draft.analysisKindRef}
-            identifierLabel="Analysis kind reference"
+            identifierLabel={REFERENCE_LABELS.analysisKind}
           />
           <JobFact
-            label="Operation"
+            label={METADATA_LABELS.operation}
             value={model.draft.operationRef}
-            identifierLabel="Operation reference"
+            identifierLabel={REFERENCE_LABELS.operation}
           />
         </DetailFacts>
       )}
@@ -277,7 +281,7 @@ function JobCreateDetails({
         <div className="column-workspace__field">
           <textarea ref={analysisRef}
             className="column-workspace__plain-textarea column-job-create__analysis-input"
-            aria-label="Analysis input"
+            aria-label={RESOURCE_LABELS.analysisInput}
             aria-invalid={issueTarget === "analysis-input" || undefined}
             placeholder={JOB_ANALYSIS_INPUT_HINT}
             value={model.draft.specification}
@@ -310,7 +314,7 @@ function JobCreateActions({
     case "editing":
       return <div className="column-workspace__actions">
         <SymbolButton
-          label="Create job"
+          label={JOB_CREATE_LABELS.create}
           symbol="+"
           aria-describedby={mode.start.status === "ready"
             ? undefined
@@ -361,7 +365,7 @@ function JobCreateActions({
           busy={false}
         />
         <SymbolButton
-          label="Stop waiting"
+          label={ACTION_LABELS.stopWaiting}
           symbol={<StopOperationIcon />}
           disabled={false}
           busy={false}
@@ -371,7 +375,7 @@ function JobCreateActions({
     case "unconfirmed":
       return <div className="column-workspace__actions">
         <SymbolButton
-          label="Retry same submission"
+          label={JOB_CREATE_LABELS.retry}
           symbol="↻"
           aria-describedby={mode.recovery.retryBlockedMessage === undefined
             ? undefined
@@ -391,7 +395,7 @@ function JobCreateActions({
     case "rejected":
       return <div className="column-workspace__actions">
         <SymbolButton
-          label="Try same submission again"
+          label={JOB_CREATE_LABELS.tryAgain}
           symbol="↻"
           aria-describedby={mode.retryBlockedMessage === undefined
             ? undefined
@@ -477,10 +481,10 @@ function SelectedJobDetails({
     if (update.kind !== "preparing" && update.kind !== "running" &&
       update.kind !== "unconfirmed" && update.kind !== "not-tracked") return null;
     return <DetailCard><DetailCardContent>
-      <DetailCardHeader><strong>Description update</strong></DetailCardHeader>
+      <DetailCardHeader><strong>{ACTION_LABELS.descriptionUpdate}</strong></DetailCardHeader>
       <ColumnOpaqueIdentifier value={selected.facts.jobRef} label="Description update Job" />
       {update.kind === "preparing" ? <SymbolButton
-        label="Cancel preparation"
+        label={ACTION_LABELS.cancelPreparation}
         symbol={<StopOperationIcon />}
         disabled={false}
         busy={false}
@@ -618,7 +622,7 @@ function JobProviderSelection({
       aria-label="Job providers"
     >
       <DetailCardContent>
-        <DetailCardHeader><strong>Providers</strong></DetailCardHeader>
+        <DetailCardHeader><strong>{RESOURCE_LABELS.providers}</strong></DetailCardHeader>
         <div
           className="column-job-selection-summary"
           aria-live="polite"
@@ -708,17 +712,17 @@ function JobDescriptionRecovery({
   actions: SelectedJobDetailsPanelActions;
 }>) {
   return (
-    <DetailCard as="section" aria-label="Description recovery">
+    <DetailCard as="section" aria-label={ACTION_LABELS.descriptionRecovery}>
       <DetailCardContent>
         <DetailCardHeader>
-          <strong>Description recovery</strong>
+          <strong>{ACTION_LABELS.descriptionRecovery}</strong>
         </DetailCardHeader>
         <p>{jobDescriptionRecoveryMessage(recovery.kind)}</p>
         <DetailFacts>
-          <JobFact label="Job" value={recovery.jobRef} identifierLabel="Job reference" />
-          <JobFact label="Project" value={recovery.projectRef} identifierLabel="Project reference" />
-          <JobFact label="Principal" value={recovery.actorRef} identifierLabel="Principal reference" />
-          <JobFact label="API origin" value={recovery.apiOrigin} />
+          <JobFact label={RESOURCE_LABELS.job} value={recovery.jobRef} identifierLabel={REFERENCE_LABELS.job} />
+          <JobFact label={RESOURCE_LABELS.project} value={recovery.projectRef} identifierLabel={REFERENCE_LABELS.project} />
+          <JobFact label={METADATA_LABELS.principal} value={recovery.actorRef} identifierLabel="Principal reference" />
+          <JobFact label={METADATA_LABELS.apiOrigin} value={recovery.apiOrigin} />
         </DetailFacts>
         <DetailCardActions>
           <JobRecoveryActions recovery={recovery} actions={actions} />

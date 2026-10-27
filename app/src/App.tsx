@@ -7,6 +7,7 @@ import {
 import { Workspace } from "./features/workspace/Workspace";
 import { WorkspaceRecoveryBoundary } from "./features/workspace/WorkspaceRecoveryBoundary";
 import type { WorkspacePorts } from "./features/workspace/workspace-ports";
+import { APPLICATION_LABELS } from "./ui/application-presentation";
 
 type AppProps = {
   runtimeConfig: RuntimeConfig;
@@ -17,7 +18,7 @@ type AppProps = {
 export function App({ runtimeConfig, workspacePorts, invitation }: AppProps) {
   return (
     <PanelWorkspace sourceCommit={runtimeConfig.sourceCommit} apiOrigin={runtimeConfig.nmrApiOrigin}>
-      <WorkspaceRecoveryBoundary label="Workspace A">
+      <WorkspaceRecoveryBoundary label={APPLICATION_LABELS.panelWorkspace}>
         <Workspace
           invitation={invitation}
           importedCredentialRetention="session-only"

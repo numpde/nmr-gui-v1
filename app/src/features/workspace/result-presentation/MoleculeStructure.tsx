@@ -4,6 +4,7 @@ import { CopyValueButton } from "../../../ui/CopyValueButton";
 import { StatusMark } from "../../../ui/StatusDisplay";
 import { loadSmilesDepictionFont } from "./smiles-depiction-font";
 import { parseMolecularFormula } from "./molecular-formula";
+import { RESULT_TOOL_LABELS } from "./result-display-presentation";
 
 type DepictionState =
   | Readonly<{ status: "loading" }>
@@ -80,7 +81,7 @@ function RenderedMoleculeStructure({
   }, [smiles]);
 
   return (
-    <section className="molecule-depiction" aria-label="Structure preview">
+    <section className="molecule-depiction" aria-label={RESULT_TOOL_LABELS.structurePreview}>
       <div className="molecule-depiction-smiles-row">
         <span className="molecule-depiction-smiles-value">
           <code title={smiles}>{smiles}</code>
@@ -111,7 +112,7 @@ function RenderedMoleculeStructure({
           <svg
             ref={depictionRef}
             role="img"
-            aria-label="Structure preview"
+            aria-label={RESULT_TOOL_LABELS.structurePreview}
             aria-busy={state.status === "loading"}
           />
           {state.status === "loading" ? (

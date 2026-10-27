@@ -14,6 +14,9 @@ import type {
 import { useCredentialImportViewHandle } from "./use-credential-import-view-handle";
 
 import { CredentialTextInput } from "./CredentialTextInput";
+import { CREDENTIAL_LABELS } from "./credential-presentation";
+import { ACTION_LABELS } from "../../ui/action-presentation";
+import { METADATA_LABELS } from "../../ui/resource-presentation";
 
 function rememberedCredentialValue(credential: SigningCredentialFacts): string {
   return `${credential.credentialId}\n${credential.publicKeyFingerprint}`;
@@ -103,7 +106,7 @@ export const SigningPanel = forwardRef<
         )}
         {credential === null ? null : (
           <PreviewFacts facts={[
-            { label: "Principal", value: credential.principalRef },
+            { label: METADATA_LABELS.principal, value: credential.principalRef },
             { label: "Status", value: persistenceLabel },
             { label: "ID", value: credential.credentialId },
             {
@@ -258,7 +261,7 @@ export const SigningPanel = forwardRef<
           </label>
           <div className="paste-import">
             <label className="preview-block" htmlFor="credential-json">
-              <span>Use a credential</span>
+              <span>{CREDENTIAL_LABELS.use}</span>
               <CredentialTextInput
                 id="credential-json"
                 ref={pasteInputRef}
@@ -284,7 +287,7 @@ export const SigningPanel = forwardRef<
               />
               {credential !== null || importing ? (
                 <SymbolButton
-                  label="Cancel"
+                  label={ACTION_LABELS.cancel}
                   symbol="×"
                   className="secondary-button"
                   disabled={credentialChangeLocked}

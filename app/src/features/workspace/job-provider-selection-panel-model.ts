@@ -59,12 +59,12 @@ export type JobProviderSelectionEditorView =
     }>
   | Readonly<{
       kind: "preparing";
-      message: "Preparing provider selection update.";
+      message: string;
       intendedProviders: readonly ProviderSelectionDisplayItem[];
     }>
   | Readonly<{
       kind: "running";
-      message: "Updating provider selection.";
+      message: string;
       intendedProviders: readonly ProviderSelectionDisplayItem[];
     }>
   | Readonly<{
@@ -82,7 +82,7 @@ export type JobProviderSelectionEditorView =
 
 export type JobProviderSelectionUncertaintyView = Readonly<{
   kind: "current" | "retained";
-  heading: "Update unconfirmed" | "Previous update unconfirmed";
+  heading: string;
   message: string;
   latestReadFailure: string | null;
   canReconcile: boolean;

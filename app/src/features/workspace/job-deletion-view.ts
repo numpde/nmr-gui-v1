@@ -5,6 +5,9 @@ import type {
   JobDeletionUnconfirmed
 } from "./job-deletion-state";
 import type { SelectedJob } from "./selected-job-state";
+import { ACTION_LABELS } from "../../ui/action-presentation";
+
+export const JOB_DELETED_MESSAGE = "Job deleted.";
 
 export type JobDeletionActions = Readonly<{
   onDelete: (candidate: SelectedJob) => void;
@@ -65,25 +68,29 @@ export function jobDeletionView(
         kind: "preparing",
         attempt: state,
         message: "Preparing Job deletion.",
-        actionLabel: "Cancel preparation"
+        actionLabel: ACTION_LABELS.cancelPreparation
       };
     case "running":
       return {
         kind: "running",
         attempt: state,
         message: "Waiting for the Job deletion response.",
-        actionLabel: "Stop waiting"
+        actionLabel: ACTION_LABELS.stopWaiting
       };
     case "unconfirmed":
       return {
         kind: "unconfirmed",
         attempt: state,
+        /**
+         * @displayWhen A Job deletion remains unconfirmed and recovery actions are displayed.
+         * @evidence Retry retains the same Job reference; clearing tab-local recovery cannot undo a server-side deletion.
+         */
         message: `${state.message} Retrying targets this same Job; a refused retry leaves the earlier outcome unknown. Dismissing recovery only clears this tab's recovery record and does not undo deletion.`,
         retryLabel: "Retry same deletion",
         discardLabel: "Dismiss deletion recovery"
       };
     case "committed":
-      return { kind: "committed", message: "Job deleted." };
+      return { kind: "committed", message: JOB_DELETED_MESSAGE };
     case "invalid":
     case "rejected":
       return { kind: "failed", message: state.message, candidate };

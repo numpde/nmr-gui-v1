@@ -1,4 +1,4 @@
-import type { StatusMarkKind } from "../../ui/StatusDisplay";
+import type { StatusMarkKind } from "./StatusDisplay";
 
 export type StateDisplay = Readonly<{
   mark?: StatusMarkKind;
@@ -24,3 +24,5 @@ export function stateDisplay(state: WorkspaceState): StateDisplay {
 export function stateLabel(state: WorkspaceState): string {
   return STATE_DISPLAY[state].label;
 }
+
+export const LOCAL_STATE_LABELS = { draft: "Draft", unknown: "Unknown" } as const;

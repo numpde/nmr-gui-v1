@@ -1,5 +1,6 @@
 import { readRuntimeConfig } from "./config/runtime-config";
 import { initTheme } from "./ui/theme";
+import { APPLICATION_LABELS } from "./ui/application-presentation";
 
 declare const __NMR_GUI_BUILT_AT__: string | null;
 
@@ -9,7 +10,7 @@ const information = document.getElementById("build-information");
 if (information === null) throw new Error("Cannot show About build information: the page is missing #build-information.");
 
 if (sourceCommit === null) {
-  information.textContent = __NMR_GUI_BUILT_AT__ === null ? "Development build" : "Unversioned build";
+  information.textContent = __NMR_GUI_BUILT_AT__ === null ? APPLICATION_LABELS.developmentBuild : "Unversioned build";
 } else {
   const commit = document.createElement("code");
   commit.textContent = sourceCommit.slice(0, 7);

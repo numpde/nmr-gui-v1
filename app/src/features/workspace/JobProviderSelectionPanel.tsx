@@ -14,6 +14,8 @@ import type {
 } from "./job-provider-selection-panel-model";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 import type { SelectedJobManualReadStatus } from "./workspace-view";
+import { JOB_MESSAGES } from "./job-presentation";
+import { METADATA_LABELS, REFERENCE_LABELS, RESOURCE_LABELS } from "../../ui/resource-presentation";
 
 export type JobProviderSelectionPanelActions = Readonly<{
   onRead: () => void;
@@ -58,17 +60,17 @@ export function JobProviderSelectionPanel({ refreshResource,
     <section ref={owner} className="workspace-panel" aria-label="Selected Analysis providers">
       <div className="job-list-controls">
         <div>
-          <h3>Analysis providers</h3>
+          <h3>{RESOURCE_LABELS.analysisProviders}</h3>
           <div id="job-provider-selection-scope">
             {context.kind === "identity-conflict"
               ? <p>Provider selection is unavailable because identity details conflict for <strong>{context.jobRef}</strong>.</p>
               : context.kind === "no-job"
-                ? <p>No job selected.</p>
+                ? <p>{JOB_MESSAGES.noSelection}</p>
                 : <PreviewFacts facts={[{
-                  label: "Job",
-                  value: <OpaqueIdentifier value={context.jobRef} label="Job reference" />
+                  label: RESOURCE_LABELS.job,
+                  value: <OpaqueIdentifier value={context.jobRef} label={REFERENCE_LABELS.job} />
                 }, ...(context.description === undefined ? [] : [{
-                  label: "Description",
+                  label: METADATA_LABELS.description,
                   value: <span className="job-description">{context.description}</span>
                 }])]} />}
           </div>
@@ -106,15 +108,15 @@ export function JobProviderSelectionPanel({ refreshResource,
           {uncertainty.latestReadFailure === null ? null : (
             <p role="alert">Latest load failed: {uncertainty.latestReadFailure}</p>
           )}
-          <p>Job: <OpaqueIdentifier value={uncertainty.jobRef} label="Job reference" />. Intended provider set:</p>
+          <p>Job: <OpaqueIdentifier value={uncertainty.jobRef} label={REFERENCE_LABELS.job} />. Intended provider set:</p>
           {uncertainty.intendedProviders.length === 0 ? <p>Empty provider set.</p> : (
             <ul>{uncertainty.intendedProviders.map((provider) => <li key={provider.providerRef}>{provider.label}</li>)}</ul>
           )}
           {uncertainty.retainedContext === null ? null : (
             <PreviewFacts facts={[
-              { label: "API origin", value: uncertainty.retainedContext.apiOrigin },
-              { label: "Project", value: uncertainty.retainedContext.projectRef },
-              { label: "Signed by", value: uncertainty.retainedContext.principalRef }
+              { label: METADATA_LABELS.apiOrigin, value: uncertainty.retainedContext.apiOrigin },
+              { label: RESOURCE_LABELS.project, value: uncertainty.retainedContext.projectRef },
+              { label: METADATA_LABELS.signedBy, value: uncertainty.retainedContext.principalRef }
             ]} />
           )}
           <p>{uncertainty.instruction}</p>

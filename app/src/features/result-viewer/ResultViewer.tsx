@@ -28,6 +28,8 @@ import {
 } from "./result-viewer-loader";
 import type { ResultViewerRoute } from "./result-viewer-route";
 import "./result-viewer.css";
+import { RESOURCE_LABELS } from "../../ui/resource-presentation";
+import { ACTION_LABELS } from "../../ui/action-presentation";
 
 export function ResultViewer({
   route,
@@ -295,7 +297,7 @@ function JobContext({
     className="result-viewer__detail-section"
     aria-labelledby="result-viewer-job-details-title"
   >
-    <h2 id="result-viewer-job-details-title">Job details</h2>
+    <h2 id="result-viewer-job-details-title">{RESOURCE_LABELS.jobDetails}</h2>
     {content}
   </section>;
 }
@@ -353,8 +355,8 @@ function ResultContent({
   if (resource?.status !== "success") return null;
   return (
     <FeatureErrorBoundary
-      label="Result display"
-      retryLabel="Retry result rendering"
+      label={RESOURCE_LABELS.resultDisplay}
+      retryLabel={ACTION_LABELS.retryResultRendering}
     >
       <ResultPresentation
         source={resultPresentationSource(resource.response)}

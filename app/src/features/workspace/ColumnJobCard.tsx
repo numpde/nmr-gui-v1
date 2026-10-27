@@ -16,6 +16,8 @@ import type {
   JobCreatePanelMode,
   JobCreatePanelModel
 } from "./job-create-panel-model";
+import { METADATA_LABELS, REFERENCE_LABELS, RESOURCE_LABELS } from "../../ui/resource-presentation";
+import { LOCAL_STATE_LABELS } from "../../ui/state-display";
 
 type JobCardSource =
   | Readonly<{
@@ -33,7 +35,8 @@ type JobCardStatus = Readonly<{
 }>;
 
 const JOB_SUBMISSION_STATUS = {
-  editing: { mark: "edit", label: "Draft" },
+  editing: { mark: "edit", label: LOCAL_STATE_LABELS.draft },
+  /** @messageContext A Job submission is being cryptographically signed. */
   signing: { mark: "progress", label: "Signing" },
   "awaiting-confirmation": {
     mark: "progress",
@@ -41,6 +44,7 @@ const JOB_SUBMISSION_STATUS = {
   },
   unconfirmed: { mark: "unknown", label: "Submission unconfirmed" },
   rejected: { mark: "failure", label: "Submission rejected" },
+  /** @messageContext A Job submission has been committed, rather than a creation timestamp caption. */
   committed: { mark: "success", label: "Created" }
 } as const satisfies Readonly<Record<JobCreatePanelMode["kind"], JobCardStatus>>;
 
@@ -78,14 +82,14 @@ export function ColumnJobCard({
     )}
   >
     <DetailFacts>
-      <dt>Analysis</dt>
+      <dt>{RESOURCE_LABELS.analysis}</dt>
       <dd>{content.analysisKindRef === null
         ? <MissingJobCardFact label="Analysis kind not selected" />
         : <ColumnOpaqueIdentifier
             value={content.analysisKindRef}
-            label="Analysis kind reference"
+            label={REFERENCE_LABELS.analysisKind}
           />}</dd>
-      <dt>Reference</dt>
+      <dt>{METADATA_LABELS.reference}</dt>
       <dd>{content.reference.kind === "missing"
         ? <MissingJobCardFact label={content.reference.label} />
         : <ColumnOpaqueIdentifier
@@ -114,12 +118,12 @@ function submissionCardContent(model: JobCreatePanelModel) {
         : {
             kind: "present",
             value: model.draft.operationRef,
-            label: "Operation reference"
+            label: REFERENCE_LABELS.operation
           } as const
       : {
           kind: "present",
           value: committed.jobRef,
-          label: "Job reference"
+          label: REFERENCE_LABELS.job
         } as const,
     analysisKindRef: committed?.analysisKindRef ?? model.draft.analysisKindRef
   };
@@ -132,7 +136,7 @@ function persistedCardContent(job: JobListItem) {
     reference: {
       kind: "present",
       value: job.jobRef,
-      label: "Job reference"
+      label: REFERENCE_LABELS.job
     } as const,
     analysisKindRef: job.analysisKindRef
   };

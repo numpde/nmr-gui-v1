@@ -19,6 +19,13 @@ import {
 import type {
   SmilesCandidateOccurrences
 } from "./smiles-like";
+import { RESULT_TOOL_LABELS } from "./result-display-presentation";
+
+/**
+ * @displayWhen The molecule browser input help is opened.
+ * @evidence The parser distinguishes formula and SMILES syntax; the selected grouping controls stereochemical matching.
+ */
+const MOLECULE_BROWSER_INPUT_HINT = "Enter a formula or SMILES. Use explicit 1s when a formula could be read as SMILES (C1O1). Grouping determines whether SMILES matches include stereochemistry.";
 
 type PreparedSmilesOccurrence = Readonly<{
   canonicalized: CanonicalizedSmiles | undefined;
@@ -268,10 +275,10 @@ export function SmilesBrowserTools({
   return (
     <section className="result-postprocessing" aria-labelledby={headingId}>
       <div className="result-postprocessing-heading">
-        <Heading id={headingId}>Molecule browser</Heading>
+        <Heading id={headingId}>{RESULT_TOOL_LABELS.moleculeBrowser}</Heading>
         <InformationTooltip
-          description="Enter a formula or SMILES. Use explicit 1s when a formula could be read as SMILES (C1O1). Grouping determines whether SMILES matches include stereochemistry."
-          label="Molecule browser"
+          description={MOLECULE_BROWSER_INPUT_HINT}
+          label={RESULT_TOOL_LABELS.moleculeBrowser}
           tooltipId={informationId}
         />
       </div>
@@ -655,7 +662,7 @@ function MoleculePreviewLoading() {
   return (
     <section
       className="molecule-depiction molecule-depiction-placeholder"
-      aria-label="Structure preview"
+      aria-label={RESULT_TOOL_LABELS.structurePreview}
     >
       <MoleculeLoadingIndicator label="Preparing structure" />
     </section>
@@ -672,7 +679,7 @@ function MoleculePreviewMessage({
   return (
     <section
       className="molecule-depiction molecule-depiction-placeholder"
-      aria-label="Structure preview"
+      aria-label={RESULT_TOOL_LABELS.structurePreview}
     >
       <p className={`message-${tone}`}>{message}</p>
     </section>

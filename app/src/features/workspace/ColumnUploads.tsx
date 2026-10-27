@@ -19,6 +19,8 @@ import { sameProjectRequestScope } from "./project-request-scope";
 import { DetailFacts } from "../../ui/DetailFacts";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { formatByteCount } from "../../ui/format-byte-count";
+import { UPLOAD_LABELS } from "./upload-presentation";
+import { METADATA_LABELS, REFERENCE_LABELS } from "../../ui/resource-presentation";
 
 export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUploadCommands, ready, identityColorKey, selected, selectedVisible, onSelect }: Readonly<{
   selected: SelectedUploadState;
@@ -61,7 +63,7 @@ export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUp
       return <InteractiveCard id={workspaceMemberId("upload", upload.uploadRef)} key={upload.uploadRef} identityColor={uploadIdentityColor(upload.uploadRef, identityColorKey)}
         activation={activation(upload.uploadRef)} heading={<>
             {descriptionFor(upload.uploadRef).trim() === "" ? <strong>
-              <ColumnOpaqueIdentifier value={upload.uploadRef} label="Upload reference" />
+              <ColumnOpaqueIdentifier value={upload.uploadRef} label={REFERENCE_LABELS.upload} />
             </strong> : <ProgressiveText presentation="card-heading"
               text={descriptionFor(upload.uploadRef)} label={`Upload description for ${upload.uploadRef}`} />}
           </>}>
@@ -69,16 +71,16 @@ export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUp
             ? <DetailCardMetadata>Not in the loaded list</DetailCardMetadata> : null}
           <DetailFacts>
             {descriptionFor(upload.uploadRef).trim() === "" ? null : <>
-              <dt>Reference</dt><dd><ColumnOpaqueIdentifier value={upload.uploadRef} label="Upload reference" /></dd>
+              <dt>{METADATA_LABELS.reference}</dt><dd><ColumnOpaqueIdentifier value={upload.uploadRef} label={REFERENCE_LABELS.upload} /></dd>
             </>}
-            <dt>Size</dt><dd>{formatByteCount(displayed.byteLength)}</dd>
-            <dt>Finalized</dt><dd>{displayed.finalizedAt === null ? "Not finalized" : <RelativeTime timestamp={displayed.finalizedAt} />}</dd>
+            <dt>{METADATA_LABELS.size}</dt><dd>{formatByteCount(displayed.byteLength)}</dd>
+            <dt>{UPLOAD_LABELS.finalized}</dt><dd>{displayed.finalizedAt === null ? UPLOAD_LABELS.notFinalized : <RelativeTime timestamp={displayed.finalizedAt} />}</dd>
             <ColumnUploadMembershipFact uploadRef={upload.uploadRef} upload={upload} job={job}
               state={jobUploadSet} ready={ready} commands={jobUploadCommands} />
           </DetailFacts>
       </InteractiveCard>; })}
     {offPageRefs.map((ref) => <InteractiveCard id={workspaceMemberId("upload", ref)} key={ref} identityColor={uploadIdentityColor(ref, identityColorKey)} activation={activation(ref)}
-      heading={<strong><ColumnOpaqueIdentifier label="Upload reference" value={ref} /></strong>}>
+      heading={<strong><ColumnOpaqueIdentifier label={REFERENCE_LABELS.upload} value={ref} /></strong>}>
         <DetailFacts>
           <ColumnUploadMembershipFact uploadRef={ref} job={job} state={jobUploadSet}
             ready={ready} commands={jobUploadCommands} />

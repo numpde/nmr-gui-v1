@@ -16,7 +16,7 @@ import { referenceDisplayLabel } from "./reference-display";
 export type AnalysisProviderDirectoryContextView =
   | Readonly<{
       kind: "unavailable";
-      message: "Choose a project and Analysis kind before loading providers.";
+      message: string;
     }>
   | Readonly<{
       kind: "available";

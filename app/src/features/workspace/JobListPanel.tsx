@@ -10,7 +10,9 @@ import {
 import { PreviewFacts } from "./PreviewFacts";
 import { RelativeTime } from "../RelativeTime";
 import { LastRefreshed } from "./LastRefreshed";
-import { stateDisplay } from "./state-display";
+import { stateDisplay } from "../../ui/state-display";
+import { JOB_DIRECTORY_LABELS } from "./directory-presentation";
+import { METADATA_LABELS, REFERENCE_LABELS, RESOURCE_LABELS } from "../../ui/resource-presentation";
 
 export type JobListPanelActions = Readonly<{
   onRefresh: () => void;
@@ -30,7 +32,7 @@ export function JobListPanel({ refreshResource, model, actions }: JobListPanelPr
     <section className="workspace-panel" aria-label="Job list">
       <div className="job-list-controls">
         <div>
-          <h3>Jobs</h3>
+          <h3>{RESOURCE_LABELS.jobs}</h3>
           <div id="job-list-scope-status">
             {header.context.kind === "selected-project"
               ? <PreviewFacts facts={[{
@@ -42,7 +44,7 @@ export function JobListPanel({ refreshResource, model, actions }: JobListPanelPr
           <LastRefreshed timestamp={header.lastRefreshedAt} />
         </div>
         <ResourceRefreshButton
-          label="Refresh jobs"
+          label={JOB_DIRECTORY_LABELS.refresh}
           className="secondary-button"
           aria-describedby="job-list-scope-status"
           disabled={header.busy}
@@ -94,16 +96,16 @@ export function JobListPanel({ refreshResource, model, actions }: JobListPanelPr
                     <strong className="job-description">{job.description}</strong>
                     <PreviewFacts facts={[
                       {
-                        label: "Job",
-                        value: <OpaqueIdentifier value={job.jobRef} label="Job reference" />
+                        label: RESOURCE_LABELS.job,
+                        value: <OpaqueIdentifier value={job.jobRef} label={REFERENCE_LABELS.job} />
                       },
                       {
-                        label: "Created",
+                        label: METADATA_LABELS.created,
                         value: <RelativeTime timestamp={job.createdAt} />
                       },
-                      { label: "Analysis kind", value: job.analysisKindRef },
+                      { label: RESOURCE_LABELS.analysisKind, value: job.analysisKindRef },
                       {
-                        label: "State",
+                        label: METADATA_LABELS.state,
                         value: <StatusDisplay {...stateDisplay(job.state)} />
                       }
                     ]} />
@@ -114,7 +116,7 @@ export function JobListPanel({ refreshResource, model, actions }: JobListPanelPr
           ) : null}
           {body.continuation !== null ? (
               <SymbolButton
-                label="Load more jobs"
+                label={JOB_DIRECTORY_LABELS.more}
                 symbol="↓"
                 className="secondary-button"
                 disabled={false}

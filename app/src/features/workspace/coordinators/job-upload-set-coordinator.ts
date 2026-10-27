@@ -1,5 +1,6 @@
 /** Signs complete-set edits for the current Job and settles them only while their captured request authority remains current. */
-import { jobSelectionEditDisabledReason } from "../job-selection-edit";
+import { jobSelectionEditBlock } from "../job-selection-edit";
+import { jobSelectionEditBlockMessage } from "../job-selection-presentation";
 import { redactText } from "../../../diagnostics/redaction";
 import { discoveryFailureFromResult } from "../discovery-failure";
 import type { ApiClient } from "../../../api/client";
@@ -80,9 +81,9 @@ export function createJobUploadSetCoordinator(ports: JobUploadSetCoordinatorPort
         method: "PUT", url: buildJobUploadSetUrl(api, attempt.scope.jobRef), body });
       if (!signedRequests.isCurrent(request)) return;
       if (!controller.owns(attempt, ports.readScope())) return;
-      const blocked = jobSelectionEditDisabledReason(ports.readSelectedJob());
+      const blocked = jobSelectionEditBlock(ports.readSelectedJob());
       if (blocked !== undefined) {
-        const message = `${blocked} No upload-selection update was sent.`;
+        const message = `${jobSelectionEditBlockMessage(blocked)} No upload-selection update was sent.`;
         controller.failReplace(attempt, ports.readScope(), message, false);
         ports.reportDefinitiveFailure(message);
         return;
@@ -116,7 +117,7 @@ export function createJobUploadSetCoordinator(ports: JobUploadSetCoordinatorPort
     } finally { signedRequests.release(request); }
   }
   function admitEdit(job: SelectedJob) {
-    return jobSelectionEditDisabledReason(job) !== undefined ? undefined : admit(job);
+    return jobSelectionEditBlock(job) !== undefined ? undefined : admit(job);
   }
   function canAttach(job: SelectedJob, upload: UploadMetadata): boolean {
     return upload.projectRef === job.target.scope.projectRef &&

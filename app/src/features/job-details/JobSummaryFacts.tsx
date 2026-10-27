@@ -4,6 +4,7 @@ import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { StatusDisplay } from "../../ui/StatusDisplay";
 import { RelativeTime } from "../RelativeTime";
 import { jobStateDisplay } from "./job-state-display";
+import { METADATA_LABELS, REFERENCE_LABELS, RESOURCE_LABELS } from "../../ui/resource-presentation";
 
 export type JobSummary = Pick<
   JobSnapshot,
@@ -17,25 +18,25 @@ export function JobSummaryFacts({
 }>) {
   return (
     <DetailFacts>
-      <dt>State</dt>
+      <dt>{METADATA_LABELS.state}</dt>
       <dd><StatusDisplay {...jobStateDisplay(facts.state)} /></dd>
-      <dt>Analysis</dt>
+      <dt>{RESOURCE_LABELS.analysis}</dt>
       <dd>
         <OpaqueIdentifier
           value={facts.analysisKindRef}
-          label="Analysis kind reference"
+          label={REFERENCE_LABELS.analysisKind}
           copy="when-compacted"
         />
       </dd>
-      <dt>Reference</dt>
+      <dt>{METADATA_LABELS.reference}</dt>
       <dd>
         <OpaqueIdentifier
           value={facts.jobRef}
-          label="Job reference"
+          label={REFERENCE_LABELS.job}
           copy="when-compacted"
         />
       </dd>
-      <dt>Created</dt>
+      <dt>{METADATA_LABELS.created}</dt>
       <dd><RelativeTime timestamp={facts.createdAt} /></dd>
     </DetailFacts>
   );

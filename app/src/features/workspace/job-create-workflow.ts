@@ -9,6 +9,7 @@ import type { OperationRef } from "../../api/operation-ref";
 import type { ProjectRef } from "../../api/project-ref";
 import type { PrincipalRef } from "../../api/principal-ref";
 import { problemResponseSummary, problemSummary } from "../../api/problem-response";
+import { CREDENTIAL_MESSAGES } from "./credential-presentation";
 
 export type JobCreateIdentity = Readonly<{
   operationRef: OperationRef;
@@ -574,7 +575,7 @@ export function jobCreateRetryBlockedMessage(
     case "actor":
       return `Select or add ${workflow.attempt.actorRef} to retry the preserved submission.`;
     case "credential-import":
-      return "Finish or cancel adding the user before retrying.";
+      return CREDENTIAL_MESSAGES.finishImportBeforeRetry;
   }
 }
 

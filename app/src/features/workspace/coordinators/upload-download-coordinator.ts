@@ -12,6 +12,7 @@ import type { SignedRequestPreparer } from "../signed-request-preparation";
 import type { SignedRequestRuntime } from "../signed-request-runtime";
 import { developerRequestSnapshot, developerSnapshotFromSignedJsonMutation } from "../developer-request-evidence";
 import { bodylessRequestRenderSecrets } from "../developer-request-secrets";
+import { uploadOutcomeMessage } from "../operation-outcome-presentation";
 
 export function createUploadDownloadCoordinator(ports: Readonly<{
   reportOutcome: (message: string, tone: "success" | "error") => void;
@@ -28,7 +29,7 @@ export function createUploadDownloadCoordinator(ports: Readonly<{
     if (!controller.owns(attempt)) return;
     controller.settle(attempt, result);
     if (result.status === "requested" || result.status === "failed") {
-      ports.reportOutcome(`Upload ${attempt.target.uploadRef}: ${result.status === "requested" ? "Download requested. Check your browser downloads for progress." : result.message}`,
+      ports.reportOutcome(uploadOutcomeMessage(attempt.target.uploadRef, result.status === "requested" ? "Download requested. Check your browser downloads for progress." : result.message),
         result.status === "requested" ? "success" : "error");
     }
   }

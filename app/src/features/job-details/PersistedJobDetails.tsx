@@ -4,6 +4,7 @@ import { ProgressiveFacts } from "../../ui/ProgressiveFacts";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { JobDetailsCards } from "./JobDetailsCards";
 import { JobSummaryFacts, type JobSummary } from "./JobSummaryFacts";
+import { METADATA_LABELS, RESOURCE_LABELS, REFERENCE_LABELS } from "../../ui/resource-presentation";
 
 export function PersistedJobDetails({
   facts,
@@ -44,11 +45,11 @@ type PersistedJobFacts = JobSummary & Readonly<{
 
 function AdditionalJobFacts({ facts }: Readonly<{ facts: PersistedJobFacts }>) {
   const entries = [
-    { label: "Project", value: facts.projectRef, identifierLabel: "Project reference" },
-    { label: "Submitter", value: facts.submitterRef, identifierLabel: "Submitter reference" },
-    { label: "Operation", value: facts.operationRef, identifierLabel: "Operation reference" },
-    { label: "Request fingerprint", value: facts.requestFingerprint, identifierLabel: "Request fingerprint" },
-    { label: "Input fingerprint", value: facts.specificationFingerprint, identifierLabel: "Specification fingerprint" }
+    { label: RESOURCE_LABELS.project, value: facts.projectRef, identifierLabel: REFERENCE_LABELS.project },
+    { label: METADATA_LABELS.submitter, value: facts.submitterRef, identifierLabel: "Submitter reference" },
+    { label: METADATA_LABELS.operation, value: facts.operationRef, identifierLabel: REFERENCE_LABELS.operation },
+    { label: METADATA_LABELS.requestFingerprint, value: facts.requestFingerprint, identifierLabel: METADATA_LABELS.requestFingerprint },
+    { label: "Input fingerprint", value: facts.specificationFingerprint, identifierLabel: METADATA_LABELS.specificationFingerprint }
   ];
   return <ProgressiveFacts key={facts.jobRef} label="Additional Job details" facts={entries.map(entry => ({
     label: entry.label,

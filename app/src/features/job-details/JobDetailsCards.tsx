@@ -4,6 +4,7 @@ import { DetailSummary } from "../../ui/DetailSummary";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
 import "./job-details-cards.css";
+import { RESOURCE_LABELS } from "../../ui/resource-presentation";
 
 export function JobDetailsCards({
   variant,
@@ -30,7 +31,7 @@ export function JobDetailsCards({
       className="job-details-cards__analysis-input"
       data-job-details-variant={variant}
       style={style}
-      aria-label="Analysis input"
+      aria-label={RESOURCE_LABELS.analysisInput}
     >
       <DetailCardContent>{analysisInput}</DetailCardContent>
     </DetailCard>

@@ -15,6 +15,7 @@ import type { SignedRequestRuntime } from "../signed-request-runtime";
 import { developerRequestSnapshot, developerSnapshotFromSignedJsonMutation } from "../developer-request-evidence";
 import { jsonRequestRenderSecrets } from "../developer-request-secrets";
 import { redactText } from "../../../diagnostics/redaction";
+import { uploadOutcomeMessage } from "../operation-outcome-presentation";
 
 export function createUploadDescriptionCoordinator(ports: Readonly<{
   controller: UploadDescriptionController; signedRequests: SignedRequestRuntime; preparer: SignedRequestPreparer;
@@ -88,7 +89,7 @@ export function createUploadDescriptionCoordinator(ports: Readonly<{
             return;
           }
           ports.reportOutcome(`Upload ${attempt.target.uploadRef}: Description saved.`, "success");
-        } else ports.reportOutcome(`Upload ${attempt.target.uploadRef}: ${result.message}`, "error");
+        } else ports.reportOutcome(uploadOutcomeMessage(attempt.target.uploadRef, result.message), "error");
       }
     } finally { signedRequests.release(request); }
   }
@@ -113,7 +114,7 @@ export function createUploadDescriptionCoordinator(ports: Readonly<{
       if (uploadDescriptionIsActive(current) || current.status === "unconfirmed") return;
       const issue = uploadDescriptionIssue(description);
       if (issue !== undefined) {
-        ports.reportOutcome(`Upload ${target.uploadRef}: ${issue}`, "error");
+        ports.reportOutcome(uploadOutcomeMessage(target.uploadRef, issue), "error");
         return;
       }
       const attempt = controller.begin(target, selected.upload, description);
@@ -124,7 +125,7 @@ export function createUploadDescriptionCoordinator(ports: Readonly<{
       signedRequests.cancel("upload-description"); controller.interrupt();
       const result = controller.read();
       if (candidate.status === "running" && result.status === "unconfirmed") {
-        ports.reportOutcome(`Upload ${candidate.target.uploadRef}: ${result.message}`, "error");
+        ports.reportOutcome(uploadOutcomeMessage(candidate.target.uploadRef, result.message), "error");
       }
     }
   };

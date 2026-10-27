@@ -6,6 +6,8 @@ import { noContentApiOperation } from "./public-operation-contract";
 import { executeSignedNoContentFetch, type SignedDeleteRequest } from "./signed-fetch-transport";
 import { isVerifiedMutationRejection, isVerifiedProblemResponse, problemResponseSummary, problemResponseEvidence, type ProblemResponseEvidence } from "./problem-response";
 
+export const UPLOAD_DELETION_UNCONFIRMED_MESSAGE = "Upload deletion is unconfirmed. The API may have deleted it.";
+
 const deletion = noContentApiOperation(operation);
 export const UPLOAD_DELETION_OPERATION = deletion;
 
@@ -39,7 +41,7 @@ export async function runUploadDeletion(request: SignedDeleteRequest & Readonly<
   }
   const message = verifiedProblem && httpStatus === 404
     ? "Deletion is unconfirmed. This Upload is missing, already deleted, or unavailable to this user."
-    : "Upload deletion is unconfirmed. The API may have deleted it.";
+    : UPLOAD_DELETION_UNCONFIRMED_MESSAGE;
   return { status: "unconfirmed",
     ...(result.kind === "timeout" || result.kind === "network-error" ? { transportCause: result.kind } : {}),
     ...(httpStatus === undefined ? {} : { httpStatus }),

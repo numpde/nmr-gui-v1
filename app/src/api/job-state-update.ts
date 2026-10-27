@@ -207,6 +207,10 @@ function malformedSuccess(
   };
 }
 
+/**
+ * @displayWhen A sent admission-state update has no authoritative outcome.
+ * @evidence The intended state is retained, but transport evidence does not establish the current Job state.
+ */
 function unconfirmedMessage(intended: JobAdmissionState): string {
   const action = intended === "closed" ? "close" : "reopen";
   return `The request was sent, but the response did not confirm whether the Job was ${intended}. Refresh the Job before deciding whether to ${action} it again.`;

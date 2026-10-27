@@ -8,6 +8,7 @@ import { jobStateDisplay } from "../job-details/job-state-display";
 import { StatusMark } from "../../ui/StatusDisplay";
 import type { SelectedJobManualReadStatus } from "./workspace-view";
 import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
+import { JOB_LABELS } from "./job-presentation";
 
 export function ColumnJobStateUpdate({
   model,
@@ -26,7 +27,7 @@ export function ColumnJobStateUpdate({
     return retainedDesiredState === undefined ? null : (
       <section
         className="column-job-state-update"
-        aria-label="Job admission state"
+        aria-label={JOB_LABELS.admissionState}
       >
         <div className="column-workspace__actions">
           <JobStateActionButton
@@ -44,7 +45,7 @@ export function ColumnJobStateUpdate({
       ? null
       : <section
       className="column-job-state-update"
-      aria-label="Job admission state"
+      aria-label={JOB_LABELS.admissionState}
     >
       <div className="column-workspace__actions">
         <JobStateActionButton
@@ -70,7 +71,7 @@ export function ColumnJobStateUpdate({
   });
   return <section
     className="column-job-state-update"
-    aria-label="Job admission state"
+    aria-label={JOB_LABELS.admissionState}
   >
     {desiredState === undefined ? null : (
       <div className="column-workspace__actions">
@@ -100,7 +101,7 @@ export function ColumnJobStateUpdate({
       <div className="column-workspace__actions">
         {refreshCandidate === undefined ? null : (
           <SymbolButton
-            label="Refresh Job"
+            label={JOB_LABELS.refresh}
             symbol="↻"
             disabled={refreshAction.blocked}
             aria-busy={refreshAction.busy}
@@ -151,6 +152,6 @@ function JobStateActionButton({
 
 function jobStateActionLabel(
   desiredState: JobAdmissionState
-): "Pause Job" | "Resume Job" {
+): string {
   return desiredState === "closed" ? "Pause Job" : "Resume Job";
 }

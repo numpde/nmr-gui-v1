@@ -2,6 +2,12 @@ import type { ReactNode } from "react";
 
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 
+/**
+ * @displayWhen The workspace error boundary resets its failed client subtree.
+ * @evidence Client state reset clears local recovery but cannot cancel or undo an API request already handed off.
+ */
+const WORKSPACE_RESET_MESSAGE = "Workspace state and unfinished recovery information were cleared. An API request may still have taken effect. Check the current API state before repeating an action.";
+
 /** Owns last-resort recovery semantics for the workspace state owner. */
 export function WorkspaceRecoveryBoundary({
   children,
@@ -9,7 +15,7 @@ export function WorkspaceRecoveryBoundary({
 }: Readonly<{ children: ReactNode; label: string }>) {
   return (
     <FeatureErrorBoundary
-      failureMessage="Workspace state and unfinished recovery information were cleared. An API request may still have taken effect. Check the current API state before repeating an action."
+      failureMessage={WORKSPACE_RESET_MESSAGE}
       label={label}
       retryLabel="Restart workspace"
     >

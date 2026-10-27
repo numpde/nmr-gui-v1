@@ -1,3 +1,4 @@
+import { authenticationVerificationMessage } from "../../../src/features/workspace/authentication-verification-presentation";
 import { describe, expect, it } from "vitest";
 
 import type {
@@ -5,7 +6,6 @@ import type {
 } from "../../../src/api/authentication-verification";
 import {
   authenticationVerificationEpoch,
-  authenticationVerificationMessage,
   authenticationVerificationStateForEpoch,
   authenticationVerificationStateFromResult,
   type AuthenticationVerificationState

@@ -5,6 +5,7 @@ import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 import { isWellFormedUnicode, utf8ByteLength } from "../protocol/unicode";
 import { rootContract } from "../generated/nmr-api/root-contract";
 import { validateProblemRequestId } from "../generated/nmr-api/validator-validateProblemRequestId.js";
+import { httpStatusLabel } from "../diagnostics/http-status-presentation";
 
 export type GeneratedProblemResponse = Readonly<{
   status: number;
@@ -133,7 +134,7 @@ export function readProblemSummary(
 
 /** Represent a status-only failure when no trustworthy Problem body is available. */
 export function httpStatusProblem(status: number): ApiProblem {
-  return Object.freeze({ status, title: `HTTP ${status}` });
+  return Object.freeze({ status, title: httpStatusLabel(status) });
 }
 
 function decodeProblemResponse(

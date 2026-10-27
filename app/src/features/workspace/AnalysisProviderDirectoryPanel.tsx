@@ -9,6 +9,8 @@ import type {
 } from "./analysis-provider-directory-panel-model";
 import { PreviewFacts } from "./PreviewFacts";
 import { LastRefreshed } from "./LastRefreshed";
+import { PROVIDER_DIRECTORY_LABELS } from "./directory-presentation";
+import { METADATA_LABELS, RESOURCE_LABELS } from "../../ui/resource-presentation";
 
 export type AnalysisProviderDirectoryPanelActions = Readonly<{
   onRefresh: () => void;
@@ -32,19 +34,19 @@ export function AnalysisProviderDirectoryPanel({ refreshResource,
     >
       <div className="job-list-controls">
         <div>
-          <h3>Analysis providers</h3>
+          <h3>{RESOURCE_LABELS.analysisProviders}</h3>
           <div id="analysis-provider-scope-status">
             {model.context.kind === "unavailable"
               ? <p>{model.context.message}</p>
               : <PreviewFacts facts={[
-                { label: "Project", value: model.context.projectRef },
-                { label: "Analysis kind", value: model.context.analysisKindRef }
+                { label: RESOURCE_LABELS.project, value: model.context.projectRef },
+                { label: RESOURCE_LABELS.analysisKind, value: model.context.analysisKindRef }
               ]} />}
           </div>
           <LastRefreshed timestamp={model.lastRefreshedAt} />
         </div>
         <ResourceRefreshButton
-          label="Refresh providers"
+          label={PROVIDER_DIRECTORY_LABELS.refresh}
           className="secondary-button"
           disabled={model.action.state === "disabled"}
           aria-describedby="analysis-provider-scope-status"
@@ -62,10 +64,10 @@ export function AnalysisProviderDirectoryPanel({ refreshResource,
               {model.body.providers.map((provider) => (
                 <li key={provider.providerRef}>
                   <PreviewFacts facts={[
-                    { label: "Provider", value: provider.providerLabel },
+                    { label: RESOURCE_LABELS.provider, value: provider.providerLabel },
                     { label: "Offering", value: provider.offeringDescription },
                     {
-                      label: "Last hello",
+                      label: METADATA_LABELS.lastHello,
                       value: <StatusDisplay mark="success"
                         label={<RelativeTime timestamp={provider.lastHelloAt} />} />
                     }
@@ -76,7 +78,7 @@ export function AnalysisProviderDirectoryPanel({ refreshResource,
           )}
           {model.body.continuationAvailable ? (
             <SymbolButton
-              label="Load more providers"
+              label={PROVIDER_DIRECTORY_LABELS.more}
               symbol="↓"
               className="secondary-button"
               disabled={false}

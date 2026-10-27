@@ -18,6 +18,7 @@ import type {
 } from "./job-create-workflow";
 import type { JobRequestScope } from "./job-request-scope";
 import type { SelectedJob } from "./selected-job-state";
+import { jobOutcomeMessage, jobSubmissionOutcomeMessage, uploadOutcomeMessage } from "./operation-outcome-presentation";
 
 export type WorkspaceContextTransitionExecutorPorts = Readonly<{
   reportIssue: (message: string) => void;
@@ -118,7 +119,7 @@ function executeConsequence(
     controller.resetForContext();
     const after = controller.read();
     if (before.status === "running" && after.status === "unconfirmed") {
-      ports.reportIssue(`Upload ${before.target.uploadRef}: ${after.message}`);
+      ports.reportIssue(uploadOutcomeMessage(before.target.uploadRef, after.message));
     }
     return;
   }
@@ -136,7 +137,7 @@ function executeConsequence(
   }
   if (consequence.kind === "interrupt-upload-deletion") {
     const recovery = ports.consequenceControllers.uploadDeletionController.interrupt();
-    if (recovery !== undefined) ports.reportIssue(`Upload ${recovery.target.upload.uploadRef}: ${recovery.message}`);
+    if (recovery !== undefined) ports.reportIssue(uploadOutcomeMessage(recovery.target.upload.uploadRef, recovery.message));
     return;
   }
   if (consequence.kind === "interrupt-upload-transfer") {
@@ -178,7 +179,7 @@ function executeConsequence(
     controller.resetForContext(consequence.reason);
     const after = controller.read();
     if (before.status === "running" && after.status === "unconfirmed") {
-      ports.reportIssue(`Job ${after.jobRef}: ${after.message}`);
+      ports.reportIssue(jobOutcomeMessage(after.jobRef, after.message));
     }
     return;
   }
@@ -231,7 +232,7 @@ function executeConsequence(
     );
     const after = ports.readCurrentJobCreateWorkflow();
     if (before.tag === "awaiting-confirmation" && after.tag === "unconfirmed") {
-      ports.reportIssue(`Job submission in Project ${after.attempt.projectRef}: ${jobCreateMessage(after)}`);
+      ports.reportIssue(jobSubmissionOutcomeMessage(after.attempt.projectRef, jobCreateMessage(after)));
     }
     return;
   }

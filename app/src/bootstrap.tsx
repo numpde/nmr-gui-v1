@@ -16,10 +16,13 @@ function applicationContent(workspacePorts: WorkspacePorts, invitation?: Credent
       error instanceof Error ? error.message : "validation threw a non-Error value"
     );
 
+    /** @messageContext Runtime configuration prevents constructing a workspace. */
+    const failureLabel = "Workspace unavailable";
+
     return (
       <div className="app-page">
         <main className="app-shell" aria-labelledby="app-title">
-          <h1 id="app-title">Workspace unavailable</h1>
+          <h1 id="app-title">{failureLabel}</h1>
           <p role="alert">
             Runtime configuration is missing or invalid. Contact the application operator.
           </p>

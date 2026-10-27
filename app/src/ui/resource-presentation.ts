@@ -1,0 +1,52 @@
+/** Human resource names and fact captions shared by resource views. */
+export const RESOURCE_LABELS = {
+  job: "Job",
+  jobs: "Jobs",
+  project: "Project",
+  provider: "Provider",
+  providers: "Providers",
+  analysis: "Analysis",
+  analysisKind: "Analysis kind",
+  analysisInput: "Analysis input",
+  analysisProviders: "Analysis providers",
+  results: "Results",
+  uploads: "Uploads",
+  jobDetails: "Job details",
+  resultDisplay: "Result display",
+} as const;
+
+export const METADATA_LABELS = {
+  state: "State",
+  reference: "Reference",
+  created: "Created",
+  updated: "Updated",
+  started: "Started",
+  submitter: "Submitter",
+  operation: "Operation",
+  requestFingerprint: "Request fingerprint",
+  size: "Size",
+  sha256: "SHA-256",
+  lastHello: "Last hello",
+  nextAction: "Next action",
+  description: "Description",
+  principal: "Principal",
+  apiOrigin: "API origin",
+  signedBy: "Signed by",
+  recoveryProject: "Recovery Project",
+  recoveryUser: "Recovery user",
+  specificationFingerprint: "Specification fingerprint",
+} as const;
+
+export const REFERENCE_LABELS = {
+  job: "Job reference",
+  analysisKind: "Analysis kind reference",
+  provider: "Provider reference",
+  result: "Result reference",
+  resultValue: "result reference",
+  attemptValue: "execution attempt reference",
+  resultHashValue: "result SHA-256",
+  operation: "Operation reference",
+  upload: "Upload reference",
+  project: "Project reference",
+  specificationHashValue: "specification fingerprint",
+} as const;

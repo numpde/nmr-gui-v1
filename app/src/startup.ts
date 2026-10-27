@@ -128,6 +128,7 @@ function renderNotFound(rootElement: HTMLElement): void {
 
   const workspaceLink = document.createElement("a");
   workspaceLink.href = "/";
+  /** @messageContext Entry-module navigation from an unknown application route. */
   workspaceLink.textContent = "Open the workspace";
 
   const main = document.createElement("main");
@@ -143,11 +144,13 @@ function renderStartupFailure(
   diagnostic: string | undefined,
   invitationCaptured: boolean
 ): void {
-  document.title = "Workspace unavailable";
+  /** @messageContext Application entry startup failed after the import-free guard handed off. */
+  const failureLabel = "Workspace unavailable";
+  document.title = failureLabel;
 
   const heading = document.createElement("h1");
   heading.id = "app-title";
-  heading.textContent = "Workspace unavailable";
+  heading.textContent = failureLabel;
 
   const contractMismatch = diagnostic?.startsWith("API contract ") ?? false;
   const applicationFileFailure = diagnostic !== undefined && (
@@ -164,6 +167,10 @@ function renderStartupFailure(
       : "The application could not complete startup, so the workspace was not opened.";
 
   const recovery = document.createElement("p");
+  /**
+   * @displayWhen Startup reports a contract mismatch, application-file loading failure, or another bootstrap failure.
+   * @evidence The caught diagnostic selects recovery advice; a failed dynamic import cannot identify every network or deployment cause.
+   */
   recovery.textContent = contractMismatch
     ? "Reload the page to fetch a complete copy of the current application. If the problem continues, contact the application operator and ask them to rebuild and redeploy the application from one revision."
     : applicationFileFailure
@@ -172,6 +179,7 @@ function renderStartupFailure(
 
   const reload = document.createElement("button");
   reload.type = "button";
+  /** @messageContext Entry-module startup recovery; this renderer must not acquire runtime imports. */
   reload.textContent = "Reload page";
   reload.addEventListener("click", () => window.location.reload());
 

@@ -17,6 +17,10 @@ import type {
 } from "./analysis-results-panel-model";
 import { selectedJobListReadActions } from "./selected-job-manual-read-action";
 import type { SelectedJobManualReadStatus } from "./workspace-view";
+import { RESULT_DIRECTORY_LABELS } from "./directory-presentation";
+import { JOB_MESSAGES } from "./job-presentation";
+import { METADATA_LABELS, REFERENCE_LABELS, RESOURCE_LABELS } from "../../ui/resource-presentation";
+import { ACTION_LABELS } from "../../ui/action-presentation";
 
 export type AnalysisResultsPanelActions = Readonly<{
   onRefresh: () => void;
@@ -63,26 +67,26 @@ export function AnalysisResultsPanel({ refreshResource,
   const scopeMessage = model.context.kind === "identity-conflict"
     ? <p id="analysis-results-scope-status">Results are unavailable because identity details conflict for <strong>{model.context.jobRef}</strong>.</p>
     : model.context.kind === "no-job"
-      ? <p id="analysis-results-scope-status">No job selected.</p>
+      ? <p id="analysis-results-scope-status">{JOB_MESSAGES.noSelection}</p>
       : <PreviewFacts facts={[{
-        label: "Job",
-        value: <OpaqueIdentifier value={model.context.jobRef} label="Job reference" />
+        label: RESOURCE_LABELS.job,
+        value: <OpaqueIdentifier value={model.context.jobRef} label={REFERENCE_LABELS.job} />
       }, ...(model.context.description === undefined ? [] : [{
-        label: "Description",
+        label: METADATA_LABELS.description,
         value: <span className="job-description">{model.context.description}</span>
       }])]} />;
   return (
     <section className="workspace-panel" aria-label="Analysis results">
       <div className="analysis-results-heading">
         <div className="workspace-panel-heading">
-          <h3>Results</h3>
+          <h3>{RESOURCE_LABELS.results}</h3>
           <div id={model.context.kind === "job"
             ? "analysis-results-scope-status"
             : undefined}>{scopeMessage}</div>
           <LastRefreshed timestamp={model.header.lastRefreshedAt} />
         </div>
         <ResourceRefreshButton
-          label="Refresh results"
+          label={RESULT_DIRECTORY_LABELS.refresh}
           className="secondary-button"
           aria-describedby="analysis-results-scope-status"
           disabled={readActions.refresh.busy}
@@ -118,21 +122,21 @@ export function AnalysisResultsPanel({ refreshResource,
                 <li key={result.analysisResultRef}>
                   <div className="analysis-result-summary">
                     <PreviewFacts facts={[
-                      { label: "Created", value: <RelativeTime timestamp={result.createdAt} /> },
-                      { label: "Provider", value: result.providerRef },
+                      { label: METADATA_LABELS.created, value: <RelativeTime timestamp={result.createdAt} /> },
+                      { label: RESOURCE_LABELS.provider, value: result.providerRef },
                       { label: "Schema ID", value: result.resultSchemaId },
-                      { label: "Size", value: result.formattedByteLength },
+                      { label: METADATA_LABELS.size, value: result.formattedByteLength },
                       {
                         label: "Execution attempt",
-                        value: <OpaqueIdentifier value={result.executionAttemptRef} label="execution attempt reference" />
+                        value: <OpaqueIdentifier value={result.executionAttemptRef} label={REFERENCE_LABELS.attemptValue} />
                       },
                       {
-                        label: "Result reference",
-                        value: <OpaqueIdentifier value={result.analysisResultRef} label="result reference" />
+                        label: REFERENCE_LABELS.result,
+                        value: <OpaqueIdentifier value={result.analysisResultRef} label={REFERENCE_LABELS.resultValue} />
                       },
                       {
-                        label: "SHA-256",
-                        value: <OpaqueIdentifier value={result.resultFingerprint} label="result SHA-256" />
+                        label: METADATA_LABELS.sha256,
+                        value: <OpaqueIdentifier value={result.resultFingerprint} label={REFERENCE_LABELS.resultHashValue} />
                       }
                     ]} />
                     <SymbolButton
@@ -154,7 +158,7 @@ export function AnalysisResultsPanel({ refreshResource,
           ) : null}
           {model.body.continuation === null ? null : (
             <SymbolButton
-              label="Load more results"
+              label={RESULT_DIRECTORY_LABELS.more}
               symbol="↓"
               className="secondary-button"
               disabled={readActions.continuation!.blocked}
@@ -207,8 +211,8 @@ function ResultReadView({
     );
   }
   return (
-    <div ref={statusRef} tabIndex={-1} role="group" aria-label="Result display" className="result-display">
-      <FeatureErrorBoundary key={view.source.analysisResultRef} label="Result display" retryLabel="Retry result rendering">
+    <div ref={statusRef} tabIndex={-1} role="group" aria-label={RESOURCE_LABELS.resultDisplay} className="result-display">
+      <FeatureErrorBoundary key={view.source.analysisResultRef} label={RESOURCE_LABELS.resultDisplay} retryLabel={ACTION_LABELS.retryResultRendering}>
         <ResultPresentation source={view.source} />
       </FeatureErrorBoundary>
     </div>

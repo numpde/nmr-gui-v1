@@ -42,7 +42,7 @@ export type AnalysisResultItemView = Readonly<{
 
 export type AnalysisResultReadView =
   | Readonly<{ kind: "idle" }>
-  | Readonly<{ kind: "running"; message: "Loading and verifying result." }>
+  | Readonly<{ kind: "running"; message: string }>
   | Readonly<{ kind: "error"; message: string; retryEnabled: boolean }>
   | Readonly<{ kind: "success"; source: ResultPresentationSource }>;
 
@@ -58,7 +58,7 @@ export type AnalysisResultsPanelModel = Readonly<{
         failure: Readonly<{
           message: string;
           command: "refresh" | "continue";
-          label: "Load results again" | "Retry loading more results";
+          label: string;
           disabled: boolean;
         }> | null;
         continuation: Readonly<{ state: "ready" | "busy" }> | null;

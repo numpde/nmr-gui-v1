@@ -10,6 +10,9 @@ import type {
 import { SymbolButton } from "../../ui/SymbolButton";
 import { ArmedDestructiveAction } from "../../ui/ArmedDestructiveAction";
 import { OperationInterruptionButton } from "../../ui/OperationInterruptionButton";
+import { CREDENTIAL_MESSAGES } from "./credential-presentation";
+import { JOB_CANCELLATION_LABELS } from "./job-cancellation-presentation";
+import { ACTION_LABELS } from "../../ui/action-presentation";
 
 type ColumnJobCancellationProps = JobCancellationPanelProps & Readonly<{
   showSelectedAction: boolean;
@@ -55,13 +58,13 @@ export function ColumnJobCancellation({
             />
           ) : running !== null ? (
             <OperationInterruptionButton
-              label="Stop waiting"
+              label={ACTION_LABELS.stopWaiting}
               onClick={actions.onStopWaiting}
             />
           ) : (
             <ArmedDestructiveAction
               armed={confirming !== null}
-              label="Cancel Job"
+              label={JOB_CANCELLATION_LABELS.cancel}
               confirmationLabel="Confirm Job cancellation"
               symbol={<CancelJobIcon />}
               blocked={blocked || (confirming !== null && !confirming.confirmationAllowed)}
@@ -102,7 +105,7 @@ function SelectedAction({
     case "conflicted":
       return <div className="column-workspace__actions">
         <SymbolButton
-          label="Cancel Job"
+          label={JOB_CANCELLATION_LABELS.cancel}
           symbol={<CancelJobIcon />}
           busy={false}
           disabled={false}
@@ -133,7 +136,7 @@ function UnavailableCancellationAction({
 }: Readonly<{ message: string }>) {
   return <div className="column-workspace__actions">
     <SymbolButton
-      label="Cancel Job"
+      label={JOB_CANCELLATION_LABELS.cancel}
       symbol={<CancelJobIcon />}
       busy={false}
       disabled={false}
@@ -186,7 +189,7 @@ function CancellationAttempt({
         <SymbolButton
           label={view.secondary.kind === "accept-observed"
             ? "Clear saved cancellation attempt"
-            : "Pause cancellation recovery"}
+            : JOB_CANCELLATION_LABELS.pauseRecovery}
           symbol={view.secondary.kind === "accept-observed" ? "✓" : <PauseOperationIcon />}
           disabled={false}
           busy={false}
@@ -208,7 +211,7 @@ function CancellationAttempt({
     case "not-tracked":
       return <ActionGroup alert={view.message}>
         <SymbolButton
-          label="Resume cancellation recovery"
+          label={JOB_CANCELLATION_LABELS.resumeRecovery}
           symbol="▶"
           aria-describedby={view.resume.kind === "blocked"
             ? "column-job-cancellation-resume-status"
@@ -218,7 +221,7 @@ function CancellationAttempt({
           {...(view.resume.kind === "blocked" ? { blocked: true } : { onClick: actions.onResumeRecovery })}
         />
         <SymbolButton
-          label="Discard cancellation recovery"
+          label={JOB_CANCELLATION_LABELS.discardRecovery}
           symbol="×"
           disabled={false}
           busy={false}
@@ -284,8 +287,7 @@ function RetryBlock({
       return <span
         className="column-workspace__state-label"
         id="column-job-cancellation-retry-status"
-      >
-        Restore API origin {view.origin} before retrying.
+      >{JOB_CANCELLATION_LABELS.restoreOrigin}{view.origin} before retrying.
       </span>;
     case "actor":
       return <span
@@ -298,16 +300,13 @@ function RetryBlock({
       return <span
         className="column-workspace__state-label"
         id="column-job-cancellation-retry-status"
-      >
-        Restore Project {view.projectRef} before retrying.
+      >{JOB_CANCELLATION_LABELS.restoreProject}{view.projectRef} before retrying.
       </span>;
     case "credential-import":
       return <span
         className="column-workspace__state-label"
         id="column-job-cancellation-retry-status"
-      >
-        Finish or cancel adding the user before retrying.
-      </span>;
+      >{CREDENTIAL_MESSAGES.finishImportBeforeRetry}</span>;
     case "credential-not-ready":
       return <span
         className="column-workspace__state-label"

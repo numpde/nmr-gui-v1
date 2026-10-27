@@ -131,6 +131,12 @@ import {
   WORKSPACE_COLUMN_DEFINITIONS,
   type WorkspaceColumnId
 } from "./workspace-column-definitions";
+import { CREDENTIAL_MESSAGES } from "./credential-presentation";
+import { JOB_DIRECTORY_LABELS, PROJECT_DIRECTORY_LABELS, PROVIDER_DIRECTORY_LABELS, RESULT_DIRECTORY_LABELS } from "./directory-presentation";
+import { jobSelectionChoiceLabel } from "./job-selection-presentation";
+import { APPLICATION_LABELS } from "../../ui/application-presentation";
+import { METADATA_LABELS, REFERENCE_LABELS } from "../../ui/resource-presentation";
+import { LOCAL_STATE_LABELS } from "../../ui/state-display";
 
 const HORIZONTAL_PAN_ADMISSION_PX = 6;
 const COLUMN_REVEAL_MINIMUM_DURATION_MS = 280;
@@ -485,7 +491,7 @@ export const ColumnWorkspaceView = forwardRef<
         ref={workspaceViewportRef}
         tabIndex={-1}
         className="column-workspace-viewport"
-        aria-label="Workspace"
+        aria-label={APPLICATION_LABELS.workspace}
         onPointerDown={beginHorizontalPan}
         onPointerMove={continueHorizontalPan}
         onPointerUp={finishHorizontalPan}
@@ -523,7 +529,7 @@ export const ColumnWorkspaceView = forwardRef<
             />
           </WorkspaceColumn>
           <FeatureErrorBoundary
-            failureMessage="Any request already in progress continues, and recovery information is preserved."
+            failureMessage={CREDENTIAL_MESSAGES.deactivationEffects}
             label="Workspace columns"
           >
             <ColumnWorkspaceControls
@@ -848,7 +854,7 @@ function ColumnWorkspaceControls({
         id="projects"
         actions={(
           <ResourceRefreshButton
-            label="Refresh projects"
+            label={PROJECT_DIRECTORY_LABELS.refresh}
             busy={projectsLoading && !projectsContinuing}
             disabled={projectReadLocked}
             resource={commands.resources.projects} />
@@ -877,7 +883,7 @@ function ColumnWorkspaceControls({
                 <strong>
                   <ColumnOpaqueIdentifier
                     value={project.projectRef}
-                    label="Project reference"
+                    label={REFERENCE_LABELS.project}
                   />
                 </strong>
               ) : (
@@ -890,11 +896,11 @@ function ColumnWorkspaceControls({
             >
               {!hasVisibleDescription ? null : (
                 <DetailFacts>
-                  <dt>Reference</dt>
+                  <dt>{METADATA_LABELS.reference}</dt>
                   <dd>
                     <ColumnOpaqueIdentifier
                       value={project.projectRef}
-                      label="Project reference"
+                      label={REFERENCE_LABELS.project}
                     />
                   </dd>
                 </DetailFacts>
@@ -908,7 +914,7 @@ function ColumnWorkspaceControls({
             shownCount={projects.length}
             labels={{
               unknown: "Projects unknown.",
-              loading: "Loading projects.",
+              loading: PROJECT_DIRECTORY_LABELS.loading,
               empty: "No projects."
             }}
           />
@@ -918,7 +924,7 @@ function ColumnWorkspaceControls({
             visible
           />
           <ColumnContinuationButton
-            label="Load more projects"
+            label={PROJECT_DIRECTORY_LABELS.more}
             busy={projectsContinuing}
             available={projectContinuationAvailable}
             blocked={projectReadLocked}
@@ -966,11 +972,11 @@ function ColumnWorkspaceControls({
               heading={<strong>{analysisKind.name}</strong>}
             >
               <DetailFacts>
-                <dt>Reference</dt>
+                <dt>{METADATA_LABELS.reference}</dt>
                 <dd>
                   <ColumnOpaqueIdentifier
                     value={analysisKind.analysisKindRef}
-                    label="Analysis kind reference"
+                    label={REFERENCE_LABELS.analysisKind}
                   />
                 </dd>
               </DetailFacts>
@@ -1005,7 +1011,7 @@ function ColumnWorkspaceControls({
         id="providers"
         actions={(
           <ResourceRefreshButton
-            label="Refresh providers"
+            label={PROVIDER_DIRECTORY_LABELS.refresh}
             busy={providersLoading && !providersContinuing}
             disabled={
               providerScope === undefined ||
@@ -1038,21 +1044,21 @@ function ColumnWorkspaceControls({
                 {card.provider === undefined && !providerSelection.visible
                   ? null
                   : <DetailFacts>
-                      <dt>Last hello</dt>
+                      <dt>{METADATA_LABELS.lastHello}</dt>
                       <dd>
                         {card.provider === undefined ? (
-                          <StatusDisplay mark="unknown" label="Unknown"
+                          <StatusDisplay mark="unknown" label={LOCAL_STATE_LABELS.unknown}
                             title="Provider details are not in the loaded directory." />
                         ) : <StatusDisplay mark="success"
                           label={<RelativeTime timestamp={card.provider.lastHelloAt} />} />}
                       </dd>
                       {card.provider === undefined ? null : (
                         <>
-                          <dt>Reference</dt>
+                          <dt>{METADATA_LABELS.reference}</dt>
                           <dd>
                             <ColumnOpaqueIdentifier
                               value={card.providerRef}
-                              label="Provider reference"
+                              label={REFERENCE_LABELS.provider}
                             />
                           </dd>
                         </>
@@ -1096,7 +1102,7 @@ function ColumnWorkspaceControls({
             visible={providerStateIsCurrent}
           />
           <ColumnContinuationButton
-            label="Load more providers"
+            label={PROVIDER_DIRECTORY_LABELS.more}
             busy={providersContinuing}
             available={providerContinuationAvailable}
             onClick={commands.analysisProvider.continue}
@@ -1193,7 +1199,7 @@ function ColumnWorkspaceControls({
               }}
             />
             <ResourceRefreshButton
-              label="Refresh jobs"
+              label={JOB_DIRECTORY_LABELS.refresh}
               busy={jobsLoading && !jobsContinuing}
               disabled={jobListRead.status !== "ready"}
               resource={commands.resources.jobs} />
@@ -1241,8 +1247,8 @@ function ColumnWorkspaceControls({
             shownCount={directoryJobs.length}
             labels={{
               unknown: "Jobs unknown.",
-              loading: "Loading jobs.",
-              empty: "No jobs."
+              loading: JOB_DIRECTORY_LABELS.loading,
+              empty: JOB_DIRECTORY_LABELS.empty
             }}
           />
           <FailureMessage
@@ -1251,7 +1257,7 @@ function ColumnWorkspaceControls({
             visible={jobStateIsCurrent}
           />
           <ColumnContinuationButton
-            label="Load more jobs"
+            label={JOB_DIRECTORY_LABELS.more}
             busy={jobsContinuing}
             available={jobContinuationAvailable}
             blocked={jobListRead.status !== "ready"}
@@ -1382,7 +1388,7 @@ function ColumnWorkspaceControls({
         id="results"
         actions={(
           <ResourceRefreshButton
-            label="Refresh results"
+            label={RESULT_DIRECTORY_LABELS.refresh}
             busy={resultsRefreshAction.busy}
             disabled={resultsRefreshAction.blocked}
             resource={commands.resources.results} />
@@ -1423,7 +1429,7 @@ function ColumnWorkspaceControls({
             visible={resultListIsCurrent}
           />
           <ColumnContinuationButton
-            label="Load more results"
+            label={RESULT_DIRECTORY_LABELS.more}
             busy={resultsContinuationAction.busy}
             available={resultContinuationAvailable}
             blocked={resultsContinuationAction.blocked}
@@ -1452,7 +1458,7 @@ function ProviderJobSelectionFact({
   return <ColumnJobMembershipFact selected={state === "unknown" ? null : card.selected}
     editing={card.editable} disabled={card.editDisabled} disabledReason={disabledReason}
     saving={state === "saving"} unconfirmed={state === "unconfirmed"}
-    label={`Use ${card.label} for this Job`}
+    label={jobSelectionChoiceLabel(card.label)}
     noun="provider" onChange={(selected) => onToggle(card.providerRef, selected)} />;
 }
 

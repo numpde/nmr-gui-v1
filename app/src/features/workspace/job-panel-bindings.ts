@@ -1,5 +1,6 @@
+import { jobSelectionEditDisabledReason } from "./job-selection-presentation";
 /** Binds shared Job workflow state and commands to their existing panels. */
-import { jobSelectionEditDisabledReason, jobSelectionEditCanBegin, jobSelectionEditIsActive } from "./job-selection-edit";
+import { jobSelectionEditCanBegin, jobSelectionEditIsActive } from "./job-selection-edit";
 import type { JobCreatePanelProps } from "./JobCreatePanel";
 import type { JobCancellationPanelProps } from "./JobCancellationPanel";
 import type { JobProviderSelectionPanelBinding } from "./JobProviderSelectionPanel";
