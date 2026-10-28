@@ -70,7 +70,7 @@ export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel, 
             retry={() => commands.retryAfterDiagnosis(recovery)} /> : <>
             {recovery.retry === "republish" ? <p>Republish same file sends the file to storage again. If that succeeds, it asks the API to finish the Upload.</p> : null}
             {recovery.retry === "new-upload" ? <p>{NEW_UPLOAD_RECOVERY_MESSAGE}</p> : null}
-            {recovery.retry === "same-step" && recovery.step.kind === "finalize" ? <p>Finalize upload checks or completes finalization for this same Upload using bytes already stored.</p> : null}
+            {recovery.retry === "same-step" && recovery.step.kind === "finalize" ? <p>Choose Finalize upload to ask the API to finish this Upload or confirm that it is already finalized.</p> : null}
             <div className="column-workspace__actions">
                 <SymbolButton
                   label={recovery.retry === "new-upload" ? "Create new Upload with same file" : recovery.retry === "republish" ? "Republish same file" : recovery.step.kind === "finalize" ? "Finalize upload" : "Retry upload step"}

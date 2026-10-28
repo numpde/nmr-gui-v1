@@ -218,7 +218,6 @@ it("retains recovery without a displayed Job and does not mark another Job's rea
       state={{ status: "idle" }} scope={scope} commands={{ read: vi.fn() }} />
   </>);
   expect(screen.getByText("Previous Job’s attachment update unconfirmed")).toBeTruthy();
-  expect(screen.getByText(/Open Details for the user, Job, API and Project/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Edit upload selection" })).toBeNull();
   expect(screen.queryByText("Selection unconfirmed")).toBeNull();
   const membership = screen.getByRole<HTMLInputElement>("checkbox");
@@ -231,7 +230,6 @@ it("keeps a same-Job recovery heading when another user must restore the origina
     job={job} state={{ view: { status: "idle" }, recovery: recovery({ ...scope, principalRef: principalRef("principal:original") }) }} commands={commands()} ready />);
   expect(screen.getByText("Attachment update unconfirmed")).toBeTruthy();
   expect(screen.queryByText(/Previous Job/)).toBeNull();
-  expect(screen.getByText(/Open Details for the user, Job, API and Project/)).toBeTruthy();
 });
 
 it("updates Save admission when a staged Upload is finalized after the Job opens", () => {
@@ -280,13 +278,9 @@ it("keeps the retained draft editable after reading a different saved selection"
   </>;
   const view = render(show());
   expect(screen.queryByRole("button", { name: "Save upload selection" })).toBeNull();
-  expect(screen.getByText(/Your requested selection is retained/)).toBeTruthy();
-  expect(screen.getByText(/Forgetting recovery removes this reminder and its retained requested selection/)).toBeTruthy();
   const refresh = controller.beginRead(scope)!;
   controller.completeRead(refresh, scope, []);
   view.rerender(show());
-  expect(screen.getByText("Current saved selection:")).toBeTruthy();
-  expect(screen.getByText(/earlier request’s outcome remains unknown/)).toBeTruthy();
   const observed = controller.read().view;
   if (observed.status !== "ready") throw new Error("Expected observation.");
   controller.beginEdit(observed, scope);

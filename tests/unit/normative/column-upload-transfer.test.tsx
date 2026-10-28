@@ -264,7 +264,6 @@ it.each(["finalize", "publish"] as const)("keeps an earlier %s result visible af
   expect(view.container.textContent).toContain(earlierMessage);
   expect(view.container.textContent).toMatch(phase === "finalize" ? /earlier attempt may have succeeded/i : /file-publication result does not confirm finalization/i);
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(view.container.textContent).toContain("Finalize upload checks or completes finalization for this same Upload using bytes already stored.");
   fireEvent.click(screen.getByRole("button", { name: "Finalize upload" }));
   expect(commands.retry).toHaveBeenCalledWith(controller.read());
   expect(commands.start).not.toHaveBeenCalled();

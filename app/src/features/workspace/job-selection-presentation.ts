@@ -9,7 +9,7 @@ export function jobSelectionEditBlockMessage(block: JobSelectionEditBlock): stri
   switch (block) {
     case "no-job": return "Select a Job before changing its selections.";
     case "cancelled": return "This Job is cancelled. Its upload and provider selections cannot be changed. Create a new Job to use a different selection.";
-    case "stale-job": return "Refresh Job details before changing its selections.";
+    case "stale-job": return "Refresh Jobs before changing this Job’s attachments or providers.";
   }
 }
 

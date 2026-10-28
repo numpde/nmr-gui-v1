@@ -108,3 +108,39 @@ The API may have received the description update before the API origin changed. 
 
 The API may have received the description update before the signing credential changed. The description may already have changed.
 → The credential changed before the save was confirmed. The Job’s description may already have changed.
+
+Open Details for the Job, API and Project needed to check the saved providers.
+→ Open Provider recovery to see which Job this update belongs to and how to check its providers.
+
+Select the Job shown in Details, then Load provider selection to check its saved providers before making another change.
+→ Select the Job listed under Provider recovery, then choose Load provider selection to read its current providers.
+
+Use this API and a credential authorized for this Project, then select this Job and Load provider selection before making another change.
+→ Use this Job’s API and Project with any credential authorized to read it. Refresh Jobs, select the Job, then choose Load provider selection.
+
+Could not check the saved providers: {failure}
+→ We couldn’t read the Job’s provider selection: {failure}
+
+The earlier request’s outcome remains unknown for this selection:
+→ We don’t know whether the earlier request saved this attachment list:
+
+Your requested selection is retained:
+→ Attachment list you tried to save:
+
+Current saved selection:
+→ Attachments from the last successful read:
+
+Open Details for the user, Job, API and Project needed to check the saved attachments.
+→ Open Attachment recovery to check the API, Project, Job and credential needed for this update.
+
+Forgetting recovery removes this reminder and its retained requested selection. It does not change the Job’s attachments or an open edit.
+→ Forget attachment recovery clears the reminder, the draft kept here and the recovery history. It does not change the Job’s attachments or an edit already open.
+
+Finalize upload checks or completes finalization for this same Upload using bytes already stored.
+→ Choose Finalize upload to ask the API to finish this Upload or confirm that it is already finalized.
+
+Refresh Job details before changing its selections.
+→ Refresh Jobs before changing this Job’s attachments or providers.
+
+Refresh jobs before cancelling from previously loaded data.
+→ These Job details are from an earlier read. Refresh Jobs before cancelling this Job.

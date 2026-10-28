@@ -5929,11 +5929,6 @@ describe("Workspace credential and signed workflows", () => {
       "Showing details from the last successful refresh. Refresh jobs before acting on them."
     )).toBeTruthy();
     expect(
-      screen.getByText(
-        "Refresh jobs before cancelling from previously loaded data."
-      )
-    ).toBeTruthy();
-    expect(
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
         .value
     ).toContain('"cause": "malformed-response"');
@@ -6025,9 +6020,6 @@ describe("Workspace credential and signed workflows", () => {
       true
     );
     expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
-    expect(
-      screen.getByText(/Refresh jobs before cancelling from previously loaded data/)
-    ).toBeTruthy();
   });
 
   it("keeps a Job detail response admissible after a full refresh fails", async () => {

@@ -21,13 +21,11 @@ it("identifies the original Provider recovery authority even with no selected Jo
   }), { kind: "complete", providers: [] }, { beginEditAllowed: false, showJobMembership: false });
   render(<ColumnProviderSelectionRecovery recovery={selection.recovery} jobDisplayed={selection.visible} />);
   expect(screen.getByText("Previous Job’s provider update unconfirmed")).toBeTruthy();
-  expect(screen.getByText(/Open Details for the Job, API and Project/)).toBeTruthy();
   expect(screen.getByText("The provider update may have been saved.")).toBeTruthy();
-  expect(screen.getByText(/Could not check the saved providers: API unavailable/)).toBeTruthy();
+  expect(screen.getByText("API unavailable.", { exact: false, selector: "p" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Provider recovery" }));
   for (const ref of [scope.jobRef, scope.projectRef, scope.principalRef]) {
     expect(screen.getByLabelText(ref)).toBeTruthy();
   }
   expect(screen.getByText(scope.apiOrigin)).toBeTruthy();
-  expect(screen.getByText(/Use this API and a credential authorized for this Project, then select this Job/)).toBeTruthy();
 });

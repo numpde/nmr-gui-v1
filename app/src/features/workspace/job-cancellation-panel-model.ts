@@ -136,7 +136,7 @@ function selectedActionView({
   ) {
     return Object.freeze({
       kind: "retained",
-      message: "Refresh jobs before cancelling from previously loaded data."
+      message: "These Job details are from an earlier read. Refresh Jobs before cancelling this Job."
     });
   }
   const attempt = jobCancellationAttempt(state);

@@ -25,6 +25,12 @@ import type { SelectedJobManualReadStatus, WorkspaceCommands } from "./workspace
 import { RESOURCE_LABELS } from "../../ui/resource-presentation";
 
 /**
+ * @displayWhen The attachment-recovery disclosure offers Forget attachment recovery.
+ * @evidence Discard clears the local recovery record, including draft and observations, while preserving the current view and sending no attachment mutation.
+ */
+const FORGET_ATTACHMENT_RECOVERY_MESSAGE = "Forget attachment recovery clears the reminder, the draft kept here and the recovery history. It does not change the Job’s attachments or an edit already open.";
+
+/**
  * @displayWhen Attachment recovery has a current matching Job read and retains a draft for review.
  * @evidence A later Save replaces the entire attachment list without a concurrency precondition; readback does not establish the earlier write outcome.
  */
@@ -77,25 +83,25 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
       <DetailCardContent>
         <p role="alert">{state.recovery.message}</p>
         {state.recovery.uncertainties.map((uncertain, index) => <div key={index} role="group" aria-label="Unconfirmed attachment selection">
-          <p>The earlier request’s outcome remains unknown for this selection:</p>
+          <p>We don’t know whether the earlier request saved this attachment list:</p>
           {state.recovery?.latestAttemptOutcome === "unconfirmed" &&
             index === state.recovery.uncertainties.length - 1 ? null : <p>{uncertain.message}</p>}
           <ColumnSelectionSummary noun="upload" members={uncertain.intended.map((reference) => ({ reference }))} />
         </div>)}
         <div role="group" aria-label="Retained attachment draft">
-          <p>Your requested selection is retained:</p>
+          <p>Attachment list you tried to save:</p>
           <ColumnSelectionSummary noun="upload" members={state.recovery.attempt.intended.map((reference) => ({ reference }))} />
         </div>
         {recoveringDisplayedJob && state.recovery.observed !== undefined ? <>
-          <p>Current saved selection:</p>
+          <p>Attachments from the last successful read:</p>
           <ColumnSelectionSummary noun="upload" members={state.recovery.observed.map((reference) => ({ reference }))} />
           <p>{ATTACHMENT_RECOVERY_SAVE_MESSAGE}</p>
         </> : <p>Choose Load upload selection to read the Job’s current attachments before deciding whether to save again.</p>}
-        {recoveringDisplayedJob ? null : <p>Open Details for the user, Job, API and Project needed to check the saved attachments.</p>}
+        {recoveringDisplayedJob ? null : <p>Open Attachment recovery to check the API, Project, Job and credential needed for this update.</p>}
         <InlineDisclosure label="Attachment recovery">
           <ColumnJobRecoveryFacts jobRef={state.recovery.scope.jobRef} context={state.recovery.scope} />
           <p>{ATTACHMENT_RECOVERY_READ_MESSAGE}</p>
-          <p>Forgetting recovery removes this reminder and its retained requested selection. It does not change the Job’s attachments or an open edit.</p>
+          <p>{FORGET_ATTACHMENT_RECOVERY_MESSAGE}</p>
           <div className="column-workspace__actions">
             <SymbolButton
               label="Forget attachment recovery"

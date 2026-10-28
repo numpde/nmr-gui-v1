@@ -5,6 +5,12 @@ import { InlineDisclosure } from "../../ui/InlineDisclosure";
 import { ColumnJobRecoveryFacts } from "./ColumnJobRecoveryFacts";
 import type { JobProviderSelectionUncertaintyView } from "./job-provider-selection-panel-model";
 
+/**
+ * @displayWhen Provider recovery does not match the selected Job resource.
+ * @evidence Provider readback matches API, Project and Job but permits any principal authorized to read it; a Jobs refresh can recheck a conflicting selection.
+ */
+const PROVIDER_RECOVERY_CONTEXT_MESSAGE = "Use this Job’s API and Project with any credential authorized to read it. Refresh Jobs, select the Job, then choose Load provider selection.";
+
 export function ColumnProviderSelectionRecovery({ recovery, jobDisplayed }: Readonly<{
   recovery: JobProviderSelectionUncertaintyView | null;
   jobDisplayed: boolean;
@@ -16,16 +22,16 @@ export function ColumnProviderSelectionRecovery({ recovery, jobDisplayed }: Read
     <DetailCardContent>
       <p role="alert">{recovery.message}</p>
       {recovery.latestReadFailure === null ? null : <p role="alert">
-        Could not check the saved providers: {recovery.latestReadFailure}
+        We couldn’t read the Job’s provider selection: {recovery.latestReadFailure}
       </p>}
       <p>{recovery.canReconcile
         ? jobDisplayed
           ? "Choose Load provider selection to read the Job’s current provider list before making another change."
-          : "Select the Job shown in Details, then Load provider selection to check its saved providers before making another change."
-        : "Open Details for the Job, API and Project needed to check the saved providers."}</p>
+          : "Select the Job listed under Provider recovery, then choose Load provider selection to read its current providers."
+        : "Open Provider recovery to see which Job this update belongs to and how to check its providers."}</p>
       <InlineDisclosure label="Provider recovery">
         <ColumnJobRecoveryFacts jobRef={recovery.jobRef} context={recovery.retainedContext} />
-        {recovery.canReconcile ? null : <p>Use this API and a credential authorized for this Project, then select this Job and Load provider selection before making another change.</p>}
+        {recovery.canReconcile ? null : <p>{PROVIDER_RECOVERY_CONTEXT_MESSAGE}</p>}
       </InlineDisclosure>
     </DetailCardContent>
   </DetailCard>;
