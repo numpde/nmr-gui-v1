@@ -122,7 +122,7 @@ describe("application startup", () => {
     await startApplication(root);
     expect(window.location.hash).toBe("");
     expect(within(root).getByRole("link").getAttribute("href"))
-      .toBe("/v1b?view=wide#invite=synthetic-retired-invitation");
+      .toBe("/?view=wide#invite=synthetic-retired-invitation");
     expect(root.textContent).not.toContain("synthetic-retired-invitation");
   });
 
@@ -160,7 +160,7 @@ describe("application startup", () => {
     const { startApplication } = await import("../../../src/startup");
     await startApplication(root);
     expect(within(root).getByRole("heading").textContent).toMatch(/deprecated/i);
-    expect(within(root).getByRole("link").getAttribute("href")).toBe("/v1b");
+    expect(within(root).getByRole("link").getAttribute("href")).toBe("/");
     expect(loadPorts).not.toHaveBeenCalled();
     expect(window.location.pathname).toBe("/v1a");
   });

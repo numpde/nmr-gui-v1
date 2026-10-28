@@ -119,7 +119,7 @@ function renderDeprecatedWorkspace(rootElement: HTMLElement, invitationToken: st
   heading.id = "app-title";
   heading.textContent = label;
   const workspaceLink = document.createElement("a");
-  workspaceLink.href = `/v1b${window.location.search}${invitationToken === undefined
+  workspaceLink.href = `/${window.location.search}${invitationToken === undefined
     ? "" : `#invite=${encodeURIComponent(invitationToken)}`}`;
   workspaceLink.textContent = "Open the current workspace";
   const main = document.createElement("main");
