@@ -2,7 +2,7 @@ A current Job observation confirms cancellation. Accept that state or retry the 
 → You can finish recovery: the Job is cancelled. Retrying is optional and asks the API to confirm cancellation again.
 
 Confirm only while the current credential is ready and this submitted Job remains selected after a successful refresh.
-→ Cancellation can’t be confirmed right now. Choose Keep Job, check your credential and Project, refresh Jobs and select the Job you want to cancel. Then try again.
+→ Cancellation can’t be confirmed right now. Choose “Keep Job”, check your credential and Project, refresh Jobs and select the Job you want to cancel. Then try again.
 
 The unconfirmed submission keeps its original project while workspace scope is reset.
 → No Project is selected here. Your submission is still unconfirmed, and any retry will use its original Project.
@@ -11,7 +11,7 @@ No temporary-unavailability report has reached the API. This does not confirm th
 → We can’t confirm whether this run is still progressing. If it stays unchanged longer than expected, contact the provider operator and include this Attempt reference.
 
 Use the user shown under Signed by, this API and Project, then select this Job and Load upload selection before making another change.
-→ Check that this workspace uses the API shown here. Choose a credential for the account shown under Signed by, then select this Project and Job. Choose Load upload selection to read the Job’s current attachment list before making changes.
+→ Check that this workspace uses the API shown here. Choose a credential for the account shown under “Signed by”, then select this Project and Job. Choose “Load upload selection” to read the Job’s current attachment list before making changes.
 
 Cancellation is permanent. It prevents new productive provider work but does not stop a provider process already running or remove existing results.
 → Once cancelled, this Job cannot be reopened or accept new runs. Existing runs may still continue and send updates; results already received are not deleted by cancellation.
@@ -26,7 +26,7 @@ This Job reference was returned with conflicting identity details. State-depende
 → Choose another Job or refresh the Jobs list. This Job’s returned details conflict, so cancellation is unavailable. Contact the service operator if the conflict remains after refreshing.
 
 {diagnostic} Retrying targets this same Job; a refused retry leaves the earlier outcome unknown. Dismissing recovery only clears this tab's recovery record and does not undo deletion.
-→ A rejected retry does not tell us whether the earlier deletion succeeded. Dismiss deletion recovery stops tracking this deletion in this tab; it does not undo deletion.
+→ A rejected retry does not tell us whether the earlier deletion succeeded. “Dismiss deletion recovery” stops tracking this deletion in this tab; it does not undo deletion.
 
 The refreshed list did not cover the loaded records within the page limit. The previous list is still shown. Refresh to try again.
 → We couldn’t finish refreshing the list. The previous list is still shown. Try refreshing again.
@@ -35,16 +35,16 @@ Retry targets this same Upload. A missing Upload does not confirm that deletion 
 → We cannot confirm this deletion just because the Upload is missing. It may have been deleted or may be unavailable.
 
 Edit upload selection to review your retained draft. Saving replaces the complete saved selection and can overwrite intervening changes.
-→ Review your draft with Edit upload selection before saving. Save replaces all of this Job’s attachments and may overwrite changes since you last read them.
+→ Review your draft with “Edit upload selection” before saving. Saving replaces all of this Job’s attachments and may overwrite changes since you last read them.
 
 Load upload selection to read the saved attachments before deciding whether to save again.
-→ Check the Job’s current attachments with Load upload selection before making another save.
+→ Check the Job’s current attachments with “Load upload selection” before making another save.
 
 Publish the retained file again for this Upload, then finalize it.
-→ Choose Republish same file to send the file to storage again for this Upload. After a successful transfer, the API checks it before completing the Upload.
+→ Choose “Republish same file” to send the file to storage again for this Upload. After a successful transfer, the API checks it before completing the Upload.
 
 Use this user and Project at this API to resume. Keep this tab open without reloading to retain the selected file.
-→ Before resuming, match the API and Project shown here and select a credential for the account shown under Signed by. Keep this tab open without reloading to retain the selected file.
+→ Before resuming, match the API and Project shown here and select a credential for the account shown under “Signed by”. Keep this tab open without reloading to retain the selected file.
 
 Forgetting recovery releases the local file. It does not delete the Upload from the API.
 → Forgetting recovery clears the file selection kept in this tab. Your device’s file and the API’s Upload are not deleted.
@@ -53,7 +53,7 @@ Resolve the pending description update before saving another Upload.
 → An earlier description save is unconfirmed. Read that Upload’s current description or forget its recovery before saving another description.
 
 The earlier save is unconfirmed. Read the current description before saving again.
-→ The description may already have been saved. Check it with Read current description before trying another save.
+→ The description may already have been saved. Check it with “Read current description” before trying another save.
 
 The current description was read. The earlier save's outcome remains unknown.
 → The current description was read. We still don’t know whether the earlier save succeeded.
@@ -62,7 +62,7 @@ The service repeated a record or page, so the refreshed list could not be accept
 → Refresh could not complete because the service repeated list data. Try refreshing again.
 
 Select Load provider selection to check this Job’s saved providers before making another change.
-→ Before changing providers again, choose Load provider selection and review the Job’s current list.
+→ Before changing providers again, choose “Load provider selection” and review the Job’s current list.
 
 Stopped waiting for the description update. The API may have changed it.
 → Waiting for this save stopped, but the Upload’s description may already have changed.
@@ -86,7 +86,7 @@ Current saved description: {remoteDescription}. Saving will replace the saved de
 → The last observed saved description is: {remoteDescription}. Your draft is still in the editor; saving submits it as a replacement.
 
 An unexpected display error was contained in this part of the page.
-→ Try reopening this part of the page with {retryLabel}.
+→ Try reopening this part of the page with “{retryLabel}”.
 
 Workspace state and unfinished recovery information were cleared. An API request may still have taken effect. Check the current API state before repeating an action.
 → The workspace’s local recovery information was cleared. Requests already sent may still have taken effect. Restart the workspace, then check what was saved before repeating an action.
@@ -110,13 +110,13 @@ The API may have received the description update before the signing credential c
 → The credential changed before we could confirm the save. The Job may already have the updated description.
 
 Open Details for the Job, API and Project needed to check the saved providers.
-→ Open Provider recovery to see which Job this update belongs to and how to check its providers.
+→ Open “Provider recovery” to see which Job this update belongs to and how to check its providers.
 
 Select the Job shown in Details, then Load provider selection to check its saved providers before making another change.
-→ Find the Job reference under Provider recovery, select that Job in Jobs, then choose Load provider selection.
+→ Find the Job reference under “Provider recovery”, select that Job in Jobs, then choose “Load provider selection”.
 
 Use this API and a credential authorized for this Project, then select this Job and Load provider selection before making another change.
-→ Use this Job’s API and Project with any credential authorized to read it. Refresh Jobs, select the Job, then choose Load provider selection.
+→ Use this Job’s API and Project with any credential authorized to read it. Refresh Jobs, select the Job, then choose “Load provider selection”.
 
 Could not check the saved providers: {failure}
 → We couldn’t read the Job’s provider selection: {failure}
@@ -131,13 +131,13 @@ Current saved selection:
 → Last successfully read attachment list:
 
 Open Details for the user, Job, API and Project needed to check the saved attachments.
-→ Expand Attachment recovery to find the Job’s API and Project and the account your credential must belong to.
+→ Expand “Attachment recovery” to find the Job’s API and Project and the account your credential must belong to.
 
 Forgetting recovery removes this reminder and its retained requested selection. It does not change the Job’s attachments or an open edit.
 → This clears the recovery reminder, draft and history without changing the Job’s attachments or discarding an open edit.
 
 Finalize upload checks or completes finalization for this same Upload using bytes already stored.
-→ Choose Finalize upload to ask the API to finish this Upload or confirm that it is already finalized.
+→ Choose “Finalize upload” to ask the API to finish this Upload or confirm that it is already finalized.
 
 Refresh Job details before changing its selections.
 → Refresh Jobs before changing this Job’s attachments or providers.
@@ -158,7 +158,7 @@ Loading users.
 → Loading credentials.
 
 This recovery belongs to this user and Project at this API.
-→ This recovery requires the listed API and Project and a credential for the account shown under Signed by.
+→ This recovery requires the listed API and Project and a credential for the account shown under “Signed by”.
 
 Finish or cancel adding the user before retrying.
 → Finish or cancel adding the credential before retrying.
@@ -242,19 +242,43 @@ Verification request timed out before a response was received.
 → We could not confirm authentication before the timeout. Try verifying again.
 
 Could not prepare download access. No request was sent. Try Download file again.
-→ The request for download access was not sent. Choose Download file to try again.
+→ The request for download access was not sent. Choose “Download file” to try again.
 
 Download access could not be confirmed. Try Download file again to request fresh access.
-→ We couldn’t confirm download access. Choose Download file to request access again.
+→ We couldn’t confirm download access. Choose “Download file” to request access again.
 
 The download could not be handed to your browser. Try Download file again.
-→ We couldn’t confirm that the browser received the download request. Check your browser’s downloads before trying Download file again.
+→ We couldn’t confirm that the browser received the download request. Check your browser’s downloads before trying “Download file” again.
 
 Activate to add your credential. This invitation is available only until you reload or close this page.
-→ To request a credential, choose Activate. The invitation is held here only until you reload or close the page.
+→ To request a credential, choose “Activate”. The invitation is held here only until you reload or close the page.
 
 The file transfer previously reported success. This does not confirm finalization.
 → The file transfer reported success. That alone does not confirm that the Upload is finalized.
 
 Signed requests require an HTTPS API origin.
 → Contact the service operator about this workspace’s API address. Signed requests require it to use HTTPS.
+
+Browser credential retention changed in another tab. This credential remains available for this session. Retry Remember only if it should override the newer browser-retention decision.
+→ Browser credential retention changed in another tab. This credential remains available for this session. Retry saving this credential only if it should override the newer browser-retention decision.
+
+The credential is available for this session, but browser retention could not be confirmed. Retry Remember or Forget before leaving this device.
+→ The credential is available for this session, but browser retention could not be confirmed. Retry saving or forgetting this credential before leaving this device.
+
+Another tab changed browser credential retention. Retry Remove saved copy to remove this credential while keeping it loaded.
+→ Another tab changed browser credential retention. Try removing this credential’s saved copy again; the credential will remain loaded for this session.
+
+Browser credential retention changed in another tab. Retry Remove saved copy to remove the currently saved credential.
+→ Browser credential retention changed in another tab. Try removing the currently saved credential again.
+
+Browser credential retention changed in another tab, so the newer saved copy was not removed. This credential remains loaded for the session. Retry Forget to remove the credential currently retained by another tab and unload this credential.
+→ Browser credential retention changed in another tab, so the newer saved copy was not removed. This credential remains loaded for the session. Try forgetting the credential again to remove the saved copy retained by another tab and unload it.
+
+The browser could not confirm that this credential was removed. It remains loaded for this session; retry Forget before leaving this device.
+→ The browser could not confirm that this credential was removed. It remains loaded for this session; try forgetting this credential again before leaving this device.
+
+This credential is available for the session, but the browser could not remove this credential's saved browser copy. Retry Remove saved copy without unloading this credential.
+→ This credential is available for the session, but the browser could not remove this credential's saved browser copy. Try removing the saved copy again without unloading this credential.
+
+The selected saved credential could not be removed. Retry Remove saved copy or clear this site's browser data.
+→ The selected saved credential could not be removed. Try removing it again or clear this site's browser data.

@@ -32,7 +32,7 @@ export async function runUploadBytePublication(request: Readonly<{
      * @displayWhen Publication throws a network error or is aborted after handoff.
      * @evidence The client has no receipt; finalization checks the stored bytes for this Upload identity.
      */
-    return { status: "unconfirmed", message: "The upload service did not confirm receipt. The file may have arrived. Select Finalize upload to check the received file and finish the upload." };
+    return { status: "unconfirmed", message: "The upload service did not confirm receipt. The file may have arrived. Select “Finalize upload” to check the received file and finish the upload." };
   }
   if (response.status === 201) {
     await response.body?.cancel().catch(() => undefined);
@@ -43,7 +43,7 @@ export async function runUploadBytePublication(request: Readonly<{
     status: "unconfirmed", httpStatus: response.status,
     ...(transferProblem === undefined ? {} : { transferProblem }),
     message: transferProblem === undefined
-      ? `The upload service returned HTTP ${response.status}. The file may have arrived. Select Finalize upload to check the received file and finish the upload.`
+      ? `The upload service returned HTTP ${response.status}. The file may have arrived. Select “Finalize upload” to check the received file and finish the upload.`
       : `The upload service returned HTTP ${response.status} (${transferProblem.code}): ${transferProblem.detail} This response does not confirm finalization.`
   };
 }

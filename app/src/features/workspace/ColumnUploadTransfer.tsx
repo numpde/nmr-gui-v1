@@ -32,7 +32,7 @@ const FORGET_UPLOAD_RECOVERY_MESSAGE = "Forgetting recovery clears the file sele
  * @displayWhen A file transfer has retained recovery and displays the original API, user and Project.
  * @evidence Resumption matches API origin, principal and Project, not credential revision; the selected File is held in memory and is not restored on reload.
  */
-const UPLOAD_RECOVERY_CONTEXT_MESSAGE = "Before resuming, match the API and Project shown here and select a credential for the account shown under Signed by. Keep this tab open without reloading to retain the selected file.";
+const UPLOAD_RECOVERY_CONTEXT_MESSAGE = "Before resuming, match the API and Project shown here and select a credential for the account shown under “Signed by”. Keep this tab open without reloading to retain the selected file.";
 
 /**
  * @displayWhen The upload form offers file selection and drag-and-drop input.
@@ -50,7 +50,7 @@ const NEW_UPLOAD_RECOVERY_MESSAGE = "Create a separate Upload using the retained
  * @displayWhen Retained Upload recovery offers Republish same file.
  * @evidence Retrying republishes the retained File, then calls uploadFinalize, whose contract inspects stored bytes before committing finalization.
  */
-const REPUBLISH_UPLOAD_RECOVERY_MESSAGE = "Choose Republish same file to send the file to storage again for this Upload. After a successful transfer, the API checks it before completing the Upload.";
+const REPUBLISH_UPLOAD_RECOVERY_MESSAGE = "Choose “Republish same file” to send the file to storage again for this Upload. After a successful transfer, the API checks it before completing the Upload.";
 
 export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel, reportIssue }: Readonly<{
   state: UploadTransferState; scope: ProjectRequestScope | undefined; ready: boolean;
@@ -76,7 +76,7 @@ export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel, 
             retry={() => commands.retryAfterDiagnosis(recovery)} /> : <>
             {recovery.retry === "republish" ? <p>{REPUBLISH_UPLOAD_RECOVERY_MESSAGE}</p> : null}
             {recovery.retry === "new-upload" ? <p>{NEW_UPLOAD_RECOVERY_MESSAGE}</p> : null}
-            {recovery.retry === "same-step" && recovery.step.kind === "finalize" ? <p>Choose Finalize upload to ask the API to finish this Upload or confirm that it is already finalized.</p> : null}
+            {recovery.retry === "same-step" && recovery.step.kind === "finalize" ? <p>Choose “Finalize upload” to ask the API to finish this Upload or confirm that it is already finalized.</p> : null}
             <div className="column-workspace__actions">
                 <SymbolButton
                   label={recovery.retry === "new-upload" ? "Create new Upload with same file" : recovery.retry === "republish" ? "Republish same file" : recovery.step.kind === "finalize" ? "Finalize upload" : "Retry upload step"}

@@ -263,7 +263,7 @@ export function useCredentialPersistence({
           publishDefinitiveState(withConflict(
             knownRetentionState(result.snapshot, current, apiOrigin),
             "Browser credential retention changed in another tab. This " +
-            "credential remains available for this session. Retry Remember " +
+            "credential remains available for this session. Retry saving this credential " +
             "only if it should override the newer browser-retention decision.",
             "remember"
           ), result.snapshot.credentials);
@@ -277,7 +277,7 @@ export function useCredentialPersistence({
             source: "mutation",
             message:
               "The credential is available for this session, but browser " +
-              "retention could not be confirmed. Retry Remember or Forget " +
+              "retention could not be confirmed. Retry saving or forgetting this credential " +
               "before leaving this device.",
             retry: "remember"
           });
@@ -310,8 +310,7 @@ export function useCredentialPersistence({
         if (result.conflict) {
           publishDefinitiveState(withConflict(
             knownRetentionState(result.snapshot, current, apiOrigin),
-            "Another tab changed browser credential retention. Retry Remove " +
-            "saved copy to remove this credential while keeping it loaded."
+            "Another tab changed browser credential retention. Try removing this credential’s saved copy again; the credential will remain loaded for this session."
           ), result.snapshot.credentials);
           return;
         }
@@ -326,8 +325,8 @@ export function useCredentialPersistence({
             source: "mutation",
             message:
               "This credential is available for the session, but the browser " +
-              "could not remove this credential's saved browser copy. Retry " +
-              "Remove saved copy without unloading this credential.",
+              "could not remove this credential's saved browser copy. Try removing " +
+              "the saved copy again without unloading this credential.",
             retry: "remove-saved-copy"
           });
         }
@@ -363,8 +362,7 @@ export function useCredentialPersistence({
               current,
               apiOrigin
             ),
-            "Browser credential retention changed in another tab. Retry Remove " +
-            "saved copy to remove the currently saved credential."
+            "Browser credential retention changed in another tab. Try removing the currently saved credential again."
           ), result.snapshot.credentials);
           return;
         }
@@ -378,8 +376,8 @@ export function useCredentialPersistence({
             status: "error",
             source: "mutation",
             message:
-              "The selected saved credential could not be removed. Retry " +
-              "Remove saved copy or clear this site's browser data."
+              "The selected saved credential could not be removed. Try " +
+              "removing it again or clear this site's browser data."
           });
         }
       }
@@ -412,8 +410,8 @@ export function useCredentialPersistence({
             knownRetentionState(result.snapshot, current, apiOrigin),
             "Browser credential retention changed in another tab, so the " +
             "newer saved copy was not removed. This credential remains " +
-            "loaded for the session. Retry Forget to remove the credential " +
-            "currently retained by another tab and unload this credential."
+            "loaded for the session. Try forgetting the credential again to remove the saved copy " +
+            "retained by another tab and unload it."
           ), result.snapshot.credentials);
           return false;
         }
@@ -426,7 +424,7 @@ export function useCredentialPersistence({
             source: "mutation",
             message:
               "The browser could not confirm that this credential was removed. " +
-              "It remains loaded for this session; retry Forget before leaving " +
+              "It remains loaded for this session; try forgetting this credential again before leaving " +
               "this device."
           });
         }

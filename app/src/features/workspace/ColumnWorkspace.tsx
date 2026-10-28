@@ -1571,7 +1571,7 @@ export function columnFailureMessage(
   }
   if (state.status === "problem") {
     const message = `${prefix} ${state.title}`;
-    return `${message}${/[.!?]$/.test(message) ? "" : "."} Select Refresh ${subject} to read again.`;
+    return `${message}${/[.!?]$/.test(message) ? "" : "."} Select “Refresh ${subject}” to read again.`;
   }
   if (state.status === "timeout" || state.status === "network-error") {
     return `${prefix} ${state.message}`;
@@ -1587,7 +1587,7 @@ export function columnFailureMessage(
     state.status === "aggregation-conflict" ||
     (state.status === "error" && state.cause === "aggregation-conflict")
   ) {
-    return `${prefix} The service returned inconsistent records. Select Refresh ${subject} to try again.`;
+    return `${prefix} The service returned inconsistent records. Select “Refresh ${subject}” to try again.`;
   }
-  return `${prefix} The response could not be displayed. Select Refresh ${subject} to try again.`;
+  return `${prefix} The response could not be displayed. Select “Refresh ${subject}” to try again.`;
 }

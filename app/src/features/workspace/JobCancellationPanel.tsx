@@ -26,7 +26,7 @@ const CANCELLATION_EFFECTS_MESSAGE = "Once cancelled, this Job cannot be reopene
  * @displayWhen The captured cancellation confirmation is no longer admissible.
  * @evidence Keep Job leaves confirmation without sending it; a fresh confirmation must pass current credential, Project, Job and snapshot checks.
  */
-const CANCELLATION_CONFIRMATION_UNAVAILABLE_MESSAGE = "Cancellation can’t be confirmed right now. Choose Keep Job, check your credential and Project, refresh Jobs and select the Job you want to cancel. Then try again.";
+const CANCELLATION_CONFIRMATION_UNAVAILABLE_MESSAGE = "Cancellation can’t be confirmed right now. Choose “Keep Job”, check your credential and Project, refresh Jobs and select the Job you want to cancel. Then try again.";
 
 export type JobCancellationPanelActions = Readonly<{
   onBegin: () => void;

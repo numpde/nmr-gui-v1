@@ -19,7 +19,7 @@ export async function runInvitationAcceptance({ apiOrigin, token }: Readonly<{
      * @evidence A transport rejection cannot establish whether the API accepted or consumed the invitation.
      */
     throw new InvitationAcceptanceError(
-      "No credential was received because the request failed. The API may have accepted the invitation. Check your connection before retrying Activate. Each accepted request is recorded as an invitation use."
+      "No credential was received because the request failed. The API may have accepted the invitation. Check your connection before retrying “Activate”. Each accepted request is recorded as an invitation use."
     );
   }
   if (!response.ok) {
@@ -40,7 +40,7 @@ export async function runInvitationAcceptance({ apiOrigin, token }: Readonly<{
      * @evidence HTTP success confirms acceptance, but response-body failure leaves the credential document unavailable.
      */
     throw new InvitationAcceptanceError(
-      "The API accepted the invitation, but the credential response could not be read. Retry Activate to request the same credential. The API rechecks the invitation and records each accepted request as an invitation use."
+      "The API accepted the invitation, but the credential response could not be read. Retry “Activate” to request the same credential. The API rechecks the invitation and records each accepted request as an invitation use."
     );
   }
 }

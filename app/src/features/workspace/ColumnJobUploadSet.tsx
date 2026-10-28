@@ -34,13 +34,13 @@ const FORGET_ATTACHMENT_RECOVERY_MESSAGE = "This clears the recovery reminder, d
  * @displayWhen Attachment recovery has a current matching Job read and retains a draft for review.
  * @evidence A later Save replaces the entire attachment list without a concurrency precondition; readback does not establish the earlier write outcome.
  */
-const ATTACHMENT_RECOVERY_SAVE_MESSAGE = "Review your draft with Edit upload selection before saving. Save replaces all of this Job’s attachments and may overwrite changes since you last read them.";
+const ATTACHMENT_RECOVERY_SAVE_MESSAGE = "Review your draft with “Edit upload selection” before saving. Saving replaces all of this Job’s attachments and may overwrite changes since you last read them.";
 
 /**
  * @displayWhen The user opens recovery details before another attachment change.
  * @evidence Readback requires matching API, principal, Project and Job; it returns current membership, not an earlier receipt or proof of file-byte availability.
  */
-const ATTACHMENT_RECOVERY_READ_MESSAGE = "Check that this workspace uses the API shown here. Choose a credential for the account shown under Signed by, then select this Project and Job. Choose Load upload selection to read the Job’s current attachment list before making changes.";
+const ATTACHMENT_RECOVERY_READ_MESSAGE = "Check that this workspace uses the API shown here. Choose a credential for the account shown under “Signed by”, then select this Project and Job. Choose “Load upload selection” to read the Job’s current attachment list before making changes.";
 
 type Props = Readonly<{
   job: SelectedJob | undefined;
@@ -96,8 +96,8 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
           <p>Last successfully read attachment list:</p>
           <ColumnSelectionSummary noun="upload" members={state.recovery.observed.map((reference) => ({ reference }))} />
           <p>{ATTACHMENT_RECOVERY_SAVE_MESSAGE}</p>
-        </> : <p>Check the Job’s current attachments with Load upload selection before making another save.</p>}
-        {recoveringDisplayedJob ? null : <p>Expand Attachment recovery to find the Job’s API and Project and the account your credential must belong to.</p>}
+        </> : <p>Check the Job’s current attachments with “Load upload selection” before making another save.</p>}
+        {recoveringDisplayedJob ? null : <p>Expand “Attachment recovery” to find the Job’s API and Project and the account your credential must belong to.</p>}
         <InlineDisclosure label="Attachment recovery">
           <ColumnJobRecoveryFacts jobRef={state.recovery.scope.jobRef} context={state.recovery.scope} />
           <p>{ATTACHMENT_RECOVERY_READ_MESSAGE}</p>

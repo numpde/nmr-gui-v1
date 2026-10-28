@@ -64,7 +64,7 @@ export function ColumnUploadDeletion({ state, scope, ready, commands }: Readonly
             <dt>{RESOURCE_LABELS.project}</dt><dd><ColumnOpaqueIdentifier value={original.projectRef} label={METADATA_LABELS.recoveryProject} /></dd>
             <dt>{METADATA_LABELS.signedBy}</dt><dd><ColumnOpaqueIdentifier value={original.principalRef} label={METADATA_LABELS.recoveryUser} /></dd>
           </DetailFacts>
-          <p>This recovery requires the listed API and Project and a credential for the account shown under Signed by.</p>
+          <p>This recovery requires the listed API and Project and a credential for the account shown under “Signed by”.</p>
           <p>Forgetting recovery stops tracking this attempt. It does not undo deletion.</p>
         </InlineDisclosure>
       </>}

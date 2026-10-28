@@ -176,7 +176,7 @@ export function createCredentialImportRuntime(
        */
       const message = error instanceof InvitationAcceptanceError
         ? error.message
-        : "No credential response was received, so invitation acceptance is unconfirmed. Check your connection before retrying Activate. Each accepted request is recorded as an invitation use.";
+        : "No credential response was received, so invitation acceptance is unconfirmed. Check your connection before retrying “Activate”. Each accepted request is recorded as an invitation use.";
       finishFailure(attempt, message);
       return { status: "failed", message };
     }

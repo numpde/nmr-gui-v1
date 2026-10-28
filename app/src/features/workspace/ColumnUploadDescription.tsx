@@ -60,7 +60,7 @@ export function ColumnUploadDescriptionRecovery({ state, scope, ready, commands,
   if (inline && busy) return null;
   const content = <>
     {state.status === "unconfirmed" || state.status === "observed" ? <>
-      <p>{state.status === "unconfirmed" ? "The description may already have been saved. Check it with Read current description before trying another save."
+      <p>{state.status === "unconfirmed" ? "The description may already have been saved. Check it with “Read current description” before trying another save."
         : "The current description was read. We still don’t know whether the earlier save succeeded."}</p>
       <InlineDisclosure label={ACTION_LABELS.descriptionRecovery}>
         <DetailFacts>
