@@ -35,7 +35,6 @@ import {
 import { Sha256FingerprintUnavailableError, type Sha256Fingerprint } from "./sha256-fingerprint";
 
 export const JOB_CREATE_RESPONSE_SCHEMA_ID = generatedOperation.responseSchemaId;
-export const JOB_CREATE_REQUEST_SCHEMA_ID = generatedOperation.requestSchema.schemaId;
 const execution = createMutationExecutionContract(generatedOperation);
 export const JOB_CREATE_OPERATION = execution.operation;
 export const isDefinitiveJobCreateRejectionStatus =

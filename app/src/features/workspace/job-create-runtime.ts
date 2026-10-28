@@ -8,10 +8,8 @@ import type {
   PreparedJobCreateAttempt
 } from "./job-create-workflow";
 import {
-  ensureJobCreateIdentity,
   resetJobCreateForCredentialChange,
-  resetJobCreateForOriginChange,
-  sameJobCreateDraft
+  resetJobCreateForOriginChange
 } from "./job-create-workflow";
 
 type InactiveWorkflow = Exclude<JobCreateWorkflow, JobCreateAwaitingWorkflow>;
@@ -24,40 +22,6 @@ function samePreparedJobCreateAttempt(
     left.projectRef === right.projectRef &&
     left.url === right.url &&
     left.body === right.body;
-}
-
-function transitionJobCreate(
-  state: JobCreateWorkflow,
-  workflow: JobCreateWorkflow
-): JobCreateWorkflow {
-  if (workflow === state) return state;
-  return requireInactiveWorkflow(workflow);
-}
-
-export function startJobCreateSigningRuntime(
-  state: JobCreateWorkflow,
-  signing: JobCreateSigningWorkflow
-): JobCreateWorkflow {
-  const current = state;
-  const admitted =
-    (signing.resume.tag === "editing" &&
-      current.tag === "editing" &&
-      sameJobCreateDraft(current.draft, signing.attempt.draft)) ||
-    (signing.resume.tag === "rejected" &&
-      current.tag === "rejected" &&
-      samePreparedJobCreateAttempt(current.attempt, signing.attempt)) ||
-    (signing.resume.tag === "unconfirmed" &&
-      current.tag === "unconfirmed" &&
-      samePreparedJobCreateAttempt(current.attempt, signing.attempt));
-  return admitted ? transitionJobCreate(state, signing) : state;
-}
-
-export function ensureJobCreateRuntimeIdentity(
-  state: JobCreateWorkflow,
-  createIdentity: () => JobCreateIdentity
-): JobCreateWorkflow {
-  const workflow = ensureJobCreateIdentity(state, createIdentity);
-  return workflow === state ? state : requireInactiveWorkflow(workflow);
 }
 
 export function endJobCreateBeforeHandoff(

@@ -269,18 +269,6 @@ export function resetJobDescriptionUpdateRuntimeForContext(
   );
 }
 
-export function reconcileJobDescriptionUpdateObservation(
-  state: JobDescriptionUpdateState,
-  candidate: JobDescriptionUpdateObservable,
-  observed: JobDescriptionUpdateObservable | JobDescriptionUpdateObserved
-): JobDescriptionUpdateState {
-  if (state !== candidate || observed === candidate) return state;
-  if (observed.status !== "observed" || observed.jobRef !== candidate.jobRef) {
-    return state;
-  }
-  return observed;
-}
-
 export function discardJobDescriptionUpdateRecoveryRuntime(
   state: JobDescriptionUpdateState,
   candidate: JobDescriptionUpdateNotTracked

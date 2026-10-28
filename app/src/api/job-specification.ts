@@ -12,7 +12,6 @@ const INVALID_JOB_SPECIFICATION_UNICODE = new RegExp(
   jobSpecificationSchema.excludedPattern,
   "u"
 );
-export const JOB_SPECIFICATION_SCHEMA_ID = jobSpecificationSchema.schemaId;
 
 declare const jobSpecificationBrand: unique symbol;
 export type JobSpecification = string & {

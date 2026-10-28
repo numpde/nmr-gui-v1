@@ -96,8 +96,6 @@ export type ReadDeveloperSnapshot = DeveloperSnapshot<ReadDeveloperOwner>;
 export type JobCreateDeveloperSnapshot = DeveloperSnapshot<"job-create">;
 export type JobCancellationDeveloperSnapshot =
   DeveloperSnapshot<"job-cancellation">;
-export type JobDescriptionUpdateDeveloperSnapshot =
-  DeveloperSnapshot<"job-description-update">;
 export type JobStateUpdateDeveloperSnapshot =
   DeveloperSnapshot<"job-state-update">;
 export type JobDeletionDeveloperSnapshot = DeveloperSnapshot<"job-deletion">;

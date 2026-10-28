@@ -24,7 +24,6 @@ import {
 } from "./signed-fetch-transport";
 
 export const JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID = generatedOperation.responseSchemaId;
-export const JOB_DESCRIPTION_UPDATE_REQUEST_SCHEMA_ID = generatedOperation.requestSchema.schemaId;
 const execution = createMutationExecutionContract(generatedOperation);
 export const JOB_DESCRIPTION_UPDATE_OPERATION = execution.operation;
 export const isDefinitiveJobDescriptionUpdateRejectionStatus =

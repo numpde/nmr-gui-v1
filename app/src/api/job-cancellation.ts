@@ -22,7 +22,6 @@ import {
 import { isJobRef, requireJobRef, type JobRef } from "./job-ref";
 
 export const JOB_CANCELLATION_RESPONSE_SCHEMA_ID = generatedOperation.responseSchemaId;
-export const JOB_CANCELLATION_REQUEST_SCHEMA_ID = generatedOperation.requestSchema.schemaId;
 const execution = createMutationExecutionContract(generatedOperation);
 export const JOB_CANCELLATION_OPERATION = execution.operation;
 export const isDefinitiveJobCancellationRejectionStatus =

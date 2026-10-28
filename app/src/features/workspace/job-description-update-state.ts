@@ -11,10 +11,6 @@ export type JobDescriptionUpdateFailure =
       httpStatus: number;
       summary: string;
     }>;
-export type JobDescriptionUpdateReportableFailure = Exclude<
-  JobDescriptionUpdateFailure,
-  Readonly<{ kind: "input-validation" }>
->;
 
 type JobDescriptionUpdateInputFailure = Extract<
   JobDescriptionUpdateFailure,
