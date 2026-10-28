@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createWorkspaceRefreshResources } from "../../../src/features/workspace/workspace-refresh-resources";
 import { createPublishedStateController } from "../../../src/ui/published-state-controller";
 import { createCredentialSessionController } from "../../../src/features/workspace/credential-session-controller";
+import { createProjectUsageController } from "../../../src/features/workspace/project-usage-controller";
 import { createProjectDirectoryController } from "../../../src/features/workspace/project-directory-controller";
 import { createAnalysisKindController } from "../../../src/features/workspace/analysis-kind-controller";
 import { createAnalysisProviderController } from "../../../src/features/workspace/analysis-provider-controller";
@@ -31,7 +32,7 @@ afterEach(() => { sessions.forEach(session => session.dispose()); sessions.lengt
 function setup(jobs = createJobDirectoryController()) {
   const controllers = {
     credential: createCredentialSessionController(), analysisSelection: createPublishedStateController(analysisKindRef("kind_a")),
-    projects: createProjectDirectoryController(), kinds: createAnalysisKindController(), providers: createAnalysisProviderController(),
+    projects: createProjectDirectoryController(), projectUsage: createProjectUsageController(), kinds: createAnalysisKindController(), providers: createAnalysisProviderController(),
     uploads: createUploadDirectoryController(), uploadDetails: createSelectedUploadController(), jobs,
     jobDeletion: createJobDeletionController(), providerSelection: createJobProviderSelectionController(),
     attempts: createExecutionAttemptController(), results: createAnalysisResultController()

@@ -1,6 +1,7 @@
 import type { JobDeletionController } from "./job-deletion-controller";
 import { jobDeletionProjectScope } from "./job-deletion-state";
 import type { CredentialSessionController } from "./credential-session-controller";
+import type { ProjectUsageController } from "./project-usage-controller";
 import type { ProjectDirectoryController } from "./project-directory-controller";
 import type { AnalysisKindController } from "./analysis-kind-controller";
 import type { AnalysisProviderController } from "./analysis-provider-controller";
@@ -33,6 +34,7 @@ export type WorkspaceRefreshResourcePorts = Readonly<{
     analysisSelection: Subscription;
     jobDeletion: Observed<JobDeletionController>;
     projects: Observed<ProjectDirectoryController>;
+    projectUsage: Observed<ProjectUsageController>;
     kinds: Observed<AnalysisKindController>;
     providers: Observed<AnalysisProviderController>;
     uploads: Observed<UploadDirectoryController>;
@@ -61,9 +63,10 @@ export function createWorkspaceRefreshResources(ports: WorkspaceRefreshResourceP
     name: keyof WorkspaceRefreshResources,
     owner: Subscription,
     scope: () => ResourceScope | undefined,
-    observation: () => ResourceObservation | undefined
+    observation: () => ResourceObservation | undefined,
+    related: readonly Subscription[] = []
   ): RefreshableResource {
-    const authorities = [...new Set([...contextAuthorities, owner])];
+    const authorities = [...new Set([...contextAuthorities, owner, ...related])];
     return createRefreshableResource({
       read: () => ({ scope: scope(), observation: observation() }),
       subscribe: listener => {
@@ -73,13 +76,18 @@ export function createWorkspaceRefreshResources(ports: WorkspaceRefreshResourceP
       refresh: ports.refresh[name]
     });
   }
-  const projects = resource("projects", c.projects, scopes.credential, () => {
+  const projects = resource("projects", c.projects, () => scopes.project() ?? scopes.credential(), () => {
     const state = c.projects.read().discovery;
     const scope = scopes.credential();
     if (scope === undefined || state.status === "idle" || !sameCredentialRequestScope(state, scope)) return;
-    return resourceRecords(state.projects, item => item.projectRef,
-      state.status === "success" && state.nextCursor === null);
-  });
+    const selectedScope = scopes.project();
+    const usage = c.projectUsage.read();
+    const selectedUsage = selectedScope !== undefined && usage.status !== "idle" &&
+      sameProjectRequestScope(usage.scope, selectedScope) ? usage.usage?.resources : undefined;
+    return resourceRecords(state.projects.map(project => ({ ...project,
+      usage: project.projectRef === selectedScope?.projectRef ? selectedUsage : undefined
+    })), item => item.projectRef, state.status === "success" && state.nextCursor === null);
+  }, [c.projectUsage]);
   const kinds = resource("kinds", c.kinds, scopes.project, () => {
     const state = c.kinds.read();
     const scope = scopes.project();

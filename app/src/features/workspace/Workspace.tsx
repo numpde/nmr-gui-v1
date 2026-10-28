@@ -1989,7 +1989,7 @@ export function Workspace({
   const [resources] = useState(() => createWorkspaceRefreshResources({
     controllers: {
       credential: credentialSessionController, analysisSelection: jobCreateController,
-      jobDeletion: jobDeletionController, projects: projectDirectoryController,
+      jobDeletion: jobDeletionController, projects: projectDirectoryController, projectUsage: projectUsageController,
       kinds: analysisKindController, providers: analysisProviderController,
       uploads: uploadDirectoryController, uploadDetails: selectedUploadController,
       jobs: jobDirectoryController, providerSelection: jobProviderSelectionController,
@@ -2089,7 +2089,10 @@ export function Workspace({
       verifyAuthentication: authenticationVerificationCoordinator.verify
     },
     projectScope: {
-      refreshProjects: projectReadCoordinator.refresh,
+      refreshProjects: () => {
+        projectReadCoordinator.refresh();
+        projectUsageReadCoordinator.refresh();
+      },
       continueProjects: projectReadCoordinator.continue,
       selectProject: selectDiscoveredProjectRef,
       refreshAnalysisKinds:

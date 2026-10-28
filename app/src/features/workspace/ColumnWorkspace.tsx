@@ -908,7 +908,7 @@ function ColumnWorkspaceControls({
               )}
               {snapshot.projectScope.selectedProjectRef === project.projectRef && projectScope !== undefined ?
                 <ProjectUsage key={JSON.stringify(projectScope)} scope={projectScope} controller={commands.projectUsage.controller}
-                  refresh={commands.projectUsage.refresh} disabled={snapshot.signingReadiness !== "ready"} /> : null}
+                  refresh={commands.projectUsage.refresh} /> : null}
             </InteractiveCard>;
           })}
           <ColumnCollectionState
