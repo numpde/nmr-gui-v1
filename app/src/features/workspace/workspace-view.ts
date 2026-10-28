@@ -199,7 +199,10 @@ export type WorkspaceCancellationSnapshot = Readonly<{
   currentPrincipalRef: PrincipalRef | null;
 }>;
 
+import type { ProjectUsageController } from "./project-usage-controller";
+
 export type WorkspaceCommands = Readonly<{
+  projectUsage: Readonly<{ controller: ProjectUsageController; refresh: () => void }>;
   resources: WorkspaceRefreshResources;
   jobUploadSet: Readonly<{
     read: (job: SelectedJob) => void;

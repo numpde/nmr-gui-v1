@@ -24,6 +24,7 @@ type TransitionEffect =
 export type WorkspaceContextConsequence =
   | Readonly<{ kind: "reset-authentication-verification" }>
   | Readonly<{ kind: "reset-project-directory" }>
+  | Readonly<{ kind: "reset-project-usage" }>
   | Readonly<{ kind: "reset-upload-directory" }>
   | Readonly<{ kind: "reset-selected-upload" }>
   | Readonly<{ kind: "interrupt-upload-download" }>
@@ -71,6 +72,7 @@ export type WorkspaceContextTransitionPlan = Readonly<{
 const REQUEST_TRANSITION_MATRIX = {
   "project-change": {
     "authentication-verification": { kind: "preserve" },
+    "project-usage": { kind: "affected", order: 22 },
     "project-list": { kind: "preserve" },
     "upload-list": { kind: "affected", order: 14 },
     "upload-read": { kind: "affected", order: 19 },
@@ -98,6 +100,7 @@ const REQUEST_TRANSITION_MATRIX = {
   },
   "job-change": {
     "authentication-verification": { kind: "preserve" },
+    "project-usage": { kind: "preserve" },
     "project-list": { kind: "preserve" },
     "upload-list": { kind: "preserve" },
     "upload-read": { kind: "preserve" },
@@ -125,6 +128,7 @@ const REQUEST_TRANSITION_MATRIX = {
   },
   "job-identity-conflict": {
     "authentication-verification": { kind: "preserve" },
+    "project-usage": { kind: "preserve" },
     "project-list": { kind: "preserve" },
     "upload-list": { kind: "preserve" },
     "upload-read": { kind: "preserve" },
@@ -233,6 +237,7 @@ function fullWorkspaceResetConsequences(
   return [
     { kind: "reset-authentication-verification" },
     { kind: "reset-project-directory" },
+    { kind: "reset-project-usage" },
     { kind: "reset-upload-directory" },
     { kind: "reset-selected-upload" },
     { kind: "interrupt-upload-download" },
@@ -310,6 +315,7 @@ export function planProjectChange(input: Readonly<{
     { kind: "reset-analysis-results" },
     { kind: "reset-execution-attempts" },
     { kind: "clear-job-cancellation-feedback-outside-current-scope" },
+    { kind: "reset-project-usage" },
     { kind: "reset-upload-directory" },
     { kind: "reset-selected-upload" },
     { kind: "interrupt-upload-download" },

@@ -285,6 +285,26 @@ export interface paths {
         patch: operations["projectDescriptionUpdate"];
         trace?: never;
     };
+    "/v1/projects/{project_ref}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Project usage and effective quotas.
+         * @description Returns six exact Project-wide retained counts/reservations and effective limits, authorized with nmr.project.read including viewer membership. Quantities are canonical nonnegative decimal strings to preserve large integers. limit_source distinguishes NULL inheritance from explicit overrides, including zero and overrides equal to defaults. Counts include retained closed/cancelled Jobs, operation receipts, disabled/revoked/expired memberships and entitlements, and deleted Upload records until cleanup; bytes remain reserved until release confirmation. The authority and database values share one read-only snapshot, with one default-policy snapshot from this API process. measured_at is an observation time, not a reservation or freshness token. Usage may exceed a reduced limit. Separate deployment-wide Upload limits, per-file limits and storage safety can still block operations; this response exposes no other Projects or deployment-wide consumption. The read can fail as a whole if its database budget is exhausted.
+         */
+        get: operations["projectUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/providers": {
         parameters: {
             query?: never;
@@ -762,6 +782,67 @@ export interface components {
             description: components["schemas"]["ProjectDescription"];
             project_ref: components["schemas"]["ProjectRef"];
         };
+        /** @description Semantic Project path identity for usage read; no body or query fields. */
+        ProjectUsageRequestV1: {
+            project_ref: components["schemas"]["ProjectRef"];
+        };
+        ProjectUsageResponseV1: {
+            measured_at: components["schemas"]["PublicDateTime"];
+            project_ref: components["schemas"]["ProjectRef"];
+            /** @description Fixed v1 Project resources; all six are present, with exact used/limit quantities and source. */
+            resources: {
+                analysis_entitlements: {
+                    /** @description Exact nonnegative integer from 0 through 9223372036854775807, as canonical decimal text. */
+                    limit: string;
+                    /** @enum {string} */
+                    limit_source: "deployment_default" | "project_override";
+                    /** @description Exact nonnegative integer from 0 through 9223372036854775807, as canonical decimal text. */
+                    used: string;
+                };
+                memberships: {
+                    /** @description Exact nonnegative integer from 0 through 9223372036854775807, as canonical decimal text. */
+                    limit: string;
+                    /** @enum {string} */
+                    limit_source: "deployment_default" | "project_override";
+                    /** @description Exact nonnegative integer from 0 through 9223372036854775807, as canonical decimal text. */
+                    used: string;
+                };
+                reserved_upload_bytes: {
+                    /** @description Exact nonnegative integer from 0 through 9223372036854775807, as canonical decimal text. */
+                    limit: string;
+                    /** @enum {string} */
+                    limit_source: "deployment_default" | "project_override";
+                    /** @description Exact nonnegative integer from 0 through 85070591730234615847396907784232501249, as canonical decimal text. */
+                    used: string;
+                };
+                retained_jobs: {
+                    /** @description Exact nonnegative integer from 0 through 9223372036854775807, as canonical decimal text. */
+                    limit: string;
+                    /** @enum {string} */
+                    limit_source: "deployment_default" | "project_override";
+                    /** @description Exact nonnegative integer from 0 through 9223372036854775807, as canonical decimal text. */
+                    used: string;
+                };
+                retained_operation_receipts: {
+                    /** @description Exact nonnegative integer from 0 through 9223372036854775807, as canonical decimal text. */
+                    limit: string;
+                    /** @enum {string} */
+                    limit_source: "deployment_default" | "project_override";
+                    /** @description Exact nonnegative integer from 0 through 9223372036854775807, as canonical decimal text. */
+                    used: string;
+                };
+                retained_uploads: {
+                    /** @description Exact nonnegative integer from 0 through 9223372036854775807, as canonical decimal text. */
+                    limit: string;
+                    /** @enum {string} */
+                    limit_source: "deployment_default" | "project_override";
+                    /** @description Exact nonnegative integer from 0 through 9223372036854775807, as canonical decimal text. */
+                    used: string;
+                };
+            };
+            /** @constant */
+            schema_id: "nmr.project.usage.response.v1";
+        };
         /** @description Non-empty provider-authored service description. Clients must treat it as untrusted presentation text. */
         ProviderDirectoryDescription: string;
         /** @description Non-empty provider-authored display name. Clients must treat it as untrusted presentation text. */
@@ -772,7 +853,7 @@ export interface components {
             /** @description The server-assigned acceptance time of the complete provider progress snapshot. It is not provider event time or outage start time and may advance when the hidden progress phase changes even if the condition code does not. */
             observed_at: components["schemas"]["PublicDateTime"];
         };
-        /** @description Untrusted provider-authored diagnostic visible to authorized readers of that Job's execution history. Providers must not include secrets, raw inputs or results, stack traces, or sensitive internals. */
+        /** @description Untrusted provider-authored diagnostic visible to authorized readers of that Job's execution history. Providers may include relevant non-sensitive input or result excerpts and attributed producer explanations. They must exclude credentials, private keys, known confidential material, and unrelated personal information. Readers must render diagnostic text literally without executing markup or instructions. */
         ProviderExecutionFailureV1: {
             code: components["schemas"]["ExecutionAttemptFailureCode"];
             message: components["schemas"]["ExecutionAttemptFailureMessage"];
@@ -5956,6 +6037,241 @@ export interface operations {
                         /** @constant */
                         detail: "This server is currently not accepting new requests. This attempt was rejected before the operation started; it made no changes. Try again later.";
                     }));
+                };
+            };
+        };
+    };
+    projectUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project whose usage is requested. */
+                project_ref: components["schemas"]["ProjectRef"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One authorized Project usage snapshot; numeric quantities are exact decimal strings. */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    "Nmr-Api-Topology": components["headers"]["NmrApiTopology"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectUsageResponseV1"];
+                };
+            };
+            /** @description HTTP 400. Correct the request using code and detail before retrying. */
+            400: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    "Nmr-Api-Topology": components["headers"]["NmrApiTopology"];
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @enum {unknown} */
+                        code: "project_usage_request_invalid" | "request_content_not_supported" | "request_query_not_supported";
+                        detail: string;
+                        instance: string;
+                        request_id: string;
+                        /** @constant */
+                        status: 400;
+                        /** @constant */
+                        title: "Bad request";
+                        /** @constant */
+                        type: "urn:nmr-api:problem:bad-request";
+                    };
+                };
+            };
+            /** @description HTTP 401. A 401 can reflect signed-request, replay, target, credential-lifecycle, or trusted-edge configuration. Correct client-controlled facts; if those facts are known correct, require operator investigation. Every retry uses a fresh signature and nonce. */
+            401: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    "Nmr-Api-Topology": components["headers"]["NmrApiTopology"];
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @enum {unknown} */
+                        code: "authentication_failed" | "authentication_nonce_reused" | "authentication_window_closed" | "signature_expired" | "signature_created_in_future";
+                        detail: string;
+                        instance: string;
+                        request_id: string;
+                        /** @constant */
+                        status: 401;
+                        /** @constant */
+                        title: "Request authentication failed";
+                        /** @constant */
+                        type: "urn:nmr-api:problem:authentication-failed";
+                    };
+                };
+            };
+            /** @description HTTP 403. Verify the principal's authority and referenced resource before retrying. */
+            403: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    "Nmr-Api-Topology": components["headers"]["NmrApiTopology"];
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @enum {unknown} */
+                        code: "authorization_denied";
+                        detail: string;
+                        instance: string;
+                        request_id: string;
+                        /** @constant */
+                        status: 403;
+                        /** @constant */
+                        title: "Authorization denied";
+                        /** @constant */
+                        type: "urn:nmr-api:problem:authorization-denied";
+                    };
+                };
+            };
+            /** @description HTTP 408. The request body was not delivered before the deadline. The previous nonce is spent; retry the same business request with a fresh signature and fresh nonce. */
+            408: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    "Nmr-Api-Topology": components["headers"]["NmrApiTopology"];
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @enum {unknown} */
+                        code: "request_body_timeout";
+                        detail: string;
+                        instance: string;
+                        request_id: string;
+                        /** @constant */
+                        status: 408;
+                        /** @constant */
+                        title: "Request body timeout";
+                        /** @constant */
+                        type: "urn:nmr-api:problem:request-body-timeout";
+                    };
+                };
+            };
+            /** @description HTTP 414. Reduce the request target before retrying. */
+            414: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    "Nmr-Api-Topology": components["headers"]["NmrApiTopology"];
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @enum {unknown} */
+                        code: "request_path_too_large" | "request_query_too_large";
+                        detail: string;
+                        instance: string;
+                        request_id: string;
+                        /** @constant */
+                        status: 414;
+                        /** @constant */
+                        title: "URI too long";
+                        /** @constant */
+                        type: "urn:nmr-api:problem:uri-too-long";
+                    };
+                };
+            };
+            /** @description HTTP 431. Reduce the request headers before retrying. */
+            431: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    "Nmr-Api-Topology": components["headers"]["NmrApiTopology"];
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @enum {unknown} */
+                        code: "request_header_bytes_too_large" | "request_header_count_too_large";
+                        detail: string;
+                        instance: string;
+                        request_id: string;
+                        /** @constant */
+                        status: 431;
+                        /** @constant */
+                        title: "Request header fields too large";
+                        /** @constant */
+                        type: "urn:nmr-api:problem:request-header-fields-too-large";
+                    };
+                };
+            };
+            /** @description HTTP 500. Retain the request_id and require operator diagnosis. This route performs no domain mutation; retry according to client policy. Every retry uses a fresh signature and nonce. */
+            500: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    "Nmr-Api-Topology": components["headers"]["NmrApiTopology"];
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @enum {unknown} */
+                        code: "internal_error" | "response_validation_failed" | "response_size_limit_exceeded" | "http_route_memory_budget_too_small" | "request_signature_processing_failed" | "upload_finalize_length_mismatch" | "upload_finalize_committed_facts_mismatch" | "upload_finalize_storage_integrity_failed" | "upload_finalize_storage_token_creation_failed" | "upload_finalize_storage_response_invalid" | "upload_finalize_storage_error_json_invalid" | "upload_finalize_storage_error_fields_invalid" | "upload_finalize_storage_error_contract_mismatch" | "upload_finalize_storage_request_invalid" | "job_open_inputs_inconsistent";
+                        detail: string;
+                        instance: string;
+                        request_id: string;
+                        /** @constant */
+                        status: 500;
+                        /** @constant */
+                        title: "Internal server error";
+                        /** @constant */
+                        type: "urn:nmr-api:problem:internal-error";
+                    };
+                };
+            };
+            /** @description HTTP 503. Retain the request_id. If the failure repeats, require operator diagnosis. This route performs no domain mutation; retry according to client policy. Every retry uses a fresh signature and nonce. */
+            503: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    "Nmr-Api-Topology": components["headers"]["NmrApiTopology"];
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @enum {unknown} */
+                        code: "service_unavailable" | "database_schema_mismatch" | "upload_finalize_storage_authorization_rejected" | "stored_analysis_result_inconsistent" | "http_exchange_deadline_exceeded" | "authentication_replay_ledger_unavailable" | "request_signature_verifier_unavailable" | "database_connection_preparation_failed" | "database_executor_quarantined" | "database_work_admission_stopped" | "database_work_slots_exhausted" | "job_create_reference_exhausted" | "job_create_randomness_unavailable" | "job_state_update_randomness_unavailable" | "job_upload_set_randomness_unavailable" | "job_provider_selection_randomness_unavailable" | "description_update_randomness_unavailable" | "job_mutation_clock_behind" | "upload_capability_clock_behind" | "upload_capability_expired_before_commit" | "upload_capability_randomness_unavailable" | "upload_capability_generation_failed" | "job_cancellation_randomness_unavailable" | "job_deletion_randomness_unavailable" | "upload_finalize_randomness_unavailable" | "upload_finalize_clock_behind" | "upload_create_randomness_unavailable" | "upload_create_reference_exhausted" | "project_description_clock_behind" | "upload_description_clock_behind" | "upload_deletion_clock_behind" | "execution_attempt_start_randomness_unavailable" | "execution_attempt_start_reference_exhausted" | "execution_attempt_start_clock_behind" | "execution_attempt_progress_clock_behind" | "execution_attempt_outcome_clock_behind" | "project_list_details_unavailable" | "analysis_kind_list_inactive_selection" | "analysis_kind_list_missing_selection" | "analysis_provider_list_selection_unavailable" | "analysis_provider_list_selection_changed" | "provider_directory_clock_behind" | "provider_execution_attempt_capacity_exhausted" | "http_route_memory_capacity_exhausted" | "authentication_replay_capacity_exhausted" | "upload_finalize_storage_connection_timeout" | "upload_finalize_storage_request_timeout" | "upload_finalize_storage_request_idle_timeout" | "upload_finalize_storage_communication_failed" | "upload_finalize_storage_admission_stopped" | "upload_finalize_storage_slots_exhausted" | "upload_finalize_storage_cleanup_unconfirmed" | "upload_finalize_storage_deadline_exceeded" | "upload_finalize_storage_completed_late" | "database_lock_unavailable" | "database_query_canceled" | "database_idle_transaction_timeout" | "http_exchange_count_exhausted" | "http_exchange_memory_budget_exhausted" | "http_exchange_runtime_not_accepting";
+                        detail: string;
+                        instance: string;
+                        request_id: string;
+                        /** @constant */
+                        status: 503;
+                        /** @constant */
+                        title: "Service unavailable";
+                        /** @constant */
+                        type: "urn:nmr-api:problem:service-unavailable";
+                    } & ({
+                        /** @enum {unknown} */
+                        code?: "service_unavailable" | "database_schema_mismatch" | "upload_finalize_storage_authorization_rejected" | "stored_analysis_result_inconsistent" | "http_exchange_deadline_exceeded" | "authentication_replay_ledger_unavailable" | "request_signature_verifier_unavailable" | "database_connection_preparation_failed" | "database_executor_quarantined" | "database_work_admission_stopped" | "database_work_slots_exhausted" | "job_create_reference_exhausted" | "job_create_randomness_unavailable" | "job_state_update_randomness_unavailable" | "job_upload_set_randomness_unavailable" | "job_provider_selection_randomness_unavailable" | "description_update_randomness_unavailable" | "job_mutation_clock_behind" | "upload_capability_clock_behind" | "upload_capability_expired_before_commit" | "upload_capability_randomness_unavailable" | "upload_capability_generation_failed" | "job_cancellation_randomness_unavailable" | "job_deletion_randomness_unavailable" | "upload_finalize_randomness_unavailable" | "upload_finalize_clock_behind" | "upload_create_randomness_unavailable" | "upload_create_reference_exhausted" | "project_description_clock_behind" | "upload_description_clock_behind" | "upload_deletion_clock_behind" | "execution_attempt_start_randomness_unavailable" | "execution_attempt_start_reference_exhausted" | "execution_attempt_start_clock_behind" | "execution_attempt_progress_clock_behind" | "execution_attempt_outcome_clock_behind" | "project_list_details_unavailable" | "analysis_kind_list_inactive_selection" | "analysis_kind_list_missing_selection" | "analysis_provider_list_selection_unavailable" | "analysis_provider_list_selection_changed" | "provider_directory_clock_behind" | "provider_execution_attempt_capacity_exhausted" | "http_route_memory_capacity_exhausted" | "authentication_replay_capacity_exhausted" | "upload_finalize_storage_connection_timeout" | "upload_finalize_storage_request_timeout" | "upload_finalize_storage_request_idle_timeout" | "upload_finalize_storage_communication_failed" | "upload_finalize_storage_admission_stopped" | "upload_finalize_storage_slots_exhausted" | "upload_finalize_storage_cleanup_unconfirmed" | "upload_finalize_storage_deadline_exceeded" | "upload_finalize_storage_completed_late" | "database_lock_unavailable" | "database_query_canceled" | "database_idle_transaction_timeout";
+                    } | {
+                        /** @constant */
+                        code: "http_exchange_count_exhausted";
+                        /** @constant */
+                        detail: "This server has reached its limit for simultaneous requests. This attempt was rejected before the operation started; it made no changes. Wait briefly, then try again.";
+                    } | {
+                        /** @constant */
+                        code: "http_exchange_memory_budget_exhausted";
+                        /** @constant */
+                        detail: "This server's memory limit for requests prevents it from accepting another request. This attempt was rejected before the operation started; it made no changes. Wait briefly, then try again.";
+                    } | {
+                        /** @constant */
+                        code: "http_exchange_runtime_not_accepting";
+                        /** @constant */
+                        detail: "This server is currently not accepting new requests. This attempt was rejected before the operation started; it made no changes. Try again later.";
+                    });
                 };
             };
         };

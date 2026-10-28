@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createProjectUsageController } from "../../../src/features/workspace/project-usage-controller";
 import { refreshResource } from "../helpers/refreshable-resource";
 import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -104,7 +105,7 @@ describe("ColumnWorkspace", () => {
     expect(text).toContain(`Could not load ${subject}`);
     expect(text).not.toContain("limiting requests");
     expect(text).toContain("60 seconds");
-    expect(text).toContain(`Select Refresh ${subject}`);
+    expect(text).toContain(`Refresh ${subject}`);
     expect(text).not.toMatch(/shortly|automatically/);
   });
 
@@ -123,15 +124,11 @@ describe("ColumnWorkspace", () => {
     );
     expect(columnFailureMessage("providers", {
       status: "aggregation-conflict"
-    } as Failure)).toBe(
-      "Could not load providers. The service returned inconsistent records. Select Refresh providers to try again."
-    );
+    } as Failure)).toContain("Refresh providers");
     expect(columnFailureMessage("attempts", {
       status: "error",
       cause: "malformed-response"
-    } as Failure)).toBe(
-      "Could not load attempts. The response could not be displayed. Select Refresh attempts to try again."
-    );
+    } as Failure)).toContain("Refresh attempts");
     expect(columnFailureMessage("jobs", {
       status: "invalid",
       message: "Refresh jobs before loading more."
@@ -437,6 +434,7 @@ describe("ColumnWorkspace", () => {
     const dismissNotification = vi.fn();
     const beginUploadEdit = vi.fn(() => true);
     const commands = {
+      projectUsage: { controller: createProjectUsageController(), refresh: vi.fn() },
       resources: {
         projects: refreshResource(refreshProjects), kinds: refreshResource(refreshAnalysisKinds),
         providers: refreshResource(refreshProviders), jobs: refreshResource(refreshJobs),

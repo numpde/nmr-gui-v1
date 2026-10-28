@@ -24,6 +24,7 @@ import type { runJobList } from "../../api/job-list";
 import type { runJobRead } from "../../api/job-read";
 import type { runJobProviderSelectionRead } from "../../api/job-provider-selection-read";
 import type { runJobProviderSelectionUpdate } from "../../api/job-provider-selection-update";
+import type { runProjectUsage } from "../../api/project-usage";
 import type { runProjectList } from "../../api/project-list";
 import type {
   ByteBoundedClientSigningDocumentText,
@@ -82,6 +83,7 @@ export type WorkspacePorts = Readonly<{
   runUploadRead: WorkspaceRunner<typeof runUploadRead>;
   runUploadList: WorkspaceRunner<typeof runUploadList>;
   runUploadDeletion: WorkspaceRunner<typeof runUploadDeletion>;
+  runProjectUsage: WorkspaceRunner<typeof runProjectUsage>;
   runProjectList: WorkspaceRunner<typeof runProjectList>;
   runAnalysisKindList: WorkspaceRunner<typeof runAnalysisKindList>;
   runAnalysisProviderList: WorkspaceRunner<typeof runAnalysisProviderList>;

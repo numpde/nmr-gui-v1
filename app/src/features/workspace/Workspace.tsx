@@ -1,5 +1,7 @@
 import { JOB_DELETED_MESSAGE } from "./job-deletion-view";
 import { jobSelectionEditDisabledReason } from "./job-selection-presentation";
+import { createProjectUsageController } from "./project-usage-controller";
+import { createProjectUsageReadCoordinator } from "./coordinators/project-usage-read-coordinator";
 import { createWorkspaceRefreshResources } from "./workspace-refresh-resources";
 import { type CredentialInvitation, CLOSED_INVITATION, subscribeWithoutInvitation } from "./credential-invitation";
 import { uploadDeletionIsBlocked, uploadDescriptionBlocksRead } from "./upload-operation-admission";
@@ -374,6 +376,7 @@ export function Workspace({
   const { state: jobUploadSet, controller: jobUploadSetController } = useJobUploadSetController();
   const { state: uploadDescription, controller: uploadDescriptionController } = useUploadDescriptionController();
   const { state: uploadDownload, controller: uploadDownloadController } = useUploadDownloadController();
+  const [projectUsageController] = useState(createProjectUsageController);
   const { state: selectedUpload, controller: selectedUploadController } = useSelectedUploadController();
   const { state: uploadDeletion, controller: uploadDeletionController } = useUploadDeletionController();
   const { state: uploadTransfer, controller: uploadTransferController } = useUploadTransferController();
@@ -786,6 +789,7 @@ export function Workspace({
       uploadTransferController,
       uploadDeletionController,
       uploadDirectoryController,
+      projectUsageController,
       selectedUploadController,
       uploadDownloadController,
       uploadDescriptionController,
@@ -1129,6 +1133,13 @@ export function Workspace({
     reportDefinitiveFailure: (message) => enqueueOutcomeNotification({
       message: `Upload selection was not saved. ${message}`, tone: "error"
     })
+  });
+  const projectUsageReadCoordinator = createProjectUsageReadCoordinator({
+    controller: projectUsageController, signedRequests, preparer: signedRequestPreparer,
+    runProjectUsage: workspacePorts.runProjectUsage, readScope: readCurrentProjectScope,
+    readCredential: () => credentialImportIsRunning(readCredentialSession().importWorkflow)
+      ? null : readCredentialSession().credential, readApiClient: () => apiClientRef.current,
+    credentialIsUsable: credentialCanSign
   });
   const selectedUploadReadCoordinator = createSelectedUploadReadCoordinator({
     reportIssue: (message) => enqueueOutcomeNotification({ message, tone: "error" }),
@@ -2014,6 +2025,7 @@ export function Workspace({
     Object.values(resources).forEach(resource => resource.dispose());
   }, [resources, apiClient.origin]);
   const workspaceCommands: WorkspaceCommands = {
+    projectUsage: { controller: projectUsageController, ...projectUsageReadCoordinator },
     resources,
     uploads: uploadListReadCoordinator,
     uploadTransfer: {

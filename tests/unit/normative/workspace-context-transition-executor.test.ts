@@ -222,6 +222,7 @@ function makePorts(overrides: MakePortsOverrides = {}): WorkspaceContextTransiti
     uploadDeletionController: { interrupt: vi.fn() },
     uploadDescriptionController: { read: () => ({ status: "idle" }), resetForContext: vi.fn() },
     uploadDownloadController: { interrupt: vi.fn() },
+    projectUsageController: { reset: vi.fn() },
     selectedUploadController: { reset: vi.fn() },
     uploadDirectoryController: { reset: vi.fn() },
     authenticationVerificationController: { reset: vi.fn() },

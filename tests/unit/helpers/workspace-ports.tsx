@@ -103,6 +103,7 @@ function baseTestWorkspacePorts(): WorkspacePorts {
     runUploadDescriptionUpdate: async () => ({ status: "rejected", message: "Not configured" }),
     runUploadDownloadAccess: async () => ({ status: "rejected", message: "Not configured" }),
     openUploadDownload: () => ({ status: "blocked" }),
+    runProjectUsage: async () => unavailablePort("runProjectUsage"),
     runUploadRead: async () => ({ status: "network-error", message: "Upload read not configured in this test." }),
     runUploadList: async () => ({ status: "success", httpStatus: 200, response: { uploads: [], nextCursor: null } }),
     runProjectList: async () => ({

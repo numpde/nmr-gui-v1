@@ -17,6 +17,7 @@ import type { JobListResult } from "../../api/job-list";
 import type { JobReadResult } from "../../api/job-read";
 import type { JobProviderSelectionReadResult } from "../../api/job-provider-selection-read";
 import type { JobProviderSelectionUpdateResult } from "../../api/job-provider-selection-update";
+import type { ProjectUsageResult } from "../../api/project-usage";
 import type { ProjectListResult } from "../../api/project-list";
 import { redactHeaderPreview, redactText } from "../../diagnostics/redaction";
 import { developerSnapshotUrl } from "../../diagnostics/developer-snapshot-url";
@@ -318,6 +319,7 @@ export function developerSnapshotFromResult(
     | JobUploadSetReadResult
     | UploadReadResult
     | UploadListResult
+    | ProjectUsageResult
     | ProjectListResult
     | AnalysisKindListResult
     | AnalysisProviderListResult
@@ -405,6 +407,7 @@ export function developerSnapshotFromReadUpdate(
     | JobUploadSetReadResult
     | UploadReadResult
     | UploadListResult
+    | ProjectUsageResult
     | ProjectListResult
     | AnalysisKindListResult
     | AnalysisProviderListResult

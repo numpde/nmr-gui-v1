@@ -24,6 +24,7 @@ import { runJobList } from "../../api/job-list";
 import { runJobRead } from "../../api/job-read";
 import { runJobProviderSelectionRead } from "../../api/job-provider-selection-read";
 import { runJobProviderSelectionUpdate } from "../../api/job-provider-selection-update";
+import { runProjectUsage } from "../../api/project-usage";
 import { runProjectList } from "../../api/project-list";
 import { importClientSigningJson } from "../../auth/client-signing-credential";
 import {
@@ -61,6 +62,7 @@ export const BROWSER_WORKSPACE_PORTS = Object.freeze({
   runUploadRead,
   runUploadList,
   runUploadDeletion,
+  runProjectUsage,
   runProjectList,
   runAnalysisKindList,
   runAnalysisProviderList,

@@ -32,6 +32,7 @@ export type WorkspaceContextTransitionExecutorPorts = Readonly<{
     uploadDeletionController: Readonly<{ interrupt: () => UploadDeletionRecovery | undefined }>;
     uploadDescriptionController: Readonly<{ read: () => UploadDescriptionState; resetForContext: () => void }>;
     uploadDownloadController: Readonly<{ interrupt: () => void }>;
+    projectUsageController: Readonly<{ reset: () => void }>;
     selectedUploadController: Readonly<{ reset: () => void }>;
     uploadDirectoryController: Readonly<{ reset: () => unknown }>;
     authenticationVerificationController: Readonly<{ reset: () => unknown }>;
@@ -125,6 +126,10 @@ function executeConsequence(
   }
   if (consequence.kind === "interrupt-upload-download") {
     ports.consequenceControllers.uploadDownloadController.interrupt();
+    return;
+  }
+  if (consequence.kind === "reset-project-usage") {
+    ports.consequenceControllers.projectUsageController.reset();
     return;
   }
   if (consequence.kind === "reset-selected-upload") {

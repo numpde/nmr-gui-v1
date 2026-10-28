@@ -13,6 +13,7 @@ import { ColumnJobMembershipFact } from "./ColumnJobMembershipFact";
 import { ColumnJobUploadSet } from "./ColumnJobUploadSet";
 import { ColumnUploadTransfer } from "./ColumnUploadTransfer";
 import { ColumnRefreshButton, ColumnContinuationButton } from "./ColumnCollectionControls";
+import { ProjectUsage } from "./ProjectUsage";
 import { ColumnUploads } from "./ColumnUploads";
 /** Renders live workspace facts in fixed-width columns without owning them. */
 import {
@@ -905,6 +906,9 @@ function ColumnWorkspaceControls({
                   </dd>
                 </DetailFacts>
               )}
+              {snapshot.projectScope.selectedProjectRef === project.projectRef && projectScope !== undefined ?
+                <ProjectUsage key={JSON.stringify(projectScope)} scope={projectScope} controller={commands.projectUsage.controller}
+                  refresh={commands.projectUsage.refresh} disabled={snapshot.signingReadiness !== "ready"} /> : null}
             </InteractiveCard>;
           })}
           <ColumnCollectionState
