@@ -64,7 +64,7 @@ export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel, 
         <DetailCardMetadata>{formatByteCount(state.transfer.reservation.byteLength)}</DetailCardMetadata>
         <UploadUncertainties items={state.transfer.uncertainties?.filter(item => item.failure !== recovery?.failure)} />
         {recovery === undefined ? null : <>
-          {recovery.transfer.publicationConfirmed ? <p>The file transfer previously reported success. This does not confirm finalization.</p> : null}
+          {recovery.transfer.publicationConfirmed ? <p>The file transfer reported success. That alone does not confirm that the Upload is finalized.</p> : null}
           {recovery.retry === "operator" ? <OperatorUploadRecovery recovery={recovery}
             enabled={ready && scope !== undefined && uploadRecoveryMatchesScope(recovery, scope)}
             retry={() => commands.retryAfterDiagnosis(recovery)} /> : <>

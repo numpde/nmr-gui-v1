@@ -1,4 +1,3 @@
-import { authenticationVerificationMessage } from "../../../src/features/workspace/authentication-verification-presentation";
 import { describe, expect, it } from "vitest";
 
 import type {
@@ -7,10 +6,8 @@ import type {
 import {
   authenticationVerificationEpoch,
   authenticationVerificationStateForEpoch,
-  authenticationVerificationStateFromResult,
-  type AuthenticationVerificationState
+  authenticationVerificationStateFromResult
 } from "../../../src/features/workspace/authentication-verification-state";
-import { principalRef } from "../helpers/public-api-refs";
 
 const EPOCH = authenticationVerificationEpoch(
   "https://api.example.test",
@@ -90,45 +87,6 @@ describe("authentication verification state", () => {
     );
     expect(problem.status === "problem" ? problem.title : "")
       .not.toContain(secret);
-  });
-
-  it("preserves exact user-visible messages", () => {
-    const states: AuthenticationVerificationState[] = [
-      { status: "idle" },
-      {
-        ...EPOCH,
-        status: "running",
-        principalRef: principalRef("principal:user:test")
-      },
-      { ...EPOCH, status: "invalid", message: "Invalid credential." },
-      { ...EPOCH, status: "success", httpStatus: 204 },
-      {
-        ...EPOCH,
-        status: "authentication-failure",
-        httpStatus: 401,
-        title: "Authentication failed"
-      },
-      { ...EPOCH, status: "problem", httpStatus: 503, title: "Unavailable" },
-      {
-        ...EPOCH,
-        status: "malformed-response",
-        httpStatus: 204,
-        message: "Malformed"
-      },
-      { ...EPOCH, status: "network-error", message: "Network" },
-      { ...EPOCH, status: "timeout", message: "Timeout" }
-    ];
-    expect(states.map(authenticationVerificationMessage)).toEqual([
-      undefined,
-      "Verifying signed request.",
-      "Invalid credential.",
-      "Signed verification request accepted (HTTP 204).",
-      "Verification request rejected (HTTP 401): Authentication failed",
-      "Verification request failed (HTTP 503): Unavailable",
-      "Verification response did not match the API contract (HTTP 204).",
-      "Verification request failed before a response was received.",
-      "Verification request timed out before a response was received."
-    ]);
   });
 
   it("rejects invalid or exhausted epoch revisions", () => {

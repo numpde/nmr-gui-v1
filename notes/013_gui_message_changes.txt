@@ -222,3 +222,39 @@ Job details cannot be loaded with the current user and Project.
 
 You need a user credential and access to a Project. If you need either, ask the service operator or your Project contact.
 → You need a signing credential and access to a Project. If you need either, ask the service operator or your Project contact.
+
+Signed verification request accepted (HTTP {httpStatus}).
+→ Authentication check passed (HTTP {httpStatus}). Project and operation permissions are checked separately.
+
+Verification request rejected (HTTP {httpStatus}): {title}
+→ Authentication check rejected (HTTP {httpStatus}): {title}
+
+Verification request failed (HTTP {httpStatus}): {title}
+→ Authentication check failed (HTTP {httpStatus}): {title}
+
+Verification response did not match the API contract (HTTP {httpStatus}).
+→ The authentication check returned an unexpected response (HTTP {httpStatus}). If this happens again, contact the service operator.
+
+Verification request failed before a response was received.
+→ A network error prevented us from confirming authentication. Try verifying again.
+
+Verification request timed out before a response was received.
+→ The authentication check timed out without a confirmed result. Try verifying again.
+
+Could not prepare download access. No request was sent. Try Download file again.
+→ The request for download access was not sent. Choose Download file to try again.
+
+Download access could not be confirmed. Try Download file again to request fresh access.
+→ We couldn’t confirm download access. Choose Download file to request access again.
+
+The download could not be handed to your browser. Try Download file again.
+→ We couldn’t confirm that the browser received the download request. Check your browser’s downloads before trying Download file again.
+
+Activate to add your credential. This invitation is available only until you reload or close this page.
+→ Choose Activate to request a credential. Reloading or closing this page clears the invitation from the workspace.
+
+The file transfer previously reported success. This does not confirm finalization.
+→ The file transfer reported success. That alone does not confirm that the Upload is finalized.
+
+Signed requests require an HTTPS API origin.
+→ Signed requests need an HTTPS API address. Ask the service operator to check the API address configured for this workspace.

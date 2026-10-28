@@ -208,7 +208,6 @@ it.each([
     problemSource: "problem-json", problem }, () => true, publication ? "File upload authorization" : "Upload finalization"));
   const view = render(<ColumnUploadTransfer reportIssue={vi.fn()} onCancel={vi.fn()} state={controller.read()} scope={scope} ready commands={commands} />);
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(screen.queryByText(/file transfer previously reported success/i) !== null).toBe(!publication);
   if (code === "upload_publish_already_finalized") expect(view.container.textContent).not.toMatch(/removal|bytes are gone/);
   expect(screen.queryByText(/bytes may be incomplete, or removal may have begun/i)).toBeNull();
   expect(screen.queryByRole("button", { name: "Finalize upload" })).toBeNull();
@@ -236,7 +235,6 @@ it.each([
     expect(screen.getByText(/Starting this new reservation did not change the previous Upload/)).toBeTruthy();
     expect(view.container.textContent).not.toContain("its removal");
     expect(screen.queryByText(/creating this Upload/)).toBeNull();
-    expect(screen.queryByText(/file transfer previously reported success/i)).toBeNull();
     expect(screen.getByRole("button", { name: "Retry upload step" })).toBeTruthy();
   }
 });

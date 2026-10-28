@@ -1,11 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { expect } from "vitest";
 
-/**
- * Returns the exact success message text for a given HTTP status code.
- */
-export const verificationSuccessText = (httpStatus = 204) =>
-  `Signed verification request accepted (HTTP ${httpStatus}).`;
+import { authenticationVerificationMessage } from "../../../src/features/workspace/authentication-verification-presentation";
 
 const authenticationVerificationStatus = () => within(
   screen.getByRole("region", { name: "API authentication" })
@@ -19,10 +15,10 @@ const authenticationVerificationStatusOptional = () => within(
  * Assert that the authentication‑verification status element is present, shows
  * the expected success text.
  */
-export const expectVerificationSuccess = async (httpStatus = 204) => {
+export const expectVerificationSuccess = async () => {
   await waitFor(() => {
     const el = authenticationVerificationStatus();
-    expect(el.textContent).toBe(verificationSuccessText(httpStatus));
+    expect(el.textContent).toBe(authenticationVerificationMessage({ status: "success", httpStatus: 204, apiOrigin: "https://api.example.test", credentialRevision: 0 }));
   });
 };
 

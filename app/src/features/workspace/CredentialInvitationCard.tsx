@@ -15,7 +15,7 @@ export function CredentialInvitationCard({ identity, commands }: Readonly<{
     <DetailCard aria-label="Pending invitation">
       <DetailCardContent>
         <DetailCardHeader><strong>Invitation</strong></DetailCardHeader>
-        <p>Activate to add your credential. This invitation is available only until you reload or close this page.</p>
+        <p>Choose Activate to request a credential. Reloading or closing this page clears the invitation from the workspace.</p>
         <div className="column-workspace__actions">
           <SymbolButton label="Activate" symbol="✓" busy={activating}
             disabled={activating || identity.credentialChangeLocked || identity.importWorkflow.status === "importing"}

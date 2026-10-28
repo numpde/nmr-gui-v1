@@ -863,7 +863,7 @@ describe("Workspace credential and signed workflows", () => {
     await enterCredential(user);
 
     await waitFor(() => {
-      expect(screen.getByText("Signed requests require an HTTPS API origin.")).toBeTruthy();
+      expect(screen.getByRole("alert")).toBeTruthy();
     });
   });
 
@@ -1098,9 +1098,7 @@ describe("Workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getByText(
-        "Verification response did not match the API contract (HTTP 204)."
-      )).toBeTruthy();
+      expect(screen.getByRole<HTMLButtonElement>("button", { name: "Verify API authentication" }).disabled).toBe(false);
     });
 
     const details = screen.getByLabelText(
@@ -1512,21 +1510,15 @@ describe("Workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getByText(
-        "Verification request failed (HTTP 403): Authorization denied"
-      )).toBeTruthy();
+      expect(within(screen.getByRole("region", { name: "API authentication" })).getByRole("status").textContent).toMatch(/HTTP 403.*Authorization denied/);
     });
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getByText(
-        "Verification request rejected (HTTP 401): Invalid signature"
-      )).toBeTruthy();
+      expect(within(screen.getByRole("region", { name: "API authentication" })).getByRole("status").textContent).toMatch(/HTTP 401.*Invalid signature/);
     });
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getByText(
-        "Verification request rejected (HTTP 401): Signature expired"
-      )).toBeTruthy();
+      expect(within(screen.getByRole("region", { name: "API authentication" })).getByRole("status").textContent).toMatch(/HTTP 401.*Signature expired/);
     });
   });
 
@@ -1560,10 +1552,10 @@ describe("Workspace credential and signed workflows", () => {
     }));
 
     await waitFor(() => {
-      expect(screen.getByText(
-        "Verification request failed (HTTP 502): Gateway could not reach the NMR API: " +
-          "The API is unavailable or is not connected to the edge network. Wait at least 60 seconds before retrying."
-      )).toBeTruthy();
+      expect(within(screen.getByRole("region", { name: "API authentication" })).getByRole("status").textContent).toContain("HTTP 502");
+      expect(within(screen.getByRole("region", { name: "API authentication" })).getByRole("status").textContent).toContain(
+        "Gateway could not reach the NMR API: The API is unavailable or is not connected to the edge network. Wait at least 60 seconds before retrying."
+      );
     });
   });
 

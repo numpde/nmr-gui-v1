@@ -6,9 +6,9 @@ export function uploadDownloadFailure(stage: "blocked" | "open" | "prepare" | "a
   const messages = {
     blocked: "The download tab was blocked. Allow pop-ups for this site, then try Download file again.",
     open: "The download tab could not open. Try Download file again.",
-    prepare: "Could not prepare download access. No request was sent. Try Download file again.",
-    authorize: "Download access could not be confirmed. Try Download file again to request fresh access.",
-    handoff: "The download could not be handed to your browser. Try Download file again."
+    prepare: "The request for download access was not sent. Choose Download file to try again.",
+    authorize: "We couldn’t confirm download access. Choose Download file to request access again.",
+    handoff: "We couldn’t confirm that the browser received the download request. Check your browser’s downloads before trying Download file again."
   };
   return { status: "failed" as const, message: messages[stage] };
 }
