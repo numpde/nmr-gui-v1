@@ -11,16 +11,16 @@ export function authenticationVerificationMessage(
     case "invalid":
       return verification.message;
     case "success":
-      return `Authentication check passed (HTTP ${verification.httpStatus}). Project and operation permissions are checked separately.`;
+      return `Authentication succeeded for this request (HTTP ${verification.httpStatus}). Other operations still require their own permissions.`;
     case "authentication-failure":
-      return `Authentication check rejected (HTTP ${verification.httpStatus}): ${verification.title}`;
+      return `This request did not pass the authentication check (HTTP ${verification.httpStatus}): ${verification.title}`;
     case "problem":
-      return `Authentication check failed (HTTP ${verification.httpStatus}): ${verification.title}`;
+      return `The authentication check failed (HTTP ${verification.httpStatus}): ${verification.title}`;
     case "malformed-response":
       return `The authentication check returned an unexpected response (HTTP ${verification.httpStatus}). If this happens again, contact the service operator.`;
     case "network-error":
       return "A network error prevented us from confirming authentication. Try verifying again.";
     case "timeout":
-      return "The authentication check timed out without a confirmed result. Try verifying again.";
+      return "We could not confirm authentication before the timeout. Try verifying again.";
   }
 }
