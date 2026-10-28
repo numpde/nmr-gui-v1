@@ -33,7 +33,7 @@ export const METADATA_LABELS = {
   apiOrigin: "API origin",
   signedBy: "Signed by",
   recoveryProject: "Recovery Project",
-  recoveryUser: "Recovery user",
+  recoveryUser: "Recovery account",
   specificationFingerprint: "Specification fingerprint",
 } as const;
 

@@ -63,7 +63,7 @@ for (const browserType of workspaceBrowsers) {
         if (response.url().startsWith(`${origin}/assets/`) && /\.(js|css)$/.test(response.url())) assets.push(response);
       });
       await page.goto(`${origin}/v1b`, { waitUntil: "domcontentloaded" });
-      await page.getByRole("heading", { name: "Users", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "Credentials", exact: true }).waitFor();
       const readyMs = await page.evaluate(() => performance.now());
       await page.waitForLoadState("networkidle");
       assert.ok(assets.length > 0);

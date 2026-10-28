@@ -247,7 +247,7 @@ export const SigningPanel = forwardRef<
             </div>
           )}
           <label className="field" htmlFor="credential-file">
-            <span>API user signing credential JSON</span>
+            <span>API signing credential JSON</span>
             <input
               id="credential-file"
               ref={fileInputRef}

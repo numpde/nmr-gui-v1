@@ -186,7 +186,7 @@ describe("SigningPanel", () => {
     const file = new File(["{}"], "credential.json", {
       type: "application/json"
     });
-    fireEvent.change(screen.getByLabelText("API user signing credential JSON"), {
+    fireEvent.change(screen.getByLabelText("API signing credential JSON"), {
       target: { files: [file] }
     });
     fireEvent.change(screen.getByLabelText("Use a credential"), {
@@ -297,7 +297,7 @@ describe("SigningPanel", () => {
       actions={panelActions()}
     />);
     const input = screen.getByLabelText(
-      "API user signing credential JSON"
+      "API signing credential JSON"
     ) as HTMLInputElement;
     Object.defineProperty(input, "value", {
       configurable: true,

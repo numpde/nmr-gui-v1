@@ -1396,7 +1396,7 @@ describe("ColumnWorkspace", () => {
     view.rerender(
       <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
     );
-    const users = screen.getByRole("region", { name: "Users" });
+    const users = screen.getByRole("region", { name: "Credentials" });
     const activeUser = within(users).getByRole("button", {
       name: `Show projects for ${principal}`
     });
@@ -1663,7 +1663,7 @@ describe("ColumnWorkspace", () => {
     });
     expect(resultLink.contains(copyResultReference)).toBe(false);
     const headerActions = [
-      screen.getByRole("button", { name: "Add user" }),
+      screen.getByRole("button", { name: "Add credential" }),
       screen.getByRole("button", { name: "Add job" }),
       ...screen.getAllByRole("button", { name: /^Refresh / })
     ];
@@ -1956,7 +1956,7 @@ describe("ColumnWorkspace", () => {
       />
     );
     const openAddUserButton = screen.getByRole<HTMLButtonElement>("button", {
-      name: "Add user"
+      name: "Add credential"
     });
     expect(openAddUserButton.disabled).toBe(true);
     const listedUpload = `upload:sha256:${"e".repeat(64)}`;
@@ -2731,7 +2731,7 @@ describe("ColumnWorkspace", () => {
         commands={commands}
       />
     );
-    const currentUsers = screen.getByRole("region", { name: "Users" });
+    const currentUsers = screen.getByRole("region", { name: "Credentials" });
     expect(within(currentUsers).getByRole<HTMLButtonElement>("button", {
       name: `Show projects for ${principal}`
     }).disabled).toBe(false);

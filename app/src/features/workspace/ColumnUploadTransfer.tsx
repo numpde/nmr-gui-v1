@@ -32,7 +32,7 @@ const FORGET_UPLOAD_RECOVERY_MESSAGE = "Forget local upload recovery clears this
  * @displayWhen A file transfer has retained recovery and displays the original API, user and Project.
  * @evidence Resumption matches API origin, principal and Project, not credential revision; the selected File is held in memory and is not restored on reload.
  */
-const UPLOAD_RECOVERY_CONTEXT_MESSAGE = "Resume with a credential for the listed user, using the listed API and Project. Keep this tab open without reloading to retain the file selection.";
+const UPLOAD_RECOVERY_CONTEXT_MESSAGE = "Resume with a credential for the account shown under Signed by, using the listed API and Project. Keep this tab open without reloading to retain the file selection.";
 
 /**
  * @displayWhen The upload form offers file selection and drag-and-drop input.

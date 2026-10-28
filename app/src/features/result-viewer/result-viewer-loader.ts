@@ -56,7 +56,7 @@ export async function prepareResultViewerReads(
   } catch {
     return {
       status: "error",
-      message: "This page could not read the saved user credential from browser storage. Allow storage for this site, then retry."
+      message: "This page could not read the saved credential from browser storage. Allow storage for this site, then retry."
     };
   }
   const matches = remembered.credentials.filter((candidate) =>
@@ -67,7 +67,7 @@ export async function prepareResultViewerReads(
     return {
       status: "error",
       message: matches.length === 0
-        ? "The requested credential is not saved for this API. Open the workspace and import this user's credential, then retry."
+        ? "The requested credential is not saved for this API. Open the workspace and import the credential requested by this link, then retry."
         : "More than one saved credential matches this link."
     };
   }

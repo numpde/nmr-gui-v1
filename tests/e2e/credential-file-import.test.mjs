@@ -80,7 +80,7 @@ for (const browserType of workspaceBrowsers) {
       await submit.click();
       await page.getByRole("button", { name: "Show projects for principal:user:typed", exact: true }).waitFor();
 
-      await page.getByRole("button", { name: "Add user", exact: true }).click();
+      await page.getByRole("button", { name: "Add credential", exact: true }).click();
       const pasted = credentialText("principal:user:pasted");
       const halfway = Math.floor(pasted.length / 2);
       await input.fill(pasted.slice(0, halfway));

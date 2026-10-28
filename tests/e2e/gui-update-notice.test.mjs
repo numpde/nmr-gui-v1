@@ -72,7 +72,7 @@ for (const browserType of workspaceBrowsers) {
       assert.equal(await page.locator('[data-tone="info"]').count(), 0);
       const initialUrl = page.url();
       const input = page.getByRole("textbox", { name: "Use a credential", exact: true });
-      await page.getByRole("button", { name: "Add user", exact: true }).click();
+      await page.getByRole("button", { name: "Add credential", exact: true }).click();
       await input.fill("Unsaved replacement draft");
       current = { ...loaded, sourceCommit: "b".repeat(40) };
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));

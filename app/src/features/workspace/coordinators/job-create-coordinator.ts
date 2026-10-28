@@ -561,7 +561,7 @@ export function createJobCreateCoordinator(
     ) {
       controller.recordCommittedReadFailure(
         running,
-        "Job details cannot be loaded with the current user and Project."
+        "Job details cannot be loaded with the current credential and Project."
       );
       return true;
     }

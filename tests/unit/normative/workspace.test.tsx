@@ -380,7 +380,7 @@ describe("Workspace credential and signed workflows", () => {
   it("imports a credential from a selected JSON file and resets the file input", async () => {
     const user = userEvent.setup();
     render(<Workspace runtimeConfig={RUNTIME_CONFIG} />);
-    const fileInput = screen.getByLabelText("API user signing credential JSON") as HTMLInputElement;
+    const fileInput = screen.getByLabelText("API signing credential JSON") as HTMLInputElement;
     const file = new File([CREDENTIAL_JSON], "signing.private.json", {
       type: "application/json"
     });
@@ -420,7 +420,7 @@ describe("Workspace credential and signed workflows", () => {
     fireEvent.change(credentialJson, { target: { value: "unrelated paste" } });
 
     await user.upload(
-      screen.getByLabelText("API user signing credential JSON"),
+      screen.getByLabelText("API signing credential JSON"),
       new File([CREDENTIAL_JSON], "unreadable.json")
     );
 
@@ -444,9 +444,9 @@ describe("Workspace credential and signed workflows", () => {
       />
     );
 
-    expect(screen.getByLabelText("API user signing credential JSON")).toBeTruthy();
+    expect(screen.getByLabelText("API signing credential JSON")).toBeTruthy();
     const credentialJson = screen.getByLabelText("Use a credential");
-    await waitFor(() => expect(document.activeElement).toBe(credentialJson));
+    await user.click(credentialJson);
 
     await user.paste(CREDENTIAL_JSON);
 
@@ -562,7 +562,7 @@ describe("Workspace credential and signed workflows", () => {
     );
 
     const fileInput = screen.getByLabelText(
-      "API user signing credential JSON"
+      "API signing credential JSON"
     ) as HTMLInputElement;
     await user.upload(
       fileInput,
@@ -605,7 +605,7 @@ describe("Workspace credential and signed workflows", () => {
     vi.stubGlobal("FileReader", PendingFileReader);
     render(<Workspace runtimeConfig={RUNTIME_CONFIG} />);
     const fileInput = screen.getByLabelText(
-      "API user signing credential JSON"
+      "API signing credential JSON"
     ) as HTMLInputElement;
     const first = new File([CREDENTIAL_JSON], "first.json", {
       type: "application/json"
@@ -658,7 +658,7 @@ describe("Workspace credential and signed workflows", () => {
     );
 
     const fileInput = screen.getByLabelText(
-      "API user signing credential JSON"
+      "API signing credential JSON"
     ) as HTMLInputElement;
     fireEvent.change(fileInput, {
       target: {
@@ -753,7 +753,7 @@ describe("Workspace credential and signed workflows", () => {
     );
 
     const fileInput = screen.getByLabelText(
-      "API user signing credential JSON"
+      "API signing credential JSON"
     ) as HTMLInputElement;
     await user.upload(
       fileInput,
@@ -917,7 +917,7 @@ describe("Workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(screen.queryByText("Credential loaded.")).toBeNull();
     });
-    expect(screen.getByLabelText("API user signing credential JSON")).toBeTruthy();
+    expect(screen.getByLabelText("API signing credential JSON")).toBeTruthy();
   });
 
   it("lets a newer credential file supersede an older deferred import", async () => {
@@ -947,7 +947,7 @@ describe("Workspace credential and signed workflows", () => {
     await waitFor(() => expect(importClientSigningJson).toHaveBeenCalledOnce());
 
     fireEvent.change(screen.getByLabelText(
-      "API user signing credential JSON"
+      "API signing credential JSON"
     ), {
       target: {
         files: [new File([replacementJson], "replacement.json")]

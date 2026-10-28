@@ -255,7 +255,7 @@ function userLoadingLabel(
 ): string | null {
   switch (identity.persistence.status) {
     case "checking":
-      return "Loading users.";
+      return "Loading credentials.";
     default:
       return null;
   }

@@ -470,7 +470,7 @@ function preHandoffFailureMessages(): Readonly<{
   retry: string;
 }> {
   return {
-    initial: "The selected Job or signing credential changed, or a user import started, before the cancellation was sent. No request was sent. Refresh jobs and start again.",
-    retry: "The earlier cancellation remains unconfirmed. Its retry was not sent because the selected Job or signing credential changed, or a user import started."
+    initial: "The selected Job or signing credential changed, or a credential import started, before the cancellation was sent. No request was sent. Refresh jobs and start again.",
+    retry: "The earlier cancellation remains unconfirmed. Its retry was not sent because the selected Job or signing credential changed, or a credential import started."
   };
 }

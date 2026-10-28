@@ -81,7 +81,7 @@ export function ColumnJobCancellation({
               className="column-workspace__state-label"
               id="column-job-cancellation-confirmation-status"
             >
-              The job, selected user, or API address changed. Press Escape or
+              The job, selected credential, or API address changed. Press Escape or
               click elsewhere, then try again.
             </span>
           ) : null}
@@ -252,8 +252,8 @@ function cancellationResumeBlockMessage(
       : `restore API origin ${view.restoreApiOrigin}`,
     view.restoreActorRef === null
       ? null
-      : `select or add ${view.restoreActorRef}`,
-    view.addingUser ? "finish or cancel adding the user" : null
+      : `choose a credential matching ${view.restoreActorRef}`,
+    view.addingUser ? "finish or cancel adding the credential" : null
   ].filter((requirement): requirement is string => requirement !== null);
   const last = requirements.pop();
   const joined = requirements.length === 0

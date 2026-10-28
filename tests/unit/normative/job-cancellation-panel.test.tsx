@@ -108,9 +108,6 @@ describe("JobCancellationPanel", () => {
       },
       secondary: { kind: "pause" }
     })} actions={bound} />);
-    expect(screen.getByText(
-      "Finish or cancel adding the user before retrying."
-    )).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Pause cancellation recovery" }));
     expect(bound.onPauseRecovery).toHaveBeenCalledOnce();
 

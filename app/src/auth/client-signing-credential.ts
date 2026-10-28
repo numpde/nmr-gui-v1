@@ -33,7 +33,7 @@ const ERROR_REASONS = {
   "invalid-json":
     "The credential text is not valid JSON. Ask the sender for the complete JSON document.",
   "unsupported-schema":
-    "This credential document has an unsupported schema. This workspace accepts v1 and v2 user signing credentials. Ask the sender to check the document format.",
+    "This credential document has an unsupported schema. This workspace accepts v1 and v2 signing credentials. Ask the sender to check the document format.",
   "invalid-document":
     "Required credential fields are missing or invalid. Ask the sender to check the credential document.",
   "malformed-pem":

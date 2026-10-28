@@ -148,7 +148,7 @@ describe("Workspace credential storage", () => {
       "button",
       { name: "Show projects for principal:user:test-user" }
     );
-    const users = screen.getByRole("region", { name: "Users" });
+    const users = screen.getByRole("region", { name: "Credentials" });
     expect(within(users).queryByRole("status")).toBeNull();
     expect(addedUserCard.disabled).toBe(false);
     releaseRemember();
@@ -208,7 +208,7 @@ describe("Workspace credential storage", () => {
     expect(within(notifications).getByText(
       /browser retention could not be confirmed/
     )).toBeTruthy();
-    expect(within(screen.getByRole("region", { name: "Users" }))
+    expect(within(screen.getByRole("region", { name: "Credentials" }))
       .queryByRole("alert")).toBeNull();
     expect(store.current()).toBeNull();
     await user.click(screen.getByRole("button", {
@@ -285,7 +285,7 @@ describe("Workspace credential storage", () => {
     const rememberedUserCard = await screen.findByRole<HTMLButtonElement>(
       "button", { name: "Show projects for principal:user:other-user" }
     );
-    const usersColumn = screen.getByRole("region", { name: "Users" });
+    const usersColumn = screen.getByRole("region", { name: "Credentials" });
     const userOrder = () => within(usersColumn).getAllByRole("button", {
       name: /^Show projects for /
     }).map((button) => button.getAttribute("aria-label"));
@@ -402,7 +402,7 @@ describe("Workspace credential storage", () => {
     await waitFor(() => expect(store.port.read).toHaveBeenCalledOnce());
 
     fireEvent.change(screen.getByLabelText(
-      "API user signing credential JSON"
+      "API signing credential JSON"
     ), {
       target: {
         files: [new File([CREDENTIAL_JSON], "credential.json")]

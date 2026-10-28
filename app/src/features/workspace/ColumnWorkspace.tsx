@@ -506,7 +506,7 @@ export const ColumnWorkspaceView = forwardRef<
             actions={(
               <SymbolButton
                 ref={addCredentialButtonRef}
-                label="Add user"
+                label="Add credential"
                 symbol="+"
                 busy={false}
                 disabled={

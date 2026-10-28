@@ -429,9 +429,9 @@ function columnJobCreateBlockedMessage(
 ): string {
   switch (reason) {
     case "credential-import":
-      return "Finish or cancel adding the user first.";
+      return "Finish or cancel adding the credential first.";
     case "credential-required":
-      return "Add or select a user. Signed requests also require an HTTPS API address.";
+      return "Add or select a credential. Signed requests also require an HTTPS API address.";
     case "project-loading":
       return "Wait for projects to finish loading.";
     case "project-required":

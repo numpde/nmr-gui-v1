@@ -134,7 +134,7 @@ export function panelJobCreateBlockedMessage(
 ): string {
   switch (reason) {
     case "credential-import":
-      return "Finish or cancel adding the user before creating a Job.";
+      return "Finish or cancel adding the credential before creating a Job.";
     case "credential-required":
       return JOB_CREATE_CREDENTIAL_REQUIRED_MESSAGE;
     case "project-loading":

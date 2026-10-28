@@ -348,7 +348,7 @@ function CancellationAttempt({
           ) : null}
           {view.resume.kind === "blocked" && view.resume.addingUser ? (
             <p role="status">
-              Finish or cancel adding the user to resume this cancellation.
+              Finish or cancel adding the credential to resume this cancellation.
             </p>
           ) : null}
                     <SymbolButton

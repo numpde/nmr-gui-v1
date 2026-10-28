@@ -33,7 +33,7 @@ async function qualifyUnavailableStorage({ browser, origin, credentialText, jobR
     const error = viewer.getByRole("alert");
     await error.waitFor();
     console.log("Result credential-storage failure:", await error.innerText());
-    assert.match(await error.innerText(), /could not read the saved user credential/);
+    assert.match(await error.innerText(), /could not read the saved credential/);
     assert.equal(await viewer.getByRole("link", { name: "Open workspace", exact: true }).getAttribute("href"), "/");
     assert.equal(reads.filter(read => read.page === viewer).length, 0,
       "A viewer without credential storage must not send Job or result requests.");

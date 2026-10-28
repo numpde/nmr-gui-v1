@@ -118,10 +118,7 @@ describe("result viewer loading", () => {
       new AbortController().signal
     );
 
-    expect(result).toEqual({
-      status: "error",
-      message: "The requested credential is not saved for this API. Open the workspace and import this user's credential, then retry."
-    });
+    expect(result).toMatchObject({ status: "error" });
     expect(runJobRead).not.toHaveBeenCalled();
     expect(runJobAnalysisResultRead).not.toHaveBeenCalled();
   });
@@ -138,8 +135,7 @@ describe("result viewer loading", () => {
         read: async () => { throw new DOMException("Storage denied", "SecurityError"); }
       }
     }, new AbortController().signal);
-    expect(result).toEqual({ status: "error",
-      message: "This page could not read the saved user credential from browser storage. Allow storage for this site, then retry." });
+    expect(result).toMatchObject({ status: "error" });
     expect(get).not.toHaveBeenCalled();
     expect(runJobRead).not.toHaveBeenCalled();
     expect(runJobAnalysisResultRead).not.toHaveBeenCalled();

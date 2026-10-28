@@ -40,7 +40,7 @@ const ATTACHMENT_RECOVERY_SAVE_MESSAGE = "Choose Edit upload selection to review
  * @displayWhen The user opens recovery details before another attachment change.
  * @evidence Readback requires matching API, principal, Project and Job; it returns current membership, not an earlier receipt or proof of file-byte availability.
  */
-const ATTACHMENT_RECOVERY_READ_MESSAGE = "Check that this workspace uses the API shown here. Choose a credential for the listed user, then select this Project and Job. Choose Load upload selection to read the Job’s current attachment list before making changes.";
+const ATTACHMENT_RECOVERY_READ_MESSAGE = "Check that this workspace uses the API shown here. Choose a credential for the account shown under Signed by, then select this Project and Job. Choose Load upload selection to read the Job’s current attachment list before making changes.";
 
 type Props = Readonly<{
   job: SelectedJob | undefined;

@@ -2,7 +2,7 @@
 import { relative, resolve } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { duplicateMessageFindings, formatMessageFindings, htmlMessageInventory, inspectApplicationMessages, inspectUserMessages } from "./user-message-policy";
+import { duplicateMessageFindings, formatMessageFindings, htmlMessageInventory, htmlReaderTerminologyFindings, readerTerminologyFindings, inspectApplicationMessages, inspectUserMessages } from "./user-message-policy";
 
 const APP_ROOT = process.cwd();
 const FIXTURE_ROOT = "/message-policy/src";
@@ -46,6 +46,17 @@ const explanation = "The request outcome is unknown because the connection close
 
 // This is a declared mutation benchmark, not an estimate of recall for unbounded semantic violations.
 const mutations: readonly Mutation[] = [
+  { name: "punctuated callback prose", guideline: "reader terminology", rule: "reader-terminology", sources: { "message.ts": 'function consume(message: string) {} consume("[User] credential is unavailable.");' } },
+  { name: "interpolated callback prose", guideline: "reader terminology", rule: "reader-terminology", sources: { "message.ts": 'function consume(message: string) {} consume(`${reference}: user credential unavailable.`);' } },
+  { name: "exception map prose", guideline: "reader terminology", rule: "reader-terminology", sources: { "import.ts": 'const ERROR_REASONS = { unsupported: "The user credential is unsupported." }; consume(ERROR_REASONS);' } },
+  { name: "callback prose", guideline: "reader terminology", rule: "reader-terminology", sources: { "service.ts": 'function consume(message: string) {} consume("A user import started.");' } },
+  { name: "third-person reader", guideline: "reader terminology", rule: "reader-terminology", sources: { "Panel.tsx": "<p>The user can retry.</p>" } },
+  { name: "accessible action", guideline: "reader terminology", rule: "reader-terminology", sources: { "Panel.tsx": "<button aria-label=\"Add User\" />" } },
+  { name: "uppercase plural", guideline: "reader terminology", rule: "reader-terminology", sources: { "Panel.tsx": "<h2>USERS</h2>" } },
+  { name: "possessive reader", guideline: "reader terminology", rule: "reader-terminology", sources: { "Panel.tsx": "<p>Choose this user's credential.</p>" } },
+  { name: "word split by JSX", guideline: "reader terminology", rule: "reader-terminology", sources: { "Panel.tsx": "<p>Use<em>r</em></p>" } },
+  { name: "template reader", guideline: "reader terminology", rule: "reader-terminology", sources: { "Panel.tsx": "<p>{`Select a user for ${reference}.`}</p>" } },
+  { name: "startup reader", guideline: "reader terminology", rule: "reader-terminology", sources: { "startup.js": "document.body.textContent = \"The user must reload.\";" } },
   { name: "copied sentence", guideline: "reuse", rule: "duplicate-copy", sources: duplicate('<p>The request could not be completed.</p>', '<p>The request could not be completed.</p>') },
   { name: "copied short label", guideline: "reuse", rule: "duplicate-copy", sources: duplicate('<button>Retry</button>', '<button>Retry</button>') },
   { name: "copied accessible name", guideline: "reuse", rule: "duplicate-copy", sources: duplicate('<button aria-label="Retry loading attempts" />', '<button aria-label="Retry loading attempts" />') },
@@ -125,6 +136,9 @@ describe("GUI message guidelines", () => {
       "ToneA.ts": 'ports.reportIssue("Only the first message.", "error");',
       "ToneB.ts": 'ports.reportIssue("Only the second message.", "error");',
       "Plural.ts": 'function firstMessage(n) { return `First resource${n === 1 ? "" : "s"}`; } function secondMessage(n) { return `Second resource${n === 1 ? "" : "s"}`; } consume(firstMessage(1), secondMessage(2));',
+      "Opaque.tsx": 'export const Opaque = () => <code>principal:user:example</code>;',
+      "Registry.ts": 'const registry = { "User settings": internalHandler }; consume(registry);',
+      "Identity.tsx": 'const user = { name: "principal:user:example" }; export const Identity = () => <p>{user.name}</p>;',
       "ServiceText.tsx": 'export const ServiceText = ({ response }) => <p>{response.providerFailure.message}</p>;',
       "Explanation.tsx": `/**\n * @displayWhen A request completed without acknowledgement.\n * @evidence The client knows only that confirmation was not received.\n */\nexport const Explanation = () => <p>${explanation}</p>;`,
       "explanation-presentation.ts": `/**\n * @displayWhen The request outcome has no acknowledgement.\n * @evidence Only the missing response is known.\n */\nfunction explanationMessage() { return "${explanation} Different operation."; } consume(explanationMessage());`
@@ -147,6 +161,13 @@ describe("GUI message guidelines", () => {
   it("includes static HTML and detects duplicate wording across HTML and application code", () => {
     const html = htmlMessageInventory([{ file: "about.html", content: '<p>The workspace could not start.</p><script>const text = "Ignore script content";</script>' }],
       (content) => new DOMParser().parseFromString(content, "text/html"));
+    const readerCopy = htmlMessageInventory([{ file: "index.html", content: '<p>A <em>user</em> can retry.</p><img alt="Users" />' }],
+      (content) => new DOMParser().parseFromString(content, "text/html"));
+    expect(readerTerminologyFindings(readerCopy).map(({ rule }) => rule)).toEqual(["reader-terminology", "reader-terminology"]);
+    expect(htmlReaderTerminologyFindings([{ file: "split.html", content: '<p>Use<em>r</em></p><p>u<span>ser</span></p><code>principal:user:example</code>' }],
+      (content) => new DOMParser().parseFromString(content, "text/html")).map(({ rule }) => rule)).toEqual(["reader-terminology", "reader-terminology"]);
+    expect(htmlReaderTerminologyFindings([{ file: "boundaries.html", content: '<p>Use<code>x</code>r</p><p>Use<br>r</p><div>Use<div>r</div></div>' }],
+      (content) => new DOMParser().parseFromString(content, "text/html"))).toEqual([]);
     const code = inspectFixture({ "Panel.tsx": '<p>The workspace could not start.</p>' });
     expect(html.map(({ text }) => text)).toEqual(["The workspace could not start."]);
     expect(duplicateMessageFindings([...html, ...code.inventory])).toHaveLength(1);

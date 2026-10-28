@@ -279,7 +279,7 @@ export function createJobDescriptionUpdateCoordinator(
       if (!currentAuthorityMatches(admission, preparing)) {
         const failure = controller.recordPreparationFailure(
           preparing,
-          "The selected Job or signing credential changed, or a user import started, before the description update was sent. No request was sent."
+          "The selected Job or signing credential changed, or a credential import started, before the description update was sent. No request was sent."
         );
         if (failure === undefined) {
           throw new Error("Description preparation lost its active candidate.");

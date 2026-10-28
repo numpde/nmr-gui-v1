@@ -160,7 +160,7 @@ function selectedActionView({
     return Object.freeze({
       kind: "blocked-by-credential-import",
       message:
-        "Finish or cancel adding the user before cancelling this Job."
+        "Finish or cancel adding the credential before cancelling this Job."
     });
   }
   return Object.freeze({ kind: "empty" });

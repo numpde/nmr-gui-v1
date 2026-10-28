@@ -1,12 +1,12 @@
 import { RESOURCE_LABELS } from "../../ui/resource-presentation";
 export const WORKSPACE_COLUMN_DEFINITIONS = {
   users: {
-    title: "Users",
-    description: "A project can have multiple users, each with a role in that project. Selecting a user uses their credential for subsequent project work."
+    title: "Credentials",
+    description: "Choose a credential to sign requests and work in Projects you have access to."
   },
   projects: {
     title: "Projects",
-    description: "A project groups related jobs and can be shared with other users."
+    description: "A project groups related jobs and can be shared with other accounts."
   },
   analyses: {
     title: "Analyses",

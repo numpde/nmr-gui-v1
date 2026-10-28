@@ -172,7 +172,7 @@ const READ_PORT_FAILURE = "Provider selection could not be loaded.";
 const UPDATE_PREPARATION_FAILURE =
   "Provider selection could not be prepared. No request was sent.";
 const UPDATE_AUTHORITY_FAILURE =
-  "The selected Job or signing credential changed, or a user import started, before the provider selection update was sent. No request was sent.";
+  "The selected Job or signing credential changed, or a credential import started, before the provider selection update was sent. No request was sent.";
 const UPDATE_PORT_FAILURE =
   "The API may have received the provider selection update, but no outcome was received. The provider selection may already have changed. Load the current provider selection before making another change.";
 const UPDATE_PORT_FAILURE_EVIDENCE =

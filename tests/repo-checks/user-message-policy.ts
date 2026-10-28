@@ -151,6 +151,27 @@ function feature(file: string): string | undefined {
   return /(?:^|\/)features\/([^/]+)\//.exec(file)?.[1];
 }
 
+function hasReaderTerminology(text: string): boolean {
+  // Protocol references and URLs are values, even when authored literally in a display.
+  return /\busers?\b/i.test(text.replace(/\b[a-z][a-z0-9+.-]*:[^\s<>"']+/g, ""));
+}
+
+function supplementaryReaderCopy(node: ts.Node, checker: ts.TypeChecker): boolean {
+  let child = node;
+  for (let parent = node.parent; parent !== undefined; child = parent, parent = parent.parent) {
+    if (ts.isTypeNode(parent)) return false;
+    if (ts.isPropertyAssignment(parent) && parent.name === child) return false;
+    if (ts.isVariableDeclaration(parent)) return /(?:ERROR_REASONS|FAILURES?)$/.test(parent.name.getText());
+    if (ts.isCallExpression(parent)) {
+      const index = parent.arguments.findIndex(argument => argument === child);
+      const parameter = checker.getResolvedSignature(parent)?.parameters[index];
+      return parameter !== undefined && contentNames.test(parameter.name);
+    }
+    if (ts.isStatement(parent) || ts.isFunctionLike(parent)) return false;
+  }
+  return false;
+}
+
 /** Finds mechanically visible copy and ownership risks. Review findings require context; they are not semantic proof. */
 export function inspectUserMessages(program: ts.Program, files: readonly string[]): {
   inventory: UserMessage[];
@@ -166,7 +187,7 @@ export function inspectUserMessages(program: ts.Program, files: readonly string[
   const references = new Map<ts.Symbol, Set<string>>();
   const add = (rule: string, node: ts.Node, detail: string): void => {
     const source = node.getSourceFile();
-    findings.push({ rule, kind: rule === "copy-in-type" || rule === "copy-in-control" ? "violation" : "review", file: source.fileName,
+    findings.push({ rule, kind: rule === "copy-in-type" || rule === "copy-in-control" || rule === "reader-terminology" ? "violation" : "review", file: source.fileName,
       line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, detail });
   };
   for (const source of sources) {
@@ -179,6 +200,10 @@ export function inspectUserMessages(program: ts.Program, files: readonly string[
           consumers.add(source.fileName);
           references.set(symbol, consumers);
         }
+      }
+      if ((ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) && !visibleLiteral(node, checker) &&
+        supplementaryReaderCopy(node, checker) && hasReaderTerminology(literalText(node))) {
+        add("reader-terminology", node, "Address the reader directly or name the credential, account or signing identity instead of user/users.");
       }
       if (visibleLiteral(node, checker)) {
         const text = literalText(node);
@@ -284,7 +309,7 @@ export function inspectUserMessages(program: ts.Program, files: readonly string[
     if (symbol !== undefined && consumers.length === 0) add("unused-copy", node, "The message has no source consumer.");
   }
   const inventory = definitions.map(({ message }) => message).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
-  findings.push(...duplicateMessageFindings(inventory), ...explanationContextFindings(inventory));
+  findings.push(...duplicateMessageFindings(inventory), ...explanationContextFindings(inventory), ...readerTerminologyFindings(inventory));
   return { inventory,
     findings: findings.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule)) };
 }
@@ -300,6 +325,14 @@ export function duplicateMessageFindings(inventory: readonly UserMessage[]): Mes
   return [...duplicates.values()].filter((group) => new Set(group.map(({ file }) => file)).size > 1)
     .map((group) => ({ rule: "duplicate-copy", kind: "review" as const, file: group[0]!.file, line: group[0]!.line,
       detail: `Repeated wording has multiple definitions: ${group.map(({ file, line }) => `${file}:${line}`).join(", ")}. Share its owner, or record distinct @messageContext values if meanings differ.` }));
+}
+
+/** Check authored display text; dynamic response data and internal names are not inventory text. */
+export function readerTerminologyFindings(inventory: readonly UserMessage[]): MessageFinding[] {
+  return inventory.filter(({ text }) => hasReaderTerminology(text)).map(({ file, line }) => ({
+    rule: "reader-terminology", kind: "violation" as const, file, line,
+    detail: "Address the reader directly or name the credential, account or signing identity instead of user/users."
+  }));
 }
 
 export function explanationContextFindings(inventory: readonly UserMessage[]): MessageFinding[] {
@@ -350,6 +383,37 @@ export function htmlMessageInventory(
   });
 }
 
+/** Join inline HTML text for terminology without changing the general ownership inventory. */
+export function htmlReaderTerminologyFindings(
+  files: readonly Readonly<{ file: string; content: string }>[], parse: (content: string) => Document
+): MessageFinding[] {
+  return files.flatMap(({ file, content }) => {
+    const document = parse(content);
+    const visited = new Set<Element>();
+    const findings: MessageFinding[] = [];
+    const walker = document.createTreeWalker(document.documentElement, 4);
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      if (!node.nodeValue?.trim() || node.parentElement?.closest("script,style,code,pre") !== null) continue;
+      const owner = node.parentElement?.closest("p,button,label,dt,dd,h1,h2,h3,h4,h5,h6,li,legend,summary") ?? node.parentElement;
+      if (owner === null || visited.has(owner)) continue;
+      visited.add(owner);
+      const text = owner.cloneNode(true) as Element;
+      text.querySelectorAll("script,style").forEach(element => element.remove());
+      text.querySelectorAll("code,pre,br,hr").forEach(element => element.replaceWith(document.createTextNode(" ")));
+      text.querySelectorAll("div,p,section,article,ul,ol,li,dl,dt,dd,h1,h2,h3,h4,h5,h6,table,tr,td,blockquote").forEach(element => {
+        element.before(document.createTextNode(" "));
+        element.after(document.createTextNode(" "));
+      });
+      if (hasReaderTerminology(text.textContent ?? "")) findings.push({
+        file, line: content.slice(0, Math.max(0, content.indexOf(node.nodeValue))).split("\n").length,
+        rule: "reader-terminology", kind: "violation",
+        detail: "Address the reader directly or name the credential, account or signing identity instead of user/users."
+      });
+    }
+    return findings;
+  });
+}
+
 export function formatMessageFindings(findings: readonly MessageFinding[], root: string): string[] {
   return findings.map(({ file, line, kind, rule, detail }) => `${relative(root, file)}:${line}: [${kind}:${rule}] ${detail}`);
 }
@@ -362,12 +426,14 @@ export function inspectApplicationMessages(appRoot: string, staticRoot: string, 
   const files = ts.sys.readDirectory(resolve(appRoot, "src"), [".ts", ".tsx", ".js", ".jsx"]);
   const program = ts.createProgram([...new Set([...parsed.fileNames, ...files])], { ...parsed.options, allowJs: true });
   const code = inspectUserMessages(program, files);
-  const html = htmlMessageInventory(readdirSync(staticRoot).filter((name) => name.endsWith(".html")).map((name) => ({
+  const htmlFiles = readdirSync(staticRoot).filter((name) => name.endsWith(".html")).map((name) => ({
     file: resolve(appRoot, name), content: readFileSync(resolve(staticRoot, name), "utf8")
-  })), parseHtml);
+  }));
+  const html = htmlMessageInventory(htmlFiles, parseHtml);
   const inventory = [...code.inventory, ...html].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
   const findings = [...code.findings.filter(({ rule }) => rule !== "duplicate-copy" && rule !== "explanation-context"),
-    ...duplicateMessageFindings(inventory), ...explanationContextFindings(inventory)]
+    ...duplicateMessageFindings(inventory), ...explanationContextFindings(inventory), ...readerTerminologyFindings(inventory), ...htmlReaderTerminologyFindings(htmlFiles, parseHtml)]
     .sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
-  return { inventory, findings };
+  return { inventory, findings: findings.filter((finding, index) => findings.findIndex((candidate) =>
+    candidate.file === finding.file && candidate.line === finding.line && candidate.rule === finding.rule) === index) };
 }

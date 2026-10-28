@@ -11,7 +11,7 @@ No temporary-unavailability report has reached the API. This does not confirm th
 → We can’t confirm whether this run is still progressing. If it stays unchanged longer than expected, contact the provider operator and include this Attempt reference.
 
 Use the user shown under Signed by, this API and Project, then select this Job and Load upload selection before making another change.
-→ Check that this workspace uses the API shown here. Choose a credential for the listed user, then select this Project and Job. Choose Load upload selection to read the Job’s current attachment list before making changes.
+→ Check that this workspace uses the API shown here. Choose a credential for the account shown under Signed by, then select this Project and Job. Choose Load upload selection to read the Job’s current attachment list before making changes.
 
 Cancellation is permanent. It prevents new productive provider work but does not stop a provider process already running or remove existing results.
 → Cancelling is permanent. No new runs can be added to this Job. Existing runs may continue and send updates. Cancellation does not delete existing results.
@@ -44,7 +44,7 @@ Publish the retained file again for this Upload, then finalize it.
 → Republish same file sends the file to storage again. If that succeeds, it asks the API to finish the Upload.
 
 Use this user and Project at this API to resume. Keep this tab open to retain the selected file.
-→ Resume with a credential for the listed user, using the listed API and Project. Keep this tab open without reloading to retain the file selection.
+→ Resume with a credential for the account shown under Signed by, using the listed API and Project. Keep this tab open without reloading to retain the file selection.
 
 Forgetting recovery releases the local file. It does not delete the Upload from the API.
 → Forget local upload recovery clears this tab’s selected file. It does not delete the file from your device or delete the Upload from the API.
@@ -144,3 +144,81 @@ Refresh Job details before changing its selections.
 
 Refresh jobs before cancelling from previously loaded data.
 → These Job details are from an earlier read. Refresh Jobs before cancelling this Job.
+
+This credential document has an unsupported schema. This workspace accepts v1 and v2 user signing credentials. Ask the sender to check the document format.
+→ This credential document has an unsupported schema. This workspace accepts v1 and v2 signing credentials. Ask the sender to check the document format.
+
+This page could not read the saved user credential from browser storage. Allow storage for this site, then retry.
+→ This page could not read the saved credential from browser storage. Allow storage for this site, then retry.
+
+The requested credential is not saved for this API. Open the workspace and import this user's credential, then retry.
+→ The requested credential is not saved for this API. Open the workspace and import the credential requested by this link, then retry.
+
+Loading users.
+→ Loading credentials.
+
+This recovery belongs to this user and Project at this API.
+→ This recovery requires the listed API and Project and a credential for the account shown under Signed by.
+
+Finish or cancel adding the user before retrying.
+→ Finish or cancel adding the credential before retrying.
+
+Finish or cancel adding the user before creating a Job.
+→ Finish or cancel adding the credential before creating a Job.
+
+Finish or cancel adding the user before cancelling this Job.
+→ Finish or cancel adding the credential before cancelling this Job.
+
+Finish or cancel adding the user first.
+→ Finish or cancel adding the credential first.
+
+Add or select a user. Signed requests also require an HTTPS API address.
+→ Add or select a credential. Signed requests also require an HTTPS API address.
+
+The job, selected user, or API address changed. Press Escape or click elsewhere, then try again.
+→ The job, selected credential, or API address changed. Press Escape or click elsewhere, then try again.
+
+finish or cancel adding the user
+→ finish or cancel adding the credential
+
+select or add ${view.restoreActorRef}
+→ choose a credential matching ${view.restoreActorRef}
+
+Finish or cancel adding the user to resume this cancellation.
+→ Finish or cancel adding the credential to resume this cancellation.
+
+API user signing credential JSON
+→ API signing credential JSON
+
+Add user
+→ Add credential
+
+Users
+→ Credentials
+
+A project can have multiple users, each with a role in that project. Selecting a user uses their credential for subsequent project work.
+→ Choose a credential to sign requests and work in Projects you have access to.
+
+A project groups related jobs and can be shared with other users.
+→ A project groups related jobs and can be shared with other accounts.
+
+Recovery user
+→ Recovery account
+
+The selected Job or signing credential changed, or a user import started, before the description update was sent. No request was sent.
+→ The selected Job or signing credential changed, or a credential import started, before the description update was sent. No request was sent.
+
+The selected Job or signing credential changed, or a user import started, before the provider selection update was sent. No request was sent.
+→ The selected Job or signing credential changed, or a credential import started, before the provider selection update was sent. No request was sent.
+
+The selected Job or signing credential changed, or a user import started, before the cancellation was sent. No request was sent. Refresh jobs and start again.
+→ The selected Job or signing credential changed, or a credential import started, before the cancellation was sent. No request was sent. Refresh jobs and start again.
+
+The earlier cancellation remains unconfirmed. Its retry was not sent because the selected Job or signing credential changed, or a user import started.
+→ The earlier cancellation remains unconfirmed. Its retry was not sent because the selected Job or signing credential changed, or a credential import started.
+
+Job details cannot be loaded with the current user and Project.
+→ Job details cannot be loaded with the current credential and Project.
+
+You need a user credential and access to a Project. If you need either, ask the service operator or your Project contact.
+→ You need a signing credential and access to a Project. If you need either, ask the service operator or your Project contact.
