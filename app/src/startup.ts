@@ -1,7 +1,7 @@
 import type { ResultViewerRoute } from "./features/result-viewer/result-viewer-route";
 
 type ApplicationRoute =
-  | "v1a-workspace"
+  | "deprecated-workspace"
   | "v1b-workspace"
   | "v1b-result-viewer-candidate"
   | "not-found";
@@ -13,12 +13,16 @@ export async function startApplication(rootElement: HTMLElement): Promise<void> 
     invitationCaptured = invitationToken !== undefined;
     const { initTheme } = await import("./ui/theme");
     initTheme();
+    const route = resolveAndCanonicalizeApplicationRoute();
+    if (route === "deprecated-workspace") {
+      renderDeprecatedWorkspace(rootElement, invitationToken);
+      return;
+    }
     const invitation = invitationToken === undefined
       ? undefined
       : (await import("./features/workspace/credential-invitation"))
           .createCredentialInvitation(invitationToken);
     invitationToken = undefined;
-    const route = resolveAndCanonicalizeApplicationRoute();
     switch (route) {
       case "v1b-result-viewer-candidate": {
         const { parseResultViewerRoute } = await import(
@@ -41,14 +45,6 @@ export async function startApplication(rootElement: HTMLElement): Promise<void> 
           import("./column-bootstrap")
         ]);
         mountColumnWorkspace(rootElement, BROWSER_WORKSPACE_PORTS, ...(invitation ? [invitation] as const : []));
-        return;
-      }
-      case "v1a-workspace": {
-        const [{ BROWSER_WORKSPACE_PORTS }, { mountApplication }] = await Promise.all([
-          import("./features/workspace/browser-workspace-ports"),
-          import("./bootstrap")
-        ]);
-        mountApplication(rootElement, BROWSER_WORKSPACE_PORTS, ...(invitation ? [invitation] as const : []));
         return;
       }
     }
@@ -79,9 +75,9 @@ function resolveAndCanonicalizeApplicationRoute(): ApplicationRoute {
   }
   if (pathname === "/v1a/") {
     replacePathnamePreservingSearchAndHash("/v1a");
-    return "v1a-workspace";
+    return "deprecated-workspace";
   }
-  if (pathname === "/v1a") return "v1a-workspace";
+  if (pathname === "/v1a") return "deprecated-workspace";
   if (pathname === "/v1b/") {
     replacePathnamePreservingSearchAndHash("/v1b");
     return "v1b-workspace";
@@ -113,6 +109,24 @@ async function mountViewer(
     import("./result-viewer-bootstrap")
   ]);
   mountResultViewer(rootElement, BROWSER_WORKSPACE_PORTS, route);
+}
+
+/** Keeps old bookmarks useful without loading the retired workspace. */
+function renderDeprecatedWorkspace(rootElement: HTMLElement, invitationToken: string | undefined): void {
+  const label = "Workspace v1a is deprecated";
+  document.title = label;
+  const heading = document.createElement("h1");
+  heading.id = "app-title";
+  heading.textContent = label;
+  const workspaceLink = document.createElement("a");
+  workspaceLink.href = `/v1b${window.location.search}${invitationToken === undefined
+    ? "" : `#invite=${encodeURIComponent(invitationToken)}`}`;
+  workspaceLink.textContent = "Open the current workspace";
+  const main = document.createElement("main");
+  main.className = "startup-status";
+  main.setAttribute("aria-labelledby", heading.id);
+  main.append(heading, workspaceLink);
+  rootElement.replaceChildren(main);
 }
 
 function renderNotFound(rootElement: HTMLElement): void {

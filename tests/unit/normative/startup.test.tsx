@@ -114,23 +114,16 @@ describe("application startup", () => {
     expect(mount.mock.calls[0]?.slice(0, 2)).toEqual([root, browserWorkspacePorts]);
   });
 
-  it("contains a v1a workspace bootstrap load failure", async () => {
-    window.history.replaceState(null, "", "/v1a");
-    vi.doMock(browserCompositionPath, () => ({
-      BROWSER_WORKSPACE_PORTS: Object.freeze({ fixture: "browser ports" })
-    }));
-    vi.doMock(bootstrapPath, () => {
-      throw new Error("React bootstrap chunk could not load.");
-    });
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => undefined);
-    const rootElement = appendRoot();
+  it("carries an invitation from the retired route into the current workspace link", async () => {
+    window.history.replaceState(null, "", "/v1a?view=wide#invite=synthetic-retired-invitation");
+    vi.doMock(browserCompositionPath, () => { throw new Error("The retired route must not load signing ports."); });
+    const root = appendRoot();
     const { startApplication } = await import("../../../src/startup");
-
-    await startApplication(rootElement);
-
-    expectSafeStartupFailure(rootElement, consoleError, "generic");
+    await startApplication(root);
+    expect(window.location.hash).toBe("");
+    expect(within(root).getByRole("link").getAttribute("href"))
+      .toBe("/v1b?view=wide#invite=synthetic-retired-invitation");
+    expect(root.textContent).not.toContain("synthetic-retired-invitation");
   });
 
   it.each([
@@ -159,24 +152,16 @@ describe("application startup", () => {
     expectSafeStartupFailure(root, consoleError, "generic");
   });
 
-  it("opens v1a with its workspace bootstrap", async () => {
-    window.history.replaceState(null, "", "/v1a");
-    const browserWorkspacePorts = Object.freeze({ fixture: "browser ports" });
-    const mountApplication = vi.fn();
-    vi.doMock(browserCompositionPath, () => ({
-      BROWSER_WORKSPACE_PORTS: browserWorkspacePorts
-    }));
-    vi.doMock(bootstrapPath, () => ({ mountApplication }));
-    const rootElement = appendRoot();
+  it.each(["/v1a", "/v1a/"])("shows only a deprecation notice at %s without loading the workspace", async (path) => {
+    window.history.replaceState(null, "", path);
+    const loadPorts = vi.fn(() => { throw new Error("Deprecated routes must not load browser ports."); });
+    vi.doMock(browserCompositionPath, loadPorts);
+    const root = appendRoot();
     const { startApplication } = await import("../../../src/startup");
-
-    await startApplication(rootElement);
-
-    expect(mountApplication).toHaveBeenCalledOnce();
-    expect(mountApplication).toHaveBeenCalledWith(
-      rootElement,
-      browserWorkspacePorts
-    );
+    await startApplication(root);
+    expect(within(root).getByRole("heading").textContent).toMatch(/deprecated/i);
+    expect(within(root).getByRole("link").getAttribute("href")).toBe("/v1b");
+    expect(loadPorts).not.toHaveBeenCalled();
     expect(window.location.pathname).toBe("/v1a");
   });
 
@@ -336,12 +321,12 @@ describe("application startup", () => {
   });
 
   it("explains an API-contract rejection without exposing its diagnostic", async () => {
-    window.history.replaceState(null, "", "/v1a");
+    window.history.replaceState(null, "", "/v1b");
     vi.doMock(browserCompositionPath, () => ({
       BROWSER_WORKSPACE_PORTS: Object.freeze({ fixture: "browser ports" })
     }));
-    vi.doMock(bootstrapPath, () => ({
-      mountApplication: () => {
+    vi.doMock(columnBootstrapPath, () => ({
+      mountColumnWorkspace: () => {
         throw new Error(contractDiagnostic);
       }
     }));
