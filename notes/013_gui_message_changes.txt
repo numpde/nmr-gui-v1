@@ -1,0 +1,110 @@
+A current Job observation confirms cancellation. Accept that state or retry the same cancellation if an authoritative response is still wanted.
+→ The Job is already cancelled. Accept its current state to finish recovery. Retrying asks the API to confirm cancellation again.
+
+Confirm only while the current credential is ready and this submitted Job remains selected after a successful refresh.
+→ Choose Keep Job to leave this confirmation. Check your credential and Project, refresh Jobs and select the intended Job before trying cancellation again.
+
+The unconfirmed submission keeps its original project while workspace scope is reset.
+→ Your submission is still unconfirmed. Retrying it will use its original Project, even though the workspace’s Project selection has been cleared.
+
+No temporary-unavailability report has reached the API. This does not confirm that the provider is still working. If this Attempt stays unchanged longer than expected, contact the provider operator with this Attempt reference.
+→ We can’t confirm whether this run is still progressing. If it stays unchanged longer than expected, contact the provider operator and include this Attempt reference.
+
+Use the user shown under Signed by, this API and Project, then select this Job and Load upload selection before making another change.
+→ Check that this workspace uses the API shown here. Choose a credential for the listed user, then select this Project and Job. Choose Load upload selection to read the Job’s current attachment list before making changes.
+
+Cancellation is permanent. It prevents new productive provider work but does not stop a provider process already running or remove existing results.
+→ Cancelling is permanent. No new runs can be added to this Job. Existing runs may continue and send updates. Cancellation does not delete existing results.
+
+Add or select a user with signing access under an HTTPS API origin before creating a Job.
+→ To create a Job, choose a credential for this API. The API address must also start with https://. If it does not, contact the service operator.
+
+This reuses the same operation reference and exact request, so an earlier committed Job is replayed rather than duplicated.
+→ Retrying uses the original submission details and identifier. A successful retry creates the Job or returns its original creation confirmation, without creating a duplicate.
+
+This Job reference was returned with conflicting identity details. State-dependent actions remain unavailable; select another Job or refresh after the API data is corrected.
+→ The API returned inconsistent details for this Job. Cancellation is unavailable. Refresh the Jobs list or choose another Job. If the details still disagree, contact the service operator.
+
+{diagnostic} Retrying targets this same Job; a refused retry leaves the earlier outcome unknown. Dismissing recovery only clears this tab's recovery record and does not undo deletion.
+→ {diagnostic} A rejected retry does not tell us whether the earlier deletion succeeded. Dismiss deletion recovery stops tracking this deletion in this tab; it does not undo deletion.
+
+The refreshed list did not cover the loaded records within the page limit. The previous list is still shown. Refresh to try again.
+→ We couldn’t finish refreshing the list. The previous list is still shown. Try refreshing again.
+
+Retry targets this same Upload. A missing Upload does not confirm that deletion succeeded.
+→ A missing Upload may already be deleted or unavailable. That does not confirm that your deletion request succeeded.
+
+Edit upload selection to review your retained draft. Saving replaces the complete saved selection and can overwrite intervening changes.
+→ Choose Edit upload selection to review your draft. Saving replaces the Job’s entire attachment list and may overwrite changes made since the last read.
+
+Load upload selection to read the saved attachments before deciding whether to save again.
+→ Choose Load upload selection to read the Job’s current attachments before deciding whether to save again.
+
+Publish the retained file again for this Upload, then finalize it.
+→ Republish same file sends the file to storage again. If that succeeds, it asks the API to finish the Upload.
+
+Use this user and Project at this API to resume. Keep this tab open to retain the selected file.
+→ Resume with a credential for the listed user, using the listed API and Project. Keep this tab open without reloading to retain the file selection.
+
+Forgetting recovery releases the local file. It does not delete the Upload from the API.
+→ Forget local upload recovery clears this tab’s selected file. It does not delete the file from your device or delete the Upload from the API.
+
+Resolve the pending description update before saving another Upload.
+→ An earlier description save is unconfirmed. Read that Upload’s current description or forget its recovery before saving another description.
+
+The earlier save is unconfirmed. Read the current description before saving again.
+→ We don’t know whether the description was saved. Choose Read current description before saving again.
+
+The current description was read. The earlier save's outcome remains unknown.
+→ The current description was read. We still don’t know whether the earlier save succeeded.
+
+The service repeated a record or page, so the refreshed list could not be accepted. Refresh to try again.
+→ The service returned duplicate entries or pointed back to a page already read. We couldn’t accept this refresh. Try refreshing again.
+
+Select Load provider selection to check this Job’s saved providers before making another change.
+→ Choose Load provider selection to read the Job’s current provider list before making another change.
+
+Stopped waiting for the description update. The API may have changed it.
+→ Stopped waiting for the save response. The Upload’s description may already have changed.
+
+The GUI stopped waiting for the attachment update. Its outcome is unknown.
+→ Stopped waiting for the attachment update. The Job’s attachments may already have changed.
+
+Deletion is unconfirmed. This Upload is missing, already deleted, or unavailable to this user.
+→ We can’t confirm whether deletion succeeded: the item may already be deleted or unavailable. Stop retrying this deletion. If you need confirmation, contact the server administrator.
+
+Type/paste the data here. It will be sent to the analysis provider as-is.
+→ Enter the data and instructions the provider needs. This text is submitted unchanged.
+
+Describe this analysis job briefly.
+→ A short description to help you recognize this Job.
+
+Describe this upload briefly.
+→ Optional: a short description to help you recognize this Upload.
+
+Current saved description: {remoteDescription}. Saving will replace the saved description.
+→ The saved description changed to: {remoteDescription}. Saving submits the text in your editor as a replacement.
+
+An unexpected display error was contained in this part of the page.
+→ Choose {retryLabel} to try reopening this part of the page.
+
+Workspace state and unfinished recovery information were cleared. An API request may still have taken effect. Check the current API state before repeating an action.
+→ The workspace’s local recovery information was cleared. Requests already sent may still have taken effect. Restart the workspace, then check what was saved before repeating an action.
+
+Retrying uses the same submission identity to recover the result without creating a duplicate Job.
+→ Retrying uses the original submission details and identifier. A successful retry creates the Job or returns its original creation confirmation, without creating a duplicate.
+
+Read the current description before saving again.
+→ We don’t know whether the description was saved. Refresh Jobs before deciding whether to save again.
+
+Resume recovery to read the current description before saving again.
+→ Recovery is paused. Resume recovery, then refresh Jobs to check the description before saving again.
+
+Analysis input is unavailable because this Job was returned with conflicting identity details.
+→ We can’t show this Job’s analysis input because its details conflict. Refresh Jobs or choose another Job.
+
+The API may have received the description update before the API origin changed. The description may already have changed.
+→ The API address changed before the save was confirmed. The Job’s description at {apiOrigin} may already have changed.
+
+The API may have received the description update before the signing credential changed. The description may already have changed.
+→ The credential changed before the save was confirmed. The Job’s description may already have changed.
