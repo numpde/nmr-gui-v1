@@ -46,8 +46,8 @@ export type JobDescriptionRecoveryView =
 
 /** Recovery instructions apply equally to the selected editor and a detached recovery card. */
 export function jobDescriptionRecoveryMessage(kind: JobDescriptionRecoveryView["kind"]): string {
-  return kind === "unconfirmed" ? "Read the current description before saving again."
-    : "Resume recovery to read the current description before saving again.";
+  return kind === "unconfirmed" ? "We don’t know whether the description was saved. Refresh Jobs before deciding whether to save again."
+    : "Recovery is paused. Resume recovery, then refresh Jobs to check the description before saving again.";
 }
 
 export type SelectedJobFactsView = Readonly<{
@@ -242,7 +242,7 @@ function specificationView(
     return Object.freeze({
       kind: "conflicted",
       message:
-        "Analysis input is unavailable because this Job was returned with conflicting identity details."
+        "We can’t show this Job’s analysis input because its details conflict. Refresh Jobs or choose another Job."
     });
   }
   if (selectedJob.specification !== undefined) {

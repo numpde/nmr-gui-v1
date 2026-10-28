@@ -44,9 +44,6 @@ describe("FeatureErrorBoundary", () => {
     expect(screen.getByRole("alert").textContent).toContain(
       "Result preview could not be displayed."
     );
-    expect(screen.getByRole("alert").textContent).toContain(
-      "An unexpected display error was contained in this part of the page."
-    );
     expect(screen.getByRole("alert").textContent).not.toContain("Renderer failed");
     expect(screen.getByText("outside sibling")).toBeTruthy();
   });

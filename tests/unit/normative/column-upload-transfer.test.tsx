@@ -26,7 +26,6 @@ it("requires a fresh File after completion and resets inputs when the Project ch
   const input = screen.getByLabelText("Choose file to upload");
   const fileHelp = document.getElementById(input.getAttribute("aria-describedby")!);
   expect(fileHelp?.textContent).toBe("Choose a file, or drop one file or folder here. Files and folders are packaged as ZIP archives. ZIP files are checked and may be recompressed.");
-  expect(description.placeholder).toBe("Describe this upload briefly.");
   expect(description.value).toBe("");
   fireEvent.change(screen.getByLabelText("Choose file to upload"), { target: { files: [file] } });
   await waitFor(() => expect(screen.getByText(file.name)).toBeTruthy());

@@ -345,9 +345,7 @@ describe("Workspace credential storage", () => {
       name: "Select Project project:next"
     }));
     await user.click(screen.getByRole("button", { name: "Add job" }));
-    const firstUserDraft = screen.getByPlaceholderText(
-      "Describe this analysis job briefly."
-    );
+    const firstUserDraft = screen.getByRole("textbox", { name: "New Job description" });
     await user.type(firstUserDraft, "First user's private draft");
     await user.click(screen.getByRole("button", {
       name: "Show projects for principal:user:other-user"
@@ -355,9 +353,7 @@ describe("Workspace credential storage", () => {
     await waitFor(() => expect(runProjectList).toHaveBeenCalledTimes(2));
     expect(screen.queryByDisplayValue("First user's private draft")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Add job" }));
-    expect((screen.getByPlaceholderText(
-      "Describe this analysis job briefly."
-    ) as HTMLTextAreaElement).value).toBe("");
+    expect((screen.getByRole("textbox", { name: "New Job description" }) as HTMLTextAreaElement).value).toBe("");
 
     await user.click(screen.getByRole("button", {
       name: "Show projects for principal:user:test-user"

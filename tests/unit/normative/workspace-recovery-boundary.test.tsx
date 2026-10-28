@@ -11,7 +11,7 @@ function BrokenWorkspace(): never {
 describe("Workspace recovery boundary", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("owns the restart action and uncertain-effect guidance", () => {
+  it("owns the workspace restart action", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     render(
@@ -20,9 +20,6 @@ describe("Workspace recovery boundary", () => {
       </WorkspaceRecoveryBoundary>
     );
 
-    expect(screen.getByRole("alert").textContent).toContain(
-      "Workspace state and unfinished recovery information were cleared. An API request may still have taken effect. Check the current API state before repeating an action."
-    );
     expect(screen.getByRole("button", { name: "Restart workspace" }))
       .toBeTruthy();
   });

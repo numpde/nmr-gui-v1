@@ -3,13 +3,7 @@ import type { Ref } from "react";
 import { SymbolButton } from "../../ui/SymbolButton";
 
 import type { JobCreateUnconfirmedRecoveryView } from "./job-create-panel-model";
-import { JOB_CREATE_LABELS } from "./job-create-presentation";
-
-/**
- * @displayWhen An unconfirmed Job submission has an admissible retry.
- * @evidence Retry preserves the original body and operation reference with a fresh signature; only a successful response establishes creation or recovery of the original creation receipt.
- */
-const JOB_CREATE_RETRY_MESSAGE = "Retrying uses the original submission details and identifier. A successful retry creates the Job or returns its original creation confirmation, without creating a duplicate.";
+import { JOB_CREATE_LABELS, JOB_CREATE_RETRY_MESSAGE } from "./job-create-presentation";
 
 export function JobCreateUnconfirmedRecovery({
   view,

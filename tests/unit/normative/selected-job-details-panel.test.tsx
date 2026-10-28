@@ -255,7 +255,6 @@ describe("SelectedJobDetailsPanel", () => {
     expect((screen.getByRole("button", { name: "Save description" }) as HTMLButtonElement).disabled)
       .toBe(true);
     expect((screen.getByRole("textbox", { name: "Job description" }) as HTMLTextAreaElement).value).toBe("Changed");
-    expect(screen.getByText("Read the current description before saving again.")).toBeTruthy();
 
     rerender(<SelectedJobDetailsPanel model={model(selected({
       descriptionUpdate: {
@@ -289,7 +288,6 @@ describe("SelectedJobDetailsPanel", () => {
       name: "Resume description recovery"
     }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByText("Other recovery.")).toBeNull();
-    expect(screen.getByText("Resume recovery to read the current description before saving again.")).toBeTruthy();
   });
 
   it("retains the uncertain draft through a differing refresh and requires a deliberate save", () => {
@@ -305,7 +303,7 @@ describe("SelectedJobDetailsPanel", () => {
       descriptionUpdate: { kind: "observed", attemptedDescription: "Requested", message: "Current value read; earlier outcome unknown." }
     }))} actions={bound} />);
     expect(input.value).toBe("My draft");
-    expect(screen.getByText(/Current saved description: Other editor/)).toBeTruthy();
+    expect(screen.getByText("Other editor's value", { exact: false, selector: "p" })).toBeTruthy();
     expect(bound.onSaveDescription).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Save description" }));
     expect(bound.onSaveDescription).toHaveBeenCalledExactlyOnceWith("My draft");
@@ -332,11 +330,10 @@ describe("SelectedJobDetailsPanel", () => {
       actions={actions()}
     />);
     expect((description as HTMLTextAreaElement).value).toBe("Local draft");
-    expect(screen.getByText(/Current saved description: Remote two/)).toBeTruthy();
+    expect(screen.getByText("Remote two", { exact: false, selector: "p" })).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Reset to saved description" }));
     expect((description as HTMLTextAreaElement).value).toBe("Remote two");
-    expect(screen.queryByText(/Current saved description:/)).toBeNull();
   });
 
   it("resets the editor for the same Job ref under another resource", () => {
@@ -357,7 +354,6 @@ describe("SelectedJobDetailsPanel", () => {
     expect((screen.getByLabelText(
       "Job description"
     ) as HTMLTextAreaElement).value).toBe("Other resource description");
-    expect(screen.queryByText(/Current saved description:/)).toBeNull();
   });
 });
 

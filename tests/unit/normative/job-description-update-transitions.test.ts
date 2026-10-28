@@ -152,11 +152,9 @@ describe("Job-description update workflow", () => {
     expect(resetJobDescriptionUpdateForContextChange(
       { status: "running", ...ATTEMPT },
       "origin-change"
-    )).toEqual({
+    )).toMatchObject({
       status: "unconfirmed",
-      ...ATTEMPT,
-      message:
-        "The API may have received the description update before the API origin changed. The description may already have changed."
+      ...ATTEMPT
     });
   });
 

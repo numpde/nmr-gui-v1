@@ -393,7 +393,7 @@ async function updateDescription(page, jobRef, description) {
   try {
     await input.fill(firstDescription);
     await replaceSuccessResponse(page, url, "PATCH", 200, () => save.click());
-    await assertVisible(details.getByText("Read the current description before saving again.", { exact: true }));
+    await assertVisible(details.getByRole("button", { name: "Pause description recovery", exact: true }));
     assert.equal(await input.inputValue(), firstDescription);
     assert.equal(await save.isDisabled(), true);
     console.log("Description recovery screen:", await details.locator("#job-description-status").innerText());

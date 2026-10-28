@@ -40,7 +40,7 @@ async function qualifyDescription({ page, other, origin, editor }) {
   await other.locator('button[aria-busy="true"]').first().waitFor({ state: "detached" });
   assert.equal(await editor.read(), editor.saved);
   await local.getByRole("button", { name: editor.refresh, exact: true }).click();
-  const warning = local.getByText(`Current saved description: ${editor.saved}. Saving will replace the saved description.`, { exact: true });
+  const warning = local.locator("p").filter({ hasText: editor.saved });
   await warning.waitFor();
   assert.equal(await localField.inputValue(), draft);
   await local.getByRole("button", { name: "Reset to saved description", exact: true }).click();

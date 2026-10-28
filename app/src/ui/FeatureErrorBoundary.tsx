@@ -30,15 +30,16 @@ export class FeatureErrorBoundary extends Component<
   override render(): ReactNode {
     if (this.state.status === "healthy") return this.props.children;
 
+    const retryLabel = this.props.retryLabel ?? "Try again";
     return (
       <section role="alert">
         <p className="message-error">{this.props.label} could not be displayed.</p>
         <p>
           {this.props.failureMessage ??
-            "An unexpected display error was contained in this part of the page."}
+            `Choose ${retryLabel} to try reopening this part of the page.`}
         </p>
         <SymbolButton
-          label={this.props.retryLabel ?? "Try again"}
+          label={retryLabel}
           symbol="↻"
           className="secondary-button"
           disabled={false}

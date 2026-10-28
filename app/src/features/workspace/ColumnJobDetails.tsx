@@ -71,7 +71,7 @@ import {
   analysisIdentityColor,
   type IdentityColorStyle
 } from "../../ui/identity-color";
-import { JOB_CREATE_LABELS } from "./job-create-presentation";
+import { JOB_CREATE_LABELS, JOB_CREATE_RETRY_MESSAGE } from "./job-create-presentation";
 import { JOB_LABELS } from "./job-presentation";
 import { ACTION_LABELS } from "../../ui/action-presentation";
 import { METADATA_LABELS, RESOURCE_LABELS, REFERENCE_LABELS } from "../../ui/resource-presentation";
@@ -384,7 +384,7 @@ function JobCreateActions({
           busy={false}
           {...(!mode.recovery.canRetrySubmission ? { blocked: true } : { onClick: actions.onRetrySameSubmission })}
         />
-        <p>Retrying uses the same submission identity to recover the result without creating a duplicate Job.</p>
+        <p>{JOB_CREATE_RETRY_MESSAGE}</p>
         {mode.recovery.retryBlockedMessage === undefined ? null : (
           <span
             className="column-workspace__state-label"
@@ -679,10 +679,7 @@ function SelectedJobSpecification({
         specification={selected.specification.specification}
       />;
     case "conflicted":
-      return <p role="alert">
-        The service returned conflicting details for this job. Refresh jobs;
-        if it continues, select another job.
-      </p>;
+      return <p role="alert">{selected.specification.message}</p>;
     case "error":
       return <div className="column-workspace__actions">
         <p role="alert">{selected.specification.message}</p>

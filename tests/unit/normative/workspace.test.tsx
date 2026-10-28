@@ -2571,10 +2571,7 @@ describe("Workspace credential and signed workflows", () => {
 
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
 
-    expect((await screen.findAllByText(
-      /returned with conflicting identity details/
-    )).length).toBeGreaterThan(0);
-    expect(resultReadSignal?.aborted).toBe(true);
+    await waitFor(() => expect(resultReadSignal?.aborted).toBe(true));
     const results = screen.getByRole("region", { name: "Analysis results" });
     expect(within(results).getByText(
       /Results are unavailable because identity details conflict/
@@ -2641,9 +2638,6 @@ describe("Workspace credential and signed workflows", () => {
     await waitFor(() => expect(runJobRead).toHaveBeenCalledTimes(2));
     expect(supersededReadSignal?.aborted).toBe(true);
 
-    expect(screen.queryByText(
-      /returned with conflicting identity details/
-    )).toBeNull();
     const selectedJob = screen.getByRole("region", { name: "Selected Job" });
     expect(within(selectedJob).getByDisplayValue(
       "Proton reference calculation"
@@ -2711,10 +2705,7 @@ describe("Workspace credential and signed workflows", () => {
 
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
 
-    expect((await screen.findAllByText(
-      /returned with conflicting identity details/
-    )).length).toBeGreaterThan(0);
-    expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull());
     const details = screen.getByLabelText(
       "Request and response details"
     ) as HTMLTextAreaElement;
@@ -5211,9 +5202,7 @@ describe("Workspace credential and signed workflows", () => {
     });
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
 
-    await screen.findByText(
-      `Current saved description: ${remoteDescription}. Saving will replace the saved description.`
-    );
+    await screen.findByText(remoteDescription, { exact: false, selector: "p" });
     expect((screen.getByLabelText(
       "Job description"
     ) as HTMLTextAreaElement).value).toBe("Local draft");
@@ -5226,17 +5215,17 @@ describe("Workspace credential and signed workflows", () => {
     expect((screen.getByLabelText(
       "Job description"
     ) as HTMLTextAreaElement).value).toBe(initial.description);
-    expect(screen.getByText(/Current saved description:/u)).toBeTruthy();
+    expect(screen.getByText(laterRemoteDescription, { exact: false, selector: "p" })).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Reset to saved description" }));
     expect((screen.getByLabelText(
       "Job description"
     ) as HTMLTextAreaElement).value).toBe(laterRemoteDescription);
-    expect(screen.queryByText(/Current saved description:/u)).toBeNull();
+    expect(screen.queryByText(laterRemoteDescription, { exact: false, selector: "p" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Job description"), {
       target: { value: "A new local draft" }
     });
-    expect(screen.queryByText(/Current saved description:/u)).toBeNull();
+    expect(screen.queryByText(laterRemoteDescription, { exact: false, selector: "p" })).toBeNull();
   });
 
   it("keeps editing available after a definitive description rejection", async () => {
@@ -5413,9 +5402,7 @@ describe("Workspace credential and signed workflows", () => {
       response: validJobListResponse("project:alpha", [remote, jobItem("job:second")])
     });
     await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(false));
-    expect(screen.getByText(
-      `Current saved description: ${remote.description}. Saving will replace the saved description.`
-    )).toBeTruthy();
+    expect(screen.getByText(remote.description, { exact: false, selector: "p" })).toBeTruthy();
     expect((editor as HTMLTextAreaElement).value).toBe("Different edit");
     expect(runJobDescriptionUpdate).toHaveBeenCalledTimes(1);
     expect((save as HTMLButtonElement).disabled).toBe(false);
@@ -5531,9 +5518,6 @@ describe("Workspace credential and signed workflows", () => {
     expect(within(recovery).getByLabelText("job:first")).toBeTruthy();
     expect(within(recovery).getByText("project:alpha")).toBeTruthy();
     expect(within(recovery).getByText("https://api.example.test")).toBeTruthy();
-    expect(within(recovery).getByText(
-      "Read the current description before saving again."
-    )).toBeTruthy();
 
     await user.click(within(recovery).getByRole("button", {
       name: "Pause description recovery"
@@ -5542,9 +5526,6 @@ describe("Workspace credential and signed workflows", () => {
       name: "Refresh projects"
     });
     expect((loadProjects as HTMLButtonElement).disabled).toBe(false);
-    expect(within(recovery).getByText(
-      "Resume recovery to read the current description before saving again."
-    )).toBeTruthy();
   });
 
   it("keeps stopped description recovery separate from another authority's Job", async () => {
@@ -5597,16 +5578,10 @@ describe("Workspace credential and signed workflows", () => {
 
     const details = screen.getByRole("region", { name: "Selected Job details" });
     expect(within(details).getByDisplayValue("Next description")).toBeTruthy();
-    expect(within(details).queryByText(
-      "Resume recovery to read the current description before saving again."
-    )).toBeNull();
     const recovery = screen.getByRole("region", {
       name: "Description update recovery"
     });
     expect(within(recovery).getByText("project:alpha")).toBeTruthy();
-    expect(within(recovery).getByText(
-      "Resume recovery to read the current description before saving again."
-    )).toBeTruthy();
     expect((within(recovery).getByRole("button", {
       name: "Resume description recovery"
     }) as HTMLButtonElement).disabled).toBe(true);

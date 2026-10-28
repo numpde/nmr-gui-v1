@@ -1,1 +1,1 @@
-export const UPLOAD_DESCRIPTION_HINT = "Describe this upload briefly.";
+export const UPLOAD_DESCRIPTION_HINT = "Optional: a short description to help you recognize this Upload.";
