@@ -24,7 +24,7 @@ import { ACTION_LABELS } from "../../ui/action-presentation";
  * @displayWhen Job creation is blocked by a missing admitted credential or a non-HTTPS API origin.
  * @evidence The gate establishes these prerequisites only, not authorization; API origin is deployment configuration and cannot be changed with a GUI selector.
  */
-const JOB_CREATE_CREDENTIAL_REQUIRED_MESSAGE = "To create a Job, choose a credential for this API. The API address must also start with https://. If it does not, contact the service operator.";
+const JOB_CREATE_CREDENTIAL_REQUIRED_MESSAGE = "Choose a credential for this API before creating a Job. If the API address uses HTTP rather than HTTPS, ask the service operator to correct the configuration.";
 
 export type JobCreateStartView =
   | Readonly<{ status: "ready" }>

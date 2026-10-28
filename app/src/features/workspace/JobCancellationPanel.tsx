@@ -20,13 +20,13 @@ import { METADATA_LABELS, REFERENCE_LABELS, RESOURCE_LABELS } from "../../ui/res
  * @displayWhen The user is deciding whether to confirm Job cancellation.
  * @evidence The cancellation contract is terminal and admits no new Attempts; existing Attempts may report progress or outcomes, and cancellation does not delete result resources.
  */
-const CANCELLATION_EFFECTS_MESSAGE = "Cancelling is permanent. No new runs can be added to this Job. Existing runs may continue and send updates. Cancellation does not delete existing results.";
+const CANCELLATION_EFFECTS_MESSAGE = "Once cancelled, this Job cannot be reopened or accept new runs. Existing runs may still continue and send updates; results already received are not deleted by cancellation.";
 
 /**
  * @displayWhen The captured cancellation confirmation is no longer admissible.
  * @evidence Keep Job leaves confirmation without sending it; a fresh confirmation must pass current credential, Project, Job and snapshot checks.
  */
-const CANCELLATION_CONFIRMATION_UNAVAILABLE_MESSAGE = "Choose Keep Job to leave this confirmation. Check your credential and Project, refresh Jobs and select the intended Job before trying cancellation again.";
+const CANCELLATION_CONFIRMATION_UNAVAILABLE_MESSAGE = "Cancellation can’t be confirmed right now. Choose Keep Job, check your credential and Project, refresh Jobs and select the Job you want to cancel. Then try again.";
 
 export type JobCancellationPanelActions = Readonly<{
   onBegin: () => void;

@@ -47,7 +47,7 @@ export type JobDescriptionRecoveryView =
 /** Recovery instructions apply equally to the selected editor and a detached recovery card. */
 export function jobDescriptionRecoveryMessage(kind: JobDescriptionRecoveryView["kind"]): string {
   return kind === "unconfirmed" ? "We don’t know whether the description was saved. Refresh Jobs before deciding whether to save again."
-    : "Recovery is paused. Resume recovery, then refresh Jobs to check the description before saving again.";
+    : "Description recovery is paused. Resume it, refresh Jobs, and review the saved description before saving again.";
 }
 
 export type SelectedJobFactsView = Readonly<{
@@ -242,7 +242,7 @@ function specificationView(
     return Object.freeze({
       kind: "conflicted",
       message:
-        "We can’t show this Job’s analysis input because its details conflict. Refresh Jobs or choose another Job."
+        "We received conflicting details for this Job and cannot show its analysis input. Refresh the Jobs list or select another Job."
     });
   }
   if (selectedJob.specification !== undefined) {

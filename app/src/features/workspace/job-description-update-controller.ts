@@ -168,8 +168,8 @@ export function resetJobDescriptionUpdateForContextChange(
     jobRef: state.jobRef,
     description: state.description,
     message: reason === "origin-change"
-      ? `The API address changed before the save was confirmed. The Job’s description at ${state.apiOrigin} may already have changed.`
-      : "The credential changed before the save was confirmed. The Job’s description may already have changed."
+      ? `The API address changed while the save was awaiting confirmation. The description at the original API, ${state.apiOrigin}, may already have changed.`
+      : "The credential changed before we could confirm the save. The Job may already have the updated description."
   };
 }
 

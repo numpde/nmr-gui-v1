@@ -19,7 +19,7 @@ import { METADATA_LABELS, REFERENCE_LABELS, RESOURCE_LABELS } from "../../ui/res
  * @displayWhen Upload deletion is unconfirmed and retry has not been blocked by a response.
  * @evidence A captured Upload may be deleted or inaccessible; missing-list or missing-resource observations do not establish that this deletion succeeded.
  */
-const UPLOAD_DELETION_MISSING_MESSAGE = "A missing Upload may already be deleted or unavailable. That does not confirm that your deletion request succeeded.";
+const UPLOAD_DELETION_MISSING_MESSAGE = "We cannot confirm this deletion just because the Upload is missing. It may have been deleted or may be unavailable.";
 
 /** Keeps uncertain deletion visible even when the Upload has disappeared from the current list. */
 export function ColumnUploadDeletion({ state, scope, ready, commands }: Readonly<{

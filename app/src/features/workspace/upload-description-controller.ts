@@ -12,7 +12,7 @@ export function createUploadDescriptionController() {
     const current = state.read();
     if (current.status === "preparing") state.publish({ status: "idle" });
     if (current.status === "running") state.publish({ ...current, status: "unconfirmed",
-      message: "Stopped waiting for the save response. The Upload’s description may already have changed." });
+      message: "Waiting for this save stopped, but the Upload’s description may already have changed." });
   }
   return {
     read: state.read, subscribe: state.subscribe, owns,

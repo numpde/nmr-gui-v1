@@ -17,7 +17,7 @@ import { RESOURCE_LABELS } from "../../ui/resource-presentation";
  * @displayWhen An unconfirmed submission is retained while the workspace Project selection is null.
  * @evidence The original attempt keeps its captured Project; a retry does not retarget it or establish the earlier outcome.
  */
-const FROZEN_SUBMISSION_PROJECT_MESSAGE = "Your submission is still unconfirmed. Retrying it will use its original Project, even though the workspace’s Project selection has been cleared.";
+const FROZEN_SUBMISSION_PROJECT_MESSAGE = "No Project is selected here. Your submission is still unconfirmed, and any retry will use its original Project.";
 
 export type ProjectScopePanelActions = Readonly<{
   onRefreshProjects: () => void;

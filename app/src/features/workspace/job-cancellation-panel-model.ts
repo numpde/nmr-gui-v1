@@ -124,7 +124,7 @@ function selectedActionView({
        * @evidence The observation is conflicted; no single admitted Job identity supports state-dependent commands.
        */
       alertMessage:
-        "The API returned inconsistent details for this Job. Cancellation is unavailable. Refresh the Jobs list or choose another Job. If the details still disagree, contact the service operator.",
+        "Choose another Job or refresh the Jobs list. This Job’s returned details conflict, so cancellation is unavailable. Contact the service operator if the conflict remains after refreshing.",
       statusMessage:
         "Cancellation is unavailable while Job identity details conflict."
     });
@@ -203,7 +203,7 @@ function cancellationView(
          * @evidence Readback establishes the current state; accepting clears local recovery, and retry sends a fresh cancellation request.
          */
         message: observedCancelled
-          ? "The Job is already cancelled. Accept its current state to finish recovery. Retrying asks the API to confirm cancellation again."
+          ? "You can finish recovery: the Job is cancelled. Retrying is optional and asks the API to confirm cancellation again."
           : state.message,
         retry: retryView(input.retryBlock, state),
         secondary: observedCancelled

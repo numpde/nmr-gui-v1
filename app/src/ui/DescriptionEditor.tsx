@@ -42,7 +42,7 @@ export function DescriptionEditor({ field, busy, saveDisabled, resetDisabled, sa
         onClick={restoreAttempted}
       />}
     {remoteDescription === undefined ? null : <p>
-      The saved description changed to: {remoteDescription}. Saving submits the text in your editor as a replacement.
+      The last observed saved description is: {remoteDescription}. Your draft is still in the editor; saving submits it as a replacement.
     </p>}
     {children}
   </div>;

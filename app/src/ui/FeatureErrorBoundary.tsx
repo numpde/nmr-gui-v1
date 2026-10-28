@@ -36,7 +36,7 @@ export class FeatureErrorBoundary extends Component<
         <p className="message-error">{this.props.label} could not be displayed.</p>
         <p>
           {this.props.failureMessage ??
-            `Choose ${retryLabel} to try reopening this part of the page.`}
+            `Try reopening this part of the page with ${retryLabel}.`}
         </p>
         <SymbolButton
           label={retryLabel}

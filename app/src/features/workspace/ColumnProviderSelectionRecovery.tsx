@@ -26,8 +26,8 @@ export function ColumnProviderSelectionRecovery({ recovery, jobDisplayed }: Read
       </p>}
       <p>{recovery.canReconcile
         ? jobDisplayed
-          ? "Choose Load provider selection to read the Job’s current provider list before making another change."
-          : "Select the Job listed under Provider recovery, then choose Load provider selection to read its current providers."
+          ? "Before changing providers again, choose Load provider selection and review the Job’s current list."
+          : "Find the Job reference under Provider recovery, select that Job in Jobs, then choose Load provider selection."
         : "Open Provider recovery to see which Job this update belongs to and how to check its providers."}</p>
       <InlineDisclosure label="Provider recovery">
         <ColumnJobRecoveryFacts jobRef={recovery.jobRef} context={recovery.retainedContext} />

@@ -26,13 +26,13 @@ import { METADATA_LABELS, REFERENCE_LABELS, RESOURCE_LABELS } from "../../ui/res
  * @displayWhen The user can discard retained local file-transfer recovery.
  * @evidence Discard clears controller state and its File reference; it invokes neither device-file deletion nor API Upload deletion.
  */
-const FORGET_UPLOAD_RECOVERY_MESSAGE = "Forget local upload recovery clears this tab’s selected file. It does not delete the file from your device or delete the Upload from the API.";
+const FORGET_UPLOAD_RECOVERY_MESSAGE = "Forgetting recovery clears the file selection kept in this tab. Your device’s file and the API’s Upload are not deleted.";
 
 /**
  * @displayWhen A file transfer has retained recovery and displays the original API, user and Project.
  * @evidence Resumption matches API origin, principal and Project, not credential revision; the selected File is held in memory and is not restored on reload.
  */
-const UPLOAD_RECOVERY_CONTEXT_MESSAGE = "Resume with a credential for the account shown under Signed by, using the listed API and Project. Keep this tab open without reloading to retain the file selection.";
+const UPLOAD_RECOVERY_CONTEXT_MESSAGE = "Before resuming, match the API and Project shown here and select a credential for the account shown under Signed by. Keep this tab open without reloading to retain the selected file.";
 
 /**
  * @displayWhen The upload form offers file selection and drag-and-drop input.
@@ -45,6 +45,12 @@ const UPLOAD_FILE_HINT = "Choose a file, or drop one file or folder here. Files 
  * @evidence The new-upload recovery action preserves the earlier Upload identity and cannot establish whether its bytes remain available.
  */
 const NEW_UPLOAD_RECOVERY_MESSAGE = "Create a separate Upload using the retained file and description. This leaves the previous Upload unchanged and does not establish whether its bytes are available.";
+
+/**
+ * @displayWhen Retained Upload recovery offers Republish same file.
+ * @evidence Retrying republishes the retained File, then calls uploadFinalize, whose contract inspects stored bytes before committing finalization.
+ */
+const REPUBLISH_UPLOAD_RECOVERY_MESSAGE = "Choose Republish same file to send the file to storage again for this Upload. After a successful transfer, the API checks it before completing the Upload.";
 
 export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel, reportIssue }: Readonly<{
   state: UploadTransferState; scope: ProjectRequestScope | undefined; ready: boolean;
@@ -68,7 +74,7 @@ export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel, 
           {recovery.retry === "operator" ? <OperatorUploadRecovery recovery={recovery}
             enabled={ready && scope !== undefined && uploadRecoveryMatchesScope(recovery, scope)}
             retry={() => commands.retryAfterDiagnosis(recovery)} /> : <>
-            {recovery.retry === "republish" ? <p>Republish same file sends the file to storage again. If that succeeds, it asks the API to finish the Upload.</p> : null}
+            {recovery.retry === "republish" ? <p>{REPUBLISH_UPLOAD_RECOVERY_MESSAGE}</p> : null}
             {recovery.retry === "new-upload" ? <p>{NEW_UPLOAD_RECOVERY_MESSAGE}</p> : null}
             {recovery.retry === "same-step" && recovery.step.kind === "finalize" ? <p>Choose Finalize upload to ask the API to finish this Upload or confirm that it is already finalized.</p> : null}
             <div className="column-workspace__actions">
