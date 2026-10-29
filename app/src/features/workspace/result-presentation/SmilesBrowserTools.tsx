@@ -477,7 +477,7 @@ function SmilesCandidateOccurrence({
   smiles
 }: Readonly<{
   compared: PreparedSmilesOccurrence | undefined;
-  groupToggle?: Readonly<{ expanded: boolean; count: number; onToggle: () => void }>;
+  groupToggle: Readonly<{ expanded: boolean; count: number; onToggle: () => void }> | undefined;
   index: number;
   moleculeColorIndex: number | undefined;
   onSelect: () => void;
