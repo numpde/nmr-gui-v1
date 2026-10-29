@@ -1,0 +1,311 @@
+Browser walkthrough recording and continuation
+=============================================
+
+Recorded on 2026-10-30 against the existing Chromium session on port 7777.
+This note describes the method used for the NMR Workspace movie, including
+the user's corrections. It is a recording procedure, not a GUI test suite.
+
+The accepted interaction style
+------------------------------
+
+Use Chromium's debugging port. Query the rendered page to inspect controls,
+then perform interactions with CDP mouse movement, button and wheel events.
+Show a floating circle on the page as the recording cursor. Move it from its
+current position to the target, pause there, then click at that exact position.
+Do not jump to a fresh starting position for each movement.
+
+Record short, individually chosen actions. Inspect between actions and decide
+what to do next. The user rejected an unattended script that ran the whole
+walkthrough and continually took screenshots. There is no recording process
+running between the individual action calls used for the final take.
+
+Keep intermediate screenshots during movement and scrolling, but approximately
+one quarter of the earlier sampling density. Do not include thinking, tool
+latency or inspection pauses in the movie. Include deliberate reading holds.
+The final take used 101 captured images, approximately 40.3 seconds of movie,
+a four-second input hold and a five-second final hold.
+
+Scope remained read-only application exploration: reveal Projects, select an
+existing Job, read its input and Attempts, open an existing Result, and select
+a molecule. Do not create, edit, attach uploads to, submit, cancel or delete
+Jobs as part of this procedure. Temporary cursor and input-emphasis styling
+were explicitly requested. No application source changes were needed.
+
+Files and current continuation point
+-----------------------------------
+
+Final movie copied to the user's requested destination:
+    /home/example/tmp/walkthrough-input-highlight.mp4
+
+Working movie and recording material:
+    /tmp/nmr-input-highlight/walkthrough-input-highlight.mp4
+    /tmp/nmr-input-highlight/timeline.json
+    /tmp/nmr-input-highlight/000.jpg through 100.jpg
+    /tmp/nmr-input-highlight/frames.ffconcat
+    /tmp/nmr-input-highlight/check-input.jpg
+    /tmp/nmr-input-highlight/check-final.jpg
+
+Local helpers used for this take:
+    /tmp/nmr_walkthrough_cdp.py  -- small synchronous Python CDP connection
+    /tmp/nmr_highlight.py        -- cursor, action and capture helpers
+
+Older takes are under /tmp/nmr-controlled-walkthrough and
+/tmp/nmr-smooth-walkthrough. Their helpers are not the final implementation.
+In particular, do not resume /tmp/record-nmr-smooth.py: that was the old
+whole-walkthrough recorder, was paused, and was subsequently stopped.
+
+At the final live check, Chromium had Workspace and Result tabs. Workspace was
+at https://nmr.dapp32.com/v1b with the existing Vanillin Job selected and its
+input temporarily emphasized. Result showed that Job's Magnet result, scrolled
+to the Molecule browser with candidate 6 selected. Treat this as an observation,
+not a durable browser state: discover and inspect the live tabs before acting.
+
+The files under /tmp and injected browser elements are temporary. Reloading a
+page removes its cursor and temporary styling. These helper files are pointers
+for continuation on the same host, not committed tooling. If they are gone,
+reconstruct the small operations described below instead of assuming a repo
+command exists. Preserve earlier takes by using a fresh output directory.
+
+Connecting through port 7777
+----------------------------
+
+Read these local endpoints with a client that bypasses HTTP proxies:
+    http://127.0.0.1:7777/json/version
+    http://127.0.0.1:7777/json/list
+
+Select page targets by their current URL/title, not the list's order. The JSON
+list order is not a reliable statement of the visible browser tab order.
+Use the page's webSocketDebuggerUrl for Runtime, Page and Input commands.
+Use the browser webSocketDebuggerUrl from /json/version for Target commands.
+Target IDs and WebSocket URLs must be rediscovered each time.
+
+On this host, port access required an exec sandbox escalation. A connection
+failure inside the sandbox did not establish that Chromium was stopped.
+Use a narrowly scoped request for the local port when needed. Do not switch
+to desktop screenshots, OS mouse control, browser relaunch or a new profile.
+
+The local Python websocket package was absent. The helper used Python's
+standard socket, urllib.request, json, base64 and struct modules. Its WebSocket
+handshake omitted Origin: supplying localhost or the site as Origin received
+HTTP 403, while omitting it succeeded. It masks client frames, handles extended
+payload lengths including 64-bit lengths, reads exactly the declared bytes,
+and matches responses to request IDs. Large screenshots need the extended
+length handling. Do not silently discard CDP errors or exceptionDetails:
+the convenience eval() helper does not expose all of these faithfully.
+
+The raw helper is a small one-request-at-a-time session aid, not a general
+WebSocket/CDP library. It is not qualified for fragmented messages, multiplexed
+workflows or arbitrary event streams. Reuse a suitable available client if
+the recording's needs exceed that narrow behavior.
+
+Restart or continue
+-------------------
+
+For a fresh take, close only the existing Result tab with Target.closeTarget
+through the browser connection, then Page.reload the Workspace. These setup
+actions were accepted after the user explicitly directed use of the port.
+Do not close unrelated tabs. A continuation need not reload or discard the
+current selection; inspect it first.
+
+Inject the cursor into each page that needs recording. Opening a Result in
+a new tab does not carry the Workspace cursor with it. Carry forward the
+cursor coordinates at the transition so the marker does not visibly jump.
+
+Cursor implementation and ordered actions
+-----------------------------------------
+
+The element ID was __codex_demo_cursor. Its styling was:
+    position: fixed; width: 28px; height: 28px;
+    border: 3px solid #ffb000; border-radius: 50%;
+    background: rgba(0,190,255,.35);
+    box-shadow: 0 0 0 2px white, 0 2px 12px #0008;
+    transform: translate(-50%,-50%);
+    pointer-events: none; z-index: 2147483647;
+Set left/top to the cursor center in CSS viewport pixels.
+
+Update this element explicitly during our movement steps. An earlier version
+listened to every window mousemove; unrelated physical mouse motion displaced
+the circle during recording. The final helper does not use that listener.
+The circle must not intercept clicks or affect page layout.
+
+For a move:
+  - Read the circle's existing center with getBoundingClientRect().
+  - Inspect the target's bounding rectangle. It must actually be on-screen,
+    inside its scrolling panel and unobscured. The helper's viewport-bounds
+    assertion alone does not prove that a nested panel has not clipped it.
+  - Interpolate from the current center using t*t*(3-2*t).
+  - At each step, update the circle, then send Input.dispatchMouseEvent with
+    type mouseMoved and the same x/y. Four movement updates per saved frame
+    gave a visible glide while keeping relatively few captured images.
+  - Capture the arrival frame and pause before any click.
+
+For a click:
+  - Use the circle's current center, not a newly calculated distant point.
+  - Capture the ready view with a 0.6-second movie duration.
+  - Tint the circle red, dispatch mousePressed with button left/clickCount 1,
+    and capture a 0.2-second pressed frame.
+  - Dispatch mouseReleased at the same coordinates, restore the cyan tint,
+    then inspect and capture the actual resulting UI state.
+  - Check the selection or other visible consequence. A dispatched click is
+    not proof that the intended control received it.
+
+For scrolling, first glide the circle to the relevant visible panel or page
+margin. Dispatch mouseWheel with deltaX/deltaY at the cursor position. Split
+the gesture into small increments and save a frame every fourth increment.
+Wheel events over the JSON pane scroll that pane; use the page margin to move
+the document. Likewise, the Jobs list has its own vertical scroll container.
+
+Do not call scrollIntoView or assign scrollLeft/scrollTop as part of the
+recorded interaction. Earlier centering calls scrolled even when the target
+was already visible. Scroll only when needed, with the cursor wheel, then
+reinspect geometry before clicking. The app itself may reveal columns after
+a selection; distinguish that behavior from our own wheel actions.
+
+Walkthrough recorded in the final take
+--------------------------------------
+
+1. Start at the Workspace overview with the existing demo credential visible.
+   Glide to its Show projects control and click. Let Projects, Analyses,
+   Uploads and Jobs load; inspect their state between capture actions.
+2. Use horizontal wheel input to reveal Jobs. Put the cursor over the Jobs
+   body and use vertical wheel input to find Vanillin. Once fully visible,
+   glide to its Select Vanillin control, pause, click and read Job details.
+3. Emphasize the loaded Job input, then hold it visibly for four seconds.
+4. Reveal the existing Attempts and Result card with a short horizontal wheel
+   gesture if needed. Show the failed NMRPeak Attempt and successful Magnet
+   Attempt. Glide to the Result link and click it.
+5. In the newly opened Result tab, inject the cursor at the previous position.
+   Read Result details, then wheel at the page margin down to Molecule browser.
+6. Glide to candidate 6, O(c1ccc(cc1C=O)O)C. Pause, click it, verify its selected
+   state and the displayed structure, and hold that final image for five seconds.
+
+The recording used a 1440 x 841 CSS viewport. Positions from this session,
+such as a horizontal wheel total of 1550 or a Jobs-list vertical total of 5120,
+are observations, not portable constants. The viewport previously had been
+720 pixels wide, changing both visibility and required scrolling. Query and
+visually inspect each new take; do not replay coordinates blindly.
+
+Input emphasis
+--------------
+
+The input was the rendered pre.read-only-job-input in Job details. It displayed
+the formula C8H8O3 and the supplied proton/carbon peak lists. Its owning source
+at recording time was app/src/features/job-details/ReadOnlyJobInput.tsx.
+
+Temporary browser-only emphasis applied to that element:
+    style.outline = '3px solid #ff9800';
+    style.outlineOffset = '5px';
+    style.background = '#fff2bf';
+    style.borderRadius = '3px';
+
+This does not modify the Job input value or submit an edit. Verify the whole
+box is visible before recording the hold. The user explicitly allowed a
+highlight and/or a visible border; both the yellow background and orange
+outline are visible in the final movie.
+
+A real cursor drag across the text was attempted during the highlighted view,
+but getSelection().toString().length was 0 afterward. Do not describe that as
+a successful browser text selection. The emphasis in the accepted output is
+the background and border. A future take can omit that unsuccessful drag.
+
+Manual capture and movie timing
+-------------------------------
+
+Capture only when deliberately called for an action or a settled reading view.
+The final helper used Page.captureScreenshot with:
+    format: jpeg, quality: 80, fromSurface: false
+The returned bitmap was larger than the CSS viewport because of device pixel
+ratio. Pillow resized it to [innerWidth, innerHeight] with LANCZOS and saved
+JPEG quality 85. It includes the injected circle and input styling.
+
+An earlier fromSurface capture with clip y=0 produced blank frames after
+vertical scrolling. When using document-based clip coordinates, y must include
+the page scroll offset. The final helper avoids that issue by taking the
+direct viewport and resizing. Inspect representative images, especially after
+tab changes and scrolling; a successful tool return does not prove visibility.
+
+timeline.json is an ordered array of entries such as:
+    {"file":"060.jpg","duration":4,"label":"Highlighted job input — read"}
+
+The duration is movie time, unrelated to how long screenshot capture or thought
+took. Ordinary movement/scroll frames used 0.25 seconds. Reading and click holds
+have explicit durations. Append one entry after each saved screenshot. To
+continue, use the existing count without overwriting earlier frame files.
+For a retake, preserve excluded entries separately and deliberately replace
+only the intended section of the active timeline.
+
+The local module exposes connect, install, position, target, move, wheel,
+click, shot and timeline. For example, in a short exec cell:
+
+    import sys
+    sys.path.insert(0, '/tmp')
+    from nmr_highlight import *
+    c = connect('Result')
+    xy = target(c, '[...document.querySelectorAll(".smiles-candidate-select")].find(e => e.getAttribute("aria-label").startsWith("6."))')
+    move(c, *xy, 'Move to candidate 6', samples=6)
+    click(c, 'Select candidate 6')
+
+Then stop to inspect the selected state and decide the next capture. This is
+an example for the matching live page, not a command to replay without checking.
+The module writes to /tmp/nmr-input-highlight; clone it with a different ROOT
+for a new take, and leave the accepted take intact.
+
+Encoding the movie and checking the final hold
+----------------------------------------------
+
+The reliable final path was direct FFmpeg assembly of the saved stills. Native
+browser MediaRecorder was tried earlier but is not needed for this method.
+No dependency installation was required. The existing usable binaries were:
+    /snap/ffmpeg-2404/current/usr/bin/ffmpeg
+    /snap/ffmpeg-2404/current/usr/bin/ffprobe
+with this command-scoped library path:
+    LD_LIBRARY_PATH=/snap/ffmpeg-2404/current/usr/lib/x86_64-linux-gnu
+Check availability on another host rather than assuming these paths exist.
+
+Generate frames.ffconcat from timeline.json:
+    ffconcat version 1.0
+    file '/absolute/path/000.jpg'
+    duration 1
+    file '/absolute/path/001.jpg'
+    duration 0.25
+    ...
+    file '/absolute/path/100.jpg'
+    duration 5
+    file '/absolute/path/100.jpg'
+
+Repeat the final file once to make its specified duration effective. Compute
+TOTAL as the sum of the timeline durations and explicitly limit output to TOTAL;
+otherwise the repeated file can cause an extra tail. With a fixed, trusted
+output directory like those above, use this encoding command (substitute paths
+and TOTAL, preserving correct shell quoting):
+
+    env LD_LIBRARY_PATH=/snap/ffmpeg-2404/current/usr/lib/x86_64-linux-gnu \
+      /snap/ffmpeg-2404/current/usr/bin/ffmpeg \
+      -hide_banner -loglevel error -safe 0 -f concat -i frames.ffconcat \
+      -vf 'pad=ceil(iw/2)*2:ceil(ih/2)*2,fps=24' -t TOTAL \
+      -c:v libx264 -preset fast -crf 20 -pix_fmt yuv420p \
+      -movflags +faststart -y walkthrough-input-highlight.mp4
+
+The fps=24 filter duplicates images to create actual timed video frames; it
+does not capture more browser screenshots. Padding handles the odd source
+height of 841 pixels, yielding a 1440 x 842 movie.
+
+Do not use a distant final timestamp in a variable-frame-rate MP4 as proof of
+a hold. An earlier movie had a last timestamp beyond the container's reported
+end, and playback cut off the hold. The corrected output uses constant frame
+rate and repeated final images, with matching stream/container durations.
+
+Check with ffprobe and decode images from inside both holds with ffmpeg.
+For this take, the input hold starts at about 18.7 seconds and the final hold
+at about 35.3 seconds. Decoded samples from the middle of each hold were viewed:
+the first shows the whole input with its orange border/yellow background, and
+the second shows candidate 6 selected with its structure. The resulting movie
+reported 24 fps and 40.291667 seconds, within one frame of the 40.3-second plan.
+Checking only source screenshots or the gap between timestamps is insufficient.
+
+Copy the finished movie to /home/example/tmp with an informative new filename and
+compare it with the source copy. A new filename also avoids confusion with
+cached playback of an older take. Writing there required a sandbox escalation;
+the user had explicitly requested ~/tmp as the destination. The latest copy
+is walkthrough-input-highlight.mp4; the earlier walkthrough.mp4 and
+walkthrough-5s-hold.mp4 are separate takes.
