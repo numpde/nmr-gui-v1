@@ -220,6 +220,6 @@ function movedBeyondTapTolerance(
 
 function targetBlocksCardActivation(target: EventTarget): boolean {
   return target instanceof Element && target.closest(
-    "button, a, input, label, select, textarea, [data-card-actions]"
+    "button, a, input, label, select, summary, textarea, [data-card-actions]"
   ) !== null;
 }
