@@ -171,6 +171,7 @@
   max-block-size: 24rem;
   flex: 1 1 auto;
   overflow: auto;
+  scrollbar-gutter: stable;
   padding: 4px;
 }
 
@@ -192,6 +193,17 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
+}
+
+.smiles-candidate-group-toggle {
+  flex: 0 0 2rem;
+  align-self: stretch;
+  border: 1px solid var(--color-secondary-br);
+  border-radius: 4px;
+  background: var(--color-secondary-bg);
+  color: var(--color-field-label);
+  font: inherit;
+  cursor: pointer;
 }
 
 .smiles-candidate-select {

@@ -116,6 +116,7 @@ export function SmilesBrowserTools({
   const [moleculeFilter, setMoleculeFilter] = useState("");
   const [candidateGrouping, setCandidateGrouping] =
     useState<CandidateGrouping>("stereo-isomerism");
+  const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(new Set());
   const [preparation, setPreparation] = useState<PreparationState>();
   const [structureFilterPreparation, setStructureFilterPreparation] =
     useState<StructureFilterPreparation>();
@@ -197,6 +198,7 @@ export function SmilesBrowserTools({
 
   useEffect(() => {
     setMoleculeFilter("");
+    setExpandedGroups(new Set());
   }, [candidates]);
 
   useEffect(() => {
@@ -350,17 +352,31 @@ export function SmilesBrowserTools({
                   <p role="status">No matches.</p>
                 ) : (
                   <div className="smiles-candidate-list">
-                    {visibleCandidateGroups.map((indexes, groupIndex) => (
+                    {visibleCandidateGroups.map((indexes, groupIndex) => {
+                      const firstIndex = indexes[0];
+                      const identity = firstIndex === undefined ? undefined : moleculeIdentity(
+                        preparedOccurrences?.[firstIndex]?.canonicalized,
+                        activeCandidateGrouping
+                      );
+                      const groupKey = JSON.stringify([activeCandidateGrouping, identity ?? firstIndex]);
+                      const expanded = expandedGroups.has(groupKey);
+                      const representative = selectedIndex !== undefined && indexes.includes(selectedIndex)
+                        ? selectedIndex
+                        : firstIndex;
+                      const displayedIndexes = expanded || activeCandidateGrouping === "none"
+                        ? indexes
+                        : representative === undefined ? [] : [representative];
+                      return (
                       <section
                         className="smiles-candidate-group"
                         aria-label={candidateGroupLabel(
                           activeCandidateGrouping,
                           groupIndex
                         )}
-                        key={indexes[0]}
+                        key={groupKey}
                       >
                         <ol className="smiles-candidate-group-items">
-                          {indexes.map((index) => {
+                          {displayedIndexes.map((index, position) => {
                             const smiles = candidates.values[index]!;
                             const compared = preparedOccurrences === undefined
                               ? undefined
@@ -368,8 +384,18 @@ export function SmilesBrowserTools({
                             return (
                               <SmilesCandidateOccurrence
                                 compared={compared}
+                                groupToggle={activeCandidateGrouping !== "none" && position === 0 && indexes.length > 1 ? {
+                                  expanded,
+                                  count: indexes.length,
+                                  onToggle: () => setExpandedGroups((current) => {
+                                    const next = new Set(current);
+                                    if (expanded) next.delete(groupKey);
+                                    else next.add(groupKey);
+                                    return next;
+                                  })
+                                } : undefined}
                                 index={index}
-                                key={`${index}:${smiles}`}
+                                key={position === 0 ? "representative" : `${index}:${smiles}`}
                                 moleculeColorIndex={moleculeColorIndexes[index]}
                                 onSelect={() => setSelection({
                                   source: candidates,
@@ -382,7 +408,7 @@ export function SmilesBrowserTools({
                           })}
                         </ol>
                       </section>
-                    ))}
+                    ); })}
                   </div>
                 )}
               </div>
@@ -443,6 +469,7 @@ export function SmilesBrowserTools({
 
 function SmilesCandidateOccurrence({
   compared,
+  groupToggle,
   index,
   moleculeColorIndex,
   onSelect,
@@ -450,6 +477,7 @@ function SmilesCandidateOccurrence({
   smiles
 }: Readonly<{
   compared: PreparedSmilesOccurrence | undefined;
+  groupToggle?: Readonly<{ expanded: boolean; count: number; onToggle: () => void }>;
   index: number;
   moleculeColorIndex: number | undefined;
   onSelect: () => void;
@@ -479,6 +507,13 @@ function SmilesCandidateOccurrence({
           <span className="smiles-candidate-unclassified">Not compared</span>
         ) : null}
       </button>
+      {groupToggle === undefined ? null : <button
+        type="button"
+        className="smiles-candidate-group-toggle"
+        aria-expanded={groupToggle.expanded}
+        aria-label={`${groupToggle.expanded ? "Collapse" : "Expand"} group of ${groupToggle.count} molecules`}
+        onClick={groupToggle.onToggle}
+      >{groupToggle.expanded ? "−" : "+"}{groupToggle.count - 1}</button>}
       <CopyValueButton
         value={smiles}
         label={`SMILES candidate ${ordinal}`}
