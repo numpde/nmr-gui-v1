@@ -3,9 +3,10 @@ import type { ReactNode } from "react";
 import "./detail-facts.css";
 
 export function DetailFacts({
-  children
-}: Readonly<{ children: ReactNode }>) {
-  return <div className="detail-facts-container">
+  children,
+  busy = false
+}: Readonly<{ children: ReactNode; busy?: boolean }>) {
+  return <div className="detail-facts-container" aria-busy={busy || undefined}>
     <DetailFactList>{children}</DetailFactList>
   </div>;
 }

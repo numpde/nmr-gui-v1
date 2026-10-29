@@ -1,10 +1,9 @@
 /** Displays the selected Project’s usage; the controller owns its accepted snapshot. */
-import { Fragment, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useState, useSyncExternalStore } from "react";
 import type { ProjectUsage as Usage } from "../../api/project-usage";
 import { DisclosureRegion } from "../../ui/DisclosureRegion";
 import { DetailCardContent } from "../../ui/DetailCardContent";
 import { DetailFacts } from "../../ui/DetailFacts";
-import { RelativeTime } from "../RelativeTime";
 import { sameProjectRequestScope, type ProjectRequestScope } from "./project-request-scope";
 import type { ProjectUsageController } from "./project-usage-controller";
 
@@ -26,17 +25,21 @@ export function ProjectUsage({ scope, controller, refresh }: Readonly<{
   const current = useSyncExternalStore(controller.subscribe, controller.read);
   const state = current.status !== "idle" && sameProjectRequestScope(current.scope, scope) ? current : undefined;
   const usage = state?.usage;
+  useEffect(() => {
+    if (!expanded) return;
+    const timer = window.setTimeout(() => setExpanded(false), 60_000);
+    return () => window.clearTimeout(timer);
+  }, [expanded]);
   return <DisclosureRegion label="Usage" expanded={expanded} action={expanded ? "collapse" : "expand"}
     onToggle={() => {
       setExpanded(!expanded);
-      if (!expanded && (state === undefined || state.usage === undefined)) refresh();
+      if (!expanded) refresh();
     }}>
     <DetailCardContent>
       {state?.status === "running" && state.usage === undefined ? <p role="status">Loading usage.</p> : null}
       {state?.status === "error" ? <p role="alert">{state.message}{state.usage === undefined ? "" : " The previous snapshot is still shown."}</p> : null}
       {usage === undefined ? null : <>
-        <p>Measured <RelativeTime timestamp={usage.measured_at} /></p>
-        <DetailFacts>
+        <DetailFacts busy={state?.status === "running"}>
           {Object.entries(labels).map(([key, label]) => {
             const item = usage.resources[key as keyof Usage["resources"]];
             return <Fragment key={key}>
