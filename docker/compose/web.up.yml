@@ -1,6 +1,8 @@
 services:
   web:
     restart: unless-stopped
+    sysctls:
+      net.mptcp.enabled: "0"
     logging:
       driver: json-file
       options:
