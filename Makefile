@@ -1117,6 +1117,7 @@ tests/repo-checks: guard-reviewed-top-level runtime/compose/check api-contract/c
 	@tests/integration/test-web-image-pruning-cleanup.sh
 	@bash tests/integration/test-owned-container-cleanup.sh
 	@bash tests/integration/test-web-smoke-cleanup.sh
+	@bash tests/integration/test-signed-lifecycle-cleanup.sh
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/repo-checks)
 
 messages/inventory: guard-npm-deps-build-fingerprint-valid

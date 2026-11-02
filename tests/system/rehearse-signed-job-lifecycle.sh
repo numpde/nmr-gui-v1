@@ -41,7 +41,9 @@ browser_project="nmr-gui-signed-lifecycle-browser-$run_id"
 authority="nmr-lifecycle.test:8443"
 origin="https://$authority"
 status=0
-network_created=0
+network_create_attempted=0
+network_id=
+api_runtime_image_id=
 api_cleanup_required=0
 browser_cleanup_required=0
 
@@ -84,22 +86,40 @@ lifecycle_compose() {
 cleanup() {
   body_status="$?"
   trap - EXIT INT TERM
+  retired=1
   if [ "$body_status" -ne 0 ] && [ "$browser_cleanup_required" -eq 1 ]; then
     lifecycle_compose logs gateway web >&2 || true
   fi
   if [ "$browser_cleanup_required" -eq 1 ]; then
-    lifecycle_compose down --remove-orphans >/dev/null 2>&1 || status=1
+    lifecycle_compose down --remove-orphans >/dev/null 2>&1 || retired=0
+    DOCKER_CONTEXT="$docker_context" bash "$repo_root/docker/operations/assert-compose-project-retired.sh" "$browser_project" || retired=0
   fi
-  if [ "$api_cleanup_required" -eq 1 ]; then
-    api_make integration/dev-local/down >/dev/null 2>&1 || status=1
-    docker --context "$docker_context" image rm "${api_project}-runtime:local" \
-      >/dev/null 2>&1 || status=1
+  if [ "$retired" -eq 1 ] && [ "$api_cleanup_required" -eq 1 ]; then
+    api_make integration/dev-local/down >/dev/null 2>&1 || retired=0
+    DOCKER_CONTEXT="$docker_context" bash "$repo_root/docker/operations/assert-compose-project-retired.sh" "$api_project" || retired=0
   fi
-  if [ "$network_created" -eq 1 ]; then
-    docker --context "$docker_context" network rm "$network" \
-      >/dev/null 2>&1 || status=1
+  if [ "$retired" -eq 1 ] && [ "$api_cleanup_required" -eq 1 ]; then
+    current_image_id="$(docker --context "$docker_context" image inspect "${api_project}-runtime:local" --format '{{.Id}}')" || retired=0
+    if [ "$retired" -eq 1 ] && [ -n "$api_runtime_image_id" ] && [ "$current_image_id" = "$api_runtime_image_id" ]; then
+      docker --context "$docker_context" image rm "$api_runtime_image_id" >/dev/null 2>&1 || retired=0
+    else
+      retired=0
+    fi
   fi
-  rm -rf "$temporary" || status=1
+  if [ "$retired" -eq 1 ] && [ "$network_create_attempted" -eq 1 ]; then
+    current_network_id="$(docker --context "$docker_context" network inspect "$network" --format '{{.Id}}')" || retired=0
+    if [ "$retired" -eq 1 ] && [ -n "$network_id" ] && [ "$current_network_id" = "$network_id" ]; then
+      docker --context "$docker_context" network rm "$network_id" >/dev/null 2>&1 || retired=0
+    else
+      retired=0
+    fi
+  fi
+  if [ "$retired" -eq 1 ]; then
+    rm -rf "$temporary" || status=1
+  else
+    status=1
+    printf '%s\n' "Signed lifecycle workspace retained because teardown is unconfirmed: $temporary" >&2
+  fi
   if [ "$status" -ne 0 ]; then
     printf '%s\n' "Signed lifecycle cleanup did not complete." >&2
   fi
@@ -166,8 +186,8 @@ git -C "$api_repo" \
 api_projection_commit="$(git -C "$api_repo" rev-parse --verify HEAD)"
 printf '%s\n' "Disposable API projection $api_projection_commit from upstream $api_input $api_commit; runtime image ${api_project}-runtime:local"
 
-docker --context "$docker_context" network create "$network" >/dev/null
-network_created=1
+network_create_attempted=1
+network_id="$(docker --context "$docker_context" network create "$network")"
 
 openssl req -x509 -newkey rsa:2048 -nodes \
   -keyout "$tls_dir/tls.key" \

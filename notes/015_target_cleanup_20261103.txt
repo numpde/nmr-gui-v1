@@ -25,6 +25,10 @@ Implemented
   workspace; an identified candidate is removed only while its tag still
   points to the recorded image. Cleanup failure now fails a published npm
   build instead of reporting complete success.
+* Signed lifecycle cleanup now retains its mounted credential workspace and
+  dependent network when browser or API teardown cannot be confirmed. It
+  checks captured image and network identities before removing them. A fault
+  fixture exercises browser teardown failure and residual project resources.
 
 Verified on nmr-app: the dependency image build, dependency-version checks,
 web runtime smoke target, selected policy tests and cleanup fault fixtures.
@@ -37,9 +41,11 @@ Remaining work
 --------------
 
 * The signed lifecycle shell harness still dispatches Compose one-offs outside
-  the shared owner. Its temporary API checkout and credentials can be deleted
-  even when API or browser teardown is unconfirmed. Its network creation and
-  cleanup need exact run ownership, including lost client responses.
+  the shared owner and resolves its named context separately from the GUI's
+  pinned endpoint. Its allocation is not signal-armed before mktemp, project
+  ownership is not admitted before teardown, and interrupted network creation
+  retains evidence without automatic recovery. API teardown and image/network
+  replacement paths need behavioral fault coverage.
 * The image-build guards retain evidence on uncertain outcomes, but do not
   yet recover automatically after daemon-side work retires. Focused fault and
   signal tests for both build recipes are still needed. A client exit or a
