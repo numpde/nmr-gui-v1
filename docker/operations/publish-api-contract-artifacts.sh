@@ -16,6 +16,8 @@ candidate_contract="$candidate_root/api-contract"
 candidate_generated="$candidate_root/app/src/generated/nmr-api"
 target_contract="$target_root/api-contract"
 target_generated="$target_root/app/src/generated/nmr-api"
+candidate_fixture="$candidate_root/tests/system/fixtures/nmr-api"
+target_fixture="$target_root/tests/system/fixtures/nmr-api"
 public_snapshot=nmr_api_public.v1.json
 signing_snapshot=user_private_signing.v2.schema.json
 legacy_signing_snapshot=user_private_signing.v1.schema.json
@@ -28,9 +30,16 @@ fail() {
 }
 
 for directory in "$candidate_root" "$candidate_contract" "$candidate_generated" \
-  "$target_root" "$target_contract" "$target_generated"; do
+  "$target_root" "$target_contract" "$target_generated" "$candidate_fixture" "$target_fixture"; do
   [ -d "$directory" ] && [ ! -L "$directory" ] || \
     fail "API contract publication directory is unavailable or unsafe: $directory"
+done
+
+for name in source.tar.gz receipt.json; do
+  [ -f "$candidate_fixture/$name" ] && [ ! -L "$candidate_fixture/$name" ] || \
+    fail "API fixture candidate is missing or unsafe: $name"
+  [ -f "$target_fixture/$name" ] && [ ! -L "$target_fixture/$name" ] || \
+    fail "API fixture target is missing or unsafe: $name"
 done
 
 [ "$(realpath "$candidate_root")" != "$(realpath "$target_root")" ] || \
@@ -114,6 +123,10 @@ for target in "$target_generated"/*; do
   fi
 done
 
+# The receipt follows the archive so interrupted publication fails checksum admission.
+replace_file "$candidate_fixture/source.tar.gz" "$target_fixture/source.tar.gz"
+replace_file "$candidate_fixture/receipt.json" "$target_fixture/receipt.json"
+
 for snapshot in "$public_snapshot" "$signing_snapshot" "$legacy_signing_snapshot"; do
   cmp -s "$candidate_contract/$snapshot" "$target_contract/$snapshot" || \
     fail "Published API contract snapshot does not match the candidate: $snapshot"
@@ -126,6 +139,11 @@ for source in "$candidate_generated"/*; do
   name="$(basename "$source")"
   cmp -s "$source" "$target_generated/$name" || \
     fail "Published generated API contract does not match the candidate: $name"
+done
+
+for name in source.tar.gz receipt.json; do
+  cmp -s "$candidate_fixture/$name" "$target_fixture/$name" || \
+    fail "Published API fixture does not match the candidate: $name"
 done
 
 trap - EXIT INT TERM

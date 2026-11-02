@@ -38,13 +38,12 @@ class ApiFixtureTests(unittest.TestCase):
     def write_receipt(self) -> None:
         (self.fixture / "receipt.json").write_text(json.dumps({
             "repository": fixture_tool.UPSTREAM,
-            "revision": REVISION,
             "sha256": hashlib.sha256((self.fixture / "source.tar.gz").read_bytes()).hexdigest(),
         }))
 
-    def write_archive(self, extra: list[tarfile.TarInfo] = ()) -> None:
+    def write_archive(self, extra: list[tarfile.TarInfo] = (), revision: str | None = REVISION) -> None:
         with tarfile.open(self.fixture / "source.tar.gz", "w:gz", format=tarfile.PAX_FORMAT,
-                          pax_headers={"comment": REVISION}) as archive:
+                          pax_headers={} if revision is None else {"comment": revision}) as archive:
             for local, remote in fixture_tool.CONTRACTS.items():
                 content = local.encode()
                 member = tarfile.TarInfo(remote)
@@ -66,13 +65,20 @@ class ApiFixtureTests(unittest.TestCase):
             fixture_tool.extract(self.fixture, self.contracts, self.destination)
         self.assertEqual(list(self.destination.iterdir()), [])
 
-    def test_wrong_commit_and_malformed_receipts_are_rejected(self) -> None:
+    def test_malformed_receipts_are_rejected(self) -> None:
         original = json.loads((self.fixture / "receipt.json").read_text())
-        for field, value in (("revision", "b" * 40), ("revision", "main"),
-                             ("sha256", 42), ("repository", "another/repository")):
+        for field, value in (("sha256", 42), ("repository", "another/repository")):
             with self.subTest(field=field, value=value):
                 (self.fixture / "receipt.json").write_text(json.dumps({**original, field: value}))
                 with self.assertRaises(ValueError):
+                    fixture_tool.extract(self.fixture, self.contracts, self.destination)
+                self.assertEqual(list(self.destination.iterdir()), [])
+
+    def test_missing_or_invalid_archive_revision_is_rejected(self) -> None:
+        for revision in (None, "", "main"):
+            with self.subTest(revision=revision):
+                self.write_archive(revision=revision)
+                with self.assertRaisesRegex(ValueError, "full commit"):
                     fixture_tool.extract(self.fixture, self.contracts, self.destination)
                 self.assertEqual(list(self.destination.iterdir()), [])
 

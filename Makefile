@@ -248,7 +248,6 @@ help:
 		'  Candidate API: add CANDIDATE_API_REVISION=<commit> NMR_API_REPO=<path> to a signed lifecycle target.' \
 		'  Without CANDIDATE_API_REVISION, signed lifecycle tests use the verified bundled API fixture.' \
 		'  make tests/api-fixture/check                 Verify the bundled API system-test dependency.' \
-		'  make tests/api-fixture/update API_REVISION=<commit>  Refresh it from NMR_API_REPO using committed source only.' \
 		'  make tests/depiction-references/update       Regenerate browser-rendered molecule images for review.' \
 		'  make tests/integration-runtime               Rehearse all edge-wizard lanes on Docker.' \
 		'  make api-contract/check-from-api-repo        Compare source documents with ../nmr-api-v1 HEAD; this does not establish compatibility.' \
@@ -336,6 +335,9 @@ guard-api-contract-update-worktree:
 	@dirty="$$(git status --porcelain --untracked-files=all -- . \
 		':!$(GUI_PUBLIC_CONTRACT_SNAPSHOT)' \
 		':!$(GUI_SIGNING_CONTRACT_SNAPSHOT)' \
+		':!$(GUI_LEGACY_SIGNING_CONTRACT_SNAPSHOT)' \
+		':!tests/system/fixtures/nmr-api/source.tar.gz' \
+		':!tests/system/fixtures/nmr-api/receipt.json' \
 		':!app/src/generated/nmr-api/**')"; \
 	if [ -n "$$dirty" ]; then \
 		printf '%s\n' 'Refusing API contract update with unrelated working-tree changes:' >&2; \
@@ -1079,15 +1081,9 @@ _tests/live-nmrpeak-failure/browser:
 	BROWSER_TESTS_IMAGE='$(BROWSER_TESTS_IMAGE)' NPM_DEPS_IMAGE='$(NPM_DEPS_IMAGE)' \
 		$(TESTS_LIVE_NMRPEAK_COMPOSE) run --rm --no-deps browser-tests
 
-.PHONY: tests/signed-upload-lifecycle _tests/signed-upload-lifecycle tests/api-fixture/check tests/api-fixture/update
+.PHONY: tests/signed-upload-lifecycle _tests/signed-upload-lifecycle tests/api-fixture/check
 tests/api-fixture/check:
 	python3 -I -B tests/system/api-fixture.py check
-
-tests/api-fixture/update: private export NMR_API_FIXTURE_REVISION := $(value API_REVISION)
-tests/api-fixture/update: private export NMR_API_FIXTURE_REPOSITORY := $(value NMR_API_REPO)
-tests/api-fixture/update:
-	python3 -I -B tests/system/api-fixture.py update \
-		--repository "$$NMR_API_FIXTURE_REPOSITORY" --revision "$${NMR_API_FIXTURE_REVISION:?API_REVISION must select an explicit API commit}"
 
 tests/signed-upload-lifecycle:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/signed-upload-lifecycle)
@@ -1640,6 +1636,10 @@ __api-contract/update-from-api-repo:
 				printf '%s ' "$$path"; sha256sum "$$path" | cut -d' ' -f1; \
 			done < <(find "$$root" -mindepth 1 -maxdepth 1 -print | sort); \
 		done; \
+		for path in tests/system/fixtures/nmr-api/source.tar.gz tests/system/fixtures/nmr-api/receipt.json; do \
+			test -f "$$path" && test ! -L "$$path" || return 2; \
+			printf '%s ' "$$path"; sha256sum "$$path" | cut -d' ' -f1; \
+		done; \
 	}; \
 	artifacts_before="$$(artifact_state)" || { \
 		printf '%s\n' 'API contract artifact destinations are unsafe.' >&2; exit 2; \
@@ -1679,6 +1679,10 @@ __api-contract/update-from-api-repo:
 	git -C "$(NMR_API_REPO)" show \
 		"$$source_head:$(NMR_API_LEGACY_SIGNING_CONTRACT_ARTIFACT)" \
 		>"$$legacy_credential_snapshot_tmp"; \
+	python3 -I -B tests/system/api-fixture.py \
+		--fixture "$$candidate_dir/tests/system/fixtures/nmr-api" \
+		--contracts "$$candidate_contract" stage \
+		--repository "$(NMR_API_REPO)" --revision "$$source_head"; \
 	chmod 0755 "$$candidate_dir" "$$candidate_contract" "$$candidate_dir/app" \
 		"$$candidate_dir/app/src" "$$candidate_dir/app/src/generated" "$$candidate_generated"; \
 	chmod 0644 "$$public_snapshot_tmp" "$$credential_snapshot_tmp" "$$legacy_credential_snapshot_tmp"; \
@@ -1721,13 +1725,18 @@ __api-contract/update-from-api-repo:
 			cmp -s "$$source" "app/src/generated/nmr-api/$$(basename "$$source")" || unchanged=0; \
 		done; \
 	fi; \
+	contracts_unchanged="$$unchanged"; \
+	cmp -s "$$candidate_dir/tests/system/fixtures/nmr-api/source.tar.gz" tests/system/fixtures/nmr-api/source.tar.gz || unchanged=0; \
+	cmp -s "$$candidate_dir/tests/system/fixtures/nmr-api/receipt.json" tests/system/fixtures/nmr-api/receipt.json || unchanged=0; \
 	if [ "$$unchanged" -eq 1 ]; then \
 		printf '%s\n' "API contract artifacts already match nmr-api-v1 $$source_head."; \
 		exit 0; \
 	fi; \
-	$(MAKE) --no-print-directory guard-api-contract-unmounted; \
+	if [ "$$contracts_unchanged" -ne 1 ]; then \
+		$(MAKE) --no-print-directory guard-api-contract-unmounted; \
+	fi; \
 	$(API_CONTRACT_ARTIFACT_PUBLISHER) "$$candidate_dir" "$(CURDIR)"; \
-	printf '%s\n' "API contract snapshots and generated client artifacts refreshed from nmr-api-v1 $$source_head."
+	printf '%s\n' "API contracts, generated client and test fixture refreshed from nmr-api-v1 $$source_head."
 
 .PHONY: guard-api-contract-unmounted
 # Do not expose maintained containers to a partially published source revision.

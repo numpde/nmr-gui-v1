@@ -36,24 +36,23 @@ def main() -> None:
         revision = subprocess.check_output(["git", "-C", str(repository), "rev-parse", "HEAD"], text=True).strip()
         (repository / "source.txt").write_bytes(b"unsaved source")
         (repository / "signing.private.json").write_bytes(b"untracked credential fixture")
-        assert fixture_tool.update(fixture, contracts, repository, revision) == revision
+        assert fixture_tool.stage(fixture, contracts, repository, revision) == revision
         archive = (fixture / "source.tar.gz").read_bytes()
         receipt = (fixture / "receipt.json").read_bytes()
-        fixture_tool.update(fixture, contracts, repository, revision)
-        assert (fixture / "source.tar.gz").read_bytes() == archive, "Repeated imports must be deterministic."
-        assert (fixture / "receipt.json").read_bytes() == receipt
+        second_fixture = root / "fixture-again"
+        fixture_tool.stage(second_fixture, contracts, repository, revision)
+        assert (second_fixture / "source.tar.gz").read_bytes() == archive, "Repeated imports must be deterministic."
+        assert (second_fixture / "receipt.json").read_bytes() == receipt
         fixture_tool.extract(fixture, contracts, destination)
         assert (destination / "source.txt").read_bytes() == b"committed source"
         assert not (destination / "signing.private.json").exists()
         (contracts / next(iter(fixture_tool.CONTRACTS))).write_bytes(b"mismatched contract")
         try:
-            fixture_tool.update(fixture, contracts, repository, revision)
+            fixture_tool.stage(root / "fixture-mismatch", contracts, repository, revision)
         except ValueError:
             pass
         else:
-            raise AssertionError("Contract mismatch must block fixture publication.")
-        assert (fixture / "source.tar.gz").read_bytes() == archive
-        assert (fixture / "receipt.json").read_bytes() == receipt
+            raise AssertionError("Contract mismatch must reject fixture staging.")
 
 
 if __name__ == "__main__":

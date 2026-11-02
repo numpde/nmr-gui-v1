@@ -1071,7 +1071,6 @@ describe("repository shape", () => {
       "tests/depiction-references/update",
       "tests/integration-runtime",
       "tests/api-fixture/check",
-      "tests/api-fixture/update",
       "runtime/compose/check",
       "dev/solo/up",
       "dev/solo/down",
@@ -2998,6 +2997,15 @@ describe("repository shape", () => {
     expect(apiContractRecipe.match(/\$\$source_head:/g)).toHaveLength(3);
     expect(apiContractCheckRecipe.match(/\$\$source_head:/g)).toHaveLength(3);
     expect(apiContractRecipe).toContain('git -C "$(NMR_API_REPO)" show');
+    expect(apiContractRecipe).toContain(
+      '--fixture "$$candidate_dir/tests/system/fixtures/nmr-api"'
+    );
+    expect(apiContractRecipe).toContain(
+      '--contracts "$$candidate_contract" stage'
+    );
+    expect(apiContractRecipe).toContain(
+      '--repository "$(NMR_API_REPO)" --revision "$$source_head"'
+    );
     expect(apiContractRecipe).toContain(
       'API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_contract"'
     );
