@@ -46,6 +46,32 @@ class LocalDockerLockTests(unittest.TestCase):
         ):
             self.environment.pop(name, None)
 
+        self.environment["DOCKER_CONTEXT"] = "default"
+
+    def test_missing_context_is_rejected(self) -> None:
+        environment = dict(self.environment)
+        environment.pop("DOCKER_CONTEXT")
+        result = self.run_locker("web-image", "--", sys.executable, "-c", "pass", environment=environment)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("Select a local Docker context explicitly", result.stderr)
+
+    def test_admitted_name_is_retained_without_exporting_public_selector(self) -> None:
+        result = self.run_locker(
+            "--admit-endpoint", "--", sys.executable, "-c",
+            "import os; print(os.environ['NMR_GUI_DOCKER_CONTEXT_NAME']); print('DOCKER_CONTEXT' in os.environ)",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "default\nFalse\n")
+
+    def test_recursive_make_keeps_the_pinned_endpoint(self) -> None:
+        result = self.run_locker(
+            "--admit-endpoint", "--", "make", "--no-print-directory", "-f", str(REPO_ROOT / "Makefile"),
+            "--eval", "selector-proof: ; @$(LOCAL_DOCKER_LOCK) --admit-endpoint -- " + sys.executable + " -c 'print(123)'",
+            "selector-proof", "DOCKER_CONTEXT=default", cwd=REPO_ROOT,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "123\n")
+
     def tearDown(self) -> None:
         self.socket.close()
         self.temporary.cleanup()
@@ -209,6 +235,7 @@ class LocalDockerLockTests(unittest.TestCase):
                     **self.environment,
                     "FAKE_DOCKER_ENDPOINT_FILE": str(endpoint_file),
                     "FAKE_DOCKER_EXPECTED_CONTEXT": "edge",
+                    "DOCKER_CONTEXT": "",
                 },
             )
         finally:
@@ -336,6 +363,7 @@ class LocalDockerLockTests(unittest.TestCase):
             self.environment,
             DOCKER_HOST=f"unix://{self.socket_path}",
             NMR_GUI_DOCKER_ENDPOINT_ID="0" * 64,
+            DOCKER_CONTEXT="",
         )
         result = self.run_locker(
             "--admit-endpoint", "--", "true", environment=mismatched

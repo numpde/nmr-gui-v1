@@ -4,7 +4,7 @@ set -eu
 repo_root="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
 cd "$repo_root"
 
-context="${NMR_DOCKER_CONTEXT:-$(docker context show)}"
+context="${DOCKER_CONTEXT:?Set DOCKER_CONTEXT to a local context}"
 nonce_path="$(mktemp)"
 run_nonce="$(printf '%s' "${nonce_path##*.}" | tr '[:upper:]' '[:lower:]')"
 rm -f "$nonce_path"
@@ -34,7 +34,6 @@ foreground_up_log=""
 
 run_make() {
   DOCKER_CONTEXT="$context" \
-    NMR_DOCKER_CONTEXT="$context" \
     NMR_API_ORIGIN="$origin" \
     NMR_GUI_EDGE_NETWORK="$network" \
     NMR_GUI_DEV_HOST_PORT=0 \

@@ -22,7 +22,7 @@ case "${1:-job}" in
 esac
 
 repo_root="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
-docker_context="${NMR_DOCKER_CONTEXT:-$(docker context show)}"
+docker_context="${DOCKER_CONTEXT:-${NMR_GUI_DOCKER_CONTEXT_NAME:?Selected context name is missing}}"
 # The GUI image lock may project the selected endpoint through DOCKER_HOST.
 # The API integration lane intentionally accepts only its named context.
 unset DOCKER_CONTEXT DOCKER_HOST DOCKER_TLS_VERIFY DOCKER_CERT_PATH
@@ -51,7 +51,7 @@ api_cleanup_required=0
 browser_cleanup_required=0
 
 api_make() {
-  NMR_DOCKER_CONTEXT="$docker_context" \
+  DOCKER_CONTEXT="$docker_context" \
   NMR_TOPOLOGY=dev-local \
   NMR_API_EDGE_NETWORK="$network" \
   NMR_API_EDGE_TRAEFIK_IPV4="$proxy_ipv4" \

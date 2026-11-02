@@ -641,8 +641,8 @@ describe("repository shape", () => {
     expect(listDir("integration")).toEqual(["nmr_edge.v1.json"]);
     const receipt = JSON.parse(readRepoFile("integration/nmr_edge.v1.json"));
     const acceptedEnvironment = [
+      "DOCKER_CONTEXT",
       "NMR_API_ORIGIN",
-      "NMR_DOCKER_CONTEXT",
       "NMR_GUI_EDGE_NETWORK",
       "NMR_TOPOLOGY"
     ];
@@ -1261,20 +1261,21 @@ describe("repository shape", () => {
 
   it("keeps Docker context selection at the outer integration boundary", () => {
     const makefile = readRepoFile("Makefile");
-    expect(makefile).not.toMatch(/\bDOCKER_CONTEXT\b/);
+    const helpRecipe = makeRecipeLinesForTarget(makefile, "help").join("\n");
+    expect(makefile.replace(helpRecipe, "")).not.toMatch(/\bDOCKER_CONTEXT\b/);
     for (const boundary of [
       "RUN_BOUNDED_INTEGRATION",
       "RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK"
     ]) {
       expect(makeDefineBody(makefile, boundary)).toContain(
-        '$(LOCAL_DOCKER_LOCK) --context "$${NMR_DOCKER_CONTEXT:-}"'
+        '$(LOCAL_DOCKER_LOCK) $(if $(NMR_GUI_DOCKER_ENDPOINT_ID),,--context "$${DOCKER_CONTEXT:-}")'
       );
     }
     const executableMake = makefile
       .split("\n")
       .filter((line) => !line.trimStart().startsWith("#"))
       .join("\n");
-    expect(executableMake.match(/NMR_DOCKER_CONTEXT/g)).toHaveLength(2);
+    expect(executableMake).toContain("unexport DOCKER_CONTEXT");
   });
 
   it("keeps admitted and ordinary web builds on one implementation", () => {

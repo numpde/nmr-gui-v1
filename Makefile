@@ -90,6 +90,10 @@ NMR_API_LEGACY_SIGNING_CONTRACT_ARTIFACT = nmr_api/security/user_private_signing
 GUI_LEGACY_SIGNING_CONTRACT_SNAPSHOT = api-contract/user_private_signing.v1.schema.json
 API_CONTRACT_ARTIFACT_PUBLISHER = docker/operations/publish-api-contract-artifacts.sh
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
+# Recursive Make must not re-export a selector over an already pinned socket.
+ifneq ($(NMR_GUI_DOCKER_ENDPOINT_ID),)
+unexport DOCKER_CONTEXT
+endif
 LOCAL_DOCKER_LOCK = docker/operations/with-local-docker-lock.py
 COMPOSE_SERVICE_SUPERVISOR = docker/operations/supervise-compose-service.py
 RUNTIME_STOP_WAIT_SECONDS = 30
@@ -205,6 +209,7 @@ INTEGRATION_CHECK_TARGETS := \
 help:
 	@printf '%s\n' \
 		'NMR GUI v1' \
+		'  Docker commands require DOCKER_CONTEXT=<local-context>.' \
 		'' \
 		'Development:' \
 		'  make dev/solo/up NMR_API_ORIGIN=https://...  Run Vite in the foreground on loopback; the default host port is 5177.' \
@@ -707,7 +712,7 @@ endef
 define RUN_BOUNDED_INTEGRATION
 	@status=0; \
 	timeout --kill-after=2s "$(1)" \
-		$(LOCAL_DOCKER_LOCK) --context "$${NMR_DOCKER_CONTEXT:-}" \
+		$(LOCAL_DOCKER_LOCK) $(if $(NMR_GUI_DOCKER_ENDPOINT_ID),,--context "$${DOCKER_CONTEXT:-}") \
 			--admit-endpoint -- \
 			$(MAKE) --no-print-directory $(4) "$(2)" || status="$$?"; \
 	case "$$status" in \
@@ -860,7 +865,7 @@ define RUN_WITH_BOUNDED_WEB_IMAGE_LOCK
 endef
 
 define RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK
-	@$(LOCAL_DOCKER_LOCK) --context "$${NMR_DOCKER_CONTEXT:-}" $(1) \
+	@$(LOCAL_DOCKER_LOCK) $(if $(NMR_GUI_DOCKER_ENDPOINT_ID),,--context "$${DOCKER_CONTEXT:-}") $(1) \
 		--timeout "$(INTEGRATION_LOCK_TIMEOUT)" -- \
 		$(MAKE) --no-print-directory $(2)
 endef

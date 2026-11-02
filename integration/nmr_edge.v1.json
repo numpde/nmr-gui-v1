@@ -4,8 +4,8 @@
   "topologies": {
     "dev-local": {
       "accepted_environment": [
+        "DOCKER_CONTEXT",
         "NMR_API_ORIGIN",
-        "NMR_DOCKER_CONTEXT",
         "NMR_GUI_EDGE_NETWORK",
         "NMR_TOPOLOGY"
       ],
@@ -18,8 +18,8 @@
     },
     "dev": {
       "accepted_environment": [
+        "DOCKER_CONTEXT",
         "NMR_API_ORIGIN",
-        "NMR_DOCKER_CONTEXT",
         "NMR_GUI_EDGE_NETWORK",
         "NMR_TOPOLOGY"
       ],
@@ -32,8 +32,8 @@
     },
     "web": {
       "accepted_environment": [
+        "DOCKER_CONTEXT",
         "NMR_API_ORIGIN",
-        "NMR_DOCKER_CONTEXT",
         "NMR_GUI_EDGE_NETWORK",
         "NMR_TOPOLOGY"
       ],

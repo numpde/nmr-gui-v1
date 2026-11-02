@@ -62,6 +62,9 @@ def main(argv: list[str]) -> int:
                 endpoint_id if family in ENDPOINT_LOCK_FAMILIES else None,
             )
             os.set_inheritable(lock_socket.fileno(), True)
+        selected_name = context or os.environ.get("DOCKER_CONTEXT")
+        if inherited_endpoint_id is None and selected_name:
+            os.environ["NMR_GUI_DOCKER_CONTEXT_NAME"] = selected_name
         os.environ.pop("DOCKER_CONTEXT", None)
         for name in TLS_ENVIRONMENT:
             os.environ.pop(name, None)
@@ -166,9 +169,9 @@ def require_local_docker_socket(context: str | None) -> str:
     if context is not None and ambient_context not in (None, "", context):
         raise AdmissionError("DOCKER_CONTEXT conflicts with the selected Docker context.")
     if context is None:
-        context = run_docker_context_command(["context", "show"])
-    if context == "":
-        raise AdmissionError("Docker did not identify one selected context.")
+        context = ambient_context
+    if not context:
+        raise AdmissionError("Select a local Docker context explicitly: pass DOCKER_CONTEXT=<name> or --context <name>.")
     endpoint = run_docker_context_command([
         "context",
         "inspect",
