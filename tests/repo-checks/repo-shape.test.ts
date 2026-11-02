@@ -760,6 +760,7 @@ describe("repository shape", () => {
       "molecule-reference-receipt.sh",
       "npm-deps-build-fingerprint.sh",
       "npm-deps-build-inputs.txt",
+      "owned-compose.sh",
       "prune-unused-admitted-web-images.sh",
       "prune-unused-npm-deps-images.sh",
       "publish-admitted-web-image.sh",
@@ -1631,6 +1632,7 @@ describe("repository shape", () => {
 
   it("routes direct one-off Docker runs through their cleanup owner", () => {
     const makefile = readRepoFile("Makefile");
+    expect(makefile).toContain("override DOCKER_COMPOSE := bash docker/operations/owned-compose.sh");
     expect(makefile.match(/\bdocker run\b/g)).toEqual(["docker run"]);
     expect(makefile).toContain("docker run --detach");
     expect(makefile.match(/bash docker\/operations\/run-owned-container\.sh/g)).toHaveLength(2);

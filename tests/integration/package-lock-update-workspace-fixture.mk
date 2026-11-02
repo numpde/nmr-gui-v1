@@ -1,5 +1,7 @@
 include $(REPO_ROOT)/Makefile
 
+override NPM_DEPS_UPDATE_COMPOSE := docker compose -p $(NPM_DEPS_UPDATE_PROJECT) -f docker/compose/npm-deps.shared-egress.yml -f docker/compose/npm-deps.update-package-lock.yml
+
 override define SELECT_HOST_OUTPUT_IDENTITY
 	container_uid=1000; container_gid=1000
 endef

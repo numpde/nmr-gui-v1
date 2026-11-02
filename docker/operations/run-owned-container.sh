@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
 # Own a one-off container and retain its receipt if retirement is uncertain.
 set -eu -o pipefail
+compose_command=()
+if [[ ${1:-} == --compose ]]; then
+  shift
+  while [[ $# -gt 0 && $1 != -- ]]; do compose_command+=("$1"); shift; done
+  if [[ $# == 0 || ${compose_command[0]:-} != docker || ${compose_command[1]:-} != compose ]]; then
+    printf '%s\n' 'Supply docker compose arguments followed by -- and the run arguments.' >&2
+    exit 2
+  fi
+  shift
+fi
 receipt_dir=; cidfile=; container_name=; container_id=; attempted=0
 allocating=0; pending_signal=0
 
@@ -66,4 +76,8 @@ cidfile="$receipt_dir/container.cid"
 container_name="nmr-gui-once-$(basename "$receipt_dir")-$$"
 printf '%s\n' "$container_name" > "$receipt_dir/container.name"
 attempted=1
-docker run --name "$container_name" --label "io.github.numpde.nmr-gui.oneshot=$container_name" --cidfile "$cidfile" "$@"
+if [[ ${#compose_command[@]} -gt 0 ]]; then
+  "${compose_command[@]}" run --name "$container_name" --label "io.github.numpde.nmr-gui.oneshot=$container_name" "$@"
+else
+  docker run --name "$container_name" --label "io.github.numpde.nmr-gui.oneshot=$container_name" --cidfile "$cidfile" "$@"
+fi

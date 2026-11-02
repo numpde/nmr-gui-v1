@@ -1,5 +1,8 @@
 include $(REPO_ROOT)/Makefile
 
+override API_CONTRACT_GENERATE_COMPOSE := docker compose -p $(API_CONTRACT_GENERATE_PROJECT) -f docker/compose/api-contract.generate.yml
+override TESTS_UNIT_COMPOSE := docker compose -p $(TESTS_UNIT_PROJECT) -f docker/compose/tests.unit.yml
+
 override define ENSURE_NPM_DEPS_IMAGE
 	:
 endef

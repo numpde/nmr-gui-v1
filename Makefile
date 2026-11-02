@@ -5,7 +5,7 @@ SHELL := bash
 # Root Make targets are the operator entrypoint. JavaScript metadata stays under
 # app/, and later targets must call app-owned scripts through Docker lanes rather
 # than turning the repository root into an npm workspace.
-DOCKER_COMPOSE = docker compose
+override DOCKER_COMPOSE := bash docker/operations/owned-compose.sh
 LOCAL_UID = $(shell id -u)
 LOCAL_GID = $(shell id -g)
 DOCKER_BASE_IMAGE_NODE = docker.io/library/node:24.21.0-bookworm-slim@sha256:0e0ff40c39bc087845bfb27465a0df4ea419520094bc35842ff83dd8cbe6f9b6
@@ -1044,8 +1044,11 @@ _npm-deps/images/prune:
 		$(NPM_DEPS_IMAGE_PRUNER)
 
 # Same offline version policy as the API suite; no sibling checkout is needed.
-.PHONY: tests/dependency-versions
+.PHONY: tests/dependency-versions _tests/dependency-versions
 tests/dependency-versions:
+	$(call RUN_WITH_LOCAL_DOCKER_ENDPOINT,_tests/dependency-versions)
+
+_tests/dependency-versions:
 	@$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps python-policy-tests python3 tests/integration/test_dependency_versions.py
 
 tests: tests/unit tests/repo-checks
