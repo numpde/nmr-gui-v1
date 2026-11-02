@@ -49,3 +49,19 @@ for scenario in success down-fails residual network-replaced; do
     grep -Fq "workspace retained because teardown is unconfirmed: $workspace" "$test_root/$scenario.out"
   fi
 done
+
+mkdir "$test_root/signal-bin" "$test_root/signal-workspaces"
+ln -s "$repo_root/tests/integration/fake-signalling-mktemp.py" "$test_root/signal-bin/mktemp"
+real_mktemp=$(command -v mktemp)
+for signal in SIGINT SIGTERM; do
+  set +e
+  PATH="$test_root/signal-bin:$PATH" TMPDIR="$test_root/signal-workspaces" \
+    REAL_MKTEMP="$real_mktemp" FAKE_MKTEMP_SIGNAL_GROUP=1 \
+    FAKE_MKTEMP_SIGNAL="$signal" DOCKER_CONTEXT=nmr-app \
+    timeout -k 2s 10s setsid sh "$repo_root/tests/system/rehearse-signed-job-lifecycle.sh" \
+    >"$test_root/$signal.out" 2>&1
+  result=$?
+  set -e
+  if [[ $signal == SIGINT ]]; then [[ $result == 130 ]]; else [[ $result == 143 ]]; fi
+  [[ -z $(find "$test_root/signal-workspaces" -mindepth 1 -print -quit) ]]
+done

@@ -29,6 +29,8 @@ Implemented
   dependent network when browser or API teardown cannot be confirmed. It
   checks captured image and network identities before removing them. A fault
   fixture exercises browser teardown failure and residual project resources.
+  Its workspace allocation defers INT and TERM until cleanup owns the path,
+  with both process-group signals exercised during allocation.
 
 Verified on nmr-app: the dependency image build, dependency-version checks,
 web runtime smoke target, selected policy tests and cleanup fault fixtures.
@@ -42,8 +44,8 @@ Remaining work
 
 * The signed lifecycle shell harness still dispatches Compose one-offs outside
   the shared owner and resolves its named context separately from the GUI's
-  pinned endpoint. Its allocation is not signal-armed before mktemp, project
-  ownership is not admitted before teardown, and interrupted network creation
+  pinned endpoint. Project ownership is not admitted before teardown, and
+  interrupted network creation
   retains evidence without automatic recovery. API teardown and image/network
   replacement paths need behavioral fault coverage.
 * The image-build guards retain evidence on uncertain outcomes, but do not

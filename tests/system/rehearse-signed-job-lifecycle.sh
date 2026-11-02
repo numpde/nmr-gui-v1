@@ -30,14 +30,7 @@ if [ -n "$production_changes" ]; then
   exit 2
 fi
 gui_commit="$(git -C "$repo_root" rev-parse --verify HEAD)"
-temporary="$(mktemp -d)"
-api_repo="$temporary/api"
-tls_dir="$temporary/tls"
-credential_fixture_dir="$temporary/browser-credentials"
-run_id="$(basename "$temporary" | tr '[:upper:].' '[:lower:]-')-$$"
-network="nmr-gui-signed-lifecycle-$run_id"
-api_project="nmr-gui-signed-lifecycle-api-$run_id"
-browser_project="nmr-gui-signed-lifecycle-browser-$run_id"
+temporary=
 authority="nmr-lifecycle.test:8443"
 origin="https://$authority"
 status=0
@@ -85,7 +78,8 @@ lifecycle_compose() {
 
 cleanup() {
   body_status="$?"
-  trap - EXIT INT TERM
+  trap - EXIT
+  trap '' INT TERM
   retired=1
   if [ "$body_status" -ne 0 ] && [ "$browser_cleanup_required" -eq 1 ]; then
     lifecycle_compose logs gateway web >&2 || true
@@ -115,7 +109,7 @@ cleanup() {
     fi
   fi
   if [ "$retired" -eq 1 ]; then
-    rm -rf "$temporary" || status=1
+    if [ -n "$temporary" ]; then rm -rf "$temporary" || status=1; fi
   else
     status=1
     printf '%s\n' "Signed lifecycle workspace retained because teardown is unconfirmed: $temporary" >&2
@@ -129,8 +123,26 @@ cleanup() {
   exit "$status"
 }
 trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+allocating=0
+pending_signal=0
+handle_signal() {
+  pending_signal="$1"
+  if [ "$allocating" -eq 0 ]; then exit "$pending_signal"; fi
+}
+trap 'handle_signal 130' INT
+trap 'handle_signal 143' TERM
+allocating=1
+temporary="$(trap '' INT TERM; mktemp -d)"
+allocating=0
+if [ "$pending_signal" -ne 0 ]; then exit "$pending_signal"; fi
+
+api_repo="$temporary/api"
+tls_dir="$temporary/tls"
+credential_fixture_dir="$temporary/browser-credentials"
+run_id="$(basename "$temporary" | tr '[:upper:].' '[:lower:]-')-$$"
+network="nmr-gui-signed-lifecycle-$run_id"
+api_project="nmr-gui-signed-lifecycle-api-$run_id"
+browser_project="nmr-gui-signed-lifecycle-browser-$run_id"
 
 mkdir -p "$api_repo" "$tls_dir" "$credential_fixture_dir"
 if [ -n "${NMR_API_CANDIDATE_REVISION:-}" ]; then
