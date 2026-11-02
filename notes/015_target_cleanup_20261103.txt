@@ -1,0 +1,58 @@
+Repository target cleanup
+=========================
+
+Working record, 2026-11-03. A target owns the transient resources it creates.
+Successful teardown must be checked against the selected engine. Persistent
+outputs, such as a published dependency or web image, are separate from
+temporary containers, candidate images, workspaces, and receipts. Do not delete
+another operation's resources or discard evidence while daemon work may still
+be in flight.
+
+Implemented
+-----------
+
+* Shared runtime and browser teardown checks project containers, networks and
+  volumes after Compose down. An unavailable inventory is not an empty one.
+* Makefile temporary allocations use one signal-aware allocator; owner cleanup
+  is armed first. A repository check rejects new direct Makefile allocations.
+* Npm and API contract staging directories are retained and identified when
+  consumer retirement is uncertain. Npm project networks carry checkout or
+  captured-source ownership labels; teardown admits ownership first.
+* Direct web smoke one-offs and Make-owned Compose one-offs use unique names,
+  ownership labels and exact-ID retirement. Unknown results retain a receipt.
+* Dependency and admitted-web image builds record their candidate tag before
+  building. If the build or candidate identity is uncertain, they retain the
+  workspace; an identified candidate is removed only while its tag still
+  points to the recorded image. Cleanup failure now fails a published npm
+  build instead of reporting complete success.
+
+Verified on nmr-app: the dependency image build, dependency-version checks,
+web runtime smoke target, selected policy tests and cleanup fault fixtures.
+The npm build left no project containers, networks, volumes or candidate tag.
+The unit suite completed with 3,077 passing and 15 application assertions
+failing; its owned container was removed. The repository-check suite reported
+six existing GUI policy failures after the cleanup-specific tests passed.
+
+Remaining work
+--------------
+
+* The signed lifecycle shell harness still dispatches Compose one-offs outside
+  the shared owner. Its temporary API checkout and credentials can be deleted
+  even when API or browser teardown is unconfirmed. Its network creation and
+  cleanup need exact run ownership, including lost client responses.
+* The image-build guards retain evidence on uncertain outcomes, but do not
+  yet recover automatically after daemon-side work retires. Focused fault and
+  signal tests for both build recipes are still needed. A client exit or a
+  momentarily empty image listing does not prove BuildKit has stopped.
+* Browser test images and depiction helper images are currently built under
+  reusable tags. Decide their ownership and teardown without removing shared
+  images or a replacement created by another run.
+* Makefile allocation enforcement does not cover standalone shell/Python
+  entrypoints. Extend the shared rule to those paths or add equivalent
+  behavioral enforcement; do not infer safety from the presence of a trap.
+* Earlier manual validation left three nmr-gui-proof image tags on nmr-app and
+  scratch checkouts/logs under /tmp. They are not evidence of automatic target
+  cleanup. The normal dependency and web images are intended retained outputs.
+* API credential and signing writers still need linux-idmap integration;
+  the peer's Traefik adoption is separate and has been qualified on nmr-app
+  and the production engine. No API credential behavior was changed here.

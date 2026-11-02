@@ -754,6 +754,7 @@ describe("repository shape", () => {
     expect(readRepoFile("docker/containers/https-egress-proxy/.dockerignore"))
       .toContain("__pycache__/\n*.py[cod]\n");
     expect(listDir("docker/operations")).toEqual([
+      "assert-compose-project-retired.sh",
       "host-output-identity.py",
       "image-tag-publication.sh",
       "integration_state.py",

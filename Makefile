@@ -691,7 +691,7 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 	candidate_id=; \
 	admitted_fingerprint=; \
 	commit_marker=; \
-	compose_started=0; build_uncertain=0; \
+	compose_started=0; build_uncertain=0; candidate_unidentified=0; \
 	container_uid="$(LOCAL_UID)"; container_gid="$(LOCAL_GID)"; \
 	cleanup() { \
 		status="$$?"; \
@@ -703,13 +703,13 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 			publication_committed=1; \
 		fi; \
 		if [ -n "$$candidate_id" ]; then \
-			current_candidate_id="$$(docker image ls --quiet --no-trunc "$$candidate_image")" || \
-				cleanup_status="$$?"; \
-			if [ "$$current_candidate_id" = "$$candidate_id" ]; then \
-				docker image rm "$$candidate_image" >/dev/null || cleanup_status="$$?"; \
+			if ! current_candidate_id="$$(docker image ls --quiet --no-trunc "$$candidate_image")"; then \
+				workspace_retired=0; \
+			elif [ "$$current_candidate_id" = "$$candidate_id" ]; then \
+				docker image rm "$$candidate_image" >/dev/null || workspace_retired=0; \
 			elif [ -n "$$current_candidate_id" ]; then \
 				printf '%s\n' 'Dependency image candidate tag changed; refusing to remove its replacement.' >&2; \
-				cleanup_status=2; \
+				workspace_retired=0; \
 			fi; \
 		fi; \
 		if [ "$$compose_started" -eq 1 ]; then \
@@ -719,14 +719,17 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 			if ! ( $(call ASSERT_PROJECT_RETIRED,,$(NPM_DEPS_BUILD_PROJECT)) ); then workspace_retired=0; fi; \
 		fi; \
 		if [ "$$build_uncertain" -eq 1 ]; then workspace_retired=0; fi; \
+		if [ "$$candidate_unidentified" -eq 1 ]; then workspace_retired=0; fi; \
 		if [ "$$workspace_retired" -eq 0 ]; then \
 			printf '%s\n' "Dependency build workspace retained because teardown is unconfirmed: $$work_dir" >&2; cleanup_status=2; \
 		elif [ -n "$$work_dir" ] && ! rm -rf "$$work_dir"; then cleanup_status=2; fi; \
 		if [ "$$publication_committed" -eq 1 ]; then \
 			if [ "$$cleanup_status" -ne 0 ]; then \
 				printf '%s\n' 'Dependency image was published, but build cleanup was incomplete.' >&2; \
+				if [ "$$status" -eq 0 ]; then status="$$cleanup_status"; fi; \
+			else \
+				case "$$status" in 130|143) status=0 ;; esac; \
 			fi; \
-			case "$$status" in 130|143) status=0 ;; esac; \
 		elif [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then \
 			status="$$cleanup_status"; \
 		fi; \
@@ -761,17 +764,28 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 	candidate_image="$(NPM_DEPS_CANDIDATE_IMAGE_PREFIX)$$admitted_fingerprint-$$$$"; \
 	published_image="$(NPM_DEPS_IMAGE_PREFIX)$$admitted_fingerprint"; \
 	$(call ASSERT_PROJECT_RETIRED,,$(NPM_DEPS_BUILD_PROJECT)); \
+	if ! existing_candidate="$$(docker image ls --quiet --no-trunc "$$candidate_image")"; then \
+		printf '%s\n' "Cannot inspect dependency image candidate: $$candidate_image." >&2; exit 2; \
+	fi; \
+	if [ -n "$$existing_candidate" ]; then \
+		printf '%s\n' "Dependency image candidate already exists: $$candidate_image." >&2; exit 2; \
+	fi; \
+	printf '%s\n' "$$candidate_image" >"$$work_dir/candidate-image.txt"; \
 	compose_started=1; build_uncertain=1; \
 	$(NPM_DEPS_BUILD_COMPOSE_ENV) \
 		$(NPM_DEPS_SNAPSHOT_COMPOSE) run --build --rm npm-deps-stage-node-modules; \
 	build_uncertain=0; \
 	test -d "$$build_context/node_modules"; \
 	cp "$$snapshot_root/docker/containers/npm-deps/Dockerfile" "$$build_context/Dockerfile"; \
-	build_uncertain=1; \
+	build_uncertain=1; candidate_unidentified=1; \
 	$(NPM_DEPS_BUILD_COMPOSE_ENV) \
 		$(NPM_DEPS_SNAPSHOT_COMPOSE) build npm-deps; \
 	build_uncertain=0; \
 	candidate_id="$$(docker image inspect --format '{{.Id}}' "$$candidate_image")"; \
+	if [[ ! "$$candidate_id" =~ ^sha256:[0-9a-f]{64}$$ ]]; then \
+		printf '%s\n' "Dependency image candidate has an invalid identity: $$candidate_image." >&2; candidate_id=; exit 2; \
+	fi; \
+	candidate_unidentified=0; \
 	NPM_DEPS_BUILD_FINGERPRINT_LABEL="$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)" \
 		"$$snapshot_root/$(NPM_DEPS_IMAGE_PUBLISHER)" \
 		"$$candidate_image" "$$published_image" "$$admitted_fingerprint" \
@@ -871,12 +885,7 @@ define CHECK_INTEGRATION_STATUS
 endef
 
 define ASSERT_PROJECT_RETIRED
-	$(call READ_PROJECT_RESOURCE_IDS,$(1),$(2)); \
-	if [ "$${#container_ids[@]}" -ne 0 ] || [ "$${#network_ids[@]}" -ne 0 ] || \
-		[ "$${#volume_names[@]}" -ne 0 ]; then \
-		printf '%s\n' "Cannot confirm Compose project $(2) is empty: containers, networks, or volumes remain." >&2; \
-		exit 2; \
-	fi
+	$(1) bash docker/operations/assert-compose-project-retired.sh "$(2)"
 endef
 
 define DOWN_OWNED_PROJECT_AFTER_READ
@@ -1489,17 +1498,20 @@ __integration/web/image/build-from-source:
 	snapshot_root=; \
 	candidate_image=; \
 	candidate_id=; \
+	build_uncertain=0; candidate_unidentified=0; \
 	cleanup() { \
-		status="$$?"; cleanup_status=0; \
+		status="$$?"; cleanup_status=0; candidate_retired=1; \
 		trap - EXIT; trap '' INT TERM; \
 		if [ -n "$$candidate_id" ]; then \
-			current_candidate_id="$$(docker image ls --quiet --no-trunc "$$candidate_image")" || \
-				cleanup_status="$$?"; \
-			if [ "$$current_candidate_id" = "$$candidate_id" ]; then \
-				docker image rm "$$candidate_image" >/dev/null || cleanup_status="$$?"; \
-			fi; \
+			if ! current_candidate_id="$$(docker image ls --quiet --no-trunc "$$candidate_image")"; then candidate_retired=0; \
+			elif [ "$$current_candidate_id" = "$$candidate_id" ]; then \
+				docker image rm "$$candidate_image" >/dev/null || candidate_retired=0; \
+			elif [ -n "$$current_candidate_id" ]; then candidate_retired=0; fi; \
 		fi; \
-		if [ -n "$$work_dir" ]; then \
+		if [ "$$build_uncertain" -eq 1 ] || [ "$$candidate_unidentified" -eq 1 ] || [ "$$candidate_retired" -eq 0 ]; then \
+			printf '%s\n' "Web build workspace retained because candidate retirement is unconfirmed: $$work_dir (candidate $$candidate_image)." >&2; \
+			cleanup_status=2; \
+		elif [ -n "$$work_dir" ]; then \
 			rm -rf "$$work_dir" || cleanup_status="$$?"; \
 		fi; \
 		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then \
@@ -1539,8 +1551,21 @@ __integration/web/image/build-from-source:
 		exit 2; \
 	fi; \
 	candidate_image="$(WEB_CANDIDATE_IMAGE_PREFIX)$${work_dir##*.}"; \
+	if ! existing_candidate="$$(docker image ls --quiet --no-trunc "$$candidate_image")"; then \
+		printf '%s\n' "Cannot inspect web image candidate: $$candidate_image." >&2; exit 2; \
+	fi; \
+	if [ -n "$$existing_candidate" ]; then \
+		printf '%s\n' "Web image candidate already exists: $$candidate_image." >&2; exit 2; \
+	fi; \
+	printf '%s\n' "$$candidate_image" >"$$work_dir/candidate-image.txt"; \
+	build_uncertain=1; candidate_unidentified=1; \
 	$(call BUILD_WEB_IMAGE,$$snapshot_root,$$candidate_image,$$admitted_revision,$$admitted_image,$(NPM_DEPS_IMAGE)); \
+	build_uncertain=0; \
 	candidate_id="$$(docker image inspect --format '{{.Id}}' "$$candidate_image")"; \
+	if [[ ! "$$candidate_id" =~ ^sha256:[0-9a-f]{64}$$ ]]; then \
+		printf '%s\n' "Web image candidate has an invalid identity: $$candidate_image." >&2; candidate_id=; exit 2; \
+	fi; \
+	candidate_unidentified=0; \
 	if [ "$$(git rev-parse --verify HEAD)" != "$$admitted_revision" ] || \
 		[ -n "$$(git status --porcelain --untracked-files=all)" ]; then \
 		printf '%s\n' 'Checkout changed while building the admitted web image.' >&2; \
