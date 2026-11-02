@@ -19,6 +19,8 @@ esac
 
 repo_root="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
 docker_context="${DOCKER_CONTEXT:-${NMR_GUI_DOCKER_CONTEXT_NAME:?Selected context name is missing}}"
+selected_docker_host="${DOCKER_HOST:?A pinned Docker endpoint is required}"
+: "${NMR_GUI_DOCKER_ENDPOINT_ID:?A pinned Docker endpoint identity is required}"
 # The GUI image lock may project the selected endpoint through DOCKER_HOST.
 # The API integration lane intentionally accepts only its named context.
 unset DOCKER_CONTEXT DOCKER_HOST DOCKER_TLS_VERIFY DOCKER_CERT_PATH
@@ -31,6 +33,7 @@ if [ -n "$production_changes" ]; then
 fi
 gui_commit="$(git -C "$repo_root" rev-parse --verify HEAD)"
 temporary=
+oneoff_receipts=
 authority="nmr-lifecycle.test:8443"
 origin="https://$authority"
 status=0
@@ -41,6 +44,13 @@ api_cleanup_required=0
 browser_cleanup_required=0
 
 api_make() {
+  if ! env -u NMR_GUI_DOCKER_ENDPOINT_ID \
+    python3 -I -B "$repo_root/docker/operations/with-local-docker-lock.py" \
+      --context "$docker_context" --admit-endpoint -- \
+      sh -c '[ "$NMR_GUI_DOCKER_ENDPOINT_ID" = "$1" ]' sh "$NMR_GUI_DOCKER_ENDPOINT_ID"; then
+    printf '%s\n' 'API Docker context does not resolve to the pinned GUI endpoint.' >&2
+    return 2
+  fi
   DOCKER_CONTEXT="$docker_context" \
   NMR_TOPOLOGY=dev-local \
   NMR_API_EDGE_NETWORK="$network" \
@@ -53,7 +63,8 @@ api_make() {
 api_tools() {
   NMR_API_CHECKOUT_ID="$api_repo" \
   NMR_API_DEV_IMAGE_REF="${api_project}-runtime:local" \
-  docker --context "$docker_context" compose -p "$api_project" \
+  DOCKER_HOST="$selected_docker_host" TMPDIR="$oneoff_receipts" \
+  bash "$repo_root/docker/operations/owned-compose.sh" -p "$api_project" \
     -f "$api_repo/compose/dev.shared.yml" \
     -f "$api_repo/compose/dev-local.lifecycle.yml" "$@"
 }
@@ -71,7 +82,8 @@ lifecycle_compose() {
   BROWSER_TESTS_IMAGE="$BROWSER_TESTS_IMAGE" \
   NPM_DEPS_IMAGE="$NPM_DEPS_IMAGE" \
   WEB_IMAGE="$WEB_IMAGE" \
-  docker --context "$docker_context" compose -p "$browser_project" \
+  DOCKER_HOST="$selected_docker_host" TMPDIR="$oneoff_receipts" \
+  bash "$repo_root/docker/operations/owned-compose.sh" -p "$browser_project" \
     -f "$repo_root/docker/compose/tests.signed-job-lifecycle.yml" \
     -f "$repo_root/docker/compose/$browser_overlay" "$@"
 }
@@ -81,29 +93,35 @@ cleanup() {
   trap - EXIT
   trap '' INT TERM
   retired=1
+  if [ -n "$oneoff_receipts" ]; then
+    if ! outstanding_receipt="$(find "$oneoff_receipts" -mindepth 1 -print -quit)" || [ -n "$outstanding_receipt" ]; then
+      printf '%s\n' "Signed lifecycle one-off retirement is unconfirmed: $oneoff_receipts" >&2
+      retired=0
+    fi
+  fi
   if [ "$body_status" -ne 0 ] && [ "$browser_cleanup_required" -eq 1 ]; then
     lifecycle_compose logs gateway web >&2 || true
   fi
-  if [ "$browser_cleanup_required" -eq 1 ]; then
+  if [ "$retired" -eq 1 ] && [ "$browser_cleanup_required" -eq 1 ]; then
     lifecycle_compose down --remove-orphans >/dev/null 2>&1 || retired=0
-    DOCKER_CONTEXT="$docker_context" bash "$repo_root/docker/operations/assert-compose-project-retired.sh" "$browser_project" || retired=0
+    DOCKER_HOST="$selected_docker_host" bash "$repo_root/docker/operations/assert-compose-project-retired.sh" "$browser_project" || retired=0
   fi
   if [ "$retired" -eq 1 ] && [ "$api_cleanup_required" -eq 1 ]; then
     api_make integration/dev-local/down >/dev/null 2>&1 || retired=0
-    DOCKER_CONTEXT="$docker_context" bash "$repo_root/docker/operations/assert-compose-project-retired.sh" "$api_project" || retired=0
+    DOCKER_HOST="$selected_docker_host" bash "$repo_root/docker/operations/assert-compose-project-retired.sh" "$api_project" || retired=0
   fi
   if [ "$retired" -eq 1 ] && [ "$api_cleanup_required" -eq 1 ]; then
-    current_image_id="$(docker --context "$docker_context" image inspect "${api_project}-runtime:local" --format '{{.Id}}')" || retired=0
+    current_image_id="$(DOCKER_HOST="$selected_docker_host" docker image inspect "${api_project}-runtime:local" --format '{{.Id}}')" || retired=0
     if [ "$retired" -eq 1 ] && [ -n "$api_runtime_image_id" ] && [ "$current_image_id" = "$api_runtime_image_id" ]; then
-      docker --context "$docker_context" image rm "$api_runtime_image_id" >/dev/null 2>&1 || retired=0
+      DOCKER_HOST="$selected_docker_host" docker image rm "$api_runtime_image_id" >/dev/null 2>&1 || retired=0
     else
       retired=0
     fi
   fi
   if [ "$retired" -eq 1 ] && [ "$network_create_attempted" -eq 1 ]; then
-    current_network_id="$(docker --context "$docker_context" network inspect "$network" --format '{{.Id}}')" || retired=0
+    current_network_id="$(DOCKER_HOST="$selected_docker_host" docker network inspect "$network" --format '{{.Id}}')" || retired=0
     if [ "$retired" -eq 1 ] && [ -n "$network_id" ] && [ "$current_network_id" = "$network_id" ]; then
-      docker --context "$docker_context" network rm "$network_id" >/dev/null 2>&1 || retired=0
+      DOCKER_HOST="$selected_docker_host" docker network rm "$network_id" >/dev/null 2>&1 || retired=0
     else
       retired=0
     fi
@@ -139,6 +157,8 @@ if [ "$pending_signal" -ne 0 ]; then exit "$pending_signal"; fi
 api_repo="$temporary/api"
 tls_dir="$temporary/tls"
 credential_fixture_dir="$temporary/browser-credentials"
+mkdir -p "$temporary/one-off-receipts"
+oneoff_receipts="$temporary/one-off-receipts"
 run_id="$(basename "$temporary" | tr '[:upper:].' '[:lower:]-')-$$"
 network="nmr-gui-signed-lifecycle-$run_id"
 api_project="nmr-gui-signed-lifecycle-api-$run_id"
@@ -154,7 +174,7 @@ else
   api_input=fixture
   api_commit="$(python3 -I -B "$repo_root/tests/system/api-fixture.py" extract "$api_repo")"
 fi
-gui_image_id="$(docker --context "$docker_context" image inspect "$WEB_IMAGE" --format '{{.Id}}')"
+gui_image_id="$(DOCKER_HOST="$selected_docker_host" docker image inspect "$WEB_IMAGE" --format '{{.Id}}')"
 printf '%s\n' "GUI checkout at harness start $gui_commit; test image $gui_image_id; upstream API $api_input $api_commit"
 git -C "$api_repo" init --quiet --initial-branch=main
 git -C "$api_repo" add -- .
@@ -199,7 +219,7 @@ api_projection_commit="$(git -C "$api_repo" rev-parse --verify HEAD)"
 printf '%s\n' "Disposable API projection $api_projection_commit from upstream $api_input $api_commit; runtime image ${api_project}-runtime:local"
 
 network_create_attempted=1
-network_id="$(docker --context "$docker_context" network create "$network")"
+network_id="$(DOCKER_HOST="$selected_docker_host" docker network create "$network")"
 
 openssl req -x509 -newkey rsa:2048 -nodes \
   -keyout "$tls_dir/tls.key" \
@@ -212,14 +232,14 @@ chmod 0644 "$tls_dir/tls.key" "$tls_dir/tls.crt"
 browser_cleanup_required=1
 lifecycle_compose up --detach --no-build --wait --wait-timeout 60 gateway
 gateway_container="$(lifecycle_compose ps --quiet gateway)"
-proxy_ipv4="$(docker --context "$docker_context" container inspect \
+proxy_ipv4="$(DOCKER_HOST="$selected_docker_host" docker container inspect \
   --format "{{(index .NetworkSettings.Networks \"$network\").IPAddress}}" \
   "$gateway_container")"
 api_make integration/dev-local/check
 api_cleanup_required=1
 api_make integration/dev-local/up
 api_public_container="$(api_tools ps --quiet public-api)"
-api_runtime_image_id="$(docker --context "$docker_context" container inspect "$api_public_container" --format '{{.Image}}')"
+api_runtime_image_id="$(DOCKER_HOST="$selected_docker_host" docker container inspect "$api_public_container" --format '{{.Image}}')"
 printf '%s\n' "Running API public container $api_public_container; runtime image $api_runtime_image_id; disposable source $api_projection_commit"
 if [ "${1:-job}" = invitations ]; then
   (
