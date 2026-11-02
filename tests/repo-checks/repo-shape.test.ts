@@ -754,7 +754,7 @@ describe("repository shape", () => {
     expect(readRepoFile("docker/containers/https-egress-proxy/.dockerignore"))
       .toContain("__pycache__/\n*.py[cod]\n");
     expect(listDir("docker/operations")).toEqual([
-      "contract-output-identity.py",
+      "host-output-identity.py",
       "image-tag-publication.sh",
       "integration_state.py",
       "molecule-reference-receipt.sh",
@@ -1145,13 +1145,14 @@ describe("repository shape", () => {
     ).toEqual([
       "guard-non-root-host-writes",
       "guard-npm-deps-build-fingerprint-valid",
-      "guard-contract-host-tools"
+      "guard-host-output-tools"
     ]);
     expect(
       makePrerequisiteWordsForTarget(makefile, "npm-deps/update-package-lock")
     ).toEqual([
       "guard-docker-base-images/npm-deps-present",
-      "guard-non-root-host-writes"
+      "guard-non-root-host-writes",
+      "guard-host-output-tools"
     ]);
     expect(
       makePrerequisiteWordsForTarget(
@@ -1161,7 +1162,8 @@ describe("repository shape", () => {
     ).toEqual([
       "guard-npm-deps-build-fingerprint-valid",
       "guard-docker-base-images/npm-deps-present",
-      "guard-non-root-host-writes"
+      "guard-non-root-host-writes",
+      "guard-host-output-tools"
     ]);
   });
 
@@ -1581,6 +1583,28 @@ describe("repository shape", () => {
         createHostPath: "false"
       });
     }
+  });
+
+  it("maps host-owned output identities before starting writers", () => {
+    const makefile = readRepoFile("Makefile");
+    const lanes: Array<[string, string, string]> = [
+      ["__npm-deps/update-package-lock", "$$output_dir", "run --build --rm npm-deps-update-package-lock"],
+      ["_api-contract/generate", "$(CURDIR)/app/src/generated/nmr-api", "run --rm --no-deps api-contract-generate"],
+      ["__api-contract/update-from-api-repo", "$$candidate_generated", "run --rm --no-deps api-contract-generate"],
+      ["_tests/depiction-references/update", "$(CURDIR)/tests/e2e/fixtures/molecule-structure/references", "run --rm --no-deps browser-reference-update"]
+    ];
+    for (const [target, output, writer] of lanes) {
+      const recipe = makeRecipeLinesForTarget(makefile, target).join("\n");
+      const selection = recipe.indexOf(`$(call SELECT_HOST_OUTPUT_IDENTITY,${output})`);
+      expect(selection, target).toBeGreaterThanOrEqual(0);
+      expect(recipe.indexOf(`LOCAL_UID="$$container_uid" LOCAL_GID="$$container_gid"`, selection), target).toBeGreaterThan(selection);
+      expect(recipe.indexOf(writer, selection), target).toBeGreaterThan(selection);
+    }
+    const staging = makeDefineBody(makefile, "NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE");
+    expect(staging.indexOf("$(call SELECT_HOST_OUTPUT_IDENTITY,$$build_context)"))
+      .toBeLessThan(staging.indexOf("run --build --rm npm-deps-stage-node-modules"));
+    expect(makeDefineBody(makefile, "NPM_DEPS_BUILD_COMPOSE_ENV"))
+      .toContain('LOCAL_UID="$$container_uid" LOCAL_GID="$$container_gid"');
   });
 
   it("keeps compose files inside the reviewed lane inventory", () => {

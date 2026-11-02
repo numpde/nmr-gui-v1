@@ -11,14 +11,14 @@ from unittest.mock import patch
 from linux_idmap import IdMap, IdRange
 
 
-path = Path(__file__).resolve().parents[2] / "docker/operations/contract-output-identity.py"
+path = Path(__file__).resolve().parents[2] / "docker/operations/host-output-identity.py"
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location("contract_output_identity", path)
 subject = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(subject)
 
 
-class ContractOutputIdentityTests(unittest.TestCase):
+class HostOutputIdentityTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
@@ -62,6 +62,16 @@ class ContractOutputIdentityTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 subject.main()
         probe.assert_not_called()
+
+    def test_probe_failure_does_not_produce_an_identity(self):
+        output = io.StringIO()
+        with patch.object(subject.sys, "argv", ["identity", self.directory.name, "image"]), \
+                patch.dict(os.environ, {"DOCKER_HOST": "unix:///selected.sock"}), \
+                patch.object(subject, "probe_identity", side_effect=RuntimeError("probe failed")), \
+                redirect_stdout(output):
+            with self.assertRaisesRegex(RuntimeError, "probe failed"):
+                subject.main()
+        self.assertEqual(output.getvalue(), "")
 
 
 if __name__ == "__main__":

@@ -189,7 +189,7 @@ INTEGRATION_CHECK_TARGETS := \
 .PHONY: _integration/web/down-with-runtime-lock _integration/web/down _integration/web/down-project
 .PHONY: _integration/web/image/build-from-source
 .PHONY: api-contract/update-from-api-repo api-contract/check-from-api-repo
-.PHONY: host-tools/prepare tests/host-tools guard-contract-host-tools
+.PHONY: host-tools/prepare tests/host-tools guard-host-output-tools
 .PHONY: api-contract/generate api-contract/check-generated guard-api-contract-generated-output
 .PHONY: _api-contract/generate _api-contract/check-generated
 .PHONY: _npm-deps/update-package-lock __npm-deps/update-package-lock _npm-deps/image/build-from-package-lock
@@ -250,7 +250,7 @@ help:
 		'  make runtime/compose/check                    Check rendered runtime Compose lanes.' \
 		'' \
 		'Inputs and images:' \
-		'  make host-tools/prepare                      Install pinned host identity tooling for contract updates.' \
+		'  make host-tools/prepare                      Install pinned tooling for host output updates.' \
 		'  make docker/base-images/pull                 Pull pinned base images.' \
 		'  make npm-deps/update-package-lock            Refresh app/package-lock.json through the npm proxy.' \
 		'  make api-contract/update-from-api-repo       Deliberately update the pinned client dependency from ../nmr-api-v1 for review.' \
@@ -263,23 +263,23 @@ host-tools/prepare:
 	python3 -m venv .make/host-tools
 	"$(HOST_TOOLS_PYTHON)" -m pip install --no-deps --require-hashes --only-binary=:all: -r docker/operations/requirements.host.lock
 
-tests/host-tools:
-	"$(HOST_TOOLS_PYTHON)" tests/integration/host_contract_output_identity.py -v
+tests/host-tools: guard-host-output-tools
+	"$(HOST_TOOLS_PYTHON)" tests/integration/host_output_identity.py -v
 
-guard-contract-host-tools:
+guard-host-output-tools:
 	@test -x "$(HOST_TOOLS_PYTHON)" && \
 		"$(HOST_TOOLS_PYTHON)" -c 'import linux_idmap; from importlib.metadata import version; assert version("linux-idmap") == "0.3.0"' >/dev/null 2>&1 || { \
-		printf '%s\n' 'Run make host-tools/prepare before generating API contracts.' >&2; exit 2; \
+		printf '%s\n' 'Run make host-tools/prepare before writing host outputs.' >&2; exit 2; \
 	}
 
-define SELECT_CONTRACT_OUTPUT_IDENTITY
+define SELECT_HOST_OUTPUT_IDENTITY
 	if [ ! -x "$(HOST_TOOLS_PYTHON)" ]; then \
-		printf '%s\n' 'Run make host-tools/prepare before generating API contracts.' >&2; exit 2; \
+		printf '%s\n' 'Run make host-tools/prepare before writing host outputs.' >&2; exit 2; \
 	fi; \
 	if ! docker image inspect '$(DOCKER_BASE_IMAGE_PYTHON_PROXY)' >/dev/null 2>&1; then \
 		printf '%s\n' 'The Python probe image is missing; run make docker/base-images/pull on the selected engine.' >&2; exit 2; \
 	fi; \
-	identity="$$($(HOST_TOOLS_PYTHON) docker/operations/contract-output-identity.py "$(1)" '$(DOCKER_BASE_IMAGE_PYTHON_PROXY)')"; \
+	identity="$$($(HOST_TOOLS_PYTHON) docker/operations/host-output-identity.py "$(1)" '$(DOCKER_BASE_IMAGE_PYTHON_PROXY)')"; \
 	read -r container_uid container_gid <<< "$$identity"
 endef
 
@@ -553,7 +553,7 @@ runtime/compose/check:
 	NMR_GUI_RENDERED_COMPOSE_DIR="$$rendered_configs" \
 		python3 tests/repo-checks/test_runtime_compose_shape.py -v
 
-npm-deps/update-package-lock: guard-docker-base-images/npm-deps-present guard-non-root-host-writes
+npm-deps/update-package-lock: guard-docker-base-images/npm-deps-present guard-non-root-host-writes guard-host-output-tools
 	@$(LOCAL_DOCKER_LOCK) npm-deps-worktree -- \
 		$(MAKE) --no-print-directory _npm-deps/update-package-lock
 
@@ -597,8 +597,9 @@ __npm-deps/update-package-lock:
 	if [ -f app/package-lock.json ]; then \
 		cp app/package-lock.json "$$input_dir/package-lock.json"; \
 	fi; \
+	$(call SELECT_HOST_OUTPUT_IDENTITY,$$output_dir); \
 	compose_started=1; \
-	$(COMPOSE_HOST_IDENTITY) \
+	LOCAL_UID="$$container_uid" LOCAL_GID="$$container_gid" \
 		$(DOCKER_BASE_IMAGE_ENV) \
 		$(FINAL_IMAGE_ENV) \
 		NPM_DEPS_INPUT_DIR="$$input_dir" \
@@ -625,7 +626,7 @@ __npm-deps/update-package-lock:
 	publish_tmp=
 
 define NPM_DEPS_BUILD_COMPOSE_ENV
-	$(COMPOSE_HOST_IDENTITY) \
+	LOCAL_UID="$$container_uid" LOCAL_GID="$$container_gid" \
 		$(DOCKER_BASE_IMAGE_ENV) \
 		NPM_DEPS_IMAGE="$$candidate_image" \
 		WEB_IMAGE=$(WEB_IMAGE) \
@@ -656,6 +657,7 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 	candidate_id=; \
 	admitted_fingerprint=; \
 	commit_marker=; \
+	container_uid="$(LOCAL_UID)"; container_gid="$(LOCAL_GID)"; \
 	cleanup() { \
 		status="$$?"; \
 		cleanup_status=0; \
@@ -697,6 +699,7 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 	mkdir -p \
 		"$$build_context" \
 		"$$snapshot_root/docker/containers/https-egress-proxy"; \
+	$(call SELECT_HOST_OUTPUT_IDENTITY,$$build_context); \
 	$(NPM_DEPS_BUILD_FINGERPRINTER) capture . "$$snapshot_root"; \
 	cp "$(NPM_DEPS_IMAGE_PUBLISHER)" \
 		"$$snapshot_root/$(NPM_DEPS_IMAGE_PUBLISHER)"; \
@@ -911,7 +914,7 @@ define ENSURE_NPM_DEPS_IMAGE
 	$(call READ_NPM_DEPS_IMAGE_LABEL,) \
 	if [ "$$label" != "$(NPM_DEPS_BUILD_FINGERPRINT)" ]; then \
 		printf '%s\n' 'npm-deps image missing or stale; rebuilding.'; \
-		$(MAKE) guard-docker-base-images/npm-deps-present guard-non-root-host-writes; \
+		$(MAKE) guard-docker-base-images/npm-deps-present guard-non-root-host-writes guard-host-output-tools; \
 		$(NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE); \
 	fi
 endef
@@ -947,7 +950,7 @@ define SUPERVISE_RUNNING_SERVICE
 		env $(1)
 endef
 
-npm-deps/image/build-from-package-lock: guard-npm-deps-build-fingerprint-valid guard-docker-base-images/npm-deps-present guard-non-root-host-writes
+npm-deps/image/build-from-package-lock: guard-npm-deps-build-fingerprint-valid guard-docker-base-images/npm-deps-present guard-non-root-host-writes guard-host-output-tools
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_npm-deps/image/build-from-package-lock)
 
 _npm-deps/image/build-from-package-lock:
@@ -994,12 +997,12 @@ guard-api-contract-generated-output:
 		exit 2; \
 	}
 
-api-contract/generate: guard-non-root-host-writes guard-api-contract-generated-output guard-npm-deps-build-fingerprint-valid guard-contract-host-tools
+api-contract/generate: guard-non-root-host-writes guard-api-contract-generated-output guard-npm-deps-build-fingerprint-valid guard-host-output-tools
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_api-contract/generate)
 
 _api-contract/generate:
 	@$(ENSURE_NPM_DEPS_IMAGE); \
-	$(call SELECT_CONTRACT_OUTPUT_IDENTITY,$(CURDIR)/app/src/generated/nmr-api); \
+	$(call SELECT_HOST_OUTPUT_IDENTITY,$(CURDIR)/app/src/generated/nmr-api); \
 	LOCAL_UID="$$container_uid" LOCAL_GID="$$container_gid" \
 		API_CONTRACT_SOURCE_DIR="$(CURDIR)/api-contract" \
 		API_CONTRACT_GENERATED_DIR="$(CURDIR)/app/src/generated/nmr-api" \
@@ -1156,7 +1159,7 @@ _tests/browser/depiction:
 	$(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_COMPOSE) \
 		run --rm --no-deps browser-visual
 
-tests/depiction-references/update: guard-non-root-host-writes
+tests/depiction-references/update: guard-non-root-host-writes guard-host-output-tools
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/depiction-references/update)
 
 _tests/depiction-references/update: guard-docker-base-images/browser-present _web/image/build-from-source
@@ -1179,11 +1182,12 @@ _tests/depiction-references/update: guard-docker-base-images/browser-present _we
 	trap cleanup EXIT; \
 	trap 'exit 130' INT; \
 	trap 'exit 143' TERM; \
+	$(call SELECT_HOST_OUTPUT_IDENTITY,$(CURDIR)/tests/e2e/fixtures/molecule-structure/references); \
 	$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
 		down --remove-orphans >/dev/null; \
 	$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
 		up --detach --no-build --pull never --wait --wait-timeout 20 web; \
-	$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
+	LOCAL_UID="$$container_uid" LOCAL_GID="$$container_gid" $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
 		run --rm --no-deps browser-reference-update
 	$(MOLECULE_REFERENCE_RECEIPT_TOOL) --write $(MOLECULE_REFERENCE_RECEIPT) $(DOCKER_BASE_IMAGE_PLAYWRIGHT)
 	@printf '%s\n' \
@@ -1605,7 +1609,7 @@ _web/down:
 _web/down-final:
 	$(call DOWN_OWNED_PROJECT,,web,$(WEB_COMPOSE_PROJECT),$(WEB_COMPOSE))
 
-api-contract/update-from-api-repo: guard-non-root-host-writes guard-npm-deps-build-fingerprint-valid guard-contract-host-tools
+api-contract/update-from-api-repo: guard-non-root-host-writes guard-npm-deps-build-fingerprint-valid guard-host-output-tools
 	@$(LOCAL_DOCKER_LOCK) api-contract-update -- \
 		$(MAKE) --no-print-directory _api-contract/update-from-api-repo
 
@@ -1673,7 +1677,7 @@ __api-contract/update-from-api-repo:
 	chmod 0755 "$$candidate_dir" "$$candidate_contract" "$$candidate_dir/app" \
 		"$$candidate_dir/app/src" "$$candidate_dir/app/src/generated" "$$candidate_generated"; \
 	chmod 0644 "$$public_snapshot_tmp" "$$credential_snapshot_tmp" "$$legacy_credential_snapshot_tmp"; \
-	$(call SELECT_CONTRACT_OUTPUT_IDENTITY,$$candidate_generated); \
+	$(call SELECT_HOST_OUTPUT_IDENTITY,$$candidate_generated); \
 	LOCAL_UID="$$container_uid" LOCAL_GID="$$container_gid" \
 		API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_contract" \
 		API_CONTRACT_GENERATED_DIR="$(CURDIR)/$$candidate_generated" \

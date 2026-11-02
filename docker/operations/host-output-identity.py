@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Select the container identity that owns a contract staging directory."""
+"""Select the container identity that owns a host output directory."""
 
 import os
 from importlib.metadata import version
@@ -12,13 +12,13 @@ from linux_idmap.probe import ProbeFailure, ProbeRequest, StepError, probe_ident
 
 def main() -> int:
     if len(sys.argv) != 3:
-        raise ValueError("supply the contract output directory and the local Python probe image")
+        raise ValueError("supply the host output directory and the local Python probe image")
     if version("linux-idmap") != "0.3.0":
         raise ValueError("run make host-tools/prepare to install linux-idmap 0.3.0")
     directory = Path(sys.argv[1])
     metadata = directory.stat(follow_symlinks=False)
     if not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != os.getuid():
-        raise ValueError("contract output directory must be owned by the invoking user")
+        raise ValueError("output directory must be owned by the invoking user")
     endpoint = os.environ["DOCKER_HOST"]
     result = probe_identity(ProbeRequest(
         endpoint=endpoint,
@@ -37,8 +37,8 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except ProbeFailure as error:
-        print(f"Cannot select contract output identity: {error.as_dict()}", file=sys.stderr)
+        print(f"Cannot select host output identity: {error.as_dict()}", file=sys.stderr)
         raise SystemExit(2)
     except (OSError, KeyError, ValueError, StepError) as error:
-        print(f"Cannot select contract output identity: {error}", file=sys.stderr)
+        print(f"Cannot select host output identity: {error}", file=sys.stderr)
         raise SystemExit(2)
