@@ -24,12 +24,6 @@ test("deployed GUI renders NMRPeak public failures as literal text", { timeout: 
 
   const browser = await chromium.launch();
   try {
-    const panel = await browser.newPage();
-    panel.setDefaultTimeout(10_000);
-    await panel.goto(new URL("/v1a", GUI_ORIGIN).href);
-    await importPanelCredential(panel, credentialText);
-    await verifyPanel(panel, state);
-
     const column = await browser.newPage();
     column.setDefaultTimeout(10_000);
     await column.goto(new URL("/v1b", GUI_ORIGIN).href);
@@ -38,31 +32,6 @@ test("deployed GUI renders NMRPeak public failures as literal text", { timeout: 
     await browser.close();
   }
 });
-
-async function verifyPanel(page, state) {
-  await page.getByRole("button", { name: "Refresh projects" }).click();
-  await drainAutomaticJobsRead(page, () =>
-    page.getByRole("combobox", { name: "Project", exact: true }).selectOption(state.project_ref)
-  );
-  await successfulResponse(page, "GET", "/v1/jobs", () =>
-    page.getByRole("button", { name: "Refresh jobs" }).click()
-  );
-  const attempts = page.getByRole("region", { name: "Execution attempts" });
-  for (const job of state.jobs) {
-    await successfulResponse(page, "GET", `/v1/jobs/${job.job_ref}/execution-attempts`, () =>
-      page.locator(`input[name="selected-job"][value="${job.job_ref}"]`).check()
-    );
-    const response = await successfulResponse(
-      page, "GET", `/v1/jobs/${job.job_ref}/execution-attempts`,
-      () => attempts.getByRole("button", { name: "Refresh execution attempts" }).click()
-    );
-    verifyApiEvidence(response, state.provider_ref, job);
-    const card = attempts.locator("li").filter({
-      has: page.getByLabel(job.evidence.execution_attempt_ref, { exact: true })
-    });
-    await assertLiteralFailure(card, "dd.provider-failure-message", job.evidence);
-  }
-}
 
 async function verifyColumn(page, credentialText, state) {
   await page.getByLabel("Use a credential", { exact: true }).fill(credentialText);
@@ -124,11 +93,6 @@ async function drainAutomaticJobsRead(page, action) {
   });
   await action();
   await pending;
-}
-
-async function importPanelCredential(page, credentialText) {
-  await page.getByRole("textbox", { name: "Use a credential" }).fill(credentialText);
-  await page.getByRole("button", { name: "Import typed JSON" }).click();
 }
 
 async function successfulResponse(page, method, path, action, status = 200) {

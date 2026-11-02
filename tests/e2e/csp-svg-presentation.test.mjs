@@ -49,10 +49,10 @@ for (const [name, browserType] of Object.entries({ chromium, firefox, webkit }))
           });
         });
       });
-      const response = await page.goto("http://127.0.0.1:8080/v1a");
+      const response = await page.goto("http://127.0.0.1:8080/v1b");
       assert.equal(response?.status(), 200);
-      await page.getByRole("heading", {
-        name: "Workspace A",
+      await page.getByRole("textbox", {
+        name: "Use a credential",
         exact: true
       }).waitFor({ state: "visible" });
       const policy = response.headers()["content-security-policy"];

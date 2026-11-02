@@ -24,7 +24,7 @@ for (const browserType of workspaceBrowsers) {
         assert.match(await page.locator('meta[name="description"]').getAttribute("content"), /computational NMR analysis/);
         assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), "https://nmr.dapp32.com/about.html");
         assert.equal(await page.getByRole("link", { name: "Open the workspace", exact: true }).getAttribute("href"), "/v1b");
-        assert.match(await page.locator("main").innerText(), /user credential and access to a Project/);
+        assert.match(await page.locator("main").innerText(), /signing credential and access to a Project/);
         assert.equal(await page.getByText("More information coming soon.", { exact: true }).count(), 0);
         const stylesheets = await page.locator('link[rel="stylesheet"]').evaluateAll(links => links.map(link => link.href));
         assert.ok(stylesheets.length > 0, "Styles must load from HTML without executing a module");
@@ -100,7 +100,7 @@ for (const browserType of workspaceBrowsers) {
       await context.route("https://api.example.test:8443/api/about/", route => route.fulfill({
         contentType: "text/html", body: "<h1>About the NMR API</h1>"
       }));
-      for (const path of ["/v1a", "/v1b", resultPath]) {
+      for (const path of ["/v1b", resultPath]) {
         const page = await context.newPage();
         page.setDefaultTimeout(10_000);
         await page.goto(`${origin}${path}`, { waitUntil: "networkidle" });

@@ -4,7 +4,7 @@ import test from "node:test";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
 
 for (const browserType of workspaceBrowsers) {
-  for (const layout of ["/v1b", "/v1a"]) {
+  const layout = "/v1b";
     for (const touch of browserType.name() === "chromium" ? [false, true] : [false]) {
     test(`${browserType.name()} ${layout} ${touch ? "touch" : "mouse"}: refresh gestures survive a pending request and stop polling`, { timeout: 30_000 }, async () => {
       const browser = await browserType.launch();
@@ -34,7 +34,7 @@ for (const browserType of workspaceBrowsers) {
           public_key_spki_der_b64: publicKey.export({ type: "spki", format: "der" }).toString("base64"),
           private_key_pkcs8_pem: privateKey.export({ type: "pkcs8", format: "pem" })
         }));
-        await page.getByRole("button", { name: layout === "/v1a" ? "Import typed JSON" : "Import", exact: true }).click();
+        await page.getByRole("button", { name: "Import", exact: true }).click();
         const refresh = page.getByRole("button", { name: "Refresh projects", exact: true });
         await page.waitForFunction(() => {
           const button = [...document.querySelectorAll("button")].find(el => el.getAttribute("aria-label") === "Refresh projects");
@@ -79,6 +79,5 @@ for (const browserType of workspaceBrowsers) {
         assert.equal(requests, beforeArrival + 3, "Accepted changed data cancels every remaining poll");
       } finally { await browser.close(); }
     });
-  }
   }
 }

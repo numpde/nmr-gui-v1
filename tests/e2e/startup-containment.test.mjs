@@ -84,8 +84,8 @@ test("production startup contains a failed dynamic dependency", {
       startupFailure.failedDependencyPath
     );
     assert.equal(await page.title(), "Workspace unavailable");
-    assert.equal(await page.getByRole("heading", {
-      name: "Workspace A",
+    assert.equal(await page.getByRole("textbox", {
+      name: "Use a credential",
       exact: true
     }).count(), 0);
 
