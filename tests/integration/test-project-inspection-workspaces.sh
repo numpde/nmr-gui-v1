@@ -164,13 +164,16 @@ mkdir "$signal_bin" "$signal_root"
 ln -s "$repo_root/tests/integration/fake-signalling-mktemp.py" "$signal_bin/mktemp"
 signal_recipe=$(make --no-print-directory -n -f "$fixture" REPO_ROOT="$repo_root" test-temp-allocation)
 real_mktemp=$(command -v mktemp)
-set +e
-PATH="$signal_bin:$PATH" TMPDIR="$signal_root" REAL_MKTEMP="$real_mktemp" \
-  FAKE_MKTEMP_SIGNAL_GROUP=1 timeout 10s setsid bash -eu -o pipefail -c "$signal_recipe" >/dev/null 2>&1
-signal_status=$?
-set -e
-[[ $signal_status -eq 143 ]]
-[[ -z $(find "$signal_root" -mindepth 1 -print -quit) ]]
+for signal in SIGTERM SIGINT; do
+  set +e
+  PATH="$signal_bin:$PATH" TMPDIR="$signal_root" REAL_MKTEMP="$real_mktemp" \
+    FAKE_MKTEMP_SIGNAL_GROUP=1 FAKE_MKTEMP_SIGNAL="$signal" \
+    timeout 10s setsid bash -eu -o pipefail -c "$signal_recipe" >/dev/null 2>&1
+  signal_status=$?
+  set -e
+  if [[ $signal == SIGTERM ]]; then [[ $signal_status -eq 143 ]]; else [[ $signal_status -eq 130 ]]; fi
+  [[ -z $(find "$signal_root" -mindepth 1 -print -quit) ]]
+done
 
 for remainder in none container network volume unavailable; do
   down_started="$temporary_directory/retired-$remainder"

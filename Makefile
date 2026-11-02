@@ -591,10 +591,11 @@ __npm-deps/update-package-lock:
 	fi; \
 	work_dir=; input_dir=; output_dir=; \
 	publish_tmp=; \
-	compose_started=0; \
+	compose_started=0; writer_uncertain=0; \
 	cleanup() { \
 		status="$$?"; \
 		cleanup_status=0; \
+		workspace_retired=1; \
 		trap - EXIT; trap '' INT TERM; \
 		if [ "$$compose_started" -eq 1 ]; then \
 			$(COMPOSE_HOST_IDENTITY) \
@@ -602,10 +603,14 @@ __npm-deps/update-package-lock:
 				$(FINAL_IMAGE_ENV) \
 				NPM_DEPS_INPUT_DIR="$$input_dir" \
 				NPM_DEPS_OUTPUT_DIR="$$output_dir" \
-				$(NPM_DEPS_UPDATE_COMPOSE) down --remove-orphans >/dev/null 2>&1 || cleanup_status="$$?"; \
+				$(NPM_DEPS_UPDATE_COMPOSE) down --remove-orphans >/dev/null 2>&1 || workspace_retired=0; \
+			if ! ( $(call ASSERT_PROJECT_RETIRED,,$(NPM_DEPS_UPDATE_PROJECT)) ); then workspace_retired=0; fi; \
 		fi; \
+		if [ "$$writer_uncertain" -eq 1 ]; then workspace_retired=0; fi; \
 		if [ -n "$$publish_tmp" ] && ! rm -f "$$publish_tmp"; then cleanup_status=2; fi; \
-		if [ -n "$$work_dir" ] && ! rm -rf "$$work_dir"; then cleanup_status=2; fi; \
+		if [ "$$workspace_retired" -eq 0 ]; then \
+			printf '%s\n' "Package-lock workspace retained because teardown is unconfirmed: $$work_dir" >&2; cleanup_status=2; \
+		elif [ -n "$$work_dir" ] && ! rm -rf "$$work_dir"; then cleanup_status=2; fi; \
 		if [ "$$cleanup_status" -ne 0 ]; then \
 			printf '%s\n' 'Package-lock update cleanup failed.' >&2 || true; \
 		fi; \
@@ -623,13 +628,14 @@ __npm-deps/update-package-lock:
 		cp app/package-lock.json "$$input_dir/package-lock.json"; \
 	fi; \
 	$(call SELECT_HOST_OUTPUT_IDENTITY,$$output_dir); \
-	compose_started=1; \
+	compose_started=1; writer_uncertain=1; \
 	LOCAL_UID="$$container_uid" LOCAL_GID="$$container_gid" \
 		$(DOCKER_BASE_IMAGE_ENV) \
 		$(FINAL_IMAGE_ENV) \
 		NPM_DEPS_INPUT_DIR="$$input_dir" \
 		NPM_DEPS_OUTPUT_DIR="$$output_dir" \
 		$(NPM_DEPS_UPDATE_COMPOSE) run --build --rm npm-deps-update-package-lock; \
+	writer_uncertain=0; \
 	test -f "$$output_dir/package-lock.json"; \
 	$(call ALLOCATE_OWNED_TEMP,publish_tmp,app/.package-lock.json.XXXXXX); \
 	install -m 0644 "$$output_dir/package-lock.json" "$$publish_tmp"; \
@@ -682,10 +688,12 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 	candidate_id=; \
 	admitted_fingerprint=; \
 	commit_marker=; \
+	compose_started=0; build_uncertain=0; \
 	container_uid="$(LOCAL_UID)"; container_gid="$(LOCAL_GID)"; \
 	cleanup() { \
 		status="$$?"; \
 		cleanup_status=0; \
+		workspace_retired=1; \
 		trap - EXIT; trap '' INT TERM; \
 		publication_committed=0; \
 		if [ -n "$$commit_marker" ] && [ -f "$$commit_marker" ]; then \
@@ -701,11 +709,15 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 				cleanup_status=2; \
 			fi; \
 		fi; \
-		if [ -d "$$snapshot_root" ] && [ -d "$$input_dir" ] && [ -d "$$build_context" ]; then \
+		if [ "$$compose_started" -eq 1 ]; then \
 			$(NPM_DEPS_BUILD_COMPOSE_ENV) \
-				$(NPM_DEPS_SNAPSHOT_COMPOSE) down --remove-orphans >/dev/null 2>&1 || cleanup_status="$$?"; \
+				$(NPM_DEPS_SNAPSHOT_COMPOSE) down --remove-orphans >/dev/null 2>&1 || workspace_retired=0; \
+			if ! ( $(call ASSERT_PROJECT_RETIRED,,$(NPM_DEPS_BUILD_PROJECT)) ); then workspace_retired=0; fi; \
 		fi; \
-		if [ -n "$$work_dir" ] && ! rm -rf "$$work_dir"; then cleanup_status=2; fi; \
+		if [ "$$build_uncertain" -eq 1 ]; then workspace_retired=0; fi; \
+		if [ "$$workspace_retired" -eq 0 ]; then \
+			printf '%s\n' "Dependency build workspace retained because teardown is unconfirmed: $$work_dir" >&2; cleanup_status=2; \
+		elif [ -n "$$work_dir" ] && ! rm -rf "$$work_dir"; then cleanup_status=2; fi; \
 		if [ "$$publication_committed" -eq 1 ]; then \
 			if [ "$$cleanup_status" -ne 0 ]; then \
 				printf '%s\n' 'Dependency image was published, but build cleanup was incomplete.' >&2; \
@@ -744,12 +756,16 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 	fi; \
 	candidate_image="$(NPM_DEPS_CANDIDATE_IMAGE_PREFIX)$$admitted_fingerprint-$$$$"; \
 	published_image="$(NPM_DEPS_IMAGE_PREFIX)$$admitted_fingerprint"; \
+	compose_started=1; build_uncertain=1; \
 	$(NPM_DEPS_BUILD_COMPOSE_ENV) \
 		$(NPM_DEPS_SNAPSHOT_COMPOSE) run --build --rm npm-deps-stage-node-modules; \
+	build_uncertain=0; \
 	test -d "$$build_context/node_modules"; \
 	cp "$$snapshot_root/docker/containers/npm-deps/Dockerfile" "$$build_context/Dockerfile"; \
+	build_uncertain=1; \
 	$(NPM_DEPS_BUILD_COMPOSE_ENV) \
 		$(NPM_DEPS_SNAPSHOT_COMPOSE) build npm-deps; \
+	build_uncertain=0; \
 	candidate_id="$$(docker image inspect --format '{{.Id}}' "$$candidate_image")"; \
 	NPM_DEPS_BUILD_FINGERPRINT_LABEL="$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)" \
 		"$$snapshot_root/$(NPM_DEPS_IMAGE_PUBLISHER)" \
@@ -1689,17 +1705,38 @@ __api-contract/update-from-api-repo:
 	artifacts_before="$$(artifact_state)" || { \
 		printf '%s\n' 'API contract artifact destinations are unsafe.' >&2; exit 2; \
 	}; \
+	$(call ASSERT_PROJECT_RETIRED,,$(API_CONTRACT_GENERATE_PROJECT)); \
+	$(call ASSERT_PROJECT_RETIRED,,$(TESTS_UNIT_PROJECT)); \
 	candidate_root=.make/api-contract-update; \
 	mkdir -p "$$candidate_root"; \
-	find "$$candidate_root" -mindepth 1 -maxdepth 1 -type d \
-		-name 'candidate.*' -exec rm -rf -- {} +; \
-	candidate_dir=; \
+	candidate_dir=; contract_writer_started=0; unit_checker_started=0; writer_uncertain=0; \
 	cleanup() { \
 		status="$$?"; \
 		cleanup_status=0; \
+		workspace_retired=1; \
 		trap - EXIT; \
 		trap '' INT TERM; \
-		if [ -n "$$candidate_dir" ] && ! rm -rf "$$candidate_dir"; then cleanup_status=2; fi; \
+		if [ "$$contract_writer_started" -eq 1 ]; then \
+			if ! ( $(call ASSERT_PROJECT_OWNERSHIP,$(API_CONTRACT_GENERATE_PROJECT)) ); then workspace_retired=0; \
+			elif ! LOCAL_UID="$$container_uid" LOCAL_GID="$$container_gid" \
+				API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_contract" \
+				API_CONTRACT_GENERATED_DIR="$(CURDIR)/$$candidate_generated" \
+				$(FINAL_IMAGE_ENV) $(API_CONTRACT_GENERATE_COMPOSE) \
+					down --remove-orphans >/dev/null 2>&1; then workspace_retired=0; fi; \
+			if ! ( $(call ASSERT_PROJECT_RETIRED,,$(API_CONTRACT_GENERATE_PROJECT)) ); then workspace_retired=0; fi; \
+		fi; \
+		if [ "$$unit_checker_started" -eq 1 ]; then \
+			if ! ( $(call ASSERT_PROJECT_OWNERSHIP,$(TESTS_UNIT_PROJECT)) ); then workspace_retired=0; \
+			elif ! API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_contract" \
+				API_CONTRACT_GENERATED_DIR="$(CURDIR)/$$candidate_generated" \
+				$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) \
+					down --remove-orphans >/dev/null 2>&1; then workspace_retired=0; fi; \
+			if ! ( $(call ASSERT_PROJECT_RETIRED,,$(TESTS_UNIT_PROJECT)) ); then workspace_retired=0; fi; \
+		fi; \
+		if [ "$$writer_uncertain" -eq 1 ]; then workspace_retired=0; fi; \
+		if [ "$$workspace_retired" -eq 0 ]; then \
+			printf '%s\n' "API contract workspace retained because teardown is unconfirmed: $$candidate_dir" >&2; cleanup_status=2; \
+		elif [ -n "$$candidate_dir" ] && ! rm -rf "$$candidate_dir"; then cleanup_status=2; fi; \
 		if [ "$$cleanup_status" -ne 0 ]; then \
 			printf '%s\n' 'API contract update cleanup failed.' >&2 || true; \
 		fi; \
@@ -1735,21 +1772,27 @@ __api-contract/update-from-api-repo:
 		"$$candidate_dir/app/src" "$$candidate_dir/app/src/generated" "$$candidate_generated"; \
 	chmod 0644 "$$public_snapshot_tmp" "$$credential_snapshot_tmp" "$$legacy_credential_snapshot_tmp"; \
 	$(call SELECT_HOST_OUTPUT_IDENTITY,$$candidate_generated); \
+	contract_writer_started=1; writer_uncertain=1; \
 	LOCAL_UID="$$container_uid" LOCAL_GID="$$container_gid" \
 		API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_contract" \
 		API_CONTRACT_GENERATED_DIR="$(CURDIR)/$$candidate_generated" \
 		$(FINAL_IMAGE_ENV) $(API_CONTRACT_GENERATE_COMPOSE) \
 			run --rm --no-deps api-contract-generate; \
+	writer_uncertain=0; \
+	writer_uncertain=1; \
 	LOCAL_UID="$$container_uid" LOCAL_GID="$$container_gid" \
 		API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_contract" \
 		API_CONTRACT_GENERATED_DIR="$(CURDIR)/$$candidate_generated" \
 		$(FINAL_IMAGE_ENV) $(API_CONTRACT_GENERATE_COMPOSE) \
 			run --rm --no-deps api-contract-generate \
 			npm run check:api-contract-generated; \
+	writer_uncertain=0; \
+	unit_checker_started=1; writer_uncertain=1; \
 	API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_contract" \
 	API_CONTRACT_GENERATED_DIR="$(CURDIR)/$$candidate_generated" \
 		$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) run --rm --no-deps \
 		unit-tests ./node_modules/.bin/tsc --noEmit; \
+	writer_uncertain=0; \
 	current_source_head="$$(git -C "$(NMR_API_REPO)" rev-parse --verify 'HEAD^{commit}')"; \
 	if [ "$$current_source_head" != "$$source_head" ]; then \
 		printf '%s\n' 'nmr-api-v1 HEAD changed while contract refresh was running; refusing to publish stale snapshots.' >&2; \
