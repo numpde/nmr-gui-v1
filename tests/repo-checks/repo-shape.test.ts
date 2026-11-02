@@ -2032,7 +2032,8 @@ describe("repository shape", () => {
     expect(sharedEgressCompose).toContain("npm-deps-egress-proxy:");
     expect(sharedEgressCompose).toContain("context: ../containers/https-egress-proxy");
     expect(sharedEgressCompose).toContain("npm_deps_internal:\n    internal: true");
-    expect(sharedEgressCompose).toContain("npm_deps_egress: {}");
+    expect(sharedEgressCompose).toContain("npm_deps_egress:\n    labels:");
+    expect(sharedEgressCompose.match(/io\.github\.numpde\.nmr-gui\.runtime-working-dir:/g)).toHaveLength(2);
     expect(servicesOnEgress).toEqual(["npm-deps-egress-proxy"]);
     expectUniqueValues(
       yamlChildKeys(egressProxyService, "npm-deps-egress-proxy"),
@@ -2256,12 +2257,14 @@ describe("repository shape", () => {
       "__npm-deps/update-package-lock"
     ).join("\n");
     expect(lockfileUpdateCleanup).toMatch(
-      /NPM_DEPS_UPDATE_COMPOSE\) down --remove-orphans[^\n]*\|\| cleanup_status="\$\$\?"/
+      /NPM_DEPS_UPDATE_COMPOSE\) down --remove-orphans[^\n]*then workspace_retired=0/
     );
     expect(npmBuildRecipe).toMatch(
-      /NPM_DEPS_SNAPSHOT_COMPOSE\) down --remove-orphans[^\n]*\|\| cleanup_status="\$\$\?"/
+      /NPM_DEPS_SNAPSHOT_COMPOSE\) down --remove-orphans[^\n]*then workspace_retired=0/
     );
     for (const cleanupOwner of [lockfileUpdateCleanup, npmBuildRecipe]) {
+      expect(cleanupOwner).toContain("$(call ASSERT_PROJECT_OWNERSHIP,");
+      expect(cleanupOwner).toContain("$(call ASSERT_PROJECT_RETIRED,");
       expect(cleanupOwner).toMatch(/"\$\$status" -eq 0[^\n]*"\$\$cleanup_status" -ne 0/);
     }
     expect(makefile).not.toContain("NPM_DEPS_HTTPS_PROXY");

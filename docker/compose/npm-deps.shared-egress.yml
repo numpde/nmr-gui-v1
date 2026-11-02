@@ -79,4 +79,8 @@ services:
 networks:
   npm_deps_internal:
     internal: true
-  npm_deps_egress: {}
+    labels:
+      io.github.numpde.nmr-gui.runtime-working-dir: ${NMR_GUI_RUNTIME_WORKING_DIR:?missing_NMR_GUI_RUNTIME_WORKING_DIR}
+  npm_deps_egress:
+    labels:
+      io.github.numpde.nmr-gui.runtime-working-dir: ${NMR_GUI_RUNTIME_WORKING_DIR:?missing_NMR_GUI_RUNTIME_WORKING_DIR}

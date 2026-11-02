@@ -152,7 +152,7 @@ for remainder in none container network volume unavailable; do
   else
     [[ $down_status -ne 0 ]]
     if [[ $remainder != unavailable ]]; then
-      grep -Fq 'Compose project test-project still has resources after teardown.' \
+      grep -Fq 'Cannot confirm Compose project test-project is empty:' \
         "$temporary_directory/down-$remainder.out"
     fi
   fi

@@ -464,7 +464,7 @@ define ASSERT_PROJECT_OWNERSHIP
 	python3 $(INTEGRATION_STATE_CHECKER) ownership \
 		--containers "$$container_inspect" --networks "$$network_inspect" --volumes "$$volume_inspect" \
 		--project "$(1)" \
-		--working-dir "$$(realpath "$(RUNTIME_COMPOSE_WORKING_DIR)")"
+		--working-dir "$$(realpath "$(if $(2),$(2),$(RUNTIME_COMPOSE_WORKING_DIR))")"
 endef
 
 guard-project-ownership/dev-local: OWNED_COMPOSE_PROJECT = $(DEV_LOCAL_COMPOSE_PROJECT)
@@ -598,12 +598,13 @@ __npm-deps/update-package-lock:
 		workspace_retired=1; \
 		trap - EXIT; trap '' INT TERM; \
 		if [ "$$compose_started" -eq 1 ]; then \
-			$(COMPOSE_HOST_IDENTITY) \
+			if ! ( $(call ASSERT_PROJECT_OWNERSHIP,$(NPM_DEPS_UPDATE_PROJECT)) ); then workspace_retired=0; \
+			elif ! $(RUNTIME_OWNER_ENV) $(COMPOSE_HOST_IDENTITY) \
 				$(DOCKER_BASE_IMAGE_ENV) \
 				$(FINAL_IMAGE_ENV) \
 				NPM_DEPS_INPUT_DIR="$$input_dir" \
 				NPM_DEPS_OUTPUT_DIR="$$output_dir" \
-				$(NPM_DEPS_UPDATE_COMPOSE) down --remove-orphans >/dev/null 2>&1 || workspace_retired=0; \
+				$(NPM_DEPS_UPDATE_COMPOSE) down --remove-orphans >/dev/null 2>&1; then workspace_retired=0; fi; \
 			if ! ( $(call ASSERT_PROJECT_RETIRED,,$(NPM_DEPS_UPDATE_PROJECT)) ); then workspace_retired=0; fi; \
 		fi; \
 		if [ "$$writer_uncertain" -eq 1 ]; then workspace_retired=0; fi; \
@@ -628,8 +629,9 @@ __npm-deps/update-package-lock:
 		cp app/package-lock.json "$$input_dir/package-lock.json"; \
 	fi; \
 	$(call SELECT_HOST_OUTPUT_IDENTITY,$$output_dir); \
+	$(call ASSERT_PROJECT_RETIRED,,$(NPM_DEPS_UPDATE_PROJECT)); \
 	compose_started=1; writer_uncertain=1; \
-	LOCAL_UID="$$container_uid" LOCAL_GID="$$container_gid" \
+	$(RUNTIME_OWNER_ENV) LOCAL_UID="$$container_uid" LOCAL_GID="$$container_gid" \
 		$(DOCKER_BASE_IMAGE_ENV) \
 		$(FINAL_IMAGE_ENV) \
 		NPM_DEPS_INPUT_DIR="$$input_dir" \
@@ -658,6 +660,7 @@ __npm-deps/update-package-lock:
 
 define NPM_DEPS_BUILD_COMPOSE_ENV
 	LOCAL_UID="$$container_uid" LOCAL_GID="$$container_gid" \
+		NMR_GUI_RUNTIME_WORKING_DIR="$$(realpath "$$snapshot_root/docker/compose")" \
 		$(DOCKER_BASE_IMAGE_ENV) \
 		NPM_DEPS_IMAGE="$$candidate_image" \
 		WEB_IMAGE=$(WEB_IMAGE) \
@@ -710,8 +713,9 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 			fi; \
 		fi; \
 		if [ "$$compose_started" -eq 1 ]; then \
-			$(NPM_DEPS_BUILD_COMPOSE_ENV) \
-				$(NPM_DEPS_SNAPSHOT_COMPOSE) down --remove-orphans >/dev/null 2>&1 || workspace_retired=0; \
+			if ! ( $(call ASSERT_PROJECT_OWNERSHIP,$(NPM_DEPS_BUILD_PROJECT),$$snapshot_root/docker/compose) ); then workspace_retired=0; \
+			elif ! $(NPM_DEPS_BUILD_COMPOSE_ENV) \
+				$(NPM_DEPS_SNAPSHOT_COMPOSE) down --remove-orphans >/dev/null 2>&1; then workspace_retired=0; fi; \
 			if ! ( $(call ASSERT_PROJECT_RETIRED,,$(NPM_DEPS_BUILD_PROJECT)) ); then workspace_retired=0; fi; \
 		fi; \
 		if [ "$$build_uncertain" -eq 1 ]; then workspace_retired=0; fi; \
@@ -756,6 +760,7 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 	fi; \
 	candidate_image="$(NPM_DEPS_CANDIDATE_IMAGE_PREFIX)$$admitted_fingerprint-$$$$"; \
 	published_image="$(NPM_DEPS_IMAGE_PREFIX)$$admitted_fingerprint"; \
+	$(call ASSERT_PROJECT_RETIRED,,$(NPM_DEPS_BUILD_PROJECT)); \
 	compose_started=1; build_uncertain=1; \
 	$(NPM_DEPS_BUILD_COMPOSE_ENV) \
 		$(NPM_DEPS_SNAPSHOT_COMPOSE) run --build --rm npm-deps-stage-node-modules; \
@@ -869,7 +874,7 @@ define ASSERT_PROJECT_RETIRED
 	$(call READ_PROJECT_RESOURCE_IDS,$(1),$(2)); \
 	if [ "$${#container_ids[@]}" -ne 0 ] || [ "$${#network_ids[@]}" -ne 0 ] || \
 		[ "$${#volume_names[@]}" -ne 0 ]; then \
-		printf '%s\n' "Compose project $(2) still has resources after teardown." >&2; \
+		printf '%s\n' "Cannot confirm Compose project $(2) is empty: containers, networks, or volumes remain." >&2; \
 		exit 2; \
 	fi
 endef
