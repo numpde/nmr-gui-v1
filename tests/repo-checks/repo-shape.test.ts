@@ -724,13 +724,11 @@ describe("repository shape", () => {
       "shared-edge.yml",
       "tests.depiction-reference-update.yml",
       "tests.depiction.yml",
-      "tests.live-nmrpeak.yml",
       "tests.prod-shaped.yml",
       "tests.repo-checks.yml",
       "tests.signed-invitation-browser.yml",
       "tests.signed-job-browser.yml",
       "tests.signed-job-lifecycle.yml",
-      "tests.signed-nmrpeak-browser.yml",
       "tests.signed-upload-browser.yml",
       "tests.unit.yml",
       "vite.shared.yml",
@@ -1241,7 +1239,6 @@ describe("repository shape", () => {
       ["web/deployment-images/prune", "$(call RUN_WITH_WEB_IMAGE_LOCK,_web/admitted-images/prune)"],
       ["web/test/runtime", "$(call RUN_WITH_WEB_IMAGE_LOCK,_web/test/runtime)"],
       ["tests/browser", "$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/browser)"],
-      ["tests/live-nmrpeak-failure", "$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/live-nmrpeak-failure)"],
       [
         "tests/depiction-references/update",
         "$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/depiction-references/update)"
@@ -1588,10 +1585,6 @@ describe("repository shape", () => {
       [
         "docker/compose/api-contract.generate.yml",
         "${API_CONTRACT_GENERATED_DIR:?missing_API_CONTRACT_GENERATED_DIR}:/app/src/generated/nmr-api"
-      ],
-      [
-        "docker/compose/tests.signed-nmrpeak-browser.yml",
-        "${NMR_SIGNED_NMRPEAK_SMOKE_DIRECTORY:?missing_smoke_directory}:/run/nmrpeak-smoke"
       ],
       [
         "docker/compose/npm-deps.update-package-lock.yml",
@@ -2805,12 +2798,6 @@ describe("repository shape", () => {
       .toContain("$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/browser/production)");
     expect(browserProofs)
       .toContain("$(MAKE) --no-print-directory _tests/browser/depiction");
-    expect(makeLogicalRecipeForTarget(makefile, "_tests/live-nmrpeak-failure"))
-      .toContain("$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/live-nmrpeak-failure/browser)");
-    const liveBrowser = makeLogicalRecipeForTarget(makefile, "_tests/live-nmrpeak-failure/browser");
-    expect(liveBrowser).toContain("$(ENSURE_NPM_DEPS_IMAGE)");
-    expect(liveBrowser).toContain("build browser-tests");
-    expect(liveBrowser).toContain("run --rm --no-deps browser-tests");
     expect(makeLogicalRecipeForTarget(
       makefile,
       "_tests/browser/production"

@@ -47,7 +47,6 @@ def assert_model_identity(
 
 
 _MODEL_IDENTITIES = {
-    "signed-nmrpeak": ("signed NMRPeak", "nmr-gui-signed-lifecycle-shape", frozenset({"web", "gateway", "browser"})),
     "signed-invitation": ("signed invitations", "nmr-gui-signed-lifecycle-shape", frozenset({"web", "gateway", "browser"})),
     "signed-job": ("signed Job", "nmr-gui-signed-lifecycle-shape", frozenset({"web", "gateway", "browser"})),
     "signed-upload": ("signed Upload", "nmr-gui-signed-lifecycle-shape", frozenset({"web", "gateway", "browser"})),
@@ -400,7 +399,7 @@ class RuntimeComposeShapeTests(unittest.TestCase):
             "/work/tests/e2e",
             "/run/nmr-lifecycle/tls.crt",
         }
-        for scenario in ("job", "upload", "invitation", "nmrpeak"):
+        for scenario in ("job", "upload", "invitation"):
             with self.subTest(scenario=scenario):
                 config = self.config(f"signed-{scenario}")
                 browser = config["services"]["browser"]
@@ -408,22 +407,18 @@ class RuntimeComposeShapeTests(unittest.TestCase):
                     set() if scenario == "invitation" else {"/run/nmr-lifecycle/user-signing.private.json"}
                 ) | (
                     {"/run/nmr-lifecycle/provider-signing.private.json", "/run/nmr-lifecycle/sign-request.js", "/run/nmr-lifecycle/user-invitation.txt"}
-                    if scenario == "job" else {"/run/nmr-lifecycle/provider-signing.private.json", "/run/nmr-lifecycle/sign-request.js", "/run/nmrpeak-smoke"}
-                    if scenario == "nmrpeak" else {"/run/nmr-lifecycle/user-invitation.txt"}
+                    if scenario == "job" else {"/run/nmr-lifecycle/user-invitation.txt"}
                     if scenario == "invitation" else {"/work/app/src", "/work/api-contract"}
                 )
                 mounts = browser["volumes"]
                 self.assertEqual({mount["target"] for mount in mounts}, expected)
                 for mount in mounts:
                     self.assertEqual(mount["type"], "bind")
-                    if scenario == "nmrpeak" and mount["target"] == "/run/nmrpeak-smoke":
-                        self.assertFalse(mount.get("read_only", False))
-                    else:
-                        self.assertIs(mount["read_only"], True)
+                    self.assertIs(mount["read_only"], True)
                 for key in ("PROVIDER_CREDENTIAL", "SIGN_REQUEST_EXAMPLE"):
                     self.assertEqual(
                         f"NMR_SIGNED_JOB_LIFECYCLE_{key}" in browser["environment"],
-                        scenario in ("job", "nmrpeak"),
+                        scenario == "job",
                     )
                 self.assertIs(browser["read_only"], True)
                 self.assertEqual(browser["user"], "pwuser")

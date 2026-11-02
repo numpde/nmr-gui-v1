@@ -81,7 +81,6 @@ RUNTIME_COMPOSE_WORKING_DIR = $(CURDIR)/docker/compose
 RUNTIME_WORKING_DIR = $(realpath $(RUNTIME_COMPOSE_WORKING_DIR))
 RUNTIME_OWNER_ENV = NMR_GUI_RUNTIME_WORKING_DIR=$(RUNTIME_WORKING_DIR)
 NMR_API_REPO = ../nmr-api-v1
-NMRPEAK_REPO = ../nmrpeak-repro
 NMR_API_PUBLIC_CONTRACT_ARTIFACT = nmr_api/public/openapi/openapi.v1.json
 NMR_API_SIGNING_CONTRACT_ARTIFACT = nmr_api/security/user_private_signing_schema/user_private_signing.v2.schema.json
 GUI_PUBLIC_CONTRACT_SNAPSHOT = api-contract/nmr_api_public.v1.json
@@ -124,9 +123,6 @@ TESTS_DEPICTION_COMPOSE := $(DOCKER_COMPOSE) \
 	-f docker/compose/tests.depiction.yml
 TESTS_DEPICTION_UPDATE_COMPOSE := $(TESTS_DEPICTION_COMPOSE) \
 	-f docker/compose/tests.depiction-reference-update.yml
-TESTS_LIVE_NMRPEAK_COMPOSE := $(DOCKER_COMPOSE) \
-	-p $(TESTS_BROWSER_PROJECT) \
-	-f docker/compose/tests.live-nmrpeak.yml
 MOLECULE_REFERENCE_RECEIPT := tests/e2e/fixtures/molecule-structure/references/receipt.json
 MOLECULE_REFERENCE_RECEIPT_TOOL := docker/operations/molecule-reference-receipt.sh
 TESTS_BROWSER_ENV := \
@@ -178,10 +174,10 @@ INTEGRATION_CHECK_TARGETS := \
 # Keep public aggregate targets folder-shaped. `make tests` means the tests/
 # inventory; deploy-image checks stay explicit so operators can see when a
 # target builds or runs production-like containers.
-.PHONY: tests tests/unit tests/repo-checks tests/browser tests/live-nmrpeak-failure _tests/live-nmrpeak-failure _tests/live-nmrpeak-failure/browser tests/signed-job-lifecycle tests/signed-nmrpeak-failure tests/depiction-references/update tests/integration-runtime guard-molecule-reference-receipt
+.PHONY: tests tests/unit tests/repo-checks tests/browser tests/signed-job-lifecycle tests/depiction-references/update tests/integration-runtime guard-molecule-reference-receipt
 .PHONY: dev/up dev/down dev/solo/up dev/solo/down
 .PHONY: web/image/build-from-source web/deployment-images/prune web/test/runtime web/up web/down
-.PHONY: _web/image/build-from-source _web/admitted-images/prune _web/test/runtime _tests/browser _tests/browser/production _tests/browser/depiction _tests/signed-job-lifecycle _tests/signed-nmrpeak-failure _tests/depiction-references/update
+.PHONY: _web/image/build-from-source _web/admitted-images/prune _web/test/runtime _tests/browser _tests/browser/production _tests/browser/depiction _tests/signed-job-lifecycle _tests/depiction-references/update
 .PHONY: integration/dev-local/check integration/dev-local/up integration/dev-local/status integration/dev-local/down
 .PHONY: integration/dev/check integration/dev/up integration/dev/status integration/dev/down
 .PHONY: integration/web/check integration/web/up integration/web/status integration/web/down
@@ -234,8 +230,6 @@ help:
 		'' \
 		'Validation:' \
 		'  make tests                                   Run unit and repository checks.' \
-		'  make tests/live-nmrpeak-failure LIVE_GUI_ORIGIN=https://... LIVE_API_ORIGIN=https://... LIVE_USER_CREDENTIAL=... LIVE_SMOKE_STATE=... CONFIRM_LIVE_READS=1' \
-		'                                                Opt in to signed API and literal DOM checks against a deployed GUI.' \
 		'  make tests/unit                              Typecheck the app and run unit tests.' \
 		'  make tests/repo-checks                       Run repository posture checks.' \
 		'  make messages/inventory                     Print GUI message definitions, consumers and guideline findings as JSON.' \
@@ -243,7 +237,6 @@ help:
 		'  make tests/browser/startup                   Load both workspaces through the real Vite source graph.' \
 		'  make tests/signed-invitation-projects CANDIDATE_API_REVISION=<commit>  Qualify native Project create/join invitations and rejection.' \
 		'  make tests/signed-job-lifecycle              Exercise one real signed Job lifecycle in Chromium against an ephemeral API.' \
-		'  make tests/signed-nmrpeak-failure NMRPEAK_PROVIDER_IMAGE=<image>  Exercise HF and CHF FAILs through a disposable signed API.' \
 		'  make tests/signed-upload-lifecycle           Prove browser Upload transfer and recovery against a disposable API and store.' \
 		'  Candidate API: add CANDIDATE_API_REVISION=<commit> NMR_API_REPO=<path> to a signed lifecycle target.' \
 		'  Without CANDIDATE_API_REVISION, signed lifecycle tests use the verified bundled API fixture.' \
@@ -516,7 +509,7 @@ runtime/compose/check:
 		config --format json >"$$rendered_configs/depiction.json"; \
 	$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
 		config --format json >"$$rendered_configs/depiction-update.json"; \
-	for scenario in job upload invitation nmrpeak; do \
+	for scenario in job upload invitation; do \
 		NMR_SIGNED_JOB_LIFECYCLE_NETWORK=nmr_gui_signed_probe \
 		NMR_SIGNED_JOB_LIFECYCLE_ORIGIN=https://nmr-lifecycle.test:8443 \
 		NMR_SIGNED_JOB_LIFECYCLE_CERTIFICATE="$$rendered_configs/tls.crt" \
@@ -525,7 +518,6 @@ runtime/compose/check:
 		NMR_SIGNED_JOB_LIFECYCLE_USER_CREDENTIAL="$$rendered_configs/user.json" \
 		NMR_SIGNED_JOB_LIFECYCLE_PROVIDER_CREDENTIAL="$$rendered_configs/provider.json" \
 		NMR_SIGNED_JOB_LIFECYCLE_SIGN_REQUEST_EXAMPLE="$$rendered_configs/sign-request.js" \
-		NMR_SIGNED_NMRPEAK_SMOKE_DIRECTORY="$$rendered_configs/smoke" \
 		$(TESTS_BROWSER_ENV) $(DOCKER_COMPOSE) -p nmr-gui-signed-lifecycle-shape \
 			-f docker/compose/tests.signed-job-lifecycle.yml \
 			-f "docker/compose/tests.signed-$$scenario-browser.yml" \
@@ -1051,36 +1043,6 @@ tests/signed-invitation-projects:
 tests/signed-job-lifecycle:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/signed-job-lifecycle)
 
-tests/signed-nmrpeak-failure:
-	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/signed-nmrpeak-failure)
-
-tests/live-nmrpeak-failure: private export NMR_LIVE_GUI_ORIGIN := $(value LIVE_GUI_ORIGIN)
-tests/live-nmrpeak-failure: private export NMR_LIVE_API_ORIGIN := $(value LIVE_API_ORIGIN)
-tests/live-nmrpeak-failure: private export NMR_LIVE_USER_CREDENTIAL := $(value LIVE_USER_CREDENTIAL)
-tests/live-nmrpeak-failure: private export NMR_LIVE_SMOKE_STATE := $(value LIVE_SMOKE_STATE)
-tests/live-nmrpeak-failure:
-	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/live-nmrpeak-failure)
-
-_tests/live-nmrpeak-failure: guard-docker-base-images/browser-present guard-non-root-host-writes
-	@test "$(origin LIVE_GUI_ORIGIN)" = command\ line || { echo 'LIVE_GUI_ORIGIN must be set on the make command line' >&2; exit 2; }
-	@test "$(origin LIVE_API_ORIGIN)" = command\ line || { echo 'LIVE_API_ORIGIN must be set on the make command line' >&2; exit 2; }
-	@test "$(origin LIVE_USER_CREDENTIAL)" = command\ line || { echo 'LIVE_USER_CREDENTIAL must be set on the make command line' >&2; exit 2; }
-	@test "$(origin LIVE_SMOKE_STATE)" = command\ line || { echo 'LIVE_SMOKE_STATE must be set on the make command line' >&2; exit 2; }
-	@test "$(origin CONFIRM_LIVE_READS)" = command\ line -a "$(value CONFIRM_LIVE_READS)" = 1 || { echo 'set CONFIRM_LIVE_READS=1 to use the credential against the deployed endpoints' >&2; exit 2; }
-	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/live-nmrpeak-failure/browser)
-
-_tests/live-nmrpeak-failure/browser:
-	@$(ENSURE_NPM_DEPS_IMAGE); \
-	LOCAL_UID='$(LOCAL_UID)' LOCAL_GID='$(LOCAL_GID)' \
-	DOCKER_BASE_IMAGE_PLAYWRIGHT='$(DOCKER_BASE_IMAGE_PLAYWRIGHT)' \
-	BROWSER_TESTS_IMAGE='$(BROWSER_TESTS_IMAGE)' NPM_DEPS_IMAGE='$(NPM_DEPS_IMAGE)' \
-		$(TESTS_LIVE_NMRPEAK_COMPOSE) build browser-tests; \
-	$(MAKE) --no-print-directory guard-project-ownership/browser; \
-	LOCAL_UID='$(LOCAL_UID)' LOCAL_GID='$(LOCAL_GID)' \
-	DOCKER_BASE_IMAGE_PLAYWRIGHT='$(DOCKER_BASE_IMAGE_PLAYWRIGHT)' \
-	BROWSER_TESTS_IMAGE='$(BROWSER_TESTS_IMAGE)' NPM_DEPS_IMAGE='$(NPM_DEPS_IMAGE)' \
-		$(TESTS_LIVE_NMRPEAK_COMPOSE) run --rm --no-deps browser-tests
-
 .PHONY: tests/signed-upload-lifecycle _tests/signed-upload-lifecycle tests/api-fixture/check
 tests/api-fixture/check:
 	python3 -I -B tests/system/api-fixture.py check
@@ -1090,11 +1052,10 @@ tests/signed-upload-lifecycle:
 
 _tests/signed-invitation-projects: SIGNED_LIFECYCLE_SCENARIO = invitations
 _tests/signed-job-lifecycle: SIGNED_LIFECYCLE_SCENARIO = job
-_tests/signed-nmrpeak-failure: SIGNED_LIFECYCLE_SCENARIO = nmrpeak
 _tests/signed-upload-lifecycle: SIGNED_LIFECYCLE_SCENARIO = upload
-_tests/signed-job-lifecycle _tests/signed-nmrpeak-failure _tests/signed-upload-lifecycle _tests/signed-invitation-projects: private export NMR_API_CANDIDATE_REVISION := $(value CANDIDATE_API_REVISION)
-_tests/signed-job-lifecycle _tests/signed-nmrpeak-failure _tests/signed-upload-lifecycle _tests/signed-invitation-projects: private export NMR_API_CANDIDATE_REPOSITORY := $(NMR_API_REPO)
-_tests/signed-job-lifecycle _tests/signed-nmrpeak-failure _tests/signed-upload-lifecycle _tests/signed-invitation-projects: guard-docker-base-images/browser-present
+_tests/signed-job-lifecycle _tests/signed-upload-lifecycle _tests/signed-invitation-projects: private export NMR_API_CANDIDATE_REVISION := $(value CANDIDATE_API_REVISION)
+_tests/signed-job-lifecycle _tests/signed-upload-lifecycle _tests/signed-invitation-projects: private export NMR_API_CANDIDATE_REPOSITORY := $(NMR_API_REPO)
+_tests/signed-job-lifecycle _tests/signed-upload-lifecycle _tests/signed-invitation-projects: guard-docker-base-images/browser-present
 	@if [ "$(origin CANDIDATE_API_REVISION)" != undefined ]; then \
 		if [ "$(origin CANDIDATE_API_REVISION)" != 'command line' ] || [ -z "$$NMR_API_CANDIDATE_REVISION" ]; then \
 			printf '%s\n' 'CANDIDATE_API_REVISION must be a nonempty Make command-line assignment.' >&2; exit 2; \
@@ -1107,8 +1068,6 @@ _tests/signed-job-lifecycle _tests/signed-nmrpeak-failure _tests/signed-upload-l
 	BROWSER_TESTS_IMAGE='$(BROWSER_TESTS_IMAGE)' \
 	NPM_DEPS_IMAGE='$(NPM_DEPS_IMAGE)' \
 	WEB_IMAGE='$(WEB_IMAGE)' \
-	NMRPEAK_REPO='$(NMRPEAK_REPO)' \
-	NMRPEAK_PROVIDER_IMAGE='$(NMRPEAK_PROVIDER_IMAGE)' \
 		$(LOCAL_DOCKER_LOCK) npm-deps -- \
 			tests/system/rehearse-signed-job-lifecycle.sh $(SIGNED_LIFECYCLE_SCENARIO)
 
