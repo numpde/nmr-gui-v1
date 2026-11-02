@@ -396,7 +396,7 @@ guard-nmr-gui-edge-network-present:
 
 define READ_PROJECT_CONTAINER_IDS
 	container_ids_output="$$( $(1) docker ps --all --quiet \
-		--filter "label=com.docker.compose.project=$(2)")"; \
+		--filter "label=com.docker.compose.project=$(2)")" || exit 2; \
 	container_ids=(); \
 	if [ -n "$$container_ids_output" ]; then \
 		mapfile -t container_ids <<<"$$container_ids_output"; \
@@ -405,10 +405,10 @@ endef
 
 define READ_PROJECT_RESOURCE_IDS
 	$(call READ_PROJECT_CONTAINER_IDS,$(1),$(2)); \
-	network_ids_output="$$( $(1) docker network ls --quiet --filter "label=com.docker.compose.project=$(2)")"; \
+	network_ids_output="$$( $(1) docker network ls --quiet --filter "label=com.docker.compose.project=$(2)")" || exit 2; \
 	network_ids=(); \
 	if [ -n "$$network_ids_output" ]; then mapfile -t network_ids <<<"$$network_ids_output"; fi; \
-	volume_names_output="$$( $(1) docker volume ls --quiet --filter "label=com.docker.compose.project=$(2)")"; \
+	volume_names_output="$$( $(1) docker volume ls --quiet --filter "label=com.docker.compose.project=$(2)")" || exit 2; \
 	volume_names=(); \
 	if [ -n "$$volume_names_output" ]; then mapfile -t volume_names <<<"$$volume_names_output"; fi
 endef
@@ -816,11 +816,21 @@ define CHECK_INTEGRATION_STATUS
 		$(if $(8),--publication-label "$(8)" --publication-value "$(9)")
 endef
 
+define ASSERT_PROJECT_RETIRED
+	$(call READ_PROJECT_RESOURCE_IDS,$(1),$(2)); \
+	if [ "$${#container_ids[@]}" -ne 0 ] || [ "$${#network_ids[@]}" -ne 0 ] || \
+		[ "$${#volume_names[@]}" -ne 0 ]; then \
+		printf '%s\n' "Compose project $(2) still has resources after teardown." >&2; \
+		exit 2; \
+	fi
+endef
+
 define DOWN_OWNED_PROJECT_AFTER_READ
 	if [ "$${#container_ids[@]}" -eq 0 ] && [ "$${#network_ids[@]}" -eq 0 ] && \
 		[ "$${#volume_names[@]}" -eq 0 ]; then exit 0; fi; \
 	$(1) $(MAKE) --no-print-directory "guard-project-ownership/$(2)"; \
-	$(1) $(DOWN_COMPOSE_ENV) $(4) down --remove-orphans
+	$(1) $(DOWN_COMPOSE_ENV) $(4) down --remove-orphans; \
+	$(call ASSERT_PROJECT_RETIRED,$(1),$(3))
 endef
 
 define DOWN_OWNED_PROJECT
@@ -1123,6 +1133,8 @@ _tests/browser/production:
 		fi; \
 		$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) \
 			down --remove-orphans >/dev/null 2>&1 || cleanup_status="$$?"; \
+		if ! ( $(call ASSERT_PROJECT_RETIRED,,$(TESTS_BROWSER_PROJECT)) ); then cleanup_status=2; fi; \
+		if [ "$$cleanup_status" -ne 0 ]; then printf '%s\n' 'Browser test cleanup did not complete.' >&2; fi; \
 		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then status="$$cleanup_status"; fi; \
 		exit "$$status"; \
 	}; \
@@ -1146,6 +1158,8 @@ _tests/browser/depiction:
 		fi; \
 		$(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_COMPOSE) \
 			down --remove-orphans >/dev/null 2>&1 || cleanup_status="$$?"; \
+		if ! ( $(call ASSERT_PROJECT_RETIRED,,$(TESTS_BROWSER_PROJECT)) ); then cleanup_status=2; fi; \
+		if [ "$$cleanup_status" -ne 0 ]; then printf '%s\n' 'Depiction test cleanup did not complete.' >&2; fi; \
 		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then status="$$cleanup_status"; fi; \
 		exit "$$status"; \
 	}; \
@@ -1176,6 +1190,8 @@ _tests/depiction-references/update: guard-docker-base-images/browser-present _we
 		fi; \
 		$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
 			down --remove-orphans >/dev/null 2>&1 || cleanup_status="$$?"; \
+		if ! ( $(call ASSERT_PROJECT_RETIRED,,$(TESTS_BROWSER_PROJECT)) ); then cleanup_status=2; fi; \
+		if [ "$$cleanup_status" -ne 0 ]; then printf '%s\n' 'Depiction reference cleanup did not complete.' >&2; fi; \
 		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then status="$$cleanup_status"; fi; \
 		exit "$$status"; \
 	}; \

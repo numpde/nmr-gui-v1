@@ -116,3 +116,60 @@ assert_failed_inspection_leaves_no_workspace \
   'compose config --format json'
 assert_admission_cleanup_failure 0 successful-admission
 assert_admission_cleanup_failure 23 failed-admission
+
+down_bin="$temporary_directory/down-bin"
+mkdir "$down_bin"
+ln -s "$repo_root/tests/integration/fake-successful-make.sh" "$down_bin/make"
+cat >"$down_bin/docker" <<'EOF'
+#!/usr/bin/env bash
+set -eu
+case "$1 $2" in
+  'compose down') touch "$DOWN_STARTED" ;;
+  'ps --all')
+    if [[ ! -e "$DOWN_STARTED" || $DOWN_REMAINDER == container ]]; then printf '%s\n' container-id; fi ;;
+  'network ls')
+    if [[ -e "$DOWN_STARTED" && $DOWN_REMAINDER == network ]]; then printf '%s\n' network-id; fi ;;
+  'volume ls')
+    if [[ -e "$DOWN_STARTED" && $DOWN_REMAINDER == volume ]]; then printf '%s\n' volume-name; fi ;;
+  *) printf 'unexpected Docker command: %s\n' "$*" >&2; exit 2 ;;
+esac
+if [[ -e "$DOWN_STARTED" && $DOWN_REMAINDER == unavailable && "$1 $2" == 'network ls' ]]; then exit 1; fi
+EOF
+chmod +x "$down_bin/docker"
+
+for remainder in none container network volume unavailable; do
+  down_started="$temporary_directory/down-$remainder"
+  set +e
+  DOWN_STARTED="$down_started" DOWN_REMAINDER="$remainder" \
+    FAKE_MAKE_CALLS="$temporary_directory/down-make-$remainder" \
+    make --no-print-directory -f "$fixture" REPO_ROOT="$repo_root" \
+      FAKE_BIN="$down_bin" test-project-down >"$temporary_directory/down-$remainder.out" 2>&1
+  down_status=$?
+  set -e
+  [[ -e "$down_started" ]]
+  if [[ $remainder == none ]]; then
+    [[ $down_status -eq 0 ]]
+  else
+    [[ $down_status -ne 0 ]]
+    if [[ $remainder != unavailable ]]; then
+      grep -Fq 'Compose project test-project still has resources after teardown.' \
+        "$temporary_directory/down-$remainder.out"
+    fi
+  fi
+done
+
+for remainder in none container network volume unavailable; do
+  down_started="$temporary_directory/retired-$remainder"
+  touch "$down_started"
+  set +e
+  DOWN_STARTED="$down_started" DOWN_REMAINDER="$remainder" \
+    make --no-print-directory -f "$fixture" REPO_ROOT="$repo_root" \
+      FAKE_BIN="$down_bin" test-project-retired >"$temporary_directory/retired-$remainder.out" 2>&1
+  down_status=$?
+  set -e
+  if [[ $remainder == none ]]; then
+    [[ $down_status -eq 0 ]]
+  else
+    [[ $down_status -ne 0 ]]
+  fi
+done
