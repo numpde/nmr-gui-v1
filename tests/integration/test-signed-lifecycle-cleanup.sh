@@ -10,42 +10,57 @@ set -eu
 printf '%s\n' "$*" >>"$CALLS"
 if [[ $1 == --context ]]; then shift 2; fi
 case "$1 $2" in
-  'ps --all') [[ ${REMAINDER:-0} == 1 ]] && echo remaining; exit 0 ;;
+  'ps --all')
+    if [[ ${REMAINDER:-} == browser && $* == *project=browser-test* ]] || \
+       [[ ${REMAINDER:-} == api && $* == *project=api-test* ]]; then echo remaining; fi
+    exit 0 ;;
   'network ls'|'volume ls') exit 0 ;;
   'network inspect') echo "${NETWORK_ID:-network-id}" ;;
   'network rm') exit 0 ;;
+  'image inspect') echo "${INSPECTED_IMAGE:-image-id}" ;;
+  'image rm') exit 0 ;;
   *) exit 2 ;;
 esac
 DOCKER
 chmod +x "$test_root/bin/docker"
 sed -n '/^cleanup() {$/,/^}$/p' "$repo_root/tests/system/rehearse-signed-job-lifecycle.sh" >"$test_root/cleanup"
-for scenario in success down-fails residual network-replaced; do
+for scenario in success down-fails residual network-replaced api-success api-down-fails api-residual image-replaced; do
   workspace="$test_root/$scenario"
   mkdir "$workspace"
-  export CALLS="$test_root/$scenario.calls" REMAINDER=0 NETWORK_ID=network-id
-  [[ $scenario == residual ]] && export REMAINDER=1
+  export CALLS="$test_root/$scenario.calls" REMAINDER= NETWORK_ID=network-id INSPECTED_IMAGE=image-id
+  [[ $scenario == residual ]] && export REMAINDER=browser
+  [[ $scenario == api-residual ]] && export REMAINDER=api
   [[ $scenario == network-replaced ]] && export NETWORK_ID=replacement-id
+  [[ $scenario == image-replaced ]] && export INSPECTED_IMAGE=replacement-id
   set +e
   PATH="$test_root/bin:$PATH" REPO_ROOT="$repo_root" WORKSPACE="$workspace" SCENARIO="$scenario" CLEANUP="$test_root/cleanup" bash -c '
     repo_root=$REPO_ROOT; temporary=$WORKSPACE; docker_context=nmr-app
     browser_project=browser-test; api_project=api-test; network=test-network
     status=0; browser_cleanup_required=1; api_cleanup_required=0
-    [[ $SCENARIO != down-fails && $SCENARIO != residual ]] || api_cleanup_required=1
-    network_create_attempted=1; network_id=network-id; api_runtime_image_id=
-    lifecycle_compose() { [[ $SCENARIO != down-fails ]]; }
-    api_make() { echo api-down >>"$CALLS"; }
+    [[ $SCENARIO != down-fails && $SCENARIO != residual && $SCENARIO != api-* && $SCENARIO != image-replaced ]] || api_cleanup_required=1
+    network_create_attempted=1; network_id=network-id; api_runtime_image_id=image-id
+    lifecycle_compose() { echo "browser-$*" >>"$CALLS"; [[ $SCENARIO != down-fails ]]; }
+    api_make() { echo api-down >>"$CALLS"; [[ $SCENARIO != api-down-fails ]]; }
     source "$CLEANUP"
     cleanup
   ' >"$test_root/$scenario.out" 2>&1
   result=$?
   set -e
-  if [[ $scenario == success ]]; then
+  grep -Fxq 'browser-down --remove-orphans' "$CALLS"
+  grep -Fq 'label=com.docker.compose.project=browser-test' "$CALLS"
+  if [[ $scenario == api-* || $scenario == image-replaced ]]; then
+    grep -Fxq 'api-down' "$CALLS"
+    grep -Fq 'label=com.docker.compose.project=api-test' "$CALLS"
+  fi
+  if [[ $scenario == success || $scenario == api-success ]]; then
     [[ $result == 0 && ! -e $workspace ]]
     grep -q 'network rm network-id' "$CALLS"
+    if [[ $scenario == api-success ]]; then grep -q 'image rm image-id' "$CALLS"; fi
   else
     [[ $result != 0 && -d $workspace ]]
     ! grep -q 'network rm' "$CALLS"
-    ! grep -q 'api-down' "$CALLS"
+    if [[ $scenario == down-fails || $scenario == residual ]]; then ! grep -q 'api-down' "$CALLS"; fi
+    if [[ $scenario == image-replaced || $scenario == api-down-fails || $scenario == api-residual ]]; then ! grep -q 'image rm' "$CALLS"; fi
     grep -Fq "workspace retained because teardown is unconfirmed: $workspace" "$test_root/$scenario.out"
   fi
 done

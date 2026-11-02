@@ -28,7 +28,8 @@ Implemented
 * Signed lifecycle cleanup now retains its mounted credential workspace and
   dependent network when browser or API teardown cannot be confirmed. It
   checks captured image and network identities before removing them. A fault
-  fixture exercises browser teardown failure and residual project resources.
+  fixture exercises browser and API teardown failures, residual project
+  resources, and replacement image and network identities.
   Its workspace allocation defers INT and TERM until cleanup owns the path,
   with both process-group signals exercised during allocation.
 
@@ -46,8 +47,7 @@ Remaining work
   the shared owner and resolves its named context separately from the GUI's
   pinned endpoint. Project ownership is not admitted before teardown, and
   interrupted network creation
-  retains evidence without automatic recovery. API teardown and image/network
-  replacement paths need behavioral fault coverage.
+  retains evidence without automatic recovery.
 * The image-build guards retain evidence on uncertain outcomes, but do not
   yet recover automatically after daemon-side work retires. Focused fault and
   signal tests for both build recipes are still needed. A client exit or a
