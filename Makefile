@@ -89,6 +89,7 @@ NMR_API_LEGACY_SIGNING_CONTRACT_ARTIFACT = nmr_api/security/user_private_signing
 GUI_LEGACY_SIGNING_CONTRACT_SNAPSHOT = api-contract/user_private_signing.v1.schema.json
 API_CONTRACT_ARTIFACT_PUBLISHER = docker/operations/publish-api-contract-artifacts.sh
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
+HOST_TOOLS_PYTHON := $(CURDIR)/.make/host-tools/bin/python
 # Recursive Make must not re-export a selector over an already pinned socket.
 ifneq ($(NMR_GUI_DOCKER_ENDPOINT_ID),)
 unexport DOCKER_CONTEXT
@@ -188,6 +189,7 @@ INTEGRATION_CHECK_TARGETS := \
 .PHONY: _integration/web/down-with-runtime-lock _integration/web/down _integration/web/down-project
 .PHONY: _integration/web/image/build-from-source
 .PHONY: api-contract/update-from-api-repo api-contract/check-from-api-repo
+.PHONY: host-tools/prepare tests/host-tools guard-contract-host-tools
 .PHONY: api-contract/generate api-contract/check-generated guard-api-contract-generated-output
 .PHONY: _api-contract/generate _api-contract/check-generated
 .PHONY: _npm-deps/update-package-lock __npm-deps/update-package-lock _npm-deps/image/build-from-package-lock
@@ -248,6 +250,7 @@ help:
 		'  make runtime/compose/check                    Check rendered runtime Compose lanes.' \
 		'' \
 		'Inputs and images:' \
+		'  make host-tools/prepare                      Install pinned host identity tooling for contract updates.' \
 		'  make docker/base-images/pull                 Pull pinned base images.' \
 		'  make npm-deps/update-package-lock            Refresh app/package-lock.json through the npm proxy.' \
 		'  make api-contract/update-from-api-repo       Deliberately update the pinned client dependency from ../nmr-api-v1 for review.' \
@@ -255,6 +258,30 @@ help:
 		'  make npm-deps/image/build-from-package-lock  Build $(NPM_DEPS_IMAGE).' \
 		'  make npm-deps/images/prune                    Remove unused obsolete dependency images.' \
 		'  make web/image/build-from-source             Build the local web image $(WEB_IMAGE).'
+
+host-tools/prepare:
+	python3 -m venv .make/host-tools
+	"$(HOST_TOOLS_PYTHON)" -m pip install --no-deps --require-hashes --only-binary=:all: -r docker/operations/requirements.host.lock
+
+tests/host-tools:
+	"$(HOST_TOOLS_PYTHON)" tests/integration/host_contract_output_identity.py -v
+
+guard-contract-host-tools:
+	@test -x "$(HOST_TOOLS_PYTHON)" && \
+		"$(HOST_TOOLS_PYTHON)" -c 'import linux_idmap; from importlib.metadata import version; assert version("linux-idmap") == "0.3.0"' >/dev/null 2>&1 || { \
+		printf '%s\n' 'Run make host-tools/prepare before generating API contracts.' >&2; exit 2; \
+	}
+
+define SELECT_CONTRACT_OUTPUT_IDENTITY
+	if [ ! -x "$(HOST_TOOLS_PYTHON)" ]; then \
+		printf '%s\n' 'Run make host-tools/prepare before generating API contracts.' >&2; exit 2; \
+	fi; \
+	if ! docker image inspect '$(DOCKER_BASE_IMAGE_PYTHON_PROXY)' >/dev/null 2>&1; then \
+		printf '%s\n' 'The Python probe image is missing; run make docker/base-images/pull on the selected engine.' >&2; exit 2; \
+	fi; \
+	identity="$$($(HOST_TOOLS_PYTHON) docker/operations/contract-output-identity.py "$(1)" '$(DOCKER_BASE_IMAGE_PYTHON_PROXY)')"; \
+	read -r container_uid container_gid <<< "$$identity"
+endef
 
 docker/base-images/pull:
 	@# This is the only Make lane that intentionally refreshes daemon base images.
@@ -967,12 +994,13 @@ guard-api-contract-generated-output:
 		exit 2; \
 	}
 
-api-contract/generate: guard-non-root-host-writes guard-api-contract-generated-output guard-npm-deps-build-fingerprint-valid
+api-contract/generate: guard-non-root-host-writes guard-api-contract-generated-output guard-npm-deps-build-fingerprint-valid guard-contract-host-tools
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_api-contract/generate)
 
 _api-contract/generate:
 	@$(ENSURE_NPM_DEPS_IMAGE); \
-	$(COMPOSE_HOST_IDENTITY) \
+	$(call SELECT_CONTRACT_OUTPUT_IDENTITY,$(CURDIR)/app/src/generated/nmr-api); \
+	LOCAL_UID="$$container_uid" LOCAL_GID="$$container_gid" \
 		API_CONTRACT_SOURCE_DIR="$(CURDIR)/api-contract" \
 		API_CONTRACT_GENERATED_DIR="$(CURDIR)/app/src/generated/nmr-api" \
 		$(FINAL_IMAGE_ENV) $(API_CONTRACT_GENERATE_COMPOSE) \
@@ -1577,7 +1605,7 @@ _web/down:
 _web/down-final:
 	$(call DOWN_OWNED_PROJECT,,web,$(WEB_COMPOSE_PROJECT),$(WEB_COMPOSE))
 
-api-contract/update-from-api-repo: guard-non-root-host-writes guard-npm-deps-build-fingerprint-valid
+api-contract/update-from-api-repo: guard-non-root-host-writes guard-npm-deps-build-fingerprint-valid guard-contract-host-tools
 	@$(LOCAL_DOCKER_LOCK) api-contract-update -- \
 		$(MAKE) --no-print-directory _api-contract/update-from-api-repo
 
@@ -1645,12 +1673,13 @@ __api-contract/update-from-api-repo:
 	chmod 0755 "$$candidate_dir" "$$candidate_contract" "$$candidate_dir/app" \
 		"$$candidate_dir/app/src" "$$candidate_dir/app/src/generated" "$$candidate_generated"; \
 	chmod 0644 "$$public_snapshot_tmp" "$$credential_snapshot_tmp" "$$legacy_credential_snapshot_tmp"; \
-	$(COMPOSE_HOST_IDENTITY) \
+	$(call SELECT_CONTRACT_OUTPUT_IDENTITY,$$candidate_generated); \
+	LOCAL_UID="$$container_uid" LOCAL_GID="$$container_gid" \
 		API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_contract" \
 		API_CONTRACT_GENERATED_DIR="$(CURDIR)/$$candidate_generated" \
 		$(FINAL_IMAGE_ENV) $(API_CONTRACT_GENERATE_COMPOSE) \
 			run --rm --no-deps api-contract-generate; \
-	$(COMPOSE_HOST_IDENTITY) \
+	LOCAL_UID="$$container_uid" LOCAL_GID="$$container_gid" \
 		API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_contract" \
 		API_CONTRACT_GENERATED_DIR="$(CURDIR)/$$candidate_generated" \
 		$(FINAL_IMAGE_ENV) $(API_CONTRACT_GENERATE_COMPOSE) \

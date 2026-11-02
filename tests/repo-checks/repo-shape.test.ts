@@ -754,6 +754,7 @@ describe("repository shape", () => {
     expect(readRepoFile("docker/containers/https-egress-proxy/.dockerignore"))
       .toContain("__pycache__/\n*.py[cod]\n");
     expect(listDir("docker/operations")).toEqual([
+      "contract-output-identity.py",
       "image-tag-publication.sh",
       "integration_state.py",
       "molecule-reference-receipt.sh",
@@ -765,6 +766,7 @@ describe("repository shape", () => {
       "publish-api-contract-artifacts.sh",
       "publish-npm-deps-image.sh",
       "remove-unused-admitted-web-image.sh",
+      "requirements.host.lock",
       "signed-job-lifecycle-gateway.conf",
       "supervise-compose-service.py",
       "with-local-docker-lock.py"
@@ -1142,7 +1144,8 @@ describe("repository shape", () => {
       makePrerequisiteWordsForTarget(makefile, "api-contract/update-from-api-repo")
     ).toEqual([
       "guard-non-root-host-writes",
-      "guard-npm-deps-build-fingerprint-valid"
+      "guard-npm-deps-build-fingerprint-valid",
+      "guard-contract-host-tools"
     ]);
     expect(
       makePrerequisiteWordsForTarget(makefile, "npm-deps/update-package-lock")
