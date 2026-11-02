@@ -767,6 +767,7 @@ describe("repository shape", () => {
       "publish-npm-deps-image.sh",
       "remove-unused-admitted-web-image.sh",
       "requirements.host.lock",
+      "run-owned-container.sh",
       "signed-job-lifecycle-gateway.conf",
       "supervise-compose-service.py",
       "with-local-docker-lock.py"
@@ -1626,6 +1627,13 @@ describe("repository shape", () => {
       expect(signals, name).toBeGreaterThan(cleanup);
       expect(allocation, name).toBeGreaterThan(signals);
     }
+  });
+
+  it("routes direct one-off Docker runs through their cleanup owner", () => {
+    const makefile = readRepoFile("Makefile");
+    expect(makefile.match(/\bdocker run\b/g)).toEqual(["docker run"]);
+    expect(makefile).toContain("docker run --detach");
+    expect(makefile.match(/bash docker\/operations\/run-owned-container\.sh/g)).toHaveLength(2);
   });
 
   it("keeps compose files inside the reviewed lane inventory", () => {

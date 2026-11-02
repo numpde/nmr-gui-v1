@@ -1103,6 +1103,8 @@ tests/repo-checks: guard-reviewed-top-level runtime/compose/check api-contract/c
 	@tests/integration/test-project-inspection-workspaces.sh
 	@tests/integration/test-web-image-pruning-admission.sh
 	@tests/integration/test-web-image-pruning-cleanup.sh
+	@bash tests/integration/test-owned-container-cleanup.sh
+	@bash tests/integration/test-web-smoke-cleanup.sh
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/repo-checks)
 
 messages/inventory: guard-npm-deps-build-fingerprint-valid
@@ -1573,7 +1575,7 @@ _web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-fr
 	$(ARM_TEMP_ALLOCATION_SIGNALS); \
 	$(call ALLOCATE_OWNED_TEMP,capture_dir,-d); \
 	stdout_file="$$capture_dir/stdout"; stderr_file="$$capture_dir/stderr"; \
-	if docker run --rm \
+	if bash docker/operations/run-owned-container.sh \
 			-e NMR_API_ORIGIN=http://api.example.test:8080 \
 			$(WEB_IMAGE) \
 			true >"$$stdout_file" 2>"$$stderr_file"; then \
@@ -1599,27 +1601,44 @@ _web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-fr
 		printf '%s\n' 'Production web HTTP-origin rejection produced unexpected output.' >&2; \
 		exit 2; \
 	fi
-	@cid_dir=; cidfile=; \
-	web_cid=""; \
+	@cid_dir=; cidfile=; web_name=; \
+	web_cid=""; create_attempted=0; \
 	cleanup() { \
 		status="$$?"; \
 		cleanup_status=0; \
 		trap - EXIT; trap '' INT TERM; \
 		if [ -z "$$web_cid" ] && [ -n "$$cidfile" ] && [ -s "$$cidfile" ]; then \
-			if ! web_cid="$$(cat "$$cidfile")"; then cleanup_status=2; fi; \
+			if ! web_cid="$$(cat "$$cidfile")"; then web_cid=; fi; \
+		fi; \
+		if [[ -n "$$web_cid" && ! "$$web_cid" =~ ^[0-9a-f]{64}$$ ]]; then web_cid=; fi; \
+		if [ -z "$$web_cid" ] && [ "$$create_attempted" -eq 1 ]; then \
+			if recovered="$$(docker container inspect --format '{{.Id}} {{index .Config.Labels "io.github.numpde.nmr-gui.smoke"}}' "$$web_name" 2>/dev/null)"; then \
+				read -r recovered_id recovered_owner recovered_extra <<< "$$recovered"; \
+				if [[ "$$recovered_id" =~ ^[0-9a-f]{64}$$ ]] && [ "$$recovered_owner" = "$$web_name" ] && [ -z "$${recovered_extra:-}" ]; then web_cid="$$recovered_id"; \
+				else printf '%s\n' "Production web smoke ownership could not be verified: $$web_name." >&2; cleanup_status=2; fi; \
+			else cleanup_status=2; fi; \
 		fi; \
 		if [ -n "$$web_cid" ]; then \
-			if [ "$$status" -ne 0 ]; then \
-				docker logs "$$web_cid" >&2 || true; \
+			if [[ ! "$$web_cid" =~ ^[0-9a-f]{64}$$ ]]; then \
+				printf '%s\n' 'Production web smoke returned an invalid container identity.' >&2; cleanup_status=2; \
+			elif ! inspected="$$(docker container inspect --format '{{.Id}} {{index .Config.Labels "io.github.numpde.nmr-gui.smoke"}}' "$$web_cid" 2>/dev/null)"; then cleanup_status=2; \
+			elif ! read -r inspected_id inspected_owner inspected_extra <<< "$$inspected" || \
+				[[ "$$inspected_id" != "$$web_cid" || "$$inspected_owner" != "$$web_name" || -n "$${inspected_extra:-}" ]]; then cleanup_status=2; \
+			else \
+				if [ "$$status" -ne 0 ]; then docker logs "$$web_cid" >&2 || true; fi; \
+				if ! docker rm --force "$$web_cid" >/dev/null; then cleanup_status=2; \
+				elif ! remaining="$$(docker ps --all --quiet --no-trunc --filter "id=$$web_cid")" || [ -n "$$remaining" ]; then cleanup_status=2; fi; \
 			fi; \
-			if ! docker rm --force "$$web_cid" >/dev/null; then cleanup_status=2; fi; \
+		elif [ "$$create_attempted" -eq 1 ]; then \
+			printf '%s\n' "Production web smoke container identity is unavailable: $$web_name." >&2; cleanup_status=2; \
 		fi; \
-		if [ -n "$$cid_dir" ]; then \
+		if [ "$$cleanup_status" -eq 0 ] && [ -n "$$cid_dir" ]; then \
 			if [ -n "$$cidfile" ] && ! rm -f "$$cidfile"; then cleanup_status=2; fi; \
+			if [ -n "$$web_name" ] && ! rm -f "$$cid_dir/web.name"; then cleanup_status=2; fi; \
 			if ! rmdir "$$cid_dir"; then cleanup_status=2; fi; \
 		fi; \
 		if [ "$$cleanup_status" -ne 0 ]; then \
-			printf '%s\n' 'Production web smoke cleanup failed.' >&2 || true; \
+			printf '%s\n' "Production web smoke cleanup is unconfirmed; receipt retained at $$cid_dir." >&2 || true; \
 		fi; \
 		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then \
 			status="$$cleanup_status"; \
@@ -1630,7 +1649,12 @@ _web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-fr
 	$(ARM_TEMP_ALLOCATION_SIGNALS); \
 	$(call ALLOCATE_OWNED_TEMP,cid_dir,-d); \
 	cidfile="$$cid_dir/web.cid"; \
+	web_name="nmr-gui-web-smoke-$$(basename "$$cid_dir")-$$$$"; \
+	printf '%s\n' "$$web_name" >"$$cid_dir/web.name"; \
+	create_attempted=1; \
 	docker run --detach \
+		--name "$$web_name" \
+		--label "io.github.numpde.nmr-gui.smoke=$$web_name" \
 		--cidfile "$$cidfile" \
 		--init \
 		--network none \
@@ -1643,7 +1667,17 @@ _web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-fr
 		-e NMR_API_ORIGIN=https://api.example.test:8443 \
 		$(WEB_IMAGE) >/dev/null; \
 	web_cid="$$(cat "$$cidfile")"; \
-	docker run --rm \
+	if [[ ! "$$web_cid" =~ ^[0-9a-f]{64}$$ ]]; then \
+		printf '%s\n' 'Production web smoke returned an invalid container identity.' >&2; exit 2; \
+	fi; \
+	if ! inspected="$$(docker container inspect --format '{{.Id}} {{index .Config.Labels "io.github.numpde.nmr-gui.smoke"}}' "$$web_cid")"; then \
+		printf '%s\n' "Production web smoke container could not be inspected: $$web_name." >&2; exit 2; \
+	fi; \
+	read -r inspected_id inspected_owner inspected_extra <<< "$$inspected"; \
+	if [[ "$$inspected_id" != "$$web_cid" || "$$inspected_owner" != "$$web_name" || -n "$${inspected_extra:-}" ]]; then \
+		printf '%s\n' "Production web smoke ownership could not be verified: $$web_name." >&2; exit 2; \
+	fi; \
+	bash docker/operations/run-owned-container.sh \
 		--network "container:$$web_cid" \
 		--read-only \
 		--security-opt no-new-privileges:true \
