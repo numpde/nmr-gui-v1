@@ -423,16 +423,31 @@ define WRITE_PROJECT_RESOURCE_INSPECTIONS
 	else $(1) docker volume inspect "$${volume_names[@]}" >"$(5)"; fi
 endef
 
+define ARM_TEMP_ALLOCATION_SIGNALS
+	temp_allocating=0; temp_signal=0; \
+	handle_temp_signal() { \
+		temp_signal="$$1"; \
+		if [ "$$temp_allocating" -eq 0 ]; then exit "$$temp_signal"; fi; \
+	}; \
+	trap 'handle_temp_signal 130' INT; \
+	trap 'handle_temp_signal 143' TERM
+endef
+
+define ALLOCATE_OWNED_TEMP
+	temp_allocating=1; \
+	$(1)="$$(trap '' INT TERM; mktemp $(2))"; \
+	temp_allocating=0; \
+	if [ "$$temp_signal" -ne 0 ]; then exit "$$temp_signal"; fi
+endef
+
 define ASSERT_PROJECT_OWNERSHIP
-	inspection_directory="$$(mktemp -d)"; \
-	container_inspect="$$inspection_directory/containers.json"; \
-	network_inspect="$$inspection_directory/networks.json"; \
-	volume_inspect="$$inspection_directory/volumes.json"; \
+	inspection_directory=; \
 	cleanup() { \
 		status="$$?"; \
 		cleanup_status=0; \
 		trap - EXIT; \
-		rm -rf -- "$$inspection_directory" || cleanup_status="$$?"; \
+		trap '' INT TERM; \
+		if [ -n "$$inspection_directory" ]; then rm -rf -- "$$inspection_directory" || cleanup_status="$$?"; fi; \
 		if [ "$$cleanup_status" -ne 0 ]; then \
 			printf '%s\n' 'Project ownership inspection cleanup failed.' >&2 || true; \
 			if [ "$$status" -eq 0 ]; then status="$$cleanup_status"; fi; \
@@ -440,6 +455,11 @@ define ASSERT_PROJECT_OWNERSHIP
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
+	$(ARM_TEMP_ALLOCATION_SIGNALS); \
+	$(call ALLOCATE_OWNED_TEMP,inspection_directory,-d); \
+	container_inspect="$$inspection_directory/containers.json"; \
+	network_inspect="$$inspection_directory/networks.json"; \
+	volume_inspect="$$inspection_directory/volumes.json"; \
 	$(call WRITE_PROJECT_RESOURCE_INSPECTIONS,,$(1),$$container_inspect,$$network_inspect,$$volume_inspect); \
 	python3 $(INTEGRATION_STATE_CHECKER) ownership \
 		--containers "$$container_inspect" --networks "$$network_inspect" --volumes "$$volume_inspect" \
@@ -493,13 +513,13 @@ guard-integration-web-deployment-inputs: guard-integration-npm-deps-inputs
 # Make owns lane-specific environment and Compose merging; the Python test owns
 # assertions over the normalized models that Compose renders.
 runtime/compose/check:
-	@rendered_configs="$$(mktemp -d)"; \
+	@rendered_configs=; \
 	cleanup() { \
 		status="$$?"; \
 		cleanup_status=0; \
 		trap - EXIT; \
 		trap '' INT TERM; \
-		rm -rf "$$rendered_configs" || cleanup_status="$$?"; \
+		if [ -n "$$rendered_configs" ]; then rm -rf "$$rendered_configs" || cleanup_status="$$?"; fi; \
 		if [ "$$cleanup_status" -ne 0 ]; then \
 			printf '%s\n' 'Compose check cleanup failed: rendered configuration files could not be removed.' >&2 || true; \
 			if [ "$$status" -eq 0 ]; then status="$$cleanup_status"; fi; \
@@ -507,6 +527,8 @@ runtime/compose/check:
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
+	$(ARM_TEMP_ALLOCATION_SIGNALS); \
+	$(call ALLOCATE_OWNED_TEMP,rendered_configs,-d); \
 	env -u NMR_GUI_EDGE_NETWORK $(MAKE) --no-print-directory guard-nmr-gui-edge-network-present >/dev/null 2>&1 && { \
 		printf '%s\n' 'guard-nmr-gui-edge-network-present passed without NMR_GUI_EDGE_NETWORK.' >&2; \
 		exit 2; \
@@ -567,14 +589,13 @@ __npm-deps/update-package-lock:
 	if [ -f app/package-lock.json ]; then \
 		lock_before="$$(git hash-object app/package-lock.json)"; \
 	fi; \
-	work_dir="$$(mktemp -d)"; \
-	input_dir="$$work_dir/input"; \
-	output_dir="$$work_dir/output"; \
+	work_dir=; input_dir=; output_dir=; \
 	publish_tmp=; \
 	compose_started=0; \
 	cleanup() { \
 		status="$$?"; \
 		cleanup_status=0; \
+		trap - EXIT; trap '' INT TERM; \
 		if [ "$$compose_started" -eq 1 ]; then \
 			$(COMPOSE_HOST_IDENTITY) \
 				$(DOCKER_BASE_IMAGE_ENV) \
@@ -584,7 +605,7 @@ __npm-deps/update-package-lock:
 				$(NPM_DEPS_UPDATE_COMPOSE) down --remove-orphans >/dev/null 2>&1 || cleanup_status="$$?"; \
 		fi; \
 		if [ -n "$$publish_tmp" ] && ! rm -f "$$publish_tmp"; then cleanup_status=2; fi; \
-		if ! rm -rf "$$work_dir"; then cleanup_status=2; fi; \
+		if [ -n "$$work_dir" ] && ! rm -rf "$$work_dir"; then cleanup_status=2; fi; \
 		if [ "$$cleanup_status" -ne 0 ]; then \
 			printf '%s\n' 'Package-lock update cleanup failed.' >&2 || true; \
 		fi; \
@@ -592,6 +613,10 @@ __npm-deps/update-package-lock:
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
+	$(ARM_TEMP_ALLOCATION_SIGNALS); \
+	$(call ALLOCATE_OWNED_TEMP,work_dir,-d); \
+	input_dir="$$work_dir/input"; \
+	output_dir="$$work_dir/output"; \
 	mkdir "$$input_dir" "$$output_dir"; \
 	cp app/package.json "$$input_dir/package.json"; \
 	if [ -f app/package-lock.json ]; then \
@@ -606,7 +631,7 @@ __npm-deps/update-package-lock:
 		NPM_DEPS_OUTPUT_DIR="$$output_dir" \
 		$(NPM_DEPS_UPDATE_COMPOSE) run --build --rm npm-deps-update-package-lock; \
 	test -f "$$output_dir/package-lock.json"; \
-	publish_tmp="$$(mktemp app/.package-lock.json.XXXXXX)"; \
+	$(call ALLOCATE_OWNED_TEMP,publish_tmp,app/.package-lock.json.XXXXXX); \
 	install -m 0644 "$$output_dir/package-lock.json" "$$publish_tmp"; \
 	lock_current=missing; \
 	if [ -f app/package-lock.json ]; then \
@@ -661,6 +686,7 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 	cleanup() { \
 		status="$$?"; \
 		cleanup_status=0; \
+		trap - EXIT; trap '' INT TERM; \
 		publication_committed=0; \
 		if [ -n "$$commit_marker" ] && [ -f "$$commit_marker" ]; then \
 			publication_committed=1; \
@@ -691,7 +717,8 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
-	work_dir="$$(mktemp -d)"; \
+	$(ARM_TEMP_ALLOCATION_SIGNALS); \
+	$(call ALLOCATE_OWNED_TEMP,work_dir,-d); \
 	commit_marker="$$work_dir/npm-deps-publication-committed"; \
 	snapshot_root="$$work_dir/source"; \
 	input_dir="$$snapshot_root/app"; \
@@ -747,13 +774,13 @@ endef
 
 define CHECK_INTEGRATION_ADMISSION
 	@$(MAKE) --no-print-directory "guard-project-ownership/$(1)"; \
-	inspection_directory="$$(mktemp -d)"; \
-	config_file="$$inspection_directory/compose.json"; \
+	inspection_directory=; \
 	cleanup() { \
 		status="$$?"; \
 		cleanup_status=0; \
 		trap - EXIT; \
-		rm -rf -- "$$inspection_directory" || cleanup_status="$$?"; \
+		trap '' INT TERM; \
+		if [ -n "$$inspection_directory" ]; then rm -rf -- "$$inspection_directory" || cleanup_status="$$?"; fi; \
 		if [ "$$cleanup_status" -ne 0 ]; then \
 			printf '%s\n' 'Integration admission inspection cleanup failed.' >&2 || true; \
 			if [ "$$status" -eq 0 ]; then status="$$cleanup_status"; fi; \
@@ -761,6 +788,9 @@ define CHECK_INTEGRATION_ADMISSION
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
+	$(ARM_TEMP_ALLOCATION_SIGNALS); \
+	$(call ALLOCATE_OWNED_TEMP,inspection_directory,-d); \
+	config_file="$$inspection_directory/compose.json"; \
 	$(FINAL_IMAGE_ENV) $(2) config --format json >"$$config_file"; \
 	python3 $(INTEGRATION_STATE_CHECKER) admit \
 		--config "$$config_file" \
@@ -773,16 +803,13 @@ define CHECK_INTEGRATION_ADMISSION
 endef
 
 define CHECK_INTEGRATION_STATUS
-	@inspection_directory="$$(mktemp -d)"; \
-	config_file="$$inspection_directory/compose.json"; \
-	container_inspect="$$inspection_directory/containers.json"; \
-	network_inspect="$$inspection_directory/networks.json"; \
-	volume_inspect="$$inspection_directory/volumes.json"; \
+	@inspection_directory=; \
 	cleanup() { \
 		status="$$?"; \
 		cleanup_status=0; \
 		trap - EXIT; \
-		rm -rf -- "$$inspection_directory" || cleanup_status="$$?"; \
+		trap '' INT TERM; \
+		if [ -n "$$inspection_directory" ]; then rm -rf -- "$$inspection_directory" || cleanup_status="$$?"; fi; \
 		if [ "$$cleanup_status" -ne 0 ]; then \
 			printf '%s\n' 'Integration status inspection cleanup failed.' >&2 || true; \
 			if [ "$$status" -eq 0 ]; then status="$$cleanup_status"; fi; \
@@ -790,6 +817,12 @@ define CHECK_INTEGRATION_STATUS
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
+	$(ARM_TEMP_ALLOCATION_SIGNALS); \
+	$(call ALLOCATE_OWNED_TEMP,inspection_directory,-d); \
+	config_file="$$inspection_directory/compose.json"; \
+	container_inspect="$$inspection_directory/containers.json"; \
+	network_inspect="$$inspection_directory/networks.json"; \
+	volume_inspect="$$inspection_directory/volumes.json"; \
 	$(FINAL_IMAGE_ENV) $(1) config --format json >"$$config_file"; \
 	hash_output="$$( $(FINAL_IMAGE_ENV) $(1) config --hash "$(3)")"; \
 	read -r hash_service service_hash extra <<<"$$hash_output"; \
@@ -1432,7 +1465,7 @@ __integration/web/image/build-from-source:
 	candidate_id=; \
 	cleanup() { \
 		status="$$?"; cleanup_status=0; \
-		trap - EXIT INT TERM; \
+		trap - EXIT; trap '' INT TERM; \
 		if [ -n "$$candidate_id" ]; then \
 			current_candidate_id="$$(docker image ls --quiet --no-trunc "$$candidate_image")" || \
 				cleanup_status="$$?"; \
@@ -1449,15 +1482,14 @@ __integration/web/image/build-from-source:
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
-	trap 'exit 130' INT; \
-	trap 'exit 143' TERM; \
+	$(ARM_TEMP_ALLOCATION_SIGNALS); \
 	if [ -z "$$admitted_revision" ] || \
 		[ "$$(git rev-parse --verify HEAD)" != "$$admitted_revision" ] || \
 		[ -n "$$(git status --porcelain --untracked-files=all)" ]; then \
 		printf '%s\n' 'Integration web image build requires the clean current HEAD.' >&2; \
 		exit 2; \
 	fi; \
-	work_dir="$$(mktemp -d)"; \
+	$(call ALLOCATE_OWNED_TEMP,work_dir,-d); \
 	chmod 0700 "$$work_dir"; \
 	snapshot_root="$$work_dir/source"; \
 	mkdir "$$snapshot_root"; \
@@ -1498,15 +1530,16 @@ web/test/runtime:
 
 _web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-from-source
 	@$(call ASSERT_WEB_IMAGE_RECEIPT,,$(WEB_UNADMITTED_REVISION),$(WEB_IMAGE),$(WEB_IMAGE))
-	@capture_dir="$$(mktemp -d)"; \
-	stdout_file="$$capture_dir/stdout"; \
-	stderr_file="$$capture_dir/stderr"; \
+	@capture_dir=; stdout_file=; stderr_file=; \
 	cleanup() { \
 		status="$$?"; \
 		cleanup_status=0; \
 		trap - EXIT; \
-		if ! rm -f "$$stdout_file" "$$stderr_file"; then cleanup_status=2; fi; \
-		if ! rmdir "$$capture_dir"; then cleanup_status=2; fi; \
+		trap '' INT TERM; \
+		if [ -n "$$capture_dir" ]; then \
+			if ! rm -f "$$stdout_file" "$$stderr_file"; then cleanup_status=2; fi; \
+			if ! rmdir "$$capture_dir"; then cleanup_status=2; fi; \
+		fi; \
 		if [ "$$cleanup_status" -ne 0 ]; then \
 			printf '%s\n' 'Production web HTTP-origin probe cleanup failed.' >&2 || true; \
 		fi; \
@@ -1516,6 +1549,9 @@ _web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-fr
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
+	$(ARM_TEMP_ALLOCATION_SIGNALS); \
+	$(call ALLOCATE_OWNED_TEMP,capture_dir,-d); \
+	stdout_file="$$capture_dir/stdout"; stderr_file="$$capture_dir/stderr"; \
 	if docker run --rm \
 			-e NMR_API_ORIGIN=http://api.example.test:8080 \
 			$(WEB_IMAGE) \
@@ -1542,14 +1578,13 @@ _web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-fr
 		printf '%s\n' 'Production web HTTP-origin rejection produced unexpected output.' >&2; \
 		exit 2; \
 	fi
-	@cid_dir="$$(mktemp -d)"; \
-	cidfile="$$cid_dir/web.cid"; \
+	@cid_dir=; cidfile=; \
 	web_cid=""; \
 	cleanup() { \
 		status="$$?"; \
 		cleanup_status=0; \
-		trap - EXIT INT TERM; \
-		if [ -z "$$web_cid" ] && [ -s "$$cidfile" ]; then \
+		trap - EXIT; trap '' INT TERM; \
+		if [ -z "$$web_cid" ] && [ -n "$$cidfile" ] && [ -s "$$cidfile" ]; then \
 			if ! web_cid="$$(cat "$$cidfile")"; then cleanup_status=2; fi; \
 		fi; \
 		if [ -n "$$web_cid" ]; then \
@@ -1558,8 +1593,10 @@ _web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-fr
 			fi; \
 			if ! docker rm --force "$$web_cid" >/dev/null; then cleanup_status=2; fi; \
 		fi; \
-		if ! rm -f "$$cidfile"; then cleanup_status=2; fi; \
-		if ! rmdir "$$cid_dir"; then cleanup_status=2; fi; \
+		if [ -n "$$cid_dir" ]; then \
+			if [ -n "$$cidfile" ] && ! rm -f "$$cidfile"; then cleanup_status=2; fi; \
+			if ! rmdir "$$cid_dir"; then cleanup_status=2; fi; \
+		fi; \
 		if [ "$$cleanup_status" -ne 0 ]; then \
 			printf '%s\n' 'Production web smoke cleanup failed.' >&2 || true; \
 		fi; \
@@ -1569,8 +1606,9 @@ _web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-fr
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
-	trap 'exit 130' INT; \
-	trap 'exit 143' TERM; \
+	$(ARM_TEMP_ALLOCATION_SIGNALS); \
+	$(call ALLOCATE_OWNED_TEMP,cid_dir,-d); \
+	cidfile="$$cid_dir/web.cid"; \
 	docker run --detach \
 		--cidfile "$$cidfile" \
 		--init \
@@ -1655,18 +1693,13 @@ __api-contract/update-from-api-repo:
 	mkdir -p "$$candidate_root"; \
 	find "$$candidate_root" -mindepth 1 -maxdepth 1 -type d \
 		-name 'candidate.*' -exec rm -rf -- {} +; \
-	candidate_dir="$$(mktemp -d "$$candidate_root/candidate.XXXXXX")"; \
-	candidate_contract="$$candidate_dir/api-contract"; \
-	candidate_generated="$$candidate_dir/app/src/generated/nmr-api"; \
-	mkdir -p "$$candidate_contract" "$$candidate_generated"; \
-	public_snapshot_tmp="$$candidate_contract/$(notdir $(GUI_PUBLIC_CONTRACT_SNAPSHOT))"; \
-	credential_snapshot_tmp="$$candidate_contract/$(notdir $(GUI_SIGNING_CONTRACT_SNAPSHOT))"; \
-	legacy_credential_snapshot_tmp="$$candidate_contract/$(notdir $(GUI_LEGACY_SIGNING_CONTRACT_SNAPSHOT))"; \
+	candidate_dir=; \
 	cleanup() { \
 		status="$$?"; \
 		cleanup_status=0; \
 		trap - EXIT; \
-		if ! rm -rf "$$candidate_dir"; then cleanup_status=2; fi; \
+		trap '' INT TERM; \
+		if [ -n "$$candidate_dir" ] && ! rm -rf "$$candidate_dir"; then cleanup_status=2; fi; \
 		if [ "$$cleanup_status" -ne 0 ]; then \
 			printf '%s\n' 'API contract update cleanup failed.' >&2 || true; \
 		fi; \
@@ -1676,6 +1709,14 @@ __api-contract/update-from-api-repo:
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
+	$(ARM_TEMP_ALLOCATION_SIGNALS); \
+	$(call ALLOCATE_OWNED_TEMP,candidate_dir,-d "$$candidate_root/candidate.XXXXXX"); \
+	candidate_contract="$$candidate_dir/api-contract"; \
+	candidate_generated="$$candidate_dir/app/src/generated/nmr-api"; \
+	mkdir -p "$$candidate_contract" "$$candidate_generated"; \
+	public_snapshot_tmp="$$candidate_contract/$(notdir $(GUI_PUBLIC_CONTRACT_SNAPSHOT))"; \
+	credential_snapshot_tmp="$$candidate_contract/$(notdir $(GUI_SIGNING_CONTRACT_SNAPSHOT))"; \
+	legacy_credential_snapshot_tmp="$$candidate_contract/$(notdir $(GUI_LEGACY_SIGNING_CONTRACT_SNAPSHOT))"; \
 	source_head="$$(git -C "$(NMR_API_REPO)" rev-parse --verify 'HEAD^{commit}')"; \
 	git -C "$(NMR_API_REPO)" show \
 		"$$source_head:$(NMR_API_PUBLIC_CONTRACT_ARTIFACT)" \
@@ -1763,14 +1804,13 @@ api-contract/check-from-api-repo:
 		printf '%s\n' 'API contract source HEAD could not be read from $(NMR_API_REPO).' >&2; \
 		exit 2; \
 	fi; \
-	source_dir="$$(mktemp -d)"; \
-	public_source_file="$$source_dir/public-contract"; \
-	signing_source_file="$$source_dir/signing-contract"; \
+	source_dir=; \
 	cleanup() { \
 		status="$$?"; \
 		cleanup_status=0; \
 		trap - EXIT; \
-		if ! rm -rf "$$source_dir"; then cleanup_status=2; fi; \
+		trap '' INT TERM; \
+		if [ -n "$$source_dir" ] && ! rm -rf "$$source_dir"; then cleanup_status=2; fi; \
 		if [ "$$cleanup_status" -ne 0 ]; then \
 			printf '%s\n' 'API contract check cleanup failed.' >&2 || true; \
 		fi; \
@@ -1780,6 +1820,10 @@ api-contract/check-from-api-repo:
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
+	$(ARM_TEMP_ALLOCATION_SIGNALS); \
+	$(call ALLOCATE_OWNED_TEMP,source_dir,-d); \
+	public_source_file="$$source_dir/public-contract"; \
+	signing_source_file="$$source_dir/signing-contract"; \
 	if ! git -C "$(NMR_API_REPO)" show \
 		"$$source_head:$(NMR_API_PUBLIC_CONTRACT_ARTIFACT)" \
 		>"$$public_source_file"; then \

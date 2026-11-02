@@ -1345,7 +1345,7 @@ describe("repository shape", () => {
     const publisher = "docker/operations/publish-npm-deps-image.sh";
 
     const temporaryIndex = lockfileUpdate.indexOf(
-      'publish_tmp="$$(mktemp app/.package-lock.json.XXXXXX)"'
+      '$(call ALLOCATE_OWNED_TEMP,publish_tmp,app/.package-lock.json.XXXXXX)'
     );
     const installIndex = lockfileUpdate.indexOf(
       'install -m 0644 "$$output_dir/package-lock.json" "$$publish_tmp"'
@@ -1605,6 +1605,27 @@ describe("repository shape", () => {
       .toBeLessThan(staging.indexOf("run --build --rm npm-deps-stage-node-modules"));
     expect(makeDefineBody(makefile, "NPM_DEPS_BUILD_COMPOSE_ENV"))
       .toContain('LOCAL_UID="$$container_uid" LOCAL_GID="$$container_gid"');
+  });
+
+  it("arms cleanup before allocating Make workspaces", () => {
+    const makefile = readRepoFile("Makefile");
+    expect(makefile.match(/\bmktemp\b/g)).toEqual(["mktemp"]);
+    const definitions = Array.from(makefile.matchAll(/^define ([A-Z_]+)$/gm), (match) => match[1] ?? "");
+    const blocks = [
+      ...definitions.map((name) => [name, makeDefineBody(makefile, name)] as const),
+      ...Array.from(makePhonyTargets(makefile))
+        .filter((name) => /^[A-Za-z0-9_./-]+$/.test(name))
+        .map((name) => [name, makeRecipeLinesForTarget(makefile, name).join("\n")] as const)
+    ];
+    for (const [name, block] of blocks) {
+      const allocation = block.indexOf("$(call ALLOCATE_OWNED_TEMP,");
+      if (allocation < 0) continue;
+      const cleanup = block.indexOf("trap cleanup EXIT");
+      const signals = block.indexOf("$(ARM_TEMP_ALLOCATION_SIGNALS)");
+      expect(cleanup, name).toBeGreaterThanOrEqual(0);
+      expect(signals, name).toBeGreaterThan(cleanup);
+      expect(allocation, name).toBeGreaterThan(signals);
+    }
   });
 
   it("keeps compose files inside the reviewed lane inventory", () => {

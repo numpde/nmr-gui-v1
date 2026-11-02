@@ -12,6 +12,8 @@ created_path = subprocess.check_output(
     [real_mktemp, *sys.argv[1:]],
     text=True,
 ).strip()
-operation_pid = os.getsid(0)
-os.kill(operation_pid, signal.SIGTERM)
+if os.environ.get("FAKE_MKTEMP_SIGNAL_GROUP") == "1":
+    os.killpg(os.getpgrp(), signal.SIGTERM)
+else:
+    os.kill(os.getsid(0), signal.SIGTERM)
 print(created_path, flush=True)
