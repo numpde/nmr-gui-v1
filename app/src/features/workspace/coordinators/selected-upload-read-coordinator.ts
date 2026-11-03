@@ -32,8 +32,9 @@ export function createSelectedUploadReadCoordinator(ports: Readonly<{
     if (scope === undefined || !sameProjectRequestScope(scope, target.scope) || credential === null ||
       credential.principalRef !== scope.principalRef || !ports.credentialIsUsable(credential, scope.apiOrigin)) return;
     const attempt = ports.controller.begin(target);
-    if (attempt === undefined) return;
+    if (attempt === undefined || !ports.controller.owns(attempt, ports.readScope())) return;
     ports.selected(target);
+    if (!ports.controller.owns(attempt, ports.readScope())) return;
     const request = ports.signedRequests.begin("upload-read");
     const renderSecrets = bodylessRequestRenderSecrets(credential.credentialId, [target.uploadRef]);
     const isCurrentSettlement = (settled: ReturnType<SelectedUploadController["read"]> | undefined) => {

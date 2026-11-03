@@ -122,6 +122,44 @@ it("selects off-page Uploads and rejects a previous target response", async () =
   expect(reportIssue).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("Second Upload unavailable"));
 });
 
+it.each(["publication", "selection"])("keeps the newer Upload request when selection changes during %s", async (phase) => {
+  const imported = await importClientSigningJson(CLIENT_SIGNING_JSON);
+  const credential = { ...imported, principalRef: requirePrincipalRef("test principal", imported.principalRef) };
+  const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1,
+    principalRef: credential.principalRef, projectRef: projectRef("project:alpha") };
+  const ref = (hex: string) => `upload:sha256:${hex.repeat(64)}` as import("../../../src/api/upload-metadata").UploadRef;
+  const first = { scope, uploadRef: ref("a") };
+  const next = { scope, uploadRef: ref("b") };
+  const controller = createSelectedUploadController();
+  let coordinator: ReturnType<typeof createSelectedUploadReadCoordinator>;
+  const signedRequests = createSignedRequestRuntime();
+  const pending: Array<(result: UploadReadResult) => void> = [];
+  const runUploadRead = vi.fn((_request: Parameters<typeof import("../../../src/api/upload-read").runUploadRead>[0]) => {
+    return new Promise<UploadReadResult>(resolve => pending.push(resolve));
+  });
+  controller.subscribe(() => {
+    const state = controller.read();
+    if (phase === "publication" && state.status === "running" && state.target === first) coordinator.select(next);
+  });
+  coordinator = createSelectedUploadReadCoordinator({ controller, runUploadRead,
+    blocked: () => false, observed: vi.fn(), reportIssue: vi.fn(), reconcileDirectory: vi.fn(),
+    selected: target => { if (phase === "selection" && target === first) coordinator.select(next); },
+    signedRequests,
+    preparer: createSignedRequestPreparer({ buildSigningMaterial: buildRfc9421SigningMaterial, signSigningMaterial: signRfc9421SigningMaterial }),
+    readScope: () => scope, readCredential: () => credential, credentialIsUsable: () => true,
+    readApiClient: () => createApiClient({ nmrApiOrigin: scope.apiOrigin }) });
+  try {
+    coordinator.select(first);
+    await vi.waitFor(() => expect(runUploadRead.mock.calls.some(([request]) => request.uploadRef === next.uploadRef)).toBe(true));
+    const nextRequest = runUploadRead.mock.calls.find(([request]) => request.uploadRef === next.uploadRef)?.[0];
+    expect(nextRequest?.signal.aborted).toBe(false);
+    expect(runUploadRead.mock.calls.some(([request]) => request.uploadRef === first.uploadRef)).toBe(false);
+  } finally {
+    signedRequests.cancelAll();
+    for (const finish of pending) finish({ status: "network-error", message: "Test complete" });
+  }
+});
+
 it("does not send a selection replaced while signing", async () => {
   const imported = await importClientSigningJson(CLIENT_SIGNING_JSON);
   const credential = { ...imported, principalRef: requirePrincipalRef("test principal", imported.principalRef) };

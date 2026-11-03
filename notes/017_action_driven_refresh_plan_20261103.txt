@@ -168,6 +168,13 @@ new Job selection may start its first load after the deadline. Other automatic
 coordinator paths do not yet carry this chain; this is not a global cycle
 breaker, and the inventory and completed end state above remain open.
 
+Open request-lifetime gap: abort listeners can synchronously begin a newer
+request for the same owner while begin is replacing a lease. The current
+registry can then assign the same generation to both requests and overwrite the
+newer controller. Correcting that shared boundary also requires testing mutation
+handoff and recovery when begin returns an already superseded lease; a read-only
+fix must not strand mutation workflows or imply a mutation was sent.
+
 * A distinct accepted navigation or confirmed mutation settlement starts a new
   chain with its captured API/account/Project/Job scope and a fixed deadline.
   Start the deadline at the accepted event, not at an earlier click whose
