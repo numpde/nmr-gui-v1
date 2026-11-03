@@ -1,0 +1,249 @@
+Action-driven updates and refresh cycles
+========================================
+
+Purpose and completion contract
+-------------------------------
+
+When an action changes facts shown elsewhere, propagate facts established by
+accepted responses or reads to affected views while their scope remains
+observable. A bounded watch can end before later work appears; failure or
+timeout must leave the observation's status honest and an explicit refresh path
+available. An operation has one semantic consequence path for each outcome;
+resource controllers own accepted server facts and views derive from them.
+This note is the normative product contract for this planned change. Current
+coordinator code remains the authority for what runs today; this note and the
+tests below do not claim that the planned rules are already implemented.
+The inventory still contains decisions requiring API/product evidence, so it
+is not yet a complete executable source of truth for all update effects.
+
+The completed change must satisfy all of these conditions:
+
+* Confirmed response facts are reconciled once into their existing owners. A
+  follow-up read is used only for affected facts the response does not prove.
+* A one-shot read and a bounded refresh cycle are explicit, different effects.
+  Cycles are attached to a particular resource, scope, and reason; independent
+  resources may have different completion conditions and deadlines.
+* User-requested and action-triggered observation share resource read admission,
+  accepted observations, and lifecycle handling. No second timer loop, copied
+  resource state, or parallel action-to-resource registry remains.
+* No old API/account/Project/Job response or timer changes a new scope. Refresh
+  preserves user selection, pending edits, retained drafts, and operation
+  recovery. Previously accepted data remains visible during a read or failure;
+  a successful read can replace it or establish a removal. Failure is visible
+  without claiming an accepted mutation failed or an uncertain outcome succeeded.
+* Local UI actions, rejected operations, and mere request handoff do not pretend
+  the server changed. An uncertain outcome may trigger a safe observation but
+  never an automatic replay of the mutation.
+* Every applicable action in the inventory below has an explicit owner and
+  tested consequence, or a documented API-grounded reason for no follow-up.
+  The branch is complete only when callers use those paths and superseded
+  duplicate effects have been removed.
+* An operation outcome can request observation; accepting the resulting read
+  only reconciles facts and evaluates existing watch intents. It does not fire
+  the same operation consequence or restart a watch. If a newly observed
+  transition genuinely requires a separate follow-up, name its owner and
+  deduplicate it by scope and transition; no reverse edge may recreate the
+  original request. A cycle repeats only on its bounded scheduler.
+
+Current authority and constraints
+---------------------------------
+
+The API response or a subsequent accepted scoped read is authority for server
+facts. Job directory, Upload directory/details, selection, attempts, results,
+and Project usage controllers own their corresponding accepted observations;
+views consume those observations, and local editors own their unsent text.
+
+Job snapshot reconciliation and deletion already pass through
+job-directory-consequence-executor.ts. When configured, Job creation reads the
+new Job after a receipt and respects changed scope/selection. Upload reservation, finalization,
+description update, and deletion each independently request Upload-list reads.
+Provider and Upload membership displays derive from their selection owners.
+Project usage is refreshed through the Project refresh/usage controls, not
+by these operation consequences. Project usage is outside this plan's automatic
+updates and cycles; retain its existing explicit refresh behavior.
+
+The Upload follow-up read port takes no scope and reads the current Project at
+invocation. Test delayed settlement across a Project switch; a consequence
+should carry and check the operation's captured scope. The port returns void:
+catching a synchronous exception does not establish that the asynchronous read
+succeeded. A pre-mutation resource read must not swallow a required follow-up.
+
+refreshable-resource.ts owns the current manual watch session: its refresh
+starts a 500 ms double-activation window; a watch runs at 10-second intervals
+for up to 60 seconds and stops on a scope change or any accepted data change.
+It is exposed by ResourceRefreshButton and observes data published by multiple
+producers. An automatic action cannot safely invoke watch() directly: it must
+first arm it, and the existing first-change condition can be too weak. An
+attempt changing is not proof that a later result has arrived. Selected Job
+initial loading is separately serialized with generation and scope checks; the
+design must respect its existing read admission and lifecycle.
+
+Action-to-effect inventory
+--------------------------
+
+This is the single product-level inventory for the planned update rules, not a
+second runtime registry. The executing consequence path must own the actual
+rule and be kept consistent with this contract. 'Accept' means use the verified
+response through its owner; it does not mean manufacture data in the UI.
+
+* Select a credential or Project: load the relevant newly scoped discoveries and
+  clear or isolate old-scope observations. Select a Job: load its details,
+  provider and Upload selections, attempts, and results. These are navigation
+  reads, not evidence that the server changed.
+* Select an Analysis kind: load its provider discovery. Select an Upload: load
+  its details. Select a provider, attempt, or result and explicitly load more:
+  classify the actual scoped selection/detail/pagination reads; these are
+  navigation or observation and do not themselves mutate other resources.
+* Create Job: accept its receipt. The column presentation currently enables an
+  exact created-Job read and retention; other supported presentations configure
+  those separately. Preserve that distinction unless a single supported
+  presentation is established. Reconcile any accepted read while respecting an
+  intervening selection change.
+* Save Job description, pause/resume, or cancel: reconcile verified Job facts
+  into the Job owner so list and details agree. Resume may initiate separately
+  scoped attempts and results cycles if the API and product behavior warrant
+  watching for work; neither an attempt change nor a timeout proves a result.
+  Evaluate continued observation after pause or cancellation too: the sibling
+  API's notes/076_open_job_and_execution_attempt_policy_20260801.txt describes
+  work already running after a Job closes. Cancellation must not be represented
+  as stopping an already running provider; verify the deployed API's behavior.
+* Delete Job: apply confirmed removal to the Job owner. A failed or unconfirmed
+  deletion must not remove the Job as though confirmed.
+* Reserve/finalize/delete Upload: reconcile verified Upload facts or removal;
+  refresh the directory when its membership or pagination cannot be derived.
+  A reservation and a finalization are distinct stages and can each need a
+  visible update.
+* Save Upload description: reconcile returned metadata into both selected
+  Upload and directory ownership; use a list read if necessary to preserve
+  pagination/ordering truth.
+* Save Job Upload or provider selection: accept the returned selection in its
+  owner and let all membership indicators derive from it. Do not refresh the
+  whole Upload/provider directory merely because membership changed. Evaluate
+  separate attempts/results observation after provider selection on an open
+  Job: the sibling API note says selected providers may start new attempts.
+  This is distinct from rereading the provider directory and does not prove
+  any specific attempt or result will appear.
+* Read/refresh a resource: propagate newly accepted facts through the same
+  owners without treating a read result as another mutation. Data from a
+  partial page cannot prove a missing record was removed.
+  External provider activity is not caused by a local GUI mutation; observe it
+  through a user-initiated or explicitly justified bounded watch.
+
+Project usage is explicitly excluded from action-triggered reads and cycles.
+Opening Usage and the existing Project refresh continue to request it as they
+do today. Do not derive usage changes or quota deltas from action responses.
+
+Circularity check
+-----------------
+
+Model immediate effects by the actual producers and capabilities that execute:
+an action's settlement can request a read or watch; accepted reads may reconcile
+resource owners and complete watch intents; neither is a fresh action settlement.
+Check immediate producer-to-effect edges for self/cross-resource cycles. The
+only intentional repetition is a bounded watch's scheduled tick, whose scope,
+deadline and stop behavior must be checked separately. A read may legitimately
+supersede a stale in-flight read, but the replacement must settle to quiescence.
+
+Do not claim a disconnected hand-maintained graph proves runtime circularity.
+A static repo-check is justified only if its edges come from declarations that
+actually dispatch the effects and the capability boundary prevents bypass. If
+that boundary cannot cover a callback, document the limitation and use tests of
+the composed runtime instead. The test in selected-upload-read-coordinator.test.ts
+checks one real chain: changed selected Upload details supersede an in-flight
+list, and the replacement list reconciles without requesting details again. It
+is not a complete check of all possible runtime cycles.
+
+Design and implementation sequence
+----------------------------------
+
+1. Trace each listed action from admission through handed-off operation,
+   settlement and all current consequence callers, including failure and
+   recovery. Compare returned API facts with the consumers; establish which
+   follow-ups require reads, excluding Project usage.
+2. Give each operation family one semantic consequence path at its existing
+   owner/coordinator boundary. Reuse Job reconciliation; consolidate repeated
+   Upload follow-ups only where they actually share policy. Delete displaced
+   direct refresh calls so the same outcome cannot trigger the same effect twice.
+   Avoid a generic event bus, duplicated fact carrier, global invalidation
+   table, or registry that merely restates action handlers.
+3. Evolve the existing resource refresh owner to accept a direct action-triggered
+   cycle as well as the existing manual interaction, without simulating a
+   double click. Establish one owner for each active resource read and timer.
+   Capture the baseline before the first read; define a resource-specific
+   completion predicate when first-change semantics are inadequate. Repeated
+   triggers are coalesced without shortening or silently cancelling an
+   existing user-requested watch. Define and expose stop reason and bounded
+   timing where needed; dispose subscriptions and timers. A post-mutation read
+   requested while an older read is running must safely supersede it or remain
+   owed until it settles; coalescing must not erase the required observation.
+   Manual and action-triggered watch intents have independent completion and
+   deadlines while sharing one scope-bound scheduler and read admission. The
+   scheduler runs while any intent remains, without overlapping reads; an
+   intent completing does not end another. A visible stop control cancels all
+   intents for that resource, including action-triggered reasons, and is not
+   silently undone by an already-handled trigger. The interface must honestly
+   indicate when observation is active. New later actions may start new intents.
+   A new intent has a fixed bounded lifetime, and repeated identical triggers
+   cannot extend it indefinitely. Its predicate must also handle the desired
+   fact already being observed at start. The button's current fixed interval,
+   duration, stop description and keyboard behavior must remain truthful for
+   the active policy, and its stop control must remain usable during reads.
+4. Connect only justified action consequences to one-shot reads or cycles.
+   For asynchronous Job work, attempts and results must have independent
+   completion: a change to attempts cannot stop waiting for results. Resolve
+   whether observation of each is useful after resume using actual API behavior;
+   a timeout means only that the watch ended, not that work completed.
+5. Review the complete diff against this contract and remove any transitional
+   adapters, duplicated dispatch, or obsolete watches. Individual slices are
+   for tests and review, not permission to ship a second authority model.
+
+Proof and evolution scenarios
+-----------------------------
+
+Tests must exercise behavior at operation/resource boundaries, not merely copy
+an implementation's mapping. Prove at least:
+
+* Each confirmed action updates its affected views; one returned authoritative
+  snapshot needs no redundant read, while a dependent fact not in that response
+  is read once. Project usage is not read as an action consequence. Page
+  boundaries and ordering remain correct.
+  Opening Usage and explicitly refreshing Projects still request Project usage.
+* A Job begins work after resume: attempts can change before results, yet result
+  observation continues; relevant data, explicit stop, deadline, scope change,
+  and disposal have their specified independent effects. Fake time and pending
+  read promises establish no overlapping reads, duplicate timers, missed first
+  response, or unbounded cycle. A manual watch and repeated automatic triggers
+  cannot steal, shorten, or duplicate each other; exercise both start orders,
+  independent completion/deadlines, a result already present at start, explicit
+  stop, repeated triggers across the deadline, and later new triggers. Verify
+  visible and accessible watch status and stop behavior during an active read.
+* Follow an action through all resulting reads and publications: accepting a
+  result cannot retrigger the action consequence or restart the cycle. After
+  the requested reads settle, no further read occurs without an outstanding
+  bounded timer, an explicitly owned new transition, or a new user action.
+  Exercise cross-resource reconciliation in both directions with fake time.
+* Switch account, Project, selected Job, or credential revision during signing,
+  read, or a watch; late responses cannot publish into the new scope. A user's
+  changed selection and unsaved description, provider, Upload or creation
+  drafts survive refresh. Confirmed deletions cannot be undone by a stale list
+  response; incomplete pages do not prove absence.
+* Inject failure before handoff, uncertain outcome after handoff, read failure
+  after a confirmed mutation, and disposal during a request. Show the correct
+  operation truth, retained prior observations, no automatic write retry, and
+  no misleading success or failure. Recovery remains reachable.
+* Start a list read, commit a relevant mutation while it is pending,
+  then settle the older read. Obtain a post-mutation observation without
+  duplicate requests or accepting an old scope. Test asynchronous read failure
+  separately from synchronous dispatch failure.
+* Add a representative normal operation or resource: its owning semantic
+  consequence and resource adapter suffice, without editing an unrelated
+  mirrored inventory. Remove an action and verify no orphaned trigger or
+  second polling owner survives. Unsupported or unclassified outcomes must
+  be handled exhaustively at their owning typed boundary rather than silently
+  defaulting to success or a speculative refresh.
+
+Run focused owner/coordinator, refresh lifecycle, and rendered interaction tests
+on the selected Docker engine, followed by the appropriate repository checks.
+The implementation must also account for the existing description-draft
+recovery gap in note 016; this plan must not make that gap worse or imply it is
+fixed.
