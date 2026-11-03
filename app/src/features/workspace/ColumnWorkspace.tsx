@@ -87,7 +87,6 @@ import {
   jobListRequestScope
 } from "./job-list-state";
 import { jobListReadAdmission } from "./job-list-read-admission";
-import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 import { projectPageTarget } from "./project-discovery-state";
 import {
   analysisIdentityColor,
@@ -650,7 +649,6 @@ function ColumnWorkspaceControls({
   const jobScope = jobDetailsTarget === "selected-job"
     ? snapshot.jobScoped.currentJobScope
     : undefined;
-  const manualReadStatus = snapshot.jobScoped.manualReadStatus;
   const detailRead = snapshot.jobScoped.selectedJobRead;
   const attemptState = snapshot.jobScoped.executionAttempts;
   const attempts = jobScope === undefined
@@ -724,39 +722,26 @@ function ColumnWorkspaceControls({
     resultList.loadingCursor !== undefined;
   const resultContinuationAvailable = resultListIsCurrent &&
     analysisResultPageTarget(resultList) !== undefined;
-  const selectedJobDetailsReadAction = selectedJobManualReadAction(
-    jobDetailsTarget === "selected-job" ? manualReadStatus : "unavailable",
-    {
-      blocked: !selectedJobActionsAdmitted,
-      busy: jobDetailsTarget === "selected-job" && selectedJobInputIsLoading
-    }
-  );
-  const attemptsRefreshAction = selectedJobManualReadAction(
-    jobScope === undefined ? "unavailable" : manualReadStatus,
-    {
-      blocked: attemptsContinuing,
-      busy: jobScope !== undefined && attemptsLoading && !attemptsContinuing
-    }
-  );
-  const attemptsContinuationAction = selectedJobManualReadAction(
-    attemptContinuationAvailable || attemptsContinuing
-      ? manualReadStatus
-      : "unavailable",
-    { blocked: false, busy: attemptsContinuing }
-  );
-  const resultsRefreshAction = selectedJobManualReadAction(
-    jobScope === undefined ? "unavailable" : manualReadStatus,
-    {
-      blocked: resultsContinuing,
-      busy: jobScope !== undefined && resultsLoading && !resultsContinuing
-    }
-  );
-  const resultsContinuationAction = selectedJobManualReadAction(
-    resultContinuationAvailable || resultsContinuing
-      ? manualReadStatus
-      : "unavailable",
-    { blocked: false, busy: resultsContinuing }
-  );
+  const selectedJobDetailsReadAction = {
+    blocked: jobDetailsTarget !== "selected-job" || !selectedJobActionsAdmitted || selectedJobInputIsLoading,
+    busy: jobDetailsTarget === "selected-job" && selectedJobInputIsLoading
+  };
+  const attemptsRefreshAction = {
+    blocked: jobScope === undefined || attemptsLoading,
+    busy: attemptsLoading && !attemptsContinuing
+  };
+  const attemptsContinuationAction = {
+    blocked: !attemptContinuationAvailable || attemptsLoading,
+    busy: attemptsContinuing
+  };
+  const resultsRefreshAction = {
+    blocked: jobScope === undefined || resultsLoading,
+    busy: resultsLoading && !resultsContinuing
+  };
+  const resultsContinuationAction = {
+    blocked: !resultContinuationAvailable || resultsLoading,
+    busy: resultsContinuing
+  };
   const jobCreatePanel = jobCreatePanelProps({ snapshot, commands });
   const jobCancellationPanel = jobCancellationPanelProps({
     snapshot,
@@ -1324,12 +1309,11 @@ function ColumnWorkspaceControls({
           target={jobDetailsTarget}
           identityColorKey={identityColorKey}
           jobCreate={jobCreatePanel}
-          attachments={<ColumnJobUploadSet selectedUpload={snapshot.selectedUpload} uploads={snapshot.uploads} manualReadStatus={manualReadStatus} identityColorKey={identityColorKey} job={displayedJob} state={snapshot.jobScoped.uploadSet}
+          attachments={<ColumnJobUploadSet selectedUpload={snapshot.selectedUpload} uploads={snapshot.uploads} identityColorKey={identityColorKey} job={displayedJob} state={snapshot.jobScoped.uploadSet}
             ready={snapshot.signingReadiness === "ready"} beginEditAllowed={selectionEditCanBegin} commands={jobUploadCommands} />}
           selectedJob={selectedJobDetailsPanel}
           selectedJobIsCurrent={selectedJobIsCurrent}
           selectedJobInputIsLoading={selectedJobInputIsLoading}
-          manualReadStatus={manualReadStatus}
           providerSelection={providerSelection}
           providerSelectionActions={providerSelectionPanel.actions}
           providerSelectionEditActions={providerSelectionPanel.editActions}

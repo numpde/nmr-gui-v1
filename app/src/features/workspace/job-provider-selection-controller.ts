@@ -44,7 +44,7 @@ import {
 } from "./refresh-recency";
 
 export type { JobProviderSelectionState } from "./job-provider-selection-workflow";
-import type { JobRequestScope } from "./job-request-scope";
+import { sameJobRequestScope, type JobRequestScope } from "./job-request-scope";
 
 type PublicStateController = Pick<
   PublishedStateController<JobProviderSelectionState>,
@@ -143,6 +143,9 @@ export function createJobProviderSelectionController(
   };
 
   const beginRead = (scope: JobRequestScope) => reviseWorkflow<Reading>((current) => {
+    if (current.workflow.status === "reading" && sameJobRequestScope(current.workflow.scope, scope)) {
+      return { state: current };
+    }
     const workflowRecovery = jobProviderSelectionRecovery(current.workflow) ?? null;
     const retained = current.recovery ?? workflowRecovery;
     const readSource = retained !== null &&

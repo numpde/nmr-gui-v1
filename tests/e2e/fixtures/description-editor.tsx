@@ -44,7 +44,7 @@ function jobBinding(phase) {
 function JobColumn({ phase }) {
   return <ColumnJobDetails target="selected-job" identityColorKey={0}
     selectedJob={jobBinding(phase)} selectedJobIsCurrent selectedJobInputIsLoading={false}
-    manualReadStatus="ready" providerSelection={{ visible: false, recovery: null }}
+    providerSelection={{ visible: false, recovery: null }}
     providerSelectionActions={{}} providerSelectionEditActions={{}} attachments={null}
     stateUpdate={{ model: { kind: "hidden" }, actions: {} }}
     cancellation={{ model: { selectedAction: { kind: "hidden" }, cancellation: { kind: "idle" } }, actions: {} }}

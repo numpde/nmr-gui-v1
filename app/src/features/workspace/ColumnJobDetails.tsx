@@ -64,8 +64,6 @@ import {
   useSelectedJobDescriptionEditor,
   type SelectedJobDescriptionEditor
 } from "./use-selected-job-description-editor";
-import type { SelectedJobManualReadStatus } from "./workspace-view";
-import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 import { ArmedDestructiveAction } from "../../ui/ArmedDestructiveAction";
 import { DeleteIcon } from "../../ui/DeleteIcon";
 import {
@@ -86,7 +84,6 @@ export function ColumnJobDetails({
   selectedJob,
   selectedJobIsCurrent,
   selectedJobInputIsLoading,
-  manualReadStatus,
   providerSelection,
   providerSelectionActions,
   providerSelectionEditActions,
@@ -106,7 +103,6 @@ export function ColumnJobDetails({
   selectedJob: SelectedJobDetailsPanelBinding;
   selectedJobIsCurrent: boolean;
   selectedJobInputIsLoading: boolean;
-  manualReadStatus: SelectedJobManualReadStatus;
   providerSelection: ColumnJobProviderSelection;
   providerSelectionActions: JobProviderSelectionPanelActions;
   providerSelectionEditActions: JobProviderSelectionEditActions;
@@ -150,7 +146,7 @@ export function ColumnJobDetails({
           model={visibleStateUpdate ?? { kind: "hidden" }}
           actions={stateUpdate.actions}
           blocked={stateUpdate.blocked ?? false}
-          manualReadStatus={manualReadStatus}
+          inputIsLoading={selectedJobInputIsLoading}
           {...(retainedDesiredState === undefined
             ? {}
             : { retainedDesiredState })}
@@ -198,7 +194,6 @@ export function ColumnJobDetails({
           visible={target === "selected-job"}
           identityColorKey={identityColorKey}
           inputIsLoading={selectedJobInputIsLoading}
-          manualReadStatus={manualReadStatus}
           actions={selectedJob.actions}
           providerSelection={providerSelection}
           providerSelectionActions={providerSelectionActions}
@@ -452,7 +447,6 @@ function SelectedJobDetails({
   visible,
   identityColorKey,
   inputIsLoading,
-  manualReadStatus,
   actions,
   providerSelection,
   providerSelectionActions,
@@ -466,7 +460,6 @@ function SelectedJobDetails({
   visible: boolean;
   identityColorKey: number;
   inputIsLoading: boolean;
-  manualReadStatus: SelectedJobManualReadStatus;
   actions: SelectedJobDetailsPanelActions;
   providerSelection: ColumnJobProviderSelection;
   providerSelectionActions: JobProviderSelectionPanelActions;
@@ -525,7 +518,6 @@ function SelectedJobDetails({
           <SelectedJobSpecification
             selected={selected}
             inputIsLoading={inputIsLoading}
-            manualReadStatus={manualReadStatus}
             actions={actions}
           />
         )}
@@ -534,7 +526,6 @@ function SelectedJobDetails({
       <JobProviderSelection
         selection={providerSelection}
         jobAnalysisColor={jobAnalysisColor}
-        manualReadStatus={manualReadStatus}
         actions={providerSelectionActions}
         editActions={providerSelectionEditActions}
       />
@@ -601,26 +592,18 @@ function ColumnJobDescriptionEditor({
 function JobProviderSelection({
   selection,
   jobAnalysisColor,
-  manualReadStatus,
   actions,
   editActions
 }: Readonly<{
   selection: ColumnJobProviderSelection;
   jobAnalysisColor: IdentityColorStyle;
-  manualReadStatus: SelectedJobManualReadStatus;
   actions: JobProviderSelectionPanelActions;
   editActions: JobProviderSelectionEditActions;
 }>) {
   if (!selection.visible) return null;
   const state = selection.state;
 
-  const loadAction = selectedJobManualReadAction(
-    manualReadStatus,
-    {
-      blocked: state.kind === "unknown" && state.loading,
-      busy: state.kind === "unknown" && state.loading
-    }
-  );
+  const loading = state.kind === "unknown" && state.loading;
   return (
     <DetailCard
       as="section"
@@ -653,8 +636,8 @@ function JobProviderSelection({
           mode={state.kind === "unknown" || state.kind === "unconfirmed" ? "load"
             : state.kind === "ready" ? "edit" : "save"}
           busy={state.kind === "saving" ||
-            ((state.kind === "unknown" || state.kind === "unconfirmed") && loadAction.busy)}
-          disabled={state.kind === "unknown" || state.kind === "unconfirmed" ? loadAction.blocked
+            ((state.kind === "unknown" || state.kind === "unconfirmed") && loading)}
+          disabled={state.kind === "unknown" || state.kind === "unconfirmed" ? loading
             : state.kind === "ready" ? state.editDisabled
             : state.kind === "editing" ? state.saveDisabled : false}
           onAction={state.kind === "unknown" || state.kind === "unconfirmed" ? actions.onRead
@@ -668,18 +651,12 @@ function JobProviderSelection({
 function SelectedJobSpecification({
   selected,
   inputIsLoading,
-  manualReadStatus,
   actions
 }: Readonly<{
   selected: SelectedJobDetailsView;
   inputIsLoading: boolean;
-  manualReadStatus: SelectedJobManualReadStatus;
   actions: SelectedJobDetailsPanelActions;
 }>) {
-  const readAction = selectedJobManualReadAction(manualReadStatus, {
-    blocked: false,
-    busy: false
-  });
   switch (selected.specification.kind) {
     case "loaded":
       return <ReadOnlyJobInput
@@ -693,8 +670,8 @@ function SelectedJobSpecification({
         <SymbolButton
           label="Retry loading analysis input"
           symbol="↻"
-          busy={readAction.busy}
-          disabled={readAction.blocked}
+          busy={inputIsLoading}
+          disabled={inputIsLoading}
           onClick={actions.onReadSpecification}
         />
       </div>;

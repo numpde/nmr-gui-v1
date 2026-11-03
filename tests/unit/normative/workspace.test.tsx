@@ -79,6 +79,87 @@ async function prepareCreation(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("current Workspace composition", () => {
+  it.each(["details", "providers", "uploads", "attempts", "results"] as const)(
+    "a pending %s read leaves independent refreshes available and dispatchable",
+    async (pendingResource) => {
+      const user = userEvent.setup();
+      const { job, ports } = await fixture();
+      const gate = deferred<void>();
+      let hold = false;
+      const base = testWorkspacePorts();
+      const reads = {
+        details: vi.fn<WorkspacePorts["runJobRead"]>(async () => {
+          if (hold && pendingResource === "details") await gate.promise;
+          return ports.runJobRead();
+        }),
+        providers: vi.fn<WorkspacePorts["runJobProviderSelectionRead"]>(async () => {
+          if (hold && pendingResource === "providers") await gate.promise;
+          return ports.runJobProviderSelectionRead();
+        }),
+        uploads: vi.fn<WorkspacePorts["runJobUploadSetRead"]>(async (request) => {
+          if (hold && pendingResource === "uploads") await gate.promise;
+          return base.runJobUploadSetRead(request);
+        }),
+        attempts: vi.fn<WorkspacePorts["runJobExecutionAttemptList"]>(async () => {
+          if (hold && pendingResource === "attempts") await gate.promise;
+          return ports.runJobExecutionAttemptList();
+        }),
+        results: vi.fn<WorkspacePorts["runJobAnalysisResultList"]>(async (request) => {
+          if (hold && pendingResource === "results") await gate.promise;
+          return ports.runJobAnalysisResultList(request);
+        })
+      };
+      const view = renderObservedWorkspace({ ...ports,
+        runJobRead: reads.details, runJobProviderSelectionRead: reads.providers,
+        runJobUploadSetRead: reads.uploads, runJobExecutionAttemptList: reads.attempts,
+        runJobAnalysisResultList: reads.results });
+      await importCredential(user);
+      await selectProject(user);
+      act(() => view.current.commands.jobList.select(job.jobRef));
+      await waitFor(() => {
+        expect(view.current.snapshot.jobScoped.selectedJob?.observation).toBe("current");
+        expect(view.current.snapshot.jobScoped.providerSelection.workflow.status).toBe("ready");
+        expect(view.current.snapshot.jobScoped.uploadSet.view.status).toBe("ready");
+        expect(view.current.snapshot.jobScoped.executionAttempts.status).toBe("success");
+        expect(view.current.snapshot.jobScoped.analysisResults.list.status).toBe("success");
+      });
+      const refresh = {
+        details: () => view.current.commands.selectedJob.refresh(view.current.snapshot.jobScoped.selectedJob!),
+        providers: () => view.current.commands.providerSelection.read(),
+        uploads: () => view.current.commands.jobUploadSet.read(view.current.snapshot.jobScoped.selectedJob!),
+        attempts: () => view.current.commands.executionAttempts.refresh(),
+        results: () => view.current.commands.analysisResults.refresh()
+      };
+      const counts = Object.fromEntries(Object.entries(reads).map(([resource, read]) => [resource, read.mock.calls.length]));
+      hold = true;
+      act(() => { refresh[pendingResource](); });
+      try {
+        await waitFor(() => expect(reads[pendingResource]).toHaveBeenCalledTimes(counts[pendingResource]! + 1));
+        act(() => { refresh[pendingResource](); });
+        expect(reads[pendingResource]).toHaveBeenCalledTimes(counts[pendingResource]! + 1);
+        for (const resource of ["details", "attempts", "results"] as const) {
+          if (resource === pendingResource) continue;
+          const button = screen.getByRole<HTMLButtonElement>("button", { name: `Refresh ${resource === "details" ? "job details" : resource}` });
+          expect(button.disabled).toBe(false);
+          expect(button.getAttribute("aria-busy")).toBe("false");
+        }
+        act(() => {
+          for (const resource of ["providers", "uploads", "attempts", "results"] as const) {
+            if (resource !== pendingResource) refresh[resource]();
+          }
+        });
+        await waitFor(() => {
+          for (const resource of ["providers", "uploads", "attempts", "results"] as const) {
+            if (resource !== pendingResource) expect(reads[resource].mock.calls.length).toBeGreaterThan(counts[resource]!);
+          }
+        });
+        expect(reads[pendingResource]).toHaveBeenCalledTimes(counts[pendingResource]! + 1);
+      } finally {
+        await act(async () => gate.resolve());
+      }
+    }
+  );
+
   it("imports without signing or reading, and cancelling a replacement preserves authority", async () => {
     const user = userEvent.setup();
     const base = testWorkspacePorts();
@@ -322,8 +403,11 @@ describe("current Workspace composition", () => {
     await waitFor(() => expect(oldSignal).toBeDefined());
     act(() => view.current.commands.jobList.select(next.jobRef));
     expect(oldSignal?.aborted).toBe(true);
-    await act(async () => oldGate.resolve());
-    await waitFor(() => expect(nextSignal).toBeDefined());
+    try {
+      await waitFor(() => expect(nextSignal).toBeDefined());
+    } finally {
+      await act(async () => oldGate.resolve());
+    }
     expect(screen.queryByText("provider:late")).toBeNull();
     expect(view.current.snapshot.jobScoped.selectedJob?.snapshot.jobRef).toBe(next.jobRef);
     const staleHref = buildResultViewerHref({ jobRef: job.jobRef, analysisResultRef: result.analysisResultRef,

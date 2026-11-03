@@ -6,21 +6,19 @@ import type { JobAdmissionState } from "../../api/job-state";
 import { SymbolButton } from "../../ui/SymbolButton";
 import { jobStateDisplay } from "../job-details/job-state-display";
 import { StatusMark } from "../../ui/StatusDisplay";
-import type { SelectedJobManualReadStatus } from "./workspace-view";
-import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
 import { JOB_LABELS } from "./job-presentation";
 
 export function ColumnJobStateUpdate({
   model,
   actions,
   blocked = false,
-  manualReadStatus,
+  inputIsLoading,
   retainedDesiredState
 }: Readonly<{
   model: JobStateUpdatePanelModel;
   blocked?: boolean;
   actions: JobStateUpdateActions;
-  manualReadStatus: SelectedJobManualReadStatus;
+  inputIsLoading: boolean;
   retainedDesiredState?: JobAdmissionState;
 }>) {
   if (model.kind === "hidden") {
@@ -65,10 +63,6 @@ export function ColumnJobStateUpdate({
   const refreshCandidate = model.kind === "unconfirmed"
     ? model.refreshCandidate
     : undefined;
-  const refreshAction = selectedJobManualReadAction(manualReadStatus, {
-    blocked: false,
-    busy: false
-  });
   return <section
     className="column-job-state-update"
     aria-label={JOB_LABELS.admissionState}
@@ -103,8 +97,8 @@ export function ColumnJobStateUpdate({
           <SymbolButton
             label={JOB_LABELS.refresh}
             symbol="↻"
-            disabled={refreshAction.blocked}
-            aria-busy={refreshAction.busy}
+            disabled={inputIsLoading}
+            aria-busy={inputIsLoading}
             busy={false}
             onClick={() => actions.onRefresh(refreshCandidate)}
           />

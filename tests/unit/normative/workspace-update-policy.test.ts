@@ -220,37 +220,33 @@ it.each([false, true])("still accepts selected metadata when directory reconcili
   else expect(caught).toBe(directoryFailure);
 });
 
-it("uses the initial sequential Result read while manual refresh admission is blocked", async () => {
-  let pending = false;
-  let attemptRunning = false;
-  const resultRead = vi.fn(async () => {
-    expect(attemptRunning).toBe(false);
-  });
+it("starts a Result watch after accepted Attempt changes while an independent load is pending", async () => {
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const resultRead = vi.fn(async () => undefined);
   const source = createPublishedStateController({ scope, observation: undefined });
-  const results = createRefreshableResource({ ...source, refresh: () => {
-    if (!pending) void resultRead();
-  } });
+  const results = createRefreshableResource({ ...source, refresh: resultRead });
   const attempts = { startWatch: vi.fn() };
-  const state = { generation: 0, settlement: Promise.resolve() };
-  startSelectedJobLoad({ state, candidate: null,
+  const settlement = startSelectedJobLoad({ state: { generation: 0 }, candidate: null,
     readCurrentJobScope: () => ({ ...scope, jobRef: target.selection }),
-    publishPendingScope: next => { pending = next !== undefined; },
-    readDetails: async () => {}, refreshProviderSelection: async () => {}, refreshUploadSelection: async () => {},
+    readDetails: async () => {}, refreshProviderSelection: async () => {}, refreshUploadSelection: () => pending,
     refreshAttempts: async () => {
-      attemptRunning = true;
       await Promise.resolve();
-      attemptRunning = false;
       applyWorkspaceUpdateEvent(event("attempts-changed"), { ...uploadPorts(), readSelectedJobTarget: () => target, resources: { attempts, results } });
-      expect(resultRead).not.toHaveBeenCalled();
     },
     refreshResults: resultRead
   });
-  await state.settlement;
-  expect(resultRead).toHaveBeenCalledOnce();
-  expect(results.read().status).toBe("watching");
-  vi.advanceTimersByTime(10_000);
-  expect(resultRead).toHaveBeenCalledTimes(2);
-  expect(attempts.startWatch).not.toHaveBeenCalled();
-  results.dispose();
+  try {
+    await Promise.resolve();
+    expect(results.read().status).toBe("watching");
+    expect(resultRead).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(10_000);
+    expect(resultRead).toHaveBeenCalledTimes(3);
+    expect(attempts.startWatch).not.toHaveBeenCalled();
+  } finally {
+    release();
+    await settlement;
+    results.dispose();
+  }
   expect(vi.getTimerCount()).toBe(0);
 });

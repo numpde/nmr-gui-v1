@@ -60,7 +60,7 @@ export function show() {
                 onSubmit: () => { submissions += 1; } } }}
               selectedJob={{ model: { selected: null, unrelatedRecovery: null }, actions: {} }}
               selectedJobIsCurrent={false} selectedJobInputIsLoading={false}
-              manualReadStatus="ready" providerSelection={{ visible: false, recovery: null }}
+              providerSelection={{ visible: false, recovery: null }}
               providerSelectionActions={{}} providerSelectionEditActions={{}} attachments={null}
               stateUpdate={{ model: { kind: "hidden" }, actions: {} }}
               cancellation={{ model: { selectedAction: { kind: "hidden" }, cancellation: { kind: "idle" } }, actions: {} }}

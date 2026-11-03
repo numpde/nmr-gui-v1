@@ -93,12 +93,10 @@ import type { JobRef } from "../../api/job-ref";
 import type { ProjectRef } from "../../api/project-ref";
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
 import type {
-  SelectedJobManualReadStatus,
   WorkspaceCommands,
   WorkspaceSnapshot,
   WorkspaceView
 } from "./workspace-view";
-import { usePublishedState } from "../../ui/use-published-state";
 import type {
   CredentialImportFocusTarget,
   CredentialImportViewHandle
@@ -128,8 +126,7 @@ import {
 } from "./analysis-provider-request-scope";
 import {
   selectedJobDetailReadIsRunningFor,
-  selectedJobRequestTarget,
-  type SelectedJob
+  selectedJobRequestTarget
 } from "./selected-job-state";
 import { useJobDirectoryController } from "./use-job-directory-controller";
 import { jobDirectoryItemsForScope } from "./job-directory-controller";
@@ -143,7 +140,6 @@ import {
   type ExecutionAttemptReadCoordinatorPorts
 } from "./coordinators/execution-attempt-read-coordinator";
 import {
-  registerSelectedJobReadSettlement,
   selectedJobLoadEffect,
   startSelectedJobLoad,
   type SelectedJobLoadState
@@ -311,13 +307,7 @@ export function Workspace({
     [workspacePorts]
   );
   const apiClientRef = useRef(apiClient);
-  const selectedJobOutputLoad = useRef<SelectedJobLoadState>({
-    generation: 0,
-    settlement: Promise.resolve()
-  });
-  const selectedJobPendingLoad = usePublishedState<
-    JobRequestScope | undefined
-  >(undefined);
+  const selectedJobOutputLoad = useRef<SelectedJobLoadState>({ generation: 0 });
   const credentialNavigationRetention = useRef(
     createCredentialNavigationRetention()
   ).current;
@@ -641,62 +631,6 @@ export function Workspace({
     [credentialImportRuntime]
   );
 
-  function selectedJobReadActivity() {
-    const scope = readCurrentJobScope();
-    const detail = jobDirectoryController.read().detailRead;
-    const providerSelection = jobProviderSelectionController.read().workflow;
-    const uploads = jobUploadSetController.read().view;
-    const attempts = executionAttemptController.read();
-    const results = analysisResultController.read().list;
-    return {
-      details: selectedJobDetailReadIsRunningFor(detail, scope),
-      providers: scope !== undefined &&
-        providerSelection.status === "reading" &&
-        sameJobRequestScope(providerSelection.scope, scope),
-      uploads: scope !== undefined && uploads.status === "reading" &&
-        sameJobRequestScope(uploads.scope, scope),
-      attempts: scope !== undefined && attempts.status === "running" &&
-        sameJobRequestScope(attempts, scope),
-      results: scope !== undefined && results.status === "running" &&
-        sameJobRequestScope(results, scope)
-    };
-  }
-
-  function selectedJobLoadIsPending(): boolean {
-    const scope = readCurrentJobScope();
-    const pendingScope = selectedJobPendingLoad.read();
-    return scope !== undefined && pendingScope !== undefined &&
-      sameJobRequestScope(pendingScope, scope);
-  }
-
-  function selectedJobManualReadStatus(): SelectedJobManualReadStatus {
-    if (readCurrentJobScope() === undefined) return "unavailable";
-    if (selectedJobLoadIsPending()) return "automatic-loading";
-    const activity = selectedJobReadActivity();
-    return activity.details ||
-      activity.providers ||
-      activity.uploads ||
-      activity.attempts ||
-      activity.results
-      ? "blocked"
-      : "ready";
-  }
-
-  function startManualSelectedJobRead(read: () => Promise<void>): void {
-    if (selectedJobManualReadStatus() !== "ready") return;
-    registerSelectedJobReadSettlement(selectedJobOutputLoad.current, read());
-  }
-
-  function readSelectedJobDetails(
-    candidate: SelectedJob,
-    chain?: AutomaticEffectChain
-  ): Promise<void> {
-    const activity = selectedJobReadActivity();
-    return activity.uploads || activity.attempts || activity.results
-      ? Promise.resolve()
-      : selectedJobReadCoordinator.readExact(candidate, chain);
-  }
-
   function reportAutomaticRefreshBlocked(reason: AutomaticEffectBlock): void {
     if (reason === "scope-changed") return;
     enqueueOutcomeNotification({
@@ -721,32 +655,9 @@ export function Workspace({
     }).narrow(() => readProjectSelection() === projectSelection);
   }
 
-  function refreshJobProviderSelection(): Promise<void> {
-    const activity = selectedJobReadActivity();
-    return activity.details || activity.uploads || activity.attempts || activity.results
-      ? Promise.resolve()
-      : jobProviderSelectionCoordinator.readCurrent();
-  }
-
   function refreshJobUploadSelection(): Promise<void> {
-    const activity = selectedJobReadActivity();
     const job = readSelectedJobState();
-    return job === undefined || activity.details || activity.providers || activity.attempts || activity.results
-      ? Promise.resolve()
-      : jobUploadSetCoordinator.read(job);
-  }
-
-  function refreshExecutionAttempts(): Promise<void> {
-    const activity = selectedJobReadActivity();
-    return activity.details || activity.uploads || activity.results
-      ? Promise.resolve()
-      : executionAttemptReadCoordinator.refresh();
-  }
-
-  function refreshAnalysisResults(): Promise<void> {
-    const activity = selectedJobReadActivity();
-    if (activity.details || activity.uploads || activity.attempts) return Promise.resolve();
-    return analysisResultListCoordinator.refresh();
+    return job === undefined ? Promise.resolve() : jobUploadSetCoordinator.read(job);
   }
 
   const workspaceContextTransitionExecutor = createWorkspaceContextTransitionExecutor({
@@ -818,14 +729,13 @@ export function Workspace({
         const start = (activeChain: AutomaticEffectChain | undefined) => startSelectedJobLoad({
           state: selectedJobOutputLoad.current,
           ...(activeChain === undefined ? {} : { chain: activeChain }),
-          publishPendingScope: selectedJobPendingLoad.publish,
           candidate,
           readCurrentJobScope,
-          readDetails: readSelectedJobDetails,
-          refreshProviderSelection: refreshJobProviderSelection,
+          readDetails: selectedJobReadCoordinator.readExact,
+          refreshProviderSelection: jobProviderSelectionCoordinator.readCurrent,
           refreshUploadSelection: refreshJobUploadSelection,
-          refreshAttempts: refreshExecutionAttempts,
-          refreshResults: refreshAnalysisResults
+          refreshAttempts: executionAttemptReadCoordinator.refresh,
+          refreshResults: analysisResultListCoordinator.refresh
         });
         if (existingChain === undefined && chain !== undefined && scope !== undefined) {
           chain.dispatch(selectedJobLoadEffect(scope, candidate), start);
@@ -1950,7 +1860,6 @@ export function Workspace({
     },
     jobScoped: {
       uploadSet: jobUploadSet,
-      manualReadStatus: selectedJobManualReadStatus(),
       selectedJob: selectedJobState,
       selectedJobRead: selectedJobRead,
       descriptionUpdate: jobDescriptionUpdate,
@@ -2065,8 +1974,7 @@ export function Workspace({
     uploadDeletion: uploadDeletionCoordinator,
     jobUploadSet: {
       ...jobUploadSetCoordinator,
-      beginEdit: (candidate, job) => selectionEditCanBegin() && jobUploadSetCoordinator.beginEdit(candidate, job),
-      read: (candidate) => startManualSelectedJobRead(() => jobUploadSetCoordinator.read(candidate))
+      beginEdit: (candidate, job) => selectionEditCanBegin() && jobUploadSetCoordinator.beginEdit(candidate, job)
     },
     notifications: {
       reportIssue: (message) => enqueueOutcomeNotification({ message, tone: "error" }),
@@ -2228,12 +2136,8 @@ export function Workspace({
       pauseRecovery: jobDescriptionUpdateCoordinator.pauseRecovery,
       resumeRecovery: jobDescriptionUpdateCoordinator.resumeRecovery,
       discardRecovery: jobDescriptionUpdateCoordinator.discardRecovery,
-      readSpecification: (candidate) => startManualSelectedJobRead(
-        () => readSelectedJobDetails(candidate)
-      ),
-      refresh: (candidate) => startManualSelectedJobRead(
-        () => selectedJobReadCoordinator.refreshTarget(candidate.target)
-      )
+      readSpecification: selectedJobReadCoordinator.readExact,
+      refresh: (candidate) => selectedJobReadCoordinator.refreshTarget(candidate.target)
     },
     stateUpdate: {
       update: (candidate) => {
@@ -2271,7 +2175,7 @@ export function Workspace({
       discard: jobCancellationCoordinator.discard
     },
     providerSelection: {
-      read: () => startManualSelectedJobRead(refreshJobProviderSelection),
+      read: jobProviderSelectionCoordinator.readCurrent,
       beginEdit: (candidate) => selectionEditCanBegin() && jobProviderSelectionCoordinator.beginEdit(candidate),
       beginEditForJobAnalysis: beginJobProviderSelectionEditForJobAnalysis,
       toggle: jobProviderSelectionCoordinator.toggle,
@@ -2282,18 +2186,8 @@ export function Workspace({
       applyEdit: jobProviderSelectionCoordinator.applyEdit,
       discardEdit: jobProviderSelectionCoordinator.discardEdit
     },
-    executionAttempts: {
-      refresh: () => startManualSelectedJobRead(refreshExecutionAttempts),
-      continue: () => startManualSelectedJobRead(
-        executionAttemptReadCoordinator.continue
-      )
-    },
-    analysisResults: {
-      refresh: () => startManualSelectedJobRead(refreshAnalysisResults),
-      continue: () => startManualSelectedJobRead(
-        analysisResultListCoordinator.continue
-      ),
-    }
+    executionAttempts: executionAttemptReadCoordinator,
+    analysisResults: analysisResultListCoordinator
   };
   refreshCommands.current = workspaceCommands;
   return <View ref={viewRef} snapshot={workspaceSnapshot} commands={workspaceCommands} />;

@@ -1,0 +1,74 @@
+Independent selected-Job reads
+==============================
+
+Problem
+-------
+A Job-wide admission status disables unrelated refresh buttons. The same gate
+also drops refresh commands, including watch ticks, while another resource is
+reading. A serial load promise delays sibling resources and newer Job loads
+behind a slow transport even after cancellation.
+
+Completion contract
+-------------------
+- Each resource controller owns read admission, duplicate suppression and
+  acceptance of responses for its scope and active attempt.
+- Presentation shows that resource's availability and activity. Reading one
+  resource does not make another resource appear busy or unavailable.
+- The automatic selection load reads authoritative Job details first. Once
+  that read completes for the current load, providers, attachments, Attempts
+  and Results start independently. Explicit reads retain their own admission
+  rules; the metadata-list endpoints require the admitted Job scope, not a
+  loaded specification.
+- A superseding Job load starts without waiting for an old transport. Old
+  prerequisite completions cannot launch follow-ups for the new selection.
+- The centralized event-to-refresh policy, bounded watches, and no-feedback
+  rules remain the authority for automatic follow-ups.
+
+Alternatives
+------------
+Keeping the global gate and merely enabling buttons leaves silent command
+no-ops. Giving each resource another root-level lock duplicates the controller
+which already admits its reads. Remove the redundant gate and serial queue;
+use controller state for each presentation and command admission.
+
+Tests first
+-----------
+Before production edits, four new coordinator regressions failed: a pending
+provider, attachment or Attempt read delayed siblings, and a new Job waited for
+the old transport. The pending-Result case passed as a positive control.
+Before production edits, five composition cases failed on unrelated disabled
+buttons, and two scope-switch cases failed to start their new transport before
+the old transport settled. Retain those as proofs of button availability,
+command dispatch and new-scope progress. Preserve the existing late-response
+and automatic-refresh/no-feedback proofs.
+
+Independent review found that provider reads used supersession instead of
+local duplicate suppression. Add ordinary/recovery controller regressions,
+observe failure, then reject duplicate current-scope reads before reconstructing
+recovery. Different-scope reads must retain their existing supersession path.
+
+Validation and gaps
+-------------------
+The affected suites pass: Workspace composition 22/22, selected-Job load 9/9,
+provider controller 18/18, update policy 23/23, current columns 4/4. Independent
+read-only review found no further actionable boundary regression.
+
+Full unit run: 2826 pass, six fail. Five are the existing upload API copy
+assertions; the sixth is the previously seen 5-second Upload draft navigation
+timeout. This change does not alter that test or its upload-navigation path.
+
+The first repo-check run stopped in the signed-lifecycle cleanup preflight: its
+signal test invokes the lifecycle script, which refuses dirty production inputs
+before reaching the injected signal. Committing the fix allowed that preflight
+to pass, without an alternate checkout or temporary Makefile.
+
+Final repo checks: 170 pass, six fail, matching the prior known findings:
+ProjectUsage execution ownership and disclosure ordering, startup-guard roster,
+create-operation-ref import direction, the obsolete Docker-context source rule,
+and SmilesBrowserTools tooltip ownership. Those files are outside this change.
+
+The full browser target passed: 113 production/browser cases and 33 Worker and
+depiction cases. This includes pending-request refresh/watch gestures and
+unchanged revalidation in Chromium and Firefox. The target completed its owned
+container cleanup successfully. All lanes used DOCKER_CONTEXT=nmr-app as a Make
+parameter. No deployment was performed.

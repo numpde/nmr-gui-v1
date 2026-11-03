@@ -5,13 +5,11 @@ import type { AutomaticEffect, AutomaticEffectChain } from "../automatic-effect-
 
 export type SelectedJobLoadState = {
   generation: number;
-  settlement: Promise<void>;
 };
 
 export type SelectedJobLoadPorts = Readonly<{
   state: SelectedJobLoadState;
   chain?: AutomaticEffectChain;
-  publishPendingScope: (scope: JobRequestScope | undefined) => void;
   candidate: SelectedJob | null;
   readCurrentJobScope: () => JobRequestScope | undefined;
   readDetails: (candidate: SelectedJob, chain?: AutomaticEffectChain) => Promise<void>;
@@ -25,31 +23,12 @@ export function selectedJobLoadEffect(scope: JobRequestScope, candidate: Selecte
   return ["selected-job-load", scope.jobRef, candidate?.observation ?? null, candidate?.snapshot ?? null];
 }
 
-export function startSelectedJobLoad(ports: SelectedJobLoadPorts): void {
-  const generation = ports.state.generation + 1;
-  ports.state.generation = generation;
+/** Starts the current selection independently of transports left by older loads. */
+export async function startSelectedJobLoad(ports: SelectedJobLoadPorts): Promise<void> {
+  const generation = ++ports.state.generation;
   const scope = ports.readCurrentJobScope();
-  ports.publishPendingScope(scope);
   if (scope === undefined) return;
-  const run = ports.state.settlement.then(async () => {
-    try {
-      if (!loadIsCurrent(ports, scope, generation)) return;
-      await loadSelectedJob(ports, scope, generation);
-    } finally {
-      if (ports.state.generation === generation) {
-        ports.publishPendingScope(undefined);
-      }
-    }
-  });
-  ports.state.settlement = run;
-  void run;
-}
-
-export function registerSelectedJobReadSettlement(
-  state: SelectedJobLoadState,
-  settlement: Promise<void>
-): void {
-  state.settlement = settlement;
+  await loadSelectedJob(ports, scope, generation);
 }
 
 async function loadSelectedJob(
@@ -61,13 +40,16 @@ async function loadSelectedJob(
     await ports.readDetails(ports.candidate, ports.chain);
     if (!loadIsCurrent(ports, scope, generation)) return;
   }
-  await ports.refreshProviderSelection();
-  if (!loadIsCurrent(ports, scope, generation)) return;
-  await ports.refreshUploadSelection();
-  if (!loadIsCurrent(ports, scope, generation)) return;
-  await ports.refreshAttempts();
-  if (!loadIsCurrent(ports, scope, generation)) return;
-  await ports.refreshResults();
+  // Only authoritative details are a prerequisite. Each sibling owns admission
+  // and response acceptance; a slow transport must not hold the others back.
+  await Promise.all([
+    ports.refreshProviderSelection,
+    ports.refreshUploadSelection,
+    ports.refreshAttempts,
+    ports.refreshResults
+  ].map(async (refresh) => {
+    if (loadIsCurrent(ports, scope, generation)) await refresh();
+  }));
 }
 
 function loadIsCurrent(

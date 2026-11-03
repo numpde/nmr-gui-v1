@@ -20,8 +20,7 @@ import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
 import { jobUploadSetNeedsReconciliation, jobUploadSetEditChanged, jobUploadSetForScope, jobUploadSetDisplayedRefs, jobUploadSetAdditionMetadata, jobUploadSetIsChanging, sameJobUploadRecoveryAuthority,
   type JobUploadSetState } from "./job-upload-set-state";
 import { selectedJobRequestTarget, type SelectedJob } from "./selected-job-state";
-import { selectedJobManualReadAction } from "./selected-job-manual-read-action";
-import type { SelectedJobManualReadStatus, WorkspaceCommands } from "./workspace-view";
+import type { WorkspaceCommands } from "./workspace-view";
 import { RESOURCE_LABELS } from "../../ui/resource-presentation";
 
 /**
@@ -49,7 +48,7 @@ type Props = Readonly<{
   commands: WorkspaceCommands["jobUploadSet"];
 }>;
 
-export function ColumnJobUploadSet({ job, state, ready, commands, identityColorKey, manualReadStatus, uploads, selectedUpload, beginEditAllowed = true }: Props & Readonly<{ identityColorKey: number; manualReadStatus: SelectedJobManualReadStatus; uploads: UploadDirectoryState; selectedUpload: SelectedUploadState; beginEditAllowed?: boolean }>) {
+export function ColumnJobUploadSet({ job, state, ready, commands, identityColorKey, uploads, selectedUpload, beginEditAllowed = true }: Props & Readonly<{ identityColorKey: number; uploads: UploadDirectoryState; selectedUpload: SelectedUploadState; beginEditAllowed?: boolean }>) {
   const scope = job === undefined ? undefined : jobRequestScope(job.target.scope, job.target.selection);
   const observation = jobUploadSetForScope(state, scope);
   const selectedRefs = jobUploadSetDisplayedRefs(state, scope);
@@ -61,10 +60,10 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
 
   const current = scope !== undefined && state.view.status !== "idle" && sameJobRequestScope(state.view.scope, scope);
   const changing = current && jobUploadSetIsChanging(state);
-  const loadAction = selectedJobManualReadAction(manualReadStatus, {
-    blocked: !ready || selectedJobRequestTarget(job) === undefined,
+  const loadAction = {
+    blocked: !ready || selectedJobRequestTarget(job) === undefined || (current && state.view.status === "reading"),
     busy: current && state.view.status === "reading"
-  });
+  };
   const edit = current && state.view.status === "editing" ? state.view : undefined;
   const needsRead = jobUploadSetNeedsReconciliation(state);
   const selectionDisabledReason = jobSelectionEditDisabledReason(job);

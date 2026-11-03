@@ -342,7 +342,6 @@ describe("ColumnWorkspace", () => {
       },
       jobScoped: {
         uploadSet: { view: { status: "idle" }, recovery: null },
-        manualReadStatus: "ready",
         selectedJob: {
           ...selectJobSnapshot(projectScope, jobFacts),
           specification: "Reference analysis input"
@@ -1139,10 +1138,7 @@ describe("ColumnWorkspace", () => {
       name: "Load more analyses"
     }).disabled).toBe(false);
     view.rerender(<ColumnWorkspaceView
-      snapshot={{
-        ...providerDraftSnapshot,
-        jobScoped: { ...providerDraftSnapshot.jobScoped, manualReadStatus: "automatic-loading" }
-      }}
+      snapshot={providerDraftSnapshot}
       commands={commands}
     />);
     expect((analysisCard as HTMLButtonElement).disabled).toBe(true);
@@ -2035,40 +2031,6 @@ describe("ColumnWorkspace", () => {
         ...paginatedSnapshot,
         jobScoped: {
           ...paginatedSnapshot.jobScoped,
-          manualReadStatus: "automatic-loading"
-        }
-      }}
-      commands={commands}
-    />);
-    for (const name of ["Load more attempts", "Load more results"]) {
-      const continuation = screen.getByRole<HTMLButtonElement>("button", {
-        name
-      });
-      expect(continuation.disabled).toBe(true);
-      expect(continuation.getAttribute("aria-busy")).toBe("true");
-    }
-    view.rerender(<ColumnWorkspaceView
-      snapshot={{
-        ...paginatedSnapshot,
-        jobScoped: {
-          ...paginatedSnapshot.jobScoped,
-          manualReadStatus: "blocked"
-        }
-      }}
-      commands={commands}
-    />);
-    for (const name of ["Load more attempts", "Load more results"]) {
-      const continuation = screen.getByRole<HTMLButtonElement>("button", {
-        name
-      });
-      expect(continuation.disabled).toBe(true);
-      expect(continuation.getAttribute("aria-busy")).toBe("false");
-    }
-    view.rerender(<ColumnWorkspaceView
-      snapshot={{
-        ...paginatedSnapshot,
-        jobScoped: {
-          ...paginatedSnapshot.jobScoped,
           descriptionUpdate: {
             status: "preparing",
             apiOrigin: jobScope.apiOrigin,
@@ -2857,46 +2819,6 @@ describe("ColumnWorkspace", () => {
         ...snapshot,
         jobScoped: {
           ...snapshot.jobScoped,
-          manualReadStatus: "automatic-loading"
-        }
-      }}
-      commands={commands}
-    />);
-    for (const name of [
-      "Refresh job details",
-      "Refresh attempts",
-      "Refresh results"
-    ]) {
-      const refresh = screen.getByRole<HTMLButtonElement>("button", { name });
-      expect(refresh.disabled).toBe(true);
-      expect(refresh.getAttribute("aria-busy")).toBe("true");
-    }
-    view.rerender(<ColumnWorkspaceView
-      snapshot={{
-        ...snapshot,
-        jobScoped: {
-          ...snapshot.jobScoped,
-          manualReadStatus: "blocked"
-        }
-      }}
-      commands={commands}
-    />);
-    for (const name of [
-      "Refresh job details",
-      "Refresh attempts",
-      "Refresh results"
-    ]) {
-      const refresh = screen.getByRole<HTMLButtonElement>("button", { name });
-      expect(refresh.disabled).toBe(true);
-      expect(refresh.getAttribute("aria-busy")).toBe("false");
-    }
-    Object.values(commands.resources).forEach(resource => resource.stop());
-    view.rerender(<ColumnWorkspaceView
-      snapshot={{
-        ...snapshot,
-        jobScoped: {
-          ...snapshot.jobScoped,
-          manualReadStatus: "automatic-loading",
           providerSelection: {
             ...snapshot.jobScoped.providerSelection,
             recovery: {
@@ -3004,7 +2926,6 @@ describe("ColumnWorkspace", () => {
       ...emptySnapshot,
       jobScoped: {
         ...emptySnapshot.jobScoped,
-        manualReadStatus: "blocked",
         analysisResults: {
           ...emptySnapshot.jobScoped.analysisResults,
           list: runningAnalysisResultList(jobScope, [], [])

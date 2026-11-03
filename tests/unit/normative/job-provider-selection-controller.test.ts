@@ -62,6 +62,22 @@ function prepare(controller: ReturnType<typeof createJobProviderSelectionControl
 }
 
 describe("Job-provider-selection controller", () => {
+  it.each([false, true])("rejects a duplicate read without replacing its active observation; recovery=%s", (hasRecovery) => {
+    const controller = createJobProviderSelectionController(hasRecovery
+      ? { workflow: recovery(), recovery: null }
+      : readyState());
+    const reading = controller.beginRead(SCOPE)!;
+    const active = controller.read();
+    const listener = vi.fn();
+    const unsubscribe = controller.subscribe(listener);
+    expect(controller.beginRead(SCOPE)).toBeUndefined();
+    expect(controller.read()).toBe(active);
+    expect(listener).not.toHaveBeenCalled();
+    expect(controller.recordRead(reading, success([BETA]))).toBeDefined();
+    expect(controller.beginRead(SCOPE)).toBeDefined();
+    unsubscribe();
+  });
+
   it("records successful reads without carrying recency to another Job", () => {
     const controller = createJobProviderSelectionController(
       readyState(),
@@ -143,13 +159,13 @@ describe("Job-provider-selection controller", () => {
     expect(controller.read().recovery).toBe(retained);
   });
 
-  it("preserves embedded recovery across same-resource read supersession", () => {
+  it("preserves embedded recovery when a new credential revision supersedes a read", () => {
     const controller = createJobProviderSelectionController({
       workflow: recovery(),
       recovery: null
     });
     const readingA = controller.beginRead(SCOPE)!;
-    const readingB = controller.beginRead(SCOPE)!;
+    const readingB = controller.beginRead({ ...SCOPE, credentialRevision: SCOPE.credentialRevision + 1 })!;
     const listener = vi.fn();
     const release = controller.subscribe(listener);
 
@@ -180,13 +196,13 @@ describe("Job-provider-selection controller", () => {
     });
   });
 
-  it("reconciles the original recovery after same-resource supersession succeeds", () => {
+  it("reconciles the original recovery after a new credential revision supersedes a read", () => {
     const controller = createJobProviderSelectionController({
       workflow: recovery(),
       recovery: null
     });
     controller.beginRead(SCOPE);
-    const readingB = controller.beginRead(SCOPE)!;
+    const readingB = controller.beginRead({ ...SCOPE, credentialRevision: SCOPE.credentialRevision + 1 })!;
 
     expect(controller.recordRead(readingB, success([BETA]))).toMatchObject({
       status: "observed",

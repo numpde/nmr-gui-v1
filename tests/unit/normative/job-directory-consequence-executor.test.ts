@@ -328,18 +328,21 @@ describe("Job-directory consequence executor", () => {
     const executor = createJobDirectoryConsequenceExecutor(ports({
       readSelectedJobTarget: () => selected.target, executeContextTransition
     }));
-    const state = { generation: 0, settlement: Promise.resolve() };
+    const state = { generation: 0 };
     const attempts = vi.fn(async () => undefined);
-    chain.dispatch(selectedJobLoadEffect(jobScope, selected), child => startSelectedJobLoad({
-      state, chain: child, candidate: selected, publishPendingScope: vi.fn(), readCurrentJobScope: () => jobScope,
-      readDetails: async (_candidate, inherited) => {
-        await Promise.resolve();
-        executor.applySelectionChange({ ...CHANGE, detailReadInvalidated: true, detailCandidate: selected }, inherited);
-      },
-      refreshProviderSelection: vi.fn(async () => undefined), refreshUploadSelection: vi.fn(async () => undefined),
-      refreshAttempts: attempts, refreshResults: vi.fn(async () => undefined)
-    }));
-    await state.settlement;
+    let settlement = Promise.resolve();
+    chain.dispatch(selectedJobLoadEffect(jobScope, selected), child => {
+      settlement = startSelectedJobLoad({
+        state, chain: child, candidate: selected, readCurrentJobScope: () => jobScope,
+        readDetails: async (_candidate, inherited) => {
+          await Promise.resolve();
+          executor.applySelectionChange({ ...CHANGE, detailReadInvalidated: true, detailCandidate: selected }, inherited);
+        },
+        refreshProviderSelection: vi.fn(async () => undefined), refreshUploadSelection: vi.fn(async () => undefined),
+        refreshAttempts: attempts, refreshResults: vi.fn(async () => undefined)
+      });
+    });
+    await settlement;
     expect(executeContextTransition).not.toHaveBeenCalled();
     expect(blocked).toHaveBeenCalledWith("duplicate");
     expect(attempts).toHaveBeenCalledOnce();
