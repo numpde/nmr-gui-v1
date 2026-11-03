@@ -50,6 +50,7 @@ it("admits one exact target and refreshes only after confirmed deletion", async 
   const f = fixture();
   f.coordinator.start(target); f.coordinator.start(target);
   await vi.waitFor(() => expect(f.ports.refreshUploads).toHaveBeenCalledTimes(1));
+  expect(f.ports.refreshUploads).toHaveBeenCalledWith(scope);
   expect(f.ports.runUploadDeletion).toHaveBeenCalledTimes(1);
   expect(vi.mocked(f.ports.runUploadDeletion).mock.calls[0]![0].signedRequest.body).toBeUndefined();
   expect(f.ports.runUploadDeletion).toHaveBeenCalledWith(expect.objectContaining({ uploadRef: upload.uploadRef,

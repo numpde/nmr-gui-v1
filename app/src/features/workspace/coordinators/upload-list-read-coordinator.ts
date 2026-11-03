@@ -110,10 +110,11 @@ export function createUploadListReadCoordinator(ports: Readonly<{
       }
       executeAttempt(attempt, credential);
     },
-    refreshAfterMutation: () => {
-      const scope = ports.readScope();
+    refreshAfterMutation: (scope: ProjectRequestScope) => {
+      const current = ports.readScope();
       const credential = ports.readCredential();
-      if (scope === undefined || credential === null || !ports.credentialIsUsable(credential, scope.apiOrigin)) return;
+      if (current === undefined || !sameProjectRequestScope(scope, current) || credential === null ||
+        credential.principalRef !== scope.principalRef || !ports.credentialIsUsable(credential, scope.apiOrigin)) return;
       executeAttempt(ports.controller.beginRefreshAfterMutation(scope), credential);
     }
   };

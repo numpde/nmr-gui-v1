@@ -25,7 +25,7 @@ type Ports = Readonly<{
   readApiClient: () => ApiClient;
   deletionIsBlocked: (target: UploadDeletionTarget) => boolean;
   armTabLocalRecovery: () => void;
-  refreshUploads: () => void;
+  refreshUploads: (scope: ProjectRequestScope) => void;
   reportOutcome: (message: string, tone: "success" | "error") => void;
 }>;
 
@@ -125,7 +125,7 @@ export function createUploadDeletionCoordinator(ports: Ports) {
   function reportCommittedDeletion(target: UploadDeletionTarget): void {
     try { ports.deleted({ scope: target.scope, uploadRef: target.upload.uploadRef }); }
     finally {
-      try { ports.refreshUploads(); }
+      try { ports.refreshUploads(target.scope); }
       catch (cause) {
         report(target, "Upload deleted, but the Uploads list could not refresh.", "error");
         throw cause;

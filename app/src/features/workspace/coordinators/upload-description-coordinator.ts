@@ -27,7 +27,7 @@ export function createUploadDescriptionCoordinator(ports: Readonly<{
   armTabLocalRecovery: () => void;
   requireRefresh: (target: SelectedUploadTarget) => void;
   acceptMetadata: (target: SelectedUploadTarget, upload: UploadMetadata) => void;
-  refreshUploads: () => void; reportOutcome: (message: string, tone: "success" | "error") => void;
+  refreshUploads: (scope: ProjectRequestScope) => void; reportOutcome: (message: string, tone: "success" | "error") => void;
 }>) {
   const { controller, signedRequests } = ports;
   function credentialFor(target: SelectedUploadTarget) {
@@ -83,7 +83,7 @@ export function createUploadDescriptionCoordinator(ports: Readonly<{
         signedRequests.publishSettlement({ ...snapshot, ...developerSnapshotFromSignedJsonMutation(result, secrets) }, request);
       } finally {
         if (result.status === "success") {
-          try { ports.refreshUploads(); }
+          try { ports.refreshUploads(attempt.target.scope); }
           catch {
             ports.reportOutcome(`Upload ${attempt.target.uploadRef}: Description saved, but the Uploads list could not refresh.`, "error");
             return;

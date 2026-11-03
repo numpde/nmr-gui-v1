@@ -32,7 +32,7 @@ type UploadTransferCoordinatorPorts = Readonly<{
   credentialIsUsable: (credential: AdmittedSigningCredential, origin: string) => boolean;
   readApiClient: () => ApiClient;
   armTabLocalRecovery: () => void;
-  refreshUploads: () => void;
+  refreshUploads: (scope: ProjectRequestScope) => void;
 }>;
 
 /** Runs controller-owned phases with fresh signatures; retries preserve the reservation identity and selected bytes. */
@@ -107,7 +107,7 @@ export function createUploadTransferCoordinator(ports: UploadTransferCoordinator
       if (result === undefined) return;
       if (result.status !== "success") { fail(attempt, result); return; }
       const next = controller.advance(attempt, { kind: "publish", upload: result.response });
-      try { ports.refreshUploads(); }
+      try { ports.refreshUploads(attempt.transfer.scope); }
       catch {
         ports.reportOutcome(`Upload ${result.response.uploadRef}: Reserved, but the Uploads list could not refresh. File upload will continue.`, "error");
       }
@@ -145,7 +145,7 @@ export function createUploadTransferCoordinator(ports: UploadTransferCoordinator
     if (result.status !== "success") { fail(attempt, result); return; }
     if (!owns(attempt)) return;
     controller.complete(attempt, result.response);
-    try { ports.refreshUploads(); }
+    try { ports.refreshUploads(attempt.transfer.scope); }
     catch {
       ports.reportOutcome(`Upload ${upload.uploadRef}: File uploaded, but the Uploads list could not refresh.`, "error");
       return;

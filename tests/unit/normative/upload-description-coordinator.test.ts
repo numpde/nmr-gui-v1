@@ -54,6 +54,7 @@ it("saves one description and applies confirmed metadata before refreshing", asy
   expect(f.ports.runUploadDescriptionUpdate).toHaveBeenCalledTimes(1);
   expect(f.ports.acceptMetadata).toHaveBeenCalledWith(target, expect.objectContaining({ description: "changed" }));
   expect(f.ports.refreshUploads).toHaveBeenCalledTimes(1);
+  expect(f.ports.refreshUploads).toHaveBeenCalledWith(scope);
   expect(f.ports.armTabLocalRecovery).toHaveBeenCalledTimes(1);
 });
 it("never retries an uncertain replacement until metadata has been read", async () => {

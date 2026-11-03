@@ -69,6 +69,9 @@ describe("Upload transfer recovery", () => {
     const f = fixture();
     f.coordinator.start(scope, file, "Raw spectrum");
     await vi.waitFor(() => expect(f.controller.read().status).toBe("success"));
+    expect(f.ports.refreshUploads).toHaveBeenCalledTimes(2);
+    expect(f.ports.refreshUploads).toHaveBeenNthCalledWith(1, scope);
+    expect(f.ports.refreshUploads).toHaveBeenNthCalledWith(2, scope);
     expect(f.ports.runUploadPublishCapability).toHaveBeenCalledWith(expect.objectContaining({
       signedRequest: expect.objectContaining({ url: `${scope.apiOrigin}/v1/uploads/${uploadRef}/publish-capability` })
     }));
