@@ -12,7 +12,8 @@ import {
 } from "../../../src/features/workspace/credential-session-controller";
 import {
   CLIENT_SIGNING_CREDENTIAL_ID,
-  CLIENT_SIGNING_JSON
+  CLIENT_SIGNING_JSON,
+  credentialRef
 } from "../helpers/client-signing-credential";
 
 const signingKey = Object.freeze({}) as CryptoKey;
@@ -49,7 +50,7 @@ describe("CredentialSessionController", () => {
     const { controller } = installCredential();
     controller.openImport();
     controller.editImportDraft("unfinished credential");
-    const other = { ...imported("principal:user:other"), credentialId: "credential:user:other" };
+    const other = { ...imported("principal:user:other"), credentialId: credentialRef(`credential:user:key:v1:${"b".repeat(64)}`) };
 
     expect(controller.selectRememberedCredential(other)?.credential?.principalRef)
       .toBe("principal:user:other");
@@ -61,7 +62,7 @@ describe("CredentialSessionController", () => {
   it("closes an empty import when selecting another remembered credential", () => {
     const { controller } = installCredential();
     controller.openImport();
-    const other = { ...imported("principal:user:other"), credentialId: "credential:user:other" };
+    const other = { ...imported("principal:user:other"), credentialId: credentialRef(`credential:user:key:v1:${"b".repeat(64)}`) };
 
     controller.selectRememberedCredential(other);
     expect(controller.read().importWorkflow).toEqual({ status: "closed" });
