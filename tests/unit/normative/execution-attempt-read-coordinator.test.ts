@@ -133,7 +133,7 @@ type HarnessOptions = Readonly<{
 
 function createHarness(options: HarnessOptions = {}) {
   const selectedTarget = jobSelectionTarget(SCOPE, SCOPE.jobRef);
-  const onRefreshEvent = vi.fn();
+  const onUpdateEvent = vi.fn();
   const controller = createExecutionAttemptController(options.initialState);
   const runtime = createSignedRequestRuntime();
   const apiClient = createApiClient({
@@ -206,7 +206,7 @@ function createHarness(options: HarnessOptions = {}) {
       options.scope === null ? undefined : options.scope ?? SCOPE,
     readApiClient: () => apiClient,
     readSelectedJobTarget: () => selectedTarget,
-    onRefreshEvent,
+    onUpdateEvent,
     credentialIsUsable: (
       current: AdmittedSigningCredential | null,
       origin: string
@@ -218,7 +218,7 @@ function createHarness(options: HarnessOptions = {}) {
 
   return {
     coordinator: createExecutionAttemptReadCoordinator(ports),
-    onRefreshEvent,
+    onUpdateEvent,
     selectedTarget,
     controller,
     runtime,
@@ -243,30 +243,30 @@ describe("ExecutionAttempt read coordinator", () => {
   it("emits one changed-refresh event after settlement, with the original selection", async () => {
     const response = { ...successResult(), response: { ...successResult().response, attempts: [refreshedAttempt] } };
     const h = createHarness({ runnerResult: response });
-    h.onRefreshEvent.mockImplementation(() => {
+    h.onUpdateEvent.mockImplementation(() => {
       expect(h.controller.read().status).toBe("success");
       expect(h.order.at(-1)).toBe("read-settled");
     });
     await h.coordinator.refresh();
-    expect(h.onRefreshEvent).toHaveBeenCalledExactlyOnceWith({ kind: "attempts-changed", target: h.selectedTarget });
+    expect(h.onUpdateEvent).toHaveBeenCalledExactlyOnceWith({ kind: "attempts-changed", target: h.selectedTarget });
     await h.coordinator.refresh();
-    expect(h.onRefreshEvent).toHaveBeenCalledOnce();
+    expect(h.onUpdateEvent).toHaveBeenCalledOnce();
   });
 
   it("does not emit for failed, stale, empty, or continuation reads", async () => {
     const empty = createHarness();
     await empty.coordinator.refresh();
-    expect(empty.onRefreshEvent).not.toHaveBeenCalled();
+    expect(empty.onUpdateEvent).not.toHaveBeenCalled();
     const failed = createHarness({ signError: new Error("failed") });
     await failed.coordinator.refresh();
-    expect(failed.onRefreshEvent).not.toHaveBeenCalled();
+    expect(failed.onUpdateEvent).not.toHaveBeenCalled();
     const response = { ...successResult(), response: { ...successResult().response, attempts: [refreshedAttempt] } };
     const continuation = createHarness({ initialState: successState(CURSOR), runnerResult: response });
     await continuation.coordinator.continue();
-    expect(continuation.onRefreshEvent).not.toHaveBeenCalled();
+    expect(continuation.onUpdateEvent).not.toHaveBeenCalled();
     const stale = createHarness({ runner: async () => { stale.controller.reset(); return response; } });
     await stale.coordinator.refresh();
-    expect(stale.onRefreshEvent).not.toHaveBeenCalled();
+    expect(stale.onUpdateEvent).not.toHaveBeenCalled();
   });
 
   it("constructs frozen commands without effects", () => {

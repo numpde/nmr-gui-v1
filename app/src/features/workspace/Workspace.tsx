@@ -1,4 +1,4 @@
-import { applyJobRefreshEvent, type JobRefreshEvent } from "./job-refresh-policy";
+import { applyWorkspaceUpdateEvent, type WorkspaceUpdateEvent } from "./workspace-update-policy";
 import { JOB_DELETED_MESSAGE } from "./job-deletion-view";
 import { jobSelectionEditDisabledReason } from "./job-selection-presentation";
 import { createProjectUsageController } from "./project-usage-controller";
@@ -1233,9 +1233,8 @@ export function Workspace({
     readCredential: () => credentialImportIsRunning(readCredentialSession().importWorkflow) ? null : readCredentialSession().credential,
     credentialIsUsable: credentialCanSign, readApiClient: () => apiClientRef.current,
     blocked: (target) => uploadDeletionTargets(uploadDeletionController.read(), target),
-    armTabLocalRecovery, acceptMetadata: selectedUploadController.acceptMetadata,
+    armTabLocalRecovery, onUpdateEvent: dispatchWorkspaceUpdateEvent,
     requireRefresh: selectedUploadController.requireRefresh,
-    refreshUploads: uploadListReadCoordinator.refreshAfterMutation,
     reportOutcome: (message, tone) => enqueueOutcomeNotification({ message, tone })
   });
   const uploadDeletionCoordinator = createUploadDeletionCoordinator({
@@ -1352,7 +1351,7 @@ export function Workspace({
     applyCommittedJobSelection:
       jobDirectoryConsequenceExecutor.applyCommittedJobSelection,
     automaticallyReadCommittedJob: automaticallyReadCreatedJob,
-    onRefreshEvent: dispatchJobRefreshEvent,
+    onUpdateEvent: dispatchWorkspaceUpdateEvent,
     reportCommitted: (replayed, jobRef) => enqueueOutcomeNotification({
       message: replayed
         ? `Job ${jobRef}: Already submitted.`
@@ -1433,7 +1432,7 @@ export function Workspace({
       },
       runJobExecutionAttemptList: ports.runJobExecutionAttemptList,
       readSelectedJobTarget: () => readSelectedJobState()?.target,
-      onRefreshEvent: dispatchJobRefreshEvent,
+      onUpdateEvent: dispatchWorkspaceUpdateEvent,
       readCredential: () => readCredentialSession().credential,
       readCurrentJobScope,
       readApiClient: () => apiClientRef.current,
@@ -1757,7 +1756,7 @@ export function Workspace({
       sign: (input) => signedRequestPreparer.json({ method: "PUT", ...input })
     },
     runJobStateUpdate: ports.runJobStateUpdate,
-    onRefreshEvent: dispatchJobRefreshEvent,
+    onUpdateEvent: dispatchWorkspaceUpdateEvent,
     readSelectedJob: readSelectedJobState,
     readCurrentJobScope,
     readCredentialAuthority: () => {
@@ -1828,6 +1827,8 @@ export function Workspace({
     },
     runJobProviderSelectionRead: ports.runJobProviderSelectionRead,
     runJobProviderSelectionUpdate: ports.runJobProviderSelectionUpdate,
+    readSelectedJobTarget: () => readSelectedJobState()?.target,
+    onUpdateEvent: dispatchWorkspaceUpdateEvent,
     armTabLocalRecovery,
     reportCommitted: () => enqueueOutcomeNotification({
       message: "Providers saved.",
@@ -2073,13 +2074,16 @@ export function Workspace({
     return admittedAnalysisProviderRequestScope(scope,
       scope === undefined || kind === null ? undefined : analysisKindController.selectionTarget(scope, kind));
   }
-  const refreshPolicyActive = useRef(true);
-  function dispatchJobRefreshEvent(event: JobRefreshEvent): void {
-    if (!refreshPolicyActive.current) return;
-    applyJobRefreshEvent(event, { resources, readSelectedJobTarget: () => {
+  const updatePolicyActive = useRef(true);
+  function dispatchWorkspaceUpdateEvent(event: WorkspaceUpdateEvent): void {
+    if (!updatePolicyActive.current) return;
+    applyWorkspaceUpdateEvent(event, { resources, readSelectedJobTarget: () => {
       const selected = readSelectedJobState();
       return readCurrentJobScope() !== undefined && selected?.observation === "current" ? selected.target : undefined;
-    } });
+    }, readProjectScope: readCurrentProjectScope,
+      reconcileUploadDirectory: uploadListReadCoordinator.observeMetadata,
+      acceptUploadMetadata: selectedUploadController.acceptMetadata
+    });
   }
   const refreshCommands = useRef<WorkspaceCommands | undefined>(undefined);
   const [resources] = useState(() => createWorkspaceRefreshResources({
@@ -2118,9 +2122,9 @@ export function Workspace({
     }
   }));
   useEffect(() => {
-    refreshPolicyActive.current = true;
+    updatePolicyActive.current = true;
     return () => {
-      refreshPolicyActive.current = false;
+      updatePolicyActive.current = false;
       Object.values(resources).forEach(resource => resource.dispose());
     };
   }, [resources, apiClient.origin]);

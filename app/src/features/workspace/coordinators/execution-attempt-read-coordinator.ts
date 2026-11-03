@@ -31,7 +31,7 @@ import type {
   SignedReadOptions,
   SignedRequestRun
 } from "../signed-request-runtime";
-import type { JobRefreshEvent } from "../job-refresh-policy";
+import type { JobUpdateEvent } from "../workspace-update-policy";
 import type { JobSelectionTarget } from "../job-request-scope";
 import { resourceDataArrived, resourceRecords } from "../resource-observation";
 import { refreshTarget } from "../page-target";
@@ -70,7 +70,7 @@ export type ExecutionAttemptReadCoordinatorPorts = Readonly<{
   readCredential: () => AdmittedSigningCredential | null;
   readCurrentJobScope: () => JobRequestScope | undefined;
   readSelectedJobTarget: () => JobSelectionTarget | undefined;
-  onRefreshEvent: (event: JobRefreshEvent) => void;
+  onUpdateEvent: (event: JobUpdateEvent) => void;
   readApiClient: () => ApiClient;
   credentialIsUsable: (
     credential: AdmittedSigningCredential | null,
@@ -200,7 +200,7 @@ export function createExecutionAttemptReadCoordinator(
     });
     }).then(() => {
       if (changed && selectedTarget !== undefined) {
-        ports.onRefreshEvent({ kind: "attempts-changed", target: selectedTarget });
+        ports.onUpdateEvent({ kind: "attempts-changed", target: selectedTarget });
       }
     });
   }

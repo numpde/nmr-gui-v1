@@ -100,7 +100,7 @@ function setup(selected = SELECTED) {
   const runJobStateUpdate = vi.fn(() => result.promise);
   const applyCommittedSnapshot = vi.fn(() => events.push("consequence"));
   const release = vi.fn(requests.release);
-  const onRefreshEvent = vi.fn();
+  const onUpdateEvent = vi.fn();
   const reportCommitted = vi.fn();
   const reportDefinitiveFailure = vi.fn();
   const coordinator = createJobStateUpdateCoordinator({
@@ -144,7 +144,7 @@ function setup(selected = SELECTED) {
     readApiClient: () => createApiClient({ nmrApiOrigin: API_ORIGIN }),
     credentialIsUsable: () => true,
     armTabLocalRecovery: vi.fn(),
-    onRefreshEvent,
+    onUpdateEvent,
     reportCommitted,
     reportDefinitiveFailure,
     applyCommittedSnapshot
@@ -157,7 +157,7 @@ function setup(selected = SELECTED) {
     begin,
     runJobStateUpdate,
     applyCommittedSnapshot,
-    onRefreshEvent,
+    onUpdateEvent,
     reportCommitted,
     reportDefinitiveFailure,
     release,
@@ -174,7 +174,7 @@ describe("Job-state update coordinator", () => {
     test.result.resolve({ ...committedResult(), response: {
       ...committedResult().response, job: { ...STARTING_JOB, state: "open" }
     } });
-    await vi.waitFor(() => expect(test.onRefreshEvent).toHaveBeenCalledExactlyOnceWith({ kind: "job-activated", target: selected.target }));
+    await vi.waitFor(() => expect(test.onUpdateEvent).toHaveBeenCalledExactlyOnceWith({ kind: "job-activated", target: selected.target }));
     expect(test.applyCommittedSnapshot).toHaveBeenCalledOnce();
   });
 
@@ -195,7 +195,7 @@ describe("Job-state update coordinator", () => {
       committedResult().response.job
     );
     expect(test.controller.read()).toEqual({ status: "idle" });
-    expect(test.onRefreshEvent).not.toHaveBeenCalled();
+    expect(test.onUpdateEvent).not.toHaveBeenCalled();
     expect(test.reportCommitted).toHaveBeenCalledOnce();
     expect(test.reportDefinitiveFailure).not.toHaveBeenCalled();
     expect(test.events).toEqual([
@@ -218,7 +218,7 @@ describe("Job-state update coordinator", () => {
 
     expect(test.controller.read().status).toBe("running");
     expect(test.applyCommittedSnapshot).not.toHaveBeenCalled();
-    expect(test.onRefreshEvent).not.toHaveBeenCalled();
+    expect(test.onUpdateEvent).not.toHaveBeenCalled();
     expect(test.reportCommitted).not.toHaveBeenCalled();
     expect(test.reportDefinitiveFailure).not.toHaveBeenCalled();
     expect(test.events).not.toContain("settle");

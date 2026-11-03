@@ -26,9 +26,9 @@ baseline failures are reported separately. No deployment is included.
 
 Review decisions
 Invariant: only accepted semantic events start a scoped bounded watch.
-Owner: job-refresh-policy.ts routes; refreshable-resource.ts owns its session.
+Owner: workspace-update-policy.ts routes; refreshable-resource.ts owns its session.
 Failure-Boundary: exact selected-target identity and existing read acceptance.
-Evidence: job-refresh-policy, refreshable-resource, three semantic coordinator,
+Evidence: workspace-update-policy, refreshable-resource, three semantic coordinator,
 and job-directory-consequence-executor unit tests, all using fake I/O.
 Hotspot-Decision: keep Workspace as composition; move rules to their own policy.
 Waivers: none.

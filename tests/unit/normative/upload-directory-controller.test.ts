@@ -69,9 +69,37 @@ it("reconciles detail observations without adding off-page rows or accepting old
   expect(controller.read()).toBe(continuation);
   const replacement = controller.observeMetadata(scope, { ...changed, description: "newer" });
   expect(replacement).toBeDefined();
+  expect(controller.read()).toMatchObject({ page: { uploads: [{ ...changed, description: "newer" }] } });
   controller.completeRead(continuation, scope, success(null));
   expect(controller.read()).toBe(replacement);
-  controller.completeRead(replacement!, scope, success(null));
+  controller.completeRead(replacement!, scope, { status: "invalid", message: "Replacement failed" });
+  expect(controller.read()).toMatchObject({ status: "error", page: { uploads: [{ ...changed, description: "newer" }] } });
+  const retried = controller.beginRead(scope, refreshTarget(scope))!;
+  controller.completeRead(retried, scope, success(null));
   controller.observeMetadata(scope, changed);
   expect(controller.read()).toMatchObject({ page: { uploads: [] } });
+});
+
+it.each([false, true])("retains confirmed metadata after replacement publication fails; reentrant read: %s", reenter => {
+  const upload = parseUploadMetadata({ upload_ref: `upload:sha256:${"a".repeat(64)}`, project_ref: scope.projectRef,
+    creator_ref: scope.principalRef, description: "old", byte_length: 3, created_at: "2026-09-09T00:00:00Z", content_hash: null, finalized_at: null })!;
+  const controller = createUploadDirectoryController();
+  controller.completeRead(controller.beginRead(scope, refreshTarget(scope))!, scope,
+    { status: "success", response: { uploads: [upload], nextCursor: cursor } });
+  const old = controller.beginRead(scope, refreshTarget(scope))!;
+  let triggered = false;
+  let newer: typeof old | undefined;
+  const unsubscribe = controller.subscribe(() => {
+    if (triggered || controller.read().status !== "running") return;
+    triggered = true;
+    if (reenter) newer = controller.beginRefreshAfterMutation(scope);
+    throw new Error("Subscriber failed");
+  });
+  expect(() => controller.observeMetadata(scope, { ...upload, description: "saved" })).toThrow("Subscriber failed");
+  unsubscribe();
+  expect(controller.read()).toMatchObject({ status: reenter ? "running" : "error", page: { uploads: [{ ...upload, description: "saved" }] } });
+  if (reenter) expect(controller.read()).toBe(newer);
+  controller.completeRead(old, scope, { status: "success", response: { uploads: [upload], nextCursor: null } });
+  expect(controller.read()).toMatchObject({ page: { uploads: [{ ...upload, description: "saved" }] } });
+  if (!reenter) expect(controller.beginRead(scope, refreshTarget(scope))).toBeDefined();
 });

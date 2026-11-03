@@ -14,6 +14,42 @@ import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
 import { parseUploadMetadata } from "../../../src/api/upload-metadata";
 import { refreshTarget } from "../../../src/features/workspace/page-target";
 
+it.each([false, true])("cancels the superseded metadata read after publication failure; newer request: %s", async reenter => {
+  const imported = await importClientSigningJson(CLIENT_SIGNING_JSON);
+  const credential = { ...imported, principalRef: requirePrincipalRef("test principal", imported.principalRef) };
+  const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1, principalRef: credential.principalRef, projectRef: projectRef("project:alpha") };
+  const upload = parseUploadMetadata({ upload_ref: `upload:sha256:${"a".repeat(64)}`, project_ref: scope.projectRef,
+    creator_ref: scope.principalRef, description: "old", byte_length: 3, created_at: "2026-09-09T00:00:00Z", content_hash: null, finalized_at: null })!;
+  const controller = createUploadDirectoryController();
+  controller.completeRead(controller.beginRead(scope, refreshTarget(scope))!, scope,
+    { status: "success", response: { uploads: [upload], nextCursor: null } });
+  controller.beginRead(scope, refreshTarget(scope));
+  const signedRequests = createSignedRequestRuntime();
+  const previous = signedRequests.begin("upload-list");
+  let newer: typeof previous | undefined;
+  let triggered = false;
+  const unsubscribe = controller.subscribe(() => {
+    if (triggered || controller.read().status !== "running") return;
+    triggered = true;
+    if (reenter) {
+      newer = signedRequests.begin("upload-list");
+      controller.beginRefreshAfterMutation(scope);
+    }
+    throw new Error("Metadata publication failed");
+  });
+  const coordinator = createUploadListReadCoordinator({ controller, signedRequests,
+    runUploadList: vi.fn(), selectedUploadController: createSelectedUploadController(),
+    preparer: createSignedRequestPreparer({ buildSigningMaterial: buildRfc9421SigningMaterial, signSigningMaterial: signRfc9421SigningMaterial }),
+    readScope: () => scope, readCredential: () => credential, credentialIsUsable: () => true,
+    readApiClient: () => createApiClient({ nmrApiOrigin: scope.apiOrigin }) });
+  try {
+    expect(() => coordinator.observeMetadata({ scope, uploadRef: upload.uploadRef }, { ...upload, description: "saved" })).toThrow("Metadata publication failed");
+    expect(previous.lease.signal.aborted).toBe(true);
+    expect(controller.read()).toMatchObject({ status: reenter ? "running" : "error", page: { uploads: [{ ...upload, description: "saved" }] } });
+    if (reenter) expect(newer!.lease.signal.aborted).toBe(false);
+  } finally { unsubscribe(); signedRequests.cancelAll(); }
+});
+
 it.each(["Project", "API", "account", "credential revision"] as const)("does not refresh after the %s changes", async (changed) => {
   const imported = await importClientSigningJson(CLIENT_SIGNING_JSON);
   const credential = { ...imported, principalRef: requirePrincipalRef("test principal", imported.principalRef) };

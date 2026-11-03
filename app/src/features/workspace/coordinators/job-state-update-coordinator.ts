@@ -1,4 +1,4 @@
-import type { JobRefreshEvent } from "../job-refresh-policy";
+import type { JobUpdateEvent } from "../workspace-update-policy";
 import type { JobSelectionTarget } from "../job-request-scope";
 import type { ApiClient } from "../../../api/client";
 import {
@@ -84,7 +84,7 @@ export type JobStateUpdateCoordinatorPorts = Readonly<{
     apiOrigin: string
   ) => boolean;
   armTabLocalRecovery: () => void;
-  onRefreshEvent: (event: JobRefreshEvent) => void;
+  onUpdateEvent: (event: JobUpdateEvent) => void;
   reportCommitted: (state: JobStateUpdatePreparing["desiredState"]) => void;
   reportDefinitiveFailure: (
     state: JobStateUpdatePreparing["desiredState"],
@@ -219,7 +219,7 @@ export function createJobStateUpdateCoordinator(
       }, request)) return;
       if (result.status === "committed") {
         ports.applyCommittedSnapshot(running.scope, result.response.job);
-        if (running.desiredState === "open") ports.onRefreshEvent({ kind: "job-activated", target });
+        if (running.desiredState === "open") ports.onUpdateEvent({ kind: "job-activated", target });
         ports.reportCommitted(running.desiredState);
       } else if (settled.status === "failed") {
         ports.reportDefinitiveFailure(running.desiredState, settled.message);

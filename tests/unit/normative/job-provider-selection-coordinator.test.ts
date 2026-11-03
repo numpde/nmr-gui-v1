@@ -1,3 +1,4 @@
+import { jobSelectionTarget } from "../../../src/features/workspace/job-request-scope";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
@@ -87,6 +88,9 @@ function setup(initial: JobProviderSelectionState = {
     response: { providerRefs: [BETA] }
   }));
   const arm = vi.fn();
+  const onUpdateEvent = vi.fn();
+  const selectedTarget = jobSelectionTarget(SCOPE, SCOPE.jobRef);
+  let currentTarget = selectedTarget;
   const reportCommitted = vi.fn();
   const reportDefinitiveFailure = vi.fn();
   const preparer = signedPreparer();
@@ -115,6 +119,7 @@ function setup(initial: JobProviderSelectionState = {
     runJobProviderSelectionRead: runRead,
     runJobProviderSelectionUpdate: runUpdate,
     armTabLocalRecovery: arm,
+    onUpdateEvent,
     reportCommitted,
     reportDefinitiveFailure,
     readCredentialAuthority: () => ({
@@ -125,11 +130,14 @@ function setup(initial: JobProviderSelectionState = {
     readApiClient: () => currentApiClient,
     readSelectionEditDisabledReason: () => selectionDisabledReason,
     readCurrentJobScope: () => currentScope,
+    readSelectedJobTarget: () => currentTarget,
     credentialIsUsable: () => usable
   });
   return {
     controller,
     coordinator,
+    selectedTarget,
+    setTarget(next: typeof selectedTarget) { currentTarget = next; },
     blockSelection: (reason: string) => { selectionDisabledReason = reason; },
     runtime,
     signedRequests,
@@ -137,6 +145,7 @@ function setup(initial: JobProviderSelectionState = {
     runRead,
     runUpdate,
     arm,
+    onUpdateEvent,
     reportCommitted,
     reportDefinitiveFailure,
     setCredential(next: ImportedSigningCredential | null) { currentCredential = next; },
@@ -165,6 +174,32 @@ function preview(controller: JobProviderSelectionController) {
 }
 
 describe("Job-provider-selection coordinator", () => {
+  it("reports a committed provider change for the target captured before confirmation publication", async () => {
+    const test = setup();
+    const candidate = preview(test.controller);
+    const replacement = jobSelectionTarget(SCOPE, SCOPE.jobRef);
+    const unsubscribe = test.controller.subscribe(() => {
+      if (test.controller.read().workflow.status === "preparing") test.setTarget(replacement);
+    });
+    expect(test.coordinator.confirm(candidate)).toBe(true);
+    await vi.waitFor(() => expect(test.onUpdateEvent).toHaveBeenCalledExactlyOnceWith({ kind: "job-providers-changed", target: test.selectedTarget }));
+    expect(test.onUpdateEvent.mock.calls[0]![0].target).not.toBe(replacement);
+    unsubscribe();
+  });
+
+  it("does not report a provider change for unchanged accepted metadata or uncertainty", async () => {
+    const unchanged = setup();
+    unchanged.runUpdate.mockResolvedValue({ status: "committed", httpStatus: 200, response: { providerRefs: [ALPHA] } });
+    unchanged.coordinator.confirm(preview(unchanged.controller));
+    await vi.waitFor(() => expect(unchanged.reportCommitted).toHaveBeenCalledOnce());
+    expect(unchanged.onUpdateEvent).not.toHaveBeenCalled();
+    const uncertain = setup();
+    uncertain.runUpdate.mockRejectedValue(new Error("lost response"));
+    uncertain.coordinator.confirm(preview(uncertain.controller));
+    await vi.waitFor(() => expect(uncertain.controller.read().workflow.status).toBe("unconfirmed"));
+    expect(uncertain.onUpdateEvent).not.toHaveBeenCalled();
+  });
+
   it("constructs without effects and makes missing authority a no-op", async () => {
     const test = setup();
     test.setCredential(null);

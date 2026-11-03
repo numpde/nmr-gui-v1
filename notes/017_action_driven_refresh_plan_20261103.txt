@@ -70,16 +70,18 @@ does not establish that the asynchronous read succeeded.
 Confirmed Upload deletion removes the directory entry before its follow-up
 read and preserves explicit removal evidence for active watches. A stale cached
 Job Upload membership can still render that ref as an off-page card; reconcile
-the membership without discarding an edit. A confirmed description update can
-likewise leave old directory metadata when selection
-has changed and the follow-up read is delayed or fails.
+the membership without discarding an edit. Confirmed Upload description updates
+now reconcile details and directory through the shared policy (note 019).
+Job description updates still need a separate repair when their snapshot arrives
+while an older Job-list read is pending: the current merge declines running lists.
 
 Job submission/activation and Attempt-to-Result watches are now governed by
-job-refresh-policy.ts; see note 018 for the workshop and precise selected-Job
+workspace-update-policy.ts; see note 018 for the workshop and precise selected-Job
 semantics. startWatch enters the same existing bounded session directly.
 Confirmed created-Job selection and open activation watch Attempts; changed
 accepted Attempt refreshes watch Results. Results have no outgoing rule.
-Provider-selection-triggered watches remain outside that narrow implementation.
+Confirmed effective provider-selection changes now start the same Attempt watch;
+see note 019 for this extension and Upload description reconciliation.
 The earlier independent-watch-intent proposal below is superseded for this chain:
 manual and automatic starts share one session without extending its deadline.
 

@@ -29,16 +29,15 @@ export function createUploadDirectoryController() {
     state.publish(attempt);
     return attempt;
   }
-  function beginFirstPageRead(scope: ProjectRequestScope): UploadReadAttempt {
+  function beginFirstPageRead(scope: ProjectRequestScope, page?: UploadPage): UploadReadAttempt {
     const current = state.read();
     const accepted = current.status !== "idle" && sameProjectRequestScope(current.scope, scope) ? current : undefined;
     const attempt: UploadReadAttempt = {
-      status: "running", scope, page: accepted?.page ?? { uploads: [], nextCursor: null },
+      status: "running", scope, page: page ?? accepted?.page ?? { uploads: [], nextCursor: null },
       consumedCursors: accepted?.consumedCursors ?? [], cursor: undefined,
       ...(accepted?.removed === undefined ? {} : { removed: accepted.removed })
     };
-    state.publish(attempt);
-    return attempt;
+    return publishReadAttempt(attempt);
   }
   function beginRefreshAfterDeletion(scope: ProjectRequestScope, uploadRef: UploadRef): UploadReadAttempt {
     const current = state.read();
@@ -49,6 +48,9 @@ export function createUploadDirectoryController() {
       consumedCursors: accepted?.consumedCursors ?? [], cursor: undefined,
       removed: [...new Set([...(accepted?.removed ?? []), uploadRef])]
     };
+    return publishReadAttempt(attempt);
+  }
+  function publishReadAttempt(attempt: UploadReadAttempt): UploadReadAttempt {
     try {
       state.publish(attempt);
     } catch (cause) {
@@ -93,11 +95,12 @@ export function createUploadDirectoryController() {
       const previous = current.page.uploads.find(item => item.uploadRef === upload.uploadRef);
       if (previous !== undefined && previous.description === upload.description &&
         previous.finalizedAt === upload.finalizedAt && previous.contentHash === upload.contentHash) return;
+      const page = { ...current.page,
+        uploads: current.page.uploads.map(item => item === previous ? upload : item) };
       // A changed point observation supersedes an older list response, including unseen pages.
-      if (current.status === "running") return beginFirstPageRead(scope);
+      if (current.status === "running") return beginFirstPageRead(scope, page);
       if (previous === undefined) return;
-      state.publish({ ...current, page: { ...current.page,
-        uploads: current.page.uploads.map(item => item === previous ? upload : item) } });
+      state.publish({ ...current, page });
       return undefined;
     },
     // A mutation invalidates even an in-flight page; user refreshes still pass ordinary admission.

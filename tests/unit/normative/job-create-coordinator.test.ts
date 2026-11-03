@@ -215,7 +215,7 @@ function setup(
   let projectRefreshRunning = false;
   let analysisKindAdmitted = true;
   let selectedTarget: JobSelectionTarget | undefined;
-  const onRefreshEvent = vi.fn();
+  const onUpdateEvent = vi.fn();
   const reportCommitted = vi.fn();
   const reportIssue = vi.fn();
 
@@ -290,7 +290,7 @@ function setup(
     },
     automaticallyReadCommittedJob:
       options.automaticallyReadCommittedJob ?? false,
-    onRefreshEvent,
+    onUpdateEvent,
     reportCommitted,
     reportIssue
   });
@@ -306,7 +306,7 @@ function setup(
     applyCommittedJobSelection,
     armTabLocalRecovery,
     reportIssue,
-    onRefreshEvent,
+    onUpdateEvent,
     cancelJobCreate,
     beginJobCreate,
     cancelJobCreateRead,
@@ -701,7 +701,7 @@ describe("Job-create coordinator", () => {
     if (candidate.tag !== "editing") throw new Error("Expected editing workflow.");
     test.coordinator.submit(candidate);
     await vi.waitFor(() => expect(controller.read().workflow.tag).toBe("committed"));
-    expect(test.onRefreshEvent).not.toHaveBeenCalled();
+    expect(test.onUpdateEvent).not.toHaveBeenCalled();
     expect(test.runJobRead).not.toHaveBeenCalled();
   });
 
@@ -721,7 +721,7 @@ describe("Job-create coordinator", () => {
         SCOPE,
         undefined
       ));
-    expect(test.onRefreshEvent).toHaveBeenCalledExactlyOnceWith({ kind: "job-submitted", target: jobSelectionTarget(SCOPE, JOB) });
+    expect(test.onUpdateEvent).toHaveBeenCalledExactlyOnceWith({ kind: "job-submitted", target: jobSelectionTarget(SCOPE, JOB) });
     expect(controller.read().workflow).toMatchObject({
       tag: "committed",
       jobRead: { status: "succeeded" }
@@ -770,8 +770,8 @@ describe("Job-create coordinator", () => {
     const candidate = controller.read().workflow;
     if (candidate.tag !== "committed") throw new Error("Expected committed workflow.");
     test.coordinator.readCommitted(candidate);
-    await vi.waitFor(() => expect(test.onRefreshEvent).toHaveBeenCalledOnce());
-    expect(test.onRefreshEvent.mock.calls[0]![0].target).not.toBe(replacement);
+    await vi.waitFor(() => expect(test.onUpdateEvent).toHaveBeenCalledOnce());
+    expect(test.onUpdateEvent.mock.calls[0]![0].target).not.toBe(replacement);
     unsubscribe();
   });
 
@@ -790,7 +790,7 @@ describe("Job-create coordinator", () => {
       tag: "committed",
       jobRead: { status: "succeeded" }
     }));
-    expect(test.onRefreshEvent).not.toHaveBeenCalled();
+    expect(test.onUpdateEvent).not.toHaveBeenCalled();
   });
 
   it("automatically reads a committed Job and retries an honest read failure", async () => {
@@ -818,7 +818,7 @@ describe("Job-create coordinator", () => {
     await vi.waitFor(() => expect(test.applyCommittedJobSelection)
       .toHaveBeenCalledOnce());
     expect(test.runJobRead).toHaveBeenCalledTimes(2);
-    expect(test.onRefreshEvent).toHaveBeenCalledOnce();
+    expect(test.onUpdateEvent).toHaveBeenCalledOnce();
     expect(controller.read().workflow).toMatchObject({
       tag: "committed",
       jobRead: { status: "succeeded" }

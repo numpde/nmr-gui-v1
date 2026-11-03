@@ -33,8 +33,8 @@ function fixture(overrides: Partial<Ports> = {}) {
     readScope: () => scope, readCredential: () => credential, credentialIsUsable: () => true,
     readApiClient: () => createApiClient({ nmrApiOrigin: scope.apiOrigin }),
     readSelected: () => ({ status: "success", target, upload }),
-    acceptMetadata: vi.fn(), requireRefresh: vi.fn(),
-    blocked: () => false, armTabLocalRecovery: vi.fn(), refreshUploads: vi.fn(), reportOutcome: vi.fn(),
+    onUpdateEvent: vi.fn(), requireRefresh: vi.fn(),
+    blocked: () => false, armTabLocalRecovery: vi.fn(), reportOutcome: vi.fn(),
     runUploadDescriptionUpdate: vi.fn<Ports["runUploadDescriptionUpdate"]>(async () => ({ status: "success", httpStatus: 200, response: { ...upload, description: "changed" } })), ...overrides
   };
   return { ports, controller, coordinator: createUploadDescriptionCoordinator(ports) };
@@ -47,14 +47,12 @@ function deferred<T>() {
 }
 
 
-it("saves one description and applies confirmed metadata before refreshing", async () => {
+it("saves one description and reports confirmed metadata to the shared policy", async () => {
   const f = fixture();
   f.coordinator.save(target, "changed"); f.coordinator.save(target, "changed");
   await vi.waitFor(() => expect(f.controller.read().status).toBe("idle"));
   expect(f.ports.runUploadDescriptionUpdate).toHaveBeenCalledTimes(1);
-  expect(f.ports.acceptMetadata).toHaveBeenCalledWith(target, expect.objectContaining({ description: "changed" }));
-  expect(f.ports.refreshUploads).toHaveBeenCalledTimes(1);
-  expect(f.ports.refreshUploads).toHaveBeenCalledWith(scope);
+  expect(f.ports.onUpdateEvent).toHaveBeenCalledExactlyOnceWith({ kind: "upload-description-saved", target, upload: expect.objectContaining({ description: "changed" }) });
   expect(f.ports.armTabLocalRecovery).toHaveBeenCalledTimes(1);
 });
 it("never retries an uncertain replacement until metadata has been read", async () => {
@@ -65,7 +63,16 @@ it("never retries an uncertain replacement until metadata has been read", async 
   if (uncertain.status !== "unconfirmed") throw new Error("Expected recovery");
   f.coordinator.save(target, "changed");
   expect(f.ports.runUploadDescriptionUpdate).toHaveBeenCalledTimes(1);
-  expect(f.ports.acceptMetadata).not.toHaveBeenCalled();
+  expect(f.ports.onUpdateEvent).not.toHaveBeenCalled();
+});
+
+it("reports the confirmed save honestly if updating its views throws", async () => {
+  const f = fixture({ onUpdateEvent: () => { throw new Error("View failed"); } });
+  f.coordinator.save(target, "changed");
+  await vi.waitFor(() => expect(f.ports.reportOutcome).toHaveBeenCalledWith(
+    expect.stringContaining("Description saved, but"), "error"));
+  expect(f.controller.read().status).toBe("idle");
+  expect(f.ports.runUploadDescriptionUpdate).toHaveBeenCalledOnce();
 });
 it("does not send if deletion starts during signing", async () => {
   const gate = deferred<void>();
@@ -89,7 +96,7 @@ it("hands the original signed PATCH through the real transport boundary", async 
   f.coordinator.save(target, "changed");
   await vi.waitFor(() => expect(f.controller.read().status).toBe("idle"));
   expect(fetch).toHaveBeenCalledOnce();
-  expect(f.ports.acceptMetadata).toHaveBeenCalledWith(target, expect.objectContaining({ description: "changed" }));
+  expect(f.ports.onUpdateEvent).toHaveBeenCalledExactlyOnceWith({ kind: "upload-description-saved", target, upload: expect.objectContaining({ description: "changed" }) });
 });
 
 it("invalidates retained metadata before forgetting an uncertain replacement", async () => {

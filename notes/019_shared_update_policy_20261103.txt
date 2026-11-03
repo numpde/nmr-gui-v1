@@ -1,0 +1,52 @@
+High-value additions to the shared update policy
+
+Provider-selection commits can start new Job work. Route effective changes to
+the existing Attempt watch, then use the existing Attempt-to-Result edge. Do
+not add a direct provider-to-Result trigger or gate observation on a potentially
+stale local Job state. Capture selected-target identity before confirmation
+publishes, so reentrant navigation cannot transfer the old action.
+
+Before this change, Upload description commits updated selected details and requested a list
+refresh, leaving directory metadata stale if selection changed or that read
+fails. Route the confirmed metadata through the same executable policy and
+existing directory reconciliation owner. Merge visible rows before replacing
+an older in-flight list, retaining confirmed metadata if replacement fails.
+Do not invent off-page membership or discard local description drafts.
+
+Workshop compared Job-description repair with Upload-description repair. Job
+description already reconciles returned snapshots; its separate pending-list
+race is larger. Prioritize the directly evidenced Upload gap and provider work.
+
+Extend and rename the existing policy to workspace-update-policy; remove the
+watch-only names rather than introduce another registry or compatibility alias.
+The declaration owns event routing, controllers own accepted facts, and the
+existing refresh resource remains the only watch timer owner. Accounting stays
+excluded. Use fake semantic-producer, policy, directory and no-feedback tests.
+
+Implemented: one typed event-to-handler declaration routes all existing watch
+events plus provider changes and Upload description commits. No watch-only
+alias or second registry remains. Upload metadata is reconciled before replacing
+an older list; ordinary settled lists need no extra request. Off-page rows are
+not invented. Scope is checked again after synchronous directory publication.
+
+Independent audits found and corrected two related publication-failure cases:
+both views must receive the confirmed facts independently, and an unstarted
+replacement must not remain running. Shared directory publication recovery
+preserves confirmed metadata and newer reentrant reads. Exact cancellation
+retires the older signed request even if replacement publication fails.
+
+Gaps deliberately retained: Job description reconciliation during a pending
+Job-list read; stale Job Upload membership after Upload deletion; the broader
+migration of other action consequences into this policy. This change does not
+claim the whole inventory in note 017 is implemented. No deployment is included.
+
+Validation: the new pending-directory assertion failed before its owner change.
+Final make tests/unit DOCKER_CONTEXT=nmr-app typechecks and reports 3222 passed,
+with the same 16 unrelated baseline failures documented in note 018. All 99
+tests across the eight changed suites pass; existing description-draft tests
+also pass. Mixed Upload events participate in the generated no-feedback test.
+Independent recheck found no remaining actionable issues within this slice.
+
+Repository validation: make tests/repo-checks DOCKER_CONTEXT=nmr-app completed
+the lifecycle fixtures and generated-contract check; 170 passed and the same
+6 baseline failures listed in note 018 remain. No new repository-check failure.

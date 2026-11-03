@@ -1,10 +1,10 @@
+import type { WorkspaceUpdateEvent } from "../workspace-update-policy";
 import { uploadDescriptionIssue } from "../upload-description-input";
 import type { Rfc9421SignedRequest } from "../../../auth/rfc9421-signing";
 /** Signs one explicit description replacement and retains uncertainty after handoff. */
 import type { ApiClient } from "../../../api/client";
 import { buildUploadReadUrl } from "../../../api/upload-read";
 import type { runUploadDescriptionUpdate, UploadDescriptionUpdateResult } from "../../../api/upload-description-update";
-import type { UploadMetadata } from "../../../api/upload-metadata";
 import type { AdmittedSigningCredential } from "../credential-session-controller";
 import { sameProjectRequestScope, type ProjectRequestScope } from "../project-request-scope";
 import { sameUploadTarget, type SelectedUploadState, type SelectedUploadTarget } from "../selected-upload-state";
@@ -26,8 +26,8 @@ export function createUploadDescriptionCoordinator(ports: Readonly<{
   readApiClient: () => ApiClient; blocked: (target: SelectedUploadTarget) => boolean;
   armTabLocalRecovery: () => void;
   requireRefresh: (target: SelectedUploadTarget) => void;
-  acceptMetadata: (target: SelectedUploadTarget, upload: UploadMetadata) => void;
-  refreshUploads: (scope: ProjectRequestScope) => void; reportOutcome: (message: string, tone: "success" | "error") => void;
+  onUpdateEvent: (event: WorkspaceUpdateEvent) => void;
+  reportOutcome: (message: string, tone: "success" | "error") => void;
 }>) {
   const { controller, signedRequests } = ports;
   function credentialFor(target: SelectedUploadTarget) {
@@ -78,14 +78,13 @@ export function createUploadDescriptionCoordinator(ports: Readonly<{
       if (!controller.owns(attempt) || !signedRequests.isCurrent(request)) return;
       if (result.status !== "success") result = { ...result, message: redactText(result.message, secrets) };
       controller.settle(attempt, result);
-      if (result.status === "success") ports.acceptMetadata(attempt.target, result.response);
       try {
         signedRequests.publishSettlement({ ...snapshot, ...developerSnapshotFromSignedJsonMutation(result, secrets) }, request);
       } finally {
         if (result.status === "success") {
-          try { ports.refreshUploads(attempt.target.scope); }
+          try { ports.onUpdateEvent({ kind: "upload-description-saved", target: attempt.target, upload: result.response }); }
           catch {
-            ports.reportOutcome(`Upload ${attempt.target.uploadRef}: Description saved, but the Uploads list could not refresh.`, "error");
+            ports.reportOutcome(`Upload ${attempt.target.uploadRef}: Description saved, but the Upload views could not update. Refresh Uploads.`, "error");
             return;
           }
           ports.reportOutcome(`Upload ${attempt.target.uploadRef}: Description saved.`, "success");

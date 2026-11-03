@@ -99,10 +99,15 @@ export function createUploadListReadCoordinator(ports: Readonly<{
   return {
     read, refresh,
     observeMetadata: (target: SelectedUploadTarget, upload: UploadMetadata) => {
-      const attempt = ports.controller.observeMetadata(target.scope, upload);
+      const cancelPrevious = ports.signedRequests.captureCancellation("upload-list");
+      let attempt: UploadReadAttempt | undefined;
+      try { attempt = ports.controller.observeMetadata(target.scope, upload); }
+      catch (cause) { cancelPrevious(); throw cause; }
       if (attempt === undefined) return;
+      if (!ports.controller.ownsRead(attempt, ports.readScope())) { cancelPrevious(); return; }
       const credential = ports.readCredential();
       if (credential === null || !ports.credentialIsUsable(credential, target.scope.apiOrigin)) {
+        cancelPrevious();
         ports.controller.completeRead(attempt, ports.readScope(), {
           status: "invalid", message: "Could not refresh Uploads with the current credential. Check the credential and refresh Uploads."
         });

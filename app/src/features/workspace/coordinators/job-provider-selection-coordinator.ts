@@ -1,3 +1,6 @@
+import type { JobUpdateEvent } from "../workspace-update-policy";
+import type { JobSelectionTarget } from "../job-request-scope";
+import { sameResourceValue } from "../resource-observation";
 import type { ApiClient } from "../../../api/client";
 import { problemSummary } from "../../../api/problem-response";
 import type { ProviderRef } from "../../../api/provider-ref";
@@ -152,6 +155,8 @@ export type JobProviderSelectionCoordinatorPorts = Readonly<{
   runJobProviderSelectionUpdate: ProviderSelectionUpdateRunner;
   armTabLocalRecovery: () => void;
   reportCommitted: () => void;
+  readSelectedJobTarget: () => JobSelectionTarget | undefined;
+  onUpdateEvent: (event: JobUpdateEvent) => void;
   reportDefinitiveFailure: (message: string) => void;
   readCredentialAuthority: () => Readonly<{
     credential: ImportedSigningCredential | null;
@@ -255,9 +260,10 @@ export function createJobProviderSelectionCoordinator(
 
   function confirm(candidate: Preview): boolean {
     if (ports.readSelectionEditDisabledReason() !== undefined) return false;
+    const target = ports.readSelectedJobTarget();
     const preparing = controller.confirmPreview(candidate);
     if (preparing === undefined) return false;
-    void executeUpdate(preparing);
+    void executeUpdate(preparing, target);
     return true;
   }
 
@@ -338,7 +344,7 @@ export function createJobProviderSelectionCoordinator(
     });
   }
 
-  async function executeUpdate(preparing: Preparing): Promise<void> {
+  async function executeUpdate(preparing: Preparing, target: JobSelectionTarget | undefined): Promise<void> {
     const authority = readCredentialAuthority();
     const credential = authority.credential;
     const apiClient = readApiClient();
@@ -459,6 +465,9 @@ export function createJobProviderSelectionCoordinator(
       };
       if (!signedRequests.publishUpdateSettlement(settlement, request)) return;
       if (settled.status === "committed") {
+        if (target !== undefined && !sameResourceValue(running.currentProviderRefs, settled.currentProviderRefs)) {
+          ports.onUpdateEvent({ kind: "job-providers-changed", target });
+        }
         ports.reportCommitted();
       } else if (settled.status === "rejected") {
         ports.reportDefinitiveFailure(settled.outcome.summary);
