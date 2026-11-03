@@ -153,6 +153,54 @@ checks one real chain: changed selected Upload details supersede an in-flight
 list, and the replacement list reconciles without requesting details again. It
 is not a complete check of all possible runtime cycles.
 
+Runtime cycle breaker
+---------------------
+
+A timeout on the refresh button cannot protect automatic coordinator follow-ups:
+those calls bypass the button, and its existing watch already expires. A global
+per-resource cooldown would also reject independent user actions and can drop a
+required post-mutation refresh. Carry a causal chain through the automatic
+dispatch path instead:
+
+* A distinct accepted navigation or confirmed mutation settlement starts a new
+  chain with its captured API/account/Project/Job scope and a fixed deadline.
+  Start the deadline at the accepted event, not at an earlier click whose
+  signing/network operation may be slow. A separately confirmed mutation is a
+  new root even while a watch is active; reads and ticks inherit their root.
+  Pass the chain explicitly across async settlements and dispatches; request
+  lease IDs are not causal identities.
+* Before dispatch, record the semantic effect and target in the chain. Reject
+  a repeat of the same effect and target in that chain, or an effect after the
+  deadline or a finite effect budget. Report the interruption without implying
+  a mutation failed or succeeded. Recording must precede the callback so even
+  synchronous A -> B -> A recursion is broken. Retriggering cannot extend the
+  original deadline; timeout alone would only slow an endless loop.
+* A new explicit action gets a fresh chain, even inside the prior chain's time
+  window. Scope changes make old effects inapplicable. An existing watch has a
+  separately bounded intent: its scheduled ticks and cursor continuation are
+  authorized as such, not treated as newly originating chains. HTTP retries and
+  pagination are attempts within an admitted effect, not new effects. Preserve
+  the legitimate detail-observation replacement of an older in-flight list:
+  allow the replacement for a newer causal observation/version, without making
+  duplicate or stale observations new roots. Its effect key must distinguish
+  an ordinary refresh from an authorized replacement and include the relevant
+  observation generation; repeated or stale observations cannot manufacture
+  new replacement generations indefinitely.
+* This guard is effective only after all automatic follow-ups and their async
+  continuations use the shared boundary. Those currently include context-change
+  follow-ups, selected-Job loads, Upload mutation refreshes, and selected-Upload
+  detail/list reconciliation. Migrate the real paths and remove bypasses;
+  putting an unused guard in front of the manual watch is not sufficient.
+
+Test synchronous and deferred A -> B -> A, a re-trigger after the fixed
+deadline, effect-budget exhaustion, distinct rapid user actions, scope changes,
+watch ticks, paginated reads, in-flight replacement, and cleanup. Verify the
+user can tell an automatic follow-up was interrupted and can manually refresh.
+Failure of the guard must leave an honest stale state and a usable explicit
+refresh; it must not leave a resource permanently running or unrecoverable.
+Static checks can reinforce the actual capability boundary, but a hand-written
+duplicate list of effect edges does not prove that runtime paths are covered.
+
 Design and implementation sequence
 ----------------------------------
 
