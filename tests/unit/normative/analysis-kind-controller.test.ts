@@ -46,6 +46,47 @@ function success(
 }
 
 describe("AnalysisKindController", () => {
+  it("keeps a newer read started during running-state publication", () => {
+    const controller = createAnalysisKindController();
+    let nested: AnalysisKindReadAttempt | undefined;
+    let changed = false;
+    controller.subscribe(() => {
+      if (!changed && controller.read().status === "running") {
+        changed = true;
+        controller.reset();
+        nested = controller.beginRead(SCOPE, refreshTarget(SCOPE));
+      }
+    });
+
+    const first = controller.beginRead(SCOPE, refreshTarget(SCOPE));
+
+    expect(first && controller.ownsRead(first, SCOPE)).toBe(false);
+    expect(nested && controller.ownsRead(nested, SCOPE)).toBe(true);
+    expect(nested && controller.completeRead(nested, success([kind()]), {
+      currentScope: SCOPE, selectedAnalysisKindRef: null, allowSelectionChange: true
+    })).toBeDefined();
+  });
+
+  it("keeps a newer read started during settlement publication", () => {
+    const controller = createAnalysisKindController();
+    const first = controller.beginRead(SCOPE, refreshTarget(SCOPE))!;
+    let nested: AnalysisKindReadAttempt | undefined;
+    controller.subscribe(() => {
+      if (controller.read().status === "success" && nested === undefined) {
+        nested = controller.beginRead(SCOPE, refreshTarget(SCOPE));
+      }
+    });
+
+    controller.completeRead(first, success([kind()]), {
+      currentScope: SCOPE, selectedAnalysisKindRef: null, allowSelectionChange: true
+    });
+
+    expect(nested && controller.ownsRead(nested, SCOPE)).toBe(true);
+    expect(nested && controller.completeRead(nested, success([kind()]), {
+      currentScope: SCOPE, selectedAnalysisKindRef: null, allowSelectionChange: true
+    })).toBeDefined();
+  });
+
   it("does not carry refresh recency into another Project scope", () => {
     const controller = createAnalysisKindController({
       status: "success",

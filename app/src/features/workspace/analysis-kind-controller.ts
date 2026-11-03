@@ -131,9 +131,9 @@ export function createAnalysisKindController(
         running
       });
       started = attempt;
+      activeAttempt = attempt;
       return running;
     });
-    if (started !== undefined) activeAttempt = started;
     return started;
   };
 
@@ -230,9 +230,9 @@ export function createAnalysisKindController(
           rejection: update.rejection,
           selectionRecommendation
         });
+      activeAttempt = undefined;
       return discovery;
     });
-    if (settled !== undefined) activeAttempt = undefined;
     return settled;
   };
 
