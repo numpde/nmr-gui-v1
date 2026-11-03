@@ -22,7 +22,7 @@ export type SelectedJobLoadPorts = Readonly<{
 }>;
 
 export function selectedJobLoadEffect(scope: JobRequestScope, candidate: SelectedJob | null): AutomaticEffect {
-  return ["selected-job-load", scope.jobRef, candidate?.snapshot ?? null];
+  return ["selected-job-load", scope.jobRef, candidate?.observation ?? null, candidate?.snapshot ?? null];
 }
 
 export function startSelectedJobLoad(ports: SelectedJobLoadPorts): void {

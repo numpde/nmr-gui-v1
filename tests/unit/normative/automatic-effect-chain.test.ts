@@ -4,6 +4,31 @@ import { createAutomaticEffectChain, type AutomaticEffectChain } from "../../../
 const scope = { apiOrigin: "https://api.example.test", principalRef: "principal:one", projectRef: "project:one", credentialRevision: 1 };
 
 describe("automatic effect chains", () => {
+  it("retains a narrower Job authority through asynchronous descendants", async () => {
+    let job = "a";
+    const blocked = vi.fn();
+    const chain = createAutomaticEffectChain({ scope, readScope: () => scope, now: () => 0, reportBlocked: blocked });
+    const narrowed = chain.narrow(() => job === "a");
+    const later = vi.fn();
+    narrowed.dispatch("read", child => {
+      job = "b";
+      void Promise.resolve().then(() => child.dispatch("later", later));
+    });
+    await Promise.resolve();
+    expect(later).not.toHaveBeenCalled();
+    expect(blocked).toHaveBeenCalledWith("scope-changed");
+  });
+
+  it("does not let a stale narrowed branch stop a valid sibling", () => {
+    const blocked = vi.fn();
+    const chain = createAutomaticEffectChain({ scope, readScope: () => scope, now: () => 0, reportBlocked: blocked });
+    const valid = vi.fn();
+    chain.narrow(() => false).dispatch("old", vi.fn());
+    chain.dispatch("valid", valid);
+    expect(valid).toHaveBeenCalledOnce();
+    expect(blocked).toHaveBeenCalledWith("scope-changed");
+  });
+
   it("allows independent branches to converge without suppressing a later sibling", () => {
     const blocked = vi.fn();
     const chain = createAutomaticEffectChain({ scope, readScope: () => scope, now: () => 0, reportBlocked: blocked });
@@ -164,6 +189,24 @@ describe("automatic effect chains", () => {
     expect(blocked).toHaveBeenCalledWith("expired");
     makeChain().dispatch("a", effect);
     expect(effect).toHaveBeenCalledTimes(2);
+  });
+
+  it("allows a required first effect after the window while still blocking feedback", () => {
+    let now = 0;
+    const blocked = vi.fn();
+    const chain = createAutomaticEffectChain({ scope, readScope: () => scope, now: () => now, reportBlocked: blocked });
+    const firstLoad = vi.fn();
+    const repeated = vi.fn();
+    chain.dispatch("job-list", list => {
+      now = 60_000;
+      list.dispatchRequired("selected-job", job => {
+        firstLoad();
+        job.dispatchRequired("job-list", repeated);
+      });
+    });
+    expect(firstLoad).toHaveBeenCalledOnce();
+    expect(repeated).not.toHaveBeenCalled();
+    expect(blocked).toHaveBeenCalledWith("duplicate");
   });
 
   it("rejects old scope and bounds the number of distinct automatic effects", () => {

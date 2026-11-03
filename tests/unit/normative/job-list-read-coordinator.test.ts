@@ -18,10 +18,12 @@ import { createJobDirectoryController } from "../../../src/features/workspace/jo
 import type { JobDescriptionUpdateState } from "../../../src/features/workspace/job-description-update-state";
 import type { JobListState } from "../../../src/features/workspace/job-list-state";
 import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
+import type { ProjectSelectionTarget } from "../../../src/features/workspace/project-discovery-state";
 import { createSignedRequestRuntime } from "../../../src/features/workspace/signed-request-runtime";
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
 import { testJobListCursor } from "../helpers/list-cursor-token";
 import { principalRef, projectRef } from "../helpers/public-api-refs";
+import { createAutomaticEffectChain, jobListEffect } from "../../../src/features/workspace/automatic-effect-chain";
 
 const scope = {
   apiOrigin: "https://api.example.test",
@@ -63,7 +65,9 @@ function createHarness(options: Readonly<{
   rejectSemanticAdmission?: boolean;
   initialList?: JobListState;
   descriptionUpdate?: JobDescriptionUpdateState;
+  onSettlement?: () => void;
 }> = {}) {
+  let selection = {} as ProjectSelectionTarget;
   const controller = createJobDirectoryController({
     list: options.initialList ?? { status: "idle" },
     createdJobs: [],
@@ -94,7 +98,11 @@ function createHarness(options: Readonly<{
     controller: {
       beginListRead,
       ownsListRead: controller.ownsListRead,
-      completeListRead: controller.completeListRead
+      completeListRead: (...args: Parameters<typeof controller.completeListRead>) => {
+        const result = controller.completeListRead(...args);
+        if (options.onSettlement) { selection = {} as ProjectSelectionTarget; options.onSettlement(); }
+        return result;
+      }
     },
     requests: { begin, executeRead },
     signedRequestPreparer: { sign },
@@ -103,6 +111,7 @@ function createHarness(options: Readonly<{
     readJobDescriptionUpdate: () =>
       options.descriptionUpdate ?? { status: "idle" as const },
     readCurrentProjectScope: () => scope,
+    readProjectSelection: () => selection,
     readCredential: () => credential,
     readApiClient: () => createApiClient({ nmrApiOrigin: scope.apiOrigin }),
     credentialIsUsable: () => true,
@@ -121,6 +130,25 @@ function createHarness(options: Readonly<{
 }
 
 describe("Job-list read coordinator", () => {
+  it("drops old settlement consequences when the Project selection changes during publication", async () => {
+    const settled = vi.fn();
+    const harness = createHarness({ onSettlement: settled });
+    harness.coordinator.refresh();
+    await vi.waitFor(() => expect(settled).toHaveBeenCalledOnce());
+    expect(harness.applyJobListSettlement).not.toHaveBeenCalled();
+  });
+
+  it("blocks an automatic list feedback before admission but allows a fresh manual refresh", async () => {
+    const harness = createHarness();
+    const blocked = vi.fn();
+    const chain = createAutomaticEffectChain({ scope, readScope: () => scope, now: () => 0, reportBlocked: blocked });
+    chain.dispatch(jobListEffect(scope.projectRef), child => harness.coordinator.refreshAutomatic(child));
+    expect(harness.beginListRead).not.toHaveBeenCalled();
+    expect(blocked).toHaveBeenCalledWith("duplicate");
+    harness.coordinator.refresh();
+    await vi.waitFor(() => expect(harness.runJobList).toHaveBeenCalledOnce());
+  });
+
   it("constructs without reading state or allocating effects", () => {
     const harness = createHarness();
     expect(Object.isFrozen(harness.coordinator)).toBe(true);

@@ -61,7 +61,7 @@ export type JobDirectoryConsequenceExecutor = Readonly<{
   applyCommittedDeletion: (
     committed: Extract<JobDeletionState, { status: "committed" }>
   ) => void;
-  applyJobListSettlement: (consequence: JobListReadSettlement) => void;
+  applyJobListSettlement: (consequence: JobListReadSettlement, chain?: AutomaticEffectChain) => void;
 }>;
 
 export type CommittedJobSelectionOutcome =
@@ -93,6 +93,7 @@ export type JobDirectoryConsequenceExecutorPorts = Readonly<{
     ) => unknown;
   }>;
   readCurrentProjectScope: () => ProjectRequestScope | undefined;
+  readSelectedJobState: () => JobDirectorySelectionChange["current"];
   readSelectedJobTarget: () => JobSelectionTarget | undefined;
   jobSelectionChangeAllowed: () => boolean;
   readJobCreate: () => JobCreateWorkflow;
@@ -108,24 +109,43 @@ export function createJobDirectoryConsequenceExecutor(
   ports: JobDirectoryConsequenceExecutorPorts
 ): JobDirectoryConsequenceExecutor {
   function applySelectionChange(change: JobDirectorySelectionChange, chain?: AutomaticEffectChain): void {
+    if (chain !== undefined && !chain.scopeIsCurrent()) return;
+    if (chain !== undefined && change.enteredConflict && ports.readSelectedJobState() !== change.current) return;
+    let activeChain = chain;
+    if (chain !== undefined && (change.targetChanged || change.enteredConflict || change.detailReadInvalidated)) {
+      const expected = change.current?.target ?? change.detailCandidate?.target;
+      const targetIsCurrent = () => {
+        const actual = ports.readSelectedJobTarget();
+        return actual === expected;
+      };
+      if (!targetIsCurrent()) return;
+      activeChain = chain.narrow(targetIsCurrent);
+    }
     const plan = planSelectedJobChange({
       targetChanged: change.targetChanged,
       enteredConflict: change.enteredConflict,
       detailReadInvalidated: change.detailReadInvalidated,
       detailCandidate: change.detailCandidate
     });
-    if (chain !== undefined) {
+    if (activeChain !== undefined) {
       const load = plan.followUps.find(followUp => followUp.kind === "load-selected-job");
       if (load?.kind === "load-selected-job") {
         const selected = ports.readSelectedJobTarget();
+        const consequenceTarget = load.candidate?.target ?? change.current?.target;
+        if (consequenceTarget !== undefined && (selected === undefined || !sameJobSelectionTarget(consequenceTarget, selected))) return;
+        if (change.targetChanged && change.current === undefined && selected !== undefined) return;
         if (selected !== undefined) {
-          chain.dispatch(selectedJobLoadEffect(jobRequestScope(selected.scope, selected.selection), load.candidate),
+          const dispatch = change.targetChanged ? activeChain.dispatchRequired : activeChain.dispatch;
+          const admitted = dispatch(selectedJobLoadEffect(jobRequestScope(selected.scope, selected.selection), load.candidate),
             child => ports.executeContextTransition(plan, child));
+          if (!admitted && activeChain.scopeIsCurrent() && (change.targetChanged || change.enteredConflict)) {
+            ports.executeContextTransition({ ...plan, followUps: plan.followUps.filter(followUp => followUp !== load) }, activeChain);
+          }
           return;
         }
       }
     }
-    ports.executeContextTransition(plan, chain);
+    ports.executeContextTransition(plan, activeChain);
   }
 
   function applyVerifiedJobSnapshot(
@@ -235,8 +255,10 @@ export function createJobDirectoryConsequenceExecutor(
   function applyJobListSettlement({
     scope,
     settlement
-  }: JobListReadSettlement): void {
-    applySelectionChange(settlement.selection);
+  }: JobListReadSettlement, chain?: AutomaticEffectChain): void {
+    if (chain !== undefined && !chain.scopeIsCurrent()) return;
+    applySelectionChange(settlement.selection, chain);
+    if (chain !== undefined && !chain.scopeIsCurrent()) return;
     if (ports.readJobList().status !== "success") return;
 
     const observedJobs = settlement.observedJobs;
@@ -254,6 +276,7 @@ export function createJobDirectoryConsequenceExecutor(
           observationScope(scope, observedJob.jobRef),
           observedJob.description
         );
+        if (chain !== undefined && !chain.scopeIsCurrent()) return;
       }
     }
 
@@ -262,14 +285,16 @@ export function createJobDirectoryConsequenceExecutor(
       observedJobs,
       settlement.fullRefreshComplete
     );
+    if (chain !== undefined && !chain.scopeIsCurrent()) return;
     for (const observedJob of observedJobs) {
       ports.stateUpdateController.observe(
         jobRequestScope(scope, observedJob.jobRef),
         observedJob
       );
+      if (chain !== undefined && !chain.scopeIsCurrent()) return;
     }
     const soleSelection = ports.controller.selectSoleCompleteJob();
-    if (soleSelection !== undefined) applySelectionChange(soleSelection);
+    if (soleSelection !== undefined) applySelectionChange(soleSelection, chain);
   }
 
   return Object.freeze({

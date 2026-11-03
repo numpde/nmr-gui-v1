@@ -20,6 +20,7 @@ import { createWorkspaceContextTransitionExecutor, type WorkspaceContextTransiti
 import type { JobSnapshot } from "../../../src/api/job-snapshot";
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
 import { jobSelectionTarget } from "../../../src/features/workspace/job-request-scope";
+import { createAutomaticEffectChain } from "../../../src/features/workspace/automatic-effect-chain";
 
 const PROJECT_SCOPE = {
   apiOrigin: "https://api.example",
@@ -74,6 +75,29 @@ function makeJobCreateWorkflow(): JobCreateScopeEditCandidate {
 }
 
 describe("workspace context transition executor", () => {
+  it("stops an old transition if cancellation changes the Project synchronously", () => {
+    let scope = PROJECT_SCOPE;
+    const chain = createAutomaticEffectChain({ scope: PROJECT_SCOPE, readScope: () => scope, now: () => 0, reportBlocked: vi.fn() });
+    const ports = makePorts({ cancelMany: vi.fn(() => { scope = { ...PROJECT_SCOPE, projectRef: projectRef("project:other") }; }) });
+    createWorkspaceContextTransitionExecutor(ports).execute({
+      requestOwners: ["job-read"], consequences: [{ kind: "reset-analysis-results" }], followUps: [{ kind: "refresh-jobs" }]
+    }, chain);
+    expect(ports.consequenceControllers.analysisResultController.reset).not.toHaveBeenCalled();
+    expect(ports.followUps.refreshJobs).not.toHaveBeenCalled();
+  });
+
+  it("passes the causal chain to the Job-list follow-up after context resets", () => {
+    const chain = createAutomaticEffectChain({ scope: PROJECT_SCOPE, readScope: () => PROJECT_SCOPE, now: () => 0, reportBlocked: vi.fn() });
+    const ports = makePorts();
+    const executor = createWorkspaceContextTransitionExecutor(ports);
+    executor.execute({
+      requestOwners: ["job-read"], consequences: [{ kind: "reset-analysis-results" }], followUps: [{ kind: "refresh-jobs" }]
+    }, chain);
+    expect(ports.cancelMany).toHaveBeenCalledOnce();
+    expect(ports.consequenceControllers.analysisResultController.reset).toHaveBeenCalledOnce();
+    expect(ports.followUps.refreshJobs).toHaveBeenCalledWith(chain);
+  });
+
   it("does nothing for empty no-op plans", () => {
     const plan: WorkspaceContextTransitionPlan = {
       requestOwners: [],

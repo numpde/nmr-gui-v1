@@ -3,7 +3,7 @@ import { jobSelectionEditDisabledReason } from "./job-selection-presentation";
 import { createProjectUsageController } from "./project-usage-controller";
 import { createProjectUsageReadCoordinator } from "./coordinators/project-usage-read-coordinator";
 import { createWorkspaceRefreshResources } from "./workspace-refresh-resources";
-import { createAutomaticEffectChain, type AutomaticEffectChain } from "./automatic-effect-chain";
+import { createAutomaticEffectChain, jobListEffect, type AutomaticEffectBlock, type AutomaticEffectChain } from "./automatic-effect-chain";
 import { type CredentialInvitation, CLOSED_INVITATION, subscribeWithoutInvitation } from "./credential-invitation";
 import { uploadDeletionIsBlocked, uploadDescriptionBlocksRead } from "./upload-operation-admission";
 import { useUploadDeletionController } from "./use-upload-deletion-controller";
@@ -753,6 +753,18 @@ export function Workspace({
       : selectedJobReadCoordinator.readExact(candidate, chain);
   }
 
+  function reportAutomaticRefreshBlocked(reason: AutomaticEffectBlock): void {
+    if (reason === "scope-changed") return;
+    enqueueOutcomeNotification({
+      message: reason === "duplicate"
+        ? "A repeated automatic refresh was stopped. Refresh the affected views if needed."
+        : reason === "expired"
+          ? "An automatic refresh was skipped because its refresh window expired. Refresh the affected views if needed."
+          : "Automatic refreshes were stopped after too many follow-ups. Refresh the affected views if needed.",
+      tone: "error"
+    });
+  }
+
   function refreshJobProviderSelection(): Promise<void> {
     const activity = selectedJobReadActivity();
     return activity.details || activity.uploads || activity.attempts || activity.results
@@ -833,28 +845,21 @@ export function Workspace({
       refreshAnalysisKinds: () =>
         directoryDiscoveryReadCoordinator.analysisKinds
           .refreshAfterProjectSelection(),
-      refreshJobs: () => jobListReadCoordinator.refresh(),
+      refreshJobs: (chain) => chain === undefined ? jobListReadCoordinator.refresh() : jobListReadCoordinator.refreshAutomatic(chain),
       refreshSelectedAnalysisProviders: () =>
         directoryDiscoveryReadCoordinator.analysisProviders.refresh(),
       loadSelectedJob: (candidate, existingChain) => {
         const scope = readCurrentJobScope();
-        const chain = existingChain ?? (scope === undefined ? undefined : createAutomaticEffectChain({
-          scope: { ...scope },
+        const projectScope = readCurrentProjectScope();
+        const projectSelectionAtStart = readProjectSelection();
+        const chain = existingChain ?? (projectScope === undefined ? undefined : createAutomaticEffectChain({
+          scope: { ...projectScope },
           readScope: () => {
-            const current = readCurrentJobScope();
+            const current = readCurrentProjectScope();
             return current === undefined ? undefined : { ...current };
           },
-          reportBlocked: (reason) => {
-            if (reason !== "scope-changed") enqueueOutcomeNotification({
-              message: reason === "duplicate"
-                ? "A repeated automatic Job reload was stopped. Refresh the affected Job views if needed."
-                : reason === "expired"
-                  ? "An automatic Job reload was skipped because its refresh window expired. Refresh the affected Job views if needed."
-                  : "Automatic Job reloads were stopped after too many follow-ups. Refresh the affected Job views if needed.",
-              tone: "error"
-            });
-          }
-        }));
+          reportBlocked: reportAutomaticRefreshBlocked
+        }).narrow(() => readProjectSelection() === projectSelectionAtStart));
         const start = (activeChain: AutomaticEffectChain | undefined) => startSelectedJobLoad({
           state: selectedJobOutputLoad.current,
           ...(activeChain === undefined ? {} : { chain: activeChain }),
@@ -894,6 +899,7 @@ export function Workspace({
         observe: jobStateUpdateController.observe
       },
       readCurrentProjectScope,
+      readSelectedJobState,
       readSelectedJobTarget: () => readSelectedJobState()?.target,
       readJobCreate,
       readJobList,
@@ -1418,11 +1424,28 @@ export function Workspace({
     readJobList,
     readJobDescriptionUpdate,
     readCurrentProjectScope,
+    readProjectSelection,
     readCredential: () => readCredentialSession().credential,
     readApiClient: () => apiClientRef.current,
     credentialIsUsable: credentialCanSign,
-    applyJobListSettlement:
-      jobDirectoryConsequenceExecutor.applyJobListSettlement
+    applyJobListSettlement: (consequence, existingChain) => {
+      if (existingChain !== undefined) {
+        jobDirectoryConsequenceExecutor.applyJobListSettlement(consequence, existingChain);
+        return;
+      }
+      const scope = consequence.scope;
+      const projectSelectionAtSettlement = readProjectSelection();
+      const chain = createAutomaticEffectChain({
+        scope: { ...scope },
+        readScope: () => {
+          const current = readCurrentProjectScope();
+          return current === undefined ? undefined : { ...current };
+        },
+        reportBlocked: reportAutomaticRefreshBlocked
+      }).narrow(() => readProjectSelection() === projectSelectionAtSettlement);
+      chain.dispatch(jobListEffect(scope.projectRef), child =>
+        jobDirectoryConsequenceExecutor.applyJobListSettlement(consequence, child));
+    }
   } satisfies JobListReadCoordinatorPorts);
   const projectReadCoordinator = createProjectReadCoordinator({
     controller: {

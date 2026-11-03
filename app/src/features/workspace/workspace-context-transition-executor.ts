@@ -23,7 +23,7 @@ import { jobOutcomeMessage, jobSubmissionOutcomeMessage, uploadOutcomeMessage } 
 
 export type WorkspaceContextTransitionExecutorPorts = Readonly<{
   reportIssue: (message: string) => void;
-  cancelMany: (owners: readonly SignedRequestOwner[]) => void;
+  cancelMany: (owners: readonly SignedRequestOwner[], isCurrent?: () => boolean) => void;
   readCurrentJobScope: () => JobRequestScope | undefined;
   readCurrentJobCreateWorkflow: () => JobCreateWorkflow;
   createJobSubmissionIdentity: () => JobCreateIdentity;
@@ -92,7 +92,7 @@ export type WorkspaceContextTransitionExecutorPorts = Readonly<{
   followUps: Readonly<{
     refreshUploads: () => void;
     refreshAnalysisKinds: () => void;
-    refreshJobs: () => void;
+    refreshJobs: (chain?: AutomaticEffectChain) => void;
     refreshSelectedAnalysisProviders: () => void;
     loadSelectedJob: (candidate: SelectedJob | null, chain?: AutomaticEffectChain) => void;
   }>;
@@ -263,10 +263,12 @@ function executeConsequence(
 
 function executeFollowUps(
   followUps: readonly WorkspaceContextFollowUp[],
-  followUpPorts: WorkspaceContextTransitionExecutorPorts["followUps"],
+  ports: WorkspaceContextTransitionExecutorPorts,
   chain?: AutomaticEffectChain
 ): void {
+  const followUpPorts = ports.followUps;
   for (const followUp of followUps) {
+    if (chain !== undefined && !chain.scopeIsCurrent()) return;
     if (followUp.kind === "refresh-analysis-kinds") {
       followUpPorts.refreshAnalysisKinds();
       continue;
@@ -276,7 +278,7 @@ function executeFollowUps(
       continue;
     }
     if (followUp.kind === "refresh-jobs") {
-      followUpPorts.refreshJobs();
+      followUpPorts.refreshJobs(chain);
       continue;
     }
     if (followUp.kind === "refresh-selected-analysis-providers") {
@@ -291,11 +293,14 @@ export function createWorkspaceContextTransitionExecutor(
   ports: WorkspaceContextTransitionExecutorPorts
 ): WorkspaceContextTransitionExecutor {
   function execute(plan: WorkspaceContextTransitionPlan, chain?: AutomaticEffectChain): void {
+    if (chain !== undefined && !chain.scopeIsCurrent()) return;
     if (plan.requestOwners.length > 0) {
-      ports.cancelMany(plan.requestOwners);
+      if (chain === undefined) ports.cancelMany(plan.requestOwners);
+      else ports.cancelMany(plan.requestOwners, chain.scopeIsCurrent);
     }
 
     for (const consequence of plan.consequences) {
+      if (chain !== undefined && !chain.scopeIsCurrent()) return;
       executeConsequence(
         consequence,
         ports,
@@ -303,7 +308,7 @@ export function createWorkspaceContextTransitionExecutor(
       );
     }
 
-    executeFollowUps(plan.followUps, ports.followUps, chain);
+    executeFollowUps(plan.followUps, ports, chain);
   }
 
   return Object.freeze({ execute });

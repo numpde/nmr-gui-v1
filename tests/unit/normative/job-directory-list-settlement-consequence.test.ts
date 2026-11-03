@@ -15,6 +15,7 @@ import type { JobListState } from "../../../src/features/workspace/job-list-stat
 import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
 import { jobSnapshot } from "../helpers/job-snapshot";
 import { principalRef, projectRef } from "../helpers/public-api-refs";
+import { createAutomaticEffectChain, type AutomaticEffectChain } from "../../../src/features/workspace/automatic-effect-chain";
 
 const SCOPE = Object.freeze({
   apiOrigin: "https://api.example.test",
@@ -113,6 +114,7 @@ function createHarness(
       selectSoleCompleteJob
     },
     readCurrentProjectScope: vi.fn(() => SCOPE),
+    readSelectedJobState: vi.fn(() => undefined),
     jobSelectionChangeAllowed: () => true,
     readSelectedJobTarget: vi.fn(() => {
       throw new Error("Selected Job is not read by list settlement.");
@@ -127,7 +129,8 @@ function createHarness(
   const consequence = createJobDirectoryConsequenceExecutor(ports);
   const apply = (
     observedJobs: readonly JobListItem[] = [OBSERVED_JOB],
-    fullRefreshComplete = true
+    fullRefreshComplete = true,
+    chain?: AutomaticEffectChain
   ) => consequence.applyJobListSettlement(Object.freeze({
     scope: SCOPE,
     settlement: Object.freeze({
@@ -136,7 +139,7 @@ function createHarness(
       fullRefreshComplete,
       selection: initialSelection
     })
-  }));
+  }), chain);
   return {
     consequence,
     apply,
@@ -156,6 +159,15 @@ function createHarness(
 }
 
 describe("Job-directory list-settlement consequence", () => {
+  it("keeps both selection consequences in the list read's causal chain", () => {
+    const harness = createHarness();
+    const chain = createAutomaticEffectChain({ scope: SCOPE, readScope: () => SCOPE, now: () => 0, reportBlocked: vi.fn() });
+    harness.apply([OBSERVED_JOB], true, chain);
+    expect(harness.executeContextTransition).toHaveBeenCalledTimes(2);
+    expect(harness.executeContextTransition.mock.calls[0]?.[1]).toBe(chain);
+    expect(harness.executeContextTransition.mock.calls[1]?.[1]).toBe(chain);
+  });
+
   it("constructs an inert frozen command boundary", () => {
     const harness = createHarness();
 

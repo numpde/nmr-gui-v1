@@ -1,6 +1,7 @@
 import { createResourcePageRevalidation, executeResourcePageRevalidation, type ResourceRevalidation } from "../resource-revalidation";
 import type { ReadRejection } from "../read-update";
 import type { ApiClient } from "../../../api/client";
+import { jobListEffect, type AutomaticEffectChain } from "../automatic-effect-chain";
 import {
   buildJobListUrl,
   JOB_LIST_MAX_ITEMS,
@@ -27,6 +28,7 @@ import {
 } from "../job-list-state";
 import { jobListReadAdmission } from "../job-list-read-admission";
 import type { ProjectRequestScope } from "../project-request-scope";
+import type { ProjectSelectionTarget } from "../project-discovery-state";
 import type { SignedBodylessInput } from "../signed-request-preparation";
 import { safeSignedActionError } from "../signed-action-error";
 import { discoveryFailureFromResult } from "../discovery-failure";
@@ -48,6 +50,7 @@ type JobListRequestRun = SignedRequestRun<"job-list">;
  */
 export type JobListReadCoordinator = Readonly<{
   refresh: () => void;
+  refreshAutomatic: (chain: AutomaticEffectChain) => void;
   continue: () => void;
 }>;
 
@@ -76,13 +79,14 @@ export type JobListReadCoordinatorPorts = Readonly<{
   readJobList: () => JobListState;
   readJobDescriptionUpdate: () => JobDescriptionUpdateState;
   readCurrentProjectScope: () => ProjectRequestScope | undefined;
+  readProjectSelection: () => ProjectSelectionTarget | undefined;
   readCredential: () => AdmittedSigningCredential | null;
   readApiClient: () => ApiClient;
   credentialIsUsable: (
     credential: AdmittedSigningCredential | null,
     apiOrigin: string
   ) => boolean;
-  applyJobListSettlement: (consequence: JobListReadSettlement) => void;
+  applyJobListSettlement: (consequence: JobListReadSettlement, chain?: AutomaticEffectChain) => void;
 }>;
 
 /** Build the Job-list commands from exact read, signing, and settlement ports. */
@@ -91,7 +95,8 @@ export function createJobListReadCoordinator(
 ): JobListReadCoordinator {
   // The controller admits the semantic attempt before the request runtime can
   // allocate a lease; its admitted running state is the cursor authority.
-  function startRead(target: JobListReadTarget, scope: ProjectRequestScope): void {
+  function startRead(target: JobListReadTarget, scope: ProjectRequestScope, chain?: AutomaticEffectChain): void {
+    const selectionAtStart = ports.readProjectSelection();
     const credential = ports.readCredential();
     const apiClient = ports.readApiClient();
     if (
@@ -162,7 +167,9 @@ export function createJobListReadCoordinator(
           if (settlement === undefined) {
             throw new Error("Job-list settlement lost its active read attempt.");
           }
-          ports.applyJobListSettlement(Object.freeze({ scope, settlement }));
+          if (ports.readProjectSelection() === selectionAtStart) {
+            ports.applyJobListSettlement(Object.freeze({ scope, settlement }), chain);
+          }
           return developerSnapshotFromReadUpdate(
             incoming,
             settlement.rejection ?? pageRejection,
@@ -196,6 +203,13 @@ export function createJobListReadCoordinator(
     }
   }
 
+  function refreshAutomatic(chain: AutomaticEffectChain): void {
+    const admission = jobListReadAdmission(ports.readJobList(), ports.readJobDescriptionUpdate(), ports.readCurrentProjectScope());
+    if (admission.status !== "ready") return;
+    chain.dispatch(jobListEffect(admission.scope.projectRef), child =>
+      startRead(refreshTarget(admission.scope), admission.scope, child));
+  }
+
   function continueList(): void {
     const currentList = ports.readJobList();
     const target = jobListPageTarget(currentList);
@@ -208,5 +222,5 @@ export function createJobListReadCoordinator(
     if (admission.status === "ready") startRead(target, admission.scope);
   }
 
-  return Object.freeze({ refresh, continue: continueList });
+  return Object.freeze({ refresh, refreshAutomatic, continue: continueList });
 }

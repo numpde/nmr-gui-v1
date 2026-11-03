@@ -135,8 +135,11 @@ export function createRequestLifetimeRegistry() {
     }
   }
 
-  function cancelMany(owners: readonly SignedRequestOwner[]) {
-    for (const owner of owners) cancel(owner);
+  function cancelMany(owners: readonly SignedRequestOwner[], isCurrent?: () => boolean) {
+    for (const owner of owners) {
+      if (isCurrent !== undefined && !isCurrent()) return;
+      cancel(owner);
+    }
   }
 
   function cancelAll() {

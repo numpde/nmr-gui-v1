@@ -57,7 +57,7 @@ export type SignedRequestRuntime = Readonly<{
   isCurrent: (request: SignedRequestRun<SignedRequestOwner>) => boolean;
   release: (request: SignedRequestRun<SignedRequestOwner>) => void;
   cancel: (owner: SignedRequestOwner) => void;
-  cancelMany: (owners: readonly SignedRequestOwner[]) => void;
+  cancelMany: (owners: readonly SignedRequestOwner[], isCurrent?: () => boolean) => void;
   cancelAll: () => void;
   publishHandoff: <Owner extends SignedRequestOwner>(
     snapshot: DeveloperSnapshot<Owner>,

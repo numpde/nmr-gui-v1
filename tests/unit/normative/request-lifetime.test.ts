@@ -70,6 +70,23 @@ describe("signed request lifetime registry", () => {
     expect(registry.isCurrent(resultList)).toBe(true);
   });
 
+  it("stops a cancellation batch when an abort changes its scope", () => {
+    const registry = createRequestLifetimeRegistry();
+    const first = registry.begin("job-list");
+    registry.begin("result-read");
+    let current = true;
+    let replacement: ReturnType<typeof registry.begin> | undefined;
+    first.signal.addEventListener("abort", () => {
+      current = false;
+      replacement = registry.begin("result-read");
+    });
+
+    registry.cancelMany(["job-list", "result-read"], () => current);
+
+    expect(replacement?.signal.aborted).toBe(false);
+    expect(replacement && registry.isCurrent(replacement)).toBe(true);
+  });
+
   it("cancels every declared signed request owner", () => {
     expect(Object.isFrozen(SIGNED_REQUEST_OWNERS)).toBe(true);
     const registry = createRequestLifetimeRegistry();

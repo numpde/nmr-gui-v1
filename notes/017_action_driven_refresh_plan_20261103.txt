@@ -62,11 +62,10 @@ Project usage is refreshed through the Project refresh/usage controls, not
 by these operation consequences. Project usage is outside this plan's automatic
 updates and cycles; retain its existing explicit refresh behavior.
 
-The Upload follow-up read port takes no scope and reads the current Project at
-invocation. Test delayed settlement across a Project switch; a consequence
-should carry and check the operation's captured scope. The port returns void:
-catching a synchronous exception does not establish that the asynchronous read
-succeeded. A pre-mutation resource read must not swallow a required follow-up.
+Upload mutation follow-up reads carry the operation's captured Project scope;
+the list coordinator checks it before starting a read and can supersede an
+older in-flight list. The port returns void: catching a synchronous exception
+does not establish that the asynchronous read succeeded.
 
 refreshable-resource.ts owns the current manual watch session: its refresh
 starts a 500 ms double-activation window; a watch runs at 10-second intervals
@@ -162,9 +161,10 @@ per-resource cooldown would also reject independent user actions and can drop a
 required post-mutation refresh. Carry a causal chain through the automatic
 dispatch path instead:
 
-Implementation status: selected-Job load re-triggers carry a bounded chain
-through the detail-read settlement and reject a repeated transition before its
-context effects. An admitted load is allowed to finish. Other automatic
+Implementation status: Job-list settlement and selected-Job loads carry a
+bounded chain through their follow-ups, rejecting repeated transitions before
+their context effects. An admitted load is allowed to finish, and a genuinely
+new Job selection may start its first load after the deadline. Other automatic
 coordinator paths do not yet carry this chain; this is not a global cycle
 breaker, and the inventory and completed end state above remain open.
 

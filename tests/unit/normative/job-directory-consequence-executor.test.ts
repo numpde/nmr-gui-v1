@@ -76,6 +76,7 @@ function ports(
     cancellationController: { reconcileListObservation: vi.fn() },
     stateUpdateController: { observe: vi.fn() },
     readCurrentProjectScope: unused,
+    readSelectedJobState: () => undefined,
     readSelectedJobTarget: () => undefined,
     jobSelectionChangeAllowed: () => true,
     readJobCreate: unused,
@@ -90,6 +91,132 @@ function ports(
 }
 
 describe("Job-directory consequence executor", () => {
+  it("does not apply an old transition after leaving and returning to the same Job", () => {
+    const selected = { target: jobSelectionTarget(SCOPE, SNAPSHOT.jobRef), snapshot: SNAPSHOT, observation: "current" as const };
+    const reselected = jobSelectionTarget(SCOPE, SNAPSHOT.jobRef);
+    const chain = createAutomaticEffectChain({ scope: SCOPE, readScope: () => SCOPE, now: () => 0, reportBlocked: vi.fn() });
+    const executeContextTransition = vi.fn();
+    const executor = createJobDirectoryConsequenceExecutor(ports({
+      readSelectedJobTarget: () => reselected, executeContextTransition
+    }));
+
+    executor.applySelectionChange({ ...CHANGE, current: selected, targetChanged: true }, chain);
+
+    expect(executeContextTransition).not.toHaveBeenCalled();
+  });
+
+  it("does not select a Job in a new Project after an observation changes scope", () => {
+    let currentScope = SCOPE;
+    const chain = createAutomaticEffectChain({ scope: SCOPE, readScope: () => currentScope, now: () => 0, reportBlocked: vi.fn() });
+    const selectSoleCompleteJob = vi.fn();
+    const executor = createJobDirectoryConsequenceExecutor(ports({
+      controller: { selectSoleCompleteJob },
+      readJobList: () => ({ status: "success", ...SCOPE, httpStatus: 200,
+        response: { schemaId: JOB_LIST_RESPONSE_SCHEMA_ID, projectRef: SCOPE.projectRef, jobs: [SNAPSHOT], nextCursor: null }, cursorHistory: [] }),
+      readJobDescriptionUpdate: () => ({ status: "idle" }),
+      stateUpdateController: { observe: () => { currentScope = { ...SCOPE, projectRef: projectRef("project:other") }; } }
+    }));
+    executor.applyJobListSettlement({ scope: SCOPE, settlement: {
+      rejection: null, observedJobs: [SNAPSHOT], fullRefreshComplete: true, selection: CHANGE
+    } }, chain);
+    expect(selectSoleCompleteJob).not.toHaveBeenCalled();
+  });
+
+  it("does not apply a stale conflict after another Job is selected", () => {
+    const selected = { target: jobSelectionTarget(SCOPE, SNAPSHOT.jobRef), snapshot: SNAPSHOT, observation: "conflicted" as const };
+    const other = jobSelectionTarget(SCOPE, requireJobRef("new Job", "job:other"));
+    const chain = createAutomaticEffectChain({ scope: SCOPE, readScope: () => SCOPE, now: () => 0, reportBlocked: vi.fn() });
+    const executeContextTransition = vi.fn();
+    const executor = createJobDirectoryConsequenceExecutor(ports({ readSelectedJobTarget: () => other, executeContextTransition }));
+    executor.applySelectionChange({ ...CHANGE, current: selected, enteredConflict: true }, chain);
+    expect(executeContextTransition).not.toHaveBeenCalled();
+  });
+
+  it("does not apply a stale conflict after the same Job has recovered", () => {
+    const selected = { target: jobSelectionTarget(SCOPE, SNAPSHOT.jobRef), snapshot: SNAPSHOT, observation: "conflicted" as const };
+    const recovered = { ...selected, observation: "current" as const };
+    const chain = createAutomaticEffectChain({ scope: SCOPE, readScope: () => SCOPE, now: () => 0, reportBlocked: vi.fn() });
+    const executeContextTransition = vi.fn();
+    const executor = createJobDirectoryConsequenceExecutor(ports({ readSelectedJobState: () => recovered, readSelectedJobTarget: () => recovered.target, executeContextTransition }));
+    executor.applySelectionChange({ ...CHANGE, current: selected, enteredConflict: true }, chain);
+    expect(executeContextTransition).not.toHaveBeenCalled();
+  });
+
+  it("does not reset the new Project if reporting a blocked reload changes scope", () => {
+    let currentScope = SCOPE;
+    const selected = { target: jobSelectionTarget(SCOPE, SNAPSHOT.jobRef), snapshot: SNAPSHOT, observation: "current" as const };
+    const chain = createAutomaticEffectChain({ scope: SCOPE, readScope: () => currentScope, now: () => 0,
+      reportBlocked: () => { currentScope = { ...SCOPE, projectRef: projectRef("project:other") }; } });
+    const executeContextTransition = vi.fn();
+    const executor = createJobDirectoryConsequenceExecutor(ports({ readSelectedJobTarget: () => selected.target, executeContextTransition }));
+    chain.dispatch(selectedJobLoadEffect({ ...SCOPE, jobRef: SNAPSHOT.jobRef }, selected), child =>
+      executor.applySelectionChange({ ...CHANGE, current: selected, targetChanged: true, detailCandidate: selected }, child));
+    expect(executeContextTransition).not.toHaveBeenCalled();
+  });
+
+  it("does not apply an old Project transition after the Project changes", () => {
+    const other = { ...SCOPE, projectRef: projectRef("project:other") };
+    const chain = createAutomaticEffectChain({ scope: SCOPE, readScope: () => other, now: () => 0, reportBlocked: vi.fn() });
+    const selected = { target: jobSelectionTarget(SCOPE, SNAPSHOT.jobRef), snapshot: SNAPSHOT, observation: "current" as const };
+    const executeContextTransition = vi.fn();
+    const executor = createJobDirectoryConsequenceExecutor(ports({ readSelectedJobTarget: () => selected.target, executeContextTransition }));
+    executor.applySelectionChange({ ...CHANGE, current: selected, targetChanged: true, detailCandidate: selected }, chain);
+    expect(executeContextTransition).not.toHaveBeenCalled();
+  });
+
+  it("does not apply a stale Job transition after another Job is selected", () => {
+    const selected = { target: jobSelectionTarget(SCOPE, SNAPSHOT.jobRef), snapshot: SNAPSHOT, observation: "current" as const };
+    const other = jobSelectionTarget(SCOPE, requireJobRef("new Job", "job:other"));
+    const chain = createAutomaticEffectChain({ scope: SCOPE, readScope: () => SCOPE, now: () => 0, reportBlocked: vi.fn() });
+    const executeContextTransition = vi.fn();
+    const executor = createJobDirectoryConsequenceExecutor(ports({ readSelectedJobTarget: () => other, executeContextTransition }));
+    executor.applySelectionChange({ ...CHANGE, current: selected, targetChanged: true, detailCandidate: selected }, chain);
+    expect(executeContextTransition).not.toHaveBeenCalled();
+  });
+
+  it("allows the first load for a newly selected Job after a slow list read", () => {
+    let now = 0;
+    const selected = { target: jobSelectionTarget(SCOPE, SNAPSHOT.jobRef), snapshot: SNAPSHOT, observation: "current" as const };
+    const chain = createAutomaticEffectChain({ scope: SCOPE, readScope: () => SCOPE, now: () => now, reportBlocked: vi.fn() });
+    const executeContextTransition = vi.fn();
+    const executor = createJobDirectoryConsequenceExecutor(ports({ readSelectedJobTarget: () => selected.target, executeContextTransition }));
+    chain.dispatch(["job-list", SCOPE.projectRef], child => {
+      now = 60_000;
+      executor.applySelectionChange({ ...CHANGE, current: selected, targetChanged: true, detailCandidate: selected }, child);
+    });
+    expect(executeContextTransition).toHaveBeenCalledOnce();
+    expect(executeContextTransition.mock.calls[0]?.[0].followUps).toEqual([{ kind: "load-selected-job", candidate: selected }]);
+  });
+
+  it("admits a different Job selected within the same Project chain", () => {
+    const firstScope = { ...SCOPE, jobRef: SNAPSHOT.jobRef };
+    const nextSnapshot = { ...SNAPSHOT, jobRef: requireJobRef("next Job", "job:next") };
+    const next = { target: jobSelectionTarget(SCOPE, nextSnapshot.jobRef), snapshot: nextSnapshot, observation: "current" as const };
+    const blocked = vi.fn();
+    const chain = createAutomaticEffectChain({ scope: SCOPE, readScope: () => SCOPE, now: () => 0, reportBlocked: blocked });
+    const executeContextTransition = vi.fn();
+    const executor = createJobDirectoryConsequenceExecutor(ports({ readSelectedJobTarget: () => next.target, executeContextTransition }));
+    chain.dispatch(selectedJobLoadEffect(firstScope, null), child =>
+      executor.applySelectionChange({ ...CHANGE, current: next, targetChanged: true, detailCandidate: next }, child));
+    expect(executeContextTransition).toHaveBeenCalledOnce();
+    expect(blocked).not.toHaveBeenCalled();
+  });
+
+  it("admits a current detail candidate after the same retained snapshot", () => {
+    const jobScope = { ...SCOPE, jobRef: SNAPSHOT.jobRef };
+    const retained = { target: jobSelectionTarget(SCOPE, SNAPSHOT.jobRef), snapshot: SNAPSHOT, observation: "retained" as const };
+    const current = { ...retained, observation: "current" as const };
+    const chain = createAutomaticEffectChain({ scope: jobScope, readScope: () => jobScope, now: () => 0, reportBlocked: vi.fn() });
+    const executeContextTransition = vi.fn();
+    const executor = createJobDirectoryConsequenceExecutor(ports({
+      readSelectedJobTarget: () => current.target, executeContextTransition
+    }));
+    chain.dispatch(selectedJobLoadEffect(jobScope, retained), child =>
+      executor.applySelectionChange({ ...CHANGE, detailReadInvalidated: true, detailCandidate: current }, child));
+    expect(executeContextTransition).toHaveBeenCalledOnce();
+    expect(executeContextTransition.mock.calls[0]?.[0].followUps).toEqual([{ kind: "load-selected-job", candidate: current }]);
+  });
+
   it("blocks an adversarial async re-trigger while the admitted load finishes", async () => {
     const jobScope = { ...SCOPE, jobRef: SNAPSHOT.jobRef };
     const selected = { target: jobSelectionTarget(SCOPE, SNAPSHOT.jobRef), snapshot: SNAPSHOT, observation: "current" as const };
@@ -118,16 +245,33 @@ describe("Job-directory consequence executor", () => {
 
   it("blocks a repeated automatic selection transition before it cancels or resets anything", () => {
     const jobScope = { ...SCOPE, jobRef: SNAPSHOT.jobRef };
+    const selected = { target: jobSelectionTarget(SCOPE, SNAPSHOT.jobRef), snapshot: SNAPSHOT, observation: "current" as const };
     const blocked = vi.fn();
     const chain = createAutomaticEffectChain({ scope: jobScope, readScope: () => jobScope, now: () => 0, reportBlocked: blocked });
     const executeContextTransition = vi.fn();
     const executor = createJobDirectoryConsequenceExecutor(ports({
-      readSelectedJobTarget: () => jobSelectionTarget(SCOPE, SNAPSHOT.jobRef), executeContextTransition
+      readSelectedJobTarget: () => selected.target, executeContextTransition
     }));
-    chain.dispatch(selectedJobLoadEffect(jobScope, null), child =>
-      executor.applySelectionChange({ ...CHANGE, targetChanged: true }, child));
+    chain.dispatch(selectedJobLoadEffect(jobScope, selected), child =>
+      executor.applySelectionChange({ ...CHANGE, detailReadInvalidated: true, detailCandidate: selected }, child));
     expect(executeContextTransition).not.toHaveBeenCalled();
     expect(blocked).toHaveBeenCalledWith("duplicate");
+  });
+
+  it("still resets old context when a genuine Job change has a blocked follow-up", () => {
+    const jobScope = { ...SCOPE, jobRef: SNAPSHOT.jobRef };
+    const selected = { target: jobSelectionTarget(SCOPE, SNAPSHOT.jobRef), snapshot: SNAPSHOT, observation: "current" as const };
+    const chain = createAutomaticEffectChain({ scope: jobScope, readScope: () => jobScope, now: () => 0, reportBlocked: vi.fn() });
+    const executeContextTransition = vi.fn();
+    const executor = createJobDirectoryConsequenceExecutor(ports({
+      readSelectedJobTarget: () => selected.target, executeContextTransition
+    }));
+    chain.dispatch(selectedJobLoadEffect(jobScope, null), child =>
+      executor.applySelectionChange({ ...CHANGE, current: selected, targetChanged: true }, child));
+    expect(executeContextTransition).toHaveBeenCalledOnce();
+    expect(executeContextTransition.mock.calls[0]?.[0]).toMatchObject({
+      requestOwners: expect.arrayContaining(["job-read"]), followUps: []
+    });
   });
 
   it("retains a created Job read without replacing a selection locked since the read began", () => {
