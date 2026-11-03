@@ -4350,6 +4350,44 @@ describe("Workspace credential and signed workflows", () => {
     }
   });
 
+  it("keeps the newest Analysis-kind provider read during reentrant selection", async () => {
+    const user = userEvent.setup();
+    let current: WorkspaceViewProps | undefined;
+    const CaptureView = forwardRef<CredentialImportViewHandle, WorkspaceViewProps>(function CaptureView(props, ref) {
+      current = props;
+      return <PanelWorkspaceView {...props} ref={ref} />;
+    });
+    const pending: Array<{ kind: string | null; signal: AbortSignal; finish: (result: AnalysisProviderListResult) => void }> = [];
+    const runAnalysisProviderList = vi.fn((request: Parameters<typeof import("../../../src/api/analysis-provider-list").runAnalysisProviderList>[0]) =>
+      new Promise<AnalysisProviderListResult>(finish => {
+        const kind = new URL(request.signedRequest.url).searchParams.get("analysis_kind_ref");
+        pending.push({ kind, signal: request.signal, finish });
+        if (kind === "first") request.signal.addEventListener("abort", () =>
+          current?.commands.projectScope.selectAnalysisKind(testAnalysisKindRef("newest")), { once: true });
+      }));
+    const runAnalysisKindList = vi.fn(async (): Promise<AnalysisKindListResult> => ({ status: "success", httpStatus: 200,
+      response: { schemaId: ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID, projectRef: testProjectRef("project:alpha"),
+        analysisKinds: ["first", "middle", "newest"].map(ref => ({ analysisKindRef: testAnalysisKindRef(ref), name: ref })), nextCursor: null } }));
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} view={CaptureView} workspacePorts={{ runAnalysisKindList, runAnalysisProviderList }} />);
+    try {
+      await enterReadyCredential(user);
+      await selectProjectScope(user);
+      await waitFor(() => expect(current?.snapshot.projectScope.analysisKindDiscovery.status).toBe("success"));
+      act(() => current?.commands.projectScope.selectAnalysisKind(testAnalysisKindRef("first")));
+      await waitFor(() => expect(pending.some(request => request.kind === "first")).toBe(true));
+      act(() => current?.commands.projectScope.selectAnalysisKind(testAnalysisKindRef("middle")));
+      await waitFor(() => expect(pending.some(request => request.kind === "newest")).toBe(true));
+      const newest = pending.find(request => request.kind === "newest");
+      expect(pending.filter(request => request.kind === "newest")).toHaveLength(1);
+      expect(newest?.signal.aborted).toBe(false);
+      newest?.finish({ status: "success", httpStatus: 200, response: { providers: [], nextCursor: null } });
+      await waitFor(() => expect(current?.snapshot.analysisProvider.state).toMatchObject({ status: "success", analysisKindRef: "newest" }));
+      expect(current?.snapshot.projectScope.selectedAnalysisKindRef).toBe("newest");
+    } finally {
+      for (const request of pending) request.finish({ status: "success", httpStatus: 200, response: { providers: [], nextCursor: null } });
+    }
+  });
+
   it("loads an idle selected user's Projects without refreshing loaded data", async () => {
     const user = userEvent.setup();
     const runProjectList = vi.fn(async (): Promise<ProjectListResult> => ({

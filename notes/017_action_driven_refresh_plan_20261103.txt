@@ -169,6 +169,25 @@ new Job selection may start its first load after the deadline. Other automatic
 coordinator paths, including Analysis-kind and Upload reads, do not yet carry this chain; this is not a global cycle
 breaker, and the inventory and completed end state above remain open.
 
+Analysis-kind discovery accepts a recommendation only while the exact Project
+selection, Job-create workflow, and published discovery remain current. A
+synchronous edit to an unrelated draft field therefore suppresses that
+recommendation as well; a later refresh or explicit selection can choose the
+kind. The draft currently owns only the kind value, so it cannot distinguish
+that edit from selecting away and back. Do not add a second selection counter
+without establishing a single owner and proving the supported edit flows.
+The composed reentrant provider test verifies that the latest selection can
+settle; it does not prove every Analysis-kind transition is cycle-free.
+
+The intended selection authority is one immutable kind-selection value owned
+by the editable Job-create draft. Text edits preserve it; an actual kind change
+or a replacement draft creates a new value. Prepared Job-create attempts keep
+the scalar kind in their signed request evidence. The automatic recommendation
+and its provider transition must use this authority without copying it into a
+parallel counter, and must preserve unrelated text edits. Verify ordinary
+edits, A-to-B-to-A selection, draft replacement, provider refresh, and unchanged
+request bodies before treating that refactor as complete.
+
 Open request-lifetime gap: abort listeners can synchronously begin a newer
 request for the same owner while begin is replacing a lease. The current
 registry can then assign the same generation to both requests and overwrite the
