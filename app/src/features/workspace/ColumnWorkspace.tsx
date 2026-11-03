@@ -98,7 +98,7 @@ import { useIdentityColorKey } from "../../ui/identity-color-preference";
 import { ProviderInfo } from "./ProviderInfo";
 import { sameAnalysisProviderRequestScope } from "./analysis-provider-request-scope";
 import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
-import { sameProjectRequestScope } from "./project-request-scope";
+import { sameProjectRequestScope, type ProjectRequestScope } from "./project-request-scope";
 import { selectedJobDetailReadIsRunningFor } from "./selected-job-state";
 import { jobProviderSelectionEditIsActive } from "./job-provider-selection-workflow";
 import {
@@ -115,6 +115,7 @@ import {
   type ColumnProviderCard
 } from "./column-job-provider-selection";
 import { jobCreateHasUserDraft } from "./job-create-workflow";
+import type { DescriptionDrafts } from "./use-description-draft";
 import type { WorkspaceCommands, WorkspaceViewProps } from "./workspace-view";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import { InformationTooltip } from "./InformationTooltip";
@@ -578,7 +579,9 @@ function ColumnWorkspaceControls({
   setJobDetailsTarget: (target: ColumnJobDetailsTarget) => void;
   revealRelevantColumn: (intent: WorkspaceColumnNavigationIntent) => void;
 }>) {
+  const descriptionDrafts = useRef<DescriptionDrafts>(new Map()).current;
   const [uploadFormOpen, setUploadFormOpen] = useState(false);
+  const [uploadDraftScope, setUploadDraftScope] = useState<ProjectRequestScope>();
   const [uploadDetailsTarget, setUploadDetailsTarget] = useState<"selected" | "creation">("selected");
   const previousUploadTransfer = useRef(snapshot.uploadTransfer);
   const uploadCreationElement = useRef<HTMLDivElement>(null);
@@ -601,8 +604,12 @@ function ColumnWorkspaceControls({
     ? []
     : projectDiscovery.projects;
   const projectScope = snapshot.projectScope.currentScope;
+  const uploadDraftScopeIsCurrent = uploadDraftScope !== undefined && projectScope !== undefined &&
+    uploadDraftScope.apiOrigin === projectScope.apiOrigin && uploadDraftScope.principalRef === projectScope.principalRef &&
+    uploadDraftScope.projectRef === projectScope.projectRef;
+  const uploadDraftOwnerIsCurrent = uploadDraftScope !== undefined &&
+    uploadDraftScope.apiOrigin === snapshot.apiOrigin && uploadDraftScope.principalRef === snapshot.identity.credential?.principalRef;
   useEffect(() => {
-    setUploadFormOpen(false);
     setUploadDetailsTarget("selected");
   }, [projectScope?.apiOrigin, projectScope?.principalRef, projectScope?.credentialRevision, projectScope?.projectRef]);
   useEffect(() => {
@@ -625,6 +632,11 @@ function ColumnWorkspaceControls({
     projectScope
   );
   const selectedJob = snapshot.jobScoped.selectedJob;
+  const jobDescriptionRetention = selectedJob === undefined ? undefined : {
+    drafts: descriptionDrafts,
+    key: JSON.stringify(["job", selectedJob.target.scope.apiOrigin, selectedJob.target.scope.principalRef,
+      selectedJob.target.scope.projectRef, selectedJob.target.selection])
+  };
   const selectedJobScope = selectedJob === undefined
     ? undefined
     : jobRequestScope(
@@ -1122,7 +1134,7 @@ function ColumnWorkspaceControls({
       <WorkspaceColumn id="uploads" actions={<>
         <SymbolButton label="Add upload" symbol="+" busy={false}
           disabled={uploadFormOpen || uploadTransferActive || uploadDeletionIsActive(snapshot.uploadDeletion) || projectScope === undefined || snapshot.signingReadiness !== "ready"}
-          onClick={() => { setUploadFormOpen(true); setUploadDetailsTarget("creation"); revealRelevantColumn("upload-draft-opened"); }} />
+          onClick={() => { setUploadDraftScope(projectScope); setUploadFormOpen(true); setUploadDetailsTarget("creation"); revealRelevantColumn("upload-draft-opened"); }} />
         <ResourceRefreshButton label="Refresh uploads"
           busy={snapshot.uploads.status === "running" && snapshot.uploads.cursor === undefined}
           disabled={snapshot.projectScope.currentScope === undefined || snapshot.signingReadiness !== "ready" || snapshot.uploads.status === "running"}
@@ -1152,9 +1164,13 @@ function ColumnWorkspaceControls({
           <div className="column-upload-stack" ref={uploadCreationElement} hidden={uploadDetailsTarget !== "creation"}>
           {!uploadFormOpen && !uploadTransferActive ? null : <ColumnUploadTransfer
             reportIssue={commands.notifications.reportIssue}
-            state={snapshot.uploadTransfer} scope={snapshot.projectScope.currentScope}
-            ready={snapshot.signingReadiness === "ready" && !uploadDeletionIsActive(snapshot.uploadDeletion)} commands={commands.uploadTransfer}
-            onCancel={() => { setUploadFormOpen(false); setUploadDetailsTarget("selected"); }} />}
+            state={snapshot.uploadTransfer} scope={uploadTransferActive || uploadDraftScopeIsCurrent ? projectScope : uploadDraftScope}
+            {...(uploadDraftScope === undefined ? {} : { draftKey: JSON.stringify([uploadDraftScope.apiOrigin, uploadDraftScope.principalRef, uploadDraftScope.projectRef]) })}
+            draftScopeMismatch={!uploadTransferActive && uploadDraftScope !== undefined && !uploadDraftScopeIsCurrent}
+            draftOwnerMismatch={!uploadTransferActive && uploadDraftScope !== undefined && !uploadDraftOwnerIsCurrent}
+            ready={snapshot.signingReadiness === "ready" && !uploadDeletionIsActive(snapshot.uploadDeletion) &&
+              (uploadTransferActive || uploadDraftOwnerIsCurrent && uploadDraftScopeIsCurrent)} commands={commands.uploadTransfer}
+            onCancel={() => { setUploadFormOpen(false); setUploadDraftScope(undefined); setUploadDetailsTarget("selected"); }} />}
           </div>
           <div className="column-upload-stack" hidden={uploadDetailsTarget !== "selected"}>
           {snapshot.selectedUpload.status === "idle" && uploadRecoveryVisible ? null : <ColumnUploadDetails state={snapshot.selectedUpload} identityColorKey={identityColorKey}
@@ -1164,6 +1180,7 @@ function ColumnWorkspaceControls({
                   snapshot.selectedUpload.target.scope.projectRef, snapshot.selectedUpload.target.scope.credentialRevision,
                   snapshot.selectedUpload.target.uploadRef])}
                 target={snapshot.selectedUpload.target} upload={snapshot.selectedUpload.upload}
+                descriptionDrafts={descriptionDrafts}
                 state={snapshot.uploadDescription} commands={commands.uploadDescription}
                 recoveryControls={descriptionRecoveryInline ? descriptionRecovery : null}
                 ready={snapshot.signingReadiness === "ready" && snapshot.selectedUpload.status === "success" &&
@@ -1340,6 +1357,7 @@ function ColumnWorkspaceControls({
               setJobDetailsTarget("job-create");
             }
           }}
+          {...(jobDescriptionRetention === undefined ? {} : { descriptionRetention: jobDescriptionRetention })}
           {...(discardCandidate === undefined || !jobCreateCardVisible
             ? {}
             : {

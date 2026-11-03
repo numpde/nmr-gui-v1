@@ -37,4 +37,18 @@ describe("selected resource description text", () => {
     rerender({ saved: "Subsequent refresh" });
     expect(result.current.draft).toBe("Subsequent refresh");
   });
+
+  it("restores an unsent resource draft with its original edit base", () => {
+    const drafts = new Map();
+    const first = renderHook(() => useDescriptionDraft("Original", { drafts, key: "resource" }));
+    act(() => first.result.current.changeDraft("Unsent"));
+    first.unmount();
+
+    const reopened = renderHook(() => useDescriptionDraft("Changed remotely", { drafts, key: "resource" }));
+    expect(reopened.result.current.draft).toBe("Unsent");
+    expect(reopened.result.current.remoteChanged).toBe(true);
+    act(() => reopened.result.current.resetDraft());
+    expect(reopened.result.current.draft).toBe("Changed remotely");
+    expect(drafts.size).toBe(0);
+  });
 });

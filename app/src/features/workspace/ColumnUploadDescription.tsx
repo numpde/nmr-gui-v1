@@ -16,16 +16,19 @@ import { sameUploadResource, sameUploadTarget, type SelectedUploadTarget } from 
 import { uploadDescriptionIsActive, type UploadDescriptionState } from "./upload-description-state";
 import type { ProjectRequestScope } from "./project-request-scope";
 import type { WorkspaceCommands } from "./workspace-view";
-import { useDescriptionDraft } from "./use-description-draft";
+import { useDescriptionDraft, type DescriptionDrafts } from "./use-description-draft";
 import { UPLOAD_DESCRIPTION_HINT } from "./upload-input-hints";
 import { ACTION_LABELS } from "../../ui/action-presentation";
 import { METADATA_LABELS, RESOURCE_LABELS } from "../../ui/resource-presentation";
 
-export function ColumnUploadDescription({ state, target, upload, ready, commands, recoveryControls }: Readonly<{
+export function ColumnUploadDescription({ state, target, upload, ready, commands, recoveryControls, descriptionDrafts }: Readonly<{
   state: UploadDescriptionState; target: SelectedUploadTarget; upload: UploadMetadata;
   ready: boolean; commands: WorkspaceCommands["uploadDescription"]; recoveryControls?: ReactNode;
+  descriptionDrafts?: DescriptionDrafts;
 }>) {
-  const editor = useDescriptionDraft(upload.description);
+  const { scope, uploadRef } = target;
+  const key = JSON.stringify(["upload", scope.apiOrigin, scope.principalRef, scope.projectRef, uploadRef]);
+  const editor = useDescriptionDraft(upload.description, descriptionDrafts === undefined ? undefined : { drafts: descriptionDrafts, key });
   const matching = state.status !== "idle" && sameUploadTarget(state.target, target) ? state : null;
   const busy = uploadDescriptionIsActive(state);
   const invalid = !isUploadDescription(editor.draft);

@@ -52,8 +52,9 @@ const NEW_UPLOAD_RECOVERY_MESSAGE = "Create a separate Upload using the retained
  */
 const REPUBLISH_UPLOAD_RECOVERY_MESSAGE = "Choose “Republish same file” to send the file to storage again for this Upload. After a successful transfer, the API checks it before completing the Upload.";
 
-export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel, reportIssue }: Readonly<{
+export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel, reportIssue, draftScopeMismatch = false, draftOwnerMismatch = false, draftKey }: Readonly<{
   state: UploadTransferState; scope: ProjectRequestScope | undefined; ready: boolean;
+  draftScopeMismatch?: boolean; draftOwnerMismatch?: boolean; draftKey?: string;
   commands: WorkspaceCommands["uploadTransfer"];
   onCancel: () => void;
   reportIssue: (message: string) => void;
@@ -113,8 +114,11 @@ export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel, 
       </DetailCardContent>
     </DetailCard>;
   }
-  return <>{state.status === "success" ? <UploadUncertainties items={state.uncertainties} /> : null}<UploadFileForm key={scope === undefined ? "no-project" : `${scope.apiOrigin}/${scope.credentialRevision}/${scope.projectRef}`}
-    scope={scope} ready={ready} commands={commands} onCancel={onCancel} reportIssue={reportIssue} /></>;
+  const uncertainties = state.status === "success" && !draftOwnerMismatch && scope !== undefined
+    ? state.uncertainties?.filter((item) => item.scope.apiOrigin === scope.apiOrigin && item.scope.principalRef === scope.principalRef)
+    : undefined;
+  return <>{state.status === "success" ? <UploadUncertainties items={uncertainties} /> : null}<UploadFileForm key={draftKey ?? (scope === undefined ? "no-project" : `${scope.apiOrigin}/${scope.credentialRevision}/${scope.projectRef}`)}
+    scope={scope} ready={ready} commands={commands} onCancel={onCancel} reportIssue={reportIssue} draftScopeMismatch={draftScopeMismatch} draftOwnerMismatch={draftOwnerMismatch} /></>;
 }
 
 function UploadUncertainties({ items }: Readonly<{ items: UploadTransfer["uncertainties"] }>) {
@@ -125,8 +129,9 @@ function UploadUncertainties({ items }: Readonly<{ items: UploadTransfer["uncert
   </p>)}</>;
 }
 
-function UploadFileForm({ scope, ready, commands, onCancel, reportIssue }: Readonly<{
+function UploadFileForm({ scope, ready, commands, onCancel, reportIssue, draftScopeMismatch, draftOwnerMismatch }: Readonly<{
   scope: ProjectRequestScope | undefined; ready: boolean; onCancel: () => void; reportIssue: (message: string) => void;
+  draftScopeMismatch: boolean; draftOwnerMismatch: boolean;
   commands: WorkspaceCommands["uploadTransfer"];
 }>) {
   const fileHelpId = useId();
@@ -155,15 +160,20 @@ function UploadFileForm({ scope, ready, commands, onCancel, reportIssue }: Reado
       setDragging(false);
       if (enabled) drop(event.dataTransfer);
     }}>
-    <form onSubmit={(event) => {
+    {draftOwnerMismatch ? <DetailCardContent>
+      <p>Return to API {scope?.apiOrigin} and account {scope?.principalRef} to view this Upload draft.</p>
+      <SymbolButton label={ACTION_LABELS.cancel} symbol="×" busy={false} disabled={false} onClick={onCancel} />
+    </DetailCardContent> : null}
+    <form hidden={draftOwnerMismatch} onSubmit={(event) => {
       event.preventDefault();
-      if (scope !== undefined && file !== null) {
+      if (enabled && scope !== undefined && file !== null) {
         commands.start(scope, file, description);
         if (file.size === 0) inputRef.current?.focus();
         else if (!isUploadDescription(description)) descriptionRef.current?.focus();
       }
     }}>
       <DetailCardContent>
+        {draftScopeMismatch && scope !== undefined ? <p>Return to API {scope.apiOrigin}, account {scope.principalRef}, and Project {scope.projectRef} to upload this file.</p> : null}
         <FilePicker ref={inputRef} label="Choose file to upload"
           describedBy={fileHelpId}
           prompt={preparing ? "Preparing upload…" : "Choose file"} fileName={file?.name}

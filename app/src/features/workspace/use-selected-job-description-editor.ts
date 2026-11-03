@@ -1,5 +1,5 @@
 import { jobDescriptionRecoveryMessage } from "./selected-job-details-panel-model";
-import { useDescriptionDraft } from "./use-description-draft";
+import { useDescriptionDraft, type DescriptionDrafts } from "./use-description-draft";
 
 import type {
   JobDescriptionRecoveryView,
@@ -25,10 +25,11 @@ export type SelectedJobDescriptionEditor = Readonly<{
 }>;
 
 export function useSelectedJobDescriptionEditor(
-  selected: SelectedJobDetailsView
+  selected: SelectedJobDetailsView,
+  retention?: Readonly<{ drafts: DescriptionDrafts; key: string }>
 ): SelectedJobDescriptionEditor {
   const currentDescription = selected.currentDescription;
-  const editor = useDescriptionDraft(currentDescription);
+  const editor = useDescriptionDraft(currentDescription, retention);
   const { draft, changed } = editor;
 
   const update = selected.descriptionUpdate;

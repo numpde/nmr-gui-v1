@@ -15,6 +15,33 @@ import { stubFileTransfer } from "../helpers/file-transfer";
 vi.mock("../../../src/features/workspace/upload-archive", () => ({ archiveUpload: async (file: File) => file }));
 beforeEach(stubFileTransfer);
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+it("does not expose earlier Upload uncertainty in another account", () => {
+  const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1,
+    principalRef: principalRef("principal:owner"), projectRef: projectRef("project:alpha") };
+  const uploadRef = `upload:sha256:${"a".repeat(64)}`;
+  if (!isUploadRef(uploadRef)) throw new Error("Invalid Upload reference.");
+  const state = { status: "success" as const, scope,
+    upload: { uploadRef, projectRef: scope.projectRef, byteLength: 3,
+      createdAt: "2026-09-09T00:00:00Z", contentHash: "hash", finalizedAt: "2026-09-09T00:00:01Z" },
+    uncertainties: [{ scope, step: { kind: "reserve" as const },
+      operationRef: requireOperationRef("test", "operation:private"),
+      failure: { status: "unconfirmed" as const, message: "Earlier private uncertainty." } }, {
+      scope: { ...scope, principalRef: principalRef("principal:other") },
+      step: { kind: "reserve" as const }, operationRef: requireOperationRef("test", "operation:other"),
+      failure: { status: "unconfirmed" as const, message: "Another account uncertainty." }
+    }] };
+  const commands = { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() };
+  const view = render(<ColumnUploadTransfer state={state} scope={scope} ready={false} commands={commands}
+    draftOwnerMismatch reportIssue={vi.fn()} onCancel={vi.fn()} />);
+  expect(screen.queryByText(/Earlier private uncertainty/)).toBeNull();
+  expect(screen.queryByLabelText("operation:private")).toBeNull();
+  view.rerender(<ColumnUploadTransfer state={state} scope={scope} ready commands={commands}
+    reportIssue={vi.fn()} onCancel={vi.fn()} />);
+  expect(screen.getByText(/Earlier private uncertainty/)).toBeTruthy();
+  expect(screen.queryByText(/Another account uncertainty/)).toBeNull();
+  expect(screen.getByLabelText("operation:private")).toBeTruthy();
+});
+
 it("requires a fresh File after completion and resets inputs when the Project changes", async () => {
   const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1,
     principalRef: principalRef("principal:owner"), projectRef: projectRef("project:alpha") };

@@ -1,14 +1,28 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
+
+type DescriptionDraft = Readonly<{ draft: string; editBase: string | null }>;
+export type DescriptionDrafts = Map<string, DescriptionDraft>;
 
 /**
- * Follows saved observations until edited, then preserves unsent text across refreshes.
- * The caller must remount the editor when resource or credential identity changes.
+ * Follows saved observations until edited, retaining the edit base across refreshes.
+ * Optional retention restores unsent text when a resource is reopened; callers
+ * remount the editor when resource or credential identity changes.
  */
-export function useDescriptionDraft(saved: string) {
-  const [editor, setEditor] = useState(() => ({
+export function useDescriptionDraft(saved: string, retention?: Readonly<{
+  drafts: DescriptionDrafts; key: string;
+}>) {
+  const [editor, setEditor] = useState<DescriptionDraft>(() => retention?.drafts.get(retention.key) ?? ({
     draft: saved,
     editBase: null as string | null
   }));
+  const drafts = retention?.drafts;
+  const key = retention?.key;
+
+  useLayoutEffect(() => {
+    if (drafts === undefined || key === undefined) return;
+    if (editor.editBase === null || editor.draft === saved) drafts.delete(key);
+    else drafts.set(key, editor);
+  }, [editor, saved, drafts, key]);
 
   useEffect(() => {
     setEditor(current => {

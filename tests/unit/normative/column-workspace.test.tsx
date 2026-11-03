@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createProjectUsageController } from "../../../src/features/workspace/project-usage-controller";
 import { refreshResource } from "../helpers/refreshable-resource";
-import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { discoveryFailureFromResult } from "../../../src/features/workspace/discovery-failure";
@@ -47,7 +47,8 @@ import {
 } from "../helpers/public-api-refs";
 
 import { stubFileTransfer } from "../helpers/file-transfer";
-vi.mock("../../../src/features/workspace/upload-archive", () => ({ archiveUpload: async (file: File) => file }));
+import { archiveUpload } from "../../../src/features/workspace/upload-archive";
+vi.mock("../../../src/features/workspace/upload-archive", () => ({ archiveUpload: vi.fn(async (file: File) => file) }));
 
 afterEach(() => {
   cleanup();
@@ -591,6 +592,229 @@ describe("ColumnWorkspace", () => {
     retainedView.rerender(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
     expect(screen.queryByRole("button", { name: "Select Job submission" })).toBeNull();
     retainedView.unmount();
+
+    const uploadDescriptionScope = snapshot.projectScope.currentScope!;
+    const firstUploadRef = `upload:sha256:${"a".repeat(64)}` as import("../../../src/api/upload-metadata").UploadRef;
+    const secondUploadRef = `upload:sha256:${"b".repeat(64)}` as import("../../../src/api/upload-metadata").UploadRef;
+    const uploadSnapshot = (uploadRef: typeof firstUploadRef, description: string) => ({
+      ...snapshot,
+      selectedUpload: {
+        status: "success" as const,
+        target: { scope: uploadDescriptionScope, uploadRef },
+        upload: {
+          uploadRef, projectRef: uploadDescriptionScope.projectRef,
+          creatorRef: uploadDescriptionScope.principalRef, description,
+          byteLength: 3, createdAt: "2026-09-09T00:00:00Z", contentHash: null, finalizedAt: null
+        }
+      }
+    });
+    const firstUpload = uploadSnapshot(firstUploadRef, "First Upload");
+    const secondUpload = uploadSnapshot(secondUploadRef, "Second Upload");
+    const uploadDescriptionView = render(
+      <ColumnWorkspaceView snapshot={firstUpload} commands={commands} />
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Upload description" }), {
+      target: { value: "Unsent first Upload" }
+    });
+    uploadDescriptionView.rerender(<ColumnWorkspaceView snapshot={secondUpload} commands={commands} />);
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Upload description" }).value)
+      .toBe("Second Upload");
+    fireEvent.change(screen.getByRole("textbox", { name: "Upload description" }), {
+      target: { value: "Unsent second Upload" }
+    });
+    uploadDescriptionView.rerender(<ColumnWorkspaceView snapshot={firstUpload} commands={commands} />);
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Upload description" }).value)
+      .toBe("Unsent first Upload");
+    const renewedDescriptionScope = { ...uploadDescriptionScope, credentialRevision: 3 };
+    uploadDescriptionView.rerender(<ColumnWorkspaceView snapshot={{
+      ...firstUpload,
+      identity: { ...firstUpload.identity, contextKey: "credential-renewed" },
+      projectScope: { ...firstUpload.projectScope, currentScope: renewedDescriptionScope },
+      selectedUpload: { ...firstUpload.selectedUpload, target: { scope: renewedDescriptionScope, uploadRef: firstUploadRef } }
+    }} commands={commands} />);
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Upload description" }).value)
+      .toBe("Unsent first Upload");
+    uploadDescriptionView.rerender(<ColumnWorkspaceView snapshot={secondUpload} commands={commands} />);
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Upload description" }).value)
+      .toBe("Unsent second Upload");
+    const otherPrincipalScope = { ...uploadDescriptionScope, principalRef: rememberedPrincipal, credentialRevision: 2 };
+    const isolatedScopes = [otherPrincipalScope,
+      { ...uploadDescriptionScope, projectRef: projectRef("project:other") },
+      { ...uploadDescriptionScope, apiOrigin: "https://other.example.test" }];
+    for (const scope of isolatedScopes) {
+      uploadDescriptionView.rerender(<ColumnWorkspaceView snapshot={{
+        ...firstUpload,
+        identity: { ...firstUpload.identity, contextKey: JSON.stringify(scope) },
+        projectScope: { ...firstUpload.projectScope, currentScope: scope },
+        selectedUpload: { ...firstUpload.selectedUpload, target: { scope, uploadRef: firstUploadRef },
+          upload: { ...firstUpload.selectedUpload.upload, projectRef: scope.projectRef } }
+      }} commands={commands} />);
+      expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Upload description" }).value)
+        .toBe("First Upload");
+    }
+    uploadDescriptionView.rerender(<ColumnWorkspaceView snapshot={firstUpload} commands={commands} />);
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Upload description" }).value)
+      .toBe("Unsent first Upload");
+    expect(commands.uploadDescription.save).not.toHaveBeenCalled();
+    uploadDescriptionView.unmount();
+
+    const descriptionView = render(
+      <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Job description" }), {
+      target: { value: "Unsent first Job" }
+    });
+    const otherJobFacts = {
+      ...jobFacts,
+      jobRef: createdJob,
+      description: requireJobDescription("other Job", "Other Job")
+    };
+    const otherJob = {
+      ...snapshot,
+      jobScoped: {
+        ...snapshot.jobScoped,
+        selectedJob: { ...selectJobSnapshot(projectScope, otherJobFacts)!, specification: testJobSpecification("Other input") },
+        currentJobScope: { ...projectScope, jobRef: createdJob }
+      }
+    } satisfies WorkspaceSnapshot;
+    descriptionView.rerender(<ColumnWorkspaceView snapshot={otherJob} commands={commands} />);
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Job description" }).value)
+      .toBe("Other Job");
+    fireEvent.change(screen.getByRole("textbox", { name: "Job description" }), {
+      target: { value: "Unsent second Job" }
+    });
+    descriptionView.rerender(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Job description" }).value)
+      .toBe("Unsent first Job");
+    descriptionView.rerender(<ColumnWorkspaceView snapshot={{
+      ...snapshot,
+      identity: { ...snapshot.identity, contextKey: "credential-renewed" },
+      projectScope: { ...snapshot.projectScope, currentScope: renewedDescriptionScope },
+      jobScoped: {
+        ...snapshot.jobScoped,
+        selectedJob: { ...selectJobSnapshot(renewedDescriptionScope, jobFacts)!, specification: testJobSpecification("Reference analysis input") },
+        currentJobScope: { ...renewedDescriptionScope, jobRef: job }
+      }
+    }} commands={commands} />);
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Job description" }).value)
+      .toBe("Unsent first Job");
+    descriptionView.rerender(<ColumnWorkspaceView snapshot={otherJob} commands={commands} />);
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Job description" }).value)
+      .toBe("Unsent second Job");
+    for (const scope of isolatedScopes) {
+      descriptionView.rerender(<ColumnWorkspaceView snapshot={{
+        ...snapshot,
+        identity: { ...snapshot.identity, contextKey: JSON.stringify(scope) },
+        projectScope: { ...snapshot.projectScope, currentScope: scope },
+        jobScoped: {
+          ...snapshot.jobScoped,
+          selectedJob: { ...selectJobSnapshot(scope, { ...jobFacts, projectRef: scope.projectRef })!, specification: testJobSpecification("Reference analysis input") },
+          currentJobScope: { ...scope, jobRef: job }
+        }
+      }} commands={commands} />);
+      expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Job description" }).value)
+        .toBe("Reference job");
+    }
+    descriptionView.rerender(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Job description" }).value)
+      .toBe("Unsent first Job");
+    expect(saveJobDescription).not.toHaveBeenCalled();
+    descriptionView.unmount();
+
+    const scopedUploadView = render(
+      <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add upload" }));
+    fireEvent.change(screen.getByLabelText("Choose file to upload"), {
+      target: { files: [new File(["spectrum"], "draft.zip")] }
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "New Upload description" }), {
+      target: { value: "Unsent spectrum" }
+    });
+    await waitFor(() => expect(screen.getByText("draft.zip")).toBeTruthy());
+    const otherProject = { ...snapshot.projectScope.currentScope!, projectRef: projectRef("project:other") };
+    scopedUploadView.rerender(<ColumnWorkspaceView snapshot={{
+      ...snapshot,
+      projectScope: { ...snapshot.projectScope, currentScope: otherProject }
+    }} commands={commands} />);
+    fireEvent.click(screen.getByRole("button", { name: "Select Upload submission" }));
+    expect(screen.getByText("draft.zip")).toBeTruthy();
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "New Upload description" }).value)
+      .toBe("Unsent spectrum");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(true);
+    fireEvent.submit(screen.getByRole("button", { name: "Upload file" }).closest("form")!);
+    expect(commands.uploadTransfer.start).not.toHaveBeenCalled();
+    scopedUploadView.rerender(<ColumnWorkspaceView snapshot={{
+      ...snapshot,
+      identity: { ...snapshot.identity, contextKey: "credential-b", credential: {
+        ...snapshot.identity.credential!, principalRef: rememberedPrincipal
+      } }
+    }} commands={commands} />);
+    fireEvent.click(screen.getByRole("button", { name: "Select Upload submission" }));
+    const hiddenUploadForm = scopedUploadView.container.querySelector("form[hidden]");
+    expect(hiddenUploadForm).not.toBeNull();
+    fireEvent.submit(hiddenUploadForm!);
+    expect(commands.uploadTransfer.start).not.toHaveBeenCalled();
+    scopedUploadView.rerender(<ColumnWorkspaceView snapshot={{
+      ...snapshot,
+      identity: { ...snapshot.identity, contextKey: "credential-b", credential: {
+        ...snapshot.identity.credential!, principalRef: rememberedPrincipal
+      } },
+      projectScope: { ...snapshot.projectScope, currentScope: otherPrincipalScope }
+    }} commands={commands} />);
+    fireEvent.click(screen.getByRole("button", { name: "Select Upload submission" }));
+    expect(screen.getByText("draft.zip").closest("form")?.hidden).toBe(true);
+    expect(screen.queryByRole("textbox", { name: "New Upload description" })).toBeNull();
+    expect(commands.uploadTransfer.start).not.toHaveBeenCalled();
+    scopedUploadView.rerender(<ColumnWorkspaceView snapshot={{
+      ...snapshot,
+      apiOrigin: "https://other.example.test",
+      identity: { ...snapshot.identity, contextKey: "other-api" },
+      projectScope: { ...snapshot.projectScope, currentScope: {
+        ...snapshot.projectScope.currentScope!, apiOrigin: "https://other.example.test"
+      } }
+    }} commands={commands} />);
+    fireEvent.click(screen.getByRole("button", { name: "Select Upload submission" }));
+    expect(screen.getByText("draft.zip").closest("form")?.hidden).toBe(true);
+    expect(commands.uploadTransfer.start).not.toHaveBeenCalled();
+    const renewedScope = { ...snapshot.projectScope.currentScope!, credentialRevision: 3 };
+    scopedUploadView.rerender(<ColumnWorkspaceView snapshot={{
+      ...snapshot,
+      identity: { ...snapshot.identity, contextKey: "credential-renewed" },
+      projectScope: { ...snapshot.projectScope, currentScope: renewedScope }
+    }} commands={commands} />);
+    fireEvent.click(screen.getByRole("button", { name: "Select Upload submission" }));
+    expect(screen.getByText("draft.zip")).toBeTruthy();
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "New Upload description" }).value)
+      .toBe("Unsent spectrum");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Upload file" }));
+    expect(commands.uploadTransfer.start).toHaveBeenCalledWith(
+      renewedScope, expect.any(File), "Unsent spectrum"
+    );
+    vi.mocked(commands.uploadTransfer.start).mockClear();
+    scopedUploadView.unmount();
+
+    let finishPreparation: ((file: File) => void) | undefined;
+    vi.mocked(archiveUpload).mockImplementationOnce(() => new Promise((resolve) => { finishPreparation = resolve; }));
+    const preparingView = render(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add upload" }));
+    const preparingFile = new File(["spectrum"], "preparing.zip");
+    fireEvent.change(screen.getByLabelText("Choose file to upload"), {
+      target: { files: [preparingFile] }
+    });
+    expect(finishPreparation).toBeDefined();
+    preparingView.rerender(<ColumnWorkspaceView snapshot={{
+      ...snapshot, projectScope: { ...snapshot.projectScope, currentScope: otherProject }
+    }} commands={commands} />);
+    await act(async () => { finishPreparation!(preparingFile); });
+    fireEvent.click(screen.getByRole("button", { name: "Select Upload submission" }));
+    expect(screen.getByText("preparing.zip")).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(true);
+    preparingView.rerender(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
+    fireEvent.click(screen.getByRole("button", { name: "Select Upload submission" }));
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Upload file" }).disabled).toBe(false);
+    preparingView.unmount();
 
     const view = render(
       <ColumnWorkspaceView snapshot={snapshot} commands={commands} />

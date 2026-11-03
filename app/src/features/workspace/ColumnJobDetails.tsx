@@ -1,5 +1,6 @@
 import { StopOperationIcon, PauseOperationIcon } from "../../ui/OperationInterruptionButton";
 import { jobDescriptionRecoveryMessage } from "./selected-job-details-panel-model";
+import type { DescriptionDrafts } from "./use-description-draft";
 import { DescriptionField } from "../../ui/DescriptionField";
 import { JobDescriptionEditor } from "./JobDescriptionEditor";
 import { ColumnSelectionSummary } from "./ColumnSelectionSummary";
@@ -96,6 +97,7 @@ export function ColumnJobDetails({
   cancellation,
   deletion,
   newFromSelected,
+  descriptionRetention,
   onDiscardDraft
 }: Readonly<{
   target: ColumnJobDetailsTarget;
@@ -118,6 +120,7 @@ export function ColumnJobDetails({
     disabled: boolean;
     onStart: () => void;
   }>;
+  descriptionRetention?: Readonly<{ drafts: DescriptionDrafts; key: string }>;
   onDiscardDraft?: () => void;
 }>) {
   const selected = selectedJobIsCurrent ? selectedJob.model.selected : null;
@@ -201,6 +204,7 @@ export function ColumnJobDetails({
           providerSelectionActions={providerSelectionActions}
           providerSelectionEditActions={providerSelectionEditActions}
           newFromSelected={newFromSelected}
+          {...(descriptionRetention === undefined ? {} : { descriptionRetention })}
           lifecycleActions={lifecycleActions}
           attachments={attachments}
         />
@@ -454,6 +458,7 @@ function SelectedJobDetails({
   providerSelectionActions,
   providerSelectionEditActions,
   newFromSelected,
+  descriptionRetention,
   lifecycleActions,
   attachments
 }: Readonly<{
@@ -470,11 +475,13 @@ function SelectedJobDetails({
     disabled: boolean;
     onStart: () => void;
   }>;
+  descriptionRetention?: Readonly<{ drafts: DescriptionDrafts; key: string }>;
   lifecycleActions: ReactNode;
   attachments: ReactNode;
 }>) {
   const descriptionEditor = useSelectedJobDescriptionEditor(
     selected,
+    descriptionRetention
   );
   if (!visible) {
     const update = selected.descriptionUpdate;
