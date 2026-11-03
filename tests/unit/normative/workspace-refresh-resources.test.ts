@@ -101,6 +101,20 @@ it("ignores first-page Upload resets and unchanged replies, then observes metada
   c.uploadDetails.acceptMetadata(target, { ...upload, description: "Updated" });
   expect(resources.uploadDetails.read().status).toBe("idle");
 });
+
+it("stops watching a partial Upload list when a known entry is deleted", () => {
+  const { controllers: c, resources } = setup();
+  const upload: UploadMetadata = { uploadRef: `upload:sha256:${"a".repeat(64)}` as UploadRef,
+    projectRef: scope.projectRef, creatorRef: scope.principalRef, description: "Original", byteLength: 1,
+    createdAt: "2026-08-01T10:00:00Z", finalizedAt: null, contentHash: null };
+  const first = c.uploads.beginRead(scope, refreshTarget(scope))!;
+  c.uploads.completeRead(first, scope, { status: "success", response: { uploads: [upload], nextCursor: "YWJj" as import("../../../src/api/upload-contract").UploadListCursor } });
+  resources.uploads.refresh(); resources.uploads.watch();
+
+  c.uploads.beginRefreshAfterDeletion(scope, upload.uploadRef);
+
+  expect(resources.uploads.read().status).toBe("idle");
+});
 it("stops selected Job watching when another action merges its accepted snapshot", () => {
   const item = jobSnapshot({ jobRef, projectRef: scope.projectRef });
   const jobs = createJobDirectoryController({ list: { status: "idle" }, createdJobs: [],

@@ -14,6 +14,10 @@ import { uploadDeletionHasRecovery } from "../../../src/features/workspace/uploa
 import { createUploadDeletionCoordinator } from "../../../src/features/workspace/coordinators/upload-deletion-coordinator";
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
 import { projectRef } from "../helpers/public-api-refs";
+import { selectionTarget } from "../../../src/features/workspace/selection-target";
+import { createUploadDirectoryController } from "../../../src/features/workspace/upload-directory-controller";
+import { createSelectedUploadController } from "../../../src/features/workspace/selected-upload-controller";
+import { refreshTarget } from "../../../src/features/workspace/page-target";
 
 type Ports = Parameters<typeof createUploadDeletionCoordinator>[0];
 const imported = await importClientSigningJson(CLIENT_SIGNING_JSON);
@@ -25,20 +29,23 @@ if (!isUploadRef(ref)) throw new Error("Invalid test reference.");
 const upload = { uploadRef: ref, projectRef: scope.projectRef, creatorRef: scope.principalRef, description: "Spectrum",
   byteLength: 3, createdAt: "2026-09-09T00:00:00Z", contentHash: null, finalizedAt: null };
 const target = { scope, upload };
+const selectedTarget = { scope, uploadRef: upload.uploadRef };
 function fixture(overrides: Partial<Ports> = {}) {
   const controller = createUploadDeletionController();
   const ports: Ports = {
     controller, signedRequests: createSignedRequestRuntime(),
     preparer: { ...createSignedRequestPreparer({ buildSigningMaterial: buildRfc9421SigningMaterial, signSigningMaterial: signRfc9421SigningMaterial }) },
     readScope: () => scope, readCredential: () => credential, credentialIsUsable: () => true,
+    readProjectSelection: () => projectSelection,
     readApiClient: () => createApiClient({ nmrApiOrigin: scope.apiOrigin }),
-    readSelectedUpload: () => ({ status: "success", target: { scope, uploadRef: upload.uploadRef }, upload }),
+    readSelectedUpload: () => ({ status: "success", target: selectedTarget, upload }),
     deleted: vi.fn(),
     deletionIsBlocked: () => false, armTabLocalRecovery: vi.fn(), refreshUploads: vi.fn(), reportOutcome: vi.fn(),
     runUploadDeletion: vi.fn<Ports["runUploadDeletion"]>(async () => ({ status: "committed", httpStatus: 204 })), ...overrides
   };
   return { ports, controller, coordinator: createUploadDeletionCoordinator(ports) };
 }
+const projectSelection = selectionTarget(scope, scope.projectRef);
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -50,13 +57,151 @@ it("admits one exact target and refreshes only after confirmed deletion", async 
   const f = fixture();
   f.coordinator.start(target); f.coordinator.start(target);
   await vi.waitFor(() => expect(f.ports.refreshUploads).toHaveBeenCalledTimes(1));
-  expect(f.ports.refreshUploads).toHaveBeenCalledWith(scope);
+  expect(f.ports.refreshUploads).toHaveBeenCalledWith({ scope, uploadRef: upload.uploadRef });
   expect(f.ports.runUploadDeletion).toHaveBeenCalledTimes(1);
   expect(vi.mocked(f.ports.runUploadDeletion).mock.calls[0]![0].signedRequest.body).toBeUndefined();
   expect(f.ports.runUploadDeletion).toHaveBeenCalledWith(expect.objectContaining({ uploadRef: upload.uploadRef,
     signedRequest: expect.objectContaining({ method: "DELETE", url: `${scope.apiOrigin}/v1/uploads/${upload.uploadRef}` }) }));
   expect(f.controller.read()).toEqual({ status: "idle" });
   expect(f.ports.reportOutcome).toHaveBeenCalledWith(`Upload ${upload.uploadRef}: Deleted.`, "success");
+});
+
+it("does not clear a reselected Project after the directory follow-up changes its selection lifetime", async () => {
+  let selection = projectSelection;
+  const deleted = vi.fn();
+  const f = fixture({ readProjectSelection: () => selection, deleted, refreshUploads: () => { selection = { ...selection }; } });
+  await f.coordinator.start(target);
+  expect(deleted).not.toHaveBeenCalled();
+  expect(f.ports.reportOutcome).toHaveBeenCalledWith(`Upload ${upload.uploadRef}: Deleted.`, "success");
+});
+
+it("does not apply deletion effects after settlement reselects the Project", async () => {
+  let selection = projectSelection;
+  const f = fixture({ readProjectSelection: () => selection });
+  f.controller.subscribe(() => { if (f.controller.read().status === "committed") selection = { ...selection }; });
+  await f.coordinator.start(target);
+  expect(f.ports.deleted).not.toHaveBeenCalled();
+  expect(f.ports.refreshUploads).not.toHaveBeenCalled();
+  expect(f.ports.reportOutcome).toHaveBeenCalledWith(`Upload ${upload.uploadRef}: Deleted.`, "success");
+});
+
+it("clears a reselected Upload when that exact reference was confirmed deleted", async () => {
+  let selected = selectedTarget;
+  const deleted = vi.fn();
+  const f = fixture({ deleted, readSelectedUpload: () => ({ status: "success", target: selected, upload }),
+    refreshUploads: () => { selected = { ...selected }; } });
+  await f.coordinator.start(target);
+  expect(deleted).toHaveBeenCalledOnce();
+});
+
+it("does not clear a different Upload selected during deletion", async () => {
+  const otherRef = `upload:sha256:${"b".repeat(64)}`;
+  if (!isUploadRef(otherRef)) throw new Error("Invalid test reference.");
+  let selected = selectedTarget;
+  let selectedUpload = upload;
+  const deleted = vi.fn();
+  const f = fixture({ deleted, readSelectedUpload: () => ({ status: "success", target: selected, upload: selectedUpload }),
+    refreshUploads: () => { selected = { scope, uploadRef: otherRef }; selectedUpload = { ...upload, uploadRef: otherRef }; } });
+  await f.coordinator.start(target);
+  expect(deleted).not.toHaveBeenCalled();
+});
+
+it.each(["no replacement", "replacement"])("retires only the deleted Upload detail read with %s", async (mode) => {
+  const signedRequests = createSignedRequestRuntime();
+  const old = signedRequests.begin("upload-read");
+  let newer: ReturnType<typeof signedRequests.begin> | undefined;
+  const f = fixture({ signedRequests, deleted: () => {
+    if (mode === "replacement") newer = signedRequests.begin("upload-read");
+  } });
+  try {
+    await f.coordinator.start(target);
+    expect(old.lease.signal.aborted).toBe(true);
+    if (mode === "replacement") expect(newer?.lease.signal.aborted).toBe(false);
+  } finally {
+    signedRequests.cancelAll();
+  }
+});
+
+it("removes the directory entry before publishing selected-Upload deletion", async () => {
+  const order: string[] = [];
+  const f = fixture({ refreshUploads: () => { order.push("directory"); }, deleted: () => { order.push("selection"); } });
+  await f.coordinator.start(target);
+  expect(order).toEqual(["directory", "selection"]);
+});
+
+it("does not admit another deletion while confirmed effects are being reconciled", async () => {
+  let nested: Promise<void> | undefined;
+  let attempted = false;
+  const f = fixture({ refreshUploads: () => {
+    if (!attempted) { attempted = true; nested = f.coordinator.start(target); }
+  } });
+
+  await f.coordinator.start(target);
+  if (nested !== undefined) await nested;
+
+  expect(attempted).toBe(true);
+  expect(f.ports.runUploadDeletion).toHaveBeenCalledOnce();
+});
+
+it("does not turn a confirmed deletion into recovery when interrupted during reconciliation", async () => {
+  const f = fixture();
+  let running: import("../../../src/features/workspace/upload-deletion-state").UploadDeletionAttempt | undefined;
+  f.controller.subscribe(() => {
+    const state = f.controller.read();
+    if (state.status === "running") running = state;
+    if (state.status === "committed" && running !== undefined) f.coordinator.interrupt(running);
+  });
+
+  await f.coordinator.start(target);
+
+  expect(f.controller.read().status).toBe("idle");
+  expect(f.ports.refreshUploads).toHaveBeenCalledOnce();
+  expect(f.ports.reportOutcome).not.toHaveBeenCalledWith(expect.stringContaining("unconfirmed"), "error");
+});
+
+it("reconciles a confirmed deletion even when its committed-state observer throws", async () => {
+  const f = fixture();
+  const failure = new Error("Commit observer failed");
+  f.controller.subscribe(() => { if (f.controller.read().status === "committed") throw failure; });
+
+  await expect(f.coordinator.start(target)).rejects.toBe(failure);
+
+  expect(f.controller.read().status).toBe("idle");
+  expect(f.ports.refreshUploads).toHaveBeenCalledOnce();
+  expect(f.ports.deleted).toHaveBeenCalledOnce();
+});
+
+it("preserves both directory and selected-Upload failures after confirmed deletion", async () => {
+  const directoryFailure = new Error("Directory failed");
+  const selectionFailure = new Error("Selection failed");
+  const f = fixture({ refreshUploads: () => { throw directoryFailure; }, deleted: () => { throw selectionFailure; } });
+  const result = f.coordinator.start(target);
+  await expect(result).rejects.toMatchObject({ errors: [directoryFailure, selectionFailure] });
+  expect(f.controller.read().status).toBe("idle");
+});
+
+it("cannot reselect a confirmed-deleted Upload from the directory during selection publication", async () => {
+  const directory = createUploadDirectoryController();
+  directory.completeRead(directory.beginRead(scope, refreshTarget(scope))!, scope, {
+    status: "success", response: { uploads: [upload], nextCursor: null }
+  });
+  const selected = createSelectedUploadController();
+  selected.complete(selected.begin(selectedTarget)!, scope, { status: "success", response: upload });
+  selected.subscribe(() => {
+    if (selected.read().status !== "idle") return;
+    const state = directory.read();
+    if (state.status !== "idle" && state.page.uploads.some(item => item.uploadRef === upload.uploadRef)) selected.begin(selectedTarget);
+  });
+  const f = fixture({ readSelectedUpload: selected.read, deleted: selected.acceptDeletion,
+    refreshUploads: ({ scope: targetScope, uploadRef }) => {
+      const attempt = directory.beginRefreshAfterDeletion(targetScope, uploadRef);
+      directory.completeRead(attempt, targetScope, { status: "invalid", message: "Offline" });
+    } });
+
+  await f.coordinator.start(target);
+
+  expect(selected.read().status).toBe("idle");
+  expect(directory.read()).toMatchObject({ status: "error", page: { uploads: [] } });
 });
 
 it.each(["blocked", "unobserved"])("rejects initial admission when %s", async reason => {

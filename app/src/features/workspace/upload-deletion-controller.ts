@@ -2,7 +2,7 @@
 import { createPublishedStateController } from "../../ui/published-state-controller";
 import type { ProjectRequestScope } from "./project-request-scope";
 import { uploadDeletionIsActive, uploadDeletionMatchesScope, type UploadDeletionState,
-  type UploadDeletionTarget, type UploadDeletionAttempt, type UploadDeletionRecovery } from "./upload-deletion-state";
+  type UploadDeletionTarget, type UploadDeletionAttempt, type UploadDeletionRecovery, type UploadDeletionCommitted } from "./upload-deletion-state";
 
 export function createUploadDeletionController() {
   const state = createPublishedStateController<UploadDeletionState>({ status: "idle" });
@@ -33,9 +33,16 @@ export function createUploadDeletionController() {
       state.publish(running);
       return running;
     },
+    commit: (candidate: UploadDeletionAttempt): Readonly<{ state: UploadDeletionCommitted; failures: readonly unknown[] }> | undefined => {
+      if (state.read() !== candidate || candidate.status !== "running") return;
+      const committed: UploadDeletionCommitted = { status: "committed", target: candidate.target };
+      const failures: unknown[] = [];
+      try { state.publish(committed); } catch (cause) { failures.push(cause); }
+      return { state: committed, failures };
+    },
     interrupt: () => {
       const current = state.read();
-      if (!uploadDeletionIsActive(current)) return;
+      if (!uploadDeletionIsActive(current) || current.status === "committed") return;
       const attempt = current;
       if (attempt.status === "preparing" && attempt.resume === "initial") {
         clear(attempt);

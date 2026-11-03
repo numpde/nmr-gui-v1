@@ -9,7 +9,8 @@ export type UploadDeletionAttempt = Readonly<{
 export type UploadDeletionRecovery = Readonly<{
   status: "unconfirmed"; target: UploadDeletionTarget; message: string; retry?: "blocked";
 }>;
-export type UploadDeletionState = Readonly<{ status: "idle" }> | UploadDeletionAttempt | UploadDeletionRecovery;
+export type UploadDeletionCommitted = Readonly<{ status: "committed"; target: UploadDeletionTarget }>;
+export type UploadDeletionState = Readonly<{ status: "idle" }> | UploadDeletionAttempt | UploadDeletionRecovery | UploadDeletionCommitted;
 
 export function uploadDeletionMatchesScope(target: UploadDeletionTarget, scope: ProjectRequestScope): boolean {
   return target.scope.apiOrigin === scope.apiOrigin && target.scope.principalRef === scope.principalRef &&
@@ -20,8 +21,8 @@ export function uploadDeletionTargets(state: UploadDeletionState,
   return state.status !== "idle" && state.target.upload.uploadRef === target.uploadRef &&
     uploadDeletionMatchesScope(state.target, target.scope);
 }
-export function uploadDeletionIsActive(state: UploadDeletionState): state is UploadDeletionAttempt {
-  return state.status === "preparing" || state.status === "running";
+export function uploadDeletionIsActive(state: UploadDeletionState): state is UploadDeletionAttempt | UploadDeletionCommitted {
+  return state.status === "preparing" || state.status === "running" || state.status === "committed";
 }
 export function uploadDeletionHasRecovery(state: UploadDeletionState): boolean {
   return state.status === "unconfirmed" || state.status === "running" ||

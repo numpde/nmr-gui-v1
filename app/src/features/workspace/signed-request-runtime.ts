@@ -57,6 +57,7 @@ export type SignedRequestRuntime = Readonly<{
   isCurrent: (request: SignedRequestRun<SignedRequestOwner>) => boolean;
   release: (request: SignedRequestRun<SignedRequestOwner>) => void;
   cancel: (owner: SignedRequestOwner) => void;
+  captureCancellation: (owner: SignedRequestOwner) => () => void;
   cancelMany: (owners: readonly SignedRequestOwner[], isCurrent?: () => boolean) => void;
   cancelAll: () => void;
   publishHandoff: <Owner extends SignedRequestOwner>(
@@ -236,6 +237,7 @@ export function createSignedRequestRuntime(
     isCurrent,
     release,
     cancel: lifetimes.cancel,
+    captureCancellation: lifetimes.captureCancellation,
     cancelMany: lifetimes.cancelMany,
     cancelAll: lifetimes.cancelAll,
     publishHandoff,

@@ -106,8 +106,9 @@ export function createWorkspaceRefreshResources(ports: WorkspaceRefreshResourceP
     const state = c.uploads.read();
     const scope = scopes.project();
     if (scope === undefined || state.status === "idle" || !sameProjectRequestScope(state.scope, scope)) return;
-    return resourceRecords(state.page.uploads, item => item.uploadRef,
-      state.status === "success" && state.page.nextCursor === null);
+    return { ...resourceRecords(state.page.uploads, item => item.uploadRef,
+      state.status === "success" && state.page.nextCursor === null),
+      ...(state.removed === undefined ? {} : { removed: new Set(state.removed) }) };
   });
   function uploadDetailScope(): ResourceScope | undefined {
     const scope = scopes.project();

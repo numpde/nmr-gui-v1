@@ -56,6 +56,20 @@ describe("signed request lifetime registry", () => {
     expect(registry.isCurrent(second)).toBe(false);
   });
 
+  it("cancels only the request captured before a newer lease", () => {
+    const registry = createRequestLifetimeRegistry();
+    const first = registry.begin("upload-list");
+    const cancelFirst = registry.captureCancellation("upload-list");
+    const second = registry.begin("upload-list");
+
+    cancelFirst();
+
+    expect(first.signal.aborted).toBe(true);
+    expect(second.signal.aborted).toBe(false);
+    expect(registry.isCurrent(second)).toBe(true);
+    registry.cancel("upload-list");
+  });
+
   it("cancels exactly the requested owner set", () => {
     const registry = createRequestLifetimeRegistry();
     const jobList = registry.begin("job-list");

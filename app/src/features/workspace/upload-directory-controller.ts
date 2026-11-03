@@ -1,6 +1,6 @@
 import { reconcileResourceRecords, type ResourceRevalidation } from "./resource-revalidation";
 import type { UploadListCursor } from "../../api/upload-contract";
-import type { UploadMetadata } from "../../api/upload-metadata";
+import type { UploadMetadata, UploadRef } from "../../api/upload-metadata";
 /** Owns accepted Upload pages and cursor lineage, rejecting detached controls and stale settlements. */
 import { uploadDirectoryPageTarget, type UploadDirectoryState, type UploadReadTarget } from "./upload-directory-state";
 import type { UploadPage } from "../../api/upload-list";
@@ -34,9 +34,34 @@ export function createUploadDirectoryController() {
     const accepted = current.status !== "idle" && sameProjectRequestScope(current.scope, scope) ? current : undefined;
     const attempt: UploadReadAttempt = {
       status: "running", scope, page: accepted?.page ?? { uploads: [], nextCursor: null },
-      consumedCursors: accepted?.consumedCursors ?? [], cursor: undefined
+      consumedCursors: accepted?.consumedCursors ?? [], cursor: undefined,
+      ...(accepted?.removed === undefined ? {} : { removed: accepted.removed })
     };
     state.publish(attempt);
+    return attempt;
+  }
+  function beginRefreshAfterDeletion(scope: ProjectRequestScope, uploadRef: UploadRef): UploadReadAttempt {
+    const current = state.read();
+    const accepted = current.status !== "idle" && sameProjectRequestScope(current.scope, scope) ? current : undefined;
+    const page = accepted?.page ?? { uploads: [], nextCursor: null };
+    const attempt: UploadReadAttempt = {
+      status: "running", scope, page: { ...page, uploads: page.uploads.filter(upload => upload.uploadRef !== uploadRef) },
+      consumedCursors: accepted?.consumedCursors ?? [], cursor: undefined,
+      removed: [...new Set([...(accepted?.removed ?? []), uploadRef])]
+    };
+    try {
+      state.publish(attempt);
+    } catch (cause) {
+      if (state.read() === attempt) {
+        const { cursor: _cursor, ...retained } = attempt;
+        try {
+          state.publish({ ...retained, status: "error", message: "Could not start the Uploads refresh. Refresh Uploads to try again." });
+        } catch (recoveryFailure) {
+          throw new AggregateError([cause, recoveryFailure], "Could not publish the Uploads refresh or its failure state.");
+        }
+      }
+      throw cause;
+    }
     return attempt;
   }
   function ownsRead(attempt: UploadReadAttempt, scope: ProjectRequestScope | undefined): boolean {
@@ -76,7 +101,7 @@ export function createUploadDirectoryController() {
       return undefined;
     },
     // A mutation invalidates even an in-flight page; user refreshes still pass ordinary admission.
-    beginRefreshAfterMutation: beginFirstPageRead,
+    beginRefreshAfterMutation: beginFirstPageRead, beginRefreshAfterDeletion,
     reset: () => state.publish({ status: "idle" })
   };
 }

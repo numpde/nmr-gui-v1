@@ -67,9 +67,11 @@ the list coordinator checks it before starting a read and can supersede an
 older in-flight list. The port returns void: catching a synchronous exception
 does not establish that the asynchronous read succeeded.
 
-Open gaps: a confirmed Upload deletion currently clears the selected Upload
-but leaves its directory entry until the follow-up list succeeds. A confirmed
-description update can likewise leave old directory metadata when selection
+Confirmed Upload deletion removes the directory entry before its follow-up
+read and preserves explicit removal evidence for active watches. A stale cached
+Job Upload membership can still render that ref as an off-page card; reconcile
+the membership without discarding an edit. A confirmed description update can
+likewise leave old directory metadata when selection
 has changed and the follow-up read is delayed or fails. Resume and provider
 selection updates do not yet start action-triggered Attempt or Result watches;
 the API permits later work, so any such watches need separate bounded intents

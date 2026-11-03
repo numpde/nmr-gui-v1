@@ -116,6 +116,29 @@ export function createUploadListReadCoordinator(ports: Readonly<{
       if (current === undefined || !sameProjectRequestScope(scope, current) || credential === null ||
         credential.principalRef !== scope.principalRef || !ports.credentialIsUsable(credential, scope.apiOrigin)) return;
       executeAttempt(ports.controller.beginRefreshAfterMutation(scope), credential);
+    },
+    refreshAfterDeletion: (target: SelectedUploadTarget) => {
+      const current = ports.readScope();
+      if (current === undefined || !sameProjectRequestScope(target.scope, current)) return;
+      const cancelPrevious = ports.signedRequests.captureCancellation("upload-list");
+      let attempt: UploadReadAttempt;
+      try {
+        attempt = ports.controller.beginRefreshAfterDeletion(target.scope, target.uploadRef);
+      } catch (cause) {
+        cancelPrevious();
+        throw cause;
+      }
+      if (!ports.controller.ownsRead(attempt, ports.readScope())) { cancelPrevious(); return; }
+      const credential = ports.readCredential();
+      if (credential === null || credential.principalRef !== target.scope.principalRef ||
+        !ports.credentialIsUsable(credential, target.scope.apiOrigin)) {
+        cancelPrevious();
+        ports.controller.completeRead(attempt, ports.readScope(), {
+          status: "invalid", message: "Could not refresh Uploads with the current credential. Check the credential and refresh Uploads."
+        });
+        return;
+      }
+      executeAttempt(attempt, credential);
     }
   };
 }

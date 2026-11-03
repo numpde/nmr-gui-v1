@@ -1240,7 +1240,7 @@ export function Workspace({
   const uploadDeletionCoordinator = createUploadDeletionCoordinator({
     controller: uploadDeletionController, signedRequests, preparer: signedRequestPreparer,
     runUploadDeletion: workspacePorts.runUploadDeletion,
-    readScope: readCurrentProjectScope, readSelectedUpload: selectedUploadController.read,
+    readScope: readCurrentProjectScope, readProjectSelection, readSelectedUpload: selectedUploadController.read,
     deleted: selectedUploadController.acceptDeletion,
     readCredential: () => credentialImportIsRunning(readCredentialSession().importWorkflow)
       ? null : readCredentialSession().credential,
@@ -1249,7 +1249,7 @@ export function Workspace({
       description: uploadDescriptionController.read(), download: uploadDownloadController.read(),
       transfer: uploadTransferController.read(), selectionEditing: selectionEditIsActive()
     }),
-    armTabLocalRecovery, refreshUploads: uploadListReadCoordinator.refreshAfterMutation,
+    armTabLocalRecovery, refreshUploads: uploadListReadCoordinator.refreshAfterDeletion,
     reportOutcome: (message, tone) => enqueueOutcomeNotification({ message, tone })
   });
   const uploadTransferCoordinator = createUploadTransferCoordinator({

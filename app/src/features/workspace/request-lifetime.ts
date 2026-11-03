@@ -135,6 +135,13 @@ export function createRequestLifetimeRegistry() {
     }
   }
 
+  function captureCancellation(owner: SignedRequestOwner): () => void {
+    const controller = lifetime(owner).controller;
+    return () => {
+      if (controller !== null && lifetime(owner).controller === controller) cancel(owner);
+    };
+  }
+
   function cancelMany(owners: readonly SignedRequestOwner[], isCurrent?: () => boolean) {
     for (const owner of owners) {
       if (isCurrent !== undefined && !isCurrent()) return;
@@ -154,6 +161,7 @@ export function createRequestLifetimeRegistry() {
     cancelMany,
     cancelAll,
     isCurrent,
-    releaseController
+    releaseController,
+    captureCancellation
   };
 }

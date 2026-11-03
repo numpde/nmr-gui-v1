@@ -48,6 +48,14 @@ it("shows the existing stop control during deletion and blocks conflicting edits
   expect(f.commands.start).not.toHaveBeenCalled();
 });
 
+it("shows confirmed deletion without offering interruption or retry", () => {
+  const f = fixture();
+  render(f.show({ status: "committed", target: { scope, upload } }));
+  expect(screen.getByText("Deletion confirmed. Updating Uploads.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Stop waiting for deletion" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retry deletion" })).toBeNull();
+});
+
 it("keeps recovery visible after list disappearance and only retries in the original context", () => {
   const f = fixture();
   const recovery = { status: "unconfirmed" as const, target: { scope, upload }, message: "Deletion remains unconfirmed." };

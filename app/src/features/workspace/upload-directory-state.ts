@@ -1,6 +1,7 @@
 /** Carries one Project’s metadata observation and continuation lineage without owning Job membership. */
 import type { UploadPage } from "../../api/upload-list";
 import type { UploadListCursor } from "../../api/upload-contract";
+import type { UploadRef } from "../../api/upload-metadata";
 import { sameProjectRequestScope, type ProjectRequestScope } from "./project-request-scope";
 import { pageTarget, type ReadTarget } from "./page-target";
 
@@ -8,6 +9,7 @@ type Directory = Readonly<{
   scope: ProjectRequestScope;
   page: UploadPage;
   consumedCursors: readonly UploadListCursor[];
+  removed?: readonly UploadRef[];
 }>;
 export type UploadDirectoryState =
   | { status: "idle" }

@@ -32,10 +32,10 @@ export function ColumnUploadDeletion({ state, scope, ready, commands }: Readonly
   const original = state.target.scope;
   return <DetailCard>
     <DetailCardContent>
-      <DetailCardHeader accessory={state.status === "unconfirmed" ? null : <StatusIcon mark="progress" label="Deleting Upload" />}>
+      <DetailCardHeader accessory={state.status === "unconfirmed" || state.status === "committed" ? null : <StatusIcon mark="progress" label="Deleting Upload" />}>
         <strong><ColumnOpaqueIdentifier value={state.target.upload.uploadRef} label={REFERENCE_LABELS.upload} /></strong>
       </DetailCardHeader>
-      {state.status !== "unconfirmed" ? <OperationInterruptionButton
+      {state.status === "committed" ? <p>Deletion confirmed. Updating Uploads.</p> : state.status !== "unconfirmed" ? <OperationInterruptionButton
         label={state.status === "preparing" ? "Cancel deletion preparation" : "Stop waiting for deletion"}
         onClick={() => commands.interrupt(state)} /> : <>
         <p>{state.retry === "blocked"
