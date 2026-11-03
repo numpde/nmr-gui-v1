@@ -1,0 +1,82 @@
+Legacy cleanup QA/QC — 2026-11-03
+
+Scope: b8d4c1f3 and 17b5f29c, following note 023. Review authority and
+proof preservation, then code ownership/structure, then rendered browser
+behavior. Recheck earlier concerns affected by later changes.
+
+Authority and proof preservation
+- Production configuration specialization matches the former column bootstrap.
+  Credential changes clear editable drafts; API-origin changes retain input;
+  handed-off recovery keeps its captured authority. No regression found.
+- Shared binding types remain owned once. Result metadata stays in Workspace;
+  byte/provenance verification remains in the standalone viewer/API tests.
+- Restore one missing transitive root proof: credential activation with complete
+  singleton Project and Analysis discovery must reach the selected Job and its
+  authoritative specification without manual intermediate selections.
+- Strengthen the shared-scope test to inspect the signed Job-list Project query,
+  alongside the create body. Assert actual root watch state after accepted
+  creation and changed Attempt publication, rather than only the resulting data.
+- Existing abstract no-feedback tests still cover all 512 directed three-effect
+  graphs, asynchronous feedback and 256 generated Result/repeated-event steps
+  without real API requests. They passed in maintained unit validation.
+- Independent deletion review found the singleton gap above, now restored.
+  It found no runtime regression. Its attempted follow-up recheck was unavailable
+  because the selected worker model was at capacity; coordinator recheck continues.
+
+Code ownership/structure
+No further material finding. Preserve the list coordinator's admission,
+pagination/revalidation, scope, error evidence and request ownership. No new
+abstraction, compatibility path, production behavior change or cosmetic rewrite
+is needed for these QA corrections.
+
+Rendered browser behavior
+The molecular-filter test expected both duplicate occurrences while current
+stereo-isomerism grouping collapses them by default. Select No group explicitly
+before testing per-occurrence formula/structure filtering; retain the later
+stereo-identity grouping test. This corrects the test's precondition, without
+changing product defaults or adding timing allowances.
+
+Maintained browser lane now passes completely:
+make tests/browser DOCKER_CONTEXT=nmr-app
+  BROWSER_TEST_ARGUMENTS=tests/e2e/description-editor-layout.test.mjs
+- Chromium/Firefox description-editor layout: 2 passed.
+- Real Worker filtering in Chromium/Firefox/WebKit: 3 passed.
+- Cross-browser development/production depiction comparisons: 30 passed.
+The three molecular-filter timeouts recorded in note 023 are resolved by the
+explicit grouping precondition. No reference images or production source changed.
+
+Validation in progress
+The singleton test and stronger root assertions passed. One intermediate full
+unit run also hit the previously intermittent Upload-navigation 5-second timeout,
+in addition to the six persistent baseline failures. Do not report that run as
+only six failures or infer its timing cause. Final standalone rerun is pending.
+Repository checks will be rerun against the final test-only changes.
+
+Final unit result
+make tests/unit DOCKER_CONTEXT=nmr-app typechecks: 2821 passed / six persistent
+baseline failures. All added/current root proofs pass. Upload navigation passes
+on the standalone rerun, but its earlier intermittent timeout remains an observed
+validation limitation; this QA did not establish or fix its timing cause.
+
+Persistent unit failures are the current-column composed-view fixture expecting
+a Job-submission card, four Upload byte-service wording assertions (429/502/503/504)
+and the Upload deletion wording assertion. They are not caused or repaired by
+these test corrections.
+
+Coordinator recheck after the browser correction found no further actionable
+issue in the scoped deletion, ownership or proof changes. Later corrections touch
+only tests, so production authority and interfaces remain as reviewed. Browser
+state preconditions now match current product behavior; no timeout was increased.
+
+Final repository result
+make tests/repo-checks DOCKER_CONTEXT=nmr-app completes shell cleanup fixtures
+and generated-contract checks; typecheck passes; 170 tests pass with the same
+six baseline failures. They concern ProjectUsage's execution import and disclosure
+ordering, the startup-guard roster, create-operation-ref's import direction, the
+obsolete Docker-context source rule, and SmilesBrowserTools tooltip ownership.
+No new repository finding is introduced by the QA corrections.
+
+Final scoped pass: no further actionable cleanup finding. Production source is
+unchanged by this QA slice. The six persistent unit failures, six repository
+failures, and observed intermittent Upload-navigation timeout remain outside
+this slice; the three browser-filter timeouts from note 023 are now resolved.

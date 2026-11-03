@@ -115,3 +115,7 @@ Final repository and browser validation
   still used by the standalone viewer remain deliberately supported.
 - The six unit failures, six repository failures and three molecular-filter
   browser timeouts above are the remaining validation gaps, not cleanup success.
+
+Follow-up QA: note 024 restores the complete singleton root-discovery proof,
+strengthens scope/watch assertions, and resolves all three molecular-filter
+browser timeouts by making the ungrouped test precondition explicit.

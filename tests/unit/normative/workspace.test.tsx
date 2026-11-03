@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseJobCreateBody, JOB_CREATE_RESPONSE_SCHEMA_ID } from "../../../src/api/job-create";
+import { PROJECT_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/project-list";
+import { ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/analysis-kind-list";
 import { JOB_LIST_RESPONSE_SCHEMA_ID, type JobListResult } from "../../../src/api/job-list";
 import { JOB_READ_RESPONSE_SCHEMA_ID, type JobReadResult } from "../../../src/api/job-read";
 import { JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID } from "../../../src/api/job-description-update";
@@ -44,7 +46,7 @@ async function fixture() {
   const read: JobReadResult = { status: "success", httpStatus: 200,
     response: { schemaId: JOB_READ_RESPONSE_SCHEMA_ID, job, specification } };
   const ports = {
-    runJobList: vi.fn(async () => listed([job])),
+    runJobList: vi.fn<WorkspacePorts["runJobList"]>(async () => listed([job])),
     runJobRead: vi.fn(async () => read),
     runAnalysisProviderList: vi.fn(async () => ({ status: "success", httpStatus: 200,
       response: { providers: [], nextCursor: null } } as const)),
@@ -93,6 +95,30 @@ describe("current Workspace composition", () => {
     await selectProject(user);
     expect(runProjectList).toHaveBeenCalledOnce();
     expect(signSigningMaterial).toHaveBeenCalled();
+  });
+
+  it("follows complete singleton discoveries from credential activation through authoritative Job details", async () => {
+    const user = userEvent.setup();
+    const { job, ports } = await fixture();
+    const view = renderObservedWorkspace({ ...ports,
+      runProjectList: async () => ({ status: "success", httpStatus: 200, response: {
+        schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
+        projects: [{ projectRef: job.projectRef, description: "Only Project" }], nextCursor: null
+      } }),
+      runAnalysisKindList: async () => ({ status: "success", httpStatus: 200, response: {
+        schemaId: ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID, projectRef: job.projectRef,
+        analysisKinds: [{ analysisKindRef: job.analysisKindRef, name: "Only Analysis" }], nextCursor: null
+      } })
+    });
+    await importCredential(user);
+    await user.click(screen.getByRole("button", { name: `Show projects for ${PRINCIPAL}` }));
+    await waitFor(() => expect(view.current.snapshot.jobScoped.selectedJob).toMatchObject({
+      observation: "current", snapshot: job, specification
+    }));
+    expect(view.current.snapshot.projectScope.selectedProjectRef).toBe(job.projectRef);
+    expect(view.current.snapshot.projectScope.selectedAnalysisKindRef).toBe(job.analysisKindRef);
+    expect(screen.getByRole("button", { name: "Select Project project:alpha" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Select Only Analysis" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("keeps signing effects unavailable without a credential or HTTPS origin", async () => {
@@ -159,6 +185,7 @@ describe("current Workspace composition", () => {
     await waitFor(() => expect(view.current.snapshot.jobScoped.selectedJob?.observation).toBe("current"));
     expect(view.current.snapshot.jobList.items.map((item) => item.jobRef)).toContain(job.jobRef);
     await act(async () => listGate.resolve(listed([])));
+    await waitFor(() => expect(view.current.commands.resources.attempts.read().status).toBe("watching"));
     expect(view.current.snapshot.jobScoped.selectedJob?.snapshot.description).toBe("Created fixture");
     expect(view.current.snapshot.jobList.items.map((item) => item.jobRef)).toContain(job.jobRef);
   });
@@ -174,6 +201,8 @@ describe("current Workspace composition", () => {
     await importCredential(user);
     await prepareCreation(user);
     expect(view.current.snapshot.projectScope.selectedAnalysisKindRef).toBe("nmr");
+    await waitFor(() => expect(ports.runJobList).toHaveBeenCalled());
+    expect(new URL(ports.runJobList.mock.calls[0]![0].signedRequest.url).searchParams.get("project_ref")).toBe("project:alpha");
     act(() => view.current.commands.projectScope.refreshProjects());
     await waitFor(() => expect(runProjectList).toHaveBeenCalledTimes(2));
     act(() => {
@@ -309,6 +338,7 @@ describe("current Workspace composition", () => {
       await waitFor(() => {
         const state = view.current.snapshot.jobScoped.executionAttempts;
         expect(state.status !== "idle" && state.attempts).toEqual([currentAttempt]);
+        expect(view.current.commands.resources.results.read().status).toBe("watching");
       });
     }
     expect(screen.queryByText("provider:late")).toBeNull();

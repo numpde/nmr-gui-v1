@@ -42,6 +42,9 @@ for (const [browserName, browserType] of Object.entries({
         const filter = tools.getByRole("searchbox", {
           name: "Filter by molecular formula or SMILES"
         });
+        // Observe filtering independently of the default collapsed grouping.
+        await tools.getByRole("combobox", { name: "Group candidates" })
+          .selectOption("none");
         await filter.fill("C6H6");
         await assertCandidateVisibility(tools, [true, true, false, false, false]);
         assert.equal(await tools.getByText(/^Filtering by /).count(), 0);
