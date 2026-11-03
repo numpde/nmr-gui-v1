@@ -65,7 +65,7 @@ export type JobDirectoryConsequenceExecutor = Readonly<{
 }>;
 
 export type CommittedJobSelectionOutcome =
-  | "applied"
+  | Readonly<{ kind: "applied"; target: JobSelectionTarget }>
   | "selection-changed"
   | "unavailable-or-conflicted";
 
@@ -205,7 +205,7 @@ export function createJobDirectoryConsequenceExecutor(
       change.current.observation !== "conflicted" &&
       change.current.target.selection === response.job.jobRef &&
       change.current.specification !== undefined
-      ? "applied"
+      ? { kind: "applied", target: change.current.target }
       : "unavailable-or-conflicted";
   }
 

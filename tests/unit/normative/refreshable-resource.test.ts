@@ -22,6 +22,80 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe("refreshable resource", () => {
+  it.each(["manual", "automatic"])("shares one fixed session when %s starts first", (first) => {
+    const { resource } = setup();
+    const manual = () => { resource.refresh(); resource.watch(); };
+    if (first === "manual") manual(); else resource.startWatch();
+    const initial = resource.read();
+    vi.advanceTimersByTime(1_000);
+    if (first === "manual") resource.startWatch(); else manual();
+    expect(resource.read()).toBe(initial);
+    expect(vi.getTimerCount()).toBe(1);
+    resource.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("starts an automatic watch immediately and coalesces without renewing its deadline", () => {
+    const { resource, refresh } = setup();
+    resource.startWatch();
+    expect(refresh).toHaveBeenCalledOnce();
+    const initial = resource.read();
+    vi.advanceTimersByTime(15_000);
+    resource.startWatch();
+    expect(resource.read()).toEqual(initial);
+    vi.advanceTimersByTime(45_000);
+    expect(refresh).toHaveBeenCalledTimes(6);
+    expect(resource.read().status).toBe("idle");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("observes synchronous automatic arrival and releases its timers on disposal", () => {
+    const { resource, source } = setup();
+    const refresh = vi.fn(() => source.publish({ scope, observation: records([{ id: "a", value: 2 }]) }));
+    const watched = createRefreshableResource({ ...source, refresh });
+    watched.startWatch();
+    expect(watched.read().status).toBe("idle");
+    watched.dispose();
+    vi.advanceTimersByTime(120_000);
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+    resource.dispose();
+  });
+
+  it("keeps one timer when a synchronous producer replaces its watch", () => {
+    const source = setup();
+    let restarted = false;
+    const refresh = vi.fn(() => {
+      if (restarted) return;
+      restarted = true;
+      resource.stop();
+      resource.startWatch();
+    });
+    const resource = createRefreshableResource({ ...source.source, refresh });
+    resource.startWatch();
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(1);
+    vi.advanceTimersByTime(10_000);
+    expect(refresh).toHaveBeenCalledTimes(3);
+    resource.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("honors a stop during watch publication and remains bounded if dispatch throws", () => {
+    const stopped = setup();
+    stopped.resource.subscribe(() => {
+      if (stopped.resource.read().status === "watching") stopped.resource.stop();
+    });
+    stopped.resource.startWatch();
+    expect(stopped.refresh).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+    const source = setup();
+    const resource = createRefreshableResource({ ...source.source, refresh: () => { throw new Error("dispatch failed"); } });
+    expect(() => resource.startWatch()).toThrow("dispatch failed");
+    expect(vi.getTimerCount()).toBe(1);
+    resource.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+  });
   it("keeps a single activation one-shot and releases its arm window", () => {
     const { resource, refresh } = setup();
     resource.refresh();

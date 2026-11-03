@@ -12,6 +12,7 @@ export type RefreshSessionState =
 export type RefreshableResource = Readonly<{
   refresh: () => void;
   watch: () => void;
+  startWatch: () => void;
   stop: () => void;
   read: () => RefreshSessionState;
   subscribe: (listener: () => void) => () => void;
@@ -33,8 +34,10 @@ export function createRefreshableResource(source: RefreshResourceSource): Refres
   let baseline: ReturnType<RefreshResourceSource["read"]> | undefined;
   let disconnect: (() => void) | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let session = 0;
 
   function stop(): void {
+    session += 1;
     baseline = undefined;
     disconnect?.();
     disconnect = undefined;
@@ -67,6 +70,7 @@ export function createRefreshableResource(source: RefreshResourceSource): Refres
   }
 
   function schedule(): void {
+    // Schedule before invoking producers so synchronous arrival can cancel the next tick.
     const watching = state.read();
     if (watching.status !== "watching") return;
     timer = setTimeout(tick, Math.min(REFRESH_INTERVAL_MS, watching.deadline - performance.now()));
@@ -79,8 +83,8 @@ export function createRefreshableResource(source: RefreshResourceSource): Refres
     observe();
     if (state.read().status !== "watching") return;
     if (performance.now() >= watching.deadline) { stop(); return; }
-    source.refresh();
     schedule();
+    source.refresh();
   }
 
   function watch(): void {
@@ -94,5 +98,23 @@ export function createRefreshableResource(source: RefreshResourceSource): Refres
     schedule();
   }
 
-  return { refresh, watch, stop, read: state.read, subscribe: state.subscribe, dispose: stop };
+  function startWatch(): void {
+    const current = state.read();
+    if (current.status === "watching" && performance.now() < current.deadline) return;
+    // Publishing idle can synchronously replace or stop the session being started.
+    const nextSession = session + 1;
+    stop();
+    if (session !== nextSession || state.read().status !== "idle") return;
+    baseline = source.read();
+    if (baseline.scope === undefined) { baseline = undefined; return; }
+    disconnect = source.subscribe(observe);
+    const watching = { status: "watching", deadline: performance.now() + REFRESH_WATCH_MS } as const;
+    state.publish(watching);
+    observe();
+    if (state.read() !== watching) return;
+    schedule();
+    source.refresh();
+  }
+
+  return { refresh, watch, startWatch, stop, read: state.read, subscribe: state.subscribe, dispose: stop };
 }

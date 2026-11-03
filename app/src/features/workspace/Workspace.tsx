@@ -1,3 +1,4 @@
+import { applyJobRefreshEvent, type JobRefreshEvent } from "./job-refresh-policy";
 import { JOB_DELETED_MESSAGE } from "./job-deletion-view";
 import { jobSelectionEditDisabledReason } from "./job-selection-presentation";
 import { createProjectUsageController } from "./project-usage-controller";
@@ -1351,6 +1352,7 @@ export function Workspace({
     applyCommittedJobSelection:
       jobDirectoryConsequenceExecutor.applyCommittedJobSelection,
     automaticallyReadCommittedJob: automaticallyReadCreatedJob,
+    onRefreshEvent: dispatchJobRefreshEvent,
     reportCommitted: (replayed, jobRef) => enqueueOutcomeNotification({
       message: replayed
         ? `Job ${jobRef}: Already submitted.`
@@ -1430,6 +1432,8 @@ export function Workspace({
         sign: (input) => signedRequestPreparer.get(input)
       },
       runJobExecutionAttemptList: ports.runJobExecutionAttemptList,
+      readSelectedJobTarget: () => readSelectedJobState()?.target,
+      onRefreshEvent: dispatchJobRefreshEvent,
       readCredential: () => readCredentialSession().credential,
       readCurrentJobScope,
       readApiClient: () => apiClientRef.current,
@@ -1753,6 +1757,7 @@ export function Workspace({
       sign: (input) => signedRequestPreparer.json({ method: "PUT", ...input })
     },
     runJobStateUpdate: ports.runJobStateUpdate,
+    onRefreshEvent: dispatchJobRefreshEvent,
     readSelectedJob: readSelectedJobState,
     readCurrentJobScope,
     readCredentialAuthority: () => {
@@ -2068,6 +2073,14 @@ export function Workspace({
     return admittedAnalysisProviderRequestScope(scope,
       scope === undefined || kind === null ? undefined : analysisKindController.selectionTarget(scope, kind));
   }
+  const refreshPolicyActive = useRef(true);
+  function dispatchJobRefreshEvent(event: JobRefreshEvent): void {
+    if (!refreshPolicyActive.current) return;
+    applyJobRefreshEvent(event, { resources, readSelectedJobTarget: () => {
+      const selected = readSelectedJobState();
+      return readCurrentJobScope() !== undefined && selected?.observation === "current" ? selected.target : undefined;
+    } });
+  }
   const refreshCommands = useRef<WorkspaceCommands | undefined>(undefined);
   const [resources] = useState(() => createWorkspaceRefreshResources({
     controllers: {
@@ -2104,8 +2117,12 @@ export function Workspace({
       results: () => refreshCommands.current?.analysisResults.refresh()
     }
   }));
-  useEffect(() => () => {
-    Object.values(resources).forEach(resource => resource.dispose());
+  useEffect(() => {
+    refreshPolicyActive.current = true;
+    return () => {
+      refreshPolicyActive.current = false;
+      Object.values(resources).forEach(resource => resource.dispose());
+    };
   }, [resources, apiClient.origin]);
   const workspaceCommands: WorkspaceCommands = {
     projectUsage: { controller: projectUsageController, ...projectUsageReadCoordinator },

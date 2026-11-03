@@ -1,3 +1,4 @@
+import type { JobRefreshEvent } from "../job-refresh-policy";
 import type { ApiClient } from "../../../api/client";
 import type {
   JobCreateResult,
@@ -195,6 +196,7 @@ export type JobCreateCoordinatorPorts = Readonly<{
     expectedSelection: JobSelectionTarget | undefined
   ) => CommittedJobSelectionOutcome;
   automaticallyReadCommittedJob: boolean;
+  onRefreshEvent: (event: JobRefreshEvent) => void;
   reportCommitted: (replayed: boolean, jobRef: string) => void;
   reportIssue: (message: string) => void;
 }>;
@@ -629,6 +631,7 @@ export function createJobCreateCoordinator(
           return developerSnapshotFromResult(result, evidenceSecrets);
         }
         controller.recordCommittedReadSuccess(running);
+        ports.onRefreshEvent({ kind: "job-submitted", target: selectionOutcome.target });
         return developerSnapshotFromResult(result, evidenceSecrets);
       },
       fail: (phase, error) => {

@@ -1,3 +1,5 @@
+import type { JobRefreshEvent } from "../job-refresh-policy";
+import type { JobSelectionTarget } from "../job-request-scope";
 import type { ApiClient } from "../../../api/client";
 import {
   buildJobStateUpdateUrl,
@@ -82,6 +84,7 @@ export type JobStateUpdateCoordinatorPorts = Readonly<{
     apiOrigin: string
   ) => boolean;
   armTabLocalRecovery: () => void;
+  onRefreshEvent: (event: JobRefreshEvent) => void;
   reportCommitted: (state: JobStateUpdatePreparing["desiredState"]) => void;
   reportDefinitiveFailure: (
     state: JobStateUpdatePreparing["desiredState"],
@@ -113,7 +116,7 @@ export function createJobStateUpdateCoordinator(
       scope,
       candidate.snapshot
     );
-    if (preparing !== undefined) void execute(preparing);
+    if (preparing !== undefined) void execute(preparing, candidate.target);
   }
 
   function cancelPreparation(candidate: JobStateUpdatePreparing): boolean {
@@ -135,7 +138,7 @@ export function createJobStateUpdateCoordinator(
     return ports.controller.discard(candidate) !== undefined;
   }
 
-  async function execute(preparing: JobStateUpdatePreparing): Promise<void> {
+  async function execute(preparing: JobStateUpdatePreparing, target: JobSelectionTarget): Promise<void> {
     const authority = ports.readCredentialAuthority();
     const apiClient = ports.readApiClient();
     if (
@@ -216,6 +219,7 @@ export function createJobStateUpdateCoordinator(
       }, request)) return;
       if (result.status === "committed") {
         ports.applyCommittedSnapshot(running.scope, result.response.job);
+        if (running.desiredState === "open") ports.onRefreshEvent({ kind: "job-activated", target });
         ports.reportCommitted(running.desiredState);
       } else if (settled.status === "failed") {
         ports.reportDefinitiveFailure(running.desiredState, settled.message);

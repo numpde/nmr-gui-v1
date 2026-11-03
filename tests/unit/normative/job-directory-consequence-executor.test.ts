@@ -397,10 +397,30 @@ describe("Job-directory consequence executor", () => {
       SCOPE,
       expectedSelection
     ))
-      .toBe("applied");
+      .toEqual({ kind: "applied", target: expect.anything() });
 
     expect(events).toEqual(["select", "transition"]);
     expect(recordCreatedJob).toHaveBeenCalledOnce();
+  });
+
+  it("returns the applied target even if transition publication replaces the selection", () => {
+    const controller = createJobDirectoryController();
+    let applied: ReturnType<typeof controller.read>["selected"];
+    const executor = createJobDirectoryConsequenceExecutor(ports({
+      controller,
+      readJobCreate: () => COMMITTED,
+      readCurrentProjectScope: () => SCOPE,
+      executeContextTransition: () => {
+        applied = controller.read().selected;
+        controller.selectCandidate(undefined);
+        controller.selectCandidate({ ...applied!, target: jobSelectionTarget(SCOPE, SNAPSHOT.jobRef) });
+      }
+    }));
+    const receipt = executor.applyCommittedJobSelection(COMMITTED, RESPONSE, SCOPE, undefined);
+    expect(receipt).toEqual({ kind: "applied", target: applied?.target });
+    if (typeof receipt === "string") throw new Error("Expected applied selection receipt.");
+    expect(receipt.target).toBe(applied?.target);
+    expect(receipt.target).not.toBe(controller.read().selected?.target);
   });
 
   it("releases a cancelled list when opening a created Job so refresh can run again", () => {
@@ -415,7 +435,7 @@ describe("Job-directory consequence executor", () => {
       readCurrentProjectScope: () => SCOPE,
       cancelJobList: cancel
     }));
-    expect(executor.applyCommittedJobSelection(COMMITTED, RESPONSE, SCOPE, undefined)).toBe("applied");
+    expect(executor.applyCommittedJobSelection(COMMITTED, RESPONSE, SCOPE, undefined)).toEqual({ kind: "applied", target: expect.anything() });
     expect(cancel).toHaveBeenCalledOnce();
     expect(controller.ownsListRead(pending)).toBe(false);
     expect(controller.read().selected?.snapshot.jobRef).toBe(SNAPSHOT.jobRef);
@@ -449,7 +469,7 @@ describe("Job-directory consequence executor", () => {
       RESPONSE,
       SCOPE,
       undefined
-    )).toBe("applied");
+    )).toEqual({ kind: "applied", target: expect.anything() });
     expect(events).toEqual(["cancel", "select", "transition"]);
   });
 

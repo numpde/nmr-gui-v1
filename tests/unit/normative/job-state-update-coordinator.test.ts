@@ -88,7 +88,7 @@ function committedResult(): Extract<
   };
 }
 
-function setup() {
+function setup(selected = SELECTED) {
   const events: string[] = [];
   const controller = createJobStateUpdateController();
   const requests = createSignedRequestRuntime();
@@ -100,6 +100,7 @@ function setup() {
   const runJobStateUpdate = vi.fn(() => result.promise);
   const applyCommittedSnapshot = vi.fn(() => events.push("consequence"));
   const release = vi.fn(requests.release);
+  const onRefreshEvent = vi.fn();
   const reportCommitted = vi.fn();
   const reportDefinitiveFailure = vi.fn();
   const coordinator = createJobStateUpdateCoordinator({
@@ -134,7 +135,7 @@ function setup() {
       sign: vi.fn(async (input) => signedPut(input.url, input.body))
     },
     runJobStateUpdate,
-    readSelectedJob: () => SELECTED,
+    readSelectedJob: () => selected,
     readCurrentJobScope: () => SCOPE,
     readCredentialAuthority: () => ({
       credential,
@@ -143,6 +144,7 @@ function setup() {
     readApiClient: () => createApiClient({ nmrApiOrigin: API_ORIGIN }),
     credentialIsUsable: () => true,
     armTabLocalRecovery: vi.fn(),
+    onRefreshEvent,
     reportCommitted,
     reportDefinitiveFailure,
     applyCommittedSnapshot
@@ -155,6 +157,7 @@ function setup() {
     begin,
     runJobStateUpdate,
     applyCommittedSnapshot,
+    onRefreshEvent,
     reportCommitted,
     reportDefinitiveFailure,
     release,
@@ -163,6 +166,18 @@ function setup() {
 }
 
 describe("Job-state update coordinator", () => {
+  it("reports only confirmed activation with the original selected target", async () => {
+    const selected = selectJobSnapshot(SCOPE, { ...STARTING_JOB, state: "closed" })!;
+    const test = setup(selected);
+    test.coordinator.updateExact(selected);
+    await vi.waitFor(() => expect(test.runJobStateUpdate).toHaveBeenCalledOnce());
+    test.result.resolve({ ...committedResult(), response: {
+      ...committedResult().response, job: { ...STARTING_JOB, state: "open" }
+    } });
+    await vi.waitFor(() => expect(test.onRefreshEvent).toHaveBeenCalledExactlyOnceWith({ kind: "job-activated", target: selected.target }));
+    expect(test.applyCommittedSnapshot).toHaveBeenCalledOnce();
+  });
+
   it("admits the exact selected Job before allocating its request", async () => {
     const test = setup();
 
@@ -180,6 +195,7 @@ describe("Job-state update coordinator", () => {
       committedResult().response.job
     );
     expect(test.controller.read()).toEqual({ status: "idle" });
+    expect(test.onRefreshEvent).not.toHaveBeenCalled();
     expect(test.reportCommitted).toHaveBeenCalledOnce();
     expect(test.reportDefinitiveFailure).not.toHaveBeenCalled();
     expect(test.events).toEqual([
@@ -202,6 +218,7 @@ describe("Job-state update coordinator", () => {
 
     expect(test.controller.read().status).toBe("running");
     expect(test.applyCommittedSnapshot).not.toHaveBeenCalled();
+    expect(test.onRefreshEvent).not.toHaveBeenCalled();
     expect(test.reportCommitted).not.toHaveBeenCalled();
     expect(test.reportDefinitiveFailure).not.toHaveBeenCalled();
     expect(test.events).not.toContain("settle");

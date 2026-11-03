@@ -31,6 +31,9 @@ import type {
   SignedReadOptions,
   SignedRequestRun
 } from "../signed-request-runtime";
+import type { JobRefreshEvent } from "../job-refresh-policy";
+import type { JobSelectionTarget } from "../job-request-scope";
+import { resourceDataArrived, resourceRecords } from "../resource-observation";
 import { refreshTarget } from "../page-target";
 
 type ExecutionAttemptListRunner = (
@@ -66,6 +69,8 @@ export type ExecutionAttemptReadCoordinatorPorts = Readonly<{
   runJobExecutionAttemptList: ExecutionAttemptListRunner;
   readCredential: () => AdmittedSigningCredential | null;
   readCurrentJobScope: () => JobRequestScope | undefined;
+  readSelectedJobTarget: () => JobSelectionTarget | undefined;
+  onRefreshEvent: (event: JobRefreshEvent) => void;
   readApiClient: () => ApiClient;
   credentialIsUsable: (
     credential: AdmittedSigningCredential | null,
@@ -87,12 +92,14 @@ export function createExecutionAttemptReadCoordinator(
       !ports.credentialIsUsable(credential, scope.apiOrigin)
     ) return Promise.resolve();
 
+    const selectedTarget = ports.readSelectedJobTarget();
     const attempt = ports.controller.beginRead(scope, target);
     if (attempt === undefined) return Promise.resolve();
     const initialCursor = attempt.running.loadingCursor;
     const pageRead = attempt.kind === "refresh" && attempt.running.attempts.length > 0
       ? createResourcePageRevalidation<(typeof attempt.running.attempts)[number], (typeof attempt.running.cursorHistory)[number]>(
           attempt.running.cursorHistory.length + 1, item => item.executionAttemptRef, attempt.running.attempts.length) : undefined;
+    let changed = false;
     return executeResourcePageRevalidation(initialCursor, () => ports.controller.ownsRead(attempt), (cursor, continueWith) => {
     const request = ports.requests.begin();
     const evidenceSecrets = bodylessRequestRenderSecrets(
@@ -156,6 +163,12 @@ export function createExecutionAttemptReadCoordinator(
             "Execution-attempt success lost its active read attempt."
           );
         }
+        if (attempt.kind === "refresh" && update.state.status === "success" && update.rejection === null) {
+          changed = resourceDataArrived(
+            resourceRecords(attempt.running.attempts, item => item.executionAttemptRef, false),
+            resourceRecords(update.state.attempts, item => item.executionAttemptRef, update.state.nextCursor === null)
+          );
+        }
         return developerSnapshotFromReadUpdate(
           incoming,
           update.rejection ?? pageRejection,
@@ -185,6 +198,10 @@ export function createExecutionAttemptReadCoordinator(
         }
       }
     });
+    }).then(() => {
+      if (changed && selectedTarget !== undefined) {
+        ports.onRefreshEvent({ kind: "attempts-changed", target: selectedTarget });
+      }
     });
   }
 

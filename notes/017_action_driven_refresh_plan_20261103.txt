@@ -72,20 +72,22 @@ read and preserves explicit removal evidence for active watches. A stale cached
 Job Upload membership can still render that ref as an off-page card; reconcile
 the membership without discarding an edit. A confirmed description update can
 likewise leave old directory metadata when selection
-has changed and the follow-up read is delayed or fails. Resume and provider
-selection updates do not yet start action-triggered Attempt or Result watches;
-the API permits later work, so any such watches need separate bounded intents
-and must not claim that a result is guaranteed.
+has changed and the follow-up read is delayed or fails.
 
-refreshable-resource.ts owns the current manual watch session: its refresh
-starts a 500 ms double-activation window; a watch runs at 10-second intervals
-for up to 60 seconds and stops on a scope change or any accepted data change.
-It is exposed by ResourceRefreshButton and observes data published by multiple
-producers. An automatic action cannot safely invoke watch() directly: it must
-first arm it, and the existing first-change condition can be too weak. An
-attempt changing is not proof that a later result has arrived. Selected Job
-initial loading is separately serialized with generation and scope checks; the
-design must respect its existing read admission and lifecycle.
+Job submission/activation and Attempt-to-Result watches are now governed by
+job-refresh-policy.ts; see note 018 for the workshop and precise selected-Job
+semantics. startWatch enters the same existing bounded session directly.
+Confirmed created-Job selection and open activation watch Attempts; changed
+accepted Attempt refreshes watch Results. Results have no outgoing rule.
+Provider-selection-triggered watches remain outside that narrow implementation.
+The earlier independent-watch-intent proposal below is superseded for this chain:
+manual and automatic starts share one session without extending its deadline.
+
+refreshable-resource.ts owns the shared watch: 10-second intervals for up to
+60 seconds, ending on scope change, accepted data change, stop, or disposal.
+An Attempt change is not proof that a later Result exists; it starts a separate
+Result resource watch. Initial selected-Job loading retains its existing
+serialized reads, admission and lifecycle.
 
 Action-to-effect inventory
 --------------------------

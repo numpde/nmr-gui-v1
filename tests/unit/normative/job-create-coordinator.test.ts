@@ -1,3 +1,4 @@
+import { jobSelectionTarget, type JobSelectionTarget } from "../../../src/features/workspace/job-request-scope";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
@@ -213,6 +214,8 @@ function setup(
   let currentScope: ProjectRequestScope | undefined = SCOPE;
   let projectRefreshRunning = false;
   let analysisKindAdmitted = true;
+  let selectedTarget: JobSelectionTarget | undefined;
+  const onRefreshEvent = vi.fn();
   const reportCommitted = vi.fn();
   const reportIssue = vi.fn();
 
@@ -273,7 +276,7 @@ function setup(
     }),
     readApiClient: () => currentApiClient,
     readCurrentProjectScope: () => currentScope,
-    readSelectedJobTarget: () => undefined,
+    readSelectedJobTarget: () => selectedTarget,
     projectRefreshIsRunning: () => projectRefreshRunning,
     credentialIsUsable: (candidate, origin) =>
       candidate !== null && origin.startsWith("https://"),
@@ -281,10 +284,13 @@ function setup(
     createIdentity,
     applyCommittedJobSelection: (...args) => {
       applyCommittedJobSelection(...args);
-      return options.committedSelectionOutcome ?? "applied";
+      if (options.committedSelectionOutcome !== undefined) return options.committedSelectionOutcome;
+      selectedTarget = jobSelectionTarget(SCOPE, args[1].job.jobRef);
+      return { kind: "applied" as const, target: selectedTarget };
     },
     automaticallyReadCommittedJob:
       options.automaticallyReadCommittedJob ?? false,
+    onRefreshEvent,
     reportCommitted,
     reportIssue
   });
@@ -300,11 +306,13 @@ function setup(
     applyCommittedJobSelection,
     armTabLocalRecovery,
     reportIssue,
+    onRefreshEvent,
     cancelJobCreate,
     beginJobCreate,
     cancelJobCreateRead,
     createIdentity,
     commandOrder,
+    setSelectedTarget(next: JobSelectionTarget) { selectedTarget = next; },
     setCredential(next: AdmittedSigningCredential | null) {
       currentCredential = next;
     },
@@ -686,6 +694,17 @@ describe("Job-create coordinator", () => {
     expect(origin.runJobCreate).not.toHaveBeenCalled();
   });
 
+  it("does not watch an unrelated Job on receipt alone", async () => {
+    const controller = editingController();
+    const test = setup(controller);
+    const candidate = controller.read().workflow;
+    if (candidate.tag !== "editing") throw new Error("Expected editing workflow.");
+    test.coordinator.submit(candidate);
+    await vi.waitFor(() => expect(controller.read().workflow.tag).toBe("committed"));
+    expect(test.onRefreshEvent).not.toHaveBeenCalled();
+    expect(test.runJobRead).not.toHaveBeenCalled();
+  });
+
   it("reads the authoritative current Job before applying a committed selection", async () => {
     const controller = committedController();
     const read = matchingRead(controller);
@@ -702,6 +721,7 @@ describe("Job-create coordinator", () => {
         SCOPE,
         undefined
       ));
+    expect(test.onRefreshEvent).toHaveBeenCalledExactlyOnceWith({ kind: "job-submitted", target: jobSelectionTarget(SCOPE, JOB) });
     expect(controller.read().workflow).toMatchObject({
       tag: "committed",
       jobRead: { status: "succeeded" }
@@ -739,6 +759,22 @@ describe("Job-create coordinator", () => {
     });
   });
 
+  it("retains the applied selection receipt across success-publication navigation", async () => {
+    const controller = committedController();
+    const test = setup(controller, { runJobRead: async () => matchingRead(controller) });
+    const replacement = jobSelectionTarget(SCOPE, JOB);
+    const unsubscribe = controller.subscribe(() => {
+      const workflow = controller.read().workflow;
+      if (workflow.tag === "committed" && workflow.jobRead.status === "succeeded") test.setSelectedTarget(replacement);
+    });
+    const candidate = controller.read().workflow;
+    if (candidate.tag !== "committed") throw new Error("Expected committed workflow.");
+    test.coordinator.readCommitted(candidate);
+    await vi.waitFor(() => expect(test.onRefreshEvent).toHaveBeenCalledOnce());
+    expect(test.onRefreshEvent.mock.calls[0]![0].target).not.toBe(replacement);
+    unsubscribe();
+  });
+
   it("keeps a newer Job selection when the created Job read succeeds", async () => {
     const controller = committedController();
     const read = matchingRead(controller);
@@ -754,6 +790,7 @@ describe("Job-create coordinator", () => {
       tag: "committed",
       jobRead: { status: "succeeded" }
     }));
+    expect(test.onRefreshEvent).not.toHaveBeenCalled();
   });
 
   it("automatically reads a committed Job and retries an honest read failure", async () => {
@@ -781,6 +818,7 @@ describe("Job-create coordinator", () => {
     await vi.waitFor(() => expect(test.applyCommittedJobSelection)
       .toHaveBeenCalledOnce());
     expect(test.runJobRead).toHaveBeenCalledTimes(2);
+    expect(test.onRefreshEvent).toHaveBeenCalledOnce();
     expect(controller.read().workflow).toMatchObject({
       tag: "committed",
       jobRead: { status: "succeeded" }

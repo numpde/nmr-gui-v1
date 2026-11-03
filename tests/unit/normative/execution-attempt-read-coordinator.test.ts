@@ -1,3 +1,6 @@
+import type { ExecutionAttemptListItem } from "../../../src/api/job-execution-attempt-list";
+import { executionAttemptRef, providerRef } from "../helpers/public-api-refs";
+import { jobSelectionTarget } from "../../../src/features/workspace/job-request-scope";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
@@ -129,6 +132,8 @@ type HarnessOptions = Readonly<{
 }>;
 
 function createHarness(options: HarnessOptions = {}) {
+  const selectedTarget = jobSelectionTarget(SCOPE, SCOPE.jobRef);
+  const onRefreshEvent = vi.fn();
   const controller = createExecutionAttemptController(options.initialState);
   const runtime = createSignedRequestRuntime();
   const apiClient = createApiClient({
@@ -164,7 +169,7 @@ function createHarness(options: HarnessOptions = {}) {
     readOptions: Parameters<
       ExecutionAttemptReadCoordinatorPorts["requests"]["executeRead"]
     >[0]
-  ) => runtime.executeRead(readOptions));
+  ) => runtime.executeRead(readOptions).then(() => { order.push("read-settled"); }));
   const sign = vi.fn(async (
     input: Parameters<
       ExecutionAttemptReadCoordinatorPorts["signedRequestPreparer"]["sign"]
@@ -200,6 +205,8 @@ function createHarness(options: HarnessOptions = {}) {
     readCurrentJobScope: () =>
       options.scope === null ? undefined : options.scope ?? SCOPE,
     readApiClient: () => apiClient,
+    readSelectedJobTarget: () => selectedTarget,
+    onRefreshEvent,
     credentialIsUsable: (
       current: AdmittedSigningCredential | null,
       origin: string
@@ -211,6 +218,8 @@ function createHarness(options: HarnessOptions = {}) {
 
   return {
     coordinator: createExecutionAttemptReadCoordinator(ports),
+    onRefreshEvent,
+    selectedTarget,
     controller,
     runtime,
     order,
@@ -223,7 +232,43 @@ function createHarness(options: HarnessOptions = {}) {
   };
 }
 
+const refreshedAttempt: ExecutionAttemptListItem = {
+  executionAttemptRef: executionAttemptRef(`execution_attempt:sha256:${"1".repeat(64)}`),
+  providerRef: providerRef("provider:one"), state: "in_progress",
+  providerCondition: null,
+  startedAt: "2026-07-30T10:00:00Z", updatedAt: "2026-07-30T10:02:00Z"
+};
+
 describe("ExecutionAttempt read coordinator", () => {
+  it("emits one changed-refresh event after settlement, with the original selection", async () => {
+    const response = { ...successResult(), response: { ...successResult().response, attempts: [refreshedAttempt] } };
+    const h = createHarness({ runnerResult: response });
+    h.onRefreshEvent.mockImplementation(() => {
+      expect(h.controller.read().status).toBe("success");
+      expect(h.order.at(-1)).toBe("read-settled");
+    });
+    await h.coordinator.refresh();
+    expect(h.onRefreshEvent).toHaveBeenCalledExactlyOnceWith({ kind: "attempts-changed", target: h.selectedTarget });
+    await h.coordinator.refresh();
+    expect(h.onRefreshEvent).toHaveBeenCalledOnce();
+  });
+
+  it("does not emit for failed, stale, empty, or continuation reads", async () => {
+    const empty = createHarness();
+    await empty.coordinator.refresh();
+    expect(empty.onRefreshEvent).not.toHaveBeenCalled();
+    const failed = createHarness({ signError: new Error("failed") });
+    await failed.coordinator.refresh();
+    expect(failed.onRefreshEvent).not.toHaveBeenCalled();
+    const response = { ...successResult(), response: { ...successResult().response, attempts: [refreshedAttempt] } };
+    const continuation = createHarness({ initialState: successState(CURSOR), runnerResult: response });
+    await continuation.coordinator.continue();
+    expect(continuation.onRefreshEvent).not.toHaveBeenCalled();
+    const stale = createHarness({ runner: async () => { stale.controller.reset(); return response; } });
+    await stale.coordinator.refresh();
+    expect(stale.onRefreshEvent).not.toHaveBeenCalled();
+  });
+
   it("constructs frozen commands without effects", () => {
     const harness = createHarness();
 
