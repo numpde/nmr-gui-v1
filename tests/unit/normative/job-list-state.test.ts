@@ -17,7 +17,7 @@ import {
   jobListResponseForScope,
   jobListUpdateFromResult,
   jobListRequestScope,
-  markRetainedJobCancelled,
+  interruptJobListRead,
   mergeRetainedJobSnapshot,
   retainedJobObservation,
   retainedJobSelectionTarget,
@@ -277,17 +277,16 @@ describe("Job-list state authority", () => {
       { ...knownJob, createdAt: "2026-07-17T00:00:00Z" }
     )).toBeUndefined();
 
-    const cancelled = markRetainedJobCancelled(state, knownJob.jobRef);
+    const cancelledSnapshot = { ...knownJob, state: "cancelled" as const };
+    const cancelled = mergeRetainedJobSnapshot(state, cancelledSnapshot)!;
     if (cancelled.status !== "success") {
       throw new Error("Expected retained Job-list success.");
     }
     expect(cancelled.response.jobs[0]?.state).toBe("cancelled");
-    expect(Object.isFrozen(cancelled.response.jobs[0])).toBe(true);
 
-    const interruptedPage = markRetainedJobCancelled(
-      runningJobList(SCOPE, state.response, [], CURSOR),
-      knownJob.jobRef
-    );
+    const interruptedPage = mergeRetainedJobSnapshot(
+      runningJobList(SCOPE, state.response, [], CURSOR), cancelledSnapshot
+    )!;
     expect(interruptedPage).toMatchObject({
       status: "invalid",
       response: { jobs: [{ state: "cancelled" }] },
@@ -304,10 +303,9 @@ describe("Job-list state authority", () => {
       consumedCursors: []
     });
 
-    const interruptedRefresh = markRetainedJobCancelled(
-      runningJobList(SCOPE, state.response, []),
-      knownJob.jobRef
-    );
+    const interruptedRefresh = mergeRetainedJobSnapshot(
+      runningJobList(SCOPE, state.response, []), cancelledSnapshot
+    )!;
     expect(interruptedRefresh).toMatchObject({
       status: "invalid",
       response: { jobs: [{ state: "cancelled" }] },
@@ -315,10 +313,9 @@ describe("Job-list state authority", () => {
     });
     expect("retryCursor" in interruptedRefresh).toBe(false);
 
-    const interruptedInitialList = markRetainedJobCancelled(
-      runningJobList(SCOPE, null, []),
-      knownJob.jobRef
-    );
+    const pendingInitialList = runningJobList(SCOPE, null, []);
+    if (pendingInitialList.status !== "running") throw new Error("Expected pending initial list.");
+    const interruptedInitialList = interruptJobListRead(pendingInitialList);
     expect(interruptedInitialList).toMatchObject({
       status: "invalid",
       cursorHistory: []

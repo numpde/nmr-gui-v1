@@ -73,9 +73,8 @@ it("routes description, cancellation and deletion to their existing Job owners w
   const jobScope = { ...scope, jobRef: target.selection };
   applyWorkspaceUpdateEvent({ kind: "job-description-saved", scope: jobScope, snapshot }, ports);
   expect(ports.jobDirectory.applyVerifiedJobSnapshot).toHaveBeenCalledExactlyOnceWith(jobScope, snapshot);
-  const consequence = { kind: "merge-job-snapshot", scope, snapshot } as const;
-  applyWorkspaceUpdateEvent({ kind: "job-cancelled", consequence }, ports);
-  expect(ports.jobDirectory.applyCancellationConsequence).toHaveBeenCalledExactlyOnceWith(consequence);
+  applyWorkspaceUpdateEvent({ kind: "job-cancelled", scope: jobScope, snapshot }, ports);
+  expect(ports.jobDirectory.applyVerifiedJobSnapshot).toHaveBeenLastCalledWith(jobScope, snapshot);
   const committed = { status: "committed", actorRef: scope.principalRef, ...scope, jobRef: target.selection } as const;
   applyWorkspaceUpdateEvent({ kind: "job-deleted", committed }, ports);
   expect(ports.jobDirectory.applyCommittedDeletion).toHaveBeenCalledExactlyOnceWith(committed);
@@ -98,11 +97,10 @@ it("rejects old-Project action consequences without touching any current owner",
   const jobScope = { ...scope, jobRef: target.selection };
   applyWorkspaceUpdateEvent({ kind: "job-description-saved", scope: jobScope, snapshot }, ports);
   applyWorkspaceUpdateEvent({ kind: "job-state-committed", scope: jobScope, snapshot, target }, ports);
-  applyWorkspaceUpdateEvent({ kind: "job-cancelled", consequence: { kind: "merge-job-snapshot", scope, snapshot } }, ports);
+  applyWorkspaceUpdateEvent({ kind: "job-cancelled", scope: jobScope, snapshot }, ports);
   applyWorkspaceUpdateEvent({ kind: "upload-reserved", scope }, ports);
   applyWorkspaceUpdateEvent({ kind: "upload-finalized", scope }, ports);
   expect(ports.jobDirectory.applyVerifiedJobSnapshot).not.toHaveBeenCalled();
-  expect(ports.jobDirectory.applyCancellationConsequence).not.toHaveBeenCalled();
   expect(ports.refreshUploadsAfterMutation).not.toHaveBeenCalled();
   expect(ports.resources.attempts.startWatch).not.toHaveBeenCalled();
 });

@@ -21,7 +21,6 @@ import {
   jobListRequestScope,
   jobListUpdateFromResult,
   jobListPageTarget,
-  markRetainedJobCancelled,
   interruptJobListRead,
   mergeRetainedJobSnapshot,
   removeRetainedJob,
@@ -802,9 +801,7 @@ export function createJobDirectoryController(
         sameProjectRequestScope(currentListScope, scope);
       // An older response may contain an unseen created row and overwrite its newer retained snapshot.
       const interruptedList = current.list.status === "running" && sameListScope
-        ? snapshot.state === "cancelled" && (listedJobKnown || !createdJobKnown)
-          ? markRetainedJobCancelled(current.list, snapshot.jobRef)
-          : interruptJobListRead(current.list)
+        ? interruptJobListRead(current.list)
         : current.list;
       const list = listedJobKnown
         ? mergeRetainedJobSnapshot(interruptedList, snapshot) ?? interruptedList

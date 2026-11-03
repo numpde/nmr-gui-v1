@@ -9,7 +9,6 @@ import type { JobReadSuccess } from "../../api/job-read";
 import type { JobRequestScope } from "./job-request-scope";
 import type { JobCreateCommittedWorkflow } from "./job-create-workflow";
 import type { JobDirectoryConsequenceExecutor, CommittedJobSelectionOutcome } from "./job-directory-consequence-executor";
-import type { JobCancellationConsequence } from "./coordinators/job-cancellation-coordinator";
 import { jobDeletionProjectScope, type JobDeletionState } from "./job-deletion-state";
 import type { UploadDeletionTarget } from "./upload-deletion-state";
 import { sameUploadTarget, type SelectedUploadState } from "./selected-upload-state";
@@ -26,10 +25,9 @@ type UploadDescriptionSavedEvent = Readonly<{
   target: SelectedUploadTarget;
   upload: UploadMetadata;
 }>;
-type JobSnapshotEvent = Readonly<{ kind: "job-description-saved"; scope: JobRequestScope; snapshot: JobSnapshot }>;
+type JobSnapshotEvent = Readonly<{ kind: "job-description-saved" | "job-cancelled"; scope: JobRequestScope; snapshot: JobSnapshot }>;
 type JobStateEvent = Readonly<{ kind: "job-state-committed"; scope: JobRequestScope; snapshot: JobSnapshot; target: JobSelectionTarget }>;
 type JobCreatedEvent = Readonly<{ kind: "job-created"; committed: JobCreateCommittedWorkflow }>;
-type JobCancelledEvent = Readonly<{ kind: "job-cancelled"; consequence: JobCancellationConsequence }>;
 type JobDeletedEvent = Readonly<{ kind: "job-deleted"; committed: Extract<JobDeletionState, { status: "committed" }> }>;
 type UploadMutationEvent = Readonly<{ kind: "upload-reserved" | "upload-finalized"; scope: ProjectRequestScope }>;
 type UploadDeletedEvent = Readonly<{ kind: "upload-deleted"; target: UploadDeletionTarget; projectSelection: ProjectSelectionTarget | undefined }>;
@@ -38,7 +36,7 @@ export type CreatedJobObservation = Readonly<{
   scope: ProjectRequestScope; expectedSelection: JobSelectionTarget | undefined;
 }>;
 export type WorkspaceUpdateEvent = JobUpdateEvent | UploadDescriptionSavedEvent | JobSnapshotEvent |
-  JobStateEvent | JobCreatedEvent | JobCancelledEvent | JobDeletedEvent | UploadMutationEvent | UploadDeletedEvent;
+  JobStateEvent | JobCreatedEvent | JobDeletedEvent | UploadMutationEvent | UploadDeletedEvent;
 
 export type WorkspaceUpdatePorts = Readonly<{
   readSelectedJobTarget: () => JobSelectionTarget | undefined;
@@ -47,7 +45,7 @@ export type WorkspaceUpdatePorts = Readonly<{
   reconcileUploadDirectory: (target: SelectedUploadTarget, upload: UploadMetadata) => void;
   acceptUploadMetadata: (target: SelectedUploadTarget, upload: UploadMetadata) => void;
   jobDirectory: Pick<JobDirectoryConsequenceExecutor,
-    "applyVerifiedJobSnapshot" | "applyCommittedJobSelection" | "applyCancellationConsequence" | "applyCommittedDeletion">;
+    "applyVerifiedJobSnapshot" | "applyCommittedJobSelection" | "applyCommittedDeletion">;
   createdJobs: Readonly<{ automaticallyRead: boolean; read: (committed: JobCreateCommittedWorkflow) => boolean }>;
   refreshUploadsAfterMutation: (scope: ProjectRequestScope) => void;
   refreshUploadsAfterDeletion: (target: SelectedUploadTarget) => void;
@@ -114,13 +112,6 @@ function acceptCreatedJobObservation(event: CreatedJobObservation, ports: Worksp
   return ports.jobDirectory.applyCommittedJobSelection(event.committed, event.response, event.scope, event.expectedSelection);
 }
 
-/** Cancellation can reconcile a snapshot; an unconfirmed outcome carries no replacement facts. */
-function acceptJobCancellation(event: JobCancelledEvent, ports: WorkspaceUpdatePorts): void {
-  if (event.consequence.kind === "merge-job-snapshot" && projectIsCurrent(event.consequence.scope, ports)) {
-    ports.jobDirectory.applyCancellationConsequence(event.consequence);
-  }
-}
-
 /** Removal and stale-list invalidation remain one transaction in the Job owner. */
 function acceptJobDeletion(event: JobDeletedEvent, ports: WorkspaceUpdatePorts): void {
   if (projectIsCurrent(jobDeletionProjectScope(event.committed), ports)) ports.jobDirectory.applyCommittedDeletion(event.committed);
@@ -168,7 +159,7 @@ export const WORKSPACE_UPDATE_RULES = Object.freeze({
   "job-submitted": watchAttempts,
   "job-description-saved": acceptJobSnapshot,
   "job-state-committed": acceptJobState,
-  "job-cancelled": acceptJobCancellation,
+  "job-cancelled": acceptJobSnapshot,
   "job-deleted": acceptJobDeletion,
   "job-providers-changed": watchAttempts,
   "attempts-changed": watchResults,

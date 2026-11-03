@@ -1100,13 +1100,10 @@ export function Workspace({
   function applyJobCancellationConsequence(
     consequence: JobCancellationConsequence
   ): void {
-    dispatchWorkspaceUpdateEvent({ kind: "job-cancelled", consequence });
-    if (consequence.kind === "merge-job-snapshot") {
-      enqueueOutcomeNotification({
-        message: "Job cancelled.",
-        tone: "success"
-      });
-    }
+    if (consequence.kind !== "merge-job-snapshot") return;
+    dispatchWorkspaceUpdateEvent({ kind: "job-cancelled",
+      scope: jobRequestScope(consequence.scope, consequence.snapshot.jobRef), snapshot: consequence.snapshot });
+    enqueueOutcomeNotification({ message: "Job cancelled.", tone: "success" });
   }
 
   const signingReadiness = credentialSigningReadiness(

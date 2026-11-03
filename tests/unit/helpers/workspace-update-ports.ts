@@ -8,7 +8,7 @@ export function workspaceUpdatePorts(overrides: Partial<WorkspaceUpdatePorts> = 
     resources: { attempts: { startWatch: vi.fn() }, results: { startWatch: vi.fn() } },
     reconcileUploadDirectory: vi.fn(), acceptUploadMetadata: vi.fn(),
     jobDirectory: { applyVerifiedJobSnapshot: vi.fn(), applyCommittedJobSelection: vi.fn(() => "unavailable-or-conflicted" as const),
-      applyCancellationConsequence: vi.fn(), applyCommittedDeletion: vi.fn() },
+      applyCommittedDeletion: vi.fn() },
     createdJobs: { automaticallyRead: false, read: vi.fn(() => false) },
     refreshUploadsAfterMutation: vi.fn(), refreshUploadsAfterDeletion: vi.fn(),
     readProjectSelection: () => undefined, readSelectedUpload: () => ({ status: "idle" }),

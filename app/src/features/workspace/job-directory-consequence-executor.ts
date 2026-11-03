@@ -4,7 +4,6 @@ import { selectedJobLoadEffect } from "./coordinators/selected-job-load-coordina
 import type { JobReadSuccess } from "../../api/job-read";
 import type { JobRef } from "../../api/job-ref";
 import type { JobCreateWorkflow } from "./job-create-workflow";
-import type { JobCancellationConsequence } from "./coordinators/job-cancellation-coordinator";
 import {
   jobDeletionProjectScope,
   type JobDeletionState
@@ -54,9 +53,6 @@ export type JobDirectoryConsequenceExecutor = Readonly<{
   applyVerifiedJobSnapshot: (
     scope: JobRequestScope,
     snapshot: JobListItem
-  ) => void;
-  applyCancellationConsequence: (
-    consequence: JobCancellationConsequence
   ) => void;
   applyCommittedDeletion: (
     committed: Extract<JobDeletionState, { status: "committed" }>
@@ -219,23 +215,6 @@ export function createJobDirectoryConsequenceExecutor(
       : "unavailable-or-conflicted";
   }
 
-  function applyCancellationConsequence(
-    consequence: JobCancellationConsequence
-  ): void {
-    if (consequence.kind !== "merge-job-snapshot") return;
-    if (shouldCancelJobList(consequence.scope, consequence.snapshot.jobRef)) {
-      ports.cancelJobList();
-    }
-    applySelectionChange(ports.controller.mergeJobSnapshot(
-      consequence.scope,
-      consequence.snapshot
-    ));
-    ports.stateUpdateController.observe(
-      jobRequestScope(consequence.scope, consequence.snapshot.jobRef),
-      consequence.snapshot
-    );
-  }
-
   function shouldCancelJobList(
     scope: ProjectRequestScope,
     jobRef: JobRef
@@ -311,7 +290,6 @@ export function createJobDirectoryConsequenceExecutor(
     applySelectionChange,
     applyCommittedJobSelection,
     applyVerifiedJobSnapshot,
-    applyCancellationConsequence,
     applyCommittedDeletion,
     applyJobListSettlement
   });

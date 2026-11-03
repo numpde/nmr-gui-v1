@@ -1,0 +1,27 @@
+Remove code superseded by current owners
+
+Cancellation-only list patching and executor adaptation duplicate generic
+confirmed-snapshot reconciliation. Cancellation transport already admits its
+terminal snapshot; reconcileJobSnapshot preserves cancellation on later stale
+observations. Use the shared snapshot effect, generic list interruption and
+exact lease cleanup. Filter the operation's no-consequence result once before
+emitting an accepted update event. Preserve terminal, pagination, cleanup and
+both scope-isolation proofs while deleting adapter-shaped tests.
+
+The production entry is main -> startup -> column-bootstrap/result-viewer.
+The old App/bootstrap entrypoints and outer panel shell are unreachable; v1a
+currently renders a deprecation notice. Remove those files and their stale
+rosters/mocks, and run mount/configuration tests through current startup owners.
+Do not copy the retired bootstrap's error handler into the current mount.
+
+The panel view is retained because existing workflow/readiness tests consume
+it. Removing that remaining test presentation requires migrating its distinct
+workflow coverage to the current view, rather than deleting tests or moving
+retired production code into fixtures. This cleanup does not claim that migration.
+
+Cancellation slice: removed the cancellation-only patcher, interruption message,
+executor adapter and nested policy carrier. The no-consequence outcome is filtered
+once at settlement; accepted cancellation now uses the ordinary Job snapshot rule.
+57 focused tests pass, preserving terminal monotonicity, retry pagination, exact
+request cleanup and both scope-isolation boundaries. Independent audit found no
+remaining issues in this deletion slice.

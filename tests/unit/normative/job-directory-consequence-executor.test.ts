@@ -25,6 +25,8 @@ import { createAutomaticEffectChain } from "../../../src/features/workspace/auto
 import { selectedJobLoadEffect, startSelectedJobLoad } from "../../../src/features/workspace/coordinators/selected-job-load-coordinator";
 import { createSignedRequestRuntime } from "../../../src/features/workspace/signed-request-runtime";
 import { requireJobDescription } from "../../../src/api/job-description";
+import { applyWorkspaceUpdateEvent } from "../../../src/features/workspace/workspace-update-policy";
+import { workspaceUpdatePorts } from "../helpers/workspace-update-ports";
 
 const CHANGE = Object.freeze({
   previous: undefined,
@@ -122,6 +124,46 @@ it.each(["ordinary", "newer", "newer-and-throw"])("retires only the Job list sup
     expect(controller.ownsListRead(old)).toBe(false);
     expect(controller.read().list).toMatchObject({ response: { jobs: [update] } });
   } finally { unsubscribe(); requests.cancelAll(); }
+});
+
+it("reconciles cancellation through the generic snapshot owner and preserves terminal state", () => {
+  const controller = createJobDirectoryController();
+  const response = { schemaId: JOB_LIST_RESPONSE_SCHEMA_ID, projectRef: SCOPE.projectRef, jobs: [SNAPSHOT], nextCursor: null } as const;
+  controller.completeListRead(controller.beginListRead(SCOPE, refreshTarget(SCOPE))!, { status: "success", httpStatus: 200, response });
+  const old = controller.beginListRead(SCOPE, refreshTarget(SCOPE))!;
+  const requests = createSignedRequestRuntime();
+  const oldRequest = requests.begin("job-list");
+  const executor = createJobDirectoryConsequenceExecutor(ports({ controller, readJobList: () => controller.read().list,
+    captureJobListCancellation: () => requests.captureCancellation("job-list") }));
+  const cancelled = { ...SNAPSHOT, state: "cancelled" as const };
+  try {
+    applyWorkspaceUpdateEvent({ kind: "job-cancelled", scope: { ...SCOPE, jobRef: SNAPSHOT.jobRef }, snapshot: cancelled },
+      workspaceUpdatePorts({ readProjectScope: () => SCOPE, jobDirectory: executor }));
+    expect(oldRequest.lease.signal.aborted).toBe(true);
+    controller.completeListRead(old, { status: "success", httpStatus: 200, response });
+    expect(controller.read().list).toMatchObject({ status: "invalid", response: { jobs: [cancelled] } });
+    const fresh = controller.beginListRead(SCOPE, refreshTarget(SCOPE))!;
+    controller.completeListRead(fresh, { status: "success", httpStatus: 200, response });
+    expect(controller.read().list).toMatchObject({ status: "success", response: { jobs: [{ state: "cancelled" }] } });
+  } finally { requests.cancelAll(); }
+});
+
+it("does not retire another Project's pending list when a current-Project cancellation arrives", () => {
+  const foreign = { ...SCOPE, projectRef: projectRef("project:other") };
+  const controller = createJobDirectoryController();
+  const pending = controller.beginListRead(foreign, refreshTarget(foreign))!;
+  const requests = createSignedRequestRuntime();
+  const lease = requests.begin("job-list");
+  const capture = vi.fn(() => requests.captureCancellation("job-list"));
+  const executor = createJobDirectoryConsequenceExecutor(ports({ controller, readJobList: () => controller.read().list,
+    captureJobListCancellation: capture }));
+  try {
+    applyWorkspaceUpdateEvent({ kind: "job-cancelled", scope: { ...SCOPE, jobRef: SNAPSHOT.jobRef }, snapshot: { ...SNAPSHOT, state: "cancelled" } },
+      workspaceUpdatePorts({ readProjectScope: () => SCOPE, jobDirectory: executor }));
+    expect(capture).not.toHaveBeenCalled();
+    expect(lease.lease.signal.aborted).toBe(false);
+    expect(controller.ownsListRead(pending)).toBe(true);
+  } finally { requests.cancelAll(); }
 });
 
 describe("Job-directory consequence executor", () => {
@@ -567,120 +609,6 @@ describe("Job-directory consequence executor", () => {
       expect.objectContaining({ snapshot: SNAPSHOT }),
       "preserve"
     );
-  });
-
-  it("cancels only a same-Project list before merging a cancellation snapshot", () => {
-    const order: string[] = [];
-    const mergeJobSnapshot = vi.fn((scope, snapshot: JobListItem) => {
-      order.push("merge");
-      expect(scope).toBe(SCOPE);
-      expect(snapshot).toBe(SNAPSHOT);
-      return CHANGE;
-    });
-    const observe = vi.fn(() => order.push("observe"));
-    const executor = createJobDirectoryConsequenceExecutor(ports({
-      controller: {
-        mergeJobSnapshot,
-        recordCreatedJob: vi.fn(() => CHANGE),
-        selectCandidate: vi.fn(() => CHANGE),
-        selectSoleCompleteJob: vi.fn(() => undefined)
-      },
-      readJobList: () => ({
-        ...SCOPE,
-        status: "running",
-        response: {
-          schemaId: JOB_LIST_RESPONSE_SCHEMA_ID,
-          projectRef: SCOPE.projectRef,
-          jobs: [SNAPSHOT],
-          nextCursor: null
-        },
-        cursorHistory: []
-      }),
-      cancelJobList: vi.fn(() => order.push("cancel")),
-      executeContextTransition: vi.fn(() => order.push("transition")),
-      stateUpdateController: { observe }
-    }));
-
-    executor.applyCancellationConsequence({
-      kind: "merge-job-snapshot",
-      scope: SCOPE,
-      snapshot: SNAPSHOT
-    });
-
-    expect(order).toEqual(["cancel", "merge", "transition", "observe"]);
-    expect(observe).toHaveBeenCalledWith(
-      { ...SCOPE, jobRef: SNAPSHOT.jobRef },
-      SNAPSHOT
-    );
-
-    const crossProjectCancel = vi.fn();
-    const crossProjectMerge = vi.fn(() => CHANGE);
-    const crossProject = createJobDirectoryConsequenceExecutor(ports({
-      controller: {
-        mergeJobSnapshot: crossProjectMerge,
-        recordCreatedJob: vi.fn(() => CHANGE),
-        selectCandidate: vi.fn(() => CHANGE),
-        selectSoleCompleteJob: vi.fn(() => undefined)
-      },
-      readJobList: () => ({
-        ...SCOPE,
-        projectRef: projectRef("project:other"),
-        status: "running",
-        response: null,
-        cursorHistory: []
-      }),
-      cancelJobList: crossProjectCancel
-    }));
-    crossProject.applyCancellationConsequence({
-      kind: "merge-job-snapshot",
-      scope: SCOPE,
-      snapshot: SNAPSHOT
-    });
-    expect(crossProjectCancel).not.toHaveBeenCalled();
-    expect(crossProjectMerge).toHaveBeenCalledWith(SCOPE, SNAPSHOT);
-
-    const unlistedCancel = vi.fn();
-    const unlisted = createJobDirectoryConsequenceExecutor(ports({
-      readJobList: () => ({
-        ...SCOPE,
-        status: "success",
-        httpStatus: 200,
-        response: {
-          schemaId: JOB_LIST_RESPONSE_SCHEMA_ID,
-          projectRef: SCOPE.projectRef,
-          jobs: [],
-          nextCursor: null
-        },
-        cursorHistory: []
-      }),
-      cancelJobList: unlistedCancel
-    }));
-    unlisted.applyCancellationConsequence({
-      kind: "merge-job-snapshot",
-      scope: SCOPE,
-      snapshot: SNAPSHOT
-    });
-    expect(unlistedCancel).not.toHaveBeenCalled();
-    const v1aCancel = vi.fn();
-    const v1a = createJobDirectoryConsequenceExecutor(ports({
-      retainCreatedJobs: false,
-      readJobList: () => ({
-        ...SCOPE,
-        status: "running",
-        response: null,
-        cursorHistory: []
-      }),
-      cancelJobList: v1aCancel
-    }));
-    v1a.applyCancellationConsequence({
-      kind: "merge-job-snapshot",
-      scope: SCOPE,
-      snapshot: SNAPSHOT
-    });
-    expect(v1aCancel).toHaveBeenCalledOnce();
-
-    const none = createJobDirectoryConsequenceExecutor(ports());
-    none.applyCancellationConsequence({ kind: "none" });
   });
 
   it("keeps an unlisted v1b deletion from stranding the Job-list read", () => {
