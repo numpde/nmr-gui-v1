@@ -171,7 +171,13 @@ export const ColumnWorkspaceView = forwardRef<
   const addCredentialButtonRef = useRef<HTMLButtonElement>(null);
   const [jobDetailsTarget, setJobDetailsTarget] =
     useState<ColumnJobDetailsTarget>("selected-job");
-  const [jobCreateCardVisible, setJobCreateCardVisible] = useState(false);
+  const [jobCreateCardRequested, setJobCreateCardVisible] = useState(false);
+  const jobCreateWorkflow = snapshot.jobCreate.workflow;
+  const jobCreateCardVisible = jobCreateCardRequested ||
+    (jobCreateWorkflow.tag === "editing"
+      ? jobCreateHasUserDraft(jobCreateWorkflow)
+      : jobCreateWorkflow.tag !== "committed" ||
+        jobCreateWorkflow.jobRead.status !== "succeeded");
   const principalRef = snapshot.identity.credential?.principalRef ?? null;
   const preferenceScope = principalRef === null ? null : {
     apiOrigin: snapshot.apiOrigin,

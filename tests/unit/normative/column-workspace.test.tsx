@@ -545,6 +545,53 @@ describe("ColumnWorkspace", () => {
           ? 48
           : 0;
       });
+    if (snapshot.jobCreate.workflow.tag !== "editing") {
+      throw new Error("Expected an editable Job draft.");
+    }
+    const retainedDraft = {
+      ...snapshot,
+      jobCreate: {
+        ...snapshot.jobCreate,
+        workflow: {
+          ...snapshot.jobCreate.workflow,
+          draft: {
+            ...snapshot.jobCreate.workflow.draft,
+            description: "Retained draft",
+            specification: "Retained analysis input"
+          }
+        }
+      }
+    } satisfies WorkspaceSnapshot;
+    const retainedView = render(
+      <ColumnWorkspaceView snapshot={retainedDraft} commands={commands} />
+    );
+    const submission = screen.getByRole("button", { name: "Select Job submission" });
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "New from this" }).disabled).toBe(true);
+    fireEvent.click(submission);
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", {
+      name: "New Job description"
+    }).value).toBe("Retained draft");
+    fireEvent.click(screen.getByRole("button", { name: "Select Reference job" }));
+    expect(screen.getByRole("button", { name: "Select Job submission" })).toBeTruthy();
+    retainedView.rerender(<ColumnWorkspaceView snapshot={{
+      ...retainedDraft,
+      identity: { ...retainedDraft.identity, contextKey: "credential-b" },
+      jobCreate: {
+        ...retainedDraft.jobCreate,
+        workflow: {
+          ...retainedDraft.jobCreate.workflow,
+          draft: { ...retainedDraft.jobCreate.workflow.draft, analysisKindRef: null }
+        }
+      }
+    }} commands={commands} />);
+    fireEvent.click(screen.getByRole("button", { name: "Select Job submission" }));
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", {
+      name: "New Job description"
+    }).value).toBe("Retained draft");
+    retainedView.rerender(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
+    expect(screen.queryByRole("button", { name: "Select Job submission" })).toBeNull();
+    retainedView.unmount();
+
     const view = render(
       <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
     );
@@ -2333,6 +2380,41 @@ describe("ColumnWorkspace", () => {
         replayed: false
       }
     } as const;
+    const recoveryView = render(<ColumnWorkspaceView snapshot={{
+      ...snapshot,
+      jobCreate: {
+        ...snapshot.jobCreate,
+        workflow: {
+          tag: "unconfirmed",
+          attempt: {
+            ...committedWorkflow.attempt,
+            draft: { ...committedWorkflow.attempt.draft, description: "", specification: "" }
+          },
+          uncertainty: { cause: "context-changed", message: "Outcome unknown." }
+        }
+      }
+    } as unknown as WorkspaceSnapshot} commands={commands} />);
+    expect(within(recoveryView.container).getByRole("button", {
+      name: "Select Job submission"
+    })).toBeTruthy();
+    recoveryView.rerender(<ColumnWorkspaceView snapshot={{
+      ...snapshot,
+      jobCreate: { ...snapshot.jobCreate, workflow: committedWorkflow }
+    } as unknown as WorkspaceSnapshot} commands={commands} />);
+    expect(within(recoveryView.container).getByRole("button", {
+      name: "Select Job submission"
+    })).toBeTruthy();
+    recoveryView.rerender(<ColumnWorkspaceView snapshot={{
+      ...snapshot,
+      jobCreate: {
+        ...snapshot.jobCreate,
+        workflow: { ...committedWorkflow, jobRead: { status: "succeeded" } }
+      }
+    } as unknown as WorkspaceSnapshot} commands={commands} />);
+    expect(within(recoveryView.container).queryByRole("button", {
+      name: "Select Job submission"
+    })).toBeNull();
+    recoveryView.unmount();
     const committedSnapshot = {
       ...snapshot,
       projectScope: {
