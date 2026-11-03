@@ -3,7 +3,6 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { schema as conditionSchema } from "../../../src/generated/nmr-api/schema-ExecutionAttemptConditionCode";
 import { ColumnExecutionAttempt } from "../../../src/features/workspace/ColumnExecutionAttempt";
-import { NO_PROVIDER_CONDITION_MESSAGE } from "../../../src/features/workspace/provider-condition-presentation";
 import { executionAttemptRef, providerRef } from "../helpers/public-api-refs";
 
 describe("Attempt condition captions", () => {
@@ -21,7 +20,7 @@ describe("Attempt condition captions", () => {
     }} />);
     const caption = screen.getAllByRole("term").find(term => term.textContent === "Condition");
     expect(caption?.nextElementSibling?.textContent).toBe(condition === null
-      ? NO_PROVIDER_CONDITION_MESSAGE
+      ? "We can’t confirm whether this run is still progressing. If it stays unchanged longer than expected, contact the provider operator and include this Attempt reference."
       : conditionSchema.providerConditions.conditions.held.message);
     if (condition !== null) {
       const accepted = screen.getAllByRole("term").find(term => term.textContent === "Accepted");

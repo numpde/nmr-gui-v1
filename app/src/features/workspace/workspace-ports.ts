@@ -11,7 +11,6 @@ import type { OperationRef } from "../../api/operation-ref";
 import type { runUploadList } from "../../api/upload-list";
 import type { runAnalysisKindList } from "../../api/analysis-kind-list";
 import type { runAnalysisProviderList } from "../../api/analysis-provider-list";
-import type { runAuthenticationVerification } from "../../api/authentication-verification";
 import type { runJobAnalysisResultList } from "../../api/job-analysis-result-list";
 import type { runJobAnalysisResultRead } from "../../api/job-analysis-result-read";
 import type { runJobCancellation } from "../../api/job-cancellation";
@@ -57,9 +56,6 @@ export type WorkspacePorts = Readonly<{
     material: Parameters<typeof signRfc9421SigningMaterial>[1]
   ) => ReturnType<typeof signRfc9421SigningMaterial>;
   createJobSubmissionIdentity: () => JobCreateIdentity;
-  runAuthenticationVerification: WorkspaceRunner<
-    typeof runAuthenticationVerification
-  >;
   runJobCreate: WorkspaceRunner<typeof runJobCreate>;
   runJobDescriptionUpdate: WorkspaceRunner<typeof runJobDescriptionUpdate>;
   runJobStateUpdate: WorkspaceRunner<typeof runJobStateUpdate>;

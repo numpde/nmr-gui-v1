@@ -3,7 +3,6 @@ import { flushSync } from "react-dom";
 import { ColumnUploadDescription, ColumnUploadDescriptionRecovery } from "/src/features/workspace/ColumnUploadDescription";
 import { ColumnUploadDetails } from "/src/features/workspace/ColumnUploadDetails";
 import { ColumnJobDetails } from "/src/features/workspace/ColumnJobDetails";
-import { SelectedJobDetailsPanel } from "/src/features/workspace/SelectedJobDetailsPanel";
 
 const noop = () => {};
 const target = { scope: { apiOrigin: "https://api.test", principalRef: "principal:owner",
@@ -58,10 +57,9 @@ document.body.replaceChildren(host);
 const root = createRoot(host);
 export function show(kind, phase, width) {
   host.style.width = `${width}rem`;
-  host.className = kind === "Job panel" ? "" : "column-workspace-root";
+  host.className = "column-workspace-root";
   const content = kind === "Upload" ? <UploadDetails phase={phase} />
-    : kind === "Job column" ? <JobColumn phase={phase} />
-      : <SelectedJobDetailsPanel {...jobBinding(phase)} manualReadStatus="ready" />;
+    : <JobColumn phase={phase} />;
   flushSync(() => root.render(<div data-layout-surface>
     {content}
     <p data-following-content>Content following the details</p>

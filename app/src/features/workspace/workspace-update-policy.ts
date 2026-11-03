@@ -46,7 +46,7 @@ export type WorkspaceUpdatePorts = Readonly<{
   acceptUploadMetadata: (target: SelectedUploadTarget, upload: UploadMetadata) => void;
   jobDirectory: Pick<JobDirectoryConsequenceExecutor,
     "applyVerifiedJobSnapshot" | "applyCommittedJobSelection" | "applyCommittedDeletion">;
-  createdJobs: Readonly<{ automaticallyRead: boolean; read: (committed: JobCreateCommittedWorkflow) => boolean }>;
+  createdJobs: Readonly<{ read: (committed: JobCreateCommittedWorkflow) => boolean }>;
   refreshUploadsAfterMutation: (scope: ProjectRequestScope) => void;
   refreshUploadsAfterDeletion: (target: SelectedUploadTarget) => void;
   readProjectSelection: () => ProjectSelectionTarget | undefined;
@@ -101,9 +101,9 @@ function acceptJobState(event: JobStateEvent, ports: WorkspaceUpdatePorts): void
   if (event.snapshot.state === "open") watchAttempts(event, ports);
 }
 
-/** Presentation configuration decides whether a creation receipt is read automatically. */
+/** Every creation receipt starts its exact authoritative Job read. */
 function acceptJobCreated(event: JobCreatedEvent, ports: WorkspaceUpdatePorts): void {
-  if (ports.createdJobs.automaticallyRead) ports.createdJobs.read(event.committed);
+  ports.createdJobs.read(event.committed);
 }
 
 /** Preserve the exact selection receipt; its watch starts only after read-success publication. */

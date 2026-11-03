@@ -177,10 +177,10 @@ describe("Job-create controller", () => {
     expect(controller.read().workflow).toBe(changed);
   });
 
-  it("discards a credential-scoped draft only when transition policy requires it", () => {
+  it("clears drafts across credentials and retains them across API-origin changes", () => {
     const preserved = createJobCreateController(initial());
     preserved.resetForContext(
-      "credential-change",
+      "origin-change",
       () => ({ operationRef: NEXT_OPERATION })
     );
     expect(preserved.read().workflow).toMatchObject({
@@ -196,8 +196,7 @@ describe("Job-create controller", () => {
     const discarded = createJobCreateController(initial());
     discarded.resetForContext(
       "credential-change",
-      () => ({ operationRef: NEXT_OPERATION }),
-      { discardUserDraft: true }
+      () => ({ operationRef: NEXT_OPERATION })
     );
     expect(discarded.read().workflow).toEqual({
       tag: "editing",

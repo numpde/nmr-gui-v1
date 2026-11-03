@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import {
-  act,
   cleanup,
   fireEvent,
   render,
@@ -10,11 +9,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { expectVerificationSuccess } from "../helpers/verification";
 
-import type {
-  AuthenticationVerificationResult
-} from "../../../src/api/authentication-verification";
 import type {
   ImportedSigningCredential
 } from "../../../src/auth/client-signing-credential";
@@ -50,79 +45,6 @@ describe("Workspace credential storage", () => {
   });
 
   afterEach(cleanup);
-
-  it("offers API information before importing a credential", () => {
-    render(<ColumnWorkspaceApplication runtimeConfig={RUNTIME_CONFIG} workspacePorts={testWorkspacePorts()} />);
-    fireEvent.click(screen.getByRole("button", { name: "About" }));
-    expect(screen.getByRole("link", { name: "About the NMR API (opens in a new tab)" }).getAttribute("href"))
-      .toBe("https://api.example.test/api/about/");
-  });
-
-  it("keeps imported credential material out of localStorage", async () => {
-    const user = userEvent.setup();
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} />);
-
-    await enterReadyCredential(user);
-
-    expectNoCredentialMaterialInLocalStorage();
-  });
-
-  it("does not persist credentials after authentication verification", async () => {
-    const user = userEvent.setup();
-    const runAuthenticationVerification = vi.fn(
-      async (): Promise<AuthenticationVerificationResult> => ({
-        status: "success",
-        httpStatus: 204
-      })
-    );
-    render(
-      <Workspace
-        runtimeConfig={RUNTIME_CONFIG}
-        workspacePorts={{ runAuthenticationVerification }}
-      />
-    );
-
-    await enterReadyCredential(user);
-    await user.click(
-      screen.getByRole("button", { name: "Verify API authentication" })
-    );
-    await expectVerificationSuccess();
-
-    expect(runAuthenticationVerification).toHaveBeenCalledTimes(1);
-    expectNoCredentialMaterialInLocalStorage();
-  });
-
-  it("remembers a non-extractable signing capability for explicit selection", async () => {
-    const user = userEvent.setup();
-    const store = memoryCredentialStore();
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      rememberedSigningCredentialStore: store.port
-    }} />);
-
-    await enterRememberedCredential(user);
-    const remembered = store.current()?.credential;
-    expect(remembered?.signingKey.extractable).toBe(false);
-    expect(Object.keys(remembered ?? {}).sort()).toEqual([
-      "credentialId",
-      "ignoredDocumentKeys",
-      "principalRef",
-      "publicKeyFingerprint",
-      "signingKey"
-    ]);
-
-    cleanup();
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      rememberedSigningCredentialStore: store.port
-    }} />);
-
-    await screen.findByText("Saved credential");
-    expect(screen.queryByText("Credential ready and saved in this browser.")).toBeNull();
-    expect(screen.getByLabelText("Use a credential")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Use" }));
-    await screen.findByText("Credential ready and saved in this browser.");
-    expect(screen.queryByLabelText("Use a credential")).toBeNull();
-    expect(store.port.read).toHaveBeenCalledWith();
-  });
 
   it("retains a user added in the column workspace across reload", async () => {
     const user = userEvent.setup();
@@ -217,43 +139,19 @@ describe("Workspace credential storage", () => {
     await waitFor(() => expect(store.current()).not.toBeNull());
   });
 
-  it("asks which credential to use when several are saved for this API", async () => {
-    const user = userEvent.setup();
-    const imported = await importClientSigningJson(CREDENTIAL_JSON);
+  it("offers saved users for explicit activation without selecting one on restore", async () => {
+    const credential = await importClientSigningJson(CREDENTIAL_JSON);
     const store = memoryCredentialStore();
     await store.externalReplace(0, [
-      { apiOrigin: RUNTIME_CONFIG.nmrApiOrigin, credential: imported },
-      {
-        apiOrigin: RUNTIME_CONFIG.nmrApiOrigin,
-        credential: otherUserCredential(imported)
-      }
+      { apiOrigin: RUNTIME_CONFIG.nmrApiOrigin, credential },
+      { apiOrigin: RUNTIME_CONFIG.nmrApiOrigin, credential: otherUserCredential(credential) }
     ]);
-
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      rememberedSigningCredentialStore: store.port
-    }} />);
-
-    const chooser = await screen.findByLabelText("Saved credential");
-    expect(screen.queryByText("Credential ready and saved in this browser."))
-      .toBeNull();
-    expect(screen.getAllByRole("option")).toHaveLength(2);
-    await user.selectOptions(chooser, screen.getByRole("option", {
-      name: `principal:user:other-user — ${OTHER_CREDENTIAL_ID}`
-    }));
-    await user.click(screen.getByRole("button", { name: "Use" }));
-    await screen.findByText("principal:user:other-user");
-    await screen.findByText("Credential ready and saved in this browser.");
-    expect(button("Remove saved copy")).toBeTruthy();
-    await waitFor(() => expect(document.activeElement).toBe(button("Replace")));
-
-    await user.click(screen.getByRole("button", { name: "Replace" }));
-    expect(screen.queryByRole("combobox")).toBeNull();
-    expect(screen.getByText(
-      `principal:user:test-user — ${CREDENTIAL_ID}`
-    )).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Use" }));
-    await screen.findByText("principal:user:test-user");
-    expect(store.all()).toHaveLength(2);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ rememberedSigningCredentialStore: store.port }} />);
+    for (const principal of ["principal:user:test-user", "principal:user:other-user"]) {
+      const card = await screen.findByRole("button", { name: `Show projects for ${principal}` });
+      expect(card.getAttribute("aria-pressed")).toBe("false");
+    }
+    expect(screen.queryByRole("button", { name: "Select Project project:alpha" })).toBeNull();
   });
 
   it("loads projects after activating a remembered column user", async () => {
@@ -374,468 +272,62 @@ describe("Workspace credential storage", () => {
     );
   }, 15_000);
 
-  it("uses a superseded restore revision for file-import cleanup", async () => {
-    const remembered = await importClientSigningJson(CREDENTIAL_JSON);
-    const store = memoryCredentialStore();
-    await store.externalReplace(0, {
-      apiOrigin: RUNTIME_CONFIG.nmrApiOrigin,
-      credential: remembered
-    });
-    let resolveRead!: (snapshot: ReturnType<typeof store.snapshot>) => void;
-    store.port.read.mockImplementationOnce(() => new Promise((resolve) => {
-      resolveRead = resolve;
-    }));
-    let pendingReader: PendingFileReader | undefined;
-    class PendingFileReader {
-      result: string | null = null;
-      error: DOMException | null = null;
-      onload: (() => void) | null = null;
-      onerror: (() => void) | null = null;
-      onabort: (() => void) | null = null;
-      readAsText() { pendingReader = this; }
-      abort() { this.onabort?.(); }
-    }
-    vi.stubGlobal("FileReader", PendingFileReader);
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      rememberedSigningCredentialStore: store.port
-    }} />);
-    await waitFor(() => expect(store.port.read).toHaveBeenCalledOnce());
-
-    fireEvent.change(screen.getByLabelText(
-      "API signing credential JSON"
-    ), {
-      target: {
-        files: [new File([CREDENTIAL_JSON], "credential.json")]
-      }
-    });
-    await act(async () => {
-      resolveRead(store.snapshot());
-      await Promise.resolve();
-    });
-
-    expect(screen.queryByText(CREDENTIAL_ID)).toBeNull();
-    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
-    if (pendingReader === undefined) {
-      throw new Error("Credential file reader did not start.");
-    }
-    pendingReader.result = CREDENTIAL_JSON;
-    pendingReader.onload?.();
-    await screen.findByText("Credential ready for this session only.");
-    expect(store.port.replace).toHaveBeenCalledWith(1, null);
-    expect(store.current()).toBeNull();
-  });
-
-  it("preserves an explicit draft against a delayed browser restore", async () => {
-    const remembered = await importClientSigningJson(CREDENTIAL_JSON);
-    const store = memoryCredentialStore();
-    await store.externalReplace(0, {
-      apiOrigin: RUNTIME_CONFIG.nmrApiOrigin,
-      credential: remembered
-    });
-    let resolveRead!: (snapshot: ReturnType<typeof store.snapshot>) => void;
-    store.port.read.mockImplementationOnce(() => new Promise((resolve) => {
-      resolveRead = resolve;
-    }));
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      rememberedSigningCredentialStore: store.port
-    }} />);
-    await waitFor(() => expect(store.port.read).toHaveBeenCalledOnce());
-    const editor = screen.getByLabelText("Use a credential");
-
-    fireEvent.change(editor, { target: { value: "explicit draft" } });
-    await act(async () => {
-      resolveRead(store.snapshot());
-      await Promise.resolve();
-    });
-
-    expect((editor as HTMLTextAreaElement).value).toBe("explicit draft");
-    expect(screen.queryByText(CREDENTIAL_ID)).toBeNull();
-    fireEvent.change(editor, { target: { value: CREDENTIAL_JSON } });
-    fireEvent.click(screen.getByRole("button", { name: "Import typed JSON" }));
-    await screen.findByText("Credential ready for this session only.");
-    expect(store.current()).toBeNull();
-  });
-
-  it("keeps the retention action mounted and focused while storage settles", async () => {
+  it("retains only a non-extractable capability and keeps credential material out of localStorage", async () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      rememberedSigningCredentialStore: store.port
-    }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ rememberedSigningCredentialStore: store.port }} />);
     await enterReadyCredential(user);
-    const remember = button("Remember in this browser");
-    const releaseRemember = pauseNextReplacement(store);
-
-    await user.click(remember);
-    expect(button("Remember in this browser")).toBe(remember);
-    expect(document.activeElement).toBe(remember);
-    releaseRemember();
-    const keep = await screen.findByRole("button", {
-      name: "Remove saved copy"
-    });
-    expect(keep).toBe(remember);
-    expect(document.activeElement).toBe(keep);
-
-    const releaseKeep = pauseNextReplacement(store);
-    await user.click(keep);
-    expect(button("Remove saved copy")).toBe(keep);
-    expect(document.activeElement).toBe(keep);
-    releaseKeep();
-    const rememberAgain = await screen.findByRole("button", {
-      name: "Remember in this browser"
-    });
-    expect(rememberAgain).toBe(keep);
-    expect(document.activeElement).toBe(rememberAgain);
+    await waitFor(() => expect(store.current()).not.toBeNull());
+    expect(store.current()?.credential.signingKey.extractable).toBe(false);
+    expect(Object.keys(store.current()!.credential).sort()).toEqual([
+      "credentialId", "ignoredDocumentKeys", "principalRef", "publicKeyFingerprint", "signingKey"
+    ]);
+    expectNoCredentialMaterialInLocalStorage();
   });
 
-  it("forgets durable and in-memory credential authority together", async () => {
+  it("keeps the live credential when durable forgetting fails, then retries explicitly", async () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      rememberedSigningCredentialStore: store.port
-    }} />);
-    await enterRememberedCredential(user);
-
-    await user.click(screen.getByRole("button", { name: "Forget" }));
-
-    await screen.findByLabelText("Use a credential");
-    expect(store.port.replace).toHaveBeenCalledWith(expect.any(Number), null);
-    expect(store.current()).toBeNull();
-  });
-
-  it("reconciles browser-wide retention on focus without replacing the live credential", async () => {
-    const user = userEvent.setup();
-    const store = memoryCredentialStore();
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      rememberedSigningCredentialStore: store.port
-    }} />);
-    await enterRememberedCredential(user);
-
-    const durable = store.current();
-    if (durable === null) throw new Error("Missing remembered test credential.");
-    await store.externalReplace(store.snapshot().revision, null);
-    let releaseRead: ((snapshot: ReturnType<typeof store.snapshot>) => void) |
-      undefined;
-    store.port.read.mockImplementationOnce(() => new Promise((resolve) => {
-      releaseRead = resolve;
-    }));
-    const readCount = store.port.read.mock.calls.length;
-
-    fireEvent.focus(window);
-    await waitFor(() => expect(store.port.read).toHaveBeenCalledTimes(
-      readCount + 1
-    ));
-    expect(screen.getByText("Credential ready and saved in this browser."))
-      .toBeTruthy();
-    expect(button("Remove saved copy")).toBeTruthy();
-    releaseRead?.(store.snapshot());
-    await screen.findByText("Credential ready for this session only.");
-    expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
-
-    await store.externalReplace(store.snapshot().revision, {
-      apiOrigin: durable.apiOrigin,
-      credential: otherUserCredential(durable.credential)
-    });
-    fireEvent.focus(window);
-    await screen.findByText(
-      "Credential ready for this session. A different credential is saved in this browser."
-    );
-    expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
-
-    await user.click(screen.getByRole("button", { name: "Replace" }));
-    await user.click(screen.getByRole("button", { name: "Remove saved copy" }));
-    expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
-    expect(store.current()).toBeNull();
-  });
-
-  it("requires an explicit retry after another tab wins credential retention", async () => {
-    const user = userEvent.setup();
-    const store = memoryCredentialStore();
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      rememberedSigningCredentialStore: store.port
-    }} />);
-    await enterRememberedCredential(user);
-
-    await store.externalReplace(store.snapshot().revision, null);
-    fireEvent.focus(window);
-    await screen.findByText("Credential ready for this session only.");
-    const replaceImmediately = store.port.replace.getMockImplementation();
-    if (replaceImmediately === undefined) {
-      throw new Error("Missing remembered-credential test store implementation.");
-    }
-    store.port.replace.mockImplementationOnce(async (revision, retained) => {
-      await store.externalReplace(revision, null);
-      return replaceImmediately(revision, retained);
-    });
-
-    await user.click(screen.getByRole("button", {
-      name: "Remember in this browser"
-    }));
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "retention changed in another tab"
-    );
-    expect(screen.getByText(
-      "Credential ready for this session only."
-    )).toBeTruthy();
-    expect(screen.queryByText(
-      "Credential ready for this session. Browser storage status is unknown."
-    )).toBeNull();
-    expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
-    expect(store.current()).toBeNull();
-
-    await user.click(screen.getByRole("button", {
-      name: "Remember in this browser"
-    }));
-    await screen.findByText("Credential ready and saved in this browser.");
-    expect(store.current()?.credential.credentialId).toBe(CREDENTIAL_ID);
-  });
-
-  it("forgets the live credential without removing another tab's saved credential", async () => {
-    const user = userEvent.setup();
-    const store = memoryCredentialStore();
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      rememberedSigningCredentialStore: store.port
-    }} />);
-    await enterRememberedCredential(user);
-
-    const replaceImmediately = store.port.replace.getMockImplementation();
-    const durable = store.current();
-    if (replaceImmediately === undefined || durable === null) {
-      throw new Error("Missing remembered-credential replacement fixture.");
-    }
-    store.port.replace.mockImplementationOnce(async (revision, requested) => {
-      if (requested !== null) {
-        throw new Error("Forget test expected an empty replacement.");
-      }
-      await store.externalReplace(revision, {
-        apiOrigin: durable.apiOrigin,
-        credential: otherUserCredential(durable.credential)
-      });
-      return replaceImmediately(revision, requested);
-    });
-
-    await user.click(screen.getByRole("button", { name: "Forget" }));
-    await screen.findByLabelText("Use a credential");
-    expect(store.current()?.credential.credentialId)
-      .toBe(OTHER_CREDENTIAL_ID);
-    expect(screen.getByText(
-      `principal:user:other-user — ${OTHER_CREDENTIAL_ID}`
-    )).toBeTruthy();
-  });
-
-  it("accepts a Forget already completed by another tab", async () => {
-    const user = userEvent.setup();
-    const store = memoryCredentialStore();
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      rememberedSigningCredentialStore: store.port
-    }} />);
-    await enterRememberedCredential(user);
-
-    const replaceImmediately = store.port.replace.getMockImplementation();
-    if (replaceImmediately === undefined) {
-      throw new Error("Missing remembered-credential replacement fixture.");
-    }
-    store.port.replace.mockImplementationOnce(async (revision, requested) => {
-      if (requested !== null) {
-        throw new Error("Forget test expected an empty replacement.");
-      }
-      await store.externalReplace(revision, null);
-      return replaceImmediately(revision, requested);
-    });
-
-    await user.click(screen.getByRole("button", { name: "Forget" }));
-    await screen.findByLabelText("Use a credential");
-    expect(store.current()).toBeNull();
-  });
-
-  it("keeps a failed remember explicit while retaining the session credential", async () => {
-    const user = userEvent.setup();
-    const store = memoryCredentialStore();
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      rememberedSigningCredentialStore: store.port
-    }} />);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ rememberedSigningCredentialStore: store.port }} />);
     await enterReadyCredential(user);
+    await waitFor(() => expect(store.current()).not.toBeNull());
     store.port.replace.mockRejectedValueOnce(new Error("storage denied"));
-    await user.click(button("Remember in this browser"));
-
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "browser retention could not be confirmed"
-    );
-    expect(screen.getByText(
-      "Credential ready for this session. Browser storage status is unknown."
-    )).toBeTruthy();
-    expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
-  });
-
-  it("keeps a remembered credential loaded when durable deletion fails", async () => {
-    const user = userEvent.setup();
-    const store = memoryCredentialStore();
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      rememberedSigningCredentialStore: store.port
-    }} />);
-    await enterRememberedCredential(user);
-    store.port.replace.mockRejectedValueOnce(new Error("storage denied"));
-
-    await user.click(screen.getByRole("button", { name: "Forget" }));
-
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "remains loaded"
-    );
-    expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
+    await forget(user);
+    await screen.findAllByText(/remains loaded/);
     expect(store.current()).not.toBeNull();
-  });
-
-  it("prevents credential replacement while a durable write is unsettled", async () => {
-    const user = userEvent.setup();
-    const store = memoryCredentialStore();
-    const { rerender } = render(
-      <Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-        rememberedSigningCredentialStore: store.port
-      }} />
-    );
-    await enterReadyCredential(user);
-    const releaseRemember = pauseNextReplacement(store);
-    await user.click(button("Remember in this browser"));
-
-    expect(button("Remember in this browser").getAttribute("aria-busy"))
-      .toBe("true");
-    expect(screen.getByText("Credential ready. Saving in this browser."))
-      .toBeTruthy();
-    expect(button("Replace").disabled).toBe(true);
-    expect(button("Forget").disabled).toBe(true);
-    expect(screen.queryByText(/Finish or resolve the current Job change/))
-      .toBeNull();
-    rerender(<Workspace
-      runtimeConfig={{ nmrApiOrigin: "https://other-api.example.test" }}
-      workspacePorts={{ rememberedSigningCredentialStore: store.port }}
-    />);
-    expect(button("Replace").disabled).toBe(true);
-    expect(button("Forget").disabled).toBe(true);
-    releaseRemember();
-    await screen.findByText(
-      "Credential ready for this session. A credential is saved for another API origin."
-    );
-    expect(button("Replace").disabled).toBe(false);
-  });
-
-  it("removes an older remembered credential when its replacement is session-only", async () => {
-    const user = userEvent.setup();
-    const store = memoryCredentialStore();
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      rememberedSigningCredentialStore: store.port
-    }} />);
-    await enterRememberedCredential(user);
-
-    await user.click(screen.getByRole("button", { name: "Replace" }));
-    await user.click(screen.getByLabelText("Use a credential"));
-    await user.paste(CREDENTIAL_JSON);
-
-    await screen.findByText("Credential ready for this session only.");
-    expect(store.current()).toBeNull();
-  });
-
-  it("keeps durable status honest while restoring only under the stored API origin", async () => {
-    const user = userEvent.setup();
-    const store = memoryCredentialStore();
-    const { rerender } = render(
-      <Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-        rememberedSigningCredentialStore: store.port
-      }} />
-    );
-    await enterRememberedCredential(user);
-
-    rerender(<Workspace
-      runtimeConfig={{ nmrApiOrigin: "https://other-api.example.test" }}
-      workspacePorts={{ rememberedSigningCredentialStore: store.port }}
-    />);
-
-    await screen.findByText(
-      "Credential ready for this session. A credential is saved for another API origin."
-    );
-
-    cleanup();
-    render(<Workspace
-      runtimeConfig={{ nmrApiOrigin: "https://other-api.example.test" }}
-      workspacePorts={{ rememberedSigningCredentialStore: store.port }}
-    />);
+    expect(screen.getByRole("button", { name: "Show projects for principal:user:test-user" })).toBeTruthy();
+    await forget(user);
+    await waitFor(() => expect(store.current()).toBeNull());
     await screen.findByLabelText("Use a credential");
-    expect(store.current()).not.toBeNull();
   });
 
-  it("preserves a different-origin saved credential for a session-only import", async () => {
+  it("does not erase another tab's credential when forgetting a stale saved identity", async () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
-    const { rerender } = render(
-      <Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-        rememberedSigningCredentialStore: store.port
-      }} />
-    );
-    await enterRememberedCredential(user);
-
-    rerender(<Workspace
-      runtimeConfig={{ nmrApiOrigin: "https://other-api.example.test" }}
-      workspacePorts={{ rememberedSigningCredentialStore: store.port }}
-    />);
-    await screen.findByText(
-      "Credential ready for this session. A credential is saved for another API origin."
-    );
-    await user.click(screen.getByRole("button", { name: "Replace" }));
-    await user.click(screen.getByLabelText("Use a credential"));
-    await user.paste(CREDENTIAL_JSON);
-
-    await screen.findByText(
-      "Credential ready for this session. A credential is saved for another API origin."
-    );
-    expect(store.current()?.apiOrigin).toBe(RUNTIME_CONFIG.nmrApiOrigin);
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ rememberedSigningCredentialStore: store.port }} />);
+    await enterReadyCredential(user);
+    await waitFor(() => expect(store.current()).not.toBeNull());
+    const durable = store.current()!;
+    await store.externalReplace(store.snapshot().revision, { ...durable, credential: otherUserCredential(durable.credential) });
+    await forget(user);
+    await waitFor(() => expect(store.current()?.credential.credentialId).toBe(OTHER_CREDENTIAL_ID));
+    await screen.findByRole("button", { name: "Show projects for principal:user:other-user" });
+    expect(screen.queryByRole("button", { name: "Show projects for principal:user:test-user" })).toBeNull();
   });
 
-  it("reports an unreadable remembered record without blocking manual import", async () => {
+  it("reconciles storage on focus without replacing the active signing authority", async () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
-    store.port.read.mockRejectedValueOnce(new Error("invalid record"));
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      rememberedSigningCredentialStore: store.port
-    }} />);
-
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "remembered credential could not be read"
-    );
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ rememberedSigningCredentialStore: store.port }} />);
     await enterReadyCredential(user);
-    expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
-  });
-
-  it("forgets the imported credential from memory", async () => {
-    const user = userEvent.setup();
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} />);
-
-    await enterReadyCredential(user);
-    await screen.findByText("Credential ready for this session only.");
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Replace" }));
-    const removeItem = vi.spyOn(Storage.prototype, "removeItem");
-    removeItem.mockClear();
-    await user.click(screen.getByRole("button", { name: "Forget" }));
-
-    expect(screen.queryByText(CREDENTIAL_ID)).toBeNull();
-    expect(document.activeElement).toBe(screen.getByLabelText("Use a credential"));
-    expect(screen.queryByLabelText("Signature base")).toBeNull();
-    expect(removeItem).not.toHaveBeenCalled();
-  });
-
-  it("keeps the current credential while a replacement is cancelled", async () => {
-    const user = userEvent.setup();
-    render(<Workspace runtimeConfig={RUNTIME_CONFIG} />);
-
-    await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Replace" }));
-    expect(document.activeElement).toBe(screen.getByLabelText("Use a credential"));
-    fireEvent.change(screen.getByLabelText("Use a credential"), {
-      target: { value: "replacement draft" }
-    });
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-
-    expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
-    expect(screen.queryByLabelText("Use a credential")).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Replace" }));
+    await waitFor(() => expect(store.current()).not.toBeNull());
+    const durable = store.current()!;
+    await store.externalReplace(store.snapshot().revision, { ...durable, credential: otherUserCredential(durable.credential) });
+    const before = store.port.read.mock.calls.length;
+    fireEvent.focus(window);
+    await waitFor(() => expect(store.port.read.mock.calls.length).toBeGreaterThan(before));
+    await screen.findByRole("button", { name: "Show projects for principal:user:other-user" });
+    expect(screen.getByRole("button", { name: "Show projects for principal:user:test-user" }).getAttribute("aria-pressed")).toBe("true");
   });
 
 });
@@ -848,20 +340,14 @@ function expectNoCredentialMaterialInLocalStorage(): void {
   expect(stored).not.toContain(CREDENTIAL_JSON);
 }
 
-function button(name: string): HTMLButtonElement {
-  return screen.getByRole("button", { name }) as HTMLButtonElement;
-}
-
 async function enterReadyCredential(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByLabelText("Use a credential"));
   await user.paste(CREDENTIAL_JSON);
-  await screen.findAllByText(CREDENTIAL_ID);
+  await screen.findByRole("button", { name: "Show projects for principal:user:test-user" });
 }
-
-async function enterRememberedCredential(user: ReturnType<typeof userEvent.setup>) {
-  await enterReadyCredential(user);
-  await user.click(button("Remember in this browser"));
-  await screen.findByText("Credential ready and saved in this browser.");
+async function forget(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: "Forget principal:user:test-user" }));
+  await user.click(screen.getByRole("button", { name: "Confirm forget principal:user:test-user" }));
 }
 
 function memoryCredentialStore() {

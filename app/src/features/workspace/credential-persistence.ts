@@ -286,54 +286,6 @@ export function useCredentialPersistence({
     });
   }
 
-  function removeSavedCopy(
-    current: ImportedSigningCredential
-  ): Promise<void> {
-    return runPersistenceCommand(undefined, async () => {
-      const generation = generationRef.current + 1;
-      generationRef.current = generation;
-      publishState(busyPersistenceState(
-        "removing-saved-copy",
-        stateRef.current,
-        rememberedSigningCredentialIdentity({ apiOrigin, credential: current })
-      ));
-      try {
-        const identity = rememberedSigningCredentialIdentity({
-          apiOrigin,
-          credential: current
-        });
-        const result = await changeRememberedCredentials(
-          (revision) => store.remove(revision, identity),
-          (snapshot) => !snapshotContains(snapshot, identity)
-        );
-        if (!owns(generation, current)) return;
-        if (result.conflict) {
-          publishDefinitiveState(withConflict(
-            knownRetentionState(result.snapshot, current, apiOrigin),
-            "Another tab changed browser credential retention. Try removing this credential’s saved copy again; the credential will remain loaded for this session."
-          ), result.snapshot.credentials);
-          return;
-        }
-        publishState(
-          knownRetentionState(result.snapshot, current, apiOrigin),
-          result.snapshot.credentials
-        );
-      } catch {
-        if (owns(generation, current)) {
-          publishDefinitiveState({
-            status: "error",
-            source: "mutation",
-            message:
-              "This credential is available for the session, but the browser " +
-              "could not remove this credential's saved browser copy. Try removing " +
-              "the saved copy again without unloading this credential.",
-            retry: "remove-saved-copy"
-          });
-        }
-      }
-    });
-  }
-
   function removeRememberedCredential(
     identity: RememberedSigningCredentialIdentity
   ): Promise<void> {
@@ -455,7 +407,6 @@ export function useCredentialPersistence({
     findRememberedCredential,
     credentialSelected,
     remember,
-    removeSavedCopy,
     removeRememberedCredential,
     forget
   } as const;

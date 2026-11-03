@@ -24,7 +24,6 @@ import type {
   RememberedSigningCredentialStore
 } from "../../../src/auth/remembered-signing-credential";
 import {
-  CLIENT_SIGNING_CREDENTIAL_ID,
   CLIENT_SIGNING_JSON
 } from "../helpers/client-signing-credential";
 import { Workspace } from "../helpers/workspace-ports";
@@ -88,14 +87,14 @@ describe("Workspace Strict Mode lifecycle", () => {
 
     fireEvent.change(draft, { target: { value: CLIENT_SIGNING_JSON } });
     await user.click(screen.getByRole("button", {
-      name: "Import typed JSON"
+      name: "Import"
     }));
 
     await waitFor(() => expect(importClientSigningJson).toHaveBeenCalledOnce());
     expect(importClientSigningJson).toHaveBeenCalledWith(CLIENT_SIGNING_JSON);
-    await screen.findByText(CLIENT_SIGNING_CREDENTIAL_ID);
-    await waitFor(() => expect(store.remove).toHaveBeenCalledOnce());
-    const replaceCredential = screen.getByRole("button", { name: "Replace" });
+    await screen.findByRole("button", { name: "Show projects for principal:user:test-user" });
+    await waitFor(() => expect(store.remember).toHaveBeenCalledOnce());
+    const replaceCredential = screen.getByRole("button", { name: "Add credential" });
     await waitFor(() => expect(document.activeElement).toBe(replaceCredential));
 
     await user.click(replaceCredential);
@@ -103,9 +102,9 @@ describe("Workspace Strict Mode lifecycle", () => {
     await waitFor(() => expect(document.activeElement).toBe(replacementDraft));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
-    expect(screen.getByRole("button", { name: "Replace" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add credential" })).toBeTruthy();
     expect(importClientSigningJson).toHaveBeenCalledOnce();
-    expect(store.remove).toHaveBeenCalledOnce();
+    expect(store.remember).toHaveBeenCalledOnce();
   });
 
   it("keeps speculative capabilities inert until their render commits", async () => {
@@ -160,7 +159,7 @@ describe("Workspace Strict Mode lifecycle", () => {
       target: { value: CLIENT_SIGNING_JSON }
     });
     await user.click(screen.getByRole("button", {
-      name: "Import typed JSON"
+      name: "Import"
     }));
     expect(importA).toHaveBeenCalledOnce();
 
@@ -173,9 +172,9 @@ describe("Workspace Strict Mode lifecycle", () => {
       pendingImport.resolve(imported);
       await pendingImport.promise;
     });
-    await screen.findByText(CLIENT_SIGNING_CREDENTIAL_ID);
-    await waitFor(() => expect(storeA.remove).toHaveBeenCalledOnce());
-    expect(storeB.remove).not.toHaveBeenCalled();
+    await screen.findByRole("button", { name: "Show projects for principal:user:test-user" });
+    await waitFor(() => expect(storeA.remember).toHaveBeenCalledOnce());
+    expect(storeB.remember).not.toHaveBeenCalled();
     expect(importB).not.toHaveBeenCalled();
 
     releaseSuspension = true;
@@ -188,12 +187,12 @@ describe("Workspace Strict Mode lifecycle", () => {
         .toBe("b");
     });
 
-    await user.click(screen.getByRole("button", { name: "Replace" }));
+    await user.click(screen.getByRole("button", { name: "Add credential" }));
     fireEvent.change(screen.getByLabelText("Use a credential"), {
       target: { value: CLIENT_SIGNING_JSON }
     });
     await user.click(screen.getByRole("button", {
-      name: "Import typed JSON"
+      name: "Import"
     }));
 
     await waitFor(() => expect(importB).toHaveBeenCalledOnce());

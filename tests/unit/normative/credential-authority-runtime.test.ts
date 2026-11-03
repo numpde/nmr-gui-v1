@@ -24,7 +24,6 @@ function setup(controller = createCredentialSessionController()) {
   let activePersistenceLocked = false;
   const persistence = {
     remember: vi.fn(async () => undefined),
-    removeSavedCopy: vi.fn(async () => undefined),
     findRememberedCredential: vi.fn(),
     credentialSelected: vi.fn(),
     removeRememberedCredential: vi.fn(async () => undefined),
@@ -69,7 +68,6 @@ describe("Credential-authority runtime", () => {
     expect(Object.isFrozen(test.runtime)).toBe(true);
     expect(test.controller.read().credential).toBeNull();
     expect(test.persistence.remember).not.toHaveBeenCalled();
-    expect(test.persistence.removeSavedCopy).not.toHaveBeenCalled();
     expect(test.persistence.forget).not.toHaveBeenCalled();
   });
 
@@ -120,25 +118,19 @@ describe("Credential-authority runtime", () => {
     expect(test.persistence.removeRememberedCredential).toHaveBeenCalledOnce();
   });
 
-  it("admits Remember and saved-copy removal only for exact live authority", () => {
+  it("admits Remember only for exact live authority", () => {
     const test = setup();
     const current = selectSaved(test);
 
     test.runtime.remember({ ...current });
     test.runtime.remember(current);
-    test.runtime.removeSavedCopy({ ...current });
-    test.runtime.removeSavedCopy(current);
 
     expect(test.persistence.remember).toHaveBeenCalledWith(current);
     expect(test.persistence.remember).toHaveBeenCalledOnce();
-    expect(test.persistence.removeSavedCopy).toHaveBeenCalledOnce();
-    expect(test.persistence.removeSavedCopy).toHaveBeenCalledWith(current);
 
     test.setActivePersistenceLocked(true);
     test.runtime.remember(current);
-    test.runtime.removeSavedCopy(current);
     expect(test.persistence.remember).toHaveBeenCalledOnce();
-    expect(test.persistence.removeSavedCopy).toHaveBeenCalledOnce();
   });
 
   it("removes durable authority before the exact live credential", async () => {

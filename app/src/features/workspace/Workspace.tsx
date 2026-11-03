@@ -76,13 +76,6 @@ import {
   type CredentialImportRuntime
 } from "./credential-import-runtime";
 import {
-  authenticationVerificationEpoch,
-  authenticationVerificationStateForEpoch
-} from "./authentication-verification-state";
-import {
-  useAuthenticationVerificationController
-} from "./use-authentication-verification-controller";
-import {
   useCredentialSessionController
 } from "./use-credential-session-controller";
 import {
@@ -255,10 +248,6 @@ import {
   createJobProviderSelectionCoordinator,
   type JobProviderSelectionCoordinatorPorts
 } from "./coordinators/job-provider-selection-coordinator";
-import {
-  createAuthenticationVerificationCoordinator,
-  type AuthenticationVerificationCoordinatorPorts
-} from "./coordinators/authentication-verification-coordinator";
 import type { WorkspacePorts } from "./workspace-ports";
 import {
   createCredentialNavigationRetention,
@@ -275,11 +264,7 @@ import { jobOutcomeMessage } from "./operation-outcome-presentation";
 
 type WorkspaceProps = {
   invitation?: CredentialInvitation | undefined;
-  automaticallyReadCreatedJob?: boolean;
-  importedCredentialRetention: "session-only" | "remember";
   minimumReadDurationMs?: number;
-  retainCreatedJobs?: boolean;
-  restoreNavigationByCredential?: boolean;
   runtimeConfig: ApiRuntimeConfig;
   workspacePorts: WorkspacePorts;
   view: WorkspaceView;
@@ -289,11 +274,7 @@ type SigningReadiness = "credential-required" | "https-required" | "ready";
 
 export function Workspace({
   invitation,
-  automaticallyReadCreatedJob = false,
-  importedCredentialRetention,
   minimumReadDurationMs = 0,
-  retainCreatedJobs = false,
-  restoreNavigationByCredential = false,
   runtimeConfig,
   workspacePorts,
   view: View
@@ -358,10 +339,6 @@ export function Workspace({
     return credentialSessionController.read();
   }
   const viewRef = useRef<CredentialImportViewHandle>(null);
-  const {
-    state: authenticationVerificationState,
-    controller: authenticationVerificationController
-  } = useAuthenticationVerificationController();
   const {
     state: projectDirectory,
     controller: projectDirectoryController
@@ -541,67 +518,36 @@ export function Workspace({
   const previousApiOrigin = useRef(apiClient.origin);
   const ports = workspacePorts;
 
-  const authenticationVerificationCoordinator =
-    createAuthenticationVerificationCoordinator({
-      controller: {
-        begin: authenticationVerificationController.begin,
-        owns: authenticationVerificationController.owns,
-        recordInvalid: authenticationVerificationController.recordInvalid,
-        recordResult: authenticationVerificationController.recordResult,
-        recordFailure: authenticationVerificationController.recordFailure
-      },
-      credentialSession: {
-        read: credentialSessionController.read,
-        requestScope: credentialSessionController.requestScope
-      },
-      signedRequests: {
-        cancelCurrent: () => signedRequests.cancel("authentication-verification"),
-        begin: () => signedRequests.begin("authentication-verification"),
-        executeRead: signedRequests.executeRead
-      },
-      signedRequestPreparer: {
-        sign: signedRequestPreparer.get
-      },
-      runAuthenticationVerification: ports.runAuthenticationVerification,
-      readApiClient: () => apiClientRef.current,
-      credentialIsUsable: credentialCanSign
-    } satisfies AuthenticationVerificationCoordinatorPorts);
-
   function applyCredentialSessionChange(change: CredentialSessionChange) {
-    if (restoreNavigationByCredential) {
-      const previousIdentity = change.previousCredential === null
-        ? null
-        : credentialNavigationIdentity(change.previousCredential);
-      if (previousIdentity !== null) {
-        if (change.reason !== "forget") {
-          const pending = pendingCredentialNavigationResume.current;
-          if (pending !== null && pending.credentialRevision === change.revision - 1) {
-            credentialNavigationRetention.remember(
-              previousIdentity,
-              pending.navigation
-            );
-          } else {
-            credentialNavigationRetention.remember(
-              previousIdentity,
-              readCredentialNavigation()
-            );
-          }
-        } else {
-          credentialNavigationRetention.remove(previousIdentity);
-        }
-      }
-      pendingCredentialNavigationResume.current = change.credential === null
-        ? null
-        : credentialNavigationRetention.recall(
-            credentialNavigationIdentity(change.credential),
-            change.revision
+    const previousIdentity = change.previousCredential === null
+      ? null
+      : credentialNavigationIdentity(change.previousCredential);
+    if (previousIdentity !== null) {
+      if (change.reason !== "forget") {
+        const pending = pendingCredentialNavigationResume.current;
+        if (pending !== null && pending.credentialRevision === change.revision - 1) {
+          credentialNavigationRetention.remember(
+            previousIdentity,
+            pending.navigation
           );
+        } else {
+          credentialNavigationRetention.remember(
+            previousIdentity,
+            readCredentialNavigation()
+          );
+        }
+      } else {
+        credentialNavigationRetention.remove(previousIdentity);
+      }
     }
+    pendingCredentialNavigationResume.current = change.credential === null
+      ? null
+      : credentialNavigationRetention.recall(
+          credentialNavigationIdentity(change.credential),
+          change.revision
+        );
     workspaceContextTransitionExecutor.execute(
-      planCredentialChange(
-        change.credential !== null,
-        restoreNavigationByCredential
-      )
+      planCredentialChange(change.credential !== null)
     );
   }
 
@@ -646,11 +592,7 @@ export function Workspace({
   function retainImportedCredential(
     current: AdmittedSigningCredential
   ): void {
-    if (importedCredentialRetention === "remember") {
-      void credentialPersistence.remember(current);
-      return;
-    }
-    void credentialAuthorityRuntime.removeSavedCopy(current);
+    void credentialPersistence.remember(current);
   }
 
   const credentialPersistence = useCredentialPersistence({
@@ -663,7 +605,6 @@ export function Workspace({
     })
   });
   useEffect(() => {
-    if (!restoreNavigationByCredential) return;
     credentialNavigationRetention.retainOnlyForOrigin(
       apiClient.origin,
       navigationIdentitiesForRememberedCredentials(
@@ -674,7 +615,6 @@ export function Workspace({
     apiClient.origin,
     credentialPersistence.rememberedCredentials,
     credentialNavigationRetention,
-    restoreNavigationByCredential
   ]);
   const credentialImportRuntimeRef = useRef<CredentialImportRuntime | null>(
     null
@@ -824,7 +764,6 @@ export function Workspace({
       selectedUploadController,
       uploadDownloadController,
       uploadDescriptionController,
-      authenticationVerificationController: { reset: authenticationVerificationController.reset },
       projectDirectoryController: { reset: projectDirectoryController.reset },
       analysisKindController: { reset: analysisKindController.reset },
       analysisProviderController: { reset: analysisProviderController.reset },
@@ -901,7 +840,6 @@ export function Workspace({
         mergeJobSnapshot: jobDirectoryController.mergeJobSnapshot,
         removeJob: jobDirectoryController.removeJob,
         recordCreatedJob: jobDirectoryController.recordCreatedJob,
-        selectCandidate: jobDirectoryController.selectCandidate,
         selectSoleCompleteJob: jobDirectoryController.selectSoleCompleteJob
       },
       descriptionUpdateController: {
@@ -920,9 +858,7 @@ export function Workspace({
       readJobCreate,
       readJobList,
       readJobDescriptionUpdate,
-      cancelJobList: () => signedRequests.cancel("job-list"),
       captureJobListCancellation: () => signedRequests.captureCancellation("job-list"),
-      retainCreatedJobs,
       executeContextTransition: workspaceContextTransitionExecutor.execute
     } satisfies JobDirectoryConsequenceExecutorPorts);
   const credentialAuthorityRuntime = createCredentialAuthorityRuntime({
@@ -934,7 +870,6 @@ export function Workspace({
     },
     persistence: {
       remember: credentialPersistence.remember,
-      removeSavedCopy: credentialPersistence.removeSavedCopy,
       findRememberedCredential:
         credentialPersistence.findRememberedCredential,
       credentialSelected: credentialPersistence.credentialSelected,
@@ -1114,16 +1049,6 @@ export function Workspace({
     credentialSession,
     apiClient.origin
   );
-  const currentAuthenticationVerificationEpoch =
-    authenticationVerificationEpoch(
-      apiClient.origin,
-      credentialRevision
-    );
-  const authenticationVerification =
-    authenticationVerificationStateForEpoch(
-      authenticationVerificationState,
-      currentAuthenticationVerificationEpoch
-    );
   const credentialLockedBySignedMutation = signedMutationLocksCredential();
   const credentialChangeLocked = selectionEditIsActive() || credentialLockedBySignedMutation ||
     credentialPersistence.busy;
@@ -1872,7 +1797,6 @@ export function Workspace({
   }
 
   useEffect(() => {
-    if (!restoreNavigationByCredential) return;
     const resume = pendingCredentialNavigationResume.current;
     if (resume === null) return;
     const action = planCredentialNavigationResume({
@@ -1920,12 +1844,10 @@ export function Workspace({
     jobCreate,
     jobDirectory,
     projectDirectory,
-    restoreNavigationByCredential
   ]);
 
   useEffect(() => {
     if (
-      !restoreNavigationByCredential ||
       credential === null ||
       pendingCredentialNavigationResume.current !== null
     ) return;
@@ -1941,7 +1863,6 @@ export function Workspace({
     jobCreate,
     jobDirectory,
     projectDirectory,
-    restoreNavigationByCredential
   ]);
 
   const currentJobCreateDraft = jobCreateDraft(jobCreate);
@@ -2002,7 +1923,6 @@ export function Workspace({
       persistence: credentialPersistence.state,
       credentialChangeLocked,
       credentialLockedBySignedMutation,
-      authenticationVerification
     },
     tabLocalMutationRecovery,
     signingReadiness,
@@ -2081,7 +2001,7 @@ export function Workspace({
       reconcileUploadDirectory: uploadListReadCoordinator.observeMetadata,
       acceptUploadMetadata: selectedUploadController.acceptMetadata,
       jobDirectory: jobDirectoryConsequenceExecutor,
-      createdJobs: { automaticallyRead: automaticallyReadCreatedJob, read: jobCreateCoordinator.readCommitted },
+      createdJobs: { read: jobCreateCoordinator.readCommitted },
       refreshUploadsAfterMutation: uploadListReadCoordinator.refreshAfterMutation,
       refreshUploadsAfterDeletion: uploadListReadCoordinator.refreshAfterDeletion,
       readProjectSelection, readSelectedUpload: selectedUploadController.read,
@@ -2167,12 +2087,7 @@ export function Workspace({
       remember: () => {
         if (credential !== null) credentialAuthorityRuntime.remember(credential);
       },
-      removeSavedCopy: () => {
-        if (credential !== null) credentialAuthorityRuntime.removeSavedCopy(
-          credential
-        );
-      },
-      useRememberedCredential: credentialAuthorityRuntime.selectRemembered,
+
       loadProjectsForCredential,
       removeRememberedCredential: credentialAuthorityRuntime.removeRemembered,
       beginReplacement: beginCredentialImport,
@@ -2200,7 +2115,6 @@ export function Workspace({
       },
       importDraft: importCredentialJsonDraft,
       cancelImport: cancelCredentialImport,
-      verifyAuthentication: authenticationVerificationCoordinator.verify
     },
     projectScope: {
       refreshProjects: () => {

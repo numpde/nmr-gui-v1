@@ -1,7 +1,7 @@
 import { PauseOperationIcon } from "../../ui/OperationInterruptionButton";
 import type { ReactNode } from "react";
 
-import type { JobCancellationPanelProps } from "./JobCancellationPanel";
+import type { JobCancellationPanelProps } from "./job-panel-bindings";
 import type {
   JobCancellationAttemptView,
   JobCancellationRetryBlockView,

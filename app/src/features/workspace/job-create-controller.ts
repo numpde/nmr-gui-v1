@@ -146,8 +146,7 @@ export type JobCreateController = PublicStateController & Readonly<{
   ) => JobCreateEditingWorkflow | undefined;
   resetForContext: (
     reason: "credential-change" | "origin-change",
-    createIdentity: () => JobCreateIdentity,
-    options?: Readonly<{ discardUserDraft: boolean }>
+    createIdentity: () => JobCreateIdentity
   ) => JobCreateControllerState;
   retryDecision: (
     context: Parameters<typeof jobCreateRetryDecision>[1]
@@ -533,19 +532,17 @@ export function createJobCreateController(
     return { state: withWorkflow(current, workflow), result: workflow };
   });
 
+  /** Credential changes clear editable input; origin changes retain it without rewriting handed-off recovery. */
   const resetForContext = (
     reason: "credential-change" | "origin-change",
-    createIdentity: () => JobCreateIdentity,
-    { discardUserDraft = false }: Readonly<{
-      discardUserDraft?: boolean;
-    }> = {}
+    createIdentity: () => JobCreateIdentity
   ) => state.revise((current) => {
     const resetWorkflow = resetJobCreateRuntimeForContext(
       current.workflow,
       reason,
       createIdentity
     );
-    const workflow = discardUserDraft && resetWorkflow.tag === "editing"
+    const workflow = reason === "credential-change" && resetWorkflow.tag === "editing"
       ? discardJobCreateDraft(resetWorkflow, createIdentity)
       : resetWorkflow;
     const unchangedEditing =

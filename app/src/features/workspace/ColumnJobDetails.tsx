@@ -11,8 +11,8 @@ import { ColumnProviderSelectionRecovery } from "./ColumnProviderSelectionRecove
 import { useEffect, useRef, type ReactNode } from "react";
 import { useFocusOwnership } from "../focus-ownership";
 
-import type { JobCreatePanelProps } from "./JobCreatePanel";
-import type { JobCancellationPanelProps } from "./JobCancellationPanel";
+import type { JobCreatePanelProps } from "./job-panel-bindings";
+import type { JobCancellationPanelProps } from "./job-panel-bindings";
 import { ColumnJobDeletion } from "./ColumnJobDeletion";
 import {
   jobDeletionView,
@@ -32,7 +32,7 @@ import type {
 import type {
   SelectedJobDetailsPanelActions,
   SelectedJobDetailsPanelBinding
-} from "./SelectedJobDetailsPanel";
+} from "./job-panel-bindings";
 import { ColumnJobStateUpdate } from "./ColumnJobStateUpdate";
 import { PersistedJobDetails } from "../job-details/PersistedJobDetails";
 import { JobDetailsCards } from "../job-details/JobDetailsCards";
@@ -56,7 +56,7 @@ import {
   JOB_DESCRIPTION_HINT
 } from "./job-input-hints";
 import { SymbolButton } from "../../ui/SymbolButton";
-import type { JobProviderSelectionPanelActions } from "./JobProviderSelectionPanel";
+import type { JobProviderSelectionPanelActions } from "./job-panel-bindings";
 import type { ColumnJobProviderSelection } from "./column-job-provider-selection";
 import type { JobProviderSelectionEditActions } from "./job-panel-bindings";
 import type { SelectedJob } from "./selected-job-state";

@@ -10,7 +10,6 @@ import { runUploadBytePublication } from "../../api/upload-byte-publication";
 import { runUploadList } from "../../api/upload-list";
 import { runAnalysisKindList } from "../../api/analysis-kind-list";
 import { runAnalysisProviderList } from "../../api/analysis-provider-list";
-import { runAuthenticationVerification } from "../../api/authentication-verification";
 import { runJobAnalysisResultList } from "../../api/job-analysis-result-list";
 import { runJobAnalysisResultRead } from "../../api/job-analysis-result-read";
 import { runJobCancellation } from "../../api/job-cancellation";
@@ -45,7 +44,6 @@ export const BROWSER_WORKSPACE_PORTS = Object.freeze({
   createJobSubmissionIdentity: () => ({
     operationRef: createOperationRef("job-create")
   }),
-  runAuthenticationVerification,
   runJobCreate,
   runJobDescriptionUpdate,
   runJobStateUpdate,

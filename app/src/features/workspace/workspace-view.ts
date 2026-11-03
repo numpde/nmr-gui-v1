@@ -20,7 +20,6 @@ import type { PrincipalRef } from "../../api/principal-ref";
 import type { ProjectRef } from "../../api/project-ref";
 import type { ProviderRef } from "../../api/provider-ref";
 import type { DeveloperRequestHistoryEntry } from "../../diagnostics/developer-request-ledger";
-import type { AuthenticationVerificationState } from "./authentication-verification-state";
 import type { AnalysisKindDiscoveryState } from "./analysis-kind-discovery-state";
 import type { AnalysisProviderDiscoveryState } from "./analysis-provider-discovery-state";
 import type { AnalysisProviderRequestScope } from "./analysis-provider-request-scope";
@@ -97,18 +96,12 @@ export type WorkspaceIdentitySnapshot = Readonly<{
   persistence: CredentialPersistenceState;
   credentialChangeLocked: boolean;
   credentialLockedBySignedMutation: boolean;
-  authenticationVerification: AuthenticationVerificationState;
 }>;
 
 export type WorkspaceIdentityCommands = Readonly<{
   activateInvitation?: () => void;
   dismissInvitation?: () => void;
   remember: () => void;
-  removeSavedCopy: () => void;
-  useRememberedCredential: (
-    credentialId: SigningCredentialFacts["credentialId"],
-    publicKeyFingerprint: SigningCredentialFacts["publicKeyFingerprint"]
-  ) => boolean;
   loadProjectsForCredential: (
     credentialId: SigningCredentialFacts["credentialId"],
     publicKeyFingerprint: SigningCredentialFacts["publicKeyFingerprint"]
@@ -124,7 +117,6 @@ export type WorkspaceIdentityCommands = Readonly<{
   pasteCredentialText: (value: string) => boolean;
   importDraft: () => void;
   cancelImport: () => void;
-  verifyAuthentication: () => void;
 }>;
 
 export type WorkspaceSnapshot = Readonly<{

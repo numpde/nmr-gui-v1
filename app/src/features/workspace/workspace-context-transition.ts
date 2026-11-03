@@ -22,7 +22,6 @@ type TransitionEffect =
   | Readonly<{ kind: "affected-when-job-create-can-change-scope"; order: number; }>;
 
 export type WorkspaceContextConsequence =
-  | Readonly<{ kind: "reset-authentication-verification" }>
   | Readonly<{ kind: "reset-project-directory" }>
   | Readonly<{ kind: "reset-project-usage" }>
   | Readonly<{ kind: "reset-upload-directory" }>
@@ -51,7 +50,6 @@ export type WorkspaceContextConsequence =
   | Readonly<{
       kind: "reset-job-create";
       reason: "credential-change" | "origin-change";
-      discardUserDraft: boolean;
     }>
   | Readonly<{ kind: "ensure-job-create-identity-if-editing" }>
   | Readonly<{ kind: "set-job-create-analysis-kind"; candidate: JobCreateScopeEditCandidate; analysisKindRef: AnalysisKindRef | null; }>;
@@ -71,7 +69,6 @@ export type WorkspaceContextTransitionPlan = Readonly<{
 
 const REQUEST_TRANSITION_MATRIX = {
   "project-change": {
-    "authentication-verification": { kind: "preserve" },
     "project-usage": { kind: "affected", order: 22 },
     "project-list": { kind: "preserve" },
     "upload-list": { kind: "affected", order: 14 },
@@ -99,7 +96,6 @@ const REQUEST_TRANSITION_MATRIX = {
     "result-read": { kind: "affected", order: 13 }
   },
   "job-change": {
-    "authentication-verification": { kind: "preserve" },
     "project-usage": { kind: "preserve" },
     "project-list": { kind: "preserve" },
     "upload-list": { kind: "preserve" },
@@ -127,7 +123,6 @@ const REQUEST_TRANSITION_MATRIX = {
     "result-read": { kind: "affected-on-selected-job-target-change", order: 8 }
   },
   "job-identity-conflict": {
-    "authentication-verification": { kind: "preserve" },
     "project-usage": { kind: "preserve" },
     "project-list": { kind: "preserve" },
     "upload-list": { kind: "preserve" },
@@ -231,11 +226,9 @@ function planCandidate(workflow: JobCreateWorkflow): JobCreateScopeEditCandidate
 }
 
 function fullWorkspaceResetConsequences(
-  reason: "credential-change" | "origin-change",
-  discardJobCreateDraft: boolean
+  reason: "credential-change" | "origin-change"
 ): WorkspaceContextConsequence[] {
   return [
-    { kind: "reset-authentication-verification" },
     { kind: "reset-project-directory" },
     { kind: "reset-project-usage" },
     { kind: "reset-upload-directory" },
@@ -257,22 +250,17 @@ function fullWorkspaceResetConsequences(
     { kind: "reset-job-deletion", reason },
     {
       kind: "reset-job-create",
-      reason,
-      discardUserDraft: discardJobCreateDraft
+      reason
     }
   ];
 }
 
 export function planCredentialChange(
-  credentialInstalled: boolean,
-  discardJobCreateDraft = false
+  credentialInstalled: boolean
 ): WorkspaceContextTransitionPlan {
   const transition: WorkspaceContextTransition = "credential-change";
   const context = transitionContext(transition, {});
-  const consequences = fullWorkspaceResetConsequences(
-    transition,
-    discardJobCreateDraft
-  );
+  const consequences = fullWorkspaceResetConsequences(transition);
   if (credentialInstalled) {
     consequences.push({ kind: "ensure-job-create-identity-if-editing" });
   }
@@ -285,7 +273,7 @@ export function planApiOriginChange(): WorkspaceContextTransitionPlan {
   return plan(
     transition,
     context,
-    fullWorkspaceResetConsequences(transition, false)
+    fullWorkspaceResetConsequences(transition)
   );
 }
 

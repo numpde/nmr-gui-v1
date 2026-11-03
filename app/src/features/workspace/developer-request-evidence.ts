@@ -4,7 +4,6 @@ import type { UploadReadResult } from "../../api/upload-read";
 import type { UploadListResult } from "../../api/upload-list";
 import type { AnalysisKindListResult } from "../../api/analysis-kind-list";
 import type { AnalysisProviderListResult } from "../../api/analysis-provider-list";
-import type { AuthenticationVerificationResult } from "../../api/authentication-verification";
 import type { JobAnalysisResultListResult } from "../../api/job-analysis-result-list";
 import type { JobAnalysisResultReadResult } from "../../api/job-analysis-result-read";
 import type { JobCancellationResult } from "../../api/job-cancellation";
@@ -313,7 +312,6 @@ export function developerSnapshotFromReadFailure({
 
 export function developerSnapshotFromResult(
   result:
-    | AuthenticationVerificationResult
     | JobUploadSetReadResult
     | UploadReadResult
     | UploadListResult
@@ -343,16 +341,6 @@ export function developerSnapshotFromResult(
       outcome: {
         kind: "client",
         cause: "response-processing-failure",
-        responseStatus: result.httpStatus,
-        message: redactText(result.message, secrets)
-      }
-    };
-  }
-  if (result.status === "malformed-response") {
-    return {
-      outcome: {
-        kind: "client",
-        cause: "malformed-response",
         responseStatus: result.httpStatus,
         message: redactText(result.message, secrets)
       }

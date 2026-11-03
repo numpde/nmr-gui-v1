@@ -51,11 +51,7 @@ export function ColumnWorkspaceApplication({
       <WorkspaceRecoveryBoundary label={APPLICATION_LABELS.workspace}>
         <Workspace
           invitation={invitation}
-          automaticallyReadCreatedJob
-          importedCredentialRetention="remember"
           minimumReadDurationMs={MINIMUM_REFRESH_DURATION_MS}
-          retainCreatedJobs
-          restoreNavigationByCredential
           runtimeConfig={runtimeConfig}
           workspacePorts={workspacePorts}
           view={ColumnWorkspaceView}

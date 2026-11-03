@@ -1,6 +1,5 @@
 /** Owns per-operation cancellation generations for signed browser requests. */
 export const SIGNED_REQUEST_OWNERS = Object.freeze([
-  "authentication-verification",
   "project-list",
   "project-usage",
   "upload-list",
@@ -31,7 +30,6 @@ export const SIGNED_REQUEST_OWNERS = Object.freeze([
 export type SignedRequestOwner = (typeof SIGNED_REQUEST_OWNERS)[number];
 
 const SIGNED_REQUEST_KIND = Object.freeze({
-  "authentication-verification": "read",
   "project-list": "read",
   "project-usage": "read",
   "upload-list": "read",

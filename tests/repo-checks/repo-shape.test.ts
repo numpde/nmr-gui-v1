@@ -1545,7 +1545,6 @@ describe("repository shape", () => {
     ]);
     const runtimeAssetFiles = [
       "app/index.html",
-      "app/src/styles/app.css",
       // Generated schema assertions can contain URL syntax as data (for
       // example, a required https scheme); they do not select browser assets.
       ...sourceFiles().filter((file) => !file.startsWith("app/src/generated/nmr-api/"))

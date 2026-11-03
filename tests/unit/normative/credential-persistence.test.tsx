@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   importClientSigningJson
 } from "../../../src/auth/client-signing-credential";
+import { rememberedSigningCredentialIdentity } from "../../../src/auth/remembered-signing-credential";
 import type {
   RememberedSigningCredentialSnapshot,
   RememberedSigningCredentialStore
@@ -99,7 +100,7 @@ describe("credential persistence", () => {
     await waitFor(() => expect(store.read).toHaveBeenCalledOnce());
 
     rerender({ current: credential });
-    const cleanup = result.current.removeSavedCopy(credential);
+    const cleanup = result.current.removeRememberedCredential(rememberedSigningCredentialIdentity({ apiOrigin: API_ORIGIN, credential }));
     act(() => resolveRead({
       revision: 1,
       credentials: [{ apiOrigin: API_ORIGIN, credential }]

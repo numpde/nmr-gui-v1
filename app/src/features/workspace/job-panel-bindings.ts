@@ -1,16 +1,13 @@
 import { jobSelectionEditDisabledReason } from "./job-selection-presentation";
-/** Binds shared Job workflow state and commands to their existing panels. */
+/** Binds shared Job workflow state and commands to the workspace view. */
 import { jobSelectionEditCanBegin, jobSelectionEditIsActive } from "./job-selection-edit";
-import type { JobCreatePanelProps } from "./JobCreatePanel";
-import type { JobCancellationPanelProps } from "./JobCancellationPanel";
-import type { JobProviderSelectionPanelBinding } from "./JobProviderSelectionPanel";
 import type { JobDeletionBinding } from "./job-deletion-view";
 import {
+  type JobCreatePanelModel,
   jobCreatePanelModel,
   jobCreateStartView
 } from "./job-create-panel-model";
-import { jobCancellationPanelModel } from "./job-cancellation-panel-model";
-import type { SelectedJobDetailsPanelBinding } from "./SelectedJobDetailsPanel";
+import { jobCancellationPanelModel, type JobCancellationPanelModel } from "./job-cancellation-panel-model";
 import {
   selectedJobDetailsPanelModel,
   type SelectedJobDetailsPanelModel
@@ -24,7 +21,7 @@ import {
   analysisProviderItemsAreCompleteForScope,
   analysisProviderItemsForScope
 } from "./analysis-provider-discovery-state";
-import { jobProviderSelectionPanelModel } from "./job-provider-selection-panel-model";
+import { jobProviderSelectionPanelModel, type JobProviderSelectionPanelModel } from "./job-provider-selection-panel-model";
 import { jobProviderSelectionEditIsCancelable } from "./job-provider-selection-workflow";
 import { selectedJobResourceSelection } from "./selected-job-state";
 import type { AnalysisProviderListItem } from "../../api/analysis-provider-list";
@@ -32,6 +29,73 @@ import {
   jobStateUpdatePanelModel,
   type JobStateUpdateBinding
 } from "./job-state-update-panel-model";
+
+import type { ProviderRef } from "../../api/provider-ref";
+
+export type JobCreatePanelActions = Readonly<{
+  onDescriptionChange: (description: string) => void;
+  onSpecificationChange: (specification: string) => void;
+  onRetrySameSubmission: () => void;
+  onCancelPreparation: () => void;
+  onStopWaiting: () => void;
+  onStartNewSubmission: () => void;
+  onReadCommittedJob: () => boolean;
+  onSubmit: () => void;
+}>;
+
+export type JobCreatePanelProps = Readonly<{
+  contextChangeBlocked?: boolean;
+  model: JobCreatePanelModel;
+  actions: JobCreatePanelActions;
+}>;
+
+export type JobCancellationPanelActions = Readonly<{
+  onBegin: () => void;
+  onKeep: () => boolean;
+  onConfirm: () => void;
+  onRetry: () => void;
+  onCancelPreparation: () => boolean;
+  onStopWaiting: () => void;
+  onPauseRecovery: () => void;
+  onAcceptObservedCancellation: () => boolean;
+  onResumeRecovery: () => void;
+  onDiscardRecovery: () => boolean;
+}>;
+
+export type JobCancellationPanelProps = Readonly<{
+  blocked?: boolean;
+  model: JobCancellationPanelModel;
+  actions: JobCancellationPanelActions;
+}>;
+
+export type SelectedJobDetailsPanelActions = Readonly<{
+  onSaveDescription: (description: string) => void;
+  onCancelDescriptionPreparation: () => void;
+  onPauseDescriptionRecovery: () => void;
+  onResumeDescriptionRecovery: () => void;
+  onDiscardDescriptionRecovery: () => void;
+  onReadSpecification: () => void;
+}>;
+
+export type SelectedJobDetailsPanelBinding = Readonly<{
+  model: SelectedJobDetailsPanelModel;
+  actions: SelectedJobDetailsPanelActions;
+}>;
+
+export type JobProviderSelectionPanelActions = Readonly<{
+  onRead: () => void;
+  onBeginEdit: () => void;
+  onToggleProvider: (providerRef: ProviderRef, selected: boolean) => void;
+  onClearDraft: () => void;
+  onPreview: () => void;
+  onCancelEdit: () => void;
+  onConfirm: () => void;
+}>;
+
+export type JobProviderSelectionPanelBinding = Readonly<{
+  model: JobProviderSelectionPanelModel;
+  actions: JobProviderSelectionPanelActions;
+}>;
 
 export type JobProviderSelectionEditActions = Readonly<{
   onApplyEdit: () => void;

@@ -283,7 +283,6 @@ describe("workspace context transition executor", () => {
     executor.execute(plan);
 
     expect(ports.cancelMany).not.toHaveBeenCalled();
-    expect(ports.consequenceControllers.authenticationVerificationController.reset).not.toHaveBeenCalled();
     expect(ports.followUps.refreshAnalysisKinds).not.toHaveBeenCalled();
     expect(ports.createJobSubmissionIdentity).not.toHaveBeenCalled();
   });
@@ -422,7 +421,6 @@ function makePorts(overrides: MakePortsOverrides = {}): WorkspaceContextTransiti
     projectUsageController: { reset: vi.fn() },
     selectedUploadController: { reset: vi.fn() },
     uploadDirectoryController: { reset: vi.fn() },
-    authenticationVerificationController: { reset: vi.fn() },
     projectDirectoryController: { reset: vi.fn() },
     analysisKindController: { reset: vi.fn() },
     analysisProviderController: { reset: vi.fn() },

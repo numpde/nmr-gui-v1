@@ -16,15 +16,9 @@ import type {
   JobCreateStartAdmission,
   JobCreateStartBlockReason
 } from "./job-create-start-admission";
-import { PROJECT_DIRECTORY_LABELS } from "./directory-presentation";
 import { JOB_CREATE_LABELS } from "./job-create-presentation";
 import { ACTION_LABELS } from "../../ui/action-presentation";
 
-/**
- * @displayWhen Job creation is blocked by a missing admitted credential or a non-HTTPS API origin.
- * @evidence The gate establishes these prerequisites only, not authorization; API origin is deployment configuration and cannot be changed with a GUI selector.
- */
-const JOB_CREATE_CREDENTIAL_REQUIRED_MESSAGE = "Choose a credential for this API before creating a Job. If the API address uses HTTP rather than HTTPS, ask the service operator to correct the configuration.";
 
 export type JobCreateStartView =
   | Readonly<{ status: "ready" }>
@@ -127,25 +121,6 @@ export function jobCreateStartView(
         status: "blocked",
         reason: admission.reason
       });
-}
-
-export function panelJobCreateBlockedMessage(
-  reason: JobCreateStartBlockReason
-): string {
-  switch (reason) {
-    case "credential-import":
-      return "Finish or cancel adding the credential before creating a Job.";
-    case "credential-required":
-      return JOB_CREATE_CREDENTIAL_REQUIRED_MESSAGE;
-    case "project-loading":
-      return "Wait for Project loading to finish before creating a Job.";
-    case "project-required":
-      return PROJECT_DIRECTORY_LABELS.noSelection;
-    case "analysis-kind-required":
-      return "No Analysis kind selected.";
-    case "workflow-unavailable":
-      return "Finish or resolve the current submission before creating another Job.";
-  }
 }
 
 export function jobCreatePanelModel({

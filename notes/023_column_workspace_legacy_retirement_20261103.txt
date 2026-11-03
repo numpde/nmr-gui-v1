@@ -1,0 +1,76 @@
+Column workspace legacy retirement — 2026-11-03
+
+End state
+- startup admits only the current column workspace and the separate Result viewer.
+- Workspace has one product policy: remember successful credential imports,
+  retain navigation by credential, retain observed created Jobs, and read every
+  creation receipt through the authoritative Job-read boundary.
+- Shared Job binding contracts belong to job-panel-bindings, not deleted renderers.
+- No panel application, panel-only renderer/model/style, manual authentication
+  verification workflow, session-only import mode, or saved-copy-only command
+  remains in the workspace. Storage failure may still leave a session credential.
+- View and minimum read duration remain useful composition/testing seams.
+- Accounting remains excluded from automatic updates. Refresh consequences remain
+  owned by workspace-update-policy; this cleanup does not add refresh rules.
+
+Coverage disposition
+The former workspace.test suite mixed root composition, independent protocol
+proofs and retired UI assertions. Its replacement renders real Columns with real
+controllers/coordinators/import/signing and injected transport ports. Capturing
+snapshot/commands observes ownership races without recreating old controls.
+
+Preserved at the root: credential/request admission; replacement cancellation;
+stale origin/Project responses; shared Project/Analysis submission scope; full
+Project refresh blocking; automatic authoritative created-Job read; stale list
+supersession; derive/discard visibility; accepted mutation propagation; provider
+Analysis alignment and retained handoff recovery; scoped output/link publication;
+view failure versus root-unmount lifetime. Credential draft reset follows the
+existing production configuration; the old false-mode draft-retention expectation
+was not the production policy.
+
+Preserved current integration suites: storage activation/retention/reload/navigation,
+StrictMode and speculative render capabilities, Upload draft navigation, deletion
+signing/handoff/context-lock/unmount races. Storage tests retain non-extractable
+capability/privacy, durable deletion failure, cross-tab ownership and focus sync.
+
+Detailed proofs remain at their owners:
+- credential-import-runtime/workflow, credential-authority-runtime,
+  credential-persistence and credential-session-controller;
+- signed-request-runtime/preparation, developer-request-evidence, request-lifetime;
+- project/analysis discovery controllers and read coordinators;
+- Job-create controller/workflow/coordinator, directory controller/consequence
+  executor, selected-job state and description/cancellation/deletion/state/provider
+  coordinators;
+- Attempt/Result controllers, refreshable-resource and workspace update policy;
+- Result byte verification in API and separate Result viewer tests.
+
+Retired contracts: panel selects/radios, Signing/Auth/developer panels, explicit
+Open created Job, separate Remember/Remove saved copy controls, embedded Result
+viewer, malformed-snapshot panel early-return ordering, optional legacy false
+modes, and presentation-only tests for deleted components/models. This is not a
+claim that every old UI assertion has a one-to-one replacement or that deleting
+old failing presentation tests repairs their former behavior.
+
+Depiction fixtures now use base.css. The obsolete stylesheet leaves the reference
+input roster; maintain the browser-rendered reference receipt through the existing
+reference update lane and inspect image changes before acceptance.
+
+Validation tracking
+Baseline before this change: unit typecheck passed; 3255 passed / 16 failures.
+Seven failing AnalysisResultsPanel tests and three failing old panel orchestration
+cases belong to retired surfaces. Current-column composition (one) and Upload
+wording tests (five) are unrelated baseline failures and must remain reported.
+Repo-check baseline: 170 passed / 6 failures, recorded in note 022.
+No API fixture update, push, or deployment is part of this task.
+
+Validation checkpoint
+- make tests/unit DOCKER_CONTEXT=nmr-app: typechecks; 2830 pass, six known
+  unrelated failures (current-column composition and five Upload wording tests).
+  All migrated root/storage/deletion/StrictMode tests pass.
+- Maintained reference update lane passes all four checks. Fixture-owned framing
+  reproduces every approved PNG byte-for-byte; only its input receipt changes.
+- Chromium and Firefox description-editor layout checks pass. The aggregate
+  depiction/filter comparison is still running.
+- Repo checks reached the signed-lifecycle cleanup fixture, whose signal test
+  refuses dirty production inputs before allocating its workspace. Rerun after
+  committing this audited production slice; do not bypass its admission guard.

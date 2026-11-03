@@ -9,7 +9,6 @@ import {
 import {
   PROJECT_LIST_RESPONSE_SCHEMA_ID
 } from "../../../src/api/project-list";
-import { requireJobRef } from "../../../src/api/job-ref";
 import { requireOperationRef } from "../../../src/api/operation-ref";
 import { importClientSigningJson } from "../../../src/auth/client-signing-credential";
 import type { RememberedSigningCredentialStore } from "../../../src/auth/remembered-signing-credential";
@@ -22,8 +21,8 @@ import {
   Workspace as RuntimeWorkspace
 } from "../../../src/features/workspace/Workspace";
 import {
-  PanelWorkspaceView
-} from "../../../src/features/workspace/PanelWorkspace";
+  ColumnWorkspaceView
+} from "../../../src/features/workspace/ColumnWorkspace";
 import type { WorkspaceView } from "../../../src/features/workspace/workspace-view";
 import type { JobCreateIdentity } from "../../../src/features/workspace/job-create-workflow";
 import type { WorkspacePorts } from "../../../src/features/workspace/workspace-ports";
@@ -38,10 +37,6 @@ function deterministicJobSubmissionIdentity(): () => JobCreateIdentity {
   return () => {
     sequence += 1;
     return {
-      jobRef: requireJobRef(
-        "test Job reference",
-        `job:${sequence.toString(16).padStart(32, "0")}`
-      ),
       operationRef: requireOperationRef(
         "test operation reference",
         `operation:${sequence}`
@@ -63,7 +58,11 @@ function inertCredentialStore(): RememberedSigningCredentialStore {
       }
       snapshot = {
         revision: snapshot.revision + 1,
-        credentials: [...snapshot.credentials, credential]
+        credentials: [...snapshot.credentials.filter((saved) =>
+          saved.apiOrigin !== credential.apiOrigin ||
+          saved.credential.credentialId !== credential.credential.credentialId ||
+          saved.credential.publicKeyFingerprint !== credential.credential.publicKeyFingerprint
+        ), credential]
       };
       return { kind: "applied", snapshot };
     },
@@ -139,8 +138,6 @@ function baseTestWorkspacePorts(): WorkspacePorts {
       unavailablePort("runJobProviderSelectionRead"),
     runJobProviderSelectionUpdate: async () =>
       unavailablePort("runJobProviderSelectionUpdate"),
-    runAuthenticationVerification: async () =>
-      unavailablePort("runAuthenticationVerification"),
     runJobCreate: async () => unavailablePort("runJobCreate"),
     runJobDescriptionUpdate: async () =>
       unavailablePort("runJobDescriptionUpdate"),
@@ -177,7 +174,7 @@ export function testWorkspacePorts(): WorkspacePorts {
 export function Workspace({
   runtimeConfig,
   workspacePorts = {},
-  view = PanelWorkspaceView,
+  view = ColumnWorkspaceView,
 }: {
   runtimeConfig: ApiRuntimeConfig;
   workspacePorts?: Partial<WorkspacePorts>;
@@ -190,7 +187,6 @@ export function Workspace({
   );
   return (
     <RuntimeWorkspace
-      importedCredentialRetention="session-only"
       runtimeConfig={runtimeConfig}
       workspacePorts={ports}
       view={view}

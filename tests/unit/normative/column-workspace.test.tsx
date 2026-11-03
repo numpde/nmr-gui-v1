@@ -281,7 +281,6 @@ describe("ColumnWorkspace", () => {
         persistence: { status: "session-only" },
         credentialChangeLocked: false,
         credentialLockedBySignedMutation: false,
-        authenticationVerification: { status: "idle" }
       },
       signingReadiness: "ready",
       projectScope: {

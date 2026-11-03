@@ -166,7 +166,6 @@ function signedGet(url: string): Rfc9421SignedRequest<"GET", undefined> {
 function setup(
   controller: JobCreateController = editingController(),
   options: Readonly<{
-    automaticallyReadCommittedJob?: boolean;
     runJobCreate?: (request: SignedJobCreateRequest) => Promise<JobCreateResult>;
     runJobRead?: (request: unknown) => Promise<JobReadResult>;
     committedSelectionOutcome?: CommittedJobSelectionOutcome;
@@ -192,7 +191,7 @@ function setup(
     return committedResult(workflow.attempt);
   }));
   const runJobRead = vi.fn(options.runJobRead ?? (async () => {
-    throw new Error("Unexpected Job read.");
+    return matchingRead(controller);
   }));
   const applyCommittedJobSelection = vi.fn();
   const armTabLocalRecovery = vi.fn();
@@ -219,7 +218,7 @@ function setup(
   let selectedTarget: JobSelectionTarget | undefined;
   const onUpdateEvent = vi.fn((event: WorkspaceUpdateEvent) => {
     applyWorkspaceUpdateEvent(event, workspaceUpdatePorts({
-      createdJobs: { automaticallyRead: options.automaticallyReadCommittedJob ?? false,
+      createdJobs: {
         read: committed => coordinator.readCommitted(committed) }
     }));
   });
@@ -710,8 +709,8 @@ describe("Job-create coordinator", () => {
     if (candidate.tag !== "editing") throw new Error("Expected editing workflow.");
     test.coordinator.submit(candidate);
     await vi.waitFor(() => expect(controller.read().workflow.tag).toBe("committed"));
-    expect(test.onUpdateEvent).toHaveBeenCalledExactlyOnceWith({ kind: "job-created", committed: controller.read().workflow });
-    expect(test.runJobRead).not.toHaveBeenCalled();
+    expect(test.onUpdateEvent).toHaveBeenCalledWith({ kind: "job-created", committed: expect.objectContaining({ tag: "committed", jobRead: { status: "pending" } }) });
+    await vi.waitFor(() => expect(test.runJobRead).toHaveBeenCalledOnce());
   });
 
   it("reads the authoritative current Job before applying a committed selection", async () => {
@@ -809,7 +808,6 @@ describe("Job-create coordinator", () => {
     const controller = editingController();
     let attempts = 0;
     const test = setup(controller, {
-      automaticallyReadCommittedJob: true,
       runJobRead: async () => {
         attempts += 1;
         if (attempts === 1) throw new Error("offline");

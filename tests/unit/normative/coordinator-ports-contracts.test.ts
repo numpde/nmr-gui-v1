@@ -6,7 +6,6 @@ import type { JobCreateCoordinatorPorts } from "../../../src/features/workspace/
 import type { JobDescriptionUpdateCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-description-update-coordinator";
 import type { JobProviderSelectionCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-provider-selection-coordinator";
 import type { JobStateUpdateCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-state-update-coordinator";
-import type { AuthenticationVerificationCoordinatorPorts } from "../../../src/features/workspace/coordinators/authentication-verification-coordinator";
 import type { JobListReadCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-list-read-coordinator";
 import type { ProjectReadCoordinatorPorts } from "../../../src/features/workspace/coordinators/project-read-coordinator";
 import type { DirectoryDiscoveryReadCoordinatorPorts } from "../../../src/features/workspace/coordinators/directory-discovery-read-coordinator";
@@ -50,12 +49,6 @@ type ProviderReadSignedRequest = Awaited<
 >;
 type ProviderUpdateSignedRequest = Awaited<
   ReturnType<JobProviderSelectionCoordinatorPorts["signedRequestPreparer"]["signUpdate"]>
->;
-type AuthenticationVerificationRun = ReturnType<
-  AuthenticationVerificationCoordinatorPorts["signedRequests"]["begin"]
->;
-type AuthenticationVerificationSignedRequest = Awaited<
-  ReturnType<AuthenticationVerificationCoordinatorPorts["signedRequestPreparer"]["sign"]>
 >;
 type JobListRun = ReturnType<JobListReadCoordinatorPorts["requests"]["begin"]>;
 type JobListSignedRequest = Awaited<
@@ -315,36 +308,6 @@ function checkJobProviderSelectionPorts(
   void ports.signedRequestPreparer.put;
 }
 
-function checkAuthenticationVerificationPorts(
-  ports: AuthenticationVerificationCoordinatorPorts
-): void {
-  const run: AuthenticationVerificationRun = ports.signedRequests.begin();
-  const owner: "authentication-verification" = run.owner;
-  void owner;
-  void checkAuthenticationVerificationSignedRequest;
-  // @ts-expect-error Authentication verification cannot begin another owner.
-  ports.signedRequests.begin("job-read");
-  // @ts-expect-error Cancellation is already owner-bound.
-  ports.signedRequests.cancel("job-read");
-  // @ts-expect-error Authentication verification has no generic signer.
-  void ports.signedRequestPreparer.json;
-  // @ts-expect-error Controller reset remains context-transition authority.
-  void ports.controller.reset;
-  // @ts-expect-error Controller subscriptions remain hook authority.
-  void ports.controller.subscribe;
-  // @ts-expect-error Credential import remains outside this coordinator.
-  void ports.credentialSession.beginImport;
-}
-
-function checkAuthenticationVerificationSignedRequest(
-  request: AuthenticationVerificationSignedRequest
-): void {
-  const method: "GET" = request.method;
-  const body: undefined = request.body;
-  void method;
-  void body;
-}
-
 function checkJobListPorts(ports: JobListReadCoordinatorPorts): void {
   const run: JobListRun = ports.requests.begin();
   const owner: "job-list" = run.owner;
@@ -484,7 +447,6 @@ void checkJobCancellationPorts;
 void checkJobDeletionPorts;
 void checkJobStateUpdatePorts;
 void checkJobProviderSelectionPorts;
-void checkAuthenticationVerificationPorts;
 void checkJobListPorts;
 void checkProjectReadPorts;
 void checkDirectoryDiscoveryPorts;

@@ -15,7 +15,7 @@ for (const browserType of workspaceBrowsers) {
       await page.evaluate(async () => {
         window.descriptionLayout = await import("/tests/e2e/fixtures/description-editor.tsx");
       });
-      for (const kind of ["Upload", "Job column", "Job panel"]) {
+      for (const kind of ["Upload", "Job column"]) {
         for (const width of [16, 28]) {
           const show = (phase) => page.evaluate(({ kind, phase, width }) => {
             window.descriptionLayout.show(kind, phase, width);
@@ -27,7 +27,7 @@ for (const browserType of workspaceBrowsers) {
             save: page.getByRole("button", { name: "Save description", exact: true }),
             reset: page.getByRole("button", { name: "Reset to saved description", exact: true }),
             toolbar: page.locator(".description-editor > .detail-card-actions"),
-            facts: page.locator(kind === "Job panel" ? "#selected-job-details > dl" : ".detail-summary__facts"),
+            facts: page.locator(".detail-summary__facts"),
             surface: page.locator("[data-layout-surface]"),
             following: page.locator("[data-following-content]")
           };
@@ -53,7 +53,7 @@ for (const browserType of workspaceBrowsers) {
               button.closest(".description-editor").querySelector(".detail-card-actions").append(button);
             });
           }
-          if (kind !== "Job panel") {
+          {
             await show("idle");
             const label = kind === "Upload" ? "Additional Upload details" : "Additional Job details";
             const disclosure = page.getByRole("button", {

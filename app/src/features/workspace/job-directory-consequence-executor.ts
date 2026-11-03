@@ -69,7 +69,6 @@ export type JobDirectoryConsequenceExecutorPorts = Readonly<{
     | "mergeJobSnapshot"
     | "removeJob"
     | "recordCreatedJob"
-    | "selectCandidate"
     | "selectSoleCompleteJob"
   >;
   descriptionUpdateController: Pick<
@@ -93,9 +92,7 @@ export type JobDirectoryConsequenceExecutorPorts = Readonly<{
   readJobCreate: () => JobCreateWorkflow;
   readJobList: () => JobListState;
   readJobDescriptionUpdate: () => JobDescriptionUpdateState;
-  cancelJobList: () => void;
   captureJobListCancellation: () => () => void;
-  retainCreatedJobs: boolean;
   executeContextTransition: (plan: WorkspaceContextTransitionPlan, chain?: AutomaticEffectChain) => void;
 }>;
 
@@ -191,19 +188,11 @@ export function createJobDirectoryConsequenceExecutor(
       response
     );
     if (selected === undefined) return "unavailable-or-conflicted";
-    if (selectionChanged && !ports.retainCreatedJobs) {
-      return "selection-changed";
-    }
-    if (!ports.retainCreatedJobs) ports.cancelJobList();
-    const change = ports.retainCreatedJobs
-      ? ports.controller.recordCreatedJob(
-          expectedScope,
-          selected,
-          selectionChanged ? "preserve" : "select"
-        )
-      : ports.controller.selectCandidate(selected, {
-          resetList: ports.readJobList().status === "running"
-        });
+    const change = ports.controller.recordCreatedJob(
+      expectedScope,
+      selected,
+      selectionChanged ? "preserve" : "select"
+    );
     if (change === undefined) return "unavailable-or-conflicted";
     if (selectionChanged) return "selection-changed";
     applySelectionChange(change);

@@ -60,7 +60,6 @@ describe("ColumnCredential", () => {
         : { status: "session-only" },
       credentialChangeLocked: persistenceStatus === "saving",
       credentialLockedBySignedMutation: false,
-      authenticationVerification: { status: "idle" }
     }) as unknown as WorkspaceIdentitySnapshot;
     const view = render(
       <ColumnCredential
@@ -165,7 +164,6 @@ describe("ColumnCredential", () => {
       },
       credentialChangeLocked: false,
       credentialLockedBySignedMutation: false,
-      authenticationVerification: { status: "idle" }
     } as unknown as WorkspaceIdentitySnapshot;
     const commands = {
       forget,

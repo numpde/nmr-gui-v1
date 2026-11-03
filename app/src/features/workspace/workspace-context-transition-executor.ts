@@ -36,7 +36,6 @@ export type WorkspaceContextTransitionExecutorPorts = Readonly<{
     projectUsageController: Readonly<{ reset: () => void }>;
     selectedUploadController: Readonly<{ reset: () => void }>;
     uploadDirectoryController: Readonly<{ reset: () => unknown }>;
-    authenticationVerificationController: Readonly<{ reset: () => unknown }>;
     projectDirectoryController: Readonly<{ reset: () => unknown }>;
     analysisKindController: Readonly<{ reset: () => unknown }>;
     analysisProviderController: Readonly<{ reset: () => unknown }>;
@@ -75,8 +74,7 @@ export type WorkspaceContextTransitionExecutorPorts = Readonly<{
     jobCreateController: Readonly<{
       resetForContext: (
         reason: "credential-change" | "origin-change",
-        createIdentity: () => JobCreateIdentity,
-        options: Readonly<{ discardUserDraft: boolean }>
+        createIdentity: () => JobCreateIdentity
       ) => unknown;
       ensureIdentity: (
         current: JobCreateEditingWorkflow,
@@ -109,10 +107,6 @@ function executeConsequence(
   ports: WorkspaceContextTransitionExecutorPorts,
   createJobSubmissionIdentity: () => JobCreateIdentity
 ): JobCreateEditingWorkflow | undefined {
-  if (consequence.kind === "reset-authentication-verification") {
-    ports.consequenceControllers.authenticationVerificationController.reset();
-    return;
-  }
   if (consequence.kind === "reset-job-upload-set") {
     ports.consequenceControllers.jobUploadSetController.resetForContext();
     return;
@@ -235,8 +229,7 @@ function executeConsequence(
     const before = ports.readCurrentJobCreateWorkflow();
     ports.consequenceControllers.jobCreateController.resetForContext(
       consequence.reason,
-      createJobSubmissionIdentity,
-      { discardUserDraft: consequence.discardUserDraft }
+      createJobSubmissionIdentity
     );
     const after = ports.readCurrentJobCreateWorkflow();
     if (before.tag === "awaiting-confirmation" && after.tag === "unconfirmed") {

@@ -31,7 +31,7 @@ export type CredentialPersistenceState =
       status: "error";
       source: "read" | "mutation";
       message: string;
-      retry?: "remember" | "remove-saved-copy";
+      retry?: "remember";
     }>;
 
 export function persistenceIsBusy(

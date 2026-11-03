@@ -44,7 +44,6 @@ function expectExactOwners(
 
 function expectedWorkspaceReset(reason: "credential-change" | "origin-change") {
   return [
-    { kind: "reset-authentication-verification" },
     { kind: "reset-project-directory" },
     { kind: "reset-project-usage" },
     { kind: "reset-upload-directory" },
@@ -64,7 +63,7 @@ function expectedWorkspaceReset(reason: "credential-change" | "origin-change") {
     { kind: "reset-execution-attempts" },
     { kind: "reset-job-cancellation" },
     { kind: "reset-job-deletion", reason },
-    { kind: "reset-job-create", reason, discardUserDraft: false }
+    { kind: "reset-job-create", reason }
   ];
 }
 
@@ -93,15 +92,6 @@ describe("workspace context transition planning", () => {
     }
   );
 
-  it("can discard the outgoing Job draft during a credential change", () => {
-    const transition = planCredentialChange(true, true);
-
-    expect(transition.consequences).toContainEqual({
-      kind: "reset-job-create",
-      reason: "credential-change",
-      discardUserDraft: true
-    });
-  });
 
   it("plans origin change without the credential-install consequence", () => {
     const transition = planApiOriginChange();

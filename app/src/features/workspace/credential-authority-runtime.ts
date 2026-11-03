@@ -20,7 +20,6 @@ export type CredentialAuthorityRuntime = Readonly<{
     publicKeyFingerprint: ImportedSigningCredential["publicKeyFingerprint"]
   ) => void;
   remember: (credential: AdmittedSigningCredential) => void;
-  removeSavedCopy: (credential: AdmittedSigningCredential) => Promise<void>;
   forget: (credential: AdmittedSigningCredential) => Promise<void>;
 }>;
 
@@ -33,9 +32,6 @@ export type CredentialAuthorityRuntimePorts = Readonly<{
   >;
   persistence: Readonly<{
     remember: (credential: ImportedSigningCredential) => Promise<void>;
-    removeSavedCopy: (
-      credential: ImportedSigningCredential
-    ) => Promise<void>;
     findRememberedCredential: (
       credentialId: ImportedSigningCredential["credentialId"],
       publicKeyFingerprint: ImportedSigningCredential["publicKeyFingerprint"]
@@ -98,16 +94,6 @@ export function createCredentialAuthorityRuntime(
     void ports.persistence.remember(credential);
   }
 
-  function removeSavedCopy(
-    credential: AdmittedSigningCredential
-  ): Promise<void> {
-    if (
-      ports.controller.read().credential !== credential ||
-      ports.activeCredentialPersistenceIsLocked()
-    ) return Promise.resolve();
-    return ports.persistence.removeSavedCopy(credential);
-  }
-
   async function forget(credential: AdmittedSigningCredential): Promise<void> {
     if (
       ports.controller.read().credential !== credential ||
@@ -127,7 +113,6 @@ export function createCredentialAuthorityRuntime(
     selectRemembered,
     removeRemembered,
     remember,
-    removeSavedCopy,
     forget
   });
 }
