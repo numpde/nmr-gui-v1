@@ -101,6 +101,7 @@ export type WorkspaceContextTransitionExecutorPorts = Readonly<{
 export type WorkspaceContextTransitionExecutor = Readonly<{
   execute: (plan: WorkspaceContextTransitionPlan, chain?: AutomaticEffectChain) => void;
   executeAnalysisKind: (plan: WorkspaceContextTransitionPlan, chain?: AutomaticEffectChain) => void;
+  executeAnalysisProvider: (plan: WorkspaceContextTransitionPlan, selection: object, chain?: AutomaticEffectChain) => void;
 }>;
 
 function executeConsequence(
@@ -341,5 +342,9 @@ export function createWorkspaceContextTransitionExecutor(
     executeTransition(plan, chain, jobCreateSelectionAuthority(change.candidate));
   }
 
-  return Object.freeze({ execute, executeAnalysisKind });
+  function executeAnalysisProvider(plan: WorkspaceContextTransitionPlan, selection: object, chain?: AutomaticEffectChain): void {
+    executeTransition(plan, chain, selection);
+  }
+
+  return Object.freeze({ execute, executeAnalysisKind, executeAnalysisProvider });
 }

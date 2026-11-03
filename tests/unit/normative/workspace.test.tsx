@@ -4848,6 +4848,73 @@ describe("Workspace credential and signed workflows", () => {
     });
   });
 
+  it.each(["source-change", "kind-change"])("handles %s during an accepted draft's provider refresh", async (change) => {
+    const user = userEvent.setup();
+    const specification = testJobSpecification("Copied analysis input");
+    const first = { ...await jobItemWithSpecification("job:first", specification), analysisKindRef: testAnalysisKindRef("other") };
+    const second = await jobItemWithSpecification("job:second", specification);
+    let current: WorkspaceViewProps | undefined;
+    const CaptureView = forwardRef<CredentialImportViewHandle, WorkspaceViewProps>(function CaptureView(props, ref) {
+      current = props;
+      return <PanelWorkspaceView {...props} ref={ref} />;
+    });
+    const pending: Array<{ kind: string | null; finish: (result: AnalysisProviderListResult) => void }> = [];
+    let callbackEnabled = true;
+    const onProviderAbort = vi.fn(() => {
+      if (!callbackEnabled) return;
+      if (change === "source-change") current?.commands.jobList.select(second.jobRef);
+      else current?.commands.projectScope.selectAnalysisKind(testAnalysisKindRef("nmr"));
+    });
+    const runAnalysisProviderList = vi.fn((request: Parameters<typeof import("../../../src/api/analysis-provider-list").runAnalysisProviderList>[0]) =>
+      new Promise<AnalysisProviderListResult>(finish => {
+        const kind = new URL(request.signedRequest.url).searchParams.get("analysis_kind_ref");
+        pending.push({ kind, finish });
+        if (kind === "nmr" && pending.filter(entry => entry.kind === "nmr").length === 1) {
+          request.signal.addEventListener("abort", onProviderAbort, { once: true });
+        }
+      }));
+    const runAnalysisKindList = vi.fn(async (): Promise<AnalysisKindListResult> => ({ status: "success", httpStatus: 200,
+      response: { schemaId: ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID, projectRef: testProjectRef("project:alpha"),
+        analysisKinds: ["nmr", "other"].map(ref => ({ analysisKindRef: testAnalysisKindRef(ref), name: ref })), nextCursor: null } }));
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({ status: "success", httpStatus: 200,
+      response: validJobListResponse("project:alpha", [first, second]) }));
+    const runJobRead = vi.fn(async (request: Parameters<typeof import("../../../src/api/job-read").runJobRead>[0]): Promise<JobReadResult> => ({
+      status: "success", httpStatus: 200, response: { schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
+        job: decodeURIComponent(request.signedRequest.url).includes("job:second") ? second : first, specification } }));
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} view={CaptureView} workspacePorts={{ runJobList, runJobRead, runAnalysisKindList, runAnalysisProviderList }} />);
+    try {
+      await enterReadyCredential(user);
+      await selectProjectScope(user);
+      await waitFor(() => expect(Array.from((screen.getByLabelText("Analysis kind") as HTMLSelectElement).options)
+        .some(option => option.value === "nmr")).toBe(true));
+      await selectAnalysisKind(user, "nmr");
+      await waitFor(() => expect(pending.some(request => request.kind === "nmr")).toBe(true));
+      await user.click(await findJobListRadio("job:first"));
+      await waitFor(() => expect(current?.snapshot.jobScoped.selectedJob?.specification).toBe(specification));
+      const candidate = current?.snapshot.jobCreate.workflow;
+      const selected = current?.snapshot.jobScoped.selectedJob;
+      if (candidate?.tag !== "editing" || selected === undefined) throw new Error("Expected a selected Job and editable draft.");
+      act(() => expect(current?.commands.jobCreate.startFromSelected(candidate, selected)).toBe(true));
+      expect(onProviderAbort).toHaveBeenCalledOnce();
+      if (change === "source-change") {
+        await waitFor(() => expect(pending.some(request => request.kind === "other")).toBe(true));
+        await waitFor(() => expect(current?.snapshot.jobScoped.selectedJob?.target.selection).toBe(second.jobRef));
+        pending.find(request => request.kind === "other")?.finish({ status: "success", httpStatus: 200, response: { providers: [], nextCursor: null } });
+        await waitFor(() => expect(current?.snapshot.analysisProvider.state).toMatchObject({ status: "success", analysisKindRef: "other" }));
+        expect(current?.snapshot.jobCreate.workflow).toMatchObject({ tag: "editing", draft: { specification, analysisKindSelection: { ref: "other" } } });
+      } else {
+        expect(pending.some(request => request.kind === "other")).toBe(false);
+        await waitFor(() => expect(pending.filter(request => request.kind === "nmr")).toHaveLength(2));
+        pending.filter(request => request.kind === "nmr")[1]?.finish({ status: "success", httpStatus: 200, response: { providers: [], nextCursor: null } });
+        await waitFor(() => expect(current?.snapshot.analysisProvider.state).toMatchObject({ status: "success", analysisKindRef: "nmr" }));
+        await waitFor(() => expect(current?.snapshot.jobCreate.workflow).toMatchObject({ tag: "editing", draft: { specification, analysisKindSelection: { ref: "nmr" } } }));
+      }
+    } finally {
+      callbackEnabled = false;
+      for (const request of pending) request.finish({ status: "success", httpStatus: 200, response: { providers: [], nextCursor: null } });
+    }
+  });
+
   it("keeps selected Job facts visible while analysis input is retried", async () => {
     const user = userEvent.setup();
     const specification = testJobSpecification(

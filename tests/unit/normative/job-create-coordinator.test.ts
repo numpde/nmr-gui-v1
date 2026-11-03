@@ -423,7 +423,7 @@ describe("Job-create coordinator", () => {
       analysisKindRef: ANALYSIS_KIND,
       description: "Replacement",
       specification: "Replacement input"
-    })).toBe(false);
+    }, () => true)).toBeUndefined();
 
     expect(createRequest.lease.signal.aborted).toBe(false);
     expect(readRequest.lease.signal.aborted).toBe(false);
@@ -431,6 +431,47 @@ describe("Job-create coordinator", () => {
     expect(test.cancelJobCreateRead).not.toHaveBeenCalled();
     expect(test.createIdentity).not.toHaveBeenCalled();
     expect(test.controller.read().workflow).toBe(candidate);
+  });
+
+  it.each(["workflow", "source"])("does not cancel a newer read when %s changes during draft derivation", (changed) => {
+    const controller = createJobCreateController();
+    const test = setup(controller);
+    const candidate = controller.read().workflow;
+    if (candidate.tag !== "editing") throw new Error("Expected editing workflow.");
+    const old = test.runtime.begin("job-create");
+    test.runtime.begin("job-create-read");
+    let sourceIsCurrent = true;
+    let newerRead: ReturnType<typeof test.runtime.begin> | undefined;
+    old.lease.signal.addEventListener("abort", () => {
+      if (changed === "workflow") {
+        const current = controller.read().workflow;
+        if (current.tag !== "editing") throw new Error("Expected editing workflow.");
+        controller.setAnalysisKind(current, ANALYSIS_KIND, test.createIdentity);
+      } else sourceIsCurrent = false;
+      newerRead = test.runtime.begin("job-create-read");
+    });
+
+    try {
+      expect(test.coordinator.deriveDraft(candidate, { analysisKindRef: ANALYSIS_KIND, description: "Copied", specification: "Input" }, () => sourceIsCurrent)).toBeUndefined();
+      expect(newerRead?.lease.signal.aborted).toBe(false);
+    } finally {
+      test.runtime.cancelAll();
+    }
+  });
+
+  it("does not publish a derived draft if its source changes while allocating identity", () => {
+    const controller = createJobCreateController();
+    const test = setup(controller);
+    const candidate = controller.read().workflow;
+    if (candidate.tag !== "editing") throw new Error("Expected editing workflow.");
+    let sourceIsCurrent = true;
+    test.createIdentity.mockImplementation(() => {
+      sourceIsCurrent = false;
+      return { operationRef: NEXT_OPERATION };
+    });
+
+    expect(test.coordinator.deriveDraft(candidate, { analysisKindRef: ANALYSIS_KIND, description: "Copied", specification: "Input" }, () => sourceIsCurrent)).toBeUndefined();
+    expect(controller.read().workflow).toBe(candidate);
   });
 
   it("starts a new draft only after canceling create and committed-read work", () => {

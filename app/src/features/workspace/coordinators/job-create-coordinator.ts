@@ -125,8 +125,9 @@ export type JobCreateCoordinator = Readonly<{
   startNew: (candidate: JobCreateStartNewCandidate) => void;
   deriveDraft: (
     candidate: JobCreateDerivationCandidate,
-    source: JobCreateDraftSource
-  ) => boolean;
+    source: JobCreateDraftSource,
+    sourceIsCurrent: () => boolean
+  ) => JobCreateEditingWorkflow | undefined;
   discardDraft: (candidate: JobCreateDiscardCandidate) => boolean;
   cancelPreparation: (candidate: JobCreateSigningWorkflow) => void;
   stopWaiting: (candidate: JobCreateAwaitingWorkflow) => void;
@@ -263,16 +264,18 @@ export function createJobCreateCoordinator(
 
   function deriveDraft(
     candidate: JobCreateDerivationCandidate,
-    source: JobCreateDraftSource
-  ): boolean {
-    if (
-      controller.read().workflow !== candidate ||
-      jobCreateHasUserDraft(candidate)
-    ) return false;
+    source: JobCreateDraftSource,
+    sourceIsCurrent: () => boolean
+  ): JobCreateEditingWorkflow | undefined {
+    const isCurrent = () => sourceIsCurrent() && controller.read().workflow === candidate;
+    if (!isCurrent() || jobCreateHasUserDraft(candidate)) return undefined;
     signedRequests.cancelCurrent();
+    if (!isCurrent()) return undefined;
     readRequests.cancelCurrent();
-    return controller.deriveDraft(candidate, source, createIdentity()) !==
-      undefined;
+    if (!isCurrent()) return undefined;
+    const identity = createIdentity();
+    if (!isCurrent()) return undefined;
+    return controller.deriveDraft(candidate, source, identity);
   }
 
   function discardDraft(candidate: JobCreateDiscardCandidate): boolean {

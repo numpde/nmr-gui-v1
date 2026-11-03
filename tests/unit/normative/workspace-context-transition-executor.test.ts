@@ -14,6 +14,7 @@ import { analysisKindRef, principalRef, projectRef } from "../helpers/public-api
 import type { WorkspaceContextTransitionPlan } from "../../../src/features/workspace/workspace-context-transition";
 import {
   planAnalysisKindChange,
+  planAnalysisProviderContextChange,
   planCredentialChange
 } from "../../../src/features/workspace/workspace-context-transition";
 import { createWorkspaceContextTransitionExecutor, type WorkspaceContextTransitionExecutorPorts } from "../../../src/features/workspace/workspace-context-transition-executor";
@@ -22,6 +23,7 @@ import type { JobRequestScope } from "../../../src/features/workspace/job-reques
 import { jobSelectionTarget } from "../../../src/features/workspace/job-request-scope";
 import { createAutomaticEffectChain } from "../../../src/features/workspace/automatic-effect-chain";
 import { createJobCreateController } from "../../../src/features/workspace/job-create-controller";
+import { jobCreateSelectionAuthority } from "../../../src/features/workspace/job-create-workflow";
 import { createApiClient } from "../../../src/api/client";
 import { prepareJobCreateAttempt } from "../../../src/features/workspace/job-create-request-preparation";
 import { testJobSpecification } from "../helpers/job-specification";
@@ -79,6 +81,22 @@ function makeJobCreateWorkflow(): JobCreateScopeEditCandidate {
 }
 
 describe("workspace context transition executor", () => {
+  it("does not reset providers for a derived draft superseded during cancellation", () => {
+    const controller = createJobCreateController({ workflow: makeJobCreateWorkflow() });
+    const selection = jobCreateSelectionAuthority(controller.read().workflow);
+    const ports = makePorts({ readCurrentJobCreateWorkflow: () => controller.read().workflow,
+      cancelMany: vi.fn(() => {
+        const current = controller.read().workflow;
+        if (current.tag !== "editing") throw new Error("Expected editing state.");
+        controller.setAnalysisKind(current, analysisKindRef("newest"), () => ({ operationRef: requireOperationRef("operation", "operation:test") }));
+      }) });
+
+    createWorkspaceContextTransitionExecutor(ports).executeAnalysisProvider(planAnalysisProviderContextChange(analysisKindRef("alpha")), selection);
+
+    expect(ports.consequenceControllers.analysisProviderController.reset).not.toHaveBeenCalled();
+    expect(ports.followUps.refreshSelectedAnalysisProviders).not.toHaveBeenCalled();
+  });
+
   it("stops an older kind transition when cancellation changes the selected kind", () => {
     const controller = createJobCreateController({ workflow: makeJobCreateWorkflow() });
     const original = controller.read().workflow;

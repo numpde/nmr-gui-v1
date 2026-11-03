@@ -117,6 +117,8 @@ import {
   jobCreateCanChangeScope,
   jobCreateCanEdit,
   jobCreateDraft,
+  jobCreateHasUserDraft,
+  jobCreateSelectionAuthority,
   jobCreateHasTabLocalRecovery,
   jobCreateLocksCredential
 } from "./job-create-workflow";
@@ -191,7 +193,8 @@ import type { JobProviderSelectionReadyToEdit as ReadyToEdit } from "./job-provi
 import { useJobDescriptionUpdateController } from "./use-job-description-update-controller";
 import {
   admittedProjectRequestScope,
-  sameProjectRequestScope
+  sameProjectRequestScope,
+  type ProjectRequestScope
 } from "./project-request-scope";
 import {
   projectDiscoveryRefreshRunning
@@ -765,6 +768,18 @@ export function Workspace({
     });
   }
 
+  function projectEffectChain(scope: ProjectRequestScope): AutomaticEffectChain {
+    const projectSelection = readProjectSelection();
+    return createAutomaticEffectChain({
+      scope: { ...scope },
+      readScope: () => {
+        const current = readCurrentProjectScope();
+        return current === undefined ? undefined : { ...current };
+      },
+      reportBlocked: reportAutomaticRefreshBlocked
+    }).narrow(() => readProjectSelection() === projectSelection);
+  }
+
   function refreshJobProviderSelection(): Promise<void> {
     const activity = selectedJobReadActivity();
     return activity.details || activity.uploads || activity.attempts || activity.results
@@ -999,15 +1014,7 @@ export function Workspace({
   function applyAnalysisKindRef(nextAnalysisKindRef: AnalysisKindRef | null) {
     const scope = readCurrentProjectScope();
     if (scope === undefined) return;
-    const projectSelection = readProjectSelection();
-    const chain = createAutomaticEffectChain({
-      scope: { ...scope },
-      readScope: () => {
-        const current = readCurrentProjectScope();
-        return current === undefined ? undefined : { ...current };
-      },
-      reportBlocked: reportAutomaticRefreshBlocked
-    }).narrow(() => readProjectSelection() === projectSelection);
+    const chain = projectEffectChain(scope);
     workspaceContextTransitionExecutor.executeAnalysisKind(planAnalysisKindChange({
       jobCreate: readJobCreate(),
       analysisKindRef: nextAnalysisKindRef
@@ -2236,20 +2243,33 @@ export function Workspace({
           selected.snapshot.analysisKindRef
         );
         if (analysisTarget === undefined) return false;
+        const chain = projectEffectChain(scope);
+        const source = chain.narrow(() =>
+          readSelectedJobState() === selected && jobSelectionChangeAllowed() &&
+          !selectedJobDetailReadIsRunningFor(jobDirectoryController.read().detailRead,
+            jobRequestScope(selected.target.scope, selected.target.selection)));
         const previousAnalysisKindRef = jobCreateDraft(candidate).analysisKindRef;
         const started = jobCreateCoordinator.deriveDraft(candidate, {
           analysisKindRef: selected.snapshot.analysisKindRef,
           description: selected.snapshot.description,
           specification: selected.specification
-        });
-        if (!started) return false;
+        }, source.scopeIsCurrent);
+        if (started === undefined) return false;
         cancelPendingCredentialNavigationResume();
+        const selection = jobCreateSelectionAuthority(started);
+        const draftIsReachable = () => {
+          const workflow = readJobCreate();
+          return jobCreateHasUserDraft(workflow) ||
+            (workflow.tag !== "editing" && jobCreateSelectionAuthority(workflow) === selection);
+        };
+        const current = readJobCreate();
+        if (!chain.scopeIsCurrent() || !jobCreateCanChangeScope(current) || jobCreateSelectionAuthority(current) !== selection) return draftIsReachable();
         if (previousAnalysisKindRef !== analysisTarget.selection) {
-          workspaceContextTransitionExecutor.execute(
-            planAnalysisProviderContextChange(analysisTarget.selection)
+          workspaceContextTransitionExecutor.executeAnalysisProvider(
+            planAnalysisProviderContextChange(analysisTarget.selection), selection, chain
           );
         }
-        return true;
+        return draftIsReachable();
       },
       discardDraft: (candidate) => {
         if (!jobCreateCoordinator.discardDraft(candidate)) return false;

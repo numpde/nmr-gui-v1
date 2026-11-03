@@ -67,6 +67,14 @@ the list coordinator checks it before starting a read and can supersede an
 older in-flight list. The port returns void: catching a synchronous exception
 does not establish that the asynchronous read succeeded.
 
+Open gaps: a confirmed Upload deletion currently clears the selected Upload
+but leaves its directory entry until the follow-up list succeeds. A confirmed
+description update can likewise leave old directory metadata when selection
+has changed and the follow-up read is delayed or fails. Resume and provider
+selection updates do not yet start action-triggered Attempt or Result watches;
+the API permits later work, so any such watches need separate bounded intents
+and must not claim that a result is guaranteed.
+
 refreshable-resource.ts owns the current manual watch session: its refresh
 starts a 500 ms double-activation window; a watch runs at 10-second intervals
 for up to 60 seconds and stops on a scope change or any accepted data change.
@@ -179,8 +187,9 @@ evidence and must agree at admission. Analysis-kind transitions check the
 Project and selection before each effect, then advance to the kind selection
 they actually publish before refreshing providers. The composed reentrant
 provider test verifies that the latest selection can settle; it does not prove
-every Analysis-kind transition is cycle-free. The separate start-from-selected
-draft path still needs the same consequence-boundary review.
+every Analysis-kind transition is cycle-free. Start-from-selected checks its
+source through draft admission; once accepted, provider refresh follows the
+new draft's selection and Project, even if the source Job later changes.
 
 Open request-lifetime gap: abort listeners can synchronously begin a newer
 request for the same owner while begin is replacing a lease. The current

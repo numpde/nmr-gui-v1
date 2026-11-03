@@ -316,6 +316,25 @@ describe("Job-create controller", () => {
     });
   });
 
+  it("returns the derived draft it published even if a subscriber selects another kind", () => {
+    const controller = createJobCreateController();
+    const candidate = controller.read().workflow;
+    if (candidate.tag !== "editing") throw new Error("Expected editing state.");
+    let replaced = false;
+    controller.subscribe(() => {
+      const current = controller.read().workflow;
+      if (!replaced && current.tag === "editing" && current.draft.description === "Copied") {
+        replaced = true;
+        controller.setAnalysisKind(current, analysisKindRef("other"), () => IDENTITY);
+      }
+    });
+
+    const derived = controller.deriveDraft(candidate, { analysisKindRef: ANALYSIS_KIND, description: "Copied", specification: "Input" }, IDENTITY)!;
+
+    expect(derived.draft.analysisKindSelection.ref).toBe(ANALYSIS_KIND);
+    expect(controller.read().workflow).toMatchObject({ draft: { analysisKindSelection: { ref: "other" } } });
+  });
+
   it("rejects active workflow snapshots as controller initial state", () => {
     expect(() => createJobCreateController(initial({
       tag: "signing",

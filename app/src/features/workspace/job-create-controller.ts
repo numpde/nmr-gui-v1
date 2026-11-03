@@ -510,11 +510,17 @@ export function createJobCreateController(
     candidate: JobCreateDerivationCandidate,
     source: JobCreateDraftSource,
     identity: JobCreateIdentity
-  ) => revise<JobCreateEditingWorkflow>((current) => {
-    if (current.workflow !== candidate) return { state: current };
-    const workflow = deriveJobCreateDraft(source, freezeIdentity(identity));
-    return { state: withWorkflow(current, workflow), result: workflow };
-  });
+  ) => {
+    let accepted: JobCreateEditingWorkflow | undefined;
+    state.revise((current) => {
+      if (current.workflow !== candidate) return current;
+      const workflow = deriveJobCreateDraft(source, freezeIdentity(identity));
+      const next = withWorkflow(current, workflow);
+      accepted = next.workflow as JobCreateEditingWorkflow;
+      return next;
+    });
+    return accepted;
+  };
 
   const discardDraft = (
     candidate: JobCreateDiscardCandidate,
