@@ -4,6 +4,7 @@ import type { AnalysisProviderListItem } from "../../../src/api/analysis-provide
 import { requireJobRef } from "../../../src/api/job-ref";
 import { columnJobProviderSelection } from "../../../src/features/workspace/column-job-provider-selection";
 import { jobProviderSelectionPanelModel } from "../../../src/features/workspace/job-provider-selection-panel-model";
+import { createJobProviderSelectionController } from "../../../src/features/workspace/job-provider-selection-controller";
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
 import {
   principalRef,
@@ -28,6 +29,36 @@ const ADVERTISED: AnalysisProviderListItem = {
 const UNADVERTISED = providerRef("provider:retained");
 
 describe("columnJobProviderSelection", () => {
+  it.each(["success", "failure"] as const)("shows the actual recovery read as busy until %s settles", (outcome) => {
+    const controller = createJobProviderSelectionController({
+      workflow: {
+        status: "unconfirmed", scope: SCOPE, intendedProviderRefs: [ADVERTISED.providerRef],
+        outcome: { message: "Update outcome unknown." }
+      },
+      recovery: null
+    });
+    const project = () => columnJobProviderSelection(jobProviderSelectionPanelModel({
+      state: controller.read(), selection: { currentJobScope: SCOPE },
+      availableProviders: [ADVERTISED], mutationDisabledReason: undefined
+    }), { kind: "complete", providers: [ADVERTISED] }, { beginEditAllowed: true, showJobMembership: true });
+    expect(project().state.kind).toBe("unconfirmed");
+    const reading = controller.beginRead(SCOPE)!;
+    expect(project().state).toMatchObject({ kind: "unknown", loading: true });
+    expect(controller.beginRead(SCOPE)).toBeUndefined();
+    controller.recordRead(reading, outcome === "success"
+      ? { status: "success", httpStatus: 200, response: { providerRefs: [ADVERTISED.providerRef] } }
+      : { message: "Recovery read failed." });
+    const settled = project();
+    if (outcome === "success") {
+      expect(settled.state).toMatchObject({ kind: "ready", selectedProviders: [{
+        providerRef: ADVERTISED.providerRef, label: ADVERTISED.displayName
+      }] });
+    } else {
+      expect(settled.state.kind).toBe("unconfirmed");
+      expect(settled.recovery).toMatchObject({ canReconcile: true, latestReadFailure: "Recovery read failed." });
+    }
+  });
+
   it("distinguishes unknown and confirmed empty selections", () => {
     const unknown = columnJobProviderSelection(jobProviderSelectionPanelModel({
       state: { workflow: { status: "idle" }, recovery: null },

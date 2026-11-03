@@ -72,3 +72,29 @@ depiction cases. This includes pending-request refresh/watch gestures and
 unchanged revalidation in Chromium and Firefox. The target completed its owned
 container cleanup successfully. All lanes used DOCKER_CONTEXT=nmr-app as a Make
 parameter. No deployment was performed.
+
+QA/QC follow-up
+---------------
+Applied authority-proof-simplification, ui-ux-quality, code-beauty and
+end-state-refactoring sequentially. No new production defect was confirmed.
+Per-resource admission and stale-attempt rejection remain with the controllers;
+the removed gate and queue have no remaining app/test references. The automatic
+update policy and bounded no-feedback mechanisms are unchanged.
+
+Investigated whether Provider recovery could mask an active read. That apparent
+state does not occur through the controller: beginRead moves recovery into the
+active workflow, and the existing projection shows loading. Added two tests
+which drive the actual controller through reconciliation success and failure,
+including duplicate admission and recovery retention, then project its real
+state. Both pass without a production change.
+
+Fresh full unit run: 2829 pass, five fail. The five failures are the previously
+recorded Upload API copy assertions. The Upload draft navigation timeout did
+not recur. Provider projection tests pass 13/13; the affected composition,
+controller, load, watch and automatic-chain suites also pass.
+
+Rechecked the final test-only diff and the earlier review conclusions: no new
+actionable findings. Browser and repo-check lanes were not rerun for this
+test-only addition; their preceding 146 browser passes and six known repo-check
+failures remain the available evidence. No production deployment or live
+authenticated verification was performed.
