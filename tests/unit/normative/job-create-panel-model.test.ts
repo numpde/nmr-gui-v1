@@ -15,6 +15,7 @@ import {
 import {
   jobCreateRetryBlockedMessage,
   jobCreateRetryDecision,
+  editableJobCreateDraft,
   type JobCreateWorkflow,
   type PreparedJobCreateAttempt
 } from "../../../src/features/workspace/job-create-workflow";
@@ -84,7 +85,7 @@ describe("Job-create panel model", () => {
   it("projects operation-only submission identity before a Job exists", () => {
     const workflow: JobCreateWorkflow = {
       tag: "editing",
-      draft: ATTEMPT.draft
+      draft: editableJobCreateDraft(ATTEMPT.draft)
     };
     const model = jobCreatePanelModel(input(workflow));
 
@@ -101,7 +102,7 @@ describe("Job-create panel model", () => {
   it("projects blocked create admission as an editing status", () => {
     const workflow: JobCreateWorkflow = {
       tag: "editing",
-      draft: ATTEMPT.draft,
+      draft: editableJobCreateDraft(ATTEMPT.draft),
       issue: {
         kind: "operation",
         message: "Preparation failed. No request was sent."

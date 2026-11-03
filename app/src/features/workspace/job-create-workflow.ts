@@ -15,16 +15,33 @@ export type JobCreateIdentity = Readonly<{
   operationRef: OperationRef;
 }>;
 
+export type JobCreateAnalysisKindSelection = Readonly<{
+  ref: AnalysisKindRef | null;
+}>;
+
+export function jobCreateAnalysisKindSelection(ref: AnalysisKindRef | null): JobCreateAnalysisKindSelection {
+  return Object.freeze({ ref });
+}
+
 export type JobCreateDraft = Readonly<{
+  identity: JobCreateIdentity | null;
+  analysisKindSelection: JobCreateAnalysisKindSelection;
+  description: string;
+  specification: string;
+}>;
+
+export type JobCreateDraftPatch = Partial<Readonly<{
+  analysisKindRef: AnalysisKindRef | null;
+  description: string;
+  specification: string;
+}>>;
+
+type JobCreateDraftView = Readonly<{
   identity: JobCreateIdentity | null;
   analysisKindRef: AnalysisKindRef | null;
   description: string;
   specification: string;
 }>;
-
-export type JobCreateDraftPatch = Partial<
-  Pick<JobCreateDraft, "analysisKindRef" | "description" | "specification">
->;
 
 export type JobCreateDraftSource = Readonly<
   Pick<JobCreateDraft, "description" | "specification"> & {
@@ -43,7 +60,7 @@ export type JobCreateEditingIssue =
     }>;
 
 type PreparedJobCreateDraft = Readonly<Omit<
-  JobCreateDraft,
+  JobCreateDraftView,
   "identity" | "analysisKindRef" | "specification"
 > & {
   identity: JobCreateIdentity;
@@ -214,8 +231,19 @@ export function ensureJobCreateIdentity(
   };
 }
 
-export function jobCreateDraft(workflow: JobCreateWorkflow): JobCreateDraft {
-  return workflow.tag === "editing" ? workflow.draft : workflow.attempt.draft;
+export function jobCreateDraft(workflow: JobCreateWorkflow): JobCreateDraftView {
+  if (workflow.tag !== "editing") return workflow.attempt.draft;
+  const { analysisKindSelection, ...draft } = workflow.draft;
+  return { ...draft, analysisKindRef: analysisKindSelection.ref };
+}
+
+export function editableJobCreateDraft(draft: JobCreateDraftView): JobCreateDraft {
+  const { analysisKindRef, ...rest } = draft;
+  return { ...rest, analysisKindSelection: jobCreateAnalysisKindSelection(analysisKindRef) };
+}
+
+export function jobCreateSelectionAuthority(workflow: JobCreateWorkflow): object {
+  return workflow.tag === "editing" ? workflow.draft.analysisKindSelection : workflow;
 }
 
 export function jobCreateHasUserDraft(workflow: JobCreateWorkflow): boolean {
@@ -228,16 +256,20 @@ export function editJobCreateDraft(
   patch: JobCreateDraftPatch,
   createIdentity: () => JobCreateIdentity
 ): JobCreateEditingWorkflow {
+  const { analysisKindRef, ...textPatch } = patch;
   if (workflow.tag === "editing") {
-    return { tag: "editing", draft: { ...workflow.draft, ...patch } };
+    return { tag: "editing", draft: { ...workflow.draft, ...textPatch,
+      ...(analysisKindRef === undefined ? {} : { analysisKindSelection: jobCreateAnalysisKindSelection(analysisKindRef) }) } };
   }
   if (workflow.tag === "rejected" || workflow.tag === "committed") {
+    const { analysisKindRef: previousKind, ...draft } = workflow.attempt.draft;
     return {
       tag: "editing",
       draft: {
-        ...workflow.attempt.draft,
+        ...draft,
         identity: createIdentity(),
-        ...patch
+        analysisKindSelection: jobCreateAnalysisKindSelection(analysisKindRef === undefined ? previousKind : analysisKindRef),
+        ...textPatch
       }
     };
   }
@@ -252,7 +284,7 @@ export function discardJobCreateDraft(
     tag: "editing",
     draft: {
       identity: createIdentity(),
-      analysisKindRef: jobCreateDraft(workflow).analysisKindRef,
+      analysisKindSelection: jobCreateAnalysisKindSelection(jobCreateDraft(workflow).analysisKindRef),
       description: "",
       specification: ""
     }
@@ -266,9 +298,10 @@ export function startNewJobCreate(
   if (workflow.tag !== "committed") {
     throw new Error(`Cannot start a new Job-create while ${workflow.tag}.`);
   }
+  const { analysisKindRef, ...draft } = workflow.attempt.draft;
   return {
     tag: "editing",
-    draft: { ...workflow.attempt.draft, identity: nextIdentity }
+    draft: { ...draft, analysisKindSelection: jobCreateAnalysisKindSelection(analysisKindRef), identity: nextIdentity }
   };
 }
 
@@ -278,7 +311,8 @@ export function deriveJobCreateDraft(
 ): JobCreateEditingWorkflow {
   return {
     tag: "editing",
-    draft: { ...source, identity }
+    draft: { identity, analysisKindSelection: jobCreateAnalysisKindSelection(source.analysisKindRef),
+      description: source.description, specification: source.specification }
   };
 }
 
@@ -294,14 +328,16 @@ export function resetJobCreateForCredentialChange(
     return {
       tag: "editing",
       draft: {
-        ...workflow.attempt.draft,
+        description: workflow.attempt.draft.description,
+        specification: workflow.attempt.draft.specification,
         identity: createIdentity(),
-        analysisKindRef: null
+        analysisKindSelection: jobCreateAnalysisKindSelection(null)
       }
     };
   }
   const draft = jobCreateDraft(workflow);
-  return { tag: "editing", draft: { ...draft, analysisKindRef: null } };
+  return { tag: "editing", draft: { identity: draft.identity, description: draft.description,
+    specification: draft.specification, analysisKindSelection: jobCreateAnalysisKindSelection(null) } };
 }
 
 export function resetJobCreateForOriginChange(
@@ -332,14 +368,16 @@ export function resetJobCreateForOriginChange(
     return {
       tag: "editing",
       draft: {
-        ...workflow.attempt.draft,
+        description: workflow.attempt.draft.description,
+        specification: workflow.attempt.draft.specification,
         identity: createIdentity(),
-        analysisKindRef: null
+        analysisKindSelection: jobCreateAnalysisKindSelection(null)
       }
     };
   }
   const draft = jobCreateDraft(workflow);
-  return { tag: "editing", draft: { ...draft, analysisKindRef: null } };
+  return { tag: "editing", draft: { identity: draft.identity, description: draft.description,
+    specification: draft.specification, analysisKindSelection: jobCreateAnalysisKindSelection(null) } };
 }
 
 export function recordJobCreatePreparationFailure(
@@ -395,7 +433,7 @@ export function recordJobCreatePreHandoffFailure(
   if (workflow.resume.tag === "editing") {
     return {
       tag: "editing",
-      draft: workflow.attempt.draft,
+      draft: editableJobCreateDraft(workflow.attempt.draft),
       issue: { kind: "operation", message }
     };
   }
@@ -613,11 +651,12 @@ export function jobCreateMessage(workflow: JobCreateNonEditingWorkflow): string 
 }
 
 export function sameJobCreateDraft(
-  left: JobCreateDraft,
-  right: JobCreateDraft
+  left: JobCreateDraft | JobCreateDraftView,
+  right: JobCreateDraft | JobCreateDraftView
 ): boolean {
   return left.identity?.operationRef === right.identity?.operationRef &&
-    left.analysisKindRef === right.analysisKindRef &&
+    ("analysisKindSelection" in left ? left.analysisKindSelection.ref : left.analysisKindRef) ===
+      ("analysisKindSelection" in right ? right.analysisKindSelection.ref : right.analysisKindRef) &&
     left.description === right.description &&
     left.specification === right.specification;
 }

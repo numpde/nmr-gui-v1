@@ -25,9 +25,10 @@ import {
   type JobCreatePanelModelInput,
   type JobCreatePanelMode
 } from "../../../src/features/workspace/job-create-panel-model";
-import type {
-  JobCreateWorkflow,
-  PreparedJobCreateAttempt
+import {
+  editableJobCreateDraft,
+  type JobCreateWorkflow,
+  type PreparedJobCreateAttempt
 } from "../../../src/features/workspace/job-create-workflow";
 import { analysisKindRef, principalRef, projectRef } from "../helpers/public-api-refs";
 import { testJobSpecification } from "../helpers/job-specification";
@@ -78,7 +79,7 @@ const COMMITTED: Extract<JobCreateWorkflow, { tag: "committed" }> = {
 };
 
 function model(
-  workflow: JobCreateWorkflow = { tag: "editing", draft: DRAFT },
+  workflow: JobCreateWorkflow = { tag: "editing", draft: editableJobCreateDraft(DRAFT) },
   changes: Partial<JobCreatePanelModelInput> = {}
 ) {
   return jobCreatePanelModel({

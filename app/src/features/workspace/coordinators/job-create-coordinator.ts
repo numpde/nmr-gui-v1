@@ -305,8 +305,8 @@ export function createJobCreateCoordinator(
     const scope = readCurrentProjectScope();
     const analysisKindSelectionAdmitted =
       scope !== undefined &&
-      candidate.draft.analysisKindRef !== null &&
-      analysisKindIsAdmitted(scope, candidate.draft.analysisKindRef);
+      candidate.draft.analysisKindSelection.ref !== null &&
+      analysisKindIsAdmitted(scope, candidate.draft.analysisKindSelection.ref);
     const admission = jobCreateStartAdmission({
       workflow: candidate,
       currentWorkflow: controller.read().workflow,

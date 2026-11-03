@@ -64,7 +64,7 @@ const SELECTED_JOB: SelectedJob = Object.freeze({
 function makeJobCreateWorkflow(): JobCreateScopeEditCandidate {
   const identity = {
     identity: null,
-    analysisKindRef: analysisKindRef("alpha"),
+    analysisKindSelection: { ref: analysisKindRef("alpha") },
     description: "",
     specification: ""
   };

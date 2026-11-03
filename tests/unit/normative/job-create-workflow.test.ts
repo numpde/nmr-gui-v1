@@ -57,7 +57,7 @@ const SPECIFICATION = testJobSpecification("1H NMR");
 const IDENTITY: JobCreateIdentity = Object.freeze({ operationRef: OPERATION });
 const DRAFT: JobCreateDraft = Object.freeze({
   identity: IDENTITY,
-  analysisKindRef: ANALYSIS_KIND,
+  analysisKindSelection: { ref: ANALYSIS_KIND },
   description: DESCRIPTION,
   specification: SPECIFICATION
 });

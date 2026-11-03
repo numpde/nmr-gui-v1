@@ -10,6 +10,7 @@ import {
   editJobCreateDraft,
   ensureJobCreateIdentity,
   jobCreateDraft,
+  jobCreateAnalysisKindSelection,
   jobCreateRetryDecision,
   markJobCreateAwaitingConfirmation,
   recordJobCreatePortFailure,
@@ -157,7 +158,7 @@ const initialState: JobCreateControllerState = {
     tag: "editing",
     draft: {
       identity: null,
-      analysisKindRef: null,
+      analysisKindSelection: jobCreateAnalysisKindSelection(null),
       description: "",
       specification: ""
     }
@@ -180,12 +181,16 @@ function freezeAttempt(
   });
 }
 
-function freezeWorkflow(workflow: JobCreateWorkflow): JobCreateWorkflow {
+function freezeWorkflow(workflow: JobCreateWorkflow, previous?: JobCreateControllerState): JobCreateWorkflow {
   if (workflow.tag === "editing") {
+    const selection = workflow.draft.analysisKindSelection;
+    const priorSelection = previous?.workflow.tag === "editing"
+      ? previous.workflow.draft.analysisKindSelection : undefined;
     return Object.freeze({
       ...workflow,
       draft: Object.freeze({
         ...workflow.draft,
+        analysisKindSelection: selection === priorSelection ? selection : Object.freeze({ ...selection }),
         ...(workflow.draft.identity === null
           ? {}
           : { identity: freezeIdentity(workflow.draft.identity) })
@@ -235,7 +240,7 @@ function freezeControllerState(
   return Object.freeze({
     workflow: workflow === previous?.workflow
       ? previous.workflow
-      : freezeWorkflow(workflow)
+      : freezeWorkflow(workflow, previous)
   });
 }
 

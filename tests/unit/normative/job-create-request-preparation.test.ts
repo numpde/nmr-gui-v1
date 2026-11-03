@@ -13,7 +13,7 @@ const draft: JobCreateDraft = {
   identity: {
     operationRef: requireOperationRef("test operation", "operation:one")
   },
-  analysisKindRef: analysisKindRef("nmr"),
+  analysisKindSelection: { ref: analysisKindRef("nmr") },
   description: requireJobDescription("test description", "Proton reference calculation"),
   specification: testJobSpecification("1H NMR: delta 7.45 (m, 5H)")
 };
@@ -42,7 +42,7 @@ describe("Job-create request preparation", () => {
 
   it.each([
     ["identity", { identity: null }],
-    ["AnalysisKind", { analysisKindRef: null }],
+    ["AnalysisKind", { analysisKindSelection: { ref: null } }],
     ["description", { description: "" }],
     ["specification", { specification: undefined }]
   ])("preserves validation for missing or invalid %s", (_name, override) => {

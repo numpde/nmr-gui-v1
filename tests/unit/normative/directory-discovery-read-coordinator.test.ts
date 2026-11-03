@@ -20,6 +20,7 @@ import type { Rfc9421SignedRequest } from "../../../src/auth/rfc9421-signing";
 import { importClientSigningJson } from "../../../src/auth/client-signing-credential";
 import { createAnalysisKindController } from "../../../src/features/workspace/analysis-kind-controller";
 import { createJobCreateController } from "../../../src/features/workspace/job-create-controller";
+import { jobCreateAnalysisKindSelection } from "../../../src/features/workspace/job-create-workflow";
 import { selectionTarget } from "../../../src/features/workspace/selection-target";
 import { createAnalysisProviderController } from "../../../src/features/workspace/analysis-provider-controller";
 import type { AnalysisProviderDiscoveryState } from "../../../src/features/workspace/analysis-provider-discovery-state";
@@ -341,13 +342,15 @@ function createHarness(options: HarnessOptions = {}) {
     },
     setSelectedAnalysisKindRef: (ref: typeof KIND | null) => {
       selectedAnalysisKindRef = ref;
-      workflow = { ...workflow };
+      if (workflow.tag !== "editing") throw new Error("Expected editing workflow.");
+      workflow = { ...workflow, draft: { ...workflow.draft, analysisKindSelection: jobCreateAnalysisKindSelection(ref) } };
     },
     replaceProjectSelection: () => {
       projectSelection = { ...projectSelection };
     },
     replaceWorkflow: () => {
-      workflow = { ...workflow };
+      if (workflow.tag !== "editing") throw new Error("Expected editing workflow.");
+      workflow = { ...workflow, draft: { ...workflow.draft, description: "Edited during publication" } };
     }
   };
 }
@@ -569,6 +572,21 @@ describe("Directory discovery read coordinator AnalysisKind commands", () => {
     expect(harness.readOutcomeAtSelection()).toBeUndefined();
   });
 
+  it("settles an automatic kind-to-provider read without starting another kind read", async () => {
+    const harness = createHarness();
+    harness.applyAnalysisKindSelection.mockImplementation(() => {
+      harness.setSelectedAnalysisKindRef(KIND);
+      harness.coordinator.analysisProviders.refresh();
+    });
+
+    harness.coordinator.analysisKinds.refresh();
+    await waitUntil(() => harness.providerController.read().status === "success", "Provider result did not settle.");
+
+    expect(harness.runAnalysisKindList).toHaveBeenCalledOnce();
+    expect(harness.runAnalysisProviderList).toHaveBeenCalledOnce();
+    expect(harness.applyAnalysisKindSelection).toHaveBeenCalledOnce();
+  });
+
   it.each(["scope", "selection", "selection-aba", "project-aba", "draft-edit", "lock", "discovery"])("ignores a recommendation superseded during %s publication", async (changed) => {
     let selectionAllowed = true;
     const harness = createHarness({ selectionChangeAllowed: () => selectionAllowed });
@@ -585,7 +603,8 @@ describe("Directory discovery read coordinator AnalysisKind commands", () => {
 
     harness.coordinator.analysisKinds.refresh();
     await waitUntil(() => harness.completeRead.mock.calls.length === 1, "AnalysisKind result did not settle.");
-    expect(harness.applyAnalysisKindSelection).not.toHaveBeenCalled();
+    if (changed === "draft-edit") expect(harness.applyAnalysisKindSelection).toHaveBeenCalledOnce();
+    else expect(harness.applyAnalysisKindSelection).not.toHaveBeenCalled();
   });
 
   it("ignores a recommendation from a Project selection replaced while the read is pending", async () => {

@@ -22,7 +22,7 @@ function workflow(tag: JobCreateWorkflow["tag"]): JobCreateWorkflow {
       tag,
       draft: Object.freeze({
         identity: null,
-        analysisKindRef: null,
+        analysisKindSelection: { ref: null },
         description: "",
         specification: ""
       })

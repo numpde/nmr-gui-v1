@@ -48,7 +48,7 @@ const JOB = requireJobRef("server Job", "job:server-assigned");
 const ANALYSIS_KIND = analysisKindRef("nmr");
 const DRAFT = Object.freeze({
   identity: Object.freeze({ operationRef: OPERATION }),
-  analysisKindRef: ANALYSIS_KIND,
+  analysisKindSelection: { ref: ANALYSIS_KIND },
   description: requireJobDescription("test description", "Proton reference"),
   specification: "1H NMR"
 });

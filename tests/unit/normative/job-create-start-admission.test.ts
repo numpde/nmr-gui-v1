@@ -28,7 +28,7 @@ const WORKFLOW = createJobCreateWorkflow(Object.freeze({
   identity: Object.freeze({
     operationRef: requireOperationRef("operation", "operation:one")
   }),
-  analysisKindRef: analysisKindRef("nmr"),
+  analysisKindSelection: { ref: analysisKindRef("nmr") },
   description: requireJobDescription("description", "Proton reference"),
   specification: "1H NMR"
 }));

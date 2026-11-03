@@ -303,7 +303,7 @@ describe("Workspace credential and signed workflows", () => {
     expect(current?.snapshot.projectScope.currentScope).toBeUndefined();
     expect(current?.snapshot.projectScope.selectedAnalysisKindRef).toBeNull();
     expect(current?.snapshot.jobCreate.workflow).toMatchObject({
-      tag: "editing", draft: { analysisKindRef: null }
+      tag: "editing", draft: { analysisKindSelection: { ref: null } }
     });
     const create = screen.getByRole("button", { name: "Create job" });
     expect(create.getAttribute("aria-disabled")).toBe("true");
@@ -4820,7 +4820,7 @@ describe("Workspace credential and signed workflows", () => {
       .toMatchObject({
         tag: "editing",
         draft: {
-          analysisKindRef: item.analysisKindRef,
+          analysisKindSelection: { ref: item.analysisKindRef },
           description: item.description,
           specification
         }
@@ -4838,7 +4838,7 @@ describe("Workspace credential and signed workflows", () => {
       expect(currentView?.snapshot.jobCreate.workflow).toMatchObject({
         tag: "editing",
         draft: {
-          analysisKindRef: item.analysisKindRef,
+          analysisKindSelection: { ref: item.analysisKindRef },
           description: "",
           specification: ""
         }

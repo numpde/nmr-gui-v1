@@ -581,7 +581,7 @@ describe("ColumnWorkspace", () => {
         ...retainedDraft.jobCreate,
         workflow: {
           ...retainedDraft.jobCreate.workflow,
-          draft: { ...retainedDraft.jobCreate.workflow.draft, analysisKindRef: null }
+          draft: { ...retainedDraft.jobCreate.workflow.draft, analysisKindSelection: { ref: null } }
         }
       }
     }} commands={commands} />);

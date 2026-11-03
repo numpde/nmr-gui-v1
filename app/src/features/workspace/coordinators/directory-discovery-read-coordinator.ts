@@ -51,7 +51,7 @@ import {
 import { refreshTarget } from "../page-target";
 import { sameProjectRequestScope, type ProjectRequestScope } from "../project-request-scope";
 import type { ProjectSelectionTarget } from "../project-discovery-state";
-import type { JobCreateWorkflow } from "../job-create-workflow";
+import { jobCreateSelectionAuthority, type JobCreateWorkflow } from "../job-create-workflow";
 import type { SignedBodylessInput } from "../signed-request-preparation";
 import type {
   SignedReadOptions,
@@ -140,7 +140,7 @@ export function createDirectoryDiscoveryReadCoordinator(
     projectSelection: ProjectSelectionTarget | undefined,
     revalidation: ResourceRevalidation<(typeof attempt.running.cursorHistory)[number]> = {}
   ): AnalysisKindReadSettlement {
-    const workflow = ports.readJobCreate();
+    const selectionAuthority = jobCreateSelectionAuthority(ports.readJobCreate());
     const settlement = ports.analysisKindController.completeRead(
       attempt,
       result,
@@ -158,7 +158,7 @@ export function createDirectoryDiscoveryReadCoordinator(
     const currentScope = ports.readCurrentProjectScope();
     if (recommendation !== null && currentScope !== undefined &&
       sameProjectRequestScope(currentScope, attempt.running) &&
-      ports.readProjectSelection() === projectSelection && ports.readJobCreate() === workflow &&
+      ports.readProjectSelection() === projectSelection && jobCreateSelectionAuthority(ports.readJobCreate()) === selectionAuthority &&
       ports.readAnalysisKindDiscovery() === settlement.discovery &&
       ports.analysisKindSelectionChangeAllowed() && ports.readSelectedAnalysisKindRef() === recommendation.previous) {
       ports.applyAnalysisKindSelection(

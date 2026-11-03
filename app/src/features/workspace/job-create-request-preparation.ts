@@ -21,7 +21,8 @@ export function prepareJobCreateAttempt(input: Readonly<{
   if (input.draft.identity === null) {
     throw new RequestInputError({ code: "job-create-identity-missing" });
   }
-  if (input.draft.analysisKindRef === null) {
+  const analysisKindRef = input.draft.analysisKindSelection.ref;
+  if (analysisKindRef === null) {
     throw new RequestInputError({ code: "job-create-analysis-kind-missing" });
   }
   const { operationRef } = input.draft.identity;
@@ -38,7 +39,7 @@ export function prepareJobCreateAttempt(input: Readonly<{
   const body = buildUnsignedJobCreateBody({
     operationRef,
     projectRef: input.projectRef,
-    analysisKindRef: input.draft.analysisKindRef,
+    analysisKindRef,
     description,
     specification
   });
@@ -46,7 +47,7 @@ export function prepareJobCreateAttempt(input: Readonly<{
     actorRef: input.actorRef,
     draft: {
       identity: Object.freeze({ operationRef }),
-      analysisKindRef: input.draft.analysisKindRef,
+      analysisKindRef,
       description,
       specification
     },

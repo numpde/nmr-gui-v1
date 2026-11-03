@@ -39,7 +39,7 @@ const SPECIFICATION_FINGERPRINT = requireSha256Fingerprint(
 const IDENTITY: JobCreateIdentity = { operationRef: OPERATION };
 const DRAFT: JobCreateDraft = {
   identity: IDENTITY,
-  analysisKindRef: ANALYSIS_KIND,
+  analysisKindSelection: { ref: ANALYSIS_KIND },
   description: DESCRIPTION,
   specification: SPECIFICATION
 };
@@ -80,6 +80,48 @@ function committedResult() {
 }
 
 describe("Job-create controller", () => {
+  it("owns its initial kind selection without freezing the caller's object", () => {
+    const selection = { ref: ANALYSIS_KIND };
+    const controller = createJobCreateController(initial({ tag: "editing", draft: { ...DRAFT, analysisKindSelection: selection } }));
+    const workflow = controller.read().workflow;
+    if (workflow.tag !== "editing") throw new Error("Expected editing state.");
+    expect(Object.isFrozen(selection)).toBe(false);
+    expect(workflow.draft.analysisKindSelection).not.toBe(selection);
+    expect(Object.isFrozen(workflow.draft.analysisKindSelection)).toBe(true);
+  });
+
+  it("keeps kind selection identity across text edits and changes it on kind selection", () => {
+    const controller = createJobCreateController(initial());
+    const first = controller.read().workflow;
+    if (first.tag !== "editing") throw new Error("Expected editing state.");
+    const edited = controller.editUserDraft(first, { description: "Updated" }, () => IDENTITY)!;
+    expect(edited.draft.analysisKindSelection).toBe(first.draft.analysisKindSelection);
+    const same = controller.setAnalysisKind(edited, ANALYSIS_KIND, () => IDENTITY)!;
+    expect(same.draft.analysisKindSelection).not.toBe(edited.draft.analysisKindSelection);
+    const other = controller.setAnalysisKind(same, analysisKindRef("other"), () => IDENTITY)!;
+    const returned = controller.setAnalysisKind(other, ANALYSIS_KIND, () => IDENTITY)!;
+    expect(other.draft.analysisKindSelection).not.toBe(edited.draft.analysisKindSelection);
+    expect(returned.draft.analysisKindSelection).not.toBe(edited.draft.analysisKindSelection);
+    expect(returned.draft.description).toBe("Updated");
+    const discarded = controller.discardDraft(returned, IDENTITY)!;
+    expect(discarded.draft.analysisKindSelection).not.toBe(returned.draft.analysisKindSelection);
+    const derived = controller.deriveDraft(discarded, {
+      analysisKindRef: ANALYSIS_KIND, description: "Derived", specification: "Derived input"
+    }, IDENTITY)!;
+    expect(derived.draft.analysisKindSelection).not.toBe(discarded.draft.analysisKindSelection);
+  });
+
+  it("restores the submitted kind after signing failure without changing request evidence", () => {
+    const controller = createJobCreateController(initial());
+    const editing = controller.read().workflow;
+    if (editing.tag !== "editing") throw new Error("Expected editing state.");
+    const signing = controller.beginSigning(editing, ATTEMPT)!;
+    const restored = controller.recordSigningFailure(signing, "Signing failed.");
+    expect(restored).toMatchObject({ tag: "editing", draft: { analysisKindSelection: { ref: ANALYSIS_KIND } } });
+    expect(signing.attempt.draft.analysisKindRef).toBe(ANALYSIS_KIND);
+    expect(signing.attempt.body).toBe(ATTEMPT.body);
+  });
+
   it("publishes one immutable workflow state and ignores stale candidates", () => {
     const controller = createJobCreateController(initial());
     const editing = controller.read().workflow;
@@ -105,7 +147,7 @@ describe("Job-create controller", () => {
       tag: "editing",
       draft: {
         identity: IDENTITY,
-        analysisKindRef: null,
+        analysisKindSelection: { ref: null },
         description: DESCRIPTION,
         specification: SPECIFICATION
       }
@@ -121,7 +163,7 @@ describe("Job-create controller", () => {
       tag: "editing",
       draft: {
         identity: { operationRef: NEXT_OPERATION },
-        analysisKindRef: null,
+        analysisKindSelection: { ref: null },
         description: "",
         specification: ""
       }
@@ -214,7 +256,8 @@ describe("Job-create controller", () => {
 
     expect(derived).toMatchObject({
       tag: "editing",
-      draft: { ...source, identity: { operationRef: NEXT_OPERATION } }
+      draft: { analysisKindSelection: { ref: ANALYSIS_KIND }, description: source.description,
+        specification: source.specification, identity: { operationRef: NEXT_OPERATION } }
     });
     expect(controller.deriveDraft(candidate, source, IDENTITY)).toBeUndefined();
     if (derived === undefined) throw new Error("Expected derived draft.");
@@ -222,7 +265,7 @@ describe("Job-create controller", () => {
       tag: "editing",
       draft: {
         identity: IDENTITY,
-        analysisKindRef: ANALYSIS_KIND,
+        analysisKindSelection: { ref: ANALYSIS_KIND },
         description: "",
         specification: ""
       }
