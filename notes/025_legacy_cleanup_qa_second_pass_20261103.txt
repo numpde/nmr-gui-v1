@@ -1,0 +1,71 @@
+Legacy cleanup QA/QC, second pass — 2026-11-03
+
+Scope: the cleanup and follow-up proof changes through b00f9c03. Apply authority
+and proof preservation first, then ownership/structure, then the relevant
+presentation and browser contracts. Avoid unrelated production changes.
+
+Confirmed finding
+The current-column composition test still constructed editable Job drafts with
+analysisKindRef instead of analysisKindSelection. A broad snapshot cast hid the
+obsolete shape from TypeScript. jobCreateDraft dereferenced the missing selection;
+the feature error boundary then retained prior/fallback output instead of running
+the intended composition scenario. This explains the previously recorded
+Job-submission-card baseline failure; it was a fixture defect, not proof that
+production draft visibility failed.
+
+Correction
+- Both explicit editable-draft fixtures use the current Analysis selection shape
+  and satisfy the live workflow type locally.
+- The base editing fixture has an unavailable retry, matching the current state.
+- The committed fixture includes its captured Analysis-selection authority and
+  satisfies the committed workflow type, using the real response schema ID and
+  the maintained specification fixture constructor.
+- Keep all original interaction assertions. Do not add a compatibility field,
+  catch a new error, skip the scenario, or increase its timeout.
+
+Validation in progress
+The first repaired fixture allowed the scenario to reach the second obsolete
+fixture around its missing-Analysis case. That fixture is now corrected too;
+the complete maintained unit lane is running against the final fixture changes.
+
+Authority/proof validation
+The complete maintained unit lane typechecks and reports 2822 passed / five
+failures. All four ColumnWorkspace cases pass, including the full composed
+scenario. Its existing assertions now exercise retained/derived drafts, recovery
+states, controls, selection and horizontal navigation instead of stopping at an
+invalid editing fixture. No assertion was weakened or removed.
+
+Ownership/structure recheck
+The correction stays at the test fact producer. The live workflow types constrain
+both editing variants and the committed attempt locally, while preserving the
+existing presentation-only snapshot mock boundary. No runtime fallback, new
+adapter, test helper, production abstraction or timeout allowance was added.
+Review of the surviving binding/list/recovery owners found no further actionable
+change in this scope.
+
+Interaction recheck
+The repaired composition case passes in jsdom, including its existing interaction
+and navigation assertions. No production component or browser fixture changed.
+The previous QA's 35 real-browser checks remain the latest browser evidence;
+they were not rerun for this unit-fixture-only correction. This is not a fresh
+browser or deployment claim.
+
+Remaining gaps
+The five unit failures are the previously recorded Upload wording assertions:
+HTTP 429/502/503/504 byte-service guidance and missing/inaccessible deletion copy.
+The formerly failing column composition case is resolved. Upload-navigation's
+previous intermittent timeout was not observed in this pass; its cause remains
+unestablished. Final repository validation is pending.
+
+Final repository result and repeated pass
+The maintained repository lane completes its shell cleanup and generated-contract
+checks, typechecks, and reports 170 passed / the same six baseline failures.
+They remain ProjectUsage execution-import/disclosure ownership, startup-guard
+roster ownership, create-operation-ref import direction, the obsolete Docker
+context source rule, and SmilesBrowserTools tooltip ownership.
+
+Revisiting the authority, structure and scoped interaction concerns after the
+fixture correction found no further actionable cleanup issue. The final unit
+run contains no error-boundary TypeError from the composed-column scenario.
+Production and browser source, test counts, assertions and timeout budgets are
+unchanged. Only current workflow fixture facts and their local type checks changed.

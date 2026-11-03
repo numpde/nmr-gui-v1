@@ -9,6 +9,7 @@ import type { AnalysisProviderListItem } from "../../../src/api/analysis-provide
 import { isUploadRef } from "../../../src/api/upload-metadata";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireJobDescription } from "../../../src/api/job-description";
+import { JOB_CREATE_RESPONSE_SCHEMA_ID } from "../../../src/api/job-create";
 import {
   JOB_CANCELLATION_RESPONSE_SCHEMA_ID
 } from "../../../src/api/job-cancellation";
@@ -320,12 +321,12 @@ describe("ColumnWorkspace", () => {
           tag: "editing",
           draft: {
             identity: null,
-            analysisKindRef: analysis,
+            analysisKindSelection: { ref: analysis },
             description: "",
             specification: ""
           }
-        },
-        retry: { status: "ready" },
+        } satisfies WorkspaceSnapshot["jobCreate"]["workflow"],
+        retry: { status: "unavailable" },
         start: { status: "ready" }
       },
       jobList: {
@@ -2504,11 +2505,11 @@ describe("ColumnWorkspace", () => {
           tag: "editing",
           draft: {
             identity: null,
-            analysisKindRef: null,
+            analysisKindSelection: { ref: null },
             description: "",
             specification: ""
           }
-        },
+        } satisfies WorkspaceSnapshot["jobCreate"]["workflow"],
         start: { status: "blocked", reason: "analysis-kind-required" }
       }
     } as unknown as WorkspaceSnapshot;
@@ -2585,11 +2586,12 @@ describe("ColumnWorkspace", () => {
       jobRead: { status: "running" },
       attempt: {
         actorRef: principal,
+        analysisKindSelection: { ref: analysis },
         draft: {
           identity: { operationRef: createdJobFacts.operationRef },
           analysisKindRef: analysis,
           description: createdJobFacts.description,
-          specification: "Reference analysis input"
+          specification: testJobSpecification("Reference analysis input")
         },
         projectRef: project,
         body: "{}",
@@ -2597,11 +2599,11 @@ describe("ColumnWorkspace", () => {
       },
       httpStatus: 201,
       response: {
-        schemaId: "fixture",
+        schemaId: JOB_CREATE_RESPONSE_SCHEMA_ID,
         ...createdJobFacts,
         replayed: false
       }
-    } as const;
+    } satisfies Extract<WorkspaceSnapshot["jobCreate"]["workflow"], { tag: "committed" }>;
     const recoveryView = render(<ColumnWorkspaceView snapshot={{
       ...snapshot,
       jobCreate: {

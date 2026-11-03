@@ -80,3 +80,7 @@ Final scoped pass: no further actionable cleanup finding. Production source is
 unchanged by this QA slice. The six persistent unit failures, six repository
 failures, and observed intermittent Upload-navigation timeout remain outside
 this slice; the three browser-filter timeouts from note 023 are now resolved.
+
+Second follow-up: note 025 resolves the remaining column-composition baseline
+failure by replacing obsolete workflow fixture shapes with current typed facts.
+All four ColumnWorkspace cases now pass; five Upload wording failures remain.
