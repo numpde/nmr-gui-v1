@@ -69,12 +69,12 @@ older in-flight list. The port returns void: catching a synchronous exception
 does not establish that the asynchronous read succeeded.
 
 Confirmed Upload deletion removes the directory entry before its follow-up
-read and preserves explicit removal evidence for active watches. A stale cached
-Job Upload membership can still render that ref as an off-page card; reconcile
-the membership without discarding an edit. Confirmed Upload description updates
-now reconcile details and directory through the shared policy (note 019).
-Job description updates still need a separate repair when their snapshot arrives
-while an older Job-list read is pending: the current merge declines running lists.
+read and preserves explicit removal evidence for active watches. Its shared-policy
+consequence now prunes stale Job membership without discarding unrelated edits
+or historical recovery evidence (note 021). Confirmed Upload description updates
+reconcile details and directory through the shared policy (note 019).
+Confirmed Job snapshots now interrupt older list leases, retaining known rows and
+retry pagination so stale responses cannot restore old metadata (note 021).
 
 Job submission/activation and Attempt-to-Result watches are now governed by
 workspace-update-policy.ts; see note 018 for the workshop and precise selected-Job

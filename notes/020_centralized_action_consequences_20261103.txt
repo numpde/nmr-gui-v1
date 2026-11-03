@@ -51,3 +51,6 @@ remaining in-scope defects; all effect tests use fake I/O.
 Repository checks on the clean commit completed lifecycle fixtures and generated
 contract verification: 170 passed with the same 6 existing failures in note 018.
 No new failure was introduced. No push or deployment was performed.
+
+Follow-up: note 021 repairs both owner-level gaps that this centralization
+deliberately preserved, using the same accepted-action policy path.

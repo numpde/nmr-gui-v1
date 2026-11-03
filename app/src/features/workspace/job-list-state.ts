@@ -412,13 +412,23 @@ export function removeRetainedJob(
       };
 }
 
+/** Interrupt a superseded list lease, retaining known rows and continuation lineage for explicit retry. */
+export function interruptJobListRead(
+  state: Extract<JobListState, { status: "running" }>
+): Extract<JobListState, { status: "invalid" }> {
+  const { status: _status, loadingCursor, response, ...retained } = state;
+  return { ...retained, status: "invalid",
+    message: "The Job list read was interrupted by a confirmed Job update. Refresh Jobs to continue.",
+    ...retainedJobPage(response, loadingCursor) };
+}
+
+/** A confirmed point update supersedes an older list lease; retain its rows and retry cursor. */
 export function mergeRetainedJobSnapshot(
   state: JobListState,
   job: JobListItem
 ): JobListState | undefined {
   if (
     state.status === "idle" ||
-    state.status === "running" ||
     state.response === null ||
     state.response === undefined ||
     !state.response.jobs.some((known) => known.jobRef === job.jobRef)
@@ -426,12 +436,11 @@ export function mergeRetainedJobSnapshot(
     return undefined;
   }
   const jobs = reconcileJobListItems(state.response.jobs, [job], true);
-  return jobs === undefined
-    ? undefined
-    : {
-        ...state,
-        response: Object.freeze({ ...state.response, jobs })
-      };
+  if (jobs === undefined) return undefined;
+  const response = Object.freeze({ ...state.response, jobs });
+  if (state.status !== "running") return { ...state, response };
+  // Replacing only the running payload would lose its owner without admitting a retry.
+  return { ...interruptJobListRead(state), response };
 }
 
 function reconcileJobListItems(

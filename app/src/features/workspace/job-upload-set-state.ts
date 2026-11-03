@@ -47,6 +47,8 @@ export type JobUploadSetRecovery = Readonly<{
   observed?: JobUploadSet;
   scope: JobRequestScope;
   message: string;
+  /** Confirmed deletions constrain restored drafts without rewriting historical request/read evidence. */
+  deletedUploadRefs?: readonly UploadRef[];
 }>;
 export type JobUploadSetView =
   | Readonly<{ status: "idle" }>

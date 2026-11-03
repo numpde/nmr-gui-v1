@@ -123,6 +123,7 @@ function createHarness(
       throw new Error("Job-create state is not read by list settlement.");
     }),
       cancelJobList: vi.fn(),
+    captureJobListCancellation: () => vi.fn(),
       retainCreatedJobs: true,
     executeContextTransition
   } satisfies JobDirectoryConsequenceExecutorPorts;

@@ -13,6 +13,7 @@ export function workspaceUpdatePorts(overrides: Partial<WorkspaceUpdatePorts> = 
     refreshUploadsAfterMutation: vi.fn(), refreshUploadsAfterDeletion: vi.fn(),
     readProjectSelection: () => undefined, readSelectedUpload: () => ({ status: "idle" }),
     deleteSelectedUpload: vi.fn(), captureUploadReadCancellation: () => vi.fn(), reportOutcome: vi.fn(),
+    reconcileDeletedUploadMembership: vi.fn(),
     ...overrides
   };
 }

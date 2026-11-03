@@ -23,6 +23,8 @@ import { testJobSpecification } from "../helpers/job-specification";
 import { principalRef, projectRef } from "../helpers/public-api-refs";
 import { createAutomaticEffectChain } from "../../../src/features/workspace/automatic-effect-chain";
 import { selectedJobLoadEffect, startSelectedJobLoad } from "../../../src/features/workspace/coordinators/selected-job-load-coordinator";
+import { createSignedRequestRuntime } from "../../../src/features/workspace/signed-request-runtime";
+import { requireJobDescription } from "../../../src/api/job-description";
 
 const CHANGE = Object.freeze({
   previous: undefined,
@@ -80,15 +82,47 @@ function ports(
     readSelectedJobTarget: () => undefined,
     jobSelectionChangeAllowed: () => true,
     readJobCreate: unused,
-    readJobList: unused,
+    readJobList: () => ({ status: "idle" }),
     readJobDescriptionUpdate: unused,
     cancelJobList: vi.fn(),
+    captureJobListCancellation: () => vi.fn(),
     retainCreatedJobs: true,
     executeContextTransition: vi.fn(),
     ...portOverrides,
     controller
   };
 }
+
+it.each(["ordinary", "newer", "newer-and-throw"])("retires only the Job list superseded by a confirmed snapshot: %s", mode => {
+  const controller = createJobDirectoryController();
+  controller.completeListRead(controller.beginListRead(SCOPE, refreshTarget(SCOPE))!,
+    { status: "success", httpStatus: 200, response: { schemaId: JOB_LIST_RESPONSE_SCHEMA_ID, projectRef: SCOPE.projectRef, jobs: [SNAPSHOT], nextCursor: null } });
+  const old = controller.beginListRead(SCOPE, refreshTarget(SCOPE))!;
+  const requests = createSignedRequestRuntime();
+  const oldRequest = requests.begin("job-list");
+  let newer: typeof oldRequest | undefined;
+  let replaced = false;
+  const unsubscribe = controller.subscribe(() => {
+    if (replaced || controller.read().list.status !== "invalid") return;
+    replaced = true;
+    if (mode !== "ordinary") {
+      newer = requests.begin("job-list");
+      controller.beginListRead(SCOPE, refreshTarget(SCOPE));
+    }
+    if (mode === "newer-and-throw") throw new Error("Publication failed");
+  });
+  const executor = createJobDirectoryConsequenceExecutor(ports({ controller, readJobList: () => controller.read().list,
+    captureJobListCancellation: () => requests.captureCancellation("job-list") }));
+  const update = { ...SNAPSHOT, description: requireJobDescription("updated", "Saved") };
+  try {
+    const apply = () => executor.applyVerifiedJobSnapshot({ ...SCOPE, jobRef: SNAPSHOT.jobRef }, update);
+    if (mode === "newer-and-throw") expect(apply).toThrow("Publication failed"); else apply();
+    expect(oldRequest.lease.signal.aborted).toBe(true);
+    if (newer !== undefined) expect(newer.lease.signal.aborted).toBe(false);
+    expect(controller.ownsListRead(old)).toBe(false);
+    expect(controller.read().list).toMatchObject({ response: { jobs: [update] } });
+  } finally { unsubscribe(); requests.cancelAll(); }
+});
 
 describe("Job-directory consequence executor", () => {
   it("does not apply an old transition after leaving and returning to the same Job", () => {

@@ -921,6 +921,7 @@ export function Workspace({
       readJobList,
       readJobDescriptionUpdate,
       cancelJobList: () => signedRequests.cancel("job-list"),
+      captureJobListCancellation: () => signedRequests.captureCancellation("job-list"),
       retainCreatedJobs,
       executeContextTransition: workspaceContextTransitionExecutor.execute
     } satisfies JobDirectoryConsequenceExecutorPorts);
@@ -2088,6 +2089,7 @@ export function Workspace({
       refreshUploadsAfterDeletion: uploadListReadCoordinator.refreshAfterDeletion,
       readProjectSelection, readSelectedUpload: selectedUploadController.read,
       deleteSelectedUpload: selectedUploadController.acceptDeletion,
+      reconcileDeletedUploadMembership: jobUploadSetCoordinator.observeUploadDeletion,
       captureUploadReadCancellation: () => signedRequests.captureCancellation("upload-read"),
       reportOutcome: (message, tone) => enqueueOutcomeNotification({ message, tone })
     };

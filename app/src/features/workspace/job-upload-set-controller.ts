@@ -3,6 +3,7 @@ import { reconcileResourceValue } from "./resource-revalidation";
 import { createPublishedStateController } from "../../ui/published-state-controller";
 import { JOB_UPLOAD_SET_MAX_ITEMS, type JobUploadSet } from "../../api/job-upload-set";
 import type { UploadMetadata, UploadRef } from "../../api/upload-metadata";
+import { sameProjectRequestScope, type ProjectRequestScope } from "./project-request-scope";
 import { sameJobRequestScope, type JobRequestScope } from "./job-request-scope";
 import {
   jobUploadSetIsChanging,
@@ -15,7 +16,8 @@ import {
   type JobUploadSetState,
   type JobUploadSetReady,
   type JobUploadSetReplacement,
-  type JobUploadSetRecovery
+  type JobUploadSetRecovery,
+  type JobUploadSetView
 } from "./job-upload-set-state";
 
 type ReadAttempt = Readonly<{ status: "reading"; scope: JobRequestScope; uploadRefs?: JobUploadSet }>;
@@ -63,13 +65,15 @@ export function createJobUploadSetController() {
 
   function beginEdit(candidate: JobUploadSetReady, scope: JobRequestScope): boolean {
     if (!owns(candidate, scope) || jobUploadSetNeedsReconciliation(state.read())) return false;
-    const retained = state.read().recovery?.attempt;
+    const recovery = state.read().recovery;
+    const retained = recovery?.attempt;
+    const deleted = new Set(recovery?.deletedUploadRefs ?? []);
     state.publish({ ...state.read(), view: {
       ...candidate, status: "editing",
       ...(retained === undefined ? { additions: [], removals: [] } : {
-        uploadRefs: retained.uploadRefs, observedUploadRefs: candidate.uploadRefs,
-        additions: retained.additions,
-        removals: retained.uploadRefs.filter((ref) => !retained.intended.includes(ref))
+        uploadRefs: retained.uploadRefs.filter(ref => !deleted.has(ref)), observedUploadRefs: candidate.uploadRefs,
+        additions: retained.additions.filter(upload => !deleted.has(upload.uploadRef)),
+        removals: retained.uploadRefs.filter(ref => !deleted.has(ref) && !retained.intended.includes(ref))
       })
     } });
     return true;
@@ -144,8 +148,52 @@ export function createJobUploadSetController() {
 
   /** Keep the latest draft distinct from the earlier request whose effect remains unknown. */
   function retainAttempt(attempt: JobUploadSetReplacement, message: string, unconfirmed: boolean): JobUploadSetRecovery {
-    return { scope: attempt.scope, message, attempt, latestAttemptOutcome: unconfirmed ? "unconfirmed" : "known",
+    const recovery = state.read().recovery;
+    const deletedUploadRefs = recovery !== null && sameJobUploadRecoveryAuthority(recovery.scope, attempt.scope)
+      ? recovery.deletedUploadRefs : undefined;
+    return { scope: attempt.scope, message, attempt, ...(deletedUploadRefs === undefined ? {} : { deletedUploadRefs }), latestAttemptOutcome: unconfirmed ? "unconfirmed" : "known",
       uncertainties: [...(state.read().recovery?.uncertainties ?? []), ...(unconfirmed ? [{ message, intended: attempt.intended }] : [])] };
+  }
+
+  /** Busy saves are affected only if their captured baseline or intent actually mentions the Upload. */
+  function referencesUpload(view: JobUploadSetView, ref: UploadRef): boolean {
+    return ("uploadRefs" in view && view.uploadRefs?.includes(ref) === true) ||
+      ("observedUploadRefs" in view && view.observedUploadRefs?.includes(ref) === true) ||
+      ("additions" in view && view.additions.some(upload => upload.uploadRef === ref)) ||
+      ("intended" in view && view.intended.includes(ref));
+  }
+
+  /** Confirmed deletion disproves cached membership, not the historical effect of an earlier PUT. */
+  function observeUploadDeletion(scope: ProjectRequestScope, ref: UploadRef): void {
+    const current = state.read();
+    let view = current.view;
+    let recovery = current.recovery;
+    const without = (refs: readonly UploadRef[]) => refs.filter(item => item !== ref);
+    if (view.status !== "idle" && sameProjectRequestScope(view.scope, scope) &&
+        (view.status === "reading" || referencesUpload(view, ref))) {
+      if (view.status === "preparing" || view.status === "updating") {
+        const message = view.status === "preparing"
+          ? "Attachment preparation stopped because an Upload was deleted. No update was sent."
+          : "An Upload was deleted while waiting for the attachment update. Read attachments before saving again.";
+        recovery = retainAttempt(view, message, view.status === "updating");
+        view = { status: "error", scope: view.scope, message, messagePlacement: "recovery",
+          uploadRefs: without(view.observedUploadRefs ?? view.uploadRefs) };
+      } else if (view.status === "reading") {
+        // The pending GET predates deletion; replacing its identity makes late settlement inert.
+        view = view.uploadRefs === undefined ? { status: "idle" }
+          : { status: "ready", scope: view.scope, uploadRefs: without(view.uploadRefs) };
+      } else if (view.status === "editing") {
+        view = { ...view, uploadRefs: without(view.uploadRefs),
+          ...(view.observedUploadRefs === undefined ? {} : { observedUploadRefs: without(view.observedUploadRefs) }),
+          additions: view.additions.filter(upload => upload.uploadRef !== ref), removals: without(view.removals) };
+      } else if (view.uploadRefs !== undefined) view = { ...view, uploadRefs: without(view.uploadRefs) };
+    }
+    // Recovery survives credential reimport; deletion constrains its Project, not its former revision.
+    if (recovery !== null && sameJobUploadRecoveryAuthority(recovery.scope, { ...scope, jobRef: recovery.scope.jobRef }) &&
+        !recovery.deletedUploadRefs?.includes(ref) && (referencesUpload(recovery.attempt, ref) || recovery.observed?.includes(ref))) {
+      recovery = { ...recovery, deletedUploadRefs: [...new Set([...(recovery.deletedUploadRefs ?? []), ref])] };
+    }
+    if (view !== current.view || recovery !== current.recovery) state.publish({ view, recovery });
   }
 
   function resetForContext(): void {
@@ -182,6 +230,7 @@ export function createJobUploadSetController() {
     handoff,
     failReplace,
     resetForContext,
+    observeUploadDeletion,
     failRead: (candidate: ReadAttempt, scope: JobRequestScope | undefined, message: string) => {
       if (owns(candidate, scope)) {
         state.publish({ ...state.read(), view: { ...candidate, status: "error", message, messagePlacement: "inline" } });

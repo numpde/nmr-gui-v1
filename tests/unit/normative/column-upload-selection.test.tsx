@@ -36,6 +36,20 @@ function commands() {
     save: vi.fn(), cancelEdit: vi.fn(), discardRecovery: vi.fn() };
 }
 
+it("removes a confirmed deleted Upload from off-page cards without discarding another attachment", () => {
+  const controller = createJobUploadSetController();
+  controller.completeRead(controller.beginRead(scope)!, scope, refs);
+  const show = () => <ColumnUploads state={{ status: "success", scope, page: { uploads: [], nextCursor: null }, consumedCursors: [] }}
+    selected={{ status: "idle" }} selectedVisible={false} onSelect={vi.fn()} identityColorKey={0}
+    job={job} jobUploadSet={controller.read()} jobUploadCommands={commands()} ready scope={scope} commands={{ read: vi.fn() }} />;
+  const view = render(show());
+  expect(screen.getByRole("button", { name: `Show Upload ${refs[0]}` })).toBeDefined();
+  controller.observeUploadDeletion(scope, refs[0]!);
+  view.rerender(show());
+  expect(screen.queryByRole("button", { name: `Show Upload ${refs[0]}` })).toBeNull();
+  expect(screen.getByRole("button", { name: `Show Upload ${refs[1]}` })).toBeDefined();
+});
+
 it("allows attachment recovery reads for a retained Job while keeping editing disabled", () => {
   const retained = retainSelectedJobObservation(job, scope)!;
   const actions = commands();

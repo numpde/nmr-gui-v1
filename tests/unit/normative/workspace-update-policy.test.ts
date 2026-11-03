@@ -13,6 +13,7 @@ import { parseUploadMetadata } from "../../../src/api/upload-metadata";
 import { createUploadDirectoryController } from "../../../src/features/workspace/upload-directory-controller";
 import { createSelectedUploadController } from "../../../src/features/workspace/selected-upload-controller";
 import { refreshTarget } from "../../../src/features/workspace/page-target";
+import { createJobUploadSetController } from "../../../src/features/workspace/job-upload-set-controller";
 
 const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1,
   principalRef: principalRef("principal:a"), projectRef: projectRef("project:a") };
@@ -35,6 +36,21 @@ it("declares every cross-view mutation consequence in the shared executable poli
   for (const kind of ["job-created", "created-job-observed", "job-description-saved", "job-state-committed", "job-cancelled", "job-deleted", "upload-reserved", "upload-finalized", "upload-deleted"]) {
     expect(WORKSPACE_UPDATE_RULES).toHaveProperty(kind);
   }
+});
+
+it.each([false, true])("reconciles deleted Upload membership even when the directory consequence fails: %s", failDirectory => {
+  const membership = createJobUploadSetController();
+  const jobScope = { ...scope, jobRef: target.selection };
+  membership.completeRead(membership.beginRead(jobScope)!, jobScope, [upload.uploadRef]);
+  const directoryFailure = new Error("Directory refresh failed");
+  const ports = workspaceUpdatePorts({ readProjectScope: () => scope,
+    reconcileDeletedUploadMembership: deleted => membership.observeUploadDeletion(deleted.scope, deleted.uploadRef),
+    refreshUploadsAfterDeletion: () => { if (failDirectory) throw directoryFailure; } });
+  const apply = () => applyWorkspaceUpdateEvent({ kind: "upload-deleted", target: { scope, upload }, projectSelection: undefined }, ports);
+  if (failDirectory) expect(apply).toThrow(directoryFailure); else apply();
+  expect(membership.read().view).toMatchObject({ status: "ready", uploadRefs: [] });
+  expect(ports.resources.attempts.startWatch).not.toHaveBeenCalled();
+  expect(ports.resources.results.startWatch).not.toHaveBeenCalled();
 });
 
 it.each(["open", "closed"] as const)("reconciles confirmed %s state before deciding whether to watch", state => {

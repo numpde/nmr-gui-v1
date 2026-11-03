@@ -54,6 +54,7 @@ export type WorkspaceUpdatePorts = Readonly<{
   readProjectSelection: () => ProjectSelectionTarget | undefined;
   readSelectedUpload: () => SelectedUploadState;
   deleteSelectedUpload: (target: SelectedUploadTarget) => void;
+  reconcileDeletedUploadMembership: (target: SelectedUploadTarget) => void;
   captureUploadReadCancellation: () => () => void;
   reportOutcome: (message: string, tone: "success" | "error") => void;
 }>;
@@ -139,6 +140,9 @@ function acceptUploadDeletion(event: UploadDeletedEvent, ports: WorkspaceUpdateP
   try {
     if (projectStillSelected()) ports.refreshUploadsAfterDeletion({ scope: target.scope, uploadRef: target.upload.uploadRef });
   } catch (cause) { refreshFailed = true; failures.push(cause); }
+  try {
+    if (projectStillSelected()) ports.reconcileDeletedUploadMembership({ scope: target.scope, uploadRef: target.upload.uploadRef });
+  } catch (cause) { failures.push(cause); }
   try {
     const selected = ports.readSelectedUpload();
     if (projectStillSelected() && selected.status !== "idle" && sameUploadTarget(selected.target, { scope: target.scope, uploadRef: target.upload.uploadRef })) {

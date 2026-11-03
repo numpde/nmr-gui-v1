@@ -100,6 +100,7 @@ export type JobDirectoryConsequenceExecutorPorts = Readonly<{
   readJobList: () => JobListState;
   readJobDescriptionUpdate: () => JobDescriptionUpdateState;
   cancelJobList: () => void;
+  captureJobListCancellation: () => () => void;
   retainCreatedJobs: boolean;
   executeContextTransition: (plan: WorkspaceContextTransitionPlan, chain?: AutomaticEffectChain) => void;
 }>;
@@ -148,12 +149,21 @@ export function createJobDirectoryConsequenceExecutor(
     ports.executeContextTransition(plan, activeChain);
   }
 
+  /** Reconcile accepted mutation facts and retire a superseded list lease without cancelling reentrant work. */
   function applyVerifiedJobSnapshot(
     scope: JobRequestScope,
     snapshot: JobListItem
   ): void {
-    applySelectionChange(ports.controller.mergeJobSnapshot(scope, snapshot));
-    ports.stateUpdateController.observe(scope, snapshot);
+    const previous = ports.readJobList();
+    const cancelPrevious = previous.status === "running" && sameProjectRequestScope(previous, scope)
+      ? ports.captureJobListCancellation() : undefined;
+    try {
+      applySelectionChange(ports.controller.mergeJobSnapshot(scope, snapshot));
+      ports.stateUpdateController.observe(scope, snapshot);
+    } finally {
+      // Publication can start a newer read or throw; retire only the superseded lease.
+      if (cancelPrevious !== undefined && ports.readJobList() !== previous) cancelPrevious();
+    }
   }
 
   function applyCommittedJobSelection(

@@ -23,6 +23,7 @@ import {
 } from "../../../src/features/workspace/job-directory-controller";
 import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
 import { refreshTarget } from "../../../src/features/workspace/page-target";
+import { jobListPageTarget } from "../../../src/features/workspace/job-list-state";
 import { selectJobSnapshot } from "../../../src/features/workspace/selected-job-state";
 
 const REFRESHED_AT = "2026-08-08T09:00:00Z";
@@ -492,19 +493,21 @@ describe("Job-directory controller", () => {
       description: requireJobDescription("updated", "Updated created Job")
     };
     controller.mergeJobSnapshot(scope, updatedCreated);
-    expect(controller.read().list).toBe(runningList);
-    expect(controller.ownsListRead(attempt)).toBe(true);
+    expect(controller.read().list).toMatchObject({ status: "invalid", retryCursor: cursor });
+    expect(controller.ownsListRead(attempt)).toBe(false);
     expect(jobDirectoryItemsForScope(controller.read(), scope))
       .toEqual([updatedCreated, existing]);
 
     controller.completeListRead(attempt, {
       status: "success",
       httpStatus: 200,
-      response: list([updatedCreated])
+      response: list([created])
     });
 
     expect(jobDirectoryItemsForScope(controller.read(), scope))
       .toEqual([updatedCreated, existing]);
+    const retry = controller.beginListRead(scope, jobListPageTarget(controller.read().list)!)!;
+    controller.completeListRead(retry, { status: "success", httpStatus: 200, response: list([updatedCreated]) });
     expect(controller.read().createdJobs).toEqual([{
       kind: "pin",
       scope,
@@ -780,6 +783,38 @@ describe("Job-directory controller", () => {
       }))
     );
     expect(conflictSettlement?.rejection?.cause).toBe("aggregation-conflict");
+  });
+
+  it.each(["refresh", "continuation"] as const)("retains a confirmed snapshot and pagination while interrupting an older %s", kind => {
+    const original = job();
+    const cursor = testJobListCursor("pending");
+    const controller = createJobDirectoryController({ ...listState([original], cursor), selected: selectJobSnapshot(scope, original) });
+    const pending = controller.beginListRead(scope, kind === "refresh" ? refreshTarget(scope) : jobListPageTarget(controller.read().list)!)!;
+    const updated = { ...original, description: requireJobDescription("updated", "Saved while reading") };
+    controller.mergeJobSnapshot(scope, updated);
+    const accepted = controller.read();
+    expect(accepted.list).toMatchObject({ status: "invalid", response: { jobs: [updated], nextCursor: cursor } });
+    expect(accepted.selected?.snapshot).toBe(updated);
+    expect(controller.ownsListRead(pending)).toBe(false);
+    if (kind === "continuation") expect(accepted.list).toMatchObject({ retryCursor: cursor });
+    controller.completeListRead(pending, { status: "success", httpStatus: 200, response: list([original]) });
+    expect(controller.read()).toBe(accepted);
+    expect(controller.beginListRead(scope, refreshTarget(scope))).toBeDefined();
+  });
+
+  it("interrupts an initial unknown list without losing a confirmed created-Job update", () => {
+    const controller = createJobDirectoryController();
+    const old = controller.beginListRead(scope, refreshTarget(scope))!;
+    const created = job();
+    controller.recordCreatedJob(scope, { ...selectJobSnapshot(scope, created)!, specification: testJobSpecification("created") }, "select");
+    const updated = { ...created, description: requireJobDescription("saved", "Saved before first list") };
+    controller.mergeJobSnapshot(scope, updated);
+    expect(controller.read().list).toMatchObject({ status: "invalid" });
+    expect("response" in controller.read().list).toBe(false);
+    expect(jobDirectoryItemsForScope(controller.read(), scope)).toEqual([updated]);
+    controller.completeListRead(old, { status: "success", httpStatus: 200, response: list([created]) });
+    expect(jobDirectoryItemsForScope(controller.read(), scope)).toEqual([updated]);
+    expect(controller.beginListRead(scope, refreshTarget(scope))).toBeDefined();
   });
 
   it("merges a verified snapshot atomically", () => {

@@ -14,6 +14,8 @@ import type { UploadDirectoryState } from "../upload-directory-state";
 import { jobRequestScope, sameJobRequestScope, type JobRequestScope } from "../job-request-scope";
 import type { SignedRequestPreparer } from "../signed-request-preparation";
 import type { SignedRequestRuntime } from "../signed-request-runtime";
+import { sameProjectRequestScope } from "../project-request-scope";
+import type { SelectedUploadTarget } from "../selected-upload-state";
 import { bodylessRequestRenderSecrets, jsonRequestRenderSecrets, projectQueryRenderSecrets } from "../developer-request-secrets";
 import { developerRequestSnapshot, developerSnapshotFromResult, freezeDeveloperSnapshot, developerSnapshotFromSignedJsonMutation } from "../developer-request-evidence";
 
@@ -34,6 +36,18 @@ type JobUploadSetCoordinatorPorts = Readonly<{
 /** Allows retained-identity reads, admits edits only from current Job observations, and reconciles uncertain updates by GET without PUT replay. */
 export function createJobUploadSetCoordinator(ports: JobUploadSetCoordinatorPorts) {
   const { controller, signedRequests } = ports;
+  /** Retire only requests whose membership view deletion actually superseded, even if publication throws. */
+  function observeUploadDeletion(target: SelectedUploadTarget): void {
+    const previous = controller.read().view;
+    const scoped = previous.status !== "idle" && sameProjectRequestScope(previous.scope, target.scope);
+    const cancelRead = scoped && previous.status === "reading" ? signedRequests.captureCancellation("job-upload-set-read") : undefined;
+    const cancelReplace = scoped && (previous.status === "preparing" || previous.status === "updating")
+      ? signedRequests.captureCancellation("job-upload-set-replace") : undefined;
+    try { controller.observeUploadDeletion(target.scope, target.uploadRef); }
+    finally {
+      if (controller.read().view !== previous) { cancelRead?.(); cancelReplace?.(); }
+    }
+  }
   function admit(job: SelectedJob) {
     const target = selectedJobRequestTarget(job);
     const scope = ports.readScope();
@@ -124,6 +138,7 @@ export function createJobUploadSetCoordinator(ports: JobUploadSetCoordinatorPort
       (job.snapshot.state !== "open" || upload.finalizedAt !== null);
   }
   return {
+    observeUploadDeletion,
     read,
     beginEdit: (candidate: JobUploadSetReady, job: SelectedJob) => {
       const admitted = admitEdit(job);

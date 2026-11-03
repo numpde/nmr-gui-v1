@@ -22,6 +22,7 @@ import {
   jobListUpdateFromResult,
   jobListPageTarget,
   markRetainedJobCancelled,
+  interruptJobListRead,
   mergeRetainedJobSnapshot,
   removeRetainedJob,
   retainedJobObservation,
@@ -783,6 +784,7 @@ export function createJobDirectoryController(
     };
   });
 
+  /** A newer accepted point fact invalidates pre-update reads, including pages not yet observed. */
   const mergeJobSnapshot = (
     scope: ProjectRequestScope,
     snapshot: JobListItem
@@ -798,15 +800,15 @@ export function createJobDirectoryController(
       const currentListScope = jobListRequestScope(current.list);
       const sameListScope = currentListScope !== undefined &&
         sameProjectRequestScope(currentListScope, scope);
-      const interruptedList = snapshot.state === "cancelled" &&
-          current.list.status === "running" &&
-          sameListScope &&
-          (listedJobKnown || !createdJobKnown)
-        ? markRetainedJobCancelled(current.list, snapshot.jobRef)
+      // An older response may contain an unseen created row and overwrite its newer retained snapshot.
+      const interruptedList = current.list.status === "running" && sameListScope
+        ? snapshot.state === "cancelled" && (listedJobKnown || !createdJobKnown)
+          ? markRetainedJobCancelled(current.list, snapshot.jobRef)
+          : interruptJobListRead(current.list)
         : current.list;
       const list = listedJobKnown
         ? mergeRetainedJobSnapshot(interruptedList, snapshot) ?? interruptedList
-        : createdJobKnown || !sameListScope
+        : createdJobKnown || !sameListScope || current.list.status === "running"
           ? interruptedList
           : { status: "idle" as const };
       const selected = current.selected !== undefined &&

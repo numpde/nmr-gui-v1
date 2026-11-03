@@ -69,6 +69,33 @@ function fixture(state: "open" | "closed" | "cancelled" = "open", overrides: Par
   return { ports, controller, signedRequests, coordinator, job, read, edit, attachAndSave };
 }
 
+it.each(["ordinary", "newer", "newer-and-throw"])("retires only the membership read superseded by deletion: %s", mode => {
+  const f = fixture();
+  f.controller.completeRead(f.controller.beginRead(scope)!, scope, refs);
+  const old = f.controller.beginRead(scope)!;
+  const oldRequest = f.signedRequests.begin("job-upload-set-read");
+  let newer: typeof oldRequest | undefined;
+  let published = false;
+  const unsubscribe = f.controller.subscribe(() => {
+    if (published || f.controller.read().view.status !== "ready") return;
+    published = true;
+    if (mode !== "ordinary") {
+      f.controller.beginRead(scope);
+      newer = f.signedRequests.begin("job-upload-set-read");
+    }
+    if (mode === "newer-and-throw") throw new Error("Membership publication failed");
+  });
+  try {
+    const apply = () => f.coordinator.observeUploadDeletion({ scope, uploadRef: refs[0]! });
+    if (mode === "newer-and-throw") expect(apply).toThrow("Membership publication failed"); else apply();
+    expect(oldRequest.lease.signal.aborted).toBe(true);
+    if (newer !== undefined) expect(newer.lease.signal.aborted).toBe(false);
+    const accepted = f.controller.read();
+    f.controller.completeRead(old, scope, refs);
+    expect(f.controller.read()).toBe(accepted);
+  } finally { unsubscribe(); f.signedRequests.cancelAll(); }
+});
+
 describe("Job attachment ownership and recovery", () => {
   it("reads a retained Job identity without admitting edits or conflicting identity reads", async () => {
     let selected: SelectedJob;
