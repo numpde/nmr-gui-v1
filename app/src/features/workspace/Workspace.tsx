@@ -3,6 +3,7 @@ import { jobSelectionEditDisabledReason } from "./job-selection-presentation";
 import { createProjectUsageController } from "./project-usage-controller";
 import { createProjectUsageReadCoordinator } from "./coordinators/project-usage-read-coordinator";
 import { createWorkspaceRefreshResources } from "./workspace-refresh-resources";
+import { createAutomaticEffectChain, type AutomaticEffectChain } from "./automatic-effect-chain";
 import { type CredentialInvitation, CLOSED_INVITATION, subscribeWithoutInvitation } from "./credential-invitation";
 import { uploadDeletionIsBlocked, uploadDescriptionBlocksRead } from "./upload-operation-admission";
 import { useUploadDeletionController } from "./use-upload-deletion-controller";
@@ -147,6 +148,7 @@ import {
 } from "./coordinators/execution-attempt-read-coordinator";
 import {
   registerSelectedJobReadSettlement,
+  selectedJobLoadEffect,
   startSelectedJobLoad,
   type SelectedJobLoadState
 } from "./coordinators/selected-job-load-coordinator";
@@ -742,12 +744,13 @@ export function Workspace({
   }
 
   function readSelectedJobDetails(
-    candidate: SelectedJob
+    candidate: SelectedJob,
+    chain?: AutomaticEffectChain
   ): Promise<void> {
     const activity = selectedJobReadActivity();
     return activity.uploads || activity.attempts || activity.results
       ? Promise.resolve()
-      : selectedJobReadCoordinator.readExact(candidate);
+      : selectedJobReadCoordinator.readExact(candidate, chain);
   }
 
   function refreshJobProviderSelection(): Promise<void> {
@@ -833,17 +836,41 @@ export function Workspace({
       refreshJobs: () => jobListReadCoordinator.refresh(),
       refreshSelectedAnalysisProviders: () =>
         directoryDiscoveryReadCoordinator.analysisProviders.refresh(),
-      loadSelectedJob: (candidate) => startSelectedJobLoad({
-        state: selectedJobOutputLoad.current,
-        publishPendingScope: selectedJobPendingLoad.publish,
-        candidate,
-        readCurrentJobScope,
-        readDetails: readSelectedJobDetails,
-        refreshProviderSelection: refreshJobProviderSelection,
-        refreshUploadSelection: refreshJobUploadSelection,
-        refreshAttempts: refreshExecutionAttempts,
-        refreshResults: refreshAnalysisResults
-      })
+      loadSelectedJob: (candidate, existingChain) => {
+        const scope = readCurrentJobScope();
+        const chain = existingChain ?? (scope === undefined ? undefined : createAutomaticEffectChain({
+          scope: { ...scope },
+          readScope: () => {
+            const current = readCurrentJobScope();
+            return current === undefined ? undefined : { ...current };
+          },
+          reportBlocked: (reason) => {
+            if (reason !== "scope-changed") enqueueOutcomeNotification({
+              message: reason === "duplicate"
+                ? "A repeated automatic Job reload was stopped. Refresh the affected Job views if needed."
+                : reason === "expired"
+                  ? "An automatic Job reload was skipped because its refresh window expired. Refresh the affected Job views if needed."
+                  : "Automatic Job reloads were stopped after too many follow-ups. Refresh the affected Job views if needed.",
+              tone: "error"
+            });
+          }
+        }));
+        const start = (activeChain: AutomaticEffectChain | undefined) => startSelectedJobLoad({
+          state: selectedJobOutputLoad.current,
+          ...(activeChain === undefined ? {} : { chain: activeChain }),
+          publishPendingScope: selectedJobPendingLoad.publish,
+          candidate,
+          readCurrentJobScope,
+          readDetails: readSelectedJobDetails,
+          refreshProviderSelection: refreshJobProviderSelection,
+          refreshUploadSelection: refreshJobUploadSelection,
+          refreshAttempts: refreshExecutionAttempts,
+          refreshResults: refreshAnalysisResults
+        });
+        if (existingChain === undefined && chain !== undefined && scope !== undefined) {
+          chain.dispatch(selectedJobLoadEffect(scope, candidate), start);
+        } else start(chain);
+      }
     }
   });
   const jobDirectoryConsequenceExecutor =

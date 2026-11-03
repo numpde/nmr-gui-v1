@@ -19,6 +19,7 @@ import { createSignedRequestRuntime } from "../../../src/features/workspace/sign
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
 import { testJobSpecification } from "../helpers/job-specification";
 import { projectRef, principalRef } from "../helpers/public-api-refs";
+import { createAutomaticEffectChain } from "../../../src/features/workspace/automatic-effect-chain";
 
 const scope = Object.freeze({
   apiOrigin: "https://api.example.test",
@@ -74,6 +75,7 @@ function setup(result?: JobReadResult) {
   const runtime = createSignedRequestRuntime();
   const begin = vi.fn(() => runtime.begin("job-read"));
   const observeJobSnapshot = vi.fn();
+  const applyJobSelectionChange = vi.fn();
   const coordinator = createSelectedJobReadCoordinator({
     controller: {
       beginDetailRead: controller.beginDetailRead,
@@ -98,7 +100,7 @@ function setup(result?: JobReadResult) {
     readCurrentProjectScope: () => scope,
     readApiClient: () => createApiClient({ nmrApiOrigin: scope.apiOrigin }),
     credentialIsUsable: () => true,
-    applyJobSelectionChange: vi.fn(),
+    applyJobSelectionChange,
     observeJobSnapshot
   });
   return {
@@ -106,11 +108,19 @@ function setup(result?: JobReadResult) {
     selected,
     begin,
     observeJobSnapshot,
+    applyJobSelectionChange,
     runtime
   };
 }
 
 describe("SelectedJobReadCoordinator", () => {
+  it("passes the initiating chain through an accepted asynchronous detail read", async () => {
+    const test = setup(successResult());
+    const chain = createAutomaticEffectChain({ scope, readScope: () => scope, now: () => 0, reportBlocked: vi.fn() });
+    await test.coordinator.readExact(test.selected, chain);
+    expect(test.applyJobSelectionChange).toHaveBeenCalledWith(expect.anything(), chain);
+  });
+
   it("constructs without effects", () => {
     const test = setup();
     expect(test.begin).not.toHaveBeenCalled();

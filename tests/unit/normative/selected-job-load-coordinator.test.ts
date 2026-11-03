@@ -9,6 +9,7 @@ import type {
   JobRequestScope
 } from "../../../src/features/workspace/job-request-scope";
 import { principalRef, projectRef } from "../helpers/public-api-refs";
+import { createAutomaticEffectChain } from "../../../src/features/workspace/automatic-effect-chain";
 
 const SCOPE: JobRequestScope = {
   apiOrigin: "https://api.example.test",
@@ -19,6 +20,24 @@ const SCOPE: JobRequestScope = {
 };
 
 describe("selected Job loading", () => {
+  it("allows a queued ordinary load to finish even after the re-trigger window", async () => {
+    let now = 0;
+    let finish!: () => void;
+    const state = { generation: 0, settlement: new Promise<void>(resolve => { finish = resolve; }) };
+    const blocked = vi.fn();
+    const chain = createAutomaticEffectChain({ scope: SCOPE, readScope: () => SCOPE, now: () => now, reportBlocked: blocked });
+    const readProviders = vi.fn(async () => undefined);
+    startSelectedJobLoad({ state, chain, publishPendingScope: vi.fn(), candidate: null,
+      readCurrentJobScope: () => SCOPE, readDetails: vi.fn(async () => undefined),
+      refreshProviderSelection: readProviders, refreshUploadSelection: vi.fn(async () => undefined),
+      refreshAttempts: vi.fn(async () => undefined), refreshResults: vi.fn(async () => undefined) });
+    now = 60_000;
+    finish();
+    await state.settlement;
+    expect(readProviders).toHaveBeenCalledOnce();
+    expect(blocked).not.toHaveBeenCalled();
+  });
+
   it.each(["providers", "uploads"] as const)("does not advance a sequence superseded during %s loading", async (phase) => {
     const state = {
       generation: 0,

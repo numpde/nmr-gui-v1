@@ -21,6 +21,8 @@ import {
 import { jobSnapshot } from "../helpers/job-snapshot";
 import { testJobSpecification } from "../helpers/job-specification";
 import { principalRef, projectRef } from "../helpers/public-api-refs";
+import { createAutomaticEffectChain } from "../../../src/features/workspace/automatic-effect-chain";
+import { selectedJobLoadEffect, startSelectedJobLoad } from "../../../src/features/workspace/coordinators/selected-job-load-coordinator";
 
 const CHANGE = Object.freeze({
   previous: undefined,
@@ -88,6 +90,46 @@ function ports(
 }
 
 describe("Job-directory consequence executor", () => {
+  it("blocks an adversarial async re-trigger while the admitted load finishes", async () => {
+    const jobScope = { ...SCOPE, jobRef: SNAPSHOT.jobRef };
+    const selected = { target: jobSelectionTarget(SCOPE, SNAPSHOT.jobRef), snapshot: SNAPSHOT, observation: "current" as const };
+    const blocked = vi.fn();
+    const chain = createAutomaticEffectChain({ scope: jobScope, readScope: () => jobScope, now: () => 0, reportBlocked: blocked });
+    const executeContextTransition = vi.fn();
+    const executor = createJobDirectoryConsequenceExecutor(ports({
+      readSelectedJobTarget: () => selected.target, executeContextTransition
+    }));
+    const state = { generation: 0, settlement: Promise.resolve() };
+    const attempts = vi.fn(async () => undefined);
+    chain.dispatch(selectedJobLoadEffect(jobScope, selected), child => startSelectedJobLoad({
+      state, chain: child, candidate: selected, publishPendingScope: vi.fn(), readCurrentJobScope: () => jobScope,
+      readDetails: async (_candidate, inherited) => {
+        await Promise.resolve();
+        executor.applySelectionChange({ ...CHANGE, detailReadInvalidated: true, detailCandidate: selected }, inherited);
+      },
+      refreshProviderSelection: vi.fn(async () => undefined), refreshUploadSelection: vi.fn(async () => undefined),
+      refreshAttempts: attempts, refreshResults: vi.fn(async () => undefined)
+    }));
+    await state.settlement;
+    expect(executeContextTransition).not.toHaveBeenCalled();
+    expect(blocked).toHaveBeenCalledWith("duplicate");
+    expect(attempts).toHaveBeenCalledOnce();
+  });
+
+  it("blocks a repeated automatic selection transition before it cancels or resets anything", () => {
+    const jobScope = { ...SCOPE, jobRef: SNAPSHOT.jobRef };
+    const blocked = vi.fn();
+    const chain = createAutomaticEffectChain({ scope: jobScope, readScope: () => jobScope, now: () => 0, reportBlocked: blocked });
+    const executeContextTransition = vi.fn();
+    const executor = createJobDirectoryConsequenceExecutor(ports({
+      readSelectedJobTarget: () => jobSelectionTarget(SCOPE, SNAPSHOT.jobRef), executeContextTransition
+    }));
+    chain.dispatch(selectedJobLoadEffect(jobScope, null), child =>
+      executor.applySelectionChange({ ...CHANGE, targetChanged: true }, child));
+    expect(executeContextTransition).not.toHaveBeenCalled();
+    expect(blocked).toHaveBeenCalledWith("duplicate");
+  });
+
   it("retains a created Job read without replacing a selection locked since the read began", () => {
     const recordCreatedJob = vi.fn(() => CHANGE);
     const executeContextTransition = vi.fn();

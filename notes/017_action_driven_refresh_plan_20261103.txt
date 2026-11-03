@@ -162,6 +162,12 @@ per-resource cooldown would also reject independent user actions and can drop a
 required post-mutation refresh. Carry a causal chain through the automatic
 dispatch path instead:
 
+Implementation status: selected-Job load re-triggers carry a bounded chain
+through the detail-read settlement and reject a repeated transition before its
+context effects. An admitted load is allowed to finish. Other automatic
+coordinator paths do not yet carry this chain; this is not a global cycle
+breaker, and the inventory and completed end state above remain open.
+
 * A distinct accepted navigation or confirmed mutation settlement starts a new
   chain with its captured API/account/Project/Job scope and a fixed deadline.
   Start the deadline at the accepted event, not at an earlier click whose
@@ -169,12 +175,14 @@ dispatch path instead:
   new root even while a watch is active; reads and ticks inherit their root.
   Pass the chain explicitly across async settlements and dispatches; request
   lease IDs are not causal identities.
-* Before dispatch, record the semantic effect and target in the chain. Reject
-  a repeat of the same effect and target in that chain, or an effect after the
-  deadline or a finite effect budget. Report the interruption without implying
-  a mutation failed or succeeded. Recording must precede the callback so even
-  synchronous A -> B -> A recursion is broken. Retriggering cannot extend the
-  original deadline; timeout alone would only slow an endless loop.
+* Before dispatch, record the semantic effect and target in its causal branch.
+  Reject a repeat of an ancestor effect on that branch, or an effect after the
+  chain's deadline or finite effect budget. A rejected cyclic branch must not
+  suppress an unrelated sibling; convergent branches are not cycles. Report
+  the interruption without implying a mutation failed or succeeded. Recording
+  must precede the callback so synchronous A -> B -> A recursion is broken.
+  Retriggering cannot extend the original deadline; timeout alone would only
+  slow an endless loop. Resource owners still coalesce concurrent reads.
 * A new explicit action gets a fresh chain, even inside the prior chain's time
   window. Scope changes make old effects inapplicable. An existing watch has a
   separately bounded intent: its scheduled ticks and cursor continuation are

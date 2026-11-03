@@ -1,4 +1,5 @@
 import type { ApiClient } from "../../../api/client";
+import type { AutomaticEffectChain } from "../automatic-effect-chain";
 import { RequestInputError } from "../../../api/request-input-error";
 import type {
   JobReadResult,
@@ -43,7 +44,7 @@ type JobReadRunner = (
 type SelectedJobReadRequestRun = SignedRequestRun<"job-read">;
 
 export type SelectedJobReadCoordinator = Readonly<{
-  readExact: (candidate: SelectedJob) => Promise<void>;
+  readExact: (candidate: SelectedJob, chain?: AutomaticEffectChain) => Promise<void>;
   refreshTarget: (target: JobSelectionTarget) => Promise<void>;
 }>;
 
@@ -76,7 +77,7 @@ export type SelectedJobReadCoordinatorPorts = Readonly<{
     apiOrigin: string
   ) => boolean;
   applyJobSelectionChange: (
-    selection: JobDirectoryDetailSettlement["selection"]
+    selection: JobDirectoryDetailSettlement["selection"], chain?: AutomaticEffectChain
   ) => void;
   observeJobSnapshot: (
     scope: JobRequestScope,
@@ -99,12 +100,12 @@ export function createSelectedJobReadCoordinator(
     applyJobSelectionChange
   } = ports;
 
-  function readExact(candidate: SelectedJob): Promise<void> {
+  function readExact(candidate: SelectedJob, chain?: AutomaticEffectChain): Promise<void> {
     const authority = currentReadAuthority(candidate.target);
     if (authority === undefined) return Promise.resolve();
     const attempt = controller.beginDetailRead(candidate);
     if (attempt === undefined) return Promise.resolve();
-    return executeRead(attempt, authority);
+    return executeRead(attempt, authority, chain);
   }
 
   function refreshTarget(target: JobSelectionTarget): Promise<void> {
@@ -131,7 +132,8 @@ export function createSelectedJobReadCoordinator(
 
   function executeRead(
     attempt: SelectedJobDetailReadAttempt,
-    authority: NonNullable<ReturnType<typeof currentReadAuthority>>
+    authority: NonNullable<ReturnType<typeof currentReadAuthority>>,
+    chain?: AutomaticEffectChain
   ): Promise<void> {
     const { credential, apiClient } = authority;
     const request = signedRequests.begin();
@@ -182,7 +184,7 @@ export function createSelectedJobReadCoordinator(
             result.response.job
           );
         }
-        applyJobSelectionChange(settlement.selection);
+        applyJobSelectionChange(settlement.selection, chain);
         return settlement.rejection !== null
           ? developerSnapshotFromReadUpdate(
               result,

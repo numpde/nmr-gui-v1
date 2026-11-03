@@ -175,7 +175,7 @@ describe("workspace context transition executor", () => {
     executor.execute(plan);
 
     expect(ports.followUps.loadSelectedJob).toHaveBeenCalledOnce();
-    expect(ports.followUps.loadSelectedJob).toHaveBeenCalledWith(candidate);
+    expect(ports.followUps.loadSelectedJob).toHaveBeenCalledWith(candidate, undefined);
     expect(ports.readCurrentJobScope).not.toHaveBeenCalled();
   });
 

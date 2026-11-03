@@ -1,6 +1,7 @@
 import type { JobRequestScope } from "../job-request-scope";
 import { sameJobRequestScope } from "../job-request-scope";
 import type { SelectedJob } from "../selected-job-state";
+import type { AutomaticEffect, AutomaticEffectChain } from "../automatic-effect-chain";
 
 export type SelectedJobLoadState = {
   generation: number;
@@ -9,15 +10,20 @@ export type SelectedJobLoadState = {
 
 export type SelectedJobLoadPorts = Readonly<{
   state: SelectedJobLoadState;
+  chain?: AutomaticEffectChain;
   publishPendingScope: (scope: JobRequestScope | undefined) => void;
   candidate: SelectedJob | null;
   readCurrentJobScope: () => JobRequestScope | undefined;
-  readDetails: (candidate: SelectedJob) => Promise<void>;
+  readDetails: (candidate: SelectedJob, chain?: AutomaticEffectChain) => Promise<void>;
   refreshProviderSelection: () => Promise<void>;
   refreshUploadSelection: () => Promise<void>;
   refreshAttempts: () => Promise<void>;
   refreshResults: () => Promise<void>;
 }>;
+
+export function selectedJobLoadEffect(scope: JobRequestScope, candidate: SelectedJob | null): AutomaticEffect {
+  return ["selected-job-load", scope.jobRef, candidate?.snapshot ?? null];
+}
 
 export function startSelectedJobLoad(ports: SelectedJobLoadPorts): void {
   const generation = ports.state.generation + 1;
@@ -26,8 +32,8 @@ export function startSelectedJobLoad(ports: SelectedJobLoadPorts): void {
   ports.publishPendingScope(scope);
   if (scope === undefined) return;
   const run = ports.state.settlement.then(async () => {
-    if (!loadIsCurrent(ports, scope, generation)) return;
     try {
+      if (!loadIsCurrent(ports, scope, generation)) return;
       await loadSelectedJob(ports, scope, generation);
     } finally {
       if (ports.state.generation === generation) {
@@ -52,7 +58,7 @@ async function loadSelectedJob(
   generation: number
 ): Promise<void> {
   if (ports.candidate !== null) {
-    await ports.readDetails(ports.candidate);
+    await ports.readDetails(ports.candidate, ports.chain);
     if (!loadIsCurrent(ports, scope, generation)) return;
   }
   await ports.refreshProviderSelection();

@@ -1,4 +1,5 @@
 import type { UploadTransferState } from "./upload-transfer-state";
+import type { AutomaticEffectChain } from "./automatic-effect-chain";
 import type { UploadDeletionRecovery } from "./upload-deletion-state";
 import type { UploadDescriptionState } from "./upload-description-state";
 import type { JobDescriptionUpdateState } from "./job-description-update-state";
@@ -93,12 +94,12 @@ export type WorkspaceContextTransitionExecutorPorts = Readonly<{
     refreshAnalysisKinds: () => void;
     refreshJobs: () => void;
     refreshSelectedAnalysisProviders: () => void;
-    loadSelectedJob: (candidate: SelectedJob | null) => void;
+    loadSelectedJob: (candidate: SelectedJob | null, chain?: AutomaticEffectChain) => void;
   }>;
 }>;
 
 export type WorkspaceContextTransitionExecutor = Readonly<{
-  execute: (plan: WorkspaceContextTransitionPlan) => void;
+  execute: (plan: WorkspaceContextTransitionPlan, chain?: AutomaticEffectChain) => void;
 }>;
 
 function executeConsequence(
@@ -262,7 +263,8 @@ function executeConsequence(
 
 function executeFollowUps(
   followUps: readonly WorkspaceContextFollowUp[],
-  followUpPorts: WorkspaceContextTransitionExecutorPorts["followUps"]
+  followUpPorts: WorkspaceContextTransitionExecutorPorts["followUps"],
+  chain?: AutomaticEffectChain
 ): void {
   for (const followUp of followUps) {
     if (followUp.kind === "refresh-analysis-kinds") {
@@ -281,14 +283,14 @@ function executeFollowUps(
       followUpPorts.refreshSelectedAnalysisProviders();
       continue;
     }
-    followUpPorts.loadSelectedJob(followUp.candidate);
+    followUpPorts.loadSelectedJob(followUp.candidate, chain);
   }
 }
 
 export function createWorkspaceContextTransitionExecutor(
   ports: WorkspaceContextTransitionExecutorPorts
 ): WorkspaceContextTransitionExecutor {
-  function execute(plan: WorkspaceContextTransitionPlan): void {
+  function execute(plan: WorkspaceContextTransitionPlan, chain?: AutomaticEffectChain): void {
     if (plan.requestOwners.length > 0) {
       ports.cancelMany(plan.requestOwners);
     }
@@ -301,7 +303,7 @@ export function createWorkspaceContextTransitionExecutor(
       );
     }
 
-    executeFollowUps(plan.followUps, ports.followUps);
+    executeFollowUps(plan.followUps, ports.followUps, chain);
   }
 
   return Object.freeze({ execute });

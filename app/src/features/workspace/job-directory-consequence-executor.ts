@@ -1,4 +1,6 @@
 import type { JobListItem } from "../../api/job-list";
+import type { AutomaticEffectChain } from "./automatic-effect-chain";
+import { selectedJobLoadEffect } from "./coordinators/selected-job-load-coordinator";
 import type { JobReadSuccess } from "../../api/job-read";
 import type { JobRef } from "../../api/job-ref";
 import type { JobCreateWorkflow } from "./job-create-workflow";
@@ -42,7 +44,7 @@ import {
 } from "./workspace-context-transition";
 
 export type JobDirectoryConsequenceExecutor = Readonly<{
-  applySelectionChange: (change: JobDirectorySelectionChange) => void;
+  applySelectionChange: (change: JobDirectorySelectionChange, chain?: AutomaticEffectChain) => void;
   applyCommittedJobSelection: (
     committed: Extract<JobCreateWorkflow, { tag: "committed" }>,
     response: JobReadSuccess,
@@ -98,20 +100,32 @@ export type JobDirectoryConsequenceExecutorPorts = Readonly<{
   readJobDescriptionUpdate: () => JobDescriptionUpdateState;
   cancelJobList: () => void;
   retainCreatedJobs: boolean;
-  executeContextTransition: (plan: WorkspaceContextTransitionPlan) => void;
+  executeContextTransition: (plan: WorkspaceContextTransitionPlan, chain?: AutomaticEffectChain) => void;
 }>;
 
 /** Apply accepted Job-directory changes before their workspace transition. */
 export function createJobDirectoryConsequenceExecutor(
   ports: JobDirectoryConsequenceExecutorPorts
 ): JobDirectoryConsequenceExecutor {
-  function applySelectionChange(change: JobDirectorySelectionChange): void {
-    ports.executeContextTransition(planSelectedJobChange({
+  function applySelectionChange(change: JobDirectorySelectionChange, chain?: AutomaticEffectChain): void {
+    const plan = planSelectedJobChange({
       targetChanged: change.targetChanged,
       enteredConflict: change.enteredConflict,
       detailReadInvalidated: change.detailReadInvalidated,
       detailCandidate: change.detailCandidate
-    }));
+    });
+    if (chain !== undefined) {
+      const load = plan.followUps.find(followUp => followUp.kind === "load-selected-job");
+      if (load?.kind === "load-selected-job") {
+        const selected = ports.readSelectedJobTarget();
+        if (selected !== undefined) {
+          chain.dispatch(selectedJobLoadEffect(jobRequestScope(selected.scope, selected.selection), load.candidate),
+            child => ports.executeContextTransition(plan, child));
+          return;
+        }
+      }
+    }
+    ports.executeContextTransition(plan, chain);
   }
 
   function applyVerifiedJobSnapshot(
