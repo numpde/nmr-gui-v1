@@ -161,6 +161,7 @@ import {
   Workspace
 } from "../helpers/workspace-ports";
 import { PanelWorkspaceView } from "../../../src/features/workspace/PanelWorkspace";
+import { ColumnWorkspaceView } from "../../../src/features/workspace/ColumnWorkspace";
 import { jobProviderSelectionPanelProps } from "../../../src/features/workspace/job-panel-bindings";
 import type { WorkspaceViewProps } from "../../../src/features/workspace/workspace-view";
 import type { CredentialImportViewHandle } from "../../../src/features/workspace/credential-import-view";
@@ -250,6 +251,63 @@ describe("Workspace credential and signed workflows", () => {
     expectEditableTextControlsToHaveHints();
     cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it("keeps a retained Job draft reachable after a real credential change", async () => {
+    const user = userEvent.setup();
+    const runJobCreate = vi.fn();
+    let current: WorkspaceViewProps | undefined;
+    const CaptureColumnView = forwardRef<CredentialImportViewHandle, WorkspaceViewProps>(
+      function CaptureColumnView(props, ref) {
+        current = props;
+        return <ColumnWorkspaceView {...props} ref={ref} />;
+      }
+    );
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} view={CaptureColumnView}
+      workspacePorts={{ runJobCreate }} />);
+
+    await user.click(screen.getByLabelText("Use a credential"));
+    await user.paste(CREDENTIAL_JSON);
+    await waitFor(() => expect(current?.snapshot.identity.credential).not.toBeNull());
+    act(() => current?.commands.projectScope.refreshProjects());
+    await waitFor(() => expect(current?.snapshot.projectScope.projectDiscovery.status).toBe("success"));
+    act(() => current?.commands.projectScope.selectProject(testProjectRef("project:alpha")));
+    await waitFor(() => expect(current?.snapshot.projectScope.analysisKindDiscovery.status).toBe("success"));
+    act(() => current?.commands.projectScope.selectAnalysisKind(testAnalysisKindRef("nmr")));
+    expect(current?.snapshot.projectScope.currentScope?.projectRef).toBe("project:alpha");
+    expect(current?.snapshot.projectScope.selectedAnalysisKindRef).toBe("nmr");
+    await user.click(screen.getByRole("button", { name: "Add job" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "New Job description" }), {
+      target: { value: "Retained draft" }
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "Analysis input" }), {
+      target: { value: "Retained input" }
+    });
+
+    act(() => current?.commands.identity.beginReplacement());
+    await user.click(screen.getByLabelText("Use a credential"));
+    await user.paste(clientSigningJson({
+      credential_ref: "credential:user:key:v1:51375897995b2e790bddd7dc18a1da4da2d987748d174e0b3408846c6c2e9264",
+      principal_ref: "principal:user:other-user"
+    }));
+    await waitFor(() => expect(current?.snapshot.identity.credential?.principalRef)
+      .toBe("principal:user:other-user"));
+    const submission = screen.getByRole("button", { name: "Select Job submission" });
+    expect(submission.getAttribute("aria-pressed")).toBe("false");
+    await user.click(submission);
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "New Job description" }).value)
+      .toBe("Retained draft");
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Analysis input" }).value)
+      .toBe("Retained input");
+    expect(current?.snapshot.projectScope.currentScope).toBeUndefined();
+    expect(current?.snapshot.projectScope.selectedAnalysisKindRef).toBeNull();
+    expect(current?.snapshot.jobCreate.workflow).toMatchObject({
+      tag: "editing", draft: { analysisKindRef: null }
+    });
+    const create = screen.getByRole("button", { name: "Create job" });
+    expect(create.getAttribute("aria-disabled")).toBe("true");
+    await user.click(create);
+    expect(runJobCreate).not.toHaveBeenCalled();
   });
 
   it("shows credential identity without signing a request or exposing secrets", async () => {
