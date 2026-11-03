@@ -260,8 +260,21 @@ help:
 		'  make web/image/build-from-source             Build the local web image $(WEB_IMAGE).'
 
 host-tools/prepare:
-	python3 -m venv .make/host-tools
-	"$(HOST_TOOLS_PYTHON)" -m pip install --no-deps --require-hashes --only-binary=:all: -r docker/operations/requirements.host.lock
+	@bootstrap_dir=; \
+	cleanup() { status="$$?"; trap - EXIT; trap '' INT TERM; \
+		if [ -n "$$bootstrap_dir" ] && ! rm -rf -- "$$bootstrap_dir"; then \
+			printf '%s\n' "Host-tool bootstrap cleanup failed: $$bootstrap_dir" >&2; \
+			if [ "$$status" -eq 0 ]; then status=2; fi; \
+		fi; exit "$$status"; }; \
+	trap cleanup EXIT; \
+	$(ARM_TEMP_ALLOCATION_SIGNALS); \
+	$(call ALLOCATE_OWNED_TEMP,bootstrap_dir,-d); \
+	curl --fail --location --silent --show-error --max-time 60 \
+		https://bootstrap.pypa.io/pip/zipapp/pip-26.3.pyz -o "$$bootstrap_dir/pip.pyz"; \
+	printf '%s  %s\n' be510f6d23d345eeabdd3eec2599a3ca2df3cbc98c4afbe2631561ca12e744d7 "$$bootstrap_dir/pip.pyz" | sha256sum --check; \
+	python3 -m venv --without-pip .make/host-tools; \
+	python3 "$$bootstrap_dir/pip.pyz" --python "$(HOST_TOOLS_PYTHON)" install \
+		--no-deps --require-hashes --only-binary=:all: -r docker/operations/requirements.host.lock
 
 tests/host-tools: guard-host-output-tools
 	"$(HOST_TOOLS_PYTHON)" tests/integration/host_output_identity.py -v
@@ -1118,6 +1131,7 @@ tests/repo-checks: guard-reviewed-top-level runtime/compose/check api-contract/c
 	@bash tests/integration/test-owned-container-cleanup.sh
 	@bash tests/integration/test-web-smoke-cleanup.sh
 	@bash tests/integration/test-signed-lifecycle-cleanup.sh
+	@bash tests/integration/test-host-tools-bootstrap.sh
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/repo-checks)
 
 messages/inventory: guard-npm-deps-build-fingerprint-valid
