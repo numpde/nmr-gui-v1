@@ -57,6 +57,43 @@ it("settles immediate detail-to-list reconciliation without retriggering reads",
   expect(runUploadList).toHaveBeenCalledTimes(2);
 });
 
+it.each(["publication", "observation", "scope", "failure", "signing"])("does not propagate a stale detail after selection changes during %s", async (phase) => {
+  const imported = await importClientSigningJson(CLIENT_SIGNING_JSON);
+  const credential = { ...imported, principalRef: requirePrincipalRef("test principal", imported.principalRef) };
+  const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1,
+    principalRef: credential.principalRef, projectRef: projectRef("project:alpha") };
+  const upload = parseUploadMetadata({ upload_ref: `upload:sha256:${"a".repeat(64)}`,
+    project_ref: scope.projectRef, creator_ref: scope.principalRef, description: "old", byte_length: 3,
+    created_at: "2026-09-09T00:00:00Z", content_hash: null, finalized_at: null })!;
+  const controller = createSelectedUploadController();
+  let currentScope = scope;
+  const reconcileDirectory = vi.fn();
+  const reportIssue = vi.fn();
+  const observed = vi.fn(() => {
+    if (phase === "observation") controller.reset();
+    if (phase === "scope") currentScope = { ...scope, projectRef: projectRef("project:other") };
+  });
+  controller.subscribe(() => {
+    const status = controller.read().status;
+    if ((phase === "publication" && status === "success") || ((phase === "failure" || phase === "signing") && status === "error")) controller.reset();
+  });
+  const preparer = createSignedRequestPreparer({ buildSigningMaterial: buildRfc9421SigningMaterial, signSigningMaterial: signRfc9421SigningMaterial });
+  const coordinator = createSelectedUploadReadCoordinator({ controller, reconcileDirectory, observed,
+    blocked: () => false, selected: vi.fn(), reportIssue,
+    runUploadRead: vi.fn(async (): Promise<UploadReadResult> => phase === "failure"
+      ? { status: "network-error", message: "Unavailable" } : { status: "success", httpStatus: 200, response: upload }),
+    signedRequests: createSignedRequestRuntime(),
+    preparer: phase === "signing" ? { ...preparer, get: async () => { throw new Error("signing failed"); } } : preparer,
+    readScope: () => currentScope, readCredential: () => credential, credentialIsUsable: () => true,
+    readApiClient: () => createApiClient({ nmrApiOrigin: scope.apiOrigin }) });
+
+  coordinator.select({ scope, uploadRef: upload.uploadRef });
+  await vi.waitFor(() => expect(controller.read().status).toBe(phase === "scope" ? "success" : "idle"));
+  expect(reconcileDirectory).not.toHaveBeenCalled();
+  expect(observed).toHaveBeenCalledTimes(phase === "observation" || phase === "scope" ? 1 : 0);
+  expect(reportIssue).not.toHaveBeenCalled();
+});
+
 it("selects off-page Uploads and rejects a previous target response", async () => {
   const imported = await importClientSigningJson(CLIENT_SIGNING_JSON);
   const credential = { ...imported, principalRef: requirePrincipalRef("test principal", imported.principalRef) };

@@ -36,6 +36,10 @@ export function createSelectedUploadReadCoordinator(ports: Readonly<{
     ports.selected(target);
     const request = ports.signedRequests.begin("upload-read");
     const renderSecrets = bodylessRequestRenderSecrets(credential.credentialId, [target.uploadRef]);
+    const isCurrentSettlement = (settled: ReturnType<SelectedUploadController["read"]> | undefined) => {
+      const currentScope = ports.readScope();
+      return settled !== undefined && ports.controller.read() === settled && currentScope !== undefined && sameProjectRequestScope(scope, currentScope);
+    };
     void ports.signedRequests.executeRead({ request, renderSecrets,
       ownsRequest: () => ports.controller.owns(attempt, ports.readScope()),
       prepare: () => ports.preparer.get({ credential, expectedApiOrigin: scope.apiOrigin,
@@ -45,10 +49,10 @@ export function createSelectedUploadReadCoordinator(ports: Readonly<{
       accept: (result) => {
         const settled = ports.controller.complete(attempt, ports.readScope(), result.status === "success"
           ? result : discoveryFailureFromResult(result, renderSecrets));
-        if (settled?.status === "error") ports.reportIssue(uploadOutcomeMessage(target.uploadRef, settled.message));
+        if (settled?.status === "error" && isCurrentSettlement(settled)) ports.reportIssue(uploadOutcomeMessage(target.uploadRef, settled.message));
         if (settled?.status === "success" && result.status === "success") {
-          ports.observed(target);
-          ports.reconcileDirectory(target, result.response);
+          if (isCurrentSettlement(settled)) ports.observed(target);
+          if (isCurrentSettlement(settled)) ports.reconcileDirectory(target, result.response);
         }
         return developerSnapshotFromResult(result, renderSecrets);
       },
@@ -56,7 +60,7 @@ export function createSelectedUploadReadCoordinator(ports: Readonly<{
         const settled = ports.controller.complete(attempt, ports.readScope(), {
           status: "invalid", message: "Could not load Upload details. Refresh details to try again."
         });
-        if (settled?.status === "error") ports.reportIssue(uploadOutcomeMessage(target.uploadRef, settled.message));
+        if (settled?.status === "error" && isCurrentSettlement(settled)) ports.reportIssue(uploadOutcomeMessage(target.uploadRef, settled.message));
       }
     });
   }
