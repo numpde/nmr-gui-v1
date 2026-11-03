@@ -47,6 +47,18 @@ The unit suite completed with 3,077 passing and 15 application assertions
 failing; its owned container was removed. The repository-check suite reported
 six existing GUI policy failures after the cleanup-specific tests passed.
 
+The coordinated signed Job lifecycle was exercised twice on nmr-app with API
+fixture baad257e. Both runs reached healthy API and gateway services and ran
+the browser and failed. In the second run, the test navigated to /v1a, which
+the current application routes to its deprecated-workspace page, then timed
+out waiting for the absent "Use a credential" textbox
+(signed-job-lifecycle.test.mjs:284). The first failure was not captured.
+The full signed Job workflow is therefore not qualified. After each failure,
+the selected engine reported no containers, networks, or volumes for either
+run's API and browser projects, no external test network, and no disposable
+API runtime image. Both temporary workspaces were absent. The shared API test
+image is a retained cache owned under the API's cross-checkout lock.
+
 Remaining work
 --------------
 
@@ -55,7 +67,8 @@ Remaining work
   its helper operations, not its service project; project teardown and
   retirement remain separate requirements. Signed lifecycle project ownership
   is not admitted before teardown, and interrupted network creation retains
-  evidence without automatic recovery.
+  evidence without automatic recovery. A failed host-tool preparation is
+  conservatively unresolved without proof that its descendants have retired.
 * The image-build guards retain evidence on uncertain outcomes, but do not
   yet recover automatically after daemon-side work retires. Focused fault and
   signal tests for both build recipes are still needed. A client exit or a
