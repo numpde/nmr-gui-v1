@@ -33,5 +33,24 @@ About-origin coverage now exercise current column/startup owners. All 24 focused
 startup/application tests pass. Independent audit found no lost production
 consumer or unique workflow coverage. The panel view limitation above remains.
 
-Final make tests/unit DOCKER_CONTEXT=nmr-app typechecks: 3250 passed and the same
+The first two slices' unit run typechecks: 3250 passed and the same
 16 unrelated baseline failures remain (note 018). No push or deployment.
+
+Deletion exception: a real-controller regression exposed another superseded
+branch. Unlisted/initial-null deletion could leave the old read owned and its
+late response could resurrect the deleted Job. The earlier mock-only test did
+not exercise that ownership. Generic interruption now applies regardless of
+loaded membership, preserving other rows and continuation lineage. Snapshot
+and deletion mutations share exact captured-lease retirement; removed the
+membership-based cancellation guard and deletion-only interruption code/message.
+All 74 focused owner/list tests pass, including pre-fix resurrection, pagination,
+publication failure and newer reentrant request preservation. Independent audit
+found no remaining in-scope issue. Creation's still-used cancellation grant is
+retained; it belongs to the remaining test-presentation migration described above.
+
+Final make tests/unit DOCKER_CONTEXT=nmr-app typechecks: 3255 passed and the same
+16 unrelated failures remain. No new failure after the complete cleanup.
+
+Final repository checks completed the cleanup fixtures and generated-contract
+verification: 170 passed with the same 6 existing baseline failures (note 018).
+No new repository failure; worktree clean after local commits. No deployment.

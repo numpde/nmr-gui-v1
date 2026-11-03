@@ -836,6 +836,19 @@ describe("Job-directory controller", () => {
     expect(controller.read().selected?.snapshot).toBe(updated);
   });
 
+  it("retains continuation lineage when deleting a Job outside the loaded page", () => {
+    const retained = job();
+    const deleted = job({ jobRef: requireJobRef("unseen Job", "job:unseen"), operationRef: requireOperationRef("unseen operation", "operation:unseen") });
+    const cursor = testJobListCursor("page-two");
+    const controller = createJobDirectoryController(listState([retained], cursor));
+    const old = controller.beginListRead(scope, jobListPageTarget(controller.read().list)!)!;
+    controller.removeJob(scope, deleted.jobRef);
+    expect(controller.read().list).toMatchObject({ status: "invalid", response: { jobs: [retained], nextCursor: cursor }, retryCursor: cursor });
+    controller.completeListRead(old, { status: "success", httpStatus: 200, response: list([deleted]) });
+    expect(jobDirectoryItemsForScope(controller.read(), scope)).toEqual([retained]);
+    expect(controller.beginListRead(scope, jobListPageTarget(controller.read().list)!)).toBeDefined();
+  });
+
   it("resets the compound model in one publication", () => {
     const controller = createJobDirectoryController(listState([job()]));
     let notifications = 0;

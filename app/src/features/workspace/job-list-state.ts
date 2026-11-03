@@ -58,8 +58,6 @@ export type JobListReadTarget = ReadTarget<
 type JobListTransitionResult =
   | Extract<JobListResult, { status: "success" }>
   | DiscoveryFailure;
-const JOB_LIST_DELETION_INTERRUPTED_MESSAGE =
-  "Job refresh was interrupted after deletion committed. Refresh Jobs to confirm the current list.";
 type JobListFailure = ProjectRequestScope & RetainedJobPage & (
   | { status: "invalid"; message: string }
   | { status: "authentication-failure"; httpStatus: 401; title: string }
@@ -322,40 +320,13 @@ export function jobListUpdateFromResult(
   };
 }
 
-export function removeRetainedJob(
-  state: JobListState,
-  jobRef: JobRef
-): JobListState {
-  if (state.status === "idle" || state.response == null) return state;
-  const jobs = Object.freeze(
-    state.response.jobs.filter((job) => job.jobRef !== jobRef)
-  );
-  if (jobs.length === state.response.jobs.length) return state;
-  const response = Object.freeze({ ...state.response, jobs });
-  if (state.status !== "running") return { ...state, response };
-  const scope = {
-    apiOrigin: state.apiOrigin,
-    credentialRevision: state.credentialRevision,
-    principalRef: state.principalRef,
-    projectRef: state.projectRef
-  };
-  return state.loadingCursor === undefined
-    ? {
-        status: "invalid",
-        ...scope,
-        message: JOB_LIST_DELETION_INTERRUPTED_MESSAGE,
-        response,
-        cursorHistory: state.cursorHistory
-      }
-    : {
-        status: "invalid",
-        ...scope,
-        message:
-          "Loading more Jobs was interrupted after deletion committed. Retry loading more Jobs to continue.",
-        response,
-        retryCursor: state.loadingCursor,
-        cursorHistory: state.cursorHistory
-      };
+/** Remove confirmed deletion facts and supersede any older list, even when that row was not loaded. */
+export function removeRetainedJob(state: JobListState, jobRef: JobRef): JobListState {
+  const retained = state.status === "running" ? interruptJobListRead(state) : state;
+  if (retained.status === "idle" || retained.response == null) return retained;
+  const jobs = Object.freeze(retained.response.jobs.filter(job => job.jobRef !== jobRef));
+  if (jobs.length === retained.response.jobs.length) return retained;
+  return { ...retained, response: Object.freeze({ ...retained.response, jobs }) };
 }
 
 /** Interrupt a superseded list lease, retaining known rows and continuation lineage for explicit retry. */

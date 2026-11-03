@@ -21,8 +21,6 @@ import type {
   JobDescriptionUpdateTarget
 } from "./job-description-update-state";
 import {
-  jobListRequestScope,
-  jobListResponseForScope,
   type JobListState
 } from "./job-list-state";
 import {
@@ -145,21 +143,23 @@ export function createJobDirectoryConsequenceExecutor(
     ports.executeContextTransition(plan, activeChain);
   }
 
-  /** Reconcile accepted mutation facts and retire a superseded list lease without cancelling reentrant work. */
-  function applyVerifiedJobSnapshot(
-    scope: JobRequestScope,
-    snapshot: JobListItem
-  ): void {
+  /** Retire only the list superseded by an accepted directory mutation, including reentrant publication failure. */
+  function applyDirectoryMutation(scope: ProjectRequestScope, apply: () => void): void {
     const previous = ports.readJobList();
     const cancelPrevious = previous.status === "running" && sameProjectRequestScope(previous, scope)
       ? ports.captureJobListCancellation() : undefined;
-    try {
-      applySelectionChange(ports.controller.mergeJobSnapshot(scope, snapshot));
-      ports.stateUpdateController.observe(scope, snapshot);
-    } finally {
-      // Publication can start a newer read or throw; retire only the superseded lease.
+    try { apply(); }
+    finally {
       if (cancelPrevious !== undefined && ports.readJobList() !== previous) cancelPrevious();
     }
+  }
+
+  /** Reconcile accepted snapshots through the same read-ownership boundary as confirmed removals. */
+  function applyVerifiedJobSnapshot(scope: JobRequestScope, snapshot: JobListItem): void {
+    applyDirectoryMutation(scope, () => {
+      applySelectionChange(ports.controller.mergeJobSnapshot(scope, snapshot));
+      ports.stateUpdateController.observe(scope, snapshot);
+    });
   }
 
   function applyCommittedJobSelection(
@@ -215,30 +215,11 @@ export function createJobDirectoryConsequenceExecutor(
       : "unavailable-or-conflicted";
   }
 
-  function shouldCancelJobList(
-    scope: ProjectRequestScope,
-    jobRef: JobRef
-  ): boolean {
-    const currentList = ports.readJobList();
-    const currentListScope = jobListRequestScope(currentList);
-    return (
-      currentListScope !== undefined &&
-      sameProjectRequestScope(currentListScope, scope) &&
-      (!ports.retainCreatedJobs ||
-        (jobListResponseForScope(currentList, scope)?.jobs.some(
-          (job) => job.jobRef === jobRef
-        ) ?? false))
-    );
-  }
-
   function applyCommittedDeletion(
     committed: Extract<JobDeletionState, { status: "committed" }>
   ): void {
     const scope = jobDeletionProjectScope(committed);
-    if (shouldCancelJobList(scope, committed.jobRef)) ports.cancelJobList();
-    applySelectionChange(
-      ports.controller.removeJob(scope, committed.jobRef)
-    );
+    applyDirectoryMutation(scope, () => applySelectionChange(ports.controller.removeJob(scope, committed.jobRef)));
   }
 
   function applyJobListSettlement({

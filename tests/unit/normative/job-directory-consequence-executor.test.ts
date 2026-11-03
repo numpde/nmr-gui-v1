@@ -9,7 +9,7 @@ import {
 import { requireJobRef } from "../../../src/api/job-ref";
 import type { JobListItem } from "../../../src/api/job-list";
 import type { JobCreateWorkflow } from "../../../src/features/workspace/job-create-workflow";
-import { createJobDirectoryController } from "../../../src/features/workspace/job-directory-controller";
+import { createJobDirectoryController, jobDirectoryItemsForScope } from "../../../src/features/workspace/job-directory-controller";
 import { refreshTarget } from "../../../src/features/workspace/page-target";
 import { jobListReadAdmission } from "../../../src/features/workspace/job-list-read-admission";
 import type { JobDirectorySelectionChange } from "../../../src/features/workspace/job-directory-controller";
@@ -27,6 +27,7 @@ import { createSignedRequestRuntime } from "../../../src/features/workspace/sign
 import { requireJobDescription } from "../../../src/api/job-description";
 import { applyWorkspaceUpdateEvent } from "../../../src/features/workspace/workspace-update-policy";
 import { workspaceUpdatePorts } from "../helpers/workspace-update-ports";
+import { selectJobSnapshot } from "../../../src/features/workspace/selected-job-state";
 
 const CHANGE = Object.freeze({
   previous: undefined,
@@ -164,6 +165,34 @@ it("does not retire another Project's pending list when a current-Project cancel
     expect(lease.lease.signal.aborted).toBe(false);
     expect(controller.ownsListRead(pending)).toBe(true);
   } finally { requests.cancelAll(); }
+});
+
+it.each(["throw", "newer", "newer-and-throw"])("retires only the list superseded by confirmed deletion despite %s", mode => {
+  const controller = createJobDirectoryController();
+  const old = controller.beginListRead(SCOPE, refreshTarget(SCOPE))!;
+  const requests = createSignedRequestRuntime();
+  const previous = requests.begin("job-list");
+  let newer: typeof previous | undefined;
+  let published = false;
+  const unsubscribe = controller.subscribe(() => {
+    if (published || controller.read().list.status !== "invalid") return;
+    published = true;
+    if (mode !== "throw") {
+      newer = requests.begin("job-list");
+      controller.beginListRead(SCOPE, refreshTarget(SCOPE));
+    }
+    if (mode !== "newer") throw new Error("Deletion publication failed");
+  });
+  const executor = createJobDirectoryConsequenceExecutor(ports({ controller, readJobList: () => controller.read().list,
+    captureJobListCancellation: () => requests.captureCancellation("job-list") }));
+  try {
+    const apply = () => executor.applyCommittedDeletion({ status: "committed", actorRef: SCOPE.principalRef,
+      ...SCOPE, jobRef: SNAPSHOT.jobRef });
+    if (mode === "newer") apply(); else expect(apply).toThrow("Deletion publication failed");
+    expect(previous.lease.signal.aborted).toBe(true);
+    if (newer !== undefined) expect(newer.lease.signal.aborted).toBe(false);
+    expect(controller.ownsListRead(old)).toBe(false);
+  } finally { unsubscribe(); requests.cancelAll(); }
 });
 
 describe("Job-directory consequence executor", () => {
@@ -611,7 +640,7 @@ describe("Job-directory consequence executor", () => {
     );
   });
 
-  it("keeps an unlisted v1b deletion from stranding the Job-list read", () => {
+  it.each([false, true])("does not resurrect a confirmed deleted Job from an older list; already listed: %s", listed => {
     const committed = {
       status: "committed" as const,
       actorRef: SCOPE.principalRef,
@@ -620,20 +649,21 @@ describe("Job-directory consequence executor", () => {
       projectRef: SCOPE.projectRef,
       jobRef: SNAPSHOT.jobRef
     };
-    const v1bCancel = vi.fn();
-    const removeJob = vi.fn(() => CHANGE);
-    const v1b = createJobDirectoryConsequenceExecutor(ports({
-      controller: { removeJob },
-      readJobList: () => ({
-        ...SCOPE,
-        status: "running",
-        response: null,
-        cursorHistory: []
-      }),
-      cancelJobList: v1bCancel
-    }));
-    v1b.applyCommittedDeletion(committed);
-    expect(v1bCancel).not.toHaveBeenCalled();
-    expect(removeJob).toHaveBeenCalledWith(SCOPE, SNAPSHOT.jobRef);
+    const controller = createJobDirectoryController();
+    const response = { schemaId: JOB_LIST_RESPONSE_SCHEMA_ID, projectRef: SCOPE.projectRef, jobs: [SNAPSHOT], nextCursor: null } as const;
+    if (listed) controller.completeListRead(controller.beginListRead(SCOPE, refreshTarget(SCOPE))!, { status: "success", httpStatus: 200, response });
+    const old = controller.beginListRead(SCOPE, refreshTarget(SCOPE))!;
+    if (!listed) controller.recordCreatedJob(SCOPE, { ...selectJobSnapshot(SCOPE, SNAPSHOT)!, specification: testJobSpecification("created") }, "select");
+    const requests = createSignedRequestRuntime();
+    const lease = requests.begin("job-list");
+    const executor = createJobDirectoryConsequenceExecutor(ports({ controller, readJobList: () => controller.read().list,
+      cancelJobList: () => requests.cancel("job-list"), captureJobListCancellation: () => requests.captureCancellation("job-list") }));
+    try {
+      executor.applyCommittedDeletion(committed);
+      controller.completeListRead(old, { status: "success", httpStatus: 200, response });
+      expect(jobDirectoryItemsForScope(controller.read(), SCOPE)).toEqual([]);
+      expect(lease.lease.signal.aborted).toBe(true);
+      expect(controller.read().list.status).toBe("invalid");
+    } finally { requests.cancelAll(); }
   });
 });
