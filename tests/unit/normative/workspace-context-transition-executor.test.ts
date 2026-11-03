@@ -98,6 +98,21 @@ describe("workspace context transition executor", () => {
     expect(ports.followUps.refreshJobs).toHaveBeenCalledWith(chain);
   });
 
+  it("does not start later Project follow-ups after an earlier follow-up changes scope", () => {
+    let scope = PROJECT_SCOPE;
+    const chain = createAutomaticEffectChain({ scope: PROJECT_SCOPE, readScope: () => scope, now: () => 0, reportBlocked: vi.fn() });
+    const ports = makePorts({ followUps: {
+      ...makePorts().followUps,
+      refreshUploads: vi.fn(() => { scope = { ...PROJECT_SCOPE, projectRef: projectRef("project:other") }; })
+    } });
+
+    createWorkspaceContextTransitionExecutor(ports).execute({ requestOwners: [], consequences: [],
+      followUps: [{ kind: "refresh-uploads" }, { kind: "refresh-jobs" }] }, chain);
+
+    expect(ports.followUps.refreshUploads).toHaveBeenCalledOnce();
+    expect(ports.followUps.refreshJobs).not.toHaveBeenCalled();
+  });
+
   it("does nothing for empty no-op plans", () => {
     const plan: WorkspaceContextTransitionPlan = {
       requestOwners: [],

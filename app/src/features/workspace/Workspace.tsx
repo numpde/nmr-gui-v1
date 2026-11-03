@@ -963,11 +963,21 @@ export function Workspace({
   function applyProjectDirectorySelection(
     change: ProjectDirectorySelectionChange
   ) {
+    if (readProjectSelection() !== change.current) return;
+    const scope = change.current?.scope ?? change.previous?.scope;
+    const chain = !change.changed || scope === undefined ? undefined : createAutomaticEffectChain({
+      scope: { ...scope },
+      readScope: () => {
+        const current = readCurrentCredentialScope();
+        return current === undefined ? undefined : { ...current };
+      },
+      reportBlocked: reportAutomaticRefreshBlocked
+    }).narrow(() => readProjectSelection() === change.current);
     workspaceContextTransitionExecutor.execute(planProjectChange({
       selectionChanged: change.changed,
       projectSelected: (change.current?.selection ?? null) !== null,
       jobCreate: readJobCreate()
-    }));
+    }), chain);
   }
 
   function cancelPendingCredentialNavigationResume(): void {

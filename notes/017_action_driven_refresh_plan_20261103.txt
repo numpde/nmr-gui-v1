@@ -161,11 +161,12 @@ per-resource cooldown would also reject independent user actions and can drop a
 required post-mutation refresh. Carry a causal chain through the automatic
 dispatch path instead:
 
-Implementation status: Job-list settlement and selected-Job loads carry a
-bounded chain through their follow-ups, rejecting repeated transitions before
+Implementation status: Project selection passes a bounded chain into its
+context transition and Job-list follow-up. Job-list settlement and selected-Job
+loads carry that chain through their follow-ups, rejecting repeated transitions before
 their context effects. An admitted load is allowed to finish, and a genuinely
 new Job selection may start its first load after the deadline. Other automatic
-coordinator paths do not yet carry this chain; this is not a global cycle
+coordinator paths, including Analysis-kind and Upload reads, do not yet carry this chain; this is not a global cycle
 breaker, and the inventory and completed end state above remain open.
 
 Open request-lifetime gap: abort listeners can synchronously begin a newer

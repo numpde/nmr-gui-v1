@@ -4313,6 +4313,43 @@ describe("Workspace credential and signed workflows", () => {
     expect(screen.getByText("No jobs.")).toBeTruthy();
   });
 
+  it("does not cancel a newly selected Project while clearing the previous one", async () => {
+    const user = userEvent.setup();
+    let current: WorkspaceViewProps | undefined;
+    const CaptureView = forwardRef<CredentialImportViewHandle, WorkspaceViewProps>(function CaptureView(props, ref) {
+      current = props;
+      return <PanelWorkspaceView {...props} ref={ref} />;
+    });
+    const pending: Array<{ project: string | null; signal: AbortSignal; finish: (result: JobListResult) => void }> = [];
+    const runJobList = vi.fn((request: Parameters<typeof import("../../../src/api/job-list").runJobList>[0]) =>
+      new Promise<JobListResult>(finish => {
+        const project = new URL(request.signedRequest.url).searchParams.get("project_ref");
+        pending.push({ project, signal: request.signal, finish });
+        if (project === "project:alpha") request.signal.addEventListener("abort", () =>
+          current?.commands.projectScope.selectProject(testProjectRef("project:next")), { once: true });
+      }));
+    const runProjectList = vi.fn(async (): Promise<ProjectListResult> => ({ status: "success", httpStatus: 200,
+      response: { schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
+        projects: [testProject("project:alpha"), testProject("project:next")], nextCursor: null } }));
+    render(<Workspace runtimeConfig={RUNTIME_CONFIG} view={CaptureView} workspacePorts={{ runProjectList, runJobList }} />);
+    try {
+      await enterReadyCredential(user);
+      act(() => current?.commands.projectScope.refreshProjects());
+      await waitFor(() => expect(current?.snapshot.projectScope.projectDiscovery.status).toBe("success"));
+      act(() => current?.commands.projectScope.selectProject(testProjectRef("project:alpha")));
+      await waitFor(() => expect(pending.some(request => request.project === "project:alpha")).toBe(true));
+      act(() => current?.commands.projectScope.selectProject(null));
+      await waitFor(() => expect(pending.some(request => request.project === "project:next")).toBe(true));
+      const next = pending.find(request => request.project === "project:next");
+      expect(next?.signal.aborted).toBe(false);
+      next?.finish({ status: "success", httpStatus: 200, response: validJobListResponse("project:next", []) });
+      await waitFor(() => expect(current?.snapshot.jobList.state).toMatchObject({ status: "success", projectRef: "project:next" }));
+    } finally {
+      for (const request of pending) request.finish({ status: "success", httpStatus: 200,
+        response: validJobListResponse(request.project ?? "project:alpha", []) });
+    }
+  });
+
   it("loads an idle selected user's Projects without refreshing loaded data", async () => {
     const user = userEvent.setup();
     const runProjectList = vi.fn(async (): Promise<ProjectListResult> => ({
