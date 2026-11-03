@@ -5,11 +5,57 @@ import { importClientSigningJson } from "../../../src/auth/client-signing-creden
 import { buildRfc9421SigningMaterial, signRfc9421SigningMaterial } from "../../../src/auth/rfc9421-signing";
 import { createSelectedUploadController } from "../../../src/features/workspace/selected-upload-controller";
 import { createSelectedUploadReadCoordinator } from "../../../src/features/workspace/coordinators/selected-upload-read-coordinator";
+import { createUploadDirectoryController } from "../../../src/features/workspace/upload-directory-controller";
+import { createUploadListReadCoordinator } from "../../../src/features/workspace/coordinators/upload-list-read-coordinator";
+import { refreshTarget } from "../../../src/features/workspace/page-target";
+import { parseUploadMetadata } from "../../../src/api/upload-metadata";
+import type { UploadListResult } from "../../../src/api/upload-list";
 import { createSignedRequestRuntime } from "../../../src/features/workspace/signed-request-runtime";
 import { createSignedRequestPreparer } from "../../../src/features/workspace/signed-request-preparation";
 import type { UploadReadResult } from "../../../src/api/upload-read";
 import { projectRef } from "../helpers/public-api-refs";
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
+
+it("settles immediate detail-to-list reconciliation without retriggering reads", async () => {
+  const imported = await importClientSigningJson(CLIENT_SIGNING_JSON);
+  const credential = { ...imported, principalRef: requirePrincipalRef("test principal", imported.principalRef) };
+  const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1,
+    principalRef: credential.principalRef, projectRef: projectRef("project:alpha") };
+  const upload = parseUploadMetadata({ upload_ref: `upload:sha256:${"a".repeat(64)}`,
+    project_ref: scope.projectRef, creator_ref: scope.principalRef, description: "old", byte_length: 3,
+    created_at: "2026-09-09T00:00:00Z", content_hash: null, finalized_at: null })!;
+  const changed = { ...upload, description: "updated" };
+  const directory = createUploadDirectoryController();
+  directory.completeRead(directory.beginRead(scope, refreshTarget(scope))!, scope, {
+    status: "success", response: { uploads: [upload], nextCursor: null }
+  });
+  const selected = createSelectedUploadController();
+  const acceptSelectedMetadata = vi.spyOn(selected, "acceptMetadata");
+  const signedRequests = createSignedRequestRuntime();
+  const preparer = createSignedRequestPreparer({ buildSigningMaterial: buildRfc9421SigningMaterial, signSigningMaterial: signRfc9421SigningMaterial });
+  const pendingLists: ((result: UploadListResult) => void)[] = [];
+  const runUploadList = vi.fn(() => new Promise<UploadListResult>(resolve => pendingLists.push(resolve)));
+  const runUploadRead = vi.fn(async (): Promise<UploadReadResult> => ({ status: "success", httpStatus: 200, response: changed }));
+  const common = { signedRequests, preparer, readScope: () => scope, readCredential: () => credential,
+    credentialIsUsable: () => true, readApiClient: () => createApiClient({ nmrApiOrigin: scope.apiOrigin }) };
+  const list = createUploadListReadCoordinator({ ...common, controller: directory, selectedUploadController: selected, runUploadList });
+  const details = createSelectedUploadReadCoordinator({ ...common, controller: selected, runUploadRead,
+    blocked: () => false, selected: vi.fn(), observed: vi.fn(), reportIssue: vi.fn(), reconcileDirectory: list.observeMetadata });
+
+  list.refresh();
+  await vi.waitFor(() => expect(pendingLists).toHaveLength(1));
+  details.select({ scope, uploadRef: upload.uploadRef });
+  await vi.waitFor(() => expect(pendingLists).toHaveLength(2));
+  pendingLists[1]!({ status: "success", httpStatus: 200, response: { uploads: [changed], nextCursor: null } });
+  await vi.waitFor(() => expect(directory.read()).toMatchObject({ status: "success", page: { uploads: [changed] } }));
+  pendingLists[0]!({ status: "success", httpStatus: 200, response: { uploads: [upload], nextCursor: null } });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(directory.read()).toMatchObject({ status: "success", page: { uploads: [changed] } });
+  expect(selected.read()).toMatchObject({ status: "success", upload: changed });
+  expect(acceptSelectedMetadata).toHaveBeenCalledOnce();
+  expect(runUploadRead).toHaveBeenCalledTimes(1);
+  expect(runUploadList).toHaveBeenCalledTimes(2);
+});
 
 it("selects off-page Uploads and rejects a previous target response", async () => {
   const imported = await importClientSigningJson(CLIENT_SIGNING_JSON);
