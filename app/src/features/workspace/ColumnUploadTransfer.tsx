@@ -16,6 +16,7 @@ import { StatusIcon } from "../../ui/StatusDisplay";
 import { formatByteCount } from "../../ui/format-byte-count";
 import { FilePicker } from "../../ui/FilePicker";
 import { SymbolButton } from "../../ui/SymbolButton";
+import { useTabLocalRecoveryGuard } from "./use-tab-local-recovery-guard";
 import { useUploadFileSelection } from "./use-upload-file-selection";
 import { UPLOAD_DESCRIPTION_HINT } from "./upload-input-hints";
 import { UPLOAD_LABELS } from "./upload-presentation";
@@ -141,6 +142,7 @@ function UploadFileForm({ scope, ready, commands, onCancel, reportIssue, draftSc
   const preparing = selection.kind === "preparing";
   const [dragging, setDragging] = useState(false);
   const [description, setDescription] = useState("");
+  useTabLocalRecoveryGuard(preparing || file !== null || description !== "");
   const enabled = ready && scope !== undefined;
   return <DetailCard className="column-upload-form" data-file-drag={dragging || undefined}
     onDragOver={(event) => {

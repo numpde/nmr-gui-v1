@@ -283,6 +283,7 @@ describe("Workspace credential and signed workflows", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Analysis input" }), {
       target: { value: "Retained input" }
     });
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
 
     act(() => current?.commands.identity.beginReplacement());
     await user.click(screen.getByLabelText("Use a credential"));
@@ -586,6 +587,9 @@ describe("Workspace credential and signed workflows", () => {
     expect((screen.getByRole("button", { name: "Import typed JSON" }) as HTMLButtonElement).disabled).toBe(true);
     expect(credentialJson.value).toBe("not-json");
     expect(document.activeElement).toBe(credentialJson);
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+    await user.clear(credentialJson);
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
   });
 
   it("offers a usable cancel while an initial file read is pending", async () => {
@@ -629,9 +633,11 @@ describe("Workspace credential and signed workflows", () => {
 
     const cancel = screen.getByRole("button", { name: "Cancel" });
     expect((cancel as HTMLButtonElement).disabled).toBe(false);
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
     await user.click(cancel);
 
     expect(abortSpy).toHaveBeenCalledTimes(1);
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
     expect(fileInput.files).toHaveLength(0);
     pendingReader!.result = CREDENTIAL_JSON;
     pendingReader!.onload?.();
@@ -1042,8 +1048,10 @@ describe("Workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(importClientSigningJson).toHaveBeenCalledTimes(1);
     });
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
 
     unmount();
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
     resolveImport({} as ImportedSigningCredential);
     await Promise.resolve();
 
@@ -1858,6 +1866,7 @@ describe("Workspace credential and signed workflows", () => {
     );
 
     await enterReadyCredential(user);
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
     await enterJobCreateForm(user);
     const generatedOperationRef = submissionIdentityValue("Operation reference");
     await user.click(screen.getByRole("button", { name: "Create job" }));
@@ -1869,6 +1878,7 @@ describe("Workspace credential and signed workflows", () => {
       "Job job:one: Created."
     )).toBeTruthy();
     expect(handoffWasGuarded).toBe(true);
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
     const createSigningInput = buildSigningMaterial.mock.calls.find(
       ([input]) => input.method === "POST"
     )?.[0];
@@ -1972,8 +1982,8 @@ describe("Workspace credential and signed workflows", () => {
     });
     expect(runJobCreate).not.toHaveBeenCalled();
     const unload = new Event("beforeunload", { cancelable: true });
-    expect(window.dispatchEvent(unload)).toBe(true);
-    expect(unload.defaultPrevented).toBe(false);
+    expect(window.dispatchEvent(unload)).toBe(false);
+    expect(unload.defaultPrevented).toBe(true);
   });
 
   it("rejects a structural copy returned by an injected signer port", async () => {
@@ -2060,6 +2070,7 @@ describe("Workspace credential and signed workflows", () => {
     const retry = await screen.findByRole("button", {
       name: "Try same submission again"
     });
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
     signSigningMaterial.mockRejectedValueOnce(
       new Error("private retry signing failure")
     );

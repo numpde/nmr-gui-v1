@@ -15,6 +15,24 @@ import { stubFileTransfer } from "../helpers/file-transfer";
 vi.mock("../../../src/features/workspace/upload-archive", () => ({ archiveUpload: async (file: File) => file }));
 beforeEach(stubFileTransfer);
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+it("guards unsent Upload details until the form is closed", () => {
+  const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1,
+    principalRef: principalRef("principal:owner"), projectRef: projectRef("project:alpha") };
+  const commands = { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() };
+  const view = render(<ColumnUploadTransfer reportIssue={vi.fn()} onCancel={vi.fn()} state={createUploadTransferController().read()}
+    scope={scope} ready commands={commands} />);
+  expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
+  fireEvent.change(screen.getByLabelText("New Upload description"), { target: { value: "Unsent" } });
+  expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+  fireEvent.change(screen.getByLabelText("New Upload description"), { target: { value: "" } });
+  expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
+  fireEvent.change(screen.getByLabelText("Choose file to upload"), {
+    target: { files: [new File(["bytes"], "test.zip")] }
+  });
+  expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+  view.unmount();
+  expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
+});
 it("does not expose earlier Upload uncertainty in another account", () => {
   const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1,
     principalRef: principalRef("principal:owner"), projectRef: projectRef("project:alpha") };

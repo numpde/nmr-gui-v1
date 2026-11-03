@@ -1115,7 +1115,10 @@ export function Workspace({
     jobProviderSelectionHasTabLocalRecovery(jobProviderSelection) ||
     jobProviderSelectionRecoveryState !== null;
   const armTabLocalRecovery = useTabLocalRecoveryGuard(
-    tabLocalMutationRecovery
+    tabLocalMutationRecovery ||
+    (jobCreate.tag !== "committed" && (jobCreateDraft(jobCreate).description !== "" || jobCreateDraft(jobCreate).specification !== "")) ||
+    credentialSession.importWorkflow.status === "importing" ||
+    (credentialSession.importWorkflow.status === "editing" && credentialSession.importWorkflow.draft !== "")
   );
   const jobUploadSetCoordinator = createJobUploadSetCoordinator({
     controller: jobUploadSetController, signedRequests, preparer: signedRequestPreparer,

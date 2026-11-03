@@ -1,0 +1,16 @@
+Unsent description recovery
+===========================
+
+Job and Upload description edits are retained in the current tab when the user
+changes selection. Reloading or closing the tab still discards those edits
+without a browser warning.
+
+A warning based only on the retained-draft count is insufficient: a Job or
+Upload can be deleted, or become unavailable, while its draft remains in the
+map. The user would then have no way to reopen or discard that draft and the
+warning would remain active indefinitely.
+
+Complete this by making retained description drafts reachable and discardable
+even when their resource is unavailable, then include them in unload
+protection. Verify multiple drafts, switching resources and accounts, deletion,
+remote unavailability, saving, and explicit discard.
