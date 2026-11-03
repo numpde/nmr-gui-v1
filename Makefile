@@ -1130,6 +1130,7 @@ _messages/inventory:
 
 _tests/repo-checks:
 	python3 -I -B tests/system/api-fixture.py check
+	bash tests/integration/test-api-fixture-contract.sh
 	python3 -I -B tests/integration/api-fixture-import-proof.py
 	@$(ENSURE_NPM_DEPS_IMAGE); \
 	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks; \
@@ -1156,6 +1157,7 @@ tests/signed-job-lifecycle:
 .PHONY: tests/signed-upload-lifecycle _tests/signed-upload-lifecycle tests/api-fixture/check
 tests/api-fixture/check:
 	python3 -I -B tests/system/api-fixture.py check
+	bash tests/integration/test-api-fixture-contract.sh
 
 tests/signed-upload-lifecycle:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/signed-upload-lifecycle)

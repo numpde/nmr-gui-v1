@@ -34,6 +34,9 @@ fi
 gui_commit="$(git -C "$repo_root" rev-parse --verify HEAD)"
 temporary=
 oneoff_receipts=
+api_helper_receipts=
+selected_docker_id=
+api_contract_admitted=0
 authority="nmr-lifecycle.test:8443"
 origin="https://$authority"
 status=0
@@ -44,20 +47,33 @@ api_cleanup_required=0
 browser_cleanup_required=0
 
 api_make() {
-  if ! env -u NMR_GUI_DOCKER_ENDPOINT_ID \
-    python3 -I -B "$repo_root/docker/operations/with-local-docker-lock.py" \
-      --context "$docker_context" --admit-endpoint -- \
-      sh -c '[ "$NMR_GUI_DOCKER_ENDPOINT_ID" = "$1" ]' sh "$NMR_GUI_DOCKER_ENDPOINT_ID"; then
-    printf '%s\n' 'API Docker context does not resolve to the pinned GUI endpoint.' >&2
-    return 2
-  fi
   DOCKER_CONTEXT="$docker_context" \
+  NMR_API_EXPECTED_DOCKER_ENDPOINT="$selected_docker_host" \
+  NMR_API_EXPECTED_DOCKER_ID="$selected_docker_id" \
+  NMR_API_HELPER_RECEIPTS_DIR="$api_helper_receipts" \
   NMR_TOPOLOGY=dev-local \
   NMR_API_EDGE_NETWORK="$network" \
-  NMR_API_EDGE_TRAEFIK_IPV4="$proxy_ipv4" \
+  NMR_API_EDGE_TRAEFIK_IPV4="${proxy_ipv4:-}" \
   NMR_API_CANONICAL_AUTHORITY="$authority" \
   NMR_API_PROVIDER_INGRESS=enabled \
   make --no-print-directory -C "$api_repo" "$@"
+}
+
+api_retired() {
+  api_status="$(DOCKER_CONTEXT="$docker_context" \
+    NMR_API_EXPECTED_DOCKER_ENDPOINT="$selected_docker_host" \
+    NMR_API_EXPECTED_DOCKER_ID="$selected_docker_id" \
+    NMR_API_HELPER_RECEIPTS_DIR="$api_helper_receipts" \
+    bash "$api_repo/tools/dkr" --coordinator-status)" || return 1
+  printf '%s\n' "$api_status" | python3 -I -B -c '
+import json, sys
+try:
+    status = json.load(sys.stdin)
+    assert status == {"contract": "nmr.api.coordinator.v1", "state": "retired", "receipts": 0}
+    assert type(status["receipts"]) is int
+except (ValueError, AssertionError):
+    sys.exit(1)
+'
 }
 
 api_tools() {
@@ -93,11 +109,13 @@ cleanup() {
   trap - EXIT
   trap '' INT TERM
   retired=1
-  if [ -n "$oneoff_receipts" ]; then
-    if ! outstanding_receipt="$(find "$oneoff_receipts" -mindepth 1 -print -quit)" || [ -n "$outstanding_receipt" ]; then
-      printf '%s\n' "Signed lifecycle one-off retirement is unconfirmed: $oneoff_receipts" >&2
-      retired=0
-    fi
+  if [ -n "$oneoff_receipts" ] && { ! outstanding_receipt="$(find "$oneoff_receipts" -mindepth 1 -print -quit)" || [ -n "$outstanding_receipt" ]; }; then
+    printf '%s\n' "Signed lifecycle one-off retirement is unconfirmed: $oneoff_receipts" >&2
+    retired=0
+  fi
+  if [ "$api_contract_admitted" -eq 1 ] && ! api_retired; then
+    printf '%s\n' "API helper retirement is unconfirmed: $api_helper_receipts" >&2
+    retired=0
   fi
   if [ "$body_status" -ne 0 ] && [ "$browser_cleanup_required" -eq 1 ]; then
     lifecycle_compose logs gateway web >&2 || true
@@ -108,6 +126,10 @@ cleanup() {
   fi
   if [ "$retired" -eq 1 ] && [ "$api_cleanup_required" -eq 1 ]; then
     api_make integration/dev-local/down >/dev/null 2>&1 || retired=0
+    if ! api_retired; then
+      printf '%s\n' "API helper retirement is unconfirmed: $api_helper_receipts" >&2
+      retired=0
+    fi
     DOCKER_HOST="$selected_docker_host" bash "$repo_root/docker/operations/assert-compose-project-retired.sh" "$api_project" || retired=0
   fi
   if [ "$retired" -eq 1 ] && [ "$api_cleanup_required" -eq 1 ]; then
@@ -157,8 +179,9 @@ if [ "$pending_signal" -ne 0 ]; then exit "$pending_signal"; fi
 api_repo="$temporary/api"
 tls_dir="$temporary/tls"
 credential_fixture_dir="$temporary/browser-credentials"
-mkdir -p "$temporary/one-off-receipts"
+mkdir -m 700 "$temporary/one-off-receipts" "$temporary/api-helper-receipts"
 oneoff_receipts="$temporary/one-off-receipts"
+api_helper_receipts="$temporary/api-helper-receipts"
 run_id="$(basename "$temporary" | tr '[:upper:].' '[:lower:]-')-$$"
 network="nmr-gui-signed-lifecycle-$run_id"
 api_project="nmr-gui-signed-lifecycle-api-$run_id"
@@ -174,6 +197,17 @@ else
   api_input=fixture
   api_commit="$(python3 -I -B "$repo_root/tests/system/api-fixture.py" extract "$api_repo")"
 fi
+if ! coordinator_contract="$(DOCKER_CONTEXT="$docker_context" bash "$api_repo/tools/dkr" --coordinator-contract)" || \
+  [ "$coordinator_contract" != '{"contract":"nmr.api.coordinator.v1"}' ]; then
+  printf '%s\n' 'API source does not support the required coordinator cleanup contract.' >&2
+  exit 2
+fi
+selected_docker_id="$(DOCKER_HOST="$selected_docker_host" docker info --format '{{.ID}}')"
+if [ -z "$selected_docker_id" ]; then
+  printf '%s\n' 'Cannot identify the selected Docker engine for the API lifecycle.' >&2
+  exit 2
+fi
+api_contract_admitted=1
 gui_image_id="$(DOCKER_HOST="$selected_docker_host" docker image inspect "$WEB_IMAGE" --format '{{.Id}}')"
 printf '%s\n' "GUI checkout at harness start $gui_commit; test image $gui_image_id; upstream API $api_input $api_commit"
 git -C "$api_repo" init --quiet --initial-branch=main
@@ -218,6 +252,7 @@ git -C "$api_repo" \
 api_projection_commit="$(git -C "$api_repo" rev-parse --verify HEAD)"
 printf '%s\n' "Disposable API projection $api_projection_commit from upstream $api_input $api_commit; runtime image ${api_project}-runtime:local"
 
+api_make host-tools/prepare
 network_create_attempted=1
 network_id="$(DOCKER_HOST="$selected_docker_host" docker network create "$network")"
 

@@ -35,8 +35,10 @@ Implemented
 * Harness-authored API and browser Compose one-offs use the shared container
   owner and keep their receipts inside the lifecycle workspace. Unconfirmed
   receipts block dependent teardown. Harness Docker calls use the selected
-  pinned endpoint; API Make's separately selected context is checked against
-  that endpoint before each API operation.
+  pinned endpoint. API Make verifies the expected socket and daemon ID during
+  its own admission and owns receipts for nested helpers, builds, SDK probes,
+  and host-tool preparation. The GUI requires API-owned retired status before
+  and after API teardown. The fixture is pinned to API commit baad257e.
 
 Verified on nmr-app: the dependency image build, dependency-version checks,
 web runtime smoke target, selected policy tests and cleanup fault fixtures.
@@ -48,11 +50,12 @@ six existing GUI policy failures after the cleanup-specific tests passed.
 Remaining work
 --------------
 
-* The API Make lane resolves its context again after the harness checks it;
-  context mutation between those admissions is not excluded. API-owned nested
-  one-offs are not covered by the GUI runner's receipts. Signed lifecycle
-  project ownership is not admitted before teardown, and interrupted network
-  creation retains evidence without automatic recovery.
+* API coordinator receipts retain inputs on uncertain helper/build outcomes;
+  they do not yet provide automatic reconciliation. API retired status covers
+  its helper operations, not its service project; project teardown and
+  retirement remain separate requirements. Signed lifecycle project ownership
+  is not admitted before teardown, and interrupted network creation retains
+  evidence without automatic recovery.
 * The image-build guards retain evidence on uncertain outcomes, but do not
   yet recover automatically after daemon-side work retires. Focused fault and
   signal tests for both build recipes are still needed. A client exit or a
