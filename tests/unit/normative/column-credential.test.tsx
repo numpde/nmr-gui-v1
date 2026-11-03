@@ -129,6 +129,7 @@ describe("ColumnCredential", () => {
     const file = new File(["{}"], "credential.json", { type: "application/json" });
     fireEvent.change(fileInput, { target: { files: [file] } });
     expect(commands.selectFile).toHaveBeenCalledWith(file);
+    rememberedUser.focus();
     fireEvent.click(rememberedUser);
     expect(commands.loadProjectsForCredential).toHaveBeenCalledOnce();
     expect(onProjectsRevealRequested).not.toHaveBeenCalled();

@@ -45,6 +45,28 @@ function installCredential() {
 }
 
 describe("CredentialSessionController", () => {
+  it("retains an unfinished import when selecting another remembered credential", () => {
+    const { controller } = installCredential();
+    controller.openImport();
+    controller.editImportDraft("unfinished credential");
+    const other = { ...imported("principal:user:other"), credentialId: "credential:user:other" };
+
+    expect(controller.selectRememberedCredential(other)?.credential?.principalRef)
+      .toBe("principal:user:other");
+    expect(controller.read().importWorkflow).toEqual({
+      status: "editing", draft: "unfinished credential"
+    });
+  });
+
+  it("closes an empty import when selecting another remembered credential", () => {
+    const { controller } = installCredential();
+    controller.openImport();
+    const other = { ...imported("principal:user:other"), credentialId: "credential:user:other" };
+
+    controller.selectRememberedCredential(other);
+    expect(controller.read().importWorkflow).toEqual({ status: "closed" });
+  });
+
   it("starts with one empty open import session", () => {
     const controller = createCredentialSessionController();
     expect(controller.read()).toEqual({

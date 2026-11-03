@@ -106,7 +106,8 @@ export const ColumnCredential = forwardRef<
               );
               if (!projectLoadAccepted) return;
               if (!selected && importOpen) {
-                requestFocus("replace");
+                requestFocus(workflow.status === "editing" && workflow.draft !== ""
+                  ? "paste" : "replace");
               } else {
                 onProjectsRevealRequested();
               }

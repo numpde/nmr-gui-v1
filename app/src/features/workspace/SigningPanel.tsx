@@ -223,7 +223,8 @@ export const SigningPanel = forwardRef<
                         selectedRememberedCredential.credentialId,
                         selectedRememberedCredential.publicKeyFingerprint
                       );
-                      if (selected) requestFocus("replace");
+                      if (selected) requestFocus(importOpen && credentialJsonDraft !== ""
+                        ? "paste" : "replace");
                     }
                   }}
                 />

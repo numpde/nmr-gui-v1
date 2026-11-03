@@ -295,7 +295,10 @@ export function createCredentialSessionController(
     state.publish(Object.freeze({
       credential,
       revision,
-      importWorkflow: { status: "closed" as const }
+      importWorkflow: current.importWorkflow.status === "editing" &&
+        current.importWorkflow.draft !== ""
+        ? current.importWorkflow
+        : { status: "closed" as const }
     }));
     return change;
   };

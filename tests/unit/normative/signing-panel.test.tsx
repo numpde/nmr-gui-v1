@@ -88,6 +88,23 @@ function panelActions(
 afterEach(cleanup);
 
 describe("SigningPanel", () => {
+  it("returns focus to an unfinished import after selecting a remembered user", () => {
+    const useRemembered = vi.fn(() => true);
+    const otherFingerprint = `${"B".repeat(42)}A`;
+    if (!isEd25519PublicKeyFingerprint(otherFingerprint)) throw new Error("Invalid fingerprint fixture.");
+    render(<SigningPanel
+      model={panelModel({
+        importOpen: true,
+        credentialJsonDraft: "unfinished credential",
+        rememberedCredentials: [{ ...credential, principalRef: principalRef("principal:user:other"), publicKeyFingerprint: otherFingerprint }]
+      })}
+      actions={panelActions({ onUseRememberedCredential: useRemembered })}
+    />);
+    fireEvent.click(screen.getByRole("button", { name: "Use" }));
+    expect(useRemembered).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(screen.getByLabelText("Use a credential"));
+  });
+
   it.each([true, false])("preserves page focus on mount with importOpen=%s", (importOpen) => {
     const initialFocus = document.activeElement;
     render(<SigningPanel
