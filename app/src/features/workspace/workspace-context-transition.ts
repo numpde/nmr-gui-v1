@@ -93,7 +93,6 @@ const REQUEST_TRANSITION_MATRIX = {
     "job-create": { kind: "affected-when-job-create-can-change-scope", order: 10 },
     "execution-attempt-list": { kind: "affected", order: 11 },
     "result-list": { kind: "affected", order: 12 },
-    "result-read": { kind: "affected", order: 13 }
   },
   "job-change": {
     "project-usage": { kind: "preserve" },
@@ -120,7 +119,6 @@ const REQUEST_TRANSITION_MATRIX = {
     "job-create": { kind: "preserve" },
     "execution-attempt-list": { kind: "affected-on-selected-job-target-change", order: 6 },
     "result-list": { kind: "affected-on-selected-job-target-change", order: 7 },
-    "result-read": { kind: "affected-on-selected-job-target-change", order: 8 }
   },
   "job-identity-conflict": {
     "project-usage": { kind: "preserve" },
@@ -147,7 +145,6 @@ const REQUEST_TRANSITION_MATRIX = {
     "job-create": { kind: "preserve" },
     "execution-attempt-list": { kind: "affected", order: 2 },
     "result-list": { kind: "affected", order: 3 },
-    "result-read": { kind: "affected", order: 4 }
   }
 } as const satisfies Readonly<Record<SelectiveWorkspaceContextTransition, Readonly<Record<SignedRequestOwner, TransitionEffect>>> >;
 

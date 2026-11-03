@@ -63,7 +63,7 @@ function checkPorts(ports: ExecutionAttemptReadCoordinatorPorts): void {
   // @ts-expect-error Subscription remains controller-hook authority.
   void ports.controller.subscribe;
   // @ts-expect-error AnalysisResult operations are not part of this controller.
-  void ports.controller.beginResultReadRef;
+  void ports.controller.beginListRead;
   // @ts-expect-error Only bodyless GET signing is available.
   void ports.signedRequestPreparer.json;
   // @ts-expect-error Bodyless PUT signing is unavailable.

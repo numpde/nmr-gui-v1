@@ -425,7 +425,6 @@ describe("ColumnWorkspace", () => {
             cursorHistory: [],
             nextCursor: null
           },
-          read: { status: "idle" }
         }
       }
     } as unknown as WorkspaceSnapshot;

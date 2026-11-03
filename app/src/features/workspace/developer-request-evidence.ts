@@ -5,7 +5,6 @@ import type { UploadListResult } from "../../api/upload-list";
 import type { AnalysisKindListResult } from "../../api/analysis-kind-list";
 import type { AnalysisProviderListResult } from "../../api/analysis-provider-list";
 import type { JobAnalysisResultListResult } from "../../api/job-analysis-result-list";
-import type { JobAnalysisResultReadResult } from "../../api/job-analysis-result-read";
 import type { JobCancellationResult } from "../../api/job-cancellation";
 import type { JobCreateResult } from "../../api/job-create";
 import type { JobDescriptionUpdateResult } from "../../api/job-description-update";
@@ -323,8 +322,7 @@ export function developerSnapshotFromResult(
     | JobReadResult
     | JobProviderSelectionReadResult
     | JobExecutionAttemptListResult
-    | JobAnalysisResultListResult
-    | JobAnalysisResultReadResult,
+    | JobAnalysisResultListResult,
   secrets: readonly string[] = []
 ): Pick<DeveloperSnapshot, "outcome"> {
   if (result.status === "network-error" || result.status === "timeout") {
@@ -401,8 +399,7 @@ export function developerSnapshotFromReadUpdate(
     | JobReadResult
     | JobProviderSelectionReadResult
     | JobExecutionAttemptListResult
-    | JobAnalysisResultListResult
-    | JobAnalysisResultReadResult,
+    | JobAnalysisResultListResult,
   rejection: ReadRejection | null,
   secrets: readonly string[]
 ): Pick<DeveloperSnapshot, "outcome"> {

@@ -125,7 +125,6 @@ describe("workspace context transition planning", () => {
       "job-create",
       "execution-attempt-list",
       "result-list",
-      "result-read",
       "upload-list",
       "upload-transfer",
       "job-upload-set-read",
@@ -268,7 +267,6 @@ describe("workspace context transition planning", () => {
       "job-state-update",
       "execution-attempt-list",
       "result-list",
-      "result-read",
       "job-upload-set-read",
       "job-upload-set-replace"
     ]);
@@ -313,7 +311,6 @@ describe("workspace context transition planning", () => {
       "job-state-update",
       "execution-attempt-list",
       "result-list",
-      "result-read",
       "job-upload-set-read",
       "job-upload-set-replace"
     ]);

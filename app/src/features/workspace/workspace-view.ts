@@ -13,7 +13,6 @@ import type { ForwardRefExoticComponent, RefAttributes } from "react";
 
 
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
-import type { AnalysisResultRef } from "../../api/analysis-result-ref";
 import type { JobRef } from "../../api/job-ref";
 import type { JobListItem } from "../../api/job-list";
 import type { PrincipalRef } from "../../api/principal-ref";
@@ -318,8 +317,6 @@ export type WorkspaceCommands = Readonly<{
   analysisResults: Readonly<{
     refresh: () => void;
     continue: () => void;
-    open: (ref: AnalysisResultRef) => void;
-    retryRead: () => void;
   }>;
 }>;
 

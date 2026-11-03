@@ -74,12 +74,12 @@ describe("signed request lifetime registry", () => {
     const registry = createRequestLifetimeRegistry();
     const jobList = registry.begin("job-list");
     const resultList = registry.begin("result-list");
-    const resultRead = registry.begin("result-read");
+    const attempts = registry.begin("execution-attempt-list");
 
-    registry.cancelMany(["job-list", "result-read"]);
+    registry.cancelMany(["job-list", "execution-attempt-list"]);
 
     expect(jobList.signal.aborted).toBe(true);
-    expect(resultRead.signal.aborted).toBe(true);
+    expect(attempts.signal.aborted).toBe(true);
     expect(resultList.signal.aborted).toBe(false);
     expect(registry.isCurrent(resultList)).toBe(true);
   });
@@ -87,15 +87,15 @@ describe("signed request lifetime registry", () => {
   it("stops a cancellation batch when an abort changes its scope", () => {
     const registry = createRequestLifetimeRegistry();
     const first = registry.begin("job-list");
-    registry.begin("result-read");
+    registry.begin("result-list");
     let current = true;
     let replacement: ReturnType<typeof registry.begin> | undefined;
     first.signal.addEventListener("abort", () => {
       current = false;
-      replacement = registry.begin("result-read");
+      replacement = registry.begin("result-list");
     });
 
-    registry.cancelMany(["job-list", "result-read"], () => current);
+    registry.cancelMany(["job-list", "result-list"], () => current);
 
     expect(replacement?.signal.aborted).toBe(false);
     expect(replacement && registry.isCurrent(replacement)).toBe(true);

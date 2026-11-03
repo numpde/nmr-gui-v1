@@ -10,19 +10,12 @@ import { describe, expect, it } from "vitest";
 import {
   JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID
 } from "../../../src/api/job-analysis-result-list";
-import {
-  JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID
-} from "../../../src/api/job-analysis-result-read";
 import type { AnalysisResultListItem } from "../../../src/api/job-analysis-result-list";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import {
-  admitAnalysisResultRead,
   analysisResultPageTarget,
   analysisResultListUpdateFromResult,
-  analysisResultReadStateFromResult,
-  analysisResultReadRetryTarget,
-  analysisResultReadTarget,
   type AnalysisResultListState
 } from "../../../src/features/workspace/analysis-result-state";
 import { admitReadTarget } from "../../../src/features/workspace/page-target";
@@ -35,7 +28,6 @@ import {
 import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
 import { testAnalysisResultListCursor } from "../helpers/list-cursor-token";
 import { testResultSchemaId } from "../helpers/result-schema-id";
-import { testCanonicalBase64 } from "../helpers/canonical-base64";
 
 const PROJECT_SCOPE = {
   apiOrigin: "https://api.example.test",
@@ -116,52 +108,7 @@ describe("AnalysisResult Job authority", () => {
     }, false, sameJobRequestScope)).toBeUndefined();
   });
 
-  it("reissues canonical retained metadata under exact live Job scope", () => {
-    const target = analysisResultReadTarget(state(), { ...ITEM })!;
-    expect(target).toEqual({ scope: JOB_SCOPE, item: ITEM });
-    expect(admitAnalysisResultRead(
-      state(),
-      JOB_SCOPE,
-      { status: "idle" },
-      target
-    )).toEqual(target);
-    expect(admitAnalysisResultRead(state(), {
-      ...JOB_SCOPE,
-      projectRef: projectRef("project:other")
-    }, { status: "idle" }, target)).toBeUndefined();
-    expect(admitAnalysisResultRead(state(), JOB_SCOPE, { status: "idle" }, {
-      scope: JOB_SCOPE,
-      item: {
-        ...ITEM,
-        resultFingerprint: requireSha256Fingerprint(
-          "different fingerprint",
-          `sha256:${"c".repeat(64)}`
-        )
-      }
-    })).toBeUndefined();
-    expect(admitAnalysisResultRead(state(), JOB_SCOPE, { status: "idle" }, {
-      scope: JOB_SCOPE,
-      item: {
-        ...ITEM,
-        executionAttemptRef: executionAttemptRef(
-          `execution_attempt:sha256:${"d".repeat(64)}`
-        )
-      }
-    })).toBeUndefined();
-    expect(admitAnalysisResultRead(state(), JOB_SCOPE, {
-      status: "running",
-      ...JOB_SCOPE,
-      analysisResultRef: ITEM.analysisResultRef
-    }, target)).toBeUndefined();
-    expect(analysisResultReadRetryTarget(state(), {
-      status: "error",
-      ...JOB_SCOPE,
-      item: ITEM,
-      message: "Read failed."
-    })).toEqual(target);
-  });
-
-  it("does not issue reads from replacement-refresh evidence", () => {
+  it("does not issue a continuation from a running refresh", () => {
     const running = {
       status: "running",
       ...JOB_SCOPE,
@@ -169,7 +116,6 @@ describe("AnalysisResult Job authority", () => {
       cursorHistory: []
     } satisfies AnalysisResultListState;
 
-    expect(analysisResultReadTarget(running, ITEM)).toBeUndefined();
     expect(analysisResultPageTarget(running)).toBeUndefined();
   });
 
@@ -191,7 +137,6 @@ describe("AnalysisResult Job authority", () => {
     }, JOB_SCOPE, [ITEM], [], CURSOR);
     expect(update.state.status).toBe("error");
     expect(update.rejection?.cause).toBe("aggregation-conflict");
-    expect(analysisResultReadTarget(update.state, ITEM)).toBeUndefined();
   });
 
   it("rejects a success correlated to another Job", () => {
@@ -236,42 +181,4 @@ describe("AnalysisResult Job authority", () => {
     });
   });
 
-  it.each([
-    {
-      name: "execution attempt",
-      provenance: {
-        executionAttemptRef: executionAttemptRef(
-          `execution_attempt:sha256:${"d".repeat(64)}`
-        )
-      }
-    },
-    {
-      name: "provider",
-      provenance: { providerRef: providerRef("provider:other") }
-    }
-  ])("rejects read success with a different $name", ({ provenance }) => {
-    const update = analysisResultReadStateFromResult({
-      status: "success",
-      httpStatus: 200,
-      response: {
-        schemaId: JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
-        jobRef: JOB_REF,
-        analysisResultRef: ITEM.analysisResultRef,
-        executionAttemptRef: ITEM.executionAttemptRef,
-        providerRef: ITEM.providerRef,
-        resultSchemaId: ITEM.resultSchemaId,
-        resultFingerprint: ITEM.resultFingerprint,
-        resultByteLength: ITEM.resultByteLength,
-        createdAt: ITEM.createdAt,
-        canonicalResultBase64: testCanonicalBase64("eA=="),
-        ...provenance
-      }
-    }, JOB_SCOPE, ITEM);
-
-    expect(update.state).toMatchObject({
-      status: "error",
-      item: ITEM
-    });
-    expect(update.rejection?.cause).toBe("malformed-response");
-  });
 });

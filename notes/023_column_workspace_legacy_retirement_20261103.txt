@@ -74,3 +74,44 @@ Validation checkpoint
 - Repo checks reached the signed-lifecycle cleanup fixture, whose signal test
   refuses dirty production inputs before allocating its workspace. Rerun after
   committing this audited production slice; do not bypass its admission guard.
+
+Post-commit checks and final embedded-Result cleanup
+The committed-input repo check completed all shell cleanup fixtures and reached
+169 passed / seven findings: six unchanged baseline checks plus two messages
+reported together by the newly failing copy-ownership check. Remove the orphan
+Job no-selection message, and move the Attempt no-condition message beside its
+sole surviving ColumnExecutionAttempt renderer. Keep the same displayed text.
+
+The remaining embedded Result reader had no current view caller. Remove its
+state, admission/retry targets, controller methods, coordinator transport branch,
+view commands and request owner. The standalone viewer retains the API transport
+and byte/provenance checks. The workspace now owns only Result metadata. Preserve
+list reconciliation, cursor retry, stale-read ownership, scope, recency and record
+identity tests; change generic cancellation proofs to distinct live request owners.
+
+Browser aggregate: Chromium/Firefox description layout passes (2 tests). All
+30 depiction comparison checks pass, including dev/web equality in Chromium,
+Firefox and WebKit. Three unchanged molecular-filter browser scenarios time out;
+the failing step is not reported by that harness. This cleanup does not claim
+those scenarios passed or diagnose their cause. No PNG bytes changed.
+
+Final unit validation after the embedded reader deletion: typecheck passes;
+2820 tests pass and the same six unrelated failures remain. The 10 Result-list
+controller tests, six scope/authority tests and eight request-lifetime tests pass.
+Independent audit found no remaining list behavior regression; its distinct-owner
+cancellation correction and live negative-capability correction were incorporated.
+
+Final repository and browser validation
+- make tests/repo-checks DOCKER_CONTEXT=nmr-app: all maintained shell cleanup
+  fixtures and generated-contract checks complete; typecheck passes; 170 tests
+  pass with exactly the six previously recorded baseline failures. Copy ownership
+  is green after the two panel-removal corrections.
+- make tests/browser/startup DOCKER_CONTEXT=nmr-app: production build succeeds;
+  all four Chromium/Firefox route-startup checks pass.
+- The browser project has no remaining containers on nmr-app after validation.
+- Source search finds no remaining retired panel imports, configuration flags,
+  manual authentication commands, saved-copy-only methods, or embedded Result
+  read commands/state/request owner. Shared transport and presentation helpers
+  still used by the standalone viewer remain deliberately supported.
+- The six unit failures, six repository failures and three molecular-filter
+  browser timeouts above are the remaining validation gaps, not cleanup success.

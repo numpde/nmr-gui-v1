@@ -10,9 +10,6 @@ import { describe, expect, it } from "vitest";
 import {
   JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID
 } from "../../../src/api/job-analysis-result-list";
-import {
-  JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID
-} from "../../../src/api/job-analysis-result-read";
 import type { AnalysisResultListItem } from "../../../src/api/job-analysis-result-list";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
@@ -27,7 +24,6 @@ import type {
 import { jobRequestScope } from "../../../src/features/workspace/job-request-scope";
 import { pageTarget, refreshTarget } from "../../../src/features/workspace/page-target";
 import { testAnalysisResultListCursor } from "../helpers/list-cursor-token";
-import { testCanonicalBase64 } from "../helpers/canonical-base64";
 import { testResultSchemaId } from "../helpers/result-schema-id";
 
 const REFRESHED_AT = "2026-08-08T09:00:00Z";
@@ -70,8 +66,7 @@ function successfulState(): SuccessfulAnalysisResultState {
       results: [item],
       cursorHistory: [],
       nextCursor: cursor
-    },
-    read: { status: "idle" }
+    }
   };
 }
 
@@ -87,26 +82,6 @@ function listResult(
       jobRef: scope.jobRef,
       results,
       nextCursor
-    }
-  };
-}
-
-function readResult(overrides: Record<string, unknown> = {}) {
-  return {
-    status: "success" as const,
-    httpStatus: 200 as const,
-    response: {
-      schemaId: JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
-      jobRef: scope.jobRef,
-      analysisResultRef: item.analysisResultRef,
-      executionAttemptRef: item.executionAttemptRef,
-      providerRef: item.providerRef,
-      resultSchemaId: item.resultSchemaId,
-      resultFingerprint: item.resultFingerprint,
-      resultByteLength: item.resultByteLength,
-      createdAt: item.createdAt,
-      canonicalResultBase64: testCanonicalBase64("eA=="),
-      ...overrides
     }
   };
 }
@@ -128,56 +103,23 @@ describe("AnalysisResult controller", () => {
     expect(controller.read().list).not.toHaveProperty("lastRefreshedAt");
   });
 
-  it("admits a raw result reference from one current list snapshot", () => {
-    const controller = createAnalysisResultController(successfulState());
-    const attempt = controller.beginResultReadRef(scope, item.analysisResultRef);
-    expect(attempt).toBeDefined();
-    expect(Object.keys(attempt!)).toEqual(["item", "running"]);
-    expect(attempt?.item).toBe(item);
-    expect(controller.read().read).toBe(attempt?.running);
-    expect(controller.beginResultReadRef(scope, analysisResultRef(`analysis_result:sha256:${"d".repeat(64)}`))).toBeUndefined();
-  });
-
-  it("preserves an active result read through an unchanged list refresh", () => {
+  it("publishes one refresh start and records accepted refresh recency", () => {
     const controller = createAnalysisResultController(
       successfulState(),
       () => REFRESHED_AT
     );
-    const resultAttempt = controller.beginResultReadRef(
-      scope,
-      item.analysisResultRef
-    )!;
     let notifications = 0;
     controller.subscribe(() => notifications++);
 
     const start = controller.beginListRead(scope, refreshTarget(scope));
 
     expect(Object.keys(start!.attempt)).toEqual(["kind", "running"]);
-    expect(controller.ownsResultRead(resultAttempt)).toBe(true);
     expect(controller.read().list.status).toBe("running");
-    expect(controller.read().read).toBe(resultAttempt.running);
     expect(notifications).toBe(1);
     controller.completeListRead(start!.attempt, listResult());
     expect(controller.read().list).toMatchObject({
       lastRefreshedAt: REFRESHED_AT
     });
-  });
-
-  it("preserves the selected read during a continuation", () => {
-    const controller = createAnalysisResultController({
-      ...successfulState(),
-      read: {
-        status: "error",
-        ...scope,
-        item,
-        message: "retry"
-      }
-    });
-    const target = pageTarget(scope, cursor, [])!;
-
-    controller.beginListRead(scope, target);
-
-    expect(controller.read().read.status).toBe("error");
   });
 
   it("keeps stale list settlements inert", () => {
@@ -219,15 +161,11 @@ describe("AnalysisResult controller", () => {
     expect(controller.read().list).not.toHaveProperty("retryCursor");
   });
 
-  it("preserves pagination and clears read on continuation conflict", () => {
+  it("preserves pagination and retained results on continuation conflict", () => {
     const controller = createAnalysisResultController(successfulState());
     const first = controller.beginListRead(scope, refreshTarget(scope))!;
     controller.completeListRead(first.attempt, listResult([item], cursor));
     expect(controller.ownsListRead(first.attempt)).toBe(false);
-    const resultAttempt = controller.beginResultReadRef(
-      scope,
-      item.analysisResultRef
-    )!;
     const nextTarget = pageTarget(scope, cursor, [])!;
     const second = controller.beginListRead(scope, nextTarget)!;
     const conflicting = {
@@ -243,17 +181,11 @@ describe("AnalysisResult controller", () => {
     );
 
     expect(settlement?.rejection?.cause).toBe("aggregation-conflict");
-    expect(settlement?.resultReadInvalidated).toBe(true);
-    expect(controller.ownsResultRead(resultAttempt)).toBe(false);
-    expect(controller.read().list.status).toBe("error");
+    expect(controller.read().list).toMatchObject({ status: "error", results: [item], retryCursor: cursor });
   });
 
-  it("does not clear the selected read on an ordinary continuation failure", () => {
+  it("preserves results and the exact retry cursor on continuation failure", () => {
     const controller = createAnalysisResultController(successfulState());
-    const readAttempt = controller.beginResultReadRef(
-      scope,
-      item.analysisResultRef
-    )!;
     const listAttempt = controller.beginListRead(
       scope,
       pageTarget(scope, cursor, [])!
@@ -263,72 +195,12 @@ describe("AnalysisResult controller", () => {
       status: "error",
       message: "offline"
     });
-
-    expect(settlement?.resultReadInvalidated).toBe(false);
-    expect(controller.ownsResultRead(readAttempt)).toBe(true);
-  });
-
-  it("admits and settles the exact selected result item", () => {
-    const initial = successfulState();
-    const controller = createAnalysisResultController({
-      ...initial,
-      list: { ...initial.list, lastRefreshedAt: REFRESHED_AT }
-    });
-    const attempt = controller.beginResultReadRef(scope, item.analysisResultRef)!;
-    let notifications = 0;
-    controller.subscribe(() => notifications++);
-
-    const settlement = controller.completeResultRead(attempt, readResult());
-
     expect(settlement?.rejection).toBeNull();
-    expect(controller.read().read.status).toBe("success");
-    expect(controller.read().list).toMatchObject({
-      lastRefreshedAt: REFRESHED_AT
-    });
-    expect(controller.ownsResultRead(attempt)).toBe(false);
-    expect(notifications).toBe(1);
+    expect(controller.read().list).toMatchObject({ status: "error", results: [item], retryCursor: cursor });
+
   });
 
-  it("keeps stale result success and failure inert", () => {
-    const controller = createAnalysisResultController(successfulState());
-    const attempt = controller.beginResultReadRef(scope, item.analysisResultRef)!;
-    controller.reset();
-    let notifications = 0;
-    controller.subscribe(() => notifications++);
-
-    expect(controller.completeResultRead(attempt, readResult())).toBeUndefined();
-    expect(controller.completeResultRead(attempt, {
-      status: "error",
-      message: "stale"
-    })).toBeUndefined();
-    expect(notifications).toBe(0);
-  });
-
-  it("rejects a forged result attempt with the same running state", () => {
-    const controller = createAnalysisResultController(successfulState());
-    const attempt = controller.beginResultReadRef(scope, item.analysisResultRef)!;
-    const forged = Object.freeze({
-      ...attempt,
-      scope: { ...scope, credentialRevision: scope.credentialRevision + 1 }
-    });
-
-    expect(controller.completeResultRead(forged, readResult())).toBeUndefined();
-    expect(controller.ownsResultRead(attempt)).toBe(true);
-  });
-
-  it("reports mismatched result metadata as malformed response", () => {
-    const controller = createAnalysisResultController(successfulState());
-    const attempt = controller.beginResultReadRef(scope, item.analysisResultRef)!;
-
-    const settlement = controller.completeResultRead(attempt, readResult({
-      resultByteLength: item.resultByteLength + 1
-    }));
-
-    expect(settlement?.rejection?.cause).toBe("malformed-response");
-    expect(controller.read().read.status).toBe("error");
-  });
-
-  it("resets list and read in one publication", () => {
+  it("resets the list in one publication", () => {
     const controller = createAnalysisResultController(successfulState());
     let notifications = 0;
     controller.subscribe(() => notifications++);
@@ -337,7 +209,6 @@ describe("AnalysisResult controller", () => {
 
     expect(reset).toEqual({
       list: { status: "idle" },
-      read: { status: "idle" }
     });
     expect(notifications).toBe(1);
     expect("publish" in controller).toBe(false);
@@ -345,50 +216,33 @@ describe("AnalysisResult controller", () => {
   });
 });
 
-it("preserves accepted Result records and opened content through equal revalidation", () => {
+it("preserves accepted Result records through equal revalidation", () => {
   const initial = successfulState();
   const controller = createAnalysisResultController(initial);
-  const read = controller.beginResultReadRef(scope, item.analysisResultRef)!;
-  controller.completeResultRead(read, readResult());
-  const acceptedRead = controller.read().read;
   const refresh = controller.beginListRead(scope, refreshTarget(scope))!;
-  expect(controller.read().read).toBe(acceptedRead);
   controller.completeListRead(refresh.attempt, listResult([{ ...item }]));
-  expect(controller.read().read).toBe(acceptedRead);
   const list = controller.read().list;
   if (list.status === "idle") throw new Error("Expected accepted results.");
   expect(list.results).toBe(initial.list.results);
 });
-it("preserves an opened Result outside a refreshed partial window", () => {
-  const controller = createAnalysisResultController(successfulState());
-  const read = controller.beginResultReadRef(scope, item.analysisResultRef)!;
-  controller.completeResultRead(read, readResult());
-  const accepted = controller.read().read;
-  const refresh = controller.beginListRead(scope, refreshTarget(scope))!;
-  controller.completeListRead(refresh.attempt, listResult([], cursor));
-  expect(controller.read().read).toBe(accepted);
-});
 
-it("keeps an opened Result read when refreshed pagination is rejected", () => {
+it("retains accepted Results when refreshed pagination is rejected", () => {
   const controller = createAnalysisResultController(successfulState());
-  const opened = controller.beginResultReadRef(scope, item.analysisResultRef)!;
   const refresh = controller.beginListRead(scope, refreshTarget(scope))!;
   const settlement = controller.completeListRead(refresh.attempt, {
     status: "error", message: "Repeated page"
   }, { rejection: { cause: "aggregation-conflict", responseStatus: 200, message: "Repeated page" } });
-  expect(settlement?.resultReadInvalidated).toBe(false);
-  expect(controller.ownsResultRead(opened)).toBe(true);
+  expect(settlement?.rejection?.cause).toBe("aggregation-conflict");
+  expect(controller.read().list).toMatchObject({ status: "error", results: [item], cause: "aggregation-conflict" });
 });
 
-it("keeps accepted Result content when a different Job supplies conflicting metadata", () => {
+it("retains accepted Results when another Job supplies conflicting metadata", () => {
   const controller = createAnalysisResultController(successfulState());
-  const opened = controller.beginResultReadRef(scope, item.analysisResultRef)!;
   const refresh = controller.beginListRead(scope, refreshTarget(scope))!;
   const wrong = listResult([{ ...item, resultByteLength: item.resultByteLength + 1 }]);
   const settlement = controller.completeListRead(refresh.attempt, { ...wrong, response: {
     ...wrong.response, jobRef: requireJobRef("Other Job", "job:other")
   } });
-  expect(settlement?.rejection).not.toBeNull();
-  expect(settlement?.resultReadInvalidated).toBe(false);
-  expect(controller.ownsResultRead(opened)).toBe(true);
+  expect(settlement?.rejection?.cause).toBe("malformed-response");
+  expect(controller.read().list).toMatchObject({ status: "error", results: [item] });
 });

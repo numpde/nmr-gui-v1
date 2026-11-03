@@ -135,9 +135,9 @@ import { useJobDirectoryController } from "./use-job-directory-controller";
 import { jobDirectoryItemsForScope } from "./job-directory-controller";
 import { useAnalysisResultController } from "./use-analysis-result-controller";
 import {
-  createAnalysisResultReadCoordinator,
-  type AnalysisResultReadCoordinatorPorts
-} from "./coordinators/analysis-result-read-coordinator";
+  createAnalysisResultListCoordinator,
+  type AnalysisResultListCoordinatorPorts
+} from "./coordinators/analysis-result-list-coordinator";
 import {
   createExecutionAttemptReadCoordinator,
   type ExecutionAttemptReadCoordinatorPorts
@@ -746,7 +746,7 @@ export function Workspace({
   function refreshAnalysisResults(): Promise<void> {
     const activity = selectedJobReadActivity();
     if (activity.details || activity.uploads || activity.attempts) return Promise.resolve();
-    return analysisResultReadCoordinator.list.refresh();
+    return analysisResultListCoordinator.refresh();
   }
 
   const workspaceContextTransitionExecutor = createWorkspaceContextTransitionExecutor({
@@ -1308,35 +1308,26 @@ export function Workspace({
     applyJobSelectionChange: jobDirectoryConsequenceExecutor.applySelectionChange,
     observeJobSnapshot: jobStateUpdateController.observe
   } satisfies SelectedJobReadCoordinatorPorts);
-  const analysisResultReadCoordinator = createAnalysisResultReadCoordinator({
+  const analysisResultListCoordinator = createAnalysisResultListCoordinator({
     controller: {
       read: analysisResultController.read,
       beginListRead: analysisResultController.beginListRead,
       ownsListRead: analysisResultController.ownsListRead,
-      completeListRead: analysisResultController.completeListRead,
-      beginResultReadRef: analysisResultController.beginResultReadRef,
-      ownsResultRead: analysisResultController.ownsResultRead,
-      completeResultRead: analysisResultController.completeResultRead
+      completeListRead: analysisResultController.completeListRead
     },
     listRequests: {
       begin: () => signedRequests.begin("result-list"),
-      executeRead: (options) => signedRequests.executeRead(options)
-    },
-    resultRequests: {
-      cancelCurrent: () => signedRequests.cancel("result-read"),
-      begin: () => signedRequests.begin("result-read"),
       executeRead: (options) => signedRequests.executeRead(options)
     },
     signedRequestPreparer: {
       sign: (input) => signedRequestPreparer.get(input)
     },
     runJobAnalysisResultList: ports.runJobAnalysisResultList,
-    runJobAnalysisResultRead: ports.runJobAnalysisResultRead,
     readCredential: () => readCredentialSession().credential,
     readCurrentJobScope,
     readApiClient: () => apiClientRef.current,
     credentialIsUsable: credentialCanSign
-  } satisfies AnalysisResultReadCoordinatorPorts);
+  } satisfies AnalysisResultListCoordinatorPorts);
   const executionAttemptReadCoordinator =
     createExecutionAttemptReadCoordinator({
       controller: {
@@ -2300,10 +2291,8 @@ export function Workspace({
     analysisResults: {
       refresh: () => startManualSelectedJobRead(refreshAnalysisResults),
       continue: () => startManualSelectedJobRead(
-        analysisResultReadCoordinator.list.continue
+        analysisResultListCoordinator.continue
       ),
-      open: analysisResultReadCoordinator.result.open,
-      retryRead: analysisResultReadCoordinator.result.retry
     }
   };
   refreshCommands.current = workspaceCommands;

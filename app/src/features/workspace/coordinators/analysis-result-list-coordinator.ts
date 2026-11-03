@@ -7,12 +7,6 @@ import {
   type JobAnalysisResultListResult,
   type SignedJobAnalysisResultListRequest
 } from "../../../api/job-analysis-result-list";
-import {
-  buildJobAnalysisResultReadUrl,
-  type JobAnalysisResultReadResult,
-  type SignedJobAnalysisResultReadRequest
-} from "../../../api/job-analysis-result-read";
-import type { AnalysisResultRef } from "../../../api/analysis-result-ref";
 import type { Rfc9421SignedRequest } from "../../../auth/rfc9421-signing";
 import type { AdmittedSigningCredential } from "../credential-session-controller";
 import { developerSnapshotFromReadUpdate, developerSnapshotFromResult } from "../developer-request-evidence";
@@ -25,11 +19,9 @@ import type {
 } from "../analysis-result-controller";
 import {
   analysisResultPageTarget,
-  analysisResultReadRetryTarget,
   type AnalysisResultListReadTarget
 } from "../analysis-result-state";
 import {
-  jobRequestScope,
   type JobRequestScope
 } from "../job-request-scope";
 import { refreshTarget } from "../page-target";
@@ -44,46 +36,25 @@ import type {
 type AnalysisResultListRunner = (
   request: SignedJobAnalysisResultListRequest
 ) => Promise<JobAnalysisResultListResult>;
-type AnalysisResultReadRunner = (
-  request: SignedJobAnalysisResultReadRequest
-) => Promise<JobAnalysisResultReadResult>;
-
 type AnalysisResultListRequestRun = SignedRequestRun<"result-list">;
-type AnalysisResultDetailRequestRun = SignedRequestRun<"result-read">;
 
-export type AnalysisResultReadCoordinator = Readonly<{
-  list: Readonly<{
-    refresh: () => Promise<void>;
-    continue: () => Promise<void>;
-  }>;
-  result: Readonly<{
-    open: (analysisResultRef: AnalysisResultRef) => void;
-    retry: () => void;
-  }>;
+export type AnalysisResultListCoordinator = Readonly<{
+  refresh: () => Promise<void>;
+  continue: () => Promise<void>;
 }>;
 
-export type AnalysisResultReadCoordinatorPorts = Readonly<{
+export type AnalysisResultListCoordinatorPorts = Readonly<{
   controller: Pick<
     AnalysisResultController,
     | "read"
     | "beginListRead"
     | "ownsListRead"
     | "completeListRead"
-    | "beginResultReadRef"
-    | "ownsResultRead"
-    | "completeResultRead"
   >;
   listRequests: Readonly<{
     begin: () => AnalysisResultListRequestRun;
     executeRead: (
       options: SignedReadOptions<"result-list", JobAnalysisResultListResult>
-    ) => Promise<void>;
-  }>;
-  resultRequests: Readonly<{
-    cancelCurrent: () => void;
-    begin: () => AnalysisResultDetailRequestRun;
-    executeRead: (
-      options: SignedReadOptions<"result-read", JobAnalysisResultReadResult>
     ) => Promise<void>;
   }>;
   signedRequestPreparer: Readonly<{
@@ -92,7 +63,6 @@ export type AnalysisResultReadCoordinatorPorts = Readonly<{
     ) => Promise<Rfc9421SignedRequest<"GET", undefined>>;
   }>;
   runJobAnalysisResultList: AnalysisResultListRunner;
-  runJobAnalysisResultRead: AnalysisResultReadRunner;
   readCredential: () => AdmittedSigningCredential | null;
   readCurrentJobScope: () => JobRequestScope | undefined;
   readApiClient: () => ApiClient;
@@ -102,9 +72,9 @@ export type AnalysisResultReadCoordinatorPorts = Readonly<{
   ) => boolean;
 }>;
 
-export function createAnalysisResultReadCoordinator(
-  ports: AnalysisResultReadCoordinatorPorts
-): AnalysisResultReadCoordinator {
+export function createAnalysisResultListCoordinator(
+  ports: AnalysisResultListCoordinatorPorts
+): AnalysisResultListCoordinator {
   function startList(
     target: AnalysisResultListReadTarget
   ): Promise<void> {
@@ -180,7 +150,6 @@ export function createAnalysisResultReadCoordinator(
         if (update === undefined) {
           throw new Error("AnalysisResult-list success lost its active read attempt.");
         }
-        if (update.resultReadInvalidated) ports.resultRequests.cancelCurrent();
         return developerSnapshotFromReadUpdate(
           incoming,
           update.rejection ?? pageRejection,
@@ -214,92 +183,5 @@ export function createAnalysisResultReadCoordinator(
     return target === undefined ? Promise.resolve() : startList(target);
   }
 
-  function open(analysisResultRef: AnalysisResultRef): void {
-    const scope = ports.readCurrentJobScope();
-    const credential = ports.readCredential();
-    const apiClient = ports.readApiClient();
-    if (
-      scope === undefined ||
-      credential === null ||
-      apiClient.origin !== scope.apiOrigin ||
-      !ports.credentialIsUsable(credential, apiClient.origin)
-    ) return;
-    const attempt = ports.controller.beginResultReadRef(scope, analysisResultRef);
-    if (attempt === undefined) return;
-    const attemptScope = jobRequestScope(
-      attempt.running,
-      attempt.running.jobRef
-    );
-    const request = ports.resultRequests.begin();
-    const renderSecrets = bodylessRequestRenderSecrets(
-      credential.credentialId,
-      [
-        attemptScope.jobRef,
-        attempt.item.analysisResultRef,
-        attempt.item.executionAttemptRef,
-        attempt.item.resultFingerprint
-      ]
-    );
-    void ports.resultRequests.executeRead({
-      request,
-      renderSecrets,
-      ownsRequest: () => ports.controller.ownsResultRead(attempt),
-      prepare: () => ports.signedRequestPreparer.sign({
-        credential,
-        url: buildJobAnalysisResultReadUrl(apiClient, {
-          jobRef: attemptScope.jobRef,
-          analysisResultRef: attempt.item.analysisResultRef
-        }),
-        expectedApiOrigin: attemptScope.apiOrigin
-      }),
-      invoke: (signedRequest, signal) => ports.runJobAnalysisResultRead(
-        { signedRequest, expectedApiOrigin: attemptScope.apiOrigin, signal }
-      ),
-      accept: (result, evidenceSecrets) => {
-        const update = ports.controller.completeResultRead(
-          attempt,
-          result.status === "success"
-            ? result
-            : {
-                status: "error",
-                message: redactedReadFailureMessage(result, evidenceSecrets)
-              }
-        );
-        if (update === undefined) {
-          throw new Error("AnalysisResult read lost its active read attempt.");
-        }
-        return developerSnapshotFromReadUpdate(
-          result,
-          update.rejection,
-          evidenceSecrets
-        );
-      },
-      fail: (phase, error) => {
-        const update = ports.controller.completeResultRead(attempt, {
-          status: "error",
-          message: phase === "preparation"
-            ? safeSignedActionError(error, "Selected result could not be read.")
-            : "Selected result could not be read."
-        });
-        if (update === undefined) {
-          throw new Error("AnalysisResult read failure lost its active read attempt.");
-        }
-      }
-    });
-  }
-
-  function retry(): void {
-    const current = ports.controller.read();
-    const target = analysisResultReadRetryTarget(current.list, current.read);
-    if (target !== undefined) open(target.item.analysisResultRef);
-  }
-
-  const coordinator = {
-    list: { refresh, continue: continueList },
-    result: { open, retry }
-  } as const;
-  return Object.freeze({
-    list: Object.freeze(coordinator.list),
-    result: Object.freeze(coordinator.result)
-  });
+  return Object.freeze({ refresh, continue: continueList });
 }

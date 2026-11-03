@@ -2,11 +2,6 @@ import type {
   AnalysisResultListItem,
   JobAnalysisResultListResult
 } from "../../api/job-analysis-result-list";
-import type {
-  JobAnalysisResultReadResult,
-  JobAnalysisResultReadSuccess
-} from "../../api/job-analysis-result-read";
-import type { AnalysisResultRef } from "../../api/analysis-result-ref";
 import type { AnalysisResultListCursorToken } from "../../api/list-cursor-token";
 import {
   advanceCursorHistory,
@@ -57,30 +52,9 @@ export type AnalysisResultListState =
       | AnalysisResultFailure
     ));
 
-export type AnalysisResultReadState =
-  | { status: "idle" }
-  | (JobRequestScope & {
-      status: "running";
-      analysisResultRef: AnalysisResultRef;
-    })
-  | (JobRequestScope & {
-      status: "success";
-      response: JobAnalysisResultReadSuccess;
-    })
-  | (JobRequestScope & {
-      status: "error";
-      item: AnalysisResultListItem;
-      message: string;
-  });
-
+/** The workspace owns Result metadata; byte loading belongs to the standalone viewer. */
 export type AnalysisResultState = Readonly<{
   list: AnalysisResultListState;
-  read: AnalysisResultReadState;
-}>;
-
-export type AnalysisResultReadTarget = Readonly<{
-  scope: JobRequestScope;
-  item: AnalysisResultListItem;
 }>;
 
 export type AnalysisResultPageTarget = PageTarget<
@@ -94,20 +68,8 @@ export type AnalysisResultListReadTarget = ReadTarget<
 type AnalysisResultListTransitionResult =
   | Extract<JobAnalysisResultListResult, { status: "success" }>
   | Readonly<{ status: "error"; message: string }>;
-type AnalysisResultReadTransitionResult =
-  | Extract<JobAnalysisResultReadResult, { status: "success" }>
-  | Readonly<{ status: "error"; message: string }>;
-
 export function analysisResultRequestScope(
   state: AnalysisResultListState
-): JobRequestScope | undefined {
-  return state.status === "idle"
-    ? undefined
-    : jobRequestScope(state, state.jobRef);
-}
-
-export function analysisResultReadRequestScope(
-  state: AnalysisResultReadState
 ): JobRequestScope | undefined {
   return state.status === "idle"
     ? undefined
@@ -126,53 +88,6 @@ export function analysisResultPageTarget(
     cursor,
     state.cursorHistory
   );
-}
-
-export function analysisResultReadTarget(
-  state: AnalysisResultListState,
-  item: AnalysisResultListItem
-): AnalysisResultReadTarget | undefined {
-  if (
-    state.status === "idle" ||
-    (state.status === "error" && state.cause !== "request-failure")
-  ) return undefined;
-  if (state.status === "running" && state.loadingCursor === undefined) {
-    return undefined;
-  }
-  const known = state.results.find((candidate) =>
-    sameAnalysisResultItem(candidate, item)
-  );
-  return known === undefined
-    ? undefined
-    : { scope: analysisResultRequestScope(state)!, item: known };
-}
-
-export function analysisResultReadRetryTarget(
-  listState: AnalysisResultListState,
-  readState: AnalysisResultReadState
-): AnalysisResultReadTarget | undefined {
-  if (readState.status !== "error") return undefined;
-  const published = analysisResultReadTarget(listState, readState.item);
-  const failedScope = jobRequestScope(readState, readState.jobRef);
-  return published !== undefined &&
-    sameJobRequestScope(published.scope, failedScope)
-      ? published
-      : undefined;
-}
-
-export function admitAnalysisResultRead(
-  state: AnalysisResultListState,
-  currentScope: JobRequestScope,
-  readState: AnalysisResultReadState,
-  candidate: AnalysisResultReadTarget
-): AnalysisResultReadTarget | undefined {
-  if (readState.status === "running") return undefined;
-  const published = analysisResultReadTarget(state, candidate.item);
-  return published !== undefined &&
-    sameJobRequestScope(published.scope, currentScope) &&
-    sameJobRequestScope(candidate.scope, published.scope)
-      ? published
-      : undefined;
 }
 
 export function sameAnalysisResultItem(
@@ -211,17 +126,6 @@ export function runningAnalysisResultList(
     results,
     cursorHistory,
     ...(cursor === undefined ? {} : { loadingCursor: cursor })
-  };
-}
-
-export function runningAnalysisResultRead(
-  scope: JobRequestScope,
-  item: AnalysisResultListItem
-): AnalysisResultReadState {
-  return {
-    status: "running",
-    ...scope,
-    analysisResultRef: item.analysisResultRef
   };
 }
 
@@ -324,54 +228,6 @@ export function analysisResultListUpdateFromResult(
     },
     rejection: null
   };
-}
-
-export function analysisResultReadStateFromResult(
-  result: AnalysisResultReadTransitionResult,
-  scope: JobRequestScope,
-  item: AnalysisResultListItem
-): ReadUpdate<AnalysisResultReadState> {
-  if (result.status !== "success") {
-    return {
-      state: { status: "error", ...scope, item, message: result.message },
-      rejection: null
-    };
-  }
-  if (!analysisResultReadMatches(result.response, scope, item)) {
-    const rejection = {
-      cause: "malformed-response" as const,
-      responseStatus: result.httpStatus,
-      message: "AnalysisResult response did not match the selected result."
-    };
-    return {
-      state: {
-        status: "error",
-        ...scope,
-        item,
-        message: rejection.message
-      },
-      rejection
-    };
-  }
-  return {
-    state: { status: "success", ...scope, response: result.response },
-    rejection: null
-  };
-}
-
-function analysisResultReadMatches(
-  response: JobAnalysisResultReadSuccess,
-  scope: JobRequestScope,
-  item: AnalysisResultListItem
-): boolean {
-  return response.jobRef === scope.jobRef &&
-    response.analysisResultRef === item.analysisResultRef &&
-    response.executionAttemptRef === item.executionAttemptRef &&
-    response.providerRef === item.providerRef &&
-    response.resultSchemaId === item.resultSchemaId &&
-    response.resultFingerprint === item.resultFingerprint &&
-    response.resultByteLength === item.resultByteLength &&
-    response.createdAt === item.createdAt;
 }
 
 function reconcileAnalysisResultItems(

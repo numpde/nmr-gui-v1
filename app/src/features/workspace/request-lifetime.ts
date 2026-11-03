@@ -24,7 +24,6 @@ export const SIGNED_REQUEST_OWNERS = Object.freeze([
   "job-create",
   "execution-attempt-list",
   "result-list",
-  "result-read"
 ] as const);
 
 export type SignedRequestOwner = (typeof SIGNED_REQUEST_OWNERS)[number];
@@ -54,7 +53,6 @@ const SIGNED_REQUEST_KIND = Object.freeze({
   "job-create": "mutation",
   "execution-attempt-list": "read",
   "result-list": "read",
-  "result-read": "read"
 } as const satisfies Readonly<Record<
   SignedRequestOwner,
   "read" | "mutation"
