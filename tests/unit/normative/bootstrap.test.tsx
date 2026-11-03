@@ -4,26 +4,34 @@ import { within } from "@testing-library/dom";
 import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { mountApplication } from "../../../src/bootstrap";
+import { mountColumnWorkspace } from "../../../src/column-bootstrap";
 import { testWorkspacePorts } from "../helpers/workspace-ports";
 
+const initialHref = window.location.href;
+const initialTitle = document.title;
+const browserPortsPath = "../../../src/features/workspace/browser-workspace-ports";
 const mountedRoots: Array<{ container: HTMLElement; root: Root }> = [];
 
 async function mount(): Promise<HTMLElement> {
   const container = document.createElement("div");
   document.body.append(container);
 
-  let root: Root;
-  await act(async () => {
-    root = mountApplication(container, testWorkspacePorts());
-  });
-  mountedRoots.push({ container, root: root! });
+  try {
+    await act(async () => {
+      const root = mountColumnWorkspace(container, testWorkspacePorts());
+      mountedRoots.push({ container, root });
+    });
+  } catch (cause) { container.remove(); throw cause; }
   return container;
 }
 
-describe("application bootstrap", () => {
+describe("current application bootstrap", () => {
   afterEach(async () => {
     delete window.__NMR_GUI_RUNTIME_CONFIG__;
+    window.history.replaceState(null, "", initialHref);
+    document.title = initialTitle;
+    vi.doUnmock(browserPortsPath);
+    vi.restoreAllMocks();
     for (const { container, root } of mountedRoots.splice(0)) {
       await act(async () => root.unmount());
       container.remove();
@@ -38,7 +46,7 @@ describe("application bootstrap", () => {
 
     const container = await mount();
 
-    expect(within(container).getByRole("heading", { name: "Workspace A" })).toBeTruthy();
+    expect(within(container).getByRole("main", { name: "Workspace" })).toBeTruthy();
   });
 
   it.each([
@@ -55,20 +63,27 @@ describe("application bootstrap", () => {
     }
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
-    const container = await mount();
+    const container = document.createElement("div");
+    document.body.append(container);
+    window.history.replaceState(null, "", "/v1b");
+    vi.doMock(browserPortsPath, () => ({ BROWSER_WORKSPACE_PORTS: testWorkspacePorts() }));
+    const { startApplication } = await import("../../../src/startup");
+    try {
+      await startApplication(container);
 
-    expect(
-      within(container).getByRole("heading", { name: "Workspace unavailable" })
-    ).toBeTruthy();
-    expect(within(container).getByRole("alert").textContent).toBe(
-      "Runtime configuration is missing or invalid. Contact the application operator."
-    );
-    expect(container.textContent).not.toContain("https://api.example.test/v1");
-    expect(consoleError).toHaveBeenCalledWith(
-      "Workspace runtime configuration is missing or invalid:",
-      runtimeConfig === undefined
-        ? "Missing runtime config."
-        : expect.stringContaining("nmrApiOrigin")
-    );
+      expect(
+        within(container).getByRole("heading", { name: "Workspace unavailable" })
+      ).toBeTruthy();
+      expect(within(container).getByRole("alert").textContent).toBe(
+        "The application could not complete startup, so the workspace was not opened."
+      );
+      expect(container.textContent).not.toContain("https://api.example.test/v1");
+      expect(consoleError).toHaveBeenCalledWith(
+        "Workspace application could not start:",
+        runtimeConfig === undefined
+          ? "Missing runtime config."
+          : expect.stringContaining("nmrApiOrigin")
+      );
+    } finally { container.remove(); }
   });
 });

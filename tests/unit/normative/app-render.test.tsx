@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { App } from "../../../src/App";
+import { ColumnWorkspaceApplication } from "../../../src/column-bootstrap";
 import { testWorkspacePorts } from "../helpers/workspace-ports";
 
 afterEach(() => {
@@ -10,21 +10,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("App skeleton", () => {
-  it("does not claim a commit for an unadmitted build", () => {
+describe("current workspace application", () => {
+  it("uses the admitted API origin for its About link", () => {
     render(
-      <App
+      <ColumnWorkspaceApplication
         runtimeConfig={{
-          nmrApiOrigin: "http://127.0.0.1:8000",
-          sourceCommit: null
+          nmrApiOrigin: "http://127.0.0.1:8000"
         }}
         workspacePorts={testWorkspacePorts()}
       />
     );
 
-    expect(
-      screen.getByText("Development build")
-    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "About" }));
     expect(screen.getByRole("link", { name: "About the NMR API (opens in a new tab)" }).getAttribute("href"))
       .toBe("http://127.0.0.1:8000/api/about/");

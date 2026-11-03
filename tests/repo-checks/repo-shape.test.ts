@@ -864,7 +864,6 @@ describe("repository shape", () => {
       )
     );
     expect(consoleCallers).toEqual([
-      "app/src/bootstrap.tsx",
       "app/src/startup.ts"
     ]);
     for (const consoleOwner of consoleCallers) {
@@ -936,9 +935,7 @@ describe("repository shape", () => {
         ).toContain(rootEntry);
       } else {
         expect([
-          "App.tsx",
           "about.ts",
-          "bootstrap.tsx",
           "column-bootstrap.tsx",
           "main.tsx",
           "result-viewer-bootstrap.tsx",

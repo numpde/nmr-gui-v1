@@ -1,7 +1,7 @@
 import { CredentialInvitationCard } from "./CredentialInvitationCard";
 import { NotificationQueue } from "../../ui/NotificationQueue";
-/** Owns the panel workspace page shell, visible panels, and presentation-only models. */
-import { forwardRef, useRef, type ReactNode } from "react";
+/** Provides the panel view still used by workspace behavior tests; production mounts the column view. */
+import { forwardRef, useRef } from "react";
 
 import "../../styles/app.css";
 
@@ -38,43 +38,11 @@ import { AuthenticationVerificationPanel } from "./AuthenticationVerificationPan
 import { SigningPanel } from "./SigningPanel";
 import { signingPanelModel } from "./signing-panel-model";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
-import { PreferenceControlDock } from "../../ui/PreferenceControlDock";
 import type {
   WorkspaceViewProps
 } from "./workspace-view";
 import type { CredentialImportViewHandle } from "./credential-import-view";
 import { CREDENTIAL_MESSAGES } from "./credential-presentation";
-import { APPLICATION_LABELS } from "../../ui/application-presentation";
-
-type PanelWorkspaceProps = Readonly<{
-  children: ReactNode;
-  sourceCommit: string | null;
-  apiOrigin: string;
-}>;
-
-export function PanelWorkspace({ children, sourceCommit, apiOrigin }: PanelWorkspaceProps) {
-  const shortCommit = sourceCommit === null ? null : sourceCommit.slice(0, 7);
-  return (
-    <div className="app-page">
-      <PreferenceControlDock apiOrigin={apiOrigin}>{null}</PreferenceControlDock>
-      <main className="app-shell" aria-labelledby="app-title">
-        <header className="app-header">
-          <h1 id="app-title" className="app-title">{APPLICATION_LABELS.panelWorkspace}</h1>
-        </header>
-        {children}
-      </main>
-      <footer className="app-footer" aria-label="Workspace information">
-        {shortCommit === null ? (
-          APPLICATION_LABELS.developmentBuild
-        ) : (
-          <>
-            Commit <code>{shortCommit}</code>
-          </>
-        )}
-      </footer>
-    </div>
-  );
-}
 
 export const PanelWorkspaceView = forwardRef<
   CredentialImportViewHandle,

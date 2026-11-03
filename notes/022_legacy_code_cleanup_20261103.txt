@@ -25,3 +25,13 @@ once at settlement; accepted cancellation now uses the ordinary Job snapshot rul
 57 focused tests pass, preserving terminal monotonicity, retry pagination, exact
 request cleanup and both scope-isolation boundaries. Independent audit found no
 remaining issues in this deletion slice.
+
+Retired entry slice: removed App.tsx, bootstrap.tsx, the unused outer panel page
+shell and its label. Removed stale startup mocks, source-roster entries and the
+retired footer assertion. Valid mount, configuration failure, non-disclosure and
+About-origin coverage now exercise current column/startup owners. All 24 focused
+startup/application tests pass. Independent audit found no lost production
+consumer or unique workflow coverage. The panel view limitation above remains.
+
+Final make tests/unit DOCKER_CONTEXT=nmr-app typechecks: 3250 passed and the same
+16 unrelated baseline failures remain (note 018). No push or deployment.

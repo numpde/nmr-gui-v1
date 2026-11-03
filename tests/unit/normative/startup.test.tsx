@@ -2,7 +2,6 @@
 import { within } from "@testing-library/dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const bootstrapPath = "../../../src/bootstrap";
 const columnBootstrapPath = "../../../src/column-bootstrap";
 const resultViewerBootstrapPath = "../../../src/result-viewer-bootstrap";
 const resultViewerRoutePath =
@@ -36,7 +35,6 @@ describe("application startup", () => {
     document.body.replaceChildren();
     document.title = "";
     window.history.replaceState(null, "", "/");
-    vi.doUnmock(bootstrapPath);
     vi.doUnmock(columnBootstrapPath);
     vi.doUnmock(resultViewerBootstrapPath);
     vi.doUnmock(resultViewerRoutePath);
@@ -189,16 +187,11 @@ describe("application startup", () => {
 
   it("canonicalizes /v1b/ and isolates the v1b workspace bootstrap", async () => {
     window.history.replaceState(null, "", "/v1b/");
-    const panelBootstrapEvaluated = vi.fn();
     const mountColumnWorkspace = vi.fn();
     const browserWorkspacePorts = Object.freeze({ fixture: "browser ports" });
     vi.doMock(browserCompositionPath, () => ({
       BROWSER_WORKSPACE_PORTS: browserWorkspacePorts
     }));
-    vi.doMock(bootstrapPath, () => {
-      panelBootstrapEvaluated();
-      return { mountApplication: vi.fn() };
-    });
     vi.doMock(columnBootstrapPath, () => ({ mountColumnWorkspace }));
     const rootElement = appendRoot();
     const { startApplication } = await import("../../../src/startup");
@@ -210,7 +203,6 @@ describe("application startup", () => {
       rootElement,
       browserWorkspacePorts
     );
-    expect(panelBootstrapEvaluated).not.toHaveBeenCalled();
     expect(window.location.pathname).toBe("/v1b");
   });
 
@@ -231,7 +223,6 @@ describe("application startup", () => {
       parseResultViewerRoute: vi.fn(() => viewerRoute)
     }));
     vi.doMock(resultViewerBootstrapPath, () => ({ mountResultViewer }));
-    vi.doMock(bootstrapPath, () => ({ mountApplication: vi.fn() }));
     vi.doMock(columnBootstrapPath, () => ({ mountColumnWorkspace: vi.fn() }));
     const rootElement = appendRoot();
     const { startApplication } = await import("../../../src/startup");
