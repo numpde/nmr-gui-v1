@@ -1,3 +1,5 @@
+import { workspaceUpdatePorts } from "../helpers/workspace-update-ports";
+import { applyWorkspaceUpdateEvent, applyCreatedJobObservation, type WorkspaceUpdateEvent } from "../../../src/features/workspace/workspace-update-policy";
 import { jobSelectionTarget, type JobSelectionTarget } from "../../../src/features/workspace/job-request-scope";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -215,11 +217,16 @@ function setup(
   let projectRefreshRunning = false;
   let analysisKindAdmitted = true;
   let selectedTarget: JobSelectionTarget | undefined;
-  const onUpdateEvent = vi.fn();
+  const onUpdateEvent = vi.fn((event: WorkspaceUpdateEvent) => {
+    applyWorkspaceUpdateEvent(event, workspaceUpdatePorts({
+      createdJobs: { automaticallyRead: options.automaticallyReadCommittedJob ?? false,
+        read: committed => coordinator.readCommitted(committed) }
+    }));
+  });
   const reportCommitted = vi.fn();
   const reportIssue = vi.fn();
 
-  const coordinator = createJobCreateCoordinator({
+  const coordinator: ReturnType<typeof createJobCreateCoordinator> = createJobCreateCoordinator({
     controller: {
       read: controller.read,
       editUserDraft: (...args) => {
@@ -282,14 +289,16 @@ function setup(
       candidate !== null && origin.startsWith("https://"),
     analysisKindIsAdmitted: () => analysisKindAdmitted,
     createIdentity,
-    applyCommittedJobSelection: (...args) => {
-      applyCommittedJobSelection(...args);
-      if (options.committedSelectionOutcome !== undefined) return options.committedSelectionOutcome;
-      selectedTarget = jobSelectionTarget(SCOPE, args[1].job.jobRef);
-      return { kind: "applied" as const, target: selectedTarget };
-    },
-    automaticallyReadCommittedJob:
-      options.automaticallyReadCommittedJob ?? false,
+    applyCommittedJobSelection: (committed, response, scope, expectedSelection) => applyCreatedJobObservation({
+      kind: "created-job-observed", committed, response, scope, expectedSelection
+    }, workspaceUpdatePorts({ readProjectScope: () => currentScope,
+      jobDirectory: { ...workspaceUpdatePorts().jobDirectory, applyCommittedJobSelection: (...args) => {
+        applyCommittedJobSelection(...args);
+        if (options.committedSelectionOutcome !== undefined) return options.committedSelectionOutcome;
+        selectedTarget = jobSelectionTarget(SCOPE, args[1].job.jobRef);
+        return { kind: "applied", target: selectedTarget };
+      } }
+    })),
     onUpdateEvent,
     reportCommitted,
     reportIssue
@@ -694,14 +703,14 @@ describe("Job-create coordinator", () => {
     expect(origin.runJobCreate).not.toHaveBeenCalled();
   });
 
-  it("does not watch an unrelated Job on receipt alone", async () => {
+  it("reports a receipt without watching an unrelated Job", async () => {
     const controller = editingController();
     const test = setup(controller);
     const candidate = controller.read().workflow;
     if (candidate.tag !== "editing") throw new Error("Expected editing workflow.");
     test.coordinator.submit(candidate);
     await vi.waitFor(() => expect(controller.read().workflow.tag).toBe("committed"));
-    expect(test.onUpdateEvent).not.toHaveBeenCalled();
+    expect(test.onUpdateEvent).toHaveBeenCalledExactlyOnceWith({ kind: "job-created", committed: controller.read().workflow });
     expect(test.runJobRead).not.toHaveBeenCalled();
   });
 
@@ -771,7 +780,10 @@ describe("Job-create coordinator", () => {
     if (candidate.tag !== "committed") throw new Error("Expected committed workflow.");
     test.coordinator.readCommitted(candidate);
     await vi.waitFor(() => expect(test.onUpdateEvent).toHaveBeenCalledOnce());
-    expect(test.onUpdateEvent.mock.calls[0]![0].target).not.toBe(replacement);
+    const event = test.onUpdateEvent.mock.calls[0]![0];
+    expect(event.kind).toBe("job-submitted");
+    if (event.kind !== "job-submitted") throw new Error("Expected accepted selection event.");
+    expect(event.target).not.toBe(replacement);
     unsubscribe();
   });
 
@@ -818,7 +830,7 @@ describe("Job-create coordinator", () => {
     await vi.waitFor(() => expect(test.applyCommittedJobSelection)
       .toHaveBeenCalledOnce());
     expect(test.runJobRead).toHaveBeenCalledTimes(2);
-    expect(test.onUpdateEvent).toHaveBeenCalledOnce();
+    expect(test.onUpdateEvent).toHaveBeenCalledTimes(2);
     expect(controller.read().workflow).toMatchObject({
       tag: "committed",
       jobRead: { status: "succeeded" }

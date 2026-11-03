@@ -13,8 +13,9 @@ resource controllers own accepted server facts and views derive from them.
 This note is the normative product contract for this planned change. Current
 coordinator code remains the authority for what runs today; this note and the
 tests below do not claim that the planned rules are already implemented.
-The inventory still contains decisions requiring API/product evidence, so it
-is not yet a complete executable source of truth for all update effects.
+workspace-update-policy.ts now centralizes the existing mutation consequences;
+see note 020. This inventory also records prospective policy decisions requiring
+API/product evidence; those proposals are not all implemented behavior.
 
 The completed change must satisfy all of these conditions:
 

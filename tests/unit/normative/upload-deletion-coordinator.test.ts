@@ -1,3 +1,5 @@
+import { workspaceUpdatePorts } from "../helpers/workspace-update-ports";
+import { applyWorkspaceUpdateEvent } from "../../../src/features/workspace/workspace-update-policy";
 import { UPLOAD_DELETION_OPERATION } from "../../../src/api/upload-deletion";
 import { runUploadDeletion as deleteThroughTransport } from "../../../src/api/upload-deletion";
 import { publicProblemResponse } from "../helpers/public-problem-response";
@@ -19,7 +21,10 @@ import { createUploadDirectoryController } from "../../../src/features/workspace
 import { createSelectedUploadController } from "../../../src/features/workspace/selected-upload-controller";
 import { refreshTarget } from "../../../src/features/workspace/page-target";
 
-type Ports = Parameters<typeof createUploadDeletionCoordinator>[0];
+type Ports = Parameters<typeof createUploadDeletionCoordinator>[0] & {
+  refreshUploads: (target: import("../../../src/features/workspace/selected-upload-state").SelectedUploadTarget) => void;
+  deleted: (target: import("../../../src/features/workspace/selected-upload-state").SelectedUploadTarget) => void;
+};
 const imported = await importClientSigningJson(CLIENT_SIGNING_JSON);
 const credential = { ...imported, principalRef: requirePrincipalRef("test principal", imported.principalRef) };
 const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1,
@@ -34,6 +39,14 @@ function fixture(overrides: Partial<Ports> = {}) {
   const controller = createUploadDeletionController();
   const ports: Ports = {
     controller, signedRequests: createSignedRequestRuntime(),
+    onUpdateEvent: event => applyWorkspaceUpdateEvent(event, workspaceUpdatePorts({
+      readProjectScope: () => ports.readScope(), readProjectSelection: () => ports.readProjectSelection(),
+      readSelectedUpload: () => ports.readSelectedUpload(),
+      refreshUploadsAfterDeletion: target => ports.refreshUploads(target),
+      deleteSelectedUpload: target => ports.deleted(target),
+      captureUploadReadCancellation: () => ports.signedRequests.captureCancellation("upload-read"),
+      reportOutcome: (message, tone) => ports.reportOutcome(message, tone)
+    })),
     preparer: { ...createSignedRequestPreparer({ buildSigningMaterial: buildRfc9421SigningMaterial, signSigningMaterial: signRfc9421SigningMaterial }) },
     readScope: () => scope, readCredential: () => credential, credentialIsUsable: () => true,
     readProjectSelection: () => projectSelection,

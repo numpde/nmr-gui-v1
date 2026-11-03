@@ -1,4 +1,5 @@
-import type { JobUpdateEvent } from "../workspace-update-policy";
+/** Settles Job creation and reports accepted facts; the shared policy chooses cross-view reads and watches. */
+import type { WorkspaceUpdateEvent } from "../workspace-update-policy";
 import type { ApiClient } from "../../../api/client";
 import type {
   JobCreateResult,
@@ -195,8 +196,7 @@ export type JobCreateCoordinatorPorts = Readonly<{
     expectedScope: ProjectRequestScope,
     expectedSelection: JobSelectionTarget | undefined
   ) => CommittedJobSelectionOutcome;
-  automaticallyReadCommittedJob: boolean;
-  onUpdateEvent: (event: JobUpdateEvent) => void;
+  onUpdateEvent: (event: WorkspaceUpdateEvent) => void;
   reportCommitted: (replayed: boolean, jobRef: string) => void;
   reportIssue: (message: string) => void;
 }>;
@@ -210,6 +210,8 @@ const PORT_FAILURE_MESSAGE =
 const PORT_FAILURE_EVIDENCE =
   "The API may have received the submission, but no outcome was received. The Job may have been created.";
 
+/** Create explicit submission/read commands. Confirmed outcomes retain their recovery identity
+ * while the shared policy chooses reads, selection reconciliation and watches. */
 export function createJobCreateCoordinator(
   ports: JobCreateCoordinatorPorts
 ): JobCreateCoordinator {
@@ -230,8 +232,7 @@ export function createJobCreateCoordinator(
     credentialIsUsable,
     analysisKindIsAdmitted,
     createIdentity,
-    applyCommittedJobSelection,
-    automaticallyReadCommittedJob
+    applyCommittedJobSelection
   } = ports;
 
   function editDraft(
@@ -501,9 +502,7 @@ export function createJobCreateCoordinator(
       } else if (settled.tag === "rejected" || settled.tag === "unconfirmed") {
         ports.reportIssue(jobSubmissionOutcomeMessage(settled.attempt.projectRef, jobCreateMessage(settled)));
       }
-      if (settled.tag === "committed" && automaticallyReadCommittedJob) {
-        readCommitted(settled);
-      }
+      if (settled.tag === "committed") ports.onUpdateEvent({ kind: "job-created", committed: settled });
     } finally {
       signedRequests.release(request);
     }

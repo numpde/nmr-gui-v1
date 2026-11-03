@@ -1,4 +1,6 @@
-/** Deletes one observed Project Upload while retaining the original target after an uncertain handoff. */
+import type { WorkspaceUpdateEvent } from "../workspace-update-policy";
+/** Owns deletion certainty and recovery. Cross-view removal is dispatched only after commit,
+ * while evidence and controller cleanup still run independently if that consequence fails. */
 import { safeSignedActionError } from "../signed-action-error";
 import { redactText } from "../../../diagnostics/redaction";
 import type { ApiClient } from "../../../api/client";
@@ -9,7 +11,7 @@ import type { SignedRequestRuntime } from "../signed-request-runtime";
 import { developerRequestSnapshot, developerSnapshotFromSignedJsonMutation } from "../developer-request-evidence";
 import { bodylessRequestRenderSecrets } from "../developer-request-secrets";
 import { sameProjectRequestScope, type ProjectRequestScope } from "../project-request-scope";
-import { sameUploadTarget, type SelectedUploadTarget, type SelectedUploadState } from "../selected-upload-state";
+import { sameUploadTarget, type SelectedUploadState } from "../selected-upload-state";
 import type { ProjectSelectionTarget } from "../project-discovery-state";
 import type { UploadDeletionController } from "../upload-deletion-controller";
 import type { UploadDeletionAttempt, UploadDeletionRecovery, UploadDeletionTarget } from "../upload-deletion-state";
@@ -22,15 +24,16 @@ type Ports = Readonly<{
   readProjectSelection: () => ProjectSelectionTarget | undefined;
   readCredential: () => AdmittedSigningCredential | null;
   readSelectedUpload: () => SelectedUploadState;
-  deleted: (target: SelectedUploadTarget) => void;
   credentialIsUsable: (credential: AdmittedSigningCredential, origin: string) => boolean;
   readApiClient: () => ApiClient;
   deletionIsBlocked: (target: UploadDeletionTarget) => boolean;
   armTabLocalRecovery: () => void;
-  refreshUploads: (target: SelectedUploadTarget) => void;
+  onUpdateEvent: (event: WorkspaceUpdateEvent) => void;
   reportOutcome: (message: string, tone: "success" | "error") => void;
 }>;
 
+/** Create explicit deletion/retry commands. Confirmed view effects may fail independently;
+ * request release and committed-controller cleanup still belong to this coordinator. */
 export function createUploadDeletionCoordinator(ports: Ports) {
   const { controller, signedRequests } = ports;
   function throwFailures(failures: readonly unknown[], message: string): void {
@@ -116,7 +119,7 @@ export function createUploadDeletionCoordinator(ports: Ports) {
           signedRequests.publishSettlement({ ...snapshot,
             ...developerSnapshotFromSignedJsonMutation({ status: "success", httpStatus: result.httpStatus }, secrets) }, request);
         } catch (cause) { failures.push(cause); }
-        try { reportCommittedDeletion(attempt.target, projectSelection); }
+        try { ports.onUpdateEvent({ kind: "upload-deleted", target: attempt.target, projectSelection }); }
         catch (cause) { failures.push(cause); }
         try { controller.clear(committed.state); }
         catch (cause) { failures.push(cause); }
@@ -143,33 +146,6 @@ export function createUploadDeletionCoordinator(ports: Ports) {
         }
       }
     } finally { signedRequests.release(request); }
-  }
-  function reportCommittedDeletion(target: UploadDeletionTarget, projectSelection: ProjectSelectionTarget | undefined): void {
-    const projectIsCurrent = () => {
-      const scope = ports.readScope();
-      return scope !== undefined && sameProjectRequestScope(scope, target.scope) && ports.readProjectSelection() === projectSelection;
-    };
-    const failures: unknown[] = [];
-    let refreshFailed = false;
-    try {
-      if (projectIsCurrent()) ports.refreshUploads({ scope: target.scope, uploadRef: target.upload.uploadRef });
-    } catch (cause) {
-      refreshFailed = true;
-      failures.push(cause);
-    }
-    try {
-      const selected = ports.readSelectedUpload();
-      if (projectIsCurrent() && selected.status !== "idle" && sameUploadTarget(selected.target, { scope: target.scope, uploadRef: target.upload.uploadRef })) {
-        const cancelRead = signedRequests.captureCancellation("upload-read");
-        try { ports.deleted({ scope: target.scope, uploadRef: target.upload.uploadRef }); }
-        finally { cancelRead(); }
-      }
-    } catch (cause) { failures.push(cause); }
-    try {
-      if (refreshFailed) report(target, "Upload deleted, but the Uploads list could not refresh.", "error");
-      else report(target, "Deleted.", "success");
-    } catch (cause) { failures.push(cause); }
-    throwFailures(failures, "Could not complete all Upload deletion view updates.");
   }
 
   return {

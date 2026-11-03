@@ -1,3 +1,5 @@
+import { workspaceUpdatePorts } from "../helpers/workspace-update-ports";
+import { applyWorkspaceUpdateEvent, type WorkspaceUpdateEvent } from "../../../src/features/workspace/workspace-update-policy";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
@@ -100,7 +102,12 @@ function setup(selected = SELECTED) {
   const runJobStateUpdate = vi.fn(() => result.promise);
   const applyCommittedSnapshot = vi.fn(() => events.push("consequence"));
   const release = vi.fn(requests.release);
-  const onUpdateEvent = vi.fn();
+  const watchAttempts = vi.fn();
+  const onUpdateEvent = vi.fn((event: WorkspaceUpdateEvent) => applyWorkspaceUpdateEvent(event, workspaceUpdatePorts({
+    readProjectScope: () => SCOPE, readSelectedJobTarget: () => selected.target,
+    resources: { attempts: { startWatch: watchAttempts }, results: { startWatch: vi.fn() } },
+    jobDirectory: { ...workspaceUpdatePorts().jobDirectory, applyVerifiedJobSnapshot: applyCommittedSnapshot }
+  })));
   const reportCommitted = vi.fn();
   const reportDefinitiveFailure = vi.fn();
   const coordinator = createJobStateUpdateCoordinator({
@@ -146,8 +153,7 @@ function setup(selected = SELECTED) {
     armTabLocalRecovery: vi.fn(),
     onUpdateEvent,
     reportCommitted,
-    reportDefinitiveFailure,
-    applyCommittedSnapshot
+    reportDefinitiveFailure
   });
   return {
     events,
@@ -158,6 +164,7 @@ function setup(selected = SELECTED) {
     runJobStateUpdate,
     applyCommittedSnapshot,
     onUpdateEvent,
+    watchAttempts,
     reportCommitted,
     reportDefinitiveFailure,
     release,
@@ -174,7 +181,7 @@ describe("Job-state update coordinator", () => {
     test.result.resolve({ ...committedResult(), response: {
       ...committedResult().response, job: { ...STARTING_JOB, state: "open" }
     } });
-    await vi.waitFor(() => expect(test.onUpdateEvent).toHaveBeenCalledExactlyOnceWith({ kind: "job-activated", target: selected.target }));
+    await vi.waitFor(() => expect(test.onUpdateEvent).toHaveBeenCalledExactlyOnceWith({ kind: "job-state-committed", scope: SCOPE, snapshot: expect.objectContaining({ state: "open" }), target: selected.target }));
     expect(test.applyCommittedSnapshot).toHaveBeenCalledOnce();
   });
 
@@ -195,7 +202,8 @@ describe("Job-state update coordinator", () => {
       committedResult().response.job
     );
     expect(test.controller.read()).toEqual({ status: "idle" });
-    expect(test.onUpdateEvent).not.toHaveBeenCalled();
+    expect(test.watchAttempts).not.toHaveBeenCalled();
+    expect(test.onUpdateEvent).toHaveBeenCalledOnce();
     expect(test.reportCommitted).toHaveBeenCalledOnce();
     expect(test.reportDefinitiveFailure).not.toHaveBeenCalled();
     expect(test.events).toEqual([

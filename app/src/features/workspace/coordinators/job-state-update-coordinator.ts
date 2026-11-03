@@ -1,4 +1,5 @@
-import type { JobUpdateEvent } from "../workspace-update-policy";
+/** Owns state-update certainty and reports the committed snapshot without choosing its refresh effects. */
+import type { WorkspaceUpdateEvent } from "../workspace-update-policy";
 import type { JobSelectionTarget } from "../job-request-scope";
 import type { ApiClient } from "../../../api/client";
 import {
@@ -84,21 +85,20 @@ export type JobStateUpdateCoordinatorPorts = Readonly<{
     apiOrigin: string
   ) => boolean;
   armTabLocalRecovery: () => void;
-  onUpdateEvent: (event: JobUpdateEvent) => void;
+  onUpdateEvent: (event: WorkspaceUpdateEvent) => void;
   reportCommitted: (state: JobStateUpdatePreparing["desiredState"]) => void;
   reportDefinitiveFailure: (
     state: JobStateUpdatePreparing["desiredState"],
     message: string
   ) => void;
-  applyCommittedSnapshot: (
-    scope: JobRequestScope,
-    snapshot: import("../../../api/job-snapshot").JobSnapshot
-  ) => void;
+
 }>;
 
 const STOPPED_WAITING_MESSAGE =
   "The GUI stopped waiting after the Job-state update was sent. Refresh the Job before deciding whether to send another update.";
 
+/** Create exact-selection update commands; emit the accepted snapshot after settlement,
+ * leaving merge and watch decisions to the shared policy. */
 export function createJobStateUpdateCoordinator(
   ports: JobStateUpdateCoordinatorPorts
 ): JobStateUpdateCoordinator {
@@ -218,8 +218,7 @@ export function createJobStateUpdateCoordinator(
         ...developerSnapshotFromJobStateUpdateResult(result, secrets)
       }, request)) return;
       if (result.status === "committed") {
-        ports.applyCommittedSnapshot(running.scope, result.response.job);
-        if (running.desiredState === "open") ports.onUpdateEvent({ kind: "job-activated", target });
+        ports.onUpdateEvent({ kind: "job-state-committed", scope: running.scope, snapshot: result.response.job, target });
         ports.reportCommitted(running.desiredState);
       } else if (settled.status === "failed") {
         ports.reportDefinitiveFailure(running.desiredState, settled.message);

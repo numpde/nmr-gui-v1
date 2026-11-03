@@ -1,5 +1,7 @@
+import { workspaceUpdatePorts } from "../helpers/workspace-update-ports";
+import { jobSnapshot } from "../helpers/job-snapshot";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { applyWorkspaceUpdateEvent, type JobUpdateEvent, type WorkspaceUpdateEvent } from "../../../src/features/workspace/workspace-update-policy";
+import { applyWorkspaceUpdateEvent, WORKSPACE_UPDATE_RULES, type JobUpdateEvent, type WorkspaceUpdateEvent } from "../../../src/features/workspace/workspace-update-policy";
 import { createRefreshableResource } from "../../../src/features/workspace/refreshable-resource";
 import { createPublishedStateController } from "../../../src/ui/published-state-controller";
 import { resourceRecords } from "../../../src/features/workspace/resource-observation";
@@ -29,7 +31,67 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
-const uploadPorts = () => ({ readProjectScope: () => scope, reconcileUploadDirectory: vi.fn(), acceptUploadMetadata: vi.fn() });
+it("declares every cross-view mutation consequence in the shared executable policy", () => {
+  for (const kind of ["job-created", "created-job-observed", "job-description-saved", "job-state-committed", "job-cancelled", "job-deleted", "upload-reserved", "upload-finalized", "upload-deleted"]) {
+    expect(WORKSPACE_UPDATE_RULES).toHaveProperty(kind);
+  }
+});
+
+it.each(["open", "closed"] as const)("reconciles confirmed %s state before deciding whether to watch", state => {
+  const order: string[] = [];
+  const snapshot = jobSnapshot({ jobRef: target.selection, projectRef: scope.projectRef, state });
+  const merge = vi.fn(() => { order.push("merge"); });
+  const watch = vi.fn(() => { order.push("watch"); });
+  const ports = workspaceUpdatePorts({ readProjectScope: () => scope, readSelectedJobTarget: () => target,
+    jobDirectory: { ...workspaceUpdatePorts().jobDirectory, applyVerifiedJobSnapshot: merge },
+    resources: { attempts: { startWatch: watch }, results: { startWatch: vi.fn() } } });
+  applyWorkspaceUpdateEvent({ kind: "job-state-committed", scope: { ...scope, jobRef: target.selection }, target, snapshot }, ports);
+  expect(merge).toHaveBeenCalledExactlyOnceWith({ ...scope, jobRef: target.selection }, snapshot);
+  expect(order).toEqual(state === "open" ? ["merge", "watch"] : ["merge"]);
+  expect(ports.resources.results.startWatch).not.toHaveBeenCalled();
+});
+
+it("routes description, cancellation and deletion to their existing Job owners without reading or watching", () => {
+  const snapshot = jobSnapshot({ jobRef: target.selection, projectRef: scope.projectRef });
+  const ports = workspaceUpdatePorts({ readProjectScope: () => scope });
+  const jobScope = { ...scope, jobRef: target.selection };
+  applyWorkspaceUpdateEvent({ kind: "job-description-saved", scope: jobScope, snapshot }, ports);
+  expect(ports.jobDirectory.applyVerifiedJobSnapshot).toHaveBeenCalledExactlyOnceWith(jobScope, snapshot);
+  const consequence = { kind: "merge-job-snapshot", scope, snapshot } as const;
+  applyWorkspaceUpdateEvent({ kind: "job-cancelled", consequence }, ports);
+  expect(ports.jobDirectory.applyCancellationConsequence).toHaveBeenCalledExactlyOnceWith(consequence);
+  const committed = { status: "committed", actorRef: scope.principalRef, ...scope, jobRef: target.selection } as const;
+  applyWorkspaceUpdateEvent({ kind: "job-deleted", committed }, ports);
+  expect(ports.jobDirectory.applyCommittedDeletion).toHaveBeenCalledExactlyOnceWith(committed);
+  expect(ports.resources.attempts.startWatch).not.toHaveBeenCalled();
+  expect(ports.resources.results.startWatch).not.toHaveBeenCalled();
+  expect(ports.refreshUploadsAfterMutation).not.toHaveBeenCalled();
+});
+
+it.each(["upload-reserved", "upload-finalized"] as const)("reads the Upload directory once for %s, without watching outputs", kind => {
+  const ports = workspaceUpdatePorts({ readProjectScope: () => scope });
+  applyWorkspaceUpdateEvent({ kind, scope }, ports);
+  expect(ports.refreshUploadsAfterMutation).toHaveBeenCalledExactlyOnceWith(scope);
+  expect(ports.resources.attempts.startWatch).not.toHaveBeenCalled();
+  expect(ports.resources.results.startWatch).not.toHaveBeenCalled();
+});
+
+it("rejects old-Project action consequences without touching any current owner", () => {
+  const ports = workspaceUpdatePorts({ readProjectScope: () => ({ ...scope, credentialRevision: 2 }) });
+  const snapshot = jobSnapshot({ jobRef: target.selection, projectRef: scope.projectRef });
+  const jobScope = { ...scope, jobRef: target.selection };
+  applyWorkspaceUpdateEvent({ kind: "job-description-saved", scope: jobScope, snapshot }, ports);
+  applyWorkspaceUpdateEvent({ kind: "job-state-committed", scope: jobScope, snapshot, target }, ports);
+  applyWorkspaceUpdateEvent({ kind: "job-cancelled", consequence: { kind: "merge-job-snapshot", scope, snapshot } }, ports);
+  applyWorkspaceUpdateEvent({ kind: "upload-reserved", scope }, ports);
+  applyWorkspaceUpdateEvent({ kind: "upload-finalized", scope }, ports);
+  expect(ports.jobDirectory.applyVerifiedJobSnapshot).not.toHaveBeenCalled();
+  expect(ports.jobDirectory.applyCancellationConsequence).not.toHaveBeenCalled();
+  expect(ports.refreshUploadsAfterMutation).not.toHaveBeenCalled();
+  expect(ports.resources.attempts.startWatch).not.toHaveBeenCalled();
+});
+
+const uploadPorts = () => ({ ...workspaceUpdatePorts(), readProjectScope: () => scope, reconcileUploadDirectory: vi.fn(), acceptUploadMetadata: vi.fn() });
 
 function harness() {
   let selected = target;
@@ -48,7 +110,7 @@ function harness() {
   };
 }
 
-it.each([["job-submitted", "attempts"], ["job-activated", "attempts"], ["job-providers-changed", "attempts"], ["attempts-changed", "results"]] as const)("routes %s to %s exclusively", (kind, destination) => {
+it.each([["job-submitted", "attempts"], ["job-providers-changed", "attempts"], ["attempts-changed", "results"]] as const)("routes %s to %s exclusively", (kind, destination) => {
   const h = harness();
   h.dispatch(event(kind));
   expect(h[destination].refresh).toHaveBeenCalledOnce();
@@ -60,7 +122,7 @@ it.each([["job-submitted", "attempts"], ["job-activated", "attempts"], ["job-pro
 it("rejects a stale event even after navigating back to the same Job", () => {
   const h = harness();
   h.select(jobSelectionTarget(scope, target.selection));
-  for (const kind of ["job-submitted", "job-activated", "job-providers-changed", "attempts-changed"] as const) h.dispatch(event(kind));
+  for (const kind of ["job-submitted", "job-providers-changed", "attempts-changed"] as const) h.dispatch(event(kind));
   expect(h.attempts.refresh).not.toHaveBeenCalled();
   expect(h.results.refresh).not.toHaveBeenCalled();
   h.dispose();
@@ -68,7 +130,7 @@ it("rejects a stale event even after navigating back to the same Job", () => {
 
 it("has no feedback under generated Result publications and repeated events", () => {
   const h = harness();
-  h.dispatch(event("job-activated"));
+  h.dispatch(event("job-submitted"));
   h.attempts.source.publish({ scope, observation: resourceRecords([{ id: "a", value: 2 }], x => x.id, true) });
   h.dispatch(event("attempts-changed"));
   let seed = 715;
@@ -98,7 +160,7 @@ it("reconciles a confirmed Upload description after selection changes, without s
   selected.complete(selected.begin({ scope, uploadRef: other.uploadRef })!, scope, { status: "success", response: other });
   const before = selected.read();
   const attempts = { startWatch: vi.fn() }; const results = { startWatch: vi.fn() };
-  applyWorkspaceUpdateEvent(uploadEvent, { readProjectScope: () => scope, readSelectedJobTarget: () => target,
+  applyWorkspaceUpdateEvent(uploadEvent, { ...workspaceUpdatePorts(), readProjectScope: () => scope, readSelectedJobTarget: () => target,
     resources: { attempts, results }, reconcileUploadDirectory: (target, metadata) => { directory.observeMetadata(target.scope, metadata); },
     acceptUploadMetadata: selected.acceptMetadata });
   expect(directory.read()).toMatchObject({ page: { uploads: [upload] } });

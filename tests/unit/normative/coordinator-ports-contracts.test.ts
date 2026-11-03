@@ -272,7 +272,7 @@ function checkJobStateUpdatePorts(
   void ports.signedRequests.publishHandoff;
   void ports.signedRequests.publishSettlement;
   void ports.signedRequestPreparer.sign;
-  void ports.applyCommittedSnapshot;
+  void ports.onUpdateEvent;
 
   // @ts-expect-error State update cannot begin another request owner.
   ports.signedRequests.begin("job-deletion");

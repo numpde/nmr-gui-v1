@@ -1,3 +1,5 @@
+import { workspaceUpdatePorts } from "../helpers/workspace-update-ports";
+import { applyWorkspaceUpdateEvent } from "../../../src/features/workspace/workspace-update-policy";
 import { UPLOAD_FINALIZE_OPERATION, UPLOAD_PUBLISH_CAPABILITY_OPERATION } from "../../../src/api/upload-transfer-api";
 import { describe, expect, it, vi } from "vitest";
 import { runUploadPublishCapability as publishThroughTransport, runUploadFinalize as finalizeThroughTransport } from "../../../src/api/upload-transfer-api";
@@ -15,7 +17,7 @@ import { createSignedRequestRuntime } from "../../../src/features/workspace/sign
 import { createSignedRequestPreparer } from "../../../src/features/workspace/signed-request-preparation";
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
 
-type Ports = Parameters<typeof createUploadTransferCoordinator>[0];
+type Ports = Parameters<typeof createUploadTransferCoordinator>[0] & { refreshUploads: (scope: import("../../../src/features/workspace/project-request-scope").ProjectRequestScope) => void };
 const imported = await importClientSigningJson(CLIENT_SIGNING_JSON);
 const credential = { ...imported, principalRef: requirePrincipalRef("test principal", imported.principalRef) };
 const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1,
@@ -36,6 +38,9 @@ function fixture(overrides: Partial<Ports> = {}) {
     readScope: () => scope, readCredential: () => credential, credentialIsUsable: () => true,
     readApiClient: () => createApiClient({ nmrApiOrigin: scope.apiOrigin }),
     armTabLocalRecovery: vi.fn(), refreshUploads: vi.fn(),
+    onUpdateEvent: event => applyWorkspaceUpdateEvent(event, workspaceUpdatePorts({
+      readProjectScope: () => ports.readScope(), refreshUploadsAfterMutation: scope => ports.refreshUploads(scope)
+    })),
     runUploadCreate: vi.fn<Ports["runUploadCreate"]>(async () => ({ status: "success", httpStatus: 201, response: upload })),
     runUploadPublishCapability: vi.fn<Ports["runUploadPublishCapability"]>(async () => ({ status: "success", httpStatus: 200,
       response: { uploadRef: upload.uploadRef, uploadUrl: "https://store.example.test/private-grant-path", capability: "private-bearer", expectedByteLength: 3 } })),

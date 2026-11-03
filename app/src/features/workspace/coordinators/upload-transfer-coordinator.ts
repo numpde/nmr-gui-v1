@@ -1,3 +1,5 @@
+/** Owns transfer stages and recovery; accepted reservation/finalization stages report facts to the update policy. */
+import type { WorkspaceUpdateEvent } from "../workspace-update-policy";
 import { uploadPresentationIssue } from "../../../api/upload-presentation";
 /** Orders signed reservation, transient byte publication and finalization under one cancellable Project transfer. */
 import { redactText } from "../../../diagnostics/redaction";
@@ -32,10 +34,12 @@ type UploadTransferCoordinatorPorts = Readonly<{
   credentialIsUsable: (credential: AdmittedSigningCredential, origin: string) => boolean;
   readApiClient: () => ApiClient;
   armTabLocalRecovery: () => void;
-  refreshUploads: (scope: ProjectRequestScope) => void;
+  onUpdateEvent: (event: WorkspaceUpdateEvent) => void;
 }>;
 
 /** Runs controller-owned phases with fresh signatures; retries preserve the reservation identity and selected bytes. */
+/** Create transfer commands that retain staged recovery and report each accepted
+ * reservation/finalization independently, without choosing directory reads. */
 export function createUploadTransferCoordinator(ports: UploadTransferCoordinatorPorts) {
   const { controller, signedRequests } = ports;
   function owns(attempt: UploadTransferRunning): boolean {
@@ -107,7 +111,7 @@ export function createUploadTransferCoordinator(ports: UploadTransferCoordinator
       if (result === undefined) return;
       if (result.status !== "success") { fail(attempt, result); return; }
       const next = controller.advance(attempt, { kind: "publish", upload: result.response });
-      try { ports.refreshUploads(attempt.transfer.scope); }
+      try { ports.onUpdateEvent({ kind: "upload-reserved", scope: attempt.transfer.scope }); }
       catch {
         ports.reportOutcome(`Upload ${result.response.uploadRef}: Reserved, but the Uploads list could not refresh. File upload will continue.`, "error");
       }
@@ -145,7 +149,7 @@ export function createUploadTransferCoordinator(ports: UploadTransferCoordinator
     if (result.status !== "success") { fail(attempt, result); return; }
     if (!owns(attempt)) return;
     controller.complete(attempt, result.response);
-    try { ports.refreshUploads(attempt.transfer.scope); }
+    try { ports.onUpdateEvent({ kind: "upload-finalized", scope: attempt.transfer.scope }); }
     catch {
       ports.reportOutcome(`Upload ${upload.uploadRef}: File uploaded, but the Uploads list could not refresh.`, "error");
       return;

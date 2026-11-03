@@ -1,0 +1,53 @@
+Centralize action consequences in the existing executable policy
+
+End state: accepted Job creation, description/state changes, cancellation and
+deletion, and Upload reservation/finalization/description/deletion all choose
+cross-view effects through workspace-update-policy. No caller independently
+chooses a directory refresh, snapshot merge, removal, or output watch.
+
+Preserve mutation acceptance in its controller. Accepted membership already
+feeds its indicators directly and requires no extra directory read. Navigation
+and accepted-read reconciliation remain observation paths, not fresh actions.
+Accounting remains excluded. Do not build a second registry or scheduler.
+
+Workshop: keep creation's verified selection consequence returning the original
+target receipt; start its watch after success publication, as today. Move the
+automatic created-Job read configuration decision into the shared policy.
+State commits merge first and watch only a confirmed open response. Deletion
+must retain exact Project lifetime, directory-before-selected ordering, independent
+failures, truthful notification and exact old-request cancellation. Its action
+controller still owns commit/evidence/clear cleanup even if view effects fail.
+
+Use typed semantic events and owner primitives. Add source intent at the policy
+and changed settlement boundaries. Fake-only tests must pin routing, scope,
+ordering, no feedback, configurable creation reads and deletion failure behavior.
+Document existing pending-Job-list and deleted-Upload-membership gaps separately;
+centralization must not imply their owner behavior has been repaired.
+
+Implemented in the existing declaration: creation receipt/configured read,
+verified created-Job selection with its returning receipt, submission watch,
+description/state snapshot reconciliation, cancellation/deletion, provider and
+Attempt watches, Upload reserve/finalize reads, description metadata and full
+post-confirmation deletion view effects. No second registry or timer owner.
+Membership remains accepted by its mutation controller, with indicators derived
+from that single owner and no redundant cross-resource event or read.
+
+State coordinators no longer choose open-only watches, creation coordinators no
+longer choose automatic reads, and Upload coordinators no longer choose directory
+refresh/removal. Existing deletion failure, reselection, exact cancellation and
+reporting tests now compose their coordinators with the real shared policy.
+
+explain-code-intent documents the policy/module boundary, returning selection
+receipt, scoped late-event refusal, confirmed-open merge-before-watch ordering,
+incomplete Upload stage receipts requiring reads, independent deletion effects,
+and why deletion-specific reporting stays beside its effect outcomes.
+
+Validation: a test first demonstrated missing action entries in the shared
+declaration. The final maintained unit lane typechecks: 3228 passed, with the
+same 16 unrelated baseline failures recorded in note 018. All 128 tests in the
+six changed policy/coordinator suites pass. Independent final audit found no
+remaining in-scope defects; all effect tests use fake I/O.
+
+Repository checks on the clean commit completed lifecycle fixtures and generated
+contract verification: 170 passed with the same 6 existing failures in note 018.
+No new failure was introduced. No push or deployment was performed.

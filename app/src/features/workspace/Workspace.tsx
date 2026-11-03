@@ -1,4 +1,4 @@
-import { applyWorkspaceUpdateEvent, type WorkspaceUpdateEvent } from "./workspace-update-policy";
+import { applyWorkspaceUpdateEvent, applyCreatedJobObservation, type WorkspaceUpdateEvent, type WorkspaceUpdatePorts } from "./workspace-update-policy";
 import { JOB_DELETED_MESSAGE } from "./job-deletion-view";
 import { jobSelectionEditDisabledReason } from "./job-selection-presentation";
 import { createProjectUsageController } from "./project-usage-controller";
@@ -1099,7 +1099,7 @@ export function Workspace({
   function applyJobCancellationConsequence(
     consequence: JobCancellationConsequence
   ): void {
-    jobDirectoryConsequenceExecutor.applyCancellationConsequence(consequence);
+    dispatchWorkspaceUpdateEvent({ kind: "job-cancelled", consequence });
     if (consequence.kind === "merge-job-snapshot") {
       enqueueOutcomeNotification({
         message: "Job cancelled.",
@@ -1241,7 +1241,6 @@ export function Workspace({
     controller: uploadDeletionController, signedRequests, preparer: signedRequestPreparer,
     runUploadDeletion: workspacePorts.runUploadDeletion,
     readScope: readCurrentProjectScope, readProjectSelection, readSelectedUpload: selectedUploadController.read,
-    deleted: selectedUploadController.acceptDeletion,
     readCredential: () => credentialImportIsRunning(readCredentialSession().importWorkflow)
       ? null : readCredentialSession().credential,
     credentialIsUsable: credentialCanSign, readApiClient: () => apiClientRef.current,
@@ -1249,7 +1248,7 @@ export function Workspace({
       description: uploadDescriptionController.read(), download: uploadDownloadController.read(),
       transfer: uploadTransferController.read(), selectionEditing: selectionEditIsActive()
     }),
-    armTabLocalRecovery, refreshUploads: uploadListReadCoordinator.refreshAfterDeletion,
+    armTabLocalRecovery, onUpdateEvent: dispatchWorkspaceUpdateEvent,
     reportOutcome: (message, tone) => enqueueOutcomeNotification({ message, tone })
   });
   const uploadTransferCoordinator = createUploadTransferCoordinator({
@@ -1264,7 +1263,7 @@ export function Workspace({
     readCredential: () => credentialImportIsRunning(readCredentialSession().importWorkflow)
       ? null : readCredentialSession().credential,
     credentialIsUsable: credentialCanSign, readApiClient: () => apiClientRef.current,
-    armTabLocalRecovery, refreshUploads: uploadListReadCoordinator.refreshAfterMutation
+    armTabLocalRecovery, onUpdateEvent: dispatchWorkspaceUpdateEvent
   });
   const {
     read: jobCreatePortRead,
@@ -1348,9 +1347,9 @@ export function Workspace({
       analysisKindController.selectionTarget(scope, analysisKindRef) !==
         undefined,
     createIdentity: ports.createJobSubmissionIdentity,
-    applyCommittedJobSelection:
-      jobDirectoryConsequenceExecutor.applyCommittedJobSelection,
-    automaticallyReadCommittedJob: automaticallyReadCreatedJob,
+    applyCommittedJobSelection: (committed, response, scope, expectedSelection) =>
+      updatePolicyActive.current ? applyCreatedJobObservation({ kind: "created-job-observed", committed,
+        response, scope, expectedSelection }, workspaceUpdatePorts()) : "unavailable-or-conflicted",
     onUpdateEvent: dispatchWorkspaceUpdateEvent,
     reportCommitted: (replayed, jobRef) => enqueueOutcomeNotification({
       message: replayed
@@ -1619,7 +1618,7 @@ export function Workspace({
     readApiClient: () => apiClientRef.current,
     credentialIsUsable: credentialCanSign,
     acceptSuccessfulUpdate: (scope, snapshot) => {
-      jobDirectoryConsequenceExecutor.applyVerifiedJobSnapshot(scope, snapshot);
+      dispatchWorkspaceUpdateEvent({ kind: "job-description-saved", scope, snapshot });
       enqueueOutcomeNotification({
         message: `Job ${snapshot.jobRef}: Description saved.`,
         tone: "success"
@@ -1724,7 +1723,7 @@ export function Workspace({
       tone: "error"
     }),
     applyCommittedDeletion: (committed) => {
-      jobDirectoryConsequenceExecutor.applyCommittedDeletion(committed);
+      dispatchWorkspaceUpdateEvent({ kind: "job-deleted", committed });
       enqueueOutcomeNotification({
         message: JOB_DELETED_MESSAGE,
         tone: "success"
@@ -1776,9 +1775,7 @@ export function Workspace({
     reportDefinitiveFailure: (state, message) => enqueueOutcomeNotification({
       message: `Job was not ${state === "closed" ? "paused" : "resumed"}. ${message}`,
       tone: "error"
-    }),
-    applyCommittedSnapshot:
-      jobDirectoryConsequenceExecutor.applyVerifiedJobSnapshot
+    })
   } satisfies JobStateUpdateCoordinatorPorts);
   useJobCancellationReconciliation(jobCancellationCoordinator, {
     apiOrigin: apiClient.origin,
@@ -2075,15 +2072,29 @@ export function Workspace({
       scope === undefined || kind === null ? undefined : analysisKindController.selectionTarget(scope, kind));
   }
   const updatePolicyActive = useRef(true);
-  function dispatchWorkspaceUpdateEvent(event: WorkspaceUpdateEvent): void {
-    if (!updatePolicyActive.current) return;
-    applyWorkspaceUpdateEvent(event, { resources, readSelectedJobTarget: () => {
-      const selected = readSelectedJobState();
-      return readCurrentJobScope() !== undefined && selected?.observation === "current" ? selected.target : undefined;
-    }, readProjectScope: readCurrentProjectScope,
+  /** Composition grants owner primitives; all action-to-effect decisions live in the shared declaration. */
+  function workspaceUpdatePorts(): WorkspaceUpdatePorts {
+    return {
+      resources, readProjectScope: readCurrentProjectScope,
+      readSelectedJobTarget: () => {
+        const selected = readSelectedJobState();
+        return readCurrentJobScope() !== undefined && selected?.observation === "current" ? selected.target : undefined;
+      },
       reconcileUploadDirectory: uploadListReadCoordinator.observeMetadata,
-      acceptUploadMetadata: selectedUploadController.acceptMetadata
-    });
+      acceptUploadMetadata: selectedUploadController.acceptMetadata,
+      jobDirectory: jobDirectoryConsequenceExecutor,
+      createdJobs: { automaticallyRead: automaticallyReadCreatedJob, read: jobCreateCoordinator.readCommitted },
+      refreshUploadsAfterMutation: uploadListReadCoordinator.refreshAfterMutation,
+      refreshUploadsAfterDeletion: uploadListReadCoordinator.refreshAfterDeletion,
+      readProjectSelection, readSelectedUpload: selectedUploadController.read,
+      deleteSelectedUpload: selectedUploadController.acceptDeletion,
+      captureUploadReadCancellation: () => signedRequests.captureCancellation("upload-read"),
+      reportOutcome: (message, tone) => enqueueOutcomeNotification({ message, tone })
+    };
+  }
+  /** Effect cleanup blocks late settlements without making reusable resource owners permanently disposed. */
+  function dispatchWorkspaceUpdateEvent(event: WorkspaceUpdateEvent): void {
+    if (updatePolicyActive.current) applyWorkspaceUpdateEvent(event, workspaceUpdatePorts());
   }
   const refreshCommands = useRef<WorkspaceCommands | undefined>(undefined);
   const [resources] = useState(() => createWorkspaceRefreshResources({
