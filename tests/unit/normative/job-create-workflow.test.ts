@@ -63,6 +63,7 @@ const DRAFT: JobCreateDraft = Object.freeze({
 });
 const ATTEMPT: PreparedJobCreateAttempt = Object.freeze({
   actorRef: ACTOR,
+  analysisKindSelection: DRAFT.analysisKindSelection,
   draft: Object.freeze({
     identity: IDENTITY,
     analysisKindRef: ANALYSIS_KIND,

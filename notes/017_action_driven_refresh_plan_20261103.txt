@@ -173,12 +173,14 @@ Analysis-kind discovery accepts a recommendation only while its Project
 selection, Job-create kind selection, and published discovery remain current.
 The editable draft owns one immutable kind-selection value: text edits preserve
 it, while an explicit kind selection, even of the same kind, or a replacement
-draft creates a new value. Prepared
-Job-create attempts retain the scalar kind in their signed request evidence.
-In non-editing workflows, the whole workflow remains the conservative selection
-authority, so an unrelated workflow update may suppress a recommendation.
-The composed reentrant provider test verifies that the latest selection can
-settle; it does not prove every Analysis-kind transition is cycle-free.
+draft creates a new value. That identity follows the workflow through prepared
+attempts; the scalar kind in each signed request remains separate historical
+evidence and must agree at admission. Analysis-kind transitions check the
+Project and selection before each effect, then advance to the kind selection
+they actually publish before refreshing providers. The composed reentrant
+provider test verifies that the latest selection can settle; it does not prove
+every Analysis-kind transition is cycle-free. The separate start-from-selected
+draft path still needs the same consequence-boundary review.
 
 Open request-lifetime gap: abort listeners can synchronously begin a newer
 request for the same owner while begin is replacing a lease. The current

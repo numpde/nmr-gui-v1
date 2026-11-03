@@ -3,7 +3,7 @@ import type { AutomaticEffectChain } from "./automatic-effect-chain";
 import type { UploadDeletionRecovery } from "./upload-deletion-state";
 import type { UploadDescriptionState } from "./upload-description-state";
 import type { JobDescriptionUpdateState } from "./job-description-update-state";
-import { jobCreateMessage } from "./job-create-workflow";
+import { jobCreateCanChangeScope, jobCreateMessage, jobCreateSelectionAuthority } from "./job-create-workflow";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import type { SignedRequestOwner } from "./request-lifetime";
 import {
@@ -86,7 +86,7 @@ export type WorkspaceContextTransitionExecutorPorts = Readonly<{
         candidate: JobCreateScopeEditCandidate,
         analysisKindRef: AnalysisKindRef | null,
         createIdentity: () => JobCreateIdentity
-      ) => unknown;
+      ) => JobCreateEditingWorkflow | undefined;
     }>;
   }>;
   followUps: Readonly<{
@@ -100,13 +100,14 @@ export type WorkspaceContextTransitionExecutorPorts = Readonly<{
 
 export type WorkspaceContextTransitionExecutor = Readonly<{
   execute: (plan: WorkspaceContextTransitionPlan, chain?: AutomaticEffectChain) => void;
+  executeAnalysisKind: (plan: WorkspaceContextTransitionPlan, chain?: AutomaticEffectChain) => void;
 }>;
 
 function executeConsequence(
   consequence: WorkspaceContextConsequence,
   ports: WorkspaceContextTransitionExecutorPorts,
   createJobSubmissionIdentity: () => JobCreateIdentity
-): void {
+): JobCreateEditingWorkflow | undefined {
   if (consequence.kind === "reset-authentication-verification") {
     ports.consequenceControllers.authenticationVerificationController.reset();
     return;
@@ -253,22 +254,24 @@ function executeConsequence(
     return;
   }
   if (consequence.kind === "set-job-create-analysis-kind") {
-    ports.consequenceControllers.jobCreateController.setAnalysisKind(
+    return ports.consequenceControllers.jobCreateController.setAnalysisKind(
       consequence.candidate,
       consequence.analysisKindRef,
       createJobSubmissionIdentity
     );
   }
+  return undefined;
 }
 
 function executeFollowUps(
   followUps: readonly WorkspaceContextFollowUp[],
   ports: WorkspaceContextTransitionExecutorPorts,
-  chain?: AutomaticEffectChain
+  chain?: AutomaticEffectChain,
+  authority?: () => boolean
 ): void {
   const followUpPorts = ports.followUps;
   for (const followUp of followUps) {
-    if (chain !== undefined && !chain.scopeIsCurrent()) return;
+    if ((chain !== undefined && !chain.scopeIsCurrent()) || (authority !== undefined && !authority())) return;
     if (followUp.kind === "refresh-analysis-kinds") {
       followUpPorts.refreshAnalysisKinds();
       continue;
@@ -292,24 +295,51 @@ function executeFollowUps(
 export function createWorkspaceContextTransitionExecutor(
   ports: WorkspaceContextTransitionExecutorPorts
 ): WorkspaceContextTransitionExecutor {
-  function execute(plan: WorkspaceContextTransitionPlan, chain?: AutomaticEffectChain): void {
-    if (chain !== undefined && !chain.scopeIsCurrent()) return;
+  function executeTransition(plan: WorkspaceContextTransitionPlan, chain?: AutomaticEffectChain, kindSelection?: object): void {
+    let selection = kindSelection;
+    const isCurrent = () => {
+      if (chain !== undefined && !chain.scopeIsCurrent()) return false;
+      if (selection === undefined) return true;
+      const workflow = ports.readCurrentJobCreateWorkflow();
+      return jobCreateCanChangeScope(workflow) && jobCreateSelectionAuthority(workflow) === selection;
+    };
+    if (!isCurrent()) return;
     if (plan.requestOwners.length > 0) {
-      if (chain === undefined) ports.cancelMany(plan.requestOwners);
-      else ports.cancelMany(plan.requestOwners, chain.scopeIsCurrent);
+      if (chain === undefined && selection === undefined) ports.cancelMany(plan.requestOwners);
+      else ports.cancelMany(plan.requestOwners, isCurrent);
     }
 
     for (const consequence of plan.consequences) {
-      if (chain !== undefined && !chain.scopeIsCurrent()) return;
-      executeConsequence(
-        consequence,
+      if (!isCurrent()) return;
+      let currentConsequence = consequence;
+      if (selection !== undefined && consequence.kind === "set-job-create-analysis-kind") {
+        const current = ports.readCurrentJobCreateWorkflow();
+        if (!jobCreateCanChangeScope(current)) return;
+        currentConsequence = { ...consequence, candidate: current };
+      }
+      const accepted = executeConsequence(
+        currentConsequence,
         ports,
         ports.createJobSubmissionIdentity
       );
+      if (selection !== undefined && consequence.kind === "set-job-create-analysis-kind") {
+        if (accepted === undefined) return;
+        selection = jobCreateSelectionAuthority(accepted);
+      }
     }
 
-    executeFollowUps(plan.followUps, ports, chain);
+    executeFollowUps(plan.followUps, ports, chain, selection === undefined ? undefined : isCurrent);
   }
 
-  return Object.freeze({ execute });
+  function execute(plan: WorkspaceContextTransitionPlan, chain?: AutomaticEffectChain): void {
+    executeTransition(plan, chain);
+  }
+
+  function executeAnalysisKind(plan: WorkspaceContextTransitionPlan, chain?: AutomaticEffectChain): void {
+    const change = plan.consequences.find(consequence => consequence.kind === "set-job-create-analysis-kind");
+    if (change?.kind !== "set-job-create-analysis-kind") return;
+    executeTransition(plan, chain, jobCreateSelectionAuthority(change.candidate));
+  }
+
+  return Object.freeze({ execute, executeAnalysisKind });
 }

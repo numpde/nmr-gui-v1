@@ -21,6 +21,10 @@ import type { JobSnapshot } from "../../../src/api/job-snapshot";
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
 import { jobSelectionTarget } from "../../../src/features/workspace/job-request-scope";
 import { createAutomaticEffectChain } from "../../../src/features/workspace/automatic-effect-chain";
+import { createJobCreateController } from "../../../src/features/workspace/job-create-controller";
+import { createApiClient } from "../../../src/api/client";
+import { prepareJobCreateAttempt } from "../../../src/features/workspace/job-create-request-preparation";
+import { testJobSpecification } from "../helpers/job-specification";
 
 const PROJECT_SCOPE = {
   apiOrigin: "https://api.example",
@@ -75,6 +79,142 @@ function makeJobCreateWorkflow(): JobCreateScopeEditCandidate {
 }
 
 describe("workspace context transition executor", () => {
+  it("stops an older kind transition when cancellation changes the selected kind", () => {
+    const controller = createJobCreateController({ workflow: makeJobCreateWorkflow() });
+    const original = controller.read().workflow;
+    const plan = planAnalysisKindChange({ jobCreate: original, analysisKindRef: analysisKindRef("first") });
+    const defaults = makePorts();
+    const ports = makePorts({
+      readCurrentJobCreateWorkflow: () => controller.read().workflow,
+      cancelMany: vi.fn(() => {
+        const current = controller.read().workflow;
+        if (current.tag !== "editing") throw new Error("Expected editing state.");
+        const newer = controller.setAnalysisKind(current, analysisKindRef("newest"), () => ({ operationRef: requireOperationRef("operation", "operation:test") }))!;
+        controller.setAnalysisKind(newer, analysisKindRef("alpha"), () => ({ operationRef: requireOperationRef("operation", "operation:test") }));
+      }),
+      consequenceControllers: { jobCreateController: { ...defaults.consequenceControllers.jobCreateController, setAnalysisKind: controller.setAnalysisKind } }
+    });
+
+    createWorkspaceContextTransitionExecutor(ports).executeAnalysisKind(plan);
+
+    expect(ports.consequenceControllers.analysisProviderController.reset).not.toHaveBeenCalled();
+    expect(ports.followUps.refreshSelectedAnalysisProviders).not.toHaveBeenCalled();
+  });
+
+  it("stops a kind transition when cancellation begins a submission with the same kind", () => {
+    const base = makeJobCreateWorkflow();
+    if (base.tag !== "editing") throw new Error("Expected editing state.");
+    const controller = createJobCreateController({ workflow: { ...base, draft: { ...base.draft,
+      identity: { operationRef: requireOperationRef("operation", "operation:test") },
+      description: "Description", specification: "1H NMR" } } });
+    const editing = controller.read().workflow;
+    if (editing.tag !== "editing") throw new Error("Expected editing state.");
+    const prepared = prepareJobCreateAttempt({ actorRef: PROJECT_SCOPE.principalRef, projectRef: PROJECT_SCOPE.projectRef,
+      apiClient: createApiClient({ nmrApiOrigin: PROJECT_SCOPE.apiOrigin }), draft: editing.draft });
+    const plan = planAnalysisKindChange({ jobCreate: editing, analysisKindRef: analysisKindRef("first") });
+    const defaults = makePorts();
+    const ports = makePorts({ readCurrentJobCreateWorkflow: () => controller.read().workflow,
+      cancelMany: vi.fn(() => { controller.beginSigning(editing, prepared); }),
+      consequenceControllers: { jobCreateController: { ...defaults.consequenceControllers.jobCreateController, setAnalysisKind: controller.setAnalysisKind } } });
+
+    createWorkspaceContextTransitionExecutor(ports).executeAnalysisKind(plan);
+
+    expect(controller.read().workflow.tag).toBe("signing");
+    expect(ports.consequenceControllers.analysisProviderController.reset).not.toHaveBeenCalled();
+    expect(ports.followUps.refreshSelectedAnalysisProviders).not.toHaveBeenCalled();
+  });
+
+  it("preserves a text edit made during provider reset and refreshes the selected kind", () => {
+    const controller = createJobCreateController({ workflow: makeJobCreateWorkflow() });
+    const plan = planAnalysisKindChange({ jobCreate: controller.read().workflow, analysisKindRef: analysisKindRef("first") });
+    const defaults = makePorts();
+    const ports = makePorts({
+      readCurrentJobCreateWorkflow: () => controller.read().workflow,
+      consequenceControllers: {
+        analysisProviderController: { reset: vi.fn(() => {
+          const current = controller.read().workflow;
+          if (current.tag !== "editing") throw new Error("Expected editing state.");
+          controller.editUserDraft(current, { description: "Keep this edit" }, () => ({ operationRef: requireOperationRef("operation", "operation:test") }));
+        }) },
+        jobCreateController: { ...defaults.consequenceControllers.jobCreateController, setAnalysisKind: controller.setAnalysisKind }
+      }
+    });
+
+    createWorkspaceContextTransitionExecutor(ports).executeAnalysisKind(plan);
+
+    expect(controller.read().workflow).toMatchObject({ tag: "editing", draft: { description: "Keep this edit", analysisKindSelection: { ref: "first" } } });
+    expect(ports.followUps.refreshSelectedAnalysisProviders).toHaveBeenCalledOnce();
+  });
+
+  it("preserves a text edit from a rejected submission during provider reset", () => {
+    const controller = createJobCreateController({ workflow: {
+      tag: "rejected", rejection: { httpStatus: 400, title: "Rejected" },
+      attempt: { actorRef: PROJECT_SCOPE.principalRef, projectRef: PROJECT_SCOPE.projectRef, analysisKindSelection: { ref: analysisKindRef("alpha") },
+        draft: { identity: { operationRef: requireOperationRef("operation", "operation:test") },
+          analysisKindRef: analysisKindRef("alpha"), description: requireJobDescription("description", "Original"),
+          specification: testJobSpecification("1H NMR") }, body: "{}", url: "https://api.example/v1/jobs" }
+    } });
+    const plan = planAnalysisKindChange({ jobCreate: controller.read().workflow, analysisKindRef: analysisKindRef("first") });
+    const defaults = makePorts();
+    const ports = makePorts({ readCurrentJobCreateWorkflow: () => controller.read().workflow,
+      consequenceControllers: {
+        analysisProviderController: { reset: vi.fn(() => {
+          const current = controller.read().workflow;
+          if (current.tag !== "rejected") throw new Error("Expected rejected state.");
+          controller.editUserDraft(current, { description: "Keep this edit" }, () => ({ operationRef: requireOperationRef("operation", "operation:next") }));
+        }) },
+        jobCreateController: { ...defaults.consequenceControllers.jobCreateController, setAnalysisKind: controller.setAnalysisKind }
+      } });
+
+    createWorkspaceContextTransitionExecutor(ports).executeAnalysisKind(plan);
+
+    expect(controller.read().workflow).toMatchObject({ tag: "editing", draft: { description: "Keep this edit", analysisKindSelection: { ref: "first" } } });
+    expect(ports.followUps.refreshSelectedAnalysisProviders).toHaveBeenCalledOnce();
+  });
+
+  it("does not refresh providers for a kind superseded during its publication", () => {
+    const controller = createJobCreateController({ workflow: makeJobCreateWorkflow() });
+    const plan = planAnalysisKindChange({ jobCreate: controller.read().workflow, analysisKindRef: analysisKindRef("first") });
+    let replaced = false;
+    controller.subscribe(() => {
+      const current = controller.read().workflow;
+      if (!replaced && current.tag === "editing" && current.draft.analysisKindSelection.ref === "first") {
+        replaced = true;
+        const newer = controller.setAnalysisKind(current, analysisKindRef("newest"), () => ({ operationRef: requireOperationRef("operation", "operation:test") }))!;
+        controller.setAnalysisKind(newer, analysisKindRef("first"), () => ({ operationRef: requireOperationRef("operation", "operation:test") }));
+      }
+    });
+    const defaults = makePorts();
+    const ports = makePorts({ readCurrentJobCreateWorkflow: () => controller.read().workflow,
+      consequenceControllers: { jobCreateController: { ...defaults.consequenceControllers.jobCreateController, setAnalysisKind: controller.setAnalysisKind } } });
+
+    createWorkspaceContextTransitionExecutor(ports).executeAnalysisKind(plan);
+
+    expect(ports.followUps.refreshSelectedAnalysisProviders).not.toHaveBeenCalled();
+    expect(controller.read().workflow).toMatchObject({ draft: { analysisKindSelection: { ref: "first" } } });
+  });
+
+  it("refreshes providers after a text edit during kind publication", () => {
+    const controller = createJobCreateController({ workflow: makeJobCreateWorkflow() });
+    const plan = planAnalysisKindChange({ jobCreate: controller.read().workflow, analysisKindRef: analysisKindRef("first") });
+    let edited = false;
+    controller.subscribe(() => {
+      const current = controller.read().workflow;
+      if (!edited && current.tag === "editing" && current.draft.analysisKindSelection.ref === "first") {
+        edited = true;
+        controller.editUserDraft(current, { description: "Keep this edit" }, () => ({ operationRef: requireOperationRef("operation", "operation:test") }));
+      }
+    });
+    const defaults = makePorts();
+    const ports = makePorts({ readCurrentJobCreateWorkflow: () => controller.read().workflow,
+      consequenceControllers: { jobCreateController: { ...defaults.consequenceControllers.jobCreateController, setAnalysisKind: controller.setAnalysisKind } } });
+
+    createWorkspaceContextTransitionExecutor(ports).executeAnalysisKind(plan);
+
+    expect(controller.read().workflow).toMatchObject({ draft: { description: "Keep this edit", analysisKindSelection: { ref: "first" } } });
+    expect(ports.followUps.refreshSelectedAnalysisProviders).toHaveBeenCalledOnce();
+  });
+
   it("stops an old transition if cancellation changes the Project synchronously", () => {
     let scope = PROJECT_SCOPE;
     const chain = createAutomaticEffectChain({ scope: PROJECT_SCOPE, readScope: () => scope, now: () => 0, reportBlocked: vi.fn() });
@@ -148,7 +288,7 @@ describe("workspace context transition executor", () => {
         jobCreateController: {
           resetForContext: vi.fn(),
           ensureIdentity: vi.fn(),
-          setAnalysisKind: (_candidate, _analysisKindRef, _createIdentity) => order.push("job-create")
+          setAnalysisKind: (_candidate, _analysisKindRef, _createIdentity) => { order.push("job-create"); return undefined; }
         }
       }
     });

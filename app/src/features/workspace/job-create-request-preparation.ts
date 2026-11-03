@@ -45,6 +45,8 @@ export function prepareJobCreateAttempt(input: Readonly<{
   });
   const attempt = {
     actorRef: input.actorRef,
+    analysisKindSelection: Object.isFrozen(input.draft.analysisKindSelection)
+      ? input.draft.analysisKindSelection : Object.freeze({ ...input.draft.analysisKindSelection }),
     draft: {
       identity: Object.freeze({ operationRef }),
       analysisKindRef,

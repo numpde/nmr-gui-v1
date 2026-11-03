@@ -32,6 +32,7 @@ import {
 import { prepareJobCreateAttempt } from "../../../src/features/workspace/job-create-request-preparation";
 import {
   createJobCreateWorkflow,
+  type JobCreateDraft,
   type PreparedJobCreateAttempt
 } from "../../../src/features/workspace/job-create-workflow";
 import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
@@ -80,11 +81,11 @@ function editingController(): JobCreateController {
   return createJobCreateController({ workflow: createJobCreateWorkflow(DRAFT) });
 }
 
-function attempt(): PreparedJobCreateAttempt {
+function attempt(draft: JobCreateDraft = DRAFT): PreparedJobCreateAttempt {
   return prepareJobCreateAttempt({
     actorRef: ACTOR,
     apiClient: API_CLIENT,
-    draft: DRAFT,
+    draft,
     projectRef: PROJECT
   });
 }
@@ -463,7 +464,7 @@ describe("Job-create coordinator", () => {
     const test = setup();
     const editing = test.controller.read().workflow;
     if (editing.tag !== "editing") throw new Error("Expected editing workflow.");
-    const signing = test.controller.beginSigning(editing, attempt());
+    const signing = test.controller.beginSigning(editing, attempt(editing.draft));
     if (signing === undefined) throw new Error("Expected signing workflow.");
     const request = test.runtime.begin("job-create");
 
@@ -481,7 +482,7 @@ describe("Job-create coordinator", () => {
     const test = setup();
     const editing = test.controller.read().workflow;
     if (editing.tag !== "editing") throw new Error("Expected editing workflow.");
-    const signing = test.controller.beginSigning(editing, attempt());
+    const signing = test.controller.beginSigning(editing, attempt(editing.draft));
     if (signing === undefined) throw new Error("Expected signing workflow.");
     const awaiting = test.controller.recordHandoff(signing);
     if (awaiting === undefined) throw new Error("Expected awaiting workflow.");
@@ -512,7 +513,7 @@ describe("Job-create coordinator", () => {
     const preparation = setup();
     const editing = preparation.controller.read().workflow;
     if (editing.tag !== "editing") throw new Error("Expected editing workflow.");
-    const signing = preparation.controller.beginSigning(editing, attempt());
+    const signing = preparation.controller.beginSigning(editing, attempt(editing.draft));
     if (signing === undefined) throw new Error("Expected signing workflow.");
     preparation.controller.recordSigningFailure(signing, "Detached.");
     preparation.commandOrder.length = 0;
@@ -522,7 +523,7 @@ describe("Job-create coordinator", () => {
     const waiting = setup();
     const waitingEditing = waiting.controller.read().workflow;
     if (waitingEditing.tag !== "editing") throw new Error("Expected editing workflow.");
-    const waitingSigning = waiting.controller.beginSigning(waitingEditing, attempt());
+    const waitingSigning = waiting.controller.beginSigning(waitingEditing, attempt(waitingEditing.draft));
     if (waitingSigning === undefined) throw new Error("Expected signing workflow.");
     const awaiting = waiting.controller.recordHandoff(waitingSigning);
     if (awaiting === undefined) throw new Error("Expected awaiting workflow.");

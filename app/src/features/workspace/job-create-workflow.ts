@@ -70,6 +70,7 @@ type PreparedJobCreateDraft = Readonly<Omit<
 
 export type PreparedJobCreateAttempt = Readonly<{
   actorRef: PrincipalRef;
+  analysisKindSelection: JobCreateAnalysisKindSelection;
   draft: PreparedJobCreateDraft;
   projectRef: ProjectRef;
   body: string;
@@ -237,13 +238,13 @@ export function jobCreateDraft(workflow: JobCreateWorkflow): JobCreateDraftView 
   return { ...draft, analysisKindRef: analysisKindSelection.ref };
 }
 
-export function editableJobCreateDraft(draft: JobCreateDraftView): JobCreateDraft {
-  const { analysisKindRef, ...rest } = draft;
-  return { ...rest, analysisKindSelection: jobCreateAnalysisKindSelection(analysisKindRef) };
+export function editableJobCreateDraft(draft: JobCreateDraftView, selection = jobCreateAnalysisKindSelection(draft.analysisKindRef)): JobCreateDraft {
+  const { analysisKindRef: _analysisKindRef, ...rest } = draft;
+  return { ...rest, analysisKindSelection: selection };
 }
 
 export function jobCreateSelectionAuthority(workflow: JobCreateWorkflow): object {
-  return workflow.tag === "editing" ? workflow.draft.analysisKindSelection : workflow;
+  return workflow.tag === "editing" ? workflow.draft.analysisKindSelection : workflow.attempt.analysisKindSelection;
 }
 
 export function jobCreateHasUserDraft(workflow: JobCreateWorkflow): boolean {
@@ -262,13 +263,14 @@ export function editJobCreateDraft(
       ...(analysisKindRef === undefined ? {} : { analysisKindSelection: jobCreateAnalysisKindSelection(analysisKindRef) }) } };
   }
   if (workflow.tag === "rejected" || workflow.tag === "committed") {
-    const { analysisKindRef: previousKind, ...draft } = workflow.attempt.draft;
+    const { analysisKindRef: _previousKind, ...draft } = workflow.attempt.draft;
     return {
       tag: "editing",
       draft: {
         ...draft,
         identity: createIdentity(),
-        analysisKindSelection: jobCreateAnalysisKindSelection(analysisKindRef === undefined ? previousKind : analysisKindRef),
+        analysisKindSelection: analysisKindRef === undefined
+          ? workflow.attempt.analysisKindSelection : jobCreateAnalysisKindSelection(analysisKindRef),
         ...textPatch
       }
     };
@@ -433,7 +435,7 @@ export function recordJobCreatePreHandoffFailure(
   if (workflow.resume.tag === "editing") {
     return {
       tag: "editing",
-      draft: editableJobCreateDraft(workflow.attempt.draft),
+      draft: editableJobCreateDraft(workflow.attempt.draft, workflow.attempt.analysisKindSelection),
       issue: { kind: "operation", message }
     };
   }

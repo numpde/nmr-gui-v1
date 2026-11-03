@@ -11,6 +11,7 @@ import {
   ensureJobCreateIdentity,
   jobCreateDraft,
   jobCreateAnalysisKindSelection,
+  jobCreateSelectionAuthority,
   jobCreateRetryDecision,
   markJobCreateAwaitingConfirmation,
   recordJobCreatePortFailure,
@@ -170,10 +171,12 @@ function freezeIdentity(identity: JobCreateIdentity): JobCreateIdentity {
 }
 
 function freezeAttempt(
-  attempt: PreparedJobCreateAttempt
+  attempt: PreparedJobCreateAttempt,
+  selection: JobCreateDraft["analysisKindSelection"] = attempt.analysisKindSelection
 ): PreparedJobCreateAttempt {
   return Object.freeze({
     ...attempt,
+    analysisKindSelection: selection,
     draft: Object.freeze({
       ...attempt.draft,
       identity: freezeIdentity(attempt.draft.identity)
@@ -182,15 +185,19 @@ function freezeAttempt(
 }
 
 function freezeWorkflow(workflow: JobCreateWorkflow, previous?: JobCreateControllerState): JobCreateWorkflow {
+  const sourceSelection = workflow.tag === "editing"
+    ? workflow.draft.analysisKindSelection : workflow.attempt.analysisKindSelection;
+  if (workflow.tag !== "editing" && sourceSelection.ref !== workflow.attempt.draft.analysisKindRef) {
+    throw new Error("Cannot restore Job-create workflow: the selected Analysis kind differs from the prepared request.");
+  }
+  const priorSelection = previous === undefined ? undefined : jobCreateSelectionAuthority(previous.workflow);
+  const selection = sourceSelection === priorSelection ? sourceSelection : Object.freeze({ ...sourceSelection });
   if (workflow.tag === "editing") {
-    const selection = workflow.draft.analysisKindSelection;
-    const priorSelection = previous?.workflow.tag === "editing"
-      ? previous.workflow.draft.analysisKindSelection : undefined;
     return Object.freeze({
       ...workflow,
       draft: Object.freeze({
         ...workflow.draft,
-        analysisKindSelection: selection === priorSelection ? selection : Object.freeze({ ...selection }),
+        analysisKindSelection: selection,
         ...(workflow.draft.identity === null
           ? {}
           : { identity: freezeIdentity(workflow.draft.identity) })
@@ -200,7 +207,7 @@ function freezeWorkflow(workflow: JobCreateWorkflow, previous?: JobCreateControl
   if (workflow.tag === "committed") {
     return Object.freeze({
       ...workflow,
-      attempt: freezeAttempt(workflow.attempt),
+      attempt: freezeAttempt(workflow.attempt, selection),
       response: Object.freeze({ ...workflow.response }),
       jobRead: Object.freeze({ ...workflow.jobRead })
     });
@@ -208,20 +215,20 @@ function freezeWorkflow(workflow: JobCreateWorkflow, previous?: JobCreateControl
   if (workflow.tag === "rejected") {
     return Object.freeze({
       ...workflow,
-      attempt: freezeAttempt(workflow.attempt),
+      attempt: freezeAttempt(workflow.attempt, selection),
       rejection: Object.freeze({ ...workflow.rejection })
     });
   }
   if (workflow.tag === "unconfirmed") {
     return Object.freeze({
       ...workflow,
-      attempt: freezeAttempt(workflow.attempt),
+      attempt: freezeAttempt(workflow.attempt, selection),
       uncertainty: Object.freeze({ ...workflow.uncertainty })
     });
   }
   return Object.freeze({
     ...workflow,
-    attempt: freezeAttempt(workflow.attempt),
+    attempt: freezeAttempt(workflow.attempt, selection),
     resume: Object.freeze({
       ...workflow.resume,
       ...(workflow.resume.tag === "rejected"
@@ -315,15 +322,17 @@ export function createJobCreateController(
     candidate: JobCreateScopeEditCandidate,
     analysisKindRef: AnalysisKindRef | null,
     createIdentity: () => JobCreateIdentity
-  ) => revise<JobCreateEditingWorkflow>((current) => {
-    if (current.workflow !== candidate) return { state: current };
-    const workflow = editJobCreateDraft(
-      candidate,
-      { analysisKindRef },
-      createIdentity
-    );
-    return { state: withWorkflow(current, workflow), result: workflow };
-  });
+  ) => {
+    let accepted: JobCreateEditingWorkflow | undefined;
+    state.revise((current) => {
+      if (current.workflow !== candidate) return current;
+      const workflow = editJobCreateDraft(candidate, { analysisKindRef }, createIdentity);
+      const next = withWorkflow(current, workflow);
+      accepted = next.workflow as JobCreateEditingWorkflow;
+      return next;
+    });
+    return accepted;
+  };
 
   const recordPreparationFailure = (
     candidate: JobCreateEditingWorkflow,
@@ -340,6 +349,7 @@ export function createJobCreateController(
   ) => revise<JobCreateSigningWorkflow>((current) => {
     if (
       current.workflow !== candidate ||
+      attempt.analysisKindSelection !== candidate.draft.analysisKindSelection ||
       !sameJobCreateDraft(candidate.draft, attempt.draft)
     ) return { state: current };
     const signing = beginJobCreateSigning(candidate, freezeAttempt(attempt));

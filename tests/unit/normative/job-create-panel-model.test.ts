@@ -32,6 +32,7 @@ const DESCRIPTION = requireJobDescription("test description", "Proton calculatio
 const SPECIFICATION = testJobSpecification("1H NMR");
 const ATTEMPT: PreparedJobCreateAttempt = Object.freeze({
   actorRef: ACTOR,
+  analysisKindSelection: Object.freeze({ ref: ANALYSIS_KIND }),
   draft: Object.freeze({
     identity: Object.freeze({ operationRef: OPERATION }),
     analysisKindRef: ANALYSIS_KIND,

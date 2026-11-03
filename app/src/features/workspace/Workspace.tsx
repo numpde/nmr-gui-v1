@@ -997,10 +997,21 @@ export function Workspace({
   }
 
   function applyAnalysisKindRef(nextAnalysisKindRef: AnalysisKindRef | null) {
-    workspaceContextTransitionExecutor.execute(planAnalysisKindChange({
+    const scope = readCurrentProjectScope();
+    if (scope === undefined) return;
+    const projectSelection = readProjectSelection();
+    const chain = createAutomaticEffectChain({
+      scope: { ...scope },
+      readScope: () => {
+        const current = readCurrentProjectScope();
+        return current === undefined ? undefined : { ...current };
+      },
+      reportBlocked: reportAutomaticRefreshBlocked
+    }).narrow(() => readProjectSelection() === projectSelection);
+    workspaceContextTransitionExecutor.executeAnalysisKind(planAnalysisKindChange({
       jobCreate: readJobCreate(),
       analysisKindRef: nextAnalysisKindRef
-    }));
+    }), chain);
   }
 
   function selectAnalysisKindRef(

@@ -45,6 +45,7 @@ const DRAFT: JobCreateDraft = {
 };
 const ATTEMPT: PreparedJobCreateAttempt = {
   actorRef: ACTOR,
+  analysisKindSelection: DRAFT.analysisKindSelection,
   draft: {
     identity: IDENTITY,
     analysisKindRef: ANALYSIS_KIND,
@@ -58,6 +59,10 @@ const ATTEMPT: PreparedJobCreateAttempt = {
 
 function initial(workflow: JobCreateWorkflow = { tag: "editing", draft: DRAFT }): JobCreateControllerState {
   return { workflow };
+}
+
+function preparedFor(workflow: Extract<JobCreateWorkflow, { tag: "editing" }>): PreparedJobCreateAttempt {
+  return { ...ATTEMPT, analysisKindSelection: workflow.draft.analysisKindSelection };
 }
 
 function committedResult() {
@@ -90,6 +95,12 @@ describe("Job-create controller", () => {
     expect(Object.isFrozen(workflow.draft.analysisKindSelection)).toBe(true);
   });
 
+  it("rejects restored selection authority that disagrees with the prepared request", () => {
+    expect(() => createJobCreateController(initial({ tag: "rejected", rejection: { httpStatus: 400, title: "Rejected" },
+      attempt: { ...ATTEMPT, analysisKindSelection: { ref: analysisKindRef("other") } } })))
+      .toThrow(/selected Analysis kind differs from the prepared request/u);
+  });
+
   it("keeps kind selection identity across text edits and changes it on kind selection", () => {
     const controller = createJobCreateController(initial());
     const first = controller.read().workflow;
@@ -111,13 +122,42 @@ describe("Job-create controller", () => {
     expect(derived.draft.analysisKindSelection).not.toBe(discarded.draft.analysisKindSelection);
   });
 
+  it("does not sign an attempt prepared before selecting away and back", () => {
+    const controller = createJobCreateController(initial());
+    const first = controller.read().workflow;
+    if (first.tag !== "editing") throw new Error("Expected editing state.");
+    const prepared = preparedFor(first);
+    const other = controller.setAnalysisKind(first, analysisKindRef("other"), () => IDENTITY)!;
+    const returned = controller.setAnalysisKind(other, ANALYSIS_KIND, () => IDENTITY)!;
+    expect(controller.beginSigning(returned, prepared)).toBeUndefined();
+    expect(controller.beginSigning(returned, { ...prepared, analysisKindSelection: { ref: analysisKindRef("other") } })).toBeUndefined();
+  });
+
+  it("returns the exact accepted kind selection after a reentrant replacement", () => {
+    const controller = createJobCreateController(initial());
+    const first = controller.read().workflow;
+    if (first.tag !== "editing") throw new Error("Expected editing state.");
+    let replaced = false;
+    controller.subscribe(() => {
+      const current = controller.read().workflow;
+      if (!replaced && current.tag === "editing" && current.draft.analysisKindSelection.ref === analysisKindRef("other")) {
+        replaced = true;
+        controller.setAnalysisKind(current, ANALYSIS_KIND, () => IDENTITY);
+      }
+    });
+    const accepted = controller.setAnalysisKind(first, analysisKindRef("other"), () => IDENTITY)!;
+    expect(accepted.draft.analysisKindSelection.ref).toBe("other");
+    expect(controller.read().workflow).toMatchObject({ draft: { analysisKindSelection: { ref: ANALYSIS_KIND } } });
+  });
+
   it("restores the submitted kind after signing failure without changing request evidence", () => {
     const controller = createJobCreateController(initial());
     const editing = controller.read().workflow;
     if (editing.tag !== "editing") throw new Error("Expected editing state.");
-    const signing = controller.beginSigning(editing, ATTEMPT)!;
+    const signing = controller.beginSigning(editing, preparedFor(editing))!;
     const restored = controller.recordSigningFailure(signing, "Signing failed.");
     expect(restored).toMatchObject({ tag: "editing", draft: { analysisKindSelection: { ref: ANALYSIS_KIND } } });
+    expect(restored?.tag === "editing" && restored.draft.analysisKindSelection).toBe(editing.draft.analysisKindSelection);
     expect(signing.attempt.draft.analysisKindRef).toBe(ANALYSIS_KIND);
     expect(signing.attempt.body).toBe(ATTEMPT.body);
   });
@@ -174,7 +214,7 @@ describe("Job-create controller", () => {
     const controller = createJobCreateController(initial());
     const editing = controller.read().workflow;
     if (editing.tag !== "editing") throw new Error("Expected editing state.");
-    const signing = controller.beginSigning(editing, ATTEMPT);
+    const signing = controller.beginSigning(editing, preparedFor(editing));
     expect(signing?.tag).toBe("signing");
     if (signing === undefined) throw new Error("Expected signing.");
     const awaiting = controller.recordHandoff(signing);
@@ -192,7 +232,7 @@ describe("Job-create controller", () => {
     const controller = createJobCreateController(initial());
     const editing = controller.read().workflow;
     if (editing.tag !== "editing") throw new Error("Expected editing state.");
-    const signing = controller.beginSigning(editing, ATTEMPT)!;
+    const signing = controller.beginSigning(editing, preparedFor(editing))!;
     const awaiting = controller.recordHandoff(signing)!;
     const uncertain = controller.stopWaiting(awaiting)!;
     expect(uncertain.attempt).toEqual(ATTEMPT);
@@ -228,16 +268,20 @@ describe("Job-create controller", () => {
     const seed = createJobCreateController(initial());
     const editing = seed.read().workflow;
     if (editing.tag !== "editing") throw new Error("Expected editing state.");
-    const signing = seed.beginSigning(editing, ATTEMPT)!;
+    const signing = seed.beginSigning(editing, preparedFor(editing))!;
     const awaiting = seed.recordHandoff(signing)!;
     const committed = seed.recordSettled(awaiting, committedResult())!;
     if (committed.tag !== "committed") throw new Error("Expected committed state.");
-
-    const next = seed.startNew(committed, { operationRef: NEXT_OPERATION });
+    const reading = seed.beginCommittedRead(committed)!;
+    expect(reading.attempt.analysisKindSelection).toBe(committed.attempt.analysisKindSelection);
+    const read = seed.recordCommittedReadSuccess(reading)!;
+    expect(read.attempt.analysisKindSelection).toBe(committed.attempt.analysisKindSelection);
+    const next = seed.startNew(read, { operationRef: NEXT_OPERATION });
     expect(next).toMatchObject({
       tag: "editing",
       draft: { identity: { operationRef: NEXT_OPERATION } }
     });
+    expect(next?.draft.analysisKindSelection).not.toBe(committed.attempt.analysisKindSelection);
   });
 
   it("derives and discards one exact draft atomically", () => {

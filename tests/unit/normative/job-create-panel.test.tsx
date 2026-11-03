@@ -48,6 +48,7 @@ const DRAFT = Object.freeze({
 });
 const ATTEMPT: PreparedJobCreateAttempt = Object.freeze({
   actorRef: ACTOR,
+  analysisKindSelection: Object.freeze({ ref: ANALYSIS_KIND }),
   draft: DRAFT,
   projectRef: PROJECT,
   body: "{}",
