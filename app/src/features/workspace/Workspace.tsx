@@ -1534,6 +1534,8 @@ export function Workspace({
       readAnalysisKindDiscovery: analysisKindController.read,
       readAnalysisProviderDiscovery: analysisProviderController.read,
       readCurrentProjectScope,
+      readProjectSelection,
+      readJobCreate,
       readSelectedAnalysisKindRef,
       readCredential: () => readCredentialSession().credential,
       readApiClient: () => apiClientRef.current,

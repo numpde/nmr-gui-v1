@@ -19,6 +19,8 @@ import {
 import type { Rfc9421SignedRequest } from "../../../src/auth/rfc9421-signing";
 import { importClientSigningJson } from "../../../src/auth/client-signing-credential";
 import { createAnalysisKindController } from "../../../src/features/workspace/analysis-kind-controller";
+import { createJobCreateController } from "../../../src/features/workspace/job-create-controller";
+import { selectionTarget } from "../../../src/features/workspace/selection-target";
 import { createAnalysisProviderController } from "../../../src/features/workspace/analysis-provider-controller";
 import type { AnalysisProviderDiscoveryState } from "../../../src/features/workspace/analysis-provider-discovery-state";
 import {
@@ -187,6 +189,8 @@ function createHarness(options: HarnessOptions = {}) {
   const order: string[] = [];
   let liveScope = options.scope === null ? undefined : options.scope ?? SCOPE;
   let selectedAnalysisKindRef = options.selectedAnalysisKindRef ?? null;
+  let projectSelection = selectionTarget(SCOPE, SCOPE.projectRef);
+  let workflow = createJobCreateController().read().workflow;
   let outcomeAtSelection: unknown;
   const realBeginRead = controller.beginRead;
   const realCompleteRead = controller.completeRead;
@@ -296,6 +300,8 @@ function createHarness(options: HarnessOptions = {}) {
     readAnalysisKindDiscovery: controller.read,
     readAnalysisProviderDiscovery: providerController.read,
     readCurrentProjectScope: () => liveScope,
+    readProjectSelection: () => projectSelection,
+    readJobCreate: () => workflow,
     readSelectedAnalysisKindRef: () => selectedAnalysisKindRef,
     readCredential: () =>
       options.credential === undefined ? credential : options.credential,
@@ -335,6 +341,13 @@ function createHarness(options: HarnessOptions = {}) {
     },
     setSelectedAnalysisKindRef: (ref: typeof KIND | null) => {
       selectedAnalysisKindRef = ref;
+      workflow = { ...workflow };
+    },
+    replaceProjectSelection: () => {
+      projectSelection = { ...projectSelection };
+    },
+    replaceWorkflow: () => {
+      workflow = { ...workflow };
     }
   };
 }
@@ -554,6 +567,36 @@ describe("Directory discovery read coordinator AnalysisKind commands", () => {
     ]);
     expect(harness.applyAnalysisKindSelection).toHaveBeenCalledWith(KIND);
     expect(harness.readOutcomeAtSelection()).toBeUndefined();
+  });
+
+  it.each(["scope", "selection", "selection-aba", "project-aba", "draft-edit", "lock", "discovery"])("ignores a recommendation superseded during %s publication", async (changed) => {
+    let selectionAllowed = true;
+    const harness = createHarness({ selectionChangeAllowed: () => selectionAllowed });
+    harness.controller.subscribe(() => {
+      if (harness.controller.read().status !== "success") return;
+      if (changed === "scope") harness.setScope({ ...SCOPE, projectRef: projectRef("project:other") });
+      if (changed === "selection") harness.setSelectedAnalysisKindRef(OTHER_KIND);
+      if (changed === "selection-aba") { harness.setSelectedAnalysisKindRef(OTHER_KIND); harness.setSelectedAnalysisKindRef(null); }
+      if (changed === "project-aba") harness.replaceProjectSelection();
+      if (changed === "draft-edit") harness.replaceWorkflow();
+      if (changed === "lock") selectionAllowed = false;
+      if (changed === "discovery") harness.controller.reset();
+    });
+
+    harness.coordinator.analysisKinds.refresh();
+    await waitUntil(() => harness.completeRead.mock.calls.length === 1, "AnalysisKind result did not settle.");
+    expect(harness.applyAnalysisKindSelection).not.toHaveBeenCalled();
+  });
+
+  it("ignores a recommendation from a Project selection replaced while the read is pending", async () => {
+    const pending = deferred<AnalysisKindListResult>();
+    const harness = createHarness({ runner: () => pending.promise });
+    harness.coordinator.analysisKinds.refresh();
+    await waitUntil(() => harness.runAnalysisKindList.mock.calls.length === 1, "AnalysisKind runner was not invoked.");
+    harness.replaceProjectSelection();
+    pending.resolve(successResult());
+    await waitUntil(() => harness.completeRead.mock.calls.length === 1, "AnalysisKind result did not settle.");
+    expect(harness.applyAnalysisKindSelection).not.toHaveBeenCalled();
   });
 
   it("applies a missing-kind clearing recommendation", async () => {

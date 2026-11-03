@@ -48,6 +48,7 @@ export type AnalysisKindSelectionRecommendation = Readonly<{
 export type AnalysisKindReadSettlement = Readonly<{
   rejection: ReadRejection | null;
   selectionRecommendation: AnalysisKindSelectionRecommendation | null;
+  discovery: AnalysisKindDiscoveryState;
 }>;
 
 type PublicStateController = Pick<
@@ -228,7 +229,8 @@ export function createAnalysisKindController(
       }
       settled = Object.freeze({
           rejection: update.rejection,
-          selectionRecommendation
+          selectionRecommendation,
+          discovery
         });
       activeAttempt = undefined;
       return discovery;

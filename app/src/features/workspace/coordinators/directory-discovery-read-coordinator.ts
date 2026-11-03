@@ -49,7 +49,9 @@ import {
   type DiscoveryAttemptFailure
 } from "../discovery-failure";
 import { refreshTarget } from "../page-target";
-import type { ProjectRequestScope } from "../project-request-scope";
+import { sameProjectRequestScope, type ProjectRequestScope } from "../project-request-scope";
+import type { ProjectSelectionTarget } from "../project-discovery-state";
+import type { JobCreateWorkflow } from "../job-create-workflow";
 import type { SignedBodylessInput } from "../signed-request-preparation";
 import type {
   SignedReadOptions,
@@ -115,6 +117,8 @@ export type DirectoryDiscoveryReadCoordinatorPorts = Readonly<{
   readAnalysisKindDiscovery: () => AnalysisKindDiscoveryState;
   readAnalysisProviderDiscovery: () => AnalysisProviderDiscoveryState;
   readCurrentProjectScope: () => ProjectRequestScope | undefined;
+  readProjectSelection: () => ProjectSelectionTarget | undefined;
+  readJobCreate: () => JobCreateWorkflow;
   readSelectedAnalysisKindRef: () => AnalysisKindRef | null;
   readCredential: () => AdmittedSigningCredential | null;
   readApiClient: () => ApiClient;
@@ -133,8 +137,10 @@ export function createDirectoryDiscoveryReadCoordinator(
   function settleAnalysisKindRead(
     attempt: AnalysisKindReadAttempt,
     result: AnalysisKindReadCompletion,
+    projectSelection: ProjectSelectionTarget | undefined,
     revalidation: ResourceRevalidation<(typeof attempt.running.cursorHistory)[number]> = {}
   ): AnalysisKindReadSettlement {
+    const workflow = ports.readJobCreate();
     const settlement = ports.analysisKindController.completeRead(
       attempt,
       result,
@@ -148,9 +154,15 @@ export function createDirectoryDiscoveryReadCoordinator(
     if (settlement === undefined) {
       throw new Error("Analysis-kind settlement lost its active read attempt.");
     }
-    if (settlement.selectionRecommendation !== null) {
+    const recommendation = settlement.selectionRecommendation;
+    const currentScope = ports.readCurrentProjectScope();
+    if (recommendation !== null && currentScope !== undefined &&
+      sameProjectRequestScope(currentScope, attempt.running) &&
+      ports.readProjectSelection() === projectSelection && ports.readJobCreate() === workflow &&
+      ports.readAnalysisKindDiscovery() === settlement.discovery &&
+      ports.analysisKindSelectionChangeAllowed() && ports.readSelectedAnalysisKindRef() === recommendation.previous) {
       ports.applyAnalysisKindSelection(
-        settlement.selectionRecommendation.next
+        recommendation.next
       );
     }
     return settlement;
@@ -160,6 +172,7 @@ export function createDirectoryDiscoveryReadCoordinator(
     scope: ProjectRequestScope,
     target: AnalysisKindReadTarget
   ): void {
+    const projectSelection = ports.readProjectSelection();
     const credential = ports.readCredential();
     const apiClient = ports.readApiClient();
     if (
@@ -231,6 +244,7 @@ export function createDirectoryDiscoveryReadCoordinator(
             result.status === "success"
               ? result
               : discoveryFailureFromResult(result, evidenceSecrets),
+            projectSelection,
             revalidation
           );
           return developerSnapshotFromReadUpdate(
@@ -245,7 +259,7 @@ export function createDirectoryDiscoveryReadCoordinator(
             message: phase === "preparation"
               ? "Analysis kinds could not be signed."
               : "Analysis kinds could not be loaded."
-          });
+          }, projectSelection);
         }
       });
     });
