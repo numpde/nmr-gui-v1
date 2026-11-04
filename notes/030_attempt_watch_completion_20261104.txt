@@ -1,0 +1,56 @@
+Attempt watch completion
+========================
+
+Problem
+-------
+The shared resource observer treated accepted changed data as completion for all
+watches. The first in-progress Attempt therefore ended the watch started by Job
+submission, before later progress could be observed. The controller regression
+failed before the source change: expected watching, received idle.
+
+Principle and single authority
+------------------------------
+Observation is not completion. The shared refresh framework now requires an
+explicit watch-completion policy: change or deadline. A single exhaustive table
+in workspace-refresh-resources assigns these policies. Attempts use deadline;
+other resources retain change. Commands and buttons still use the same resource
+and scheduler, and button instructions read the resource's declared policy.
+
+A deadline watch polls every 10 seconds for the original 60-second window,
+regardless of arrivals, progress, partial pages or terminal observations.
+Repeated starts coalesce without extending the deadline. Scope change, Stop and
+disposal still cancel it. One-shot refreshes retain their existing arrival/arming
+semantics. Read admission and accepted data remain owned by their controllers.
+
+Stopping when all visible Attempts are terminal would be a different promise:
+other providers may start later, and the visible page may be incomplete. A fixed
+monitoring window meets the requested bounded progress observation without
+inventing an execution-completion inference or a second polling mechanism.
+
+The action-to-resource policy is unchanged: submission/activation starts Attempt
+watching; changed accepted Attempt reads start Result watching. Results do not
+start Attempt watching. Progress does not renew the Attempt deadline.
+
+Tests
+-----
+The actual Attempt controller accepts an initial in-flight Attempt and a later
+progress change without ending or renewing the watch. Abstract framework tests
+use published in-memory records and fake timers, with no API requests. They cover
+manual and automatic starts, generated changes every second, one timer, exactly
+six scheduled reads, no reads after the deadline, scope/Stop/disposal, and unchanged
+one-shot settlement. The generated cross-resource test now exercises the real
+sustained Attempt policy and proves Result events do not add Attempt reads or
+renew its lifetime. Button tests check truthful policy-dependent instructions.
+
+Validation results follow below.
+
+Validation
+----------
+- Maintained unit/typecheck lane: all 63 refresh-related tests passed; full suite
+  2855 passed / five existing upload-transfer/deletion copy assertions failed.
+- Maintained browser lane: three Chromium/Firefox mouse, touch and keyboard
+  refresh checks passed. These use intercepted fixture requests, not a real API.
+  All 33 depiction/Worker checks also passed; production build passed.
+- Maintained inner repo-policy lane through the endpoint/npm-deps lock wrapper:
+  170 passed / the same six existing policy failures recorded in note 029.
+- No deployment or push was performed for this change.

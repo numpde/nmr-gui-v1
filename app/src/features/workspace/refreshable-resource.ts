@@ -9,7 +9,10 @@ export type RefreshSessionState =
   | Readonly<{ status: "idle" }>
   | Readonly<{ status: "arming" | "watching"; deadline: number }>;
 
+export type RefreshWatchCompletion = "change" | "deadline";
+
 export type RefreshableResource = Readonly<{
+  watchCompletion: RefreshWatchCompletion;
   refresh: () => void;
   watch: () => void;
   startWatch: () => void;
@@ -20,6 +23,7 @@ export type RefreshableResource = Readonly<{
 }>;
 
 export type RefreshResourceSource = Readonly<{
+  watchCompletion: RefreshWatchCompletion;
   read: () => Readonly<{
     scope: Readonly<Record<string, string | number>> | undefined;
     observation: ResourceObservation | undefined;
@@ -49,8 +53,10 @@ export function createRefreshableResource(source: RefreshResourceSource): Refres
   function observe(): void {
     if (baseline === undefined) return;
     const current = source.read();
+    // Single refreshes still settle on arrival; sustained progress watches keep their original deadline.
+    const changeCompletes = state.read().status !== "watching" || source.watchCompletion === "change";
     if (!sameResourceValue(baseline.scope, current.scope) ||
-        current.observation !== undefined && resourceDataArrived(baseline.observation, current.observation)) {
+        changeCompletes && current.observation !== undefined && resourceDataArrived(baseline.observation, current.observation)) {
       stop();
     }
   }
@@ -116,5 +122,5 @@ export function createRefreshableResource(source: RefreshResourceSource): Refres
     source.refresh();
   }
 
-  return { refresh, watch, startWatch, stop, read: state.read, subscribe: state.subscribe, dispose: stop };
+  return { watchCompletion: source.watchCompletion, refresh, watch, startWatch, stop, read: state.read, subscribe: state.subscribe, dispose: stop };
 }

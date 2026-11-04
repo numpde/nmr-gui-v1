@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPublishedStateController } from "../../../src/ui/published-state-controller";
-import { createRefreshableResource, type RefreshResourceSource } from "../../../src/features/workspace/refreshable-resource";
+import { createRefreshableResource, type RefreshResourceSource, type RefreshWatchCompletion } from "../../../src/features/workspace/refreshable-resource";
 import { resourceRecords, sameResourceValue, type ResourceObservation } from "../../../src/features/workspace/resource-observation";
 
 type RecordValue = { id: string; value: number };
 const scope = { credentialRevision: 1, projectRef: "project:a" };
 const records = (items: readonly RecordValue[], complete = true) => resourceRecords(items, item => item.id, complete);
 
-function setup(observation: ResourceObservation | undefined = records([{ id: "a", value: 1 }])) {
+function setup(observation: ResourceObservation | undefined = records([{ id: "a", value: 1 }]), watchCompletion: RefreshWatchCompletion = "change") {
   const source = createPublishedStateController<ReturnType<RefreshResourceSource["read"]>>({ scope, observation });
   const refresh = vi.fn();
-  const resource = createRefreshableResource({ read: source.read, subscribe: source.subscribe, refresh });
+  const resource = createRefreshableResource({ watchCompletion, read: source.read, subscribe: source.subscribe, refresh });
   return { source, refresh, resource };
 }
 
@@ -52,7 +52,7 @@ describe("refreshable resource", () => {
   it("observes synchronous automatic arrival and releases its timers on disposal", () => {
     const { resource, source } = setup();
     const refresh = vi.fn(() => source.publish({ scope, observation: records([{ id: "a", value: 2 }]) }));
-    const watched = createRefreshableResource({ ...source, refresh });
+    const watched = createRefreshableResource({ watchCompletion: "change", ...source, refresh });
     watched.startWatch();
     expect(watched.read().status).toBe("idle");
     watched.dispose();
@@ -71,7 +71,7 @@ describe("refreshable resource", () => {
       resource.stop();
       resource.startWatch();
     });
-    const resource = createRefreshableResource({ ...source.source, refresh });
+    const resource = createRefreshableResource({ watchCompletion: "change", ...source.source, refresh });
     resource.startWatch();
     expect(refresh).toHaveBeenCalledTimes(2);
     expect(vi.getTimerCount()).toBe(1);
@@ -90,7 +90,7 @@ describe("refreshable resource", () => {
     expect(stopped.refresh).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
     const source = setup();
-    const resource = createRefreshableResource({ ...source.source, refresh: () => { throw new Error("dispatch failed"); } });
+    const resource = createRefreshableResource({ watchCompletion: "change", ...source.source, refresh: () => { throw new Error("dispatch failed"); } });
     expect(() => resource.startWatch()).toThrow("dispatch failed");
     expect(vi.getTimerCount()).toBe(1);
     resource.dispose();
@@ -164,7 +164,7 @@ describe("refreshable resource", () => {
     unknown.resource.dispose();
   });
 
-  it.each(["scope", "stop", "dispose"])("cleans up on %s and cannot be rearmed by late data", (reason) => {
+  it.each(["scope", "stop", "dispose"] as const)("cleans up on %s and cannot be rearmed by late data", (reason) => {
     const { resource, source, refresh } = setup();
     resource.refresh(); resource.watch();
     if (reason === "scope") source.publish({ scope: { ...scope, credentialRevision: 2 }, observation: undefined });
@@ -203,7 +203,7 @@ describe("refreshable resource", () => {
   it("does not start a polling request if observation crosses the deadline", () => {
     const source = setup();
     const read = vi.fn(source.source.read);
-    const resource = createRefreshableResource({ read, subscribe: source.source.subscribe, refresh: source.refresh });
+    const resource = createRefreshableResource({ watchCompletion: "change", read, subscribe: source.source.subscribe, refresh: source.refresh });
     resource.refresh(); resource.watch();
     read.mockImplementation(() => { vi.setSystemTime(60_001); return source.source.read(); });
     vi.advanceTimersByTime(10_000);
@@ -233,4 +233,44 @@ describe("refreshable resource", () => {
     expect(refresh).toHaveBeenCalledTimes(2);
   });
 
+});
+
+it.each(["manual", "automatic"])("keeps a %s deadline watch through generated changes with one fixed timer", first => {
+  const { resource, source, refresh } = setup(undefined, "deadline");
+  if (first === "manual") { resource.refresh(); resource.watch(); } else resource.startWatch();
+  const watching = resource.read();
+  for (let second = 1; second < 60; second++) {
+    vi.advanceTimersByTime(1000);
+    source.publish({ scope, observation: records([{ id: `item-${second}`, value: second }], second % 2 === 0) });
+    resource.startWatch();
+    expect(resource.read()).toEqual(watching);
+    expect(vi.getTimerCount()).toBe(1);
+  }
+  vi.advanceTimersByTime(1000);
+  expect(resource.read().status).toBe("idle");
+  expect(refresh).toHaveBeenCalledTimes(6);
+  vi.advanceTimersByTime(120_000);
+  expect(refresh).toHaveBeenCalledTimes(6);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it.each(["scope", "stop", "dispose"] as const)("cancels a deadline watch on %s", reason => {
+  const { resource, source, refresh } = setup(undefined, "deadline");
+  resource.startWatch();
+  if (reason === "scope") source.publish({ scope: { ...scope, credentialRevision: 2 }, observation: undefined });
+  else resource[reason]();
+  vi.advanceTimersByTime(120_000);
+  expect(resource.read().status).toBe("idle");
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("still settles a one-shot read on changed data for deadline-watch resources", () => {
+  const { resource, source, refresh } = setup(undefined, "deadline");
+  resource.refresh();
+  source.publish({ scope, observation: records([{ id: "a", value: 2 }]) });
+  expect(resource.read().status).toBe("idle");
+  vi.advanceTimersByTime(120_000);
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(vi.getTimerCount()).toBe(0);
 });

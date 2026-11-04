@@ -20,7 +20,7 @@ import { requireJobRef } from "../../../src/api/job-ref";
 import { analysisKindRef, principalRef, projectRef } from "../helpers/public-api-refs";
 import { jobSnapshot } from "../helpers/job-snapshot";
 import { selectJobSnapshot } from "../../../src/features/workspace/selected-job-state";
-import { providerRef } from "../helpers/public-api-refs";
+import { executionAttemptRef, providerRef } from "../helpers/public-api-refs";
 import type { UploadMetadata, UploadRef } from "../../../src/api/upload-metadata";
 import { testJobListCursor } from "../helpers/list-cursor-token";
 
@@ -143,4 +143,20 @@ it("ignores provider drafts and unchanged reads but stops on accepted changed pr
   c.providerSelection.recordRead(c.providerSelection.beginRead(target)!, {
     status: "success", httpStatus: 200, response: { providerRefs: [providerRef("provider:changed")] } });
   expect(resources.providerSelection.read().status).toBe("idle");
+});
+
+it("keeps the Attempt watch through arrivals and progress, without renewing its deadline", () => {
+  const { controllers: c, resources } = setup();
+  resources.attempts.startWatch();
+  const watching = resources.attempts.read();
+  const target = { ...scope, jobRef };
+  const item = { executionAttemptRef: executionAttemptRef(`execution_attempt:sha256:${"1".repeat(64)}`),
+    providerRef: providerRef("provider:one"), startedAt: "2026-11-04T00:00:00Z",
+    updatedAt: "2026-11-04T00:00:00Z", state: "in_progress" as const, providerCondition: null };
+  for (const condition of [null, { code: "running", observedAt: "2026-11-04T00:00:10Z" }]) {
+    const read = c.attempts.beginRead(target, refreshTarget(target))!;
+    c.attempts.completeRead(read, { status: "success", httpStatus: 200,
+      response: { attempts: [{ ...item, providerCondition: condition }], nextCursor: null } });
+    expect(resources.attempts.read()).toEqual(watching);
+  }
 });

@@ -16,6 +16,7 @@ export function ResourceRefreshButton({ resource, label, busy, disabled, blocked
   const lastActivation = useRef<{ resource: RefreshableResource; time: number; modality: string } | null>(null);
   const blockedNow = blocked && session.status === "idle";
   const watching = session.status === "watching";
+  const completion = resource.watchCompletion === "change" ? ", until data changes" : "";
 
   function activate(event: MouseEvent<HTMLButtonElement>): void {
     const current = resource.read();
@@ -39,11 +40,11 @@ export function ResourceRefreshButton({ resource, label, busy, disabled, blocked
     className={`resource-refresh-button${className === undefined ? "" : ` ${className}`}`}
     label={label}
     tooltip={watching
-      ? `${label}: refreshing every 10 seconds for up to 60 seconds, until data changes. Select to stop.`
-      : `${label}. Double-click or double-tap to refresh every 10 seconds for up to 60 seconds, until data changes. Keyboard: Shift+Enter.`}
+      ? `${label}: refreshing every 10 seconds for up to 60 seconds${completion}. Select to stop.`
+      : `${label}. Double-click or double-tap to refresh every 10 seconds for up to 60 seconds${completion}. Keyboard: Shift+Enter.`}
     aria-description={watching
       ? "Automatic refresh is on. Select to stop."
-      : "Double-click, double-tap, or press Shift+Enter for automatic refresh, every 10 seconds for up to 60 seconds, until data changes."}
+      : `Double-click, double-tap, or press Shift+Enter for automatic refresh, every 10 seconds for up to 60 seconds${completion}.`}
     aria-pressed={watching}
     aria-busy={busy}
     symbol="↻"

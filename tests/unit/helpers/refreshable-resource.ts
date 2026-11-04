@@ -5,7 +5,7 @@ const fixtures = new Map<() => void, RefreshableResource>();
 export function refreshResource(refresh: () => void): RefreshableResource {
   let resource = fixtures.get(refresh);
   if (resource === undefined) {
-    resource = createRefreshableResource({
+    resource = createRefreshableResource({ watchCompletion: "change",
       read: () => ({ scope: { fixture: "resource" }, observation: undefined }),
       subscribe: () => () => {}, refresh
     });

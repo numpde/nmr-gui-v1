@@ -10,10 +10,10 @@ beforeEach(() => {
   vi.spyOn(performance, "now").mockImplementation(() => Date.now());
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
-function setup() {
+function setup(watchCompletion: "change" | "deadline" = "change") {
   const source = createPublishedStateController({ scope: { project: "a" }, observation: undefined });
   const refresh = vi.fn();
-  const resource = createRefreshableResource({ ...source, refresh });
+  const resource = createRefreshableResource({ watchCompletion, ...source, refresh });
   const view = render(<ResourceRefreshButton resource={resource} label="Refresh" busy={false} disabled={false} />);
   return { source, refresh, resource, view, button: screen.getByRole("button", { name: "Refresh" }) };
 }
@@ -56,4 +56,14 @@ it("does not bypass an idle blocked action through the keyboard shortcut", () =>
   fireEvent.keyDown(button, { key: "Enter", shiftKey: true });
   fireEvent.click(button);
   expect(refresh).not.toHaveBeenCalled();
+});
+
+it("describes the declared deadline watch without promising a stop on data changes", () => {
+  const { resource, button } = setup("deadline");
+  expect(button.title).not.toContain("until data changes");
+  fireEvent.keyDown(button, { key: "Enter", shiftKey: true });
+  expect(button.getAttribute("aria-pressed")).toBe("true");
+  expect(button.title).not.toContain("until data changes");
+  expect(button.getAttribute("aria-description")).not.toContain("until data changes");
+  resource.dispose();
 });

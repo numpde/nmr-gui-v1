@@ -16,7 +16,7 @@ import { sameProjectRequestScope, type ProjectRequestScope } from "./project-req
 import { sameJobRequestScope, jobRequestScope, type JobRequestScope } from "./job-request-scope";
 import { sameAnalysisProviderRequestScope, type AnalysisProviderRequestScope } from "./analysis-provider-request-scope";
 import { currentJobProviderSelection } from "./job-provider-selection-workflow";
-import { createRefreshableResource, type RefreshableResource } from "./refreshable-resource";
+import { createRefreshableResource, type RefreshableResource, type RefreshWatchCompletion } from "./refreshable-resource";
 import { resourceRecords, type ResourceObservation } from "./resource-observation";
 
 type Observed<Controller> = Pick<Controller, Extract<keyof Controller, "read" | "subscribe">>;
@@ -28,6 +28,13 @@ export type WorkspaceRefreshResources = Readonly<Record<
   "jobDetails" | "providerSelection" | "attempts" | "results",
   RefreshableResource
 >>;
+/** Data arrival completes discovery watches, but Attempt progress needs the whole bounded window. */
+const WATCH_COMPLETION: Readonly<Record<keyof WorkspaceRefreshResources, RefreshWatchCompletion>> = {
+  projects: "change", kinds: "change", providers: "change", uploads: "change",
+  uploadDetails: "change", jobs: "change", jobDetails: "change", providerSelection: "change",
+  attempts: "deadline", results: "change"
+};
+
 export type WorkspaceRefreshResourcePorts = Readonly<{
   controllers: Readonly<{
     credential: Observed<CredentialSessionController>;
@@ -68,6 +75,7 @@ export function createWorkspaceRefreshResources(ports: WorkspaceRefreshResourceP
   ): RefreshableResource {
     const authorities = [...new Set([...contextAuthorities, owner, ...related])];
     return createRefreshableResource({
+      watchCompletion: WATCH_COMPLETION[name],
       read: () => ({ scope: scope(), observation: observation() }),
       subscribe: listener => {
         const disconnect = authorities.map(authority => authority.subscribe(listener));

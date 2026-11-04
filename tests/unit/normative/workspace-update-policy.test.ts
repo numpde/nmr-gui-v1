@@ -109,12 +109,12 @@ const uploadPorts = () => ({ ...workspaceUpdatePorts(), readProjectScope: () => 
 
 function harness() {
   let selected = target;
-  const make = () => {
+  const make = (watchCompletion: "change" | "deadline") => {
     const source = createPublishedStateController({ scope, observation: resourceRecords([{ id: "a", value: 1 }], x => x.id, true) });
     const refresh = vi.fn();
-    return { source, refresh, resource: createRefreshableResource({ ...source, refresh }) };
+    return { source, refresh, resource: createRefreshableResource({ watchCompletion, ...source, refresh }) };
   };
-  const attempts = make(); const results = make();
+  const attempts = make("deadline"); const results = make("change");
   return { attempts, results, select: (next: typeof target) => { selected = next; },
     dispatch: (next: WorkspaceUpdateEvent) => applyWorkspaceUpdateEvent(next, {
       ...uploadPorts(),
@@ -147,18 +147,22 @@ it("has no feedback under generated Result publications and repeated events", ()
   h.dispatch(event("job-submitted"));
   h.attempts.source.publish({ scope, observation: resourceRecords([{ id: "a", value: 2 }], x => x.id, true) });
   h.dispatch(event("attempts-changed"));
+  const watching = h.attempts.resource.read();
+  let elapsed = 0;
   let seed = 715;
   for (let step = 0; step < 256; step += 1) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     if (seed % 3 === 0) h.dispatch(event("attempts-changed"));
     else h.results.source.publish({ scope, observation: resourceRecords([{ id: "a", value: seed }], x => x.id, true) });
     if (seed % 5 === 0) h.dispatch(uploadEvent);
+    elapsed += seed % 1000;
     vi.advanceTimersByTime(seed % 1000);
-    expect(h.attempts.refresh).toHaveBeenCalledOnce();
+    expect(h.attempts.resource.read()).toEqual(elapsed < 60_000 ? watching : { status: "idle" });
+    expect(h.attempts.refresh).toHaveBeenCalledTimes(1 + Math.floor(Math.min(elapsed, 59_999) / 10_000));
   }
   h.dispose();
   vi.advanceTimersByTime(120_000);
-  expect(h.attempts.refresh).toHaveBeenCalledOnce();
+  expect(h.attempts.refresh).toHaveBeenCalledTimes(6);
   expect(vi.getTimerCount()).toBe(0);
 });
 
@@ -225,7 +229,7 @@ it("starts a Result watch after accepted Attempt changes while an independent lo
   const pending = new Promise<void>(resolve => { release = resolve; });
   const resultRead = vi.fn(async () => undefined);
   const source = createPublishedStateController({ scope, observation: undefined });
-  const results = createRefreshableResource({ ...source, refresh: resultRead });
+  const results = createRefreshableResource({ watchCompletion: "change", ...source, refresh: resultRead });
   const attempts = { startWatch: vi.fn() };
   const settlement = startSelectedJobLoad({ state: { generation: 0 }, candidate: null,
     readCurrentJobScope: () => ({ ...scope, jobRef: target.selection }),
