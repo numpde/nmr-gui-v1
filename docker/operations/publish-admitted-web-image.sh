@@ -69,7 +69,7 @@ cleanup() {
     if image_tag_publication_read_reference "$candidate_image"; then
       current_candidate_id="$image_tag_publication_reference_id"
       if [ "$current_candidate_id" = "$image_tag_publication_candidate_id" ]; then
-        if ! docker image rm "$candidate_image" >/dev/null; then
+        if ! docker image rm --no-prune "$candidate_image" >/dev/null; then
           if [ "$image_tag_publication_committed" -eq 1 ]; then
             printf '%s\n' \
               'Admitted web image was published; candidate cleanup is deferred.' >&2

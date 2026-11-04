@@ -135,7 +135,7 @@ cleanup() {
   if [ "$retired" -eq 1 ] && [ "$api_cleanup_required" -eq 1 ]; then
     current_image_id="$(DOCKER_HOST="$selected_docker_host" docker image inspect "${api_project}-runtime:local" --format '{{.Id}}')" || retired=0
     if [ "$retired" -eq 1 ] && [ -n "$api_runtime_image_id" ] && [ "$current_image_id" = "$api_runtime_image_id" ]; then
-      DOCKER_HOST="$selected_docker_host" docker image rm "$api_runtime_image_id" >/dev/null 2>&1 || retired=0
+      DOCKER_HOST="$selected_docker_host" docker image rm --no-prune "$api_runtime_image_id" >/dev/null 2>&1 || retired=0
     else
       retired=0
     fi

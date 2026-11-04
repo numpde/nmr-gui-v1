@@ -90,7 +90,7 @@ image_tag_publication_rollback() {
       [ "$image_tag_publication_reference_id" = \
         "$image_tag_publication_prior_final_id" ] || return 2
     else
-      docker image rm "$image_tag_publication_final" >/dev/null || return 2
+      docker image rm --no-prune "$image_tag_publication_final" >/dev/null || return 2
       image_tag_publication_read_reference "$image_tag_publication_final" || return 2
       [ -z "$image_tag_publication_reference_id" ] || return 2
     fi

@@ -31,4 +31,4 @@ fi
 }
 users="$(docker container ls --all --quiet --filter "ancestor=$expected_image_id")"
 [ -z "$users" ] || exit 0
-docker image rm "$image" >/dev/null
+docker image rm --no-prune "$image" >/dev/null

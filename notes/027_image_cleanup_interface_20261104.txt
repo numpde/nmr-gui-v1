@@ -1,0 +1,107 @@
+Reviewed image cleanup and the future edge caller
+===============================================
+
+Scope and confirmed defects
+---------------------------
+The old web/npm bulk candidate branches skipped container-use checks. Docker
+could untag a used alias, or reject the final reference partway through cleanup.
+Image removal also lacked --no-prune, allowing Docker to reclaim untagged parent
+images outside the selected references. The bulk paths had no saved preview or
+bounded rollback retention.
+
+One native policy owner
+-----------------------
+docker/operations/image_cleanup.py reuses inspection, identity/receipt admission,
+preview comparison, exact removal and reporting for GUI web and npm images.
+The old bulk scripts and Make names are retired, with their callers migrated.
+Exact transaction/consumed-image cleanup remains separate because it owns an
+already admitted publication, rather than a bulk retention policy. Those helpers,
+Make candidate cleanup and the signed-lifecycle fixture now use --no-prune too.
+
+The API peer owns its separate tools/cleanup_images.py implementation and note
+184. These repositories implement a common design/interface, not an installed
+common package, shared state or service. Native image receipts differ: GUI web
+uses revision/publication labels; dependencies use their build fingerprint.
+
+Caller contract
+---------------
+make --no-print-directory --silent cleanup/images/preview DOCKER_CONTEXT=<name>
+emits exactly one JSON document on stdout. The caller explicitly redirects it to
+a reviewed file outside source, then calls:
+
+make --no-print-directory --silent cleanup/images/apply DOCKER_CONTEXT=<name> \
+    CLEANUP_PLAN=/absolute/path/to/reviewed-plan.json
+
+Absolute and relative plan paths are supported. No plan is implicitly written.
+The GUI takes its existing web-image lock then npm-deps lock, matching web builds,
+and pins the selected endpoint before either preview or apply. Apply regenerates
+the entire current plan under these locks and requires exact structured equality
+before any removal. A checkout/engine/image/container/alias change requires a new
+reviewed preview. The saved file never supplies deletion authority by itself.
+
+Common JSON fields:
+  contract: nmr.image-cleanup.v1
+  component: gui or api
+  endpoint: admitted Unix-socket URL
+  daemon_id: Docker engine identity
+  revision: full checkout commit
+  images: reference, id, action (retain/remove), reasons[]
+
+Native metadata is allowed. GUI adds its checkout path, endpoint-lock identity,
+current dependency publication, image kind/creation/tags/digests/container IDs.
+The endpoint-lock hash is distinct from the daemon ID. The future edge wizard
+must display the common fields, reject unknown contract/component/action values,
+and pass each complete plan back unchanged, including native metadata.
+
+Successful apply emits contract/component/state=complete/removed=[references]
+as JSON on stdout. Once admitted apply starts, failure emits state=incomplete
+and confirmed removed references as JSON on stderr, followed by the diagnostic;
+there is no success JSON. SIGINT/SIGTERM preserve signal exit status. Only an
+image whose full ID is absent from the same daemon is reported as removed.
+
+Retention and boundaries
+------------------------
+Protect HEAD's admitted web publication and the newest TWO admitted web builds
+by Docker Created instant, with reference as deterministic tie-breaker. This is
+bounded build retention, not proof that either image was successfully deployed.
+Protect current npm dependencies, every running/stopped container's image, all
+multi-tag images and all registry-digest images, including candidate aliases.
+All selected references/receipts are admitted before effects; an incoherent
+candidate makes the whole preview fail. Bare or unrelated images, runtime data,
+containers, networks, volumes, secrets and host files are not selected.
+
+Reinspect identity/receipt/aliases and container users immediately before each
+removal. Remove only the admitted immutable image ID with --no-prune, never
+--force; verify full-ID disappearance and daemon continuity afterward. Supported
+GUI commands share locks; other users/direct Docker clients do not. There is
+still a race with such clients, and apply is not atomic across images. A failed
+or forcibly killed apply needs a new preview; confirmed removals are not rollback.
+Do not report image logical sizes as guaranteed reclaimed physical bytes.
+
+The edge wizard is not implemented in this slice. It should choose/pin an engine,
+obtain each component's native preview, save private caller-owned files, show the
+plans, request confirmation, and invoke component apply with those exact files.
+It owns those files' appropriate cleanup and retains evidence after uncertain
+effects. It must not copy namespace/retention selectors into the edge repository.
+Build cache is a separate daemon/builder-wide action: no existing metadata proves
+GUI/API attribution, so image apply never prunes it implicitly or per component.
+
+Validation and limits
+---------------------
+New contract tests first failed because no native planner existed. Offline
+policy/publication tests then passed. A real read-only nmr-app preview exposed
+Docker timestamps containing +03:00, which both peers' initial Z-only parsing
+rejected. Added an offset/nanosecond-ordering regression, observed that failure,
+then fixed both implementations to normalize the instant without losing nanos.
+
+GUI focused lane: make tests/image-cleanup, 29 tests pass (16 policy, 13 publication).
+Existing local lock fixtures: 11 pass. Full native Python suite: 111 pass.
+Real read-only Make preview: one valid JSON document; two dependency images,
+both retained (current/container use plus registry digests); zero remove actions.
+No live apply, production cleanup, dependency publication, push or deploy ran.
+The destructive runtime rehearsal was migrated and syntax-checked, not executed.
+Final repository checks: 170 pass, six known baseline failures remain (ProjectUsage
+execution/disclosure ownership, startup-guard roster, API/auth import direction,
+the old Docker-context source assertion and SmilesBrowserTools tooltip ownership).
+The introduced grouped-target help assertion failure was corrected using the
+existing Make target parser; cleanup lock wiring and operation rosters pass.

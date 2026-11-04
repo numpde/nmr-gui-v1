@@ -757,13 +757,12 @@ describe("repository shape", () => {
       "assert-compose-project-retired.sh",
       "host-output-identity.py",
       "image-tag-publication.sh",
+      "image_cleanup.py",
       "integration_state.py",
       "molecule-reference-receipt.sh",
       "npm-deps-build-fingerprint.sh",
       "npm-deps-build-inputs.txt",
       "owned-compose.sh",
-      "prune-unused-admitted-web-images.sh",
-      "prune-unused-npm-deps-images.sh",
       "publish-admitted-web-image.sh",
       "publish-api-contract-artifacts.sh",
       "publish-npm-deps-image.sh",
@@ -1059,7 +1058,8 @@ describe("repository shape", () => {
       "docker/base-images/pull",
       "npm-deps/update-package-lock",
       "npm-deps/image/build-from-package-lock",
-      "npm-deps/images/prune",
+      "cleanup/images/preview",
+      "cleanup/images/apply",
       "api-contract/update-from-api-repo",
       "api-contract/check-from-api-repo",
       "api-contract/generate",
@@ -1077,16 +1077,14 @@ describe("repository shape", () => {
       "dev/up",
       "dev/down",
       "web/image/build-from-source",
-      "web/deployment-images/prune",
       "web/test/runtime",
       "web/up",
       "web/down"
     ];
     const phonyTargets = makePhonyTargets(makefile);
     for (const target of documentedTargets) {
-      expect(makefile, `missing Make target: ${target}`).toMatch(
-        new RegExp(`^${target.replaceAll("/", "\\/")}:`, "m")
-      );
+      expect(makeRecipeBlocksForTarget(makefile, target).length,
+        `missing Make target: ${target}`).toBeGreaterThan(0);
       expect(phonyTargets, `Make target is not phony: ${target}`).toContain(target);
     }
     // Command discovery is stable operator behavior; the explanatory text is
@@ -1235,13 +1233,14 @@ describe("repository shape", () => {
         "npm-deps/image/ensure-built-from-package-lock",
         "$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_npm-deps/image/ensure-built-from-package-lock)"
       ],
-      ["npm-deps/images/prune", "$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_npm-deps/images/prune)"],
+      ["cleanup/images/preview", "$(call RUN_WITH_WEB_IMAGE_LOCK,_$@)"],
+      ["_cleanup/images/preview", "$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_$@)"],
       ["dev/solo/up", "$(call RUN_WITH_RUNTIME_LOCK,dev-solo-runtime,_dev/solo/run)"],
       ["dev/solo/down", "$(call RUN_WITH_LOCAL_DOCKER_ENDPOINT,_dev/solo/down)"],
       ["dev/up", "$(call RUN_WITH_RUNTIME_LOCK,dev-runtime,_dev/run)"],
       ["dev/down", "$(call RUN_WITH_LOCAL_DOCKER_ENDPOINT,_dev/down)"],
       ["web/image/build-from-source", "$(call RUN_WITH_WEB_IMAGE_LOCK,_web/image/build-from-source)"],
-      ["web/deployment-images/prune", "$(call RUN_WITH_WEB_IMAGE_LOCK,_web/admitted-images/prune)"],
+
       ["web/test/runtime", "$(call RUN_WITH_WEB_IMAGE_LOCK,_web/test/runtime)"],
       ["tests/browser", "$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/browser)"],
       [

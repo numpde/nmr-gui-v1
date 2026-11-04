@@ -35,9 +35,7 @@ override WEB_UNADMITTED_REVISION := unadmitted
 override WEB_ADMITTED_REVISION_LABEL := io.github.numpde.nmr-gui.web-admitted-revision
 override WEB_PUBLICATION_LABEL := io.github.numpde.nmr-gui.web-publication
 INTEGRATION_STATE_CHECKER = docker/operations/integration_state.py
-override NPM_DEPS_IMAGE_PRUNER := docker/operations/prune-unused-npm-deps-images.sh
 ADMITTED_WEB_IMAGE_CLEANER = docker/operations/remove-unused-admitted-web-image.sh
-ADMITTED_WEB_IMAGE_PRUNER = docker/operations/prune-unused-admitted-web-images.sh
 INTEGRATION_CHECK_TIMEOUT = 20s
 INTEGRATION_STATUS_TIMEOUT = 20s
 INTEGRATION_DOWN_TIMEOUT = 30s
@@ -171,14 +169,14 @@ INTEGRATION_CHECK_TARGETS := \
 .PHONY: guard-docker-base-images/web-present guard-docker-base-images/browser-present
 .PHONY: guard-reviewed-top-level
 .PHONY: guard-api-contract-update-worktree
-.PHONY: npm-deps/image/build-from-package-lock npm-deps/image/ensure-built-from-package-lock npm-deps/images/prune npm-deps/update-package-lock
+.PHONY: npm-deps/image/build-from-package-lock npm-deps/image/ensure-built-from-package-lock npm-deps/update-package-lock
 # Keep public aggregate targets folder-shaped. `make tests` means the tests/
 # inventory; deploy-image checks stay explicit so operators can see when a
 # target builds or runs production-like containers.
 .PHONY: tests tests/unit tests/repo-checks tests/browser tests/signed-job-lifecycle tests/depiction-references/update tests/integration-runtime guard-molecule-reference-receipt
 .PHONY: dev/up dev/down dev/solo/up dev/solo/down
-.PHONY: web/image/build-from-source web/deployment-images/prune web/test/runtime web/up web/down
-.PHONY: _web/image/build-from-source _web/admitted-images/prune _web/test/runtime _tests/browser _tests/browser/production _tests/browser/depiction _tests/signed-job-lifecycle _tests/depiction-references/update
+.PHONY: web/image/build-from-source web/test/runtime web/up web/down
+.PHONY: _web/image/build-from-source _web/test/runtime _tests/browser _tests/browser/production _tests/browser/depiction _tests/signed-job-lifecycle _tests/depiction-references/update
 .PHONY: integration/dev-local/check integration/dev-local/up integration/dev-local/status integration/dev-local/down
 .PHONY: integration/dev/check integration/dev/up integration/dev/status integration/dev/down
 .PHONY: integration/web/check integration/web/up integration/web/status integration/web/down
@@ -193,7 +191,7 @@ INTEGRATION_CHECK_TARGETS := \
 .PHONY: api-contract/generate api-contract/check-generated guard-api-contract-generated-output
 .PHONY: _api-contract/generate _api-contract/check-generated
 .PHONY: _npm-deps/update-package-lock __npm-deps/update-package-lock _npm-deps/image/build-from-package-lock
-.PHONY: _npm-deps/image/ensure-built-from-package-lock _npm-deps/images/prune
+.PHONY: _npm-deps/image/ensure-built-from-package-lock
 .PHONY: _tests/unit _tests/repo-checks
 .PHONY: messages/inventory _messages/inventory
 .PHONY: _integration/dev-local/up-with-npm-lock _integration/dev-local/up
@@ -221,7 +219,6 @@ help:
 		'                                                Build and run nginx in the foreground on an existing edge network.' \
 		'  make web/down                                Stop the edge-routed nginx runtime.' \
 		'  make web/test/runtime                        Smoke-test the production web process.' \
-		'  make web/deployment-images/prune              Remove unused checkout-owned deployment images.' \
 		'' \
 		'Edge-wizard interface (replace {topology} with dev-local, dev, or web):' \
 		'  make integration/{topology}/check            Check configuration, build inputs, and existing GUI resources; make no changes.' \
@@ -256,7 +253,9 @@ help:
 		'  make api-contract/update-from-api-repo       Deliberately update the pinned client dependency from ../nmr-api-v1 for review.' \
 		'  make api-contract/generate                   Refresh generated client contract artifacts.' \
 		'  make npm-deps/image/build-from-package-lock  Build $(NPM_DEPS_IMAGE).' \
-		'  make npm-deps/images/prune                    Remove unused obsolete dependency images.' \
+		'  make tests/image-cleanup                     Check image cleanup and publication without Docker.' \
+		'  make cleanup/images/preview                  Emit the GUI-owned image cleanup plan as JSON.' \
+		'  make cleanup/images/apply CLEANUP_PLAN=path   Apply an unchanged reviewed cleanup plan.' \
 		'  make web/image/build-from-source             Build the local web image $(WEB_IMAGE).'
 
 host-tools/prepare:
@@ -719,7 +718,7 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 			if ! current_candidate_id="$$(docker image ls --quiet --no-trunc "$$candidate_image")"; then \
 				workspace_retired=0; \
 			elif [ "$$current_candidate_id" = "$$candidate_id" ]; then \
-				docker image rm "$$candidate_image" >/dev/null || workspace_retired=0; \
+				docker image rm --no-prune "$$candidate_image" >/dev/null || workspace_retired=0; \
 			elif [ -n "$$current_candidate_id" ]; then \
 				printf '%s\n' 'Dependency image candidate tag changed; refusing to remove its replacement.' >&2; \
 				workspace_retired=0; \
@@ -952,13 +951,7 @@ define REMOVE_UNUSED_ADMITTED_WEB_IMAGE
 		$(ADMITTED_WEB_IMAGE_CLEANER)
 endef
 
-define PRUNE_UNUSED_ADMITTED_WEB_IMAGES
-	$(1) WEB_ADMITTED_REVISION_LABEL="$(WEB_ADMITTED_REVISION_LABEL)" \
-		WEB_PUBLICATION_LABEL="$(WEB_PUBLICATION_LABEL)" \
-		WEB_ADMITTED_IMAGE_PREFIX="$(WEB_ADMITTED_IMAGE_PREFIX)" \
-		WEB_CANDIDATE_IMAGE_PREFIX="$(WEB_CANDIDATE_IMAGE_PREFIX)" \
-		$(ADMITTED_WEB_IMAGE_PRUNER)
-endef
+
 
 # The web build, its mutable local tag, derivative browser-proof tags, and every
 # consumer form one operation. Holding this lock prevents another lane from
@@ -1048,22 +1041,28 @@ npm-deps/image/ensure-built-from-package-lock: guard-npm-deps-build-fingerprint-
 _npm-deps/image/ensure-built-from-package-lock:
 	@$(ENSURE_NPM_DEPS_IMAGE)
 
-npm-deps/images/prune: guard-npm-deps-build-fingerprint-valid
-	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_npm-deps/images/prune)
+# Both policies share one reviewed plan and the same lock order as web builds.
+.PHONY: cleanup/images/preview cleanup/images/apply _cleanup/images/preview _cleanup/images/apply __cleanup/images/preview __cleanup/images/apply
+cleanup/images/preview cleanup/images/apply: guard-npm-deps-build-fingerprint-valid
+	$(call RUN_WITH_WEB_IMAGE_LOCK,_$@)
 
-_npm-deps/images/prune:
-	@current_fingerprint="$$( \
-		$(NPM_DEPS_BUILD_FINGERPRINTER) fingerprint . '$(DOCKER_BASE_IMAGE_NODE)' \
-	)"; \
-	if [[ ! "$$current_fingerprint" =~ ^[0-9a-f]{64}$$ ]]; then \
-		printf '%s\n' 'Cannot derive the current dependency image identity for pruning.' >&2; \
-		exit 2; \
+_cleanup/images/preview _cleanup/images/apply:
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_$@)
+
+__cleanup/images/preview __cleanup/images/apply: private export NMR_GUI_CLEANUP_PLAN := $(value CLEANUP_PLAN)
+__cleanup/images/preview __cleanup/images/apply:
+	@if [[ '$(@F)' == apply && -z "$$NMR_GUI_CLEANUP_PLAN" ]]; then \
+		printf '%s\n' 'Image cleanup apply requires CLEANUP_PLAN=<reviewed JSON path>.' >&2; exit 2; \
 	fi; \
+	WEB_ADMITTED_REVISION_LABEL='$(WEB_ADMITTED_REVISION_LABEL)' \
+	WEB_PUBLICATION_LABEL='$(WEB_PUBLICATION_LABEL)' \
+	WEB_ADMITTED_IMAGE_PREFIX='$(WEB_ADMITTED_IMAGE_PREFIX)' \
+	WEB_CANDIDATE_IMAGE_PREFIX='$(WEB_CANDIDATE_IMAGE_PREFIX)' \
 	NPM_DEPS_IMAGE_PREFIX='$(NPM_DEPS_IMAGE_PREFIX)' \
 	NPM_DEPS_CANDIDATE_IMAGE_PREFIX='$(NPM_DEPS_CANDIDATE_IMAGE_PREFIX)' \
-	NPM_DEPS_CURRENT_IMAGE='$(NPM_DEPS_IMAGE_PREFIX)'"$$current_fingerprint" \
+	NPM_DEPS_CURRENT_IMAGE='$(NPM_DEPS_IMAGE)' \
 	NPM_DEPS_BUILD_FINGERPRINT_LABEL='$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)' \
-		$(NPM_DEPS_IMAGE_PRUNER)
+		python3 -I -B docker/operations/image_cleanup.py '$(@F)' $(if $(filter apply,$(@F)),--plan "$$NMR_GUI_CLEANUP_PLAN",)
 
 # Same offline version policy as the API suite; no sibling checkout is needed.
 .PHONY: tests/dependency-versions _tests/dependency-versions
@@ -1123,11 +1122,8 @@ tests/repo-checks: guard-reviewed-top-level runtime/compose/check api-contract/c
 	@tests/integration/test-api-contract-mount-guard.sh
 	@tests/integration/test-molecule-reference-receipt.sh
 	@tests/integration/test-npm-deps-build-fingerprint.sh
-	@tests/integration/test-npm-deps-image-pruning-cleanup.sh
 	@tests/integration/test-package-lock-update-workspace.sh
 	@tests/integration/test-project-inspection-workspaces.sh
-	@tests/integration/test-web-image-pruning-admission.sh
-	@tests/integration/test-web-image-pruning-cleanup.sh
 	@bash tests/integration/test-owned-container-cleanup.sh
 	@bash tests/integration/test-web-smoke-cleanup.sh
 	@bash tests/integration/test-signed-lifecycle-cleanup.sh
@@ -1491,12 +1487,6 @@ _dev/solo/down-final:
 web/image/build-from-source: api-contract/check-generated
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/image/build-from-source)
 
-web/deployment-images/prune:
-	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/admitted-images/prune)
-
-_web/admitted-images/prune:
-	@$(call PRUNE_UNUSED_ADMITTED_WEB_IMAGES,)
-
 _web/image/build-from-source: guard-docker-base-images/web-present guard-npm-deps-build-fingerprint-valid
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,__web/image/build-from-source)
 
@@ -1522,7 +1512,7 @@ __integration/web/image/build-from-source:
 		if [ -n "$$candidate_id" ]; then \
 			if ! current_candidate_id="$$(docker image ls --quiet --no-trunc "$$candidate_image")"; then candidate_retired=0; \
 			elif [ "$$current_candidate_id" = "$$candidate_id" ]; then \
-				docker image rm "$$candidate_image" >/dev/null || candidate_retired=0; \
+				docker image rm --no-prune "$$candidate_image" >/dev/null || candidate_retired=0; \
 			elif [ -n "$$current_candidate_id" ]; then candidate_retired=0; fi; \
 		fi; \
 		if [ "$$build_uncertain" -eq 1 ] || [ "$$candidate_unidentified" -eq 1 ] || [ "$$candidate_retired" -eq 0 ]; then \
@@ -2023,3 +2013,7 @@ api-contract/check-from-api-repo:
 	fi
 
 .PHONY: tests/signed-invitation-projects _tests/signed-invitation-projects
+
+.PHONY: tests/image-cleanup
+tests/image-cleanup:
+	@python3 -I -B -m unittest discover -s tests/integration -p 'test*image*.py' -v

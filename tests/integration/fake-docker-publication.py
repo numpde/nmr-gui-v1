@@ -94,7 +94,8 @@ if arguments[:2] == ["image", "tag"]:
     raise SystemExit(0)
 
 if arguments[:2] == ["image", "rm"]:
-    reference = arguments[2]
+    assert arguments[2] == "--no-prune", arguments
+    reference = arguments[3]
     if (
         reference == os.environ["FAKE_CANDIDATE_IMAGE"]
         and state.get("fault") == "block-candidate-removal"

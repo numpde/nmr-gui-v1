@@ -65,7 +65,7 @@ for scenario in success down-fails residual network-replaced api-success api-dow
   if [[ $scenario == success || $scenario == api-success ]]; then
     [[ $result == 0 && ! -e $workspace ]]
     grep -q 'network rm network-id' "$CALLS"
-    if [[ $scenario == api-success ]]; then grep -q 'image rm image-id' "$CALLS"; fi
+    if [[ $scenario == api-success ]]; then grep -q 'image rm --no-prune image-id' "$CALLS"; fi
   else
     [[ $result != 0 && -d $workspace ]]
     if [[ -e $CALLS ]]; then ! grep -q 'network rm' "$CALLS"; fi

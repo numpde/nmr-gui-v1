@@ -31,6 +31,7 @@ orphan_npm_deps_candidate=""
 malformed_npm_deps_candidate=""
 foreground_up_pid=""
 foreground_up_log=""
+cleanup_plan=""
 
 run_make() {
   DOCKER_CONTEXT="$context" \
@@ -44,6 +45,20 @@ run_make() {
       DEV_SOLO_COMPOSE_PROJECT="$solo_project" \
       WEB_COMPOSE_PROJECT="$web_project" \
       "$@"
+}
+
+# The explicit rehearsal owns this preview file and removes it on every exit.
+run_cleanup() {
+  cleanup_plan="$(mktemp)"
+  cleanup_result=0
+  if run_make --silent cleanup/images/preview > "$cleanup_plan"; then
+    run_make --silent cleanup/images/apply "CLEANUP_PLAN=$cleanup_plan" || cleanup_result=$?
+  else
+    cleanup_result=$?
+  fi
+  rm -f -- "$cleanup_plan"
+  cleanup_plan=""
+  return "$cleanup_result"
 }
 
 assert_admission_left_no_daemon_state() {
@@ -74,6 +89,7 @@ cleanup() {
     rm -f "$foreground_up_log" || cleanup_status=1
   fi
   foreground_up_log=""
+  if [ -n "$cleanup_plan" ]; then rm -f -- "$cleanup_plan" || cleanup_status=1; fi
   run_make integration/dev-local/down >/dev/null 2>&1 || cleanup_status=1
   run_make integration/dev/down >/dev/null 2>&1 || cleanup_status=1
   run_make integration/web/down >/dev/null 2>&1 || cleanup_status=1
@@ -85,34 +101,34 @@ cleanup() {
     DOCKER_CONTEXT="$context" docker volume rm --force "$foreign_volume" >/dev/null 2>&1 || cleanup_status=1
   fi
   if [ -n "$foreign_admitted_tag" ]; then
-    DOCKER_CONTEXT="$context" docker image rm "$foreign_admitted_tag" >/dev/null 2>&1 || cleanup_status=1
+    DOCKER_CONTEXT="$context" docker image rm --no-prune "$foreign_admitted_tag" >/dev/null 2>&1 || cleanup_status=1
   fi
   if [ -n "$candidate_admitted_tag" ]; then
-    DOCKER_CONTEXT="$context" docker image rm "$candidate_admitted_tag" >/dev/null 2>&1 || cleanup_status=1
+    DOCKER_CONTEXT="$context" docker image rm --no-prune "$candidate_admitted_tag" >/dev/null 2>&1 || cleanup_status=1
   fi
   if [ -n "$publication_fixture_container" ]; then
     DOCKER_CONTEXT="$context" docker rm --force "$publication_fixture_container" >/dev/null 2>&1 || cleanup_status=1
   fi
   if [ -n "$stale_admitted_image" ]; then
-    DOCKER_CONTEXT="$context" docker image rm "$stale_admitted_image" >/dev/null 2>&1 || cleanup_status=1
+    DOCKER_CONTEXT="$context" docker image rm --no-prune "$stale_admitted_image" >/dev/null 2>&1 || cleanup_status=1
   fi
   if [ -n "$malformed_admitted_image" ]; then
-    DOCKER_CONTEXT="$context" docker image rm "$malformed_admitted_image" >/dev/null 2>&1 || cleanup_status=1
+    DOCKER_CONTEXT="$context" docker image rm --no-prune "$malformed_admitted_image" >/dev/null 2>&1 || cleanup_status=1
   fi
   if [ -n "$npm_deps_fixture_container" ]; then
     DOCKER_CONTEXT="$context" docker rm --force "$npm_deps_fixture_container" >/dev/null 2>&1 || cleanup_status=1
   fi
   if [ -n "$obsolete_npm_deps_image" ]; then
-    DOCKER_CONTEXT="$context" docker image rm "$obsolete_npm_deps_image" >/dev/null 2>&1 || cleanup_status=1
+    DOCKER_CONTEXT="$context" docker image rm --no-prune "$obsolete_npm_deps_image" >/dev/null 2>&1 || cleanup_status=1
   fi
   if [ -n "$npm_deps_fixture_alias" ]; then
-    DOCKER_CONTEXT="$context" docker image rm "$npm_deps_fixture_alias" >/dev/null 2>&1 || cleanup_status=1
+    DOCKER_CONTEXT="$context" docker image rm --no-prune "$npm_deps_fixture_alias" >/dev/null 2>&1 || cleanup_status=1
   fi
   if [ -n "$orphan_npm_deps_candidate" ]; then
-    DOCKER_CONTEXT="$context" docker image rm "$orphan_npm_deps_candidate" >/dev/null 2>&1 || cleanup_status=1
+    DOCKER_CONTEXT="$context" docker image rm --no-prune "$orphan_npm_deps_candidate" >/dev/null 2>&1 || cleanup_status=1
   fi
   if [ -n "$malformed_npm_deps_candidate" ]; then
-    DOCKER_CONTEXT="$context" docker image rm "$malformed_npm_deps_candidate" >/dev/null 2>&1 || cleanup_status=1
+    DOCKER_CONTEXT="$context" docker image rm --no-prune "$malformed_npm_deps_candidate" >/dev/null 2>&1 || cleanup_status=1
   fi
   if [ -n "$foreign_error" ]; then
     rm -f "$foreign_error" || cleanup_status=1
@@ -298,22 +314,15 @@ orphan_npm_deps_candidate="nmr-gui/npm-deps:building-$obsolete_fingerprint-$$"
 DOCKER_CONTEXT="$context" docker image tag \
   "$obsolete_npm_deps_image" "$orphan_npm_deps_candidate"
 npm_deps_fixture_container="$(DOCKER_CONTEXT="$context" docker create "$obsolete_npm_deps_image")"
-run_make npm-deps/images/prune
+run_cleanup
 DOCKER_CONTEXT="$context" docker image inspect "$current_npm_deps_image" >/dev/null
 DOCKER_CONTEXT="$context" docker image inspect "$obsolete_npm_deps_image" >/dev/null
-if DOCKER_CONTEXT="$context" docker image inspect "$orphan_npm_deps_candidate" >/dev/null 2>&1; then
-  printf '%s\n' 'Dependency image pruning left an abandoned build candidate behind.' >&2
-  exit 1
-fi
-orphan_npm_deps_candidate=""
+DOCKER_CONTEXT="$context" docker image inspect "$orphan_npm_deps_candidate" >/dev/null
 DOCKER_CONTEXT="$context" docker rm "$npm_deps_fixture_container" >/dev/null
 npm_deps_fixture_container=""
-run_make npm-deps/images/prune
-if DOCKER_CONTEXT="$context" docker image inspect "$obsolete_npm_deps_image" >/dev/null 2>&1; then
-  printf '%s\n' 'Dependency image pruning left an unused coherent publication behind.' >&2
-  exit 1
-fi
-obsolete_npm_deps_image=""
+run_cleanup
+# The foreign alias still shares this image even after its container is gone.
+DOCKER_CONTEXT="$context" docker image inspect "$obsolete_npm_deps_image" >/dev/null
 DOCKER_CONTEXT="$context" docker image inspect "$npm_deps_fixture_alias" >/dev/null
 
 fixture_digest_line="$(printf '%s' "malformed-npm-deps-$repo_root-$suffix" | sha256sum)"
@@ -325,18 +334,24 @@ DOCKER_CONTEXT="$context" docker image tag \
 orphan_npm_deps_candidate="nmr-gui/npm-deps:building-$obsolete_fingerprint-$$"
 DOCKER_CONTEXT="$context" docker image tag \
   "$npm_deps_fixture_alias" "$orphan_npm_deps_candidate"
-if run_make npm-deps/images/prune >/dev/null 2>&1; then
+if run_cleanup >/dev/null 2>&1; then
   printf '%s\n' 'Dependency image pruning accepted an incoherent build candidate.' >&2
   exit 1
 fi
 DOCKER_CONTEXT="$context" docker image inspect "$malformed_npm_deps_candidate" >/dev/null
 DOCKER_CONTEXT="$context" docker image inspect "$orphan_npm_deps_candidate" >/dev/null
-DOCKER_CONTEXT="$context" docker image rm "$malformed_npm_deps_candidate" >/dev/null
+DOCKER_CONTEXT="$context" docker image rm --no-prune "$malformed_npm_deps_candidate" >/dev/null
 malformed_npm_deps_candidate=""
-DOCKER_CONTEXT="$context" docker image rm "$orphan_npm_deps_candidate" >/dev/null
+DOCKER_CONTEXT="$context" docker image rm --no-prune "$orphan_npm_deps_candidate" >/dev/null
 orphan_npm_deps_candidate=""
-DOCKER_CONTEXT="$context" docker image rm "$npm_deps_fixture_alias" >/dev/null
+DOCKER_CONTEXT="$context" docker image rm --no-prune "$npm_deps_fixture_alias" >/dev/null
 npm_deps_fixture_alias=""
+run_cleanup
+if DOCKER_CONTEXT="$context" docker image inspect "$obsolete_npm_deps_image" >/dev/null 2>&1; then
+  printf '%s\n' 'Image cleanup retained an obsolete unshared dependency publication.' >&2
+  exit 1
+fi
+obsolete_npm_deps_image=""
 
 NMR_TOPOLOGY=web run_make integration/web/up
 NMR_TOPOLOGY=web run_make integration/web/status
@@ -380,11 +395,9 @@ esac
 candidate_admitted_tag="${candidate_web_prefix}rehearsal-$suffix"
 DOCKER_CONTEXT="$context" docker image tag \
   "$admitted_web_image" "$candidate_admitted_tag"
-run_make web/deployment-images/prune
-if DOCKER_CONTEXT="$context" docker image inspect "$candidate_admitted_tag" >/dev/null 2>&1; then
-  printf '%s\n' 'Candidate pruning retained an alias of an active admitted image.' >&2
-  exit 1
-fi
+run_cleanup
+DOCKER_CONTEXT="$context" docker image inspect "$candidate_admitted_tag" >/dev/null
+DOCKER_CONTEXT="$context" docker image rm --no-prune "$candidate_admitted_tag" >/dev/null
 candidate_admitted_tag=""
 DOCKER_CONTEXT="$context" docker image inspect "$admitted_web_image" >/dev/null
 foreign_admitted_tag="nmr-gui/web:admitted-foreign-$suffix"
@@ -404,7 +417,7 @@ fi
 grep -F "it is not this checkout's publication" "$foreign_error" >/dev/null
 rm -f "$foreign_error"
 foreign_error=""
-DOCKER_CONTEXT="$context" docker image rm "$foreign_admitted_tag" >/dev/null
+DOCKER_CONTEXT="$context" docker image rm --no-prune "$foreign_admitted_tag" >/dev/null
 foreign_admitted_tag=""
 run_make integration/web/down
 run_make integration/web/down
@@ -412,11 +425,9 @@ if ! DOCKER_CONTEXT="$context" docker image inspect "$admitted_web_image" >/dev/
   printf '%s\n' 'Integration web teardown removed a deployment image.' >&2
   exit 1
 fi
-run_make web/deployment-images/prune
-if DOCKER_CONTEXT="$context" docker image inspect "$admitted_web_image" >/dev/null 2>&1; then
-  printf '%s\n' 'Explicit admitted-image pruning left an unused publication behind.' >&2
-  exit 1
-fi
+run_cleanup
+# Current and rollback publications survive even without a container.
+DOCKER_CONTEXT="$context" docker image inspect "$admitted_web_image" >/dev/null
 stale_revision_line="$(printf '%s' "stale-web-$repo_root-$suffix" | sha1sum)"
 stale_revision="${stale_revision_line%% *}"
 stale_admitted_image="$admitted_web_prefix$stale_revision"
@@ -429,20 +440,17 @@ DOCKER_CONTEXT="$context" docker rm "$publication_fixture_container" >/dev/null
 publication_fixture_container=""
 malformed_admitted_image="${candidate_web_prefix}malformed-$suffix"
 DOCKER_CONTEXT="$context" docker image tag "$fixture_image" "$malformed_admitted_image"
-if run_make web/deployment-images/prune >/dev/null 2>&1; then
+if run_cleanup >/dev/null 2>&1; then
   printf '%s\n' 'Admitted image pruning accepted an incoherent publication alias.' >&2
   exit 1
 fi
 DOCKER_CONTEXT="$context" docker image inspect "$malformed_admitted_image" >/dev/null
 DOCKER_CONTEXT="$context" docker image inspect "$stale_admitted_image" >/dev/null
-DOCKER_CONTEXT="$context" docker image rm "$malformed_admitted_image" >/dev/null
+DOCKER_CONTEXT="$context" docker image rm --no-prune "$malformed_admitted_image" >/dev/null
 malformed_admitted_image=""
-run_make web/deployment-images/prune
-if DOCKER_CONTEXT="$context" docker image inspect "$stale_admitted_image" >/dev/null 2>&1; then
-  printf '%s\n' 'Checkout-owned admitted image pruning left an unused publication behind.' >&2
-  exit 1
-fi
-stale_admitted_image=""
+run_cleanup
+# This newly built fixture is one of the two retained rollback publications.
+DOCKER_CONTEXT="$context" docker image inspect "$stale_admitted_image" >/dev/null
 
 # The foreground lane owns one supervised generation. Public down must lease
 # that exact generation, stop it through the supervisor, and let up finish 0.
