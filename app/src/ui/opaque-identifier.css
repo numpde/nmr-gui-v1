@@ -1,35 +1,53 @@
 .opaque-identifier {
   display: inline-flex;
+  flex-wrap: wrap;
   min-width: 0;
   max-width: 100%;
   gap: 0.35rem;
   align-items: center;
 }
 
-.opaque-identifier code {
-  min-width: 0;
+.opaque-identifier-value {
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  flex: 1 1 0%;
+  min-width: min-content;
+  max-width: 100%;
   color: inherit;
   font: inherit;
-  overflow-wrap: anywhere;
 }
 
 .opaque-identifier-value__leading {
   min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.opaque-identifier[data-value-compacted="true"] code {
-  display: inline-flex;
-  overflow: hidden;
+.opaque-identifier-value__trailing,
+.opaque-identifier__actions {
+  flex: 0 0 auto;
   white-space: nowrap;
 }
 
-.opaque-identifier[data-value-compacted="true"]
-  .opaque-identifier-value__leading {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: clip;
+.opaque-identifier__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
 }
 
-.opaque-identifier-value__trailing {
-  flex: 0 0 auto;
+.opaque-identifier__actions:empty {
+  display: none;
+}
+
+.opaque-identifier[data-expanded="true"] .opaque-identifier-value {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.opaque-identifier[data-expanded="true"] .opaque-identifier-value__leading,
+.opaque-identifier[data-expanded="true"] .opaque-identifier-value__trailing {
+  overflow: visible;
+  white-space: normal;
 }

@@ -1,86 +1,74 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OpaqueIdentifier } from "../../../src/ui/OpaqueIdentifier";
 
-import {
-  OpaqueIdentifier,
-  compactOpaqueIdentifier
-} from "../../../src/ui/OpaqueIdentifier";
-
-const PAYLOAD = "0123456789abcdef".repeat(4);
-const VALUE = `analysis_result:sha256:${PAYLOAD}`;
-
-afterEach(cleanup);
+const VALUE = `analysis_result:sha256:${"0123456789abcdef".repeat(4)}`;
+let width = 100;
+let resize: () => void;
+const disconnect = vi.fn();
+beforeEach(() => {
+  disconnect.mockClear();
+  width = 100;
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => width);
+  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(500);
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: () => void) { resize = callback; }
+    observe() {}
+    disconnect = disconnect;
+  });
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("OpaqueIdentifier", () => {
-  it("bounds compact values while preserving useful identity context", () => {
-    const compactValue = compactOpaqueIdentifier(VALUE);
-    expect(compactValue.length).toBeLessThanOrEqual(34);
-    expect(compactValue.startsWith("analysis_result:sha256:")).toBe(true);
-    expect(compactValue.endsWith("bcdef")).toBe(true);
-    expect(compactValue.match(/…/g)).toHaveLength(1);
-    const longPrefixValue = `${"long-prefix".repeat(4)}:${
-      "payload".repeat(10)
-    }`;
-    const compactLongPrefix = compactOpaqueIdentifier(longPrefixValue);
-    expect(compactLongPrefix.length).toBeLessThanOrEqual(34);
-    expect(compactLongPrefix.startsWith(longPrefixValue.slice(0, 6))).toBe(true);
-    expect(compactLongPrefix.endsWith(longPrefixValue.slice(-6))).toBe(true);
-    expect(compactLongPrefix.match(/…/g)).toHaveLength(1);
-    expect(compactOpaqueIdentifier("job:short")).toBe("job:short");
-
-    const unicodeValue = `schema:${"a".repeat(20)}${"🧪".repeat(20)}`;
-    const compactUnicode = compactOpaqueIdentifier(unicodeValue);
-    expect(Array.from(compactUnicode)).toHaveLength(34);
-    expect(Array.from(compactUnicode).every((character) => {
-      const codePoint = character.codePointAt(0) ?? 0;
-      return codePoint < 0xd800 || codePoint > 0xdfff;
-    })).toBe(true);
+  it.each([VALUE, "job:short", `schema:${"🧪".repeat(20)}`, "abcd", ""])("keeps every original character in consecutive DOM spans: %s", value => {
+    render(<OpaqueIdentifier value={value} label="reference" />);
+    const code = screen.getByLabelText(value);
+    expect(code.textContent).toBe(value);
+    expect(code.textContent).not.toContain("…");
   });
 
-  it("keeps the exact value accessible and copies it without reformatting", async () => {
+  it("can wrap in linked content without introducing a nested control", () => {
+    render(<a href="#result"><OpaqueIdentifier value={VALUE} label="reference" copy="never" abbreviate={false} /></a>);
+    expect(screen.getByLabelText(VALUE).textContent).toBe(VALUE);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("copies the original value exactly", async () => {
     const user = userEvent.setup();
     const writeText = vi.fn(async () => undefined);
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { writeText }
-    });
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     render(<OpaqueIdentifier value={VALUE} label="result reference" />);
-
-    expect(screen.getByLabelText(VALUE).getAttribute("title")).toBe(VALUE);
-    expect(screen.queryByText(VALUE)).toBeNull();
-    await user.click(screen.getByRole("button", {
-      name: "Copy result reference"
-    }));
-
-    expect(writeText).toHaveBeenCalledWith(VALUE);
+    await user.click(screen.getByRole("button", { name: "Copy result reference" }));
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(VALUE);
   });
 
-  it("offers copy only when its displayed value is compacted", () => {
-    const view = render(
-      <OpaqueIdentifier
-        value="job:short"
-        label="Job reference"
-        copy="when-compacted"
-      />
-    );
+  it("offers conditional copy according to rendered overflow and reacts to resizing", () => {
+    render(<OpaqueIdentifier value={VALUE} label="reference" copy="when-compacted" />);
+    expect(screen.getByRole("button", { name: "Copy reference" })).toBeTruthy();
+    act(() => { width = 800; resize(); });
+    expect(screen.queryByRole("button", { name: "Copy reference" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show full reference" })).toBeNull();
+    act(() => { width = 100; resize(); });
+    expect(screen.getByRole("button", { name: "Copy reference" })).toBeTruthy();
+  });
 
-    expect(screen.getByLabelText("job:short").parentElement?.dataset)
-      .not.toHaveProperty("valueCompacted");
-    expect(screen.queryByRole("button", { name: "Copy Job reference" }))
-      .toBeNull();
-
-    view.rerender(
-      <OpaqueIdentifier
-        value={VALUE}
-        label="result reference"
-        copy="when-compacted"
-      />
-    );
-    expect(screen.getByLabelText(VALUE).parentElement?.dataset.valueCompacted)
-      .toBe("true");
-    expect(screen.getByRole("button", { name: "Copy result reference" }))
-      .toBeTruthy();
+  it("reveals and collapses the same complete value using the keyboard, and resets for another value", async () => {
+    const user = userEvent.setup();
+    const view = render(<OpaqueIdentifier value={VALUE} label="reference" copy="never" />);
+    const reveal = screen.getByRole("button", { name: "Show full reference" });
+    reveal.focus();
+    await user.keyboard("{Enter}");
+    expect(reveal.getAttribute("aria-expanded")).toBe("true");
+    expect(document.getElementById(reveal.getAttribute("aria-controls")!)?.textContent).toBe(VALUE);
+    expect(screen.queryByRole("button", { name: "Copy reference" })).toBeNull();
+    await user.keyboard(" ");
+    expect(reveal.getAttribute("aria-expanded")).toBe("false");
+    await user.keyboard("{Enter}");
+    view.rerender(<OpaqueIdentifier value="another:value" label="reference" copy="never" />);
+    expect(screen.getByRole("button", { name: "Show full reference" }).getAttribute("aria-expanded")).toBe("false");
+    view.unmount();
+    expect(disconnect).toHaveBeenCalled();
   });
 });

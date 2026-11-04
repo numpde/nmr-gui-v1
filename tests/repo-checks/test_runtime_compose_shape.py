@@ -265,6 +265,7 @@ def assert_production_browser(config: dict[str, Any]) -> None:
         "tests/e2e/card-press-feedback.test.mjs",
         "tests/e2e/member-navigation.test.mjs",
         "tests/e2e/job-membership-card.test.mjs",
+        "tests/e2e/opaque-identifier.test.mjs",
         "tests/e2e/theme-contrast.test.mjs",
         "tests/e2e/gui-update-notice.test.mjs",
         "tests/e2e/about-page.test.mjs",

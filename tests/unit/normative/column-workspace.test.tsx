@@ -944,12 +944,9 @@ describe("ColumnWorkspace", () => {
     view.rerender(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
     const projectsColumn = screen.getByRole("region", { name: "Projects" });
     expect(within(projectsColumn).getByText("Reference project")).toBeTruthy();
-    expect(within(projectsColumn).getByText(project)).toBeTruthy();
+    expect(within(projectsColumn).getByLabelText(project)).toBeTruthy();
     expect(within(projectsColumn).getByLabelText(undescribedProject).textContent)
-      .toContain("…");
-    expect(within(projectsColumn).getByRole("button", {
-      name: "Copy Project reference"
-    })).toBeTruthy();
+      .toBe(undescribedProject);
     const jobDetails = screen.getByRole("region", { name: "Job details" });
     const descriptionEditor = within(jobDetails).getByRole("textbox", {
       name: "Job description"
@@ -1806,7 +1803,7 @@ describe("ColumnWorkspace", () => {
     expect(setPointerCapture).toHaveBeenCalledOnce();
     mockWorkspaceNavigationGeometry(viewport);
     viewport.scrollLeft = 0;
-    fireEvent.click(within(activeUserCard).getByText(principal), { detail: 1 });
+    fireEvent.click(within(activeUserCard).getByLabelText(principal), { detail: 1 });
     animationFrames.flush(0);
     animationFrames.flush(200);
     expect(viewport.scrollLeft).toBeGreaterThan(0);
@@ -1816,7 +1813,7 @@ describe("ColumnWorkspace", () => {
     animationFrames.flush(500);
     expect(viewport.scrollLeft).toBe(revealingScrollLeft);
     viewport.scrollLeft = 0;
-    fireEvent.click(within(activeUserCard).getByText(principal), { detail: 1 });
+    fireEvent.click(within(activeUserCard).getByLabelText(principal), { detail: 1 });
     animationFrames.flush(600);
     animationFrames.flush(800);
     expect(viewport.scrollLeft).toBeGreaterThan(0);
@@ -1913,7 +1910,7 @@ describe("ColumnWorkspace", () => {
     const resultCard = resultLink.closest("article");
     if (resultCard === null) throw new Error("Missing linked Result card.");
     expect(within(resultLink).getByText(resultSchemaId)).toBeTruthy();
-    expect(within(resultLink).getByText(provider)).toBeTruthy();
+    expect(within(resultLink).getByLabelText(provider)).toBeTruthy();
     expect(within(resultLink).getByText("42 bytes")).toBeTruthy();
     const resultDisclosure = within(resultCard).getByRole("button", {
       name: "Additional Result details"
@@ -2151,11 +2148,6 @@ describe("ColumnWorkspace", () => {
     fireEvent.click(jobStatus);
     expect(selectJob).toHaveBeenCalledWith(job);
     selectJob.mockClear();
-    fireEvent.click(within(jobCard).getByRole("button", {
-      name: "Copy Job reference"
-    }));
-    expect(writeText).toHaveBeenCalledWith(job);
-    expect(selectJob).not.toHaveBeenCalled();
     const jobSelection = within(jobCard).getByRole("button", {
       name: "Select Reference job"
     });

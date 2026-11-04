@@ -102,7 +102,7 @@ describe("Workspace credential storage", () => {
     await waitFor(() => expect(runProjectList).toHaveBeenCalledOnce());
     expect(restoredUserCard.getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByLabelText("Use a credential")).toBeNull();
-    expect(await screen.findByText("project:alpha")).toBeTruthy();
+    expect(await screen.findByLabelText("project:alpha")).toBeTruthy();
   });
 
   it("keeps an added column user visible when browser retention fails", async () => {
@@ -123,7 +123,7 @@ describe("Workspace credential storage", () => {
     await user.click(screen.getByLabelText("Use a credential"));
     await user.paste(CREDENTIAL_JSON);
 
-    expect(await screen.findByText("principal:user:test-user")).toBeTruthy();
+    expect(await screen.findByLabelText("principal:user:test-user")).toBeTruthy();
     const notifications = await screen.findByRole("region", {
       name: "Notifications"
     });
@@ -197,7 +197,7 @@ describe("Workspace credential storage", () => {
     );
     expect(userOrder()).toEqual(initialUserOrder);
     expect(rememberedUserCard.getAttribute("aria-pressed")).toBe("true");
-    expect(await screen.findByText("project:alpha")).toBeTruthy();
+    expect(await screen.findByLabelText("project:alpha")).toBeTruthy();
   });
 
   // This covers several complete signed user/project transitions through the DOM.

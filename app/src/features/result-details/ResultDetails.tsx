@@ -103,12 +103,12 @@ function ResultSummaryContent({
       <DetailFactList className="result-details__reference-fact">
         <ResultReferenceFactRow
           reference={reference}
-          copy="never"
+          copy="never" abbreviate={false}
         />
       </DetailFactList>
       {facts === undefined ? null : (
         <DetailFactList className="result-details__context-facts">
-          <ResultContextFactRows facts={facts} copy="never" />
+          <ResultContextFactRows facts={facts} copy="never" abbreviate={false} />
         </DetailFactList>
       )}
     </>;
@@ -126,10 +126,12 @@ function ResultSummaryContent({
 
 function ResultReferenceFactRow({
   reference,
-  copy
+  copy,
+  abbreviate = true
 }: Readonly<{
   reference: AnalysisResultRef;
   copy: "never" | "when-compacted";
+  abbreviate?: boolean;
 }>) {
   return <>
     <dt>{METADATA_LABELS.reference}</dt>
@@ -138,6 +140,7 @@ function ResultReferenceFactRow({
         value={reference}
         label={REFERENCE_LABELS.resultValue}
         copy={copy}
+        abbreviate={abbreviate}
       />
     </dd>
   </>;
@@ -145,10 +148,12 @@ function ResultReferenceFactRow({
 
 function ResultContextFactRows({
   facts,
-  copy
+  copy,
+  abbreviate = true
 }: Readonly<{
   facts: ResultProvenance;
   copy: "never" | "when-compacted";
+  abbreviate?: boolean;
 }>) {
   return <>
     <dt>{RESOURCE_LABELS.provider}</dt>
@@ -157,6 +162,7 @@ function ResultContextFactRows({
         value={facts.providerRef}
         label="provider reference"
         copy={copy}
+        abbreviate={abbreviate}
       />
     </dd>
     <dt>{METADATA_LABELS.size}</dt>

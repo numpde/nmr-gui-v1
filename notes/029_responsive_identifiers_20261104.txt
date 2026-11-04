@@ -1,0 +1,99 @@
+Responsive identifier display
+=============================
+
+Problem and shared owner
+------------------------
+OpaqueIdentifier manually cut identifiers to 34 characters, then used character
+clipping on the beginning beside a literal ellipsis in the suffix. That could
+cut a proportional-font glyph next to the ellipsis, and widening the page could
+never restore the missing middle. All reference displays already use this one
+UI component, directly or through ColumnOpaqueIdentifier; no second abstraction
+or caller migration is needed.
+
+Research and decision
+---------------------
+MDN specifies that text-overflow: ellipsis reserves the ellipsis inside the
+content area, reducing the displayed text. It requires overflow and white-space
+rules; when even the ellipsis cannot fit, it is clipped within that area.
+https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/text-overflow
+
+Primer recommends avoiding hover-only reveal and offering keyboard-operable
+expansion. It also warns against truncating interactive content or hiding
+controls inside a clipped region.
+https://primer.style/accessibility/patterns/truncation/
+
+Keep the entire value split before four trailing Unicode code points. CSS grid
+shrinks the beginning with native ellipsis and reserves the suffix; the action
+group does not shrink and can wrap below when necessary. A zero-minimum leading
+track avoids inventing a blank gap for very short values. No text is deleted and
+no ellipsis is authored. Wide layouts display the full original naturally.
+
+Reuse DisclosureButton to expand the same DOM text into wrapping presentation;
+CopyValueButton still receives the unchanged original. A ResizeObserver measures
+actual preview overflow for disclosure and conditional copy. Expanded geometry
+cannot describe preview overflow, so retain that result while expanded; collapse
+and changed values measure again. The observer is disconnected on cleanup.
+
+Result summaries are linked content. Their explicit abbreviate=false mode wraps
+fully and offers no disclosure; copy policy remains independent. This avoids
+introducing nested buttons inside the existing anchor. Static membership-summary
+identifiers with copy=never still have accessible expansion when needed.
+
+Alternatives and scope
+----------------------
+A fixed character budget repeats the bug across fonts and widths. Measuring and
+rebuilding truncated strings adds machinery while throwing away text. Tooltips
+need another interaction/lifecycle owner and do not provide adequate touch
+access alone. One generic new truncation primitive would have only one current
+consumer: retain the existing OpaqueIdentifier owner instead.
+
+Filename and SMILES end ellipsis, prose clamps and conventional short Git commit
+hashes have different purposes and are outside this middle-abbreviation fix.
+
+Delegated review
+----------------
+Two read-only investigators independently checked ownership, current callers,
+layout and accessibility alternatives. Two fresh auditors checked the actual
+dirty diff. Accepted findings: zero-minimum leading track for short values,
+explicit wrapping for linked Result content, stable browser locators after the
+reveal label changes to Collapse, and resetting the observer-cleanup test spy.
+The linked case is tested in its actual ResultDetails subgrid.
+
+Conditional controls consume some width, so they can keep a preview abbreviated
+near the point where text alone would fit. The displayed overflow remains real;
+no separate string-length heuristic or mirrored width budget was introduced.
+
+Validation
+----------
+Before source changes, new regressions failed on complete DOM text, responsive
+copy state and keyboard reveal. Existing string-budget assertions were replaced
+with these contracts. Composition tests now query the full accessible reference
+instead of assuming its characters occupy one text node. Conditional-copy
+layout assertions belong to the rendered checks rather than dimensionless jsdom.
+
+Final results (maintained lanes, DOCKER_CONTEXT=nmr-app)
+------------------------------------------------------
+- make tests/unit: typecheck passed; nine identifier regressions, four workspace
+  composition cases and nine credential-storage cases passed. Full suite:
+  2846 passed / six failed. Five failures are existing upload-transfer/deletion
+  copy assertions; the sixth is the previously observed five-second upload-draft
+  navigation timeout. No timeout was raised or hidden to obtain these results.
+- make tests/browser BROWSER_TEST_ARGUMENTS=tests/e2e/opaque-identifier.test.mjs:
+  Chromium and Firefox both passed proportional Arial/Georgia, 180/240/320px
+  columns, non-overlapping suffix/copy bounds, wide restoration, exact copy,
+  keyboard and touch expansion, focus on ordinary collapse, short values,
+  copy=never, real linked Result-summary wrapping, and 200% CSS zoom.
+  All 33 maintained depiction/Worker checks also passed.
+- The adjacent Provider/Upload membership-card checks passed in both browsers
+  during this change. Nested copy/reveal actions do not activate their card.
+- make runtime/compose/check: nine checks passed.
+- Maintained inner repo-policy lane through its endpoint/npm-deps lock wrapper:
+  170 passed / six existing failures. These remain ProjectUsage execution
+  ownership/disclosure ordering, startup-guard roster, API/auth import direction,
+  Docker-context source assertion, and SmilesBrowserTools tooltip ownership.
+  The outer lane's known lifecycle-cleanup shell failure is unrelated to this UI
+  change; no guard or policy was bypassed or relaxed in the source.
+
+Final independent audit confirmed the replaced jsdom copy-visibility assertions
+are owned by the rendered tests, the linked-summary copy remains a sibling, and
+there is no remaining actionable finding in the integrated diff. Not deployed.
