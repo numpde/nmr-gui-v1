@@ -8,7 +8,7 @@ import { InteractiveCard } from "/src/features/workspace/InteractiveCard";
 import "/src/features/workspace/column-workspace.css";
 
 let root;
-function Fixture({ value, copy, width, font }) {
+function Fixture({ value, copy, width, font, neighbors = false }) {
   const [activations, setActivations] = useState(0);
   return <div className="column-workspace-root" style={{ fontFamily: font }}>
     <main className="column-workspace-viewport"><div className="column-workspace">
@@ -18,7 +18,12 @@ function Fixture({ value, copy, width, font }) {
             label: "Open Attempt", disabled: false, selected: false,
             onActivate: () => setActivations(count => count + 1)
           }}>
-            <DetailFacts><dt>Reference</dt><dd>
+            <DetailFacts>
+              {neighbors ? <>
+                <dt data-alignment-label="updated">Updated</dt><dd><span data-alignment-value="updated">2 hours ago</span></dd>
+                <dt data-alignment-label="started">Started</dt><dd><span data-alignment-value="started">2 hours ago</span></dd>
+              </> : null}
+              <dt data-alignment-label="reference">Reference</dt><dd data-alignment-value="reference">
               <OpaqueIdentifier value={value} label="Attempt reference" copy={copy} />
             </dd></DetailFacts>
           </InteractiveCard>
@@ -43,4 +48,17 @@ export function showLinked(value) {
   document.body.replaceChildren(host);
   root = createRoot(host);
   flushSync(() => root.render(<ResultDetails reference={value} mode="summary" href="#result" />));
+}
+
+/** Neighboring real fact rows expose column and baseline regressions hidden by an isolated identifier. */
+export function showAlignment({ width = 520, font = "Arial, sans-serif", textScale = 1 } = {}) {
+  root?.unmount();
+  document.documentElement.style.fontSize = `${16 * textScale}px`;
+  const host = document.createElement("div");
+  document.body.replaceChildren(host);
+  root = createRoot(host);
+  flushSync(() => root.render(<Fixture
+    value={`execution_attempt:sha256:${"Wi1m".repeat(16)}36b6`}
+    copy="always" width={width} font={font} neighbors
+  />));
 }

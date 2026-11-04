@@ -1,0 +1,77 @@
+Identifier alignment regressions (tests first)
+=============================================
+
+Scope
+-----
+Tests only. The actual DetailFacts, OpaqueIdentifier and InteractiveCard renderers
+are exercised together with Updated and Started neighbors. No product CSS or
+behavior is changed. The new test is part of the maintained browser inventory.
+
+Contracts
+---------
+- Values share a horizontal start. In two columns, label and first value text
+  share a baseline; stacked values start below their labels at the same left edge.
+- The compact beginning and suffix share a baseline and cannot overlap.
+- Full text fits its width. Measurement itself cannot change the card's size.
+- Artwork follows a first-line cap-height guide; controls cannot drift to the
+  middle of an expanded block, and control hit targets cannot overlap.
+- One CSS pixel is a project tolerance for geometry, not a universal optical rule.
+  Cap-height centering is a proposed optical guide requiring screenshot review.
+
+Measurement and sensitivity
+---------------------------
+A first-character Range measures the actual text position. A hidden, unwrapped
+ruler with the same font/line-height uses a zero-size baseline probe to translate
+that character rectangle to its baseline. No probe is inserted into the product
+text: that would introduce wrap opportunities and contaminate expanded-layout
+measurements. A neighboring plain row calibrates the method.
+
+SVG artwork centers use getBBox and getScreenCTM, independently of button boxes.
+The current copy and chevron geometry has symmetric strokes; bounding-box centers
+are mechanical evidence, not proof of perceived optical balance.
+
+In both browsers, an aligned neighboring row passes before a deliberate 2px text
+shift is rejected. The copy artwork meets its cap-height guide before a 2px copy-artwork
+shift away from that guide is rejected. The tests do not require a separate
+chevron; expansion is located by aria-expanded. Two identical cropped screenshots must match exactly; the
+shifted artwork must change the same-sized PNG. The entire target is kept within
+the viewport so clipping cannot conceal the mutation.
+
+These screenshot comparisons prove detector sensitivity. They do not approve the
+reported defective layout as a visual golden. A reviewed reference screenshot
+for the final chosen layout remains a closure step after correcting that layout;
+the user has also rejected the extra chevron. No defective screenshot is stored
+as an approved reference, and no new reference-generation/update lane is added.
+
+Matrix and expected failures
+----------------------------
+Chromium and Firefox; Arial/sans and Georgia/serif; compact and expanded values;
+520/320px columns at 100% text and 1000/320px columns at 200% text. Viewport sizes
+follow the cases, including an actual 320 CSS pixel viewport. The pinned browser
+container fixes the browser/platform environment. Font fallbacks are supplied by
+that environment; pixel tests compare consecutive captures within the same case.
+
+Observed current defects: compact Reference text is 4 CSS pixels below its label
+at 100% text and 8 pixels below at 200% in two-column layouts. Expanded controls
+are centered beside the wrapped block instead of staying at its first line.
+Neighboring text, horizontal starts, mutation controls and existing identifier
+interaction checks pass. The tests intentionally remain red on these product
+layout defects; no expectations are skipped, marked todo or weakened to pass.
+
+Command
+-------
+make tests/browser DOCKER_CONTEXT=nmr-app BROWSER_TEST_ARGUMENTS='tests/e2e/identifier-alignment.test.mjs tests/e2e/opaque-identifier.test.mjs'
+
+Final verification results follow below.
+
+Final verification
+------------------
+The focused maintained lane reports 48 passed / 58 failed, counting nested parent
+failures. There are 28 independently failing layout assertions: 12 compact text
+baseline cases and 16 expanded first-line control cases, across both browsers.
+All six deliberately broken horizontal/baseline/artwork controls are correctly
+rejected, and both existing identifier interaction tests pass. All 32 measured
+scenario cards retain their dimensions during measurement. The nine normalized
+Compose-model checks pass. No source fix, push, deployment or golden approval was
+performed. The next closure slice is correcting the shared layout against these
+red regressions and then reviewing its cropped visual reference.
