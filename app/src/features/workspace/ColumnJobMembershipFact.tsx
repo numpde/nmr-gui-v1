@@ -1,10 +1,8 @@
 import { StatusDisplay, StatusMark } from "../../ui/StatusDisplay";
 import { LOCAL_STATE_LABELS } from "../../ui/state-display";
+import type { Ref } from "react";
 
-/** A lost save response can leave membership absent while the attempted update is still known to be unconfirmed. */
-export function ColumnJobMembershipFact({
-  selected, editing, disabled, saving, unconfirmed, label, noun, onChange, disabledReason
-}: Readonly<{
+export type JobMembershipChoice = Readonly<{
   selected: boolean | null;
   disabledReason?: string | undefined;
   editing: boolean;
@@ -14,7 +12,17 @@ export function ColumnJobMembershipFact({
   label: string;
   noun: string;
   onChange: (selected: boolean) => void;
-}>) {
+}>;
+
+export function jobMembershipChoiceDisabled(choice: JobMembershipChoice): boolean {
+  return !choice.editing || choice.disabled || choice.saving || choice.unconfirmed || choice.selected === null;
+}
+
+/** A lost save response can leave membership absent while the attempted update is still known to be unconfirmed. */
+export function ColumnJobMembershipFact({
+  inputRef, ...choice
+}: JobMembershipChoice & Readonly<{ inputRef?: Ref<HTMLInputElement> }>) {
+  const { selected, saving, unconfirmed, label, noun, onChange, disabledReason } = choice;
   return <>
     <dt>For this Job</dt>
     <dd>
@@ -24,8 +32,9 @@ export function ColumnJobMembershipFact({
         <StatusDisplay mark="unknown" label={LOCAL_STATE_LABELS.unknown} />
       ) : (
         <label className="column-job-selection-editor" title={disabledReason}>
-          <input type="checkbox" aria-label={label}
-            checked={selected} disabled={!editing || disabled || saving} aria-busy={saving}
+          <input ref={inputRef} type="checkbox" aria-label={label}
+            data-card-selection-control={inputRef === undefined ? undefined : "true"}
+            checked={selected} disabled={jobMembershipChoiceDisabled(choice)} aria-busy={saving}
             onChange={(event) => onChange(event.currentTarget.checked)} />
           <span>Use this {noun}</span>
           {saving ? <StatusMark kind="progress" /> : null}

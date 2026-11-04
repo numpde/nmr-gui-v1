@@ -22,6 +22,12 @@ services:
         bind:
           create_host_path: false
       - type: bind
+        source: ../../tests/e2e/fixtures/job-membership-card.tsx
+        target: /app/tests/e2e/fixtures/job-membership-card.tsx
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
         source: ../../tests/e2e/fixtures/member-navigation.tsx
         target: /app/tests/e2e/fixtures/member-navigation.tsx
         read_only: true
@@ -75,6 +81,7 @@ services:
       - tests/e2e/result-presentation-layout.test.mjs
       - tests/e2e/card-press-feedback.test.mjs
       - tests/e2e/member-navigation.test.mjs
+      - tests/e2e/job-membership-card.test.mjs
       - tests/e2e/theme-contrast.test.mjs
       - tests/e2e/gui-update-notice.test.mjs
       - tests/e2e/about-page.test.mjs

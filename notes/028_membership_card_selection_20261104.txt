@@ -1,0 +1,70 @@
+Membership-card selection
+=========================
+
+Problem and adjacent case
+-------------------------
+Provider selection required a small checkbox target. Upload attachment selection
+had the same small target, while its card body opened details instead of editing
+membership. Both are membership edits for the displayed Job.
+
+Authority and interaction contract
+----------------------------------
+JobMembershipCard is the sole adapter between card activation and the existing
+native membership checkbox. It owns no selection state. One JobMembershipChoice
+supplies both the checkbox and the card; jobMembershipChoiceDisabled is the
+shared admission predicate. Card clicks call the native checkbox's click method;
+its existing onChange is the sole mutation path. Provider eligibility stays in
+its panel model, and Upload eligibility stays in uploadMembershipChoice. The
+previous private membership renderers were removed rather than kept as aliases.
+
+InteractiveCard remains the owner of pointer gestures, drag suppression and
+press feedback. In selection mode its existing checkbox replaces the synthetic
+activation button as the keyboard target. Checked state belongs to that native
+control, not aria-current. Card cursor and disabled feedback follow admission.
+Nested controls and links remain independent. Upload details remain available
+through an explicit header action while selecting; outside selection mode the
+Upload card retains its usual navigation and the Provider card is static.
+
+Adjacent checkbox audit found no further membership-card controls. The other
+workspace checkbox acknowledges upload recovery; its card is not a membership
+choice and must not acquire this whole-card behavior.
+
+Validation
+----------
+Tests were written first. Provider-body and loaded-Upload-body regressions failed
+before source changes and pass afterward. The off-page Upload test initially had
+an invalid opaque-reference text selector; its corrected selector now proves the
+same action routing. Shared tests cover native/direct/body changes, exact call
+counts, focus, browsing, disabled/saving/unknown/unconfirmed choices, independent
+nested controls, and explicit Upload-details access.
+
+Full unit/typecheck run: 2841 passed, five existing copy assertions failed in
+upload-transfer-api (429/502/503/504 wording) and upload-deletion-api (missing or
+inaccessible wording). New membership tests: 10 passed; Upload selection: 23
+passed; workspace composition: four passed.
+
+The first browser run passed all seven adjacent press-feedback, member-navigation
+and pan checks; the two new tests could not import their fixture because its
+explicit read-only Compose bind was missing. The bind is now registered.
+
+Outer repo-checks passes the Compose inventory check, but stops at the unrelated
+signed-lifecycle cleanup shell test before reaching the container policy lane.
+Rendered rerun and policy-lane results are recorded below when complete.
+
+Rendered rerun: all five focused production-lane checks passed, including the
+new shared component in Chromium and Firefox at 420 x 760, card padding clicks,
+Space, labels, cursor changes, disabled choices, nested actions, text dragging,
+explicit Upload details and browsing behavior. The earlier four member-navigation
+cases also passed (both browsers, normal and reduced motion). Production build
+and final runtime/compose/check passed.
+
+The existing inner policy target was run through the maintained Docker endpoint
+and npm-deps lock wrapper after the outer shell-test failure. It reports 170
+passed and the same six existing failures: ProjectUsage execution ownership and
+disclosure ordering, startup-guard source roster, API/auth import direction,
+Docker-context source assertion, and SmilesBrowserTools tooltip ownership. No
+policy exceptions were added for this change.
+
+Maintained browser target completed successfully: five focused selection/gesture
+checks and all 33 depiction/Worker checks passed. The earlier independent
+member-navigation cases passed as well. No deployment was performed.

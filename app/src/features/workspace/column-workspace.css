@@ -187,7 +187,8 @@
 .column-workspace-root .file-picker:has(input:focus-visible),
 .column-upload-form[data-file-drag="true"],
 .column-workspace .detail-card:has(
-  > [data-card-activation]:focus-visible
+  > [data-card-activation]:focus-visible,
+  [data-card-selection-control]:focus-visible
 ),
 .job-details-cards__analysis-input:has(textarea:focus-visible) {
   outline: 2px solid var(--color-focus-ring);
@@ -225,6 +226,7 @@
 .detail-card.column-workspace__interactive-card {
   position: relative;
   padding: 0;
+  cursor: pointer;
 }
 
 .column-submission-card {
@@ -238,7 +240,7 @@
 }
 
 :where(
-  .column-workspace .detail-card:has(> [data-card-activation])
+  .column-workspace .detail-card:is(:has(> [data-card-activation]), [data-card-selection])
 ) {
   -webkit-tap-highlight-color: transparent;
   box-shadow: var(--column-card-shadow);
@@ -247,7 +249,7 @@
     box-shadow var(--column-card-shadow-transition-duration) ease;
 }
 
-.column-workspace .detail-card:has(> [data-card-activation])
+.column-workspace .detail-card:is(:has(> [data-card-activation]), [data-card-selection])
   :is(button, a, input, select, textarea):not([data-card-activation]) {
   -webkit-tap-highlight-color: var(--column-nested-action-tap-highlight);
 }
@@ -272,12 +274,11 @@
   position: relative;
   z-index: 1;
   text-align: start;
-  cursor: pointer;
+  cursor: inherit;
   user-select: text;
 }
 
-.column-workspace__interactive-card:has(.column-workspace__card-activation:disabled)
-  .column-workspace__card-content {
+.column-workspace__interactive-card[data-card-disabled="true"] {
   cursor: default;
 }
 
@@ -288,7 +289,7 @@
 @media (hover: hover) and (pointer: fine) {
   :where(
     .column-workspace-viewport:not([data-panning="true"])
-    .detail-card:has(> [data-card-activation]):not(:has(
+    .detail-card:is(:has(> [data-card-activation]), [data-card-selection]):not([data-card-disabled="true"]):not(:has(
       > [data-card-activation]:is(:disabled, [aria-disabled="true"])
     )):not(:has(
       :is(button, a, input, select, textarea):not([data-card-activation]):hover
@@ -298,7 +299,7 @@
   }
 }
 
-.column-workspace .detail-card:has(> [data-card-activation]):is(
+.column-workspace .detail-card:is(:has(> [data-card-activation]), [data-card-selection]):is(
   [data-pressed="true"],
   :has(> [data-card-activation]:not(
     :is(:disabled, [aria-disabled="true"])

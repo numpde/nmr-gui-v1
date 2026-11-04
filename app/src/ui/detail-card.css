@@ -13,7 +13,7 @@
   color: var(--color-secondary-fg);
 }
 
-.detail-card:not(:has(> [data-card-activation])) {
+.detail-card:not(:has(> [data-card-activation])):not([data-card-selection]) {
   border-width: 0.5px;
   border-color: var(--color-border-muted);
   border-style: dashed;

@@ -1155,7 +1155,10 @@ describe("ColumnWorkspace", () => {
     )).toContain("For this Job");
     expect(within(selectionProviderCard).getByText("Use this provider"))
       .toBeTruthy();
+    fireEvent.click(within(selectionProviderCard).getByText("Reference provider", { exact: true }));
+    expect(toggleProvider).toHaveBeenCalledExactlyOnceWith(providerDraft, provider, true);
     fireEvent.click(providerCheckbox);
+    expect(toggleProvider).toHaveBeenCalledTimes(2);
     expect(toggleProvider).toHaveBeenCalledWith(providerDraft, provider, true);
     fireEvent.click(within(jobDetails).getByRole("button", {
       name: "Save provider selection"

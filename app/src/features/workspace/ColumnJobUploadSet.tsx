@@ -1,11 +1,8 @@
-import { jobSelectionEditDisabledReason, jobSelectionChoiceLabel } from "./job-selection-presentation";
+import { jobSelectionEditDisabledReason } from "./job-selection-presentation";
 import { SymbolButton } from "../../ui/SymbolButton";
 import type { SelectedUploadState } from "./selected-upload-state";
 import { sameProjectRequestScope } from "./project-request-scope";
-/** Presents the displayed Job’s Upload summary, staged-edit actions and recovery, with shared membership facts for Upload cards. */
 import { analysisIdentityColor } from "../../ui/identity-color";
-import type { UploadMetadata } from "../../api/upload-metadata";
-import { JOB_UPLOAD_SET_MAX_ITEMS } from "../../api/job-upload-set";
 import { ColumnJobRecoveryFacts } from "./ColumnJobRecoveryFacts";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardHeader } from "../../ui/DetailCardHeader";
@@ -13,7 +10,6 @@ import { DetailCardContent } from "../../ui/DetailCardContent";
 import { ColumnSelectionSummary } from "./ColumnSelectionSummary";
 import { uploadDirectoryItemsForScope, type UploadDirectoryState } from "./upload-directory-state";
 import { ColumnSelectionActions } from "./ColumnSelectionActions";
-import { ColumnJobMembershipFact } from "./ColumnJobMembershipFact";
 import { InlineDisclosure } from "../../ui/InlineDisclosure";
 import { ColumnStateSymbol } from "./ColumnStateIndicator";
 import { jobRequestScope, sameJobRequestScope } from "./job-request-scope";
@@ -48,6 +44,7 @@ type Props = Readonly<{
   commands: WorkspaceCommands["jobUploadSet"];
 }>;
 
+/** Presents the displayed Job’s Upload summary, staged-edit actions and recovery. */
 export function ColumnJobUploadSet({ job, state, ready, commands, identityColorKey, uploads, selectedUpload, beginEditAllowed = true }: Props & Readonly<{ identityColorKey: number; uploads: UploadDirectoryState; selectedUpload: SelectedUploadState; beginEditAllowed?: boolean }>) {
   const scope = job === undefined ? undefined : jobRequestScope(job.target.scope, job.target.selection);
   const observation = jobUploadSetForScope(state, scope);
@@ -143,32 +140,4 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
       </DetailCardContent>
     </DetailCard>}
   </>;
-}
-
-export function ColumnUploadMembershipFact({ uploadRef, upload, job, state, ready, commands }: Props & Readonly<{
-  uploadRef: UploadMetadata["uploadRef"];
-  upload?: UploadMetadata;
-}>) {
-  if (job === undefined) return null;
-  const scope = jobRequestScope(job.target.scope, job.target.selection);
-  const intended = jobUploadSetDisplayedRefs(state, scope);
-  const current = state.view.status !== "idle" && sameJobRequestScope(state.view.scope, scope);
-  const edit = current && state.view.status === "editing" ? state.view : undefined;
-  const attached = intended?.includes(uploadRef) ?? null;
-  const pendingOnOpenJob = !attached && job.snapshot.state === "open" && upload?.finalizedAt === null;
-  const full = !attached && intended !== undefined && intended.length >= JOB_UPLOAD_SET_MAX_ITEMS;
-  return <ColumnJobMembershipFact selected={attached}
-    editing={edit !== undefined} saving={current && jobUploadSetIsChanging(state)}
-    unconfirmed={jobUploadSetNeedsReconciliation(state) && state.recovery !== null && sameJobUploadRecoveryAuthority(state.recovery.scope, scope)}
-    disabled={!ready || jobUploadSetNeedsReconciliation(state) || jobSelectionEditDisabledReason(job) !== undefined || pendingOnOpenJob || full}
-    disabledReason={jobSelectionEditDisabledReason(job) ?? (pendingOnOpenJob ? "Finalize this Upload before selecting it."
-      : full ? "Attachment limit reached. Unselect an Upload before selecting another."
-      : undefined)}
-    label={jobSelectionChoiceLabel(uploadRef)} noun="upload"
-    onChange={(selected) => {
-      if (edit === undefined) return;
-      if (!selected) commands.detach(edit, job, uploadRef);
-      else if (upload !== undefined) commands.attach(edit, job, upload);
-      else commands.restore(edit, job, uploadRef);
-    }} />;
 }

@@ -36,6 +36,28 @@ function commands() {
     save: vi.fn(), cancelEdit: vi.fn(), discardRecovery: vi.fn() };
 }
 
+it.each(["loaded", "off-page"] as const)("toggles %s Upload membership from the card during selection, without opening details", (location) => {
+  const actions = commands();
+  const onSelect = vi.fn();
+  const state: JobUploadSetState = { recovery: null, view: {
+    status: "editing", scope, uploadRefs: [upload.uploadRef], additions: [], removals: []
+  } };
+  render(<ColumnUploads selectedVisible selected={{ status: "idle" }} onSelect={onSelect}
+    identityColorKey={0} job={job} jobUploadSet={state} jobUploadCommands={actions} ready
+    state={{ status: "success", scope, consumedCursors: [],
+      page: { uploads: location === "loaded" ? [upload] : [], nextCursor: null } }}
+    scope={scope} commands={{ read: vi.fn() }} />);
+  const checkbox = screen.getByRole<HTMLInputElement>("checkbox");
+  const card = checkbox.closest("article")!;
+  fireEvent.click(location === "loaded" ? within(card).getByText(upload.description) : within(card).getByLabelText(upload.uploadRef));
+  expect(actions.detach).toHaveBeenCalledExactlyOnceWith(state.view, job, upload.uploadRef);
+  expect(onSelect).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(checkbox);
+  fireEvent.click(checkbox);
+  expect(actions.detach).toHaveBeenCalledTimes(2);
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
 it("removes a confirmed deleted Upload from off-page cards without discarding another attachment", () => {
   const controller = createJobUploadSetController();
   controller.completeRead(controller.beginRead(scope)!, scope, refs);

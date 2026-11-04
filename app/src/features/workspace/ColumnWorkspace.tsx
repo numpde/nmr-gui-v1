@@ -9,7 +9,7 @@ import { ColumnUploadDescription, ColumnUploadDescriptionRecovery } from "./Colu
 import { ColumnUploadDetails } from "./ColumnUploadDetails";
 import { uploadDeletionTargets, uploadDeletionIsActive } from "./upload-deletion-state";
 import { jobSelectionEditCanBegin, jobSelectionEditIsActive } from "./job-selection-edit";
-import { ColumnJobMembershipFact } from "./ColumnJobMembershipFact";
+import { JobMembershipCard } from "./JobMembershipCard";
 import { ColumnJobUploadSet } from "./ColumnJobUploadSet";
 import { ColumnUploadTransfer } from "./ColumnUploadTransfer";
 import { ColumnRefreshButton, ColumnContinuationButton } from "./ColumnCollectionControls";
@@ -29,9 +29,6 @@ import {
 } from "react";
 
 import "./column-workspace.css";
-import { DetailCard } from "../../ui/DetailCard";
-import { DetailCardContent } from "../../ui/DetailCardContent";
-import { DetailCardHeader } from "../../ui/DetailCardHeader";
 import { StatusDisplay } from "../../ui/StatusDisplay";
 import { DetailFacts } from "../../ui/DetailFacts";
 
@@ -109,9 +106,7 @@ import {
   selectedJobDetailsPanelProps
 } from "./job-panel-bindings";
 import {
-  columnJobProviderSelection,
-  type ColumnJobProviderSelection,
-  type ColumnProviderCard
+  columnJobProviderSelection
 } from "./column-job-provider-selection";
 import { jobCreateHasUserDraft } from "./job-create-workflow";
 import type { DescriptionDrafts } from "./use-description-draft";
@@ -1029,66 +1024,42 @@ function ColumnWorkspaceControls({
       >
         <div className="column-workspace__content" data-horizontal-pan-background>
           {providerSelection.cards.map((card) => (
-            <DetailCard
+            <JobMembershipCard
               id={workspaceMemberId("provider", card.providerRef)}
-              tabIndex={-1}
-              style={providerIdentityColor(card.providerRef, identityColorKey)}
+              identityColor={providerIdentityColor(card.providerRef, identityColorKey)}
               key={card.providerRef}
+              choice={{
+                selected: providerSelection.state.kind === "unknown" ? null : card.selected,
+                editing: card.editable, disabled: card.editDisabled,
+                disabledReason: providerSelection.mutationDisabledReason,
+                saving: providerSelection.state.kind === "saving",
+                unconfirmed: providerSelection.state.kind === "unconfirmed",
+                label: jobSelectionChoiceLabel(card.label), noun: "provider",
+                onChange: selected => providerSelectionPanel.actions.onToggleProvider(card.providerRef, selected)
+              }}
+              heading={<span className="column-provider-card__heading">
+                <strong>{card.label}</strong>
+                {card.provider === undefined ? null : <ProviderInfo
+                  description={card.provider.providerDescription} label={card.label}
+                  tooltipId={`provider-about-${card.providerRef}`} />}
+              </span>}
             >
-              <DetailCardContent>
-                <DetailCardHeader>
-                  <span className="column-provider-card__heading">
-                    <strong>{card.label}</strong>
-                    {card.provider === undefined ? null : (
-                      <ProviderInfo
-                        description={card.provider.providerDescription}
-                        label={card.label}
-                        tooltipId={`provider-about-${card.providerRef}`}
-                      />
-                    )}
-                  </span>
-                </DetailCardHeader>
-                {card.provider === undefined && !providerSelection.visible
-                  ? null
-                  : <DetailFacts>
-                      <dt>{METADATA_LABELS.lastHello}</dt>
-                      <dd>
-                        {card.provider === undefined ? (
-                          <StatusDisplay mark="unknown" label={LOCAL_STATE_LABELS.unknown}
-                            title="Provider details are not in the loaded directory." />
-                        ) : <StatusDisplay mark="success"
-                          label={<RelativeTime timestamp={card.provider.lastHelloAt} />} />}
-                      </dd>
-                      {card.provider === undefined ? null : (
-                        <>
-                          <dt>{METADATA_LABELS.reference}</dt>
-                          <dd>
-                            <ColumnOpaqueIdentifier
-                              value={card.providerRef}
-                              label={REFERENCE_LABELS.provider}
-                            />
-                          </dd>
-                        </>
-                      )}
-                      {providerSelection.visible ? (
-                        <ProviderJobSelectionFact
-                          disabledReason={providerSelection.mutationDisabledReason}
-                          card={card}
-                          state={providerSelection.state.kind}
-                          onToggle={providerSelectionPanel.actions
-                            .onToggleProvider}
-                        />
-                      ) : null}
-                    </DetailFacts>}
-                {card.provider === undefined ? null : (
-                  <ProgressiveText
-                    format="markdown"
-                    text={card.provider.offeringDescription}
-                    label={`${card.label} offering`}
-                  />
-                )}
-              </DetailCardContent>
-            </DetailCard>
+              {membership => <>
+                {card.provider === undefined && !providerSelection.visible ? null : <DetailFacts>
+                  <dt>{METADATA_LABELS.lastHello}</dt>
+                  <dd>{card.provider === undefined ? <StatusDisplay mark="unknown" label={LOCAL_STATE_LABELS.unknown}
+                    title="Provider details are not in the loaded directory." /> : <StatusDisplay mark="success"
+                      label={<RelativeTime timestamp={card.provider.lastHelloAt} />} />}</dd>
+                  {card.provider === undefined ? null : <>
+                    <dt>{METADATA_LABELS.reference}</dt>
+                    <dd><ColumnOpaqueIdentifier value={card.providerRef} label={REFERENCE_LABELS.provider} /></dd>
+                  </>}
+                  {providerSelection.visible ? membership : null}
+                </DetailFacts>}
+                {card.provider === undefined ? null : <ProgressiveText format="markdown"
+                  text={card.provider.offeringDescription} label={`${card.label} offering`} />}
+              </>}
+            </JobMembershipCard>
           ))}
           <ColumnCollectionState
             current={providerStateIsCurrent}
@@ -1451,27 +1422,6 @@ function ColumnWorkspaceControls({
       </WorkspaceColumn>
     </>
   );
-}
-
-function ProviderJobSelectionFact({
-  card,
-  state,
-  disabledReason,
-  onToggle
-}: Readonly<{
-  card: ColumnProviderCard;
-  disabledReason: string | undefined;
-  state: ColumnJobProviderSelection["state"]["kind"];
-  onToggle: (
-    providerRef: ColumnProviderCard["providerRef"],
-    selected: boolean
-  ) => void;
-}>) {
-  return <ColumnJobMembershipFact selected={state === "unknown" ? null : card.selected}
-    editing={card.editable} disabled={card.editDisabled} disabledReason={disabledReason}
-    saving={state === "saving"} unconfirmed={state === "unconfirmed"}
-    label={jobSelectionChoiceLabel(card.label)}
-    noun="provider" onChange={(selected) => onToggle(card.providerRef, selected)} />;
 }
 
 function ColumnAnalysisResultCard({

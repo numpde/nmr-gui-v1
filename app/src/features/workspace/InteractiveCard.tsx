@@ -2,6 +2,7 @@ import {
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
+  type RefObject,
   useEffect,
   useRef,
   useState
@@ -34,6 +35,8 @@ export type InteractiveCardActivation =
     disabled: boolean;
     selected: boolean;
     onActivate: () => void;
+    /** A selection card uses its existing checkbox as the sole activation control. */
+    selectionControl?: RefObject<HTMLInputElement>;
   }>;
 
 export function InteractiveCard({
@@ -160,7 +163,9 @@ export function InteractiveCard({
       event.preventDefault();
       return;
     }
-    activationButton.current?.focus({ preventScroll: true });
+    const control = activation.selectionControl === undefined
+      ? activationButton.current : activation.selectionControl.current;
+    control?.focus({ preventScroll: true });
     // Activate directly so the workspace can distinguish pointer from keyboard use.
     activateCard();
   }
@@ -173,7 +178,9 @@ export function InteractiveCard({
         className === undefined ? "" : ` ${className}`
       }`}
       style={identityColor}
-      aria-current={activation.selected ? "true" : undefined}
+      aria-current={activation.selectionControl === undefined && activation.selected ? "true" : undefined}
+      data-card-selection={activation.selectionControl === undefined ? undefined : "true"}
+      data-card-disabled={disabled ? "true" : undefined}
       data-pressed={pressFeedbackVisible ? "true" : undefined}
       onClick={activateUnlessDragging}
       onPointerCancel={cancelPointerGesture}
@@ -182,7 +189,7 @@ export function InteractiveCard({
       onPointerMove={trackPointerGesture}
       onPointerUp={hidePressFeedbackOnPointerUp}
     >
-      <button
+      {activation.selectionControl === undefined ? <button
         ref={activationButton}
         className="column-workspace__card-activation"
         data-card-activation
@@ -195,7 +202,7 @@ export function InteractiveCard({
           event.stopPropagation();
           activateCard();
         }}
-      />
+      /> : null}
       <DetailCardContent className="column-workspace__card-content">
         <DetailCardHeader
           accessory={headingAccessory}
