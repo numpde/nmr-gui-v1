@@ -397,6 +397,29 @@ function makeDefineBody(makefile: string, name: string): string {
   return bodies[0] ?? "";
 }
 
+const dockerContextBoundaries = [
+  "RUN_BOUNDED_INTEGRATION",
+  "RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK"
+];
+const dockerContextSelection =
+  '$(LOCAL_DOCKER_LOCK) $(if $(NMR_GUI_DOCKER_ENDPOINT_ID),,--context "$${DOCKER_CONTEXT:-}")';
+
+function expectOuterDockerContextSelection(makefile: string): void {
+  const executableMake = makefile.split("\n")
+    .filter((line) => !line.trimStart().startsWith("#")).join("\n");
+  const references = (source: string) => source.match(/\bDOCKER_CONTEXT\b/g) ?? [];
+  expect(executableMake.match(/^unexport DOCKER_CONTEXT$/gm)).toHaveLength(1);
+  const helpRecipe = makeRecipeLinesForTarget(executableMake, "help").join("\n");
+  expect(helpRecipe).toContain("'  Docker commands require DOCKER_CONTEXT=<local-context>.'");
+  expect(references(helpRecipe)).toHaveLength(1);
+  for (const boundary of dockerContextBoundaries) {
+    const body = makeDefineBody(executableMake, boundary);
+    expect(body.split(dockerContextSelection)).toHaveLength(2);
+    expect(references(body)).toHaveLength(1);
+  }
+  expect(references(executableMake)).toHaveLength(4);
+}
+
 function makePhonyTargets(makefile: string): Set<string> {
   const logicalMakefile = makefile.replace(/\\\n[\t ]*/g, " ");
   return new Set(
@@ -938,6 +961,7 @@ describe("repository shape", () => {
           "column-bootstrap.tsx",
           "main.tsx",
           "result-viewer-bootstrap.tsx",
+          "startup-guard.js",
           "startup.ts",
           "vite-env.d.ts"
         ]).toContain(
@@ -1261,21 +1285,34 @@ describe("repository shape", () => {
 
   it("keeps Docker context selection at the outer integration boundary", () => {
     const makefile = readRepoFile("Makefile");
-    const helpRecipe = makeRecipeLinesForTarget(makefile, "help").join("\n");
-    expect(makefile.replace(helpRecipe, "")).not.toMatch(/\bDOCKER_CONTEXT\b/);
-    for (const boundary of [
-      "RUN_BOUNDED_INTEGRATION",
-      "RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK"
-    ]) {
-      expect(makeDefineBody(makefile, boundary)).toContain(
-        '$(LOCAL_DOCKER_LOCK) $(if $(NMR_GUI_DOCKER_ENDPOINT_ID),,--context "$${DOCKER_CONTEXT:-}")'
-      );
+    expectOuterDockerContextSelection(makefile);
+  });
+
+  it("rejects Docker context reads outside their exact owners", () => {
+    const makefile = readRepoFile("Makefile");
+    const mutations = [
+      makefile.replace("unexport DOCKER_CONTEXT", ""),
+      makefile.replace("DOCKER_CONTEXT=<local-context>", "$${DOCKER_CONTEXT:-}"),
+      makefile.replace('DOCKER_CONTEXT=<local-context>', 'CONTEXT=<local-context>') +
+        '\nrogue:\n\t@echo $${DOCKER_CONTEXT:-}\n',
+      makefile + '\nrogue:\n\t@echo $${DOCKER_CONTEXT:-}\n',
+      makefile + `\nrogue:\n\t${dockerContextSelection}\n`,
+      makefile + '\ndefine ROGUE\n$${DOCKER_CONTEXT:-}\nendef\n'
+    ];
+    for (const boundary of dockerContextBoundaries) {
+      const body = makeDefineBody(makefile, boundary);
+      for (const replacement of [
+        "",
+        dockerContextSelection + dockerContextSelection,
+        dockerContextSelection + ' $${DOCKER_CONTEXT:-}',
+        dockerContextSelection.replace("DOCKER_CONTEXT:-", "DOCKER_CONTEXT:-default")
+      ]) {
+        mutations.push(makefile.replace(body, body.replace(dockerContextSelection, replacement)));
+      }
     }
-    const executableMake = makefile
-      .split("\n")
-      .filter((line) => !line.trimStart().startsWith("#"))
-      .join("\n");
-    expect(executableMake).toContain("unexport DOCKER_CONTEXT");
+    for (const mutation of mutations) {
+      expect(() => expectOuterDockerContextSelection(mutation)).toThrow();
+    }
   });
 
   it("keeps admitted and ordinary web builds on one implementation", () => {
