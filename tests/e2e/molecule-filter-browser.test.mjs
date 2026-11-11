@@ -42,6 +42,24 @@ for (const [browserName, browserType] of Object.entries({
         const filter = tools.getByRole("searchbox", {
           name: "Filter by molecular formula or SMILES"
         });
+        const benzeneGroup = tools.getByRole("listitem").filter({
+          has: page.getByRole("button", { name: "1. c1ccccc1", exact: true })
+        });
+        const groupToggle = benzeneGroup.getByRole("button", {
+          name: "Expand group of 2 molecules", exact: true
+        });
+        await groupToggle.waitFor({ state: "visible" });
+        assert.equal(await groupToggle.getAttribute("title"), "Expand group of 2 molecules");
+        await groupToggle.click();
+        const collapseGroup = benzeneGroup.getByRole("button", {
+          name: "Collapse group of 2 molecules", exact: true
+        });
+        assert.equal(await collapseGroup.getAttribute("title"), "Collapse group of 2 molecules");
+        assert.equal(await collapseGroup.getAttribute("aria-expanded"), "true");
+        await collapseGroup.click();
+        assert.equal(await groupToggle.getAttribute("aria-expanded"), "false");
+        assert.equal(await groupToggle.getAttribute("title"), "Expand group of 2 molecules");
+
         // Observe filtering independently of the default collapsed grouping.
         await tools.getByRole("combobox", { name: "Group candidates" })
           .selectOption("none");

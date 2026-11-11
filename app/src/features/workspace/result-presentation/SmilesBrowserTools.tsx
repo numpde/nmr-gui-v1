@@ -490,6 +490,8 @@ function SmilesCandidateOccurrence({
   const accessibleLabel = `${ordinal}. ${smiles}${
     notCompared ? " Not compared" : ""
   }`;
+  const groupToggleLabel = groupToggle === undefined ? undefined :
+    `${groupToggle.expanded ? "Collapse" : "Expand"} group of ${groupToggle.count} molecules`;
   return (
     <li className="smiles-candidate-row">
       <button
@@ -511,7 +513,8 @@ function SmilesCandidateOccurrence({
         type="button"
         className="smiles-candidate-group-toggle"
         aria-expanded={groupToggle.expanded}
-        aria-label={`${groupToggle.expanded ? "Collapse" : "Expand"} group of ${groupToggle.count} molecules`}
+        aria-label={groupToggleLabel}
+        title={groupToggleLabel}
         onClick={groupToggle.onToggle}
       >{groupToggle.expanded ? "−" : "+"}{groupToggle.count - 1}</button>}
       <CopyValueButton
