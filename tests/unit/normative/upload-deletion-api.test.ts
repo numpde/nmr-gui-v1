@@ -56,8 +56,14 @@ it("explains verified attachment conflicts without pretending to detach Jobs", a
 });
 
 it("does not turn missing or inaccessible Uploads into confirmed deletion", async () => {
-  expect(await runUploadDeletion(request, vi.fn(async () => problem(404))))
-    .toMatchObject({ status: "unconfirmed", httpStatus: 404, message: expect.stringContaining("missing, already deleted, or unavailable") });
+  const fetch = vi.fn(async () => problem(404));
+  const result = await runUploadDeletion(request, fetch);
+  expect(result).toMatchObject({ status: "unconfirmed", httpStatus: 404 });
+  if (result.status !== "unconfirmed") throw new Error("Expected unconfirmed deletion.");
+  expect(result.message).toContain("can’t confirm whether deletion succeeded");
+  expect(result.message).toContain("may already be deleted or unavailable");
+  expect(result.message).toContain("Stop retrying this deletion.");
+  expect(fetch).toHaveBeenCalledOnce();
 });
 
 it.each([404, 409])("does not infer an Upload condition from an unverified HTTP %s", async status => {

@@ -122,7 +122,7 @@ it.each([429, 502, 503, 504])("explains HTTP %s from the byte service while pres
   if (result.status !== "unconfirmed") throw new Error("Expected unconfirmed publication.");
   expect(result.message).toContain(String(status));
   expect(result.message).toContain("file may have arrived");
-  expect(result.message).toContain("Select Finalize upload");
+  expect(result.message).toContain("Select “Finalize upload”");
   expect(result.message).not.toContain("private-store-detail");
   expect(result.message).not.toMatch(/send.*again|API/);
   expect(fetch).toHaveBeenCalledOnce();
