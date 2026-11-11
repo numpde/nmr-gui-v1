@@ -21,7 +21,9 @@ const nativeOwners = new Map([
 
 const disclosureButtonOwners = new Set([
   "ui/DisclosureRegion.tsx:DisclosureRegion",
-  "features/workspace/ProgressiveText.tsx:ProgressiveText"
+  "features/workspace/ProgressiveText.tsx:ProgressiveText",
+  // Usage expires after inactivity and intentionally has no close chevron.
+  "features/workspace/ProjectUsage.tsx:ProjectUsage"
 ]);
 
 function owner(node: ts.Node): string {
@@ -111,7 +113,7 @@ function disclosureButtonViolations(source: string, file: string): string[] {
       if (isDisclosureButton && !disclosureButtonOwners.has(identity)) {
         issues.push(
           `${file}:${tree.getLineAndCharacterOfPosition(node.getStart()).line + 1}: ` +
-          "Use DisclosureRegion so revealed content consistently precedes its chevron."
+          "Use DisclosureRegion unless this component owns a reviewed disclosure lifecycle."
         );
       }
     }
@@ -242,7 +244,7 @@ describe("workspace action presentation policy", () => {
     }
   });
 
-  it("keeps disclosure-region ordering under shared owners across the application", () => {
+  it("keeps direct disclosure controls under reviewed owners across the application", () => {
     expect(disclosureButtonViolations(
       'import { DisclosureButton as Toggle } from "./DisclosureButton"; ' +
       'function ResultDetails() { return <Toggle label="Details" />; }',
@@ -258,6 +260,11 @@ describe("workspace action presentation policy", () => {
       'function DisclosureRegion() { return <DisclosureButton label="Details" />; }',
       "ui/DisclosureRegion.tsx"
     )).toEqual([]);
+
+    const timedUsage = 'import { DisclosureButton } from "./DisclosureButton"; ' +
+      'function ProjectUsage() { return <DisclosureButton label="Usage" />; }';
+    expect(disclosureButtonViolations(timedUsage, "features/workspace/ProjectUsage.tsx")).toEqual([]);
+    expect(disclosureButtonViolations(timedUsage, "features/workspace/OtherUsage.tsx")).not.toEqual([]);
 
     const root = join(process.cwd(), "src");
     const files = allFiles(root).filter(file => file.endsWith(".tsx"));

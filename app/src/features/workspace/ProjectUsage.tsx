@@ -1,5 +1,5 @@
 /** Displays the selected Project’s usage; the controller owns its accepted snapshot. */
-import { Fragment, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ProjectUsage as Usage } from "../../api/project-usage";
 import { DisclosureButton } from "../../ui/DisclosureButton";
 import { DetailCardContent } from "../../ui/DetailCardContent";
@@ -27,38 +27,54 @@ export function ProjectUsage({ scope, source, refresh }: Readonly<{
   const root = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<number | undefined>(undefined);
   const restoreFocus = useRef(false);
+  const focusOnOpen = useRef(false);
   const current = useSyncExternalStore(source.subscribe, source.read);
   const state = current.status !== "idle" && sameProjectRequestScope(current.scope, scope) ? current : undefined;
   const usage = state?.usage;
   function scheduleClose() {
     window.clearTimeout(closeTimer.current);
     closeTimer.current = window.setTimeout(() => {
-      restoreFocus.current = root.current?.querySelector("section")?.contains(document.activeElement) ?? false;
       setPhase("closing");
     }, 60_000);
+  }
+  function keepOpen() {
+    if (phase === "closed") return;
+    setPhase("open");
+    scheduleClose();
   }
   useEffect(() => () => window.clearTimeout(closeTimer.current), []);
   useEffect(() => {
     if (phase !== "closing") return;
     const delay = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1100;
-    const timer = window.setTimeout(() => setPhase("closed"), delay);
+    const timer = window.setTimeout(() => {
+      restoreFocus.current = root.current?.querySelector("section")?.contains(document.activeElement) ?? false;
+      setPhase("closed");
+    }, delay);
     return () => window.clearTimeout(timer);
   }, [phase]);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const content = root.current?.querySelector("section");
+    if (phase === "open" && focusOnOpen.current) {
+      focusOnOpen.current = false;
+      content?.focus({ preventScroll: true });
+    }
     if (phase === "closed" && restoreFocus.current) {
       restoreFocus.current = false;
-      if (document.activeElement === document.body) root.current?.querySelector("button")?.focus();
+      if (document.activeElement === document.body || content?.contains(document.activeElement)) {
+        root.current?.querySelector("button")?.focus({ preventScroll: true });
+      }
     }
   }, [phase]);
   return <div ref={root}>
     {phase === "closed" ? <DisclosureButton label="Usage" contentId={contentId} expanded={false} action="expand"
-      onClick={() => { setPhase("open"); scheduleClose(); refresh(); }} /> : null}
-    <section id={contentId} aria-label="Usage" hidden={phase === "closed"}
+      onClick={() => {
+        focusOnOpen.current = root.current?.querySelector("button") === document.activeElement;
+        setPhase("open"); scheduleClose(); refresh();
+      }} /> : null}
+    <section id={contentId} aria-label="Usage" hidden={phase === "closed"} tabIndex={-1}
       className="project-usage-disclosure" data-state={phase}
-      onPointerMove={() => { if (phase === "open") scheduleClose(); }}
-      onFocusCapture={() => { if (phase === "open") scheduleClose(); }}
-      onKeyDownCapture={() => { if (phase === "open") scheduleClose(); }}
-      onClickCapture={() => { if (phase === "open") scheduleClose(); }}>
+      onPointerMove={keepOpen} onWheel={keepOpen} onTouchMove={keepOpen}
+      onFocusCapture={keepOpen} onKeyDownCapture={keepOpen} onClickCapture={keepOpen}>
     <DetailCardContent>
       {state?.status === "running" && state.usage === undefined ? <p role="status">Loading usage.</p> : null}
       {state?.status === "error" ? <p role="alert">{state.message}{state.usage === undefined ? "" : " The previous snapshot is still shown."}</p> : null}

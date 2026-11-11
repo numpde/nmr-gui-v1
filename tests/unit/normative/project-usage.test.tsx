@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ProjectUsage as Usage } from "../../../src/api/project-usage";
 import { ProjectUsage } from "../../../src/features/workspace/ProjectUsage";
@@ -26,7 +26,11 @@ const usage: Usage = {
 };
 const exactQuantity = "9,007,199,254,740,993 / 9,223,372,036,854,775,807";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 function mountUsage() {
   const controller = createProjectUsageController();
@@ -90,5 +94,120 @@ describe("ProjectUsage read-only subscription", () => {
     view.rerender(<ProjectUsage scope={nextScope} source={source} refresh={refresh} />);
     expect(screen.queryByTitle(exactQuantity)).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+
+describe("ProjectUsage timed disclosure", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false })));
+  });
+
+  function openUsage(withData = true) {
+    const view = mountUsage();
+    if (withData) view.publishUsage();
+    const opener = screen.getByRole("button", { name: "Usage" });
+    opener.focus();
+    fireEvent.click(opener);
+    return { ...view, content: screen.getByRole("region", { name: "Usage" }) };
+  }
+
+  function advance(milliseconds: number) {
+    act(() => vi.advanceTimersByTime(milliseconds));
+  }
+
+  it("moves focus from the removed opener into Usage without adding a close chevron", () => {
+    const { content, refresh } = openUsage();
+    expect(document.activeElement).toBe(content);
+    expect(screen.queryByRole("button", { name: "Usage" })).toBeNull();
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("does not move focus when opening without focus on the opener", () => {
+    mountUsage().publishUsage();
+    render(<button type="button">Outside usage</button>);
+    const outside = screen.getByRole("button", { name: "Outside usage" });
+    outside.focus();
+    fireEvent.click(screen.getByRole("button", { name: "Usage" }));
+    expect(screen.getByRole("region", { name: "Usage" })).toBeDefined();
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it.each([false, true])("closes slowly after inactivity and returns focus to its opener (data: %s)", (withData) => {
+    const { content, refresh } = openUsage(withData);
+    if (withData) screen.getByTitle(exactQuantity).focus();
+    advance(59_999);
+    expect(content.getAttribute("data-state")).toBe("open");
+    advance(1);
+    expect(content.getAttribute("data-state")).toBe("closing");
+    advance(1099);
+    expect(content.hidden).toBe(false);
+    advance(1);
+    expect(content.hidden).toBe(true);
+    const opener = screen.getByRole("button", { name: "Usage" });
+    expect(document.activeElement).toBe(opener);
+    fireEvent.click(opener);
+    expect(content.hidden).toBe(false);
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not take focus back from an outside control when it finishes closing", () => {
+    const { content } = openUsage();
+    screen.getByTitle(exactQuantity).focus();
+    advance(60_000);
+    render(<button type="button">Outside usage</button>);
+    const outside = screen.getByRole("button", { name: "Outside usage" });
+    outside.focus();
+    advance(1100);
+    expect(content.hidden).toBe(true);
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it.each(["pointerMove", "keyDown", "click", "focus", "wheel", "touchMove"] as const)(
+    "%s activity restarts the complete inactivity interval without refreshing data",
+    (event) => {
+      const { content, refresh } = openUsage();
+      advance(59_999);
+      fireEvent[event](content);
+      advance(59_999);
+      expect(content.getAttribute("data-state")).toBe("open");
+      advance(1);
+      expect(content.getAttribute("data-state")).toBe("closing");
+      expect(refresh).toHaveBeenCalledOnce();
+    }
+  );
+
+  it.each(["pointerMove", "keyDown", "click", "focus", "wheel", "touchMove"] as const)(
+    "%s activity cancels closing and keeps Usage usable",
+    (event) => {
+      const { content, refresh } = openUsage();
+      advance(60_000);
+      expect(content.getAttribute("data-state")).toBe("closing");
+      advance(550);
+      fireEvent[event](content);
+      expect(content.getAttribute("data-state")).toBe("open");
+      advance(1100);
+      expect(content.hidden).toBe(false);
+      expect(content.getAttribute("data-state")).toBe("open");
+      expect(refresh).toHaveBeenCalledOnce();
+    }
+  );
+
+  it("finishes closing without an animation delay when reduced motion is requested", () => {
+    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true })));
+    const { content } = openUsage();
+    advance(60_000);
+    advance(0);
+    expect(content.hidden).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Usage" }));
+  });
+
+  it.each(["open", "closing"])("retires its timers when unmounted while %s", (phase) => {
+    const { view } = openUsage();
+    if (phase === "closing") advance(60_000);
+    view.unmount();
+    advance(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
