@@ -1,0 +1,52 @@
+Obvious failure repairs — 2026-11-11
+===================================
+
+Follow-up to notes/032_universal_identifier_presentation_20261111.txt.
+
+Completed slices
+----------------
+- Upload recovery tests now check the current quoted Finalize upload instruction
+  and the verified-404 uncertainty/stop-retry guidance. Product copy, outcome,
+  privacy and retry behavior are unchanged; single-request checks remain explicit.
+- The source inventory admits exactly the existing startup-guard.js root module.
+- The Docker-context rule now requires the exact outer admission expression once
+  in each of its two owners, the exact help documentation and one unexport
+  directive. A closed count rejects extra references anywhere. Mutation checks
+  reject deletion, duplication, relocation, new defaults and a same-count shell
+  expansion replacing the help text. The Makefile itself is unchanged.
+- The molecule-group button uses its existing expand/collapse action label for
+  both its accessible name and native tooltip. Control counts and behavior are
+  unchanged. Browser proof exercises expansion, collapse and both tooltip states.
+
+Validation and review
+---------------------
+Luna-medium independently reviewed each actual dirty slice against the user goals
+and hello-world portable engineering practices. The Docker review caught the
+help-reference substitution gap; the final assertion and mutation close it.
+
+- Focused upload units and TypeScript: 34 passed.
+- Complete unit inventory and TypeScript: 2873 passed, 229 files.
+- Tooltip regression first failed with title=null in Chromium, Firefox and WebKit.
+  After the fix, the maintained lane passed all 33 depiction/Worker cases in dev
+  and production, plus 20 identifier browser cases. The earlier complete 239-case
+  browser run was not repeated for these bounded repairs.
+- Final repository gate: 175 passed / four remaining failures, with the new
+  adversarial policy case included. Nine Compose checks, generated API checks,
+  fixture checks and shell preflights completed. The later Python-policy service
+  is not qualified because the preceding Vitest gate fails.
+
+The temporary dev-test polling overlay and two-worker unit invocation retain all
+Compose restrictions, selected-engine admission, locks, cases and deadlines.
+No dependency, host configuration, control-count exception, deployment or
+publication changed. Each repair is recorded in a separate audited local commit.
+
+Remaining findings
+------------------
+- ProjectUsage imports its controller's type through an execution-owner module.
+- ProjectUsage renders its disclosure outside the shared DisclosureRegion owner.
+- create-operation-ref imports secure randomness through the auth layer.
+- SmilesCandidateOccurrence owns two native buttons where policy allows one.
+
+These need ownership decisions and corresponding behavior proof. No exception
+was added and no native-control count was increased to conceal them. The overall
+repository gate remains red; this record claims closure only of the repairs above.
