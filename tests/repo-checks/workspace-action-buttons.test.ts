@@ -279,9 +279,10 @@ describe("workspace action presentation policy", () => {
     const files = ["features/workspace", "ui"].flatMap(dir => allFiles(join(root, dir))).filter(file => file.endsWith(".tsx"));
     const counts = new Map<string, number>();
     for (const file of files) violations(readFileSync(file, "utf8"), relative(root, file), counts);
+    // Molecule rows have distinct selection and group-disclosure actions.
     // An approved owner is not permission to add more native actions there.
     expect(counts).toEqual(new Map([...nativeOwners.keys()].map(key => [key,
-      key.endsWith(":ResultPreview") ? 2 : 1
+      key.endsWith(":ResultPreview") || key.endsWith(":SmilesCandidateOccurrence") ? 2 : 1
     ])));
   });
 });
