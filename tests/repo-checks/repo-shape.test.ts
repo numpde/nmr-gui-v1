@@ -1159,6 +1159,9 @@ describe("repository shape", () => {
     expect(makeRecipeLinesForTarget(makefile, "_tests/unit").join("\n")).toContain(
       "$(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests"
     );
+    expect(makeRecipeLinesForTarget(makefile, "tests/repo-checks").join("\n")).toContain(
+      "python3 -I -B tests/integration/local_docker_lock.py -v"
+    );
     const repoChecks = makeRecipeLinesForTarget(
       makefile,
       "_tests/repo-checks"
