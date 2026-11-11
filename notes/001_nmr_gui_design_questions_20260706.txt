@@ -119,34 +119,36 @@ if added, should live under `tests/repo-checks/`.
 
 Decision 11: API test boundary
 
-Choice: Live API browser checks belong in the `tests/` inventory when they are
-implemented.
+Choice: Browser and live API workflow checks are maintained tests under
+`tests/e2e/`, with explicit Make entrypoints.
 
-Consequence: Live API behavior is a real e2e test, not a separate proof lane
-outside the test inventory. Whether aggregate `make tests` includes e2e is
-deferred by Decision 84 and Open 9, because local API startup cost and
-reliability still need design. The test taxonomy should not hide exclusions:
-if e2e is excluded from the aggregate, that must be an explicit Make/test-lane
-contract.
+Consequence: `make tests` runs units and repository checks. Browser and signed
+lifecycle tests are separate, implemented lanes; their exclusion from that
+aggregate is explicit, not a statement that e2e is unimplemented. See Open 9
+and `tests/e2e/README.md` for the current lane inventory.
 
 Open question: Live API provisioning for e2e tests
 
-Status: Partly resolved by Decision 84. Initial e2e should start a local
-`../nmr-api-v1` environment through compose. The exact compose integration and
-the later external-origin e2e lane remain deferred.
+Status: Local provisioning is implemented. Signed Job and Upload lifecycles
+normally extract the receipt- and checksum-verified bundled API source fixture.
+An explicit `CANDIDATE_API_REVISION` selects a committed candidate from
+`NMR_API_REPO`; setting the repository path alone does not select it. The
+harness provisions a disposable local Compose topology and owns its cleanup.
+Native Project invitation qualification requires an explicit candidate with
+the required invitation intents. External-origin e2e remains deferred.
+See Decision 84 and notes/011_pinned_client_api_compatibility_20261015.txt.
 
 Decision 12: Test folder structure
 
-Choice: Use one top-level `tests/` tree with explicit sub-taxonomies, rather
-than scattering tests across multiple runner-named roots.
+Choice: Keep tests under one top-level `tests/` tree, with lane-local support.
 
-Consequence: Align with `nmr-api-v1` where practical, but keep all GUI tests
-under one top-level `tests/` inventory. Fast non-integration tests should live
-under `tests/unit/{normative,adversarial,known_risks,helpers}/`. Browser
-workflow checks should live under
-`tests/e2e/{normative,adversarial,known_risks,helpers}/`. Repository and
-operations checks should live under `tests/repo-checks/`. Shared helpers may
-live under `tests/helpers/` only after real cross-lane reuse appears.
+Consequence: Units use `tests/unit/{normative,adversarial,known_risks,helpers}/`.
+Browser and signed workflow entrypoints currently live directly under
+`tests/e2e/`, alongside supporting modules and `fixtures/`. The earlier proposed
+normative/adversarial/known-risk e2e directory split was not implemented; it is
+not missing test infrastructure. A future reorganization would need its own
+concrete purpose. Repository checks remain under `tests/repo-checks/`.
+Shared helpers belong in `tests/helpers/` only after real cross-lane reuse.
 
 Decision 13: Repo-check execution model
 
@@ -177,20 +179,18 @@ Decision 15: Broad validation target naming
 Choice: Do not add `make test-all` or another broad aggregate such as
 `make check`.
 
-Consequence: Broad validation targets should be named by the contract they
-prove, not by a fake folder or vague bundle name. The top-level validation
-entrypoint should be `make tests`, and focused test targets should mirror the
-`tests/` folder tree, for example `make tests/unit`, `make tests/e2e`, and
-`make tests/repo-checks`. Do not invent Make target names that do not
-correspond to repository test scopes. `make tests` means the whole implemented
-non-deferred `tests/` inventory. When `tests/e2e/` is materialized, Open 9 must
-be resolved explicitly rather than letting e2e inclusion be accidental.
+Consequence: `make tests` is the unit and repository-check aggregate.
+`make tests/browser` and the named signed lifecycle targets select browser/API
+workflows explicitly. There is no generic `make tests/e2e` target. Public names
+and scenario membership are documented in `tests/e2e/README.md`; new broad
+aliases should not obscure which inventory actually runs.
 
 Open question: E2E substructure
 
-Status: Deferred. The repo still needs to decide whether `tests/e2e/` is split
-by API mode, such as stubbed versus live, or only by normative/adversarial/risk
-taxonomy.
+Status: The implemented layout is flat Node test entrypoints and scenario
+support under `tests/e2e/`. The original API-mode-versus-taxonomy split remains
+a possible organizational proposal, not a prerequisite for the existing lanes.
+No directory migration is part of the current backlog reconciliation.
 
 Decision 16: Repo-check folder structure
 
@@ -963,20 +963,27 @@ cause from problem prose.
 
 Decision 84: e2e API provisioning
 
-Choice: E2E tests should first support starting a local `../nmr-api-v1`
-environment through compose; explicit external `NMR_API_ORIGIN` support can come
-later.
+Choice: Signed lifecycle tests provision a disposable local API using the
+shared harness `tests/system/rehearse-signed-job-lifecycle.sh`.
 
-Consequence: Initial `make tests/e2e` design should prove the GUI against a
-local API instance rather than depending on an operator-supplied remote origin.
-The design should not preclude a later external-origin e2e lane.
+Consequence: Job and Upload scenarios default to the verified bundled API
+source fixture. Explicit `CANDIDATE_API_REVISION=<revision>` with
+`NMR_API_REPO=<path>` selects a committed candidate instead. The harness records
+source/image identities, projects isolated test topology and checks retirement.
+Native Project invitation qualification requires the candidate selector and
+an API implementing those intents. These are local Compose integrations, not
+an external `NMR_API_ORIGIN` test lane. External-origin support remains deferred.
+Fixture validation, target existence and a candidate run are distinct evidence;
+see notes/011_pinned_client_api_compatibility_20261015.txt.
 
 Open 9: e2e inclusion in `make tests`
 
-Status: Deferred.
+Status: Resolved for the current maintained entrypoints.
 
-Question: Should `make tests` run `tests/e2e` as soon as that folder exists, or
-should e2e remain a separate lane until local API startup is fast and reliable?
+`make tests` explicitly depends on `tests/unit` and `tests/repo-checks` only.
+Browser and signed API workflows are separate public targets, and repository
+checks enforce that aggregate membership. Reconsidering inclusion would be a
+new change to the test contract; it is not an unimplemented e2e scaffold task.
 
 Decision 85: credential persistence UX
 
@@ -1152,8 +1159,8 @@ not create separate Vitest or Playwright config files initially.
 
 Consequence: `app/` is the single npm/toolchain root for the one-app repo. There
 is no root npm workspace, root `package.json`, or root `package-lock.json`
-initially. Vitest settings live in `app/vite.config.ts`. A Playwright config
-should be added later under the e2e test lane when `tests/e2e/` exists.
+initially. Vitest settings live in `app/vite.config.ts`. Browser tests now use
+Node's test runner and the Playwright library directly; see Decision 98.
 Dependency lanes consume `app/package-lock.json`; they do not own the manifest.
 A future multi-package redesign can introduce a workspace deliberately if
 another real JavaScript package appears.
@@ -1174,15 +1181,16 @@ app/
 `make npm-deps/update-package-lock`; do not hand-create it in the skeleton
 chunk.
 
-Decision 98: Playwright config location
+Decision 98: Browser test runner and configuration
 
-Choice: When e2e tests are added, put Playwright config under
-`tests/e2e/helpers/playwright.config.ts`.
+Choice: The implemented browser image runs `node --test`; test modules import
+Playwright directly. Make, Compose commands and the signed lifecycle harness
+select scenarios and runtime topology.
 
-Consequence: Playwright configuration belongs to the e2e test lane, not the app
-build/toolchain root. `app/vite.config.ts` remains responsible for Vite and
-Vitest unit/component settings. Keeping the config under `tests/e2e/helpers/`
-preserves `tests/e2e/` as a taxonomy root.
+Consequence: There is no Playwright Test configuration to scaffold. The earlier
+`tests/e2e/helpers/playwright.config.ts` proposal is superseded by this runner.
+`app/vite.config.ts` still owns Vite and Vitest settings. A future runner change
+would need a concrete reason rather than an empty configuration file.
 
 Decision 99: Vitest setup location
 
@@ -1201,7 +1209,8 @@ Choice: Start with only lane-local fixtures and helpers. Do not create a shared
 fixture folder initially.
 
 Consequence: Unit fixtures/support live under `tests/unit/helpers/`; e2e
-fixtures/support live under `tests/e2e/helpers/`; repo-check support stays near
+supporting modules live beside their scenarios under `tests/e2e/`, with fixture
+assets under `tests/e2e/fixtures/`; repo-check support stays near
 `tests/repo-checks/`. A neutral `tests/helpers/` fixture/support tree should be
 added only when the same fixture is genuinely shared across test lanes.
 

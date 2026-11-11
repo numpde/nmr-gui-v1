@@ -246,8 +246,9 @@ Checklist:
 - [x] Keep Make targets as root entrypoints, but invoke app-owned npm scripts
       through the app package root; do not create root npm metadata to make test
       execution easier.
-- [x] Keep `make tests/e2e` deferred until the local NMR API compose
-      integration is implemented.
+- [x] Initially defer API-backed browser testing. Chunk 10 now records the
+      implemented browser and signed lifecycle targets; no `make tests/e2e`
+      alias was added.
 - [x] Configure Vitest explicitly so tests under `tests/unit/` and
       `tests/repo-checks/` run while `app/` remains the only npm/toolchain root.
 - [x] Run unit tests from `nmr-gui/npm-deps:built-from-package-lock`; do not
@@ -304,7 +305,8 @@ Done means:
 
 - [x] `make tests/unit` runs in the locked dependency image.
 - [x] `make tests/repo-checks` protects the first repo shape contracts.
-- [x] `make tests` runs the whole implemented non-deferred test inventory.
+- [x] `make tests` runs the unit and repository-check inventory. Browser and
+      signed lifecycle targets are explicitly separate; see Chunk 10.
 - [x] The repo contains no placeholder files whose only purpose is preserving an
       empty test directory.
 
@@ -647,44 +649,51 @@ Done means:
       lanes.
 
 
-Chunk 10: later e2e lane
-------------------------
+Chunk 10: maintained browser and API workflow lanes
+--------------------------------------------------
 
 Boundary:
 
-Browser workflow tests against a local NMR API.
+Browser UI checks and signed workflows against a provisioned local API.
+Status reconciled against Make, Compose and harness source on 2026-11-11;
+this update is not a fresh browser run or API qualification claim.
 
-Pledge:
+Implemented:
 
-- [ ] I pledge to reopen the deferred e2e design questions before coding, keep
-      e2e as a real test lane rather than a proof script, verify local API
-      provisioning, inspect desktop and mobile browser output, and commit one
-      coherent concern with an explicit pathspec.
+- [x] Maintain browser/API tests under `tests/e2e/`, selected by public Make
+      targets. The current entrypoint inventory is in `tests/e2e/README.md`.
+- [x] Keep the existing flat Node test modules and scenario support. The old
+      normative/adversarial/known-risk directory tree was a proposal, not a
+      prerequisite still blocking these lanes. No placeholder tree is needed.
+- [x] Use `node --test` with the Playwright library in the browser image.
+      The old Playwright Test config-file task is superseded by this runner.
+- [x] Run browser UI/layout and depiction checks through `make tests/browser`;
+      `make tests/browser/startup` selects the narrower startup scenario.
+- [x] Provision a disposable local API for signed Job and Upload scenarios.
+      Default input is the verified bundled API fixture. An explicit committed
+      candidate is selected with `CANDIDATE_API_REVISION` and `NMR_API_REPO`.
+      Native Project invitation qualification requires such a candidate and
+      its invitation intents. See note 011 for admission and evidence limits.
+- [x] Define the aggregate explicitly: `make tests` runs units and repository
+      checks; browser and signed lifecycle targets run separately.
+- [x] Maintain declared viewport/layout assertions and molecule depiction
+      screenshot references. These do not establish a complete desktop/mobile
+      screenshot matrix or coverage of every authenticated workflow.
 
-Checklist:
+Remaining work:
 
-- [ ] Re-open the remaining deferred e2e questions before coding: substructure,
-      exact local API compose integration, and whether e2e joins `make tests`.
-- [ ] Create the e2e taxonomy when this chunk starts:
+- [ ] Design an external-origin API workflow lane if it is needed. Current
+      signed lifecycle targets provision their own API; an `NMR_API_ORIGIN`
+      service setting is not evidence of a maintained external-origin test lane.
+- [ ] Resolve the original systematic desktop/mobile workflow screenshot
+      requirement: define the workflows and viewports still needing reference
+      coverage before adding checks. Existing depiction references and geometry
+      assertions must not be presented as that complete matrix.
 
-  ```text
-  tests/e2e/normative/
-  tests/e2e/adversarial/
-  tests/e2e/known_risks/
-  tests/e2e/helpers/
-  ```
-
-- [ ] Start with local `../nmr-api-v1` provisioning through compose.
-- [ ] Add external `NMR_API_ORIGIN` e2e support later.
-- [ ] Put Playwright config under `tests/e2e/helpers/playwright.config.ts`.
-- [ ] Decide whether `make tests` includes e2e once local API startup is fast
-      and reliable.
-- [ ] Add screenshot checks for desktop and mobile before accepting substantial
-      UI changes.
-
-Done means:
-
-- [ ] E2E is a real test lane, not an informal proof command.
+An optional future taxonomy or runner migration needs a concrete purpose; the
+old scaffold tasks are not work to implement merely because they were unchecked.
+Passing fixture checks validates fixture inputs, not a signed workflow. Each
+scenario still needs its own run before making a new qualification claim.
 
 
 Definition of ready for the first operational scaffold milestone
@@ -697,7 +706,7 @@ follow-up is owned by `notes/004_edge_routed_runtime_refactor_20260710.txt`.
 - [x] `make npm-deps/image/build-from-package-lock` succeeds.
 - [x] `make tests/unit` succeeds.
 - [x] `make tests/repo-checks` succeeds.
-- [x] `make tests` succeeds and covers the whole implemented non-deferred test
+- [x] `make tests` covers the implemented unit and repository-check test
       inventory.
 - [x] Pre-edge `make dev/up` starts with an explicit `NMR_API_ORIGIN`.
 - [x] `make web/image/build-from-source` builds `nmr-gui/web:built-from-source`.
