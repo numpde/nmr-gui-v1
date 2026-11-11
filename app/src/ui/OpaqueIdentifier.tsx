@@ -1,11 +1,23 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useId, useLayoutEffect, useRef, useState } from "react";
 import { CopyValueButton } from "./CopyValueButton";
-import { DisclosureButton } from "./DisclosureButton";
+import { fitIdentifier, type IdentifierFit } from "./fit-identifier";
 import "./opaque-identifier.css";
 
-const RETAINED_SUFFIX_LENGTH = 4;
+type Layout = { fit: IdentifierFit; showCopy: boolean; preferredWidth?: number; capHeight: number | undefined };
 
-/** Keeps the complete identifier in the DOM; only the browser abbreviates it. */
+function measureCapHeight(context: CanvasRenderingContext2D | null, font: CSSStyleDeclaration): number | undefined {
+  if (context === null) return undefined;
+  context.font = `${font.fontStyle} ${font.fontWeight} ${font.fontSize} ${font.fontFamily}`;
+  const cap = context.measureText("H");
+  return cap.actualBoundingBoxAscent - cap.actualBoundingBoxDescent;
+}
+
+function sameFit(first: IdentifierFit, second: IdentifierFit): boolean {
+  return first.kind === second.kind && (first.kind !== "abbreviated" ||
+    second.kind === "abbreviated" && first.leadingEnd === second.leadingEnd && first.trailingStart === second.trailingStart);
+}
+
+/** Owns width fitting and disclosure; copying always receives the unchanged value. */
 export function OpaqueIdentifier({ value, label, copy = "always", abbreviate = true }: {
   value: string;
   label: string;
@@ -13,40 +25,93 @@ export function OpaqueIdentifier({ value, label, copy = "always", abbreviate = t
   /** Linked text wraps fully to avoid embedding disclosure controls in a link. */
   abbreviate?: boolean;
 }) {
-  const characters = Array.from(value);
-  const split = Math.max(0, characters.length - RETAINED_SUFFIX_LENGTH);
-  const leading = useRef<HTMLSpanElement>(null);
+  const root = useRef<HTMLSpanElement>(null);
+  const source = useRef<HTMLSpanElement>(null);
+  const probe = useRef<HTMLSpanElement>(null);
+  const actions = useRef<HTMLSpanElement>(null);
   const contentId = useId();
-  const [compacted, setCompacted] = useState(false);
+  const [layout, setLayout] = useState<Layout>({ fit: { kind: "wrapped" }, showCopy: copy === "always", capHeight: undefined });
   const [expanded, setExpanded] = useState(false);
+  const [focused, setFocused] = useState(false);
 
   useLayoutEffect(() => { setExpanded(false); }, [value, abbreviate]);
   useLayoutEffect(() => {
-    const element = leading.current;
-    if (!abbreviate) { setCompacted(false); return; }
-    // Expanded text wraps, so it cannot tell us whether the preview needs controls.
-    if (element === null || expanded) return;
-    const measure = () => setCompacted(element.scrollWidth > element.clientWidth);
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [value, expanded, abbreviate]);
+    const host = root.current!;
+    const original = source.current!;
+    const ruler = probe.current!;
+    let capContext: CanvasRenderingContext2D | null = null;
+    const measure = (text: string) => {
+      ruler.dataset.measureText = text;
+      return Number.parseFloat(getComputedStyle(ruler).width);
+    };
+    const fit = () => {
+      const width = host.getBoundingClientRect().width > 0 ? Number.parseFloat(getComputedStyle(host).width) : 0;
+      if (width === 0) return;
+      const sourceStyle = getComputedStyle(original);
+      const naturalWidth = Number.parseFloat(sourceStyle.width);
+      const showCopy = copy === "always" || copy === "when-compacted" && naturalWidth > width;
+      const gap = Number.parseFloat(getComputedStyle(host).columnGap);
+      const actionWidth = actions.current === null ? 0 : Number.parseFloat(getComputedStyle(actions.current).width) + gap;
+      const textWidth = width - (showCopy ? actionWidth : 0);
+      const nextFit = abbreviate ? fitIdentifier(value, textWidth, measure) : { kind: "wrapped" } as const;
+      // Round upward so layout quantization cannot re-abbreviate a complete value.
+      const preferredWidth = Math.ceil(naturalWidth + (copy === "always" ? actionWidth : 0));
+      // Painted cap bounds can differ from the font metrics used by CSS cap units.
+      if (copy !== "never") capContext ??= document.createElement("canvas").getContext("2d");
+      const capHeight = copy === "never" ? undefined : measureCapHeight(capContext, sourceStyle);
+      setLayout(previous => previous.showCopy === showCopy && previous.preferredWidth === preferredWidth &&
+        previous.capHeight === capHeight && sameFit(previous.fit, nextFit)
+        ? previous : { fit: nextFit, showCopy, preferredWidth, capHeight });
+    };
+    fit();
+    document.fonts?.addEventListener("loadingdone", fit);
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(fit);
+    observer?.observe(host);
+    // Intrinsic size changes include font loading even when the column stays fixed.
+    observer?.observe(original);
+    if (actions.current !== null) observer?.observe(actions.current);
+    return () => {
+      observer?.disconnect();
+      document.fonts?.removeEventListener("loadingdone", fit);
+    };
+  }, [value, copy, abbreviate]);
 
-  return <span className="opaque-identifier" data-expanded={expanded || !abbreviate ? "true" : undefined}>
-    <code id={contentId} className="opaque-identifier-value" aria-label={value}>
-      <span ref={leading} className="opaque-identifier-value__leading">{characters.slice(0, split).join("")}</span>
-      <span className="opaque-identifier-value__trailing">{characters.slice(split).join("")}</span>
-    </code>
-    <span className="opaque-identifier__actions">
-      {compacted || expanded ? <DisclosureButton
-        label={`${expanded ? "Collapse" : "Show full"} ${label}`}
-        contentId={contentId} expanded={expanded} action={expanded ? "collapse" : "expand"}
-        onClick={() => setExpanded(current => !current)}
-      /> : null}
-      {copy === "always" || (copy === "when-compacted" && compacted)
-        ? <CopyValueButton value={value} label={label} /> : null}
+  const compacted = layout.fit.kind === "abbreviated" && !expanded;
+  const canToggle = layout.fit.kind === "abbreviated" || expanded;
+  // Resizing must not remove the disclosure while its text has keyboard focus.
+  const interactive = abbreviate && (canToggle || focused);
+  const disclosureDescription = canToggle ? `${expanded ? "Collapse" : "Show full"} ${label}` : "The complete value is visible.";
+  const leadingEnd = layout.fit.kind === "abbreviated" ? layout.fit.leadingEnd : value.length;
+  const trailingStart = layout.fit.kind === "abbreviated" ? layout.fit.trailingStart : value.length;
+  const content = <code id={contentId} className="opaque-identifier-value" aria-label={value}>
+    <span className="opaque-identifier-value__leading">{value.slice(0, leadingEnd)}</span>
+    <span className="opaque-identifier-value__omission">
+      <span hidden={compacted}>{value.slice(leadingEnd, trailingStart)}</span>
     </span>
+    <span className="opaque-identifier-value__trailing">{value.slice(trailingStart)}</span>
+  </code>;
+  const style: CSSProperties & { "--identifier-cap-height"?: string } = { width: layout.preferredWidth };
+  if (layout.capHeight !== undefined) style["--identifier-cap-height"] = `${layout.capHeight}px`;
+
+  return <span ref={root} className="opaque-identifier" style={style} data-compacted={compacted ? "true" : undefined}
+    data-expanded={expanded || !abbreviate ? "true" : undefined}
+    data-wrapped={abbreviate && layout.fit.kind === "wrapped" ? "true" : undefined}>
+    {interactive ? <button type="button" className="opaque-identifier__text" aria-expanded={expanded}
+      aria-controls={contentId} aria-label={`${label}: ${value}`}
+      aria-description={disclosureDescription} aria-disabled={!canToggle || undefined}
+      title={disclosureDescription}
+      onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+      onClick={event => {
+        const selection = window.getSelection();
+        if (event.detail > 0 && selection !== null && !selection.isCollapsed && selection.containsNode(event.currentTarget, true)) return;
+        if (canToggle) setExpanded(current => !current);
+      }}>
+      {content}
+    </button> : <span className="opaque-identifier__text">{content}</span>}
+    {copy !== "never" ? <span ref={actions} className="opaque-identifier__actions" data-visible={layout.showCopy ? "true" : "false"} aria-hidden={!layout.showCopy}>
+      <CopyValueButton value={value} label={label} />
+    </span> : null}
+    <span ref={source} className="opaque-identifier__measure" aria-hidden="true" data-measure-text={value} />
+    <span ref={probe} className="opaque-identifier__measure" aria-hidden="true" />
   </span>;
 }

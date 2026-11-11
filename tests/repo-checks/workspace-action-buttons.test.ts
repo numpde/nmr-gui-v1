@@ -5,10 +5,11 @@ import { describe, expect, it } from "vitest";
 import { allFiles } from "./source-files";
 
 // These owners render content choices or specialized input/presentation primitives.
-// Commands use SymbolButton; content disclosures use DisclosureButton.
+// Commands use SymbolButton; chevron disclosures use DisclosureButton.
 const nativeOwners = new Map([
   ["ui/AdmittedButton.tsx:AdmittedButton", "admission primitive"],
   ["ui/DisclosureButton.tsx:DisclosureButton", "unboxed content disclosure"],
+  ["ui/OpaqueIdentifier.tsx:OpaqueIdentifier", "text-owned identifier disclosure"],
   ["ui/CopyValueButton.tsx:CopyValueButton", "compact copy control with live feedback"],
   ["ui/ThemeToggle.tsx:ThemeToggle", "theme preference"],
   ["ui/AboutControl.tsx:AboutControl", "About navigation disclosure"],
@@ -40,16 +41,30 @@ function finalAttribute(node: ts.JsxOpeningLikeElement, name: string): ts.JsxAtt
   return undefined;
 }
 
-function nonemptyDeclaration(attr: ts.JsxAttribute | undefined): boolean {
-  let value = attr?.initializer;
-  if (value === undefined) return false;
+function declaredValue(attr: ts.JsxAttribute | undefined): ts.Node | undefined {
+  const value = attr?.initializer;
+  if (value === undefined) return undefined;
   let expression: ts.Node | undefined = ts.isJsxExpression(value) ? value.expression : value;
   while (expression !== undefined && ts.isParenthesizedExpression(expression)) expression = expression.expression;
+  return expression;
+}
+
+function nonemptyDeclaration(attr: ts.JsxAttribute | undefined): boolean {
+  const expression = declaredValue(attr);
   if (expression === undefined) return false;
   if (ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression)) return expression.text.trim() !== "";
   return expression.kind !== ts.SyntaxKind.NullKeyword && expression.kind !== ts.SyntaxKind.FalseKeyword &&
     expression.kind !== ts.SyntaxKind.TrueKeyword && !ts.isNumericLiteral(expression) &&
     !(ts.isIdentifier(expression) && expression.text === "undefined");
+}
+
+function expansionStateDeclared(attr: ts.JsxAttribute | undefined): boolean {
+  if (attr === undefined) return false;
+  if (attr.initializer === undefined) return true;
+  const value = declaredValue(attr);
+  if (value === undefined) return false;
+  if (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) return value.text === "true" || value.text === "false";
+  return value.kind === ts.SyntaxKind.TrueKeyword || value.kind === ts.SyntaxKind.FalseKeyword || nonemptyDeclaration(attr);
 }
 
 function containsWordLabel(node: ts.Node | undefined): boolean {
@@ -132,9 +147,12 @@ function violations(source: string, file: string, counts?: Map<string, number>):
         if (identity === "ui/DisclosureButton.tsx:DisclosureButton" && ts.isJsxOpeningElement(node) && containsWordLabel(node.parent)) {
           report("Disclosures display a chevron; their contextual name belongs in the accessible label and tooltip.");
         }
-        if (identity === "ui/DisclosureButton.tsx:DisclosureButton" &&
-          (finalAttribute(node, "aria-expanded") === undefined || !nonemptyDeclaration(finalAttribute(node, "aria-controls")))) {
+        if ((identity === "ui/DisclosureButton.tsx:DisclosureButton" || identity === "ui/OpaqueIdentifier.tsx:OpaqueIdentifier") &&
+          (!expansionStateDeclared(finalAttribute(node, "aria-expanded")) || !nonemptyDeclaration(finalAttribute(node, "aria-controls")))) {
           report("Disclosures must declare their expansion state and controlled content.");
+        }
+        if (identity === "ui/OpaqueIdentifier.tsx:OpaqueIdentifier" && !nonemptyDeclaration(finalAttribute(node, "aria-label"))) {
+          report("Identifier disclosures must declare their accessible value.");
         }
         if (identity.endsWith(":ResultPreview") && finalAttribute(node, "role")?.initializer?.getText() !== '"tab"') {
           report("Only result tabs are native buttons in ResultPreview.");
@@ -198,6 +216,32 @@ describe("workspace action presentation policy", () => {
     expect(violations('<DisclosureButton contentId="" />', "features/workspace/Example.tsx")).not.toEqual([]);
   });
 
+  it("limits text disclosures to their reviewed owner and semantic declarations", () => {
+    const file = "ui/OpaqueIdentifier.tsx";
+    const attributes = ['title="Reference"', 'aria-label="Reference: value"', 'aria-expanded={false}', 'aria-controls="value"'];
+    const source = `function OpaqueIdentifier() { return <button ${attributes.join(" ")}><code>value</code></button>; }`;
+    expect(violations(source, file)).toEqual([]);
+    for (const attribute of attributes) {
+      expect(violations(source.replace(attribute, ""), file).length).toBeGreaterThan(0);
+    }
+    for (const attribute of ["title", "aria-label", "aria-controls"]) {
+      const declaration = attributes.find(item => item.startsWith(`${attribute}=`))!;
+      expect(violations(source.replace(declaration, `${attribute}=" "`), file).length).toBeGreaterThan(0);
+      expect(violations(source.replace(declaration, `${attribute}={undefined}`), file).length).toBeGreaterThan(0);
+    }
+    expect(violations(source.replace("function OpaqueIdentifier", "function Other"), file).length).toBeGreaterThan(0);
+    expect(violations(source, "features/workspace/Example.tsx").length).toBeGreaterThan(0);
+    for (const [path, name] of [[file, "OpaqueIdentifier"], ["ui/DisclosureButton.tsx", "DisclosureButton"]]) {
+      const disclosure = `function ${name}() { return <button title="Reference" aria-label="Reference" aria-controls="value" aria-expanded={false}><svg /></button>; }`;
+      for (const state of ["undefined", "null", '""', '"unknown"', "123"]) {
+        expect(violations(disclosure.replace("{false}", `{${state}}`), path!).length).toBeGreaterThan(0);
+      }
+      for (const state of ["false", "true", '"false"', '"true"']) {
+        expect(violations(disclosure.replace("{false}", `{${state}}`), path!)).toEqual([]);
+      }
+    }
+  });
+
   it("keeps disclosure-region ordering under shared owners across the application", () => {
     expect(disclosureButtonViolations(
       'import { DisclosureButton as Toggle } from "./DisclosureButton"; ' +
@@ -227,8 +271,14 @@ describe("workspace action presentation policy", () => {
     const root = join(process.cwd(), "src");
     const files = ["features/workspace", "ui"].flatMap(dir => allFiles(join(root, dir))).filter(file => file.endsWith(".tsx"));
     expect(files.length).toBeGreaterThan(0);
+    expect(files.flatMap(file => violations(readFileSync(file, "utf8"), relative(root, file)))).toEqual([]);
+  });
+
+  it("keeps the exact native-control count for every reviewed primitive", () => {
+    const root = join(process.cwd(), "src");
+    const files = ["features/workspace", "ui"].flatMap(dir => allFiles(join(root, dir))).filter(file => file.endsWith(".tsx"));
     const counts = new Map<string, number>();
-    expect(files.flatMap(file => violations(readFileSync(file, "utf8"), relative(root, file), counts))).toEqual([]);
+    for (const file of files) violations(readFileSync(file, "utf8"), relative(root, file), counts);
     // An approved owner is not permission to add more native actions there.
     expect(counts).toEqual(new Map([...nativeOwners.keys()].map(key => [key,
       key.endsWith(":ResultPreview") ? 2 : 1

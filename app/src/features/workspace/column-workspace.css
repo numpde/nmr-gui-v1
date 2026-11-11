@@ -102,7 +102,7 @@
 }
 
 .column-workspace-root :where(
-  button:not(.preference-control):not(.copy-value-button)
+  button:not(.preference-control):not(.copy-value-button):not(.opaque-identifier__text)
 ) {
   width: fit-content;
   padding-inline: var(--column-text-action-padding-inline);
@@ -132,6 +132,7 @@
 .column-workspace-root :where(
   button:not(.preference-control):not(
     .copy-value-button,
+    .opaque-identifier__text,
     .disclosure-button
   ),
   .file-picker
@@ -144,7 +145,7 @@
   cursor: pointer;
 }
 
-.column-workspace-root :is(button, .file-picker):not(.preference-control):is(
+.column-workspace-root :is(button, .file-picker):not(.preference-control):not(.opaque-identifier__text):is(
   :disabled,
   [aria-disabled="true"]
 ) {
@@ -158,6 +159,7 @@
   .column-workspace__card-activation
 ):not(
   .copy-value-button,
+  .opaque-identifier__text,
   .disclosure-button
 ):not(:disabled):not([aria-disabled="true"]):hover {
   box-shadow: 0 2px 5px color-mix(in srgb, var(--color-shadow) 20%, transparent);
@@ -169,6 +171,7 @@
   .column-workspace__card-activation
 ):not(
   .copy-value-button,
+  .opaque-identifier__text,
   .disclosure-button
 ):not(:disabled):not([aria-disabled="true"]):active {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-shadow) 20%, transparent);
@@ -182,6 +185,7 @@
   .column-workspace__card-activation
 ):not(
   .copy-value-button,
+  .opaque-identifier__text,
   .disclosure-button
 ):focus-visible,
 .column-workspace-root .file-picker:has(input:focus-visible),
@@ -452,7 +456,7 @@
 }
 
 .column-workspace-root :where(
-  button,
+  button:not(.opaque-identifier__text),
   .file-picker
 ) {
   font-size: 0.875rem;
