@@ -905,7 +905,7 @@ function ColumnWorkspaceControls({
                 </DetailFacts>
               )}
               {snapshot.projectScope.selectedProjectRef === project.projectRef && projectScope !== undefined ?
-                <ProjectUsage key={JSON.stringify(projectScope)} scope={projectScope} controller={commands.projectUsage.controller}
+                <ProjectUsage key={JSON.stringify(projectScope)} scope={projectScope} source={commands.projectUsage.source}
                   refresh={commands.projectUsage.refresh} /> : null}
             </InteractiveCard>;
           })}

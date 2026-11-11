@@ -6,7 +6,7 @@ import { DetailCardContent } from "../../ui/DetailCardContent";
 import { DetailFactList } from "../../ui/DetailFacts";
 import "./project-usage-meter.css";
 import { sameProjectRequestScope, type ProjectRequestScope } from "./project-request-scope";
-import type { ProjectUsageController } from "./project-usage-controller";
+import type { ProjectUsageSource } from "./workspace-view";
 
 const labels = {
   retained_jobs: "Retained Jobs", retained_uploads: "Retained Uploads",
@@ -19,15 +19,15 @@ function quantity(value: string): string {
   return BigInt(value).toLocaleString();
 }
 
-export function ProjectUsage({ scope, controller, refresh }: Readonly<{
-  scope: ProjectRequestScope; controller: ProjectUsageController; refresh: () => void;
+export function ProjectUsage({ scope, source, refresh }: Readonly<{
+  scope: ProjectRequestScope; source: ProjectUsageSource; refresh: () => void;
 }>) {
   const [phase, setPhase] = useState<"closed" | "open" | "closing">("closed");
   const contentId = useId();
   const root = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<number | undefined>(undefined);
   const restoreFocus = useRef(false);
-  const current = useSyncExternalStore(controller.subscribe, controller.read);
+  const current = useSyncExternalStore(source.subscribe, source.read);
   const state = current.status !== "idle" && sameProjectRequestScope(current.scope, scope) ? current : undefined;
   const usage = state?.usage;
   function scheduleClose() {

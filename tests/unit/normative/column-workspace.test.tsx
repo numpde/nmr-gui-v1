@@ -432,8 +432,11 @@ describe("ColumnWorkspace", () => {
     const beginReplacement = vi.fn();
     const dismissNotification = vi.fn();
     const beginUploadEdit = vi.fn(() => true);
+    const projectUsageController = createProjectUsageController();
     const commands = {
-      projectUsage: { controller: createProjectUsageController(), refresh: vi.fn() },
+      projectUsage: { source: {
+        read: projectUsageController.read, subscribe: projectUsageController.subscribe
+      }, refresh: vi.fn() },
       resources: {
         projects: refreshResource(refreshProjects), kinds: refreshResource(refreshAnalysisKinds),
         providers: refreshResource(refreshProviders), jobs: refreshResource(refreshJobs),

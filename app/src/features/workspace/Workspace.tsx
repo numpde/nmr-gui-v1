@@ -1959,7 +1959,10 @@ export function Workspace({
     };
   }, [resources, apiClient.origin]);
   const workspaceCommands: WorkspaceCommands = {
-    projectUsage: { controller: projectUsageController, ...projectUsageReadCoordinator },
+    projectUsage: {
+      source: { read: projectUsageController.read, subscribe: projectUsageController.subscribe },
+      ...projectUsageReadCoordinator
+    },
     resources,
     uploads: uploadListReadCoordinator,
     uploadTransfer: {

@@ -185,8 +185,10 @@ export type WorkspaceCancellationSnapshot = Readonly<{
 
 import type { ProjectUsageController } from "./project-usage-controller";
 
+export type ProjectUsageSource = Readonly<Pick<ProjectUsageController, "read" | "subscribe">>;
+
 export type WorkspaceCommands = Readonly<{
-  projectUsage: Readonly<{ controller: ProjectUsageController; refresh: () => void }>;
+  projectUsage: Readonly<{ source: ProjectUsageSource; refresh: () => void }>;
   resources: WorkspaceRefreshResources;
   jobUploadSet: Readonly<{
     read: (job: SelectedJob) => void;
