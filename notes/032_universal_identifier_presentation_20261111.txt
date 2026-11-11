@@ -1,0 +1,141 @@
+Universal identifier presentation — 2026-11-11
+==============================================
+
+Scope and owner
+---------------
+OpaqueIdentifier remains the shared owner for references and other opaque values.
+Its callers supply the original string, accessible label and existing copy/link
+presentation choices. There are no character budgets, resource-specific parsers,
+learned substring rules, new dependencies or caller migrations.
+
+The fitter measures actual browser-rendered candidates and preserves complete
+grapheme clusters at both ends of one ellipsis. It gives both ends comparable
+visual space and checks the complete candidate. Full values remain full when
+they fit; if even the minimum useful preview cannot fit, the original wraps.
+The copy action moves below that exceptionally narrow wrapping value.
+
+Interaction and exactness
+-------------------------
+The text itself is the native disclosure button: click, tap, Enter and Space
+expand or collapse the original wrapping value. There is no chevron. Pointer
+selection does not collapse the text, and existing nested-control exclusion
+prevents parent-card activation. Linked Result summaries continue to wrap with
+no nested disclosure. Copy always receives the original unchanged string.
+
+The button's accessible name includes the original value. Its action is an
+accessible description. When resizing makes a focused preview unnecessary,
+the button remains focused but explicitly unavailable until blur; it describes
+that the complete value is visible. Explicit expansion intent survives resizing.
+
+Measurement and typography
+--------------------------
+A private pure fitter owns grapheme boundaries and width allocation. The DOM
+adapter owns rendered measurements, ResizeObserver and font-loading events.
+Hidden max-content rulers use generated content from attributes, avoiding
+duplicate text matches from invisible measurement nodes.
+They are isolated from ordinary layout and scroll extents. Measurements use
+resolved CSS widths, so CSS zoom is not mixed with unscaled control gaps.
+
+The preferred intrinsic width is rounded upward to avoid re-abbreviating a full
+value through layout quantization. max-width still constrains narrow containers;
+short identifiers remain inline beside surrounding prose. Conditional copying
+is admitted against the full available width before reserving the action's
+space, avoiding copy-induced fit feedback. Hidden actions consume no space.
+
+The text inherits its surrounding typography. Workspace action-button chrome,
+smaller type and disabled opacity do not apply to this text control. First
+baselines align with neighboring facts. Copy artwork uses a layout-contained
+cap-height guide at the first line, including expanded wrapping values.
+Firefox's Georgia fallback exposed a difference between CSS cap metrics and
+painted H bounds; a cached canvas context measures that glyph only for artwork
+placement. Text fitting always uses the DOM. Without a canvas context the
+standard CSS cap guide remains available; reading and copying do not depend on
+that optional optical measurement.
+
+Source observers catch intrinsic metric changes; FontFaceSet loadingdone also
+refreshes metrics when a font change preserves the element's dimensions. Both
+event and resize subscriptions are removed with their component owner. There
+is no animation loop, retry owner or shared measurement registry.
+
+Research reference
+------------------
+Ant Design Typography's DOM measurement and binary-search fitting are the
+reference approach, rather than average-character-width estimates or a fixed
+suffix policy. No Ant Design source or dependency was imported.
+https://github.com/ant-design/ant-design/blob/master/components/typography/Base/Ellipsis.tsx
+
+Independent review
+------------------
+Read-only Luna-medium reviewers checked goals and the portable engineering
+practices in ../hello-world/notes/000_portable_engineering_practices.txt. All
+integration edits and local commits stayed coordinator-owned.
+
+Accepted corrections include intrinsic inline sizing, removing generic button
+font/chrome, whole-grapheme and unequal-width tests, real pointer selection,
+original-value accessibility, font invalidation, explicit focused/full state,
+and removing duplicate ruler text rather than changing credential/Project tests.
+A proposed conditional-copy overflow finding was rejected after checking the
+actual CSS: hidden actions are absolutely positioned and occupy no flex space.
+
+Validation
+----------
+The text-owned-disclosure regression failed against the original separate
+chevron in both Chromium and Firefox. Focused/full-state and same-size font-event
+regressions also failed for their intended reasons before their corrections.
+The unchanged full-browser credential/Project flows exposed duplicate ruler text.
+
+Existing alignment tolerance stays at 1 CSS pixel. Deliberately injected 2px
+baseline, column and artwork shifts remain required failures. Fixed-suffix and
+CSS-ellipsis expectations were replaced by complete-grapheme and rendered-fit
+checks. No semantic assertion was weakened, no test was skipped, and no timeout
+budget was raised.
+
+The host exhausted native Vite watcher handles (EMFILE) before two browser runs.
+Qualification uses a temporary Compose overlay setting CHOKIDAR_USEPOLLING=true
+and CHOKIDAR_INTERVAL=500 for the dev test service. The original Compose layers,
+selected engine, locks, offline restrictions, resource limits, assertions and
+owned cleanup remain in effect. No repository infrastructure or host limit was
+changed. The unit inventory uses two workers to avoid observed contention; all
+cases, typechecking and original deadlines remain enabled.
+
+Final results
+-------------
+- Focused units and typechecking: 22 passed. The complete unit inventory reports
+  2868 passed / five unchanged Upload wording failures (HTTP 429/502/503/504
+  finalization guidance and missing/inaccessible deletion copy).
+- Complete maintained browser inventory: 239 passed. Depiction/Worker: 33 passed.
+  Focused identifier/alignment/credential proof: 138 passed, plus one temporary
+  read-only screenshot probe. Chromium and Firefox both qualify the identifier
+  behavior. Cropped 320px and 520px compact/expanded cards were visually reviewed;
+  these captures are review evidence, not a newly introduced golden-update lane.
+- Repository gate: 171 passed / seven failures. The six recorded failures remain
+  ProjectUsage execution ownership and disclosure ordering, startup-guard roster,
+  create-operation-ref import direction, Docker-context source rule and Smiles
+  tooltip ownership. The seventh is a previously masked existing Smiles count
+  mismatch: two native controls where the policy permits one. No Smiles source
+  or count allowance was changed. The following Python-policy service does not
+  run after the Vitest gate fails; it is not claimed as qualified here.
+- Compose models: nine checks passed. Generated API checks, fixture checks and
+  shell cleanup preflights completed before the repository policy cases.
+
+Native-disclosure guard correction
+---------------------------------
+The new component is enrolled by its exact module/function identity under the
+existing reviewed-native-owner policy. Its expected count remains one. Name,
+controlled target, expansion-state and post-spread tooltip declarations remain
+required. Positive and negative cases reject missing/empty declarations and
+unreviewed owners. Both disclosure owners reject known empty expansion states.
+The native-count assertion is now independent, so a missing tooltip cannot hide
+an extra control. This exposed the existing Smiles mismatch above; the rule was
+preserved rather than increasing its allowance.
+
+The AST check inspects declarations; TypeScript owns native ARIA prop types, and
+browser tests establish runtime state. A proposal to duplicate TypeScript's
+object/array/JSX type validation inside this checker was rejected. The checker
+cannot prove the runtime value of every dynamic expression.
+
+The independent reviews found no further actionable issue in the identifier
+slice. The known Upload and repository findings remain outside this change.
+No guard was disabled, no publication or deployment was performed, and the
+working source/proof changes are recorded as small local commits. Real signed
+API lifecycle lanes and manual screen-reader-device testing were not rerun.

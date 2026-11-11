@@ -75,3 +75,7 @@ scenario cards retain their dimensions during measurement. The nine normalized
 Compose-model checks pass. No source fix, push, deployment or golden approval was
 performed. The next closure slice is correcting the shared layout against these
 red regressions and then reviewing its cropped visual reference.
+
+Follow-up, 2026-11-11: note 032 implements universal measured identifier
+presentation and text-owned disclosure. All 239 browser cases, including this
+unchanged alignment matrix and its mutation controls, now pass.

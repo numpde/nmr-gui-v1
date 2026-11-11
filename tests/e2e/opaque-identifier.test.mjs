@@ -19,23 +19,26 @@ for (const browserType of workspaceBrowsers) {
         await show(value, "always", 320, font);
         const code = page.getByLabel(value, { exact: true });
         assert.equal(await code.textContent(), value);
-        const reveal = page.locator(".opaque-identifier .disclosure-button");
+        const reveal = page.locator(".opaque-identifier button[aria-expanded]");
         await reveal.waitFor();
+        assert.equal(await reveal.getAttribute("aria-label"), `Attempt reference: ${value}`);
+        assert.equal(await reveal.getAttribute("aria-description"), "Show full Attempt reference");
+        assert.equal(await reveal.locator("code").count(), 1, "The identifier text itself must own disclosure, without a separate chevron.");
         for (const width of [320, 240, 180]) {
           await page.locator(".column-workspace__column").evaluate((element, size) => { element.style.width = `${size}px`; }, width);
+          await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
           const geometry = await code.evaluate(element => {
             const leading = element.querySelector(".opaque-identifier-value__leading");
             const suffix = element.querySelector(".opaque-identifier-value__trailing");
             const copy = element.closest(".opaque-identifier").querySelector(".copy-value-button");
             const a = leading.getBoundingClientRect(), b = suffix.getBoundingClientRect(), c = copy.getBoundingClientRect();
-            return { overflow: leading.scrollWidth > leading.clientWidth, ellipsis: getComputedStyle(leading).textOverflow,
+            return { compacted: element.closest(".opaque-identifier").dataset.compacted === "true",
               suffix: suffix.textContent, separated: a.right <= b.left + .5,
               copySeparated: b.right <= c.left + .5 || b.bottom <= c.top + .5,
               contained: b.right <= element.closest("dd").getBoundingClientRect().right + .5 };
           });
-          assert.equal(geometry.overflow, true);
-          assert.equal(geometry.ellipsis, "ellipsis");
-          assert.equal(geometry.suffix, "36b6");
+          assert.equal(geometry.compacted, true);
+          assert.ok(geometry.suffix.length > 0 && value.endsWith(geometry.suffix));
           assert.equal(geometry.separated, true);
           assert.equal(geometry.copySeparated, true);
           assert.equal(geometry.contained, true);
@@ -59,32 +62,204 @@ for (const browserType of workspaceBrowsers) {
       await page.getByRole("button", { name: "Copy Attempt reference" }).waitFor();
       await page.setViewportSize({ width: 2600, height: 900 });
       await page.locator(".column-workspace__column").evaluate(element => { element.style.width = "2400px"; });
-      await page.evaluate(() => new Promise(requestAnimationFrame));
-      assert.equal(await page.locator(".opaque-identifier-value__leading").evaluate(element => element.scrollWidth <= element.clientWidth), true,
-        JSON.stringify(await page.locator(".opaque-identifier-value__leading").evaluate(element => ({ text: element.scrollWidth, room: element.clientWidth, parent: element.parentElement.clientWidth, row: element.closest("dd").clientWidth }))));
+      await page.waitForFunction(() => document.querySelector(".opaque-identifier").dataset.compacted !== "true");
       await page.getByRole("button", { name: "Copy Attempt reference" }).waitFor({ state: "detached" });
-      assert.equal(await page.getByLabel(value, { exact: true }).evaluate(element => {
-        const leading = element.firstElementChild;
-        return leading.scrollWidth <= leading.clientWidth;
-      }), true);
+      assert.equal(await page.getByLabel(value, { exact: true }).innerText(), value);
+      assert.equal(await page.getByLabel(value, { exact: true }).evaluate(element => element.scrollWidth <= element.clientWidth + 1), true);
       await page.evaluate(text => window.identifiers.showLinked(text), value);
       const resultLink = page.getByRole("link", { name: `Open Result ${value}` });
       assert.equal(await resultLink.locator("button, summary").count(), 0);
       assert.equal(await resultLink.locator("code").textContent(), value);
       assert.equal(await resultLink.locator("code").evaluate(element => element.scrollWidth <= element.clientWidth + 1), true);
       await show("abcd", "never", 320);
-      assert.equal(await page.locator(".opaque-identifier-value__leading").evaluate(element => element.getBoundingClientRect().width), 0);
+      assert.equal(await page.locator(".opaque-identifier-value").innerText(), "abcd");
       await show("job:Wi1m36b6", "when-compacted", 320);
-      assert.equal(await page.getByRole("button", { name: "Show full Attempt reference" }).count(), 0);
+      assert.equal(await page.locator(".opaque-identifier button[aria-expanded]").count(), 0);
       await page.setViewportSize({ width: 640, height: 900 });
       await show(`schema:${"🧪".repeat(20)}36b6`, "never", 240);
-      await page.getByRole("button", { name: "Show full Attempt reference" }).waitFor();
+      await page.getByRole("button", { name: /^Attempt reference: schema:/ }).waitFor();
       await page.evaluate(() => { document.body.style.zoom = "2"; });
-      const zoomReveal = page.locator(".opaque-identifier .disclosure-button");
+      const zoomReveal = page.locator(".opaque-identifier button[aria-expanded]");
       await zoomReveal.tap();
       assert.equal(await zoomReveal.getAttribute("aria-expanded"), "true");
       assert.equal(await page.locator(".opaque-identifier-value").evaluate(element => element.scrollWidth <= element.clientWidth + 1), true);
       assert.equal(await page.getByRole("button", { name: "Copy Attempt reference" }).count(), 0);
+    } finally { await browser.close(); }
+  });
+}
+
+async function settleLayout(page) {
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
+async function assertPreview(page, value) {
+  const observed = await page.locator(".opaque-identifier-value").evaluate(element => {
+    const leading = element.querySelector(".opaque-identifier-value__leading");
+    const trailing = element.querySelector(".opaque-identifier-value__trailing");
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const lane = element.parentElement.getBoundingClientRect();
+    const text = range.getBoundingClientRect();
+    return { original: element.textContent, start: leading.textContent, end: trailing.textContent,
+      compacted: element.closest(".opaque-identifier").dataset.compacted === "true",
+      fits: text.left >= lane.left - 0.1 && text.right <= lane.right + 0.1 &&
+        element.querySelector(".opaque-identifier-value__omission").getBoundingClientRect().right <= lane.right + 0.1,
+      leadingWidth: leading.getBoundingClientRect().width, trailingWidth: trailing.getBoundingClientRect().width,
+      ellipsis: getComputedStyle(element.querySelector(".opaque-identifier-value__omission"), "::before").content };
+  });
+  assert.equal(observed.original, value);
+  assert.equal(observed.compacted, true);
+  assert.equal(observed.fits, true, JSON.stringify(observed));
+  assert.equal(observed.ellipsis, '"…"');
+  const clusters = [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(value)];
+  const boundaries = new Set([...clusters.map(item => item.index), value.length]);
+  assert.ok(observed.start.length > 0 && observed.end.length > 0);
+  assert.equal(value.startsWith(observed.start) && value.endsWith(observed.end), true);
+  assert.equal(boundaries.has(observed.start.length), true, "beginning ends at a whole grapheme");
+  assert.equal(boundaries.has(value.length - observed.end.length), true, "ending begins at a whole grapheme");
+  assert.ok(observed.start.length + observed.end.length < value.length, "ellipsis represents omitted text");
+  return observed;
+}
+
+for (const browserType of workspaceBrowsers) {
+  test(`${browserType.name()}: universal identifier fitting and disclosure lifetimes`, { timeout: 60_000 }, async t => {
+    const browser = await browserType.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 1200, height: 1000 }, hasTouch: true });
+      page.setDefaultTimeout(5000);
+      await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle", timeout: 15000 });
+      await page.evaluate(async () => { window.identifiers = await import("/tests/e2e/fixtures/opaque-identifier.tsx"); });
+      const show = async (value, width = 240, font = "Arial, sans-serif", hidden = false) => {
+        await page.evaluate(args => window.identifiers.show(...args), [value, "always", width, font, hidden]);
+        await settleLayout(page);
+      };
+
+      await t.test("a short inline value keeps its surrounding sentence on one line", async () => {
+        await page.evaluate(() => window.identifiers.show("job:short", "never", 520, "Arial, sans-serif", false, true));
+        await settleLayout(page);
+        const boxes = await page.locator("#inline-proof").evaluate(paragraph => [...paragraph.children].map(element => {
+          const range = document.createRange();
+          range.selectNodeContents(element.matches(".opaque-identifier") ? element.querySelector(".opaque-identifier-value") : element);
+          const { left, right, top } = range.getBoundingClientRect();
+          return { left, right, top };
+        }));
+        assert.equal(boxes.length, 3);
+        assert.ok(Math.abs(boxes[0].top - boxes[1].top) <= 1 && Math.abs(boxes[1].top - boxes[2].top) <= 1);
+        assert.ok(boxes[0].right <= boxes[1].left + 1 && boxes[1].right <= boxes[2].left + 1);
+      });
+
+      await t.test("both cuts preserve combining, joined emoji and flags", async () => {
+        for (const cluster of ["é", "👩‍🔬", "🇰🇪", "👍🏽"]) {
+          const value = cluster.repeat(40);
+          await show(value);
+          await assertPreview(page, value);
+        }
+      });
+
+      await t.test("proportional ends balance by width rather than count", async () => {
+        const value = "W".repeat(40) + "i".repeat(100);
+        await show(value, 320, "Georgia, serif");
+        const preview = await assertPreview(page, value);
+        assert.ok(preview.start.length < preview.end.length, JSON.stringify(preview));
+        assert.ok(Math.abs(preview.leadingWidth - preview.trailingWidth) < 25, JSON.stringify(preview));
+      });
+
+      await t.test("hidden mount and repeated column resizing refit without clipping", async () => {
+        const value = "any:prefix/" + "Wi1m".repeat(25) + "/document.txt";
+        await show(value, 240, "Arial, sans-serif", true);
+        await page.evaluate(() => { document.body.firstElementChild.hidden = false; });
+        await settleLayout(page);
+        for (const width of [180, 480, 200, 320]) {
+          await page.locator(".column-workspace__column").evaluate((element, width) => { element.style.width = `${width}px`; }, width);
+          await settleLayout(page);
+          await assertPreview(page, value);
+        }
+      });
+
+      await t.test("tiny space wraps the original instead of showing only an ellipsis", async () => {
+        const value = "WWWWWWWWWWWWWWWWWWWW";
+        await show(value, 90);
+        assert.equal(await page.locator(".opaque-identifier-value").innerText(), value);
+        assert.equal(await page.locator(".opaque-identifier button[aria-expanded]").count(), 0);
+        assert.equal(await page.locator(".opaque-identifier__text").evaluate(element => element.scrollWidth <= element.clientWidth + 1), true);
+      });
+
+      await t.test("selecting expanded text does not collapse or activate its card", async () => {
+        await show(value);
+        const disclosure = page.locator(".opaque-identifier button[aria-expanded]");
+        await disclosure.click();
+        const box = await page.locator(".opaque-identifier-value__leading").boundingBox();
+        assert.ok(box !== null);
+        await page.mouse.move(box.x + 1, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(box.x + Math.min(35, box.width - 1), box.y + box.height / 2, { steps: 8 });
+        await page.mouse.up();
+        assert.ok((await page.evaluate(() => window.getSelection().toString())).length > 0,
+          "the pointer must actually select identifier text");
+        assert.equal(await disclosure.getAttribute("aria-expanded"), "true");
+        assert.equal(await page.getByLabel("Card activations").textContent(), "0");
+        await disclosure.focus();
+        await page.keyboard.press("Space");
+        assert.equal(await disclosure.getAttribute("aria-expanded"), "false", "keyboard toggling remains available with a selection");
+        await page.evaluate(() => window.getSelection().removeAllRanges());
+      });
+
+      await t.test("focused text survives a resize that makes abbreviation unnecessary", async () => {
+        await show(value);
+        const disclosure = page.locator(".opaque-identifier button[aria-expanded]");
+        await disclosure.focus();
+        await page.setViewportSize({ width: 2600, height: 1000 });
+        await page.locator(".column-workspace__column").evaluate(element => { element.style.width = "2400px"; });
+        await page.waitForFunction(() => document.querySelector(".opaque-identifier").dataset.compacted !== "true");
+        assert.equal(await disclosure.evaluate(element => document.activeElement === element), true);
+        assert.equal(await page.locator(".opaque-identifier-value").innerText(), value);
+        assert.equal(await disclosure.getAttribute("aria-disabled"), "true");
+        assert.equal(await disclosure.getAttribute("aria-description"), "The complete value is visible.");
+        await page.keyboard.press("Enter");
+        await page.keyboard.press("Space");
+        assert.equal(await disclosure.getAttribute("aria-expanded"), "false");
+        assert.equal(await disclosure.evaluate(element => document.activeElement === element), true);
+        assert.equal(await page.getByLabel("Card activations").textContent(), "0");
+        await page.keyboard.press("Tab");
+        assert.equal(await page.locator(".opaque-identifier button[aria-expanded]").count(), 0);
+        await page.setViewportSize({ width: 1200, height: 1000 });
+      });
+
+      await t.test("a late font refits a fixed-width column", async () => {
+        let release;
+        let requested;
+        const gate = new Promise(resolve => { release = resolve; });
+        let requestTimeout;
+        const request = new Promise((resolve, reject) => {
+          requestTimeout = setTimeout(() => reject(new Error("The late-font request did not reach its controlled route within five seconds.")), 5000);
+          requested = () => { clearTimeout(requestTimeout); resolve(); };
+        });
+        await page.route("**/Inter-Regular.ttf?identifier-proof", async route => {
+          requested(); await gate; await route.continue();
+        });
+        try {
+          await page.evaluate(() => {
+            const face = new FontFace("IdentifierLate", 'url("/src/assets/fonts/inter-4.1/Inter-Regular.ttf?identifier-proof")');
+            document.fonts.add(face);
+            window.identifierFontLoaded = face.load().then(() => true);
+          });
+          const text = "Wi1m".repeat(50);
+          await show(text, 240, "IdentifierLate, Georgia, serif");
+          await request;
+          await assertPreview(page, text);
+          const before = await page.locator(".opaque-identifier__measure").first().evaluate(element => element.getBoundingClientRect().width);
+          release();
+          await page.evaluate(() => window.identifierFontLoaded);
+          await settleLayout(page);
+          const after = await page.locator(".opaque-identifier__measure").first().evaluate(element => element.getBoundingClientRect().width);
+          assert.notEqual(after, before, "the font proof must change actual text metrics");
+          await assertPreview(page, text);
+        } finally {
+          clearTimeout(requestTimeout);
+          release();
+          await page.unroute("**/Inter-Regular.ttf?identifier-proof");
+        }
+      });
     } finally { await browser.close(); }
   });
 }
