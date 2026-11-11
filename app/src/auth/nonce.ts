@@ -1,5 +1,5 @@
 /** Owns the canonical, entropy-checked wire value used as a request nonce. */
-import { secureRandomBytes } from "./secure-random";
+import { secureRandomBytes } from "../browser/secure-random";
 import { base64UrlDecode, base64UrlEncode } from "./encoding";
 import { rootContract } from "../generated/nmr-api/root-contract";
 

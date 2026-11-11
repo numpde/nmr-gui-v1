@@ -930,6 +930,7 @@ describe("repository shape", () => {
       "api",
       "assets",
       "auth",
+      "browser",
       "config",
       "diagnostics",
       "features",
@@ -997,6 +998,13 @@ describe("repository shape", () => {
       if (relativePath.startsWith("app/src/auth/")) {
         expect(resolvedImports).not.toContainEqual(
           expect.stringMatching(/^app\/src\/(?:api|features|problem|ui)\//)
+        );
+      }
+      if (relativePath.startsWith("app/src/browser/")) {
+        expect(resolvedImports).not.toContainEqual(
+          expect.stringMatching(
+            /^app\/src\/(?:api|auth|features|generated|problem|ui)\//
+          )
         );
       }
       if (relativePath.startsWith("app/src/protocol/")) {

@@ -1,4 +1,4 @@
-import { secureRandomBytes } from "../auth/secure-random";
+import { secureRandomBytes } from "../browser/secure-random";
 import { validateJobRef } from "../generated/nmr-api/validator-validateJobRef.js";
 
 const JOB_REF_RANDOM_BYTES = 16;

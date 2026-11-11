@@ -12,6 +12,7 @@ import { createSignatureTimestamps } from "../../../src/auth/timestamp";
 describe("auth core", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("creates unpadded base64url nonces from at least 16 random bytes", () => {
@@ -20,6 +21,19 @@ describe("auth core", () => {
     expect(nonce).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(nonce).not.toContain("=");
     expect(base64UrlDecode(nonce)).toHaveLength(16);
+  });
+
+  it("refuses to create a nonce without a cryptographic random source", () => {
+    vi.stubGlobal("crypto", undefined);
+    expect(() => createRequestNonce()).toThrow(
+      "Web Crypto random source is not available in this browser."
+    );
+  });
+
+  it("propagates cryptographic random-source failure without substituting a nonce", () => {
+    const failure = new Error("Browser entropy acquisition failed.");
+    vi.spyOn(globalThis.crypto, "getRandomValues").mockImplementation(() => { throw failure; });
+    expect(() => createRequestNonce()).toThrow(failure);
   });
 
   it("admits native signing keys and canonical public-key fingerprints only", async () => {

@@ -1,4 +1,4 @@
-import { secureRandomBytes } from "../auth/secure-random";
+import { secureRandomBytes } from "../browser/secure-random";
 import { requireOperationRef, type OperationRef } from "./operation-ref";
 
 const OPERATION_RANDOM_BYTES = 16;
