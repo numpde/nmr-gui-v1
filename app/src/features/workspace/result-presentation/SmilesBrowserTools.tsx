@@ -1,4 +1,7 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import {
+  createRef, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
+  type RefObject
+} from "react";
 
 import { CopyValueButton } from "../../../ui/CopyValueButton";
 import { InformationTooltip } from "../InformationTooltip";
@@ -29,6 +32,17 @@ const MOLECULE_BROWSER_INPUT_HINT = "Enter a formula or SMILES. Use explicit 1s 
 
 type PreparedSmilesOccurrence = Readonly<{
   canonicalized: CanonicalizedSmiles | undefined;
+}>;
+
+type CandidateControls = Readonly<{
+  select: RefObject<HTMLButtonElement>;
+  copy: RefObject<HTMLButtonElement>;
+}>;
+
+type RegroupingFocus = Readonly<{
+  index: number;
+  target: RefObject<HTMLButtonElement>;
+  previous: HTMLButtonElement;
 }>;
 
 type VisibleMoleculeSummary = Readonly<{
@@ -109,6 +123,10 @@ export function SmilesBrowserTools({
     () => text === undefined ? undefined : findResultSmilesCandidates(text),
     [text]
   );
+  const candidateControls = useMemo(() => candidates?.values.map(() => ({
+    select: createRef<HTMLButtonElement>(), copy: createRef<HTMLButtonElement>()
+  })) ?? [], [candidates]);
+  const regroupingFocus = useRef<RegroupingFocus>();
   const [selection, setSelection] = useState<Readonly<{
     source: NonNullable<typeof candidates>;
     index: number;
@@ -196,6 +214,36 @@ export function SmilesBrowserTools({
     ? undefined
     : summarizeVisibleMolecules(visibleOccurrences);
 
+  const focusedIndex = preparedOccurrences === undefined ? undefined : regroupingFocus.current?.index;
+  const groups = visibleCandidateGroups.map((indexes) => {
+    const firstIndex = indexes[0];
+    const identity = firstIndex === undefined ? undefined : moleculeIdentity(
+      preparedOccurrences?.[firstIndex]?.canonicalized, activeCandidateGrouping
+    );
+    const key = JSON.stringify([activeCandidateGrouping, identity ?? firstIndex]);
+    const representative = selectedIndex !== undefined && indexes.includes(selectedIndex)
+      ? selectedIndex : firstIndex;
+    const revealFocused = !expandedGroups.has(key) && activeCandidateGrouping !== "none" &&
+      focusedIndex !== undefined && indexes.includes(focusedIndex) &&
+      focusedIndex !== representative;
+    return { indexes, key, representative, revealFocused,
+      expanded: expandedGroups.has(key) || revealFocused };
+  });
+
+  useLayoutEffect(() => {
+    const focus = regroupingFocus.current;
+    regroupingFocus.current = undefined;
+    if (focus === undefined || preparedOccurrences === undefined) return;
+    const revealedGroup = groups.find((group) => group.revealFocused);
+    if (revealedGroup !== undefined) {
+      setExpandedGroups((current) => new Set(current).add(revealedGroup.key));
+    }
+    // Repair only the control removed by regrouping, without overriding newer focus.
+    if (!focus.previous.isConnected && document.activeElement === document.body) {
+      focus.target.current?.focus({ preventScroll: true });
+    }
+  }, [preparedOccurrences, candidateControls]);
+
   useEffect(() => {
     setMoleculeFilter("");
     setExpandedGroups(new Set());
@@ -257,6 +305,15 @@ export function SmilesBrowserTools({
           controller.signal
         );
         if (!active) return;
+        for (const [index, controls] of candidateControls.entries()) {
+          const target = [controls.select, controls.copy].find((control) =>
+            control.current !== null && control.current === document.activeElement);
+          const previous = target?.current;
+          if (target !== undefined && previous != null) {
+            regroupingFocus.current = { index, target, previous };
+            break;
+          }
+        }
         setPreparation({
           source,
           status: "ready",
@@ -272,7 +329,7 @@ export function SmilesBrowserTools({
       active = false;
       controller.abort();
     };
-  }, [candidates]);
+  }, [candidates, candidateControls]);
 
   return (
     <section className="result-postprocessing" aria-labelledby={headingId}>
@@ -352,17 +409,7 @@ export function SmilesBrowserTools({
                   <p role="status">No matches.</p>
                 ) : (
                   <div className="smiles-candidate-list">
-                    {visibleCandidateGroups.map((indexes, groupIndex) => {
-                      const firstIndex = indexes[0];
-                      const identity = firstIndex === undefined ? undefined : moleculeIdentity(
-                        preparedOccurrences?.[firstIndex]?.canonicalized,
-                        activeCandidateGrouping
-                      );
-                      const groupKey = JSON.stringify([activeCandidateGrouping, identity ?? firstIndex]);
-                      const expanded = expandedGroups.has(groupKey);
-                      const representative = selectedIndex !== undefined && indexes.includes(selectedIndex)
-                        ? selectedIndex
-                        : firstIndex;
+                    {groups.map(({ indexes, key: groupKey, expanded, representative }, groupIndex) => {
                       const displayedIndexes = expanded || activeCandidateGrouping === "none"
                         ? indexes
                         : representative === undefined ? [] : [representative];
@@ -384,6 +431,7 @@ export function SmilesBrowserTools({
                             return (
                               <SmilesCandidateOccurrence
                                 compared={compared}
+                                controls={candidateControls[index]!}
                                 groupToggle={activeCandidateGrouping !== "none" && position === 0 && indexes.length > 1 ? {
                                   expanded,
                                   count: indexes.length,
@@ -469,6 +517,7 @@ export function SmilesBrowserTools({
 
 function SmilesCandidateOccurrence({
   compared,
+  controls,
   groupToggle,
   index,
   moleculeColorIndex,
@@ -477,6 +526,7 @@ function SmilesCandidateOccurrence({
   smiles
 }: Readonly<{
   compared: PreparedSmilesOccurrence | undefined;
+  controls: CandidateControls;
   groupToggle: Readonly<{ expanded: boolean; count: number; onToggle: () => void }> | undefined;
   index: number;
   moleculeColorIndex: number | undefined;
@@ -496,6 +546,7 @@ function SmilesCandidateOccurrence({
     <li className="smiles-candidate-row">
       <button
         type="button"
+        ref={controls.select}
         className="smiles-candidate-select"
         data-molecule-color={moleculeColorIndex}
         aria-label={accessibleLabel}
@@ -518,6 +569,7 @@ function SmilesCandidateOccurrence({
         onClick={groupToggle.onToggle}
       >{groupToggle.expanded ? "−" : "+"}{groupToggle.count - 1}</button>}
       <CopyValueButton
+        ref={controls.copy}
         value={smiles}
         label={`SMILES candidate ${ordinal}`}
       />

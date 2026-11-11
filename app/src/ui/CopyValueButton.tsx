@@ -1,15 +1,12 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { forwardRef, useLayoutEffect, useRef, useState } from "react";
 import "./copy-value-button.css";
 
 type CopyStatus = "idle" | "copied" | "failed";
 
-export function CopyValueButton({
-  value,
-  label
-}: {
+export const CopyValueButton = forwardRef<HTMLButtonElement, {
   value: string;
   label: string;
-}) {
+}>(function CopyValueButton({ value, label }, ref) {
   const latestAttemptRef = useRef(0);
   const [copyStatus, setCopyStatus] = useState<CopyStatus>("idle");
   useLayoutEffect(() => {
@@ -37,6 +34,7 @@ export function CopyValueButton({
 
   return (
     <button
+      ref={ref}
       type="button"
       className="copy-value-button"
       aria-label={`Copy ${label}`}
@@ -52,4 +50,4 @@ export function CopyValueButton({
       </span>
     </button>
   );
-}
+});
