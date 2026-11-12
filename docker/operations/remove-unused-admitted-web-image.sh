@@ -31,4 +31,17 @@ fi
 }
 users="$(docker container ls --all --quiet --filter "ancestor=$expected_image_id")"
 [ -z "$users" ] || exit 0
+# Republishing can move a tag while an existing container retains the old ID.
+# Its configured reference still owns that name, even without an ancestor match.
+containers="$(docker container ls --all --quiet --no-trunc)"
+for container in $containers; do
+  configured_image="$(docker container inspect --format '{{.Config.Image}}' "$container")"
+  case "$configured_image" in
+    ''|'<no value>')
+      printf '%s\n' "Refusing to remove '$image': container '$container' has no configured image reference." >&2
+      exit 2
+      ;;
+  esac
+  [ "$configured_image" != "$image" ] || exit 0
+done
 docker image rm --no-prune "$image" >/dev/null

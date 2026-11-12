@@ -370,8 +370,8 @@ web_container="$(DOCKER_CONTEXT="$context" docker ps --quiet \
   --filter "label=com.docker.compose.project=$web_project")"
 admitted_web_image="$(DOCKER_CONTEXT="$context" docker inspect \
   --format '{{.Config.Image}}' "$web_container")"
-admitted_web_image_id="$(DOCKER_CONTEXT="$context" docker inspect \
-  --format '{{.Image}}' "$web_container")"
+admitted_web_image_id="$(DOCKER_CONTEXT="$context" docker image inspect \
+  --format '{{.Id}}' "$admitted_web_image")"
 admitted_web_revision="$(DOCKER_CONTEXT="$context" docker inspect \
   --format '{{index .Config.Labels "io.github.numpde.nmr-gui.web-admitted-revision"}}' \
   "$web_container")"
