@@ -2723,9 +2723,8 @@ describe("ColumnWorkspace", () => {
     });
     const projectCard = projectSelection.closest("article");
     if (projectCard === null) throw new Error("Missing selectable Project card.");
-    expect(within(projectCard).queryByRole("button", {
-      name: "Copy Project reference"
-    })).toBeNull();
+    fireEvent.click(within(projectCard).getByRole("button", { name: "Copy Project reference" }));
+    expect(writeText).toHaveBeenLastCalledWith(project);
     fireEvent.click(projectSelection, { detail: 1 });
     animationFrames.flush(3_300);
     animationFrames.flush(4_300);

@@ -25,7 +25,7 @@ export function JobSummaryFacts({
         <OpaqueIdentifier
           value={facts.analysisKindRef}
           label={REFERENCE_LABELS.analysisKind}
-          copy="when-compacted"
+          copy="always"
         />
       </dd>
       <dt>{METADATA_LABELS.reference}</dt>
@@ -33,7 +33,7 @@ export function JobSummaryFacts({
         <OpaqueIdentifier
           value={facts.jobRef}
           label={REFERENCE_LABELS.job}
-          copy="when-compacted"
+          copy="always"
         />
       </dd>
       <dt>{METADATA_LABELS.created}</dt>

@@ -83,11 +83,6 @@ button.opaque-identifier__text:focus-visible {
   transform: none;
 }
 
-.opaque-identifier__actions[data-visible="false"] {
-  position: absolute;
-  visibility: hidden;
-}
-
 .opaque-identifier__measure {
   position: fixed;
   visibility: hidden;

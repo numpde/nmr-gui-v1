@@ -116,9 +116,9 @@ function ResultSummaryContent({
   return <>
     {schema}
     <DetailFacts>
-      <ResultReferenceFactRow reference={reference} copy="when-compacted" />
+      <ResultReferenceFactRow reference={reference} copy="always" />
       {facts === undefined ? null : (
-        <ResultContextFactRows facts={facts} copy="when-compacted" />
+        <ResultContextFactRows facts={facts} copy="always" />
       )}
     </DetailFacts>
   </>;
@@ -130,7 +130,7 @@ function ResultReferenceFactRow({
   abbreviate = true
 }: Readonly<{
   reference: AnalysisResultRef;
-  copy: "never" | "when-compacted";
+  copy: "never" | "always";
   abbreviate?: boolean;
 }>) {
   return <>
@@ -152,7 +152,7 @@ function ResultContextFactRows({
   abbreviate = true
 }: Readonly<{
   facts: ResultProvenance;
-  copy: "never" | "when-compacted";
+  copy: "never" | "always";
   abbreviate?: boolean;
 }>) {
   return <>
@@ -205,7 +205,7 @@ function ResultAdditionalFacts({
     <dd><OpaqueIdentifier
       value={facts.executionAttemptRef}
       label={REFERENCE_LABELS.attemptValue}
-      copy="when-compacted"
+      copy="always"
     /></dd>
     <dt>{METADATA_LABELS.created}</dt>
     <dd><RelativeTime timestamp={facts.createdAt} /></dd>
@@ -213,7 +213,7 @@ function ResultAdditionalFacts({
     <dd><OpaqueIdentifier
       value={facts.resultFingerprint}
       label={REFERENCE_LABELS.resultHashValue}
-      copy="when-compacted"
+      copy="always"
     /></dd>
   </DetailFacts>;
 }

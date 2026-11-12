@@ -53,6 +53,6 @@ function AdditionalJobFacts({ facts }: Readonly<{ facts: PersistedJobFacts }>) {
   ];
   return <ProgressiveFacts key={facts.jobRef} label="Additional Job details" facts={entries.map(entry => ({
     label: entry.label,
-    value: <OpaqueIdentifier value={entry.value} label={entry.identifierLabel} copy="when-compacted" />
+    value: <OpaqueIdentifier value={entry.value} label={entry.identifierLabel} copy="always" />
   }))} />;
 }

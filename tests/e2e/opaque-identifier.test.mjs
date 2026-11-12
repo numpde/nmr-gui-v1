@@ -58,14 +58,41 @@ for (const browserType of workspaceBrowsers) {
         await reveal.tap();
         assert.equal(await page.getByLabel("Card activations").textContent(), "0");
       }
-      await show(value, "when-compacted", 320);
+      await show(value, "always", 320);
       await page.getByRole("button", { name: "Copy Attempt reference" }).waitFor();
       await page.setViewportSize({ width: 2600, height: 900 });
       await page.locator(".column-workspace__column").evaluate(element => { element.style.width = "2400px"; });
-      await page.waitForFunction(() => document.querySelector(".opaque-identifier").dataset.compacted !== "true");
-      await page.getByRole("button", { name: "Copy Attempt reference" }).waitFor({ state: "detached" });
+      await settleLayout(page);
+      await assertPreview(page, value);
+      const collapsedWidth = await page.locator(".opaque-identifier").evaluate(element => element.getBoundingClientRect().width);
+      const budget = await page.locator(".opaque-identifier").evaluate(element => 24 * Number.parseFloat(getComputedStyle(element).fontSize));
+      assert.ok(collapsedWidth <= budget + 1, "Wide cards must retain a compact visual identifier budget.");
+      await page.getByRole("button", { name: "Copy Attempt reference" }).waitFor();
+      await page.locator(".opaque-identifier button[aria-expanded]").click();
+      assert.ok(await page.locator(".opaque-identifier").evaluate(element => element.getBoundingClientRect().width) > collapsedWidth,
+        "Expansion should use the available card width.");
       assert.equal(await page.getByLabel(value, { exact: true }).innerText(), value);
-      assert.equal(await page.getByLabel(value, { exact: true }).evaluate(element => element.scrollWidth <= element.clientWidth + 1), true);
+      await page.getByRole("button", { name: "Copy Attempt reference" }).click();
+      assert.equal(await page.evaluate(() => window.copiedValue), value);
+      await page.locator(".opaque-identifier button[aria-expanded]").click();
+      await settleLayout(page);
+      await assertPreview(page, value);
+      for (const textScale of [1, 1.5]) {
+        await page.evaluate(scale => { document.documentElement.style.fontSize = `${16 * scale}px`; }, textScale);
+        const detailValues = await page.evaluate(() => window.identifiers.showDetails());
+        await settleLayout(page);
+        for (const [name, original] of Object.entries(detailValues)) {
+          const code = page.getByLabel(original, { exact: true });
+          const identifier = page.locator(".opaque-identifier").filter({ has: code });
+          assert.equal(await identifier.getAttribute("data-compacted"), name === "provider" ? null : "true",
+            `${name} should use the shared collapsed presentation on a wide detail card`);
+          assert.equal(await identifier.evaluate(element => element.getBoundingClientRect().width <=
+            24 * Number.parseFloat(getComputedStyle(element).fontSize) + 1), true);
+          await identifier.getByRole("button", { name: /^Copy / }).click();
+          assert.equal(await page.evaluate(() => window.copiedValue), original);
+        }
+      }
+      await page.evaluate(() => { document.documentElement.style.fontSize = "16px"; });
       await page.evaluate(text => window.identifiers.showLinked(text), value);
       const resultLink = page.getByRole("link", { name: `Open Result ${value}` });
       assert.equal(await resultLink.locator("button, summary").count(), 0);
@@ -73,8 +100,11 @@ for (const browserType of workspaceBrowsers) {
       assert.equal(await resultLink.locator("code").evaluate(element => element.scrollWidth <= element.clientWidth + 1), true);
       await show("abcd", "never", 320);
       assert.equal(await page.locator(".opaque-identifier-value").innerText(), "abcd");
-      await show("job:Wi1m36b6", "when-compacted", 320);
+      await show("job:Wi1m36b6", "always", 320);
+      await settleLayout(page);
       assert.equal(await page.locator(".opaque-identifier button[aria-expanded]").count(), 0);
+      await page.getByRole("button", { name: "Copy Attempt reference" }).click();
+      assert.equal(await page.evaluate(() => window.copiedValue), "job:Wi1m36b6");
       await page.setViewportSize({ width: 640, height: 900 });
       await show(`schema:${"🧪".repeat(20)}36b6`, "never", 240);
       await page.getByRole("button", { name: /^Attempt reference: schema:/ }).waitFor();
@@ -205,7 +235,8 @@ for (const browserType of workspaceBrowsers) {
       });
 
       await t.test("focused text survives a resize that makes abbreviation unnecessary", async () => {
-        await show(value);
+        const value = "execution_attempt:1234567890";
+        await show(value, 170);
         const disclosure = page.locator(".opaque-identifier button[aria-expanded]");
         await disclosure.focus();
         await page.setViewportSize({ width: 2600, height: 1000 });

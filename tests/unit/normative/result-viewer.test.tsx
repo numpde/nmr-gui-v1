@@ -121,9 +121,8 @@ describe("ResultViewer", () => {
     });
     expect(screen.queryByRole("slider", { name: "Column width" })).toBeNull();
     expect(colorKeyControl.getAttribute("aria-valuenow")).toBe("0");
-    expect(within(jobDetails).queryByRole("button", {
-      name: "Copy Job reference"
-    })).toBeNull();
+    await user.click(within(jobDetails).getByRole("button", { name: "Copy Job reference" }));
+    expect(writeText).toHaveBeenLastCalledWith(route.jobRef);
     const analysisInput = screen.getByRole("region", {
       name: "Analysis input"
     });
@@ -178,9 +177,8 @@ describe("ResultViewer", () => {
       name: "Copy Result schema ID"
     }));
     expect(writeText).toHaveBeenCalledWith(RESULT_SCHEMA_ID);
-    expect(within(resultDetails).queryByRole("button", {
-      name: "Copy provider reference"
-    })).toBeNull();
+    await user.click(within(resultDetails).getByRole("button", { name: "Copy provider reference" }));
+    expect(writeText).toHaveBeenLastCalledWith(RESULT_PROVIDER_REF);
     expect(within(resultDetails).getByText("5 bytes")).toBeTruthy();
     expect(within(resultDetails).getAllByRole("term").map((term) =>
       term.textContent

@@ -3,7 +3,8 @@ import { CopyValueButton } from "./CopyValueButton";
 import { fitIdentifier, type IdentifierFit } from "./fit-identifier";
 import "./opaque-identifier.css";
 
-type Layout = { fit: IdentifierFit; showCopy: boolean; preferredWidth?: number; capHeight: number | undefined };
+const COLLAPSED_WIDTH_EM = 24;
+type Layout = { fit: IdentifierFit; preferredWidth?: number; collapsedWidth?: number; capHeight: number | undefined };
 
 function measureCapHeight(context: CanvasRenderingContext2D | null, font: CSSStyleDeclaration): number | undefined {
   if (context === null) return undefined;
@@ -21,7 +22,7 @@ function sameFit(first: IdentifierFit, second: IdentifierFit): boolean {
 export function OpaqueIdentifier({ value, label, copy = "always", abbreviate = true }: {
   value: string;
   label: string;
-  copy?: "always" | "when-compacted" | "never";
+  copy?: "always" | "never";
   /** Linked text wraps fully to avoid embedding disclosure controls in a link. */
   abbreviate?: boolean;
 }) {
@@ -30,7 +31,7 @@ export function OpaqueIdentifier({ value, label, copy = "always", abbreviate = t
   const probe = useRef<HTMLSpanElement>(null);
   const actions = useRef<HTMLSpanElement>(null);
   const contentId = useId();
-  const [layout, setLayout] = useState<Layout>({ fit: { kind: "wrapped" }, showCopy: copy === "always", capHeight: undefined });
+  const [layout, setLayout] = useState<Layout>({ fit: { kind: "wrapped" }, capHeight: undefined });
   const [expanded, setExpanded] = useState(false);
   const [focused, setFocused] = useState(false);
 
@@ -49,19 +50,21 @@ export function OpaqueIdentifier({ value, label, copy = "always", abbreviate = t
       if (width === 0) return;
       const sourceStyle = getComputedStyle(original);
       const naturalWidth = Number.parseFloat(sourceStyle.width);
-      const showCopy = copy === "always" || copy === "when-compacted" && naturalWidth > width;
       const gap = Number.parseFloat(getComputedStyle(host).columnGap);
       const actionWidth = actions.current === null ? 0 : Number.parseFloat(getComputedStyle(actions.current).width) + gap;
-      const textWidth = width - (showCopy ? actionWidth : 0);
-      const nextFit = abbreviate ? fitIdentifier(value, textWidth, measure) : { kind: "wrapped" } as const;
       // Round upward so layout quantization cannot re-abbreviate a complete value.
-      const preferredWidth = Math.ceil(naturalWidth + (copy === "always" ? actionWidth : 0));
+      const preferredWidth = Math.ceil(naturalWidth + actionWidth);
+      const collapsedWidth = Math.min(preferredWidth,
+        COLLAPSED_WIDTH_EM * Number.parseFloat(sourceStyle.fontSize));
+      // Keep the collapsed fit stable while expansion uses the wider available box.
+      const textWidth = Math.min(width, collapsedWidth) - actionWidth;
+      const nextFit = abbreviate ? fitIdentifier(value, textWidth, measure) : { kind: "wrapped" } as const;
       // Painted cap bounds can differ from the font metrics used by CSS cap units.
       if (copy !== "never") capContext ??= document.createElement("canvas").getContext("2d");
       const capHeight = copy === "never" ? undefined : measureCapHeight(capContext, sourceStyle);
-      setLayout(previous => previous.showCopy === showCopy && previous.preferredWidth === preferredWidth &&
+      setLayout(previous => previous.preferredWidth === preferredWidth && previous.collapsedWidth === collapsedWidth &&
         previous.capHeight === capHeight && sameFit(previous.fit, nextFit)
-        ? previous : { fit: nextFit, showCopy, preferredWidth, capHeight });
+        ? previous : { fit: nextFit, preferredWidth, collapsedWidth, capHeight });
     };
     fit();
     document.fonts?.addEventListener("loadingdone", fit);
@@ -90,7 +93,7 @@ export function OpaqueIdentifier({ value, label, copy = "always", abbreviate = t
     </span>
     <span className="opaque-identifier-value__trailing">{value.slice(trailingStart)}</span>
   </code>;
-  const style: CSSProperties & { "--identifier-cap-height"?: string } = { width: layout.preferredWidth };
+  const style: CSSProperties & { "--identifier-cap-height"?: string } = { width: expanded || !abbreviate ? layout.preferredWidth : layout.collapsedWidth };
   if (layout.capHeight !== undefined) style["--identifier-cap-height"] = `${layout.capHeight}px`;
 
   return <span ref={root} className="opaque-identifier" style={style} data-compacted={compacted ? "true" : undefined}
@@ -108,7 +111,7 @@ export function OpaqueIdentifier({ value, label, copy = "always", abbreviate = t
       }}>
       {content}
     </button> : <span className="opaque-identifier__text">{content}</span>}
-    {copy !== "never" ? <span ref={actions} className="opaque-identifier__actions" data-visible={layout.showCopy ? "true" : "false"} aria-hidden={!layout.showCopy}>
+    {copy !== "never" ? <span ref={actions} className="opaque-identifier__actions">
       <CopyValueButton value={value} label={label} />
     </span> : null}
     <span ref={source} className="opaque-identifier__measure" aria-hidden="true" data-measure-text={value} />

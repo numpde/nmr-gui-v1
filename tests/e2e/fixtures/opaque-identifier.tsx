@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { useState } from "react";
 import { ResultDetails } from "/src/features/result-details/ResultDetails";
+import { JobSummaryFacts } from "/src/features/job-details/JobSummaryFacts";
 import { OpaqueIdentifier } from "/src/ui/OpaqueIdentifier";
 import { DetailFacts } from "/src/ui/DetailFacts";
 import { InteractiveCard } from "/src/features/workspace/InteractiveCard";
@@ -62,4 +63,31 @@ export function showAlignment({ width = 520, font = "Arial, sans-serif", textSca
     value={`execution_attempt:sha256:${"Wi1m".repeat(16)}36b6`}
     copy="always" width={width} font={font} neighbors
   />));
+}
+
+
+export function showDetails() {
+  root?.unmount();
+  const host = document.createElement("div");
+  host.style.width = "1800px";
+  document.body.replaceChildren(host);
+  root = createRoot(host);
+  const hash = "0123456789abcdef".repeat(4);
+  const values = {
+    reference: `analysis_result:sha256:${hash}`,
+    attempt: `execution_attempt:sha256:${hash}`,
+    fingerprint: `sha256:${hash}`,
+    job: `job:${hash}`,
+    provider: "provider:secs-fw-mock"
+  };
+  flushSync(() => root.render(<>
+    <ResultDetails reference={values.reference} mode="detail" facts={{
+      providerRef: values.provider, executionAttemptRef: values.attempt,
+      createdAt: "2026-11-01T12:00:00Z", resultSchemaId: "secs.mock_runner.result.v1",
+      resultByteLength: 127, resultFingerprint: values.fingerprint
+    }} />
+    <JobSummaryFacts facts={{ jobRef: values.job, state: "open",
+      analysisKindRef: "mol_from_1h_spectrum_formula", createdAt: "2026-11-01T12:00:00Z" }} />
+  </>));
+  return values;
 }

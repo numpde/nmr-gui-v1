@@ -34,6 +34,7 @@ beforeEach(() => {
     const style = computedStyle(element, pseudo);
     style.width = `${measuredWidth(element as HTMLElement)}px`;
     style.columnGap = "5.6px";
+    style.fontSize = "16px";
     return style;
   });
   vi.stubGlobal("ResizeObserver", class {
@@ -71,20 +72,29 @@ describe("OpaqueIdentifier", () => {
     expect(writeText).toHaveBeenCalledExactlyOnceWith(VALUE);
   });
 
-  it("offers conditional copy according to rendered overflow and reacts to resizing", () => {
-    render(<OpaqueIdentifier value={VALUE} label="reference" copy="when-compacted" />);
-    expect(screen.getByRole("button", { name: "Copy reference" })).toBeTruthy();
-    act(() => { width = 800; resize(); });
-    expect(screen.queryByRole("button", { name: "Copy reference" })).toBeNull();
-    expect(screen.queryByRole("button", { name: `reference: ${VALUE}` })).toBeNull();
-    act(() => { width = 100; resize(); });
-    expect(screen.getByRole("button", { name: "Copy reference" })).toBeTruthy();
+  it("keeps copy available for full, compact and expanded values on a wide surface", async () => {
+    width = 1600;
+    const user = userEvent.setup();
+    const view = render(<OpaqueIdentifier value={VALUE} label="reference" />);
+    const identifier = screen.getByLabelText(VALUE).closest<HTMLElement>(".opaque-identifier")!;
+    expect(identifier.style.width).toBe("384px");
+    expect(identifier.dataset.compacted).toBe("true");
+    const copy = screen.getByRole("button", { name: "Copy reference" });
+    await user.click(screen.getByRole("button", { name: `reference: ${VALUE}` }));
+    expect(identifier.style.width).toBe(`${VALUE.length * 8 + 30}px`);
+    expect(identifier.dataset.compacted).toBeUndefined();
+    expect(screen.getByRole("button", { name: "Copy reference" })).toBe(copy);
+    await user.click(copy);
+    view.rerender(<OpaqueIdentifier value="job:short" label="reference" />);
+    expect(screen.queryByRole("button", { name: "reference: job:short" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Copy reference" })).toBe(copy);
   });
 
   it("keeps a focused full value readable while its disclosure is unavailable", async () => {
+    const value = "execution_attempt:1234567890";
     const user = userEvent.setup();
-    render(<OpaqueIdentifier value={VALUE} label="reference" copy="never" />);
-    const reveal = screen.getByRole("button", { name: `reference: ${VALUE}` });
+    render(<OpaqueIdentifier value={value} label="reference" copy="never" />);
+    const reveal = screen.getByRole("button", { name: `reference: ${value}` });
     await user.tab();
     expect(document.activeElement).toBe(reveal);
     act(() => { width = 800; resize(); });
@@ -94,7 +104,7 @@ describe("OpaqueIdentifier", () => {
     expect(reveal.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(reveal);
     await user.tab();
-    expect(screen.queryByRole("button", { name: `reference: ${VALUE}` })).toBeNull();
+    expect(screen.queryByRole("button", { name: `reference: ${value}` })).toBeNull();
   });
 
   it("refreshes alignment on font loading without a resize and removes the listener on unmount", () => {
