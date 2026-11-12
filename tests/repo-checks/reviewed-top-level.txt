@@ -3,6 +3,7 @@
 .gitignore
 .gitmodules
 Makefile
+README.md
 api-contract
 app
 config
