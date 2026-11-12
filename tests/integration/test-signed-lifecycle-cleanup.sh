@@ -24,7 +24,7 @@ esac
 DOCKER
 chmod +x "$test_root/bin/docker"
 sed -n '/^cleanup() {$/,/^}$/p' "$repo_root/tests/system/rehearse-signed-job-lifecycle.sh" >"$test_root/cleanup"
-for scenario in success down-fails residual network-replaced api-success api-stop-fails api-dispose-fails api-down-fails api-residual outstanding-receipt api-receipt api-down-receipt; do
+for scenario in success down-fails residual network-replaced api-success api-down-fails api-residual outstanding-receipt api-receipt api-down-receipt; do
   workspace="$test_root/$scenario"
   mkdir -p "$workspace/receipts" "$workspace/api-receipts"
   [[ $scenario != outstanding-receipt ]] || touch "$workspace/receipts/pending"
@@ -44,14 +44,10 @@ for scenario in success down-fails residual network-replaced api-success api-sto
     [[ $SCENARIO != down-fails && $SCENARIO != residual && $SCENARIO != api-* ]] || api_cleanup_required=1
     network_create_attempted=1; network_id=network-id; api_runtime_image_id=image-id
     lifecycle_compose() { echo "browser-$*" >>"$CALLS"; [[ $SCENARIO != down-fails ]]; }
-    api_manifest() {
-      if [[ $* == "compose stop" ]]; then echo api-stop >>"$CALLS"; [[ $SCENARIO != api-stop-fails ]];
-      elif [[ $1 == dispose ]]; then echo api-dispose >>"$CALLS"; [[ $SCENARIO != api-dispose-fails ]];
-      else
-        echo api-down >>"$CALLS"
-        [[ $SCENARIO != api-down-receipt ]] || touch "$api_helper_receipts/pending"
-        [[ $SCENARIO != api-down-fails ]]
-      fi
+    api_fixture() {
+      echo api-down >>"$CALLS"
+      [[ $SCENARIO != api-down-receipt ]] || touch "$api_helper_receipts/pending"
+      [[ $SCENARIO != api-down-fails ]]
     }
     api_retired() { [[ -z $(find "$api_helper_receipts" -mindepth 1 -print -quit) ]]; }
     source "$CLEANUP"
@@ -65,23 +61,18 @@ for scenario in success down-fails residual network-replaced api-success api-sto
   else
     [[ ! -e $CALLS ]]
   fi
-  if [[ $scenario == api-* && $scenario != api-receipt && $scenario != api-stop-fails && $scenario != api-dispose-fails ]]; then
+  if [[ $scenario == api-* && $scenario != api-receipt ]]; then
     grep -Fxq 'api-down' "$CALLS"
     grep -Fq 'label=com.docker.compose.project=api-test' "$CALLS"
   fi
   if [[ $scenario == success || $scenario == api-success ]]; then
     [[ $result == 0 && ! -e $workspace ]]
     grep -q 'network rm network-id' "$CALLS"
-    if [[ $scenario == api-success ]]; then
-      grep -Fxq api-stop "$CALLS"
-      grep -Fxq api-dispose "$CALLS"
-    fi
     ! grep -q 'image rm' "$CALLS"
   else
     [[ $result != 0 && -d $workspace ]]
     if [[ -e $CALLS ]]; then ! grep -q 'network rm' "$CALLS"; fi
-    if [[ $scenario == down-fails || $scenario == residual || $scenario == api-stop-fails || $scenario == api-dispose-fails ]]; then ! grep -q 'api-down' "$CALLS"; fi
-    if [[ $scenario == api-stop-fails ]]; then ! grep -q 'api-dispose' "$CALLS"; fi
+    if [[ $scenario == down-fails || $scenario == residual ]]; then ! grep -q 'api-down' "$CALLS"; fi
     if [[ $scenario == api-down-fails || $scenario == api-residual ]]; then ! grep -q 'image rm' "$CALLS"; fi
     grep -Fq "workspace retained because teardown is unconfirmed: $workspace" "$test_root/$scenario.out"
   fi
@@ -110,7 +101,7 @@ cat >"$test_root/owned-bin/docker" <<'DOCKER'
 set -eu
 printf '%s | %s\n' "${DOCKER_HOST:-unset}" "$*" >>"$CALLS"
 case "$1 $2" in
-  'compose -p')
+  'compose -p'|'compose --project-directory')
     while [[ $# -gt 0 && $1 != --name ]]; do shift; done
     [[ $# -gt 0 ]]
     printf '%s\n' "$2" >"$NAME_FILE"
@@ -123,13 +114,12 @@ case "$1 $2" in
 esac
 DOCKER
 chmod +x "$test_root/owned-bin/docker"
-sed -n '/^api_manifest() {$/,/^}$/p; /^api_tools() {$/,/^}$/p; /^lifecycle_compose() {$/,/^}$/p' \
+sed -n '/^api_tools() {$/,/^}$/p; /^lifecycle_compose() {$/,/^}$/p' \
   "$repo_root/tests/system/rehearse-signed-job-lifecycle.sh" >"$test_root/compose-functions"
 for owner in api browser; do
   for owned_case in success uncertain; do
     receipts="$test_root/$owner-$owned_case-receipts"
     mkdir -p "$receipts/workspace/api"
-    printf '%s\n' '{"project":"api-test","compose_files":["/test/api/compose.json"],"profiles":["api"]}' >"$receipts/workspace/api/manifest.json"
     set +e
     PATH="$test_root/owned-bin:$PATH" REPO_ROOT="$repo_root" RECEIPTS="$receipts" \
       CALLS="$test_root/$owner-$owned_case-owned.calls" NAME_FILE="$test_root/$owner-$owned_case.name" \
@@ -149,7 +139,7 @@ for owner in api browser; do
     result=$?
     set -e
     calls="$test_root/$owner-$owned_case-owned.calls"
-    grep -Fq 'unix:///selected.sock | compose -p' "$calls"
+    grep -Fq 'unix:///selected.sock | compose ' "$calls"
     if [[ $owner == api ]]; then grep -Eq ' --no-deps -T -e EXAMPLE=value tools command --rm$' "$calls"
     else grep -Eq ' --no-deps browser test-file$' "$calls"; fi
     if [[ $owned_case == success ]]; then
@@ -179,8 +169,8 @@ CALLS="$test_root/admission.calls" PATH="$test_root/admission-bin:$PATH" \
   '
 grep -Fq 'nmr-app unix:///selected.sock engine-id /test/receipts unset --no-print-directory -C /test/api integration/dev-local/up' "$test_root/admission.calls"
 
-mkdir -p "$test_root/status-api/tools"
-cat >"$test_root/status-api/tools/dkr" <<'DKR'
+mkdir -p "$test_root/status-api/tools/host"
+cat >"$test_root/status-api/tools/host/dkr" <<'DKR'
 #!/usr/bin/env bash
 set -eu
 [[ $1 == --coordinator-status ]]
@@ -195,7 +185,7 @@ case $STATUS_CASE in
   unavailable) exit 2 ;;
 esac
 DKR
-chmod +x "$test_root/status-api/tools/dkr"
+chmod +x "$test_root/status-api/tools/host/dkr"
 sed -n '/^api_retired() {$/,/^}$/p' "$repo_root/tests/system/rehearse-signed-job-lifecycle.sh" >"$test_root/api-retired"
 for status_case in retired unresolved wrong_contract false_count malformed unavailable; do
   set +e

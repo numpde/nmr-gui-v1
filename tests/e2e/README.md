@@ -40,17 +40,18 @@ git submodule update --init -- upstream/nmr-api
 ```
 
 Prepare that API revision's runtime prerequisites through its maintained
-acquisition targets. The harness builds its normal runtime image, calls its
-`tools/host/disposable_api.py`, and executes the returned setup/disposal manifest.
-It does not rewrite API source or manufacture replacement commits. The isolated
-gateway uses the helper's canonical HTTPS origin; Chromium maps that hostname to
-the Docker gateway because `.localhost` otherwise resolves to browser loopback.
+acquisition targets. The harness builds its normal runtime image and calls the
+API's `integration/fixture` Make targets for setup and disposal.
+It does not rewrite API source or manufacture replacement commits. The GUI
+configures the isolated gateway's HTTPS origin and passes its authority to the
+API fixture. Chromium maps that hostname to the Docker gateway because
+`.localhost` otherwise resolves to browser loopback.
 
 To qualify a different committed API revision, pass
 `CANDIDATE_API_REVISION=<revision> NMR_API_REPO=<path>` to the signed target.
-A clean matching checkout is used directly; otherwise the harness creates a
-clean detached worktree. Its runtime prerequisites must be prepared before the
-build. Native Project invitations require explicit candidate selection.
+The selected checkout must be clean and at that revision. Its runtime
+prerequisites must be prepared before the build. Native Project invitations
+require explicit candidate selection.
 
 API source must remain available until all participants stop and the API-owned
 state disposer completes. Failed retirement retains the temporary workspace and

@@ -140,8 +140,8 @@ tests/signed-upload-lifecycle:
 _tests/signed-invitation-projects: SIGNED_LIFECYCLE_SCENARIO = invitations
 _tests/signed-job-lifecycle: SIGNED_LIFECYCLE_SCENARIO = job
 _tests/signed-upload-lifecycle: SIGNED_LIFECYCLE_SCENARIO = upload
-_tests/signed-job-lifecycle _tests/signed-upload-lifecycle _tests/signed-invitation-projects: private export NMR_API_CANDIDATE_REVISION := $(value CANDIDATE_API_REVISION)
-_tests/signed-job-lifecycle _tests/signed-upload-lifecycle _tests/signed-invitation-projects: private export NMR_API_CANDIDATE_REPOSITORY := $(NMR_API_REPO)
+_tests/signed-job-lifecycle _tests/signed-upload-lifecycle _tests/signed-invitation-projects _dev/api: private export NMR_API_CANDIDATE_REVISION := $(value CANDIDATE_API_REVISION)
+_tests/signed-job-lifecycle _tests/signed-upload-lifecycle _tests/signed-invitation-projects _dev/api: private export NMR_API_CANDIDATE_REPOSITORY := $(NMR_API_REPO)
 _tests/signed-job-lifecycle _tests/signed-upload-lifecycle _tests/signed-invitation-projects: guard-docker-base-images/browser-present
 	@if [ "$(origin CANDIDATE_API_REVISION)" != undefined ]; then \
 		if [ "$(origin CANDIDATE_API_REVISION)" != 'command line' ] || [ -z "$$NMR_API_CANDIDATE_REVISION" ]; then \
@@ -265,5 +265,8 @@ dev/api:
 	$(call RUN_WITH_LOCAL_DOCKER_ENDPOINT,_dev/api)
 
 _dev/api: guard-docker-base-images/nginx-present
+	@if [ "$(origin CANDIDATE_API_REVISION)" != undefined ] && { [ "$(origin CANDIDATE_API_REVISION)" != 'command line' ] || [ -z "$$NMR_API_CANDIDATE_REVISION" ]; }; then \
+		printf '%s\n' 'CANDIDATE_API_REVISION must be a nonempty Make command-line assignment.' >&2; exit 2; \
+	fi
 	DOCKER_BASE_IMAGE_NGINX='$(DOCKER_BASE_IMAGE_NGINX)' \
 		tests/system/rehearse-signed-job-lifecycle.sh api

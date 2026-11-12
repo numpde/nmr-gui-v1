@@ -45,7 +45,6 @@ status=0
 network_create_attempted=0
 network_id=
 api_cleanup_required=0
-api_worktree=
 browser_cleanup_required=0
 
 api_make() {
@@ -61,7 +60,7 @@ api_retired() {
     NMR_API_EXPECTED_DOCKER_ENDPOINT="$selected_docker_host" \
     NMR_API_EXPECTED_DOCKER_ID="$selected_docker_id" \
     NMR_API_HELPER_RECEIPTS_DIR="$api_helper_receipts" \
-    bash "$api_repo/tools/dkr" --coordinator-status)" || return 1
+    bash "$api_repo/tools/host/dkr" --coordinator-status)" || return 1
   printf '%s\n' "$api_status" | python3 -I -B -c '
 import json, sys
 try:
@@ -73,14 +72,19 @@ except (ValueError, AssertionError):
 '
 }
 
-api_manifest() {
+api_tools() {
   DOCKER_HOST="$selected_docker_host" TMPDIR="$oneoff_receipts" \
-    python3 -I -B "$repo_root/tests/system/disposable-api-compose.py" \
-      "$temporary/api/manifest.json" "$@"
+    bash "$repo_root/docker/operations/owned-compose.sh" \
+      --project-directory "$api_repo/compose" --env-file /dev/null \
+      -p "$api_project" -f "$temporary/api/compose.json" --profile '*' "$@"
 }
 
-api_tools() {
-  api_manifest compose "$@"
+api_fixture() {
+  operation=$1
+  shift
+  api_make "integration/fixture/$operation" \
+    "FIXTURE_RUN_DIRECTORY=$temporary" "FIXTURE_COMPOSE_PROJECT=$api_project" \
+    "FIXTURE_RUN_ID=$run_id" "$@"
 }
 
 lifecycle_compose() {
@@ -130,16 +134,14 @@ cleanup() {
     else
       lifecycle_compose logs gateway web >&2 || true
     fi
-    if [ "$api_cleanup_required" -eq 1 ]; then api_manifest compose logs --tail 80 public-api provider-api >&2 || true; fi
+    if [ "$api_cleanup_required" -eq 1 ]; then api_tools logs --tail 80 public-api provider-api >&2 || true; fi
   fi
   if [ "$retired" -eq 1 ] && [ "$browser_cleanup_required" -eq 1 ]; then
     lifecycle_compose down --remove-orphans >/dev/null 2>&1 || retired=0
     DOCKER_HOST="$selected_docker_host" bash "$repo_root/docker/operations/assert-compose-project-retired.sh" "$browser_project" || retired=0
   fi
   if [ "$retired" -eq 1 ] && [ "$api_cleanup_required" -eq 1 ]; then
-    api_manifest compose stop >/dev/null 2>&1 || retired=0
-    if [ "$retired" -eq 1 ]; then api_manifest dispose >/dev/null 2>&1 || retired=0; fi
-    if [ "$retired" -eq 1 ]; then api_manifest compose down --volumes --remove-orphans >/dev/null 2>&1 || retired=0; fi
+    api_fixture down >/dev/null 2>&1 || retired=0
     if ! api_retired; then
       printf '%s\n' "API helper retirement is unconfirmed: $api_helper_receipts" >&2
       retired=0
@@ -155,17 +157,6 @@ cleanup() {
     fi
   fi
   if [ "$retired" -eq 1 ]; then
-    if [ -n "${api_worktree:-}" ]; then
-      # A failed add may never register the reserved path. Consult Git before
-      # removing it; an unreadable registry leaves recovery evidence intact.
-      if worktrees="$(git -C "$candidate_repository" worktree list --porcelain)"; then
-        if printf '%s\n' "$worktrees" | grep -Fxq "worktree $api_worktree"; then
-          git -C "$candidate_repository" worktree remove --force "$api_worktree" || status=1
-        fi
-      else
-        status=1
-      fi
-    fi
     if [ "$status" -eq 0 ] && [ -n "$temporary" ]; then rm -rf "$temporary" || status=1; fi
   else
     status=1
@@ -208,20 +199,7 @@ mkdir -p "$tls_dir" "$credential_fixture_dir"
 if [ -n "${NMR_API_CANDIDATE_REVISION:-}" ]; then
   candidate_repository="${NMR_API_CANDIDATE_REPOSITORY:?Candidate API repository is required}"
   api_commit="$(git -C "$candidate_repository" rev-parse --verify --end-of-options "$NMR_API_CANDIDATE_REVISION^{commit}")"
-  if [ "$(git -C "$candidate_repository" rev-parse HEAD)" = "$api_commit" ] && \
-    [ -z "$(git -C "$candidate_repository" status --porcelain)" ]; then
-    api_repo="$(CDPATH= cd -- "$candidate_repository" && pwd)"
-  else
-    api_worktree="$temporary/api-source"
-    git -C "$candidate_repository" worktree add --quiet --detach "$api_worktree" "$api_commit"
-    # Reuse only prepared public wheels. The API build validates them against
-    # this candidate's locks; source and private deployment state stay separate.
-    if [ -d "$candidate_repository/.cache/dependency-wheels/runtime" ]; then
-      mkdir -p "$api_worktree/.cache/dependency-wheels"
-      cp -a "$candidate_repository/.cache/dependency-wheels/runtime" "$api_worktree/.cache/dependency-wheels/runtime"
-    fi
-    api_repo="$api_worktree"
-  fi
+  api_repo="$(CDPATH= cd -- "$candidate_repository" && pwd)"
   api_commit="$(python3 -I -B "$repo_root/docker/operations/api-source.py" candidate --repository "$api_repo" --revision "$api_commit")"
   api_input=candidate
 else
@@ -263,13 +241,15 @@ gateway_container="$(lifecycle_compose ps --quiet gateway)"
 proxy_ipv4="$(DOCKER_HOST="$selected_docker_host" docker container inspect \
   --format "{{(index .NetworkSettings.Networks \"$network\").IPAddress}}" \
   "$gateway_container")"
-python3 -I -B "$api_repo/tools/host/disposable_api.py" \
-  --run-root "$temporary" --project "$api_project" --run-id "$run_id" \
-  --api-network "$network" --traefik-ip "$proxy_ipv4" \
-  --api-image "$api_image" --postgres-image "$postgres_image" \
-  --host-bind-user "$host_bind_user" >"$temporary/api-manifest.json"
+NMR_API_EDGE_NETWORK="$network" NMR_API_EDGE_TRAEFIK_IPV4="$proxy_ipv4" \
+NMR_API_CANONICAL_AUTHORITY="$authority" \
+api_fixture check "FIXTURE_API_IMAGE_ID=$api_image" \
+  "FIXTURE_POSTGRES_IMAGE_ID=$postgres_image" "FIXTURE_HOST_UID_GID=$host_bind_user"
 api_cleanup_required=1
-api_manifest setup
+NMR_API_EDGE_NETWORK="$network" NMR_API_EDGE_TRAEFIK_IPV4="$proxy_ipv4" \
+NMR_API_CANONICAL_AUTHORITY="$authority" \
+api_fixture up "FIXTURE_API_IMAGE_ID=$api_image" \
+  "FIXTURE_POSTGRES_IMAGE_ID=$postgres_image" "FIXTURE_HOST_UID_GID=$host_bind_user"
 if [ "$api_only" -eq 1 ]; then
   printf '%s\n' \
     "Disposable API ready: $origin/v1/" \
