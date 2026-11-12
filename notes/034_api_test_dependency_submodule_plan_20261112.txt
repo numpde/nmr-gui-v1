@@ -3,7 +3,7 @@ Replace the bundled API with a pinned submodule — 2026-11-12
 
 Shared dependency and its two consumers
 ---------------------------------------
-Place the optional API source dependency at dependencies/nmr-api. One gitlink
+Place the optional API source dependency at upstream/nmr-api. One gitlink
 pins the API revision for both consumers:
 - Signed integration tests use its disposable helper, runtime build and
   supported fixture tools to exercise the GUI against that API.
@@ -36,9 +36,9 @@ Use the existing owned-compose receipts and endpoint admission for those effects
 
 1. Add the submodule and consume its disposable setup
 ----------------------------------------------------
-Add the API repository at dependencies/nmr-api with a credential-free
-URL in .gitmodules. Admit .gitmodules and dependencies/ in the repository's
-root inventory, classifying dependencies/ as optional external source. Keep the
+Add the API repository at upstream/nmr-api with a credential-free
+URL in .gitmodules. Admit .gitmodules and upstream/ in the repository's
+root inventory, classifying upstream/ as optional external source. Keep the
 reviewed read-only mounts narrow: do not mount the whole dependency into public
 repository-check containers merely to satisfy the old root-mount inventory. Select a committed, fetchable API revision exposing
 tools/host/disposable_api.py and its documented host-bind-user and cleanup
@@ -60,7 +60,7 @@ Do not silently execute a different checkout or fetch during a test run.
 
 Initialization is explicit:
 
-    git submodule update --init -- dependencies/nmr-api
+    git submodule update --init -- upstream/nmr-api
 
 Prepare the API image using the submodule's normal make run/build entrypoint.
 Use that API revision's declared PostgreSQL image and resolve prepared images
@@ -130,7 +130,7 @@ snapshots and generated client together.
 
 The ordinary dependency-update workflow is:
 1. Fetch the desired API revision explicitly and check out that commit in
-   dependencies/nmr-api; stage its gitlink with git add dependencies/nmr-api.
+   upstream/nmr-api; stage its gitlink with git add upstream/nmr-api.
 2. Run make api-contract/update-from-api-repo. Change this existing target to
    use the staged submodule pin, never an implicit sibling HEAD. Update help to
    describe that input; NMR_API_REPO remains an explicit candidate-test input.
@@ -161,7 +161,7 @@ package-lock workspace fixtures, composition-aware repository checks, root help,
 tests/e2e/README.md and note 011. Replace tests/api-fixture/check with
 tests/api-source/check. Keep actual API-dependent checks out of public repository
 checks; use synthetic temporary Git repositories for source-admission tests.
-Keep dependencies/nmr-api out of GUI build contexts and application/test source
+Keep upstream/nmr-api out of GUI build contexts and application/test source
 walks. Check its declaration and pin at the source-dependency boundary instead.
 Contract maintenance may read the selected schemas on the host and stage them
 for the existing generator; it needs no broad private-source container mount.
@@ -286,7 +286,7 @@ In parallel, delegate bounded work on:
 
 The API helper's documented interface is the runtime contract; do not invent a
 replacement setup interface. Coordinate the small shared pin-resolution code,
-configuration.mk, dependencies/ admission, root help and repository checks
+configuration.mk, upstream/ admission, root help and repository checks
 through one editor. Separate
 Make modules permit independent contract-update work without concurrent edits
 to the runtime harness.
