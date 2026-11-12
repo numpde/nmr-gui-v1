@@ -1,7 +1,9 @@
 #!/bin/sh
 set -eu
 
+api_only=0
 case "${1:-job}" in
+  api) api_only=1 ;;
   job)
     browser_test=tests/e2e/signed-job-lifecycle.test.mjs
     browser_overlay=tests.signed-job-browser.yml
@@ -14,7 +16,7 @@ case "${1:-job}" in
     browser_test=tests/e2e/signed-upload-lifecycle.test.mjs
     browser_overlay=tests.signed-upload-browser.yml
     ;;
-  *) printf '%s\n' "Lifecycle proof must select job, upload, or invitations." >&2; exit 2 ;;
+  *) printf '%s\n' "Lifecycle proof must select api, job, upload, or invitations." >&2; exit 2 ;;
 esac
 
 repo_root="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
@@ -26,7 +28,7 @@ selected_docker_host="${DOCKER_HOST:?A pinned Docker endpoint is required}"
 unset DOCKER_CONTEXT DOCKER_HOST DOCKER_TLS_VERIFY DOCKER_CERT_PATH
 production_changes="$(git -C "$repo_root" status --porcelain -- \
   app api-contract docker/containers/shared docker/containers/web)"
-if [ -n "$production_changes" ]; then
+if [ "$api_only" -eq 0 ] && [ -n "$production_changes" ]; then
   printf '%s\n' "The signed lifecycle requires committed GUI production inputs:" >&2
   printf '%s\n' "$production_changes" >&2
   exit 2
@@ -82,6 +84,15 @@ api_tools() {
 }
 
 lifecycle_compose() {
+  if [ "$api_only" -eq 1 ]; then
+    NMR_SIGNED_JOB_LIFECYCLE_NETWORK="$network" \
+    NMR_SIGNED_JOB_LIFECYCLE_CERTIFICATE="$tls_dir/tls.crt" \
+    NMR_SIGNED_JOB_LIFECYCLE_PRIVATE_KEY="$tls_dir/tls.key" \
+    DOCKER_HOST="$selected_docker_host" TMPDIR="$oneoff_receipts" \
+      bash "$repo_root/docker/operations/owned-compose.sh" -p "$browser_project" \
+        -f "$repo_root/docker/compose/dev.disposable-api.yml" "$@"
+    return
+  fi
   NMR_SIGNED_JOB_LIFECYCLE_NETWORK="$network" \
   NMR_SIGNED_JOB_LIFECYCLE_ORIGIN="$origin" \
   NMR_SIGNED_JOB_LIFECYCLE_CERTIFICATE="$tls_dir/tls.crt" \
@@ -113,8 +124,12 @@ cleanup() {
     printf '%s\n' "API helper retirement is unconfirmed: $api_helper_receipts" >&2
     retired=0
   fi
-  if [ "$body_status" -ne 0 ] && [ "$browser_cleanup_required" -eq 1 ]; then
-    lifecycle_compose logs gateway web >&2 || true
+  if [ "$body_status" -ne 0 ] && [ "$body_status" -ne 130 ] && [ "$body_status" -ne 143 ] && [ "$browser_cleanup_required" -eq 1 ]; then
+    if [ "$api_only" -eq 1 ]; then
+      lifecycle_compose logs --tail 80 gateway >&2 || true
+    else
+      lifecycle_compose logs gateway web >&2 || true
+    fi
     if [ "$api_cleanup_required" -eq 1 ]; then api_manifest compose logs --tail 80 public-api provider-api >&2 || true; fi
   fi
   if [ "$retired" -eq 1 ] && [ "$browser_cleanup_required" -eq 1 ]; then
@@ -255,6 +270,16 @@ python3 -I -B "$api_repo/tools/host/disposable_api.py" \
   --host-bind-user "$host_bind_user" >"$temporary/api-manifest.json"
 api_cleanup_required=1
 api_manifest setup
+if [ "$api_only" -eq 1 ]; then
+  printf '%s\n' \
+    "Disposable API ready: $origin/v1/" \
+    "TLS certificate: $tls_dir/tls.crt" \
+    "Client credentials: $temporary/api/actors/users/acceptance-client" \
+    "Provider credentials: $temporary/api/actors/providers" \
+    'Listening on 127.0.0.1:8443. Stop with Ctrl-C to remove this disposable environment.'
+  # Wait in the shell so signals reach the existing cleanup owner promptly.
+  while :; do sleep 1 & wait "$!"; done
+fi
 # Scenario data is created through API tools; deployment setup stays API-owned.
 api_tools run --rm --no-deps -T actor-issuer nmr_api.entrypoints.user_credential_artifacts \
   --profile dev-local --user-id demo --users-dir /actors/users

@@ -258,3 +258,12 @@ _tests/depiction-references/update: guard-docker-base-images/browser-present _we
 
 tests/image-cleanup:
 	@python3 -I -B -m unittest discover -s tests/integration -p 'test*image*.py' -v
+
+# Foreground manual API lane shares the browser harness's setup and retirement.
+.PHONY: dev/api _dev/api
+dev/api:
+	$(call RUN_WITH_LOCAL_DOCKER_ENDPOINT,_dev/api)
+
+_dev/api: guard-docker-base-images/nginx-present
+	DOCKER_BASE_IMAGE_NGINX='$(DOCKER_BASE_IMAGE_NGINX)' \
+		tests/system/rehearse-signed-job-lifecycle.sh api

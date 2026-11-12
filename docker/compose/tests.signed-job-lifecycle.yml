@@ -19,6 +19,12 @@ services:
       NMR_API_ORIGIN: "${NMR_SIGNED_JOB_LIFECYCLE_ORIGIN:?missing_NMR_SIGNED_JOB_LIFECYCLE_ORIGIN}"
     volumes:
       - type: bind
+        source: ../operations/signed-job-lifecycle-web-location.conf
+        target: /run/nmr-lifecycle/root-location.conf
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
         source: ../operations/signed-job-lifecycle-gateway.conf
         target: /runtime/nginx.conf.template
         read_only: true

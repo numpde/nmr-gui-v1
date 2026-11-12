@@ -789,6 +789,7 @@ describe("repository shape", () => {
       "browser.shared.yml",
       "dev-local.up.yml",
       "dev.base.yml",
+      "dev.disposable-api.yml",
       "dev.solo.up.yml",
       "dev.up.yml",
       "npm-deps.build-from-package-lock.yml",
@@ -829,6 +830,7 @@ describe("repository shape", () => {
     expect(listDir("docker/operations")).toEqual([
       "api-source.py",
       "assert-compose-project-retired.sh",
+      "disposable-api-root-location.conf",
       "host-output-identity.py",
       "image-tag-publication.sh",
       "image_cleanup.py",
@@ -845,6 +847,7 @@ describe("repository shape", () => {
       "requirements.host.lock",
       "run-owned-container.sh",
       "signed-job-lifecycle-gateway.conf",
+      "signed-job-lifecycle-web-location.conf",
       "supervise-compose-service.py",
       "with-local-docker-lock.py"
     ]);
@@ -1754,7 +1757,12 @@ describe("repository shape", () => {
       const compose = readRepoFile(relativePath);
       if (relativePath === "docker/compose/shared-edge.yml") {
         expect(compose).toContain('name: "${NMR_GUI_EDGE_NETWORK}"');
-      } else if (relativePath === "docker/compose/tests.signed-job-lifecycle.yml") {
+      } else if (
+        [
+          "docker/compose/tests.signed-job-lifecycle.yml",
+          "docker/compose/dev.disposable-api.yml"
+        ].includes(relativePath)
+      ) {
         expect(compose).toContain(
           'name: "${NMR_SIGNED_JOB_LIFECYCLE_NETWORK:?missing_NMR_SIGNED_JOB_LIFECYCLE_NETWORK}"'
         );

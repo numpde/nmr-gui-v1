@@ -62,10 +62,12 @@ guard-non-root-host-writes:
 		exit 2; \
 	esac
 
+.PHONY: guard-docker-base-images/nginx-present
+guard-docker-base-images/nginx-present: DOCKER_BASE_IMAGES_REQUIRED = $(DOCKER_BASE_IMAGE_NGINX)
 guard-docker-base-images/npm-deps-present: DOCKER_BASE_IMAGES_REQUIRED = $(DOCKER_BASE_IMAGES_NPM_DEPS)
 guard-docker-base-images/web-present: DOCKER_BASE_IMAGES_REQUIRED = $(DOCKER_BASE_IMAGES_WEB)
 guard-docker-base-images/browser-present: DOCKER_BASE_IMAGES_REQUIRED = $(DOCKER_BASE_IMAGES_BROWSER)
-guard-docker-base-images/npm-deps-present guard-docker-base-images/web-present guard-docker-base-images/browser-present:
+guard-docker-base-images/npm-deps-present guard-docker-base-images/web-present guard-docker-base-images/browser-present guard-docker-base-images/nginx-present:
 	@# Keep image guards lane-scoped; only this shared recipe owns the probe.
 	@missing=0; \
 	for image in $(DOCKER_BASE_IMAGES_REQUIRED); do \

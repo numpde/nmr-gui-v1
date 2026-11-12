@@ -24,6 +24,7 @@ help:
 		'  Docker commands require DOCKER_CONTEXT=<local-context>.' \
 		'' \
 		'Development:' \
+		'  make dev/api                                 Run only the disposable API and loopback TLS gateway; Ctrl-C cleans up.' \
 		'  make dev/solo/up NMR_API_ORIGIN=https://...  Run Vite in the foreground on loopback; the default host port is 5177.' \
 		'  make dev/solo/down                           Stop the loopback runtime.' \
 		'  make dev/up NMR_API_ORIGIN=https://... NMR_GUI_EDGE_NETWORK=...' \
