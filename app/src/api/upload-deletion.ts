@@ -39,11 +39,11 @@ export async function runUploadDeletion(request: SignedDeleteRequest & Readonly<
       ...(result.problem.code === "project_purge_in_progress" ? { retry: "blocked" as const } : {}),
       message: `Upload deletion was rejected. ${explanation}` };
   }
-  const message = result.kind === "problem" && isVerifiedProblemResponse(result) &&
-    result.httpStatus === 404 && result.problem.code === "resource_not_found"
-    ? UNCONFIRMED_DELETION_STOP_RETRY_MESSAGE
-    : UPLOAD_DELETION_UNCONFIRMED_MESSAGE;
+  const unavailableUpload = result.kind === "problem" && isVerifiedProblemResponse(result) &&
+    result.httpStatus === 404 && result.problem.code === "resource_not_found";
+  const message = unavailableUpload ? UNCONFIRMED_DELETION_STOP_RETRY_MESSAGE : UPLOAD_DELETION_UNCONFIRMED_MESSAGE;
   return { status: "unconfirmed",
+    ...(unavailableUpload ? { retry: "blocked" as const } : {}),
     ...(result.kind === "timeout" || result.kind === "network-error" ? { transportCause: result.kind } : {}),
     ...(httpStatus === undefined ? {} : { httpStatus }),
     ...(result.kind === "problem" ? { evidence: problemResponseEvidence(result) } : {}),

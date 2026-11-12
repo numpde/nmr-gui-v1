@@ -47,16 +47,18 @@ export async function qualifyUploadDeletion({ page, origin, jobRef, refs }) {
     await recovery.getByRole("button", { name: "Retry deletion", exact: true }).waitFor();
     assert.equal(deleteCount, 1, "Refreshing a missing Upload must not replay DELETE.");
     await deletionResponse(refs[0], 404, () => recovery.getByRole("button", { name: "Retry deletion", exact: true }).click());
-    const missing = notifications.getByText(`Upload ${refs[0]}: Deletion is unconfirmed. This Upload is missing, already deleted, or unavailable to this user.`, { exact: false });
+    const missing = notifications.getByText(`Upload ${refs[0]}: We can’t confirm whether deletion succeeded: the item may already be deleted or unavailable. Stop retrying this deletion.`, { exact: false });
     await missing.waitFor();
     assert.match(await missing.innerText(), /The requested resource was not found or is not available to your account/);
     assert.equal(deleteCount, 2);
+    assert.equal(await recovery.getByRole("button", { name: "Retry deletion", exact: true }).isDisabled(), true);
     assert.equal(await notifications.getByText(`Upload ${refs[0]}: Deleted.`, { exact: true }).count(), 0);
     await recovery.getByRole("button", { name: "Deletion recovery", exact: true }).click();
     await recovery.getByText("Forgetting recovery stops tracking this attempt. It does not undo deletion.", { exact: true }).waitFor();
     console.log("Lost Upload deletion screen:", await recovery.innerText());
     await recovery.getByRole("button", { name: "Forget recovery", exact: true }).click();
     await recovery.waitFor({ state: "detached" });
+    assert.equal(deleteCount, 2, "Forgetting unavailable deletion recovery must not send another DELETE.");
   } finally { page.off("request", count); }
 
   const details = page.getByRole("region", { name: "Job details", exact: true });

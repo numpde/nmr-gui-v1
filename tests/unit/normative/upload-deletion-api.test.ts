@@ -55,10 +55,10 @@ it("explains verified attachment conflicts without pretending to detach Jobs", a
   expect(result.message).toContain(body.detail);
 });
 
-it("does not turn missing or inaccessible Uploads into confirmed deletion", async () => {
+it("blocks retries for missing or inaccessible Uploads without confirming deletion", async () => {
   const fetch = vi.fn(async () => problem(404));
   const result = await runUploadDeletion(request, fetch);
-  expect(result).toMatchObject({ status: "unconfirmed", httpStatus: 404 });
+  expect(result).toMatchObject({ status: "unconfirmed", httpStatus: 404, retry: "blocked" });
   if (result.status !== "unconfirmed") throw new Error("Expected unconfirmed deletion.");
   expect(result.message).toContain("can’t confirm whether deletion succeeded");
   expect(result.message).toContain("may already be deleted or unavailable");
@@ -71,6 +71,7 @@ it.each([404, 409])("does not infer an Upload condition from an unverified HTTP 
   expect(result).toMatchObject({ status: "unconfirmed" });
   if (result.status === "committed") throw new Error("Unexpected deletion.");
   expect(result.message).not.toMatch(/attached|missing|unavailable to this user/);
+  expect(result).not.toHaveProperty("retry");
 });
 
 it("preserves uncertainty and the verified disclosed cause without status-based guesses", async () => {
