@@ -1,9 +1,9 @@
-"""Fixed dependency policy, copied byte-for-byte into API and GUI test suites.
+"""Fixed dependency policy, with the same version table in API and GUI test suites.
 
 The table below owns expected versions. Dockerfiles, Make and package metadata
 are checked against it; tests never fetch versions or rewrite those inputs.
-Update both copies together. Each suite reads only its own checkout, so equality
-of the two copies is a release review check, not a claim made by this test.
+Update both version tables together. Each suite reads only its own checkout;
+its source readers follow that repository's maintained layout.
 
 Python's Debian image serves wheel-based API lanes; Alpine serves lightweight
 checks and the GUI proxy. Node uses Debian in both repos so its binary also runs
@@ -72,6 +72,22 @@ class DependencyVersionTests(unittest.TestCase):
     def text(self, path):
         return (self.root / path).read_text(encoding="utf-8")
 
+    def make_sources(self):
+        entrypoint = self.root / "Makefile"
+        if self.api:
+            return [entrypoint]
+        # GUI modules use this single literal include form, without nested includes.
+        modules = re.findall(
+            r"(?m)^include \$\(NMR_GUI_MAKE_ROOT\)(docker/operations/make/[a-z-]+\.mk)$",
+            entrypoint.read_text(),
+        )
+        directives = re.findall(r"(?m)^[\t ]*(?:-?include|sinclude)\b", entrypoint.read_text())
+        self.assertEqual(len(modules), len(directives), "Unsupported GUI Make include form")
+        paths = [self.root / module for module in modules]
+        for path in paths:
+            self.assertIsNone(re.search(r"(?m)^[\t ]*(?:-?include|sinclude)\b", path.read_text()))
+        return [entrypoint, *paths]
+
     def test_base_image_declarations(self):
         if self.api:
             expected = {
@@ -109,7 +125,7 @@ class DependencyVersionTests(unittest.TestCase):
                 "DOCKER_BASE_IMAGE_NGINX": IMAGES["nginx"],
                 "DOCKER_BASE_IMAGE_PLAYWRIGHT": IMAGES["playwright"],
             }
-            actual = re.findall(r"(?m)^(DOCKER_BASE_IMAGE_[A-Z_]+)\s*=\s*(\S+)\s*$", self.text("Makefile"))
+            actual = re.findall(r"(?m)^(DOCKER_BASE_IMAGE_[A-Z_]+)\s*=\s*(\S+)\s*$", "\n".join(path.read_text() for path in self.make_sources()))
             self.assertEqual(
                 len(expected),
                 len(actual),
@@ -125,7 +141,7 @@ class DependencyVersionTests(unittest.TestCase):
         # Include Compose anchors and Dockerfile frontend pins as well as FROM.
         # Repository-owned image variables and stage wiring have separate suite checks.
         directories = ("containers", "compose", "repository_checks/dependency_lock") if self.api else ("docker",)
-        paths = [self.root / "Makefile"]
+        paths = self.make_sources()
         for directory in directories:
             paths.extend(
                 p for p in (self.root / directory).rglob("*")

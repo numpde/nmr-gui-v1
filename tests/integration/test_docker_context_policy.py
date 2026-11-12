@@ -27,7 +27,7 @@ class DockerContextPolicyTests(unittest.TestCase):
             *sorted(
                 path
                 for path in (REPO_ROOT / "docker").rglob("*")
-                if path.suffix in {".py", ".sh", ".yml", ".yaml"}
+                if path.suffix in {".py", ".sh", ".yml", ".yaml", ".mk"}
             ),
         ]
         for path in runtime_files:

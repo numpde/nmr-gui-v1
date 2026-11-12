@@ -30,6 +30,35 @@ function readRepoFile(relativePath: string): string {
   return readFileSync(repoPath(relativePath), "utf8");
 }
 
+// The entrypoint has one explicit include form; this reader expands only that
+// composition so the existing recipe and guard assertions inspect their owners.
+const makeModuleInclude = /^include \$\(NMR_GUI_MAKE_ROOT\)(docker\/operations\/make\/[a-z-]+\.mk)$/gm;
+
+function makeModulePaths(entrypoint: string): string[] {
+  const modules = Array.from(entrypoint.matchAll(makeModuleInclude), (match) =>
+    match[0].slice("include $(NMR_GUI_MAKE_ROOT)".length)
+  );
+  const directives = entrypoint.split("\n").filter((line) =>
+    /^[\t ]*(?:-?include|sinclude)\b/.test(line)
+  );
+  if (modules.length !== directives.length) {
+    throw new Error("Make includes must use the explicit root module form.");
+  }
+  return modules;
+}
+
+function makeSourcePaths(): string[] {
+  return ["Makefile", ...makeModulePaths(readRepoFile("Makefile"))];
+}
+
+function readMakefile(): string {
+  const entrypoint = readRepoFile("Makefile");
+  makeModulePaths(entrypoint);
+  return entrypoint.replace(
+    makeModuleInclude, (_line, modulePath: string) => readRepoFile(modulePath)
+  );
+}
+
 function walk(relativePath = ""): string[] {
   const absolutePath = repoPath(relativePath);
   if (!existsSync(absolutePath)) {
@@ -644,6 +673,27 @@ function reviewedTopLevelEntries(): string[] {
 }
 
 describe("repository shape", () => {
+  it("checks every explicitly included Make module from the root entrypoint", () => {
+    const rootMakefile = readRepoFile("Makefile");
+    expect(rootMakefile).toContain(
+      "override NMR_GUI_MAKE_ROOT := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))"
+    );
+    const modulePaths = makeSourcePaths().slice(1);
+    expect(modulePaths.length).toBeGreaterThan(0);
+    expect(new Set(modulePaths).size).toBe(modulePaths.length);
+    expect([...modulePaths].sort()).toEqual(walk("docker/operations/make"));
+    for (const directive of [
+      " include hidden.mk", "\tinclude hidden.mk", "-include hidden.mk", "sinclude hidden.mk"
+    ]) {
+      expect(() => makeModulePaths(rootMakefile + "\n" + directive)).toThrow(
+        "Make includes must use the explicit root module form."
+      );
+    }
+    for (const modulePath of modulePaths) {
+      expect(readRepoFile(modulePath)).not.toMatch(/^[\t ]*(?:-?include|sinclude)\b/m);
+    }
+  });
+
   it("keeps the top-level project tree reviewed", () => {
     const allowedTopLevelEntries = reviewedTopLevelEntries();
     expectUniqueValues(allowedTopLevelEntries, "reviewed top-level entries");
@@ -782,6 +832,7 @@ describe("repository shape", () => {
       "image-tag-publication.sh",
       "image_cleanup.py",
       "integration_state.py",
+      "make",
       "molecule-reference-receipt.sh",
       "npm-deps-build-fingerprint.sh",
       "npm-deps-build-inputs.txt",
@@ -1084,7 +1135,7 @@ describe("repository shape", () => {
   });
 
   it("publishes Make commands without fixing their explanatory prose", () => {
-    const makefile = readRepoFile("Makefile");
+    const makefile = readMakefile();
     const documentedTargets = [
       "help",
       "docker/base-images/pull",
@@ -1133,7 +1184,7 @@ describe("repository shape", () => {
   });
 
   it("keeps validation lanes container-owned and complete", () => {
-    const makefile = readRepoFile("Makefile");
+    const makefile = readMakefile();
 
     // Ambient environment must not silently redefine repository defaults.
     expect(makefile).not.toMatch(/^\w[\w./-]*\s*\?=/m);
@@ -1201,7 +1252,7 @@ describe("repository shape", () => {
   });
 
   it("keeps the public integration interface on one-hop adapters", () => {
-    const makefile = readRepoFile("Makefile");
+    const makefile = readMakefile();
     const phonyTargets = makePhonyTargets(makefile);
     const integrationTargets = Array.from(
       makefile.matchAll(/^(integration\/[^:\s]+):/gm),
@@ -1254,7 +1305,7 @@ describe("repository shape", () => {
   });
 
   it("delegates public lifecycle and image mutations through one outer authority", () => {
-    const makefile = readRepoFile("Makefile");
+    const makefile = readMakefile();
     const adapters = new Map([
       [
         "npm-deps/update-package-lock",
@@ -1295,12 +1346,12 @@ describe("repository shape", () => {
   });
 
   it("keeps Docker context selection at the outer integration boundary", () => {
-    const makefile = readRepoFile("Makefile");
+    const makefile = readMakefile();
     expectOuterDockerContextSelection(makefile);
   });
 
   it("rejects Docker context reads outside their exact owners", () => {
-    const makefile = readRepoFile("Makefile");
+    const makefile = readMakefile();
     const mutations = [
       makefile.replace("unexport DOCKER_CONTEXT", ""),
       makefile.replace("DOCKER_CONTEXT=<local-context>", "$${DOCKER_CONTEXT:-}"),
@@ -1327,7 +1378,7 @@ describe("repository shape", () => {
   });
 
   it("keeps admitted and ordinary web builds on one implementation", () => {
-    const makefile = readRepoFile("Makefile");
+    const makefile = readMakefile();
     const publicBuild = makeRecipeLinesForTarget(
       makefile,
       "web/image/build-from-source"
@@ -1380,7 +1431,7 @@ describe("repository shape", () => {
   });
 
   it("keeps dependency publication connected and lockfile replacement atomic", () => {
-    const makefile = readRepoFile("Makefile");
+    const makefile = readMakefile();
     const lockfileUpdate = makeRecipeLinesForTarget(
       makefile,
       "__npm-deps/update-package-lock"
@@ -1612,7 +1663,7 @@ describe("repository shape", () => {
   });
 
   it("keeps repo-checks on explicit read-only project mounts", () => {
-    const makefile = readRepoFile("Makefile");
+    const makefile = readMakefile();
     const repoChecksCompose = readRepoFile("docker/compose/tests.repo-checks.yml");
     const repoChecksService = composeServiceBlock(repoChecksCompose, "repo-checks");
     const mounts = composeBindMounts(repoChecksService);
@@ -1632,7 +1683,7 @@ describe("repository shape", () => {
   });
 
   it("maps host-owned output identities before starting writers", () => {
-    const makefile = readRepoFile("Makefile");
+    const makefile = readMakefile();
     const lanes: Array<[string, string, string]> = [
       ["__npm-deps/update-package-lock", "$$output_dir", "run --build --rm npm-deps-update-package-lock"],
       ["_api-contract/generate", "$(CURDIR)/app/src/generated/nmr-api", "run --rm --no-deps api-contract-generate"],
@@ -1654,7 +1705,7 @@ describe("repository shape", () => {
   });
 
   it("arms cleanup before allocating Make workspaces", () => {
-    const makefile = readRepoFile("Makefile");
+    const makefile = readMakefile();
     expect(makefile.match(/\bmktemp\b/g)).toEqual(["mktemp"]);
     const definitions = Array.from(makefile.matchAll(/^define ([A-Z_]+)$/gm), (match) => match[1] ?? "");
     const blocks = [
@@ -1675,7 +1726,7 @@ describe("repository shape", () => {
   });
 
   it("routes direct one-off Docker runs through their cleanup owner", () => {
-    const makefile = readRepoFile("Makefile");
+    const makefile = readMakefile();
     expect(makefile).toContain("override DOCKER_COMPOSE := bash docker/operations/owned-compose.sh");
     expect(makefile.match(/\bdocker run\b/g)).toEqual(["docker run"]);
     expect(makefile).toContain("docker run --detach");
@@ -1809,7 +1860,7 @@ describe("repository shape", () => {
   });
 
   it("keeps upstream base image refs digest-pinned in Make", () => {
-    const makeVariables = makeSimpleVariables(readRepoFile("Makefile"));
+    const makeVariables = makeSimpleVariables(readMakefile());
     const baseImageVariableNames = [
       "DOCKER_BASE_IMAGE_NGINX",
       "DOCKER_BASE_IMAGE_NODE",
@@ -1890,7 +1941,7 @@ describe("repository shape", () => {
   });
 
   it("keeps Dockerfiles on Make-owned base image args", () => {
-    const makeVariables = makeSimpleVariables(readRepoFile("Makefile"));
+    const makeVariables = makeSimpleVariables(readMakefile());
     const expectedArgsByDockerfile = new Map<string, BaseImageArgMapping[]>([
       [
         "docker/containers/browser-tests/Dockerfile",
@@ -2047,7 +2098,7 @@ describe("repository shape", () => {
       "docker/compose/npm-deps.update-package-lock.yml"
     );
     const npmDepsDockerfile = readRepoFile("docker/containers/npm-deps/Dockerfile");
-    const makefile = readRepoFile("Makefile");
+    const makefile = readMakefile();
     const expectedSharedNpmEgressEnvironment = {
       ALL_PROXY: "http://npm-deps-egress-proxy:8080",
       HOME: "/tmp/npm-home",
@@ -2415,7 +2466,7 @@ describe("repository shape", () => {
     expect(devSoloEnvExample).toContain("NMR_GUI_DEV_HOST_PORT=");
     expect(devSoloEnvExample).not.toContain("NMR_GUI_EDGE_NETWORK=");
 
-    const executableSurface = ["Makefile", ...walk("docker/compose")];
+    const executableSurface = [...makeSourcePaths(), ...walk("docker/compose")];
     for (const relativePath of executableSurface) {
       expect(
         readRepoFile(relativePath),
@@ -2801,7 +2852,7 @@ describe("repository shape", () => {
     );
     expect(compose).not.toContain("api-contract-check-generated:");
 
-    const makefile = readRepoFile("Makefile");
+    const makefile = readMakefile();
     expect(makeLogicalRecipeForTarget(makefile, "api-contract/generate"))
       .toContain("RUN_WITH_NPM_DEPS_IMAGE_LOCK");
     expect(makeLogicalRecipeForTarget(makefile, "api-contract/check-generated"))
@@ -2834,7 +2885,7 @@ describe("repository shape", () => {
     const webDockerfile = readRepoFile("docker/containers/web/Dockerfile");
     expect(webDockerfile).not.toMatch(/api-contract|app\/scripts|COPY tests/);
 
-    const makefile = readRepoFile("Makefile");
+    const makefile = readMakefile();
     for (const target of [
       "dev/up",
       "dev/solo/up",
@@ -2897,7 +2948,7 @@ describe("repository shape", () => {
   });
 
   it("keeps browser proof entrypoints reachable and pinned", () => {
-    const makefile = readRepoFile("Makefile");
+    const makefile = readMakefile();
     const browserProofs = makeLogicalRecipeForTarget(makefile, "_tests/browser");
     expect(browserProofs)
       .toContain("$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/browser/production)");
@@ -2965,7 +3016,7 @@ describe("repository shape", () => {
   });
 
   it("keeps repo-local final image tags owned by Make", () => {
-    const makefile = readRepoFile("Makefile");
+    const makefile = readMakefile();
     const webDockerfile = readRepoFile("docker/containers/web/Dockerfile");
     const finalImageComposeRefs = new Map([
       [
@@ -3025,7 +3076,7 @@ describe("repository shape", () => {
   });
 
   it("stages and admits one coherent API contract candidate before publishing it", () => {
-    const makefile = readRepoFile("Makefile");
+    const makefile = readMakefile();
     const publicUpdateRecipe = makeRecipeLinesForTarget(
       makefile,
       "api-contract/update-from-api-repo"
