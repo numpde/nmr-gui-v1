@@ -1,6 +1,26 @@
 Replace the bundled API with a pinned submodule — 2026-11-12
 ============================================================
 
+Shared dependency and its two consumers
+---------------------------------------
+Place the optional API source dependency at dependencies/nmr-api. One gitlink
+pins the API revision for both consumers:
+- Signed integration tests use its disposable helper, runtime build and
+  supported fixture tools to exercise the GUI against that API.
+- Contract maintenance reads its public OpenAPI and credential schemas to
+  update api-contract/ and the generated browser client in app/src/generated/.
+
+The API owns schema content and disposable deployment configuration. The GUI
+owns the adopted revision, generation of its client and its handwritten product
+behavior. Both consumers use the same default pin; no second test-specific pin
+or revision manifest is introduced.
+
+Ordinary GUI builds and public checks use committed snapshots and generated
+client files. They neither initialize the submodule nor read its working tree.
+The submodule is required only for API integration and deliberate source-contract
+comparison/update. An explicitly requested operation that needs it fails clearly
+when it is unavailable.
+
 First target
 ------------
 Make the signed Job test run against an API started through disposable_api.py
@@ -16,8 +36,11 @@ Use the existing owned-compose receipts and endpoint admission for those effects
 
 1. Add the submodule and consume its disposable setup
 ----------------------------------------------------
-Add the API repository at tests/system/dependencies/nmr-api with a credential-free
-URL in .gitmodules. Select a committed, fetchable API revision exposing
+Add the API repository at dependencies/nmr-api with a credential-free
+URL in .gitmodules. Admit .gitmodules and dependencies/ in the repository's
+root inventory, classifying dependencies/ as optional external source. Keep the
+reviewed read-only mounts narrow: do not mount the whole dependency into public
+repository-check containers merely to satisfy the old root-mount inventory. Select a committed, fetchable API revision exposing
 tools/host/disposable_api.py and its documented host-bind-user and cleanup
 contract. The archived revision and the current helper layout are different;
 do not promise to keep the old pin while calling the newer interface. Adopt the
@@ -37,7 +60,7 @@ Do not silently execute a different checkout or fetch during a test run.
 
 Initialization is explicit:
 
-    git submodule update --init -- tests/system/dependencies/nmr-api
+    git submodule update --init -- dependencies/nmr-api
 
 Prepare the API image using the submodule's normal make run/build entrypoint.
 Use that API revision's declared PostgreSQL image and resolve prepared images
@@ -74,8 +97,8 @@ First milestone: make tests/signed-job-lifecycle passes using this submodule
 helper, cleanup completes, and API source is unchanged. Do not retain a fallback
 to the source-rewriting harness.
 
-2. Close dependency updates and remove the archive
--------------------------------------------------
+2. Wire contract maintenance to the shared pin and remove the archive
+--------------------------------------------------------------------
 Use the existing Make concern owners:
 - Makefile: help only; preserve ordered includes.
 - docker/operations/make/configuration.mk: shared dependency paths/candidate inputs.
@@ -83,8 +106,10 @@ Use the existing Make concern owners:
 - docker/operations/make/api-contract.mk: contract update/generation/admission.
 - docker/operations/publish-api-contract-artifacts.sh: generated-file publication.
 
-Replace api-fixture.py with only the source-selection/checking functionality
-still needed. Default tests execute the pinned checkout directly; they no longer
+Move the source-selection/checking functionality still needed from api-fixture.py
+to docker/operations/api-source.py, because both tests and contract maintenance
+consume it. Keep this helper limited to pin/checkout admission and committed
+source reads; disposable deployment remains owned by the API helper. Default tests execute the pinned checkout directly; they no longer
 need a GUI-owned API source export. Reuse one pin resolver for source admission
 and contract updates, without a duplicate revision manifest or generic loader.
 
@@ -103,6 +128,29 @@ in guard-api-contract-update-worktree while rejecting unrelated modifications.
 The generator must not stage files. The maintainer commits the reviewed pin,
 snapshots and generated client together.
 
+The ordinary dependency-update workflow is:
+1. Fetch the desired API revision explicitly and check out that commit in
+   dependencies/nmr-api; stage its gitlink with git add dependencies/nmr-api.
+2. Run make api-contract/update-from-api-repo. Change this existing target to
+   use the staged submodule pin, never an implicit sibling HEAD. Update help to
+   describe that input; NMR_API_REPO remains an explicit candidate-test input.
+3. Compare the complete supported contract set from that same API commit, then
+   regenerate and review the GUI snapshots and client together. Preserve the
+   supported legacy/current credential schemas rather than silently dropping one.
+4. Run generated-output consistency and relevant consumer tests, qualify the
+   selected API through its disposable setup, and commit the gitlink plus all
+   adopted artifacts together.
+
+Make api-contract/check-from-api-repo compares the default pinned API source
+against GUI snapshots without changing either. Make api-contract/check-generated
+and api-contract/generate continue to use the GUI's committed snapshots and work
+without an initialized API submodule. Neither deployment nor a normal build
+refreshes contracts or advances the pin.
+
+Contract comparison detects source differences; it does not itself establish
+runtime compatibility. Explicit candidate tests may exercise a different API
+revision without changing the default pin or adopted client contracts.
+
 Remove persistent archive staging/checksum handling from api-contract.mk and
 the artifact publisher. Preserve locking, consumer retirement and partial-write
 reporting for generated files. Delete source.tar.gz, receipt.json and their
@@ -113,7 +161,10 @@ package-lock workspace fixtures, composition-aware repository checks, root help,
 tests/e2e/README.md and note 011. Replace tests/api-fixture/check with
 tests/api-source/check. Keep actual API-dependent checks out of public repository
 checks; use synthetic temporary Git repositories for source-admission tests.
-Keep the optional submodule out of GUI build contexts and source inventories.
+Keep dependencies/nmr-api out of GUI build contexts and application/test source
+walks. Check its declaration and pin at the source-dependency boundary instead.
+Contract maintenance may read the selected schemas on the host and stage them
+for the existing generator; it needs no broad private-source container mount.
 
 These edits and the first milestone are one coupled functional migration.
 Do not commit a deliberately broken set of archive consumers or declare the
@@ -126,6 +177,9 @@ Adapt existing focused tests to prove:
 - Missing objects, uninitialized dependencies and conflicted gitlinks fail.
 - Default contract mismatches fail; explicit candidate semantics still work.
 - A changed staged pin blocks publication of the captured candidate.
+- A normal API schema update is read from the selected commit and reaches both
+  the adopted snapshots and generated client through the maintained update path.
+- Generated-client checks/builds work without initializing the submodule.
 - Archive removal preserves the publisher's partial-failure behavior.
 - Manifest setup order and stop/dispose/remove cleanup preserve uncertain state.
 - The harness contains no API source rewriting or synthetic commit creation.
@@ -211,7 +265,7 @@ contents and document how existing clones and deployment checkouts will be
 realigned. Do not force-push, reset operational checkouts or change visibility
 as part of this refactor. Present the concrete history result for approval.
 
-Add a concise root README explaining setup, the optional private test dependency
+Add a concise root README explaining setup, the optional shared API source dependency
 and available checks. Obtain the owner's intended license before adding terms.
 These publication decisions do not block completing the functional migration.
 
@@ -224,14 +278,16 @@ manifest execution, gateway configuration and deletion of source rewriting.
 Its finish line is the existing signed Job scenario and successful cleanup.
 
 In parallel, delegate bounded work on:
-- api-contract.mk and artifact publisher: consume the same recorded pin and
-  retire archive artifacts after the runtime caller moves.
+- Contract-maintenance lane: api-contract.mk and artifact publisher use the same
+  recorded pin; prove one ordinary schema update reaches snapshots and client.
+  Retire archive artifacts after both consumers have moved.
 - Public/private CI handoff from step 4 and its credential prerequisites.
 - Read-only publication inventory from step 5.
 
 The API helper's documented interface is the runtime contract; do not invent a
 replacement setup interface. Coordinate the small shared pin-resolution code,
-configuration.mk, root help and repository checks through one editor. Separate
+configuration.mk, dependencies/ admission, root help and repository checks
+through one editor. Separate
 Make modules permit independent contract-update work without concurrent edits
 to the runtime harness.
 
@@ -252,8 +308,11 @@ Completion report
 -----------------
 Report the selected API revision, local commits, functional test results and
 actual trusted CI result. State publication/history work as pending until done.
-The functional refactor is complete only when both normal dependency updates and
-explicit candidate qualification work through the new source authority.
+The functional refactor is complete when both consumers work: signed tests use
+the pinned disposable helper, and ordinary schema updates flow from that same
+pin into reviewed snapshots and generated client. Explicit candidate tests must
+remain independent of the adopted pin, and normal GUI builds/public checks must
+work with the API submodule uninitialized.
 
 References
 ----------
