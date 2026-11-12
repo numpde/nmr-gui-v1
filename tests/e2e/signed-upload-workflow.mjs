@@ -45,7 +45,8 @@ export async function openUploadWorkspace(page, origin, credentialText) {
 export async function restoreUploadWorkspace(page, origin, credentialText) {
   await installUploadProof(page, origin, credentialText);
   await page.getByRole("button", { name: /^Show projects for / }).waitFor();
-  await page.getByLabel("Use a credential", { exact: true }).waitFor({ state: "detached" });
+  assert.equal(await page.getByLabel("Use a credential", { exact: true }).inputValue(), "",
+    "Restoring a saved credential must leave the import field empty.");
   await selectUploadProject(page);
 }
 
