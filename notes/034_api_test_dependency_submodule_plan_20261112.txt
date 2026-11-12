@@ -12,6 +12,23 @@ Implement the functional migration first. Keep validation focused on changed
 behavior and the maintained gates. Do not build new orchestration or policy
 frameworks. This note authorizes no publication or history rewrite.
 
+Implementation locations after the Makefile split
+-------------------------------------------------
+The concern split is complete. Use its existing owners:
+- Makefile: operator help only; preserve the ordered include composition.
+- docker/operations/make/configuration.mk: shared API paths and candidate inputs.
+- docker/operations/make/api-contract.mk: update, comparison, generation,
+  worktree admission, candidate staging and publication checks.
+- docker/operations/make/verification.mk: source checks, public repository
+  checks and signed-lifecycle target wiring.
+- tests/system/api-test-source.py: committed API source selection/materialization.
+- docker/operations/publish-api-contract-artifacts.sh: generated-file publication.
+
+Keep lifecycle, host-policy and dependency-image modules under their existing
+owners. The submodule migration does not require another Make decomposition.
+Existing composition-aware repository checks already inspect the module bodies;
+update their affected behavioral expectations without restoring root-only reads.
+
 1. Establish the pinned dependency
 ----------------------------------
 Read the commit from the verified existing archive. Add the API repository as
@@ -44,18 +61,18 @@ qualifying a different API commit. Preserve candidate contract-drift semantics
 and the invitation scenario's explicit-candidate requirement. Missing source
 fails with the initialization instruction before API topology creation.
 
-Change the Makefile contract-update path to read the staged gitlink instead of
-sibling HEAD. Capture its commit once; use that commit for every contract read,
+Change the contract-update path in docker/operations/make/api-contract.mk
+to read the staged gitlink instead of sibling HEAD. Capture its commit once; use that commit for every contract read,
 export and generation input. Immediately before publication, recheck the pin
 and existing artifact-state guard. Refuse publication if either changed.
 
-Allow the intended staged gitlink in guard-api-contract-update-worktree while
-continuing to reject unrelated changes. The generator does not stage files or
+In that same module, allow the intended staged gitlink in
+guard-api-contract-update-worktree while rejecting unrelated changes. The generator does not stage files or
 modify the index. A maintainer stages the pin, regenerates, reviews the resulting
 artifacts, then commits the pin and generated changes together.
 
 Remove archive handling from docker/operations/publish-api-contract-artifacts.sh
-and Makefile artifact-state, staging and comparison code. Retain the existing
+and api-contract.mk artifact-state, staging and comparison code. Retain the existing
 file-publication behavior, locking, consumer retirement and honest partial-write
 errors. After a partial write, rerun generation for the selected pin; do not
 claim a completed update until generation and source checks pass.
@@ -66,13 +83,15 @@ receipt creation and archive staging code. Temporary git archive export remains
 an implementation detail of materializing committed source.
 
 Update every maintained caller in this change, including:
-- Makefile help, tests/api-fixture/check and _tests/repo-checks;
+- Makefile help;
+- verification.mk: tests/api-fixture/check, _tests/repo-checks and signed targets;
+- configuration.mk: API paths and candidate input declarations as needed;
 - tests/integration/test_api_fixture.py and the source-import proof scripts;
 - tests/integration/test_api_contract_snapshot_publication.py;
 - test-package-lock-update-workspace.sh's fabricated archive inputs;
 - repository inventories, tests/e2e/README.md and note 011.
 
-Rename tests/api-fixture/check to tests/api-source/check. Keep checks requiring
+In verification.mk, rename tests/api-fixture/check to tests/api-source/check. Keep checks requiring
 real API source in that explicit integration prerequisite; ordinary repository
 checks use synthetic temporary Git repositories and committed GUI contracts.
 Do not retain an obsolete target alias. Keep the submodule out of production
@@ -181,16 +200,30 @@ Parallel work and ownership
 ----------------------------
 The coordinator owns repository edits and integration.
 
-While steps 1–2 are implemented, delegate two independent read-only tasks:
-- Check the four public targets for hidden API dependencies and draft the
-  concrete private workflow specified in step 4.
-- Inventory publication refs/disclosures and prepare the step 5 cleanup recipe.
+Start with the source helper's pin-resolution and export interface. Agree its
+arguments and outputs once; both consumers use that same implementation.
 
-Source selection and contract updates share the Makefile and dependency owner;
-edit them sequentially as one coordinated change. After the functional diff is
-coherent, obtain a bounded independent review of pin authority, update failure
-and preserved behavior. Review the CI trust boundary independently when its diff
-exists. Adjudicate concrete findings and commit coherent working changes.
+With that interface fixed, these proposal/review tasks can proceed in parallel:
+- Source/test lane: api-test-source.py, lifecycle shell harness, verification.mk
+  and source-selection tests. First milestone: the pinned signed Job run.
+- Contract-update lane: api-contract.mk, artifact publisher and publication
+  tests. Use the shared selector; do not implement another gitlink resolver.
+- CI lane: the public workflow and private API workflow from step 4, using the
+  established public target names. Credential preparation can proceed meanwhile.
+- Publication lane: the step 5 inventory and cleanup recipe, independently of
+  the functional code.
+
+The Make split removes the shared monolithic-file editing conflict between the
+source/test and contract-update lanes. Their semantic dependency remains the
+single source selector. The coordinator integrates their proposals and owns
+shared configuration, root help, repository checks and documentation edits.
+Do not let parallel workers independently change that shared interface.
+
+Integrate the selector first, then its two consumers, and remove archive files
+only after their callers have moved. Review the coherent functional diff before
+committing it. Review the CI trust boundary on its actual diff. The coordinated
+CI handoff in step 4 remains the merge condition; parallelism does not make an
+incomplete source migration or missing qualification lane ready to merge.
 
 Commit boundaries
 -----------------
