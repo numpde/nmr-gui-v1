@@ -25,12 +25,7 @@ test("chromium: controlled Upload response loss, streaming and recovery", {
   const pin = createHash("sha256").update(
     certificate.publicKey.export({ type: "spki", format: "der" })
   ).digest("base64");
-  // The API's disposable setup fixes its origin to nmr.localhost. Chromium
-  // resolves .localhost to loopback, so map it to this run's Docker gateway.
-  // Keep the canonical hostname for TLS and signed-request authority checks.
-  const browser = await chromium.launch({
-    args: [`--host-resolver-rules=MAP nmr.localhost ${(await lookup("gateway")).address}`, `--ignore-certificate-errors-spki-list=${pin}`]
-  });
+  const browser = await launchUploadBrowser(chromium, [`--ignore-certificate-errors-spki-list=${pin}`]);
   try {
     const page = await browser.newPage();
     await openUploadWorkspace(page, origin, credentialText);
@@ -191,7 +186,7 @@ test("chromium: controlled Upload response loss, streaming and recovery", {
 for (const browserType of workspaceBrowsers) {
   test(`${browserType.name()}: saved Upload and Job state survives navigation, reload and a new tab`, { timeout: 90_000 }, async () => {
     const { origin, credentialText } = await readUploadScenario();
-    const browser = await browserType.launch();
+    const browser = await launchUploadBrowser(browserType);
     try {
       const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 700 } });
       const page = await context.newPage();
@@ -289,7 +284,7 @@ for (const browserType of workspaceBrowsers) {
 
   test(`${browserType.name()}: shared signed Upload workflow with native browser APIs`, { timeout: 60_000 }, async t => {
     const { origin, credentialText } = await readUploadScenario();
-    const browser = await browserType.launch();
+    const browser = await launchUploadBrowser(browserType);
     try {
       // The isolated scenario owns a disposable TLS certificate; this context never reaches a live API.
       const page = await browser.newPage({ ignoreHTTPSErrors: true });
@@ -312,4 +307,22 @@ for (const browserType of workspaceBrowsers) {
 async function activateReadyButtonWithKeyboard(button) {
   await button.and(button.page().locator(":enabled:not([aria-disabled=true])")).waitFor();
   await button.press("Enter");
+}
+
+/** Resolve the API's canonical localhost name inside this disposable Docker topology. */
+async function launchUploadBrowser(browserType, chromiumArguments = []) {
+  const { address } = await lookup("gateway");
+  switch (browserType.name()) {
+    case "chromium":
+      return browserType.launch({ args: [
+        `--host-resolver-rules=MAP nmr.localhost ${address}`, ...chromiumArguments
+      ] });
+    case "firefox":
+      // This isolated Firefox process routes DNS to the fixture gateway,
+      // including .localhost names that otherwise resolve to browser loopback.
+      // Keep URL, TLS and signing authority intact, and retain a separate client IP.
+      return browserType.launch({ firefoxUserPrefs: { "network.dns.forceResolve": address } });
+    default:
+      throw new Error(`The disposable Upload topology has no hostname mapping for ${browserType.name()}.`);
+  }
 }
