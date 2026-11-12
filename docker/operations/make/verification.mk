@@ -3,7 +3,7 @@
 .PHONY: _tests/browser/production _tests/browser/depiction _tests/signed-job-lifecycle
 .PHONY: _tests/depiction-references/update _tests/unit _tests/repo-checks messages/inventory
 .PHONY: _messages/inventory tests/browser/startup _tests/browser/startup tests/signed-upload-lifecycle
-.PHONY: _tests/signed-upload-lifecycle tests/api-fixture/check tests/signed-invitation-projects
+.PHONY: _tests/signed-upload-lifecycle tests/api-source/check tests/signed-invitation-projects
 .PHONY: _tests/signed-invitation-projects tests/image-cleanup
 
 # Make owns lane-specific environment and Compose merging; the Python test owns
@@ -108,9 +108,8 @@ _messages/inventory:
 		node tests/repo-checks/user-message-inventory.mjs
 
 _tests/repo-checks:
-	python3 -I -B tests/system/api-fixture.py check
-	bash tests/integration/test-api-fixture-contract.sh
-	python3 -I -B tests/integration/api-fixture-import-proof.py
+	python3 -I -B tests/integration/api-source-import-proof.py
+	bash tests/integration/test-api-contract-update-workspace.sh
 	@$(ENSURE_NPM_DEPS_IMAGE); \
 	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks; \
 	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps python-policy-tests
@@ -132,9 +131,8 @@ tests/signed-invitation-projects:
 tests/signed-job-lifecycle:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/signed-job-lifecycle)
 
-tests/api-fixture/check:
-	python3 -I -B tests/system/api-fixture.py check
-	bash tests/integration/test-api-fixture-contract.sh
+tests/api-source/check:
+	python3 -I -B docker/operations/api-source.py check
 
 tests/signed-upload-lifecycle:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/signed-upload-lifecycle)

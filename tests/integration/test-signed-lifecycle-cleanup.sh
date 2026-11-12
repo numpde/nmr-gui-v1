@@ -24,7 +24,7 @@ esac
 DOCKER
 chmod +x "$test_root/bin/docker"
 sed -n '/^cleanup() {$/,/^}$/p' "$repo_root/tests/system/rehearse-signed-job-lifecycle.sh" >"$test_root/cleanup"
-for scenario in success down-fails residual network-replaced api-success api-down-fails api-residual image-replaced outstanding-receipt api-receipt api-down-receipt; do
+for scenario in success down-fails residual network-replaced api-success api-stop-fails api-dispose-fails api-down-fails api-residual outstanding-receipt api-receipt api-down-receipt; do
   workspace="$test_root/$scenario"
   mkdir -p "$workspace/receipts" "$workspace/api-receipts"
   [[ $scenario != outstanding-receipt ]] || touch "$workspace/receipts/pending"
@@ -33,7 +33,6 @@ for scenario in success down-fails residual network-replaced api-success api-dow
   [[ $scenario == residual ]] && export REMAINDER=browser
   [[ $scenario == api-residual ]] && export REMAINDER=api
   [[ $scenario == network-replaced ]] && export NETWORK_ID=replacement-id
-  [[ $scenario == image-replaced ]] && export INSPECTED_IMAGE=replacement-id
   set +e
   PATH="$test_root/bin:$PATH" REPO_ROOT="$repo_root" WORKSPACE="$workspace" SCENARIO="$scenario" CLEANUP="$test_root/cleanup" bash -c '
     repo_root=$REPO_ROOT; temporary=$WORKSPACE; docker_context=nmr-app
@@ -42,10 +41,18 @@ for scenario in success down-fails residual network-replaced api-success api-dow
     api_contract_admitted=1
     browser_project=browser-test; api_project=api-test; network=test-network
     status=0; browser_cleanup_required=1; api_cleanup_required=0
-    [[ $SCENARIO != down-fails && $SCENARIO != residual && $SCENARIO != api-* && $SCENARIO != image-replaced ]] || api_cleanup_required=1
+    [[ $SCENARIO != down-fails && $SCENARIO != residual && $SCENARIO != api-* ]] || api_cleanup_required=1
     network_create_attempted=1; network_id=network-id; api_runtime_image_id=image-id
     lifecycle_compose() { echo "browser-$*" >>"$CALLS"; [[ $SCENARIO != down-fails ]]; }
-    api_make() { echo api-down >>"$CALLS"; [[ $SCENARIO != api-down-receipt ]] || touch "$api_helper_receipts/pending"; [[ $SCENARIO != api-down-fails ]]; }
+    api_manifest() {
+      if [[ $* == "compose stop" ]]; then echo api-stop >>"$CALLS"; [[ $SCENARIO != api-stop-fails ]];
+      elif [[ $1 == dispose ]]; then echo api-dispose >>"$CALLS"; [[ $SCENARIO != api-dispose-fails ]];
+      else
+        echo api-down >>"$CALLS"
+        [[ $SCENARIO != api-down-receipt ]] || touch "$api_helper_receipts/pending"
+        [[ $SCENARIO != api-down-fails ]]
+      fi
+    }
     api_retired() { [[ -z $(find "$api_helper_receipts" -mindepth 1 -print -quit) ]]; }
     source "$CLEANUP"
     cleanup
@@ -58,19 +65,24 @@ for scenario in success down-fails residual network-replaced api-success api-dow
   else
     [[ ! -e $CALLS ]]
   fi
-  if [[ $scenario == api-* && $scenario != api-receipt || $scenario == image-replaced ]]; then
+  if [[ $scenario == api-* && $scenario != api-receipt && $scenario != api-stop-fails && $scenario != api-dispose-fails ]]; then
     grep -Fxq 'api-down' "$CALLS"
     grep -Fq 'label=com.docker.compose.project=api-test' "$CALLS"
   fi
   if [[ $scenario == success || $scenario == api-success ]]; then
     [[ $result == 0 && ! -e $workspace ]]
     grep -q 'network rm network-id' "$CALLS"
-    if [[ $scenario == api-success ]]; then grep -q 'image rm --no-prune image-id' "$CALLS"; fi
+    if [[ $scenario == api-success ]]; then
+      grep -Fxq api-stop "$CALLS"
+      grep -Fxq api-dispose "$CALLS"
+    fi
+    ! grep -q 'image rm' "$CALLS"
   else
     [[ $result != 0 && -d $workspace ]]
     if [[ -e $CALLS ]]; then ! grep -q 'network rm' "$CALLS"; fi
-    if [[ $scenario == down-fails || $scenario == residual ]]; then ! grep -q 'api-down' "$CALLS"; fi
-    if [[ $scenario == image-replaced || $scenario == api-down-fails || $scenario == api-residual ]]; then ! grep -q 'image rm' "$CALLS"; fi
+    if [[ $scenario == down-fails || $scenario == residual || $scenario == api-stop-fails || $scenario == api-dispose-fails ]]; then ! grep -q 'api-down' "$CALLS"; fi
+    if [[ $scenario == api-stop-fails ]]; then ! grep -q 'api-dispose' "$CALLS"; fi
+    if [[ $scenario == api-down-fails || $scenario == api-residual ]]; then ! grep -q 'image rm' "$CALLS"; fi
     grep -Fq "workspace retained because teardown is unconfirmed: $workspace" "$test_root/$scenario.out"
   fi
 done
@@ -111,12 +123,13 @@ case "$1 $2" in
 esac
 DOCKER
 chmod +x "$test_root/owned-bin/docker"
-sed -n '/^api_tools() {$/,/^}$/p; /^lifecycle_compose() {$/,/^}$/p' \
+sed -n '/^api_manifest() {$/,/^}$/p; /^api_tools() {$/,/^}$/p; /^lifecycle_compose() {$/,/^}$/p' \
   "$repo_root/tests/system/rehearse-signed-job-lifecycle.sh" >"$test_root/compose-functions"
 for owner in api browser; do
   for owned_case in success uncertain; do
     receipts="$test_root/$owner-$owned_case-receipts"
-    mkdir "$receipts"
+    mkdir -p "$receipts/workspace/api"
+    printf '%s\n' '{"project":"api-test","compose_files":["/test/api/compose.json"],"profiles":["api"]}' >"$receipts/workspace/api/manifest.json"
     set +e
     PATH="$test_root/owned-bin:$PATH" REPO_ROOT="$repo_root" RECEIPTS="$receipts" \
       CALLS="$test_root/$owner-$owned_case-owned.calls" NAME_FILE="$test_root/$owner-$owned_case.name" \
@@ -127,6 +140,8 @@ for owner in api browser; do
         api_repo=/test/api; api_project=api-test; browser_project=browser-test; browser_overlay=overlay.yml
         network=test-network; origin=https://example.test; tls_dir=/test/tls; credential_fixture_dir=/test/credentials
         DOCKER_BASE_IMAGE_PLAYWRIGHT=playwright; BROWSER_TESTS_IMAGE=browser; NPM_DEPS_IMAGE=deps; WEB_IMAGE=web
+        temporary="$RECEIPTS/workspace"
+        mkdir -p "$temporary/api"
         source "$FUNCTIONS"
         if [[ $OWNER == api ]]; then api_tools run --rm --no-deps -T -e EXAMPLE=value tools command --rm
         else lifecycle_compose run --rm --no-deps browser test-file; fi
@@ -138,7 +153,7 @@ for owner in api browser; do
     if [[ $owner == api ]]; then grep -Eq ' --no-deps -T -e EXAMPLE=value tools command --rm$' "$calls"
     else grep -Eq ' --no-deps browser test-file$' "$calls"; fi
     if [[ $owned_case == success ]]; then
-      [[ $result == 0 && -z $(find "$receipts" -mindepth 1 -print -quit) ]]
+      [[ $result == 0 && -z $(find "$receipts" -name container.name -print -quit) ]]
       grep -Fq 'rm --force aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' "$calls"
     else
       [[ $result != 0 && -n $(find "$receipts" -name container.name -print -quit) ]]

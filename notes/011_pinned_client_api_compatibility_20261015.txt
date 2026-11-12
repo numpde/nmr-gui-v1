@@ -21,7 +21,7 @@ Deliberate dependency updates
 make api-contract/check-generated
     Verify generated artifacts against this GUI's own pinned snapshots.
 make api-contract/check-from-api-repo
-    Read-only document comparison against committed NMR_API_REPO HEAD.
+    Read-only document comparison against the staged upstream/nmr-api pin.
     A difference is not a compatibility verdict or an instruction to regenerate
     during deployment. Documentation and unrelated endpoints can differ.
 make api-contract/update-from-api-repo
@@ -33,11 +33,11 @@ Behavioral qualification
 -------------------------
 
 make tests/signed-job-lifecycle
-    Use the checksum- and receipt-verified bundled API source fixture. Its
+    Use the clean, exact-revision pinned API submodule. Its
     contracts must match the pinned GUI snapshots. NMR_API_REPO alone does not
     select a different API for this test.
 make tests/signed-job-lifecycle CANDIDATE_API_REVISION=<revision> NMR_API_REPO=<path>
-    Resolve the explicit revision once and archive that committed API tree.
+    Resolve the explicit revision once and use a clean checkout at that commit.
     Candidate documents may differ from this client's pinned snapshots.
     Invalid selection fails; it never falls back to the fixture or implicit HEAD.
     The same selector applies to the signed Upload and NMRPeak scenarios.
@@ -50,9 +50,9 @@ Each scenario has its own prerequisites and coverage. The harness prints the
 GUI checkout observed at startup and the actual test image ID, the upstream API
 selection and commit, its disposable topology projection commit, and the running
 API container/image IDs. The projection changes test topology settings and is
-not the upstream production image. A fixture run is not candidate evidence.
+not the upstream production image. A default-pin run is not candidate evidence.
 GUI image identity does not by itself attest the startup checkout revision.
-Bad fixture/candidate selection fails before API/network creation, but GUI image
+Bad pin/candidate selection fails before API/network creation, but GUI image
 building may already have occurred in the maintained Make lane.
 
 Review changed behavior at affected consumer boundaries. Include relevant

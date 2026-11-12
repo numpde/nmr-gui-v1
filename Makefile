@@ -54,11 +54,11 @@ help:
 		'  make tests/signed-job-lifecycle              Exercise one real signed Job lifecycle in Chromium against an ephemeral API.' \
 		'  make tests/signed-upload-lifecycle           Prove browser Upload transfer and recovery against a disposable API and store.' \
 		'  Candidate API: add CANDIDATE_API_REVISION=<commit> NMR_API_REPO=<path> to a signed lifecycle target.' \
-		'  Without CANDIDATE_API_REVISION, signed lifecycle tests use the verified bundled API fixture.' \
-		'  make tests/api-fixture/check                 Verify the bundled API system-test dependency.' \
+		'  Without CANDIDATE_API_REVISION, signed lifecycle tests use the pinned API submodule.' \
+		'  make tests/api-source/check                 Verify the pinned API source dependency.' \
 		'  make tests/depiction-references/update       Regenerate browser-rendered molecule images for review.' \
 		'  make tests/integration-runtime               Rehearse all edge-wizard lanes on Docker.' \
-		'  make api-contract/check-from-api-repo        Compare source documents with ../nmr-api-v1 HEAD; this does not establish compatibility.' \
+		'  make api-contract/check-from-api-repo        Compare source documents with the staged upstream/nmr-api pin; this does not establish compatibility.' \
 		'  make api-contract/check-generated            Check generated client contract artifacts.' \
 		'  make runtime/compose/check                    Check rendered runtime Compose lanes.' \
 		'' \
@@ -66,7 +66,7 @@ help:
 		'  make host-tools/prepare                      Install pinned tooling for host output updates.' \
 		'  make docker/base-images/pull                 Pull pinned base images.' \
 		'  make npm-deps/update-package-lock            Refresh app/package-lock.json through the npm proxy.' \
-		'  make api-contract/update-from-api-repo       Deliberately update the pinned client dependency from ../nmr-api-v1 for review.' \
+		'  make api-contract/update-from-api-repo       Deliberately update the pinned client dependency from the staged upstream/nmr-api pin for review.' \
 		'  make api-contract/generate                   Refresh generated client contract artifacts.' \
 		'  make npm-deps/image/build-from-package-lock  Build $(NPM_DEPS_IMAGE).' \
 		'  make tests/image-cleanup                     Check image cleanup and publication without Docker.' \

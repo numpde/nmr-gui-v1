@@ -1,3 +1,4 @@
+import { lookup } from "node:dns/promises";
 import assert from "node:assert/strict";
 import {
   createHash,
@@ -56,8 +57,11 @@ test("qualifies one signed Job lifecycle in the panel workspace against the real
     readFile(USER_CREDENTIAL_PATH, "utf8"),
     readFile(TLS_CERTIFICATE_PATH, "utf8")
   ]);
+  // The API's disposable setup fixes its origin to nmr.localhost. Chromium
+  // resolves .localhost to loopback, so map it to this run's Docker gateway.
+  // Keep the canonical hostname for TLS and signed-request authority checks.
   const browser = await chromium.launch({
-    args: [`--ignore-certificate-errors-spki-list=${certificateSpkiPin(certificateText)}`]
+    args: [`--host-resolver-rules=MAP nmr.localhost ${(await lookup("gateway")).address}`, `--ignore-certificate-errors-spki-list=${certificateSpkiPin(certificateText)}`]
   });
   try {
     const context = await browser.newContext();
@@ -241,6 +245,8 @@ async function qualifyInvitationActivation(browser, credentialText) {
     if (error instanceof Error) {
       error.message = error.message.replaceAll(token, "[redacted invitation]");
       if (error.stack) error.stack = error.stack.replaceAll(token, "[redacted invitation]");
+      // Playwright also exposes navigation URLs through its enumerable call log.
+      if (Array.isArray(error.log)) error.log = error.log.map(line => line.replaceAll(token, "[redacted invitation]"));
     }
     throw error;
   } finally { await context.close(); }

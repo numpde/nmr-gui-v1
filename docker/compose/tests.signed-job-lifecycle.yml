@@ -39,7 +39,7 @@ services:
     networks:
       edge:
         aliases:
-          - nmr-lifecycle.test
+          - nmr.localhost
 
   browser:
     extends:

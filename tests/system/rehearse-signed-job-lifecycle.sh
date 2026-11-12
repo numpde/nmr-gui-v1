@@ -37,13 +37,13 @@ oneoff_receipts=
 api_helper_receipts=
 selected_docker_id=
 api_contract_admitted=0
-authority="nmr-lifecycle.test:8443"
+authority="nmr.localhost:8443"
 origin="https://$authority"
 status=0
 network_create_attempted=0
 network_id=
-api_runtime_image_id=
 api_cleanup_required=0
+api_worktree=
 browser_cleanup_required=0
 
 api_make() {
@@ -51,11 +51,6 @@ api_make() {
   NMR_API_EXPECTED_DOCKER_ENDPOINT="$selected_docker_host" \
   NMR_API_EXPECTED_DOCKER_ID="$selected_docker_id" \
   NMR_API_HELPER_RECEIPTS_DIR="$api_helper_receipts" \
-  NMR_TOPOLOGY=dev-local \
-  NMR_API_EDGE_NETWORK="$network" \
-  NMR_API_EDGE_TRAEFIK_IPV4="${proxy_ipv4:-}" \
-  NMR_API_CANONICAL_AUTHORITY="$authority" \
-  NMR_API_PROVIDER_INGRESS=enabled \
   make --no-print-directory -C "$api_repo" "$@"
 }
 
@@ -76,13 +71,14 @@ except (ValueError, AssertionError):
 '
 }
 
-api_tools() {
-  NMR_API_CHECKOUT_ID="$api_repo" \
-  NMR_API_DEV_IMAGE_REF="${api_project}-runtime:local" \
+api_manifest() {
   DOCKER_HOST="$selected_docker_host" TMPDIR="$oneoff_receipts" \
-  bash "$repo_root/docker/operations/owned-compose.sh" -p "$api_project" \
-    -f "$api_repo/compose/dev.shared.yml" \
-    -f "$api_repo/compose/dev-local.lifecycle.yml" "$@"
+    python3 -I -B "$repo_root/tests/system/disposable-api-compose.py" \
+      "$temporary/api/manifest.json" "$@"
+}
+
+api_tools() {
+  api_manifest compose "$@"
 }
 
 lifecycle_compose() {
@@ -119,26 +115,21 @@ cleanup() {
   fi
   if [ "$body_status" -ne 0 ] && [ "$browser_cleanup_required" -eq 1 ]; then
     lifecycle_compose logs gateway web >&2 || true
+    if [ "$api_cleanup_required" -eq 1 ]; then api_manifest compose logs --tail 80 public-api provider-api >&2 || true; fi
   fi
   if [ "$retired" -eq 1 ] && [ "$browser_cleanup_required" -eq 1 ]; then
     lifecycle_compose down --remove-orphans >/dev/null 2>&1 || retired=0
     DOCKER_HOST="$selected_docker_host" bash "$repo_root/docker/operations/assert-compose-project-retired.sh" "$browser_project" || retired=0
   fi
   if [ "$retired" -eq 1 ] && [ "$api_cleanup_required" -eq 1 ]; then
-    api_make integration/dev-local/down >/dev/null 2>&1 || retired=0
+    api_manifest compose stop >/dev/null 2>&1 || retired=0
+    if [ "$retired" -eq 1 ]; then api_manifest dispose >/dev/null 2>&1 || retired=0; fi
+    if [ "$retired" -eq 1 ]; then api_manifest compose down --volumes --remove-orphans >/dev/null 2>&1 || retired=0; fi
     if ! api_retired; then
       printf '%s\n' "API helper retirement is unconfirmed: $api_helper_receipts" >&2
       retired=0
     fi
     DOCKER_HOST="$selected_docker_host" bash "$repo_root/docker/operations/assert-compose-project-retired.sh" "$api_project" || retired=0
-  fi
-  if [ "$retired" -eq 1 ] && [ "$api_cleanup_required" -eq 1 ]; then
-    current_image_id="$(DOCKER_HOST="$selected_docker_host" docker image inspect "${api_project}-runtime:local" --format '{{.Id}}')" || retired=0
-    if [ "$retired" -eq 1 ] && [ -n "$api_runtime_image_id" ] && [ "$current_image_id" = "$api_runtime_image_id" ]; then
-      DOCKER_HOST="$selected_docker_host" docker image rm --no-prune "$api_runtime_image_id" >/dev/null 2>&1 || retired=0
-    else
-      retired=0
-    fi
   fi
   if [ "$retired" -eq 1 ] && [ "$network_create_attempted" -eq 1 ]; then
     current_network_id="$(DOCKER_HOST="$selected_docker_host" docker network inspect "$network" --format '{{.Id}}')" || retired=0
@@ -149,13 +140,24 @@ cleanup() {
     fi
   fi
   if [ "$retired" -eq 1 ]; then
-    if [ -n "$temporary" ]; then rm -rf "$temporary" || status=1; fi
+    if [ -n "${api_worktree:-}" ]; then
+      # A failed add may never register the reserved path. Consult Git before
+      # removing it; an unreadable registry leaves recovery evidence intact.
+      if worktrees="$(git -C "$candidate_repository" worktree list --porcelain)"; then
+        if printf '%s\n' "$worktrees" | grep -Fxq "worktree $api_worktree"; then
+          git -C "$candidate_repository" worktree remove --force "$api_worktree" || status=1
+        fi
+      else
+        status=1
+      fi
+    fi
+    if [ "$status" -eq 0 ] && [ -n "$temporary" ]; then rm -rf "$temporary" || status=1; fi
   else
     status=1
     printf '%s\n' "Signed lifecycle workspace retained because teardown is unconfirmed: $temporary" >&2
   fi
   if [ "$status" -ne 0 ]; then
-    printf '%s\n' "Signed lifecycle cleanup did not complete." >&2
+    printf '%s\n' "Signed lifecycle cleanup did not complete. Workspace: $temporary" >&2
   fi
   if [ "$body_status" -ne 0 ]; then
     exit "$body_status"
@@ -176,7 +178,7 @@ temporary="$(trap '' INT TERM; mktemp -d)"
 allocating=0
 if [ "$pending_signal" -ne 0 ]; then exit "$pending_signal"; fi
 
-api_repo="$temporary/api"
+api_repo="$repo_root/upstream/nmr-api"
 tls_dir="$temporary/tls"
 credential_fixture_dir="$temporary/browser-credentials"
 mkdir -m 700 "$temporary/one-off-receipts" "$temporary/api-helper-receipts"
@@ -187,72 +189,48 @@ network="nmr-gui-signed-lifecycle-$run_id"
 api_project="nmr-gui-signed-lifecycle-api-$run_id"
 browser_project="nmr-gui-signed-lifecycle-browser-$run_id"
 
-mkdir -p "$api_repo" "$tls_dir" "$credential_fixture_dir"
+mkdir -p "$tls_dir" "$credential_fixture_dir"
 if [ -n "${NMR_API_CANDIDATE_REVISION:-}" ]; then
+  candidate_repository="${NMR_API_CANDIDATE_REPOSITORY:?Candidate API repository is required}"
+  api_commit="$(git -C "$candidate_repository" rev-parse --verify --end-of-options "$NMR_API_CANDIDATE_REVISION^{commit}")"
+  if [ "$(git -C "$candidate_repository" rev-parse HEAD)" = "$api_commit" ] && \
+    [ -z "$(git -C "$candidate_repository" status --porcelain)" ]; then
+    api_repo="$(CDPATH= cd -- "$candidate_repository" && pwd)"
+  else
+    api_worktree="$temporary/api-source"
+    git -C "$candidate_repository" worktree add --quiet --detach "$api_worktree" "$api_commit"
+    # Reuse only prepared public wheels. The API build validates them against
+    # this candidate's locks; source and private deployment state stay separate.
+    if [ -d "$candidate_repository/.cache/dependency-wheels/runtime" ]; then
+      mkdir -p "$api_worktree/.cache/dependency-wheels"
+      cp -a "$candidate_repository/.cache/dependency-wheels/runtime" "$api_worktree/.cache/dependency-wheels/runtime"
+    fi
+    api_repo="$api_worktree"
+  fi
+  api_commit="$(python3 -I -B "$repo_root/docker/operations/api-source.py" candidate --repository "$api_repo" --revision "$api_commit")"
   api_input=candidate
-  api_commit="$(python3 -I -B "$repo_root/tests/system/api-fixture.py" candidate \
-    --repository "${NMR_API_CANDIDATE_REPOSITORY:?Candidate API repository is required}" \
-    --revision "$NMR_API_CANDIDATE_REVISION" "$api_repo")"
 else
-  api_input=fixture
-  api_commit="$(python3 -I -B "$repo_root/tests/system/api-fixture.py" extract "$api_repo")"
-fi
-if ! coordinator_contract="$(DOCKER_CONTEXT="$docker_context" bash "$api_repo/tools/dkr" --coordinator-contract)" || \
-  [ "$coordinator_contract" != '{"contract":"nmr.api.coordinator.v1"}' ]; then
-  printf '%s\n' 'API source does not support the required coordinator cleanup contract.' >&2
-  exit 2
+  api_commit="$(python3 -I -B "$repo_root/docker/operations/api-source.py" check)"
+  api_input=submodule
 fi
 selected_docker_id="$(DOCKER_HOST="$selected_docker_host" docker info --format '{{.ID}}')"
-if [ -z "$selected_docker_id" ]; then
-  printf '%s\n' 'Cannot identify the selected Docker engine for the API lifecycle.' >&2
-  exit 2
-fi
 api_contract_admitted=1
-gui_image_id="$(DOCKER_HOST="$selected_docker_host" docker image inspect "$WEB_IMAGE" --format '{{.Id}}')"
-printf '%s\n' "GUI checkout at harness start $gui_commit; test image $gui_image_id; upstream API $api_input $api_commit"
-git -C "$api_repo" init --quiet --initial-branch=main
-git -C "$api_repo" add -- .
-git -C "$api_repo" \
-  -c user.name=nmr-gui-signed-lifecycle \
-  -c user.email=nmr-gui-signed-lifecycle@example.invalid \
-  commit --quiet -m 'Archive signed lifecycle API fixture'
-# The API integration lane correctly binds dev-local to its declared edge
-# network. This disposable source projection gives that same lane a unique
-# network identity without changing API runtime or contract source.
-replace_exact_occurrences() {
-  file="$1"
-  old="$2"
-  new="$3"
-  expected="$4"
-  actual="$(grep -F -o "$old" "$file" | wc -l | tr -d ' ')"
-  if [ "$actual" -ne "$expected" ]; then
-    printf '%s\n' \
-      "Expected $expected occurrences of '$old' in $file; found $actual." >&2
-    exit 2
-  fi
-  sed -i "s|$old|$new|g" "$file"
-}
-replace_exact_occurrences "$api_repo/integration/nmr_edge.v1.json" \
-  nmr_api_edge_dev_local "$network" 1
-replace_exact_occurrences "$api_repo/Makefile" \
-  nmr_api_edge_dev_local "$network" 1
-replace_exact_occurrences "$api_repo/Makefile" \
-  nmr-api-v1-dev-local "$api_project" 2
-# Invitations and their fixture issuer must share an explicit deployment profile.
-sed -i '/^  NMR_API_DEV_PGHOST: postgres$/a\  NMR_USER_CREDENTIAL_PROFILE: dev-local' "$api_repo/compose/dev.shared.yml"
-if [ "$(git -C "$api_repo" diff --name-only)" != "$(printf '%s\n' Makefile compose/dev.shared.yml integration/nmr_edge.v1.json)" ]; then
-  printf '%s\n' "Disposable API adaptation changed an unexpected file." >&2
+printf '%s\n' "GUI checkout $gui_commit; upstream API $api_input $api_commit"
+api_make run/build
+api_image="$(DOCKER_HOST="$selected_docker_host" docker image inspect "nmr-api-v1/run-api:git-$(printf '%s' "$api_commit" | cut -c1-12)" --format '{{.Id}}')"
+image_revision="$(DOCKER_HOST="$selected_docker_host" docker image inspect "$api_image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')"
+if [ "$image_revision" != "$api_commit" ]; then
+  printf '%s\n' "API image $api_image identifies revision $image_revision; expected $api_commit. Rebuild the selected API before running the lifecycle." >&2
   exit 2
 fi
-git -C "$api_repo" add -- Makefile compose/dev.shared.yml integration/nmr_edge.v1.json
-git -C "$api_repo" \
-  -c user.name=nmr-gui-signed-lifecycle \
-  -c user.email=nmr-gui-signed-lifecycle@example.invalid \
-  commit --quiet -m 'Isolate signed lifecycle API fixture'
-api_projection_commit="$(git -C "$api_repo" rev-parse --verify HEAD)"
-printf '%s\n' "Disposable API projection $api_projection_commit from upstream $api_input $api_commit; runtime image ${api_project}-runtime:local"
+printf '%s\n' "Selected API runtime image $api_image from commit $api_commit"
+postgres_image="$(sed -n 's/^  \(docker.io\/library\/postgres:[^ ]*\)$/\1/p' "$api_repo/compose/run.shared.yml")"
+postgres_image="$(DOCKER_HOST="$selected_docker_host" docker image inspect "$postgres_image" --format '{{.Id}}')"
+host_bind_user="$(DOCKER_CONTEXT="$docker_context" NMR_API_DOCKER_ENDPOINT="$selected_docker_host" \
+ NMR_API_EXPECTED_DOCKER_ENDPOINT="$selected_docker_host" NMR_API_EXPECTED_DOCKER_ID="$selected_docker_id" \
+ NMR_API_HELPER_RECEIPTS_DIR="$api_helper_receipts" bash "$api_repo/tools/host/dkr" --probe \
+ --endpoint "$selected_docker_host" --image "$api_image")"
 
-api_make host-tools/prepare
 network_create_attempted=1
 network_id="$(DOCKER_HOST="$selected_docker_host" docker network create "$network")"
 
@@ -260,8 +238,8 @@ openssl req -x509 -newkey rsa:2048 -nodes \
   -keyout "$tls_dir/tls.key" \
   -out "$tls_dir/tls.crt" \
   -days 1 \
-  -subj '/CN=nmr-lifecycle.test' \
-  -addext 'subjectAltName=DNS:nmr-lifecycle.test' >/dev/null 2>&1
+  -subj '/CN=nmr.localhost' \
+  -addext 'subjectAltName=DNS:nmr.localhost' >/dev/null 2>&1
 chmod 0644 "$tls_dir/tls.key" "$tls_dir/tls.crt"
 
 browser_cleanup_required=1
@@ -270,12 +248,18 @@ gateway_container="$(lifecycle_compose ps --quiet gateway)"
 proxy_ipv4="$(DOCKER_HOST="$selected_docker_host" docker container inspect \
   --format "{{(index .NetworkSettings.Networks \"$network\").IPAddress}}" \
   "$gateway_container")"
-api_make integration/dev-local/check
+python3 -I -B "$api_repo/tools/host/disposable_api.py" \
+  --run-root "$temporary" --project "$api_project" --run-id "$run_id" \
+  --api-network "$network" --traefik-ip "$proxy_ipv4" \
+  --api-image "$api_image" --postgres-image "$postgres_image" \
+  --host-bind-user "$host_bind_user" >"$temporary/api-manifest.json"
 api_cleanup_required=1
-api_make integration/dev-local/up
-api_public_container="$(api_tools ps --quiet public-api)"
-api_runtime_image_id="$(DOCKER_HOST="$selected_docker_host" docker container inspect "$api_public_container" --format '{{.Image}}')"
-printf '%s\n' "Running API public container $api_public_container; runtime image $api_runtime_image_id; disposable source $api_projection_commit"
+api_manifest setup
+# Scenario data is created through API tools; deployment setup stays API-owned.
+api_tools run --rm --no-deps -T actor-issuer nmr_api.entrypoints.user_credential_artifacts \
+  --profile dev-local --user-id demo --users-dir /actors/users
+api_tools run --rm --no-deps -T tools provision_user_registration --profile dev-local \
+  --user-id demo --registration /actors/users/demo/registration.json
 if [ "${1:-job}" = invitations ]; then
   (
     umask 077
@@ -340,7 +324,7 @@ if [ "${1:-job}" != invitations ]; then
 fi
 if [ "$browser_overlay" = tests.signed-job-browser.yml ]; then
   install -m 0444 \
-    "$api_repo/secrets/dev-local/providers/dev/signing.private.json" \
+    "$temporary/api/actors/providers/dev/signing.private.json" \
     "$credential_fixture_dir/provider-signing.private.json"
 fi
 

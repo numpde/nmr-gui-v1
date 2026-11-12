@@ -25,20 +25,14 @@ class ApiContractArtifactPublicationTests(unittest.TestCase):
         self.candidate_generated = self.candidate / "app/src/generated/nmr-api"
         self.target_contract = self.target / "api-contract"
         self.target_generated = self.target / "app/src/generated/nmr-api"
-        self.candidate_fixture = self.candidate / "tests/system/fixtures/nmr-api"
-        self.target_fixture = self.target / "tests/system/fixtures/nmr-api"
         for directory in (
             self.candidate_contract,
             self.candidate_generated,
             self.target_contract,
             self.target_generated,
-            self.candidate_fixture,
-            self.target_fixture,
         ):
             directory.mkdir(parents=True)
         self.write_candidate()
-        for name in ("source.tar.gz", "receipt.json"):
-            (self.target_fixture / name).write_bytes(b"old")
 
     def tearDown(self) -> None:
         self.temporary.cleanup()
@@ -49,8 +43,6 @@ class ApiContractArtifactPublicationTests(unittest.TestCase):
         (self.candidate_contract / LEGACY_SIGNING_SNAPSHOT).write_bytes(b"new-legacy-signing")
         (self.candidate_generated / "operations.ts").write_bytes(b"new-operations")
         (self.candidate_generated / "validators.js").write_bytes(b"new-validators")
-        for name in ("source.tar.gz", "receipt.json"):
-            (self.candidate_fixture / name).write_bytes(f"new-{name}".encode())
 
     def run_publisher(
         self, environment: dict[str, str] | None = None
@@ -65,8 +57,6 @@ class ApiContractArtifactPublicationTests(unittest.TestCase):
         )
 
     def assert_published(self) -> None:
-        for name in ("source.tar.gz", "receipt.json"):
-            self.assertEqual((self.target_fixture / name).read_bytes(), f"new-{name}".encode())
         self.assertEqual(
             (self.target_contract / PUBLIC_SNAPSHOT).read_bytes(), b"new-public"
         )
@@ -100,14 +90,12 @@ class ApiContractArtifactPublicationTests(unittest.TestCase):
         fake_cp.symlink_to(FAKE_CP)
         real_cp = subprocess.check_output(["sh", "-c", "command -v cp"], text=True).strip()
 
-        for failure in range(1, 8):
+        for failure in range(1, 6):
             for mutate in (False, True):
                 with self.subTest(failure=failure, mutate=mutate):
                     for directory in (self.target_contract, self.target_generated):
                         for path in directory.iterdir():
                             path.unlink()
-                    for name in ("source.tar.gz", "receipt.json"):
-                        (self.target_fixture / name).write_bytes(b"old")
                     count_file = self.root / f"count-{failure}-{mutate}"
                     environment = {
                         **os.environ,

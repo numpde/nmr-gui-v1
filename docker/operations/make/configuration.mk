@@ -72,7 +72,7 @@ WEB_COMPOSE_PROJECT = nmr-gui-web
 RUNTIME_COMPOSE_WORKING_DIR = $(CURDIR)/docker/compose
 RUNTIME_WORKING_DIR = $(realpath $(RUNTIME_COMPOSE_WORKING_DIR))
 RUNTIME_OWNER_ENV = NMR_GUI_RUNTIME_WORKING_DIR=$(RUNTIME_WORKING_DIR)
-NMR_API_REPO = ../nmr-api-v1
+NMR_API_REPO = upstream/nmr-api
 NMR_API_PUBLIC_CONTRACT_ARTIFACT = nmr_api/public/openapi/openapi.v1.json
 NMR_API_SIGNING_CONTRACT_ARTIFACT = nmr_api/security/user_private_signing_schema/user_private_signing.v2.schema.json
 GUI_PUBLIC_CONTRACT_SNAPSHOT = api-contract/nmr_api_public.v1.json

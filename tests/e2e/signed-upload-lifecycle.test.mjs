@@ -1,3 +1,4 @@
+import { lookup } from "node:dns/promises";
 import assert from "node:assert/strict";
 import { createHash, X509Certificate } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -24,8 +25,11 @@ test("chromium: controlled Upload response loss, streaming and recovery", {
   const pin = createHash("sha256").update(
     certificate.publicKey.export({ type: "spki", format: "der" })
   ).digest("base64");
+  // The API's disposable setup fixes its origin to nmr.localhost. Chromium
+  // resolves .localhost to loopback, so map it to this run's Docker gateway.
+  // Keep the canonical hostname for TLS and signed-request authority checks.
   const browser = await chromium.launch({
-    args: [`--ignore-certificate-errors-spki-list=${pin}`]
+    args: [`--host-resolver-rules=MAP nmr.localhost ${(await lookup("gateway")).address}`, `--ignore-certificate-errors-spki-list=${pin}`]
   });
   try {
     const page = await browser.newPage();

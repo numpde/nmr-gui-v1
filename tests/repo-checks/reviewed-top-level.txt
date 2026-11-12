@@ -1,6 +1,7 @@
 .dockerignore
 .github
 .gitignore
+.gitmodules
 Makefile
 api-contract
 app
@@ -9,3 +10,4 @@ docker
 integration
 notes
 tests
+upstream

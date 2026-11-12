@@ -827,6 +827,7 @@ describe("repository shape", () => {
     expect(readRepoFile("docker/containers/https-egress-proxy/.dockerignore"))
       .toContain("__pycache__/\n*.py[cod]\n");
     expect(listDir("docker/operations")).toEqual([
+      "api-source.py",
       "assert-compose-project-retired.sh",
       "host-output-identity.py",
       "image-tag-publication.sh",
@@ -882,8 +883,6 @@ describe("repository shape", () => {
       "tests/integration",
       "tests/repo-checks",
       "tests/system",
-      "tests/system/fixtures",
-      "tests/system/fixtures/nmr-api",
       "tests/unit",
       "tests/unit/adversarial",
       "tests/unit/helpers",
@@ -1153,7 +1152,7 @@ describe("repository shape", () => {
       "tests/browser",
       "tests/depiction-references/update",
       "tests/integration-runtime",
-      "tests/api-fixture/check",
+      "tests/api-source/check",
       "runtime/compose/check",
       "dev/solo/up",
       "dev/solo/down",
@@ -1672,7 +1671,9 @@ describe("repository shape", () => {
     expect(makefile).toContain("tests/repo-checks/reviewed-top-level.txt");
     expect(repoChecksCompose).not.toContain("../..:/repo:ro");
 
-    for (const entry of topLevelEntries) {
+    // Private upstream source is optional and excluded from public check containers.
+    expect(mounts.some((mount) => mount.target.startsWith("/repo/upstream"))).toBe(false);
+    for (const entry of topLevelEntries.filter((entry) => entry !== "upstream")) {
       expect(mounts).toContainEqual({
         source: `../../${entry}`,
         target: `/repo/${entry}`,
@@ -3094,7 +3095,7 @@ describe("repository shape", () => {
       "api-contract/check-from-api-repo"
     ).join("\n");
     expect(makeSimpleVariables(makefile).get("NMR_API_REPO")).toBe(
-      "../nmr-api-v1"
+      "upstream/nmr-api"
     );
     expect(
       makeSimpleVariables(makefile).get("NMR_API_PUBLIC_CONTRACT_ARTIFACT")
@@ -3112,22 +3113,8 @@ describe("repository shape", () => {
     expect(makeSimpleVariables(makefile).get("GUI_SIGNING_CONTRACT_SNAPSHOT")).toBe(
       "api-contract/user_private_signing.v2.schema.json"
     );
-    expect(apiContractCheckRecipe).toContain('git -C "$(NMR_API_REPO)" show');
-    expect(apiContractCheckRecipe).toContain(
-      "$$source_head:$(NMR_API_PUBLIC_CONTRACT_ARTIFACT)"
-    );
-    expect(apiContractCheckRecipe).toContain('>"$$public_source_file"');
-    expect(apiContractCheckRecipe).toContain(
-      'cmp -s "$$public_source_file" "$(GUI_PUBLIC_CONTRACT_SNAPSHOT)"'
-    );
-    expect(apiContractCheckRecipe).toContain(
-      "$$source_head:$(NMR_API_SIGNING_CONTRACT_ARTIFACT)"
-    );
-    expect(apiContractCheckRecipe).toContain('>"$$signing_source_file"');
-    expect(apiContractCheckRecipe).toContain(
-      'cmp -s "$$signing_source_file" "$(GUI_SIGNING_CONTRACT_SNAPSHOT)"'
-    );
-    expect(apiContractCheckRecipe).not.toMatch(/\b(?:cp|mv|install|mkdir|docker)\b/);
+    expect(apiContractCheckRecipe).toContain("python3 -I -B docker/operations/api-source.py check");
+    expect(apiContractCheckRecipe).not.toMatch(/(?:^|[;\n])\s*(?:cp|mv|install|mkdir|docker)\s/);
     expect(publicUpdateRecipe).toContain(
       "$(LOCAL_DOCKER_LOCK) api-contract-update"
     );
@@ -3138,17 +3125,10 @@ describe("repository shape", () => {
     ).toContain('API_CONTRACT_SOURCE_DIR="$(CURDIR)/api-contract"');
     expect(apiContractRecipe).toContain("artifact_state() {");
     expect(apiContractRecipe.match(/\$\$source_head:/g)).toHaveLength(3);
-    expect(apiContractCheckRecipe.match(/\$\$source_head:/g)).toHaveLength(3);
-    expect(apiContractRecipe).toContain('git -C "$(NMR_API_REPO)" show');
-    expect(apiContractRecipe).toContain(
-      '--fixture "$$candidate_dir/tests/system/fixtures/nmr-api"'
-    );
-    expect(apiContractRecipe).toContain(
-      '--contracts "$$candidate_contract" stage'
-    );
-    expect(apiContractRecipe).toContain(
-      '--repository "$(NMR_API_REPO)" --revision "$$source_head"'
-    );
+    expect(apiContractRecipe).toContain('git -C "$(CURDIR)/upstream/nmr-api" show');
+    expect(apiContractRecipe).toContain('docker/operations/api-source.py select');
+    expect(apiContractRecipe).toContain('select --expected "$$source_head"');
+    expect(apiContractRecipe).not.toContain("source.tar.gz");
     expect(apiContractRecipe).toContain(
       'API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_contract"'
     );

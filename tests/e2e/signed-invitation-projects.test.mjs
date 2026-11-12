@@ -1,3 +1,4 @@
+import { lookup } from "node:dns/promises";
 import assert from "node:assert/strict";
 import { X509Certificate, createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -24,7 +25,10 @@ test("native Project invitations provision the selected destination and revoked 
     "This qualification requires exactly one create, join and server-revoked invitation case");
   const certificate = new X509Certificate(await readFile(certificatePath));
   const pin = createHash("sha256").update(certificate.publicKey.export({ format: "der", type: "spki" })).digest("base64");
-  const browser = await chromium.launch({ args: [`--ignore-certificate-errors-spki-list=${pin}`] });
+  // The API's disposable setup fixes its origin to nmr.localhost. Chromium
+  // resolves .localhost to loopback, so map it to this run's Docker gateway.
+  // Keep the canonical hostname for TLS and signed-request authority checks.
+  const browser = await chromium.launch({ args: [`--host-resolver-rules=MAP nmr.localhost ${(await lookup("gateway")).address}`, `--ignore-certificate-errors-spki-list=${pin}`] });
   try {
     for (const scenario of cases) {
       const context = await browser.newContext();

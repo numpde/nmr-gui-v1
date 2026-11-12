@@ -18,7 +18,7 @@ browser inventory.
 | `make tests/signed-job-lifecycle` | Signed Job workflow against a disposable local API. |
 | `make tests/signed-upload-lifecycle` | Signed Upload workflows against a disposable local API. |
 | `make tests/signed-invitation-projects CANDIDATE_API_REVISION=<revision>` | Native Project invitation workflows; requires an explicit committed API candidate implementing those intents. |
-| `make tests/api-fixture/check` | API fixture integrity and contract checks; does not run a signed browser workflow. |
+| `make tests/api-source/check` | Pinned API checkout and contract checks; does not run a signed browser workflow. |
 
 The browser image runs Node's `node --test` with the Playwright library. There
 is no Playwright Test configuration file. UI case membership is selected by
@@ -32,18 +32,31 @@ configuration to become usable.
 API source selection and proof limits
 -------------------------------------
 
-Job and Upload scenarios normally extract the receipt- and checksum-verified
-bundled API source fixture. To select a different committed API revision, pass
-`CANDIDATE_API_REVISION=<revision> NMR_API_REPO=<path>` to the signed target.
-`NMR_API_REPO` alone does not select a candidate. Native Project invitation
-qualification always requires the candidate selector.
+Job and Upload scenarios use the clean API checkout at the staged gitlink in
+`upstream/nmr-api`. Initialize it explicitly with:
 
-The shared harness provisions a disposable local Compose topology, records
-source/image identities and checks owned retirement. It does not operate
-against an arbitrary external `NMR_API_ORIGIN`. External-origin testing remains
-deferred. See [pinned client/API compatibility](../../notes/011_pinned_client_api_compatibility_20261015.txt)
-for selection prerequisites and the distinction between fixture, candidate and
-production evidence.
+```
+git submodule update --init -- upstream/nmr-api
+```
+
+Prepare that API revision's runtime prerequisites through its maintained
+acquisition targets. The harness builds its normal runtime image, calls its
+`tools/host/disposable_api.py`, and executes the returned setup/disposal manifest.
+It does not rewrite API source or manufacture replacement commits. The isolated
+gateway uses the helper's canonical HTTPS origin; Chromium maps that hostname to
+the Docker gateway because `.localhost` otherwise resolves to browser loopback.
+
+To qualify a different committed API revision, pass
+`CANDIDATE_API_REVISION=<revision> NMR_API_REPO=<path>` to the signed target.
+A clean matching checkout is used directly; otherwise the harness creates a
+clean detached worktree. Its runtime prerequisites must be prepared before the
+build. Native Project invitations require explicit candidate selection.
+
+API source must remain available until all participants stop and the API-owned
+state disposer completes. Failed retirement retains the temporary workspace and
+receipts for recovery. The harness operates a disposable local topology; it
+cannot target an arbitrary external origin. Health checks alone do not qualify
+signed application workflows.
 
 A target's existence or a passing fixture check does not qualify its workflows.
 Layout/viewport assertions and molecule screenshot references cover their declared

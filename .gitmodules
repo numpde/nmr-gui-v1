@@ -1,0 +1,3 @@
+[submodule "upstream/nmr-api"]
+	path = upstream/nmr-api
+	url = git@github.com:numpde/nmr-api-v1.git
