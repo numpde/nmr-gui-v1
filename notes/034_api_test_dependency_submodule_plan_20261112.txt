@@ -1,115 +1,134 @@
 Replace the bundled API with a pinned submodule — 2026-11-12
 ============================================================
 
-Outcome
--------
-The GUI records one API commit through a submodule. Authorized integration tests
-export that committed source into the existing disposable test topology. GUI
-builds and public checks work without API repository access. No API source
-archive remains in the new GUI tree.
+First target
+------------
+Make the signed Job test run against an API started through disposable_api.py
+inside the pinned API submodule. The GUI executes that helper's manifest and
+adds its browser scenario. It does not rewrite API source or manufacture Git
+commits. This is the first functional result, before CI relocation and public
+release work.
 
-Implement the functional migration first. Keep validation focused on changed
-behavior and the maintained gates. Do not build new orchestration or policy
-frameworks. This note authorizes no publication or history rewrite.
+The API owns the disposable service configuration, initialization recipe and
+state-disposal recipe. The GUI owns its test run, external gateway/network,
+browser scenarios and execution/retirement of the returned manifest operations.
+Use the existing owned-compose receipts and endpoint admission for those effects.
 
-Implementation locations after the Makefile split
--------------------------------------------------
-The concern split is complete. Use its existing owners:
-- Makefile: operator help only; preserve the ordered include composition.
-- docker/operations/make/configuration.mk: shared API paths and candidate inputs.
-- docker/operations/make/api-contract.mk: update, comparison, generation,
-  worktree admission, candidate staging and publication checks.
-- docker/operations/make/verification.mk: source checks, public repository
-  checks and signed-lifecycle target wiring.
-- tests/system/api-test-source.py: committed API source selection/materialization.
-- docker/operations/publish-api-contract-artifacts.sh: generated-file publication.
+1. Add the submodule and consume its disposable setup
+----------------------------------------------------
+Add the API repository at tests/system/dependencies/nmr-api with a credential-free
+URL in .gitmodules. Select a committed, fetchable API revision exposing
+tools/host/disposable_api.py and its documented host-bind-user and cleanup
+contract. The archived revision and the current helper layout are different;
+do not promise to keep the old pin while calling the newer interface. Adopt the
+required revision explicitly and refresh affected contract snapshots/generated
+client through the existing update machinery as part of this dependency change.
 
-Keep lifecycle, host-policy and dependency-image modules under their existing
-owners. The submodule migration does not require another Make decomposition.
-Existing composition-aware repository checks already inspect the module bodies;
-update their affected behavioral expectations without restoring root-only reads.
+Any missing credential-profile setting required by the scenarios is corrected
+in the API-owned setup before selecting the final pin. Do not compensate by
+patching copied source or adding GUI-owned API configuration. Preserve unrelated
+API checkout work; use only a reviewed committed revision for the dependency.
 
-1. Establish the pinned dependency
-----------------------------------
-Read the commit from the verified existing archive. Add the API repository as
-an optional submodule at tests/system/dependencies/nmr-api, pinned to that same
-commit. Record its credential-free upstream URL in .gitmodules. Confirm that
-an authorized fetch can obtain the pinned commit. Do not upgrade the API.
+The GUI index's stage-zero gitlink owns the selected default API commit. Require
+an initialized submodule checked out at that commit with clean source inputs
+before invoking its Python helper or Make commands. Fail on a conflicting pin,
+wrong checkout, dirty source or unavailable object, with the corrective action.
+Do not silently execute a different checkout or fetch during a test run.
 
-The stage-zero gitlink in the GUI index owns the default API revision. A clean
-CI checkout therefore uses its committed pin. Staging a new gitlink selects a
-candidate dependency update. Reject missing or conflicted gitlinks explicitly.
-Do not create a second revision manifest or checksum receipt.
-
-Acquisition remains an explicit operator step:
+Initialization is explicit:
 
     git submodule update --init -- tests/system/dependencies/nmr-api
 
-Builds and test runners do not fetch dependencies implicitly.
+Prepare the API image using the submodule's normal make run/build entrypoint.
+Use that API revision's declared PostgreSQL image and resolve prepared images
+to immutable IDs. Measure host-bind-user through the selected API image and
+engine using the API's documented probe. Retain endpoint identity and receipt
+checks. The API's make test/disposable-api tests the generator; it does not
+start the setup and is not a substitute for calling the helper.
 
-2. Migrate source selection and contract updates as one functional change
-------------------------------------------------------------------------
-Rename tests/system/api-fixture.py to api-test-source.py and update its callers.
-Reuse its existing committed-source export and safe extraction into an empty
-workspace. Resolve the recorded pin once and export that object from the
-submodule repository. Local working-tree edits or a different checked-out HEAD
-must not change the source selected by the pin.
+In tests/system/rehearse-signed-job-lifecycle.sh:
+- Allocate a private mode-0700 host run directory and an owned external network.
+- Align gateway TLS, DNS alias and GUI origin with the helper's canonical
+  https://nmr.localhost:8443 origin. Start the gateway and obtain its proxy IP.
+- Invoke tools/host/disposable_api.py from the initialized API submodule, passing
+  the run directory, project/run identities, network, proxy IP, immutable image
+  IDs and measured host-bind-user.
+- Execute manifest setup items in order through owned-compose: run items as
+  one-offs with their argv; up items with the returned service list and wait.
+  Enable the manifest's profiles and start its long-running services.
+- Use the returned credential paths. Create scenario-specific demo resources
+  through supported API tools where existing browser cases require them; do
+  not duplicate the helper's credential/storage/bootstrap setup.
+- Run the existing signed Job browser case with its behavioral assertions intact.
+- Stop API participants before executing the manifest's cleanup item, then remove
+  owned Compose resources and the external network. Preserve state and receipts
+  whenever retirement or disposal is unconfirmed. Do not delete shared images.
 
-Update tests/system/rehearse-signed-job-lifecycle.sh to consume that source.
-Keep CANDIDATE_API_REVISION plus NMR_API_REPO as the explicit override for
-qualifying a different API commit. Preserve candidate contract-drift semantics
-and the invitation scenario's explicit-candidate requirement. Missing source
-fails with the initialization instruction before API topology creation.
+Delete the GUI harness's API sed replacements, exact-string replacement helper,
+synthetic git init/commits and integration/dev-local startup/teardown adaptation.
+The helper may write its own derived Compose files beneath the temporary run
+root; the GUI must not modify either these files or the API checkout to make
+its scenarios work. The API implementation remains the selected committed tree.
 
-Change the contract-update path in docker/operations/make/api-contract.mk
-to read the staged gitlink instead of sibling HEAD. Capture its commit once; use that commit for every contract read,
-export and generation input. Immediately before publication, recheck the pin
-and existing artifact-state guard. Refuse publication if either changed.
+First milestone: make tests/signed-job-lifecycle passes using this submodule
+helper, cleanup completes, and API source is unchanged. Do not retain a fallback
+to the source-rewriting harness.
 
-In that same module, allow the intended staged gitlink in
-guard-api-contract-update-worktree while rejecting unrelated changes. The generator does not stage files or
-modify the index. A maintainer stages the pin, regenerates, reviews the resulting
-artifacts, then commits the pin and generated changes together.
+2. Close dependency updates and remove the archive
+-------------------------------------------------
+Use the existing Make concern owners:
+- Makefile: help only; preserve ordered includes.
+- docker/operations/make/configuration.mk: shared dependency paths/candidate inputs.
+- docker/operations/make/verification.mk: source checks and signed-test wiring.
+- docker/operations/make/api-contract.mk: contract update/generation/admission.
+- docker/operations/publish-api-contract-artifacts.sh: generated-file publication.
 
-Remove archive handling from docker/operations/publish-api-contract-artifacts.sh
-and api-contract.mk artifact-state, staging and comparison code. Retain the existing
-file-publication behavior, locking, consumer retirement and honest partial-write
-errors. After a partial write, rerun generation for the selected pin; do not
-claim a completed update until generation and source checks pass.
+Replace api-fixture.py with only the source-selection/checking functionality
+still needed. Default tests execute the pinned checkout directly; they no longer
+need a GUI-owned API source export. Reuse one pin resolver for source admission
+and contract updates, without a duplicate revision manifest or generic loader.
 
-Delete tests/system/fixtures/nmr-api/source.tar.gz and receipt.json. Move the
-fixture README's useful instructions to the test documentation. Remove gzip,
-receipt creation and archive staging code. Temporary git archive export remains
-an implementation detail of materializing committed source.
+Preserve CANDIDATE_API_REVISION plus NMR_API_REPO for explicit candidate tests.
+Use a clean checkout of the selected commit, creating a detached disposable Git
+worktree when necessary to avoid changing the supplied checkout. Execute that
+candidate's same supported disposable helper contract. Keep original commit
+identity; no synthetic commits or fallback to older helper layouts. Candidate
+contract drift remains intentional; the default pin must match GUI snapshots.
+Retire any temporary worktree only after its dependent resources are retired.
 
-Update every maintained caller in this change, including:
-- Makefile help;
-- verification.mk: tests/api-fixture/check, _tests/repo-checks and signed targets;
-- configuration.mk: API paths and candidate input declarations as needed;
-- tests/integration/test_api_fixture.py and the source-import proof scripts;
-- tests/integration/test_api_contract_snapshot_publication.py;
-- test-package-lock-update-workspace.sh's fabricated archive inputs;
-- repository inventories, tests/e2e/README.md and note 011.
+In api-contract.mk, capture the staged pin once and read every source contract
+from that commit. Recheck the pin and existing artifact-state guard immediately
+before publication; fail if either changed. Allow the intended staged gitlink
+in guard-api-contract-update-worktree while rejecting unrelated modifications.
+The generator must not stage files. The maintainer commits the reviewed pin,
+snapshots and generated client together.
 
-In verification.mk, rename tests/api-fixture/check to tests/api-source/check. Keep checks requiring
-real API source in that explicit integration prerequisite; ordinary repository
-checks use synthetic temporary Git repositories and committed GUI contracts.
-Do not retain an obsolete target alias. Keep the submodule out of production
-build contexts and application source inventories.
+Remove persistent archive staging/checksum handling from api-contract.mk and
+the artifact publisher. Preserve locking, consumer retirement and partial-write
+reporting for generated files. Delete source.tar.gz, receipt.json and their
+obsolete consumers once the new callers work.
 
-Done when the archive and receipt have no maintained consumers, the default and
-candidate selectors work, and one existing signed Job run passes at the original
-API pin. Keep this coupled migration together until its callers are coherent;
-intermediate local edits are not integration-ready commits.
+Update verification.mk, the source-selection/import tests, publication tests,
+package-lock workspace fixtures, composition-aware repository checks, root help,
+tests/e2e/README.md and note 011. Replace tests/api-fixture/check with
+tests/api-source/check. Keep actual API-dependent checks out of public repository
+checks; use synthetic temporary Git repositories for source-admission tests.
+Keep the optional submodule out of GUI build contexts and source inventories.
+
+These edits and the first milestone are one coupled functional migration.
+Do not commit a deliberately broken set of archive consumers or declare the
+refactor complete merely because the helper can be invoked.
 
 3. Qualify the working migration
 --------------------------------
 Adapt existing focused tests to prove:
-- The recorded pin selects committed source despite checkout/worktree changes.
+- The recorded pin admits exactly its clean checkout; wrong or dirty source fails.
 - Missing objects, uninitialized dependencies and conflicted gitlinks fail.
 - Default contract mismatches fail; explicit candidate semantics still work.
 - A changed staged pin blocks publication of the captured candidate.
 - Archive removal preserves the publisher's partial-failure behavior.
+- Manifest setup order and stop/dispose/remove cleanup preserve uncertain state.
+- The harness contains no API source rewriting or synthetic commit creation.
 
 Use temporary local Git repositories for these checks. Delete tests whose sole
 responsibility was the retired persistent archive/receipt format.
@@ -122,7 +141,7 @@ Use the maintained commands with an explicitly selected Docker context:
 
 Run Job once at the functional milestone, then Upload; do not repeat Job solely
 because this section follows that milestone. Exercise the invitation candidate
-path if changed. These local runs qualify functionality; step 4 qualifies CI.
+path, since its setup and credential profile are affected. These local runs qualify functionality; step 4 qualifies CI.
 
 From a nonrecursive GUI clone, run the existing public validation job's commands:
 
@@ -200,34 +219,31 @@ Parallel work and ownership
 ----------------------------
 The coordinator owns repository edits and integration.
 
-Start with the source helper's pin-resolution and export interface. Agree its
-arguments and outputs once; both consumers use that same implementation.
+The first implementation lane owns the pinned submodule, helper invocation,
+manifest execution, gateway configuration and deletion of source rewriting.
+Its finish line is the existing signed Job scenario and successful cleanup.
 
-With that interface fixed, these proposal/review tasks can proceed in parallel:
-- Source/test lane: api-test-source.py, lifecycle shell harness, verification.mk
-  and source-selection tests. First milestone: the pinned signed Job run.
-- Contract-update lane: api-contract.mk, artifact publisher and publication
-  tests. Use the shared selector; do not implement another gitlink resolver.
-- CI lane: the public workflow and private API workflow from step 4, using the
-  established public target names. Credential preparation can proceed meanwhile.
-- Publication lane: the step 5 inventory and cleanup recipe, independently of
-  the functional code.
+In parallel, delegate bounded work on:
+- api-contract.mk and artifact publisher: consume the same recorded pin and
+  retire archive artifacts after the runtime caller moves.
+- Public/private CI handoff from step 4 and its credential prerequisites.
+- Read-only publication inventory from step 5.
 
-The Make split removes the shared monolithic-file editing conflict between the
-source/test and contract-update lanes. Their semantic dependency remains the
-single source selector. The coordinator integrates their proposals and owns
-shared configuration, root help, repository checks and documentation edits.
-Do not let parallel workers independently change that shared interface.
+The API helper's documented interface is the runtime contract; do not invent a
+replacement setup interface. Coordinate the small shared pin-resolution code,
+configuration.mk, root help and repository checks through one editor. Separate
+Make modules permit independent contract-update work without concurrent edits
+to the runtime harness.
 
-Integrate the selector first, then its two consumers, and remove archive files
-only after their callers have moved. Review the coherent functional diff before
-committing it. Review the CI trust boundary on its actual diff. The coordinated
-CI handoff in step 4 remains the merge condition; parallelism does not make an
-incomplete source migration or missing qualification lane ready to merge.
+Audit the actual functional diff for API source immutability, scenario fidelity
+and cleanup ownership. Review the CI trust boundary on its actual diff. Apply
+concrete corrections, then commit coherent changes. The step 4 CI handoff remains
+a merge condition, not a prerequisite for reaching the first local milestone.
 
 Commit boundaries
 -----------------
-1. Functional submodule migration, caller closure, focused tests and documentation.
+1. Pinned-submodule disposable setup, archive retirement, caller closure and
+   focused tests/documentation.
 2. Trusted CI qualification and public GUI gate separation, coordinated across
    the two repositories.
 3. Publication preparation, kept separate from history rewrite/publication effects.
