@@ -32,6 +32,9 @@ jobs:
       - name: Pull Docker base images
         run: make docker/base-images/pull
 
+      - name: Prepare host tools
+        run: make host-tools/prepare
+
       - name: Run test lanes
         run: make tests
 
