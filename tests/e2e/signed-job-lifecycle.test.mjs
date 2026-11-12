@@ -50,7 +50,7 @@ const RESULT_TEXT = JSON.stringify({
 const EXPECTED_ORIGIN = new URL(ORIGIN).origin;
 const OPERATION_TIMEOUT_MS = 10_000;
 
-test("qualifies one signed Job lifecycle in the panel workspace against the real API", {
+test("qualifies one signed Job lifecycle in the column workspace against the real API", {
   timeout: 120_000
 }, async () => {
   const [userCredentialText, certificateText] = await Promise.all([
@@ -76,7 +76,7 @@ test("qualifies one signed Job lifecycle in the panel workspace against the real
       page,
       signingExamplePath: SIGN_REQUEST_EXAMPLE_PATH
     });
-    await page.goto(new URL("/v1a", ORIGIN).href);
+    await page.goto(new URL("/v1b", ORIGIN).href);
     await publishProviderAdvertisement(providerRequests);
     await importCredential(page, userCredentialText);
     await selectProjectAndAnalysisKind(page);
@@ -88,11 +88,11 @@ test("qualifies one signed Job lifecycle in the panel workspace against the real
       loseResponse: true
     });
     await selectProvider(page, successfulJobRef, true);
-    await assertStateFact(jobOption(page, successfulJobRef), "Closed");
+    await assertStateFact(jobOption(page, successfulJobRef), "Paused");
     await runAndRequireSuccess(page, "PUT", `/v1/jobs/${successfulJobRef}/state`, () =>
-      page.getByRole("button", { name: "Reopen Job", exact: true }).click()
+      page.getByRole("button", { name: "Resume Job", exact: true }).click()
     );
-    await assertVisible(page.getByRole("button", { name: "Close Job", exact: true }));
+    await assertVisible(page.getByRole("button", { name: "Pause Job", exact: true }));
     await refreshJobs(page);
     await assertStateFact(jobOption(page, successfulJobRef), "Open");
     await qualifyLostStateUpdate(page, successfulJobRef);
@@ -130,16 +130,16 @@ test("qualifies one signed Job lifecycle in the panel workspace against the real
     for (const scenario of failedScenarios) {
       const jobRef = await createAndOpenJob(page, scenario);
       await selectProvider(page, jobRef);
-      await assertStateFact(jobOption(page, jobRef), "Closed");
+      await assertStateFact(jobOption(page, jobRef), "Paused");
       await runAndRequireSuccess(page, "PUT", `/v1/jobs/${jobRef}/state`, () =>
-        page.getByRole("button", { name: "Reopen Job", exact: true }).click()
+        page.getByRole("button", { name: "Resume Job", exact: true }).click()
       );
       await refreshJobs(page);
       await assertStateFact(jobOption(page, jobRef), "Open");
       const executionAttemptRef = await driveProviderExecutionToFailure(
         providerRequests, jobRef, scenario.attemptKey, scenario.code, scenario.message
       );
-      await qualifyFailedExecutionInPanel(
+      await qualifyFailedExecutionInWorkspace(
         page, jobRef, executionAttemptRef, scenario.code, scenario.message
       );
       failedExecutions.push({ ...scenario, jobRef, executionAttemptRef });
@@ -190,7 +190,7 @@ test("qualifies one signed Job lifecycle in the panel workspace against the real
     await assertStateFact(cancelledJob, "Cancelled");
     await assertCount(jobOption(page, deletedJobRef), 0);
     await openJob(page, cancelledJobRef);
-    await assertSelectedProvider(page, cancelledJobRef);
+    await assertSelectedProvider(page);
     console.log("Signed lifecycle references:", JSON.stringify({
       successfulJobRef,
       failedExecutionAttemptRefs: failedExecutions.map(
@@ -254,7 +254,7 @@ async function qualifyInvitationActivation(browser, credentialText) {
 
 async function qualifyLostStateUpdate(page, jobRef) {
   const path = `/v1/jobs/${jobRef}/state`;
-  const selected = page.getByRole("region", { name: "Selected Job", exact: true });
+  const selected = page.getByRole("region", { name: "Job details", exact: true });
   const recovery = selected.getByRole("region", { name: "Job admission state", exact: true });
   let putCount = 0;
   const count = request => {
@@ -263,23 +263,23 @@ async function qualifyLostStateUpdate(page, jobRef) {
   page.on("request", count);
   try {
     await replaceSuccessResponse(page, `${EXPECTED_ORIGIN}${path}`, "PUT", 200,
-      () => selected.getByRole("button", { name: "Close Job", exact: true }).click());
+      () => selected.getByRole("button", { name: "Pause Job", exact: true }).click());
     await assertVisible(recovery.getByRole("alert"));
     assert.equal(await recovery.getByRole("alert").innerText(),
-      "The request was sent, but the response did not confirm whether the Job was closed. Refresh the Job before deciding whether to close it again.");
-    await assertCount(selected.getByRole("button", { name: /^(Close|Reopen) Job$/ }), 0);
-    await assertVisible(recovery.getByRole("button", { name: "Discard state-update recovery", exact: true }));
+      "The job state may already have changed. Refresh this job before changing its state again.");
+    assert.equal(await selected.getByRole("button", { name: "Pause Job", exact: true }).isEnabled(), false);
+    await assertVisible(recovery.getByRole("button", { name: "Forget unresolved Job state change", exact: true }));
     console.log("Lost Job-state response screen:", await recovery.innerText());
     await runAndRequireSuccess(page, "GET", `/v1/jobs/${jobRef}`, () =>
       recovery.getByRole("button", { name: "Refresh Job", exact: true }).click());
-    await assertVisible(selected.getByRole("button", { name: "Reopen Job", exact: true }));
-    await assertCount(recovery, 0);
+    await assertVisible(selected.getByRole("button", { name: "Resume Job", exact: true }));
+    await assertCount(recovery.getByRole("alert"), 0);
     await refreshJobs(page);
-    await assertStateFact(jobOption(page, jobRef), "Closed");
+    await assertStateFact(jobOption(page, jobRef), "Paused");
     assert.equal(putCount, 1, "Recovering a lost state response must not replay PUT.");
     await runAndRequireSuccess(page, "PUT", path, () =>
-      selected.getByRole("button", { name: "Reopen Job", exact: true }).click());
-    await assertVisible(selected.getByRole("button", { name: "Close Job", exact: true }));
+      selected.getByRole("button", { name: "Resume Job", exact: true }).click());
+    await assertVisible(selected.getByRole("button", { name: "Pause Job", exact: true }));
     await refreshJobs(page);
     await assertStateFact(jobOption(page, jobRef), "Open");
     assert.equal(putCount, 2, "Only a deliberate action may send the next state PUT.");
@@ -287,62 +287,63 @@ async function qualifyLostStateUpdate(page, jobRef) {
 }
 
 async function importCredential(page, credentialText) {
-  await page.getByRole("textbox", { name: "Use a credential", exact: true }).fill(credentialText);
-  await page.getByRole("button", { name: "Import typed JSON" }).click();
-  await assertVisible(page.getByText(/Credential ready/));
+  await page.getByLabel("Use a credential", { exact: true }).fill(credentialText);
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await assertVisible(page.getByRole("button", { name: /^Show projects for / }));
 }
 
 async function selectProjectAndAnalysisKind(page) {
-  await page.getByRole("button", { name: "Refresh projects" }).click();
-  const project = page.getByRole("combobox", { name: "Project", exact: true });
-  await project.selectOption(PROJECT_REF);
-  const analysisKind = page.getByRole("combobox", { name: "Analysis kind", exact: true });
-  await analysisKind.selectOption(ANALYSIS_KIND_REF);
+  await page.getByRole("button", { name: /^Show projects for / }).locator("..").click();
+  await page.getByRole("button", { name: `Select Project ${PROJECT_REF}`, exact: true }).locator("..").click();
+  await page.getByRole("region", { name: "Analyses", exact: true }).locator("article")
+    .filter({ hasText: ANALYSIS_KIND_REF }).getByRole("button", { name: /^Select / }).locator("..").click();
 }
 
 async function loadProviderDirectory(page) {
-  await page.getByRole("button", { name: "Refresh providers" }).click();
-  await assertVisible(page.getByText(PROVIDER_REF, { exact: false }));
+  await page.getByRole("button", { name: "Refresh providers", exact: true }).click();
+  await assertVisible(page.getByRole("region", { name: "Providers", exact: true }).getByLabel(PROVIDER_REF, { exact: true }));
 }
 
 async function createAndOpenJob(page, { description, specification, loseResponse = false }) {
-  const createPanel = page.getByRole("region", { name: "Create job" });
-  const startNew = createPanel.getByRole("button", { name: "Start new submission" });
-  if (await startNew.count() === 1) await startNew.click();
+  await page.getByRole("region", { name: "Jobs", exact: true }).getByRole("button", { name: "Add job", exact: true }).click();
+  const createPanel = page.getByRole("region", { name: "Job details", exact: true });
   await createPanel.getByLabel("New Job description").fill(description);
-  await createPanel.getByLabel("Analysis input").fill(specification);
-  if (loseResponse) await qualifyLostJobCreate(page, createPanel, description, specification);
-  else await createPanel.getByRole("button", { name: "Create job" }).click();
-  const jobRef = await createPanel.locator('code[title^="job:"]').first().getAttribute("title");
-  if (loseResponse) await qualifyCreatedJobReadFailure(page, createPanel, jobRef);
+  await createPanel.getByRole("textbox", { name: "Analysis input", exact: true }).fill(specification);
+  let receipt;
+  if (loseResponse) {
+    receipt = await qualifyLostJobCreate(page, createPanel, description, specification);
+    await qualifyCreatedJobReadFailure(page, createPanel, receipt.job_ref);
+  } else {
+    const [response] = await Promise.all([
+      page.waitForResponse(response => response.request().method() === "POST" && response.url() === `${EXPECTED_ORIGIN}/v1/jobs`),
+      createPanel.getByRole("button", { name: "Create job", exact: true }).click()
+    ]);
+    assert.equal(response.status(), 201);
+    receipt = await response.json();
+  }
+  await page.locator('button[aria-busy="true"]').first().waitFor({ state: "detached" });
   await refreshJobs(page);
-  await openJob(page, jobRef);
-  return jobRef;
+  await openJob(page, receipt.job_ref);
+  return receipt.job_ref;
 }
 
 async function qualifyCreatedJobReadFailure(page, panel, jobRef) {
-  const path = `/v1/jobs/${jobRef}`;
-  let createCount = 0;
+  const failure = panel.getByRole("alert");
+  await assertVisible(failure);
+  assert.match(await failure.innerText(), /^Could not load the created Job’s details\./);
+  await assertCount(panel.getByRole("button", { name: "Retry same submission", exact: true }), 0);
+  let creates = 0;
   const count = request => {
-    if (request.method() === "POST" && request.url() === `${EXPECTED_ORIGIN}/v1/jobs`) createCount += 1;
+    if (request.method() === "POST" && request.url() === `${EXPECTED_ORIGIN}/v1/jobs`) creates += 1;
   };
   page.on("request", count);
   try {
-    await replaceSuccessResponse(page, `${EXPECTED_ORIGIN}${path}`, "GET", 200,
-      () => panel.getByRole("button", { name: "Open created Job", exact: true }).click());
-    const failure = panel.getByRole("alert");
-    await assertVisible(failure);
-    assert.match(await failure.innerText(), /^Could not load the created Job’s details\./);
-    await assertVisible(panel.getByText(/^Already submitted \(200\):/));
-    assert.equal(await panel.locator('code[title^="job:"]').first().getAttribute("title"), jobRef);
-    await assertCount(panel.getByRole("button", { name: "Retry same submission", exact: true }), 0);
-    console.log("Created Job read-failure screen:", await panel.innerText());
-    await runAndRequireSuccess(page, "GET", path, () =>
-      panel.getByRole("button", { name: "Open created Job", exact: true }).click());
+    await runAndRequireSuccess(page, "GET", `/v1/jobs/${jobRef}`, () =>
+      panel.getByRole("button", { name: "Refresh job details", exact: true }).click());
     await failure.waitFor({ state: "detached" });
-    await assertVisible(page.getByRole("region", { name: "Selected Job details", exact: true }).getByLabel(jobRef, { exact: true }));
+    await assertVisible(panel.getByLabel(jobRef, { exact: true }));
     await page.locator('button[aria-busy="true"]').first().waitFor({ state: "detached" });
-    assert.equal(createCount, 0, "A failed supplementary read must never resubmit creation.");
+    assert.equal(creates, 0, "Recovering a supplementary read must never resubmit creation.");
   } finally { page.off("request", count); }
 }
 
@@ -358,35 +359,39 @@ async function qualifyLostJobCreate(page, panel, description, specification) {
       () => panel.getByRole("button", { name: "Create job", exact: true }).click());
     await assertVisible(page.getByRole("region", { name: "Notifications", exact: true }).getByText(`Job submission in Project ${PROJECT_REF}: The API may have received the submission, but the connection failed before a response was received. The Job may have been created. Retry the same submission.`, { exact: true }));
     assert.equal(await panel.getByLabel("New Job description").inputValue(), description);
-    assert.equal(await panel.getByLabel("Analysis input").inputValue(), specification);
+    assert.equal(await panel.getByRole("textbox", { name: "Analysis input", exact: true }).inputValue(), specification);
     assert.equal(submissions.length, 1, "Creation must not be automatically replayed after response loss.");
     const original = JSON.parse(submissions[0]);
-    await panel.getByText("Advanced submission identity", { exact: true }).click();
-    await assertVisible(panel.getByText(original.operation_ref, { exact: true }));
+    await assertVisible(panel.getByLabel(original.operation_ref, { exact: true }));
     console.log("Lost Job-create screen:", await panel.innerText());
-    const [response] = await Promise.all([
-      page.waitForResponse(response => response.request().method() === "POST" && response.url() === url),
-      panel.getByRole("button", { name: "Retry same submission", exact: true }).click()
-    ]);
+    let response;
+    // Lose the automatic details read after the explicit creation retry. Install
+    // this interceptor after the POST-loss interceptor has released its session.
+    await replaceSuccessResponse(page, `${EXPECTED_ORIGIN}/v1/jobs/*`, "GET", 200, async () => {
+      [response] = await Promise.all([
+        page.waitForResponse(response => response.request().method() === "POST" && response.url() === url),
+        panel.getByRole("button", { name: "Retry same submission", exact: true }).click()
+      ]);
+    });
     assert.equal(response.status(), 200);
     const receipt = await response.json();
     assert.equal(receipt.replayed, true);
     assert.equal(receipt.operation_ref, original.operation_ref);
     assert.deepEqual(submissions, [submissions[0], submissions[0]], "Replay must preserve the exact serialized request.");
-    await assertVisible(panel.getByText(/^Already submitted \(200\):/));
-    assert.equal(await panel.locator('code[title^="job:"]').first().getAttribute("title"), receipt.job_ref);
+    await assertVisible(page.getByRole("region", { name: "Jobs", exact: true }).getByLabel(receipt.job_ref, { exact: true }));
+    return receipt;
   } finally { page.off("request", capture); }
 }
 
 async function openJob(page, jobRef) {
-  await jobOption(page, jobRef).locator('input[name="selected-job"]').check();
-  const details = page.getByRole("region", { name: "Selected Job details" });
+  await jobOption(page, jobRef).getByRole("button", { name: /^Select / }).locator("..").click();
+  const details = page.getByRole("region", { name: "Job details" });
   await assertVisible(details.getByLabel(jobRef, { exact: true }));
-  await assertVisible(details.getByLabel("Selected Job analysis input", { exact: true }));
+  await assertVisible(details.getByRole("region", { name: "Analysis input", exact: true }));
 }
 
 async function updateDescription(page, jobRef, description) {
-  const details = page.getByRole("region", { name: "Selected Job details" });
+  const details = page.getByRole("region", { name: "Job details" });
   const input = details.getByLabel("Job description");
   const save = details.getByRole("button", { name: "Save description", exact: true });
   const firstDescription = `${description} (first update)`;
@@ -399,15 +404,15 @@ async function updateDescription(page, jobRef, description) {
   try {
     await input.fill(firstDescription);
     await replaceSuccessResponse(page, url, "PATCH", 200, () => save.click());
-    await assertVisible(details.getByRole("button", { name: "Pause description recovery", exact: true }));
+    await assertVisible(details.getByRole("button", { name: "Pause recovery", exact: true }));
     assert.equal(await input.inputValue(), firstDescription);
     assert.equal(await save.isDisabled(), true);
-    console.log("Description recovery screen:", await details.locator("#job-description-status").innerText());
+    console.log("Description recovery screen:", await details.locator("#column-job-description-status").innerText());
     await refreshJobs(page);
-    await details.getByRole("button", { name: "Pause description recovery", exact: true }).waitFor({ state: "detached" });
+    await details.getByRole("button", { name: "Pause recovery", exact: true }).waitFor({ state: "detached" });
     await assertVisible(jobOption(page, jobRef).getByText(firstDescription, { exact: true }));
     assert.equal(await input.inputValue(), firstDescription);
-    await assertCount(details.getByRole("button", { name: "Pause description recovery", exact: true }), 0);
+    await assertCount(details.getByRole("button", { name: "Pause recovery", exact: true }), 0);
     assert.equal(patchCount, 1, "Description reconciliation must read back without replaying PATCH.");
     await input.fill(description);
     await runAndRequireSuccess(page, "PATCH", `/v1/jobs/${jobRef}`, () => save.click());
@@ -417,16 +422,14 @@ async function updateDescription(page, jobRef, description) {
 }
 
 async function selectProvider(page, jobRef, loseResponse = false) {
-  const panel = page.getByRole("region", { name: "Selected Analysis providers" });
-  await runAndRequireSuccess(page, "GET", providerSelectionPath(jobRef), () =>
-    panel.getByRole("button", { name: "Refresh provider selection" }).click()
-  );
-  await assertVisible(panel.getByText("No providers selected."));
-  await panel.getByRole("button", { name: "Edit provider selection" }).click();
-  await panel.getByRole("checkbox", { name: new RegExp(PROVIDER_REF) }).check();
-  await panel.getByRole("button", { name: "Review changes" }).click();
+  const panel = page.getByRole("region", { name: "Job providers", exact: true });
+  await panel.getByRole("button", { name: "Edit provider selection", exact: true }).waitFor();
+  await assertVisible(panel.getByText("No providers selected.", { exact: true }));
+  await panel.getByRole("button", { name: "Edit provider selection", exact: true }).click();
+  await page.getByRole("region", { name: "Providers", exact: true }).locator("article")
+    .filter({ has: page.getByLabel(PROVIDER_REF, { exact: true }) }).getByRole("checkbox").check();
   if (loseResponse) await qualifyLostProviderSelection(page, panel, jobRef);
-  else await panel.getByRole("button", { name: "Confirm changes" }).click();
+  else await panel.getByRole("button", { name: "Save provider selection", exact: true }).click();
   await assertCurrentProviderSelection(panel);
 }
 
@@ -439,42 +442,34 @@ async function qualifyLostProviderSelection(page, panel, jobRef) {
   page.on("request", count);
   try {
     await replaceSuccessResponse(page, `${EXPECTED_ORIGIN}${path}`, "PUT", 200,
-      () => panel.getByRole("button", { name: "Confirm changes", exact: true }).click());
-    const recovery = panel.getByRole("region", { name: "Unconfirmed provider selection", exact: true });
-    await assertVisible(recovery.getByText("Update unconfirmed", { exact: true }));
-    await assertVisible(recovery.getByText(PROVIDER_REF, { exact: false }));
-    await assertVisible(recovery.getByText("Load the current provider selection before making another change.", { exact: true }));
-    await assertCount(panel.getByRole("button", { name: "Confirm changes", exact: true }), 0);
+      () => panel.getByRole("button", { name: "Save provider selection", exact: true }).click());
+    await assertVisible(panel.getByText("Provider selection unconfirmed", { exact: true }));
+    await assertCount(panel.getByRole("button", { name: "Save provider selection", exact: true }), 0);
     await assertCount(panel.getByRole("button", { name: "Edit provider selection", exact: true }), 0);
-    console.log("Provider recovery screen:", await recovery.innerText());
     await runAndRequireSuccess(page, "GET", path, () =>
-      panel.getByRole("button", { name: "Refresh provider selection", exact: true }).click());
-    await assertVisible(panel.getByText("Current selection matches the requested update.", { exact: true }));
+      panel.getByRole("button", { name: "Load provider selection", exact: true }).click());
     await assertCurrentProviderSelection(panel);
-    await assertCount(recovery, 0);
+    await assertCount(panel.getByText("Provider selection unconfirmed", { exact: true }), 0);
     await assertEnabled(panel.getByRole("button", { name: "Edit provider selection", exact: true }));
     assert.equal(putCount, 1, "Provider reconciliation must read back without replaying PUT.");
   } finally { page.off("request", count); }
 }
 
-async function assertSelectedProvider(page, jobRef) {
-  const panel = page.getByRole("region", { name: "Selected Analysis providers" });
-  await runAndRequireSuccess(page, "GET", providerSelectionPath(jobRef), () =>
-    panel.getByRole("button", { name: "Refresh provider selection" }).click()
-  );
-  await assertCurrentProviderSelection(panel);
+async function assertSelectedProvider(page) {
+  await assertCurrentProviderSelection(page.getByRole("region", { name: "Job providers", exact: true }));
 }
 
 async function assertCurrentProviderSelection(panel) {
-  await assertVisible(panel.getByRole("region", { name: "Current provider selection" })
-    .getByText(PROVIDER_REF, { exact: false }));
+  await assertVisible(panel.getByRole("list", { name: "Selected providers", exact: true })
+    .locator(`li[title="${PROVIDER_REF}"]`));
 }
 
 async function cancelJob(page, jobRef) {
   await page.getByRole("button", { name: "Cancel Job" }).click();
-  await page.getByRole("button", { name: `Confirm cancellation for ${jobRef}` }).click();
-  const attempt = page.getByRole("region", { name: "Cancellation attempt" });
-  await assertVisible(attempt.getByText("Cancelled", { exact: true }));
+  await runAndRequireSuccess(page, "PUT", `/v1/jobs/${jobRef}/cancellation`, () =>
+    page.getByRole("button", { name: "Confirm Job cancellation" }).click());
+  await refreshJobs(page);
+  await assertStateFact(jobOption(page, jobRef), "Cancelled");
 }
 
 async function qualifyLostCancellation(page, jobRef) {
@@ -485,17 +480,17 @@ async function qualifyLostCancellation(page, jobRef) {
   try {
     await page.getByRole("button", { name: "Cancel Job", exact: true }).click();
     await replaceSuccessResponse(page, url, "PUT", 200, () =>
-      page.getByRole("button", { name: `Confirm cancellation for ${jobRef}`, exact: true }).click());
-    const recovery = page.getByRole("region", { name: "Cancellation attempt", exact: true });
-    await assertVisible(recovery.getByText(/The Job may already be cancelled\./));
+      page.getByRole("button", { name: "Confirm Job cancellation", exact: true }).click());
+    const recovery = page.locator(".column-job-cancellation");
+    await assertVisible(recovery.getByText(/may already be cancelled/i));
     await assertVisible(recovery.getByRole("button", { name: "Retry same cancellation", exact: true }));
     console.log("Lost cancellation response screen:", await recovery.innerText());
     assert.deepEqual(requests, [url]);
     await refreshJobs(page);
     await assertStateFact(jobOption(page, jobRef), "Cancelled");
-    await assertVisible(recovery.getByText(/The Job is already cancelled\./));
+    await assertVisible(recovery.getByText(/This job is now cancelled\./));
     console.log("Observed cancellation recovery screen:", await recovery.innerText());
-    await recovery.getByRole("button", { name: "Accept observed cancellation", exact: true }).click();
+    await recovery.getByRole("button", { name: "Clear saved cancellation attempt", exact: true }).click();
     await assertCount(recovery.getByRole("button", { name: "Retry same cancellation", exact: true }), 0);
     await assertStateFact(jobOption(page, jobRef), "Cancelled");
     assert.deepEqual(requests, [url], "Reading and accepting observed cancellation must not repeat the PUT.");
@@ -503,12 +498,16 @@ async function qualifyLostCancellation(page, jobRef) {
 }
 
 async function deleteJob(page, jobRef) {
+  await assertCount(page.getByRole("button", { name: "Delete Job", exact: true }), 0);
+  await cancelJob(page, jobRef);
   await page.getByRole("button", { name: "Delete Job" }).click();
   await page.getByRole("button", { name: "Delete Job?" }).click();
   await assertCount(jobOption(page, jobRef), 0);
 }
 
 async function qualifyLostDeletion(page, jobRef) {
+  await assertCount(page.getByRole("button", { name: "Delete Job", exact: true }), 0);
+  await cancelJob(page, jobRef);
   const url = `${EXPECTED_ORIGIN}/v1/jobs/${jobRef}`;
   const requests = [];
   const count = request => { if (request.method() === "DELETE") requests.push(request.url()); };
@@ -517,10 +516,10 @@ async function qualifyLostDeletion(page, jobRef) {
     await page.getByRole("button", { name: "Delete Job", exact: true }).click();
     await replaceSuccessResponse(page, url, "DELETE", 204, () =>
       page.getByRole("button", { name: "Delete Job?", exact: true }).click());
-    const recovery = page.getByRole("region", { name: "Job deletion", exact: true });
+    const recovery = page.locator(".column-job-deletion");
     await assertVisible(recovery.getByRole("alert"));
     await assertVisible(recovery.getByRole("button", { name: "Retry same deletion", exact: true }));
-    assert.match(await recovery.innerText(), /a refused retry leaves the earlier outcome unknown/);
+    assert.match(await recovery.innerText(), /A rejected retry does not tell us whether the earlier deletion succeeded/);
     assert.deepEqual(requests, [url]);
     const responsePromise = page.waitForResponse(response => response.url() === url && response.request().method() === "DELETE");
     await recovery.getByRole("button", { name: "Retry same deletion", exact: true }).click();
@@ -578,7 +577,7 @@ async function driveProviderExecutionToFailure(
   return started.execution_attempt_ref;
 }
 
-async function qualifyFailedExecutionInPanel(
+async function qualifyFailedExecutionInWorkspace(
   page, jobRef, executionAttemptRef, expectedCode, expectedMessage
 ) {
   const response = await refreshExecutionAttempts(page, jobRef);
@@ -598,7 +597,7 @@ async function qualifyFailedExecutionInPanel(
   const attempt = executionAttemptItem(page, executionAttemptRef);
   await assertStateFact(attempt, "Failed");
   await assertVisible(attempt.getByText(expectedCode, { exact: true }));
-  const displayed = attempt.locator("dd.provider-failure-message");
+  const displayed = attempt.locator(".column-execution-attempt__failure .progressive-text__content");
   await assertVisible(displayed);
   await assertLiteralFailureText(displayed, expectedMessage);
 }
@@ -773,6 +772,7 @@ async function qualifyCompletedExecutionInGui(page, jobRef, execution) {
   await assertVisible(result.getByText(`${execution.resultByteLength} bytes`, {
     exact: true
   }));
+  await result.getByRole("button", { name: "Additional Result details", exact: true }).click();
   await assertVisible(result.getByLabel(execution.executionAttemptRef, {
     exact: true
   }));
@@ -780,15 +780,17 @@ async function qualifyCompletedExecutionInGui(page, jobRef, execution) {
     exact: true
   }));
 
-  await runAndRequireSuccess(
-    page,
-    "GET",
-    `/v1/jobs/${jobRef}/analysis-results/${execution.analysisResultRef}`,
-    () => result.getByRole("button", {
-      name: `View result ${execution.analysisResultRef} from ${PROVIDER_REF}`
-    }).click()
-  );
-  await qualifyResultContent(page, execution, { text: RESULT_TEXT, schemaId: RESULT_SCHEMA_ID });
+  const resultPath = `/v1/jobs/${jobRef}/analysis-results/${execution.analysisResultRef}`;
+  const responsePromise = page.context().waitForEvent("response", {
+    predicate: response => response.url() === `${EXPECTED_ORIGIN}${resultPath}` && response.request().method() === "GET"
+  });
+  const popup = page.waitForEvent("popup");
+  await result.getByRole("link", { name: `Open Result ${execution.analysisResultRef}`, exact: true }).click();
+  const viewer = await popup;
+  try {
+    assert.equal((await responsePromise).status(), 200);
+    await qualifyResultContent(viewer, execution, { text: RESULT_TEXT, schemaId: RESULT_SCHEMA_ID });
+  } finally { await viewer.close(); }
 }
 
 async function reportProgress(
@@ -815,13 +817,11 @@ async function reportProgress(
 
 async function refreshExecutionAttempts(page, jobRef) {
   const refresh = page.getByRole("button", {
-    name: "Refresh execution attempts"
+    name: "Refresh attempts"
   });
+  if (await refresh.getAttribute("aria-pressed") === "true") await refresh.press("Enter");
   const response = await runAndRequireSuccess(
-    page,
-    "GET",
-    `/v1/jobs/${jobRef}/execution-attempts`,
-    () => refresh.click()
+    page, "GET", `/v1/jobs/${jobRef}/execution-attempts`, () => refresh.press("Enter")
   );
   await assertEnabled(refresh);
   return response;
@@ -829,18 +829,17 @@ async function refreshExecutionAttempts(page, jobRef) {
 
 async function refreshAnalysisResults(page, jobRef) {
   const refresh = page.getByRole("button", { name: "Refresh results" });
+  if (await refresh.getAttribute("aria-pressed") === "true") await refresh.press("Enter");
   await runAndRequireSuccess(
-    page,
-    "GET",
-    `/v1/jobs/${jobRef}/analysis-results`,
-    () => refresh.click()
+    page, "GET", `/v1/jobs/${jobRef}/analysis-results`, () => refresh.press("Enter")
   );
   await assertEnabled(refresh);
 }
 
 async function refreshJobs(page) {
   const refresh = page.getByRole("button", { name: "Refresh jobs" });
-  await runAndRequireSuccess(page, "GET", "/v1/jobs", () => refresh.click());
+  if (await refresh.getAttribute("aria-pressed") === "true") await refresh.press("Enter");
+  await runAndRequireSuccess(page, "GET", "/v1/jobs", () => refresh.press("Enter"));
   await assertEnabled(refresh);
 }
 
@@ -862,30 +861,27 @@ function providerSelectionPath(jobRef) {
 }
 
 function jobOption(page, jobRef) {
-  return page.locator(`li:has(input[name="selected-job"][value="${jobRef}"])`);
+  return page.getByRole("region", { name: "Jobs", exact: true }).locator("article").filter({ has: page.getByLabel(jobRef, { exact: true }) });
 }
 
 function executionAttemptItem(page, executionAttemptRef) {
-  return page.locator("li").filter({
+  return page.getByRole("region", { name: "Attempts", exact: true }).locator(".column-execution-attempt").filter({
     has: page.getByLabel(executionAttemptRef, { exact: true })
   });
 }
 
 function analysisResultItem(page, analysisResultRef) {
-  return page.locator("li").filter({
+  return page.getByRole("region", { name: "Results", exact: true }).locator(".result-details").filter({
     has: page.getByLabel(analysisResultRef, { exact: true })
   });
 }
 
 async function assertStateFact(item, expectedState) {
-  const stateValue = item.locator("dt").filter({
-    hasText: /^State$/u
-  }).locator("xpath=following-sibling::dd[1]");
-  await assertVisible(stateValue);
-  const displayedState = ((await stateValue.textContent()) ?? "")
-    .trim()
-    .replace(/^[^\p{L}\p{N}]+\s*/u, "");
-  assert.equal(displayedState, expectedState);
+  if (await item.getAttribute("data-execution-attempt-state") !== null) {
+    await assertVisible(item.getByText(expectedState, { exact: true }));
+  } else {
+    await assertVisible(item.getByLabel(expectedState, { exact: true }));
+  }
 }
 
 async function publishProviderAdvertisement(providerRequests) {
