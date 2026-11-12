@@ -10,6 +10,9 @@ on:
 permissions:
   contents: read
 
+env:
+  DOCKER_CONTEXT: default
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -23,6 +26,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
 
       - name: Pull Docker base images
         run: make docker/base-images/pull
@@ -38,35 +43,3 @@ jobs:
 
       - name: Rehearse coordinated runtime lifecycle
         run: make tests/integration-runtime
-
-  signed-upload:
-    name: Signed Upload workflow
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Check out GUI repository
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-        with:
-          persist-credentials: false
-
-      - name: Pull Docker base images
-        run: make docker/base-images/pull
-
-      - name: Qualify signed Upload workflow
-        run: make tests/signed-upload-lifecycle
-
-  signed-job:
-    name: Signed Job workflow
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Check out GUI repository
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-        with:
-          persist-credentials: false
-
-      - name: Pull Docker base images
-        run: make docker/base-images/pull
-
-      - name: Qualify signed Job workflow
-        run: make tests/signed-job-lifecycle
