@@ -1,0 +1,219 @@
+Replace the bundled API with a pinned submodule — 2026-11-12
+============================================================
+
+Outcome
+-------
+The GUI records one API commit through a submodule. Authorized integration tests
+export that committed source into the existing disposable test topology. GUI
+builds and public checks work without API repository access. No API source
+archive remains in the new GUI tree.
+
+Implement the functional migration first. Keep validation focused on changed
+behavior and the maintained gates. Do not build new orchestration or policy
+frameworks. This note authorizes no publication or history rewrite.
+
+1. Establish the pinned dependency
+----------------------------------
+Read the commit from the verified existing archive. Add the API repository as
+an optional submodule at tests/system/dependencies/nmr-api, pinned to that same
+commit. Record its credential-free upstream URL in .gitmodules. Confirm that
+an authorized fetch can obtain the pinned commit. Do not upgrade the API.
+
+The stage-zero gitlink in the GUI index owns the default API revision. A clean
+CI checkout therefore uses its committed pin. Staging a new gitlink selects a
+candidate dependency update. Reject missing or conflicted gitlinks explicitly.
+Do not create a second revision manifest or checksum receipt.
+
+Acquisition remains an explicit operator step:
+
+    git submodule update --init -- tests/system/dependencies/nmr-api
+
+Builds and test runners do not fetch dependencies implicitly.
+
+2. Migrate source selection and contract updates as one functional change
+------------------------------------------------------------------------
+Rename tests/system/api-fixture.py to api-test-source.py and update its callers.
+Reuse its existing committed-source export and safe extraction into an empty
+workspace. Resolve the recorded pin once and export that object from the
+submodule repository. Local working-tree edits or a different checked-out HEAD
+must not change the source selected by the pin.
+
+Update tests/system/rehearse-signed-job-lifecycle.sh to consume that source.
+Keep CANDIDATE_API_REVISION plus NMR_API_REPO as the explicit override for
+qualifying a different API commit. Preserve candidate contract-drift semantics
+and the invitation scenario's explicit-candidate requirement. Missing source
+fails with the initialization instruction before API topology creation.
+
+Change the Makefile contract-update path to read the staged gitlink instead of
+sibling HEAD. Capture its commit once; use that commit for every contract read,
+export and generation input. Immediately before publication, recheck the pin
+and existing artifact-state guard. Refuse publication if either changed.
+
+Allow the intended staged gitlink in guard-api-contract-update-worktree while
+continuing to reject unrelated changes. The generator does not stage files or
+modify the index. A maintainer stages the pin, regenerates, reviews the resulting
+artifacts, then commits the pin and generated changes together.
+
+Remove archive handling from docker/operations/publish-api-contract-artifacts.sh
+and Makefile artifact-state, staging and comparison code. Retain the existing
+file-publication behavior, locking, consumer retirement and honest partial-write
+errors. After a partial write, rerun generation for the selected pin; do not
+claim a completed update until generation and source checks pass.
+
+Delete tests/system/fixtures/nmr-api/source.tar.gz and receipt.json. Move the
+fixture README's useful instructions to the test documentation. Remove gzip,
+receipt creation and archive staging code. Temporary git archive export remains
+an implementation detail of materializing committed source.
+
+Update every maintained caller in this change, including:
+- Makefile help, tests/api-fixture/check and _tests/repo-checks;
+- tests/integration/test_api_fixture.py and the source-import proof scripts;
+- tests/integration/test_api_contract_snapshot_publication.py;
+- test-package-lock-update-workspace.sh's fabricated archive inputs;
+- repository inventories, tests/e2e/README.md and note 011.
+
+Rename tests/api-fixture/check to tests/api-source/check. Keep checks requiring
+real API source in that explicit integration prerequisite; ordinary repository
+checks use synthetic temporary Git repositories and committed GUI contracts.
+Do not retain an obsolete target alias. Keep the submodule out of production
+build contexts and application source inventories.
+
+Done when the archive and receipt have no maintained consumers, the default and
+candidate selectors work, and one existing signed Job run passes at the original
+API pin. Keep this coupled migration together until its callers are coherent;
+intermediate local edits are not integration-ready commits.
+
+3. Qualify the working migration
+--------------------------------
+Adapt existing focused tests to prove:
+- The recorded pin selects committed source despite checkout/worktree changes.
+- Missing objects, uninitialized dependencies and conflicted gitlinks fail.
+- Default contract mismatches fail; explicit candidate semantics still work.
+- A changed staged pin blocks publication of the captured candidate.
+- Archive removal preserves the publisher's partial-failure behavior.
+
+Use temporary local Git repositories for these checks. Delete tests whose sole
+responsibility was the retired persistent archive/receipt format.
+
+Use the maintained commands with an explicitly selected Docker context:
+
+    make tests/api-source/check
+    make tests/signed-job-lifecycle
+    make tests/signed-upload-lifecycle
+
+Run Job once at the functional milestone, then Upload; do not repeat Job solely
+because this section follows that milestone. Exercise the invitation candidate
+path if changed. These local runs qualify functionality; step 4 qualifies CI.
+
+From a nonrecursive GUI clone, run the existing public validation job's commands:
+
+    make tests
+    make web/test/runtime
+    make tests/browser
+    make tests/integration-runtime
+
+Prepare their existing pinned prerequisites through maintained acquisition
+commands. This clone must have no initialized API submodule or API credentials.
+Keep these entrypoints public-source-only; repair any remaining API dependency
+at its owning caller rather than silently skipping the affected check.
+
+Stop expanding tests when these outcomes and required gates pass. Repeat only
+for a new change, failure or identified unresolved concern. Do not introduce a
+second browser harness, exhaustive mutation framework or duplicate proof suite.
+
+4. Move private integration qualification to trusted API CI
+----------------------------------------------------------
+Keep the existing validation job in .github/workflows/ci.yml with the four
+public commands listed above. Move its signed-job and signed-upload jobs to
+private API CI. Explicit local signed-test requests still fail when their
+source dependency is unavailable.
+
+Prepare the private workflow while the functional migration is underway. Remove
+the GUI signed jobs only as part of the coordinated CI handoff. The migration
+commits remain a working branch until public CI and the replacement private
+qualification both pass; do not merge a branch with broken signed jobs or a
+missing replacement.
+
+Add .github/workflows/gui-integration.yml in the private API repository with
+workflow_dispatch. Before its first run, provision a GitHub App installation
+with Contents: read access to the two repositories and put its application ID
+and private key in the private workflow's protected configuration. This setup
+is an explicit prerequisite; it must not delay the local source migration.
+
+The workflow accepts a full GUI commit ID. An authorized maintainer reviews
+that revision before dispatch. Mint a narrowly scoped installation token and
+fetch the approved GUI repository at that commit with credential persistence
+disabled. Validate the intended submodule URL/path before fetching the private
+API commit recorded by the gitlink. Run the maintained signed Job and Upload
+lanes. The API repository's default workflow token alone cannot fetch the GUI
+while the GUI repository remains private.
+
+Keep source-bearing logs, artifacts and caches private. Do not execute unreviewed
+public PR code with private API source available. A private repository location
+alone does not make the selected GUI code trustworthy.
+
+Record the GUI/API pair and qualification result. Add the requirement to the
+test documentation: before release, an authorized maintainer must confirm a
+successful private run for that exact pair. Public checks alone
+must not be described as successful API integration qualification. Execute this
+workflow once for the migrated GUI revision before calling the CI move complete.
+
+Done when public checks run without API access and the trusted workflow proves
+the selected pair using the maintained harness.
+
+5. Prepare publication separately
+---------------------------------
+The functional migration does not remove historical API archives. Keep the
+repository private until the history selected for release has been cleaned.
+
+Prepare a disposable rewritten copy that removes every historical API archive
+and the operational disclosures identified by the audit. Inventory affected
+refs and retain a private recovery copy. Audit that candidate's reachable
+contents and document how existing clones and deployment checkouts will be
+realigned. Do not force-push, reset operational checkouts or change visibility
+as part of this refactor. Present the concrete history result for approval.
+
+Add a concise root README explaining setup, the optional private test dependency
+and available checks. Obtain the owner's intended license before adding terms.
+These publication decisions do not block completing the functional migration.
+
+Parallel work and ownership
+----------------------------
+The coordinator owns repository edits and integration.
+
+While steps 1–2 are implemented, delegate two independent read-only tasks:
+- Check the four public targets for hidden API dependencies and draft the
+  concrete private workflow specified in step 4.
+- Inventory publication refs/disclosures and prepare the step 5 cleanup recipe.
+
+Source selection and contract updates share the Makefile and dependency owner;
+edit them sequentially as one coordinated change. After the functional diff is
+coherent, obtain a bounded independent review of pin authority, update failure
+and preserved behavior. Review the CI trust boundary independently when its diff
+exists. Adjudicate concrete findings and commit coherent working changes.
+
+Commit boundaries
+-----------------
+1. Functional submodule migration, caller closure, focused tests and documentation.
+2. Trusted CI qualification and public GUI gate separation, coordinated across
+   the two repositories.
+3. Publication preparation, kept separate from history rewrite/publication effects.
+
+Completion report
+-----------------
+Report the selected API revision, local commits, functional test results and
+actual trusted CI result. State publication/history work as pending until done.
+The functional refactor is complete only when both normal dependency updates and
+explicit candidate qualification work through the new source authority.
+
+References
+----------
+Git submodule identity, separate history and access control:
+https://git-scm.com/docs/gitsubmodules
+https://git-scm.com/docs/git-submodule
+
+Private repository checkout credentials:
+https://github.com/actions/checkout#checkout-multiple-repos-private
+
+GitHub guidance on untrusted code in privileged workflows:
+https://docs.github.com/en/actions/reference/security/secure-use#mitigating-the-risks-of-untrusted-code-checkout
