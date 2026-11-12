@@ -15,6 +15,8 @@ dev_project="nmr-gui-rehearsal-dev-$suffix"
 web_project="nmr-gui-rehearsal-web-$suffix"
 solo_project="nmr-gui-rehearsal-solo-$suffix"
 origin="https://api.example.test"
+host_tools_python="$repo_root/.make/host-tools/bin/python"
+rehearsal_workspace=""
 api_repo=""
 foreign_container=""
 foreign_volume=""
@@ -39,7 +41,7 @@ run_make() {
     NMR_GUI_EDGE_NETWORK="$network" \
     NMR_GUI_DEV_HOST_PORT=0 \
     make --no-print-directory \
-      NMR_API_REPO="$api_repo" \
+      HOST_TOOLS_PYTHON="$host_tools_python" \
       DEV_COMPOSE_PROJECT="$dev_project" \
       DEV_LOCAL_COMPOSE_PROJECT="$dev_local_project" \
       DEV_SOLO_COMPOSE_PROJECT="$solo_project" \
@@ -144,10 +146,12 @@ cleanup() {
   if DOCKER_CONTEXT="$context" docker network inspect "$network" >/dev/null 2>&1; then
     cleanup_status=1
   fi
-  if [ -n "$api_repo" ]; then
-    rm -rf "$api_repo" || cleanup_status=1
+  if [ "$cleanup_status" -eq 0 ] && [ -n "$rehearsal_workspace" ]; then
+    rm -rf "$rehearsal_workspace" || cleanup_status=1
   fi
-  api_repo=""
+  if [ "$cleanup_status" -ne 0 ] && [ -n "$rehearsal_workspace" ]; then
+    printf '%s\n' "Runtime rehearsal workspace retained: $rehearsal_workspace" >&2
+  fi
   if [ "$cleanup_status" -ne 0 ]; then
     printf '%s\n' 'Runtime rehearsal cleanup failed.' >&2
     if [ "$body_status" -eq 0 ]; then
@@ -162,9 +166,19 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# The synthetic sibling is used only by explicit contract-refresh checks.
-# GUI admission must remain independent of this checkout and its documents.
-api_repo="$(mktemp -d)"
+# The rehearsal stages synthetic contract pins only inside its private clone.
+# Operator checkouts and their optional API source remain unchanged.
+dirty="$(git status --porcelain --untracked-files=all)"
+if [ -n "$dirty" ]; then
+  printf '%s\n' 'Runtime rehearsal requires a clean source checkout:' "$dirty" >&2
+  exit 2
+fi
+run_make guard-host-output-tools
+rehearsal_workspace="$(trap '' INT TERM; mktemp -d)"
+git clone --quiet --no-hardlinks --no-recurse-submodules "$repo_root" "$rehearsal_workspace/gui"
+repo_root="$rehearsal_workspace/gui"
+cd "$repo_root"
+api_repo="$rehearsal_workspace/api-source"
 mkdir -p \
   "$api_repo/nmr_api/public/openapi" \
   "$api_repo/nmr_api/security/user_private_signing_schema"
@@ -206,33 +220,6 @@ for lane in dev-local dev web; do
 done
 assert_admission_left_no_daemon_state
 
-for lane in dev-local dev web; do
-  NMR_TOPOLOGY="$lane" run_make NMR_API_REPO="$api_repo/absent" "integration/$lane/check"
-done
-python3 - "$api_repo/nmr_api/public/openapi/openapi.v1.json" <<'PYCONTRACT'
-import json
-from pathlib import Path
-import sys
-path = Path(sys.argv[1])
-document = json.loads(path.read_text())
-document["components"]["schemas"]["ProviderExecutionFailureV1"]["description"] += " Documentation-only sibling change."
-document["paths"]["/v1/unrelated-capability"] = {"get": {"operationId": "unrelatedCapability", "responses": {"204": {"description": "Unrelated capability"}}}}
-path.write_text(json.dumps(document))
-PYCONTRACT
-git -C "$api_repo" add --all
-git -C "$api_repo" -c user.name=nmr-gui-runtime-rehearsal \
-  -c user.email=nmr-gui-runtime-rehearsal@example.invalid \
-  commit --quiet -m 'Change sibling documents without changing the pinned GUI client'
-for lane in dev-local dev web; do
-  NMR_TOPOLOGY="$lane" run_make "integration/$lane/check"
-done
-assert_admission_left_no_daemon_state
-cp api-contract/nmr_api_public.v1.json "$api_repo/nmr_api/public/openapi/openapi.v1.json"
-git -C "$api_repo" add --all
-git -C "$api_repo" -c user.name=nmr-gui-runtime-rehearsal \
-  -c user.email=nmr-gui-runtime-rehearsal@example.invalid \
-  commit --quiet -m 'Restore sibling fixture for explicit refresh tests'
-
 DOCKER_CONTEXT="$context" docker network create "$network" >/dev/null
 
 # Exercise both cold convergence and already-running convergence.
@@ -241,6 +228,11 @@ NMR_TOPOLOGY=dev-local run_make integration/dev-local/status
 # A no-op refresh preserves the directory; a changed refresh cannot replace it
 # while this Vite process still uses the mounted source graph.
 snapshot_identity="$(stat -c '%d:%i' api-contract)"
+# Explicit contract maintenance reads the staged gitlink, not a sibling override.
+rmdir "$repo_root/upstream/nmr-api"
+mv "$api_repo" "$repo_root/upstream/nmr-api"
+api_repo="$repo_root/upstream/nmr-api"
+git add -- upstream/nmr-api
 run_make api-contract/update-from-api-repo
 [ "$(stat -c '%d:%i' api-contract)" = "$snapshot_identity" ]
 mounted_consumer="$(DOCKER_CONTEXT="$context" docker ps --quiet \
@@ -254,13 +246,14 @@ git -C "$api_repo" add --all
 git -C "$api_repo" -c user.name=nmr-gui-runtime-rehearsal \
   -c user.email=nmr-gui-runtime-rehearsal@example.invalid \
   commit --quiet -m 'Change the contract fixture bytes'
-if run_make api-contract/update-from-api-repo >"$api_repo/blocked-refresh.log" 2>&1; then
+git add -- upstream/nmr-api
+if run_make api-contract/update-from-api-repo >"$rehearsal_workspace/blocked-refresh.log" 2>&1; then
   printf '%s\n' 'Changed snapshot refresh succeeded while Vite still had the directory mounted.' >&2
   exit 1
 fi
 grep -q 'API contract refresh.*active containers' \
-  "$api_repo/blocked-refresh.log"
-grep -Fq "$mounted_consumer" "$api_repo/blocked-refresh.log"
+  "$rehearsal_workspace/blocked-refresh.log"
+grep -Fq "$mounted_consumer" "$rehearsal_workspace/blocked-refresh.log"
 [ "$(stat -c '%d:%i' api-contract)" = "$snapshot_identity" ]
 git diff --exit-code -- api-contract
 cp api-contract/user_private_signing.v2.schema.json "$fixture_signing"
@@ -268,6 +261,11 @@ git -C "$api_repo" add "$fixture_signing"
 git -C "$api_repo" -c user.name=nmr-gui-runtime-rehearsal \
   -c user.email=nmr-gui-runtime-rehearsal@example.invalid \
   commit --quiet -m 'Restore the contract fixture bytes'
+# The remaining runtime lanes require a clean GUI checkout, without API source.
+git restore --staged --source=HEAD -- upstream/nmr-api
+rm -rf "$api_repo"
+mkdir "$api_repo"
+api_repo=""
 NMR_TOPOLOGY=dev-local run_make integration/dev-local/up
 NMR_TOPOLOGY=dev-local run_make integration/dev-local/status
 run_make integration/dev-local/down
@@ -346,9 +344,20 @@ DOCKER_CONTEXT="$context" docker image rm --no-prune "$orphan_npm_deps_candidate
 orphan_npm_deps_candidate=""
 DOCKER_CONTEXT="$context" docker image rm --no-prune "$npm_deps_fixture_alias" >/dev/null
 npm_deps_fixture_alias=""
+fixture_digest_count="$(DOCKER_CONTEXT="$context" docker image inspect "$obsolete_npm_deps_image" \
+  --format '{{len .RepoDigests}}')"
 run_cleanup
-if DOCKER_CONTEXT="$context" docker image inspect "$obsolete_npm_deps_image" >/dev/null 2>&1; then
-  printf '%s\n' 'Image cleanup retained an obsolete unshared dependency publication.' >&2
+if [ "$fixture_digest_count" -gt 0 ]; then
+  # Some engines attach digests to local commits; those remain protected by policy.
+  run_make --silent cleanup/images/preview | python3 -c '
+import json, sys
+images = json.load(sys.stdin)["images"]
+fixture = next(image for image in images if image["reference"] == sys.argv[1])
+assert fixture["action"] == "retain" and fixture["reasons"] == ["repository-digest"], fixture
+' "$obsolete_npm_deps_image"
+  DOCKER_CONTEXT="$context" docker image rm --no-prune "$obsolete_npm_deps_image" >/dev/null
+elif DOCKER_CONTEXT="$context" docker image inspect "$obsolete_npm_deps_image" >/dev/null 2>&1; then
+  printf '%s\n' 'Image cleanup retained a digest-free unshared dependency publication.' >&2
   exit 1
 fi
 obsolete_npm_deps_image=""
