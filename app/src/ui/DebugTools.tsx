@@ -15,6 +15,11 @@ export function DebugTools() {
   useEffect(() => {
     const shifts = new Set<string>();
     function keydown(event: KeyboardEvent) {
+      if (event.code === "KeyD" && event.ctrlKey && event.altKey && event.shiftKey && !event.metaKey && !event.repeat) {
+        event.preventDefault();
+        setRevealed(true);
+        return;
+      }
       if (event.code !== "ShiftLeft" && event.code !== "ShiftRight") return;
       shifts.add(event.code);
       if (shifts.size === 2) setRevealed(true);

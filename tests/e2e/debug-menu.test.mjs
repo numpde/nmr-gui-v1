@@ -38,4 +38,17 @@ for (const browserType of workspaceBrowsers) {
       assert.equal(await page.evaluate(() => window.__nmrClickMapBridge.enabled), false);
     } finally { await browser.close(); }
   });
+  test(`${browserType.name()}: modifier shortcut also reveals debug tools`, { timeout: 30_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      const page = await browser.newPage();
+      page.setDefaultTimeout(5000);
+      await seedRecentlySeenWelcome(page);
+      await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle", timeout: 15000 });
+      const debug = page.getByRole("button", { name: "Debug tools" });
+      assert.equal(await debug.count(), 0);
+      await page.keyboard.press("Control+Alt+Shift+KeyD");
+      await debug.waitFor();
+    } finally { await browser.close(); }
+  });
 }
