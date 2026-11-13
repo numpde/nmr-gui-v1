@@ -545,7 +545,7 @@ export const ColumnWorkspaceView = forwardRef<
           </FeatureErrorBoundary>
         </div>
       </main>
-      <FeatureErrorBoundary label="Notifications">
+      <FeatureErrorBoundary label="Notification display">
       <NotificationQueue
         restorePageFocus={() => workspaceViewportRef.current?.focus()}
         queue={[...snapshot.notifications, ...updateNotice.queue]}

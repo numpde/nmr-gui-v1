@@ -1,3 +1,4 @@
+import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import test from "node:test";
@@ -52,6 +53,7 @@ for (const browserType of workspaceBrowsers) {
     const browser = await browserType.launch();
     try {
       const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
+      await seedRecentlySeenWelcome(page);
       page.setDefaultTimeout(5_000);
       await page.goto("http://127.0.0.1:8080/v1b", { waitUntil: "networkidle" });
       const input = page.getByRole("textbox", { name: "Use a credential", exact: true });
@@ -99,6 +101,7 @@ for (const browserType of workspaceBrowsers) {
     try {
       for (const width of [700, 320]) {
         const page = await browser.newPage({ viewport: { width, height: 700 } });
+        await seedRecentlySeenWelcome(page);
         page.setDefaultTimeout(5_000);
         await page.goto("http://127.0.0.1:8080/v1b", { waitUntil: "networkidle" });
         const users = page.locator('[data-workspace-column="users"]');

@@ -2,10 +2,12 @@
 import { act } from "@testing-library/react";
 import { within } from "@testing-library/dom";
 import type { Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mountColumnWorkspace } from "../../../src/column-bootstrap";
 import { testWorkspacePorts } from "../helpers/workspace-ports";
+
+beforeEach(() => localStorage.setItem("nmr-gui:welcome-shown-at", String(Date.now())));
 
 const initialHref = window.location.href;
 const initialTitle = document.title;
@@ -27,6 +29,7 @@ async function mount(): Promise<HTMLElement> {
 
 describe("current application bootstrap", () => {
   afterEach(async () => {
+    localStorage.removeItem("nmr-gui:welcome-shown-at");
     delete window.__NMR_GUI_RUNTIME_CONFIG__;
     window.history.replaceState(null, "", initialHref);
     document.title = initialTitle;
@@ -57,7 +60,8 @@ describe("current application bootstrap", () => {
     ]
   ])("renders a safe fatal state for %s runtime config", async (_case, runtimeConfig) => {
     if (runtimeConfig === undefined) {
-      delete window.__NMR_GUI_RUNTIME_CONFIG__;
+      localStorage.removeItem("nmr-gui:welcome-shown-at");
+    delete window.__NMR_GUI_RUNTIME_CONFIG__;
     } else {
       window.__NMR_GUI_RUNTIME_CONFIG__ = runtimeConfig;
     }

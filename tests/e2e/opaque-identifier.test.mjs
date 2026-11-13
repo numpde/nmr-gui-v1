@@ -1,3 +1,4 @@
+import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
@@ -8,6 +9,7 @@ for (const browserType of workspaceBrowsers) {
     const browser = await browserType.launch();
     try {
       const page = await browser.newPage({ viewport: { width: 1200, height: 900 }, hasTouch: true });
+      await seedRecentlySeenWelcome(page);
       page.setDefaultTimeout(5000);
       page.setDefaultNavigationTimeout(15000);
       await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
@@ -156,6 +158,7 @@ for (const browserType of workspaceBrowsers) {
     const browser = await browserType.launch();
     try {
       const page = await browser.newPage({ viewport: { width: 1200, height: 1000 }, hasTouch: true });
+      await seedRecentlySeenWelcome(page);
       page.setDefaultTimeout(5000);
       await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle", timeout: 15000 });
       await page.evaluate(async () => { window.identifiers = await import("/tests/e2e/fixtures/opaque-identifier.tsx"); });

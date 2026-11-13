@@ -401,6 +401,7 @@ export function useCredentialPersistence({
     state,
     remembered: credentialIsRemembered(state),
     browserValueRemembered: browserValueIsRemembered(state),
+    hasAnyRememberedCredentials: snapshot.credentials.length > 0,
     rememberedCredentials,
     busy: persistenceIsBusy(state),
     commandIsActive: () => persistenceCommandActiveRef.current,

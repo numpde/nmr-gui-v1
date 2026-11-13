@@ -1,3 +1,4 @@
+import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import { lookup } from "node:dns/promises";
 import assert from "node:assert/strict";
 import {
@@ -66,6 +67,7 @@ test("qualifies one signed Job lifecycle in the column workspace against the rea
   try {
     const context = await browser.newContext();
     const page = await context.newPage();
+    await seedRecentlySeenWelcome(page);
     page.setDefaultTimeout(OPERATION_TIMEOUT_MS);
     page.setDefaultNavigationTimeout(OPERATION_TIMEOUT_MS);
     await qualifyInvitationActivation(browser, userCredentialText);
@@ -146,6 +148,7 @@ test("qualifies one signed Job lifecycle in the column workspace against the rea
     }
     const columnContext = await browser.newContext();
     const columnPage = await columnContext.newPage();
+    await seedRecentlySeenWelcome(columnPage);
     try {
       await qualifyFailedExecutionsInColumn(
         columnPage, userCredentialText, failedExecutions
@@ -217,6 +220,7 @@ async function qualifyInvitationActivation(browser, credentialText) {
   });
   try {
     await page.goto(`${ORIGIN}/#invite=${token}`, { waitUntil: "networkidle" });
+    await page.getByRole("dialog", { name: "Welcome" }).getByRole("button", { name: "Continue" }).click();
     const card = page.getByRole("article", { name: "Pending invitation" });
     await card.waitFor();
     assert.equal(new URL(page.url()).hash, "");

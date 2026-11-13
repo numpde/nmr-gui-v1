@@ -21,6 +21,23 @@ const API_ORIGIN = "https://api.example.test";
 const ignoreDefinitiveFailure = () => undefined;
 
 describe("credential persistence", () => {
+  it("recognizes remembered credentials from another API origin", async () => {
+    const credential = await importClientSigningJson(CLIENT_SIGNING_JSON);
+    const store = fixedStore({
+      revision: 1,
+      credentials: [{ apiOrigin: "https://other-api.example.test", credential }]
+    });
+    const { result } = renderHook(() => useCredentialPersistence({
+      apiOrigin: API_ORIGIN,
+      credential: null,
+      store,
+      onDefinitiveFailure: ignoreDefinitiveFailure
+    }));
+
+    await waitFor(() => expect(result.current.state.status).toBe("session-only"));
+    expect(result.current.hasAnyRememberedCredentials).toBe(true);
+  });
+
   it("keeps a sole saved credential available without putting it in use", async () => {
     const credential = await importClientSigningJson(CLIENT_SIGNING_JSON);
     const store = fixedStore({

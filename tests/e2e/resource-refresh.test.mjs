@@ -1,3 +1,4 @@
+import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import test from "node:test";
@@ -10,6 +11,7 @@ for (const browserType of workspaceBrowsers) {
       const browser = await browserType.launch();
       try {
         const page = await browser.newPage({ hasTouch: touch, viewport: { width: 1000, height: 700 } });
+        await seedRecentlySeenWelcome(page);
         page.setDefaultTimeout(5000);
         let requests = 0;
         let pending = false;

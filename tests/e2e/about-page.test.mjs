@@ -1,3 +1,4 @@
+import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
@@ -47,6 +48,7 @@ for (const browserType of workspaceBrowsers) {
     const browser = await browserType.launch();
     try {
       const page = await browser.newPage({ viewport: { width: 320, height: 390 } });
+      await seedRecentlySeenWelcome(page);
       await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
       const trigger = page.getByRole("button", { name: "About", exact: true });
       const links = page.getByRole("navigation", { name: "About links" });
@@ -102,6 +104,7 @@ for (const browserType of workspaceBrowsers) {
       }));
       for (const path of ["/v1b", resultPath]) {
         const page = await context.newPage();
+        await seedRecentlySeenWelcome(page);
         page.setDefaultTimeout(10_000);
         await page.goto(`${origin}${path}`, { waitUntil: "networkidle" });
         const initialUrl = page.url();

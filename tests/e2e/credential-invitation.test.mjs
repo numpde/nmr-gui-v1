@@ -33,6 +33,11 @@ async function savedCredentials(page) {
   });
 }
 
+async function dismissWelcome(page) {
+  await page.getByRole("dialog", { name: "Welcome" })
+    .getByRole("button", { name: "Continue" }).click();
+}
+
 for (const browserType of workspaceBrowsers) {
   test(`${browserType.name()}: saved credentials start with none in use until clicked`, { timeout: 40_000 }, async () => {
     const browser = await browserType.launch();
@@ -50,6 +55,7 @@ for (const browserType of workspaceBrowsers) {
             projects: [{ project_ref: "project:startup", description: "Startup Project" }], next_cursor: null }) });
         });
         await page.goto(`${gui}/v1b`, { waitUntil: "networkidle" });
+        await dismissWelcome(page);
         await page.getByRole("textbox", { name: "Use a credential", exact: true }).fill(credential("startup"));
         await page.getByRole("button", { name: "Import", exact: true }).click();
         await page.getByRole("button", { name: "Show projects for principal:user:startup", exact: true }).waitFor();
@@ -89,6 +95,7 @@ for (const browserType of workspaceBrowsers) {
         }) });
       });
       await page.goto(`${gui}/#invite=${token}`, { waitUntil: "networkidle" });
+      await dismissWelcome(page);
       const card = page.getByRole("article", { name: "Pending invitation" });
       await card.getByRole("button", { name: "Activate", exact: true }).click();
       const message = card.getByRole("alert");
@@ -152,6 +159,7 @@ for (const browserType of workspaceBrowsers) {
       });
 
       await page.goto(`${gui}/v1b`, { waitUntil: "networkidle" });
+      await dismissWelcome(page);
       await page.getByRole("textbox", { name: "Use a credential", exact: true }).fill(prior);
       await page.getByRole("button", { name: "Import", exact: true }).click();
       await page.waitForFunction(async () => {
@@ -222,6 +230,7 @@ for (const browserType of workspaceBrowsers) {
       const token = randomBytes(32).toString("base64url");
       const card = page.getByRole("article", { name: "Pending invitation" });
       await page.goto(`${gui}/#invite=${token}`, { waitUntil: "networkidle" });
+      await dismissWelcome(page);
       await card.waitFor();
       await page.reload({ waitUntil: "networkidle" });
       assert.equal(await card.count(), 0);
@@ -241,6 +250,7 @@ for (const browserType of workspaceBrowsers) {
       try {
         const page = await browser.newPage();
         await page.goto(gui, { waitUntil: "networkidle" });
+        await dismissWelcome(page);
         const legacy = JSON.parse(credential("legacy"));
         legacy.schema_id = "nmr.user.private_signing_credential.v1";
         legacy.credential_ref = "credential:user:legacy:initial";

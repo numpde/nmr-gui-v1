@@ -1,3 +1,4 @@
+import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -11,6 +12,7 @@ test("workspace separates native selection, mouse panning, and touch scrolling",
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 700, height: 700 } });
+    await seedRecentlySeenWelcome(page);
     await page.goto(COLUMN_WORKSPACE_URL, { waitUntil: "networkidle" });
 
     const setup = await page.evaluate(() => {
@@ -113,6 +115,7 @@ test("workspace separates native selection, mouse panning, and touch scrolling",
       viewport: { width: 390, height: 844 }
     });
     const touchPage = await touchContext.newPage();
+    await seedRecentlySeenWelcome(touchPage);
     await touchPage.goto(COLUMN_WORKSPACE_URL, { waitUntil: "networkidle" });
     const touchStart = await touchPage.evaluate(() => {
       const background = document.querySelector(

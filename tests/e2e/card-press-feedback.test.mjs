@@ -1,3 +1,4 @@
+import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -16,6 +17,7 @@ test("semantic and keyboard-focusable controls use application-owned tap feedbac
       isMobile: true,
       viewport: { width: 390, height: 844 }
     });
+    await seedRecentlySeenWelcome(page);
     await page.goto(COLUMN_WORKSPACE_URL, { waitUntil: "load" });
     const controls = await page.evaluate(() => {
       const fixtures = [
@@ -58,6 +60,7 @@ test("clickable cards share immediate press feedback without moving layout", {
       viewport: { width: 390, height: 844 }
     });
     const page = await context.newPage();
+    await seedRecentlySeenWelcome(page);
     await page.goto(COLUMN_WORKSPACE_URL, { waitUntil: "load" });
     await installCardFixtures(page);
 
@@ -136,6 +139,7 @@ test("clickable cards share immediate press feedback without moving layout", {
       viewport: { width: 900, height: 700 }
     });
     const desktopPage = await desktopContext.newPage();
+    await seedRecentlySeenWelcome(desktopPage);
     await desktopPage.goto(COLUMN_WORKSPACE_URL, { waitUntil: "load" });
     await installCardFixtures(desktopPage);
     const desktopRest = await cardPresentation(desktopPage, "interactive");

@@ -1,9 +1,11 @@
+import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
 
 async function openSubmission(browser, viewport) {
   const page = await browser.newPage({ viewport });
+  await seedRecentlySeenWelcome(page);
   await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
   await page.evaluate(async () => {
     window.trayOverlap = await import("/tests/e2e/fixtures/tray-overlap.tsx");
@@ -34,6 +36,7 @@ for (const browserType of workspaceBrowsers) {
     const browser = await browserType.launch();
     try {
       const page = await browser.newPage({ viewport: { width: 700, height: 390 } });
+      await seedRecentlySeenWelcome(page);
       await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
       await page.evaluate(async () => {
         window.trayOverlap = await import("/tests/e2e/fixtures/tray-overlap.tsx");

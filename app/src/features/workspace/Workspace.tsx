@@ -6,6 +6,7 @@ import { createProjectUsageReadCoordinator } from "./coordinators/project-usage-
 import { createWorkspaceRefreshResources } from "./workspace-refresh-resources";
 import { createAutomaticEffectChain, jobListEffect, type AutomaticEffectBlock, type AutomaticEffectChain } from "./automatic-effect-chain";
 import { type CredentialInvitation, CLOSED_INVITATION, subscribeWithoutInvitation } from "./credential-invitation";
+import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import { uploadDeletionIsBlocked, uploadDescriptionBlocksRead } from "./upload-operation-admission";
 import { useUploadDeletionController } from "./use-upload-deletion-controller";
 import { createUploadDeletionCoordinator } from "./coordinators/upload-deletion-coordinator";
@@ -29,12 +30,15 @@ import { useUploadDirectoryController } from "./use-upload-directory-controller"
 import { createUploadListReadCoordinator } from "./coordinators/upload-list-read-coordinator";
 import {
   useEffect,
+  lazy,
+  Suspense,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore
 } from "react";
+
 
 import {
   type ImportedSigningCredential
@@ -257,6 +261,8 @@ import {
   type Notification
 } from "../../ui/notification-queue";
 import { jobOutcomeMessage } from "./operation-outcome-presentation";
+
+const WelcomeDialog = lazy(() => import("./WelcomeDialog").then(({ WelcomeDialog }) => ({ default: WelcomeDialog })));
 
 type WorkspaceProps = {
   invitation?: CredentialInvitation | undefined;
@@ -2193,7 +2199,22 @@ export function Workspace({
     analysisResults: analysisResultListCoordinator
   };
   refreshCommands.current = workspaceCommands;
-  return <View ref={viewRef} snapshot={workspaceSnapshot} commands={workspaceCommands} />;
+  const importWorkflow = credentialSession.importWorkflow;
+  const loginStarted = credential !== null || importWorkflow.status === "importing" ||
+    (importWorkflow.status === "editing" && (importWorkflow.draft !== "" || importWorkflow.error !== undefined)) ||
+    invitationState.status === "activating" ||
+    (invitationState.status === "pending" && invitationState.error !== undefined);
+  return <>
+    <View ref={viewRef} snapshot={workspaceSnapshot} commands={workspaceCommands} />
+    {credentialPersistence.state.status !== "checking" &&
+      <FeatureErrorBoundary label="Welcome message" retry={false}
+        failureMessage="You can continue using the workspace.">
+        <Suspense fallback={null}>
+          <WelcomeDialog hasCredentials={credentialPersistence.hasAnyRememberedCredentials}
+            loginStarted={loginStarted} />
+        </Suspense>
+      </FeatureErrorBoundary>}
+  </>;
 }
 
 function credentialCanSign(

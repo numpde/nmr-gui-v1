@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkspacePorts } from "../../../src/features/workspace/workspace-ports";
 import { signRfc9421SigningMaterial } from "../../../src/auth/rfc9421-signing";
 import { JOB_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/job-list";
@@ -10,6 +10,8 @@ import { requireJobRef } from "../../../src/api/job-ref";
 import { jobSnapshot } from "../helpers/job-snapshot";
 import { renderObservedWorkspace } from "../helpers/observed-workspace";
 import { CLIENT_SIGNING_JSON, CLIENT_SIGNING_CREDENTIAL_ID } from "../helpers/client-signing-credential";
+
+beforeEach(() => localStorage.setItem("nmr-gui:welcome-shown-at", String(Date.now())));
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

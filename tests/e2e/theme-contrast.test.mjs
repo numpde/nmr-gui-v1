@@ -1,3 +1,4 @@
+import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
@@ -24,6 +25,7 @@ for (const browserType of workspaceBrowsers) {
       try {
         const context = await browser.newContext({ viewport: { width: 1100, height: 900 }, colorScheme: "light" });
         const page = await context.newPage();
+        await seedRecentlySeenWelcome(page);
         const route = pageKind === "result"
           ? `/v1b/jobs/job:theme/analysis-results/analysis_result:sha256:${"a".repeat(64)}#credential=credential:user:key:v1:a5de15fa1535a8525d72d9264759d8dc7aeba0d64454cd20ab0152c66294ef71`
           : "/v1b";
@@ -79,6 +81,7 @@ for (const browserType of workspaceBrowsers) {
       const pages = [];
       for (const route of routes) {
         const page = await context.newPage();
+        await seedRecentlySeenWelcome(page);
         pages.push(page);
         await page.goto(`http://127.0.0.1:8080${route}`, { waitUntil: "networkidle" });
         await page.getByTitle("Theme: system", { exact: true }).waitFor();

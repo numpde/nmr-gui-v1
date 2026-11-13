@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseJobCreateBody, JOB_CREATE_RESPONSE_SCHEMA_ID } from "../../../src/api/job-create";
 import { PROJECT_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/project-list";
 import { ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/analysis-kind-list";
@@ -26,6 +26,8 @@ import { jobSnapshot } from "../helpers/job-snapshot";
 import { testJobSpecification } from "../helpers/job-specification";
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
 import { projectRef, analysisResultRef, executionAttemptRef, providerRef } from "../helpers/public-api-refs";
+
+beforeEach(() => localStorage.setItem("nmr-gui:welcome-shown-at", String(Date.now())));
 
 const PRINCIPAL = "principal:user:test-user";
 const specification = testJobSpecification("Integration fixture input");

@@ -1,3 +1,4 @@
+import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import test from "node:test";
@@ -19,6 +20,7 @@ for (const browserType of workspaceBrowsers) {
     const browser = await browserType.launch();
     try {
       const page = await browser.newPage({ viewport: { width: 1500, height: 850 } });
+      await seedRecentlySeenWelcome(page);
       page.setDefaultTimeout(8000);
       let revalidating = false;
       const firstPage = Promise.withResolvers();

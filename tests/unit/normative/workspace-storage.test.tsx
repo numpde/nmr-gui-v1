@@ -41,6 +41,7 @@ const OTHER_CREDENTIAL_ID = credentialRef("credential:user:key:v1:51375897995b2e
 describe("Workspace credential storage", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    window.localStorage.setItem("nmr-gui:welcome-shown-at", String(Date.now()));
     vi.restoreAllMocks();
   });
 
@@ -333,7 +334,7 @@ describe("Workspace credential storage", () => {
 });
 
 function expectNoCredentialMaterialInLocalStorage(): void {
-  expect(Object.keys(window.localStorage)).toEqual([]);
+  expect(Object.keys(window.localStorage)).toEqual(["nmr-gui:welcome-shown-at"]);
   const stored = JSON.stringify(window.localStorage);
   expect(stored).not.toContain(CREDENTIAL_ID);
   expect(stored).not.toContain(PRIVATE_KEY_PEM);

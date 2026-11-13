@@ -1,3 +1,4 @@
+import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import { lookup } from "node:dns/promises";
 import assert from "node:assert/strict";
 import { createHash, X509Certificate } from "node:crypto";
@@ -28,6 +29,7 @@ test("chromium: controlled Upload response loss, streaming and recovery", {
   const browser = await launchUploadBrowser(chromium, [`--ignore-certificate-errors-spki-list=${pin}`]);
   try {
     const page = await browser.newPage();
+    await seedRecentlySeenWelcome(page);
     await openUploadWorkspace(page, origin, credentialText);
 
     const bytes = uploadSourceBytes;
@@ -190,6 +192,7 @@ for (const browserType of workspaceBrowsers) {
     try {
       const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 700 } });
       const page = await context.newPage();
+      await seedRecentlySeenWelcome(page);
       await openUploadWorkspace(page, origin, credentialText);
       const description = `Upload-to-job handoff (${browserType.name()})`;
       const archive = await prepareUpload(page, description);
@@ -288,6 +291,7 @@ for (const browserType of workspaceBrowsers) {
     try {
       // The isolated scenario owns a disposable TLS certificate; this context never reaches a live API.
       const page = await browser.newPage({ ignoreHTTPSErrors: true });
+      await seedRecentlySeenWelcome(page);
       await openUploadWorkspace(page, origin, credentialText);
       const description = `Shared Upload workflow (${browserType.name()})`;
       const archive = await prepareUpload(page, description);

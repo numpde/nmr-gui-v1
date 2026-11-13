@@ -1,3 +1,4 @@
+import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import test from "node:test";
@@ -13,6 +14,7 @@ test(`${browserType.name()}: numeric preferences retain dragging across rendered
   const browser = await browserType.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 700, height: 700 } });
+    await seedRecentlySeenWelcome(page);
     page.setDefaultTimeout(5_000);
     await page.route("https://api.example.test:8443/**", route => route.abort());
     await page.goto(COLUMN_WORKSPACE_URL, { waitUntil: "networkidle" });
@@ -80,6 +82,7 @@ test(`${browserType.name()}: column workspace keeps stable column and action lay
   const browser = await browserType.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 700, height: 700 } });
+    await seedRecentlySeenWelcome(page);
     await page.goto(COLUMN_WORKSPACE_URL, { waitUntil: "networkidle" });
 
     const columns = page.locator("[data-workspace-column]");

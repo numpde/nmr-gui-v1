@@ -1,3 +1,4 @@
+import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -15,6 +16,7 @@ test("browser tools adapt to their containing width", {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 1000, height: 844 } });
+    await seedRecentlySeenWelcome(page);
     await page.goto(RESULT_VIEWER_URL, { waitUntil: "networkidle" });
 
     const layout = await page.evaluate(() => {

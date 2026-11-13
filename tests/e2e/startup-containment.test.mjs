@@ -1,3 +1,4 @@
+import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 /**
  * Prove that the production entry bundle can report a startup dependency failure.
  *
@@ -23,6 +24,7 @@ for (const browserType of workspaceBrowsers) {
       const browser = await browserType.launch();
       try {
         const page = await browser.newPage();
+        await seedRecentlySeenWelcome(page);
         page.setDefaultTimeout(OPERATION_TIMEOUT_MS);
         const production = target === "production entry";
         const origin = production ? ORIGIN : "http://127.0.0.1:5177";
@@ -53,6 +55,7 @@ test("production startup contains a failed dynamic dependency", {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
+    await seedRecentlySeenWelcome(page);
     page.setDefaultTimeout(OPERATION_TIMEOUT_MS);
     page.setDefaultNavigationTimeout(OPERATION_TIMEOUT_MS);
     const entryUrl = await readProductionEntryUrl(page);

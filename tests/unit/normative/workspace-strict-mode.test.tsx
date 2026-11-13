@@ -14,7 +14,7 @@ import {
   waitFor
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   importClientSigningJson as importClientSigningJsonImpl,
@@ -27,6 +27,8 @@ import {
   CLIENT_SIGNING_JSON
 } from "../helpers/client-signing-credential";
 import { Workspace } from "../helpers/workspace-ports";
+
+beforeEach(() => localStorage.setItem("nmr-gui:welcome-shown-at", String(Date.now())));
 
 const RUNTIME_CONFIG = {
   nmrApiOrigin: "https://api.example.test"
@@ -61,7 +63,7 @@ function credentialStore() {
   return { port, remember, remove };
 }
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); localStorage.removeItem("nmr-gui:welcome-shown-at"); });
 
 describe("Workspace Strict Mode lifecycle", () => {
   it("keeps credential import operational after the Effect lifecycle probe", async () => {

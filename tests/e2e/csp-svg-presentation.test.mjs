@@ -1,3 +1,4 @@
+import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 /**
  * Probe SVG style enforcement in real browsers behind the production web image.
  *
@@ -40,6 +41,7 @@ for (const [name, browserType] of Object.entries({ chromium, firefox, webkit }))
     const browser = await browserType.launch();
     try {
       const page = await browser.newPage();
+      await seedRecentlySeenWelcome(page);
       await page.addInitScript(() => {
         globalThis.__cspViolations = [];
         document.addEventListener("securitypolicyviolation", (event) => {

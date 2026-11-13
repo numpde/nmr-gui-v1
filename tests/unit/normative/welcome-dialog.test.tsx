@@ -1,0 +1,84 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { WelcomeDialog } from "../../../src/features/workspace/WelcomeDialog";
+import type { RememberedSigningCredentialSnapshot } from "../../../src/auth/remembered-signing-credential";
+import { testWorkspacePorts, Workspace } from "../helpers/workspace-ports";
+
+const key = "nmr-gui:welcome-shown-at";
+const dismissedKey = "nmr-gui:welcome-dismissed";
+const now = 1_800_000_000_000;
+
+afterEach(() => {
+  cleanup();
+  localStorage.removeItem(key);
+  localStorage.removeItem(dismissedKey);
+  vi.restoreAllMocks();
+});
+
+describe("first-visit welcome", () => {
+  it("waits for credential storage, then shows once and records when shown", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(now);
+    let finishRead!: (snapshot: RememberedSigningCredentialSnapshot) => void;
+    const store = {
+      ...testWorkspacePorts().rememberedSigningCredentialStore,
+      read: () => new Promise<RememberedSigningCredentialSnapshot>((resolve) => { finishRead = resolve; })
+    };
+    render(<Workspace runtimeConfig={{ nmrApiOrigin: "https://api.example.test" }}
+      workspacePorts={{ rememberedSigningCredentialStore: store }} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(localStorage.getItem(key)).toBeNull();
+    await waitFor(() => expect(finishRead).toBeDefined());
+    await act(async () => finishRead({ revision: 0, credentials: [] }));
+    const dialog = await screen.findByRole("dialog", { name: "Welcome" });
+    expect(dialog.textContent).toContain("NMR analysis");
+    expect(localStorage.getItem(key)).toBe(String(now));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(localStorage.getItem(dismissedKey)).toBe("yes");
+  });
+
+  it("shows the new welcome even when the browser has a remembered credential", async () => {
+    render(<WelcomeDialog hasCredentials loginStarted={false} />);
+    expect(await screen.findByRole("dialog", { name: "Welcome" })).toBeTruthy();
+  });
+
+  it("does not interrupt credential entry started while storage is loading", async () => {
+    let finishRead!: (snapshot: RememberedSigningCredentialSnapshot) => void;
+    const store = {
+      ...testWorkspacePorts().rememberedSigningCredentialStore,
+      read: () => new Promise<RememberedSigningCredentialSnapshot>((resolve) => { finishRead = resolve; })
+    };
+    render(<Workspace runtimeConfig={{ nmrApiOrigin: "https://api.example.test" }}
+      workspacePorts={{ rememberedSigningCredentialStore: store }} />);
+    await waitFor(() => expect(finishRead).toBeDefined());
+    fireEvent.change(screen.getByLabelText("Use a credential"), { target: { value: "draft" } });
+    await act(async () => finishRead({ revision: 0, credentials: [] }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+
+  it("does not repeat a dismissed welcome when a credential is remembered", () => {
+    localStorage.setItem(dismissedKey, "yes");
+    render(<WelcomeDialog hasCredentials loginStarted={false} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+
+  it("does not show while a credential is active", () => {
+    render(<WelcomeDialog hasCredentials={false} loginStarted />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("suppresses recent displays and allows another after an hour", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(now);
+    localStorage.setItem(key, String(now - 3_599_999));
+    const { unmount } = render(<WelcomeDialog hasCredentials={false} loginStarted={false} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    unmount();
+    localStorage.setItem(key, String(now - 3_600_000));
+    render(<WelcomeDialog hasCredentials={false} loginStarted={false} />);
+    expect(await screen.findByRole("dialog", { name: "Welcome" })).toBeTruthy();
+  });
+});

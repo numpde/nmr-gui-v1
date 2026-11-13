@@ -1566,6 +1566,7 @@ describe("repository shape", () => {
     );
     expect(runLines).toEqual([
       "        run: make docker/base-images/pull",
+      "        run: make host-tools/prepare",
       "        run: make tests",
       "        run: make web/test/runtime",
       "        run: make tests/browser",

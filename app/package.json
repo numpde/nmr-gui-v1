@@ -15,6 +15,7 @@
     "test:unit": "tsc --noEmit --project tsconfig.unit.json && vitest run --config vite.config.ts tests/unit"
   },
   "dependencies": {
+    "@base-ui/react": "1.9.0",
     "@zip.js/zip.js": "2.14.0",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",

@@ -40,6 +40,7 @@ test("native Project invitations provision the selected destination and revoked 
           if (new URL(request.url()).pathname.startsWith("/invite/") && request.method() === "POST") accepts++;
         });
         await page.goto(`${origin}/#invite=${scenario.token}`, { waitUntil: "networkidle" });
+        await page.getByRole("dialog", { name: "Welcome" }).getByRole("button", { name: "Continue" }).click();
         const card = page.getByRole("article", { name: "Pending invitation" });
         await card.waitFor();
         assert.ok(new URL(page.url()).hash === "", "The invitation fragment must be removed from the address bar");

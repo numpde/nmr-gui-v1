@@ -1,3 +1,4 @@
+import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
@@ -18,6 +19,7 @@ for (const browserType of workspaceBrowsers) {
         const gate = Promise.withResolvers();
         try {
           const page = await browser.newPage();
+          await seedRecentlySeenWelcome(page);
           page.setDefaultTimeout(10_000);
           const apiRequests = [];
           page.on("request", request => {
@@ -58,6 +60,7 @@ for (const browserType of workspaceBrowsers) {
     const browser = await browserType.launch();
     try {
       const page = await browser.newPage();
+      await seedRecentlySeenWelcome(page);
       const assets = [];
       page.on("response", response => {
         if (response.url().startsWith(`${origin}/assets/`) && /\.(js|css)$/.test(response.url())) assets.push(response);

@@ -1,3 +1,4 @@
+import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import test from "node:test";
@@ -19,6 +20,7 @@ async function installDeploymentSignal(context, current) {
 
 async function rememberViewerUser(context) {
   const page = await context.newPage();
+  await seedRecentlySeenWelcome(page);
   await page.route(`${origin}/runtime-config.json`, route => route.fulfill({
     contentType: "application/json", body: JSON.stringify(loaded)
   }));
@@ -56,6 +58,7 @@ for (const browserType of workspaceBrowsers) {
       let current = loaded;
       await installDeploymentSignal(context, () => current);
       const page = await context.newPage();
+      await seedRecentlySeenWelcome(page);
       page.setDefaultTimeout(10_000);
       const errors = [];
       page.on("pageerror", error => errors.push(error.message));
@@ -140,6 +143,7 @@ for (const browserType of workspaceBrowsers) {
     const browser = await browserType.launch();
     try {
       const page = await browser.newPage();
+      await seedRecentlySeenWelcome(page);
       const response = await page.request.get(`${origin}/runtime-config.json`);
       assert.equal(response.status(), 200);
       assert.match(response.headers()["content-type"], /application\/json/);

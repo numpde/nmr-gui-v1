@@ -11,6 +11,7 @@
   --color-identity-lightness: 97.5%;
   --color-identity-chroma: 0.035;
   --color-shadow: #172033;
+  --color-modal-backdrop: rgb(0 0 0 / 50%);
   --color-tooltip-bg: #172033;
   --color-tooltip-fg: #ffffff;
   --color-on-warning: #ffffff;
