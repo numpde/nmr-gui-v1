@@ -25,6 +25,7 @@ export function mountColumnWorkspace(
   const root = createRoot(rootElement);
   root.render(
     <StrictMode>
+      <WorkspaceRecoveryBoundary label={APPLICATION_LABELS.workspace}>
       <GuiUpdateProvider runtimeConfig={runtimeConfig}>
         <ColumnWorkspaceApplication
           runtimeConfig={runtimeConfig}
@@ -32,6 +33,7 @@ export function mountColumnWorkspace(
           invitation={invitation}
         />
       </GuiUpdateProvider>
+      </WorkspaceRecoveryBoundary>
     </StrictMode>
   );
   return root;

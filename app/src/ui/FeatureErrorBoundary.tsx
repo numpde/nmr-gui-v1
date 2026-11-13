@@ -6,6 +6,7 @@ type FeatureErrorBoundaryProps = Readonly<{
   failureMessage?: string;
   label: string;
   retryLabel?: string;
+  retry?: boolean;
 }>;
 
 type FeatureErrorBoundaryState =
@@ -38,14 +39,14 @@ export class FeatureErrorBoundary extends Component<
           {this.props.failureMessage ??
             `Try reopening this part of the page with “${retryLabel}”.`}
         </p>
-        <SymbolButton
+        {this.props.retry === false ? null : <SymbolButton
           label={retryLabel}
           symbol="↻"
           className="secondary-button"
           disabled={false}
           busy={false}
           onClick={() => this.setState({ status: "healthy" })}
-        />
+        />}
       </section>
     );
   }

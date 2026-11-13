@@ -127,7 +127,6 @@ import {
   WORKSPACE_COLUMN_DEFINITIONS,
   type WorkspaceColumnId
 } from "./workspace-column-definitions";
-import { CREDENTIAL_MESSAGES } from "./credential-presentation";
 import { JOB_DIRECTORY_LABELS, PROJECT_DIRECTORY_LABELS, PROVIDER_DIRECTORY_LABELS, RESULT_DIRECTORY_LABELS } from "./directory-presentation";
 import { jobSelectionChoiceLabel } from "./job-selection-presentation";
 import { APPLICATION_LABELS } from "../../ui/application-presentation";
@@ -469,6 +468,7 @@ export const ColumnWorkspaceView = forwardRef<
 
   return (
     <>
+      <FeatureErrorBoundary label="Display preferences">
       <PreferenceControlDock apiOrigin={snapshot.apiOrigin}>
         {preferenceScope === null ? null : (
           <>
@@ -489,6 +489,7 @@ export const ColumnWorkspaceView = forwardRef<
           </>
         )}
       </PreferenceControlDock>
+      </FeatureErrorBoundary>
       <main
         ref={workspaceViewportRef}
         tabIndex={-1}
@@ -530,10 +531,7 @@ export const ColumnWorkspaceView = forwardRef<
               projectLoadUnavailable={snapshot.signingReadiness === "https-required"}
             />
           </WorkspaceColumn>
-          <FeatureErrorBoundary
-            failureMessage={CREDENTIAL_MESSAGES.deactivationEffects}
-            label="Workspace columns"
-          >
+          <FeatureErrorBoundary label="Workspace columns">
             <ColumnWorkspaceControls
               snapshot={snapshot}
               commands={commands}
@@ -547,11 +545,13 @@ export const ColumnWorkspaceView = forwardRef<
           </FeatureErrorBoundary>
         </div>
       </main>
+      <FeatureErrorBoundary label="Notifications">
       <NotificationQueue
         restorePageFocus={() => workspaceViewportRef.current?.focus()}
         queue={[...snapshot.notifications, ...updateNotice.queue]}
         dismiss={id => updateNotice.queue.some(item => item.id === id) ? updateNotice.dismiss() : commands.notifications.dismiss(id)}
       />
+      </FeatureErrorBoundary>
     </>
   );
 });
@@ -1479,11 +1479,13 @@ function WorkspaceColumn({
           />
         </div>
         {actions === undefined ? null : (
-          <div className="column-workspace__actions">{actions}</div>
+          <div className="column-workspace__actions">
+            <FeatureErrorBoundary label={`${title} controls`}>{actions}</FeatureErrorBoundary>
+          </div>
         )}
       </header>
       <div className="column-workspace__body">
-        {children}
+        <FeatureErrorBoundary label={title}>{children}</FeatureErrorBoundary>
       </div>
     </section>
   );

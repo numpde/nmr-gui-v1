@@ -104,11 +104,11 @@ async function mountViewer(
   rootElement: HTMLElement,
   route: ResultViewerRoute
 ): Promise<void> {
-  const [{ BROWSER_WORKSPACE_PORTS }, { mountResultViewer }] = await Promise.all([
-    import("./features/workspace/browser-workspace-ports"),
+  const [{ BROWSER_RESULT_VIEWER_PORTS }, { mountResultViewer }] = await Promise.all([
+    import("./features/result-viewer/browser-result-viewer-ports"),
     import("./result-viewer-bootstrap")
   ]);
-  mountResultViewer(rootElement, BROWSER_WORKSPACE_PORTS, route);
+  mountResultViewer(rootElement, BROWSER_RESULT_VIEWER_PORTS, route);
 }
 
 /** Keeps old bookmarks useful without loading the retired workspace. */

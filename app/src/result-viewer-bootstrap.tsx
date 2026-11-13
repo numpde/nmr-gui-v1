@@ -6,26 +6,19 @@ import { GuiUpdateProvider } from "./ui/GuiUpdateNotice";
 import { ResultViewer } from "./features/result-viewer/ResultViewer";
 import type { ResultViewerPorts } from "./features/result-viewer/result-viewer-loader";
 import type { ResultViewerRoute } from "./features/result-viewer/result-viewer-route";
-import type { WorkspacePorts } from "./features/workspace/workspace-ports";
-import { createSignedRequestPreparer } from "./features/workspace/signed-request-preparation";
+import { FeatureErrorBoundary } from "./ui/FeatureErrorBoundary";
 
 export function mountResultViewer(
   rootElement: HTMLElement,
-  workspacePorts: WorkspacePorts,
+  ports: ResultViewerPorts,
   route: ResultViewerRoute
 ): Root {
   document.title = "Result";
-  const ports: ResultViewerPorts = {
-    rememberedSigningCredentialStore:
-      workspacePorts.rememberedSigningCredentialStore,
-    runJobRead: workspacePorts.runJobRead,
-    runJobAnalysisResultRead: workspacePorts.runJobAnalysisResultRead,
-    signedRequestPreparer: createSignedRequestPreparer(workspacePorts)
-  };
   const runtimeConfig = readRuntimeConfig();
   const root = createRoot(rootElement);
   root.render(
     <StrictMode>
+      <FeatureErrorBoundary label="Result viewer">
       <GuiUpdateProvider runtimeConfig={runtimeConfig}>
         <ResultViewer
           route={route}
@@ -33,6 +26,7 @@ export function mountResultViewer(
           ports={ports}
         />
       </GuiUpdateProvider>
+      </FeatureErrorBoundary>
     </StrictMode>
   );
   return root;

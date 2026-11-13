@@ -8,6 +8,8 @@ const resultViewerRoutePath =
   "../../../src/features/result-viewer/result-viewer-route";
 const browserCompositionPath =
   "../../../src/features/workspace/browser-workspace-ports";
+const viewerCompositionPath =
+  "../../../src/features/result-viewer/browser-result-viewer-ports";
 const contractDiagnostic =
   "API contract job-execution-attempt-list operation and schemas must keep the reviewed shapes.";
 
@@ -39,6 +41,7 @@ describe("application startup", () => {
     vi.doUnmock(resultViewerBootstrapPath);
     vi.doUnmock(resultViewerRoutePath);
     vi.doUnmock(browserCompositionPath);
+    vi.doUnmock(viewerCompositionPath);
     vi.doUnmock("../../../src/ui/theme");
     vi.resetModules();
   });
@@ -95,6 +98,10 @@ describe("application startup", () => {
     vi.doMock(browserCompositionPath, async () => {
       await pendingPorts;
       return { BROWSER_WORKSPACE_PORTS: browserWorkspacePorts };
+    });
+    vi.doMock(viewerCompositionPath, async () => {
+      await pendingPorts;
+      return { BROWSER_RESULT_VIEWER_PORTS: browserWorkspacePorts };
     });
     vi.doMock(bootstrap, () => { bootstrapStarted(); return { [mountName]: mount }; });
     vi.doMock(resultViewerRoutePath, () => ({ parseResultViewerRoute: () => ({ jobRef: "job:one" }) }));
@@ -216,8 +223,8 @@ describe("application startup", () => {
     };
     const mountResultViewer = vi.fn();
     const browserWorkspacePorts = Object.freeze({ fixture: "browser ports" });
-    vi.doMock(browserCompositionPath, () => ({
-      BROWSER_WORKSPACE_PORTS: browserWorkspacePorts
+    vi.doMock(viewerCompositionPath, () => ({
+      BROWSER_RESULT_VIEWER_PORTS: browserWorkspacePorts
     }));
     vi.doMock(resultViewerRoutePath, () => ({
       parseResultViewerRoute: vi.fn(() => viewerRoute)
