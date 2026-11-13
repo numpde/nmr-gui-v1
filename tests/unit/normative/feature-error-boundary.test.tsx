@@ -101,6 +101,62 @@ describe("FeatureErrorBoundary", () => {
     expect(screen.getByText("recovered child")).toBeTruthy();
   });
 
+  it("returns focus to the named region after a successful retry", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let fail = true;
+    function View() {
+      if (fail) throw new Error("failed");
+      return <p>recovered</p>;
+    }
+    render(<section aria-labelledby="region-heading">
+      <h2 id="region-heading">Results</h2>
+      <FeatureErrorBoundary label="Results"><View /></FeatureErrorBoundary>
+    </section>);
+    const region = screen.getByRole("region", { name: "Results" });
+    fail = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.getByText("recovered")).toBeTruthy();
+    expect(document.activeElement).toBe(region);
+    expect(region.hasAttribute("tabindex")).toBe(false);
+  });
+
+  it("keeps focus on retry when rendering fails again", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    render(<FeatureErrorBoundary label="Results"><ThrowValue value={new Error("failed")} /></FeatureErrorBoundary>);
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Try again" }));
+  });
+
+  it("focuses the restored main landmark when restarting the application", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let fail = true;
+    function App() {
+      if (fail) throw new Error("failed");
+      return <main aria-label="Workspace" tabIndex={-1}>Recovered workspace</main>;
+    }
+    render(<FeatureErrorBoundary label="Workspace" retryLabel="Restart workspace"><App /></FeatureErrorBoundary>);
+    fail = false;
+    await user.click(screen.getByRole("button", { name: "Restart workspace" }));
+    expect(document.activeElement).toBe(screen.getByRole("main", { name: "Workspace" }));
+  });
+
+  it("does not override focus placed by the recovered view", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let fail = true;
+    function App() {
+      if (fail) throw new Error("failed");
+      return <main aria-label="Workspace"><input autoFocus aria-label="Recovered input" /></main>;
+    }
+    render(<FeatureErrorBoundary label="Workspace"><App /></FeatureErrorBoundary>);
+    fail = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Recovered input" }));
+  });
+
   it("keeps state owned above a failed view boundary", async () => {
     const user = userEvent.setup();
     vi.spyOn(console, "error").mockImplementation(() => undefined);

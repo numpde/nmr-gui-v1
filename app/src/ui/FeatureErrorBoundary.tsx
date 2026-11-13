@@ -1,5 +1,5 @@
 import { SymbolButton } from "./SymbolButton";
-import { Component, type ReactNode } from "react";
+import { Component, createRef, type ReactNode } from "react";
 
 type FeatureErrorBoundaryProps = Readonly<{
   children: ReactNode;
@@ -23,6 +23,7 @@ export class FeatureErrorBoundary extends Component<
   FeatureErrorBoundaryState
 > {
   override state: FeatureErrorBoundaryState = { status: "healthy" };
+  private readonly retryButton = createRef<HTMLButtonElement>();
 
   static getDerivedStateFromError(_thrown: unknown): FeatureErrorBoundaryState {
     return { status: "failed" };
@@ -40,12 +41,31 @@ export class FeatureErrorBoundary extends Component<
             `Try reopening this part of the page with “${retryLabel}”.`}
         </p>
         {this.props.retry === false ? null : <SymbolButton
+          ref={this.retryButton}
           label={retryLabel}
           symbol="↻"
           className="secondary-button"
           disabled={false}
           busy={false}
-          onClick={() => this.setState({ status: "healthy" })}
+          onClick={(event) => {
+            const button = event.currentTarget;
+            const restoreFocus = document.activeElement === button;
+            const parent = button.parentElement?.parentElement;
+            this.setState({ status: "healthy" }, () => {
+              if (!restoreFocus || (document.activeElement !== document.body && document.activeElement !== button)) return;
+              if (this.state.status === "failed") {
+                this.retryButton.current?.focus({ preventScroll: true });
+                return;
+              }
+              const region = parent?.closest<HTMLElement>("section[aria-labelledby], section[aria-label], [role=region][aria-label], main") ??
+                parent?.querySelector<HTMLElement>("main") ?? parent;
+              if (region === null || region === undefined || !region.isConnected) return;
+              const hadTabIndex = region.hasAttribute("tabindex");
+              if (!hadTabIndex) region.setAttribute("tabindex", "-1");
+              region.focus({ preventScroll: true });
+              if (!hadTabIndex) region.removeAttribute("tabindex");
+            });
+          }}
         />}
       </section>
     );
