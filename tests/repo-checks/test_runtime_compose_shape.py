@@ -263,6 +263,8 @@ def assert_production_browser(config: dict[str, Any]) -> None:
         "tests/e2e/workspace-pan-interaction.test.mjs",
         "tests/e2e/result-presentation-layout.test.mjs",
         "tests/e2e/card-press-feedback.test.mjs",
+        "tests/e2e/card-text-selection.test.mjs",
+        "tests/e2e/debug-menu.test.mjs",
         "tests/e2e/member-navigation.test.mjs",
         "tests/e2e/job-membership-card.test.mjs",
         "tests/e2e/opaque-identifier.test.mjs",

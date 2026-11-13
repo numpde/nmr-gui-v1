@@ -36,7 +36,10 @@ async function refresh() {
           .catch(() => null)
       ));
       const map = await call("Runtime.evaluate", { expression: "window.cdpClickMap", objectGroup: "click-map" });
-      if (!map.result.objectId) throw new Error("Click map is no longer present in the Workspace tab");
+      if (!map.result.objectId) {
+        await call("Runtime.releaseObjectGroup", { objectGroup: "click-map" });
+        return;
+      }
       const result = await call("Runtime.callFunctionOn", {
         objectId: map.result.objectId,
         functionDeclaration: "function(...nodes) { this.setCandidates(nodes); }",
@@ -70,16 +73,15 @@ socket.addEventListener("close", () => {
 await call("Runtime.enable");
 await call("Runtime.addBinding", { name: "__nmrClickMapRefresh" });
 const installed = await call("Runtime.evaluate", {
-  expression: `import('/src/debug/click-map.js?run=${Date.now()}').then(m => m.startClickMap(() => window.__nmrClickMapRefresh('refresh')))`,
+  expression: `import('/src/debug/click-map.js?run=${Date.now()}').then(m => m.installClickMapBridge(() => window.__nmrClickMapRefresh('refresh')))`,
   awaitPromise: true
 });
 if (installed.exceptionDetails) throw new Error(installed.exceptionDetails.text);
-await refresh();
-console.log("Click map active in Workspace. Press Ctrl+C to remove it.");
+console.log("Click map connected. Enable it from the Workspace debug menu; press Ctrl+C to disconnect.");
 process.on("SIGINT", async () => {
   stopping = true;
   try {
-    await call("Runtime.evaluate", { expression: "window.cdpClickMap?.stop()" });
+    await call("Runtime.evaluate", { expression: "window.__nmrClickMapBridge?.disconnect()" });
     await call("Runtime.removeBinding", { name: "__nmrClickMapRefresh" });
   } finally {
     socket.close();

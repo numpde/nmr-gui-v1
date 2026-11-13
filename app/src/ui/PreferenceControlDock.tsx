@@ -1,6 +1,7 @@
 import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
 import ThemeToggle from "./ThemeToggle";
 import { FeatureErrorBoundary } from "./FeatureErrorBoundary";
+import { DebugTools } from "./DebugTools";
 import type { WelcomeEligibility } from "./WelcomeDialog";
 import { useTrayOverlap } from "./use-tray-overlap";
 
@@ -31,6 +32,7 @@ export function PreferenceControlDock({
       </Suspense>
     </FeatureErrorBoundary> : null}
     <ThemeToggle />
+    <DebugTools />
     {children}
   </div>;
 }

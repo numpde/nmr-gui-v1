@@ -101,3 +101,30 @@ export function startClickMap(requestRefresh) {
   window.cdpClickMap = map;
   return map;
 }
+
+export function installClickMapBridge(requestRefresh) {
+  window.__nmrClickMapBridge?.disconnect();
+  let map = null;
+  const notify = () => window.dispatchEvent(new Event("nmr-click-map-change"));
+  const bridge = {
+    get enabled() { return map !== null; },
+    setEnabled(enabled) {
+      if (enabled && map === null) {
+        map = startClickMap(requestRefresh);
+        requestRefresh();
+      } else if (!enabled && map !== null) {
+        map.stop();
+        map = null;
+      }
+      notify();
+    },
+    disconnect() {
+      map?.stop();
+      map = null;
+      if (window.__nmrClickMapBridge === bridge) delete window.__nmrClickMapBridge;
+      notify();
+    }
+  };
+  window.__nmrClickMapBridge = bridge;
+  notify();
+}

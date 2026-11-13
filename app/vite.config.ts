@@ -32,11 +32,6 @@ export default defineConfig({
       });
       this.emitFile({
         type: "asset",
-        fileName: "src/debug/cursor-map.js",
-        source: readFileSync(new URL("./src/debug/cursor-map.js", import.meta.url), "utf8")
-      });
-      this.emitFile({
-        type: "asset",
         fileName: "src/debug/click-map.js",
         source: readFileSync(new URL("./src/debug/click-map.js", import.meta.url), "utf8")
       });

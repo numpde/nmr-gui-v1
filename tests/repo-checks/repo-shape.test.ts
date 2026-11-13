@@ -985,6 +985,7 @@ describe("repository shape", () => {
       "auth",
       "browser",
       "config",
+      "debug",
       "diagnostics",
       "features",
       "generated",
