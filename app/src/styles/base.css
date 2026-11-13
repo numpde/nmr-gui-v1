@@ -1,5 +1,13 @@
 @import "./palette.css";
 
+@font-face {
+  font-family: "NMR Mono";
+  src: url("../assets/fonts/liberation-mono-2.1.5/LiberationMono-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
 :root {
   color: var(--color-fg);
   background: var(--color-bg);
@@ -24,6 +32,10 @@ body {
 
 :where(h1, h2, h3, h4, h5, p, dl, ul, ol) {
   margin: 0;
+}
+
+:where(pre, code, kbd, samp) {
+  font-family: var(--font-stack-mono);
 }
 
 button,

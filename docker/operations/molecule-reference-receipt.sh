@@ -23,6 +23,7 @@ inputs=(
   app/package-lock.json
   app/dependency-patches/smiles-drawer-svg-csp.mjs
   app/src/assets/fonts/inter-4.1/Inter-Regular.ttf
+  app/src/assets/fonts/liberation-mono-2.1.5/LiberationMono-Regular.ttf
   app/src/features/workspace/result-presentation/MoleculeStructure.tsx
   app/src/features/workspace/result-presentation/result-presentation.css
   app/src/features/workspace/result-presentation/smiles-depiction-font.ts

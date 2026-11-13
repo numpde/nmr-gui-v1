@@ -35,6 +35,7 @@ COPY docker/containers/shared/write-runtime-config.sh /runtime/write-runtime-con
 COPY docker/containers/shared/check-gui-health.sh /runtime/check-gui-health.sh
 COPY docker/containers/web/runtime-config-entrypoint.sh /runtime/runtime-config-entrypoint.sh
 COPY --from=build /app/dist /usr/share/nginx/html
+COPY --from=build /app/src/assets/fonts/liberation-mono-2.1.5/LICENSE.txt /usr/share/nginx/html/licenses/liberation-mono-2.1.5.txt
 
 ENTRYPOINT ["/runtime/runtime-config-entrypoint.sh"]
 CMD ["nginx", "-c", "/tmp/nginx.conf", "-g", "daemon off;"]

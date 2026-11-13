@@ -2,13 +2,48 @@ import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { chromium } from "playwright";
+import { chromium, firefox } from "playwright";
 
 const RESULT_REF = `analysis_result:sha256:${"a".repeat(64)}`;
 const RESULT_VIEWER_URL =
   `http://127.0.0.1:8080/v1b/jobs/job:one/analysis-results/${RESULT_REF}` +
   "#credential=credential:user:key:v1:36f4a029d90d54fd38dc088257f68413261cbc7d82bec9d4627592edb885a266";
 const MINIMUM_NARROW_LIST_HEIGHT_REM = 20;
+
+for (const browserType of [chromium, firefox]) {
+  test(`${browserType.name()}: result and job text use a loaded fixed-width font`, { timeout: 30_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      const page = await browser.newPage();
+      await seedRecentlySeenWelcome(page);
+      await page.goto("http://127.0.0.1:8080/v1b", { waitUntil: "networkidle" });
+      const license = await page.request.get("http://127.0.0.1:8080/licenses/liberation-mono-2.1.5.txt");
+      assert.equal(license.status(), 200);
+      assert.match(await license.text(), /SIL OPEN FONT LICENSE Version 1\.1/);
+      const measurements = await page.evaluate(async () => {
+        const host = document.createElement("div");
+        host.innerHTML = '<section class="result-preview"><pre><span>iiiiiiii</span><span>WWWWWWWW</span></pre></section>' +
+          '<pre class="read-only-job-input"><span>iiiiiiii</span><span>WWWWWWWW</span></pre>' +
+          '<div class="progressive-text__markdown"><code><span>iiiiiiii</span><span>WWWWWWWW</span></code></div>';
+        document.querySelector("main").append(host);
+        await document.fonts.ready;
+        return {
+          fontLoaded: [...document.fonts].some(font => font.family === "NMR Mono" && font.status === "loaded"),
+          samples: [...host.querySelectorAll("pre, code")].map(element => {
+            const [narrow, wide] = element.querySelectorAll("span");
+            return { font: getComputedStyle(element).fontFamily,
+              narrow: narrow.getBoundingClientRect().width, wide: wide.getBoundingClientRect().width };
+          })
+        };
+      });
+      assert.equal(measurements.fontLoaded, true, "the locally served font must load");
+      for (const sample of measurements.samples) {
+        assert.match(sample.font, /NMR Mono/);
+        assert.ok(Math.abs(sample.narrow - sample.wide) < 0.1, `glyph widths differ: ${JSON.stringify(sample)}`);
+      }
+    } finally { await browser.close(); }
+  });
+}
 
 test("browser tools adapt to their containing width", {
   timeout: 30_000
