@@ -119,6 +119,7 @@ export type WorkspaceIdentityCommands = Readonly<{
 }>;
 
 export type WorkspaceSnapshot = Readonly<{
+  welcome?: Readonly<{ hasCredentials: boolean; loginStarted: boolean }>;
   uploadDescription: UploadDescriptionState;
   uploadDownload: UploadDownloadState;
   selectedUpload: SelectedUploadState;

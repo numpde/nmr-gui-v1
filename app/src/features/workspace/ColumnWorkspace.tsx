@@ -469,7 +469,7 @@ export const ColumnWorkspaceView = forwardRef<
   return (
     <>
       <FeatureErrorBoundary label="Display preferences">
-      <PreferenceControlDock apiOrigin={snapshot.apiOrigin}>
+      <PreferenceControlDock apiOrigin={snapshot.apiOrigin} welcome={snapshot.welcome}>
         {preferenceScope === null ? null : (
           <>
             <IdentityColorKeyControl

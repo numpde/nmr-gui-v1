@@ -2,18 +2,25 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { WelcomeDialog } from "../../../src/features/workspace/WelcomeDialog";
+import { WelcomeDialog, type WelcomeEligibility } from "../../../src/ui/WelcomeDialog";
 import type { RememberedSigningCredentialSnapshot } from "../../../src/auth/remembered-signing-credential";
 import { testWorkspacePorts, Workspace } from "../helpers/workspace-ports";
 
 const key = "nmr-gui:welcome-shown-at";
 const dismissedKey = "nmr-gui:welcome-dismissed";
+const manualKey = "nmr-gui:welcome-manually-opened";
 const now = 1_800_000_000_000;
+
+function Welcome({ hasCredentials, loginStarted }: WelcomeEligibility) {
+  return <WelcomeDialog apiOrigin="https://api.example.test" eligibility={{ hasCredentials, loginStarted }}
+    manualOpen={false} onClose={() => {}} />;
+}
 
 afterEach(() => {
   cleanup();
   localStorage.removeItem(key);
   localStorage.removeItem(dismissedKey);
+  localStorage.removeItem(manualKey);
   vi.restoreAllMocks();
 });
 
@@ -40,7 +47,7 @@ describe("first-visit welcome", () => {
   });
 
   it("shows the new welcome even when the browser has a remembered credential", async () => {
-    render(<WelcomeDialog hasCredentials loginStarted={false} />);
+    render(<Welcome hasCredentials loginStarted={false} />);
     expect(await screen.findByRole("dialog", { name: "Welcome" })).toBeTruthy();
   });
 
@@ -61,24 +68,35 @@ describe("first-visit welcome", () => {
 
   it("does not repeat a dismissed welcome when a credential is remembered", () => {
     localStorage.setItem(dismissedKey, "yes");
-    render(<WelcomeDialog hasCredentials loginStarted={false} />);
+    render(<Welcome hasCredentials loginStarted={false} />);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(localStorage.getItem(key)).toBeNull();
   });
 
   it("does not show while a credential is active", () => {
-    render(<WelcomeDialog hasCredentials={false} loginStarted />);
+    render(<Welcome hasCredentials={false} loginStarted />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it.each([false, true])("manual opening suppresses future automatic display with saved credentials: %s", async (hasCredentials) => {
+    localStorage.setItem(dismissedKey, "yes");
+    const { unmount } = render(<WelcomeDialog apiOrigin="https://api.example.test" manualOpen
+      eligibility={{ hasCredentials, loginStarted: false }} onClose={() => {}} />);
+    expect(await screen.findByRole("dialog", { name: "Welcome" })).toBeTruthy();
+    expect(localStorage.getItem(manualKey)).toBe("yes");
+    unmount();
+    render(<Welcome hasCredentials={hasCredentials} loginStarted={false} />);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("suppresses recent displays and allows another after an hour", async () => {
     vi.spyOn(Date, "now").mockReturnValue(now);
     localStorage.setItem(key, String(now - 3_599_999));
-    const { unmount } = render(<WelcomeDialog hasCredentials={false} loginStarted={false} />);
+    const { unmount } = render(<Welcome hasCredentials={false} loginStarted={false} />);
     expect(screen.queryByRole("dialog")).toBeNull();
     unmount();
     localStorage.setItem(key, String(now - 3_600_000));
-    render(<WelcomeDialog hasCredentials={false} loginStarted={false} />);
+    render(<Welcome hasCredentials={false} loginStarted={false} />);
     expect(await screen.findByRole("dialog", { name: "Welcome" })).toBeTruthy();
   });
 });

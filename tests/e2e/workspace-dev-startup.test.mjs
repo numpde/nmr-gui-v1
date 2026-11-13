@@ -12,7 +12,7 @@ for (const browserType of workspaceBrowsers) {
     const browser = await browserType.launch();
     try {
       const page = await browser.newPage();
-      await page.route("**/src/features/workspace/WelcomeDialog.tsx*", route => route.abort());
+      await page.route("**/src/ui/WelcomeDialog.tsx*", route => route.abort());
       await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "domcontentloaded" });
       await page.getByText("Welcome message could not be displayed.").waitFor({ timeout: 30_000 });
       await page.getByRole("textbox", { name: "Use a credential", exact: true }).waitFor();

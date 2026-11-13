@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 describe("current workspace application", () => {
-  it("uses the admitted API origin for its About link", () => {
+  it("uses the admitted API origin for its About link", async () => {
     render(
       <ColumnWorkspaceApplication
         runtimeConfig={{
@@ -22,7 +22,7 @@ describe("current workspace application", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "About" }));
-    expect(screen.getByRole("link", { name: "About the NMR API (opens in a new tab)" }).getAttribute("href"))
+    expect((await screen.findByRole("link", { name: "About the NMR API (opens in a new tab)" })).getAttribute("href"))
       .toBe("http://127.0.0.1:8000/api/about/");
   });
 

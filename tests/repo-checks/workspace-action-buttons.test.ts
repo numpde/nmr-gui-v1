@@ -12,7 +12,7 @@ const nativeOwners = new Map([
   ["ui/OpaqueIdentifier.tsx:OpaqueIdentifier", "text-owned identifier disclosure"],
   ["ui/CopyValueButton.tsx:CopyValueButton", "compact copy control with live feedback"],
   ["ui/ThemeToggle.tsx:ThemeToggle", "theme preference"],
-  ["ui/AboutControl.tsx:AboutControl", "About navigation disclosure"],
+  ["ui/PreferenceControlDock.tsx:PreferenceControlDock", "About dialog trigger"],
   ["features/workspace/WorkspaceColumnNavigationControl.tsx:WorkspaceColumnNavigationControl", "navigation preference"],
   ["features/workspace/InteractiveCard.tsx:InteractiveCard", "card activation hit area"],
   ["features/workspace/result-presentation/ResultPresentation.tsx:ResultPreview", "result representation tabs"],

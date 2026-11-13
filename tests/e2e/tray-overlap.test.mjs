@@ -92,36 +92,21 @@ for (const browserType of workspaceBrowsers) {
     } finally { await browser.close(); }
   });
 
-  test(`${browserType.name()}: open About links fade with the tray and preserve workspace clicks`, { timeout: 30_000 }, async () => {
+  test(`${browserType.name()}: About dialog leaves the workspace unchanged`, { timeout: 30_000 }, async () => {
     const browser = await browserType.launch();
     try {
-      const { page, bounds } = await openSubmission(browser, { width: 700, height: 390 });
-      const body = page.locator('[data-workspace-column="job-details"] .column-workspace__body');
+      const { page } = await openSubmission(browser, { width: 700, height: 390 });
       const trigger = page.getByRole("button", { name: "About", exact: true });
-      const links = page.getByRole("navigation", { name: "About links" });
-      await body.evaluate(body => { body.scrollTop = 0; });
+      await page.locator('[data-workspace-column="job-details"] .column-workspace__body').evaluate(body => { body.scrollTop = 0; });
       await page.waitForFunction(() => getComputedStyle(document.querySelector(".preference-control-dock")).opacity === "1");
       await trigger.click();
-      await body.evaluate(body => { body.scrollTop = body.scrollHeight; });
-      await page.waitForFunction(() => getComputedStyle(document.querySelector(".preference-control-dock")).opacity === "0");
-      assert.equal(await links.evaluate(menu => menu.checkVisibility({ checkOpacity: true })), false,
-        "The open links must fade along with the tray");
-      await page.mouse.click(bounds.x + bounds.width * 0.75, bounds.y + bounds.height / 2);
-      assert.equal(await page.evaluate(() => window.trayOverlap.submissionCount()), 1);
-      assert.equal(await trigger.getAttribute("aria-expanded"), "false");
-      await body.evaluate(body => { body.scrollTop = 0; });
-      await page.waitForFunction(() => getComputedStyle(document.querySelector(".preference-control-dock")).opacity === "1");
-      await trigger.click();
-      await page.keyboard.press("Tab");
-      const app = page.getByRole("link", { name: "About this app (opens in a new tab)", exact: true });
-      assert.equal(await app.evaluate(link => document.activeElement === link), true);
-      await body.evaluate(body => { body.scrollTop = body.scrollHeight; });
-      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      assert.equal(await links.evaluate(menu => menu.checkVisibility({ checkOpacity: true })), true,
-        "Keyboard use must keep the disclosed links visible");
+      const dialog = page.getByRole("dialog", { name: "Welcome" });
+      await dialog.waitFor();
+      assert.equal(await page.evaluate(() => window.trayOverlap.submissionCount()), 0);
       await page.keyboard.press("Escape");
-      assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+      await dialog.waitFor({ state: "hidden" });
       assert.equal(await trigger.evaluate(button => document.activeElement === button), true);
+      assert.equal(await page.evaluate(() => window.trayOverlap.submissionCount()), 0);
     } finally { await browser.close(); }
   });
 

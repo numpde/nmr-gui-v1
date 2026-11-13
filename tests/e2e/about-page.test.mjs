@@ -44,50 +44,40 @@ for (const browserType of workspaceBrowsers) {
     } finally { await browser.close(); }
   });
 
-  test(`${browserType.name()}: About disclosure supports keyboard, dismissal, and narrow screens`, { timeout: 30_000 }, async () => {
+  test(`${browserType.name()}: About dialog supports keyboard, dismissal, and narrow screens`, { timeout: 30_000 }, async () => {
     const browser = await browserType.launch();
     try {
       const page = await browser.newPage({ viewport: { width: 320, height: 390 } });
       await seedRecentlySeenWelcome(page);
-      await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
+      await page.goto(`${origin}/v1b`, { waitUntil: "networkidle" });
       const trigger = page.getByRole("button", { name: "About", exact: true });
-      const links = page.getByRole("navigation", { name: "About links" });
+      const dialog = page.getByRole("dialog", { name: "Welcome" });
       const app = page.getByRole("link", { name: "About this app (opens in a new tab)", exact: true });
       const api = page.getByRole("link", { name: "About the NMR API (opens in a new tab)", exact: true });
       await trigger.focus();
       await page.keyboard.press("Enter");
-      await page.keyboard.press("Tab");
-      assert.equal(await app.evaluate(link => document.activeElement === link), true);
-      await page.keyboard.press("Tab");
-      assert.equal(await api.evaluate(link => document.activeElement === link), true);
-      const bounds = await links.boundingBox();
+      await dialog.waitFor();
+      assert.equal(await dialog.evaluate(element => element.contains(document.activeElement)), true);
+      const bounds = await dialog.boundingBox();
       assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= 320 && bounds.y + bounds.height <= 390,
-        "About links must fit inside the narrow viewport");
+        "About dialog must fit inside the narrow viewport");
       await page.keyboard.press("Escape");
-      assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+      await dialog.waitFor({ state: "hidden" });
       assert.equal(await trigger.evaluate(button => document.activeElement === button), true);
       await page.keyboard.press("Space");
-      await page.keyboard.press("Tab");
-      await page.keyboard.press("Tab");
-      await page.keyboard.press("Tab");
-      assert.equal(await trigger.getAttribute("aria-expanded"), "false", "Leaving the links must close the disclosure");
-      assert.equal(await page.getByRole("button", { name: /^Theme mode/ }).evaluate(button => document.activeElement === button), true);
-      await trigger.click();
-      await trigger.click();
-      assert.equal(await trigger.getAttribute("aria-expanded"), "false", "Repeated activation toggles the disclosure");
-      await trigger.click();
-      const draft = page.getByRole("textbox", { name: "Use a credential", exact: true });
-      await draft.click();
-      assert.equal(await trigger.getAttribute("aria-expanded"), "false");
-      assert.equal(await draft.evaluate(input => document.activeElement === input), true,
-        "Outside dismissal must preserve the workspace click");
-      await trigger.click();
+      await dialog.waitFor();
       for (const theme of ["light", "dark"]) {
         await page.evaluate(theme => { localStorage.setItem("theme", theme); window.dispatchEvent(new StorageEvent("storage", { key: "theme", storageArea: localStorage })); }, theme);
         await page.waitForFunction(theme => document.documentElement.classList.contains(`${theme}-mode`), theme);
         await assertForegroundContrast(app, 4.5);
         await assertForegroundContrast(api, 4.5);
       }
+      await dialog.getByRole("button", { name: "Continue" }).click();
+      assert.equal(await page.evaluate(() => localStorage.getItem("nmr-gui:welcome-manually-opened")), "yes");
+      await page.evaluate(() => localStorage.removeItem("nmr-gui:welcome-shown-at"));
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.getByRole("textbox", { name: "Use a credential", exact: true }).waitFor();
+      assert.equal(await dialog.count(), 0, "Manually opening About must suppress automatic welcome even without credentials");
     } finally { await browser.close(); }
   });
 
@@ -113,12 +103,12 @@ for (const browserType of workspaceBrowsers) {
         const trigger = page.getByRole("button", { name: "About", exact: true });
         assert.equal(await trigger.count(), 1);
         assert.equal(await page.locator(".preference-control-dock .preference-control").first().getAttribute("aria-label"), "About");
-        assert.equal(await trigger.getAttribute("aria-expanded"), "false");
         const link = page.getByRole("link", { name: "About this app (opens in a new tab)", exact: true });
         assert.equal(await link.count(), 0);
         await trigger.click();
-        const links = page.getByRole("navigation", { name: "About links" });
-        assert.equal(await links.getByRole("link").count(), 2);
+        const dialog = page.getByRole("dialog", { name: "Welcome" });
+        await dialog.waitFor();
+        assert.equal(await dialog.getByRole("link").count(), 2);
         for (const destination of [link, page.getByRole("link", { name: "About the NMR API (opens in a new tab)", exact: true })]) {
           assert.equal(await destination.getAttribute("target"), "_blank");
           assert.equal(await destination.getAttribute("rel"), "noopener noreferrer");
@@ -129,15 +119,14 @@ for (const browserType of workspaceBrowsers) {
         await apiAbout.waitForLoadState("networkidle");
         assert.equal(apiAbout.url(), "https://api.example.test:8443/api/about/");
         assert.equal(await apiAbout.evaluate(() => window.opener), null);
-        assert.equal(await trigger.getAttribute("aria-expanded"), "false");
         await apiAbout.close();
-        await trigger.click();
         const popup = page.waitForEvent("popup");
         await link.click();
         const about = await popup;
         await about.waitForLoadState("networkidle");
         assert.equal(about.url(), `${origin}/about.html`);
         assert.equal(await about.evaluate(() => window.opener), null);
+        await dialog.getByRole("button", { name: "Continue" }).click();
         assert.equal(page.url(), initialUrl);
         if (path !== resultPath) assert.equal(await draft.inputValue(), "Unsaved credential draft");
         await about.getByRole("heading", { name: aboutHeading, exact: true }).waitFor();
