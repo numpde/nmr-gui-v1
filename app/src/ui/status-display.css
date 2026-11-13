@@ -24,8 +24,10 @@
 
 .status-display__mark {
   flex: none;
+  align-self: flex-start;
   width: 1em;
-  text-align: center;
+  /* Center against the first line even when the label wraps. */
+  margin-block-start: calc((1lh - 1em) / 2);
 }
 
 .status-mark[data-status-mark="failure"] {

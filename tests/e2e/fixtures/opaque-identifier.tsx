@@ -6,6 +6,7 @@ import { JobSummaryFacts } from "/src/features/job-details/JobSummaryFacts";
 import { OpaqueIdentifier } from "/src/ui/OpaqueIdentifier";
 import { DetailFacts } from "/src/ui/DetailFacts";
 import { InteractiveCard } from "/src/features/workspace/InteractiveCard";
+import { StatusDisplay } from "/src/ui/StatusDisplay";
 import "/src/features/workspace/column-workspace.css";
 
 let root;
@@ -15,7 +16,7 @@ function Fixture({ value, copy, width, font, neighbors = false, inline = false }
     <main className="column-workspace-viewport"><div className="column-workspace">
       <section className="column-workspace__column" style={{ width, minWidth: 0 }}>
         <div className="column-workspace__content">
-          <InteractiveCard id="identifier-card" heading="Attempt" activation={{
+          <InteractiveCard id="identifier-card" heading={neighbors ? <strong><StatusDisplay mark="failure" label="Failed" /></strong> : "Attempt"} activation={{
             label: "Open Attempt", disabled: false, selected: false,
             onActivate: () => setActivations(count => count + 1)
           }}>

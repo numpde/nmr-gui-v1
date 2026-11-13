@@ -69,7 +69,17 @@ async function measure(page) {
       return { label: svg.closest("button").getAttribute("aria-label"),
         center: { x: center.x, y: center.y }, button: rect(svg.closest("button")) };
     });
+    const status = card.querySelector(".status-display");
+    const statusLabel = status.lastElementChild;
+    const statusStyle = getComputedStyle(statusLabel);
+    context.font = `${statusStyle.fontStyle} ${statusStyle.fontWeight} ${statusStyle.fontSize} ${statusStyle.fontFamily}`;
+    const statusCap = context.measureText("H");
+    const statusCapCenter = baseline(statusLabel) - (statusCap.actualBoundingBoxAscent - statusCap.actualBoundingBoxDescent) / 2;
+    const statusSvg = status.querySelector("svg");
+    const statusBox = statusSvg.querySelector("path").getBoundingClientRect();
+    const statusCenter = statusBox.top + statusBox.height / 2;
     return { rows, icons, capCenter, code: rect(code), leading: rect(leading), trailing: rect(trailing),
+      statusCapCenter, statusCenter,
       trailingBaseline: baseline(trailing), expanded: card.querySelector(".opaque-identifier").dataset.expanded === "true",
       gridColumns: getComputedStyle(card.querySelector(".detail-facts")).gridTemplateColumns.split(" ").length,
       overflow: code.scrollWidth > code.clientWidth + 1,
@@ -108,6 +118,7 @@ function assertRows(metrics) {
 }
 
 function assertIcons(metrics) {
+  aligned(metrics.statusCenter, metrics.statusCapCenter, "status artwork: first-line cap-height guide");
   for (const icon of metrics.icons) {
     // Cap-height centering is the proposed optical guide; screenshot review must approve it.
     aligned(icon.center.y, metrics.capCenter, `${icon.label}: first-line cap-height guide`);
@@ -131,7 +142,7 @@ for (const browserType of workspaceBrowsers) {
       page.setDefaultTimeout(5000);
       await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle", timeout: 15000 });
       await page.evaluate(async () => { window.identifiers = await import("/tests/e2e/fixtures/opaque-identifier.tsx"); });
-      for (const font of ["Arial, sans-serif", "Georgia, serif"]) {
+      for (const font of ["system-ui, sans-serif", "Arial, sans-serif", "Georgia, serif"]) {
         for (const { width, textScale } of [{ width: 520, textScale: 1 }, { width: 320, textScale: 1 },
           { width: 1000, textScale: 2 }, { width: 320, textScale: 2 }]) {
           for (const expanded of [false, true]) {
@@ -197,6 +208,31 @@ for (const browserType of workspaceBrowsers) {
         assert.equal(shifted.height, initial.height);
         assert.notDeepEqual(shifted.data, initial.data, "a 2px artwork shift must change the cropped screenshot");
         // This is a detector counterexample, not approval of the current defective layout as a golden image.
+      });
+      await t.test("status measurement rejects a 2px artwork shift", async () => {
+        await show(page, { width: 520 });
+        const before = await measure(page);
+        aligned(before.statusCenter, before.statusCapCenter, "calibration status guide");
+        const shift = before.statusCenter < before.statusCapCenter ? -2 : 2;
+        await page.locator(".status-display svg").evaluate((svg, offset) => {
+          svg.style.translate = `0 ${offset}px`;
+        }, shift);
+        const after = await measure(page);
+        assert.throws(() => aligned(after.statusCenter, after.statusCapCenter, "injected status drift"), /injected status drift/);
+      });
+      await t.test("status artwork stays beside the first line of a wrapped label", async () => {
+        await show(page, { width: 320 });
+        const lineCount = await page.locator(".status-display").evaluate(status => {
+          status.style.maxWidth = "90px";
+          const label = status.lastElementChild;
+          label.textContent = "Failed while processing this attempt";
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          return range.getClientRects().length;
+        });
+        assert.ok(lineCount > 1, "the status label must wrap");
+        const metrics = await measure(page);
+        aligned(metrics.statusCenter, metrics.statusCapCenter, "wrapped status first-line guide");
       });
     } finally { await browser.close(); }
   });
