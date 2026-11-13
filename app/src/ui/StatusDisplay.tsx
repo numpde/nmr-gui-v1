@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CapAlignedSymbol } from "./CapAlignedSymbol";
 
 import "./status-display.css";
 
@@ -43,7 +44,7 @@ export function StatusDisplay({
   return <span className="status-display" title={title}>
     {mark === undefined
       ? null
-      : <StatusMark kind={mark} className="status-display__mark" />}
+      : <CapAlignedSymbol><StatusMark kind={mark} /></CapAlignedSymbol>}
     <span>{label}</span>
   </span>;
 }

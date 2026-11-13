@@ -22,14 +22,6 @@
   min-width: 0;
 }
 
-.status-display__mark {
-  flex: none;
-  align-self: flex-start;
-  width: 1em;
-  /* Center against the first line even when the label wraps. */
-  margin-block-start: calc((1lh - 1em) / 2);
-}
-
 .status-mark[data-status-mark="failure"] {
   transform: scale(1.3);
 }

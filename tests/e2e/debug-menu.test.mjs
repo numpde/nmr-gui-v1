@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
+import { assertSymbolAligned } from "./symbol-alignment.mjs";
 
 for (const browserType of workspaceBrowsers) {
   test(`${browserType.name()}: debug tools require both Shift keys and control the connected map`, { timeout: 30_000 }, async () => {
@@ -34,6 +35,18 @@ for (const browserType of workspaceBrowsers) {
       await map.click();
       assert.equal(await page.evaluate(() => window.__nmrClickMapBridge.enabled), true);
       assert.equal(await map.getAttribute("aria-checked"), "true");
+      const assertAlignment = () => assertSymbolAligned(map.locator("span").last(), map.locator("svg path"));
+      await assertAlignment();
+      for (const font of ["Arial, sans-serif", "Georgia, serif"]) {
+        for (const size of [16, 24]) {
+          await map.evaluate((item, { font, size }) => {
+            item.style.fontFamily = font;
+            item.style.fontSize = `${size}px`;
+          }, { font, size });
+          await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+          await assertAlignment();
+        }
+      }
       await map.click();
       assert.equal(await page.evaluate(() => window.__nmrClickMapBridge.enabled), false);
     } finally { await browser.close(); }

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { PNG } from "pngjs";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
+import { assertSymbolAligned } from "./symbol-alignment.mjs";
 
 // A project tolerance for subpixel layout, not an optical-alignment standard.
 const TOLERANCE = 1;
@@ -155,6 +156,9 @@ for (const browserType of workspaceBrowsers) {
               // Separate subtests keep a baseline failure from hiding icon or reflow failures.
               await t.test("columns, baselines and containment", () => assertRows(metrics));
               await t.test("artwork and first-line control placement", () => assertIcons(metrics));
+              await t.test("shared symbol alignment contract", () => assertSymbolAligned(
+                page.locator(".status-display > span").last(), page.locator(".status-display svg path")
+              ));
             });
           }
         }
@@ -219,6 +223,9 @@ for (const browserType of workspaceBrowsers) {
         }, shift);
         const after = await measure(page);
         assert.throws(() => aligned(after.statusCenter, after.statusCapCenter, "injected status drift"), /injected status drift/);
+        await assert.rejects(assertSymbolAligned(
+          page.locator(".status-display > span").last(), page.locator(".status-display svg path"), 1
+        ), /symbol center/);
       });
       await t.test("status artwork stays beside the first line of a wrapped label", async () => {
         await show(page, { width: 320 });

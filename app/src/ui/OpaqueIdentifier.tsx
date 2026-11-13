@@ -1,17 +1,11 @@
 import { type CSSProperties, useId, useLayoutEffect, useRef, useState } from "react";
 import { CopyValueButton } from "./CopyValueButton";
 import { fitIdentifier, type IdentifierFit } from "./fit-identifier";
+import { measureCapHeight } from "./measure-cap-height";
 import "./opaque-identifier.css";
 
 const COLLAPSED_WIDTH_EM = 24;
 type Layout = { fit: IdentifierFit; preferredWidth?: number; collapsedWidth?: number; capHeight: number | undefined };
-
-function measureCapHeight(context: CanvasRenderingContext2D | null, font: CSSStyleDeclaration): number | undefined {
-  if (context === null) return undefined;
-  context.font = `${font.fontStyle} ${font.fontWeight} ${font.fontSize} ${font.fontFamily}`;
-  const cap = context.measureText("H");
-  return cap.actualBoundingBoxAscent - cap.actualBoundingBoxDescent;
-}
 
 function sameFit(first: IdentifierFit, second: IdentifierFit): boolean {
   return first.kind === second.kind && (first.kind !== "abbreviated" ||

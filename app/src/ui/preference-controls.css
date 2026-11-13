@@ -96,15 +96,14 @@
   box-shadow: 0 2px 8px color-mix(in srgb, var(--color-shadow) 25%, transparent);
 }
 .debug-menu-item {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+  display: block;
   padding: 0.4rem 0.5rem;
   border-radius: 0.2rem;
   cursor: pointer;
 }
 .debug-menu-item[data-highlighted] { background: color-mix(in srgb, var(--color-fg) 12%, transparent); }
 .debug-menu-item[data-disabled] { opacity: 0.5; cursor: default; }
-.debug-menu-check { width: 1rem; }
-.debug-menu-check svg { width: 1rem; height: 1rem; fill: none; stroke: currentcolor; stroke-width: 2; }
+.debug-menu-check { margin-inline-end: 0.5rem; }
+.debug-menu-check[data-unchecked] { visibility: hidden; }
+.debug-menu-check svg { fill: none; stroke: currentcolor; stroke-width: 2; }
 .debug-menu-help { max-width: 16rem; padding: 0.4rem 0.5rem; font-size: 0.8rem; }

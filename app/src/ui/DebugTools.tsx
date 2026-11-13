@@ -1,5 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import { useEffect, useState } from "react";
+import { CapAlignedSymbol } from "./CapAlignedSymbol";
 
 type ClickMapBridge = { readonly enabled: boolean; setEnabled(enabled: boolean): void };
 
@@ -54,8 +55,8 @@ export function DebugTools() {
         <Menu.Popup className="debug-menu">
           <Menu.CheckboxItem className="debug-menu-item" checked={enabled} disabled={bridge === undefined}
             onCheckedChange={checked => bridge?.setEnabled(checked)}>
-            <Menu.CheckboxItemIndicator className="debug-menu-check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8 3 3 7-7" /></svg></Menu.CheckboxItemIndicator>
-            Click map
+            <Menu.CheckboxItemIndicator keepMounted className="debug-menu-check"><CapAlignedSymbol><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8 3 3 7-7" /></svg></CapAlignedSymbol></Menu.CheckboxItemIndicator>
+            <span>Click map</span>
           </Menu.CheckboxItem>
           {bridge === undefined ? <div className="debug-menu-help">Run <code>node app/scripts/cdp-click-map.mjs</code> to connect the click map.</div> : null}
         </Menu.Popup>
