@@ -48,8 +48,13 @@ button.opaque-identifier__text:focus-visible {
   white-space: pre;
 }
 
-.opaque-identifier[data-compacted="true"] .opaque-identifier-value__omission::before {
-  content: "…";
+.opaque-identifier[data-compacted="true"] .opaque-identifier-value__clip {
+  display: inline-block;
+  width: var(--identifier-clip-width);
+  max-width: calc(100% - var(--identifier-suffix-width));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
 }
 
 .opaque-identifier__actions {

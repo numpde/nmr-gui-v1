@@ -1,11 +1,11 @@
 import { type CSSProperties, useId, useLayoutEffect, useRef, useState } from "react";
 import { CopyValueButton } from "./CopyValueButton";
-import { fitIdentifier, type IdentifierFit } from "./fit-identifier";
+import { fitIdentifier, IDENTIFIER_ELLIPSIS, type IdentifierFit } from "./fit-identifier";
 import { measureCapHeight } from "./measure-cap-height";
 import "./opaque-identifier.css";
 
 const COLLAPSED_WIDTH_EM = 24;
-type Layout = { fit: IdentifierFit; preferredWidth?: number; collapsedWidth?: number; capHeight: number | undefined };
+type Layout = { fit: IdentifierFit; preferredWidth?: number; collapsedWidth?: number; clipWidth?: number; suffixWidth?: number; capHeight: number | undefined };
 
 function sameFit(first: IdentifierFit, second: IdentifierFit): boolean {
   return first.kind === second.kind && (first.kind !== "abbreviated" ||
@@ -53,12 +53,14 @@ export function OpaqueIdentifier({ value, label, copy = "always", abbreviate = t
       // Keep the collapsed fit stable while expansion uses the wider available box.
       const textWidth = Math.min(width, collapsedWidth) - actionWidth;
       const nextFit = abbreviate ? fitIdentifier(value, textWidth, measure) : { kind: "wrapped" } as const;
+      const clipWidth = nextFit.kind === "abbreviated" ? Math.ceil(measure(value.slice(0, nextFit.leadingEnd) + IDENTIFIER_ELLIPSIS)) : undefined;
+      const suffixWidth = nextFit.kind === "abbreviated" ? Math.ceil(measure(value.slice(nextFit.trailingStart))) : undefined;
       // Painted cap bounds can differ from the font metrics used by CSS cap units.
       if (copy !== "never") capContext ??= document.createElement("canvas").getContext("2d");
       const capHeight = copy === "never" ? undefined : measureCapHeight(capContext, sourceStyle);
       setLayout(previous => previous.preferredWidth === preferredWidth && previous.collapsedWidth === collapsedWidth &&
-        previous.capHeight === capHeight && sameFit(previous.fit, nextFit)
-        ? previous : { fit: nextFit, preferredWidth, collapsedWidth, capHeight });
+        previous.clipWidth === clipWidth && previous.suffixWidth === suffixWidth && previous.capHeight === capHeight && sameFit(previous.fit, nextFit)
+        ? previous : { fit: nextFit, preferredWidth, collapsedWidth, ...(clipWidth === undefined ? {} : { clipWidth }), ...(suffixWidth === undefined ? {} : { suffixWidth }), capHeight });
     };
     fit();
     document.fonts?.addEventListener("loadingdone", fit);
@@ -81,14 +83,16 @@ export function OpaqueIdentifier({ value, label, copy = "always", abbreviate = t
   const leadingEnd = layout.fit.kind === "abbreviated" ? layout.fit.leadingEnd : value.length;
   const trailingStart = layout.fit.kind === "abbreviated" ? layout.fit.trailingStart : value.length;
   const content = <code id={contentId} className="opaque-identifier-value" aria-label={value}>
-    <span className="opaque-identifier-value__leading">{value.slice(0, leadingEnd)}</span>
-    <span className="opaque-identifier-value__omission">
-      <span hidden={compacted}>{value.slice(leadingEnd, trailingStart)}</span>
+    <span className="opaque-identifier-value__clip">
+      <span className="opaque-identifier-value__leading">{value.slice(0, leadingEnd)}</span>
+      <span className="opaque-identifier-value__omission">{value.slice(leadingEnd, trailingStart)}</span>
     </span>
     <span className="opaque-identifier-value__trailing">{value.slice(trailingStart)}</span>
   </code>;
-  const style: CSSProperties & { "--identifier-cap-height"?: string } = { width: expanded || !abbreviate ? layout.preferredWidth : layout.collapsedWidth };
+  const style: CSSProperties & { "--identifier-cap-height"?: string; "--identifier-clip-width"?: string; "--identifier-suffix-width"?: string } = { width: expanded || !abbreviate ? layout.preferredWidth : layout.collapsedWidth };
   if (layout.capHeight !== undefined) style["--identifier-cap-height"] = `${layout.capHeight}px`;
+  if (layout.clipWidth !== undefined) style["--identifier-clip-width"] = `${layout.clipWidth}px`;
+  if (layout.suffixWidth !== undefined) style["--identifier-suffix-width"] = `${layout.suffixWidth}px`;
 
   return <span ref={root} className="opaque-identifier" style={style} data-compacted={compacted ? "true" : undefined}
     data-expanded={expanded || !abbreviate ? "true" : undefined}

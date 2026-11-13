@@ -161,21 +161,26 @@ async function assertPreview(page, value) {
   const observed = await page.locator(".opaque-identifier-value").evaluate(element => {
     const leading = element.querySelector(".opaque-identifier-value__leading");
     const trailing = element.querySelector(".opaque-identifier-value__trailing");
-    const range = document.createRange();
-    range.selectNodeContents(element);
+    const clip = element.querySelector(".opaque-identifier-value__clip");
     const lane = element.parentElement.getBoundingClientRect();
-    const text = range.getBoundingClientRect();
+    const text = element.getBoundingClientRect();
     return { original: element.textContent, start: leading.textContent, end: trailing.textContent,
       compacted: element.closest(".opaque-identifier").dataset.compacted === "true",
       fits: text.left >= lane.left - 0.1 && text.right <= lane.right + 0.1 &&
-        element.querySelector(".opaque-identifier-value__omission").getBoundingClientRect().right <= lane.right + 0.1,
+        trailing.getBoundingClientRect().right <= lane.right + 0.1,
       leadingWidth: leading.getBoundingClientRect().width, trailingWidth: trailing.getBoundingClientRect().width,
-      ellipsis: getComputedStyle(element.querySelector(".opaque-identifier-value__omission"), "::before").content };
+      gap: trailing.getBoundingClientRect().left - clip.getBoundingClientRect().right,
+      overflowing: clip.scrollWidth > clip.clientWidth,
+      ellipsis: getComputedStyle(clip).textOverflow,
+      middleHidden: element.querySelector(".opaque-identifier-value__omission").hidden };
   });
   assert.equal(observed.original, value);
   assert.equal(observed.compacted, true);
   assert.equal(observed.fits, true, JSON.stringify(observed));
-  assert.equal(observed.ellipsis, '"…"');
+  assert.equal(observed.ellipsis, "ellipsis");
+  assert.equal(observed.overflowing, true);
+  assert.equal(observed.middleHidden, false);
+  assert.ok(Math.abs(observed.gap) <= 1, `the suffix must meet the ellipsis: ${JSON.stringify(observed)}`);
   const clusters = [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(value)];
   const boundaries = new Set([...clusters.map(item => item.index), value.length]);
   assert.ok(observed.start.length > 0 && observed.end.length > 0);
@@ -220,6 +225,38 @@ for (const browserType of workspaceBrowsers) {
           await show(value);
           await assertPreview(page, value);
         }
+      });
+
+      await t.test("the complete value remains ordinary selectable DOM text when abbreviated", async () => {
+        await show(value);
+        const text = page.locator(".opaque-identifier-value");
+        assert.equal(await text.innerText(), value);
+        const selected = await text.evaluate(element => {
+          const selection = window.getSelection();
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          selection.removeAllRanges();
+          selection.addRange(range);
+          return selection.toString();
+        });
+        assert.equal(selected, value);
+        await page.evaluate(() => window.getSelection().removeAllRanges());
+      });
+
+      await t.test("dragging across the abbreviated value selects continuous text", async () => {
+        await show(value);
+        const text = page.locator(".opaque-identifier-value");
+        const bounds = await text.boundingBox();
+        assert.ok(bounds);
+        await page.mouse.move(bounds.x + 1, bounds.y + bounds.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(bounds.x + bounds.width - 1, bounds.y + bounds.height / 2, { steps: 12 });
+        await page.mouse.up();
+        const selected = await page.evaluate(() => window.getSelection().toString());
+        assert.ok(selected.length > 0);
+        assert.ok(value.includes(selected), "the selection must be a continuous part of the original value");
+        assert.equal(await page.getByLabel("Card activations").textContent(), "0");
+        await page.evaluate(() => window.getSelection().removeAllRanges());
       });
 
       await t.test("proportional ends balance by width rather than count", async () => {
