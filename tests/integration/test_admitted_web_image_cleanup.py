@@ -16,29 +16,7 @@ class AdmittedImageCleanupTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             executable = directory / "docker"
-            executable.write_text('''#!/usr/bin/env python3
-import json, os, sys
-from pathlib import Path
-args = sys.argv[1:]
-state = json.loads(os.environ["DOCKER_STATE"])
-with open(os.environ["DOCKER_CALLS"], "a") as log:
-    log.write(json.dumps(args) + "\\n")
-if args[:2] == ["image", "ls"]:
-    print(os.environ["EXPECTED_IMAGE_ID"])
-elif args[:2] == ["image", "inspect"]:
-    print("a" * 40 if '"revision"' in args[3] else os.environ["EXPECTED_IMAGE"])
-elif args[:2] == ["container", "ls"]:
-    container = state["container"]
-    if container and ("--filter" not in args or args[-1] == "ancestor=" + container["image"]):
-        print("c" * 64)
-elif args[:2] == ["container", "inspect"]:
-    if state["inspection_fails"]:
-        sys.exit(7)
-    print(state["container"]["reference"])
-elif args[:2] != ["image", "rm"]:
-    raise SystemExit("Unexpected Docker request: " + repr(args))
-''')
-            executable.chmod(0o755)
+            executable.symlink_to(ROOT / "tests/integration/fake-docker-admitted-cleanup.py")
             calls = directory / "calls.jsonl"
             result = subprocess.run(
                 ["sh", str(ROOT / "docker/operations/remove-unused-admitted-web-image.sh")],
