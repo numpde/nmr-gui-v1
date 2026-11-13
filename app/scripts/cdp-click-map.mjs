@@ -64,6 +64,8 @@ socket.addEventListener("message", event => {
     else request.resolve(message.result);
   } else if (message.method === "Runtime.bindingCalled" && message.params.name === "__nmrClickMapRefresh") {
     void refresh();
+  } else if (message.method === "Page.loadEventFired" && !stopping) {
+    void install().catch(error => console.error("Unable to reconnect click map:", error.message));
   }
 });
 socket.addEventListener("close", () => {
@@ -71,12 +73,16 @@ socket.addEventListener("close", () => {
   pending.clear();
 });
 await call("Runtime.enable");
+await call("Page.enable");
 await call("Runtime.addBinding", { name: "__nmrClickMapRefresh" });
-const installed = await call("Runtime.evaluate", {
-  expression: `import('/src/debug/click-map.js?run=${Date.now()}').then(m => m.installClickMapBridge(() => window.__nmrClickMapRefresh('refresh')))`,
-  awaitPromise: true
-});
-if (installed.exceptionDetails) throw new Error(installed.exceptionDetails.text);
+async function install() {
+  const installed = await call("Runtime.evaluate", {
+    expression: `location.hostname === 'nmr.localhost' ? import('/src/debug/click-map.js?run=${Date.now()}').then(m => m.installClickMapBridge(() => window.__nmrClickMapRefresh('refresh'))) : null`,
+    awaitPromise: true
+  });
+  if (installed.exceptionDetails) throw new Error(installed.exceptionDetails.text);
+}
+await install();
 console.log("Click map connected. Enable it from the Workspace debug menu; press Ctrl+C to disconnect.");
 process.on("SIGINT", async () => {
   stopping = true;
