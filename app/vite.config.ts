@@ -22,13 +22,23 @@ export default defineConfig({
   // polyfill from becoming a shared dependency ahead of the startup boundary.
   build: { modulePreload: { polyfill: false } },
   plugins: [react(), {
-    name: "startup-script-failure-guard",
+    name: "standalone-scripts",
     apply: "build",
     generateBundle() {
       this.emitFile({
         type: "asset",
         fileName: "src/startup-guard.js",
         source: readFileSync(new URL("./src/startup-guard.js", import.meta.url), "utf8")
+      });
+      this.emitFile({
+        type: "asset",
+        fileName: "src/debug/cursor-map.js",
+        source: readFileSync(new URL("./src/debug/cursor-map.js", import.meta.url), "utf8")
+      });
+      this.emitFile({
+        type: "asset",
+        fileName: "src/debug/click-map.js",
+        source: readFileSync(new URL("./src/debug/click-map.js", import.meta.url), "utf8")
       });
     }
   }, {
