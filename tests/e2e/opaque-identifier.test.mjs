@@ -98,8 +98,41 @@ for (const browserType of workspaceBrowsers) {
       await page.evaluate(text => window.identifiers.showLinked(text), value);
       const resultLink = page.getByRole("link", { name: `Open Result ${value}` });
       assert.equal(await resultLink.locator("button, summary").count(), 0);
-      assert.equal(await resultLink.locator("code").textContent(), value);
-      assert.equal(await resultLink.locator("code").evaluate(element => element.scrollWidth <= element.clientWidth + 1), true);
+      const resultCard = page.locator(".result-details--summary");
+      const resultText = resultCard.locator(".opaque-identifier-value");
+      const resultReveal = resultCard.getByRole("button", { name: `Result reference: ${value}` });
+      const popups = [];
+      page.on("popup", popup => popups.push(popup));
+      await resultReveal.waitFor();
+      for (const width of [240, 800]) {
+        await resultCard.evaluate((card, size) => { card.parentElement.style.width = `${size}px`; }, width);
+        await settleLayout(page);
+        await assertPreview(page, value);
+      }
+      assert.equal(await resultText.textContent(), value);
+      assert.equal(await resultCard.locator('.opaque-identifier[data-compacted="true"]').count(), 1);
+      assert.equal(await resultLink.locator(".opaque-identifier").count(), 0);
+      const separate = await resultText.evaluate(element => {
+        const text = element.getBoundingClientRect();
+        const copy = element.closest(".opaque-identifier").querySelector(".copy-value-button").getBoundingClientRect();
+        return text.right <= copy.left + 0.5 || text.bottom <= copy.top + 0.5;
+      });
+      assert.equal(separate, true, "The abbreviated reference must not overlap its copy control");
+      await resultReveal.focus();
+      await page.keyboard.press("Enter");
+      assert.equal(await resultReveal.getAttribute("aria-expanded"), "true");
+      assert.equal(await resultText.evaluate(element => element.scrollWidth <= element.clientWidth + 1), true);
+      await page.keyboard.press("Space");
+      assert.equal(await resultReveal.getAttribute("aria-expanded"), "false");
+      assert.equal(await resultReveal.evaluate(element => document.activeElement === element), true);
+      await resultCard.getByRole("button", { name: "Copy Result reference" }).click();
+      assert.equal(await page.evaluate(() => window.copiedValue), value);
+      await settleLayout(page);
+      assert.equal(popups.length, 0, "Reference actions must not open the Result");
+      assert.equal(await resultLink.getAttribute("href"), "#result");
+      const opened = page.waitForEvent("popup");
+      await resultLink.getByText("Result", { exact: true }).click();
+      await (await opened).close();
       await show("abcd", "never", 320);
       assert.equal(await page.locator(".opaque-identifier-value").innerText(), "abcd");
       await show("job:Wi1m36b6", "always", 320);

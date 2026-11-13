@@ -8,8 +8,6 @@
 .result-details--summary {
   grid-template-columns:
     fit-content(var(--detail-fact-label-width))
-    minmax(0, max-content)
-    auto
     minmax(0, 1fr);
   grid-template-rows: repeat(3, auto) auto;
   gap: 0.35rem 0.75rem;
@@ -18,7 +16,7 @@
 .result-details--summary > :not(
   .result-details__link,
   .result-details__summary,
-  .copy-value-button
+  .result-details__reference-fact
 ) {
   grid-column: 1 / -1;
 }
@@ -42,18 +40,12 @@
   grid-row: 1;
 }
 
-.result-details--summary .result-details__reference-fact {
+.result-details--summary > .result-details__reference-fact {
   grid-template-columns: subgrid;
   grid-template-rows: subgrid;
   grid-column: 1 / -1;
   grid-row: 2;
-}
-
-.result-details--summary > .copy-value-button {
-  grid-column: 3;
-  grid-row: 2;
   z-index: 1;
-  align-self: center;
 }
 
 .result-details--summary .result-details__reference-fact > dt,
@@ -66,10 +58,6 @@
   grid-column: 2 / -1;
 }
 
-.result-details--summary .result-details__reference-fact > dd {
-  grid-column: 2;
-}
-
 .result-details--summary .result-details__context-facts {
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
@@ -77,8 +65,8 @@
 }
 
 @container (max-width: 16rem) {
-  .result-details--summary .result-details__reference-fact {
-    grid-column: 1 / 3;
+  .result-details--summary > .result-details__reference-fact {
+    grid-column: 1 / -1;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto;
     gap: 0.1rem;
@@ -91,12 +79,6 @@
 
   .result-details--summary .result-details__context-facts > dd {
     grid-column: 1 / -1;
-  }
-
-  .result-details--summary > .copy-value-button {
-    grid-column: 3;
-    grid-row: 2;
-    align-self: end;
   }
 }
 

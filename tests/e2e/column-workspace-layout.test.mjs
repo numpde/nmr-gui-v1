@@ -322,23 +322,26 @@ test(`${browserType.name()}: column workspace keeps stable column and action lay
       header.append(headerPrimary);
       link.append(header);
 
-      function appendFacts(className, facts) {
+      function appendFacts(className, facts, parent = link) {
         const list = document.createElement("dl");
         list.className = `detail-facts ${className}`;
         for (const [label, value] of facts) {
           const term = document.createElement("dt");
           term.textContent = label;
           const definition = document.createElement("dd");
-          definition.textContent = value;
+          const text = document.createElement("span");
+          text.textContent = value;
+          definition.append(text);
           list.append(term, definition);
         }
-        link.append(list);
+        parent.append(list);
+        return list;
       }
 
-      appendFacts("result-details__reference-fact", [[
+      const referenceFacts = appendFacts("result-details__reference-fact", [[
         "Reference",
         `analysis_result:sha256:${"a".repeat(64)}`
-      ]]);
+      ]], card);
       appendFacts("result-details__context-facts", [
         ["Provider", "provider:example"],
         ["Size", "7,617 bytes"],
@@ -348,13 +351,17 @@ test(`${browserType.name()}: column workspace keeps stable column and action lay
       const copy = document.createElement("button");
       copy.className = "copy-value-button";
       copy.setAttribute("aria-label", "Copy Result reference");
+      const referenceDefinition = referenceFacts.querySelector("dd");
+      referenceDefinition.style.display = "flex";
+      referenceDefinition.querySelector("span").style.minWidth = "0";
+      referenceDefinition.append(copy);
       const disclosure = document.createElement("div");
       disclosure.className = "disclosure-region";
       const disclosureToggle = document.createElement("button");
       disclosureToggle.className = "disclosure-button";
       disclosureToggle.textContent = "Details";
       disclosure.append(disclosureToggle);
-      card.append(link, copy, disclosure);
+      card.append(link, disclosure);
       resultContent.append(card);
 
       function rectangle(element) {
@@ -377,11 +384,18 @@ test(`${browserType.name()}: column workspace keeps stable column and action lay
             throw new Error(`${term.textContent} has no definition.`);
           }
           const termBounds = rectangle(term);
-          const definitionBounds = rectangle(definition);
+          const definitionBounds = rectangle(term.textContent === "Reference"
+            ? definition.querySelector("span") : definition);
+          const textRange = document.createRange();
+          textRange.selectNodeContents(definition.querySelector("span"));
+          const textRects = [...textRange.getClientRects()].map(rectangle => ({
+            left: rectangle.left, top: rectangle.top, right: rectangle.right, bottom: rectangle.bottom
+          }));
           return {
             label: term.textContent,
             term: termBounds,
             definition: definitionBounds,
+            textRects,
             union: {
               left: Math.min(termBounds.left, definitionBounds.left),
               top: Math.min(termBounds.top, definitionBounds.top),
@@ -426,7 +440,8 @@ test(`${browserType.name()}: column workspace keeps stable column and action lay
           `${layout.width}rem: ${pair.label} label overlaps its value`);
         assert.equal(rectanglesOverlap(layout.header, pair.union), false,
           `${layout.width}rem: Result heading overlaps ${pair.label}`);
-        assert.equal(rectanglesOverlap(layout.copy, pair.union), false,
+        const factRects = pair.label === "Reference" ? [pair.term, ...pair.textRects] : [pair.union];
+        assert.ok(factRects.every(rect => !rectanglesOverlap(layout.copy, rect)),
           `${layout.width}rem: Result copy control overlaps ${pair.label}`);
       }
       for (let index = 1; index < layout.pairs.length; index += 1) {

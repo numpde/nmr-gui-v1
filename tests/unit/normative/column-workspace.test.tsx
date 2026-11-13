@@ -1912,6 +1912,7 @@ describe("ColumnWorkspace", () => {
     expect(resultLink.draggable).toBe(false);
     const resultCard = resultLink.closest("article");
     if (resultCard === null) throw new Error("Missing linked Result card.");
+    expect(resultLink.contains(within(resultCard).getByLabelText(result))).toBe(false);
     expect(within(resultLink).getByText(resultSchemaId)).toBeTruthy();
     expect(within(resultLink).getByLabelText(provider)).toBeTruthy();
     expect(within(resultLink).getByText("42 bytes")).toBeTruthy();

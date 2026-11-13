@@ -70,7 +70,9 @@ export function ResultDetails({
       >{summary}</a>
     )}
     {mode === "summary" ? (
-      <CopyValueButton value={reference} label={REFERENCE_LABELS.result} />
+      <DetailFactList className="result-details__reference-fact">
+        <ResultReferenceFactRow reference={reference} label={REFERENCE_LABELS.result} />
+      </DetailFactList>
     ) : null}
     {facts === undefined ? null : (
       <InlineDisclosure
@@ -100,12 +102,6 @@ function ResultSummaryContent({
   if (mode === "summary") {
     return <>
       {schema}
-      <DetailFactList className="result-details__reference-fact">
-        <ResultReferenceFactRow
-          reference={reference}
-          copy="never" abbreviate={false}
-        />
-      </DetailFactList>
       {facts === undefined ? null : (
         <DetailFactList className="result-details__context-facts">
           <ResultContextFactRows facts={facts} copy="never" abbreviate={false} />
@@ -116,7 +112,7 @@ function ResultSummaryContent({
   return <>
     {schema}
     <DetailFacts>
-      <ResultReferenceFactRow reference={reference} copy="always" />
+      <ResultReferenceFactRow reference={reference} />
       {facts === undefined ? null : (
         <ResultContextFactRows facts={facts} copy="always" />
       )}
@@ -126,21 +122,17 @@ function ResultSummaryContent({
 
 function ResultReferenceFactRow({
   reference,
-  copy,
-  abbreviate = true
+  label = REFERENCE_LABELS.resultValue
 }: Readonly<{
   reference: AnalysisResultRef;
-  copy: "never" | "always";
-  abbreviate?: boolean;
+  label?: string;
 }>) {
   return <>
     <dt>{METADATA_LABELS.reference}</dt>
     <dd>
       <OpaqueIdentifier
         value={reference}
-        label={REFERENCE_LABELS.resultValue}
-        copy={copy}
-        abbreviate={abbreviate}
+        label={label}
       />
     </dd>
   </>;
