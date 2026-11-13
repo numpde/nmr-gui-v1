@@ -205,6 +205,47 @@ for (const browserType of workspaceBrowsers) {
         await settleLayout(page);
       };
 
+      await t.test("opening Result details does not overshoot or move the summary reference", async () => {
+        for (const width of [220, 300, 360, 520]) {
+          await page.evaluate(width => window.identifiers.showResultSummary(width), width);
+          const card = page.locator(".result-details--summary");
+          const identifier = card.locator(".result-details__reference-fact .opaque-identifier");
+          await identifier.waitFor();
+          await settleLayout(page);
+          const snapshot = () => identifier.evaluate(element => {
+            const bounds = element.getBoundingClientRect();
+            return { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height,
+              leading: element.querySelector(".opaque-identifier-value__leading").textContent,
+              trailing: element.querySelector(".opaque-identifier-value__trailing").textContent };
+          });
+          const before = await snapshot();
+          await card.evaluate(element => {
+            const heights = [];
+            const sample = () => {
+              if (!element.querySelector(".disclosure-region__content").hidden) heights.push(element.getBoundingClientRect().height);
+            };
+            const observer = new MutationObserver(sample);
+            observer.observe(element, { attributes: true, childList: true, characterData: true, subtree: true });
+            const resize = new ResizeObserver(sample);
+            resize.observe(element);
+            window.resultCardTrace = { heights, stop() { observer.disconnect(); resize.disconnect(); } };
+          });
+          await card.getByRole("button", { name: "Additional Result details" }).click();
+          await settleLayout(page);
+          assert.deepEqual(await snapshot(), before, `Result width ${width}px`);
+          const heights = await page.evaluate(() => {
+            const trace = window.resultCardTrace;
+            trace.stop();
+            delete window.resultCardTrace;
+            return trace.heights;
+          });
+          const finalHeight = (await card.boundingBox()).height;
+          assert.ok(heights.length > 0, "opening must produce measured card states");
+          assert.ok(heights.every(height => height <= finalHeight + 0.5),
+            `Result width ${width}px: card grew then contracted: ${heights.join(", ")} -> ${finalHeight}`);
+        }
+      });
+
       await t.test("a short inline value keeps its surrounding sentence on one line", async () => {
         await page.evaluate(() => window.identifiers.show("job:short", "never", 520, "Arial, sans-serif", false, true));
         await settleLayout(page);

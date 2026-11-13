@@ -76,6 +76,7 @@ export function OpaqueIdentifier({ value, label, copy = "always", abbreviate = t
   }, [value, copy, abbreviate]);
 
   const compacted = layout.fit.kind === "abbreviated" && !expanded;
+  const measuring = abbreviate && layout.preferredWidth === undefined;
   const canToggle = layout.fit.kind === "abbreviated" || expanded;
   // Resizing must not remove the disclosure while its text has keyboard focus.
   const interactive = abbreviate && (canToggle || focused);
@@ -96,7 +97,8 @@ export function OpaqueIdentifier({ value, label, copy = "always", abbreviate = t
 
   return <span ref={root} className="opaque-identifier" style={style} data-compacted={compacted ? "true" : undefined}
     data-expanded={expanded || !abbreviate ? "true" : undefined}
-    data-wrapped={abbreviate && layout.fit.kind === "wrapped" ? "true" : undefined}>
+    data-measuring={measuring ? "true" : undefined}
+    data-wrapped={!measuring && abbreviate && layout.fit.kind === "wrapped" ? "true" : undefined}>
     {interactive ? <button type="button" className="opaque-identifier__text" aria-expanded={expanded}
       aria-controls={contentId} aria-label={`${label}: ${value}`}
       aria-description={disclosureDescription} aria-disabled={!canToggle || undefined}

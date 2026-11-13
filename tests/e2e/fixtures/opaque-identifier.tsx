@@ -53,6 +53,21 @@ export function showLinked(value) {
   flushSync(() => root.render(<ResultDetails reference={value} mode="summary" href="#result" />));
 }
 
+export function showResultSummary(width = 320) {
+  root?.unmount();
+  const host = document.createElement("div");
+  host.style.width = `${width}px`;
+  document.body.replaceChildren(host);
+  const hash = "0123456789abcdef".repeat(4);
+  root = createRoot(host);
+  flushSync(() => root.render(<ResultDetails mode="summary" href="#result"
+    reference={`analysis_result:sha256:${hash}`} facts={{
+      providerRef: "provider:nmrpeak-fw-a", executionAttemptRef: `execution_attempt:sha256:${hash}`,
+      createdAt: "2026-11-01T12:00:00Z", resultSchemaId: "nmrpeak.structure_candidates.result.v1",
+      resultByteLength: 1162, resultFingerprint: `sha256:${hash}`
+    }} />));
+}
+
 /** Neighboring real fact rows expose column and baseline regressions hidden by an isolated identifier. */
 export function showAlignment({ width = 520, font = "Arial, sans-serif", textScale = 1 } = {}) {
   root?.unmount();

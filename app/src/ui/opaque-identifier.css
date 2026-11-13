@@ -44,6 +44,13 @@ button.opaque-identifier__text:focus-visible {
   overflow-wrap: anywhere;
 }
 
+/* Hidden mounts have no width to measure until their disclosure opens. */
+.opaque-identifier[data-measuring="true"] .opaque-identifier-value {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .opaque-identifier[data-compacted="true"] .opaque-identifier-value {
   white-space: pre;
 }
