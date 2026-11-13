@@ -16,6 +16,12 @@ services:
       NMR_GUI_TOPOLOGY: dev
     volumes:
       - type: bind
+        source: ../../tests/e2e/fixtures/icon-gallery.tsx
+        target: /app/tests/e2e/fixtures/icon-gallery.tsx
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
         source: ../../tests/e2e/fixtures/description-editor.tsx
         target: /app/tests/e2e/fixtures/description-editor.tsx
         read_only: true

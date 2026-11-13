@@ -75,7 +75,7 @@ export function ColumnStateSymbol({
             kind="progress"
             className="action-symbol--busy"
           />
-        : <span aria-hidden="true">{kind === "empty" ? "∅" : "?"}</span>}
+        : <StatusMark kind={kind} />}
       <span className="column-workspace__state-label">{label}</span>
     </>
   );

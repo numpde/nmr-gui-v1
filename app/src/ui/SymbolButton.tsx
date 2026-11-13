@@ -3,16 +3,29 @@ import {
   forwardRef,
   type ButtonHTMLAttributes,
   type MouseEventHandler,
-  type ReactNode
+  type ReactElement
 } from "react";
 import { AdmittedButton } from "./AdmittedButton";
+
+export const ACTION_SYMBOL_PATHS = Object.freeze({
+  "+": "M12 5v14M5 12h14",
+  "×": "M6 6l12 12M18 6L6 18",
+  "✓": "M4 12l5 5L20 6",
+  "↑": "M12 20V4M5 11l7-7 7 7",
+  "↓": "M12 4v16M5 13l7 7 7-7",
+  "↶": "M4 10h6M4 10l4-4M4 10a8 8 0 1 1 2 8",
+  "↻": "M20 7v5h-5M20 12a8 8 0 1 0-2 5",
+  "▶": "m8 5 11 7-11 7z"
+});
+
+export type ActionSymbolValue = keyof typeof ACTION_SYMBOL_PATHS | ReactElement;
 
 type SymbolButtonBaseProps = Readonly<Omit<ButtonHTMLAttributes<HTMLButtonElement>,
   "children" | "onClick" | "disabled" | "aria-label" | "title"
 > & {
   label: string;
   tooltip?: string;
-  symbol: ReactNode;
+  symbol: ActionSymbolValue;
   disabled: boolean;
   "data-notification-id"?: string;
 }>;
@@ -95,9 +108,12 @@ export const SymbolButton = forwardRef<
 export function ActionSymbol({
   busy,
   symbol
-}: Readonly<{ busy: boolean; symbol: ReactNode }>) {
+}: Readonly<{ busy: boolean; symbol: ActionSymbolValue }>) {
+  const mark = busy ? "↻" : symbol;
   return <span
     aria-hidden="true"
     className={busy ? "action-symbol--busy" : undefined}
-  >{busy ? "↻" : symbol}</span>;
+  >{typeof mark === "string"
+      ? <svg viewBox="0 0 24 24"><path d={ACTION_SYMBOL_PATHS[mark]} /></svg>
+      : mark}</span>;
 }

@@ -1,13 +1,7 @@
 .status-mark {
-  display: inline-block;
-}
-
-.status-mark:is(
-  [data-status-mark="play"],
-  [data-status-mark="pause"]
-) {
   display: inline-grid;
   place-items: center;
+  vertical-align: -0.12em;
 }
 
 .status-mark svg {
@@ -36,4 +30,8 @@
 
 .status-mark[data-status-mark="failure"] {
   transform: scale(1.3);
+}
+
+.status-mark[data-status-mark="progress"] path {
+  stroke-dasharray: 2 4;
 }

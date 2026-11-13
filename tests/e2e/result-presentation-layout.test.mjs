@@ -11,6 +11,32 @@ const RESULT_VIEWER_URL =
 const MINIMUM_NARROW_LIST_HEIGHT_REM = 20;
 
 for (const browserType of [chromium, firefox]) {
+  test(`${browserType.name()}: every shared status and action icon renders without font glyphs`, { timeout: 30_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      const page = await browser.newPage();
+      await seedRecentlySeenWelcome(page);
+      await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "domcontentloaded" });
+      const expected = await page.evaluate(async () => {
+        const gallery = await import("/tests/e2e/fixtures/icon-gallery.tsx");
+        return gallery.show();
+      });
+      await page.waitForFunction(count => document.querySelectorAll("#icon-gallery svg path").length === count, expected);
+      const marks = await page.locator("#icon-gallery svg").evaluateAll(icons => icons.map(icon => {
+        const bounds = icon.getBoundingClientRect();
+        const path = icon.querySelector("path");
+        return { width: bounds.width, height: bounds.height, length: path.getTotalLength(),
+          stroke: getComputedStyle(path).stroke, text: icon.textContent };
+      }));
+      assert.equal(marks.length, expected);
+      for (const mark of marks) {
+        assert.ok(mark.width > 0 && mark.height > 0 && mark.length > 0, JSON.stringify(mark));
+        assert.notEqual(mark.stroke, "none");
+        assert.equal(mark.text, "");
+      }
+    } finally { await browser.close(); }
+  });
+
   test(`${browserType.name()}: result and job text use a loaded fixed-width font`, { timeout: 30_000 }, async () => {
     const browser = await browserType.launch();
     try {

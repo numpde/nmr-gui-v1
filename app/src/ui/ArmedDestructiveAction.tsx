@@ -1,6 +1,6 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { SymbolButton } from "./SymbolButton";
+import { SymbolButton, type ActionSymbolValue } from "./SymbolButton";
 import { DeleteIcon } from "./DeleteIcon";
 
 const ARMING_DURATION_MS = 2500;
@@ -9,7 +9,7 @@ type ArmedDestructiveActionSharedProps = Readonly<{
   onConfirm: () => void;
   label: string;
   confirmationLabel: string;
-  symbol?: ReactNode;
+  symbol?: ActionSymbolValue;
   blocked?: boolean;
   disabled?: boolean;
   busy?: boolean;

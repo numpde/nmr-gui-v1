@@ -231,9 +231,9 @@ describe("ColumnCredential", () => {
     expect(rememberedActions).not.toBeNull();
     fireEvent.click(rememberedActions!);
     expect(loadProjectsForCredential).not.toHaveBeenCalled();
-    expect(forgetActive.textContent).toBe("×");
-    expect(forgetRemembered.textContent).toBe("×");
-    expect(retrySaving.textContent).toBe("↻");
+    expect(forgetActive.querySelector("svg")).not.toBeNull();
+    expect(forgetRemembered.querySelector("svg")).not.toBeNull();
+    expect(retrySaving.querySelector("svg")).not.toBeNull();
     expect(forgetActive.title).toBe("Forget principal:user:active");
     expect(retrySaving.title).toBe("Retry saving principal:user:active");
     expect(screen.queryByRole("alert")).toBeNull();
@@ -283,7 +283,7 @@ describe("ColumnCredential", () => {
       name: "Confirm forget principal:user:active"
     })).toBe(forgetActive);
     expect(forgetActive.title).toBe("Confirm forget principal:user:active");
-    expect(forgetActive.textContent).toBe("×");
+    expect(forgetActive.querySelector("svg")).not.toBeNull();
     fireEvent.click(forgetActive);
     expect(forget).toHaveBeenCalledOnce();
 

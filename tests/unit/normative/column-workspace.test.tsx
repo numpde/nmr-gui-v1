@@ -1567,7 +1567,7 @@ describe("ColumnWorkspace", () => {
     const analysisInput = within(jobDetails).getByRole("region", {
       name: "Analysis input"
     });
-    expect(within(analysisInput).getByText("?")).toBeTruthy();
+    expect(analysisInput.querySelector('[data-status-mark="unknown"] svg')).not.toBeNull();
     view.rerender(
       <ColumnWorkspaceView
         snapshot={{
@@ -1584,7 +1584,7 @@ describe("ColumnWorkspace", () => {
         commands={commands}
       />
     );
-    expect(within(analysisInput).getByText("◌")).toBeTruthy();
+    expect(analysisInput.querySelector('[data-status-mark="progress"] svg')).not.toBeNull();
     view.rerender(<ColumnWorkspaceView
       snapshot={{
         ...snapshot,
@@ -1643,8 +1643,8 @@ describe("ColumnWorkspace", () => {
     ]) {
       const state = within(screen.getByRole("region", { name: column }))
         .getByRole("status");
-      expect(within(state).getByText("?")).toBeTruthy();
-      expect(within(state).queryByText("∅")).toBeNull();
+      expect(state.querySelector('[data-status-mark="unknown"] svg')).not.toBeNull();
+      expect(state.querySelector('[data-status-mark="empty"]')).toBeNull();
     }
     expect(within(screen.getByRole("region", { name: "Job details" }))
       .queryByRole("button", { name: "Pause Job" })).toBeNull();
@@ -1934,8 +1934,7 @@ describe("ColumnWorkspace", () => {
       screen.getByRole("button", { name: "Add job" }),
       ...screen.getAllByRole("button", { name: /^Refresh / })
     ];
-    expect(headerActions.map((button) => button.textContent))
-      .toEqual(["+", "+", "↻", "↻", "↻", "↻", "↻", "↻", "↻", "↻", "↻"]);
+    expect(headerActions.every((button) => button.querySelector("svg") !== null)).toBe(true);
     expect(headerActions.every((button) => button.closest("header") !== null))
       .toBe(true);
     expect(screen.queryByRole("button", { name: /^Load more / })).toBeNull();
@@ -2020,7 +2019,7 @@ describe("ColumnWorkspace", () => {
     ] as const;
     continuationButtons.forEach(([name, command]) => {
       const button = screen.getByRole("button", { name });
-      expect(button.textContent).toBe("↓");
+      expect(button.querySelector("svg")).not.toBeNull();
       expect(button.closest("header")).toBeNull();
       expect(button.parentElement?.classList).toContain(
         "column-workspace__content"
@@ -2917,7 +2916,7 @@ describe("ColumnWorkspace", () => {
       const emptyState = within(
         screen.getByRole("region", { name: column })
       ).getByRole("status");
-      expect(within(emptyState).getByText("∅")).toBeTruthy();
+      expect(emptyState.querySelector('[data-status-mark="empty"] svg')).not.toBeNull();
     }
     const loadingResultsSnapshot = {
       ...emptySnapshot,
@@ -2938,7 +2937,7 @@ describe("ColumnWorkspace", () => {
     const loadingResults = screen.getByRole("region", { name: "Results" });
     const loadingResultsStatus = within(loadingResults).getByRole("status");
     expect(within(loadingResultsStatus).getByText("Loading results.")).toBeTruthy();
-    expect(within(loadingResultsStatus).getByText("◌").getAttribute("aria-hidden"))
+    expect(loadingResultsStatus.querySelector('[data-status-mark="progress"]')?.getAttribute("aria-hidden"))
       .toBe("true");
     const resultsRefresh = within(loadingResults).getByRole<HTMLButtonElement>(
       "button",
