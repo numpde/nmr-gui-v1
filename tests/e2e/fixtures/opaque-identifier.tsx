@@ -7,9 +7,42 @@ import { OpaqueIdentifier } from "/src/ui/OpaqueIdentifier";
 import { DetailFacts } from "/src/ui/DetailFacts";
 import { InteractiveCard } from "/src/features/workspace/InteractiveCard";
 import { StatusDisplay } from "/src/ui/StatusDisplay";
+import { ColumnFilter } from "/src/features/workspace/ColumnFilter";
+import { useColumnFilter } from "/src/features/workspace/use-column-filter";
 import "/src/features/workspace/column-workspace.css";
 
 let root;
+
+function FilteredCollection({ count }) {
+  const filter = useColumnFilter("performance-fixture");
+  const items = Array.from({ length: count }, (_, index) => ({
+    id: index,
+    title: index === 0 ? "only-match" : `record-${index}`,
+    reference: `reference:sha256:${index.toString(16).padStart(64, "0")}`
+  }));
+  return <div className="column-workspace-root" style={{ fontFamily: "Arial, sans-serif", width: 360 }}>
+    <ColumnFilter label="records" value={filter.value} onChange={filter.onChange} />
+    <div className="column-workspace__content">
+      {items.filter(item => filter.matches([item.title, item.reference])).map(item =>
+        <InteractiveCard key={item.id} heading={item.title} activation={{
+          label: `Select ${item.title}`, disabled: false, selected: false, onActivate: () => {}
+        }}>
+          <DetailFacts>
+            <dt>Reference</dt><dd><OpaqueIdentifier value={item.reference} label="Record reference" /></dd>
+            <dt>Source</dt><dd><OpaqueIdentifier value={`source:${item.reference}`} label="Source reference" /></dd>
+          </DetailFacts>
+        </InteractiveCard>)}
+    </div>
+  </div>;
+}
+
+export function showFilteredCollection(count) {
+  root?.unmount();
+  const host = document.createElement("div");
+  document.body.replaceChildren(host);
+  root = createRoot(host);
+  flushSync(() => root.render(<FilteredCollection count={count} />));
+}
 function Fixture({ value, copy, width, font, neighbors = false, inline = false }) {
   const [activations, setActivations] = useState(0);
   return <div className="column-workspace-root" style={{ fontFamily: font }}>

@@ -34,12 +34,14 @@ export function OpaqueIdentifier({ value, label, copy = "always", abbreviate = t
     const host = root.current!;
     const original = source.current!;
     const ruler = probe.current!;
+    let visible = typeof IntersectionObserver === "undefined";
     let capContext: CanvasRenderingContext2D | null = null;
     const measure = (text: string) => {
       ruler.dataset.measureText = text;
       return Number.parseFloat(getComputedStyle(ruler).width);
     };
     const fit = () => {
+      if (!visible) return;
       const width = host.getBoundingClientRect().width > 0 ? Number.parseFloat(getComputedStyle(host).width) : 0;
       if (width === 0) return;
       const sourceStyle = getComputedStyle(original);
@@ -63,6 +65,13 @@ export function OpaqueIdentifier({ value, label, copy = "always", abbreviate = t
         ? previous : { fit: nextFit, preferredWidth, collapsedWidth, ...(clipWidth === undefined ? {} : { clipWidth }), ...(suffixWidth === undefined ? {} : { suffixWidth }), capHeight });
     };
     fit();
+    // Filtering can restore many cards at once. Fit only visible identifiers;
+    // the existing single-line measuring state keeps offscreen content stable.
+    const visibility = typeof IntersectionObserver === "undefined" ? undefined : new IntersectionObserver(entries => {
+      visible = entries.some(entry => entry.isIntersecting);
+      if (visible) fit();
+    });
+    visibility?.observe(host);
     document.fonts?.addEventListener("loadingdone", fit);
     const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(fit);
     observer?.observe(host);
@@ -71,6 +80,7 @@ export function OpaqueIdentifier({ value, label, copy = "always", abbreviate = t
     if (actions.current !== null) observer?.observe(actions.current);
     return () => {
       observer?.disconnect();
+      visibility?.disconnect();
       document.fonts?.removeEventListener("loadingdone", fit);
     };
   }, [value, copy, abbreviate]);

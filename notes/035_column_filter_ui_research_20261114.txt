@@ -101,7 +101,8 @@ https://react.dev/reference/react/useDeferredValue
 https://web.dev/articles/virtualize-long-lists-react-window
 https://web.dev/articles/content-visibility
 
-Clearing latency remains open. No performance optimization or speedup is claimed.
+At the end of the initial research, clearing latency remained open. The measured
+follow-up and its limited optimization are recorded below.
 Identifier visual behavior and its earlier measurement rationale are in note 032.
 
 Implementation history and evidence
@@ -181,3 +182,57 @@ all three widths. Initial tests exposed an existing two-column CSS selector
 overriding the new filtered-header rule; that selector now applies only to
 headers without a filter. The Clear-button test follows Base UI's native focus
 behavior rather than adding an extra Tab stop to satisfy the test.
+
+Measured clearing regression and correction
+-------------------------------------------
+The generic rendered regression restores 60 real InteractiveCards containing
+120 OpaqueIdentifiers through the shared ColumnFilter and useColumnFilter. It
+compares narrowing to one card with clearing back to 60, reports Chromium CDP
+layout/style/script work, waits for viewport-intersecting identifiers to finish
+fitting, then allows a paint. It also scrolls to the final restored card and
+requires its identifiers to fit. This checks usable content, not just the
+number of mounted card elements or the pure substring matcher.
+
+Before the correction, clearing took 1,032 ms and triggered 5,549 layouts;
+narrowing triggered three layouts. Layout accounted for about 811 ms in that
+run. Returning cards mounted their identifiers and synchronously repeated the
+DOM-probe candidate searches, including the offscreen cards. This is now
+measured evidence of the reported asymmetry rather than merely a source-based
+hypothesis.
+
+OpaqueIdentifier now observes viewport intersection before fitting. Offscreen
+identifiers retain the existing single-line measuring presentation, complete
+DOM value and exact copy value. Intersection notifications start fitting when
+the identifier is visible. Existing resize and font notifications still refit
+visible identifiers. Cleanup disconnects the visibility observer with the
+component's other subscriptions. In environments without IntersectionObserver,
+the prior immediate measurement behavior remains available. This is deferred
+measurement, not list virtualization or caching fitted strings.
+
+The Intersection Observer specification describes asynchronous visibility
+notifications for deferred work, avoiding continuous synchronous position
+polling. It is a Working Draft, not cited here as a finalized Recommendation.
+https://www.w3.org/TR/intersection-observer/
+
+Two corrected runs measured 567 layouts and 147 / 213 ms respectively, with
+visible fitting included. Host scheduling and concurrent load affect elapsed
+time, so these timings are diagnostic observations, not a guaranteed speedup
+or a field INP measurement. The regression enforces a browser-work allowance
+of 12 layouts per restored card for this fixed corpus (708 layouts), allowing
+ordinary insertion and visible fitting while rejecting the original 5,549
+layout result. Its purpose is to catch eagerly fitting the entire hidden list.
+The first draft used a hard 200 ms threshold; independent review rejected a
+wall-time gate in the concurrent browser inventory. The published 200 ms INP
+boundary remains useful context, not a justification to equate this synthetic
+click-to-paint probe with the field metric.
+https://web.dev/articles/inp
+
+The production-shaped browser lane passed the performance and two header tests;
+the unchanged identifier fitting/alignment suites passed 230 checks across
+Chromium and Firefox. The same lane's separate depiction/Worker stage passed
+33 checks. Focused unit/repo checks passed 52 tests. These are fixture-level
+proofs, not a benchmark of every live data set or every possible column length.
+
+Commit records: e09f5b88 implements the header placement and expansion.
+The commit titled "Defer offscreen identifier fitting when restoring filtered
+cards" owns this performance correction and the executable regression.

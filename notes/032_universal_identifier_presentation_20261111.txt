@@ -148,3 +148,8 @@ on slow filter clearing. Mounting identifiers repeats synchronous measurement;
 its contribution to the reported delay still needs a representative profile.
 The researched performance alternatives are not an implemented replacement
 for the fitting behavior documented here.
+
+Measured follow-up: note 035 now records the clearing regression (5,549 browser
+layouts for restoring 59 cards), visibility-gated fitting, the reduced 567-layout
+result, and the retained identifier/scroll-into-view proof. The earlier statement
+that attribution still needed a profile describes the initial investigation.
