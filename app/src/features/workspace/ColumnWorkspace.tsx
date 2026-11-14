@@ -1497,7 +1497,7 @@ function WorkspaceColumn({
           </div>
         )}
       </header>
-      <div className="column-workspace__body">
+      <div className="column-workspace__body" data-horizontal-pan-background>
         <FeatureErrorBoundary label={title}>{children}</FeatureErrorBoundary>
       </div>
     </section>

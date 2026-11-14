@@ -185,3 +185,47 @@ async function dispatchTouch(cdp, type, x, y) {
     touchPoints: [{ x, y }]
   });
 }
+
+
+test("mirrored scrollbar gutter pans while the native scrollbar retains its drag", { timeout: 30_000 }, async () => {
+  // Exercise native scrollbar hit testing instead of hiding the scrollbars.
+  const browser = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 700, height: 700 } });
+    await seedRecentlySeenWelcome(page);
+    await page.goto(COLUMN_WORKSPACE_URL, { waitUntil: "networkidle" });
+    const gutters = await page.evaluate(() => {
+      const viewport = document.querySelector(".column-workspace-viewport");
+      viewport.scrollLeft = 0;
+      const body = document.querySelector('[data-workspace-column="projects"] .column-workspace__body');
+      const spacer = document.createElement("div");
+      spacer.style.height = "2000px";
+      body.querySelector(".column-workspace__content").append(spacer);
+      body.scrollTop = 0;
+      const bounds = body.getBoundingClientRect();
+      const gutter = body.clientLeft;
+      if (gutter <= 0) throw new Error("This test requires the reserved classic scrollbar gutters.");
+      const mirror = { x: bounds.left + gutter / 2, y: bounds.top + 40 };
+      const scrollbar = { x: bounds.right - gutter / 2, y: bounds.top + 40 };
+      if (document.elementFromPoint(mirror.x, mirror.y) !== body) throw new Error("Mirror gutter probe missed its scroll container.");
+      return { mirror, scrollbar };
+    });
+    await page.mouse.move(gutters.mirror.x, gutters.mirror.y);
+    await page.mouse.down();
+    await page.mouse.move(gutters.mirror.x - 80, gutters.mirror.y, { steps: 5 });
+    assert.ok((await workspaceInteractionState(page)).scrollLeft > 0, "the mirrored gutter admits horizontal panning");
+    await page.mouse.up();
+    // Press the header's empty top padding to stop inertia without activating content.
+    await page.mouse.click(gutters.mirror.x - 80, 2);
+    await page.locator(".column-workspace-viewport").evaluate(viewport => { viewport.scrollLeft = 0; });
+    await page.mouse.move(gutters.scrollbar.x, gutters.scrollbar.y);
+    await page.mouse.down();
+    await page.mouse.move(gutters.scrollbar.x - 40, gutters.scrollbar.y, { steps: 5 });
+    await page.mouse.move(gutters.scrollbar.x - 40, gutters.scrollbar.y + 100, { steps: 5 });
+    await page.mouse.up();
+    assert.ok(await page.locator('[data-workspace-column="projects"] .column-workspace__body')
+      .evaluate(body => body.scrollTop > 0), "the real scrollbar still scrolls vertically");
+    assert.equal((await workspaceInteractionState(page)).scrollLeft, 0, "native scrollbar dragging must not pan the workspace");
+
+  } finally { await browser.close(); }
+});

@@ -1680,7 +1680,9 @@ describe("ColumnWorkspace", () => {
       configurable: true,
       value: setPointerCapture
     });
-    fireEvent.pointerDown(users, {
+    const usersBody = users.querySelector(".column-workspace__body");
+    if (usersBody === null) throw new Error("Missing column scroll background.");
+    fireEvent.pointerDown(usersBody, {
       button: 0,
       clientX: 240,
       isPrimary: true,
