@@ -11,6 +11,7 @@ import { isUploadRef } from "../../../src/api/upload-metadata";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { principalRef, projectRef } from "../helpers/public-api-refs";
 import { jobSnapshot } from "../helpers/job-snapshot";
+import { columnFilterMatches } from "../../../src/features/workspace/use-column-filter";
 
 afterEach(cleanup);
 const scope = { apiOrigin: "https://api.example.test", credentialRevision: 1,
@@ -35,6 +36,29 @@ function commands() {
   return { read: vi.fn(), beginEdit: vi.fn(), attach: vi.fn(), detach: vi.fn(), restore: vi.fn(),
     save: vi.fn(), cancelEdit: vi.fn(), discardRecovery: vi.fn() };
 }
+
+it("filters Upload cards without changing attachment intent, and restores them on clear", () => {
+  const actions = commands();
+  const onSelect = vi.fn();
+  const state: JobUploadSetState = { recovery: null, view: {
+    status: "editing", scope, uploadRefs: [upload.uploadRef], additions: [], removals: []
+  } };
+  const show = (query: string) => <ColumnUploads filter={content => columnFilterMatches(query, content)}
+    selectedVisible selected={{ status: "idle" }} onSelect={onSelect}
+    identityColorKey={0} job={job} jobUploadSet={state} jobUploadCommands={actions} ready
+    state={{ status: "success", scope, consumedCursors: [], page: { uploads: [upload], nextCursor: null } }}
+    scope={scope} commands={{ read: vi.fn() }} />;
+  const view = render(show("SPECTRUM"));
+  expect(screen.getByRole<HTMLInputElement>("checkbox").checked).toBe(true);
+  view.rerender(show("missing"));
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.getByRole("status").textContent).toContain("No matching uploads.");
+  view.rerender(show(""));
+  expect(screen.getByRole<HTMLInputElement>("checkbox").checked).toBe(true);
+  expect(actions.detach).not.toHaveBeenCalled();
+  expect(actions.attach).not.toHaveBeenCalled();
+  expect(onSelect).not.toHaveBeenCalled();
+});
 
 it.each(["loaded", "off-page"] as const)("toggles %s Upload membership from the card during selection, without opening details", (location) => {
   const actions = commands();

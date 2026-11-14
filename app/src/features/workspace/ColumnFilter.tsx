@@ -1,0 +1,36 @@
+import { Autocomplete } from "@base-ui/react/autocomplete";
+import "./column-filter.css";
+
+export function ColumnFilter({ value, suggestions, label, onChange }: Readonly<{
+  value: string;
+  suggestions?: readonly string[];
+  label: string;
+  onChange: (value: string) => void;
+}>) {
+  return <Autocomplete.Root items={suggestions ?? []} mode="none" value={value} onValueChange={onChange}>
+    <Autocomplete.InputGroup className="column-filter">
+      <Autocomplete.Input className="column-filter__input" aria-label={`Filter loaded ${label}`}
+        placeholder={`Filter loaded ${label}`} autoComplete="off" spellCheck={false} />
+      <Autocomplete.Clear className="column-filter__clear" aria-label={`Clear ${label} filter`}>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+      </Autocomplete.Clear>
+      {suggestions === undefined ? null : <Autocomplete.Trigger className="column-filter__trigger" aria-label={`Choose ${label} filter`}
+        disabled={suggestions.length === 0}>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path d="m3 6 5 5 5-5" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+      </Autocomplete.Trigger>}
+    </Autocomplete.InputGroup>
+    <Autocomplete.Portal>
+      <Autocomplete.Positioner className="column-filter__positioner" sideOffset={4} collisionPadding={8}>
+        <Autocomplete.Popup className="column-filter__popup">
+          <Autocomplete.List className="column-filter__list">
+            {(suggestion: string) => <Autocomplete.Item key={suggestion} value={suggestion} className="column-filter__option">{suggestion}</Autocomplete.Item>}
+          </Autocomplete.List>
+        </Autocomplete.Popup>
+      </Autocomplete.Positioner>
+    </Autocomplete.Portal>
+  </Autocomplete.Root>;
+}

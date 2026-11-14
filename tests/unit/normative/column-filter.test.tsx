@@ -1,0 +1,50 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { ColumnFilter } from "../../../src/features/workspace/ColumnFilter";
+import { columnFilterMatches, useColumnFilter } from "../../../src/features/workspace/use-column-filter";
+
+afterEach(cleanup);
+
+describe("column filtering", () => {
+  it("matches any supplied content, case-insensitively, and clears with whitespace", () => {
+    expect(columnFilterMatches("  TEST  ", ["Test Job", "nmr", "job:one", "Open"])).toBe(true);
+    expect(columnFilterMatches("JOB:ONE", ["job:one"])).toBe(true);
+    expect(columnFilterMatches("nm", ["nmr"])).toBe(true);
+    expect(columnFilterMatches("missing", ["Test Job"])).toBe(false);
+    expect(columnFilterMatches("  ", [])).toBe(true);
+    expect(columnFilterMatches("spectrum", ["Proton spectrum", "upload:one"])).toBe(true);
+  });
+
+  it("keeps column queries independent and clears them when their scope changes", () => {
+    const { result, rerender } = renderHook(({ scope }) => ({
+      jobs: useColumnFilter(scope), uploads: useColumnFilter(scope)
+    }), { initialProps: { scope: "project-one" } });
+    act(() => result.current.jobs.onChange("nmr"));
+    expect(result.current.jobs.matches(["nmr-extension"])).toBe(true);
+    expect(result.current.uploads.value).toBe("");
+    rerender({ scope: "project-two" });
+    expect(result.current.jobs.value).toBe("");
+    rerender({ scope: "project-one" });
+    expect(result.current.jobs.value).toBe("");
+  });
+
+  it("uses identical matching for typed and selected text without adding commentary", async () => {
+    function Example() {
+      const filter = useColumnFilter("project");
+      return <><ColumnFilter label="jobs" value={filter.value} onChange={filter.onChange} suggestions={["nmr", "other"]} />
+        <output>{String(filter.matches(["nmr-extension"]))}</output></>;
+    }
+    const { container } = render(<Example />);
+    const input = screen.getByRole<HTMLInputElement>("combobox", { name: "Filter loaded jobs" });
+    fireEvent.change(input, { target: { value: "nmr" } });
+    expect(screen.getByRole("status").textContent).toBe("true");
+    const before = container.textContent;
+    fireEvent.click(screen.getByRole("button", { name: "Choose jobs filter" }));
+    fireEvent.click(await screen.findByRole("option", { name: "nmr" }));
+    await waitFor(() => expect(input.value).toBe("nmr"));
+    expect(container.textContent).toBe(before);
+    fireEvent.click(screen.getByRole("button", { name: "Clear jobs filter" }));
+    expect(input.value).toBe("");
+  });
+});

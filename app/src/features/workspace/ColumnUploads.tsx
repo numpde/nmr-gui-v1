@@ -25,7 +25,8 @@ import { UPLOAD_LABELS } from "./upload-presentation";
 import { METADATA_LABELS, REFERENCE_LABELS } from "../../ui/resource-presentation";
 
 /** Displays Project Uploads with membership owned by the separately observed Job. */
-export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUploadCommands, ready, identityColorKey, selected, selectedVisible, onSelect }: Readonly<{
+export function ColumnUploads({ filter = () => true, state, scope, commands, job, jobUploadSet, jobUploadCommands, ready, identityColorKey, selected, selectedVisible, onSelect }: Readonly<{
+  filter?: (content: readonly string[]) => boolean;
   selected: SelectedUploadState;
   selectedVisible: boolean;
   onSelect: (target: SelectedUploadTarget) => void;
@@ -60,8 +61,14 @@ export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUp
       selected: selectedVisible && selectedInScope?.target.uploadRef === uploadRef,
       onActivate: () => { if (scope !== undefined) onSelect({ scope, uploadRef }); } };
   }
+  const visibleUploads = uploads.filter(upload => {
+    const displayed = currentSelected?.uploadRef === upload.uploadRef ? currentSelected : upload;
+    return filter([descriptionFor(upload.uploadRef), upload.uploadRef, formatByteCount(displayed.byteLength),
+      displayed.finalizedAt ?? UPLOAD_LABELS.notFinalized]);
+  });
+  const visibleOffPageRefs = offPageRefs.filter(ref => filter([ref]));
   return <>
-    {uploads.map((upload) => {
+    {visibleUploads.map((upload) => {
       const displayed = currentSelected?.uploadRef === upload.uploadRef ? currentSelected : upload;
       return <JobMembershipCard id={workspaceMemberId("upload", upload.uploadRef)} key={upload.uploadRef} identityColor={uploadIdentityColor(upload.uploadRef, identityColorKey)}
         browsingActivation={activation(upload.uploadRef)}
@@ -85,14 +92,14 @@ export function ColumnUploads({ state, scope, commands, job, jobUploadSet, jobUp
           </DetailFacts>
         </>}
       </JobMembershipCard>; })}
-    {offPageRefs.map((ref) => <JobMembershipCard id={workspaceMemberId("upload", ref)} key={ref} identityColor={uploadIdentityColor(ref, identityColorKey)} browsingActivation={activation(ref)}
+    {visibleOffPageRefs.map((ref) => <JobMembershipCard id={workspaceMemberId("upload", ref)} key={ref} identityColor={uploadIdentityColor(ref, identityColorKey)} browsingActivation={activation(ref)}
       choice={uploadMembershipChoice({ uploadRef: ref, job, state: jobUploadSet, ready, commands: jobUploadCommands })}
       heading={<strong><ColumnOpaqueIdentifier label={REFERENCE_LABELS.upload} value={ref} /></strong>}>
         {membership => <DetailFacts>{membership}</DetailFacts>}
     </JobMembershipCard>)}
     <ColumnCollectionState current={current !== undefined} loading={current?.status === "running"}
-      succeeded={current?.status === "success"} shownCount={uploads.length + offPageRefs.length}
-      labels={{ unknown: "Uploads unknown.", loading: "Loading uploads.", empty: "No uploads." }} />
+      succeeded={current?.status === "success"} shownCount={visibleUploads.length + visibleOffPageRefs.length}
+      labels={{ unknown: "Uploads unknown.", loading: "Loading uploads.", empty: "No matching uploads." }} />
     {current === undefined ? null : <>
       {current.status === "error" ? <p role="alert">{current.message}</p> : null}
       <ColumnContinuationButton label="Load more uploads" available={nextPage !== undefined}

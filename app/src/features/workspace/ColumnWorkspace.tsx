@@ -64,7 +64,9 @@ import {
   type ColumnJobDetailsTarget
 } from "./ColumnJobDetails";
 import { ColumnJobCard } from "./ColumnJobCard";
-import { JobFilter, jobMatchesFilter, type JobFilterValue } from "./JobFilter";
+import { ColumnFilter } from "./ColumnFilter";
+import { useColumnFilter } from "./use-column-filter";
+import { jobStateDisplay } from "../job-details/job-state-display";
 import { ResultDetails } from "../result-details/ResultDetails";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { SymbolButton } from "../../ui/SymbolButton";
@@ -599,14 +601,9 @@ function ColumnWorkspaceControls({
     ? []
     : projectDiscovery.projects;
   const projectScope = snapshot.projectScope.currentScope;
-  const jobFilterScope = JSON.stringify(projectScope ?? null);
-  const [jobFilter, setJobFilter] = useState<{ scope: string; value: JobFilterValue }>({
-    scope: jobFilterScope, value: { kind: "text", text: "" }
-  });
-  const jobFilterValue = jobFilter.scope === jobFilterScope ? jobFilter.value : { kind: "text" as const, text: "" };
-  useEffect(() => {
-    setJobFilter({ scope: jobFilterScope, value: { kind: "text", text: "" } });
-  }, [jobFilterScope]);
+  const filterScope = JSON.stringify(projectScope ?? null);
+  const jobFilter = useColumnFilter(filterScope);
+  const uploadFilter = useColumnFilter(filterScope);
   const uploadDraftScopeIsCurrent = uploadDraftScope !== undefined && projectScope !== undefined &&
     uploadDraftScope.apiOrigin === projectScope.apiOrigin && uploadDraftScope.principalRef === projectScope.principalRef &&
     uploadDraftScope.projectRef === projectScope.projectRef;
@@ -772,7 +769,7 @@ function ColumnWorkspaceControls({
   const unduplicatedJobs = jobCreateCardVisible && createdJob !== undefined
     ? directoryJobs.filter((job) => job.jobRef !== createdJob.jobRef)
     : directoryJobs;
-  const jobs = unduplicatedJobs.filter((job) => jobMatchesFilter(job, jobFilterValue));
+  const jobs = unduplicatedJobs.filter((job) => jobFilter.matches([job.description, job.analysisKindRef, job.jobRef, jobStateDisplay(job.state).label]));
   const jobFilterKinds = [...new Set([
     ...analysisKinds.map((kind) => kind.analysisKindRef),
     ...directoryJobs.map((job) => job.analysisKindRef)
@@ -1101,7 +1098,7 @@ function ColumnWorkspaceControls({
           />
         </div>
       </WorkspaceColumn>
-      <WorkspaceColumn id="uploads" actions={<>
+      <WorkspaceColumn id="uploads" filter={<ColumnFilter label="uploads" value={uploadFilter.value} onChange={uploadFilter.onChange} />} actions={<>
         <SymbolButton label="Add upload" symbol="+" busy={false}
           disabled={uploadFormOpen || uploadTransferActive || uploadDeletionIsActive(snapshot.uploadDeletion) || projectScope === undefined || snapshot.signingReadiness !== "ready"}
           onClick={() => { setUploadDraftScope(projectScope); setUploadFormOpen(true); setUploadDetailsTarget("creation"); revealRelevantColumn("upload-draft-opened"); }} />
@@ -1114,7 +1111,7 @@ function ColumnWorkspaceControls({
           {!uploadFormOpen && !uploadTransferActive ? null : <ColumnUploadSubmissionCard state={snapshot.uploadTransfer}
             activation={{ label: "Select Upload submission", selected: uploadDetailsTarget === "creation", disabled: false,
               onActivate: () => { setUploadDetailsTarget("creation"); revealRelevantColumn("upload-draft-opened"); } }} />}
-          <ColumnUploads selectedVisible={uploadDetailsTarget === "selected"} selected={snapshot.selectedUpload} onSelect={(target) => {
+          <ColumnUploads filter={uploadFilter.matches} selectedVisible={uploadDetailsTarget === "selected"} selected={snapshot.selectedUpload} onSelect={(target) => {
             if (snapshot.selectedUpload.status === "idle" || !sameUploadTarget(snapshot.selectedUpload.target, target)) {
               commands.selectedUpload.select(target);
             }
@@ -1179,8 +1176,7 @@ function ColumnWorkspaceControls({
       </WorkspaceColumn>
       <WorkspaceColumn
         id="jobs"
-        filter={<JobFilter value={jobFilterValue} kinds={jobFilterKinds}
-          onChange={(value) => setJobFilter({ scope: jobFilterScope, value })} />}
+        filter={<ColumnFilter label="jobs" value={jobFilter.value} suggestions={jobFilterKinds} onChange={jobFilter.onChange} />}
         actions={(
           <>
             <SymbolButton
@@ -1239,21 +1235,15 @@ function ColumnWorkspaceControls({
               source={{ kind: "persisted", job }}
             />
           ))}
-          {jobFilterValue.text.trim() !== "" && unduplicatedJobs.length > 0 && jobs.length === 0
-            ? <p role="status">No loaded jobs match this filter.</p>
-            : null}
-          {jobFilterValue.text.trim() !== "" && jobContinuationAvailable
-            ? <p>Filtering loaded jobs only. Load more to search further.</p>
-            : null}
           <ColumnCollectionState
             current={jobStateIsCurrent}
             loading={jobsLoading}
             succeeded={jobListState.status === "success"}
-            shownCount={directoryJobs.length}
+            shownCount={jobFilter.value.trim() === "" ? directoryJobs.length : jobs.length}
             labels={{
               unknown: "Jobs unknown.",
               loading: JOB_DIRECTORY_LABELS.loading,
-              empty: JOB_DIRECTORY_LABELS.empty
+              empty: "No matching jobs."
             }}
           />
           <FailureMessage
