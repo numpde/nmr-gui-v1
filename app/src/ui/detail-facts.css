@@ -35,3 +35,11 @@
     margin-top: 0.35rem;
   }
 }
+
+.detail-facts dt:empty {
+  display: none;
+}
+
+.detail-facts dt:empty + dd {
+  grid-column: 1 / -1;
+}

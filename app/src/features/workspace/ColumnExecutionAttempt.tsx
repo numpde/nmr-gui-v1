@@ -1,4 +1,3 @@
-import { ReferenceLabel } from "../../ui/ReferenceLabel";
 import { PROVIDER_CONDITION_CATALOG } from "../../api/provider-condition-catalog";
 import type {
   ExecutionAttemptListItem
@@ -6,7 +5,7 @@ import type {
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
 import { DetailCardHeader } from "../../ui/DetailCardHeader";
-import { DetailFacts } from "../../ui/DetailFacts";
+import { DetailFacts, ReferenceFact } from "../../ui/DetailFacts";
 import { providerIdentityColor } from "../../ui/identity-color";
 import { StatusDisplay } from "../../ui/StatusDisplay";
 import { RelativeTime } from "../RelativeTime";
@@ -43,13 +42,12 @@ export function ColumnExecutionAttempt({
           <strong><StatusDisplay {...stateDisplay(attempt.state)} /></strong>
         </DetailCardHeader>
         <DetailFacts>
-          <dt><ReferenceLabel /></dt>
-          <dd>
+          <ReferenceFact>
             <ColumnOpaqueIdentifier
               value={attempt.executionAttemptRef}
               label="Execution attempt reference"
             />
-          </dd>
+          </ReferenceFact>
           <dt>{RESOURCE_LABELS.provider}</dt>
           <dd>
             <ColumnOpaqueIdentifier

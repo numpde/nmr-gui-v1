@@ -4,8 +4,7 @@ import { useState } from "react";
 import { ResultDetails } from "/src/features/result-details/ResultDetails";
 import { JobSummaryFacts } from "/src/features/job-details/JobSummaryFacts";
 import { OpaqueIdentifier } from "/src/ui/OpaqueIdentifier";
-import { ReferenceLabel } from "/src/ui/ReferenceLabel";
-import { DetailFacts } from "/src/ui/DetailFacts";
+import { DetailFacts, ReferenceFact } from "/src/ui/DetailFacts";
 import { InteractiveCard } from "/src/features/workspace/InteractiveCard";
 import { StatusDisplay } from "/src/ui/StatusDisplay";
 import { ColumnFilter } from "/src/features/workspace/ColumnFilter";
@@ -29,7 +28,7 @@ function FilteredCollection({ count, suggestions }) {
           label: `Select ${item.title}`, disabled: false, selected: false, onActivate: () => {}
         }}>
           <DetailFacts>
-            <dt><ReferenceLabel /></dt><dd><OpaqueIdentifier value={item.reference} label="Record reference" /></dd>
+            <ReferenceFact><OpaqueIdentifier value={item.reference} label="Record reference" /></ReferenceFact>
             <dt>Source</dt><dd><OpaqueIdentifier value={`source:${item.reference}`} label="Source reference" /></dd>
           </DetailFacts>
         </InteractiveCard>)}
@@ -55,9 +54,9 @@ function Fixture({ value, copy, width, font, neighbors = false, inline = false }
             onActivate: () => setActivations(count => count + 1)
           }}>
             {inline ? <p id="inline-proof"><span>Before </span><OpaqueIdentifier value={value} label="inline reference" copy="never" /><span> after.</span></p> : <DetailFacts>
-              <dt data-alignment-label="reference"><ReferenceLabel /></dt><dd data-alignment-value="reference">
-              <OpaqueIdentifier value={value} label="Attempt reference" copy={copy} />
-            </dd>
+              <ReferenceFact>
+                <OpaqueIdentifier value={value} label="Attempt reference" copy={copy} />
+              </ReferenceFact>
               {neighbors ? <>
                 <dt data-alignment-label="updated">Updated</dt><dd><span data-alignment-value="updated">2 hours ago</span></dd>
                 <dt data-alignment-label="started">Started</dt><dd><span data-alignment-value="started">2 hours ago</span></dd>

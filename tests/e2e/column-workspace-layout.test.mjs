@@ -339,7 +339,7 @@ test(`${browserType.name()}: column workspace keeps stable column and action lay
       }
 
       const referenceFacts = appendFacts("result-details__reference-fact", [[
-        "Reference",
+        "",
         `analysis_result:sha256:${"a".repeat(64)}`
       ]], card);
       appendFacts("result-details__context-facts", [
@@ -352,6 +352,7 @@ test(`${browserType.name()}: column workspace keeps stable column and action lay
       copy.className = "copy-value-button";
       copy.setAttribute("aria-label", "Copy Result reference");
       const referenceDefinition = referenceFacts.querySelector("dd");
+      referenceDefinition.setAttribute("aria-label", "Reference");
       referenceDefinition.style.display = "flex";
       referenceDefinition.querySelector("span").style.minWidth = "0";
       referenceDefinition.append(copy);
@@ -383,20 +384,21 @@ test(`${browserType.name()}: column workspace keeps stable column and action lay
               definition.tagName !== "DD") {
             throw new Error(`${term.textContent} has no definition.`);
           }
+          const merged = definition.getAttribute("aria-label") === "Reference";
+          const definitionBounds = rectangle(merged ? definition.querySelector("span") : definition);
           const termBounds = rectangle(term);
-          const definitionBounds = rectangle(term.textContent === "Reference"
-            ? definition.querySelector("span") : definition);
           const textRange = document.createRange();
           textRange.selectNodeContents(definition.querySelector("span"));
           const textRects = [...textRange.getClientRects()].map(rectangle => ({
             left: rectangle.left, top: rectangle.top, right: rectangle.right, bottom: rectangle.bottom
           }));
           return {
-            label: term.textContent,
+            label: merged ? "Reference" : term.textContent,
+            merged,
             term: termBounds,
             definition: definitionBounds,
             textRects,
-            union: {
+            union: merged ? definitionBounds : {
               left: Math.min(termBounds.left, definitionBounds.left),
               top: Math.min(termBounds.top, definitionBounds.top),
               right: Math.max(termBounds.right, definitionBounds.right),
@@ -408,6 +410,8 @@ test(`${browserType.name()}: column workspace keeps stable column and action lay
           width,
           card: rectangle(card),
           header: rectangle(header),
+          reference: rectangle(referenceDefinition),
+          referenceList: rectangle(referenceFacts),
           copy: rectangle(copy),
           disclosure: rectangle(disclosure),
           overflow: [card, link, ...card.querySelectorAll("dl")].map(
@@ -435,12 +439,17 @@ test(`${browserType.name()}: column workspace keeps stable column and action lay
       assert.ok(layout.overflow.every(({ clientWidth, scrollWidth }) =>
         scrollWidth <= clientWidth + 1
       ), `${layout.width}rem: Result summary has horizontal overflow`);
+      assert.ok(Math.abs(layout.reference.left - layout.referenceList.left) <= 1 &&
+        Math.abs(layout.reference.right - layout.referenceList.right) <= 1,
+        `${layout.width}rem: Reference must use the complete metadata row`);
       for (const pair of layout.pairs) {
         assert.equal(rectanglesOverlap(pair.term, pair.definition), false,
           `${layout.width}rem: ${pair.label} label overlaps its value`);
         assert.equal(rectanglesOverlap(layout.header, pair.union), false,
           `${layout.width}rem: Result heading overlaps ${pair.label}`);
-        const factRects = pair.label === "Reference" ? [pair.term, ...pair.textRects] : [pair.union];
+        if (pair.merged) assert.ok(pair.term.left === pair.term.right && pair.term.top === pair.term.bottom,
+          `${layout.width}rem: Reference caption must occupy no layout space`);
+        const factRects = pair.merged ? pair.textRects : [pair.union];
         assert.ok(factRects.every(rect => !rectanglesOverlap(layout.copy, rect)),
           `${layout.width}rem: Result copy control overlaps ${pair.label}`);
       }

@@ -1,4 +1,3 @@
-import { ReferenceLabel } from "../../ui/ReferenceLabel";
 import { workspaceMemberId } from "./workspace-member-id";
 import { DetailCardMetadata } from "../../ui/DetailCardMetadata";
 import { JobMembershipCard } from "./JobMembershipCard";
@@ -19,7 +18,7 @@ import { ColumnCollectionState } from "./ColumnStateIndicator";
 import { uploadDirectoryPageTarget, uploadDirectoryItemsForScope, type UploadReadTarget, type UploadDirectoryState } from "./upload-directory-state";
 import type { ProjectRequestScope } from "./project-request-scope";
 import { sameProjectRequestScope } from "./project-request-scope";
-import { DetailFacts } from "../../ui/DetailFacts";
+import { DetailFacts, ReferenceFact } from "../../ui/DetailFacts";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { formatByteCount } from "../../ui/format-byte-count";
 import { UPLOAD_LABELS } from "./upload-presentation";
@@ -85,7 +84,7 @@ export function ColumnUploads({ filter = () => true, state, scope, commands, job
             ? <DetailCardMetadata>Not in the loaded list</DetailCardMetadata> : null}
           <DetailFacts>
             {descriptionFor(upload.uploadRef).trim() === "" ? null : <>
-              <dt><ReferenceLabel /></dt><dd><ColumnOpaqueIdentifier value={upload.uploadRef} label={REFERENCE_LABELS.upload} /></dd>
+              <ReferenceFact><ColumnOpaqueIdentifier value={upload.uploadRef} label={REFERENCE_LABELS.upload} /></ReferenceFact>
             </>}
             <dt>{METADATA_LABELS.size}</dt><dd>{formatByteCount(displayed.byteLength)}</dd>
             <dt>{UPLOAD_LABELS.finalized}</dt><dd>{displayed.finalizedAt === null ? UPLOAD_LABELS.notFinalized : <RelativeTime timestamp={displayed.finalizedAt} />}</dd>

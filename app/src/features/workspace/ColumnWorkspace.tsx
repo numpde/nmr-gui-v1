@@ -1,4 +1,3 @@
-import { ReferenceLabel } from "../../ui/ReferenceLabel";
 import { ResourceRefreshButton } from "./ResourceRefreshButton";
 import { workspaceMemberId } from "./workspace-member-id";
 import { ColumnUploadSubmissionCard } from "./ColumnUploadSubmissionCard";
@@ -31,7 +30,7 @@ import {
 
 import "./column-workspace.css";
 import { StatusDisplay } from "../../ui/StatusDisplay";
-import { DetailFacts } from "../../ui/DetailFacts";
+import { DetailFacts, ReferenceFact } from "../../ui/DetailFacts";
 
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
 import {
@@ -907,13 +906,12 @@ function ColumnWorkspaceControls({
             >
               {!hasVisibleDescription ? null : (
                 <DetailFacts>
-                  <dt><ReferenceLabel /></dt>
-                  <dd>
+                  <ReferenceFact>
                     <ColumnOpaqueIdentifier
                       value={project.projectRef}
                       label={REFERENCE_LABELS.project}
                     />
-                  </dd>
+                  </ReferenceFact>
                 </DetailFacts>
               )}
               {snapshot.projectScope.selectedProjectRef === project.projectRef && projectScope !== undefined ?
@@ -986,13 +984,12 @@ function ColumnWorkspaceControls({
               heading={<strong>{analysisKind.name}</strong>}
             >
               <DetailFacts>
-                <dt><ReferenceLabel /></dt>
-                <dd>
+                <ReferenceFact>
                   <ColumnOpaqueIdentifier
                     value={analysisKind.analysisKindRef}
                     label={REFERENCE_LABELS.analysisKind}
                   />
-                </dd>
+                </ReferenceFact>
               </DetailFacts>
             </InteractiveCard>
           ))}
@@ -1059,8 +1056,7 @@ function ColumnWorkspaceControls({
               {membership => <>
                 {card.provider === undefined && !providerSelection.visible ? null : <DetailFacts>
                   {card.provider === undefined ? null : <>
-                    <dt><ReferenceLabel /></dt>
-                    <dd><ColumnOpaqueIdentifier value={card.providerRef} label={REFERENCE_LABELS.provider} /></dd>
+                    <ReferenceFact><ColumnOpaqueIdentifier value={card.providerRef} label={REFERENCE_LABELS.provider} /></ReferenceFact>
                   </>}
                   <dt>{METADATA_LABELS.lastHello}</dt>
                   <dd>{card.provider === undefined ? <StatusDisplay mark="unknown" label={LOCAL_STATE_LABELS.unknown}

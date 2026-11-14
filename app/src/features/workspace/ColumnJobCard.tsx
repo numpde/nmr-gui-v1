@@ -1,10 +1,9 @@
-import { ReferenceLabel } from "../../ui/ReferenceLabel";
 import type { JobListItem } from "../../api/job-list";
 import {
   StatusIcon,
   type StatusMarkKind
 } from "../../ui/StatusDisplay";
-import { DetailFacts } from "../../ui/DetailFacts";
+import { DetailFacts, ReferenceFact } from "../../ui/DetailFacts";
 import { CompactCardHeading } from "../../ui/CompactCardHeading";
 import { jobStateDisplay } from "../job-details/job-state-display";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
@@ -83,13 +82,12 @@ export function ColumnJobCard({
     )}
   >
     <DetailFacts>
-      <dt><ReferenceLabel /></dt>
-      <dd>{content.reference.kind === "missing"
+      <ReferenceFact>{content.reference.kind === "missing"
         ? <MissingJobCardFact label={content.reference.label} />
         : <ColumnOpaqueIdentifier
             value={content.reference.value}
             label={content.reference.label}
-          />}</dd>
+          />}</ReferenceFact>
       <dt>{RESOURCE_LABELS.analysis}</dt>
       <dd>{content.analysisKindRef === null
         ? <MissingJobCardFact label="Analysis kind not selected" />

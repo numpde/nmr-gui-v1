@@ -1,4 +1,3 @@
-import { ReferenceLabel } from "../../ui/ReferenceLabel";
 import type { CSSProperties, ReactNode } from "react";
 
 import type { AnalysisResultRef } from "../../api/analysis-result-ref";
@@ -8,7 +7,7 @@ import { CompactCardHeading } from "../../ui/CompactCardHeading";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
 import { DetailCardHeader } from "../../ui/DetailCardHeader";
-import { DetailFactList, DetailFacts } from "../../ui/DetailFacts";
+import { DetailFactList, DetailFacts, ReferenceFact } from "../../ui/DetailFacts";
 import { formatByteCount } from "../../ui/format-byte-count";
 import { InlineDisclosure } from "../../ui/InlineDisclosure";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
@@ -128,15 +127,12 @@ function ResultReferenceFactRow({
   reference: AnalysisResultRef;
   label?: string;
 }>) {
-  return <>
-    <dt><ReferenceLabel /></dt>
-    <dd>
-      <OpaqueIdentifier
-        value={reference}
-        label={label}
-      />
-    </dd>
-  </>;
+  return <ReferenceFact>
+    <OpaqueIdentifier
+      value={reference}
+      label={label}
+    />
+  </ReferenceFact>;
 }
 
 function ResultContextFactRows({

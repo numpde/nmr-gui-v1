@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { METADATA_LABELS } from "./resource-presentation";
 import "./detail-facts.css";
 
 export function DetailFacts({
@@ -21,4 +22,12 @@ export function DetailFactList({
     ? "detail-facts"
     : `detail-facts ${className}`}
   >{children}</dl>;
+}
+
+/** A reference occupies the complete metadata row without a visible caption. */
+export function ReferenceFact({ children }: Readonly<{ children: ReactNode }>) {
+  return <>
+    <dt />
+    <dd aria-label={METADATA_LABELS.reference}>{children}</dd>
+  </>;
 }

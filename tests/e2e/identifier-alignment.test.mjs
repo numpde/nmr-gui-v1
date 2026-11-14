@@ -51,12 +51,14 @@ async function measure(page) {
     const leading = code.querySelector(".opaque-identifier-value__leading");
     const trailing = code.querySelector(".opaque-identifier-value__trailing");
     const rows = ["updated", "started", "reference"].map(key => {
-      const label = card.querySelector(`[data-alignment-label="${key}"]`);
-      const value = card.querySelector(`[data-alignment-value="${key}"]`);
-      const text = key === "reference" ? leading : value;
-      const graphical = label.querySelector("[data-reference-label] svg") !== null;
-      return { key, label: rect(label), value: rect(value), labelBaseline: graphical ? null : baseline(label),
-        labelX: graphical ? rect(label).x : firstCharacter(label).getBoundingClientRect().left,
+      const merged = key === "reference";
+      const value = merged ? card.querySelector('dd[aria-label="Reference"]')
+        : card.querySelector(`[data-alignment-value="${key}"]`);
+      const label = merged ? value.previousElementSibling : card.querySelector(`[data-alignment-label="${key}"]`);
+      const text = merged ? leading : value;
+      return { key, merged, label: rect(label), value: rect(value),
+        labelBaseline: merged ? null : baseline(label),
+        labelX: merged ? null : firstCharacter(label).getBoundingClientRect().left,
         textX: firstCharacter(text).getBoundingClientRect().left, valueBaseline: baseline(text) };
     });
     const style = getComputedStyle(leading);
@@ -80,7 +82,7 @@ async function measure(page) {
     const statusSvg = status.querySelector("svg");
     const statusBox = statusSvg.querySelector("path").getBoundingClientRect();
     const statusCenter = statusBox.top + statusBox.height / 2;
-    return { rows, icons, capCenter, code: rect(code), leading: rect(leading), trailing: rect(trailing),
+    return { rows, facts: rect(card.querySelector(".detail-facts")), icons, capCenter, code: rect(code), leading: rect(leading), trailing: rect(trailing),
       statusCapCenter, statusCenter,
       trailingBaseline: baseline(trailing), expanded: card.querySelector(".opaque-identifier").dataset.expanded === "true",
       gridColumns: getComputedStyle(card.querySelector(".detail-facts")).gridTemplateColumns.split(" ").length,
@@ -104,9 +106,15 @@ function assertRows(metrics) {
   assert.equal(metrics.measurementChangedLayout, false, "baseline measurement must not change the card layout");
   const [updated, , reference] = metrics.rows;
   for (const row of metrics.rows) {
+    if (row.merged) {
+      aligned(row.value.x, metrics.facts.x, "reference spans from the metadata start");
+      aligned(row.value.right, metrics.facts.right, "reference spans to the metadata end");
+      assert.ok(row.label.width <= 1 && row.label.height <= 1, "reference has no visible caption cell");
+      continue;
+    }
     aligned(row.textX, updated.textX, `${row.key}: shared value column`);
     if (metrics.gridColumns === 2) {
-      if (row.labelBaseline !== null) aligned(row.valueBaseline, row.labelBaseline, `${row.key}: first text baseline`);
+      aligned(row.valueBaseline, row.labelBaseline, `${row.key}: first text baseline`);
     } else {
       aligned(row.textX, row.labelX, `${row.key}: stacked left edge`);
       assert.ok(row.value.y >= row.label.bottom - TOLERANCE, `${row.key}: value follows its label`);
@@ -160,15 +168,53 @@ for (const browserType of workspaceBrowsers) {
               await t.test("shared symbol alignment contract", () => assertSymbolAligned(
                 page.locator(".status-display > span").last(), page.locator(".status-display svg path")
               ));
-              if (metrics.gridColumns === 2) {
-                await t.test("reference arrow shares the first-line symbol alignment contract", () => assertSymbolAligned(
-                  page.locator(".opaque-identifier-value__leading"), page.locator("[data-reference-label] svg path")
-                ));
-              }
+
             });
           }
         }
       }
+      await t.test("empty captions merge metadata columns and populated captions restore them", async () => {
+        await page.setViewportSize({ width: 1100, height: 1000 });
+        const samples = await page.evaluate(() => {
+          const host = document.createElement("div");
+          host.className = "detail-card";
+          host.style.containerType = "inline-size";
+          host.innerHTML = '<dl class="detail-facts"><dt>First</dt><dd>one</dd><dt></dt><dd>two</dd><dt>Third</dt><dd>three</dd></dl>';
+          document.body.append(host);
+          const list = host.firstElementChild;
+          const caption = list.children[2];
+          const value = list.children[3];
+          const otherValue = list.children[1];
+          function measure(state, width) {
+            const bounds = element => { const r = element.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width, height: r.height }; };
+            return { state, width, list: bounds(list), caption: bounds(caption), value: bounds(value), otherValue: bounds(otherValue) };
+          }
+          const samples = [];
+          for (const width of [15, 25]) {
+            host.style.width = `${width}rem`;
+            caption.replaceChildren();
+            samples.push(measure("empty", width));
+            caption.textContent = "Method";
+            samples.push(measure("populated", width));
+            caption.replaceChildren();
+            samples.push(measure("empty again", width));
+          }
+          host.remove();
+          return samples;
+        });
+        for (const sample of samples) {
+          if (sample.state === "populated") {
+            aligned(sample.value.left, sample.otherValue.left, "populated captions share the normal value column");
+            assert.ok(sample.caption.width > 0 && sample.caption.height > 0, "populated captions remain visible");
+            if (sample.width === 25) assert.ok(sample.value.left > sample.list.left + TOLERANCE,
+              "a populated caption must retain its own column");
+          } else {
+            aligned(sample.value.left, sample.list.left, "an empty caption lets its value start at the metadata edge");
+            aligned(sample.value.right, sample.list.right, "an empty caption lets its value fill the metadata width");
+            assert.equal(sample.caption.width * sample.caption.height, 0, "empty captions occupy no space");
+          }
+        }
+      });
       await t.test("baseline measurement rejects a 2px shift in an otherwise aligned neighboring row", async () => {
         await page.setViewportSize({ width: 700, height: 1000 });
         await show(page, { width: 520 });

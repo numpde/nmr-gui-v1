@@ -27,7 +27,7 @@ it("keeps the description primary, metadata grouped, and deletion outside the su
   expect.soft(cardReferenceOrderViolations(document.body)).toEqual([]);
   const summary = screen.getByRole("article");
   expect(summary.querySelector(".detail-summary__content")?.firstElementChild).toBe(screen.getByRole("textbox"));
-  expect(screen.getByRole("img", { name: "Reference" }).closest("dl")).toBeTruthy();
+  expect(screen.getByRole("definition", { name: "Reference" }).closest("dl")).toBeTruthy();
   expect(screen.getByText("Created by").closest("section")?.hidden).toBe(true);
   expect(summary.contains(screen.getByRole("button", { name: "Delete Upload" }))).toBe(false);
 });

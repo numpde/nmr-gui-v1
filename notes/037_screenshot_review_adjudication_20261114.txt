@@ -61,3 +61,27 @@ The generic lightweight checker recognizes the semantic reference marker rather
 than the displayed word or arrow. It checks across a card's fact lists and checks
 nested cards independently. Existing rendered workspace, upload-detail and result
 viewer fixtures exercise the rule; cards without a reference are allowed.
+
+Reference presentation refined: merge empty-caption metadata rows
+-----------------------------------------------------------------
+The reference is still metadata, but does not need a visible label or arrow.
+This supersedes the arrow-caption decision above. Keep references first and let
+their values occupy the complete metadata row with their existing copy controls.
+
+Use a generic CSS rule: an empty dt occupies no space, and its following dd
+spans all metadata columns. Populated captions retain the ordinary label/value
+layout; changing a caption between empty and populated updates that layout
+without JavaScript measurement or reference-specific spanning styles.
+
+ReferenceFact retains native definition-list structure and gives the definition
+an accessible Reference name. It does not render a visible caption. The retired
+ReferenceLabel component and its arrow-specific alignment assertions are removed.
+
+Affected tests check full-width reference geometry, normal labeled-row alignment,
+copy-control alignment and containment, ordering across composed fact lists, and
+empty/populated/empty-again caption transitions at narrow and wide widths. Tests
+must measure actual boxes, not give the absent caption a fabricated text baseline.
+
+The result summary no longer shares horizontal label columns with its reference.
+Remove that horizontal subgrid and its reference-specific narrow-width overrides;
+retain only the vertical layout that keeps reference controls outside navigation.
