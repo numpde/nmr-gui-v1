@@ -9,13 +9,18 @@ export function ColumnFilter({ value, suggestions, label, onChange }: Readonly<{
   label: string;
   onChange: (value: string) => void;
 }>) {
+  const [acceptedSuggestion, setAcceptedSuggestion] = useState<string>();
   const matchingSuggestions = (suggestions ?? []).filter(suggestion => columnFilterMatches(value, [suggestion]));
-  const hasSuggestions = matchingSuggestions.length > 0;
+  const hasSuggestions = matchingSuggestions.length > 0 && acceptedSuggestion !== value;
   const [open, setOpen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { if (!hasSuggestions) setOpen(false); }, [hasSuggestions]);
-  return <Autocomplete.Root items={suggestions ?? []} filteredItems={matchingSuggestions} mode="list" value={value} onValueChange={onChange}
-    open={hasSuggestions && open} onOpenChange={next => setOpen(hasSuggestions && next)}>
+  return <Autocomplete.Root items={suggestions ?? []} filteredItems={matchingSuggestions} mode="list" value={value}
+    onValueChange={(next, details) => {
+      setAcceptedSuggestion(details.reason === "item-press" ? next : undefined);
+      onChange(next);
+    }}
+    open={hasSuggestions && open} onOpenChange={setOpen}>
     <Autocomplete.InputGroup className="column-filter">
       <Autocomplete.Input ref={input} className="column-filter__input" aria-label={`Filter loaded ${label}`}
         placeholder={`Filter loaded ${label}`} autoComplete="off" spellCheck={false}
@@ -34,6 +39,7 @@ export function ColumnFilter({ value, suggestions, label, onChange }: Readonly<{
           // Clearing a compact filter must not activate the field. Base UI's
           // usual clear action returns focus to the input unconditionally.
           event.preventBaseUIHandler();
+          setAcceptedSuggestion(undefined);
           onChange("");
           setOpen(false);
         }}>
@@ -41,8 +47,7 @@ export function ColumnFilter({ value, suggestions, label, onChange }: Readonly<{
           <path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" />
         </svg>
       </Autocomplete.Clear>
-      {suggestions === undefined ? null : <Autocomplete.Trigger className="column-filter__trigger" aria-label={`Choose ${label} filter`}
-        disabled={!hasSuggestions}>
+      {!hasSuggestions ? null : <Autocomplete.Trigger className="column-filter__trigger" aria-label={`Choose ${label} filter`}>
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
           <path d="m3 6 5 5 5-5" stroke="currentColor" strokeWidth="1.5" />
         </svg>

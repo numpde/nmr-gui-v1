@@ -86,6 +86,7 @@ describe("dynamic suggestion dropdown contract", () => {
     expect(input.value).toBe("missing");
     expect(input.getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Choose records filter" })).toBeNull();
   });
 
   it("opens matching choices and closes when their source becomes empty", async () => {

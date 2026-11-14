@@ -8,6 +8,49 @@ import { columnFilterMatches, useColumnFilter } from "../../../src/features/work
 afterEach(cleanup);
 
 describe("column filtering", () => {
+  it.each(["pointer", "keyboard", "already typed"])("hides chosen suggestions until editing after %s selection", async method => {
+    const user = userEvent.setup();
+    function Example() {
+      const filter = useColumnFilter("project");
+      return <ColumnFilter label="records" value={filter.value} onChange={filter.onChange} suggestions={["alpha", "alpine", "beta"]} />;
+    }
+    render(<Example />);
+    const input = screen.getByRole<HTMLInputElement>("combobox");
+    await user.type(input, method === "already typed" ? "alpha" : "alp");
+    const option = await screen.findByRole("option", { name: "alpha" });
+    expect(document.querySelector('button[aria-label="Choose records filter"]')).not.toBeNull();
+    if (method === "keyboard") await user.keyboard("{ArrowDown}{Enter}");
+    else fireEvent.click(option);
+    expect(input.value).toBe("alpha");
+    expect(document.querySelector('button[aria-label="Choose records filter"]')).toBeNull();
+    expect(screen.queryByRole("listbox")).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.click(input);
+    await user.keyboard("{ArrowDown}");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    await user.keyboard("{End}{Backspace}");
+    expect(input.value).toBe("alph");
+    expect(document.querySelector('button[aria-label="Choose records filter"]')).not.toBeNull();
+    expect(await screen.findByRole("option", { name: "alpha" })).toBeDefined();
+    await user.type(input, "a");
+    expect(document.querySelector('button[aria-label="Choose records filter"]')).not.toBeNull();
+  });
+
+  it("hides the trigger with no matches and restores it when matching text returns", async () => {
+    const user = userEvent.setup();
+    function Example() {
+      const filter = useColumnFilter("project");
+      return <ColumnFilter label="records" value={filter.value} onChange={filter.onChange} suggestions={["alpha", "beta"]} />;
+    }
+    render(<Example />);
+    const input = screen.getByRole<HTMLInputElement>("combobox");
+    await user.type(input, "missing");
+    expect(document.querySelector('button[aria-label="Choose records filter"]')).toBeNull();
+    expect(screen.queryByRole("listbox")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Clear records filter" }));
+    expect(input.value).toBe("");
+    expect(document.querySelector('button[aria-label="Choose records filter"]')).not.toBeNull();
+  });
   it("clears without taking focus from another control, and retains focus when already active", async () => {
     const user = userEvent.setup();
     function Example() {

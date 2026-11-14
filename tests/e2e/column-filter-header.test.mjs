@@ -8,6 +8,7 @@ for (const browserType of workspaceBrowsers) {
     const browser = await browserType.launch();
     try {
       const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+      page.setDefaultTimeout(5000);
       await seedRecentlySeenWelcome(page);
       await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
       for (const id of ["uploads", "jobs"]) {
@@ -68,6 +69,7 @@ for (const browserType of workspaceBrowsers) {
       await suggestedInput.fill("nm");
       await page.getByRole("option", { name: "nmr" }).waitFor();
       await suggestedInput.press("Escape");
+      await page.getByRole("listbox").waitFor({ state: "detached" });
       assert.equal(await suggestedInput.getAttribute("aria-expanded"), "false");
       assert.equal(await page.getByRole("listbox").count(), 0, "the first Escape removes the suggestions list");
       assert.equal(await suggestedInput.evaluate(element => element === document.activeElement), true,
@@ -76,6 +78,34 @@ for (const browserType of workspaceBrowsers) {
       await suggestedInput.press("Escape");
       assert.equal(await suggestedInput.evaluate(element => element === document.activeElement), false);
       assert.equal(await suggestedInput.inputValue(), "nm");
+      for (const method of ["pointer", "keyboard", "already typed"]) {
+        await page.evaluate(async () => {
+          const fixture = await import("/tests/e2e/fixtures/opaque-identifier.tsx");
+          fixture.showFilteredCollection(1, ["nmr", "other"]);
+        });
+        const field = page.getByRole("combobox", { name: "Filter loaded records" });
+        const trigger = page.locator('button[aria-label="Choose records filter"]');
+        await field.fill(method === "already typed" ? "nmr" : "nm");
+        await page.getByRole("option", { name: "nmr" }).waitFor();
+        if (method === "keyboard") { await field.press("ArrowDown"); await field.press("Enter"); }
+        else await page.getByRole("option", { name: "nmr" }).click();
+        assert.equal(await field.inputValue(), "nmr");
+        await trigger.waitFor({ state: "detached" });
+        assert.equal(await trigger.count(), 0, `${method}: a chosen suggestion hides the dropdown button`);
+        await field.press("Escape");
+        await field.focus();
+        await field.press("ArrowDown");
+        assert.equal(await page.getByRole("listbox").count(), 0, "refocusing does not reopen an unedited choice");
+        await field.press("End");
+        await field.press("Backspace");
+        assert.equal(await field.inputValue(), "nm", "the first edit changes the accepted text");
+        await trigger.waitFor();
+        assert.equal(await trigger.count(), 1, "editing restores available suggestions");
+        await page.getByRole("option", { name: "nmr" }).waitFor();
+        await field.fill("no-match");
+        await trigger.waitFor({ state: "detached" });
+        assert.equal(await trigger.count(), 0, "no matches hides the button instead of disabling it");
+      }
     } finally {
       await browser.close();
     }

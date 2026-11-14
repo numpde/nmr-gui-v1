@@ -294,3 +294,29 @@ The new Job submission card remains outside the filtered persisted-Job list.
 The workspace regression verifies it remains visible and its draft survives a
 nonmatching query. Upload submission cards are likewise outside their directory
 filter. No new exemption or draft-specific filter rule was introduced.
+
+Suggestion-trigger visibility: tests first
+------------------------------------------
+The dropdown trigger is absent when no suggestions match, rather than present
+and disabled. After an explicit pointer or keyboard choice, both the trigger
+and suggestion reopening remain suppressed until the text is edited or cleared.
+Blur, refocus and ArrowDown do not reopen an unedited choice. Merely typing the
+complete suggestion does not mark it accepted; choosing that already-typed value
+does. Editing back to the exact same text still permits suggestions, because
+editing ends the accepted presentation state. Content matching remains the same
+substring filter; this does not restore exact-analysis filtering.
+
+Tests were written and run against the unchanged component first. Four cases
+failed on trigger presence: pointer choice, keyboard choice, already-typed
+choice, and no matches. Strengthening the first-edit check then exposed the old
+onOpenChange guard using the previous render's availability; the first edit
+restored the trigger but not the popup. Root opening now records the requested
+state while actual popup visibility is still gated by current matching choices
+and acceptance. The first edit opens matching choices immediately.
+
+The generic ColumnFilter unit suite and dropdown repo contract pass 24 tests.
+The browser header suite exercises native pointer/keyboard choices, same-value
+acceptance, refocus suppression, first-edit recovery and hiding after no-match
+input in Chromium and Firefox. The generic repo contract also requires absence
+of the trigger for unavailable suggestions. No conditional explanatory text or
+disabled dropdown placeholder was added.
