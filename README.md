@@ -52,6 +52,19 @@ make web/test/runtime DOCKER_CONTEXT=my-context
 make tests/browser DOCKER_CONTEXT=my-context
 ```
 
+Select individual unit test files through the same container lane:
+
+```sh
+make tests/unit DOCKER_CONTEXT=my-context \
+  TEST_FILES='tests/unit/normative/column-filter.test.tsx tests/unit/normative/workspace.test.tsx'
+```
+
+`TEST_FILES` accepts space-separated existing test-file paths under the selected
+suite. Omitting it runs the full suite. The complete suite type-check still runs
+before the selected Vitest files. Flags, glob patterns, missing files, symlinks,
+and paths outside that suite are rejected. `tests/repo-checks` accepts the same
+selector for its Vitest portion; its host preflights and Python checks still run.
+
 [Browser and signed integration instructions](tests/e2e/README.md) describe the
 maintained lanes and their prerequisites. Signed Job and Upload targets run
 locally against the selected API source. Public GUI CI does not establish signed

@@ -47,6 +47,7 @@ help:
 		'Validation:' \
 		'  make tests                                   Run unit and repository checks.' \
 		'  make tests/unit                              Typecheck the app and run unit tests.' \
+		'    TEST_FILES="tests/unit/normative/column-filter.test.tsx" selects files; typechecking stays full.' \
 		'  make tests/repo-checks                       Run repository posture checks.' \
 		'  make messages/inventory                     Print GUI message definitions, consumers and guideline findings as JSON.' \
 		'  make tests/browser                           Exercise production browser boundaries and dev/web molecule rendering.' \

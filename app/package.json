@@ -11,8 +11,8 @@
     "check:api-contract-generated": "node scripts/generate-api-contract.mjs --check",
     "dev": "vite",
     "generate:api-contract": "node scripts/generate-api-contract.mjs",
-    "test:repo-checks": "tsc --noEmit --project tsconfig.repo-checks.json && vitest run --config vite.config.ts tests/repo-checks",
-    "test:unit": "tsc --noEmit --project tsconfig.unit.json && vitest run --config vite.config.ts tests/unit"
+    "test:repo-checks": "node scripts/run-tests.mjs repo-checks",
+    "test:unit": "node scripts/run-tests.mjs unit"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",

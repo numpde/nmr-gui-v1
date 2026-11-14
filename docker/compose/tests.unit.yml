@@ -12,8 +12,15 @@ services:
       - ALL
     environment:
       HOME: /tmp/npm-home
+      NMR_GUI_TEST_FILES: ${NMR_GUI_TEST_FILES?missing_NMR_GUI_TEST_FILES}
     command: ["npm", "run", "test:unit"]
     volumes:
+      - type: bind
+        source: ../../app/scripts/run-tests.mjs
+        target: /app/scripts/run-tests.mjs
+        read_only: true
+        bind:
+          create_host_path: false
       - type: bind
         source: ../../app/index.html
         target: /app/index.html

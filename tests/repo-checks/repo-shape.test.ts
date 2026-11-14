@@ -1518,10 +1518,13 @@ describe("repository shape", () => {
     const unitCompose = readRepoFile("docker/compose/tests.unit.yml");
     const repoChecksCompose = readRepoFile("docker/compose/tests.repo-checks.yml");
 
-    expect(packageJson).toContain("tsc --noEmit --project tsconfig.unit.json");
-    expect(packageJson).toContain(
-      "tsc --noEmit --project tsconfig.repo-checks.json"
-    );
+    const scripts = JSON.parse(packageJson).scripts;
+    expect(scripts["test:unit"]).toBe("node scripts/run-tests.mjs unit");
+    expect(scripts["test:repo-checks"]).toBe("node scripts/run-tests.mjs repo-checks");
+    for (const [compose, service] of [[unitCompose, "unit-tests"], [repoChecksCompose, "repo-checks"]] as const) {
+      expectReadOnlyComposeBind(composeServiceBlock(compose, service),
+        "../../app/scripts/run-tests.mjs", "/app/scripts/run-tests.mjs");
+    }
     expect(appTsconfig).not.toContain('"tests/**/*.ts"');
     expect(appTsconfig).not.toContain('"tests/**/*.tsx"');
     expect(unitTsconfig).toContain('"tests/unit/**/*.ts"');

@@ -1,0 +1,108 @@
+Focused tests through Make — 2026-11-14
+======================================
+
+Problem and supported interface
+--------------------------------
+The unit lane previously always invoked Vitest with tests/unit. Manually
+repeating docker run flags for a few files duplicated the container setup and
+bypassed the maintained image admission and locking. Appending a file to the old
+npm script would not solve this: Vitest would still receive tests/unit as well.
+
+Use the existing Make targets with TEST_FILES instead:
+
+make tests/unit DOCKER_CONTEXT=nmr-app TEST_FILES='tests/unit/normative/column-filter.test.tsx tests/unit/normative/workspace.test.tsx'
+make tests/repo-checks DOCKER_CONTEXT=nmr-app TEST_FILES='tests/repo-checks/dropdown-contract.test.ts'
+
+Omitting TEST_FILES runs the complete suite. The selector narrows only Vitest's
+file filters; the full corresponding TypeScript project still runs first.
+The repo-checks target retains its host preflights and Python policy tests.
+Focused Vitest success is not full repository or browser qualification.
+
+Selection is a whitespace-separated list of existing .test.ts/.test.tsx or
+.spec.ts/.spec.tsx files inside that lane's tests/unit or tests/repo-checks tree.
+Flags, globs, missing files, path traversal and symlinks are rejected. Files with
+spaces in their paths are not supported by this interface. Test-name regexes
+and arbitrary runner options are intentionally not part of TEST_FILES.
+
+Inspected precedents
+---------------------
+Agent Mail provides the useful selection contract:
+../agent-mail/Makefile: TEST_NAMES_LITERAL and exported operator inputs
+../agent-mail/tools/repo_operator.py: _validate_test_names
+../agent-mail/tools/ops/python_tests.sh: selected arguments through the existing runner
+../agent-mail/tests/repository/test_checker_make_inputs.py: literal input/admission checks
+Its important properties are treating selectors as data, validating their shape,
+and passing argument arrays rather than constructing a shell command. The GUI
+adapts these properties to test-file paths; it does not import the Python operator
+or add Agent Mail's execution machinery.
+
+NMR API's tools/host/make/verification.mk uses its existing isolated unit runner
+for provider-client checks. The GUI similarly reuses its existing unit and repo
+Compose services. Hello World's Make entrypoint captures operator inputs
+literally and keeps application dispatch behind maintained entrypoints; it does
+not offer a focused Vitest selector to copy. Dapp32's js/tests and tests/checks
+also dispatch through established Compose helpers, but have no equivalent
+TEST_FILES interface in the inspected targets. None is cited as providing one.
+
+Implementation ownership
+-------------------------
+docker/operations/make/verification.mk captures TEST_FILES literally before
+exporting NMR_GUI_TEST_FILES through recursive Make. The owned export replaces
+an ambient internal runner selector, including when the requested selection is
+empty. Neither Make recipes nor Compose command strings interpolate selectors
+into shell source.
+
+Both existing Compose services receive that environment value and mount the
+same app/scripts/run-tests.mjs read-only. Package scripts select the unit or
+repo-checks suite. The app-owned runner validates the files, launches that
+suite's complete tsc project, and only on success launches Vitest with an argv
+array. Failed type-checks and test exits remain failures. The default full-suite
+and selected-file paths share this implementation.
+
+Compose requires the Make-owned internal selector to be present, allowing the
+empty value that means the full suite. It does not add an optional fallback to
+the reviewed Compose-default inventory. Ordinary callers use Make to supply it.
+
+Existing image receipts, dependency locks, offline/read-only test containers,
+runtime users, mounts and cleanup owners remain with the Make/Compose lane.
+Changing package script metadata invalidates the dependency-image fingerprint;
+the normal lane rebuilds and admits the image rather than retagging an old one
+or overriding the expected image.
+
+Regression checks and proof boundary
+------------------------------------
+tests/unit/normative/test-runner.test.ts executes the real CLI against temporary
+tool fixtures. It checks both default suites, multiple selected arguments,
+invalid/missing/wrong-suite selections, symlink rejection, tsc-before-Vitest,
+stopping after tsc failure and propagation of test failure status.
+
+tests/integration/test-focused-test-selection.sh exercises actual recursive GNU
+Make with dollar/function syntax and backticks. It requires byte-preserved input
+and no execution, and requires an explicit empty selection to replace an ambient
+internal selector. It is included in the existing repository preflight lane.
+
+The first real focused invocation preserved full type-checking and exposed an
+invalid Testing Library option in the parallel hint cleanup; that test was
+corrected before the selected three files passed 49 tests. The ordinary repo
+preflight requires committed production inputs for its signed-lifecycle signal
+fixture. It stopped correctly while the app changes were uncommitted; after the
+implementation commits, the same preflight passed without changing that guard.
+
+Final local results
+---------------------
+* Focused unit Make lane: full unit type-check, exactly three Vitest files and
+  49 passing tests (runner, shared filter and workspace composition).
+* Default unit Make lane, without TEST_FILES: full unit type-check, all 234
+  files and 2,958 passing tests.
+* Focused repository Make lane: full repository TypeScript project, exactly two
+  Vitest files and 74 passing tests (dropdown contract and repository shape).
+  The existing aggregate also passed nine Compose shape cases, the host
+  preflights (including literal selector transport), 11 Docker-lock tests,
+  eight API-source tests and 99 Python policy tests.
+
+No guard was disabled or optional Compose-default exception added to get these
+results. The dependency-image update used its ordinary Make-owned preparation
+and receipt publication. These results establish the focused and default local
+Node lanes; they do not claim a new signed-API or browser qualification. The
+parallel hint cleanup removed ColumnFilter's label prop and uses the existing
+column regions for test context; its selected unit coverage is included above.

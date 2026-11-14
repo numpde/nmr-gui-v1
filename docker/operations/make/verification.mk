@@ -74,6 +74,12 @@ runtime/compose/check:
 # Keep public aggregate targets folder-shaped. `make tests` means the tests/
 # inventory; deploy-image checks stay explicit so operators can see when a
 # target builds or runs production-like containers.
+# Preserve caller text through recursive Make and the container environment.
+# Selectors are data: the app-owned runner validates them and builds argv.
+override GUI_TEST_FILES_LITERAL := $(value TEST_FILES)
+override TEST_FILES := $(GUI_TEST_FILES_LITERAL)
+override export NMR_GUI_TEST_FILES := $(value TEST_FILES)
+
 tests: tests/unit tests/repo-checks
 
 tests/unit: guard-npm-deps-build-fingerprint-valid
@@ -89,6 +95,7 @@ tests/repo-checks: guard-reviewed-top-level runtime/compose/check api-contract/c
 	@tests/integration/test-api-contract-mount-guard.sh
 	@tests/integration/test-molecule-reference-receipt.sh
 	@tests/integration/test-npm-deps-build-fingerprint.sh
+	@bash tests/integration/test-focused-test-selection.sh
 	@tests/integration/test-package-lock-update-workspace.sh
 	@tests/integration/test-project-inspection-workspaces.sh
 	@bash tests/integration/test-owned-container-cleanup.sh
