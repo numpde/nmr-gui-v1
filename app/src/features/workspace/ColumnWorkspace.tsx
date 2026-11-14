@@ -1039,6 +1039,7 @@ function ColumnWorkspaceControls({
               key={card.providerRef}
               choice={{
                 selected: providerSelection.state.kind === "unknown" ? null : card.selected,
+                loading: providerSelection.state.kind === "unknown" && providerSelection.state.loading,
                 editing: card.editable, disabled: card.editDisabled,
                 disabledReason: providerSelection.mutationDisabledReason,
                 saving: providerSelection.state.kind === "saving",

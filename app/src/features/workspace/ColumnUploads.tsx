@@ -126,7 +126,7 @@ function uploadMembershipChoice({ uploadRef, upload, job, state, ready, commands
   const attached = intended?.includes(uploadRef) ?? null;
   const pendingOnOpenJob = !attached && job.snapshot.state === "open" && upload?.finalizedAt === null;
   const full = !attached && intended !== undefined && intended.length >= JOB_UPLOAD_SET_MAX_ITEMS;
-  return { selected: attached,
+  return { selected: attached, loading: current && state.view.status === "reading",
     editing: edit !== undefined, saving: current && jobUploadSetIsChanging(state),
     unconfirmed: jobUploadSetNeedsReconciliation(state) && state.recovery !== null && sameJobUploadRecoveryAuthority(state.recovery.scope, scope),
     disabled: !ready || jobUploadSetNeedsReconciliation(state) || jobSelectionEditDisabledReason(job) !== undefined || pendingOnOpenJob || full,

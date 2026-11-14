@@ -20,7 +20,7 @@ function fixture(noun: string, overrides: Partial<JobMembershipChoice> = {}) {
       {...(noun === "upload" ? { browsingActivation: {
         label: "Show details", disabled: false, selected: false, onActivate: navigate
       } } : {})}
-      choice={{ selected, editing: true, disabled: false, saving: false, unconfirmed: false,
+      choice={{ selected, loading: false, editing: true, disabled: false, saving: false, unconfirmed: false,
         label: `Use ${noun}`, onChange: next => { change(next); setSelected(next); }, ...overrides }}>
       {membership => <><p>Card body</p><dl>{membership}</dl>
         <button onClick={nested}>Information</button><a href="#docs">Documentation</a></>}

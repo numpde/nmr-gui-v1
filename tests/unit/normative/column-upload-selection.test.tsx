@@ -481,3 +481,21 @@ it("shows attachment membership only with a selected Job, including outside edit
   expect(screen.queryByText("Attached")).toBeNull();
   expect(screen.queryByRole("checkbox")).toBeNull();
 });
+
+
+it("shows a pending attachment read as loading rather than unknown on Upload cards", () => {
+  const show = (view: JobUploadSetState["view"]) => <ColumnUploads selectedVisible
+    selected={{ status: "idle" }} onSelect={vi.fn()} identityColorKey={0} scope={scope} ready
+    job={job} state={{ status: "success", scope, consumedCursors: [],
+      page: { uploads: [upload], nextCursor: null } }} commands={{ read: vi.fn() }}
+    jobUploadSet={{ view, recovery: null }} jobUploadCommands={commands()} />;
+  const view = render(show({ status: "reading", scope }));
+  expect(view.container.querySelector('[data-status-mark="progress"]')).not.toBeNull();
+  expect(view.container.querySelector('[data-status-mark="unknown"]')).toBeNull();
+  view.rerender(show({ status: "ready", scope, uploadRefs: [upload.uploadRef] }));
+  expect(screen.getByRole<HTMLInputElement>("checkbox").checked).toBe(true);
+  expect(view.container.querySelector('[data-status-mark="progress"]')).toBeNull();
+  view.rerender(show({ status: "reading", scope: { ...scope, jobRef: requireJobRef("Other Job", "job:other") } }));
+  expect(view.container.querySelector('[data-status-mark="unknown"]')).not.toBeNull();
+  expect(view.container.querySelector('[data-status-mark="progress"]')).toBeNull();
+});

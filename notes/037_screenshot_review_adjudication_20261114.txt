@@ -109,3 +109,25 @@ artwork. The membership browser fixture checks checkbox dimensions and alignment
 at 16, 24 and 32 pixels, both editable and read-only, in Chromium and Firefox.
 The new size assertions failed against the original native defaults before the
 fix. Keep caption activation and keyboard/card selection checks in that suite.
+
+
+Pending attachment reads
+------------------------
+Upload and Provider readers distinguish loading from unknown membership. The
+shared card fact previously discarded that distinction and rendered every null
+membership as Unknown. Require callers to supply loading explicitly and render
+the progress symbol while a current read has no membership evidence. Reuse the
+shared nonvisual state description; neither Loading nor Unknown becomes a visible
+transient caption.
+Preserve known upload membership during refresh, explicit save uncertainty, and
+scope admission: another Job's pending read must not make this Job look busy.
+
+The generic attachment-state test exercises pending, idle unknown, known and
+unconfirmed states. Upload and composed Provider card tests check the actual
+reader-to-presentation path. The new regressions failed before the fix; a generic
+column placeholder test alone does not exercise card metadata.
+
+Keep status tests independent of transient wording: check the semantic state,
+nonempty accessible description, and rendered clipping of the shared nonvisual
+label. Exercise the common state-symbol component for every state kind and use
+the existing membership browser fixture for real rendering in both browsers.

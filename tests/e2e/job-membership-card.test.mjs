@@ -80,6 +80,24 @@ for (const browserType of workspaceBrowsers) {
           assert.equal(await checkbox.isDisabled(), !editing);
         }
       }
+      for (const loading of [true, false]) {
+        await page.evaluate(loading => window.membershipFixture.show("upload", false, false, loading, true), loading);
+        const indicator = page.locator('[data-status-mark]');
+        assert.equal(await indicator.getAttribute("data-status-mark"), loading ? "progress" : "unknown");
+        // This contract applies to every state label, regardless of its wording.
+        assert.equal(await page.locator(".column-workspace__state-label").count(), 1);
+        for (const label of await page.locator(".column-workspace__state-label").all()) {
+          const presentation = await label.evaluate(element => {
+            const style = getComputedStyle(element);
+            const rect = element.getBoundingClientRect();
+            return { text: element.textContent.trim(), width: rect.width, height: rect.height,
+              clipped: style.overflow === "hidden" && style.clip !== "auto" };
+          });
+          assert.ok(presentation.text.length > 0, "symbol must retain its nonvisual description");
+          assert.ok(presentation.width <= 1 && presentation.height <= 1 && presentation.clipped,
+            "state descriptions must not become visible transient labels");
+        }
+      }
       assert.deepEqual(errors, []);
     } finally { await browser.close(); }
   });

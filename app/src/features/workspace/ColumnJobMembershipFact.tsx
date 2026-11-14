@@ -1,10 +1,12 @@
 import { CapAlignedSymbol } from "../../ui/CapAlignedSymbol";
 import { StatusDisplay, StatusMark } from "../../ui/StatusDisplay";
+import { ColumnStateSymbol } from "./ColumnStateIndicator";
 import { LOCAL_STATE_LABELS } from "../../ui/state-display";
 import { useId, type Ref } from "react";
 
 export type JobMembershipChoice = Readonly<{
   selected: boolean | null;
+  loading: boolean;
   disabledReason?: string | undefined;
   editing: boolean;
   disabled: boolean;
@@ -22,7 +24,7 @@ export function jobMembershipChoiceDisabled(choice: JobMembershipChoice): boolea
 export function ColumnJobMembershipFact({
   inputRef, ...choice
 }: JobMembershipChoice & Readonly<{ inputRef?: Ref<HTMLInputElement> }>) {
-  const { selected, saving, unconfirmed, label, onChange, disabledReason } = choice;
+  const { selected, loading, saving, unconfirmed, label, onChange, disabledReason } = choice;
   const checkboxId = useId();
   return <>
     <dt>{unconfirmed || selected === null ? "Attached" : <label htmlFor={checkboxId}>Attached</label>}</dt>
@@ -30,7 +32,8 @@ export function ColumnJobMembershipFact({
       {unconfirmed ? (
         <StatusDisplay mark="unknown" label="Selection unconfirmed" />
       ) : selected === null ? (
-        <StatusDisplay mark="unknown" label={LOCAL_STATE_LABELS.unknown} />
+        <CapAlignedSymbol><ColumnStateSymbol kind={loading ? "loading" : "unknown"}
+          label={loading ? "Loading" : LOCAL_STATE_LABELS.unknown} /></CapAlignedSymbol>
       ) : (
         <label className="column-job-selection-editor" title={disabledReason}>
           <CapAlignedSymbol><input id={checkboxId} ref={inputRef} type="checkbox" aria-label={label}

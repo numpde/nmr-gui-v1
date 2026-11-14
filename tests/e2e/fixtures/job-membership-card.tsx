@@ -8,7 +8,7 @@ import "/src/features/workspace/column-workspace.css";
 
 let root;
 
-function Fixture({ noun, editing, disabled }) {
+function Fixture({ noun, editing, disabled, loading = false, unknown = false }) {
   const [selected, setSelected] = useState(false);
   const [changes, setChanges] = useState(0);
   const [navigations, setNavigations] = useState(0);
@@ -22,7 +22,7 @@ function Fixture({ noun, editing, disabled }) {
             label: "Show Upload details", disabled: false, selected: false,
             onActivate: () => setNavigations(value => value + 1)
           } } : {})}
-          choice={{ selected, editing, disabled, saving: false, unconfirmed: false,
+          choice={{ selected: unknown ? null : selected, loading, editing, disabled, saving: false, unconfirmed: false,
             label: `Use this ${noun}`, onChange: next => {
               setSelected(next); setChanges(value => value + 1);
             } }}>
@@ -41,10 +41,10 @@ function Fixture({ noun, editing, disabled }) {
   </main></div>;
 }
 
-export function show(noun, editing = true, disabled = false) {
+export function show(noun, editing = true, disabled = false, loading = false, unknown = false) {
   root?.unmount();
   const host = document.createElement("div");
   document.body.replaceChildren(host);
   root = createRoot(host);
-  flushSync(() => root.render(<Fixture noun={noun} editing={editing} disabled={disabled} />));
+  flushSync(() => root.render(<Fixture noun={noun} editing={editing} disabled={disabled} loading={loading} unknown={unknown} />));
 }

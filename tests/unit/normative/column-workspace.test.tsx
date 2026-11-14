@@ -1090,6 +1090,9 @@ describe("ColumnWorkspace", () => {
     } }} commands={commands} />);
     expect(acceptedProviderLink.isConnected).toBe(true);
     expect(within(acceptedProviderSummary).queryByRole("img", { name: "Provider selection unknown" })).toBeNull();
+    const readingProviderCards = screen.getByRole("region", { name: "Providers" });
+    expect(readingProviderCards.querySelector('[data-status-mark="progress"]')).not.toBeNull();
+    expect(readingProviderCards.querySelector('[data-status-mark="unknown"]')).toBeNull();
 
     const providerDraft = {
       status: "draft" as const,
