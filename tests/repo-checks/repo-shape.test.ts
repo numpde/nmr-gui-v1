@@ -866,10 +866,13 @@ describe("repository shape", () => {
     }
   });
 
-  it("keeps the test taxonomy materialized only by real tests", () => {
-    expect(listDir("tests")).toEqual([
+  it("keeps the tests root directory-only and materializes taxonomy with real tests", () => {
+    const entries = listDir("tests");
+    expect(entries.filter(entry => statSync(repoPath(`tests/${entry}`)).isFile()),
+      "Files must live inside a test directory, not directly under tests/.")
+      .toEqual([]);
+    expect(entries).toEqual([
       "e2e",
-      "image-difference.ts",
       "integration",
       "repo-checks",
       "system",
