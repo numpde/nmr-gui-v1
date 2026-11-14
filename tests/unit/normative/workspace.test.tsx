@@ -81,6 +81,31 @@ async function prepareCreation(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("current Workspace composition", () => {
+  it("filters Jobs locally without changing selection, other columns or the submission draft", async () => {
+    const user = userEvent.setup();
+    const { job, ports } = await fixture();
+    const view = renderObservedWorkspace(ports);
+    await importCredential(user);
+    await selectProject(user);
+    await user.click(await screen.findByRole("button", { name: `Select ${job.description}` }));
+    await waitFor(() => expect(view.current.snapshot.jobScoped.selectedJob?.observation).toBe("current"));
+    await user.click(screen.getByRole("button", { name: "Add job" }));
+    fireEvent.change(screen.getByLabelText("New Job description"), { target: { value: "Keep my draft" } });
+    const reads = ports.runJobList.mock.calls.length;
+    const jobInput = screen.getByRole<HTMLInputElement>("combobox", { name: "Filter loaded jobs" });
+    const uploadInput = screen.getByRole<HTMLInputElement>("combobox", { name: "Filter loaded uploads" });
+    fireEvent.change(uploadInput, { target: { value: "spectrum" } });
+    fireEvent.change(jobInput, { target: { value: "does-not-match" } });
+    expect(screen.queryByRole("button", { name: `Select ${job.description}` })).toBeNull();
+    expect(screen.getByRole("button", { name: "Select Job submission" })).toBeDefined();
+    expect(view.current.snapshot.jobScoped.selectedJob?.target.selection).toBe(job.jobRef);
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "New Job description" }).value).toBe("Keep my draft");
+    expect(uploadInput.value).toBe("spectrum");
+    fireEvent.click(screen.getByRole("button", { name: "Clear jobs filter" }));
+    expect(screen.getByRole("button", { name: `Select ${job.description}` })).toBeDefined();
+    expect(ports.runJobList).toHaveBeenCalledTimes(reads);
+  });
+
   it.each(["details", "providers", "uploads", "attempts", "results"] as const)(
     "a pending %s read leaves independent refreshes available and dispatchable",
     async (pendingResource) => {

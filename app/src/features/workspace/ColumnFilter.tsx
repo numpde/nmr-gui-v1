@@ -1,4 +1,5 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
+import { useEffect, useState } from "react";
 import "./column-filter.css";
 
 export function ColumnFilter({ value, suggestions, label, onChange }: Readonly<{
@@ -7,7 +8,11 @@ export function ColumnFilter({ value, suggestions, label, onChange }: Readonly<{
   label: string;
   onChange: (value: string) => void;
 }>) {
-  return <Autocomplete.Root items={suggestions ?? []} mode="none" value={value} onValueChange={onChange}>
+  const hasSuggestions = suggestions !== undefined && suggestions.length > 0;
+  const [open, setOpen] = useState(false);
+  useEffect(() => { if (!hasSuggestions) setOpen(false); }, [hasSuggestions]);
+  return <Autocomplete.Root items={suggestions ?? []} mode="none" value={value} onValueChange={onChange}
+    open={hasSuggestions && open} onOpenChange={next => setOpen(hasSuggestions && next)}>
     <Autocomplete.InputGroup className="column-filter">
       <Autocomplete.Input className="column-filter__input" aria-label={`Filter loaded ${label}`}
         placeholder={`Filter loaded ${label}`} autoComplete="off" spellCheck={false} />

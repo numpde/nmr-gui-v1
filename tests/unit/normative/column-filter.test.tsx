@@ -1,12 +1,44 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
 import { ColumnFilter } from "../../../src/features/workspace/ColumnFilter";
 import { columnFilterMatches, useColumnFilter } from "../../../src/features/workspace/use-column-filter";
 
 afterEach(cleanup);
 
 describe("column filtering", () => {
+  it("supports keyboard selection and Escape without replacing the query", async () => {
+    const user = userEvent.setup();
+    function Example() {
+      const filter = useColumnFilter("project");
+      return <ColumnFilter label="jobs" value={filter.value} onChange={filter.onChange} suggestions={["nmr", "other"]} />;
+    }
+    render(<Example />);
+    const input = screen.getByRole<HTMLInputElement>("combobox");
+    await user.click(input);
+    await user.type(input, "custom");
+    await user.keyboard("{Escape}");
+    expect(input.value).toBe("custom");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Choose jobs filter" }));
+    await screen.findByRole("option", { name: "nmr" });
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(input.value).toBe("nmr");
+    expect(document.activeElement).toBe(input);
+  });
+  it.each([undefined, []])("has no empty popup when suggestions are %s", suggestions => {
+    function Example() {
+      const filter = useColumnFilter("project");
+      return <ColumnFilter label="uploads" value={filter.value} onChange={filter.onChange}
+        {...(suggestions === undefined ? {} : { suggestions })} />;
+    }
+    render(<Example />);
+    const input = screen.getByRole("combobox");
+    fireEvent.change(input, { target: { value: "spectrum" } });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(input.getAttribute("aria-expanded")).toBe("false");
+  });
   it("matches any supplied content, case-insensitively, and clears with whitespace", () => {
     expect(columnFilterMatches("  TEST  ", ["Test Job", "nmr", "job:one", "Open"])).toBe(true);
     expect(columnFilterMatches("JOB:ONE", ["job:one"])).toBe(true);
