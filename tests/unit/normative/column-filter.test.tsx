@@ -17,9 +17,10 @@ describe("column filtering", () => {
     render(<Example />);
     const input = screen.getByRole<HTMLInputElement>("combobox");
     await user.click(input);
-    await user.type(input, "custom");
+    await user.type(input, "nm");
+    await screen.findByRole("option", { name: "nmr" });
     await user.keyboard("{Escape}");
-    expect(input.value).toBe("custom");
+    expect(input.value).toBe("nm");
     expect(screen.queryByRole("listbox")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Choose jobs filter" }));
     await screen.findByRole("option", { name: "nmr" });

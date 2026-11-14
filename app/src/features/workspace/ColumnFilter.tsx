@@ -1,5 +1,6 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { useEffect, useState } from "react";
+import { columnFilterMatches } from "./use-column-filter";
 import "./column-filter.css";
 
 export function ColumnFilter({ value, suggestions, label, onChange }: Readonly<{
@@ -8,10 +9,11 @@ export function ColumnFilter({ value, suggestions, label, onChange }: Readonly<{
   label: string;
   onChange: (value: string) => void;
 }>) {
-  const hasSuggestions = suggestions !== undefined && suggestions.length > 0;
+  const matchingSuggestions = (suggestions ?? []).filter(suggestion => columnFilterMatches(value, [suggestion]));
+  const hasSuggestions = matchingSuggestions.length > 0;
   const [open, setOpen] = useState(false);
   useEffect(() => { if (!hasSuggestions) setOpen(false); }, [hasSuggestions]);
-  return <Autocomplete.Root items={suggestions ?? []} mode="none" value={value} onValueChange={onChange}
+  return <Autocomplete.Root items={suggestions ?? []} filteredItems={matchingSuggestions} mode="list" value={value} onValueChange={onChange}
     open={hasSuggestions && open} onOpenChange={next => setOpen(hasSuggestions && next)}>
     <Autocomplete.InputGroup className="column-filter">
       <Autocomplete.Input className="column-filter__input" aria-label={`Filter loaded ${label}`}
@@ -22,7 +24,7 @@ export function ColumnFilter({ value, suggestions, label, onChange }: Readonly<{
         </svg>
       </Autocomplete.Clear>
       {suggestions === undefined ? null : <Autocomplete.Trigger className="column-filter__trigger" aria-label={`Choose ${label} filter`}
-        disabled={suggestions.length === 0}>
+        disabled={!hasSuggestions}>
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
           <path d="m3 6 5 5 5-5" stroke="currentColor" strokeWidth="1.5" />
         </svg>

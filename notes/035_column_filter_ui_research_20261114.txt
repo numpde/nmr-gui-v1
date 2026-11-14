@@ -1,0 +1,137 @@
+Column filtering and rendering research — 2026-11-14
+===================================================
+
+Scope and decisions
+-------------------
+Uploads and Jobs share ColumnFilter, useColumnFilter and columnFilterMatches.
+The control, query lifecycle, matching and suggestion behavior have one owner;
+each column supplies its own searchable fields. Only these two columns expose
+the filter for now. Filters apply to already loaded records and known retained
+Upload cards; they do not search the server or fetch additional pages. The fixed
+"Filter loaded …" placeholder communicates that scope. Existing continuation
+controls remain available.
+
+Typing and choosing a suggestion have identical substring-matching semantics.
+Matching trims the query and ignores case. Jobs offers discovered analysis kinds
+plus kinds found in its loaded jobs. Uploads currently has no suggestions.
+The two queries are independent and clear on a resource-scope change. Filtering
+does not select another record, discard a submission draft, or change attachment
+intent. Empty filtered collections use the existing ColumnCollectionState
+symbols, rather than adding explanatory paragraphs.
+
+Autocomplete research and correction
+-----------------------------------
+The precedent inspected was Dapp32's AddressInput:
+../dapp32/js/apps/cam-web/src/address-input.tsx
+It uses Base UI Autocomplete with mode="none", allowing arbitrary input while
+offering all known addresses. That setting was copied initially. It was wrong
+for this filter: typing "formul" still offered peaks-only analysis kinds.
+
+WAI describes both fixed suggestions and suggestions filtered while typing.
+For the requested interaction, use list autocomplete: narrow the suggestions,
+allow ordinary text editing, accept an explicit choice, and close the open list
+with Escape without committing a highlighted item. Base UI provides those
+keyboard, focus and accessibility mechanics. The installed version is 1.9.0;
+no new dependency was needed.
+
+https://www.w3.org/WAI/ARIA/apg/patterns/combobox/
+https://base-ui.com/react/components/autocomplete
+
+ColumnFilter now uses mode="list" and supplies filteredItems produced by the
+same matching function as column content. The popup can open only when matching
+suggestions exist. Removing the trigger alone did not prevent an empty popup
+from opening on input. Merely hiding that popup would also leave the expanded
+state misleading; the shared owner gates actual opening and aria-expanded.
+No-match input remains a valid content filter; it is not a validation error.
+
+Supporting text and existing visual language
+-------------------------------------------
+The initial implementation distinguished text search from exact analysis-kind
+selection and added a conditional "Exact analysis kind" caption. The user
+rejected that distinction and the unsolicited caption. Both were removed.
+The general failure was compensating for hidden interaction semantics with
+extra changing commentary, which also changed the header's height.
+
+Dapp32's js/apps/cam-web/test/ui-ownership.test.ts contains relevant precedents:
+supporting prose stays static within a view, and field commentary must not
+appear conditionally regardless of its tag or class. Those checks have explicit
+markup/context boundaries; they would not automatically catch every sibling of
+a library control. This repository has not acquired an equivalent blanket ban
+on conditional JSX or conditional text. Errors, recovery instructions, resource
+facts and whole disclosed views need individual review; deleting their text to
+satisfy a syntactic rule could remove necessary information. See note 012.
+
+Clearing latency: finding, guidance and remaining work
+----------------------------------------------------
+The user reported narrowing a filter as fast and clearing it as slow. The code
+removes excluded cards from the React tree. Clearing mounts them again, including
+their identifier measurements and observers. OpaqueIdentifier fits candidates
+in a layout effect by writing probe text and reading its computed width. That
+write/read cycle is a plausible expensive path, not yet a measured attribution
+of the user's delay. The shared browser inspected during diagnosis had no loaded
+Jobs or Uploads, so a representative clearing profile was not captured.
+
+React documents that removal destroys local component state and that layout
+effects, including updates scheduled inside them, block painting. Chrome advises
+avoiding repeated DOM writes followed by geometry/style reads, which can force
+repeated synchronous layout. Profile clearing with representative loaded cards
+before choosing the correction; inspect both React work and browser layout.
+
+https://react.dev/learn/preserving-and-resetting-state
+https://react.dev/reference/react/useLayoutEffect
+https://web.dev/articles/avoid-large-complex-layouts-and-layout-thrashing
+
+Candidate approaches, not implemented decisions:
+* Reduce or batch repeated identifier measurements if the trace confirms that
+  cost, while preserving actual glyph fitting and the existing visual contracts.
+* Isolate the expensive list from immediate input updates. React's
+  useDeferredValue can keep typing responsive when paired with an appropriate
+  memoized list boundary. It changes scheduling; it does not remove blocking
+  layout effects or make the final list update cheaper.
+* For sufficiently large lists, virtualization limits mounted cards to the
+  visible window. Variable card heights, disclosures, focus and scroll behavior
+  must be accounted for. It is not justified solely by the existence of a filter.
+* Keeping excluded cards mounted can preserve local state, but retains DOM and
+  effects. React explicitly warns that large hidden trees can become slow.
+* content-visibility can defer offscreen browser rendering, but does not avoid
+  React mounting; forced DOM measurement can undermine its benefit. It is not a
+  demonstrated correction for this code's measurement path.
+
+https://react.dev/reference/react/useDeferredValue
+https://web.dev/articles/virtualize-long-lists-react-window
+https://web.dev/articles/content-visibility
+
+Clearing latency remains open. No performance optimization or speedup is claimed.
+Identifier visual behavior and its earlier measurement rationale are in note 032.
+
+Implementation history and evidence
+-----------------------------------
+* 09c0b858: keep the complete identifier in DOM text while browser text-overflow
+  paints the ellipsis; retain measured suffix, expansion and exact copying.
+* 6f542ed5: prevent first-opening card overshoot while a hidden identifier has
+  not yet acquired a measurable width. These visual changes are not filter
+  performance fixes; see their commit bodies for the earlier browser evidence.
+* 9a7283d6: initial Jobs autocomplete, including the subsequently retired exact
+  kind mode and conditional commentary. This is historical, not current policy.
+* 652beaca: generic Uploads/Jobs control, scoped query state and content matching;
+  retire the exact-kind distinction and explanatory paragraphs.
+* 3b0943b2: keep popups closed without suggestions; add keyboard and workspace
+  checks preserving the selected Job, independent query and submission draft.
+* "Filter autocomplete suggestions and guard empty dropdowns": list autocomplete,
+  matching suggestions, and the generic repository contract. This note and the
+  source references are included by amendment of that commit.
+
+tests/repo-checks/dropdown-contract.test.ts combines a shared-owner gate for
+Base UI Autocomplete/Combobox imports with rendered behavior tests. Absent,
+empty and nonmatching suggestions must not open a listbox; matching options must
+appear; removing the choices must close an open list. Static selects and action
+menus are outside this contract. The check does not prove arbitrary handwritten
+dropdowns correct or determine whether their wording is useful.
+
+The final suggestion slice passed 18 focused tests (six column-filter tests and
+12 dropdown repo checks), plus unit and repo-check TypeScript checks. Earlier
+generic filtering passed the full unit suite and focused Upload membership
+preservation checks. The blank Uploads popup was reproduced and its correction
+verified in the shared Chromium window, including aria-expanded=false. Populated
+suggestions are covered by rendered jsdom tests; the final suggestion slice was
+not qualified with a populated live browser or a full multi-browser rerun.
