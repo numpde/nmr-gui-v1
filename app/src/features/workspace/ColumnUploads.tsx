@@ -133,7 +133,7 @@ function uploadMembershipChoice({ uploadRef, upload, job, state, ready, commands
     disabledReason: jobSelectionEditDisabledReason(job) ?? (pendingOnOpenJob ? "Finalize this Upload before selecting it."
       : full ? "Attachment limit reached. Unselect an Upload before selecting another."
       : undefined),
-    label: jobSelectionChoiceLabel(uploadRef), noun: "upload",
+    label: jobSelectionChoiceLabel(uploadRef),
     onChange: (selected) => {
       if (edit === undefined) return;
       if (!selected) commands.detach(edit, job, uploadRef);

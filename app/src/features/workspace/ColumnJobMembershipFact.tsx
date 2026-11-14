@@ -1,6 +1,6 @@
 import { StatusDisplay, StatusMark } from "../../ui/StatusDisplay";
 import { LOCAL_STATE_LABELS } from "../../ui/state-display";
-import type { Ref } from "react";
+import { useId, type Ref } from "react";
 
 export type JobMembershipChoice = Readonly<{
   selected: boolean | null;
@@ -10,7 +10,6 @@ export type JobMembershipChoice = Readonly<{
   saving: boolean;
   unconfirmed: boolean;
   label: string;
-  noun: string;
   onChange: (selected: boolean) => void;
 }>;
 
@@ -22,9 +21,10 @@ export function jobMembershipChoiceDisabled(choice: JobMembershipChoice): boolea
 export function ColumnJobMembershipFact({
   inputRef, ...choice
 }: JobMembershipChoice & Readonly<{ inputRef?: Ref<HTMLInputElement> }>) {
-  const { selected, saving, unconfirmed, label, noun, onChange, disabledReason } = choice;
+  const { selected, saving, unconfirmed, label, onChange, disabledReason } = choice;
+  const checkboxId = useId();
   return <>
-    <dt>For this Job</dt>
+    <dt>{unconfirmed || selected === null ? "Attached" : <label htmlFor={checkboxId}>Attached</label>}</dt>
     <dd>
       {unconfirmed ? (
         <StatusDisplay mark="unknown" label="Selection unconfirmed" />
@@ -32,11 +32,10 @@ export function ColumnJobMembershipFact({
         <StatusDisplay mark="unknown" label={LOCAL_STATE_LABELS.unknown} />
       ) : (
         <label className="column-job-selection-editor" title={disabledReason}>
-          <input ref={inputRef} type="checkbox" aria-label={label}
+          <input id={checkboxId} ref={inputRef} type="checkbox" aria-label={label}
             data-card-selection-control={inputRef === undefined ? undefined : "true"}
             checked={selected} disabled={jobMembershipChoiceDisabled(choice)} aria-busy={saving}
             onChange={(event) => onChange(event.currentTarget.checked)} />
-          <span>Use this {noun}</span>
           {saving ? <StatusMark kind="progress" /> : null}
         </label>
       )}

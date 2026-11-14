@@ -1043,7 +1043,7 @@ function ColumnWorkspaceControls({
                 disabledReason: providerSelection.mutationDisabledReason,
                 saving: providerSelection.state.kind === "saving",
                 unconfirmed: providerSelection.state.kind === "unconfirmed",
-                label: jobSelectionChoiceLabel(card.label), noun: "provider",
+                label: jobSelectionChoiceLabel(card.label),
                 onChange: selected => providerSelectionPanel.actions.onToggleProvider(card.providerRef, selected)
               }}
               heading={<span className="column-provider-card__heading">

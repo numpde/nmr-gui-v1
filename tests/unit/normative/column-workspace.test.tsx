@@ -97,7 +97,7 @@ function expectProviderDirectoryOnly(
     const reference = within(container).getByLabelText(provider.providerRef);
     expect(cards).toContain(reference.closest("article"));
   }
-  expect(within(container).queryByText("For this Job")).toBeNull();
+  expect(within(container).queryByText("Attached")).toBeNull();
 }
 
 describe("ColumnWorkspace", () => {
@@ -1152,9 +1152,8 @@ describe("ColumnWorkspace", () => {
     if (selectionProviderCard === null) {
       throw new Error("Missing Provider card.");
     }
-    expect(within(selectionProviderCard).getAllByRole("term").map(cardFactLabel)).toContain("For this Job");
-    expect(within(selectionProviderCard).getByText("Use this provider"))
-      .toBeTruthy();
+    expect(within(selectionProviderCard).getAllByRole("term").map(cardFactLabel)).toContain("Attached");
+    expect(within(selectionProviderCard).queryByText("Use this provider")).toBeNull();
     fireEvent.click(within(selectionProviderCard).getByText("Reference provider", { exact: true }));
     expect(toggleProvider).toHaveBeenCalledExactlyOnceWith(providerDraft, provider, true);
     fireEvent.click(providerCheckbox);
@@ -1837,7 +1836,7 @@ describe("ColumnWorkspace", () => {
       name: "Providers"
     })).getByRole("article");
     expect(within(providerCard).getByText("Reference provider")).toBeTruthy();
-    expect(within(providerCard).getByText("For this Job")).toBeTruthy();
+    expect(within(providerCard).getByText("Attached")).toBeTruthy();
     const providerInfo = within(providerCard).getByRole("img", {
       name: "About Reference provider"
     });
@@ -2253,7 +2252,7 @@ describe("ColumnWorkspace", () => {
     }
     const uploadsForJob = within(screen.getByRole("region", { name: "Uploads" }));
     expect(uploadsForJob.getByLabelText(offPageUpload)).toBeTruthy();
-    expect(uploadsForJob.getAllByText("For this Job")).toHaveLength(2);
+    expect(uploadsForJob.getAllByText("Attached")).toHaveLength(2);
     expect(within(jobDetails).getByRole("button", { name: "Edit upload selection" })).toBeTruthy();
     expect(uploadsForJob.queryByRole("button", { name: "Edit upload selection" })).toBeNull();
     const providersWithSelectedJob = screen.getByRole("region", {
@@ -2283,7 +2282,7 @@ describe("ColumnWorkspace", () => {
     expect(uploadsForJob.getByText("Shared Project spectrum")).toBeTruthy();
     expect(uploadsForJob.queryByLabelText(offPageUpload)).toBeNull();
     expect(within(jobDetails).queryByRole("button", { name: "Edit upload selection" })).toBeNull();
-    expect(uploadsForJob.queryByText("For this Job")).toBeNull();
+    expect(uploadsForJob.queryByText("Attached")).toBeNull();
     const providersForNewJob = screen.getByRole("region", {
       name: "Providers"
     });
@@ -2313,7 +2312,7 @@ describe("ColumnWorkspace", () => {
     }).value).toBe("Unsent description survives creation navigation");
     fireEvent.click(within(jobDetails).getByRole("button", { name: "Reset to saved description" }));
     expect(uploadsForJob.getByLabelText(offPageUpload)).toBeTruthy();
-    expect(uploadsForJob.getAllByText("For this Job")).toHaveLength(2);
+    expect(uploadsForJob.getAllByText("Attached")).toHaveLength(2);
     expect(within(jobDetails).getByRole("button", { name: "Edit upload selection" })).toBeTruthy();
     expect(uploadsForJob.queryByRole("button", { name: "Edit upload selection" })).toBeNull();
     const providersForSelectedJob = screen.getByRole("region", {
@@ -2324,7 +2323,7 @@ describe("ColumnWorkspace", () => {
     if (historicalProviderCard === null) {
       throw new Error("Missing historical Provider card for selected Job.");
     }
-    expect(within(historicalProviderCard).getByText("For this Job"))
+    expect(within(historicalProviderCard).getByText("Attached"))
       .toBeTruthy();
     const historicalMembership = within(historicalProviderCard).getByRole<HTMLInputElement>("checkbox");
     expect(historicalMembership.checked).toBe(true);

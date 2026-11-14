@@ -23,7 +23,7 @@ function Fixture({ noun, editing, disabled }) {
             onActivate: () => setNavigations(value => value + 1)
           } } : {})}
           choice={{ selected, editing, disabled, saving: false, unconfirmed: false,
-            noun, label: `Use this ${noun}`, onChange: next => {
+            label: `Use this ${noun}`, onChange: next => {
               setSelected(next); setChanges(value => value + 1);
             } }}>
           {membership => <>

@@ -10,9 +10,12 @@ it.each(["provider", "upload"])("uses the same %s checkbox for viewing, editing,
   const show = (selected: boolean, editing = false, disabled = false, saving = false) =>
     <dl><ColumnJobMembershipFact selected={selected} editing={editing} disabled={disabled}
       saving={saving} unconfirmed={false} label={`Use example ${noun} for this Job`}
-      noun={noun} onChange={onChange} /></dl>;
+      onChange={onChange} /></dl>;
   const view = render(show(false));
   const checkbox = () => screen.getByRole<HTMLInputElement>("checkbox");
+  expect(screen.getByRole("term").textContent).toBe("Attached");
+  expect(screen.queryByText(`Use this ${noun}`)).toBeNull();
+  expect(screen.getByRole("definition").textContent).toBe("");
   for (const selected of [false, true]) {
     view.rerender(show(selected));
     expect(checkbox().checked).toBe(selected);
@@ -37,7 +40,7 @@ it.each(["provider", "upload"])("does not present uncertain %s membership as an 
   const show = (selected: boolean | null, unconfirmed: boolean) =>
     <dl><ColumnJobMembershipFact selected={selected} editing disabled={false}
       saving={false} unconfirmed={unconfirmed} label={`Use example ${noun} for this Job`}
-      noun={noun} onChange={vi.fn()} /></dl>;
+      onChange={vi.fn()} /></dl>;
   const view = render(show(null, false));
   expect(screen.getByText("Unknown")).toBeTruthy();
   expect(screen.queryByRole("checkbox")).toBeNull();

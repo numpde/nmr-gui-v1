@@ -85,3 +85,12 @@ must measure actual boxes, not give the absent caption a fabricated text baselin
 The result summary no longer shares horizontal label columns with its reference.
 Remove that horizontal subgrid and its reference-specific narrow-width overrides;
 retain only the vertical layout that keeps reference controls outside navigation.
+
+
+Attachment membership row
+-------------------------
+Show Attached followed by the existing checkbox when a Job is selected, including
+read-only browsing. Hide the entire row when there is no selected Job. Do not
+hide it merely because editing ended. Remove For this Job and Use this upload /
+provider from the shared membership presentation. Preserve explicit uncertainty,
+save feedback, admission rules and the native checkbox selection path.
