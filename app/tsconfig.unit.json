@@ -4,7 +4,6 @@
     "allowImportingTsExtensions": true
   },
   "include": [
-    "../api-contract/**/*.json",
     "tests/e2e/molecule-structure-visual.test.mts",
     "src",
     "tests/unit/**/*.ts",

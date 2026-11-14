@@ -1,4 +1,4 @@
-"""Admit the staged API dependency and read its committed contracts."""
+"""Admit API source revisions for the disposable runtime fixture."""
 from __future__ import annotations
 
 import argparse
@@ -7,11 +7,6 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
 DEPENDENCY = "upstream/nmr-api"
-CONTRACTS = {
-    "nmr_api_public.v1.json": "nmr_api/public/openapi/openapi.v1.json",
-    "user_private_signing.v1.schema.json": "nmr_api/security/user_private_signing_schema/user_private_signing.v1.schema.json",
-    "user_private_signing.v2.schema.json": "nmr_api/security/user_private_signing_schema/user_private_signing.v2.schema.json",
-}
 
 
 def git(repository: Path, *arguments: str) -> bytes:
@@ -79,34 +74,12 @@ def select(root: Path = ROOT, expected: str | None = None) -> str:
     return commit
 
 
-def committed_file(repository: Path, commit: str, path: str) -> bytes:
-    return git(repository, "show", f"{commit}:{path}")
-
-
-def check(root: Path = ROOT, contracts: Path | None = None) -> str:
-    commit = select(root)
-    contracts = contracts if contracts is not None else root / "api-contract"
-    for local, remote in CONTRACTS.items():
-        snapshot = contracts / local
-        if snapshot.is_symlink() or not snapshot.is_file():
-            raise ValueError(f"API contract snapshot must be a regular nonsymlink file: {snapshot}.")
-        if snapshot.read_bytes() != committed_file(root / DEPENDENCY, commit, remote):
-            raise ValueError(
-                f"API contract snapshot {local} differs from staged API commit {commit}; "
-                "review the source and run make api-contract/update-from-api-repo to adopt it."
-            )
-    select(root, expected=commit)
-    return commit
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
-    parser.add_argument("--contracts", type=Path)
     commands = parser.add_subparsers(dest="command", required=True)
     selection = commands.add_parser("select")
     selection.add_argument("--expected")
-    commands.add_parser("check")
     candidate = commands.add_parser("candidate")
     candidate.add_argument("--repository", type=Path, required=True)
     candidate.add_argument("--revision", required=True)
@@ -117,8 +90,6 @@ def main() -> None:
             clean_checkout(arguments.repository, commit)
         elif arguments.command == "select":
             commit = select(arguments.root, arguments.expected)
-        else:
-            commit = check(arguments.root, arguments.contracts)
         print(commit)
     except (ValueError, OSError) as error:
         parser.exit(1, f"Cannot {arguments.command} API source: {error}\n")

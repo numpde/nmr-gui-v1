@@ -541,3 +541,30 @@ The exact dependency patch and runtime SVG admission guard connect those
 proofs. They prevent or reject the prohibited constructs whose browser behavior
 the controlled CSP probe establishes, while the visual lane proves that the
 admitted output remains usable. Neither test claims the other test's result.
+
+2026-11-14: Contract generation reads a selected filesystem root
+
+API_CONTRACT_ROOT is the sole configurable input location. Make defaults it to
+upstream/nmr-api/nmr_api and resolves an override before mounting it read-only.
+The shared contract reader owns the three relative file paths. It requires the
+root explicitly; neither it nor generation consults Git or falls back to copies.
+Any directory with the documented public/OpenAPI and signing-schema layout is
+supported, including one outside a repository. Tests and generation use the
+same reader and selected root.
+
+The root-level api-contract snapshots, their Git-bound refresh/publication lane,
+and its temporary workspaces are removed. The generated browser client remains
+committed. Its offline generator validates all inputs and derives all outputs
+before writing, and check mode detects missing, changed and obsolete outputs
+without writing. Generation refuses to change sources mounted by an active GUI;
+engine-inspection failure is still an error. A partial generated write is repaired
+by rerunning generation, then checking and reviewing the resulting client.
+
+API runtime fixture source admission is separate: it still requires its selected
+clean API checkout and revision. Choosing contract inputs does not select or
+admit runtime source. The submodule pin is unchanged by contract generation.
+
+The focused contract-input tests prove relocation without Git, paths with spaces,
+identical generated output, stale-output rejection, obsolete-output removal, and
+missing or incompatible inputs leaving existing output untouched. Existing
+model-admission and request/credential tests retain protocol compatibility checks.

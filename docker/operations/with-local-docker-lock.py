@@ -30,7 +30,7 @@ ENDPOINT_LOCK_FAMILIES = frozenset({
     "web-image",
     "web-runtime",
 })
-HOST_LOCK_FAMILIES = frozenset({"api-contract-update", "npm-deps-worktree"})
+HOST_LOCK_FAMILIES = frozenset({"npm-deps-worktree"})
 LOCK_FAMILIES = ENDPOINT_LOCK_FAMILIES | HOST_LOCK_FAMILIES
 MAX_TIMEOUT_SECONDS = 3600.0
 CONTEXT_NAME_CHARACTERS = frozenset(string.ascii_letters + string.digits + "_.-")

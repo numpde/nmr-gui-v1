@@ -73,13 +73,9 @@ RUNTIME_COMPOSE_WORKING_DIR = $(CURDIR)/docker/compose
 RUNTIME_WORKING_DIR = $(realpath $(RUNTIME_COMPOSE_WORKING_DIR))
 RUNTIME_OWNER_ENV = NMR_GUI_RUNTIME_WORKING_DIR=$(RUNTIME_WORKING_DIR)
 NMR_API_REPO = upstream/nmr-api
-NMR_API_PUBLIC_CONTRACT_ARTIFACT = nmr_api/public/openapi/openapi.v1.json
-NMR_API_SIGNING_CONTRACT_ARTIFACT = nmr_api/security/user_private_signing_schema/user_private_signing.v2.schema.json
-GUI_PUBLIC_CONTRACT_SNAPSHOT = api-contract/nmr_api_public.v1.json
-GUI_SIGNING_CONTRACT_SNAPSHOT = api-contract/user_private_signing.v2.schema.json
-NMR_API_LEGACY_SIGNING_CONTRACT_ARTIFACT = nmr_api/security/user_private_signing_schema/user_private_signing.v1.schema.json
-GUI_LEGACY_SIGNING_CONTRACT_SNAPSHOT = api-contract/user_private_signing.v1.schema.json
-API_CONTRACT_ARTIFACT_PUBLISHER = docker/operations/publish-api-contract-artifacts.sh
+# Contract inputs are plain files; callers may select any compatible directory.
+API_CONTRACT_ROOT = $(CURDIR)/upstream/nmr-api/nmr_api
+API_CONTRACT_ENV = API_CONTRACT_ROOT="$$(realpath -e -- "$(API_CONTRACT_ROOT)")"
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
 HOST_TOOLS_PYTHON := $(CURDIR)/.make/host-tools/bin/python
 # Recursive Make must not re-export a selector over an already pinned socket.

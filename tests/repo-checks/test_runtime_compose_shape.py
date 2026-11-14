@@ -415,7 +415,7 @@ class RuntimeComposeShapeTests(unittest.TestCase):
                 ) | (
                     {"/run/nmr-lifecycle/provider-signing.private.json", "/run/nmr-lifecycle/sign-request.js", "/run/nmr-lifecycle/user-invitation.txt"}
                     if scenario == "job" else {"/run/nmr-lifecycle/user-invitation.txt"}
-                    if scenario == "invitation" else {"/work/app/src", "/work/api-contract"}
+                    if scenario == "invitation" else {"/work/app/src", "/api-contract", "/work/app/scripts/api-contract-inputs.mjs"}
                 )
                 mounts = browser["volumes"]
                 self.assertEqual({mount["target"] for mount in mounts}, expected)

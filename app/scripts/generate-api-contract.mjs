@@ -1,5 +1,5 @@
 import { readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 
 import Ajv2020 from "ajv/dist/2020.js";
 import { _ } from "ajv/dist/compile/codegen/index.js";
@@ -11,6 +11,7 @@ import {
   buildApiContractModel,
   projectOpenApiForTypeGeneration
 } from "./api-contract-model.mjs";
+import { readApiContract } from "./api-contract-inputs.mjs";
 import { buildUserSigningContractModel } from "./user-signing-contract-model.mjs";
 import {
   renderOperation,
@@ -22,28 +23,15 @@ import {
   validatorModuleBasename
 } from "./render-api-contract.mjs";
 
-// Generate the checked-in browser contract from repository snapshots. The
-// check mode performs the same derivation without writing, so CI detects both
-// changed files and obsolete generated files.
-
+// Generate browser contract artifacts directly from API_CONTRACT_ROOT.
+// Check mode derives the same outputs without writing, including obsolete files.
 const options = parseOptions(process.argv.slice(2));
-const snapshotPath = resolve(options.snapshot ?? "../api-contract/nmr_api_public.v1.json");
 const outputDirectory = resolve(options.output ?? "src/generated/nmr-api");
 const checkOnly = options.check;
-
-const snapshotText = await readFile(snapshotPath, "utf8");
-const snapshot = JSON.parse(snapshotText);
+const snapshot = readApiContract("public");
 const model = buildApiContractModel(snapshot);
-const userSigningSnapshotPath = resolve(
-  dirname(snapshotPath),
-  "user_private_signing.v2.schema.json"
-);
-const userSigningModel = buildUserSigningContractModel(
-  JSON.parse(await readFile(userSigningSnapshotPath, "utf8"))
-);
-const legacyUserSigningModel = buildUserSigningContractModel(
-  JSON.parse(await readFile(resolve(dirname(snapshotPath), "user_private_signing.v1.schema.json"), "utf8"))
-);
+const userSigningModel = buildUserSigningContractModel(readApiContract("userSigningV2"));
+const legacyUserSigningModel = buildUserSigningContractModel(readApiContract("userSigningV1"));
 const generatedTypes = `${astToString(
   await openapiTS(projectOpenApiForTypeGeneration(snapshot), { alphabetize: true })
 ).trimEnd()}\n`;
@@ -220,19 +208,19 @@ async function replaceFile(path, contents) {
 }
 
 function parseOptions(arguments_) {
-  const options = { check: false, snapshot: undefined, output: undefined };
+  const options = { check: false, output: undefined };
   for (let index = 0; index < arguments_.length; index += 1) {
     const argument = arguments_[index];
     if (argument === "--check") {
       options.check = true;
       continue;
     }
-    if (argument === "--snapshot" || argument === "--output") {
+    if (argument === "--output") {
       const value = arguments_[index + 1];
       if (value === undefined || value.startsWith("--")) {
         throw new Error(`${argument} requires a path.`);
       }
-      const key = argument === "--snapshot" ? "snapshot" : "output";
+      const key = "output";
       if (options[key] !== undefined) throw new Error(`${argument} may be specified only once.`);
       options[key] = value;
       index += 1;

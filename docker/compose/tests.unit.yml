@@ -12,12 +12,13 @@ services:
       - ALL
     environment:
       HOME: /tmp/npm-home
+      API_CONTRACT_ROOT: /api-contract
       NMR_GUI_TEST_FILES: ${NMR_GUI_TEST_FILES?missing_NMR_GUI_TEST_FILES}
     command: ["npm", "run", "test:unit"]
     volumes:
       - type: bind
-        source: ../../app/scripts/run-tests.mjs
-        target: /app/scripts/run-tests.mjs
+        source: ../../app/scripts
+        target: /app/scripts
         read_only: true
         bind:
           create_host_path: false
@@ -70,7 +71,7 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: "${API_CONTRACT_SOURCE_DIR:?missing_API_CONTRACT_SOURCE_DIR}"
+        source: "${API_CONTRACT_ROOT:?missing_API_CONTRACT_ROOT}"
         target: /api-contract
         read_only: true
         bind:

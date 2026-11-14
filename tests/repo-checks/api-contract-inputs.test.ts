@@ -1,0 +1,104 @@
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, expect, it } from "vitest";
+
+import { apiContractFiles } from "../../scripts/api-contract-inputs.mjs";
+
+const workspaces: string[] = [];
+afterEach(() => {
+  for (const workspace of workspaces.splice(0)) rmSync(workspace, { recursive: true });
+});
+
+function contractDirectory() {
+  const workspace = mkdtempSync(join(tmpdir(), "GUI contracts "));
+  workspaces.push(workspace);
+  const root = join(workspace, "plain files");
+  for (const file of Object.values(apiContractFiles)) {
+    const target = join(root, file);
+    mkdirSync(dirname(target), { recursive: true });
+    copyFileSync(join(process.env.API_CONTRACT_ROOT!, file), target);
+  }
+  const output = join(workspace, "generated");
+  mkdirSync(output);
+  return { root, output };
+}
+
+function generate(root: string | undefined, output: string, check = false) {
+  const environment = { ...process.env };
+  if (root === undefined) delete environment.API_CONTRACT_ROOT;
+  else environment.API_CONTRACT_ROOT = root;
+  return spawnSync(process.execPath, [
+    "/app/scripts/generate-api-contract.mjs", "--output", output,
+    ...(check ? ["--check"] : [])
+  ], { env: environment, encoding: "utf8", timeout: 10_000 });
+}
+
+function artifacts(directory: string) {
+  return Object.fromEntries(readdirSync(directory).sort().map(name =>
+    [name, readFileSync(join(directory, name), "utf8")]
+  ));
+}
+
+it("generates identical artifacts from relocated plain contract files, including paths with spaces", () => {
+  const { root, output } = contractDirectory();
+  const result = generate(root, output);
+  expect(result.status, result.stderr).toBe(0);
+  expect(artifacts(output)).toEqual(artifacts("/app/src/generated/nmr-api"));
+  expect(generate(root, output, true).status).toBe(0);
+}, 20_000);
+
+it("detects changed inputs without writing and regenerates the complete owned output set", () => {
+  const { root, output } = contractDirectory();
+  expect(generate(root, output).status).toBe(0);
+  const before = artifacts(output);
+  const publicPath = join(root, apiContractFiles.public);
+  const document = JSON.parse(readFileSync(publicPath, "utf8"));
+  document.components.schemas.UploadDescription.maxLength += 1;
+  writeFileSync(publicPath, JSON.stringify(document));
+  const stale = generate(root, output, true);
+  expect(stale.status).not.toBe(0);
+  expect(stale.stderr).toContain("Generated API contract artifacts are stale");
+  expect(artifacts(output)).toEqual(before);
+  writeFileSync(join(output, "obsolete.ts"), "obsolete");
+  const updated = generate(root, output);
+  expect(updated.status, updated.stderr).toBe(0);
+  expect(artifacts(output)).not.toHaveProperty("obsolete.ts");
+  expect(artifacts(output)).not.toEqual(before);
+  expect(generate(root, output, true).status).toBe(0);
+}, 20_000);
+
+it("requires an explicit root instead of falling back to repository inputs", () => {
+  const { output } = contractDirectory();
+  const result = generate(undefined, output);
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain("API_CONTRACT_ROOT is required");
+  expect(readdirSync(output)).toEqual([]);
+});
+
+it.each(Object.entries(apiContractFiles))(
+  "rejects a missing %s input before changing generated files",
+  (_name, file) => {
+    const { root, output } = contractDirectory();
+    writeFileSync(join(output, "retained.ts"), "prior client");
+    rmSync(join(root, file));
+    const result = generate(root, output);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain(join(root, file));
+    expect(artifacts(output)).toEqual({ "retained.ts": "prior client" });
+  }
+);
+
+it.each(["userSigningV1", "userSigningV2"] as const)(
+  "validates the selected %s schema before changing generated files",
+  name => {
+    const { root, output } = contractDirectory();
+    writeFileSync(join(output, "retained.ts"), "prior client");
+    writeFileSync(join(root, apiContractFiles[name]), "{}");
+    const result = generate(root, output);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("incompatible with this client");
+    expect(artifacts(output)).toEqual({ "retained.ts": "prior client" });
+  }
+);

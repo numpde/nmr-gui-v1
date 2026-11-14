@@ -27,7 +27,7 @@ selected_docker_host="${DOCKER_HOST:?A pinned Docker endpoint is required}"
 # The API integration lane intentionally accepts only its named context.
 unset DOCKER_CONTEXT DOCKER_HOST DOCKER_TLS_VERIFY DOCKER_CERT_PATH
 production_changes="$(git -C "$repo_root" status --porcelain -- \
-  app api-contract docker/containers/shared docker/containers/web)"
+  app docker/containers/shared docker/containers/web)"
 if [ "$api_only" -eq 0 ] && [ -n "$production_changes" ]; then
   printf '%s\n' "The signed lifecycle requires committed GUI production inputs:" >&2
   printf '%s\n' "$production_changes" >&2
@@ -38,7 +38,7 @@ temporary=
 oneoff_receipts=
 api_helper_receipts=
 selected_docker_id=
-api_contract_admitted=0
+api_source_admitted=0
 authority="nmr.localhost:8443"
 origin="https://$authority"
 status=0
@@ -124,7 +124,7 @@ cleanup() {
     printf '%s\n' "Signed lifecycle one-off retirement is unconfirmed: $oneoff_receipts" >&2
     retired=0
   fi
-  if [ "$api_contract_admitted" -eq 1 ] && ! api_retired; then
+  if [ "$api_source_admitted" -eq 1 ] && ! api_retired; then
     printf '%s\n' "API helper retirement is unconfirmed: $api_helper_receipts" >&2
     retired=0
   fi
@@ -203,11 +203,11 @@ if [ -n "${NMR_API_CANDIDATE_REVISION:-}" ]; then
   api_commit="$(python3 -I -B "$repo_root/docker/operations/api-source.py" candidate --repository "$api_repo" --revision "$api_commit")"
   api_input=candidate
 else
-  api_commit="$(python3 -I -B "$repo_root/docker/operations/api-source.py" check)"
+  api_commit="$(python3 -I -B "$repo_root/docker/operations/api-source.py" select)"
   api_input=submodule
 fi
 selected_docker_id="$(DOCKER_HOST="$selected_docker_host" docker info --format '{{.ID}}')"
-api_contract_admitted=1
+api_source_admitted=1
 printf '%s\n' "GUI checkout $gui_commit; upstream API $api_input $api_commit"
 api_make run/build
 api_image="$(DOCKER_HOST="$selected_docker_host" docker image inspect "nmr-api-v1/run-api:git-$(printf '%s' "$api_commit" | cut -c1-12)" --format '{{.Id}}')"

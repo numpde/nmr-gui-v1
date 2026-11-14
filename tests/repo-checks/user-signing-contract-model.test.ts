@@ -4,12 +4,9 @@ import { describe, expect, it } from "vitest";
 
 function inspectModel(mutation = "") {
   const program = `
-    import { readFileSync } from "node:fs";
+    import { readApiContract } from "/repo/app/scripts/api-contract-inputs.mjs";
     import { buildUserSigningContractModel } from "/repo/app/scripts/user-signing-contract-model.mjs";
-    const document = JSON.parse(readFileSync(
-      "/repo/api-contract/user_private_signing.v2.schema.json",
-      "utf8"
-    ));
+    const document = readApiContract("userSigningV2");
     ${mutation}
     process.stdout.write(JSON.stringify(buildUserSigningContractModel(document)));
   `;

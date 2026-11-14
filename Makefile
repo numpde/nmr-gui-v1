@@ -60,7 +60,6 @@ help:
 		'  make tests/api-source/check                 Verify the pinned API source dependency.' \
 		'  make tests/depiction-references/update       Regenerate browser-rendered molecule images for review.' \
 		'  make tests/integration-runtime               Rehearse all edge-wizard lanes on Docker.' \
-		'  make api-contract/check-from-api-repo        Compare source documents with the staged upstream/nmr-api pin; this does not establish compatibility.' \
 		'  make api-contract/check-generated            Check generated client contract artifacts.' \
 		'  make runtime/compose/check                    Check rendered runtime Compose lanes.' \
 		'' \
@@ -68,7 +67,6 @@ help:
 		'  make host-tools/prepare                      Install pinned tooling for host output updates.' \
 		'  make docker/base-images/pull                 Pull pinned base images.' \
 		'  make npm-deps/update-package-lock            Refresh app/package-lock.json through the npm proxy.' \
-		'  make api-contract/update-from-api-repo       Deliberately update the pinned client dependency from the staged upstream/nmr-api pin for review.' \
 		'  make api-contract/generate                   Refresh generated client contract artifacts.' \
 		'  make npm-deps/image/build-from-package-lock  Build $(NPM_DEPS_IMAGE).' \
 		'  make tests/image-cleanup                     Check image cleanup and publication without Docker.' \

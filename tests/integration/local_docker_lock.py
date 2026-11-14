@@ -132,7 +132,7 @@ class LocalDockerLockTests(unittest.TestCase):
 
     def test_executes_while_holding_the_kernel_lock(self) -> None:
         for family in (
-            "api-contract-update",
+            "npm-deps-worktree",
             "dev-local-runtime",
             "dev-runtime",
             "dev-solo-runtime",
@@ -162,7 +162,7 @@ class LocalDockerLockTests(unittest.TestCase):
 
     def test_preserves_command_exit_and_signal_status(self) -> None:
         failed = self.run_locker(
-            "api-contract-update",
+            "npm-deps-worktree",
             "--",
             sys.executable,
             "-c",

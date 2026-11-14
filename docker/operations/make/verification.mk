@@ -63,7 +63,7 @@ runtime/compose/check:
 		NMR_SIGNED_JOB_LIFECYCLE_USER_CREDENTIAL="$$rendered_configs/user.json" \
 		NMR_SIGNED_JOB_LIFECYCLE_PROVIDER_CREDENTIAL="$$rendered_configs/provider.json" \
 		NMR_SIGNED_JOB_LIFECYCLE_SIGN_REQUEST_EXAMPLE="$$rendered_configs/sign-request.js" \
-		$(TESTS_BROWSER_ENV) $(DOCKER_COMPOSE) -p nmr-gui-signed-lifecycle-shape \
+		$(API_CONTRACT_ENV) $(TESTS_BROWSER_ENV) $(DOCKER_COMPOSE) -p nmr-gui-signed-lifecycle-shape \
 			-f docker/compose/tests.signed-job-lifecycle.yml \
 			-f "docker/compose/tests.signed-$$scenario-browser.yml" \
 			config --format json >"$$rendered_configs/signed-$$scenario.json"; \
@@ -87,9 +87,8 @@ tests/unit: guard-npm-deps-build-fingerprint-valid
 
 _tests/unit:
 	@$(ENSURE_NPM_DEPS_IMAGE); \
-	API_CONTRACT_SOURCE_DIR="$(CURDIR)/api-contract" \
 	API_CONTRACT_GENERATED_DIR="$(CURDIR)/app/src/generated/nmr-api" \
-		$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests
+		$(API_CONTRACT_ENV) $(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests
 
 tests/repo-checks: guard-reviewed-top-level runtime/compose/check api-contract/check-generated guard-npm-deps-build-fingerprint-valid
 	@tests/integration/test-api-contract-mount-guard.sh
@@ -111,15 +110,14 @@ messages/inventory: guard-npm-deps-build-fingerprint-valid
 
 _messages/inventory:
 	@$(ENSURE_NPM_DEPS_IMAGE); \
-	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks \
+	$(DOCKER_BASE_IMAGE_ENV) $(API_CONTRACT_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks \
 		node tests/repo-checks/user-message-inventory.mjs
 
 _tests/repo-checks:
 	python3 -I -B tests/integration/api-source-import-proof.py
-	bash tests/integration/test-api-contract-update-workspace.sh
 	@$(ENSURE_NPM_DEPS_IMAGE); \
-	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks; \
-	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps python-policy-tests
+	$(DOCKER_BASE_IMAGE_ENV) $(API_CONTRACT_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks; \
+	$(DOCKER_BASE_IMAGE_ENV) $(API_CONTRACT_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps python-policy-tests
 
 tests/browser: guard-molecule-reference-receipt
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/browser)
@@ -139,7 +137,7 @@ tests/signed-job-lifecycle:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/signed-job-lifecycle)
 
 tests/api-source/check:
-	python3 -I -B docker/operations/api-source.py check
+	python3 -I -B docker/operations/api-source.py select
 
 tests/signed-upload-lifecycle:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/signed-upload-lifecycle)
@@ -158,6 +156,7 @@ _tests/signed-job-lifecycle _tests/signed-upload-lifecycle _tests/signed-invitat
 	@test "$(SIGNED_LIFECYCLE_SCENARIO)" != invitations || test -n "$$NMR_API_CANDIDATE_REVISION" || { echo 'Native Project invitation qualification requires CANDIDATE_API_REVISION=<commit>.' >&2; exit 2; }
 	$(MAKE) --no-print-directory _web/image/build-from-source
 	@$(ENSURE_NPM_DEPS_IMAGE); \
+	$(API_CONTRACT_ENV) \
 	DOCKER_BASE_IMAGE_PLAYWRIGHT='$(DOCKER_BASE_IMAGE_PLAYWRIGHT)' \
 	BROWSER_TESTS_IMAGE='$(BROWSER_TESTS_IMAGE)' \
 	NPM_DEPS_IMAGE='$(NPM_DEPS_IMAGE)' \

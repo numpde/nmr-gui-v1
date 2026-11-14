@@ -42,6 +42,7 @@ run_make() {
     NMR_GUI_DEV_HOST_PORT=0 \
     make --no-print-directory \
       HOST_TOOLS_PYTHON="$host_tools_python" \
+      API_CONTRACT_ROOT="$API_CONTRACT_ROOT" \
       DEV_COMPOSE_PROJECT="$dev_project" \
       DEV_LOCAL_COMPOSE_PROJECT="$dev_local_project" \
       DEV_SOLO_COMPOSE_PROJECT="$solo_project" \
@@ -178,22 +179,13 @@ rehearsal_workspace="$(trap '' INT TERM; mktemp -d)"
 git clone --quiet --no-hardlinks --no-recurse-submodules "$repo_root" "$rehearsal_workspace/gui"
 repo_root="$rehearsal_workspace/gui"
 cd "$repo_root"
-api_repo="$rehearsal_workspace/api-source"
-mkdir -p \
-  "$api_repo/nmr_api/public/openapi" \
-  "$api_repo/nmr_api/security/user_private_signing_schema"
-cp api-contract/nmr_api_public.v1.json \
-  "$api_repo/nmr_api/public/openapi/openapi.v1.json"
-cp api-contract/user_private_signing.v1.schema.json \
-  "$api_repo/nmr_api/security/user_private_signing_schema/user_private_signing.v1.schema.json"
-cp api-contract/user_private_signing.v2.schema.json \
-  "$api_repo/nmr_api/security/user_private_signing_schema/user_private_signing.v2.schema.json"
-git -C "$api_repo" init --quiet --initial-branch=main
-git -C "$api_repo" add -- nmr_api
-git -C "$api_repo" \
-  -c user.name=nmr-gui-runtime-rehearsal \
-  -c user.email=nmr-gui-runtime-rehearsal@example.invalid \
-  commit --quiet -m 'Provide API contract fixture'
+# Contract generation accepts a plain directory, independently of API source.
+api_repo="$rehearsal_workspace/contracts"
+mkdir -p "$api_repo/public/openapi" "$api_repo/security/user_private_signing_schema"
+cp "$API_CONTRACT_ROOT/public/openapi/openapi.v1.json" "$api_repo/public/openapi/"
+cp "$API_CONTRACT_ROOT/security/user_private_signing_schema/"*.json \
+  "$api_repo/security/user_private_signing_schema/"
+API_CONTRACT_ROOT="$api_repo"
 
 # Inspection failure is not project absence: teardown must never claim success
 # when it cannot establish what the selected daemon owns.
@@ -225,47 +217,18 @@ DOCKER_CONTEXT="$context" docker network create "$network" >/dev/null
 # Exercise both cold convergence and already-running convergence.
 NMR_TOPOLOGY=dev-local run_make integration/dev-local/up
 NMR_TOPOLOGY=dev-local run_make integration/dev-local/status
-# A no-op refresh preserves the directory; a changed refresh cannot replace it
-# while this Vite process still uses the mounted source graph.
-snapshot_identity="$(stat -c '%d:%i' api-contract)"
-# Explicit contract maintenance reads the staged gitlink, not a sibling override.
-rmdir "$repo_root/upstream/nmr-api"
-mv "$api_repo" "$repo_root/upstream/nmr-api"
-api_repo="$repo_root/upstream/nmr-api"
-git add -- upstream/nmr-api
-run_make api-contract/update-from-api-repo
-[ "$(stat -c '%d:%i' api-contract)" = "$snapshot_identity" ]
+# Generation cannot replace client sources beneath this running Vite consumer.
 mounted_consumer="$(DOCKER_CONTEXT="$context" docker ps --quiet \
   --filter "label=com.docker.compose.project=$dev_local_project" \
   --filter 'label=com.docker.compose.service=dev')"
 [ -n "$mounted_consumer" ]
-# Whitespace changes the admitted artifact bytes without changing the schema.
-fixture_signing="$api_repo/nmr_api/security/user_private_signing_schema/user_private_signing.v2.schema.json"
-printf '\n' >>"$fixture_signing"
-git -C "$api_repo" add --all
-git -C "$api_repo" -c user.name=nmr-gui-runtime-rehearsal \
-  -c user.email=nmr-gui-runtime-rehearsal@example.invalid \
-  commit --quiet -m 'Change the contract fixture bytes'
-git add -- upstream/nmr-api
-if run_make api-contract/update-from-api-repo >"$rehearsal_workspace/blocked-refresh.log" 2>&1; then
-  printf '%s\n' 'Changed snapshot refresh succeeded while Vite still had the directory mounted.' >&2
+if run_make api-contract/generate >"$rehearsal_workspace/blocked-refresh.log" 2>&1; then
+  printf '%s\n' 'Contract generation succeeded while Vite still had the source directory mounted.' >&2
   exit 1
 fi
-grep -q 'API contract refresh.*active containers' \
-  "$rehearsal_workspace/blocked-refresh.log"
+grep -q 'API contract generation.*active containers' "$rehearsal_workspace/blocked-refresh.log"
 grep -Fq "$mounted_consumer" "$rehearsal_workspace/blocked-refresh.log"
-[ "$(stat -c '%d:%i' api-contract)" = "$snapshot_identity" ]
-git diff --exit-code -- api-contract
-cp api-contract/user_private_signing.v2.schema.json "$fixture_signing"
-git -C "$api_repo" add "$fixture_signing"
-git -C "$api_repo" -c user.name=nmr-gui-runtime-rehearsal \
-  -c user.email=nmr-gui-runtime-rehearsal@example.invalid \
-  commit --quiet -m 'Restore the contract fixture bytes'
-# The remaining runtime lanes require a clean GUI checkout, without API source.
-git restore --staged --source=HEAD -- upstream/nmr-api
-rm -rf "$api_repo"
-mkdir "$api_repo"
-api_repo=""
+git diff --exit-code -- app/src/generated/nmr-api
 NMR_TOPOLOGY=dev-local run_make integration/dev-local/up
 NMR_TOPOLOGY=dev-local run_make integration/dev-local/status
 run_make integration/dev-local/down

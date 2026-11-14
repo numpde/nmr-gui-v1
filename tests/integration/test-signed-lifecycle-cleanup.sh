@@ -38,7 +38,7 @@ for scenario in success down-fails residual network-replaced api-success api-dow
     repo_root=$REPO_ROOT; temporary=$WORKSPACE; docker_context=nmr-app
     selected_docker_host=unix:///selected.sock
     oneoff_receipts=$WORKSPACE/receipts; api_helper_receipts=$WORKSPACE/api-receipts
-    api_contract_admitted=1
+    api_source_admitted=1
     browser_project=browser-test; api_project=api-test; network=test-network
     status=0; browser_cleanup_required=1; api_cleanup_required=0
     [[ $SCENARIO != down-fails && $SCENARIO != residual && $SCENARIO != api-* ]] || api_cleanup_required=1

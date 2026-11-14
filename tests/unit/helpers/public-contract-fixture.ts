@@ -1,5 +1,8 @@
-import snapshot from "../../../../api-contract/nmr_api_public.v1.json";
+import { readApiContract } from "../../../scripts/api-contract-inputs.mjs";
+
 import type { ApiMethod, ApiOperation } from "../../../src/api/public-operation-contract";
+
+const snapshot = readApiContract("public");
 
 type JsonObject = Record<string, unknown>;
 

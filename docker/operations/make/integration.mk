@@ -140,7 +140,7 @@ define DOWN_OWNED_PROJECT
 endef
 
 tests/integration-runtime:
-	tests/integration/rehearse-runtime.sh
+	$(API_CONTRACT_ENV) tests/integration/rehearse-runtime.sh
 
 integration/dev-local/check:
 	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_CHECK_TIMEOUT),_integration/dev-local/check,)

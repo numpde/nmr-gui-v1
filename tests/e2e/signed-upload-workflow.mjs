@@ -1,3 +1,4 @@
+import { readApiContract } from "../../app/scripts/api-contract-inputs.mjs";
 /** Shared signed Upload operations and assertions; no browser APIs or transport responses are replaced here. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -180,7 +181,7 @@ export async function qualifyUploadDescription(page, origin, uploadRef, descript
   };
   page.on("request", countInvalidSave);
   try {
-    const contract = JSON.parse(await readFile("/work/api-contract/nmr_api_public.v1.json", "utf8"));
+    const contract = readApiContract("public");
     const { maxLength } = contract.components.schemas.UploadDescription;
     assert.ok(Number.isSafeInteger(maxLength) && maxLength >= 0, "The Upload description fixture needs the published length bound.");
     // Browsers can remove NUL during text entry; oversized text reaches validation in both engines.

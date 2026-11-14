@@ -1,6 +1,7 @@
 services:
   browser:
     environment:
+      API_CONTRACT_ROOT: /api-contract
       NMR_SIGNED_JOB_LIFECYCLE_USER_CREDENTIAL: /run/nmr-lifecycle/user-signing.private.json
     volumes:
       - type: bind
@@ -16,8 +17,14 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: ../../api-contract
-        target: /work/api-contract
+        source: "${API_CONTRACT_ROOT:?missing_API_CONTRACT_ROOT}"
+        target: /api-contract
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/scripts/api-contract-inputs.mjs
+        target: /work/app/scripts/api-contract-inputs.mjs
         read_only: true
         bind:
           create_host_path: false

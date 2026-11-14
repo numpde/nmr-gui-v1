@@ -15,6 +15,7 @@ services:
     mem_limit: 512m
     environment:
       HOME: /tmp/npm-home
+      API_CONTRACT_ROOT: /api-contract
     command: ["npm", "run", "generate:api-contract"]
     volumes:
       - type: bind
@@ -30,7 +31,7 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: "${API_CONTRACT_SOURCE_DIR:?missing_API_CONTRACT_SOURCE_DIR}"
+        source: "${API_CONTRACT_ROOT:?missing_API_CONTRACT_ROOT}"
         target: /api-contract
         read_only: true
         bind:

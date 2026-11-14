@@ -32,17 +32,38 @@ production operation use the edge integration described by `make help`.
 
 ## API source
 
-`upstream/nmr-api` is a private Git submodule shared by signed integration tests
-and deliberate contract updates. Authorized developers initialize it with:
+Contract generation and contract-aware checks read files directly from
+`API_CONTRACT_ROOT`. Its default is `upstream/nmr-api/nmr_api`, supplied by the
+private API submodule. Authorized developers can initialize that checkout with:
 
 ```sh
 git submodule update --init -- upstream/nmr-api
 ```
 
-Ordinary GUI builds and public checks use the committed API snapshots and
-generated client. They do not require access to the API repository. The adopted
-API revision is recorded by the submodule commit; updates to that pin and its
-client artifacts are reviewed together.
+The input can instead be any directory containing these files; Git metadata is
+not required:
+
+```text
+public/openapi/openapi.v1.json
+security/user_private_signing_schema/user_private_signing.v1.schema.json
+security/user_private_signing_schema/user_private_signing.v2.schema.json
+```
+
+Select the same root with a Make command-line assignment for generation and
+subsequent checks/builds:
+
+```sh
+make api-contract/generate DOCKER_CONTEXT=my-context API_CONTRACT_ROOT=/path/to/contracts
+make tests DOCKER_CONTEXT=my-context API_CONTRACT_ROOT=/path/to/contracts
+```
+
+The GUI commits the generated client in `app/src/generated/nmr-api/`, without
+keeping another copy of its JSON inputs. Generation runs offline with read-only
+inputs and writes only generated client files; it refuses to change sources
+mounted by a running GUI. Check mode verifies the generated client against the
+selected input without writing. Runtime images contain only the generated
+client. Signed integration tests separately require an admitted API source
+checkout; selecting contract files does not select that runtime revision.
 
 ## Checks
 
