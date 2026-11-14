@@ -54,8 +54,9 @@ async function measure(page) {
       const label = card.querySelector(`[data-alignment-label="${key}"]`);
       const value = card.querySelector(`[data-alignment-value="${key}"]`);
       const text = key === "reference" ? leading : value;
-      return { key, label: rect(label), value: rect(value), labelBaseline: baseline(label),
-        labelX: firstCharacter(label).getBoundingClientRect().left,
+      const graphical = label.querySelector("[data-reference-label] svg") !== null;
+      return { key, label: rect(label), value: rect(value), labelBaseline: graphical ? null : baseline(label),
+        labelX: graphical ? rect(label).x : firstCharacter(label).getBoundingClientRect().left,
         textX: firstCharacter(text).getBoundingClientRect().left, valueBaseline: baseline(text) };
     });
     const style = getComputedStyle(leading);
@@ -105,7 +106,7 @@ function assertRows(metrics) {
   for (const row of metrics.rows) {
     aligned(row.textX, updated.textX, `${row.key}: shared value column`);
     if (metrics.gridColumns === 2) {
-      aligned(row.valueBaseline, row.labelBaseline, `${row.key}: first text baseline`);
+      if (row.labelBaseline !== null) aligned(row.valueBaseline, row.labelBaseline, `${row.key}: first text baseline`);
     } else {
       aligned(row.textX, row.labelX, `${row.key}: stacked left edge`);
       assert.ok(row.value.y >= row.label.bottom - TOLERANCE, `${row.key}: value follows its label`);
@@ -159,6 +160,11 @@ for (const browserType of workspaceBrowsers) {
               await t.test("shared symbol alignment contract", () => assertSymbolAligned(
                 page.locator(".status-display > span").last(), page.locator(".status-display svg path")
               ));
+              if (metrics.gridColumns === 2) {
+                await t.test("reference arrow shares the first-line symbol alignment contract", () => assertSymbolAligned(
+                  page.locator(".opaque-identifier-value__leading"), page.locator("[data-reference-label] svg path")
+                ));
+              }
             });
           }
         }

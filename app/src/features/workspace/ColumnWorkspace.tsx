@@ -1,3 +1,4 @@
+import { ReferenceLabel } from "../../ui/ReferenceLabel";
 import { ResourceRefreshButton } from "./ResourceRefreshButton";
 import { workspaceMemberId } from "./workspace-member-id";
 import { ColumnUploadSubmissionCard } from "./ColumnUploadSubmissionCard";
@@ -906,7 +907,7 @@ function ColumnWorkspaceControls({
             >
               {!hasVisibleDescription ? null : (
                 <DetailFacts>
-                  <dt>{METADATA_LABELS.reference}</dt>
+                  <dt><ReferenceLabel /></dt>
                   <dd>
                     <ColumnOpaqueIdentifier
                       value={project.projectRef}
@@ -985,7 +986,7 @@ function ColumnWorkspaceControls({
               heading={<strong>{analysisKind.name}</strong>}
             >
               <DetailFacts>
-                <dt>{METADATA_LABELS.reference}</dt>
+                <dt><ReferenceLabel /></dt>
                 <dd>
                   <ColumnOpaqueIdentifier
                     value={analysisKind.analysisKindRef}
@@ -1057,14 +1058,14 @@ function ColumnWorkspaceControls({
             >
               {membership => <>
                 {card.provider === undefined && !providerSelection.visible ? null : <DetailFacts>
+                  {card.provider === undefined ? null : <>
+                    <dt><ReferenceLabel /></dt>
+                    <dd><ColumnOpaqueIdentifier value={card.providerRef} label={REFERENCE_LABELS.provider} /></dd>
+                  </>}
                   <dt>{METADATA_LABELS.lastHello}</dt>
                   <dd>{card.provider === undefined ? <StatusDisplay mark="unknown" label={LOCAL_STATE_LABELS.unknown}
                     title="Provider details are not in the loaded directory." /> : <StatusDisplay mark="success"
                       label={<RelativeTime timestamp={card.provider.lastHelloAt} />} />}</dd>
-                  {card.provider === undefined ? null : <>
-                    <dt>{METADATA_LABELS.reference}</dt>
-                    <dd><ColumnOpaqueIdentifier value={card.providerRef} label={REFERENCE_LABELS.provider} /></dd>
-                  </>}
                   {providerSelection.visible ? membership : null}
                 </DetailFacts>}
                 {card.provider === undefined ? null : <ProgressiveText format="markdown"

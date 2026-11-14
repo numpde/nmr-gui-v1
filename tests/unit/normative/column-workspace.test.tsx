@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { cardFactLabel, cardReferenceOrderViolations } from "../helpers/card-reference-order";
 import { createProjectUsageController } from "../../../src/features/workspace/project-usage-controller";
 import { refreshResource } from "../helpers/refreshable-resource";
 import { act, cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
@@ -591,6 +592,7 @@ describe("ColumnWorkspace", () => {
       name: "New Job description"
     }).value).toBe("Retained draft");
     retainedView.rerender(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
+    expect.soft(cardReferenceOrderViolations(retainedView.container)).toEqual([]);
     expect(screen.queryByRole("button", { name: "Select Job submission" })).toBeNull();
     retainedView.unmount();
 
@@ -1150,9 +1152,7 @@ describe("ColumnWorkspace", () => {
     if (selectionProviderCard === null) {
       throw new Error("Missing Provider card.");
     }
-    expect(within(selectionProviderCard).getAllByRole("term").map((term) =>
-      term.textContent
-    )).toContain("For this Job");
+    expect(within(selectionProviderCard).getAllByRole("term").map(cardFactLabel)).toContain("For this Job");
     expect(within(selectionProviderCard).getByText("Use this provider"))
       .toBeTruthy();
     fireEvent.click(within(selectionProviderCard).getByText("Reference provider", { exact: true }));
@@ -1209,9 +1209,7 @@ describe("ColumnWorkspace", () => {
     const selectedJobCard = within(jobDetails).getByText("Reference job")
       .closest("article");
     if (selectedJobCard === null) throw new Error("Missing selected Job card.");
-    expect(within(selectedJobCard).getAllByRole("term").map((term) =>
-      term.textContent
-    )).toEqual(["State", "Analysis", "Reference", "Created"]);
+    expect(within(selectedJobCard).getAllByRole("term").map(cardFactLabel)).toEqual(["Reference", "State", "Analysis", "Created"]);
     expect(within(jobDetails).getByText("Reference analysis input")).toBeTruthy();
     const retainedRefreshSnapshot = {
       ...snapshot,
@@ -1315,9 +1313,7 @@ describe("ColumnWorkspace", () => {
       .toBe(additionalJobDetails.id);
     expect(additionalJobDetails.compareDocumentPosition(lessJobDetails) &
       Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-    expect(within(additionalJobDetails).getAllByRole("term").map((term) =>
-      term.textContent
-    )).toEqual([
+    expect(within(additionalJobDetails).getAllByRole("term").map(cardFactLabel)).toEqual([
       "Project",
       "Submitter",
       "Operation",

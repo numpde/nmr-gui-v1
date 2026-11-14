@@ -41,3 +41,23 @@ Plain-text wrapping remains unchanged. Apply this in ReadOnlyJobInput so both
 the workspace and standalone result viewer receive the same presentation.
 The result viewer's existing preview bounds and nonprinting-character handling
 remain in force; sharing formatting does not share those result-specific policies.
+
+Reference-first metadata and right-arrow captions accepted
+----------------------------------------------------------
+Rule: if a card has its own reference, put it first among its metadata facts.
+This is an ordering rule, not a requirement to invent references for forms or
+supporting panels. References already used as headings need no duplicate row.
+
+Move the reference ahead of analysis/state, provider/size, execution details or
+other metadata as applicable. Result summaries already positioned the reference
+visually above provider/size via CSS; their metadata DOM order now agrees.
+Keep result-reference controls outside the result navigation link.
+
+Replace the visible Reference caption with a right-arrow SVG. Retain Reference
+as its accessible name. ReferenceLabel owns the caption and uses the existing
+cap-aligned symbol primitive, avoiding dependence on font glyph coverage.
+
+The generic lightweight checker recognizes the semantic reference marker rather
+than the displayed word or arrow. It checks across a card's fact lists and checks
+nested cards independently. Existing rendered workspace, upload-detail and result
+viewer fixtures exercise the rule; cards without a reference are allowed.

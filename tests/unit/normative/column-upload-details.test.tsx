@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { cardReferenceOrderViolations } from "../helpers/card-reference-order";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { ColumnUploadDetails } from "../../../src/features/workspace/ColumnUploadDetails";
@@ -23,9 +24,10 @@ it("keeps the description primary, metadata grouped, and deletion outside the su
   render(<ColumnUploadDetails state={{ status: "success", target, upload }} identityColorKey={1}
     description={<textarea aria-label="Upload description" defaultValue="Spectra" />}
     actions={<button>Delete Upload</button>} />);
+  expect.soft(cardReferenceOrderViolations(document.body)).toEqual([]);
   const summary = screen.getByRole("article");
   expect(summary.querySelector(".detail-summary__content")?.firstElementChild).toBe(screen.getByRole("textbox"));
-  expect(screen.getByText("Reference").closest("dl")).toBeTruthy();
+  expect(screen.getByRole("img", { name: "Reference" }).closest("dl")).toBeTruthy();
   expect(screen.getByText("Created by").closest("section")?.hidden).toBe(true);
   expect(summary.contains(screen.getByRole("button", { name: "Delete Upload" }))).toBe(false);
 });

@@ -1,3 +1,4 @@
+import { ReferenceLabel } from "../../ui/ReferenceLabel";
 import type { ReactNode } from "react";
 import type { SelectedUploadState } from "./selected-upload-state";
 import { DetailSummary } from "../../ui/DetailSummary";
@@ -21,8 +22,8 @@ export function ColumnUploadDetails({ state, identityColorKey, actions, descript
       description={description}
       facts={<>
         <DetailFacts>
+          <dt><ReferenceLabel /></dt><dd><ColumnOpaqueIdentifier value={state.target.uploadRef} label={REFERENCE_LABELS.upload} /></dd>
           <dt>{METADATA_LABELS.size}</dt><dd>{formatByteCount(state.upload.byteLength)}</dd>
-          <dt>{METADATA_LABELS.reference}</dt><dd><ColumnOpaqueIdentifier value={state.target.uploadRef} label={REFERENCE_LABELS.upload} /></dd>
           <dt>{METADATA_LABELS.created}</dt><dd><RelativeTime timestamp={state.upload.createdAt} /></dd>
           <dt>{UPLOAD_LABELS.finalized}</dt><dd>{state.upload.finalizedAt === null ? UPLOAD_LABELS.notFinalized : <RelativeTime timestamp={state.upload.finalizedAt} />}</dd>
         </DetailFacts>

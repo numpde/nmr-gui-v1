@@ -1,3 +1,4 @@
+import { ReferenceLabel } from "../../ui/ReferenceLabel";
 import { PROVIDER_CONDITION_CATALOG } from "../../api/provider-condition-catalog";
 import type {
   ExecutionAttemptListItem
@@ -42,6 +43,13 @@ export function ColumnExecutionAttempt({
           <strong><StatusDisplay {...stateDisplay(attempt.state)} /></strong>
         </DetailCardHeader>
         <DetailFacts>
+          <dt><ReferenceLabel /></dt>
+          <dd>
+            <ColumnOpaqueIdentifier
+              value={attempt.executionAttemptRef}
+              label="Execution attempt reference"
+            />
+          </dd>
           <dt>{RESOURCE_LABELS.provider}</dt>
           <dd>
             <ColumnOpaqueIdentifier
@@ -89,13 +97,6 @@ export function ColumnExecutionAttempt({
           <dd><RelativeTime timestamp={attempt.updatedAt} /></dd>
           <dt>{METADATA_LABELS.started}</dt>
           <dd><RelativeTime timestamp={attempt.startedAt} /></dd>
-          <dt>{METADATA_LABELS.reference}</dt>
-          <dd>
-            <ColumnOpaqueIdentifier
-              value={attempt.executionAttemptRef}
-              label="Execution attempt reference"
-            />
-          </dd>
         </DetailFacts>
       </DetailCardContent>
     </DetailCard>

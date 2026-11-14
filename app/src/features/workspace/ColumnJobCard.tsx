@@ -1,3 +1,4 @@
+import { ReferenceLabel } from "../../ui/ReferenceLabel";
 import type { JobListItem } from "../../api/job-list";
 import {
   StatusIcon,
@@ -16,7 +17,7 @@ import type {
   JobCreatePanelMode,
   JobCreatePanelModel
 } from "./job-create-panel-model";
-import { METADATA_LABELS, REFERENCE_LABELS, RESOURCE_LABELS } from "../../ui/resource-presentation";
+import { REFERENCE_LABELS, RESOURCE_LABELS } from "../../ui/resource-presentation";
 import { LOCAL_STATE_LABELS } from "../../ui/state-display";
 
 type JobCardSource =
@@ -82,19 +83,19 @@ export function ColumnJobCard({
     )}
   >
     <DetailFacts>
+      <dt><ReferenceLabel /></dt>
+      <dd>{content.reference.kind === "missing"
+        ? <MissingJobCardFact label={content.reference.label} />
+        : <ColumnOpaqueIdentifier
+            value={content.reference.value}
+            label={content.reference.label}
+          />}</dd>
       <dt>{RESOURCE_LABELS.analysis}</dt>
       <dd>{content.analysisKindRef === null
         ? <MissingJobCardFact label="Analysis kind not selected" />
         : <ColumnOpaqueIdentifier
             value={content.analysisKindRef}
             label={REFERENCE_LABELS.analysisKind}
-          />}</dd>
-      <dt>{METADATA_LABELS.reference}</dt>
-      <dd>{content.reference.kind === "missing"
-        ? <MissingJobCardFact label={content.reference.label} />
-        : <ColumnOpaqueIdentifier
-            value={content.reference.value}
-            label={content.reference.label}
           />}</dd>
     </DetailFacts>
   </InteractiveCard>;

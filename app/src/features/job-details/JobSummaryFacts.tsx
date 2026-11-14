@@ -1,3 +1,4 @@
+import { ReferenceLabel } from "../../ui/ReferenceLabel";
 import type { JobSnapshot } from "../../api/job-snapshot";
 import { DetailFacts } from "../../ui/DetailFacts";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
@@ -18,6 +19,14 @@ export function JobSummaryFacts({
 }>) {
   return (
     <DetailFacts>
+      <dt><ReferenceLabel /></dt>
+      <dd>
+        <OpaqueIdentifier
+          value={facts.jobRef}
+          label={REFERENCE_LABELS.job}
+          copy="always"
+        />
+      </dd>
       <dt>{METADATA_LABELS.state}</dt>
       <dd><StatusDisplay {...jobStateDisplay(facts.state)} /></dd>
       <dt>{RESOURCE_LABELS.analysis}</dt>
@@ -25,14 +34,6 @@ export function JobSummaryFacts({
         <OpaqueIdentifier
           value={facts.analysisKindRef}
           label={REFERENCE_LABELS.analysisKind}
-          copy="always"
-        />
-      </dd>
-      <dt>{METADATA_LABELS.reference}</dt>
-      <dd>
-        <OpaqueIdentifier
-          value={facts.jobRef}
-          label={REFERENCE_LABELS.job}
           copy="always"
         />
       </dd>

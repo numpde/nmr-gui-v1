@@ -1,3 +1,4 @@
+import { ReferenceLabel } from "../../ui/ReferenceLabel";
 import type { CSSProperties, ReactNode } from "react";
 
 import type { AnalysisResultRef } from "../../api/analysis-result-ref";
@@ -54,6 +55,11 @@ export function ResultDetails({
     }`}
     style={style}
   >
+    {mode === "summary" ? (
+      <DetailFactList className="result-details__reference-fact">
+        <ResultReferenceFactRow reference={reference} label={REFERENCE_LABELS.result} />
+      </DetailFactList>
+    ) : null}
     {href === undefined ? (
       <DetailCardContent className="result-details__summary">
         {summary}
@@ -69,11 +75,6 @@ export function ResultDetails({
         aria-label={`Open Result ${reference}`}
       >{summary}</a>
     )}
-    {mode === "summary" ? (
-      <DetailFactList className="result-details__reference-fact">
-        <ResultReferenceFactRow reference={reference} label={REFERENCE_LABELS.result} />
-      </DetailFactList>
-    ) : null}
     {facts === undefined ? null : (
       <InlineDisclosure
         label="Additional Result details"
@@ -128,7 +129,7 @@ function ResultReferenceFactRow({
   label?: string;
 }>) {
   return <>
-    <dt>{METADATA_LABELS.reference}</dt>
+    <dt><ReferenceLabel /></dt>
     <dd>
       <OpaqueIdentifier
         value={reference}

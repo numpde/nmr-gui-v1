@@ -1,3 +1,4 @@
+import { ReferenceLabel } from "../../ui/ReferenceLabel";
 import { workspaceMemberId } from "./workspace-member-id";
 import { DetailCardMetadata } from "../../ui/DetailCardMetadata";
 import { JobMembershipCard } from "./JobMembershipCard";
@@ -84,7 +85,7 @@ export function ColumnUploads({ filter = () => true, state, scope, commands, job
             ? <DetailCardMetadata>Not in the loaded list</DetailCardMetadata> : null}
           <DetailFacts>
             {descriptionFor(upload.uploadRef).trim() === "" ? null : <>
-              <dt>{METADATA_LABELS.reference}</dt><dd><ColumnOpaqueIdentifier value={upload.uploadRef} label={REFERENCE_LABELS.upload} /></dd>
+              <dt><ReferenceLabel /></dt><dd><ColumnOpaqueIdentifier value={upload.uploadRef} label={REFERENCE_LABELS.upload} /></dd>
             </>}
             <dt>{METADATA_LABELS.size}</dt><dd>{formatByteCount(displayed.byteLength)}</dd>
             <dt>{UPLOAD_LABELS.finalized}</dt><dd>{displayed.finalizedAt === null ? UPLOAD_LABELS.notFinalized : <RelativeTime timestamp={displayed.finalizedAt} />}</dd>

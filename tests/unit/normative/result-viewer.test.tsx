@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { cardFactLabel, cardReferenceOrderViolations } from "../helpers/card-reference-order";
 import {
   cleanup,
   fireEvent,
@@ -93,10 +94,9 @@ describe("ResultViewer", () => {
       name: "Job details"
     });
     const jobCard = within(jobDetails).getByRole("article");
+    expect.soft(cardReferenceOrderViolations(document.body)).toEqual([]);
     expect(within(jobDetails).getByText("Test Job")).toBeTruthy();
-    expect(within(jobDetails).getAllByRole("term").map((term) =>
-      term.textContent
-    )).toEqual(["State", "Analysis", "Reference", "Created"]);
+    expect(within(jobDetails).getAllByRole("term").map(cardFactLabel)).toEqual(["Reference", "State", "Analysis", "Created"]);
     expect(within(jobDetails).getByText("Open")).toBeTruthy();
     const reveal = within(jobDetails).getByRole("button", { name: "Show more of Additional Job details" });
     fireEvent.click(reveal);
@@ -105,9 +105,7 @@ describe("ResultViewer", () => {
     const additionalJobDetails = within(jobDetails).getByRole("region", {
       name: "Additional Job details"
     });
-    expect(within(additionalJobDetails).getAllByRole("term").map((term) =>
-      term.textContent
-    )).toEqual([
+    expect(within(additionalJobDetails).getAllByRole("term").map(cardFactLabel)).toEqual([
       "Project",
       "Submitter",
       "Operation",
@@ -180,9 +178,7 @@ describe("ResultViewer", () => {
     await user.click(within(resultDetails).getByRole("button", { name: "Copy provider reference" }));
     expect(writeText).toHaveBeenLastCalledWith(RESULT_PROVIDER_REF);
     expect(within(resultDetails).getByText("5 bytes")).toBeTruthy();
-    expect(within(resultDetails).getAllByRole("term").map((term) =>
-      term.textContent
-    )).toEqual([
+    expect(within(resultDetails).getAllByRole("term").map(cardFactLabel)).toEqual([
       "Reference",
       "Provider",
       "Size",

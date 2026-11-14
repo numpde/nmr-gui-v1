@@ -91,9 +91,9 @@ for (const browserType of workspaceBrowsers) {
       });
       await t.test("double click on a fact label selects its word and activates only once", async () => {
         await reset();
-        const label = card.locator("dt").getByText("Reference", { exact: true });
+        const label = card.locator("dt").getByText("Size", { exact: true });
         await label.dblclick();
-        assert.equal(await selection(), "Reference");
+        assert.equal(await selection(), "Size");
         assert.equal(await activations(), "1");
       });
       await t.test("double click on card background activates only once", async () => {
