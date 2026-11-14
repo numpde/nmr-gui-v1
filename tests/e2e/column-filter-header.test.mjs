@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
+import { workspaceBrowsers } from "./workspace-browsers.mjs";
+
+for (const browserType of workspaceBrowsers) {
+  test(`${browserType.name()}: column filters expand inside a stable header and release it on blur`, { timeout: 30_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+      await seedRecentlySeenWelcome(page);
+      await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
+      for (const id of ["uploads", "jobs"]) {
+        const column = page.locator(`[data-workspace-column="${id}"]`);
+        const input = column.getByRole("combobox");
+        for (const width of [256, 320, 520]) {
+          await page.locator(".column-workspace").evaluate((element, value) => {
+            element.style.setProperty("--column-workspace-column-width", `${value}px`);
+          }, width);
+          await input.blur();
+          const before = await geometry(column);
+          assert(before.filter.left >= before.heading.right, `filter follows the column heading: ${JSON.stringify(before)}`);
+          assert(before.filter.right <= before.actions.left, `filter precedes the control buttons: ${JSON.stringify(before)}`);
+          assert(before.filter.scrollWidth <= before.filter.width + 1, "the compact filter fits its header track");
+          await input.focus();
+          const focused = await geometry(column);
+          assert(Math.abs(focused.filter.left - focused.header.left - focused.padding) < 1, "focused filter starts at the header content edge");
+          assert(Math.abs(focused.filter.right - focused.header.right + focused.padding) < 1, "focused filter fills the header content width");
+          assert.equal(focused.header.height, before.header.height, "focus does not resize the header");
+          assert.equal(focused.body.top, before.body.top, "focus does not move the collection");
+          await input.fill("spectrum");
+          await input.blur();
+          const populated = await geometry(column);
+          assert(populated.filter.scrollWidth <= populated.filter.width + 1, "a populated compact filter fits with its clear action");
+          await input.focus();
+          await column.getByRole("button", { name: `Clear ${id} filter` }).click();
+          assert.equal(await input.evaluate(element => element === document.activeElement), true, "clearing retains the input's focus");
+          assert.equal(await input.inputValue(), "", "the pointer clear action clears the query");
+          assert.equal((await geometry(column)).filter.width, focused.filter.width, "clearing retains the expanded header");
+          await input.blur();
+          const restored = await geometry(column);
+          assert.equal(restored.filter.width, before.filter.width, "blur restores the compact filter");
+        }
+      }
+      const jobs = page.locator('[data-workspace-column="jobs"]');
+      const input = jobs.getByRole("combobox");
+      await input.fill("spectrum");
+      await input.press("Tab");
+      assert.equal(await jobs.getByRole("button", { name: "Add job" }).evaluate(element => element === document.activeElement), true,
+        "Tab reaches the next action and collapses the filter before that action receives visible focus");
+      const action = await jobs.getByRole("button", { name: "Add job" }).boundingBox();
+      const filter = await jobs.locator(".column-workspace__filter").boundingBox();
+      assert(filter.x + filter.width <= action.x, "the focused action is not covered by the filter");
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
+async function geometry(column) {
+  return column.evaluate(element => {
+    const header = element.querySelector(".column-workspace__header");
+    const filter = header.querySelector(".column-workspace__filter");
+    const rect = node => node.getBoundingClientRect().toJSON();
+    return { header: rect(header), heading: rect(header.querySelector(".column-workspace__heading")),
+      filter: { ...rect(filter), scrollWidth: filter.scrollWidth }, actions: rect(header.querySelector(".column-workspace__actions")),
+      body: rect(element.querySelector(".column-workspace__body")), padding: Number.parseFloat(getComputedStyle(header).paddingInlineStart) };
+  });
+}

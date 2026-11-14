@@ -1492,12 +1492,12 @@ function WorkspaceColumn({
             tooltipId={tooltipId}
           />
         </div>
+        {filter === undefined ? null : <div className="column-workspace__filter">{filter}</div>}
         {actions === undefined ? null : (
           <div className="column-workspace__actions">
             <FeatureErrorBoundary label={`${title} controls`}>{actions}</FeatureErrorBoundary>
           </div>
         )}
-        {filter === undefined ? null : <div className="column-workspace__filter">{filter}</div>}
       </header>
       <div className="column-workspace__body">
         <FeatureErrorBoundary label={title}>{children}</FeatureErrorBoundary>

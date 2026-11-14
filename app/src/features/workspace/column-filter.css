@@ -1,10 +1,17 @@
 .column-workspace__filter {
-  grid-column: 1 / -1;
   min-width: 0;
+}
+
+.column-workspace__filter:focus-within {
+  position: absolute;
+  inset: 1rem 0.7rem 0;
+  z-index: 1;
 }
 
 .column-filter {
   display: flex;
+  box-sizing: border-box;
+  height: var(--column-control-size);
   min-width: 0;
   border: 1px solid var(--color-secondary-br);
   border-radius: 0.35rem;
@@ -20,7 +27,7 @@
   flex: 1;
   width: 0;
   min-width: 0;
-  padding: 0.45rem 0.55rem;
+  padding: 0.15rem 0.55rem;
   border: 0;
   outline: 0;
   color: inherit;
@@ -32,7 +39,7 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 2.4rem;
+  width: var(--column-control-size);
   padding: 0;
   border: 0;
   background: transparent;

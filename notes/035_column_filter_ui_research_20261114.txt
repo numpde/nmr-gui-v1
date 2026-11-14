@@ -135,3 +135,49 @@ preservation checks. The blank Uploads popup was reproduced and its correction
 verified in the shared Chromium window, including aria-expanded=false. Populated
 suggestions are covered by rendered jsdom tests; the final suggestion slice was
 not qualified with a populated live browser or a full multi-browser rerun.
+
+Header placement and focus expansion follow-up
+-----------------------------------------------
+The requested placement is one header row: column heading, filter, action
+buttons, in the same DOM and visual order. Focusing the filter expands that
+same control across the header content area. CSS focus-within retains the
+expanded area while clearing returns focus to the input. The heading and actions
+stay mounted; no form or selection changes merely because the field receives
+focus. The header keeps its height and the collection below it keeps its
+position. There is no width animation or additional focus-management state.
+
+This expansion is a product choice, not a pattern mandated by an accessibility
+standard. WAI On Focus permits content changes that do not change context, but
+warns against unexpected navigation, moving focus, or significant rearrangement.
+Focus Order requires a meaningful navigation sequence; Focus Not Obscured
+requires the focused component to remain visible. Those constraints support
+expanding the existing input in place while retaining native focus behavior.
+
+https://www.w3.org/WAI/WCAG22/Understanding/on-focus.html
+https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html
+https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html
+
+The expanded filter covers the heading and action area while it owns focus.
+Base UI treats the input as the composite control's Tab stop; its clear and
+dropdown buttons have tabindex=-1. Clicking Clear retains focus in the input.
+Tabbing forward from the input reaches the next enabled header action;
+the field then collapses before that action is shown with focus. Shift-Tab and
+ordinary blur also collapse it. Actions remain in the normal keyboard sequence,
+rather than being made hidden or inert. Pointer users leave the field by
+clicking elsewhere before using an action that it covers. Escape retains the
+combobox's ordinary behavior; it does not forcibly blur the input or clear the
+query just to collapse the header. Existing list-navigation focus remains owned
+by Base UI. No conditional supporting text was introduced.
+
+tests/e2e/column-filter-header.test.mjs checks the actual Workspace headers at
+the supported 256px minimum column width, default 320px and wider 520px. It
+asserts placement, populated compact fit, full focused width, stable header and
+body geometry, input focus after clearing, blur restoration and visible Tab arrival at
+the next enabled action. Rendered results are recorded with the implementation
+commit; these assertions are not a claim of manual screen-reader qualification.
+
+Rendered header proof: the corrected test passes in Chromium and Firefox at
+all three widths. Initial tests exposed an existing two-column CSS selector
+overriding the new filtered-header rule; that selector now applies only to
+headers without a filter. The Clear-button test follows Base UI's native focus
+behavior rather than adding an extra Tab stop to satisfy the test.
