@@ -21,7 +21,7 @@ function FilteredCollection({ count, suggestions }) {
     reference: `reference:sha256:${index.toString(16).padStart(64, "0")}`
   }));
   return <div className="column-workspace-root" style={{ fontFamily: "Arial, sans-serif", width: 360 }}>
-    <ColumnFilter label="records" value={filter.value} onChange={filter.onChange} suggestions={suggestions} />
+    <ColumnFilter value={filter.value} onChange={filter.onChange} suggestions={suggestions} />
     <div className="column-workspace__content">
       {items.filter(item => filter.matches([item.title, item.reference])).map(item =>
         <InteractiveCard key={item.id} heading={item.title} activation={{

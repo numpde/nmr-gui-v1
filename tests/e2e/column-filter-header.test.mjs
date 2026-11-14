@@ -35,7 +35,7 @@ for (const browserType of workspaceBrowsers) {
           assert.equal(await input.inputValue(), "spectrum", "Escape keeps the filter query");
           const populated = await geometry(column);
           assert(populated.filter.scrollWidth <= populated.filter.width + 1, "a populated compact filter fits with its clear action");
-          await column.getByRole("button", { name: `Clear ${id} filter` }).click();
+          await column.getByRole("button", { name: "Clear filter" }).click();
           assert.equal(await input.inputValue(), "");
           assert.equal(await input.evaluate(element => element === document.activeElement), false,
             "clearing a blurred filter must not focus it");
@@ -43,7 +43,7 @@ for (const browserType of workspaceBrowsers) {
             "clearing a blurred filter keeps the header compact");
           await input.focus();
           await input.fill("spectrum");
-          await column.getByRole("button", { name: `Clear ${id} filter` }).click();
+          await column.getByRole("button", { name: "Clear filter" }).click();
           assert.equal(await input.evaluate(element => element === document.activeElement), true, "clearing retains the input's focus");
           assert.equal(await input.inputValue(), "", "the pointer clear action clears the query");
           assert.equal((await geometry(column)).filter.width, focused.filter.width, "clearing retains the expanded header");
@@ -65,7 +65,7 @@ for (const browserType of workspaceBrowsers) {
         const fixture = await import("/tests/e2e/fixtures/opaque-identifier.tsx");
         fixture.showFilteredCollection(1, ["nmr", "other"]);
       });
-      const suggestedInput = page.getByRole("combobox", { name: "Filter records" });
+      const suggestedInput = page.getByRole("combobox", { name: "Filter" });
       await suggestedInput.fill("nm");
       await page.getByRole("option", { name: "nmr" }).waitFor();
       await suggestedInput.press("Escape");
@@ -83,8 +83,8 @@ for (const browserType of workspaceBrowsers) {
           const fixture = await import("/tests/e2e/fixtures/opaque-identifier.tsx");
           fixture.showFilteredCollection(1, ["nmr", "other"]);
         });
-        const field = page.getByRole("combobox", { name: "Filter records" });
-        const trigger = page.locator('button[aria-label="Choose records filter"]');
+        const field = page.getByRole("combobox", { name: "Filter" });
+        const trigger = page.locator('button[aria-label="Show suggestions"]');
         await field.fill(method === "already typed" ? "nmr" : "nm");
         await page.getByRole("option", { name: "nmr" }).waitFor();
         if (method === "keyboard") { await field.press("ArrowDown"); await field.press("Enter"); }

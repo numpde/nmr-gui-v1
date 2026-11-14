@@ -20,13 +20,13 @@ test("generic column filter restores 60 identifier-rich cards without fitting th
     const session = await page.context().newCDPSession(page);
     await session.send("Performance.enable");
     const beforeNarrow = await metrics(session);
-    await page.getByRole("combobox", { name: "Filter records" }).fill("only-match");
+    await page.getByRole("combobox", { name: "Filter" }).fill("only-match");
     await settle(page);
     assert.equal(await page.locator("article").count(), 1);
     const beforeClear = await metrics(session);
     const elapsed = await page.evaluate(async () => {
       const start = performance.now();
-      document.querySelector('[aria-label="Clear records filter"]').click();
+      document.querySelector('[aria-label="Clear filter"]').click();
       // Do not reward moving visible fitting past the timer. Wait until every
       // identifier in the viewport is fitted before the final paint opportunity.
       await new Promise(resolve => {

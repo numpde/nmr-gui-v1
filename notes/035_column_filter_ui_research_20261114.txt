@@ -8,9 +8,9 @@ The control, query lifecycle, matching and suggestion behavior have one owner;
 each column supplies its own searchable fields. Only these two columns expose
 the filter for now. Filters apply to already loaded records and known retained
 Upload cards; they do not search the server or fetch additional pages. The fixed
-"Filter …" placeholder names the collection; the user requested removing
-"loaded" from both the placeholder and accessible name. Existing continuation
-controls remain available, and filtering still applies locally to known records.
+"Filter" placeholder is shared without column-specific wording; the labelled
+column section supplies its context. Existing continuation controls remain
+available, and filtering still applies locally to known records.
 
 Typing and choosing a suggestion have identical substring-matching semantics.
 Matching trims the query and ignores case. Jobs offers discovered analysis kinds
@@ -321,3 +321,15 @@ acceptance, refocus suppression, first-edit recovery and hiding after no-match
 input in Chromium and Firefox. The generic repo contract also requires absence
 of the trigger for unavailable suggestions. No conditional explanatory text or
 disabled dropdown placeholder was added.
+
+Generic hint and control names
+------------------------------
+The user requested only "Filter" as the hint, with no column-specific logic.
+ColumnFilter now owns the fixed placeholder and accessible name "Filter", and
+its controls are "Clear filter" and "Show suggestions". The label prop and all
+caller-only label plumbing are removed. Jobs and Uploads remain the owners of
+their displayed fields and suggestions; their existing labelled sections provide
+navigation context without changing the shared control's strings or behavior.
+Tests that address both filters scope through those existing Jobs and Uploads
+regions, while single-control fixtures use the same generic names as production.
+The filter state, acceptance, popup, Escape and clear-focus paths are unchanged.

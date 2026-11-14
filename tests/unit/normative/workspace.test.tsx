@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseJobCreateBody, JOB_CREATE_RESPONSE_SCHEMA_ID } from "../../../src/api/job-create";
@@ -92,8 +92,10 @@ describe("current Workspace composition", () => {
     await user.click(screen.getByRole("button", { name: "Add job" }));
     fireEvent.change(screen.getByLabelText("New Job description"), { target: { value: "Keep my draft" } });
     const reads = ports.runJobList.mock.calls.length;
-    const jobInput = screen.getByRole<HTMLInputElement>("combobox", { name: "Filter jobs" });
-    const uploadInput = screen.getByRole<HTMLInputElement>("combobox", { name: "Filter uploads" });
+    const jobs = within(screen.getByRole("region", { name: "Jobs" }));
+    const uploads = within(screen.getByRole("region", { name: "Uploads" }));
+    const jobInput = jobs.getByRole<HTMLInputElement>("combobox", { name: "Filter" });
+    const uploadInput = uploads.getByRole<HTMLInputElement>("combobox", { name: "Filter" });
     fireEvent.change(uploadInput, { target: { value: "spectrum" } });
     fireEvent.change(jobInput, { target: { value: "does-not-match" } });
     expect(screen.queryByRole("button", { name: `Select ${job.description}` })).toBeNull();
@@ -101,7 +103,7 @@ describe("current Workspace composition", () => {
     expect(view.current.snapshot.jobScoped.selectedJob?.target.selection).toBe(job.jobRef);
     expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "New Job description" }).value).toBe("Keep my draft");
     expect(uploadInput.value).toBe("spectrum");
-    fireEvent.click(screen.getByRole("button", { name: "Clear jobs filter" }));
+    fireEvent.click(jobs.getByRole("button", { name: "Clear filter" }));
     expect(screen.getByRole("button", { name: `Select ${job.description}` })).toBeDefined();
     expect(ports.runJobList).toHaveBeenCalledTimes(reads);
   });

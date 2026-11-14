@@ -41,7 +41,7 @@ function suggestionImports(source: string): string[] {
 
 function Example({ suggestions }: { suggestions?: readonly string[] }) {
   const [value, onChange] = useState("");
-  return createElement(ColumnFilter, { label: "records", value, onChange,
+  return createElement(ColumnFilter, { value, onChange,
     ...(suggestions === undefined ? {} : { suggestions }) });
 }
 
@@ -86,7 +86,7 @@ describe("dynamic suggestion dropdown contract", () => {
     expect(input.value).toBe("missing");
     expect(input.getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByRole("listbox")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Choose records filter" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show suggestions" })).toBeNull();
   });
 
   it("opens matching choices and closes when their source becomes empty", async () => {

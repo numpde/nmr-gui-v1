@@ -8,21 +8,27 @@ import { columnFilterMatches, useColumnFilter } from "../../../src/features/work
 afterEach(cleanup);
 
 describe("column filtering", () => {
+  it("uses one fixed hint and control vocabulary without column-specific props", () => {
+    render(<ColumnFilter value="" onChange={() => {}} suggestions={["alpha"]} />);
+    const input = screen.getByRole<HTMLInputElement>("combobox", { name: "Filter" });
+    expect(input.placeholder).toBe("Filter");
+    expect(screen.getByRole("button", { name: "Show suggestions" })).toBeDefined();
+  });
   it.each(["pointer", "keyboard", "already typed"])("hides chosen suggestions until editing after %s selection", async method => {
     const user = userEvent.setup();
     function Example() {
       const filter = useColumnFilter("project");
-      return <ColumnFilter label="records" value={filter.value} onChange={filter.onChange} suggestions={["alpha", "alpine", "beta"]} />;
+      return <ColumnFilter value={filter.value} onChange={filter.onChange} suggestions={["alpha", "alpine", "beta"]} />;
     }
     render(<Example />);
     const input = screen.getByRole<HTMLInputElement>("combobox");
     await user.type(input, method === "already typed" ? "alpha" : "alp");
     const option = await screen.findByRole("option", { name: "alpha" });
-    expect(document.querySelector('button[aria-label="Choose records filter"]')).not.toBeNull();
+    expect(document.querySelector('button[aria-label="Show suggestions"]')).not.toBeNull();
     if (method === "keyboard") await user.keyboard("{ArrowDown}{Enter}");
     else fireEvent.click(option);
     expect(input.value).toBe("alpha");
-    expect(document.querySelector('button[aria-label="Choose records filter"]')).toBeNull();
+    expect(document.querySelector('button[aria-label="Show suggestions"]')).toBeNull();
     expect(screen.queryByRole("listbox")).toBeNull();
     await user.keyboard("{Escape}");
     await user.click(input);
@@ -30,43 +36,43 @@ describe("column filtering", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
     await user.keyboard("{End}{Backspace}");
     expect(input.value).toBe("alph");
-    expect(document.querySelector('button[aria-label="Choose records filter"]')).not.toBeNull();
+    expect(document.querySelector('button[aria-label="Show suggestions"]')).not.toBeNull();
     expect(await screen.findByRole("option", { name: "alpha" })).toBeDefined();
     await user.type(input, "a");
-    expect(document.querySelector('button[aria-label="Choose records filter"]')).not.toBeNull();
+    expect(document.querySelector('button[aria-label="Show suggestions"]')).not.toBeNull();
   });
 
   it("hides the trigger with no matches and restores it when matching text returns", async () => {
     const user = userEvent.setup();
     function Example() {
       const filter = useColumnFilter("project");
-      return <ColumnFilter label="records" value={filter.value} onChange={filter.onChange} suggestions={["alpha", "beta"]} />;
+      return <ColumnFilter value={filter.value} onChange={filter.onChange} suggestions={["alpha", "beta"]} />;
     }
     render(<Example />);
     const input = screen.getByRole<HTMLInputElement>("combobox");
     await user.type(input, "missing");
-    expect(document.querySelector('button[aria-label="Choose records filter"]')).toBeNull();
+    expect(document.querySelector('button[aria-label="Show suggestions"]')).toBeNull();
     expect(screen.queryByRole("listbox")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Clear records filter" }));
+    await user.click(screen.getByRole("button", { name: "Clear filter" }));
     expect(input.value).toBe("");
-    expect(document.querySelector('button[aria-label="Choose records filter"]')).not.toBeNull();
+    expect(document.querySelector('button[aria-label="Show suggestions"]')).not.toBeNull();
   });
   it("clears without taking focus from another control, and retains focus when already active", async () => {
     const user = userEvent.setup();
     function Example() {
       const filter = useColumnFilter("project");
-      return <><button>Other control</button><ColumnFilter label="records" value={filter.value} onChange={filter.onChange} /></>;
+      return <><button>Other control</button><ColumnFilter value={filter.value} onChange={filter.onChange} /></>;
     }
     render(<Example />);
     const input = screen.getByRole<HTMLInputElement>("combobox");
     await user.type(input, "sample");
     await user.click(screen.getByRole("button", { name: "Other control" }));
     const outside = document.activeElement;
-    await user.click(screen.getByRole("button", { name: "Clear records filter" }));
+    await user.click(screen.getByRole("button", { name: "Clear filter" }));
     expect(input.value).toBe("");
     expect(document.activeElement).toBe(outside);
     await user.type(input, "sample");
-    await user.click(screen.getByRole("button", { name: "Clear records filter" }));
+    await user.click(screen.getByRole("button", { name: "Clear filter" }));
     expect(input.value).toBe("");
     expect(document.activeElement).toBe(input);
   });
@@ -74,7 +80,7 @@ describe("column filtering", () => {
     const user = userEvent.setup();
     function Example() {
       const filter = useColumnFilter("project");
-      return <ColumnFilter label="jobs" value={filter.value} onChange={filter.onChange} suggestions={["nmr", "other"]} />;
+      return <ColumnFilter value={filter.value} onChange={filter.onChange} suggestions={["nmr", "other"]} />;
     }
     render(<Example />);
     const input = screen.getByRole<HTMLInputElement>("combobox");
@@ -88,7 +94,7 @@ describe("column filtering", () => {
     await user.keyboard("{Escape}");
     expect(document.activeElement).not.toBe(input);
     expect(input.value).toBe("nm");
-    await user.click(screen.getByRole("button", { name: "Choose jobs filter" }));
+    await user.click(screen.getByRole("button", { name: "Show suggestions" }));
     await screen.findByRole("option", { name: "nmr" });
     await user.keyboard("{ArrowDown}{Enter}");
     expect(input.value).toBe("nmr");
@@ -98,7 +104,7 @@ describe("column filtering", () => {
     const user = userEvent.setup();
     function Example() {
       const filter = useColumnFilter("project");
-      return <ColumnFilter label="uploads" value={filter.value} onChange={filter.onChange} />;
+      return <ColumnFilter value={filter.value} onChange={filter.onChange} />;
     }
     render(<Example />);
     const input = screen.getByRole<HTMLInputElement>("combobox");
@@ -110,7 +116,7 @@ describe("column filtering", () => {
   it.each([undefined, []])("has no empty popup when suggestions are %s", suggestions => {
     function Example() {
       const filter = useColumnFilter("project");
-      return <ColumnFilter label="uploads" value={filter.value} onChange={filter.onChange}
+      return <ColumnFilter value={filter.value} onChange={filter.onChange}
         {...(suggestions === undefined ? {} : { suggestions })} />;
     }
     render(<Example />);
@@ -144,19 +150,19 @@ describe("column filtering", () => {
   it("uses identical matching for typed and selected text without adding commentary", async () => {
     function Example() {
       const filter = useColumnFilter("project");
-      return <><ColumnFilter label="jobs" value={filter.value} onChange={filter.onChange} suggestions={["nmr", "other"]} />
+      return <><ColumnFilter value={filter.value} onChange={filter.onChange} suggestions={["nmr", "other"]} />
         <output>{String(filter.matches(["nmr-extension"]))}</output></>;
     }
     const { container } = render(<Example />);
-    const input = screen.getByRole<HTMLInputElement>("combobox", { name: "Filter jobs" });
+    const input = screen.getByRole<HTMLInputElement>("combobox", { name: "Filter" });
     fireEvent.change(input, { target: { value: "nmr" } });
     expect(screen.getByRole("status").textContent).toBe("true");
     const before = container.textContent;
-    fireEvent.click(screen.getByRole("button", { name: "Choose jobs filter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show suggestions" }));
     fireEvent.click(await screen.findByRole("option", { name: "nmr" }));
     await waitFor(() => expect(input.value).toBe("nmr"));
     expect(container.textContent).toBe(before);
-    fireEvent.click(screen.getByRole("button", { name: "Clear jobs filter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear filter" }));
     expect(input.value).toBe("");
   });
 });

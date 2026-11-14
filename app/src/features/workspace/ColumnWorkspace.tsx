@@ -1098,7 +1098,7 @@ function ColumnWorkspaceControls({
           />
         </div>
       </WorkspaceColumn>
-      <WorkspaceColumn id="uploads" filter={<ColumnFilter label="uploads" value={uploadFilter.value} onChange={uploadFilter.onChange} />} actions={<>
+      <WorkspaceColumn id="uploads" filter={<ColumnFilter value={uploadFilter.value} onChange={uploadFilter.onChange} />} actions={<>
         <SymbolButton label="Add upload" symbol="+" busy={false}
           disabled={uploadFormOpen || uploadTransferActive || uploadDeletionIsActive(snapshot.uploadDeletion) || projectScope === undefined || snapshot.signingReadiness !== "ready"}
           onClick={() => { setUploadDraftScope(projectScope); setUploadFormOpen(true); setUploadDetailsTarget("creation"); revealRelevantColumn("upload-draft-opened"); }} />
@@ -1176,7 +1176,7 @@ function ColumnWorkspaceControls({
       </WorkspaceColumn>
       <WorkspaceColumn
         id="jobs"
-        filter={<ColumnFilter label="jobs" value={jobFilter.value} suggestions={jobFilterKinds} onChange={jobFilter.onChange} />}
+        filter={<ColumnFilter value={jobFilter.value} suggestions={jobFilterKinds} onChange={jobFilter.onChange} />}
         actions={(
           <>
             <SymbolButton

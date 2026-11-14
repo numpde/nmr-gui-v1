@@ -3,10 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { columnFilterMatches } from "./use-column-filter";
 import "./column-filter.css";
 
-export function ColumnFilter({ value, suggestions, label, onChange }: Readonly<{
+export function ColumnFilter({ value, suggestions, onChange }: Readonly<{
   value: string;
   suggestions?: readonly string[];
-  label: string;
   onChange: (value: string) => void;
 }>) {
   const [acceptedSuggestion, setAcceptedSuggestion] = useState<string>();
@@ -22,8 +21,8 @@ export function ColumnFilter({ value, suggestions, label, onChange }: Readonly<{
     }}
     open={hasSuggestions && open} onOpenChange={setOpen}>
     <Autocomplete.InputGroup className="column-filter">
-      <Autocomplete.Input ref={input} className="column-filter__input" aria-label={`Filter ${label}`}
-        placeholder={`Filter ${label}`} autoComplete="off" spellCheck={false}
+      <Autocomplete.Input ref={input} className="column-filter__input" aria-label="Filter"
+        placeholder="Filter" autoComplete="off" spellCheck={false}
         onKeyDown={event => {
           if (event.key !== "Escape" || (hasSuggestions && open)) return;
           // Escape dismisses the list first, then exits the field without
@@ -33,7 +32,7 @@ export function ColumnFilter({ value, suggestions, label, onChange }: Readonly<{
           event.stopPropagation();
           event.currentTarget.blur();
         }} />
-      <Autocomplete.Clear className="column-filter__clear" aria-label={`Clear ${label} filter`}
+      <Autocomplete.Clear className="column-filter__clear" aria-label="Clear filter"
         onClick={event => {
           if (document.activeElement === input.current) return;
           // Clearing a compact filter must not activate the field. Base UI's
@@ -47,7 +46,7 @@ export function ColumnFilter({ value, suggestions, label, onChange }: Readonly<{
           <path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" />
         </svg>
       </Autocomplete.Clear>
-      {!hasSuggestions ? null : <Autocomplete.Trigger className="column-filter__trigger" aria-label={`Choose ${label} filter`}>
+      {!hasSuggestions ? null : <Autocomplete.Trigger className="column-filter__trigger" aria-label="Show suggestions">
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
           <path d="m3 6 5 5 5-5" stroke="currentColor" strokeWidth="1.5" />
         </svg>
