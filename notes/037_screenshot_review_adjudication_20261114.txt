@@ -1,0 +1,24 @@
+Screenshot review adjudication — 2026-11-14
+==========================================
+
+Floating toolbar: reserved-space proposal rejected
+-------------------------------------------------
+The user rejected the recommendation to give the bottom-left toolbar reserved
+space outside the scrolling list. Keep the floating placement.
+
+The toolbar disappears when buttons underneath would be obstructed. The existing
+overlap detector also protects links, inputs and other controls. Its hidden state
+removes pointer interception; keyboard-visible focus keeps the toolbar available.
+The owners are app/src/ui/use-tray-overlap.ts and
+app/src/ui/preference-controls.css, connected by PreferenceControlDock.tsx.
+
+The screenshots show the toolbar overlapping parts of card titles. That visible
+text overlap alone does not establish that underlying controls are obstructed:
+a still image cannot show the toolbar's conditional hiding behavior. The reviews
+in ui-review/20261114-1852/output are independent screenshot critiques, not
+approved implementation work. Their reserved-space recommendation is not adopted.
+
+Any future claim that this toolbar blocks an action must identify the affected
+control and verify the live overlap/hiding behavior. Do not reserve permanent
+layout space merely to eliminate overlap visible in a screenshot. This decision
+does not approve or reject the other review recommendations.
