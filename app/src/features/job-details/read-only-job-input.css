@@ -6,3 +6,14 @@
   font-size: inherit;
   white-space: pre-wrap;
 }
+
+.read-only-job-input--json {
+  overflow: auto;
+  overflow-wrap: normal;
+  white-space: pre;
+}
+
+.read-only-job-input--json:focus-visible {
+  outline: 3px solid var(--color-button-focus);
+  outline-offset: 2px;
+}

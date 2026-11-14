@@ -22,3 +22,22 @@ Any future claim that this toolbar blocks an action must identify the affected
 control and verify the live overlap/hiding behavior. Do not reserve permanent
 layout space merely to eliminate overlap visible in a screenshot. This decision
 does not approve or reject the other review recommendations.
+
+Job input: automatic JSON formatting accepted
+---------------------------------------------
+Most job inputs are plain text. The screenshot sample is not evidence that all
+inputs should use a JSON presentation. Automatically detect JSON: show indented
+JSON when detected; otherwise show the original text unchanged. Do not add a
+format selector, tabs or an opt-in action.
+
+Check JSON syntax and reuse the token-preserving formatting used for results,
+rather than parse/stringify serialization that could round numbers or rewrite
+escapes. Duplicate keys remain present; formatting does not admit the input as
+a protocol document or interpret its values. This is display formatting only;
+stored and submitted input is unchanged.
+
+JSON preserves indentation and scrolls horizontally rather than breaking keys.
+Plain-text wrapping remains unchanged. Apply this in ReadOnlyJobInput so both
+the workspace and standalone result viewer receive the same presentation.
+The result viewer's existing preview bounds and nonprinting-character handling
+remain in force; sharing formatting does not share those result-specific policies.

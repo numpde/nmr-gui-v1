@@ -1,3 +1,4 @@
+import { formattedJsonChunks } from "../../../ui/formatted-json-chunks";
 import { tryParseJsonWithUniqueObjectNames } from "../../../protocol/strict-json";
 
 export const RESULT_PREVIEW_CODE_UNIT_BUDGET = 65_536;
@@ -41,76 +42,12 @@ export function prepareResultPreview(
   });
 }
 
-/** Format validated JSON without reparsing its value-bearing tokens. */
+/** Keep formatting incremental so deeply nested JSON cannot expand beyond the preview budget. */
 function formatJsonWhitespace(source: string): BoundedResultText {
   const output = boundedTextBuilder();
-  let depth = 0;
-  let index = 0;
-
-  while (index < source.length && !output.truncated()) {
-    const character = source[index]!;
-    if (isJsonWhitespace(character)) {
-      index += 1;
-      continue;
-    }
-    if (character === '"') {
-      const start = index;
-      index += 1;
-      while (index < source.length) {
-        if (source[index] === "\\") {
-          index += 2;
-        } else if (source[index] === '"') {
-          index += 1;
-          break;
-        } else {
-          index += 1;
-        }
-      }
-      output.appendSource(source, start, index);
-      continue;
-    }
-    if (character === "{" || character === "[") {
-      output.append(character);
-      const closing = character === "{" ? "}" : "]";
-      if (nextNonWhitespace(source, index + 1) !== closing) {
-        depth += 1;
-        output.append("\n");
-        output.appendSpaces(depth * 2);
-      }
-      index += 1;
-      continue;
-    }
-    if (character === "}" || character === "]") {
-      const opening = character === "}" ? "{" : "[";
-      if (previousNonWhitespace(source, index - 1) !== opening) {
-        depth -= 1;
-        output.append("\n");
-        output.appendSpaces(depth * 2);
-      }
-      output.append(character);
-      index += 1;
-      continue;
-    }
-    if (character === ",") {
-      output.append(",\n");
-      output.appendSpaces(depth * 2);
-      index += 1;
-      continue;
-    }
-    if (character === ":") {
-      output.append(": ");
-      index += 1;
-      continue;
-    }
-    const start = index;
-    while (
-      index < source.length &&
-      !isJsonWhitespace(source[index]) &&
-      !"{}[],:".includes(source[index]!)
-    ) {
-      index += 1;
-    }
-    output.appendSource(source, start, index);
+  for (const chunk of formattedJsonChunks(source)) {
+    output.appendSource(chunk, 0, chunk.length);
+    if (output.truncated()) break;
   }
   return output.value();
 }
@@ -142,14 +79,6 @@ function boundedTextBuilder() {
         if (wasTruncated) return;
       }
     },
-    appendSpaces(count: number): void {
-      const available = RESULT_PREVIEW_CODE_UNIT_BUDGET - text.length;
-      if (count > available) {
-        wasTruncated = true;
-        return;
-      }
-      text += " ".repeat(count);
-    },
     truncated: () => wasTruncated,
     value: (): BoundedResultText => Object.freeze({ text, truncated: wasTruncated })
   };
@@ -167,23 +96,4 @@ function displayCharacter(character: string): string {
     return `\\u{${codePoint.toString(16).toUpperCase().padStart(4, "0")}}`;
   }
   return character;
-}
-
-function nextNonWhitespace(source: string, start: number): string | undefined {
-  let index = start;
-  while (isJsonWhitespace(source[index])) index += 1;
-  return source[index];
-}
-
-function previousNonWhitespace(
-  source: string,
-  start: number
-): string | undefined {
-  let index = start;
-  while (isJsonWhitespace(source[index])) index -= 1;
-  return source[index];
-}
-
-function isJsonWhitespace(value: string | undefined): boolean {
-  return value === " " || value === "\t" || value === "\n" || value === "\r";
 }
