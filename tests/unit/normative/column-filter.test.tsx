@@ -8,6 +8,25 @@ import { columnFilterMatches, useColumnFilter } from "../../../src/features/work
 afterEach(cleanup);
 
 describe("column filtering", () => {
+  it("clears without taking focus from another control, and retains focus when already active", async () => {
+    const user = userEvent.setup();
+    function Example() {
+      const filter = useColumnFilter("project");
+      return <><button>Other control</button><ColumnFilter label="records" value={filter.value} onChange={filter.onChange} /></>;
+    }
+    render(<Example />);
+    const input = screen.getByRole<HTMLInputElement>("combobox");
+    await user.type(input, "sample");
+    await user.click(screen.getByRole("button", { name: "Other control" }));
+    const outside = document.activeElement;
+    await user.click(screen.getByRole("button", { name: "Clear records filter" }));
+    expect(input.value).toBe("");
+    expect(document.activeElement).toBe(outside);
+    await user.type(input, "sample");
+    await user.click(screen.getByRole("button", { name: "Clear records filter" }));
+    expect(input.value).toBe("");
+    expect(document.activeElement).toBe(input);
+  });
   it("supports keyboard selection and Escape without replacing the query", async () => {
     const user = userEvent.setup();
     function Example() {

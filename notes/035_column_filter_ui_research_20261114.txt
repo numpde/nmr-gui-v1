@@ -259,3 +259,38 @@ The real Workspace header test verifies Escape blur, preserved query and restore
 compact geometry at 256/320/520px in Chromium and Firefox. The production build's
 TypeScript check passes. This changes keyboard dismissal only; it does not add
 conditional text or change filtering semantics.
+
+Populated-popup browser proof
+------------------------------
+The earlier Workspace header browser case had no loaded suggestions and proved
+only immediate Escape blur for a closed list. The two-step case was previously
+covered only by the rendered unit test. The header browser suite now also mounts
+the actual generic ColumnFilter with two suggestions and types a matching query.
+In Chromium and Firefox it requires the first Escape to remove the listbox, set
+aria-expanded=false, retain input focus and preserve the query. A second Escape
+must then blur the same input while preserving its query. No production change
+was needed; this closes the missing real-browser proof of the existing behavior.
+
+Clear-button focus follow-up
+----------------------------
+Clearing must preserve whether this filter is active. If its input already owns
+focus, the ordinary Base UI Clear handler clears and retains that focus. If the
+filter is blurred, clearing must not activate or expand it, or take focus from
+another control. Base UI's Clear normally focuses its input unconditionally.
+ColumnFilter overrides that handler only for the inactive case, updates its
+controlled query to empty, and keeps the popup closed. It uses the library's
+preventBaseUIHandler API; it does not focus and then blur the field, which would
+briefly activate the header and potentially show suggestions.
+
+The rendered unit test covers clearing while another control has focus and
+clearing while the filter input has focus. The header browser test requires a
+blurred field to remain compact and unfocused after Clear, then separately
+requires an active field to remain expanded and focused after Clear. These cases
+run at all three column widths in Chromium and Firefox. The populated-popup
+Escape proof remains in that same browser test. The generic filter, workspace
+integration and dropdown ownership suites pass 43 focused tests.
+
+The new Job submission card remains outside the filtered persisted-Job list.
+The workspace regression verifies it remains visible and its draft survives a
+nonmatching query. Upload submission cards are likewise outside their directory
+filter. No new exemption or draft-specific filter rule was introduced.

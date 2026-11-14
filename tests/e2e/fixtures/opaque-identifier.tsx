@@ -13,7 +13,7 @@ import "/src/features/workspace/column-workspace.css";
 
 let root;
 
-function FilteredCollection({ count }) {
+function FilteredCollection({ count, suggestions }) {
   const filter = useColumnFilter("performance-fixture");
   const items = Array.from({ length: count }, (_, index) => ({
     id: index,
@@ -21,7 +21,7 @@ function FilteredCollection({ count }) {
     reference: `reference:sha256:${index.toString(16).padStart(64, "0")}`
   }));
   return <div className="column-workspace-root" style={{ fontFamily: "Arial, sans-serif", width: 360 }}>
-    <ColumnFilter label="records" value={filter.value} onChange={filter.onChange} />
+    <ColumnFilter label="records" value={filter.value} onChange={filter.onChange} suggestions={suggestions} />
     <div className="column-workspace__content">
       {items.filter(item => filter.matches([item.title, item.reference])).map(item =>
         <InteractiveCard key={item.id} heading={item.title} activation={{
@@ -36,12 +36,12 @@ function FilteredCollection({ count }) {
   </div>;
 }
 
-export function showFilteredCollection(count) {
+export function showFilteredCollection(count, suggestions) {
   root?.unmount();
   const host = document.createElement("div");
   document.body.replaceChildren(host);
   root = createRoot(host);
-  flushSync(() => root.render(<FilteredCollection count={count} />));
+  flushSync(() => root.render(<FilteredCollection count={count} suggestions={suggestions} />));
 }
 function Fixture({ value, copy, width, font, neighbors = false, inline = false }) {
   const [activations, setActivations] = useState(0);

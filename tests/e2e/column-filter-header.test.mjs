@@ -34,7 +34,14 @@ for (const browserType of workspaceBrowsers) {
           assert.equal(await input.inputValue(), "spectrum", "Escape keeps the filter query");
           const populated = await geometry(column);
           assert(populated.filter.scrollWidth <= populated.filter.width + 1, "a populated compact filter fits with its clear action");
+          await column.getByRole("button", { name: `Clear ${id} filter` }).click();
+          assert.equal(await input.inputValue(), "");
+          assert.equal(await input.evaluate(element => element === document.activeElement), false,
+            "clearing a blurred filter must not focus it");
+          assert.equal((await geometry(column)).filter.width, before.filter.width,
+            "clearing a blurred filter keeps the header compact");
           await input.focus();
+          await input.fill("spectrum");
           await column.getByRole("button", { name: `Clear ${id} filter` }).click();
           assert.equal(await input.evaluate(element => element === document.activeElement), true, "clearing retains the input's focus");
           assert.equal(await input.inputValue(), "", "the pointer clear action clears the query");
@@ -53,6 +60,22 @@ for (const browserType of workspaceBrowsers) {
       const action = await jobs.getByRole("button", { name: "Add job" }).boundingBox();
       const filter = await jobs.locator(".column-workspace__filter").boundingBox();
       assert(filter.x + filter.width <= action.x, "the focused action is not covered by the filter");
+      await page.evaluate(async () => {
+        const fixture = await import("/tests/e2e/fixtures/opaque-identifier.tsx");
+        fixture.showFilteredCollection(1, ["nmr", "other"]);
+      });
+      const suggestedInput = page.getByRole("combobox", { name: "Filter loaded records" });
+      await suggestedInput.fill("nm");
+      await page.getByRole("option", { name: "nmr" }).waitFor();
+      await suggestedInput.press("Escape");
+      assert.equal(await suggestedInput.getAttribute("aria-expanded"), "false");
+      assert.equal(await page.getByRole("listbox").count(), 0, "the first Escape removes the suggestions list");
+      assert.equal(await suggestedInput.evaluate(element => element === document.activeElement), true,
+        "the Escape that dismisses suggestions must not also blur the input");
+      assert.equal(await suggestedInput.inputValue(), "nm");
+      await suggestedInput.press("Escape");
+      assert.equal(await suggestedInput.evaluate(element => element === document.activeElement), false);
+      assert.equal(await suggestedInput.inputValue(), "nm");
     } finally {
       await browser.close();
     }
