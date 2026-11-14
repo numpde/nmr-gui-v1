@@ -75,7 +75,7 @@
   align-items: center;
   gap: 0.75rem;
   min-height: var(--column-control-size);
-  padding: 1rem 0.7rem 0;
+  padding: 1rem 0.7rem;
 }
 
 .column-workspace__header:not(:has(> .column-workspace__filter)):has(> .column-workspace__actions:not(:empty)) {
@@ -127,7 +127,7 @@
   box-sizing: border-box;
   gap: 0.75rem;
   min-height: 100%;
-  padding: 1rem 0.7rem;
+  padding: 0 0.7rem 1rem;
 }
 
 .column-workspace__content > .symbol-button {

@@ -4,7 +4,7 @@
 
 .column-workspace__filter:focus-within {
   position: absolute;
-  inset: 1rem 0.7rem 0;
+  inset: 1rem 0.7rem;
   z-index: 1;
 }
 
