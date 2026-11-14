@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-/** Check visible SVG artwork against the first line's painted capital center. */
+/** Check visible artwork or a native control against the first line's painted capital center. */
 export async function assertSymbolAligned(text, artwork, tolerance = 1.5) {
   const symbol = await artwork.elementHandle();
   assert.ok(symbol, "symbol artwork must exist");

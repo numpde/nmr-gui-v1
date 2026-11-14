@@ -1,6 +1,7 @@
 import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { assertSymbolAligned } from "./symbol-alignment.mjs";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
 
 for (const browserType of workspaceBrowsers) {
@@ -30,7 +31,7 @@ for (const browserType of workspaceBrowsers) {
         await checkbox.press("Space");
         assert.equal(await checkbox.isChecked(), false);
         assert.equal(await changes.textContent(), "2");
-        await page.getByText(`Use this ${noun}`, { exact: true }).click();
+        await page.getByText("Attached", { exact: true }).click();
         assert.equal(await checkbox.isChecked(), true);
         assert.equal(await changes.textContent(), "3");
         await page.getByRole("button", { name: "Information" }).click();
@@ -59,6 +60,25 @@ for (const browserType of workspaceBrowsers) {
         await body.click();
         assert.equal(await changes.textContent(), "0");
         assert.equal(await page.getByLabel("Details opened").textContent(), noun === "upload" ? "1" : "0");
+      }
+      for (const editing of [true, false]) {
+        for (const size of [16, 24, 32]) {
+          await show("upload", editing);
+          await page.locator("#selection-fixture").evaluate((card, size) => {
+            card.style.fontSize = `${size}px`;
+          }, size);
+          await page.evaluate(async () => {
+            await document.fonts.ready;
+            await new Promise(requestAnimationFrame);
+            await new Promise(requestAnimationFrame);
+          });
+          const checkbox = page.getByRole("checkbox");
+          const bounds = await checkbox.boundingBox();
+          assert.ok(Math.abs(bounds.width - size) <= 1 && Math.abs(bounds.height - size) <= 1,
+            `native checkbox must scale with ${size}px surrounding text: ${bounds.width} × ${bounds.height}`);
+          await assertSymbolAligned(page.getByText("Attached", { exact: true }), checkbox);
+          assert.equal(await checkbox.isDisabled(), !editing);
+        }
       }
       assert.deepEqual(errors, []);
     } finally { await browser.close(); }

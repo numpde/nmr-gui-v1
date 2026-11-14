@@ -1,3 +1,4 @@
+import { CapAlignedSymbol } from "../../ui/CapAlignedSymbol";
 import { StatusDisplay, StatusMark } from "../../ui/StatusDisplay";
 import { LOCAL_STATE_LABELS } from "../../ui/state-display";
 import { useId, type Ref } from "react";
@@ -32,10 +33,10 @@ export function ColumnJobMembershipFact({
         <StatusDisplay mark="unknown" label={LOCAL_STATE_LABELS.unknown} />
       ) : (
         <label className="column-job-selection-editor" title={disabledReason}>
-          <input id={checkboxId} ref={inputRef} type="checkbox" aria-label={label}
+          <CapAlignedSymbol><input id={checkboxId} ref={inputRef} type="checkbox" aria-label={label}
             data-card-selection-control={inputRef === undefined ? undefined : "true"}
             checked={selected} disabled={jobMembershipChoiceDisabled(choice)} aria-busy={saving}
-            onChange={(event) => onChange(event.currentTarget.checked)} />
+            onChange={(event) => onChange(event.currentTarget.checked)} /></CapAlignedSymbol>
           {saving ? <StatusMark kind="progress" /> : null}
         </label>
       )}

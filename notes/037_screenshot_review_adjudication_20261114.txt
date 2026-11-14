@@ -94,3 +94,18 @@ read-only browsing. Hide the entire row when there is no selected Job. Do not
 hide it merely because editing ended. Remove For this Job and Use this upload /
 provider from the shared membership presentation. Preserve explicit uncertainty,
 save feedback, admission rules and the native checkbox selection path.
+
+
+Attachment checkbox sizing and alignment
+----------------------------------------
+Native checkbox defaults remain fixed at 13–14 CSS pixels despite larger text.
+Baseline alignment also aligns the bottom of the native control rather than its
+center with the caption's painted capital center. Keep native behavior, size
+the checkbox to one inherited em, and reuse CapAlignedSymbol for placement.
+
+Behavior-only unit assertions did not detect this visual regression. Reuse the
+existing browser symbol-alignment assertion for native controls as well as SVG
+artwork. The membership browser fixture checks checkbox dimensions and alignment
+at 16, 24 and 32 pixels, both editable and read-only, in Chromium and Firefox.
+The new size assertions failed against the original native defaults before the
+fix. Keep caption activation and keyboard/card selection checks in that suite.

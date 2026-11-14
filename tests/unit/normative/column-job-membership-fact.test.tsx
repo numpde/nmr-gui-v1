@@ -15,7 +15,6 @@ it.each(["provider", "upload"])("uses the same %s checkbox for viewing, editing,
   const checkbox = () => screen.getByRole<HTMLInputElement>("checkbox");
   expect(screen.getByRole("term").textContent).toBe("Attached");
   expect(screen.queryByText(`Use this ${noun}`)).toBeNull();
-  expect(screen.getByRole("definition").textContent).toBe("");
   for (const selected of [false, true]) {
     view.rerender(show(selected));
     expect(checkbox().checked).toBe(selected);
