@@ -64,6 +64,7 @@ import {
   type ColumnJobDetailsTarget
 } from "./ColumnJobDetails";
 import { ColumnJobCard } from "./ColumnJobCard";
+import { JobFilter, jobMatchesFilter, type JobFilterValue } from "./JobFilter";
 import { ResultDetails } from "../result-details/ResultDetails";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { SymbolButton } from "../../ui/SymbolButton";
@@ -598,6 +599,14 @@ function ColumnWorkspaceControls({
     ? []
     : projectDiscovery.projects;
   const projectScope = snapshot.projectScope.currentScope;
+  const jobFilterScope = JSON.stringify(projectScope ?? null);
+  const [jobFilter, setJobFilter] = useState<{ scope: string; value: JobFilterValue }>({
+    scope: jobFilterScope, value: { kind: "text", text: "" }
+  });
+  const jobFilterValue = jobFilter.scope === jobFilterScope ? jobFilter.value : { kind: "text" as const, text: "" };
+  useEffect(() => {
+    setJobFilter({ scope: jobFilterScope, value: { kind: "text", text: "" } });
+  }, [jobFilterScope]);
   const uploadDraftScopeIsCurrent = uploadDraftScope !== undefined && projectScope !== undefined &&
     uploadDraftScope.apiOrigin === projectScope.apiOrigin && uploadDraftScope.principalRef === projectScope.principalRef &&
     uploadDraftScope.projectRef === projectScope.projectRef;
@@ -760,9 +769,14 @@ function ColumnWorkspaceControls({
   const createdJob = jobCreateMode.kind === "committed"
     ? jobCreateMode.result
     : undefined;
-  const jobs = jobCreateCardVisible && createdJob !== undefined
+  const unduplicatedJobs = jobCreateCardVisible && createdJob !== undefined
     ? directoryJobs.filter((job) => job.jobRef !== createdJob.jobRef)
     : directoryJobs;
+  const jobs = unduplicatedJobs.filter((job) => jobMatchesFilter(job, jobFilterValue));
+  const jobFilterKinds = [...new Set([
+    ...analysisKinds.map((kind) => kind.analysisKindRef),
+    ...directoryJobs.map((job) => job.analysisKindRef)
+  ])].sort();
   const createdJobRead = jobDetailsTarget === "job-create" &&
     jobCreateMode.kind === "committed"
     ? jobCreateMode.jobRead
@@ -1165,6 +1179,8 @@ function ColumnWorkspaceControls({
       </WorkspaceColumn>
       <WorkspaceColumn
         id="jobs"
+        filter={<JobFilter value={jobFilterValue} kinds={jobFilterKinds}
+          onChange={(value) => setJobFilter({ scope: jobFilterScope, value })} />}
         actions={(
           <>
             <SymbolButton
@@ -1223,6 +1239,12 @@ function ColumnWorkspaceControls({
               source={{ kind: "persisted", job }}
             />
           ))}
+          {jobFilterValue.text.trim() !== "" && unduplicatedJobs.length > 0 && jobs.length === 0
+            ? <p role="status">No loaded jobs match this filter.</p>
+            : null}
+          {jobFilterValue.text.trim() !== "" && jobContinuationAvailable
+            ? <p>Filtering loaded jobs only. Load more to search further.</p>
+            : null}
           <ColumnCollectionState
             current={jobStateIsCurrent}
             loading={jobsLoading}
@@ -1450,10 +1472,12 @@ function projectReadIsLocked(snapshot: WorkspaceViewProps["snapshot"]): boolean 
 function WorkspaceColumn({
   actions,
   children,
+  filter,
   id
 }: Readonly<{
   actions?: ReactNode;
   children: ReactNode;
+  filter?: ReactNode;
   id: WorkspaceColumnId;
 }>) {
   const { description, title } = WORKSPACE_COLUMN_DEFINITIONS[id];
@@ -1483,6 +1507,7 @@ function WorkspaceColumn({
             <FeatureErrorBoundary label={`${title} controls`}>{actions}</FeatureErrorBoundary>
           </div>
         )}
+        {filter === undefined ? null : <div className="column-workspace__filter">{filter}</div>}
       </header>
       <div className="column-workspace__body">
         <FeatureErrorBoundary label={title}>{children}</FeatureErrorBoundary>

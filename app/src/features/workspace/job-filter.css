@@ -1,0 +1,53 @@
+.column-workspace__filter {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.job-filter {
+  display: flex;
+  min-width: 0;
+  border: 1px solid var(--color-secondary-br);
+  border-radius: 0.35rem;
+  background: var(--color-secondary-bg);
+}
+
+.job-filter:focus-within {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+.job-filter__input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  padding: 0.45rem 0.55rem;
+  border: 0;
+  outline: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+
+.column-workspace-root :is(.job-filter__trigger, .job-filter__clear) {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.4rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.job-filter__positioner { z-index: 100; width: var(--anchor-width); }
+.job-filter__popup {
+  max-height: min(20rem, var(--available-height));
+  overflow-y: auto;
+  border: 1px solid var(--color-secondary-br);
+  border-radius: 0.35rem;
+  background: var(--color-secondary-bg);
+  box-shadow: 0 3px 9px color-mix(in srgb, var(--color-shadow) 24%, transparent);
+}
+.job-filter__list { padding: 0.25rem; }
+.job-filter__option { padding: 0.4rem; overflow-wrap: anywhere; cursor: pointer; }
+.job-filter__option[data-highlighted] { background: var(--color-button-hover-bg); }
