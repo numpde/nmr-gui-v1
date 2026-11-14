@@ -1,19 +1,112 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { test } from "node:test";
+import { describe, it, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { PNG } from "pngjs";
 import { chromium, firefox, webkit, type Page } from "playwright";
 
-import {
-  normalizedMeanAbsoluteError,
-  normalizedRmse
-} from "../image-difference.ts";
 import depictionCases from "./fixtures/molecule-structure/cases.json" with {
   type: "json"
 };
+
+/** Compare equal-sized image channel buffers; lower scores mean less change. */
+type ImageDifferenceMetric = (
+  expected: Uint8Array,
+  actual: Uint8Array
+) => number;
+
+/** Return root-mean-square channel error normalized to the 8-bit range. */
+const normalizedRmse: ImageDifferenceMetric = (expected, actual) => {
+  let squaredError = 0;
+  for (let index = 0; index < expected.length; index += 1) {
+    const difference = expected[index]! - actual[index]!;
+    squaredError += difference * difference;
+  }
+  return Math.sqrt(squaredError / expected.length) / 255;
+};
+
+/** Return mean absolute channel error normalized to the 8-bit range. */
+const normalizedMeanAbsoluteError: ImageDifferenceMetric = (
+  expected,
+  actual
+) => {
+  let absoluteError = 0;
+  for (let index = 0; index < expected.length; index += 1) {
+    absoluteError += Math.abs(expected[index]! - actual[index]!);
+  }
+  return absoluteError / expected.length / 255;
+};
+
+// Rounded mid-quantiles of N(0, 2²) across sixteen equal-probability bins.
+const ROUNDED_GAUSSIAN_QUANTILES = [
+  -4, -3, -2, -2, -1, -1, 0, 0,
+  0, 0, 1, 1, 2, 2, 3, 4
+];
+
+const channelsWithNoise = (noise: readonly number[]) =>
+  Uint8Array.from(noise, (difference) => 128 + difference);
+
+const METRICS: readonly Readonly<{
+  expectedRoundedGaussianScore: number;
+  measure: ImageDifferenceMetric;
+  name: string;
+}>[] = [
+  {
+    expectedRoundedGaussianScore: Math.sqrt(70 / 16) / 255,
+    measure: normalizedRmse,
+    name: "normalized RMSE"
+  },
+  {
+    expectedRoundedGaussianScore: 26 / 16 / 255,
+    measure: normalizedMeanAbsoluteError,
+    name: "normalized mean absolute error"
+  }
+];
+
+describe("image difference metrics", () => {
+  for (const metric of METRICS) {
+    describe(metric.name, () => {
+      it("scores identical channels as zero", () => {
+        const image = Uint8Array.from([0, 64, 128, 255]);
+
+        assert.equal(metric.measure(image, image), 0);
+      });
+
+      it("scores opposite channel values as one", () => {
+        assert.equal(metric.measure(
+          Uint8Array.from([0, 255, 0, 255]),
+          Uint8Array.from([255, 0, 255, 0])
+        ), 1);
+      });
+
+      it("scores rounded Gaussian quantiles at their normalized channel deviation", () => {
+        const expected = new Uint8Array(
+          ROUNDED_GAUSSIAN_QUANTILES.length
+        ).fill(128);
+
+        const score = metric.measure(expected, channelsWithNoise(ROUNDED_GAUSSIAN_QUANTILES));
+        assert.ok(Math.abs(score - metric.expectedRoundedGaussianScore) < 1e-12);
+      });
+
+      it("does not amplify the same rounded-quantile sample in a larger image", () => {
+        const repeatedNoise = [
+          ...ROUNDED_GAUSSIAN_QUANTILES,
+          ...ROUNDED_GAUSSIAN_QUANTILES
+        ];
+        const expected = new Uint8Array(repeatedNoise.length).fill(128);
+
+        const repeatedScore = metric.measure(expected, channelsWithNoise(repeatedNoise));
+        const originalScore = metric.measure(
+          expected.subarray(0, ROUNDED_GAUSSIAN_QUANTILES.length),
+          channelsWithNoise(ROUNDED_GAUSSIAN_QUANTILES)
+        );
+        assert.ok(Math.abs(repeatedScore - originalScore) < 1e-12);
+      });
+    });
+  }
+});
 
 const webUrl = process.env.DEPICTION_WEB_URL;
 if (webUrl === undefined) throw new Error("DEPICTION_WEB_URL is required");

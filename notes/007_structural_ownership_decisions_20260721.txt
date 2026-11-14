@@ -514,11 +514,12 @@ Pixel similarity alone does not prove that required glyphs remain visible. For
 the applicable regression cases, each exercised engine therefore proves that
 the defining boron or charge glyph affects rendered pixels; it proves the same
 for atom labels in every case. Chromium/web also proves that removing the
-labels exceeds the approved reference thresholds. `tests/image-difference.ts`
-owns the metric formulas, the browser runner owns the thresholds, and unit
-tests verify formula bounds and scale behavior. The separate production-nginx
-CSP probe continues to prove policy enforcement; the visual test does not
-duplicate that protocol proof.
+labels exceeds the approved reference thresholds. The metric formulas,
+thresholds and formula bounds/scale tests are owned together by
+`tests/e2e/molecule-structure-visual.test.mts`. The previous root-level helper
+and separate unit test were consolidated into that sole consumer. The separate
+production-nginx CSP probe continues to prove policy enforcement; the visual
+test does not duplicate that protocol proof.
 
 2026-07-22: CSP enforcement and depiction pixels remain separate proofs
 ------------------------------------------------------------------------

@@ -2,7 +2,7 @@
   "schema": 2,
   "playwrightImage": "mcr.microsoft.com/playwright:v1.61.1-noble@sha256:5b8f294aff9041b7191c34a4bab3ac270157a28774d4b0660e9743297b697e48",
   "inputs": {
-    "app/package.json": "6110c1cba7b84914e9a7fb98f93804ef001494710339202424bdbecdb5830fd5",
+    "app/package.json": "73d546d55be3248039204dbc7b391a768cc6926918e6f4c9dc0c3dd6f81eb4b0",
     "app/package-lock.json": "3e5162f2c3ed1e01d81db7bb24ee712ad534350f9d968d71b0890fbb15823fa6",
     "app/dependency-patches/smiles-drawer-svg-csp.mjs": "cb8eb893257afba34256966229fba0f550ef4d61eedf75671943039887969fc5",
     "app/src/assets/fonts/inter-4.1/Inter-Regular.ttf": "40d692fce188e4471e2b3cba937be967878f631ad3ebbbdcd587687c7ebe0c82",
@@ -15,6 +15,6 @@
     "app/src/styles/palette.css": "4246ece21f8bb716c965a561a974683f42e5a14e2bd3cb1e682498692a9498d4",
     "app/depiction-fixture/main.tsx": "6265fa703b8523070f07538f488cce7497551dae7036759669bcf589449dc3c4",
     "tests/e2e/fixtures/molecule-structure/cases.json": "716336309689a2c4a93a752632a8f686038ed212be1fbe57efdf251eb9aa5a63",
-    "tests/e2e/molecule-structure-visual.test.mts": "e48c621c5f130e7a338ae7d5d5bc25028684565c931ea3210d7b47efac21a27f"
+    "tests/e2e/molecule-structure-visual.test.mts": "4110d76d4c8d95bfa76293f4d8eac0c547c2ef452bd993ed352052347f47ec52"
   }
 }
