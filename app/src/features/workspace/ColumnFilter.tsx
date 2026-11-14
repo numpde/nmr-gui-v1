@@ -17,7 +17,16 @@ export function ColumnFilter({ value, suggestions, label, onChange }: Readonly<{
     open={hasSuggestions && open} onOpenChange={next => setOpen(hasSuggestions && next)}>
     <Autocomplete.InputGroup className="column-filter">
       <Autocomplete.Input className="column-filter__input" aria-label={`Filter loaded ${label}`}
-        placeholder={`Filter loaded ${label}`} autoComplete="off" spellCheck={false} />
+        placeholder={`Filter loaded ${label}`} autoComplete="off" spellCheck={false}
+        onKeyDown={event => {
+          if (event.key !== "Escape" || (hasSuggestions && open)) return;
+          // Escape dismisses the list first, then exits the field without
+          // invoking the library's closed-list action of clearing its value.
+          event.preventBaseUIHandler();
+          event.preventDefault();
+          event.stopPropagation();
+          event.currentTarget.blur();
+        }} />
       <Autocomplete.Clear className="column-filter__clear" aria-label={`Clear ${label} filter`}>
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
           <path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" />

@@ -22,11 +22,28 @@ describe("column filtering", () => {
     await user.keyboard("{Escape}");
     expect(input.value).toBe("nm");
     expect(screen.queryByRole("listbox")).toBeNull();
+    expect(document.activeElement).toBe(input);
+    await user.keyboard("{Escape}");
+    expect(document.activeElement).not.toBe(input);
+    expect(input.value).toBe("nm");
     await user.click(screen.getByRole("button", { name: "Choose jobs filter" }));
     await screen.findByRole("option", { name: "nmr" });
     await user.keyboard("{ArrowDown}{Enter}");
     expect(input.value).toBe("nmr");
     expect(document.activeElement).toBe(input);
+  });
+  it("Escape exits a filter without suggestions and preserves the query", async () => {
+    const user = userEvent.setup();
+    function Example() {
+      const filter = useColumnFilter("project");
+      return <ColumnFilter label="uploads" value={filter.value} onChange={filter.onChange} />;
+    }
+    render(<Example />);
+    const input = screen.getByRole<HTMLInputElement>("combobox");
+    await user.type(input, "spectrum");
+    await user.keyboard("{Escape}");
+    expect(document.activeElement).not.toBe(input);
+    expect(input.value).toBe("spectrum");
   });
   it.each([undefined, []])("has no empty popup when suggestions are %s", suggestions => {
     function Example() {

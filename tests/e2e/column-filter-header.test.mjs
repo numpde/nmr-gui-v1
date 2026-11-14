@@ -29,7 +29,9 @@ for (const browserType of workspaceBrowsers) {
           assert.equal(focused.header.height, before.header.height, "focus does not resize the header");
           assert.equal(focused.body.top, before.body.top, "focus does not move the collection");
           await input.fill("spectrum");
-          await input.blur();
+          await input.press("Escape");
+          assert.equal(await input.evaluate(element => element === document.activeElement), false, "Escape exits a filter with no open list");
+          assert.equal(await input.inputValue(), "spectrum", "Escape keeps the filter query");
           const populated = await geometry(column);
           assert(populated.filter.scrollWidth <= populated.filter.width + 1, "a populated compact filter fits with its clear action");
           await input.focus();

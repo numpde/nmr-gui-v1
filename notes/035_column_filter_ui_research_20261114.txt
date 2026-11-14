@@ -165,10 +165,9 @@ Tabbing forward from the input reaches the next enabled header action;
 the field then collapses before that action is shown with focus. Shift-Tab and
 ordinary blur also collapse it. Actions remain in the normal keyboard sequence,
 rather than being made hidden or inert. Pointer users leave the field by
-clicking elsewhere before using an action that it covers. Escape retains the
-combobox's ordinary behavior; it does not forcibly blur the input or clear the
-query just to collapse the header. Existing list-navigation focus remains owned
-by Base UI. No conditional supporting text was introduced.
+clicking elsewhere before using an action that it covers. The initial header change retained Base UI's ordinary Escape behavior; the
+subsequent user-requested Escape-to-blur behavior is recorded below. Existing
+list-navigation focus remains owned by Base UI. No conditional supporting text was introduced.
 
 tests/e2e/column-filter-header.test.mjs checks the actual Workspace headers at
 the supported 256px minimum column width, default 320px and wider 520px. It
@@ -236,3 +235,27 @@ proofs, not a benchmark of every live data set or every possible column length.
 Commit records: e09f5b88 implements the header placement and expansion.
 The commit titled "Defer offscreen identifier fitting when restoring filtered
 cards" owns this performance correction and the executable regression.
+
+Escape-to-blur follow-up
+------------------------
+At the user's request, Escape first dismisses an open suggestions list while
+keeping input focus and query. With the list closed (including a text filter
+without suggestions), Escape blurs the input and restores the compact header.
+The query remains unchanged. The shared ColumnFilter owns this key behavior.
+
+WAI's combobox pattern specifies dismissing a visible popup with Escape; clearing
+an editable field when the popup is closed is optional. The installed Base UI
+implementation clears its value for closed-list Escape. ColumnFilter uses the
+library's preventBaseUIHandler event API only for that closed-list case, prevents
+propagation to enclosing Escape actions, and blurs instead. It leaves open-list
+Escape and list navigation with Base UI. This gives the popup and then the field
+a predictable dismissal order without discarding the user's text.
+https://www.w3.org/WAI/ARIA/apg/patterns/combobox/
+
+The column-filter unit suite verifies first-Escape dismissal, second-Escape blur,
+query preservation, keyboard selection, and immediate blur for Uploads without
+suggestions. Together with the generic dropdown repository check, 19 tests pass.
+The real Workspace header test verifies Escape blur, preserved query and restored
+compact geometry at 256/320/520px in Chromium and Firefox. The production build's
+TypeScript check passes. This changes keyboard dismissal only; it does not add
+conditional text or change filtering semantics.
