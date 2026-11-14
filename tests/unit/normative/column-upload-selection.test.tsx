@@ -462,12 +462,12 @@ it("keeps an off-page selected Upload reachable while creation owns presentation
 
 
 it("shows attachment membership only with a selected Job, including outside editing", () => {
-  const show = (selectedJob: typeof job | undefined) => <ColumnUploads selectedVisible
+  const show = (selectedJob: typeof job | undefined, uploadRefs = [upload.uploadRef], editing = false) => <ColumnUploads selectedVisible
     selected={{ status: "idle" }} onSelect={vi.fn()} identityColorKey={0} scope={scope} ready
     job={selectedJob} state={{ status: "success", scope, consumedCursors: [],
       page: { uploads: [upload], nextCursor: null } }} commands={{ read: vi.fn() }}
-    jobUploadSet={{ view: { status: "ready", scope, uploadRefs: [upload.uploadRef] }, recovery: null }}
-    jobUploadCommands={commands()} />;
+    jobUploadSet={{ view: editing ? { status: "editing", scope, uploadRefs, additions: [], removals: [] }
+      : { status: "ready", scope, uploadRefs }, recovery: null }} jobUploadCommands={commands()} />;
   const view = render(show(undefined));
   expect(screen.queryByText("Attached")).toBeNull();
   expect(screen.queryByRole("checkbox")).toBeNull();
@@ -477,6 +477,13 @@ it("shows attachment membership only with a selected Job, including outside edit
   expect(checkbox.checked).toBe(true);
   expect(checkbox.disabled).toBe(true);
   expect(screen.queryByText("Use this upload")).toBeNull();
+  view.rerender(show(job, []));
+  expect(screen.queryByText("Attached")).toBeNull();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  view.rerender(show(job, [], true));
+  expect(screen.getByText("Attached")).toBeTruthy();
+  expect(screen.getByRole<HTMLInputElement>("checkbox").checked).toBe(false);
+  expect(screen.getByRole<HTMLInputElement>("checkbox").disabled).toBe(false);
   view.rerender(show(undefined));
   expect(screen.queryByText("Attached")).toBeNull();
   expect(screen.queryByRole("checkbox")).toBeNull();

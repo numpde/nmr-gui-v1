@@ -56,6 +56,8 @@ for (const browserType of workspaceBrowsers) {
         assert.equal(await checkbox.isDisabled(), true);
         assert.equal(await changes.textContent(), "0");
         await show(noun, false);
+        assert.equal(await checkbox.count(), 0, "unattached membership is hidden outside selection");
+        assert.equal(await page.getByText("Attached", { exact: true }).count(), 0);
         if (noun === "provider") assert.notEqual(await body.evaluate(element => getComputedStyle(element).cursor), "pointer");
         await body.click();
         assert.equal(await changes.textContent(), "0");
@@ -63,7 +65,8 @@ for (const browserType of workspaceBrowsers) {
       }
       for (const editing of [true, false]) {
         for (const size of [16, 24, 32]) {
-          await show("upload", editing);
+          await page.evaluate(editing => window.membershipFixture.show("upload", editing, false,
+            { initialSelected: true }), editing);
           await page.locator("#selection-fixture").evaluate((card, size) => {
             card.style.fontSize = `${size}px`;
           }, size);
@@ -81,7 +84,7 @@ for (const browserType of workspaceBrowsers) {
         }
       }
       for (const loading of [true, false]) {
-        await page.evaluate(loading => window.membershipFixture.show("upload", false, false, loading, true), loading);
+        await page.evaluate(loading => window.membershipFixture.show("upload", false, false, { loading, unknown: true }), loading);
         const indicator = page.locator('[data-status-mark]');
         assert.equal(await indicator.getAttribute("data-status-mark"), loading ? "progress" : "unknown");
         // This contract applies to every state label, regardless of its wording.

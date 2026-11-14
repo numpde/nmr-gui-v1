@@ -131,3 +131,12 @@ Keep status tests independent of transient wording: check the semantic state,
 nonempty accessible description, and rendered clipping of the shared nonvisual
 label. Exercise the common state-symbol component for every state kind and use
 the existing membership browser fixture for real rendering in both browsers.
+
+
+Unattached membership outside selection mode
+-------------------------------------------
+Outside selection mode, omit the entire Attached row for a confirmed unattached
+member. During selection, retain both checked and unchecked choices. Keep
+pending saves and unconfirmed updates visible until their outcome is known;
+absence of membership evidence is not a confirmed unattached value. The shared
+visibility tests and Upload caller transition test cover these distinctions.

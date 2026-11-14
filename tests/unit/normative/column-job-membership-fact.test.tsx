@@ -11,17 +11,18 @@ it("uses the same checkbox for viewing, editing, and saving", () => {
     <dl><ColumnJobMembershipFact selected={selected} editing={editing} disabled={disabled}
       loading={false} saving={saving} unconfirmed={false} label="Attachment choice"
       onChange={onChange} /></dl>;
-  const view = render(show(false));
+  const view = render(show(true));
   const checkbox = () => screen.getByRole<HTMLInputElement>("checkbox");
   expect(screen.getByRole("term").textContent).toBe("Attached");
   expect(screen.queryByText(/^Use this /)).toBeNull();
-  for (const selected of [false, true]) {
-    view.rerender(show(selected));
-    expect(checkbox().checked).toBe(selected);
-    expect(checkbox().disabled).toBe(true);
-    checkbox().click();
-    expect(onChange).not.toHaveBeenCalled();
-  }
+  view.rerender(show(false));
+  expect(screen.queryByRole("term")).toBeNull();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  view.rerender(show(true));
+  expect(checkbox().checked).toBe(true);
+  expect(checkbox().disabled).toBe(true);
+  checkbox().click();
+  expect(onChange).not.toHaveBeenCalled();
   view.rerender(show(true, true));
   expect(checkbox().disabled).toBe(false);
   fireEvent.click(checkbox());
@@ -67,10 +68,28 @@ it("distinguishes pending, unknown, known and unconfirmed membership without vis
   expect(stateLabel()?.textContent).toMatch(/\S/);
   for (const selected of [false, true]) {
     view.rerender(show(selected, true));
-    expect(screen.getByRole<HTMLInputElement>("checkbox").checked).toBe(selected);
+    if (selected) expect(screen.getByRole<HTMLInputElement>("checkbox").checked).toBe(true);
+    else expect(screen.queryByRole("term")).toBeNull();
     expect(screen.queryByText("Unknown")).toBeNull();
   }
   view.rerender(show(null, true, true));
   expect(screen.getByText("Selection unconfirmed")).toBeTruthy();
   expect(screen.queryByRole("checkbox")).toBeNull();
+});
+
+
+it.each([
+  { selected: false, editing: false, saving: false, unconfirmed: false, visible: false },
+  { selected: false, editing: true, saving: false, unconfirmed: false, visible: true },
+  { selected: true, editing: false, saving: false, unconfirmed: false, visible: true },
+  { selected: true, editing: true, saving: false, unconfirmed: false, visible: true },
+  { selected: null, editing: false, saving: false, unconfirmed: false, visible: true },
+  { selected: false, editing: false, saving: true, unconfirmed: false, visible: true },
+  { selected: false, editing: false, saving: false, unconfirmed: true, visible: true }
+] as const)("shows only meaningful membership rows: %j", ({ visible, ...state }) => {
+  const { container } = render(<dl><ColumnJobMembershipFact {...state} loading={false}
+    disabled={false} label="Attachment choice" onChange={vi.fn()} /></dl>);
+  expect(container.querySelector("dt") !== null).toBe(visible);
+  expect(container.querySelector("dd") !== null).toBe(visible);
+  if (state.editing) expect(screen.getByRole<HTMLInputElement>("checkbox").checked).toBe(state.selected);
 });

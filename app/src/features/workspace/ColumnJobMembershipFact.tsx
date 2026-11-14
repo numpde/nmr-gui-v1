@@ -26,6 +26,7 @@ export function ColumnJobMembershipFact({
 }: JobMembershipChoice & Readonly<{ inputRef?: Ref<HTMLInputElement> }>) {
   const { selected, loading, saving, unconfirmed, label, onChange, disabledReason } = choice;
   const checkboxId = useId();
+  if (selected === false && !choice.editing && !saving && !unconfirmed) return null;
   return <>
     <dt>{unconfirmed || selected === null ? "Attached" : <label htmlFor={checkboxId}>Attached</label>}</dt>
     <dd>

@@ -47,6 +47,8 @@ it.each(["provider", "upload"])("uses the %s checkbox as the sole selection acti
 
 it.each(["provider", "upload"])("preserves %s browsing behavior outside selection mode", noun => {
   const { change, navigate } = fixture(noun, { editing: false });
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.queryByText("Attached")).toBeNull();
   fireEvent.click(screen.getByText("Card body"));
   expect(change).not.toHaveBeenCalled();
   expect(navigate).toHaveBeenCalledTimes(noun === "upload" ? 1 : 0);

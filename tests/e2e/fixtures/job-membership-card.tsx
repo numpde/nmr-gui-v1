@@ -8,8 +8,8 @@ import "/src/features/workspace/column-workspace.css";
 
 let root;
 
-function Fixture({ noun, editing, disabled, loading = false, unknown = false }) {
-  const [selected, setSelected] = useState(false);
+function Fixture({ noun, editing, disabled, loading = false, unknown = false, initialSelected = false }) {
+  const [selected, setSelected] = useState(initialSelected);
   const [changes, setChanges] = useState(0);
   const [navigations, setNavigations] = useState(0);
   const [information, setInformation] = useState(0);
@@ -41,10 +41,10 @@ function Fixture({ noun, editing, disabled, loading = false, unknown = false }) 
   </main></div>;
 }
 
-export function show(noun, editing = true, disabled = false, loading = false, unknown = false) {
+export function show(noun, editing = true, disabled = false, { loading = false, unknown = false, initialSelected = false } = {}) {
   root?.unmount();
   const host = document.createElement("div");
   document.body.replaceChildren(host);
   root = createRoot(host);
-  flushSync(() => root.render(<Fixture noun={noun} editing={editing} disabled={disabled} loading={loading} unknown={unknown} />));
+  flushSync(() => root.render(<Fixture noun={noun} editing={editing} disabled={disabled} loading={loading} unknown={unknown} initialSelected={initialSelected} />));
 }
