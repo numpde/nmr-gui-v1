@@ -8,8 +8,9 @@ The control, query lifecycle, matching and suggestion behavior have one owner;
 each column supplies its own searchable fields. Only these two columns expose
 the filter for now. Filters apply to already loaded records and known retained
 Upload cards; they do not search the server or fetch additional pages. The fixed
-"Filter loaded …" placeholder communicates that scope. Existing continuation
-controls remain available.
+"Filter …" placeholder names the collection; the user requested removing
+"loaded" from both the placeholder and accessible name. Existing continuation
+controls remain available, and filtering still applies locally to known records.
 
 Typing and choosing a suggestion have identical substring-matching semantics.
 Matching trims the query and ignores case. Jobs offers discovered analysis kinds

@@ -148,7 +148,7 @@ describe("column filtering", () => {
         <output>{String(filter.matches(["nmr-extension"]))}</output></>;
     }
     const { container } = render(<Example />);
-    const input = screen.getByRole<HTMLInputElement>("combobox", { name: "Filter loaded jobs" });
+    const input = screen.getByRole<HTMLInputElement>("combobox", { name: "Filter jobs" });
     fireEvent.change(input, { target: { value: "nmr" } });
     expect(screen.getByRole("status").textContent).toBe("true");
     const before = container.textContent;

@@ -92,8 +92,8 @@ describe("current Workspace composition", () => {
     await user.click(screen.getByRole("button", { name: "Add job" }));
     fireEvent.change(screen.getByLabelText("New Job description"), { target: { value: "Keep my draft" } });
     const reads = ports.runJobList.mock.calls.length;
-    const jobInput = screen.getByRole<HTMLInputElement>("combobox", { name: "Filter loaded jobs" });
-    const uploadInput = screen.getByRole<HTMLInputElement>("combobox", { name: "Filter loaded uploads" });
+    const jobInput = screen.getByRole<HTMLInputElement>("combobox", { name: "Filter jobs" });
+    const uploadInput = screen.getByRole<HTMLInputElement>("combobox", { name: "Filter uploads" });
     fireEvent.change(uploadInput, { target: { value: "spectrum" } });
     fireEvent.change(jobInput, { target: { value: "does-not-match" } });
     expect(screen.queryByRole("button", { name: `Select ${job.description}` })).toBeNull();

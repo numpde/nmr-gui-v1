@@ -20,7 +20,7 @@ test("generic column filter restores 60 identifier-rich cards without fitting th
     const session = await page.context().newCDPSession(page);
     await session.send("Performance.enable");
     const beforeNarrow = await metrics(session);
-    await page.getByRole("combobox", { name: "Filter loaded records" }).fill("only-match");
+    await page.getByRole("combobox", { name: "Filter records" }).fill("only-match");
     await settle(page);
     assert.equal(await page.locator("article").count(), 1);
     const beforeClear = await metrics(session);

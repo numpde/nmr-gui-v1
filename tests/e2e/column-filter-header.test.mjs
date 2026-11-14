@@ -65,7 +65,7 @@ for (const browserType of workspaceBrowsers) {
         const fixture = await import("/tests/e2e/fixtures/opaque-identifier.tsx");
         fixture.showFilteredCollection(1, ["nmr", "other"]);
       });
-      const suggestedInput = page.getByRole("combobox", { name: "Filter loaded records" });
+      const suggestedInput = page.getByRole("combobox", { name: "Filter records" });
       await suggestedInput.fill("nm");
       await page.getByRole("option", { name: "nmr" }).waitFor();
       await suggestedInput.press("Escape");
@@ -83,7 +83,7 @@ for (const browserType of workspaceBrowsers) {
           const fixture = await import("/tests/e2e/fixtures/opaque-identifier.tsx");
           fixture.showFilteredCollection(1, ["nmr", "other"]);
         });
-        const field = page.getByRole("combobox", { name: "Filter loaded records" });
+        const field = page.getByRole("combobox", { name: "Filter records" });
         const trigger = page.locator('button[aria-label="Choose records filter"]');
         await field.fill(method === "already typed" ? "nmr" : "nm");
         await page.getByRole("option", { name: "nmr" }).waitFor();
