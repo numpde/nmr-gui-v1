@@ -8,4 +8,4 @@ Select a credential saved in this browser, or import one you received.
 
 [For agents: the auto-discoverable API](/.well-known/api-catalog) — discover available operations and use the service programmatically.
 
-Work in tandem: use an agent to prepare and submit jobs through the API, then review their inputs, execution, and results in the GUI.
+We suggest working in tandem: use agents to prepare, submit, and debug jobs through the API; use the GUI to browse jobs, check their status, and inspect results; then use agents to post-process the results.
