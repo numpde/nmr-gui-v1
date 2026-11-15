@@ -52,7 +52,9 @@ describe("first-visit welcome", () => {
     expect(guide.getAttribute("href")).toBe("/about.html");
     const discovery = screen.getByRole("link", { name: "For agents: the auto-discoverable API (opens in a new tab)" });
     expect(discovery.getAttribute("href")).toBe("https://api.example.test/.well-known/api-catalog");
-    for (const link of [guide, discovery]) {
+    const video = screen.getByRole("link", { name: "Watch a walkthrough of the workspace GUI (opens in a new tab)" });
+    expect(video.getAttribute("href")).toBe("https://youtu.be/igmDy2No2Vs");
+    for (const link of [guide, discovery, video]) {
       expect(link.getAttribute("target")).toBe("_blank");
       expect(link.getAttribute("rel")).toBe("noopener noreferrer");
     }

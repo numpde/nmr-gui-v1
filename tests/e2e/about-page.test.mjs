@@ -108,8 +108,7 @@ for (const browserType of workspaceBrowsers) {
         await trigger.click();
         const dialog = page.getByRole("dialog", { name: "Welcome" });
         await dialog.waitFor();
-        assert.equal(await dialog.getByRole("link").count(), 3);
-        for (const destination of [link, page.getByRole("link", { name: "For agents: the auto-discoverable API (opens in a new tab)", exact: true })]) {
+        for (const destination of await dialog.locator('a:not([href^="mailto:"])').all()) {
           assert.equal(await destination.getAttribute("target"), "_blank");
           assert.equal(await destination.getAttribute("rel"), "noopener noreferrer");
         }

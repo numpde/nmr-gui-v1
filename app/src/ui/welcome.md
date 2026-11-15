@@ -6,6 +6,8 @@ Select a credential saved in this browser, or import one you received.
 
 [For humans: the GUI](/about.html) — submit analyses, follow jobs, and inspect results in the workspace.
 
+[Watch a walkthrough of the workspace GUI](https://youtu.be/igmDy2No2Vs).
+
 [For agents: the auto-discoverable API](/.well-known/api-catalog) — discover available operations and use the service programmatically.
 
 We suggest working in tandem: use agents to prepare, submit, and debug jobs through the API; use the GUI to browse jobs, check their status, and inspect results; then use agents to post-process the results.
