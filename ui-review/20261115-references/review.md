@@ -81,7 +81,7 @@ make ui-review/references DOCKER_CONTEXT=nmr-app \
   UI_REVIEW_DIRECTORY=ui-review/20261115-references UI_REVIEW_NAME=round-17
 ```
 
-The current script captures the four current concepts. Earlier PNGs are historical observations, not a claim that the latest script reproduces every retired prototype.
+The current script captures production card owners using the shared reference control. Earlier PNGs are historical observations, not a claim that the latest script reproduces retired prototypes.
 
 ## Commits and checks
 
@@ -90,13 +90,13 @@ The current script captures the four current concepts. Earlier PNGs are historic
 - The focused repo-check endpoint passed 62 repository-shape checks and 94 Python checks. The aggregate lane separately stopped at the unchanged signed-lifecycle cleanup preflight; that aggregate run is not claimed green or diagnosed here.
 - Round 15 rendered successfully and all recorded interaction assertions passed. Source and output-default audits closed their actionable findings. `git diff --check` passed.
 
-These are local commits and review artifacts. No reference-presentation change has been applied to or deployed with the workspace.
+The round-15 concepts were review artifacts. Round 17 implements the selected header reference popover in the shared production card components; deployment is outside this slice.
 
 ## Record layout
 
 - `round-NN/`: images, capture manifest, all comments assessing that round, and a local `index.md` linking them.
 - `round-00/`: the original supplied image and the first three critiques.
-- `comments.md`: complete chronological index of all 48 received comments (45 final responses and three interim audit messages).
+- `comments.md`: chronological index of 56 recorded responses: the original 48 comments plus eight implementation-stage responses. The implementation archive also reproduces substantive interim feedback verbatim in its last two responses.
 - `comment-inventory.json`: machine-readable comment inventory, without private transcript paths or session IDs.
 - `index.html`: current visual comparison, links to all comments, and shortcuts to the latest response for each criterion.
 - `review.md`: decisions, score matrix, iteration history and evidence limits.
@@ -105,3 +105,33 @@ These are local commits and review artifacts. No reference-presentation change h
 The previous output folder contained only the latest eight responses. It has been replaced by exact comments alongside their assessed images. Earlier negative critiques, withdrawn findings, score corrections, and source audits are preserved. Audit comments describe the capture tooling under review during that round; they are not presented as visual assessments of its pictures.
 
 Round 16 verified the earlier nested output layout. The capture tool now writes directly to `<UI_REVIEW_DIRECTORY>/<UI_REVIEW_NAME>/`, matching the round folders above. This organization change does not alter the selected visual concept.
+
+## Round 17 — shared implementation
+
+Identity is declared once on `DetailCard` as a required `reference` object or explicit null. Its header renders one shared `ReferencePopover`; wrappers forward the declaration. Result summary navigation and reference inspection are sibling controls, preserving the native link. Null means no assigned own identity, including command/input cards; related references remain ordinary metadata.
+
+Successful clipboard completion closes the popup through Base UI's actions ref and returns focus to its trigger. Pending or failed writes leave it open. Copy callbacks are invalidated when their value changes or the button unmounts, so a stale completion cannot dismiss another entity's popup. No second open state or focus manager was added.
+
+Generic rendered-card checks exercise every declared card in workspace, upload details and result viewer. A source-wide ownership check scans all TSX files, including unknown future pages, for explicit declarations, shared headers and raw card markup bypasses. The source check cannot infer whether a caller's null truthfully represents domain data; current owner fixtures check their actual references as well.
+
+Round 17 records production source hashes, both themes, normal/narrow/200% layouts, full clipboard equality, automatic close/focus return, Escape/outside dismissal, reference inspection without selection and native result navigation. It does not establish screen-reader speech, physical touch use, or new visual-panel scores. The independent audit notes that immediate dismissal can remove the live copy-success announcement; no extra toast was introduced.
+
+Implementation adjudication:
+
+- Use the owning DetailCard context rather than declaring identity separately on its header. Nested cards explicitly reset the context.
+- Keep the control on identifier-only fallback headings too; omitting it would violate the requested all-card rule. The fallback heading stops duplicating its copy button.
+- A credential card's own reference is its credential ID. Its principal heading continues to identify the user; the principal is not substituted for the credential reference.
+- Reject the proposed Result-specific utility wrapper. The shared header owns the same control on summary and detail cards, outside native links.
+- The raw-ID-label test criticism was withdrawn after inspecting OpaqueIdentifier's actual code element. Preserve that correction with the original comment.
+
+Implementation commit: `5c4c3fdf` (shared components, source ownership guard,
+rendered-card contract, copy completion tests and production capture script).
+The round-17 manifest names that base commit and hashes the captured sources.
+
+Validation record:
+
+- Focused popup/card-owner suite: 23 tests pass. Storage/navigation/composed-workspace recheck: 33 tests pass.
+- Source ownership, action inventory, palette and repository shape: 86 tests pass; the maintained endpoint's 94 Python policy tests also pass.
+- Chromium and Firefox identifier/metadata-alignment checks pass. The migrated production workspace layout checks pass in both engines (four tests). The earlier layout failures were fixture defects: trying to import source into the production-only route, measuring reserved heading padding as text overlap, then passing a DOMRect to an element-only measurement function. These were fixed without relaxing overlap tolerances.
+- The full unit run is not green: 2,986 tests pass, but workspace-upload-draft-navigation hits its existing five-second timeout under the full run. It passes in the 33-test focused recheck. Its timeout and assertions are unchanged; no aggregate-green claim is made.
+- Production headless captures pass their clipboard, focus, navigation and geometry assertions for both themes. These checks support the implemented behavior; the prototype panel scores are not reassigned to production captures.

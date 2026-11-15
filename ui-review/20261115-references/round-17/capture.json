@@ -1,0 +1,436 @@
+{
+  "baseCommit": "5c4c3fdfbd86f58cc94b3fce68a34f50606b7c85",
+  "renderer": "149.0.7827.55",
+  "sourceSha256": {
+    "scripts/capture-references.mjs": "d85c642629572df7c0a8eb014b381318790f803eff16f367f69f0541b0af964f",
+    "src/ui/DetailCard.tsx": "eccc9e00031b3b6e9e5a61cc77c9197ccdf0b59d973befaf39e2058ac9de87d3",
+    "src/ui/DetailCardHeader.tsx": "92cbaadbab886e4ce80e668f526fa8709529b97b81788c7a9fdd348ee923645b",
+    "src/ui/ReferencePopover.tsx": "19860da5ec2e834e6c18c2215d8abfd4af6d15f386a366b50021cb0ba8a89f90",
+    "src/ui/reference-popover.css": "53694dc729c961eb43007f4b0c19e0ea05f501b9edd6e82aaae2eb68106f67c6",
+    "src/ui/icon-button.css": "827dd3dc1e1710b4a0b2791b21d6233f53ea6833b158eae3d06b06f85ae14357",
+    "src/ui/CopyValueButton.tsx": "6b7f44726c9e810d5279d0e1e2edd2f1796d0133af0f554a54ae147717c0fc6b",
+    "src/ui/OpaqueIdentifier.tsx": "2c7751cb20d243351c8751ecfadf3246f1fe0f79d078214c81103d66a2b0e21a",
+    "src/ui/detail-card.css": "4331f3e5a83c6b51fedaf57e308d61e53238a16801643dd0a745afc60791dbbe",
+    "src/features/workspace/ColumnJobCard.tsx": "925877dd283d71c0455a0ddfaa9c17d6457084a30c49c38c3a93357dc3741643",
+    "src/features/workspace/column-workspace.css": "41510534bffb5dfddc34a6fd63d567c8daf7f3c88f2cd825f703ea639c6fa920",
+    "src/features/result-details/ResultDetails.tsx": "dbc812a77476db10f0b40f10512da07831d36911f228fa38c7f9ed7d067638f9",
+    "src/features/result-details/result-details.css": "933ea018bade1e9ff84fdde8d765aaee34c6f0ad4296826f7786b3c916cd8dd3",
+    "src/styles/base.css": "b2ef01e2022cd8ea5fb6f01c649637f9100d05e0f539872dba2bded071275a5a",
+    "src/styles/palette.css": "4246ece21f8bb716c965a561a974683f42e5a14e2bd3cb1e682498692a9498d4"
+  },
+  "fixtures": "Production card owners with synthetic data. Only sheet layout and the pinned renderer UI font are configured by this preview.",
+  "measurements": {
+    "light": {
+      "normal": [
+        {
+          "reference": "job:90ee691d300000000000000000000000000000000000000000000b9cc67f5703",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "job:aaca33e6d1111111111111111111111111111111111111111111fc799d6b6def",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "analysis_result:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "execution_attempt:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "upload:sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "job:aaca33e6d1111111111111111111111111111111111111111111fc799d6b6def",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "analysis_result:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        }
+      ],
+      "narrow": [
+        {
+          "reference": "job:90ee691d300000000000000000000000000000000000000000000b9cc67f5703",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "job:aaca33e6d1111111111111111111111111111111111111111111fc799d6b6def",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "analysis_result:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "execution_attempt:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "upload:sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "job:aaca33e6d1111111111111111111111111111111111111111111fc799d6b6def",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "analysis_result:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        }
+      ],
+      "enlarged": [
+        {
+          "reference": "job:90ee691d300000000000000000000000000000000000000000000b9cc67f5703",
+          "target": {
+            "width": 48,
+            "height": 48
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "job:aaca33e6d1111111111111111111111111111111111111111111fc799d6b6def",
+          "target": {
+            "width": 48,
+            "height": 48
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "analysis_result:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "target": {
+            "width": 48,
+            "height": 48
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "execution_attempt:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "target": {
+            "width": 48,
+            "height": 48
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "upload:sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "target": {
+            "width": 48,
+            "height": 48
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "job:aaca33e6d1111111111111111111111111111111111111111111fc799d6b6def",
+          "target": {
+            "width": 48,
+            "height": 48
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "analysis_result:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "target": {
+            "width": 48,
+            "height": 48
+          },
+          "nestedInLink": false,
+          "overflow": false
+        }
+      ],
+      "interaction": {
+        "copyExact": true,
+        "copyCloses": true,
+        "escapeCloses": true,
+        "outsideCloses": true,
+        "focusRestored": true,
+        "selectionUnchanged": true,
+        "resultNavigationPreserved": true
+      }
+    },
+    "dark": {
+      "normal": [
+        {
+          "reference": "job:90ee691d300000000000000000000000000000000000000000000b9cc67f5703",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "job:aaca33e6d1111111111111111111111111111111111111111111fc799d6b6def",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "analysis_result:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "execution_attempt:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "upload:sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "job:aaca33e6d1111111111111111111111111111111111111111111fc799d6b6def",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "analysis_result:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        }
+      ],
+      "narrow": [
+        {
+          "reference": "job:90ee691d300000000000000000000000000000000000000000000b9cc67f5703",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "job:aaca33e6d1111111111111111111111111111111111111111111fc799d6b6def",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "analysis_result:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "execution_attempt:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "upload:sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "job:aaca33e6d1111111111111111111111111111111111111111111fc799d6b6def",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "analysis_result:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "target": {
+            "width": 24,
+            "height": 24
+          },
+          "nestedInLink": false,
+          "overflow": false
+        }
+      ],
+      "enlarged": [
+        {
+          "reference": "job:90ee691d300000000000000000000000000000000000000000000b9cc67f5703",
+          "target": {
+            "width": 48,
+            "height": 48
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "job:aaca33e6d1111111111111111111111111111111111111111111fc799d6b6def",
+          "target": {
+            "width": 48,
+            "height": 48
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "analysis_result:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "target": {
+            "width": 48,
+            "height": 48
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "execution_attempt:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "target": {
+            "width": 48,
+            "height": 48
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "upload:sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "target": {
+            "width": 48,
+            "height": 48
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "job:aaca33e6d1111111111111111111111111111111111111111111fc799d6b6def",
+          "target": {
+            "width": 48,
+            "height": 48
+          },
+          "nestedInLink": false,
+          "overflow": false
+        },
+        {
+          "reference": "analysis_result:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "target": {
+            "width": 48,
+            "height": 48
+          },
+          "nestedInLink": false,
+          "overflow": false
+        }
+      ],
+      "interaction": {
+        "copyExact": true,
+        "copyCloses": true,
+        "escapeCloses": true,
+        "outsideCloses": true,
+        "focusRestored": true,
+        "selectionUnchanged": true,
+        "resultNavigationPreserved": true
+      }
+    }
+  }
+}

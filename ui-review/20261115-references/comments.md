@@ -1,6 +1,6 @@
 # Complete reference-workshop comment archive
 
-48 received review/audit comments, across every assessed round. Bodies are preserved rather than replaced by later scores. Three interim audit bodies were recovered from their delivered conversation text; the other 45 are verbatim transcript final responses.
+56 recorded review/audit responses, across the workshop and implementation. Bodies are preserved rather than replaced by later scores. The original 48 comments include three interim audit messages; round 17 adds eight final responses, including verbatim collections of the substantive implementation interim feedback.
 
 [Gallery](index.html) · [Decision record](review.md)
 
@@ -86,3 +86,14 @@
 ## [Round 16](round-16/index.md)
 
 - [reference_capture_audit · 2026-11-15T17:16:35.197Z · FINAL_ANSWER](round-16/90-capture-audit-01.md)
+
+## [Round 17](round-17/index.md)
+
+- [reference_goal_audit · 2026-11-15T17:31:24.707Z · FINAL_ANSWER](round-17/01-goal-audit.md)
+- [reference_implementation_design · 2026-11-15T17:32:20.827Z · FINAL_ANSWER](round-17/02-implementation-design.md)
+- [reference_implementation_design · 2026-11-15T17:43:53.954Z · FINAL_ANSWER](round-17/03-implementation-design.md)
+- [reference_goal_audit · 2026-11-15T17:59:44.464Z · FINAL_ANSWER](round-17/04-goal-audit.md)
+- [reference_goal_audit · 2026-11-15T18:22:06.003Z · FINAL_ANSWER](round-17/05-goal-audit.md)
+- [reference_goal_audit · 2026-11-15T18:27:23.747Z · FINAL_ANSWER](round-17/06-goal-audit.md)
+- [reference_implementation_design · 2026-11-15T18:30:20.778Z · FINAL_ANSWER](round-17/07-implementation-design.md)
+- [reference_goal_audit · 2026-11-15T18:30:40.745Z · FINAL_ANSWER](round-17/08-goal-audit.md)
