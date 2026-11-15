@@ -1,4 +1,3 @@
-import { isLegacySigningCredentialRef } from "../../auth/user-signing-import-contract";
 import { CredentialInvitationCard } from "./CredentialInvitationCard";
 import {
   forwardRef,
@@ -21,7 +20,7 @@ import { ArmedDestructiveAction } from "../../ui/ArmedDestructiveAction";
 import { InteractiveCard } from "./InteractiveCard";
 import { SymbolButton } from "../../ui/SymbolButton";
 import { principalIdentityColor } from "../../ui/identity-color";
-import { DetailFacts } from "../../ui/DetailFacts";
+import { DetailFacts, ReferenceFact } from "../../ui/DetailFacts";
 import type {
   WorkspaceIdentityCommands,
   WorkspaceIdentitySnapshot
@@ -167,14 +166,13 @@ export const ColumnCredential = forwardRef<
           )}
         >
           <DetailFacts>
-            <dt>{isLegacySigningCredentialRef(facts.credentialId) ? "Credential (v1)" : "Credential"}</dt>
-            <dd>
+            <ReferenceFact>
               <ColumnOpaqueIdentifier
                 value={facts.credentialId}
                 label="credential ID"
                 copy="always"
               />
-            </dd>
+            </ReferenceFact>
           </DetailFacts>
         </InteractiveCard>
       ))}
