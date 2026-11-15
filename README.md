@@ -90,3 +90,18 @@ selector for its Vitest portion; its host preflights and Python checks still run
 maintained lanes and their prerequisites. Signed Job and Upload targets run
 locally against the selected API source. Public GUI CI does not establish signed
 API compatibility.
+
+## Welcome appearance review
+
+Render the actual welcome in isolated headless Chromium without a running stack
+or shared browser session:
+
+```sh
+make ui-review/welcome DOCKER_CONTEXT=my-context \
+  UI_REVIEW_DIRECTORY=ui-review/welcome UI_REVIEW_NAME=welcome
+```
+
+The selected folder receives light/dark PNGs and a JSON manifest with source
+fingerprints, painted fonts and layout observations. The lane has no external
+network access and mounts application source read-only. It renders the real
+React/Markdown/CSS through Vite; the screenshots reflect that browser environment.

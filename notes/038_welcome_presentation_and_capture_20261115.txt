@@ -1,0 +1,65 @@
+Welcome presentation and headless capture
+========================================
+
+Scope: welcome appearance and a reusable visual-review lane. All approved prose,
+links and automatic/manual eligibility rules remain. No workspace component,
+base stylesheet, palette definition, runtime or API behavior changes.
+
+Presentation
+------------
+Markdown remains the content authority. Add access/interface/tandem headings and
+a list grouping the GUI with its video separately from the agent API. All CSS
+selectors are welcome-scoped. Title and dismissal footer remain visible while
+the body scrolls; padding adapts to narrow screens and enlarged text.
+
+The initial focus target is the non-tabbable Welcome heading. Focusing the first
+email link previously skipped the introduction in constrained layouts. Suppress
+only that static heading's default outline, which otherwise resembles a false
+control; links and Continue retain visible keyboard focus. Existing modal
+containment, Escape and dismissal/focus restoration remain Base UI-owned.
+
+Use a complete regular/bold system family stack within this dialog. The pinned
+Linux renderer selected WenQuanYi's single-weight face from the app's generic
+stack; actual painted-font inspection exposed lost heading weight. The welcome
+now renders real Liberation Sans regular/bold faces there. Global font selection
+and font-synthesis:none remain unchanged.
+
+Grounding:
+- https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/
+  Recommends initial static focus at the beginning for long structured content.
+- https://base-ui.com/react/components/dialog
+  Popup initialFocus accepts an element ref; Base UI retains modal focus behavior.
+
+Capture lane
+------------
+make ui-review/welcome DOCKER_CONTEXT=<local-context> \
+  UI_REVIEW_DIRECTORY=ui-review/welcome UI_REVIEW_NAME=welcome
+
+The Make entrypoint owns image prerequisites, existing dependency lock, selected
+local engine and mapped output identity. It runs one offline headless container:
+read-only app source and root filesystem, one writable output directory, bounded
+resources, temporary caches, no network, no ports and no browser profile access.
+The runner starts Vite with the real app configuration, supplies unversioned
+review runtime config and renders the real /v1b app. No parallel HTML design or
+source-copy setup exists. The one-off container and Vite/browser processes clean
+up through the existing runner and finally blocks.
+
+Outputs: light/dark PNGs and a manifest containing base commit, named source
+hashes, PNG hashes, renderer version, painted fonts, computed colors and observed
+geometry at normal/narrow/enlarged/combined sizes. These are actual browser
+renders for that environment; named hashes are not a complete immutable build
+provenance claim, and system-font rendering on other hosts may differ.
+
+Review and proof
+----------------
+ui-review/20261115-welcome holds baseline, iterations, final pair and review.md.
+The user required separate critic aspects after initial briefs overlapped. Five
+independent Sol 6.1-medium critics ultimately scored their assigned aspects
+10/10: hierarchy, typography, color/themes, action affordances and responsive/
+keyboard behavior. The target was not disclosed to reviewers. See the review
+record for intermediate regressions and evidence limits.
+
+Focused checks: 11 unit cases; 10 About/welcome browser cases in Chromium and
+Firefox, including initial reading position, both Tab directions, visible focus,
+keyboard scrolling/dismissal and unchanged underlying workspace scroll. The
+maintained browser lane's additional 41 cases also passed.

@@ -805,6 +805,7 @@ describe("repository shape", () => {
       "tests.signed-job-lifecycle.yml",
       "tests.signed-upload-browser.yml",
       "tests.unit.yml",
+      "ui-review.welcome.yml",
       "vite.shared.yml",
       "web.base.yml",
       "web.build-from-source.yml",
@@ -976,6 +977,8 @@ describe("repository shape", () => {
     );
 
     expect(directJsonParseOwners).toEqual([
+      // Read-only format detection preserves the original specification; it grants no protocol authority.
+      "app/src/features/job-details/ReadOnlyJobInput.tsx",
       "app/src/protocol/strict-json.ts"
     ]);
   });
@@ -1666,9 +1669,11 @@ describe("repository shape", () => {
     expect(makefile).toContain("tests/repo-checks/reviewed-top-level.txt");
     expect(repoChecksCompose).not.toContain("../..:/repo:ro");
 
-    // Private upstream source is optional and excluded from public check containers.
-    expect(mounts.some((mount) => mount.target.startsWith("/repo/upstream"))).toBe(false);
-    for (const entry of topLevelEntries.filter((entry) => entry !== "upstream")) {
+    // Private upstream source and generated review artifacts are not source-check inputs.
+    for (const excluded of ["upstream", "ui-review"]) {
+      expect(mounts.some((mount) => mount.target.startsWith(`/repo/${excluded}`))).toBe(false);
+    }
+    for (const entry of topLevelEntries.filter((entry) => !["upstream", "ui-review"].includes(entry))) {
       expect(mounts).toContainEqual({
         source: `../../${entry}`,
         target: `/repo/${entry}`,
@@ -1683,7 +1688,8 @@ describe("repository shape", () => {
     const lanes: Array<[string, string, string]> = [
       ["__npm-deps/update-package-lock", "$$output_dir", "run --build --rm npm-deps-update-package-lock"],
       ["_api-contract/generate", "$(CURDIR)/app/src/generated/nmr-api", "run --rm --no-deps api-contract-generate"],
-      ["_tests/depiction-references/update", "$(CURDIR)/tests/e2e/fixtures/molecule-structure/references", "run --rm --no-deps browser-reference-update"]
+      ["_tests/depiction-references/update", "$(CURDIR)/tests/e2e/fixtures/molecule-structure/references", "run --rm --no-deps browser-reference-update"],
+      ["_ui-review/welcome", "$$UI_REVIEW_OUTPUT_DIR", "run --rm --no-deps capture"]
     ];
     for (const [target, output, writer] of lanes) {
       const recipe = makeRecipeLinesForTarget(makefile, target).join("\n");
@@ -1730,6 +1736,10 @@ describe("repository shape", () => {
 
   it("keeps compose files inside the reviewed lane inventory", () => {
     const allowedWritableBindByCompose = new Map([
+      [
+        "docker/compose/ui-review.welcome.yml",
+        "${UI_REVIEW_OUTPUT_DIR:?missing_UI_REVIEW_OUTPUT_DIR}:/output"
+      ],
       [
         "docker/compose/api-contract.generate.yml",
         "${API_CONTRACT_GENERATED_DIR:?missing_API_CONTRACT_GENERATED_DIR}:/app/src/generated/nmr-api"

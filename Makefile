@@ -12,6 +12,7 @@ include $(NMR_GUI_MAKE_ROOT)docker/operations/make/configuration.mk
 include $(NMR_GUI_MAKE_ROOT)docker/operations/make/host-policy.mk
 include $(NMR_GUI_MAKE_ROOT)docker/operations/make/dependencies.mk
 include $(NMR_GUI_MAKE_ROOT)docker/operations/make/verification.mk
+include $(NMR_GUI_MAKE_ROOT)docker/operations/make/ui-review.mk
 include $(NMR_GUI_MAKE_ROOT)docker/operations/make/integration.mk
 include $(NMR_GUI_MAKE_ROOT)docker/operations/make/runtime.mk
 include $(NMR_GUI_MAKE_ROOT)docker/operations/make/api-contract.mk
@@ -50,6 +51,8 @@ help:
 		'    TEST_FILES="tests/unit/normative/column-filter.test.tsx" selects files; typechecking stays full.' \
 		'  make tests/repo-checks                       Run repository posture checks.' \
 		'  make messages/inventory                     Print GUI message definitions, consumers and guideline findings as JSON.' \
+		'  make ui-review/welcome UI_REVIEW_DIRECTORY=ui-review/welcome UI_REVIEW_NAME=welcome' \
+		'                                                Capture actual welcome light/dark PNGs headlessly; no live API or browser profile.' \
 		'  make tests/browser                           Exercise production browser boundaries and dev/web molecule rendering.' \
 		'  make tests/browser/startup                   Load both workspaces through the real Vite source graph.' \
 		'  make tests/signed-invitation-projects CANDIDATE_API_REVISION=<commit>  Qualify native Project create/join invitations and rejection.' \
