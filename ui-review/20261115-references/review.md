@@ -2,7 +2,7 @@
 
 Recommended prototype: **Reference popover**. A quiet hash button near the heading opens the full entity reference with a separate copy control. The reference does not occupy a permanent card row. This implements the user's suggestion as a review concept, not a workspace change.
 
-[Gallery](index.html) · [Panel brief](panel-brief.md) · [Current capture](input/round-15/capture.json)
+[Gallery](index.html) · [All 48 comments](comments.md) · [Panel brief](panel-brief.md) · [Current capture](round-15/capture.json)
 
 ## Eight independent criteria
 
@@ -22,16 +22,16 @@ Reviewers used GPT-6.1 Sol at medium effort. Each received one criterion, the sc
 The recommended concept reaches at least 9.5 in every criterion. These are scoped model critiques, not measured human usability scores. The identity/action reviewers assessed the icon concept in round 13; the narrow icon arrangement was refined in round 14. Round 15 fixes the independent-copy evidence and removes retired fixture branches. All closed-layout and native-size concept images, and both open-popover detail crops, match round 14 byte for byte. One dark open overview differs; no layout or styling change was made between those rounds. The visual-finish reviewer inspected round 15.
 
 
-## Individual critic responses
+## Latest response per criterion
 
-- [Scan Hierarchy](output/01-scan-hierarchy.md)
-- [Identity Work](output/02-identity-work.md)
-- [Action Clarity](output/03-action-clarity.md)
-- [Density And Alignment](output/04-density-and-alignment.md)
-- [Responsive Stability](output/05-responsive-stability.md)
-- [Accessibility](output/06-accessibility.md)
-- [Product Consistency](output/07-product-consistency.md)
-- [Visual Finish](output/08-visual-finish.md)
+- [Scan Hierarchy](round-14/01-scan-hierarchy.md)
+- [Identity Work](round-13/02-identity-work.md)
+- [Action Clarity](round-13/03-action-clarity.md)
+- [Density And Alignment](round-14/04-density-and-alignment.md)
+- [Responsive Stability](round-14/05-responsive-stability.md)
+- [Accessibility](round-14/06-accessibility.md)
+- [Product Consistency](round-14/07-product-consistency.md)
+- [Visual Finish](round-15/08-visual-finish.md)
 
 ## What the critics concluded
 
@@ -94,10 +94,14 @@ These are local commits and review artifacts. No reference-presentation change h
 
 ## Record layout
 
-- `input/round-NN/`: captured PNGs and the corresponding capture manifest.
-- `output/`: eight individual critic responses, organized by concern with their assessed round in each heading.
-- `index.html`: current visual comparison and direct links to responses.
+- `round-NN/`: images, capture manifest, all comments assessing that round, and a local `index.md` linking them.
+- `round-00/`: the original supplied image and the first three critiques.
+- `comments.md`: complete chronological index of all 48 received comments (45 final responses and three interim audit messages).
+- `comment-inventory.json`: machine-readable comment inventory, without private transcript paths or session IDs.
+- `index.html`: current visual comparison, links to all comments, and shortcuts to the latest response for each criterion.
 - `review.md`: decisions, score matrix, iteration history and evidence limits.
 - `panel-brief.md`: shared task, rubric and independent review criteria.
 
-Round 16 verifies the structured `input/round-NN/` output path. It changes capture-file organization only; the selected visual concept remains round 15.
+The previous output folder contained only the latest eight responses. It has been replaced by exact comments alongside their assessed images. Earlier negative critiques, withdrawn findings, score corrections, and source audits are preserved. Audit comments describe the capture tooling under review during that round; they are not presented as visual assessments of its pictures.
+
+Round 16 verified the earlier nested output layout. The capture tool now writes directly to `<UI_REVIEW_DIRECTORY>/<UI_REVIEW_NAME>/`, matching the round folders above. This organization change does not alter the selected visual concept.

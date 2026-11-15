@@ -7,7 +7,7 @@ import { createServer } from 'vite';
 
 const name = process.argv[2];
 if (process.argv.length !== 3 || !/^[a-zA-Z0-9_-]+$/.test(name)) throw new Error('Provide one safe numbered capture name.');
-const output = '/output/input/'+name;
+const output = '/output/'+name;
 await mkdir(output,{recursive:true});
 const root = resolve('app');
 const entry = `
