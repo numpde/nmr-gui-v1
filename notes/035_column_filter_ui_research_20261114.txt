@@ -123,8 +123,9 @@ Implementation history and evidence
   matching suggestions, and the generic repository contract. This note and the
   source references are included by amendment of that commit.
 
-tests/repo-checks/dropdown-contract.test.ts combines a shared-owner gate for
-Base UI Autocomplete/Combobox imports with rendered behavior tests. Absent,
+tests/repo-checks/dropdown-contract.test.ts enforces the shared-owner gate for
+Base UI Autocomplete/Combobox imports. Rendered behavior tests live with the
+component in tests/unit/normative/column-filter.test.tsx. Absent,
 empty and nonmatching suggestions must not open a listbox; matching options must
 appear; removing the choices must close an open list. Static selects and action
 menus are outside this contract. The check does not prove arbitrary handwritten

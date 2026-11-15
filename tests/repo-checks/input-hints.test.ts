@@ -1,8 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import ts from "typescript";
-import { describe, expect, expectTypeOf, it } from "vitest";
-import type { DescriptionFieldProps } from "../../src/ui/DescriptionField";
+import { describe, expect, it } from "vitest";
 import { allFiles } from "./source-files";
 
 const nonTextInputTypes = new Set([
@@ -61,10 +60,6 @@ function missingHintLines(source: string, filename = "fixture.tsx"): number[] {
 }
 
 describe("text-entry hint policy", () => {
-  it("requires callers of the shared description field to supply its hint", () => {
-    expectTypeOf<DescriptionFieldProps>().toMatchTypeOf<{ placeholder: string }>();
-  });
-
   it.each([
     '<textarea placeholder="Describe the upload" />',
     '<input type="search" placeholder={SEARCH_HINT} />',

@@ -1,12 +1,7 @@
-// @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { createElement, useState } from "react";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import ts from "typescript";
-import { afterEach, describe, expect, it } from "vitest";
-import { ColumnFilter } from "../../src/features/workspace/ColumnFilter";
+import { describe, expect, it } from "vitest";
 import { allFiles } from "./source-files";
 
 const suggestionOwner = "features/workspace/ColumnFilter.tsx";
@@ -39,14 +34,6 @@ function suggestionImports(source: string): string[] {
   return imports;
 }
 
-function Example({ suggestions }: { suggestions?: readonly string[] }) {
-  const [value, onChange] = useState("");
-  return createElement(ColumnFilter, { value, onChange,
-    ...(suggestions === undefined ? {} : { suggestions }) });
-}
-
-afterEach(cleanup);
-
 describe("dynamic suggestion dropdown contract", () => {
   it("routes production autocomplete implementations through the shared tested owner", () => {
     const root = join(process.cwd(), "src");
@@ -70,35 +57,5 @@ describe("dynamic suggestion dropdown contract", () => {
   it("leaves dialogs, menus and native static choices outside the suggestion policy", () => {
     expect(suggestionImports('import { Dialog, Menu } from "@base-ui/react";')).toEqual([]);
     expect(suggestionImports('export const choice=<select><option>One</option></select>;')).toEqual([]);
-  });
-
-  it.each([
-    { name: "no suggestions", suggestions: undefined },
-    { name: "empty source", suggestions: [] },
-    { name: "no matching suggestions", suggestions: ["alpha", "beta"] }
-  ])("keeps the popup closed with $name", async ({ suggestions }) => {
-    const user = userEvent.setup();
-    render(createElement(Example, suggestions === undefined ? {} : { suggestions }));
-    const input = screen.getByRole<HTMLInputElement>("combobox");
-    await user.click(input);
-    await user.type(input, "missing");
-    await user.keyboard("{ArrowDown}");
-    expect(input.value).toBe("missing");
-    expect(input.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByRole("listbox")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Show suggestions" })).toBeNull();
-  });
-
-  it("opens matching choices and closes when their source becomes empty", async () => {
-    const user = userEvent.setup();
-    const view = render(createElement(Example, { suggestions: ["alpha", "beta"] }));
-    const input = screen.getByRole<HTMLInputElement>("combobox");
-    await user.click(input);
-    await user.type(input, "alp");
-    expect(await screen.findByRole("option", { name: "alpha" })).toBeDefined();
-    expect(screen.queryByRole("option", { name: "beta" })).toBeNull();
-    view.rerender(createElement(Example, { suggestions: [] }));
-    await waitFor(() => expect(input.getAttribute("aria-expanded")).toBe("false"));
-    expect(screen.queryByRole("listbox")).toBeNull();
   });
 });

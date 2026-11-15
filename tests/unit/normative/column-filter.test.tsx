@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useState } from "react";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import userEvent from "@testing-library/user-event";
@@ -113,18 +114,6 @@ describe("column filtering", () => {
     expect(document.activeElement).not.toBe(input);
     expect(input.value).toBe("spectrum");
   });
-  it.each([undefined, []])("has no empty popup when suggestions are %s", suggestions => {
-    function Example() {
-      const filter = useColumnFilter("project");
-      return <ColumnFilter value={filter.value} onChange={filter.onChange}
-        {...(suggestions === undefined ? {} : { suggestions })} />;
-    }
-    render(<Example />);
-    const input = screen.getByRole("combobox");
-    fireEvent.change(input, { target: { value: "spectrum" } });
-    expect(screen.queryByRole("listbox")).toBeNull();
-    expect(input.getAttribute("aria-expanded")).toBe("false");
-  });
   it("matches any supplied content, case-insensitively, and clears with whitespace", () => {
     expect(columnFilterMatches("  TEST  ", ["Test Job", "nmr", "job:one", "Open"])).toBe(true);
     expect(columnFilterMatches("JOB:ONE", ["job:one"])).toBe(true);
@@ -164,5 +153,43 @@ describe("column filtering", () => {
     expect(container.textContent).toBe(before);
     fireEvent.click(screen.getByRole("button", { name: "Clear filter" }));
     expect(input.value).toBe("");
+  });
+});
+
+describe("filter suggestion availability", () => {
+  function Example({ suggestions }: { suggestions?: readonly string[] }) {
+    const [value, onChange] = useState("");
+    return <ColumnFilter value={value} onChange={onChange}
+      {...(suggestions === undefined ? {} : { suggestions })} />;
+  }
+
+  it.each([
+    { name: "no suggestions", suggestions: undefined },
+    { name: "empty source", suggestions: [] },
+    { name: "no matching suggestions", suggestions: ["alpha", "beta"] }
+  ])("keeps the popup closed with $name", async ({ suggestions }) => {
+    const user = userEvent.setup();
+    render(<Example {...(suggestions === undefined ? {} : { suggestions })} />);
+    const input = screen.getByRole<HTMLInputElement>("combobox");
+    await user.click(input);
+    await user.type(input, "missing");
+    await user.keyboard("{ArrowDown}");
+    expect(input.value).toBe("missing");
+    expect(input.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show suggestions" })).toBeNull();
+  });
+
+  it("opens matching choices and closes when their source becomes empty", async () => {
+    const user = userEvent.setup();
+    const view = render(<Example suggestions={["alpha", "beta"]} />);
+    const input = screen.getByRole<HTMLInputElement>("combobox");
+    await user.click(input);
+    await user.type(input, "alp");
+    expect(await screen.findByRole("option", { name: "alpha" })).toBeDefined();
+    expect(screen.queryByRole("option", { name: "beta" })).toBeNull();
+    view.rerender(<Example suggestions={[]} />);
+    await waitFor(() => expect(input.getAttribute("aria-expanded")).toBe("false"));
+    expect(screen.queryByRole("listbox")).toBeNull();
   });
 });
