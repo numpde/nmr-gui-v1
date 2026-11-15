@@ -1689,7 +1689,8 @@ describe("repository shape", () => {
       ["__npm-deps/update-package-lock", "$$output_dir", "run --build --rm npm-deps-update-package-lock"],
       ["_api-contract/generate", "$(CURDIR)/app/src/generated/nmr-api", "run --rm --no-deps api-contract-generate"],
       ["_tests/depiction-references/update", "$(CURDIR)/tests/e2e/fixtures/molecule-structure/references", "run --rm --no-deps browser-reference-update"],
-      ["_ui-review/welcome", "$$UI_REVIEW_OUTPUT_DIR", "run --rm --no-deps capture"]
+      ["_ui-review/welcome", "$$UI_REVIEW_OUTPUT_DIR", "run --rm --no-deps --entrypoint node capture"],
+      ["_ui-review/references", "$$UI_REVIEW_OUTPUT_DIR", "run --rm --no-deps --entrypoint node capture"]
     ];
     for (const [target, output, writer] of lanes) {
       const recipe = makeRecipeLinesForTarget(makefile, target).join("\n");

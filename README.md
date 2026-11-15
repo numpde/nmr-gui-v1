@@ -105,3 +105,15 @@ The selected folder receives light/dark PNGs and a JSON manifest with source
 fingerprints, painted fonts and layout observations. The lane has no external
 network access and mounts application source read-only. It renders the real
 React/Markdown/CSS through Vite; the screenshots reflect that browser environment.
+
+Compare job-card reference treatments using production components and synthetic
+fixtures in the same isolated renderer:
+
+```sh
+make ui-review/references DOCKER_CONTEXT=my-context \
+  UI_REVIEW_DIRECTORY=ui-review/references UI_REVIEW_NAME=round-01
+```
+
+Reference captures include light/dark comparisons, narrow and enlarged-text
+layouts, explicit expansion, and keyboard/copy observations. Proposed styling
+is confined to the review fixture; it does not change workspace styles.
