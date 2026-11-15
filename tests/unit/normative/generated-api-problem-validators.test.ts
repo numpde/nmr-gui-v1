@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
-import { operation as jobCreate } from "../../src/generated/nmr-api/operation-jobCreate";
-import { validateProblemRequestId } from "../../src/generated/nmr-api/validator-validateProblemRequestId.js";
+import { operation as jobCreate } from "../../../src/generated/nmr-api/operation-jobCreate";
+import { validateProblemRequestId } from "../../../src/generated/nmr-api/validator-validateProblemRequestId.js";
 
 const badRequest = {
   type: "urn:nmr-api:problem:bad-request",

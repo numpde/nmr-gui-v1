@@ -1088,7 +1088,11 @@ describe("repository shape", () => {
         .filter((relativePath) =>
           readRepoFile(relativePath).includes("readApiContract(")
         )
-    ).toEqual(["tests/unit/helpers/public-contract-fixture.ts"]);
+    ).toEqual([
+      "tests/unit/helpers/public-contract-fixture.ts",
+      "tests/unit/normative/api-contract-model.test.ts",
+      "tests/unit/normative/user-signing-contract-model.test.ts"
+    ]);
     expect(observedApiAuthEdges).toEqual(admittedApiAuthEdges);
   });
 

@@ -3,8 +3,8 @@ import { expect, it } from "vitest";
 
 function inspectContract(mutation = "") {
   const program = `
-    import { readApiContract } from "/repo/app/scripts/api-contract-inputs.mjs";
-    import { buildApiContractModel } from "/repo/app/scripts/api-contract-model.mjs";
+    import { readApiContract } from "/app/scripts/api-contract-inputs.mjs";
+    import { buildApiContractModel } from "/app/scripts/api-contract-model.mjs";
     const document = readApiContract("public");
     ${mutation}
     const model = buildApiContractModel(document);
@@ -17,8 +17,8 @@ function inspectContract(mutation = "") {
 
 function inspectModel(mutation = "") {
   const program = `
-    import { readApiContract } from "/repo/app/scripts/api-contract-inputs.mjs";
-    import { buildApiContractModel } from "/repo/app/scripts/api-contract-model.mjs";
+    import { readApiContract } from "/app/scripts/api-contract-inputs.mjs";
+    import { buildApiContractModel } from "/app/scripts/api-contract-model.mjs";
     const document = readApiContract("public");
     ${mutation}
     process.stdout.write(JSON.stringify(buildApiContractModel(document)));
@@ -30,8 +30,8 @@ function inspectModel(mutation = "") {
 
 function inspectTypeProjection(mutation = "") {
   const program = `
-    import { readApiContract } from "/repo/app/scripts/api-contract-inputs.mjs";
-    import { projectOpenApiForTypeGeneration } from "/repo/app/scripts/api-contract-model.mjs";
+    import { readApiContract } from "/app/scripts/api-contract-inputs.mjs";
+    import { projectOpenApiForTypeGeneration } from "/app/scripts/api-contract-model.mjs";
     const document = readApiContract("public");
     ${mutation}
     process.stdout.write(JSON.stringify(projectOpenApiForTypeGeneration(document)));
