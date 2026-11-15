@@ -1,0 +1,41 @@
+{
+  "baseCommit": "c9182424e19f684b791a17b0628e48ed8cdc70a3",
+  "renderer": "149.0.7827.55",
+  "fixtures": "Synthetic job references; production components and styles; review-only CSS overrides.",
+  "measurements": {
+    "light": [
+      {
+        "variant": "current",
+        "fontSize": "16px",
+        "color": "rgb(38, 50, 58)"
+      },
+      {
+        "variant": "muted",
+        "fontSize": "16px",
+        "color": "rgb(87, 97, 106)"
+      },
+      {
+        "variant": "smaller",
+        "fontSize": "14px",
+        "color": "rgb(87, 97, 106)"
+      }
+    ],
+    "dark": [
+      {
+        "variant": "current",
+        "fontSize": "16px",
+        "color": "rgb(225, 229, 224)"
+      },
+      {
+        "variant": "muted",
+        "fontSize": "16px",
+        "color": "rgb(192, 192, 192)"
+      },
+      {
+        "variant": "smaller",
+        "fontSize": "14px",
+        "color": "rgb(192, 192, 192)"
+      }
+    ]
+  }
+}

@@ -114,6 +114,7 @@ make ui-review/references DOCKER_CONTEXT=my-context \
   UI_REVIEW_DIRECTORY=ui-review/references UI_REVIEW_NAME=round-01
 ```
 
-Reference captures include light/dark comparisons, narrow and enlarged-text
-layouts, explicit expansion, and keyboard/copy observations. Proposed styling
+Reference captures go under `input/<UI_REVIEW_NAME>/` in the selected folder.
+They include light/dark comparisons, narrow and enlarged-text layouts, explicit
+expansion, and keyboard/copy observations. Proposed styling
 is confined to the review fixture; it does not change workspace styles.

@@ -1,0 +1,391 @@
+{
+  "monoFontLoaded": true,
+  "sourceSha256": {
+    "src/styles/base.css": "b2ef01e2022cd8ea5fb6f01c649637f9100d05e0f539872dba2bded071275a5a",
+    "src/assets/fonts/liberation-mono-2.1.5/LiberationMono-Regular.ttf": "395fa5ab8d40c8eba390ced528744ea75a7f69aabf3e68b6f925ca0e39a27370",
+    "scripts/capture-references.mjs": "6b904c6bd5a8af6521d87e443250db78529902632ac6ebd4fd9185980f65439c",
+    "src/features/workspace/ColumnJobCard.tsx": "3cfff64da26d1f8b41f9c539a1025cd7d90e96cacef754e026dc222b8b70d963",
+    "src/features/workspace/column-workspace.css": "4fe15e51613efb8dbff2161445c4d75be33f830d9857b3ff75270d1a027d4446",
+    "src/ui/DetailFacts.tsx": "61e43d624fe209d698677dd212955ddf98735820e3fb0ff99046170500becc42",
+    "src/ui/detail-facts.css": "63e83216e201b1e6815e2e997d146cf3642d6b9bd38e47e1e954f45cab33821b",
+    "src/ui/OpaqueIdentifier.tsx": "14dde1aeb8e32aa60e1cfa25a513c15599c4c60578e06d814beb2463e9a8f883",
+    "src/ui/opaque-identifier.css": "15e870fd8f61810dcbf8977905bcea73ecd5d28bb27261d1bdf5fae066dc792c",
+    "src/ui/copy-value-button.css": "9365dab6bc6af24b569a320a2c7e96b20e7d22d287e71be17c0e2d9a631cb045",
+    "src/styles/palette.css": "4246ece21f8bb716c965a561a974683f42e5a14e2bd3cb1e682498692a9498d4"
+  },
+  "baseCommit": "030a2c2e0650cb59a50039c6811e927414a54120",
+  "renderer": "149.0.7827.55",
+  "fixtures": "Synthetic job references; production ColumnJobCard baseline; layout concepts compose the existing card, heading, reference and status primitives. Review-only styles and Liberation Sans UI font for real bold weights in the pinned renderer.",
+  "measurements": {
+    "light": {
+      "normal": [
+        {
+          "variant": "current column-workspace__content",
+          "fontSize": "16px",
+          "fontFamily": "\"Liberation Sans\", sans-serif",
+          "color": "rgb(38, 50, 58)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "disclosureTarget": {
+            "width": 292.03125,
+            "height": 24
+          },
+          "overflow": false
+        },
+        {
+          "variant": "grouped column-workspace__content",
+          "fontSize": "14px",
+          "fontFamily": "\"NMR Mono\", \"Liberation Mono\", \"DejaVu Sans Mono\", SFMono-Regular, Menlo, Consolas, monospace",
+          "color": "rgb(87, 97, 106)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "disclosureTarget": {
+            "width": 292.03125,
+            "height": 24
+          },
+          "overflow": false
+        },
+        {
+          "variant": "copyhead column-workspace__content",
+          "fontSize": "16px",
+          "fontFamily": "\"Liberation Sans\", sans-serif",
+          "color": "rgb(38, 50, 58)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "disclosureTarget": null,
+          "overflow": false
+        },
+        {
+          "variant": "refhead column-workspace__content",
+          "fontSize": "16px",
+          "fontFamily": "\"Liberation Sans\", sans-serif",
+          "color": "rgb(38, 50, 58)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "disclosureTarget": null,
+          "overflow": false
+        }
+      ],
+      "narrow": [
+        {
+          "variant": "current column-workspace__content",
+          "fontSize": "16px",
+          "fontFamily": "\"Liberation Sans\", sans-serif",
+          "color": "rgb(38, 50, 58)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "disclosureTarget": {
+            "width": 212.03125,
+            "height": 24
+          },
+          "overflow": false
+        },
+        {
+          "variant": "grouped column-workspace__content",
+          "fontSize": "14px",
+          "fontFamily": "\"NMR Mono\", \"Liberation Mono\", \"DejaVu Sans Mono\", SFMono-Regular, Menlo, Consolas, monospace",
+          "color": "rgb(87, 97, 106)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "disclosureTarget": {
+            "width": 212.03125,
+            "height": 24
+          },
+          "overflow": false
+        },
+        {
+          "variant": "copyhead column-workspace__content",
+          "fontSize": "16px",
+          "fontFamily": "\"Liberation Sans\", sans-serif",
+          "color": "rgb(38, 50, 58)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "disclosureTarget": null,
+          "overflow": false
+        },
+        {
+          "variant": "refhead column-workspace__content",
+          "fontSize": "16px",
+          "fontFamily": "\"Liberation Sans\", sans-serif",
+          "color": "rgb(38, 50, 58)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "disclosureTarget": null,
+          "overflow": false
+        }
+      ],
+      "enlarged": [
+        {
+          "variant": "current column-workspace__content",
+          "fontSize": "32px",
+          "fontFamily": "\"Liberation Sans\", sans-serif",
+          "color": "rgb(38, 50, 58)",
+          "copyTarget": {
+            "width": 48,
+            "height": 48
+          },
+          "disclosureTarget": {
+            "width": 216.03125,
+            "height": 48
+          },
+          "overflow": false
+        },
+        {
+          "variant": "grouped column-workspace__content",
+          "fontSize": "28px",
+          "fontFamily": "\"NMR Mono\", \"Liberation Mono\", \"DejaVu Sans Mono\", SFMono-Regular, Menlo, Consolas, monospace",
+          "color": "rgb(87, 97, 106)",
+          "copyTarget": {
+            "width": 48,
+            "height": 48
+          },
+          "disclosureTarget": {
+            "width": 216.03125,
+            "height": 48
+          },
+          "overflow": false
+        },
+        {
+          "variant": "copyhead column-workspace__content",
+          "fontSize": "32px",
+          "fontFamily": "\"Liberation Sans\", sans-serif",
+          "color": "rgb(38, 50, 58)",
+          "copyTarget": {
+            "width": 48,
+            "height": 48
+          },
+          "disclosureTarget": null,
+          "overflow": false
+        },
+        {
+          "variant": "refhead column-workspace__content",
+          "fontSize": "32px",
+          "fontFamily": "\"Liberation Sans\", sans-serif",
+          "color": "rgb(38, 50, 58)",
+          "copyTarget": {
+            "width": 48,
+            "height": 48
+          },
+          "disclosureTarget": null,
+          "overflow": false
+        }
+      ],
+      "popover": {
+        "independentClipboardCheck": true,
+        "copyExact": true,
+        "escapeClosed": true,
+        "focusRestored": true
+      },
+      "keyboard": {
+        "independentClipboardCheck": true,
+        "expanded": true,
+        "collapsed": true,
+        "copyExact": true,
+        "copyFocusOutline": "2px",
+        "expandedWidth": 321.625,
+        "availableWidth": 321.625
+      }
+    },
+    "dark": {
+      "normal": [
+        {
+          "variant": "current column-workspace__content",
+          "fontSize": "16px",
+          "fontFamily": "\"Liberation Sans\", sans-serif",
+          "color": "rgb(225, 229, 224)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "disclosureTarget": {
+            "width": 292.03125,
+            "height": 24
+          },
+          "overflow": false
+        },
+        {
+          "variant": "grouped column-workspace__content",
+          "fontSize": "14px",
+          "fontFamily": "\"NMR Mono\", \"Liberation Mono\", \"DejaVu Sans Mono\", SFMono-Regular, Menlo, Consolas, monospace",
+          "color": "rgb(192, 192, 192)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "disclosureTarget": {
+            "width": 292.03125,
+            "height": 24
+          },
+          "overflow": false
+        },
+        {
+          "variant": "copyhead column-workspace__content",
+          "fontSize": "16px",
+          "fontFamily": "\"Liberation Sans\", sans-serif",
+          "color": "rgb(225, 229, 224)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "disclosureTarget": null,
+          "overflow": false
+        },
+        {
+          "variant": "refhead column-workspace__content",
+          "fontSize": "16px",
+          "fontFamily": "\"Liberation Sans\", sans-serif",
+          "color": "rgb(225, 229, 224)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "disclosureTarget": null,
+          "overflow": false
+        }
+      ],
+      "narrow": [
+        {
+          "variant": "current column-workspace__content",
+          "fontSize": "16px",
+          "fontFamily": "\"Liberation Sans\", sans-serif",
+          "color": "rgb(225, 229, 224)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "disclosureTarget": {
+            "width": 212.03125,
+            "height": 24
+          },
+          "overflow": false
+        },
+        {
+          "variant": "grouped column-workspace__content",
+          "fontSize": "14px",
+          "fontFamily": "\"NMR Mono\", \"Liberation Mono\", \"DejaVu Sans Mono\", SFMono-Regular, Menlo, Consolas, monospace",
+          "color": "rgb(192, 192, 192)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "disclosureTarget": {
+            "width": 212.03125,
+            "height": 24
+          },
+          "overflow": false
+        },
+        {
+          "variant": "copyhead column-workspace__content",
+          "fontSize": "16px",
+          "fontFamily": "\"Liberation Sans\", sans-serif",
+          "color": "rgb(225, 229, 224)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "disclosureTarget": null,
+          "overflow": false
+        },
+        {
+          "variant": "refhead column-workspace__content",
+          "fontSize": "16px",
+          "fontFamily": "\"Liberation Sans\", sans-serif",
+          "color": "rgb(225, 229, 224)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "disclosureTarget": null,
+          "overflow": false
+        }
+      ],
+      "enlarged": [
+        {
+          "variant": "current column-workspace__content",
+          "fontSize": "32px",
+          "fontFamily": "\"Liberation Sans\", sans-serif",
+          "color": "rgb(225, 229, 224)",
+          "copyTarget": {
+            "width": 48,
+            "height": 48
+          },
+          "disclosureTarget": {
+            "width": 216.03125,
+            "height": 48
+          },
+          "overflow": false
+        },
+        {
+          "variant": "grouped column-workspace__content",
+          "fontSize": "28px",
+          "fontFamily": "\"NMR Mono\", \"Liberation Mono\", \"DejaVu Sans Mono\", SFMono-Regular, Menlo, Consolas, monospace",
+          "color": "rgb(192, 192, 192)",
+          "copyTarget": {
+            "width": 48,
+            "height": 48
+          },
+          "disclosureTarget": {
+            "width": 216.03125,
+            "height": 48
+          },
+          "overflow": false
+        },
+        {
+          "variant": "copyhead column-workspace__content",
+          "fontSize": "32px",
+          "fontFamily": "\"Liberation Sans\", sans-serif",
+          "color": "rgb(225, 229, 224)",
+          "copyTarget": {
+            "width": 48,
+            "height": 48
+          },
+          "disclosureTarget": null,
+          "overflow": false
+        },
+        {
+          "variant": "refhead column-workspace__content",
+          "fontSize": "32px",
+          "fontFamily": "\"Liberation Sans\", sans-serif",
+          "color": "rgb(225, 229, 224)",
+          "copyTarget": {
+            "width": 48,
+            "height": 48
+          },
+          "disclosureTarget": null,
+          "overflow": false
+        }
+      ],
+      "popover": {
+        "independentClipboardCheck": true,
+        "copyExact": true,
+        "escapeClosed": true,
+        "focusRestored": true
+      },
+      "keyboard": {
+        "independentClipboardCheck": true,
+        "expanded": true,
+        "collapsed": true,
+        "copyExact": true,
+        "copyFocusOutline": "2px",
+        "expandedWidth": 321.625,
+        "availableWidth": 321.625
+      }
+    }
+  }
+}

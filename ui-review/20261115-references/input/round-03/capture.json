@@ -1,0 +1,286 @@
+{
+  "sourceSha256": {
+    "scripts/capture-references.mjs": "55c354a80eb4b0e7c36b079814d41f7ea00668db9485bb6eb0bf3c52d84071e4",
+    "src/features/workspace/ColumnJobCard.tsx": "3cfff64da26d1f8b41f9c539a1025cd7d90e96cacef754e026dc222b8b70d963",
+    "src/features/workspace/column-workspace.css": "4fe15e51613efb8dbff2161445c4d75be33f830d9857b3ff75270d1a027d4446",
+    "src/ui/DetailFacts.tsx": "61e43d624fe209d698677dd212955ddf98735820e3fb0ff99046170500becc42",
+    "src/ui/detail-facts.css": "63e83216e201b1e6815e2e997d146cf3642d6b9bd38e47e1e954f45cab33821b",
+    "src/ui/OpaqueIdentifier.tsx": "14dde1aeb8e32aa60e1cfa25a513c15599c4c60578e06d814beb2463e9a8f883",
+    "src/ui/opaque-identifier.css": "15e870fd8f61810dcbf8977905bcea73ecd5d28bb27261d1bdf5fae066dc792c",
+    "src/ui/copy-value-button.css": "9365dab6bc6af24b569a320a2c7e96b20e7d22d287e71be17c0e2d9a631cb045",
+    "src/styles/palette.css": "4246ece21f8bb716c965a561a974683f42e5a14e2bd3cb1e682498692a9498d4"
+  },
+  "baseCommit": "c9182424e19f684b791a17b0628e48ed8cdc70a3",
+  "renderer": "149.0.7827.55",
+  "fixtures": "Synthetic job references; actual ColumnJobCard and workspace ancestors. Review-only CSS for compared reference variants and Liberation Sans font to provide real bold weights in the pinned renderer.",
+  "measurements": {
+    "light": {
+      "normal": [
+        {
+          "variant": "current column-workspace__content",
+          "fontSize": "16px",
+          "color": "rgb(38, 50, 58)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "overflow": false
+        },
+        {
+          "variant": "muted column-workspace__content",
+          "fontSize": "16px",
+          "color": "rgb(87, 97, 106)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "overflow": false
+        },
+        {
+          "variant": "balanced column-workspace__content",
+          "fontSize": "15px",
+          "color": "rgb(87, 97, 106)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "overflow": false
+        },
+        {
+          "variant": "smaller column-workspace__content",
+          "fontSize": "14px",
+          "color": "rgb(87, 97, 106)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "overflow": false
+        }
+      ],
+      "narrow": [
+        {
+          "variant": "current column-workspace__content",
+          "fontSize": "16px",
+          "color": "rgb(38, 50, 58)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "overflow": false
+        },
+        {
+          "variant": "muted column-workspace__content",
+          "fontSize": "16px",
+          "color": "rgb(87, 97, 106)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "overflow": false
+        },
+        {
+          "variant": "balanced column-workspace__content",
+          "fontSize": "15px",
+          "color": "rgb(87, 97, 106)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "overflow": false
+        },
+        {
+          "variant": "smaller column-workspace__content",
+          "fontSize": "14px",
+          "color": "rgb(87, 97, 106)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "overflow": false
+        }
+      ],
+      "enlarged": [
+        {
+          "variant": "current column-workspace__content",
+          "fontSize": "20px",
+          "color": "rgb(38, 50, 58)",
+          "copyTarget": {
+            "width": 30,
+            "height": 30
+          },
+          "overflow": false
+        },
+        {
+          "variant": "muted column-workspace__content",
+          "fontSize": "20px",
+          "color": "rgb(87, 97, 106)",
+          "copyTarget": {
+            "width": 30,
+            "height": 30
+          },
+          "overflow": false
+        },
+        {
+          "variant": "balanced column-workspace__content",
+          "fontSize": "18.75px",
+          "color": "rgb(87, 97, 106)",
+          "copyTarget": {
+            "width": 30,
+            "height": 30
+          },
+          "overflow": false
+        },
+        {
+          "variant": "smaller column-workspace__content",
+          "fontSize": "17.5px",
+          "color": "rgb(87, 97, 106)",
+          "copyTarget": {
+            "width": 30,
+            "height": 30
+          },
+          "overflow": false
+        }
+      ],
+      "keyboard": {
+        "expanded": true,
+        "collapsed": true,
+        "copyExact": true,
+        "copyFocusOutline": "2px"
+      }
+    },
+    "dark": {
+      "normal": [
+        {
+          "variant": "current column-workspace__content",
+          "fontSize": "16px",
+          "color": "rgb(225, 229, 224)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "overflow": false
+        },
+        {
+          "variant": "muted column-workspace__content",
+          "fontSize": "16px",
+          "color": "rgb(192, 192, 192)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "overflow": false
+        },
+        {
+          "variant": "balanced column-workspace__content",
+          "fontSize": "15px",
+          "color": "rgb(192, 192, 192)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "overflow": false
+        },
+        {
+          "variant": "smaller column-workspace__content",
+          "fontSize": "14px",
+          "color": "rgb(192, 192, 192)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "overflow": false
+        }
+      ],
+      "narrow": [
+        {
+          "variant": "current column-workspace__content",
+          "fontSize": "16px",
+          "color": "rgb(225, 229, 224)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "overflow": false
+        },
+        {
+          "variant": "muted column-workspace__content",
+          "fontSize": "16px",
+          "color": "rgb(192, 192, 192)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "overflow": false
+        },
+        {
+          "variant": "balanced column-workspace__content",
+          "fontSize": "15px",
+          "color": "rgb(192, 192, 192)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "overflow": false
+        },
+        {
+          "variant": "smaller column-workspace__content",
+          "fontSize": "14px",
+          "color": "rgb(192, 192, 192)",
+          "copyTarget": {
+            "width": 24,
+            "height": 24
+          },
+          "overflow": false
+        }
+      ],
+      "enlarged": [
+        {
+          "variant": "current column-workspace__content",
+          "fontSize": "20px",
+          "color": "rgb(225, 229, 224)",
+          "copyTarget": {
+            "width": 30,
+            "height": 30
+          },
+          "overflow": false
+        },
+        {
+          "variant": "muted column-workspace__content",
+          "fontSize": "20px",
+          "color": "rgb(192, 192, 192)",
+          "copyTarget": {
+            "width": 30,
+            "height": 30
+          },
+          "overflow": false
+        },
+        {
+          "variant": "balanced column-workspace__content",
+          "fontSize": "18.75px",
+          "color": "rgb(192, 192, 192)",
+          "copyTarget": {
+            "width": 30,
+            "height": 30
+          },
+          "overflow": false
+        },
+        {
+          "variant": "smaller column-workspace__content",
+          "fontSize": "17.5px",
+          "color": "rgb(192, 192, 192)",
+          "copyTarget": {
+            "width": 30,
+            "height": 30
+          },
+          "overflow": false
+        }
+      ],
+      "keyboard": {
+        "expanded": true,
+        "collapsed": true,
+        "copyExact": true,
+        "copyFocusOutline": "2px"
+      }
+    }
+  }
+}

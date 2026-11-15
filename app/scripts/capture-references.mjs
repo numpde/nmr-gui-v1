@@ -1,5 +1,5 @@
 // Review-only fixtures use production components; proposed styles never enter the app.
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { chromium } from 'playwright';
@@ -7,6 +7,8 @@ import { createServer } from 'vite';
 
 const name = process.argv[2];
 if (process.argv.length !== 3 || !/^[a-zA-Z0-9_-]+$/.test(name)) throw new Error('Provide one safe numbered capture name.');
+const output = '/output/input/'+name;
+await mkdir(output,{recursive:true});
 const root = resolve('app');
 const entry = `
 import React from 'react';
@@ -115,10 +117,10 @@ try {
    await page.setViewportSize({width,height:1500});
    await page.evaluate(size=>document.documentElement.style.fontSize=size+'px',fontSize);
    await page.waitForTimeout(250);
-   await page.locator('main').screenshot({path:'/output/'+name+'-'+theme+(layout==='normal'?'':'-'+layout)+'.png'});
+   await page.locator('main').screenshot({path:output+'/'+theme+(layout==='normal'?'':'-'+layout)+'.png'});
    if(layout==='normal') for(const section of await page.locator('section').all()) {
     const concept=await section.evaluate(node=>node.classList[0]);
-    await section.screenshot({path:'/output/'+name+'-'+theme+'-'+concept+'.png'});
+    await section.screenshot({path:output+'/'+theme+'-'+concept+'.png'});
    }
    measurements[theme][layout]=await page.locator('section').evaluateAll(sections=>sections.map(section=>{
     const iconOnly=section.matches('.copyhead,.refhead');
@@ -136,7 +138,7 @@ try {
   await disclosure.press('Enter');
   if(await disclosure.getAttribute('aria-expanded')!=='true') throw new Error('Keyboard reference expansion failed.');
   await page.waitForTimeout(250);
-  await page.locator('main').screenshot({path:'/output/'+name+'-'+theme+'-expanded.png'});
+  await page.locator('main').screenshot({path:output+'/'+theme+'-expanded.png'});
   const expandedWidth=await reference.locator('.opaque-identifier').evaluate(node=>node.getBoundingClientRect().width);
   const availableWidth=await reference.evaluate(node=>node.getBoundingClientRect().width);
   if(Math.abs(expandedWidth-availableWidth)>1) throw new Error('Expanded reference is not using the full available row.');
@@ -152,10 +154,10 @@ try {
   const trigger=page.locator('.refhead').getByRole('button',{name:'Show job reference'}).first();
   await trigger.focus();await trigger.press('Enter');
   const popup=page.locator('.review-reference-popup');await popup.waitFor();
-  await page.screenshot({path:'/output/'+name+'-'+theme+'-popover.png',clip:await page.locator('main').boundingBox()});
+  await page.screenshot({path:output+'/'+theme+'-popover.png',clip:await page.locator('main').boundingBox()});
   const cardBox=await page.locator('.refhead').boundingBox();const popupBox=await popup.boundingBox();
   const left=Math.min(cardBox.x,popupBox.x);const top=Math.min(cardBox.y,popupBox.y);
-  await page.screenshot({path:'/output/'+name+'-'+theme+'-popover-detail.png',clip:{x:left,y:top,width:Math.max(cardBox.x+cardBox.width,popupBox.x+popupBox.width)-left,height:Math.max(cardBox.y+cardBox.height,popupBox.y+popupBox.height)-top}});
+  await page.screenshot({path:output+'/'+theme+'-popover-detail.png',clip:{x:left,y:top,width:Math.max(cardBox.x+cardBox.width,popupBox.x+popupBox.width)-left,height:Math.max(cardBox.y+cardBox.height,popupBox.y+popupBox.height)-top}});
   await page.evaluate(value=>navigator.clipboard.writeText(value),'before-popover-'+theme);
   await popup.getByRole('button',{name:/Copy job reference/i}).click();
   await page.waitForFunction(async expected=>await navigator.clipboard.readText()===expected,expectedReference);
@@ -170,5 +172,5 @@ try {
  if(!monoFontLoaded) throw new Error('The bundled reference font did not load.');
  const sourcePaths=['src/styles/base.css','src/assets/fonts/liberation-mono-2.1.5/LiberationMono-Regular.ttf','scripts/capture-references.mjs','src/features/workspace/ColumnJobCard.tsx','src/features/workspace/column-workspace.css','src/ui/DetailFacts.tsx','src/ui/detail-facts.css','src/ui/OpaqueIdentifier.tsx','src/ui/opaque-identifier.css','src/ui/copy-value-button.css','src/styles/palette.css'];
  const sourceSha256=Object.fromEntries(await Promise.all(sourcePaths.map(async path=>[path,createHash('sha256').update(await readFile(resolve(root,path))).digest('hex')])));
- await writeFile('/output/'+name+'-capture.json',JSON.stringify({monoFontLoaded,sourceSha256,baseCommit:process.env.UI_REVIEW_BASE_COMMIT,renderer:browser.version(),fixtures:'Synthetic job references; production ColumnJobCard baseline; layout concepts compose the existing card, heading, reference and status primitives. Review-only styles and Liberation Sans UI font for real bold weights in the pinned renderer.',measurements},null,2)+'\n');
+ await writeFile(output+'/capture.json',JSON.stringify({monoFontLoaded,sourceSha256,baseCommit:process.env.UI_REVIEW_BASE_COMMIT,renderer:browser.version(),fixtures:'Synthetic job references; production ColumnJobCard baseline; layout concepts compose the existing card, heading, reference and status primitives. Review-only styles and Liberation Sans UI font for real bold weights in the pinned renderer.',measurements},null,2)+'\n');
 } finally {if(browser) await browser.close();await server.close();}
