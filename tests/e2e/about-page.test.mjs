@@ -52,8 +52,8 @@ for (const browserType of workspaceBrowsers) {
       await page.goto(`${origin}/v1b`, { waitUntil: "networkidle" });
       const trigger = page.getByRole("button", { name: "About", exact: true });
       const dialog = page.getByRole("dialog", { name: "Welcome" });
-      const app = page.getByRole("link", { name: "About this app (opens in a new tab)", exact: true });
-      const api = page.getByRole("link", { name: "About the NMR API (opens in a new tab)", exact: true });
+      const app = page.getByRole("link", { name: "For humans: the GUI (opens in a new tab)", exact: true });
+      const api = page.getByRole("link", { name: "For agents: the auto-discoverable API (opens in a new tab)", exact: true });
       await trigger.focus();
       await page.keyboard.press("Enter");
       await dialog.waitFor();
@@ -89,8 +89,8 @@ for (const browserType of workspaceBrowsers) {
         contentType: "application/javascript",
         body: `window.__NMR_GUI_RUNTIME_CONFIG__ = ${JSON.stringify({ nmrApiOrigin: "https://api.example.test:8443", sourceCommit })};`
       }));
-      await context.route("https://api.example.test:8443/api/about/", route => route.fulfill({
-        contentType: "text/html", body: "<h1>About the NMR API</h1>"
+      await context.route("https://api.example.test:8443/.well-known/api-catalog", route => route.fulfill({
+        contentType: "application/json", body: JSON.stringify({ linkset: [] })
       }));
       for (const path of ["/v1b", resultPath]) {
         const page = await context.newPage();
@@ -103,21 +103,21 @@ for (const browserType of workspaceBrowsers) {
         const trigger = page.getByRole("button", { name: "About", exact: true });
         assert.equal(await trigger.count(), 1);
         assert.equal(await page.locator(".preference-control-dock .preference-control").first().getAttribute("aria-label"), "About");
-        const link = page.getByRole("link", { name: "About this app (opens in a new tab)", exact: true });
+        const link = page.getByRole("link", { name: "For humans: the GUI (opens in a new tab)", exact: true });
         assert.equal(await link.count(), 0);
         await trigger.click();
         const dialog = page.getByRole("dialog", { name: "Welcome" });
         await dialog.waitFor();
-        assert.equal(await dialog.getByRole("link").count(), 2);
-        for (const destination of [link, page.getByRole("link", { name: "About the NMR API (opens in a new tab)", exact: true })]) {
+        assert.equal(await dialog.getByRole("link").count(), 3);
+        for (const destination of [link, page.getByRole("link", { name: "For agents: the auto-discoverable API (opens in a new tab)", exact: true })]) {
           assert.equal(await destination.getAttribute("target"), "_blank");
           assert.equal(await destination.getAttribute("rel"), "noopener noreferrer");
         }
         const apiPopup = page.waitForEvent("popup");
-        await page.getByRole("link", { name: "About the NMR API (opens in a new tab)", exact: true }).click();
+        await page.getByRole("link", { name: "For agents: the auto-discoverable API (opens in a new tab)", exact: true }).click();
         const apiAbout = await apiPopup;
         await apiAbout.waitForLoadState("networkidle");
-        assert.equal(apiAbout.url(), "https://api.example.test:8443/api/about/");
+        assert.equal(apiAbout.url(), "https://api.example.test:8443/.well-known/api-catalog");
         assert.equal(await apiAbout.evaluate(() => window.opener), null);
         await apiAbout.close();
         const popup = page.waitForEvent("popup");

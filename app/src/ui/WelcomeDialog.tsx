@@ -64,10 +64,14 @@ export function WelcomeDialog({ apiOrigin, eligibility, manualOpen, onClose }: R
       <Dialog.Viewport className="welcome-dialog__viewport">
         <Dialog.Popup className="welcome-dialog__popup">
           <Dialog.Title className="welcome-dialog__title">Welcome</Dialog.Title>
-          <Markdown skipHtml components={{ a: ({ href, children }) => <a
-            href={href === "/api/about/" ? `${apiOrigin}/api/about/` : href}
-            target="_blank" rel="noopener noreferrer"
-            aria-label={`${String(children)} (opens in a new tab)`}>{children}</a> }}>{welcome}</Markdown>
+          <Markdown skipHtml components={{ a: ({ href, children }) => {
+            const opensNewTab = href?.startsWith("mailto:") !== true;
+            return <a
+              href={href === "/.well-known/api-catalog" ? `${apiOrigin}${href}` : href}
+              target={opensNewTab ? "_blank" : undefined}
+              rel={opensNewTab ? "noopener noreferrer" : undefined}
+              aria-label={opensNewTab ? `${String(children)} (opens in a new tab)` : undefined}>{children}</a>;
+          } }}>{welcome}</Markdown>
           <Dialog.Close className="welcome-dialog__close">Continue</Dialog.Close>
         </Dialog.Popup>
       </Dialog.Viewport>

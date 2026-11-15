@@ -39,11 +39,27 @@ describe("first-visit welcome", () => {
     await waitFor(() => expect(finishRead).toBeDefined());
     await act(async () => finishRead({ revision: 0, credentials: [] }));
     const dialog = await screen.findByRole("dialog", { name: "Welcome" });
-    expect(dialog.textContent).toContain("NMR analysis");
+    expect(dialog.textContent).toContain("NMR measurements");
     expect(localStorage.getItem(key)).toBe(String(now));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(localStorage.getItem(dismissedKey)).toBe("yes");
+  });
+
+  it("links human guidance and agent discovery separately, and opens credential contact as email", () => {
+    render(<WelcomeDialog apiOrigin="https://api.example.test" manualOpen onClose={() => {}} />);
+    const guide = screen.getByRole("link", { name: "For humans: the GUI (opens in a new tab)" });
+    expect(guide.getAttribute("href")).toBe("/about.html");
+    const discovery = screen.getByRole("link", { name: "For agents: the auto-discoverable API (opens in a new tab)" });
+    expect(discovery.getAttribute("href")).toBe("https://api.example.test/.well-known/api-catalog");
+    for (const link of [guide, discovery]) {
+      expect(link.getAttribute("target")).toBe("_blank");
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    }
+    const contact = screen.getByRole("link", { name: "nmr-2026-11@dapp32.com" });
+    expect(contact.getAttribute("href")).toBe("mailto:nmr-2026-11@dapp32.com");
+    expect(contact.hasAttribute("target")).toBe(false);
+    expect(contact.hasAttribute("aria-label")).toBe(false);
   });
 
   it("shows the new welcome even when the browser has a remembered credential", async () => {

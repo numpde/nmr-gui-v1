@@ -56,7 +56,7 @@ for (const path of ["/v1a", "/v1b"]) {
       }
       const welcome = page.getByRole("dialog", { name: "Welcome" });
       await welcome.waitFor({ state: "visible", timeout: 30_000 });
-      assert.match(await welcome.innerText(), /NMR analysis/);
+      assert.match(await welcome.innerText(), /NMR measurements/);
       assert.equal(await welcome.evaluate(element => element.contains(document.activeElement)), true);
       await welcome.getByRole("button", { name: "Continue" }).click();
       await welcome.waitFor({ state: "hidden" });
@@ -70,8 +70,8 @@ for (const path of ["/v1a", "/v1b"]) {
       assert.equal(await page.locator("vite-error-overlay").count(), 0);
       const aboutButton = page.getByRole("button", { name: "About", exact: true });
       await aboutButton.click();
-      const about = page.getByRole("link", { name: "About the NMR API (opens in a new tab)", exact: true });
-      assert.equal(await about.getAttribute("href"), "https://api.example.test:8443/api/about/");
+      const about = page.getByRole("link", { name: "For agents: the auto-discoverable API (opens in a new tab)", exact: true });
+      assert.equal(await about.getAttribute("href"), "https://api.example.test:8443/.well-known/api-catalog");
       for (const width of [1280, 320]) {
         await page.setViewportSize({ width, height: 800 });
         await page.locator(".column-workspace-viewport").evaluate(element => {
