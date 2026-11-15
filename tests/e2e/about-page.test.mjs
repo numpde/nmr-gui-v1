@@ -81,6 +81,65 @@ for (const browserType of workspaceBrowsers) {
     } finally { await browser.close(); }
   });
 
+  test(`${browserType.name()}: welcome keeps reading and dismissal accessible without moving the workspace`, { timeout: 30_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      const page = await browser.newPage();
+      await seedRecentlySeenWelcome(page);
+      await page.goto(`${origin}/v1b`, { waitUntil: "networkidle" });
+      const trigger = page.getByRole("button", { name: "About", exact: true });
+      const dialog = page.getByRole("dialog", { name: "Welcome" });
+      for (const [width, height, fontSize] of [[720, 841, 16], [320, 390, 16], [320, 390, 32]]) {
+        await page.setViewportSize({ width, height });
+        await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px`; }, fontSize);
+        const before = await page.locator(".column-workspace-viewport").evaluate(e => ({ x:e.scrollLeft, y:e.scrollTop }));
+        await trigger.focus();
+        await trigger.press("Enter");
+        await dialog.waitFor();
+        await page.waitForFunction(() => document.activeElement === document.querySelector(".welcome-dialog__title"));
+        const body = dialog.locator(".welcome-dialog__body");
+        assert.equal(await body.evaluate(e => e.scrollTop), 0, "opening preserves the start of the introduction");
+        assert.equal(await body.evaluate(e => e.scrollWidth <= e.clientWidth + 1), true, "text reflows without horizontal scrolling");
+        const close = dialog.getByRole("button", { name: "Continue" });
+        const bounds = await close.boundingBox();
+        assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width && bounds.y + bounds.height <= height,
+          "Continue stays reachable at narrow widths and enlarged text");
+        const links = dialog.getByRole("link");
+        const expectedLinks = await links.evaluateAll(elements => elements.map(e => e.href));
+        // Native scroll containers may add a focus stop; every control must remain reachable.
+        for (const direction of ["Tab", "Shift+Tab"]) {
+          const seen = new Set();
+          for (let step = 0; step < expectedLinks.length + 3; step += 1) {
+            await page.keyboard.press(direction);
+            await page.waitForFunction(() => document.querySelector('[role="dialog"]').contains(document.activeElement));
+            const active = await page.evaluate(() => {
+              const element = document.activeElement;
+              const style = getComputedStyle(element);
+              return { name: element.href ?? element.textContent, interactive: element.matches("a,button"),
+                outlined: style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0 };
+            });
+            if (active.interactive) assert.ok(active.outlined, `${direction} must visibly focus ${active.name}`);
+            seen.add(active.name);
+          }
+          for (const href of expectedLinks) assert.ok(seen.has(href), `${direction} must reach ${href}`);
+          assert.ok(seen.has("Continue"), `${direction} must reach dismissal`);
+        }
+        await links.last().focus();
+        await page.keyboard.press("End");
+        await page.waitForFunction(() => {
+          const e = document.querySelector(".welcome-dialog__body");
+          return e.scrollTop + e.clientHeight >= e.scrollHeight - 1;
+        });
+        await close.focus();
+        await close.press("Enter");
+        await dialog.waitFor({ state: "hidden" });
+        assert.equal(await trigger.evaluate(e => e === document.activeElement), true);
+        assert.deepEqual(await page.locator(".column-workspace-viewport").evaluate(e => ({ x:e.scrollLeft, y:e.scrollTop })), before,
+          "the welcome must not move the underlying workspace");
+      }
+    } finally { await browser.close(); }
+  });
+
   test(`${browserType.name()}: shared tray opens About with immutable build information and preserves the current page`, { timeout: 60_000 }, async () => {
     const browser = await browserType.launch();
     try {

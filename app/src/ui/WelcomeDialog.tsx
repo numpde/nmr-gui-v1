@@ -30,6 +30,7 @@ export function WelcomeDialog({ apiOrigin, eligibility, manualOpen, onClose }: R
   onClose: () => void;
 }>) {
   const [open, setOpen] = useState(false);
+  const title = useRef<HTMLHeadingElement>(null);
   const decided = useRef(false);
 
   useEffect(() => {
@@ -62,17 +63,21 @@ export function WelcomeDialog({ apiOrigin, eligibility, manualOpen, onClose }: R
     <Dialog.Portal>
       <Dialog.Backdrop className="welcome-dialog__backdrop" />
       <Dialog.Viewport className="welcome-dialog__viewport">
-        <Dialog.Popup className="welcome-dialog__popup">
-          <Dialog.Title className="welcome-dialog__title">Welcome</Dialog.Title>
-          <Markdown skipHtml components={{ a: ({ href, children }) => {
-            const opensNewTab = href?.startsWith("mailto:") !== true;
-            return <a
-              href={href === "/.well-known/api-catalog" ? `${apiOrigin}${href}` : href}
-              target={opensNewTab ? "_blank" : undefined}
-              rel={opensNewTab ? "noopener noreferrer" : undefined}
-              aria-label={opensNewTab ? `${String(children)} (opens in a new tab)` : undefined}>{children}</a>;
-          } }}>{welcome}</Markdown>
-          <Dialog.Close className="welcome-dialog__close">Continue</Dialog.Close>
+        <Dialog.Popup className="welcome-dialog__popup" initialFocus={title}>
+          <Dialog.Title ref={title} tabIndex={-1} className="welcome-dialog__title">Welcome</Dialog.Title>
+          <div className="welcome-dialog__body">
+            <Markdown skipHtml components={{ a: ({ href, children }) => {
+              const opensNewTab = href?.startsWith("mailto:") !== true;
+              return <a
+                href={href === "/.well-known/api-catalog" ? `${apiOrigin}${href}` : href}
+                target={opensNewTab ? "_blank" : undefined}
+                rel={opensNewTab ? "noopener noreferrer" : undefined}
+                aria-label={opensNewTab ? `${String(children)} (opens in a new tab)` : undefined}>{children}</a>;
+            } }}>{welcome}</Markdown>
+          </div>
+          <footer className="welcome-dialog__footer">
+            <Dialog.Close className="welcome-dialog__close">Continue</Dialog.Close>
+          </footer>
         </Dialog.Popup>
       </Dialog.Viewport>
     </Dialog.Portal>

@@ -46,6 +46,11 @@ describe("first-visit welcome", () => {
     expect(localStorage.getItem(dismissedKey)).toBe("yes");
   });
 
+  it("starts focus at the title so long content opens from the beginning", async () => {
+    render(<WelcomeDialog apiOrigin="https://api.example.test" manualOpen onClose={() => {}} />);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Welcome" })));
+  });
+
   it("links human guidance and agent discovery separately, and opens credential contact as email", () => {
     render(<WelcomeDialog apiOrigin="https://api.example.test" manualOpen onClose={() => {}} />);
     const guide = screen.getByRole("link", { name: "For humans: the GUI (opens in a new tab)" });
