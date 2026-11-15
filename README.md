@@ -67,6 +67,11 @@ checkout; selecting contract files does not select that runtime revision.
 
 ## Checks
 
+Component/API behavior and type guarantees belong in `tests/unit/normative`.
+Runtime and host-script behavior belongs in `tests/integration`.
+Source ownership, repository layout and build-artifact policy belong in
+`tests/repo-checks`, alongside fixtures that test those policy detectors.
+
 ```sh
 make tests DOCKER_CONTEXT=my-context
 make web/test/runtime DOCKER_CONTEXT=my-context
