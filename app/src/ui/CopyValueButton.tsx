@@ -1,17 +1,20 @@
 import { forwardRef, useLayoutEffect, useRef, useState } from "react";
 import "./copy-value-button.css";
+import "./icon-button.css";
 
 type CopyStatus = "idle" | "copied" | "failed";
 
 export const CopyValueButton = forwardRef<HTMLButtonElement, {
   value: string;
   label: string;
-}>(function CopyValueButton({ value, label }, ref) {
+  onCopied?: () => void;
+}>(function CopyValueButton({ value, label, onCopied }, ref) {
   const latestAttemptRef = useRef(0);
   const [copyStatus, setCopyStatus] = useState<CopyStatus>("idle");
   useLayoutEffect(() => {
     latestAttemptRef.current += 1;
     setCopyStatus("idle");
+    return () => { latestAttemptRef.current += 1; };
   }, [value]);
 
   async function copyExactValue() {
@@ -22,13 +25,15 @@ export const CopyValueButton = forwardRef<HTMLButtonElement, {
         throw new Error("Clipboard API unavailable.");
       }
       await navigator.clipboard.writeText(value);
-      if (latestAttemptRef.current === attempt) {
-        setCopyStatus("copied");
-      }
     } catch {
       if (latestAttemptRef.current === attempt) {
         setCopyStatus("failed");
       }
+      return;
+    }
+    if (latestAttemptRef.current === attempt) {
+      setCopyStatus("copied");
+      onCopied?.();
     }
   }
 
@@ -36,7 +41,7 @@ export const CopyValueButton = forwardRef<HTMLButtonElement, {
     <button
       ref={ref}
       type="button"
-      className="copy-value-button"
+      className="copy-value-button icon-button"
       aria-label={`Copy ${label}`}
       title={`Copy ${label}`}
       onClick={() => void copyExactValue()}

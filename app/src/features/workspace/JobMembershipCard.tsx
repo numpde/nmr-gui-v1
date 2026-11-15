@@ -3,6 +3,7 @@ import type { IdentityColorStyle } from "../../ui/identity-color";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
 import { SymbolButton } from "../../ui/SymbolButton";
+import type { CardReference } from "../../ui/ReferencePopover";
 import { DetailCardHeader } from "../../ui/DetailCardHeader";
 import { ColumnJobMembershipFact, jobMembershipChoiceDisabled, type JobMembershipChoice } from "./ColumnJobMembershipFact";
 import { InteractiveCard, type InteractiveCardActivation } from "./InteractiveCard";
@@ -14,6 +15,7 @@ export function JobMembershipCard({ choice, browsingActivation, children, ...car
   id: string;
   identityColor: IdentityColorStyle;
   heading: ReactNode;
+  reference: CardReference | null;
   choice: JobMembershipChoice | undefined;
   browsingActivation?: InteractiveCardActivation;
   children: (membership: ReactNode) => ReactNode;
@@ -28,7 +30,7 @@ export function JobMembershipCard({ choice, browsingActivation, children, ...car
     onActivate: () => checkbox.current?.click()
   } : browsingActivation;
   if (activation !== undefined) {
-    return <InteractiveCard {...card} activation={activation}
+    return <InteractiveCard {...card} reference={card.reference} activation={activation}
       actions={choice?.editing === true && browsingActivation !== undefined ? <SymbolButton
         label={browsingActivation.label}
         symbol={<svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>}
@@ -37,7 +39,7 @@ export function JobMembershipCard({ choice, browsingActivation, children, ...car
         onClick={browsingActivation.onActivate}
       /> : undefined}>{children(membership)}</InteractiveCard>;
   }
-  return <DetailCard id={card.id} tabIndex={-1} style={card.identityColor}>
+  return <DetailCard reference={card.reference} id={card.id} tabIndex={-1} style={card.identityColor}>
     <DetailCardContent>
       <DetailCardHeader>{card.heading}</DetailCardHeader>
       {children(membership)}

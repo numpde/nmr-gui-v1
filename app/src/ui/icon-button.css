@@ -1,0 +1,46 @@
+.icon-button {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 1.5rem;
+  height: 1.5rem;
+  min-height: 0;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.2rem;
+  background: transparent;
+  color: var(--color-secondary-fg);
+  line-height: 0;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.icon-button svg {
+  display: block;
+  width: 0.875rem;
+  height: 0.875rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.icon-button:hover,
+.icon-button:focus-visible {
+  background: var(--color-button-hover-bg);
+  color: var(--color-secondary-fg);
+}
+
+.icon-button:active {
+  background: var(--color-button-active-bg-secondary);
+}
+
+.icon-button:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}

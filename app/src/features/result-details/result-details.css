@@ -6,36 +6,33 @@
 }
 
 .result-details--summary {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: repeat(3, auto) auto;
   gap: 0.35rem;
 }
 
-.result-details--summary > :is(
-  .result-details__link,
-  .result-details__summary
-) {
+/* The native summary link spans the heading and facts; identity controls stay outside it. */
+.result-details--summary .detail-card-header {
+  grid-template-rows: auto auto;
+}
+
+.result-details--summary .detail-card-header__primary {
+  display: contents;
+}
+
+.result-details--summary :is(.result-details__link, .result-details__link-content) {
   display: grid;
   grid-template-rows: subgrid;
-  grid-column: 1;
-  grid-row: 1 / 4;
+  grid-column: 1 / -1;
+  grid-row: 1 / 3;
 }
 
-.result-details--summary > :is(
-  .result-details__link,
-  .result-details__summary
-) > .detail-card-header {
+.result-details--summary .compact-card-heading {
+  padding-inline-end: 2rem;
+}
+
+.result-details--summary .detail-card-header__accessories {
+  grid-column: 2;
   grid-row: 1;
-}
-
-.result-details--summary > .result-details__reference-fact {
-  grid-column: 1;
-  grid-row: 2;
   z-index: 1;
-}
-
-.result-details--summary .result-details__context-facts {
-  grid-row: 3;
 }
 
 .result-details__link {

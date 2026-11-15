@@ -3,7 +3,7 @@ import {
   StatusIcon,
   type StatusMarkKind
 } from "../../ui/StatusDisplay";
-import { DetailFacts, ReferenceFact } from "../../ui/DetailFacts";
+import { DetailFacts } from "../../ui/DetailFacts";
 import { CompactCardHeading } from "../../ui/CompactCardHeading";
 import { jobStateDisplay } from "../job-details/job-state-display";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
@@ -65,6 +65,7 @@ export function ColumnJobCard({
     : analysisIdentityColor(content.analysisKindRef, identityColorKey);
 
   return <InteractiveCard
+    reference={content.reference}
     activation={activation}
     {...(identityColor === undefined ? {} : { identityColor })}
     {...(source.kind === "submission"
@@ -82,12 +83,6 @@ export function ColumnJobCard({
     )}
   >
     <DetailFacts>
-      <ReferenceFact>{content.reference.kind === "missing"
-        ? <MissingJobCardFact label={content.reference.label} />
-        : <ColumnOpaqueIdentifier
-            value={content.reference.value}
-            label={content.reference.label}
-          />}</ReferenceFact>
       <dt>{RESOURCE_LABELS.analysis}</dt>
       <dd>{content.analysisKindRef === null
         ? <MissingJobCardFact label="Analysis kind not selected" />
@@ -110,17 +105,12 @@ function submissionCardContent(model: JobCreatePanelModel) {
       : JOB_SUBMISSION_STATUS[model.mode.kind],
     reference: committed === undefined
       ? model.draft.operationRef === null
-        ? {
-            kind: "missing",
-            label: "Operation reference not assigned"
-          } as const
+        ? null
         : {
-            kind: "present",
             value: model.draft.operationRef,
             label: REFERENCE_LABELS.operation
           } as const
       : {
-          kind: "present",
           value: committed.jobRef,
           label: REFERENCE_LABELS.job
         } as const,
@@ -133,7 +123,6 @@ function persistedCardContent(job: JobListItem) {
     title: job.description,
     status: jobStateDisplay(job.state),
     reference: {
-      kind: "present",
       value: job.jobRef,
       label: REFERENCE_LABELS.job
     } as const,

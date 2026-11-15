@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { SelectedUploadState } from "./selected-upload-state";
 import { DetailSummary } from "../../ui/DetailSummary";
-import { DetailFacts, ReferenceFact } from "../../ui/DetailFacts";
+import { DetailFacts } from "../../ui/DetailFacts";
 import { InlineDisclosure } from "../../ui/InlineDisclosure";
 import { uploadIdentityColor } from "../../ui/identity-color";
 import { formatByteCount } from "../../ui/format-byte-count";
@@ -17,11 +17,11 @@ export function ColumnUploadDetails({ state, identityColorKey, actions, descript
   if (state.status === "idle") return <ColumnStateIndicator kind="unknown" label="Upload details unknown." />;
   return <>
     {state.upload === undefined ? null : <DetailSummary
+      reference={{ value: state.target.uploadRef, label: REFERENCE_LABELS.upload }}
       style={uploadIdentityColor(state.target.uploadRef, identityColorKey)}
       description={description}
       facts={<>
         <DetailFacts>
-          <ReferenceFact><ColumnOpaqueIdentifier value={state.target.uploadRef} label={REFERENCE_LABELS.upload} /></ReferenceFact>
           <dt>{METADATA_LABELS.size}</dt><dd>{formatByteCount(state.upload.byteLength)}</dd>
           <dt>{METADATA_LABELS.created}</dt><dd><RelativeTime timestamp={state.upload.createdAt} /></dd>
           <dt>{UPLOAD_LABELS.finalized}</dt><dd>{state.upload.finalizedAt === null ? UPLOAD_LABELS.notFinalized : <RelativeTime timestamp={state.upload.finalizedAt} />}</dd>

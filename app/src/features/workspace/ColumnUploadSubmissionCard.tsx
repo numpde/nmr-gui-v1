@@ -1,3 +1,4 @@
+import { uploadTransferReference } from "./upload-presentation";
 import { CompactCardHeading } from "../../ui/CompactCardHeading";
 import { StatusIcon } from "../../ui/StatusDisplay";
 import { DetailCardMetadata } from "../../ui/DetailCardMetadata";
@@ -13,7 +14,7 @@ export function ColumnUploadSubmissionCard({ state, activation }: Readonly<{
 }>) {
   const transfer = state.status === "running" || state.status === "recovery" ? state.transfer : null;
   const title = transfer?.file.name ?? "New Upload";
-  return <InteractiveCard activation={activation} className="column-submission-card"
+  return <InteractiveCard reference={uploadTransferReference(state)} activation={activation} className="column-submission-card"
     heading={<CompactCardHeading title={title}>{title}</CompactCardHeading>}
     headingAccessory={<StatusIcon mark={state.status === "running" ? "progress" : state.status === "recovery" ? "unknown" : "edit"}
       label={state.status === "running" ? "Uploading" : state.status === "recovery" ? UPLOAD_LABELS.recovery : LOCAL_STATE_LABELS.draft} />}>

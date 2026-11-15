@@ -21,7 +21,7 @@ export function showCardOverlap() {
     <PreferenceControlDock apiOrigin="https://api.example.test">{null}</PreferenceControlDock>
     <main className="column-workspace" aria-label="Workspace">
       <div className="column-workspace__content">
-        <InteractiveCard heading="Selectable result"
+        <InteractiveCard reference={null} heading="Selectable result"
           activation={{ label: "Select result", disabled: false, selected: false, onActivate: noop }}
           actions={<SymbolButton label="Result action" symbol="+" disabled={false} busy={false}
             onClick={() => { submissions += 1; }} />}>

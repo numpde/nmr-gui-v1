@@ -36,7 +36,7 @@ export function ColumnUploadDownload({ state, commands }: Readonly<{
   state: UploadDownloadState; commands: WorkspaceCommands["uploadDownload"];
 }>) {
   if (state.status !== "preparing") return null;
-  return <DetailCard><DetailCardContent>
+  return <DetailCard reference={null}><DetailCardContent>
     <DetailCardHeader accessory={<StatusIcon mark="progress" label={UPLOAD_LABELS.preparingDownload} />}>
       <strong>{UPLOAD_LABELS.preparingDownload}</strong>
     </DetailCardHeader>

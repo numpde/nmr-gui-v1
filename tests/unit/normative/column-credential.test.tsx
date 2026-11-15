@@ -5,7 +5,8 @@ import {
   fireEvent,
   render,
   screen,
-  within
+  within,
+  waitFor
 } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -135,7 +136,7 @@ describe("ColumnCredential", () => {
     expect(document.activeElement).toBe(pasteInput);
   });
 
-  it("routes project reveal, selection, and Forget within each user card", () => {
+  it("routes project reveal, selection, and Forget within each user card", async () => {
     const forget = vi.fn();
     const loadProjectsForCredential = vi.fn(() => true);
     const removeRememberedCredential = vi.fn();
@@ -215,9 +216,13 @@ describe("ColumnCredential", () => {
     expect(within(activeCard).getByRole("button", {
       name: "Copy principal reference"
     })).toBeTruthy();
-    expect(within(activeCard).getByRole("button", {
-      name: "Copy credential ID"
-    })).toBeTruthy();
+    expect(activeCard.getAttribute("data-card-reference")).toBe("credential:user:active");
+    fireEvent.click(within(activeCard).getByRole("button", { name: "Show Credential ID" }));
+    const identityPopup = await screen.findByRole("dialog", { name: "Credential ID" });
+    expect(within(identityPopup).getByRole("button", { name: "Copy Credential ID" })).toBeTruthy();
+    expect(loadProjectsForCredential).not.toHaveBeenCalled();
+    fireEvent.keyDown(identityPopup, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     const forgetActive = within(activeCard).getByRole("button", {
       name: "Forget principal:user:active"
     });

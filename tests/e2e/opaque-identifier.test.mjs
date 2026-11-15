@@ -99,35 +99,23 @@ for (const browserType of workspaceBrowsers) {
       const resultLink = page.getByRole("link", { name: `Open Result ${value}` });
       assert.equal(await resultLink.locator("button, summary").count(), 0);
       const resultCard = page.locator(".result-details--summary");
-      const resultText = resultCard.locator(".opaque-identifier-value");
-      const resultReveal = resultCard.getByRole("button", { name: `Result reference: ${value}` });
+      const resultReveal = resultCard.getByRole("button", { name: "Show Result reference" });
       const popups = [];
       page.on("popup", popup => popups.push(popup));
-      await resultReveal.waitFor();
       for (const width of [240, 800]) {
         await resultCard.evaluate((card, size) => { card.parentElement.style.width = `${size}px`; }, width);
-        await settleLayout(page);
-        await assertPreview(page, value);
+        await resultReveal.click();
+        const popup = page.getByRole("dialog", { name: "Result reference" });
+        await popup.waitFor();
+        assert.equal(await popup.getByLabel(value, { exact: true }).textContent(), value);
+        assert.equal(await popup.getByLabel(value, { exact: true }).evaluate(element =>
+          element.scrollWidth <= element.clientWidth + 1), true);
+        await popup.getByRole("button", { name: "Copy Result reference" }).click();
+        await popup.waitFor({ state: "hidden" });
+        assert.equal(await page.evaluate(() => window.copiedValue), value);
+        assert.equal(await resultReveal.evaluate(element => document.activeElement === element), true);
       }
-      assert.equal(await resultText.textContent(), value);
-      assert.equal(await resultCard.locator('.opaque-identifier[data-compacted="true"]').count(), 1);
       assert.equal(await resultLink.locator(".opaque-identifier").count(), 0);
-      const separate = await resultText.evaluate(element => {
-        const text = element.getBoundingClientRect();
-        const copy = element.closest(".opaque-identifier").querySelector(".copy-value-button").getBoundingClientRect();
-        return text.right <= copy.left + 0.5 || text.bottom <= copy.top + 0.5;
-      });
-      assert.equal(separate, true, "The abbreviated reference must not overlap its copy control");
-      await resultReveal.focus();
-      await page.keyboard.press("Enter");
-      assert.equal(await resultReveal.getAttribute("aria-expanded"), "true");
-      assert.equal(await resultText.evaluate(element => element.scrollWidth <= element.clientWidth + 1), true);
-      await page.keyboard.press("Space");
-      assert.equal(await resultReveal.getAttribute("aria-expanded"), "false");
-      assert.equal(await resultReveal.evaluate(element => document.activeElement === element), true);
-      await resultCard.getByRole("button", { name: "Copy Result reference" }).click();
-      assert.equal(await page.evaluate(() => window.copiedValue), value);
-      await settleLayout(page);
       assert.equal(popups.length, 0, "Reference actions must not open the Result");
       assert.equal(await resultLink.getAttribute("href"), "#result");
       const opened = page.waitForEvent("popup");
@@ -205,18 +193,16 @@ for (const browserType of workspaceBrowsers) {
         await settleLayout(page);
       };
 
-      await t.test("opening Result details does not overshoot or move the summary reference", async () => {
+      await t.test("opening Result details does not overshoot or move the reference control", async () => {
         for (const width of [220, 300, 360, 520]) {
           await page.evaluate(width => window.identifiers.showResultSummary(width), width);
           const card = page.locator(".result-details--summary");
-          const identifier = card.locator(".result-details__reference-fact .opaque-identifier");
+          const identifier = card.locator(".reference-popover__trigger");
           await identifier.waitFor();
           await settleLayout(page);
           const snapshot = () => identifier.evaluate(element => {
             const bounds = element.getBoundingClientRect();
-            return { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height,
-              leading: element.querySelector(".opaque-identifier-value__leading").textContent,
-              trailing: element.querySelector(".opaque-identifier-value__trailing").textContent };
+            return { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
           });
           const before = await snapshot();
           await card.evaluate(element => {

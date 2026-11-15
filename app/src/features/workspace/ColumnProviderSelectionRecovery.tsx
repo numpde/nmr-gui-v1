@@ -16,7 +16,7 @@ export function ColumnProviderSelectionRecovery({ recovery, jobDisplayed }: Read
   jobDisplayed: boolean;
 }>) {
   if (recovery === null) return null;
-  return <DetailCard>
+  return <DetailCard reference={null}>
     <DetailCardHeader>{jobDisplayed && recovery.canReconcile
       ? "Provider update unconfirmed" : "Previous Job’s provider update unconfirmed"}</DetailCardHeader>
     <DetailCardContent>

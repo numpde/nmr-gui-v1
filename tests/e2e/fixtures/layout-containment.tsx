@@ -18,7 +18,7 @@ export function showColumnContainment(kind: "references" | "collection-feedback"
           <header className="column-workspace__header">Collection {column}</header>
           <div className="column-workspace__body">
             <div className="column-workspace__content">
-              {Array.from({ length: 12 }, (_, record) => <DetailCard key={record}>
+              {Array.from({ length: 12 }, (_, record) => <DetailCard reference={null} key={record}>
                 <p>{"Record details that wrap within their column. ".repeat(4)}</p>
                 {kind === "references"
                   ? <CopyValueButton value={`record:${column}:${record}`} label="record reference" />

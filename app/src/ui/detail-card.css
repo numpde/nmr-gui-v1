@@ -1,5 +1,6 @@
 .detail-card {
   --detail-fact-label-width: 9rem;
+  container-type: inline-size;
 
   box-sizing: border-box;
   width: 100%;
@@ -13,7 +14,7 @@
   color: var(--color-secondary-fg);
 }
 
-.detail-card:not(:has(> [data-card-activation])):not([data-card-selection]) {
+.detail-card:not(:has(> [data-card-activation], > .detail-card-content > .detail-card-header [data-card-activation])):not([data-card-selection]) {
   border-width: 0.5px;
   border-color: var(--color-border-muted);
   border-style: dashed;
@@ -33,7 +34,7 @@
   min-width: 0;
 }
 
-.detail-card-header:has(> .detail-card-header__accessories) {
+.detail-card-header:has(> .detail-card-header__accessories:not(:empty)) {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 0.5rem;
 }
@@ -43,10 +44,23 @@
 }
 
 .detail-card-header__accessories {
+  /* Keep differently sized controls centered on the heading's first line. */
+  position: relative;
+  inset-block-start: 0.5lh;
+  transform: translateY(-50%);
   display: flex;
   flex: 0 0 auto;
-  align-items: start;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+@container (max-width: 18rem) {
+  .detail-card-header__accessories:has(> .reference-popover__trigger) {
+    flex-direction: column-reverse;
+    gap: 0.15rem;
+    inset-block-start: 0;
+    transform: none;
+  }
 }
 
 .detail-card-actions {
@@ -69,4 +83,8 @@
   color: var(--color-text-muted);
   font-size: 0.875rem;
   line-height: 1.5;
+}
+
+.detail-card-header__accessories:empty {
+  display: none;
 }

@@ -15,7 +15,7 @@ function fixture(noun: string, overrides: Partial<JobMembershipChoice> = {}) {
   const nested = vi.fn();
   function Fixture() {
     const [selected, setSelected] = useState(false);
-    return <JobMembershipCard id="member" heading={`${noun} heading`}
+    return <JobMembershipCard reference={null} id="member" heading={`${noun} heading`}
       identityColor={providerIdentityColor(providerRef("provider:fixture"), 0)}
       {...(noun === "upload" ? { browsingActivation: {
         label: "Show details", disabled: false, selected: false, onActivate: navigate

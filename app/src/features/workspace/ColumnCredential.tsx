@@ -20,7 +20,6 @@ import { ArmedDestructiveAction } from "../../ui/ArmedDestructiveAction";
 import { InteractiveCard } from "./InteractiveCard";
 import { SymbolButton } from "../../ui/SymbolButton";
 import { principalIdentityColor } from "../../ui/identity-color";
-import { DetailFacts, ReferenceFact } from "../../ui/DetailFacts";
 import type {
   WorkspaceIdentityCommands,
   WorkspaceIdentitySnapshot
@@ -155,6 +154,7 @@ export const ColumnCredential = forwardRef<
               />
             </>
           )}
+          reference={{ value: facts.credentialId, label: "Credential ID" }}
           heading={(
             <strong>
               <ColumnOpaqueIdentifier
@@ -164,17 +164,7 @@ export const ColumnCredential = forwardRef<
               />
             </strong>
           )}
-        >
-          <DetailFacts>
-            <ReferenceFact>
-              <ColumnOpaqueIdentifier
-                value={facts.credentialId}
-                label="credential ID"
-                copy="always"
-              />
-            </ReferenceFact>
-          </DetailFacts>
-        </InteractiveCard>
+        />
       ))}
       <CredentialInvitationCard identity={identity} commands={commands} />
       {loadingLabel === null ? null : (

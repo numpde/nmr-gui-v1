@@ -112,6 +112,7 @@ describe("InteractiveCard", () => {
     const onAction = vi.fn();
     const { getByRole } = render(
       <InteractiveCard
+        reference={null}
         activation={{
           label: "Select Analysis",
           disabled: false,
@@ -133,6 +134,7 @@ describe("InteractiveCard", () => {
 function renderCard(onActivate: () => void) {
   return render(
     <InteractiveCard
+        reference={null}
       activation={{
         label: "Select Analysis",
         disabled: false,
@@ -148,6 +150,7 @@ function StatefulCard() {
   const [selected, setSelected] = useState(false);
   return (
     <InteractiveCard
+        reference={null}
       activation={{
         label: "Select Analysis",
         disabled: selected,

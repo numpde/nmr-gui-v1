@@ -21,6 +21,7 @@ export function PersistedJobDetails({
 }>) {
   return <JobDetailsCards
     variant="persisted"
+    reference={{ value: facts.jobRef, label: REFERENCE_LABELS.job }}
     {...(style === undefined ? {} : { style })}
     description={description.kind === "read-only"
       ? <p className="job-details-cards__read-only-description">

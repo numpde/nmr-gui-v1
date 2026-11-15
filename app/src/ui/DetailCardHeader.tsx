@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { DetailCardReference } from "./DetailCard";
 
 import "./detail-card.css";
 
@@ -11,18 +12,16 @@ export function DetailCardHeader({
   actions?: ReactNode;
   children: ReactNode;
 }>) {
-  const hasAccessory = accessory !== undefined && accessory !== null;
   const hasActions = actions !== undefined && actions !== null;
   return <div className="detail-card-header">
     <div className="detail-card-header__primary">{children}</div>
-    {!hasAccessory && !hasActions ? null : (
-      <div className="detail-card-header__accessories">
-        {accessory}
-        {!hasActions ? null : (
-          <DetailCardActions>{actions}</DetailCardActions>
-        )}
-      </div>
-    )}
+    <div className="detail-card-header__accessories">
+      <DetailCardReference />
+      {accessory}
+      {!hasActions ? null : (
+        <DetailCardActions>{actions}</DetailCardActions>
+      )}
+    </div>
   </div>;
 }
 

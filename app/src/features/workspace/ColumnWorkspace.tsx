@@ -30,7 +30,7 @@ import {
 
 import "./column-workspace.css";
 import { StatusDisplay } from "../../ui/StatusDisplay";
-import { DetailFacts, ReferenceFact } from "../../ui/DetailFacts";
+import { DetailFacts } from "../../ui/DetailFacts";
 
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
 import {
@@ -874,6 +874,7 @@ function ColumnWorkspaceControls({
           {projects.map((project) => {
             const hasVisibleDescription = project.description.trim() !== "";
             return <InteractiveCard
+              reference={{ value: project.projectRef, label: REFERENCE_LABELS.project }}
               activation={{
                 label: `Select Project ${project.projectRef}`,
                 selected: snapshot.projectScope.selectedProjectRef ===
@@ -894,6 +895,7 @@ function ColumnWorkspaceControls({
                   <ColumnOpaqueIdentifier
                     value={project.projectRef}
                     label={REFERENCE_LABELS.project}
+                    copy="never"
                   />
                 </strong>
               ) : (
@@ -904,16 +906,6 @@ function ColumnWorkspaceControls({
                 />
               )}
             >
-              {!hasVisibleDescription ? null : (
-                <DetailFacts>
-                  <ReferenceFact>
-                    <ColumnOpaqueIdentifier
-                      value={project.projectRef}
-                      label={REFERENCE_LABELS.project}
-                    />
-                  </ReferenceFact>
-                </DetailFacts>
-              )}
               {snapshot.projectScope.selectedProjectRef === project.projectRef && projectScope !== undefined ?
                 <ProjectUsage key={JSON.stringify(projectScope)} scope={projectScope} source={commands.projectUsage.source}
                   refresh={commands.projectUsage.refresh} /> : null}
@@ -962,6 +954,7 @@ function ColumnWorkspaceControls({
         <div className="column-workspace__content" data-horizontal-pan-background>
           {analysisKinds.map((analysisKind) => (
             <InteractiveCard
+              reference={{ value: analysisKind.analysisKindRef, label: REFERENCE_LABELS.analysisKind }}
               activation={{
                 label: `Select ${analysisKind.name}`,
                 selected: snapshot.projectScope.selectedAnalysisKindRef ===
@@ -982,16 +975,7 @@ function ColumnWorkspaceControls({
               )}
               key={analysisKind.analysisKindRef}
               heading={<strong>{analysisKind.name}</strong>}
-            >
-              <DetailFacts>
-                <ReferenceFact>
-                  <ColumnOpaqueIdentifier
-                    value={analysisKind.analysisKindRef}
-                    label={REFERENCE_LABELS.analysisKind}
-                  />
-                </ReferenceFact>
-              </DetailFacts>
-            </InteractiveCard>
+            />
           ))}
           <ColumnCollectionState
             current={analysisStateIsCurrent}
@@ -1035,6 +1019,7 @@ function ColumnWorkspaceControls({
           {providerSelection.cards.map((card) => (
             <JobMembershipCard
               id={workspaceMemberId("provider", card.providerRef)}
+              reference={{ value: card.providerRef, label: REFERENCE_LABELS.provider }}
               identityColor={providerIdentityColor(card.providerRef, identityColorKey)}
               key={card.providerRef}
               choice={{
@@ -1056,9 +1041,6 @@ function ColumnWorkspaceControls({
             >
               {membership => <>
                 {card.provider === undefined && !providerSelection.visible ? null : <DetailFacts>
-                  {card.provider === undefined ? null : <>
-                    <ReferenceFact><ColumnOpaqueIdentifier value={card.providerRef} label={REFERENCE_LABELS.provider} /></ReferenceFact>
-                  </>}
                   <dt>{METADATA_LABELS.lastHello}</dt>
                   <dd>{card.provider === undefined ? <StatusDisplay mark="unknown" label={LOCAL_STATE_LABELS.unknown}
                     title="Provider details are not in the loaded directory." /> : <StatusDisplay mark="success"

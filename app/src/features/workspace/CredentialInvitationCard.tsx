@@ -12,7 +12,7 @@ export function CredentialInvitationCard({ identity, commands }: Readonly<{
   if (invitation === undefined || invitation.status === "closed") return null;
   const activating = invitation.status === "activating";
   return (
-    <DetailCard aria-label="Pending invitation">
+    <DetailCard reference={null} aria-label="Pending invitation">
       <DetailCardContent>
         <DetailCardHeader><strong>Invitation</strong></DetailCardHeader>
         <p>To request a credential, choose “Activate”. The invitation is held here only until you reload or close the page.</p>

@@ -30,7 +30,7 @@ export function ColumnUploadDeletion({ state, scope, ready, commands }: Readonly
 }>) {
   const matches = scope !== undefined && uploadDeletionMatchesScope(state.target, scope);
   const original = state.target.scope;
-  return <DetailCard>
+  return <DetailCard reference={null}>
     <DetailCardContent>
       <DetailCardHeader accessory={state.status === "unconfirmed" || state.status === "committed" ? null : <StatusIcon mark="progress" label="Deleting Upload" />}>
         <strong><ColumnOpaqueIdentifier value={state.target.upload.uploadRef} label={REFERENCE_LABELS.upload} /></strong>

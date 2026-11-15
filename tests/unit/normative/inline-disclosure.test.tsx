@@ -8,7 +8,7 @@ afterEach(cleanup);
 
 it("keeps an accessible section name and focus while revealing content inside a selectable card", () => {
   const onActivate = vi.fn();
-  render(<InteractiveCard activation={{ label: "Select item", selected: false, disabled: false, onActivate }}
+  render(<InteractiveCard reference={null} activation={{ label: "Select item", selected: false, disabled: false, onActivate }}
     heading="Item">
     <InlineDisclosure label="Additional details"><p>Supporting facts</p></InlineDisclosure>
   </InteractiveCard>);

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cardFactLabel, cardReferenceOrderViolations } from "../helpers/card-reference-order";
+import { cardFactLabel, cardReferenceControlViolations, cardsForReference } from "../helpers/card-reference-controls";
 import {
   cleanup,
   fireEvent,
@@ -94,9 +94,9 @@ describe("ResultViewer", () => {
       name: "Job details"
     });
     const jobCard = within(jobDetails).getByRole("article");
-    expect.soft(cardReferenceOrderViolations(document.body)).toEqual([]);
+    expect.soft(cardReferenceControlViolations(document.body)).toEqual([]);
     expect(within(jobDetails).getByText("Test Job")).toBeTruthy();
-    expect(within(jobDetails).getAllByRole("term").map(cardFactLabel)).toEqual(["Reference", "State", "Analysis", "Created"]);
+    expect(within(jobDetails).getAllByRole("term").map(cardFactLabel)).toEqual(["State", "Analysis", "Created"]);
     expect(within(jobDetails).getByText("Open")).toBeTruthy();
     const reveal = within(jobDetails).getByRole("button", { name: "Show more of Additional Job details" });
     fireEvent.click(reveal);
@@ -119,8 +119,11 @@ describe("ResultViewer", () => {
     });
     expect(screen.queryByRole("slider", { name: "Column width" })).toBeNull();
     expect(colorKeyControl.getAttribute("aria-valuenow")).toBe("0");
-    await user.click(within(jobDetails).getByRole("button", { name: "Copy Job reference" }));
+    await user.click(within(jobDetails).getByRole("button", { name: "Show Job reference" }));
+    const referencePopup = await screen.findByRole("dialog", { name: "Job reference" });
+    await user.click(within(referencePopup).getByRole("button", { name: "Copy Job reference" }));
     expect(writeText).toHaveBeenLastCalledWith(route.jobRef);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     const analysisInput = screen.getByRole("region", {
       name: "Analysis input"
     });
@@ -154,8 +157,11 @@ describe("ResultViewer", () => {
     const pendingResultDetails = screen.getByRole("region", {
       name: "Result details"
     });
-    expect(within(pendingResultDetails).getByLabelText(route.analysisResultRef))
-      .toBeTruthy();
+    expect(cardsForReference(pendingResultDetails, route.analysisResultRef)).toHaveLength(1);
+    await user.click(within(pendingResultDetails).getByRole("button", { name: "Show Result reference" }));
+    const pendingReference = await screen.findByRole("dialog", { name: "Result reference" });
+    expect(within(pendingReference).getByLabelText(route.analysisResultRef).textContent).toBe(route.analysisResultRef);
+    await user.keyboard("{Escape}");
     expect(screen.getByRole("status", {
       name: "Loading result details"
     })).toBeTruthy();
@@ -169,7 +175,8 @@ describe("ResultViewer", () => {
     })).toBeTruthy();
     expect(resultDetails.compareDocumentPosition(restoredJobDetails) &
       Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-    expect(screen.getAllByLabelText(route.analysisResultRef)).toHaveLength(1);
+    expect(cardsForReference(document.body, route.analysisResultRef)).toHaveLength(1);
+    expect(cardReferenceControlViolations(document.body)).toEqual([]);
     expect(within(resultDetails).getByLabelText(RESULT_PROVIDER_REF)).toBeTruthy();
     await user.click(within(resultDetails).getByRole("button", {
       name: "Copy Result schema ID"
@@ -179,7 +186,6 @@ describe("ResultViewer", () => {
     expect(writeText).toHaveBeenLastCalledWith(RESULT_PROVIDER_REF);
     expect(within(resultDetails).getByText("5 bytes")).toBeTruthy();
     expect(within(resultDetails).getAllByRole("term").map(cardFactLabel)).toEqual([
-      "Reference",
       "Provider",
       "Size",
       "Attempt",
@@ -315,14 +321,14 @@ describe("ResultViewer", () => {
     const rendered = render(
       <ResultViewer route={route} runtimeConfig={runtimeConfig} ports={ports} />
     );
-    await screen.findByLabelText(route.jobRef);
+    await waitFor(() => expect(cardsForReference(document.body, route.jobRef)).toHaveLength(1));
 
     rendered.rerender(
       <ResultViewer route={nextRoute} runtimeConfig={runtimeConfig} ports={ports} />
     );
 
-    expect(screen.queryByLabelText(route.jobRef)).toBeNull();
-    expect(await screen.findByLabelText(nextRoute.jobRef)).toBeTruthy();
+    expect(cardsForReference(document.body, route.jobRef)).toHaveLength(0);
+    await waitFor(() => expect(cardsForReference(document.body, nextRoute.jobRef)).toHaveLength(1));
     expect(nextJobRead).toHaveBeenCalledOnce();
     expect(nextResultRead).toHaveBeenCalledOnce();
   });

@@ -1,3 +1,4 @@
+import { uploadTransferReference } from "./upload-presentation";
 import { DescriptionField } from "../../ui/DescriptionField";
 /** Presents the selected File and controller-owned recovery actions without parsing file contents or retaining store credentials. */
 import { useId, useRef, useState } from "react";
@@ -62,7 +63,7 @@ export function ColumnUploadTransfer({ state, scope, ready, commands, onCancel, 
 }>) {
   if (state.status === "running" || state.status === "recovery") {
     const recovery = state.status === "recovery" ? state : undefined;
-    return <DetailCard>
+    return <DetailCard reference={uploadTransferReference(state)}>
       <DetailCardContent>
       <DetailCardHeader accessory={recovery === undefined ? <StatusIcon
         mark="progress"
@@ -144,7 +145,7 @@ function UploadFileForm({ scope, ready, commands, onCancel, reportIssue, draftSc
   const [description, setDescription] = useState("");
   useTabLocalRecoveryGuard(preparing || file !== null || description !== "");
   const enabled = ready && scope !== undefined;
-  return <DetailCard className="column-upload-form" data-file-drag={dragging || undefined}
+  return <DetailCard reference={null} className="column-upload-form" data-file-drag={dragging || undefined}
     onDragOver={(event) => {
       if (!event.dataTransfer.types.includes("Files")) return;
       event.preventDefault();

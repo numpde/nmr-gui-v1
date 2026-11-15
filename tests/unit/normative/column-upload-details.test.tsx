@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cardReferenceOrderViolations } from "../helpers/card-reference-order";
+import { cardReferenceControlViolations } from "../helpers/card-reference-controls";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { ColumnUploadDetails } from "../../../src/features/workspace/ColumnUploadDetails";
@@ -24,10 +24,11 @@ it("keeps the description primary, metadata grouped, and deletion outside the su
   render(<ColumnUploadDetails state={{ status: "success", target, upload }} identityColorKey={1}
     description={<textarea aria-label="Upload description" defaultValue="Spectra" />}
     actions={<button>Delete Upload</button>} />);
-  expect.soft(cardReferenceOrderViolations(document.body)).toEqual([]);
+  expect.soft(cardReferenceControlViolations(document.body)).toEqual([]);
   const summary = screen.getByRole("article");
-  expect(summary.querySelector(".detail-summary__content")?.firstElementChild).toBe(screen.getByRole("textbox"));
-  expect(screen.getByRole("definition", { name: "Reference" }).closest("dl")).toBeTruthy();
+  expect(summary.querySelector(".detail-card-header__primary")?.contains(screen.getByRole("textbox"))).toBe(true);
+  expect(summary.getAttribute("data-card-reference")).toBe(target.uploadRef);
+  expect(screen.getByRole("button", { name: "Show Upload reference" }).closest(".detail-card-header")).toBeTruthy();
   expect(screen.getByText("Created by").closest("section")?.hidden).toBe(true);
   expect(summary.contains(screen.getByRole("button", { name: "Delete Upload" }))).toBe(false);
 });

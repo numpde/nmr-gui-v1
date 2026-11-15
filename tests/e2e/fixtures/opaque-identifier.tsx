@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ResultDetails } from "/src/features/result-details/ResultDetails";
 import { JobSummaryFacts } from "/src/features/job-details/JobSummaryFacts";
 import { OpaqueIdentifier } from "/src/ui/OpaqueIdentifier";
-import { DetailFacts, ReferenceFact } from "/src/ui/DetailFacts";
+import { DetailFacts } from "/src/ui/DetailFacts";
 import { InteractiveCard } from "/src/features/workspace/InteractiveCard";
 import { StatusDisplay } from "/src/ui/StatusDisplay";
 import { ColumnFilter } from "/src/features/workspace/ColumnFilter";
@@ -24,11 +24,10 @@ function FilteredCollection({ count, suggestions }) {
     <ColumnFilter value={filter.value} onChange={filter.onChange} suggestions={suggestions} />
     <div className="column-workspace__content">
       {items.filter(item => filter.matches([item.title, item.reference])).map(item =>
-        <InteractiveCard key={item.id} heading={item.title} activation={{
+        <InteractiveCard key={item.id} reference={{ value: item.reference, label: "Record reference" }} heading={item.title} activation={{
           label: `Select ${item.title}`, disabled: false, selected: false, onActivate: () => {}
         }}>
           <DetailFacts>
-            <ReferenceFact><OpaqueIdentifier value={item.reference} label="Record reference" /></ReferenceFact>
             <dt>Source</dt><dd><OpaqueIdentifier value={`source:${item.reference}`} label="Source reference" /></dd>
           </DetailFacts>
         </InteractiveCard>)}
@@ -49,14 +48,14 @@ function Fixture({ value, copy, width, font, neighbors = false, inline = false }
     <main className="column-workspace-viewport"><div className="column-workspace">
       <section className="column-workspace__column" style={{ width, minWidth: 0 }}>
         <div className="column-workspace__content">
-          <InteractiveCard id="identifier-card" heading={neighbors ? <strong><StatusDisplay mark="failure" label="Failed" /></strong> : "Attempt"} activation={{
+          <InteractiveCard reference={null} id="identifier-card" heading={neighbors ? <strong><StatusDisplay mark="failure" label="Failed" /></strong> : "Attempt"} activation={{
             label: "Open Attempt", disabled: false, selected: false,
             onActivate: () => setActivations(count => count + 1)
           }}>
             {inline ? <p id="inline-proof"><span>Before </span><OpaqueIdentifier value={value} label="inline reference" copy="never" /><span> after.</span></p> : <DetailFacts>
-              <ReferenceFact>
+              <dt></dt><dd aria-label="Reference">
                 <OpaqueIdentifier value={value} label="Attempt reference" copy={copy} />
-              </ReferenceFact>
+              </dd>
               {neighbors ? <>
                 <dt data-alignment-label="updated">Updated</dt><dd><span data-alignment-value="updated">2 hours ago</span></dd>
                 <dt data-alignment-label="started">Started</dt><dd><span data-alignment-value="started">2 hours ago</span></dd>
@@ -125,19 +124,17 @@ export function showDetails() {
   root = createRoot(host);
   const hash = "0123456789abcdef".repeat(4);
   const values = {
-    reference: `analysis_result:sha256:${hash}`,
     attempt: `execution_attempt:sha256:${hash}`,
     fingerprint: `sha256:${hash}`,
-    job: `job:${hash}`,
     provider: "provider:secs-fw-mock"
   };
   flushSync(() => root.render(<>
-    <ResultDetails reference={values.reference} mode="detail" facts={{
+    <ResultDetails reference={`analysis_result:sha256:${hash}`} mode="detail" facts={{
       providerRef: values.provider, executionAttemptRef: values.attempt,
       createdAt: "2026-11-01T12:00:00Z", resultSchemaId: "secs.mock_runner.result.v1",
       resultByteLength: 127, resultFingerprint: values.fingerprint
     }} />
-    <JobSummaryFacts facts={{ jobRef: values.job, state: "open",
+    <JobSummaryFacts facts={{ state: "open",
       analysisKindRef: "mol_from_1h_spectrum_formula", createdAt: "2026-11-01T12:00:00Z" }} />
   </>));
   return values;

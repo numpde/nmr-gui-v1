@@ -306,63 +306,51 @@ test(`${browserType.name()}: column workspace keeps stable column and action lay
         throw new Error("Results column layout is incomplete.");
       }
 
+      // A layout-only fixture in the production page: behavior is exercised on
+      // ResultDetails itself in opaque-identifier.test.mjs and the capture lane.
       const card = document.createElement("article");
       card.className = "detail-card result-details result-details--summary";
+      const content = document.createElement("div");
+      content.className = "detail-card-content";
+      const sharedHeader = document.createElement("div");
+      sharedHeader.className = "detail-card-header";
+      const primary = document.createElement("div");
+      primary.className = "detail-card-header__primary";
       const link = document.createElement("a");
-      link.className = "detail-card-content result-details__link";
+      link.className = "result-details__link";
       link.dataset.cardActivation = "";
       link.href = "#result-layout-fixture";
-      const header = document.createElement("div");
-      header.className = "detail-card-header";
-      const headerPrimary = document.createElement("div");
-      headerPrimary.className = "detail-card-header__primary";
-      const heading = document.createElement("strong");
-      heading.textContent = "example.structure_candidates.result.v1";
-      headerPrimary.append(heading);
-      header.append(headerPrimary);
-      link.append(header);
-
-      function appendFacts(className, facts, parent = link) {
-        const list = document.createElement("dl");
-        list.className = `detail-facts ${className}`;
-        for (const [label, value] of facts) {
-          const term = document.createElement("dt");
-          term.textContent = label;
-          const definition = document.createElement("dd");
-          const text = document.createElement("span");
-          text.textContent = value;
-          definition.append(text);
-          list.append(term, definition);
-        }
-        parent.append(list);
-        return list;
-      }
-
-      const referenceFacts = appendFacts("result-details__reference-fact", [[
-        "",
-        `analysis_result:sha256:${"a".repeat(64)}`
-      ]], card);
-      appendFacts("result-details__context-facts", [
-        ["Provider", "provider:example"],
-        ["Size", "7,617 bytes"],
+      const header = document.createElement("strong");
+      header.className = "compact-card-heading";
+      header.textContent = "example.structure_candidates.result.v1";
+      const accessories = document.createElement("div");
+      accessories.className = "detail-card-header__accessories";
+      const control = document.createElement("button");
+      control.className = "icon-button reference-popover__trigger";
+      control.textContent = "#";
+      accessories.append(control);
+      const facts = document.createElement("dl");
+      facts.className = "detail-facts result-details__context-facts";
+      for (const [label, value] of [["Provider", "provider:example"], ["Size", "7,617 bytes"],
         ["Future fact", "A value introduced after this layout was written"],
-        ["Another fact", "Another independently sized value"]
-      ]);
-      const copy = document.createElement("button");
-      copy.className = "copy-value-button";
-      copy.setAttribute("aria-label", "Copy Result reference");
-      const referenceDefinition = referenceFacts.querySelector("dd");
-      referenceDefinition.setAttribute("aria-label", "Reference");
-      referenceDefinition.style.display = "flex";
-      referenceDefinition.querySelector("span").style.minWidth = "0";
-      referenceDefinition.append(copy);
+        ["Another fact", "Another independently sized value"]]) {
+        const term = document.createElement("dt");
+        term.textContent = label;
+        const definition = document.createElement("dd");
+        definition.textContent = value;
+        facts.append(term, definition);
+      }
+      link.append(header, facts);
+      primary.append(link);
+      sharedHeader.append(primary, accessories);
+      content.append(sharedHeader);
       const disclosure = document.createElement("div");
       disclosure.className = "disclosure-region";
-      const disclosureToggle = document.createElement("button");
-      disclosureToggle.className = "disclosure-button";
-      disclosureToggle.textContent = "Details";
-      disclosure.append(disclosureToggle);
-      card.append(link, disclosure);
+      const toggle = document.createElement("button");
+      toggle.className = "disclosure-button";
+      toggle.textContent = "Details";
+      disclosure.append(toggle);
+      card.append(content, disclosure);
       resultContent.append(card);
 
       function rectangle(element) {
@@ -376,29 +364,26 @@ test(`${browserType.name()}: column workspace keeps stable column and action lay
           `${width}rem`
         );
         const pairs = Array.from(card.querySelectorAll(
-          ":is(.result-details__reference-fact, " +
-          ".result-details__context-facts) > dt"
+          ".result-details__context-facts > dt"
         )).map((term) => {
           const definition = term.nextElementSibling;
           if (!(definition instanceof HTMLElement) ||
               definition.tagName !== "DD") {
             throw new Error(`${term.textContent} has no definition.`);
           }
-          const merged = definition.getAttribute("aria-label") === "Reference";
-          const definitionBounds = rectangle(merged ? definition.querySelector("span") : definition);
+          const definitionBounds = rectangle(definition);
           const termBounds = rectangle(term);
           const textRange = document.createRange();
-          textRange.selectNodeContents(definition.querySelector("span"));
+          textRange.selectNodeContents(definition);
           const textRects = [...textRange.getClientRects()].map(rectangle => ({
             left: rectangle.left, top: rectangle.top, right: rectangle.right, bottom: rectangle.bottom
           }));
           return {
-            label: merged ? "Reference" : term.textContent,
-            merged,
+            label: term.textContent,
             term: termBounds,
             definition: definitionBounds,
             textRects,
-            union: merged ? definitionBounds : {
+            union: {
               left: Math.min(termBounds.left, definitionBounds.left),
               top: Math.min(termBounds.top, definitionBounds.top),
               right: Math.max(termBounds.right, definitionBounds.right),
@@ -410,9 +395,13 @@ test(`${browserType.name()}: column workspace keeps stable column and action lay
           width,
           card: rectangle(card),
           header: rectangle(header),
-          reference: rectangle(referenceDefinition),
-          referenceList: rectangle(referenceFacts),
-          copy: rectangle(copy),
+          headingText: (() => {
+            const range = document.createRange();
+            range.selectNodeContents(header);
+            return [...range.getClientRects()].map(({ left, top, right, bottom }) => ({ left, top, right, bottom }));
+          })(),
+          copy: rectangle(control),
+          controlInLink: link.contains(control),
           disclosure: rectangle(disclosure),
           overflow: [card, link, ...card.querySelectorAll("dl")].map(
             (element) => ({
@@ -439,17 +428,15 @@ test(`${browserType.name()}: column workspace keeps stable column and action lay
       assert.ok(layout.overflow.every(({ clientWidth, scrollWidth }) =>
         scrollWidth <= clientWidth + 1
       ), `${layout.width}rem: Result summary has horizontal overflow`);
-      assert.ok(Math.abs(layout.reference.left - layout.referenceList.left) <= 1 &&
-        Math.abs(layout.reference.right - layout.referenceList.right) <= 1,
-        `${layout.width}rem: Reference must use the complete metadata row`);
+      assert.equal(layout.controlInLink, false, "Identity inspection stays outside native navigation");
+      assert.equal(layout.headingText.some(rect => rectanglesOverlap(rect, layout.copy)), false,
+        `${layout.width}rem: reference control overlaps the heading`);
       for (const pair of layout.pairs) {
         assert.equal(rectanglesOverlap(pair.term, pair.definition), false,
           `${layout.width}rem: ${pair.label} label overlaps its value`);
         assert.equal(rectanglesOverlap(layout.header, pair.union), false,
           `${layout.width}rem: Result heading overlaps ${pair.label}`);
-        if (pair.merged) assert.ok(pair.term.left === pair.term.right && pair.term.top === pair.term.bottom,
-          `${layout.width}rem: Reference caption must occupy no layout space`);
-        const factRects = pair.merged ? pair.textRects : [pair.union];
+        const factRects = [pair.union];
         assert.ok(factRects.every(rect => !rectanglesOverlap(layout.copy, rect)),
           `${layout.width}rem: Result copy control overlaps ${pair.label}`);
       }

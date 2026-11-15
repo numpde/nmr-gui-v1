@@ -1,0 +1,61 @@
+Shared card reference inspection
+===============================
+
+Decision
+--------
+Use a quiet # button beside the heading to inspect and copy a card's own
+reference. Keep descriptions and scientific metadata prominent. Related
+references, such as a Job's Analysis or a Result's Provider, remain facts.
+The visual workshop and all retained comments are in
+ui-review/20261115-references/. Round 17 renders the production components.
+
+Ownership
+---------
+DetailCard requires reference: { value, label } | null. Its context supplies
+the reference to DetailCardHeader, which renders the single ReferencePopover
+implementation. Wrappers forward the declaration; individual cards do not
+implement popovers. Explicit null means there is no assigned own reference,
+including input and command cards. Preserve meaningful identifier headings
+when no description exists; the same shared inspection control still applies.
+
+Result summaries retain their native navigation link. Reference inspection is
+a sibling control outside that link. The portaled popup uses the existing
+data-card-actions boundary so reading or copying text cannot select its card.
+The full identifier is normal selectable text, using OpaqueIdentifier with
+abbreviation disabled.
+
+Copy completion
+---------------
+Keep the popup open while clipboard writing is pending. Close it only after
+a successful write, through Base UI's actionsRef.close(). A failed write keeps
+the full reference and existing Copy failed feedback available. Base UI owns
+open state, outside dismissal, Escape and focus restoration; do not mirror
+those responsibilities in application state.
+
+CopyValueButton reports success through onCopied, after the clipboard await.
+Invalidate pending callbacks on value changes and unmount so an old write
+cannot close another entity's popup. Key the popover root by reference to
+reset inspection when a reused card changes identity. Immediate dismissal
+can remove the copy-success live announcement; no extra toast is introduced.
+
+Source: https://base-ui.com/react/components/popover (actionsRef, close,
+Popup finalFocus). Use the installed Base UI component rather than a custom
+focus or dismissal manager.
+
+Guardrails
+----------
+The shared rendered-card suite checks exactly one own header control per
+declared reference, no legacy own-reference row, no nested navigation control,
+and no reference inherited accidentally by a nested card. Workspace, Upload
+details and Result viewer fixtures check real entity wiring as well.
+
+A repository check scans every source TSX file, without a page allowlist.
+Shared card constructors must declare reference or explicit null; direct
+entity DetailCards must provide the shared header. Static raw detail-card
+markup, including template-literal class tokens, is rejected. Computed class
+names and whether null truthfully describes domain data still require review.
+
+The lightweight popup suite covers pending/success/failed writes, identity
+replacement and stale completion. Browser checks cover actual clipboard
+values, focus restoration, link navigation and responsive geometry. Synthetic
+layout fixtures remain geometry checks; they are not behavior proof.

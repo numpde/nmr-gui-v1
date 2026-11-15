@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cardFactLabel, cardReferenceOrderViolations } from "../helpers/card-reference-order";
+import { cardFactLabel, cardReferenceControlViolations, cardsForReference } from "../helpers/card-reference-controls";
 import { createProjectUsageController } from "../../../src/features/workspace/project-usage-controller";
 import { refreshResource } from "../helpers/refreshable-resource";
 import { act, cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
@@ -94,8 +94,9 @@ function expectProviderDirectoryOnly(
   const cards = within(container).queryAllByRole("article");
   expect(cards).toHaveLength(expectedProviders.length);
   for (const provider of expectedProviders) {
-    const reference = within(container).getByLabelText(provider.providerRef);
-    expect(cards).toContain(reference.closest("article"));
+    const references = cardsForReference(container, provider.providerRef);
+    expect(references).toHaveLength(1);
+    expect(cards).toContain(references[0]);
   }
   expect(within(container).queryByText("Attached")).toBeNull();
 }
@@ -592,7 +593,7 @@ describe("ColumnWorkspace", () => {
       name: "New Job description"
     }).value).toBe("Retained draft");
     retainedView.rerender(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
-    expect.soft(cardReferenceOrderViolations(retainedView.container)).toEqual([]);
+    expect.soft(cardReferenceControlViolations(retainedView.container)).toEqual([]);
     expect(screen.queryByRole("button", { name: "Select Job submission" })).toBeNull();
     retainedView.unmount();
 
@@ -616,6 +617,8 @@ describe("ColumnWorkspace", () => {
     const uploadDescriptionView = render(
       <ColumnWorkspaceView snapshot={firstUpload} commands={commands} />
     );
+    expect(cardReferenceControlViolations(document.body)).toEqual([]);
+    expect(cardsForReference(document.body, firstUploadRef).length).toBeGreaterThan(0);
     fireEvent.change(screen.getByRole("textbox", { name: "Upload description" }), {
       target: { value: "Unsent first Upload" }
     });
@@ -949,7 +952,7 @@ describe("ColumnWorkspace", () => {
     view.rerender(<ColumnWorkspaceView snapshot={snapshot} commands={commands} />);
     const projectsColumn = screen.getByRole("region", { name: "Projects" });
     expect(within(projectsColumn).getByText("Reference project")).toBeTruthy();
-    expect(within(projectsColumn).getByLabelText(project)).toBeTruthy();
+    expect(cardsForReference(projectsColumn, project)).toHaveLength(1);
     expect(within(projectsColumn).getByLabelText(undescribedProject).textContent)
       .toBe(undescribedProject);
     const jobDetails = screen.getByRole("region", { name: "Job details" });
@@ -1211,7 +1214,7 @@ describe("ColumnWorkspace", () => {
     const selectedJobCard = within(jobDetails).getByText("Reference job")
       .closest("article");
     if (selectedJobCard === null) throw new Error("Missing selected Job card.");
-    expect(within(selectedJobCard).getAllByRole("term").map(cardFactLabel)).toEqual(["Reference", "State", "Analysis", "Created"]);
+    expect(within(selectedJobCard).getAllByRole("term").map(cardFactLabel)).toEqual(["State", "Analysis", "Created"]);
     expect(within(jobDetails).getByText("Reference analysis input")).toBeTruthy();
     const retainedRefreshSnapshot = {
       ...snapshot,
@@ -1871,7 +1874,7 @@ describe("ColumnWorkspace", () => {
     }
     expect(within(succeededAttemptCard).getByText("Provider")).toBeTruthy();
     expect(within(succeededAttemptCard).getByText("Updated")).toBeTruthy();
-    expect(within(succeededAttemptCard).getByLabelText(attempt)).toBeTruthy();
+    expect(succeededAttemptCard.getAttribute("data-card-reference")).toBe(attempt);
     expect(within(succeededAttemptCard).getByText("Started")).toBeTruthy();
 
     const failedAttemptCard = within(attemptsColumn)
@@ -1912,7 +1915,8 @@ describe("ColumnWorkspace", () => {
     expect(resultLink.draggable).toBe(false);
     const resultCard = resultLink.closest("article");
     if (resultCard === null) throw new Error("Missing linked Result card.");
-    expect(resultLink.contains(within(resultCard).getByLabelText(result))).toBe(false);
+    expect(resultCard.getAttribute("data-card-reference")).toBe(result);
+    expect(resultLink.contains(within(resultCard).getByRole("button", { name: "Show Result reference" }))).toBe(false);
     expect(within(resultLink).getByText(resultSchemaId)).toBeTruthy();
     expect(within(resultLink).getByLabelText(provider)).toBeTruthy();
     expect(within(resultLink).getByText("42 bytes")).toBeTruthy();
@@ -1926,10 +1930,16 @@ describe("ColumnWorkspace", () => {
       Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     fireEvent.click(resultDisclosure);
     expect(resultDisclosureContent.hidden).toBe(false);
-    const copyResultReference = within(resultCard).getByRole("button", {
-      name: "Copy Result reference"
-    });
+    fireEvent.click(within(resultCard).getByRole("button", { name: "Show Result reference" }));
+    const resultReferencePopup = await screen.findByRole("dialog", { name: "Result reference" });
+    const copyResultReference = within(resultReferencePopup).getByRole("button", { name: "Copy Result reference" });
     expect(resultLink.contains(copyResultReference)).toBe(false);
+    fireEvent.keyDown(resultReferencePopup, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(cardReferenceControlViolations(document.body)).toEqual([]);
+    for (const reference of [project, analysis, provider, job, result, attempt]) {
+      expect(cardsForReference(document.body, reference).length).toBeGreaterThan(0);
+    }
     const headerActions = [
       screen.getByRole("button", { name: "Add credential" }),
       screen.getByRole("button", { name: "Add job" }),
@@ -2096,9 +2106,9 @@ describe("ColumnWorkspace", () => {
       <ColumnWorkspaceView snapshot={snapshot} commands={commands} />
     );
     const jobsColumn = screen.getByRole("region", { name: "Jobs" });
-    const jobRefValue = within(jobsColumn).getByLabelText(job);
-    const jobCard = jobRefValue.closest("article");
+    const jobCard = cardsForReference(jobsColumn, job)[0] ?? null;
     if (jobCard === null) throw new Error("Missing selectable Job card.");
+    const jobText = within(jobCard).getByText("Reference job");
     const currentAnalysisCard = screen.getByRole("button", {
       name: "Select Reference analysis"
     }).closest("article");
@@ -2155,19 +2165,19 @@ describe("ColumnWorkspace", () => {
       name: "Select Reference job"
     });
     expect(jobCard.getAttribute("aria-current")).toBe("true");
-    fireEvent.pointerDown(jobRefValue, {
+    fireEvent.pointerDown(jobText, {
       button: 0,
       clientX: 10,
       clientY: 10,
       isPrimary: true,
       pointerId: 4
     });
-    fireEvent.pointerMove(jobRefValue, {
+    fireEvent.pointerMove(jobText, {
       clientX: 20,
       clientY: 10,
       pointerId: 4
     });
-    fireEvent.click(jobRefValue, { clientX: 10, clientY: 10, detail: 1 });
+    fireEvent.click(jobText, { clientX: 10, clientY: 10, detail: 1 });
     expect(selectJob).not.toHaveBeenCalled();
     fireEvent.click(headerActions[0]!);
     expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
@@ -2723,8 +2733,12 @@ describe("ColumnWorkspace", () => {
     });
     const projectCard = projectSelection.closest("article");
     if (projectCard === null) throw new Error("Missing selectable Project card.");
-    fireEvent.click(within(projectCard).getByRole("button", { name: "Copy Project reference" }));
-    expect(writeText).toHaveBeenLastCalledWith(project);
+    fireEvent.click(within(projectCard).getByRole("button", { name: "Show Project reference" }));
+    const projectReferencePopup = await screen.findByRole("dialog", { name: "Project reference" });
+    writeText.mockResolvedValueOnce(undefined);
+    fireEvent.click(within(projectReferencePopup).getByRole("button", { name: "Copy Project reference" }));
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(project));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.click(projectSelection, { detail: 1 });
     animationFrames.flush(3_300);
     animationFrames.flush(4_300);

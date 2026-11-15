@@ -96,7 +96,7 @@ export function ColumnUploadDescriptionRecovery({ state, scope, ready, commands,
       />}
     </DetailCardActions>
   </>;
-  return inline ? content : <DetailCard><DetailCardContent>
+  return inline ? content : <DetailCard reference={null}><DetailCardContent>
     <DetailCardHeader accessory={busy ? <StatusIcon mark="progress" label="Saving description" /> : null}><strong>{ACTION_LABELS.descriptionUpdate}</strong></DetailCardHeader>
     <ColumnOpaqueIdentifier value={state.target.uploadRef} label="Description update Upload" />
     {content}

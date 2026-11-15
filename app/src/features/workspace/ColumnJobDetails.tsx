@@ -246,6 +246,7 @@ function JobCreateDetails({
   return <div className="job-create-details" ref={ownerRef}>
     <JobDetailsCards
       variant="draft"
+      reference={model.draft.operationRef === null ? null : { value: model.draft.operationRef, label: REFERENCE_LABELS.operation }}
       {...(jobAnalysisColor === undefined ? {} : { style: jobAnalysisColor })}
       description={(
         <div className="column-workspace__field">
@@ -480,7 +481,7 @@ function SelectedJobDetails({
     const update = selected.descriptionUpdate;
     if (update.kind !== "preparing" && update.kind !== "running" &&
       update.kind !== "unconfirmed" && update.kind !== "not-tracked") return null;
-    return <DetailCard><DetailCardContent>
+    return <DetailCard reference={null}><DetailCardContent>
       <DetailCardHeader><strong>{ACTION_LABELS.descriptionUpdate}</strong></DetailCardHeader>
       <ColumnOpaqueIdentifier value={selected.facts.jobRef} label="Description update Job" />
       {update.kind === "preparing" ? <SymbolButton
@@ -606,6 +607,7 @@ function JobProviderSelection({
   const loading = state.kind === "unknown" && state.loading;
   return (
     <DetailCard
+      reference={null}
       as="section"
       className="column-job-providers"
       style={jobAnalysisColor}
@@ -693,7 +695,7 @@ function JobDescriptionRecovery({
   actions: SelectedJobDetailsPanelActions;
 }>) {
   return (
-    <DetailCard as="section" aria-label={ACTION_LABELS.descriptionRecovery}>
+    <DetailCard reference={null} as="section" aria-label={ACTION_LABELS.descriptionRecovery}>
       <DetailCardContent>
         <DetailCardHeader>
           <strong>{ACTION_LABELS.descriptionRecovery}</strong>

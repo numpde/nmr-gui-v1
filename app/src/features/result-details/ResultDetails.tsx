@@ -7,7 +7,7 @@ import { CompactCardHeading } from "../../ui/CompactCardHeading";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
 import { DetailCardHeader } from "../../ui/DetailCardHeader";
-import { DetailFactList, DetailFacts, ReferenceFact } from "../../ui/DetailFacts";
+import { DetailFactList, DetailFacts } from "../../ui/DetailFacts";
 import { formatByteCount } from "../../ui/format-byte-count";
 import { InlineDisclosure } from "../../ui/InlineDisclosure";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
@@ -44,36 +44,29 @@ export function ResultDetails({
   children
 }: ResultDetailsProps) {
   const summary = <ResultSummaryContent
-    reference={reference}
     {...(facts === undefined ? {} : { facts })}
     mode={mode}
   />;
   return <DetailCard
+    reference={{ value: reference, label: REFERENCE_LABELS.result }}
     className={`result-details${
       mode === "summary" ? " result-details--summary" : ""
     }`}
     style={style}
   >
-    {mode === "summary" ? (
-      <DetailFactList className="result-details__reference-fact">
-        <ResultReferenceFactRow reference={reference} label={REFERENCE_LABELS.result} />
-      </DetailFactList>
-    ) : null}
-    {href === undefined ? (
-      <DetailCardContent className="result-details__summary">
-        {summary}
-      </DetailCardContent>
-    ) : (
-      <a
-        className="detail-card-content result-details__link"
-        data-card-activation
-        href={href}
-        target="_blank"
-        rel="noopener"
-        draggable={false}
-        aria-label={`Open Result ${reference}`}
-      >{summary}</a>
-    )}
+    <DetailCardContent className="result-details__summary">
+      {mode === "summary" ? <DetailCardHeader>
+        {href === undefined ? <div className="result-details__link-content">{summary}</div> : <a
+          className="result-details__link"
+          data-card-activation
+          href={href}
+          target="_blank"
+          rel="noopener"
+          draggable={false}
+          aria-label={`Open Result ${reference}`}
+        >{summary}</a>}
+      </DetailCardHeader> : summary}
+    </DetailCardContent>
     {facts === undefined ? null : (
       <InlineDisclosure
         label="Additional Result details"
@@ -87,11 +80,9 @@ export function ResultDetails({
 }
 
 function ResultSummaryContent({
-  reference,
   facts,
   mode
 }: Readonly<{
-  reference: AnalysisResultRef;
   facts?: ResultProvenance;
   mode: "summary" | "detail";
 }>) {
@@ -112,27 +103,11 @@ function ResultSummaryContent({
   return <>
     {schema}
     <DetailFacts>
-      <ResultReferenceFactRow reference={reference} />
       {facts === undefined ? null : (
         <ResultContextFactRows facts={facts} copy="always" />
       )}
     </DetailFacts>
   </>;
-}
-
-function ResultReferenceFactRow({
-  reference,
-  label = REFERENCE_LABELS.resultValue
-}: Readonly<{
-  reference: AnalysisResultRef;
-  label?: string;
-}>) {
-  return <ReferenceFact>
-    <OpaqueIdentifier
-      value={reference}
-      label={label}
-    />
-  </ReferenceFact>;
 }
 
 function ResultContextFactRows({
@@ -168,11 +143,9 @@ function ResultSchemaIdentity({
 }>) {
   const displayedValue = value ?? "Result";
   if (mode === "summary") {
-    return <DetailCardHeader>
-      <CompactCardHeading title={displayedValue}>
-        {displayedValue}
-      </CompactCardHeading>
-    </DetailCardHeader>;
+    return <CompactCardHeading title={displayedValue}>
+      {displayedValue}
+    </CompactCardHeading>;
   }
   return <DetailCardHeader>
     <span className="result-details__schema-heading">

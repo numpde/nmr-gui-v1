@@ -72,7 +72,7 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
     metadata.set(selectedUpload.upload.uploadRef, selectedUpload.upload);
   }
   return <>
-    {state.recovery === null ? null : <DetailCard>
+    {state.recovery === null ? null : <DetailCard reference={null}>
       <DetailCardHeader>{state.recovery.uncertainties.length > 0 ? recoveryJobSelected
         ? "Attachment update unconfirmed" : "Previous Job’s attachment update unconfirmed"
         : recoveryJobSelected ? "Attachment draft retained" : "Previous Job’s attachment draft retained"}</DetailCardHeader>
@@ -110,7 +110,7 @@ export function ColumnJobUploadSet({ job, state, ready, commands, identityColorK
         </InlineDisclosure>
       </DetailCardContent>
     </DetailCard>}
-    {job === undefined ? null : <DetailCard as="section" aria-label="Job uploads"
+    {job === undefined ? null : <DetailCard reference={null} as="section" aria-label="Job uploads"
       style={analysisIdentityColor(job.snapshot.analysisKindRef, identityColorKey)}>
       <DetailCardContent>
         <DetailCardHeader><strong>{RESOURCE_LABELS.uploads}</strong></DetailCardHeader>

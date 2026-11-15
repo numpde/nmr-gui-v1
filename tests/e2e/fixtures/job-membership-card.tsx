@@ -16,7 +16,7 @@ function Fixture({ noun, editing, disabled, loading = false, unknown = false, in
   return <div className="column-workspace-root"><main className="column-workspace-viewport">
     <div className="column-workspace"><section className="column-workspace__column" style={{ width: "20rem" }}>
       <div className="column-workspace__content">
-        <JobMembershipCard id="selection-fixture" heading={`${noun} card`}
+        <JobMembershipCard reference={null} id="selection-fixture" heading={`${noun} card`}
           identityColor={providerIdentityColor("provider:fixture", 0)}
           {...(noun === "upload" ? { browsingActivation: {
             label: "Show Upload details", disabled: false, selected: false,

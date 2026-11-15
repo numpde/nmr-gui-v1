@@ -18,7 +18,7 @@ import { ColumnCollectionState } from "./ColumnStateIndicator";
 import { uploadDirectoryPageTarget, uploadDirectoryItemsForScope, type UploadReadTarget, type UploadDirectoryState } from "./upload-directory-state";
 import type { ProjectRequestScope } from "./project-request-scope";
 import { sameProjectRequestScope } from "./project-request-scope";
-import { DetailFacts, ReferenceFact } from "../../ui/DetailFacts";
+import { DetailFacts } from "../../ui/DetailFacts";
 import { ColumnOpaqueIdentifier } from "./ColumnOpaqueIdentifier";
 import { formatByteCount } from "../../ui/format-byte-count";
 import { UPLOAD_LABELS } from "./upload-presentation";
@@ -71,11 +71,12 @@ export function ColumnUploads({ filter = () => true, state, scope, commands, job
     {visibleUploads.map((upload) => {
       const displayed = currentSelected?.uploadRef === upload.uploadRef ? currentSelected : upload;
       return <JobMembershipCard id={workspaceMemberId("upload", upload.uploadRef)} key={upload.uploadRef} identityColor={uploadIdentityColor(upload.uploadRef, identityColorKey)}
+        reference={{ value: upload.uploadRef, label: REFERENCE_LABELS.upload }}
         browsingActivation={activation(upload.uploadRef)}
         choice={uploadMembershipChoice({ uploadRef: upload.uploadRef, upload, job, state: jobUploadSet, ready, commands: jobUploadCommands })}
         heading={<>
             {descriptionFor(upload.uploadRef).trim() === "" ? <strong>
-              <ColumnOpaqueIdentifier value={upload.uploadRef} label={REFERENCE_LABELS.upload} />
+              <ColumnOpaqueIdentifier value={upload.uploadRef} label={REFERENCE_LABELS.upload} copy="never" />
             </strong> : <ProgressiveText presentation="card-heading"
               text={descriptionFor(upload.uploadRef)} label={`Upload description for ${upload.uploadRef}`} />}
           </>}>
@@ -83,18 +84,15 @@ export function ColumnUploads({ filter = () => true, state, scope, commands, job
           {currentSelected?.uploadRef === upload.uploadRef && !loadedUploads.some(item => item.uploadRef === upload.uploadRef)
             ? <DetailCardMetadata>Not in the loaded list</DetailCardMetadata> : null}
           <DetailFacts>
-            {descriptionFor(upload.uploadRef).trim() === "" ? null : <>
-              <ReferenceFact><ColumnOpaqueIdentifier value={upload.uploadRef} label={REFERENCE_LABELS.upload} /></ReferenceFact>
-            </>}
             <dt>{METADATA_LABELS.size}</dt><dd>{formatByteCount(displayed.byteLength)}</dd>
             <dt>{UPLOAD_LABELS.finalized}</dt><dd>{displayed.finalizedAt === null ? UPLOAD_LABELS.notFinalized : <RelativeTime timestamp={displayed.finalizedAt} />}</dd>
             {membership}
           </DetailFacts>
         </>}
       </JobMembershipCard>; })}
-    {visibleOffPageRefs.map((ref) => <JobMembershipCard id={workspaceMemberId("upload", ref)} key={ref} identityColor={uploadIdentityColor(ref, identityColorKey)} browsingActivation={activation(ref)}
+    {visibleOffPageRefs.map((ref) => <JobMembershipCard reference={{ value: ref, label: REFERENCE_LABELS.upload }} id={workspaceMemberId("upload", ref)} key={ref} identityColor={uploadIdentityColor(ref, identityColorKey)} browsingActivation={activation(ref)}
       choice={uploadMembershipChoice({ uploadRef: ref, job, state: jobUploadSet, ready, commands: jobUploadCommands })}
-      heading={<strong><ColumnOpaqueIdentifier label={REFERENCE_LABELS.upload} value={ref} /></strong>}>
+      heading={<strong><ColumnOpaqueIdentifier label={REFERENCE_LABELS.upload} value={ref} copy="never" /></strong>}>
         {membership => <DetailFacts>{membership}</DetailFacts>}
     </JobMembershipCard>)}
     <ColumnCollectionState current={current !== undefined} loading={current?.status === "running"}

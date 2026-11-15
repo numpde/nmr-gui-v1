@@ -110,7 +110,7 @@ describe("ProgressiveText", () => {
       });
     const onActivate = vi.fn();
     render(
-      <InteractiveCard activation={{
+      <InteractiveCard reference={null} activation={{
         label: "Select Project",
         selected: false,
         disabled: false,

@@ -8,6 +8,7 @@ import {
   useState
 } from "react";
 
+import type { CardReference } from "../../ui/ReferencePopover";
 import type { IdentityColorStyle } from "../../ui/identity-color";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
@@ -46,6 +47,7 @@ export function InteractiveCard({
   children,
   heading,
   headingAccessory,
+  reference,
   identityColor,
   id
 }: Readonly<{
@@ -55,6 +57,7 @@ export function InteractiveCard({
   children?: ReactNode;
   heading: ReactNode;
   headingAccessory?: ReactNode;
+  reference: CardReference | null;
   identityColor?: IdentityColorStyle;
   id?: string;
 }>) {
@@ -172,6 +175,7 @@ export function InteractiveCard({
 
   return (
     <DetailCard
+      reference={reference}
       id={id}
       tabIndex={id === undefined ? undefined : -1}
       className={`column-workspace__interactive-card${

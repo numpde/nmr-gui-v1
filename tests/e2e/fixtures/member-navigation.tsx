@@ -31,12 +31,13 @@ export function show() {
         {["provider", "upload"].map(noun => <Column key={noun} id={`${noun}s`}>
           <div style={{ height: "70rem", flexShrink: 0 }}>Earlier directory entries</div>
           {members.map(member => noun === "upload" ? <InteractiveCard
+            reference={{ value: member.reference, label: "Upload reference" }}
             key={member.reference} id={workspaceMemberId(noun, member.reference)}
             activation={{ label: `Select ${member.reference}`, disabled: false, selected: false,
               onActivate: () => { throw new Error("Navigation must not select an Upload"); } }}
             heading={member.label ?? member.reference}>
             <p>Upload card</p>
-          </InteractiveCard> : <DetailCard key={member.reference}
+          </InteractiveCard> : <DetailCard reference={null} key={member.reference}
             id={workspaceMemberId(noun, member.reference)} tabIndex={-1}>
             <ProgressiveText
               text={member.label ?? member.reference}
@@ -46,7 +47,7 @@ export function show() {
           <div style={{ height: "70rem", flexShrink: 0 }}>Later directory entries</div>
         </Column>)}
         <Column id="job-details">
-          {["provider", "upload"].map(noun => <DetailCard key={noun} style={analysisIdentityColor("analysis:fixture", 0)}><ColumnSelectionSummary
+          {["provider", "upload"].map(noun => <DetailCard reference={null} key={noun} style={analysisIdentityColor("analysis:fixture", 0)}><ColumnSelectionSummary
             noun={noun} members={members} navigateMembers /></DetailCard>)}
         </Column>
       </div>
