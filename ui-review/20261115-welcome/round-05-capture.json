@@ -1,0 +1,761 @@
+{
+  "baseCommit": "cd7511029b117585defc7bde841441cf449f1922",
+  "renderer": "149.0.7827.55",
+  "sourceSha256": {
+    "src/ui/WelcomeDialog.tsx": "d4e4f0588c5a66c95f39236bcefdb2593edcd0cf8531e297ed66f637ab26e849",
+    "src/ui/welcome.md": "1fbe73e1e9d0f5aefe2283d2f19f60ebac306281183029596acac5622fadecad",
+    "src/ui/welcome-dialog.css": "0bdbaaba09fc2fed208cbd1664f223eb25f400f54d8ad33b9b86adb27ed0f6be",
+    "src/styles/base.css": "b2ef01e2022cd8ea5fb6f01c649637f9100d05e0f539872dba2bded071275a5a",
+    "src/styles/palette.css": "4246ece21f8bb716c965a561a974683f42e5a14e2bd3cb1e682498692a9498d4"
+  },
+  "themes": {
+    "light": {
+      "desktop": {
+        "viewport": {
+          "width": 720,
+          "height": 841
+        },
+        "popup": {
+          "x": 72,
+          "y": 50.046875,
+          "width": 576,
+          "height": 740.90625,
+          "top": 50.046875,
+          "right": 648,
+          "bottom": 790.953125,
+          "left": 72
+        },
+        "body": {
+          "x": 73,
+          "y": 117.046875,
+          "width": 574,
+          "height": 603.90625,
+          "top": 117.046875,
+          "right": 647,
+          "bottom": 720.953125,
+          "left": 73
+        },
+        "close": {
+          "x": 519.03125,
+          "y": 733.953125,
+          "width": 103.96875,
+          "height": 44,
+          "top": 733.953125,
+          "right": 623,
+          "bottom": 777.953125,
+          "left": 519.03125
+        },
+        "bodyScrollTop": 0,
+        "bodyScrollHeight": 604,
+        "bodyClientHeight": 604,
+        "horizontalOverflow": false,
+        "focus": {
+          "tag": "H2",
+          "text": "Welcome"
+        },
+        "fonts": [
+          {
+            "family": "NMR Mono",
+            "weight": "400",
+            "status": "unloaded"
+          }
+        ],
+        "appearance": {
+          "surface": {
+            "color": "rgb(23, 32, 38)",
+            "background": "rgb(255, 255, 255)",
+            "fontSize": "16px",
+            "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+            "fontWeight": "400",
+            "lineHeight": "24px"
+          },
+          "text": {
+            "color": "rgb(23, 32, 38)",
+            "background": "rgba(0, 0, 0, 0)",
+            "fontSize": "16px",
+            "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+            "fontWeight": "400",
+            "lineHeight": "24.8px"
+          },
+          "link": {
+            "color": "rgb(49, 93, 117)",
+            "background": "rgba(0, 0, 0, 0)",
+            "fontSize": "16px",
+            "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+            "fontWeight": "400",
+            "lineHeight": "24.8px"
+          },
+          "close": {
+            "color": "rgb(255, 255, 255)",
+            "background": "rgb(31, 95, 143)",
+            "fontSize": "16px",
+            "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+            "fontWeight": "600",
+            "lineHeight": "24px"
+          }
+        },
+        "paintedFonts": {
+          ".welcome-dialog__title": [
+            {
+              "familyName": "WenQuanYi Zen Hei",
+              "postScriptName": "WenQuanYiZenHei",
+              "isCustomFont": false,
+              "glyphCount": 7
+            }
+          ],
+          ".welcome-dialog__body h2": [
+            {
+              "familyName": "WenQuanYi Zen Hei",
+              "postScriptName": "WenQuanYiZenHei",
+              "isCustomFont": false,
+              "glyphCount": 14
+            }
+          ],
+          ".welcome-dialog__body p": [
+            {
+              "familyName": "WenQuanYi Zen Hei",
+              "postScriptName": "WenQuanYiZenHei",
+              "isCustomFont": false,
+              "glyphCount": 199
+            }
+          ]
+        }
+      },
+      "layouts": [
+        {
+          "fontSize": 16,
+          "viewport": {
+            "width": 320,
+            "height": 390
+          },
+          "popup": {
+            "x": 16,
+            "y": 16,
+            "width": 288,
+            "height": 358,
+            "top": 16,
+            "right": 304,
+            "bottom": 374,
+            "left": 16
+          },
+          "body": {
+            "x": 17,
+            "y": 75,
+            "width": 286,
+            "height": 229,
+            "top": 75,
+            "right": 303,
+            "bottom": 304,
+            "left": 17
+          },
+          "close": {
+            "x": 183.03125,
+            "y": 317,
+            "width": 103.96875,
+            "height": 44,
+            "top": 317,
+            "right": 287,
+            "bottom": 361,
+            "left": 183.03125
+          },
+          "bodyScrollTop": 0,
+          "bodyScrollHeight": 1042,
+          "bodyClientHeight": 229,
+          "horizontalOverflow": false,
+          "focus": {
+            "tag": "H2",
+            "text": "Welcome"
+          },
+          "fonts": [
+            {
+              "family": "NMR Mono",
+              "weight": "400",
+              "status": "unloaded"
+            }
+          ],
+          "appearance": {
+            "surface": {
+              "color": "rgb(23, 32, 38)",
+              "background": "rgb(255, 255, 255)",
+              "fontSize": "16px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "400",
+              "lineHeight": "24px"
+            },
+            "text": {
+              "color": "rgb(23, 32, 38)",
+              "background": "rgba(0, 0, 0, 0)",
+              "fontSize": "16px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "400",
+              "lineHeight": "24.8px"
+            },
+            "link": {
+              "color": "rgb(49, 93, 117)",
+              "background": "rgba(0, 0, 0, 0)",
+              "fontSize": "16px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "400",
+              "lineHeight": "24.8px"
+            },
+            "close": {
+              "color": "rgb(255, 255, 255)",
+              "background": "rgb(18, 63, 94)",
+              "fontSize": "16px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "600",
+              "lineHeight": "24px"
+            }
+          }
+        },
+        {
+          "fontSize": 32,
+          "viewport": {
+            "width": 720,
+            "height": 841
+          },
+          "popup": {
+            "x": 32,
+            "y": 32,
+            "width": 656,
+            "height": 777,
+            "top": 32,
+            "right": 688,
+            "bottom": 809,
+            "left": 32
+          },
+          "body": {
+            "x": 33,
+            "y": 153,
+            "width": 654,
+            "height": 518,
+            "top": 153,
+            "right": 687,
+            "bottom": 671,
+            "left": 33
+          },
+          "close": {
+            "x": 445.0625,
+            "y": 696,
+            "width": 205.9375,
+            "height": 88,
+            "top": 696,
+            "right": 651,
+            "bottom": 784,
+            "left": 445.0625
+          },
+          "bodyScrollTop": 0,
+          "bodyScrollHeight": 1791,
+          "bodyClientHeight": 518,
+          "horizontalOverflow": false,
+          "focus": {
+            "tag": "H2",
+            "text": "Welcome"
+          },
+          "fonts": [
+            {
+              "family": "NMR Mono",
+              "weight": "400",
+              "status": "unloaded"
+            }
+          ],
+          "appearance": {
+            "surface": {
+              "color": "rgb(23, 32, 38)",
+              "background": "rgb(255, 255, 255)",
+              "fontSize": "32px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "400",
+              "lineHeight": "48px"
+            },
+            "text": {
+              "color": "rgb(23, 32, 38)",
+              "background": "rgba(0, 0, 0, 0)",
+              "fontSize": "32px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "400",
+              "lineHeight": "49.6px"
+            },
+            "link": {
+              "color": "rgb(49, 93, 117)",
+              "background": "rgba(0, 0, 0, 0)",
+              "fontSize": "32px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "400",
+              "lineHeight": "49.6px"
+            },
+            "close": {
+              "color": "rgb(255, 255, 255)",
+              "background": "rgb(18, 63, 94)",
+              "fontSize": "32px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "600",
+              "lineHeight": "48px"
+            }
+          }
+        },
+        {
+          "fontSize": 32,
+          "viewport": {
+            "width": 320,
+            "height": 390
+          },
+          "popup": {
+            "x": 32,
+            "y": 32,
+            "width": 256,
+            "height": 326,
+            "top": 32,
+            "right": 288,
+            "bottom": 358,
+            "left": 32
+          },
+          "body": {
+            "x": 33,
+            "y": 133,
+            "width": 254,
+            "height": 87,
+            "top": 133,
+            "right": 287,
+            "bottom": 220,
+            "left": 33
+          },
+          "close": {
+            "x": 65.0625,
+            "y": 245,
+            "width": 205.9375,
+            "height": 88,
+            "top": 245,
+            "right": 271,
+            "bottom": 333,
+            "left": 65.0625
+          },
+          "bodyScrollTop": 0,
+          "bodyScrollHeight": 4489,
+          "bodyClientHeight": 87,
+          "horizontalOverflow": false,
+          "focus": {
+            "tag": "H2",
+            "text": "Welcome"
+          },
+          "fonts": [
+            {
+              "family": "NMR Mono",
+              "weight": "400",
+              "status": "unloaded"
+            }
+          ],
+          "appearance": {
+            "surface": {
+              "color": "rgb(23, 32, 38)",
+              "background": "rgb(255, 255, 255)",
+              "fontSize": "32px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "400",
+              "lineHeight": "48px"
+            },
+            "text": {
+              "color": "rgb(23, 32, 38)",
+              "background": "rgba(0, 0, 0, 0)",
+              "fontSize": "32px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "400",
+              "lineHeight": "49.6px"
+            },
+            "link": {
+              "color": "rgb(49, 93, 117)",
+              "background": "rgba(0, 0, 0, 0)",
+              "fontSize": "32px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "400",
+              "lineHeight": "49.6px"
+            },
+            "close": {
+              "color": "rgb(255, 255, 255)",
+              "background": "rgb(18, 63, 94)",
+              "fontSize": "32px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "600",
+              "lineHeight": "48px"
+            }
+          }
+        }
+      ],
+      "screenshotSha256": "bcaa978309d44b459b8b1e115970c0df7ecd493f3b18783163faefb50c790789"
+    },
+    "dark": {
+      "desktop": {
+        "viewport": {
+          "width": 720,
+          "height": 841
+        },
+        "popup": {
+          "x": 72,
+          "y": 50.046875,
+          "width": 576,
+          "height": 740.90625,
+          "top": 50.046875,
+          "right": 648,
+          "bottom": 790.953125,
+          "left": 72
+        },
+        "body": {
+          "x": 73,
+          "y": 117.046875,
+          "width": 574,
+          "height": 603.90625,
+          "top": 117.046875,
+          "right": 647,
+          "bottom": 720.953125,
+          "left": 73
+        },
+        "close": {
+          "x": 519.03125,
+          "y": 733.953125,
+          "width": 103.96875,
+          "height": 44,
+          "top": 733.953125,
+          "right": 623,
+          "bottom": 777.953125,
+          "left": 519.03125
+        },
+        "bodyScrollTop": 0,
+        "bodyScrollHeight": 604,
+        "bodyClientHeight": 604,
+        "horizontalOverflow": false,
+        "focus": {
+          "tag": "H2",
+          "text": "Welcome"
+        },
+        "fonts": [
+          {
+            "family": "NMR Mono",
+            "weight": "400",
+            "status": "unloaded"
+          }
+        ],
+        "appearance": {
+          "surface": {
+            "color": "rgb(225, 229, 224)",
+            "background": "rgb(30, 30, 30)",
+            "fontSize": "16px",
+            "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+            "fontWeight": "400",
+            "lineHeight": "24px"
+          },
+          "text": {
+            "color": "rgb(225, 229, 224)",
+            "background": "rgba(0, 0, 0, 0)",
+            "fontSize": "16px",
+            "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+            "fontWeight": "400",
+            "lineHeight": "24.8px"
+          },
+          "link": {
+            "color": "rgb(142, 201, 255)",
+            "background": "rgba(0, 0, 0, 0)",
+            "fontSize": "16px",
+            "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+            "fontWeight": "400",
+            "lineHeight": "24.8px"
+          },
+          "close": {
+            "color": "rgb(255, 255, 255)",
+            "background": "rgb(44, 94, 138)",
+            "fontSize": "16px",
+            "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+            "fontWeight": "600",
+            "lineHeight": "24px"
+          }
+        },
+        "paintedFonts": {
+          ".welcome-dialog__title": [
+            {
+              "familyName": "WenQuanYi Zen Hei",
+              "postScriptName": "WenQuanYiZenHei",
+              "isCustomFont": false,
+              "glyphCount": 7
+            }
+          ],
+          ".welcome-dialog__body h2": [
+            {
+              "familyName": "WenQuanYi Zen Hei",
+              "postScriptName": "WenQuanYiZenHei",
+              "isCustomFont": false,
+              "glyphCount": 14
+            }
+          ],
+          ".welcome-dialog__body p": [
+            {
+              "familyName": "WenQuanYi Zen Hei",
+              "postScriptName": "WenQuanYiZenHei",
+              "isCustomFont": false,
+              "glyphCount": 199
+            }
+          ]
+        }
+      },
+      "layouts": [
+        {
+          "fontSize": 16,
+          "viewport": {
+            "width": 320,
+            "height": 390
+          },
+          "popup": {
+            "x": 16,
+            "y": 16,
+            "width": 288,
+            "height": 358,
+            "top": 16,
+            "right": 304,
+            "bottom": 374,
+            "left": 16
+          },
+          "body": {
+            "x": 17,
+            "y": 75,
+            "width": 286,
+            "height": 229,
+            "top": 75,
+            "right": 303,
+            "bottom": 304,
+            "left": 17
+          },
+          "close": {
+            "x": 183.03125,
+            "y": 317,
+            "width": 103.96875,
+            "height": 44,
+            "top": 317,
+            "right": 287,
+            "bottom": 361,
+            "left": 183.03125
+          },
+          "bodyScrollTop": 0,
+          "bodyScrollHeight": 1042,
+          "bodyClientHeight": 229,
+          "horizontalOverflow": false,
+          "focus": {
+            "tag": "H2",
+            "text": "Welcome"
+          },
+          "fonts": [
+            {
+              "family": "NMR Mono",
+              "weight": "400",
+              "status": "unloaded"
+            }
+          ],
+          "appearance": {
+            "surface": {
+              "color": "rgb(225, 229, 224)",
+              "background": "rgb(30, 30, 30)",
+              "fontSize": "16px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "400",
+              "lineHeight": "24px"
+            },
+            "text": {
+              "color": "rgb(225, 229, 224)",
+              "background": "rgba(0, 0, 0, 0)",
+              "fontSize": "16px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "400",
+              "lineHeight": "24.8px"
+            },
+            "link": {
+              "color": "rgb(142, 201, 255)",
+              "background": "rgba(0, 0, 0, 0)",
+              "fontSize": "16px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "400",
+              "lineHeight": "24.8px"
+            },
+            "close": {
+              "color": "rgb(255, 255, 255)",
+              "background": "rgb(18, 63, 94)",
+              "fontSize": "16px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "600",
+              "lineHeight": "24px"
+            }
+          }
+        },
+        {
+          "fontSize": 32,
+          "viewport": {
+            "width": 720,
+            "height": 841
+          },
+          "popup": {
+            "x": 32,
+            "y": 32,
+            "width": 656,
+            "height": 777,
+            "top": 32,
+            "right": 688,
+            "bottom": 809,
+            "left": 32
+          },
+          "body": {
+            "x": 33,
+            "y": 153,
+            "width": 654,
+            "height": 518,
+            "top": 153,
+            "right": 687,
+            "bottom": 671,
+            "left": 33
+          },
+          "close": {
+            "x": 445.0625,
+            "y": 696,
+            "width": 205.9375,
+            "height": 88,
+            "top": 696,
+            "right": 651,
+            "bottom": 784,
+            "left": 445.0625
+          },
+          "bodyScrollTop": 0,
+          "bodyScrollHeight": 1791,
+          "bodyClientHeight": 518,
+          "horizontalOverflow": false,
+          "focus": {
+            "tag": "H2",
+            "text": "Welcome"
+          },
+          "fonts": [
+            {
+              "family": "NMR Mono",
+              "weight": "400",
+              "status": "unloaded"
+            }
+          ],
+          "appearance": {
+            "surface": {
+              "color": "rgb(225, 229, 224)",
+              "background": "rgb(30, 30, 30)",
+              "fontSize": "32px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "400",
+              "lineHeight": "48px"
+            },
+            "text": {
+              "color": "rgb(225, 229, 224)",
+              "background": "rgba(0, 0, 0, 0)",
+              "fontSize": "32px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "400",
+              "lineHeight": "49.6px"
+            },
+            "link": {
+              "color": "rgb(142, 201, 255)",
+              "background": "rgba(0, 0, 0, 0)",
+              "fontSize": "32px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "400",
+              "lineHeight": "49.6px"
+            },
+            "close": {
+              "color": "rgb(255, 255, 255)",
+              "background": "rgb(18, 63, 94)",
+              "fontSize": "32px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "600",
+              "lineHeight": "48px"
+            }
+          }
+        },
+        {
+          "fontSize": 32,
+          "viewport": {
+            "width": 320,
+            "height": 390
+          },
+          "popup": {
+            "x": 32,
+            "y": 32,
+            "width": 256,
+            "height": 326,
+            "top": 32,
+            "right": 288,
+            "bottom": 358,
+            "left": 32
+          },
+          "body": {
+            "x": 33,
+            "y": 133,
+            "width": 254,
+            "height": 87,
+            "top": 133,
+            "right": 287,
+            "bottom": 220,
+            "left": 33
+          },
+          "close": {
+            "x": 65.0625,
+            "y": 245,
+            "width": 205.9375,
+            "height": 88,
+            "top": 245,
+            "right": 271,
+            "bottom": 333,
+            "left": 65.0625
+          },
+          "bodyScrollTop": 0,
+          "bodyScrollHeight": 4489,
+          "bodyClientHeight": 87,
+          "horizontalOverflow": false,
+          "focus": {
+            "tag": "H2",
+            "text": "Welcome"
+          },
+          "fonts": [
+            {
+              "family": "NMR Mono",
+              "weight": "400",
+              "status": "unloaded"
+            }
+          ],
+          "appearance": {
+            "surface": {
+              "color": "rgb(225, 229, 224)",
+              "background": "rgb(30, 30, 30)",
+              "fontSize": "32px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "400",
+              "lineHeight": "48px"
+            },
+            "text": {
+              "color": "rgb(225, 229, 224)",
+              "background": "rgba(0, 0, 0, 0)",
+              "fontSize": "32px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "400",
+              "lineHeight": "49.6px"
+            },
+            "link": {
+              "color": "rgb(142, 201, 255)",
+              "background": "rgba(0, 0, 0, 0)",
+              "fontSize": "32px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "400",
+              "lineHeight": "49.6px"
+            },
+            "close": {
+              "color": "rgb(255, 255, 255)",
+              "background": "rgb(18, 63, 94)",
+              "fontSize": "32px",
+              "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+              "fontWeight": "600",
+              "lineHeight": "48px"
+            }
+          }
+        }
+      ],
+      "screenshotSha256": "8ba4e2da680950f622ae2b5b2fc1ef96a89fd54dad10725eca092c72ca7647ed"
+    }
+  }
+}

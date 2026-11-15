@@ -1,0 +1,42 @@
+{
+  "light": {
+    "width": 720,
+    "height": 841,
+    "dpr": 2,
+    "theme": "light-mode",
+    "popup": {
+      "x": 72,
+      "y": 25.234375,
+      "width": 576,
+      "height": 790.53125,
+      "top": 25.234375,
+      "right": 648,
+      "bottom": 815.765625,
+      "left": 72
+    },
+    "scrollHeight": 789,
+    "clientHeight": 789,
+    "font": "16px",
+    "focus": "A"
+  },
+  "dark": {
+    "width": 720,
+    "height": 841,
+    "dpr": 2,
+    "theme": "dark-mode",
+    "popup": {
+      "x": 72,
+      "y": 25.234375,
+      "width": 576,
+      "height": 790.53125,
+      "top": 25.234375,
+      "right": 648,
+      "bottom": 815.765625,
+      "left": 72
+    },
+    "scrollHeight": 789,
+    "clientHeight": 789,
+    "font": "16px",
+    "focus": "A"
+  }
+}

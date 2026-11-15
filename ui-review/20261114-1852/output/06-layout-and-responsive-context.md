@@ -1,0 +1,26 @@
+# Layout and responsive context review
+
+Reviewed all 12 supplied PNGs directly, using the UI/UX Quality skill and its review standard. Evidence: 2026-11-14 capture set, revision `0cd088a6`. Scope is spatial layout and visible context; the 720 CSS-pixel image is a narrow desktop workspace, and image 08 is a high-density crop.
+
+The column workspace supports a real scientific task: keeping a selected job beside its input, execution attempt, and result. Its strongest improvement opportunity is allocation of scarce viewing space to the current decision. The captures show dense machine input and fixed utility controls competing with task content, while narrow users receive little visible context beyond the current pair of columns.
+
+## Findings
+
+**1. Utility controls cover list content. P2 / high confidence.** In `02-jobs-and-uploads.png`, bottom-left, the five-button utility strip is drawn over the title of the next upload card. In `11-narrow-jobs.png`, bottom-left, the same strip overlaps the next job card's title. This is actual visible occlusion, distinct from ordinary content ending at a viewport edge. Likely consequence: users must reposition the list to read or select the covered area, and utilities compete with the object underneath. Reserve a small non-overlapping utility area or give the scroll region corresponding clearance. Preserve access to these controls while keeping card text and actions unobscured.
+
+**2. Wrapped raw input dominates the job-detail pane. P2 / high confidence.** In `02-jobs-and-uploads.png`, `03-job-details-attempts-results.png`, `04-jobs-filter-suggestions.png`, and `05-expanded-result-metadata.png`, the central/right job-detail pane devotes roughly 430 pixels to a compact JSON value broken into short lines. Keys split across lines, including `spectra` and `shift_hi`. Uploads sit beneath it, and the provider section is only beginning at the bottom. In `11-narrow-jobs.png`, JSON occupies most of the remaining height below the job header and only the Uploads heading is visible. Likely consequence: checking the job's provider/upload context requires scrolling past text that is difficult to scan in this width. Keep the input available, but give raw JSON a compact disclosure or a separate wider inspection surface; prioritize an intelligible input summary and related objects in the main detail pane. Do not solve this by shrinking the scientific text.
+
+**3. The result page gives provenance most of its initial viewport. P2 / medium-high confidence.** In `06-result-overview.png`, the expanded result metadata, job metadata, and job-input JSON occupy the page through approximately y=775; Result content begins near y=790 and only its first JSON lines appear. The molecule browser is below this capture. Provenance is valuable, but someone opening a result to inspect candidate structures must traverse substantial supporting material before reaching them. Give the result's scientific content an earlier position, or offer a prominent local jump to the molecule browser while keeping result/job identity and expandable provenance nearby. The screenshot does not establish the page's default disclosure state, so this finding concerns the captured expanded state.
+
+**4. Narrow-width navigation exposes little of the execution chain. P2 / medium confidence; design improvement to validate.** In `11-narrow-jobs.png`, Jobs and Job details remain legible side by side, with the start of the next pane clipped at the right edge and a horizontal scrollbar along the bottom. Neither Attempts nor Results is named within the usable view. Likely consequence: users following a job through execution must remember or discover the lateral pane sequence. Preserve the useful two-pane comparison, but add a compact named route to the selected job's attempt/result or a clear pane-position navigator. This evidence supports a discoverability concern; it does not prove those panes are unreachable or that horizontal navigation fails.
+
+## Strengths to retain
+
+- `03-job-details-attempts-results.png` and `05-expanded-result-metadata.png` show the selected job, job details, successful attempt, and result together. This preserves a useful relationship across objects without requiring serial page visits.
+- `01-workspace-overview.png` and `12-analyses-and-providers.png` use consistent pane headers, card spacing, and readable multiline scientific descriptions. Per-pane scrollbar tracks communicate separate vertical regions.
+- `08-molecule-browser.png` and `10-result-dark.png` place candidate strings beside the selected structure and formula, supporting comparison with immediate visual context. Preserve this pairing.
+- `09-about-dialog.png` fits its text and Continue control within a clear centered surface; no visible layout collision occurs.
+
+## Limits
+
+Still images establish visible arrangement and occlusion, not scroll/focus persistence, scrolling behavior, touch operation, responsive breakpoints, or offscreen reachability. `07-result-json.png` shows nested page/JSON/list scrolling surfaces, but this alone does not establish a scrolling defect. Differences among captures are not treated as evidence of layout shifts or state loss. No source, live browser, web research, or other reviewers' output was used.
