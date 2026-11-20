@@ -26,12 +26,11 @@ ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 # Playwright supplies browsers and system libraries; the shared dependency
-# image supplies Node and npm so browser tests use the build toolchain too.
+# image supplies Node so browser tests use the build toolchain too.
 COPY --from=npm_deps /usr/local/bin/node /usr/bin/node
 COPY --from=npm_deps /usr/local/LICENSE /usr/share/doc/node/LICENSE
 COPY --from=browsers /ms-playwright /ms-playwright
 WORKDIR /work
-COPY --from=npm_deps /usr/local/lib/node_modules/npm /usr/lib/node_modules/npm
 COPY --from=npm_deps /app/node_modules ./node_modules
 
 USER pwuser

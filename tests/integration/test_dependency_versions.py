@@ -255,11 +255,6 @@ class DependencyVersionTests(unittest.TestCase):
                 text,
                 msg="Browser tests must use the same Node binary as the GUI build",
             )
-            self.assertIn(
-                "COPY --from=npm_deps /usr/local/lib/node_modules/npm /usr/lib/node_modules/npm",
-                text,
-                msg="Browser npm must match the GUI build",
-            )
 
 
 if __name__ == "__main__":
