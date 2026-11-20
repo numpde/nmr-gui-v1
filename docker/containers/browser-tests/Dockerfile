@@ -10,11 +10,7 @@ COPY select-dependencies.mjs /tmp/select-dependencies.mjs
 RUN node /tmp/select-dependencies.mjs \
     && npm prune --offline --ignore-scripts --omit=dev --omit=peer --no-audit --no-fund
 
-FROM ${PLAYWRIGHT_IMAGE} AS browsers
-# The suites use headless Chromium, Firefox and WebKit. Keep browser bytes in
-# their own layer so the API runner can share the OS without taking WebKit.
-RUN rm -rf /ms-playwright/chromium-[0-9]* /ms-playwright/ffmpeg-* \
-    && chmod -R a-w /ms-playwright
+FROM ${PLAYWRIGHT_IMAGE} AS playwright
 
 FROM ${PLAYWRIGHT_IMAGE} AS browser_os
 # Use the donor's native package manager offline to preserve its library ABI.
@@ -36,7 +32,16 @@ ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
 # image supplies Node so browser tests use the build toolchain too.
 COPY --from=npm_deps /usr/local/bin/node /usr/bin/node
 COPY --from=npm_deps /usr/local/LICENSE /usr/share/doc/node/LICENSE
-COPY --from=browsers /ms-playwright /ms-playwright
+# Keep this operation identical to the API runner so both reuse these browsers.
+RUN --network=none --mount=type=bind,from=playwright,source=/ms-playwright,target=/browsers,readonly \
+    mkdir /ms-playwright \
+    && cp -a /browsers/chromium_headless_shell-* /browsers/firefox-* /ms-playwright/ \
+    && chmod -R a-w /ms-playwright
+# Only WebKit belongs to this additional layer. Touching the shared browsers
+# again could copy their files into this layer as well.
+RUN --network=none --mount=type=bind,from=playwright,source=/ms-playwright,target=/browsers,readonly \
+    cp -a /browsers/webkit-* /ms-playwright/ \
+    && chmod -R a-w /ms-playwright/webkit-*
 WORKDIR /work
 COPY --from=npm_deps /app/node_modules ./node_modules
 

@@ -16,12 +16,12 @@ REFERENCES = ("gui:built", "api:built")
 
 def image(number, suffix):
     return {"Id": "sha256:" + str(number) * 64, "Os": "linux", "Architecture": "amd64",
-            "RootFS": {"Type": "layers", "Layers": ["sha256:" + letter * 64 for letter in "abc" + suffix]}}
+            "RootFS": {"Type": "layers", "Layers": ["sha256:" + letter * 64 for letter in "abcd" + suffix]}}
 
 
 class SharedBrowserLayerTests(unittest.TestCase):
     def setUp(self):
-        self.images = [image(1, "d"), image(2, "ef")]
+        self.images = [image(1, "e"), image(2, "fa")]
 
     def inspect(self, images=None, status=0, stderr=""):
         result = subprocess.CompletedProcess([], status, json.dumps(self.images if images is None else images), stderr)
@@ -31,7 +31,7 @@ class SharedBrowserLayerTests(unittest.TestCase):
         with self.inspect() as run:
             images, prefix = sharing.check_images(REFERENCES)
         self.assertEqual(images, self.images)
-        self.assertEqual(prefix, self.images[0]["RootFS"]["Layers"][:3])
+        self.assertEqual(prefix, self.images[0]["RootFS"]["Layers"][:4])
         run.assert_called_once_with(["docker", "image", "inspect", "--", *REFERENCES],
                                     capture_output=True, text=True, timeout=30)
 
@@ -54,7 +54,7 @@ class SharedBrowserLayerTests(unittest.TestCase):
 
     def test_rejects_missing_or_malformed_layers(self):
         for rootfs in (None, {}, {"Type": "layers", "Layers": []},
-                       {"Type": "layers", "Layers": ["not-a-hash"] * 3}):
+                       {"Type": "layers", "Layers": ["not-a-hash"] * 4}):
             images = deepcopy(self.images)
             images[1]["RootFS"] = rootfs
             with self.subTest(rootfs=rootfs), self.inspect(images), self.assertRaises(ValueError):

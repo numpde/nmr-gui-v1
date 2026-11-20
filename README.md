@@ -85,12 +85,12 @@ their shared layers:
 make tests/images/shared-browser-layers DOCKER_CONTEXT=my-context
 ```
 
-This read-only check requires the first three filesystem layers (OS, Node and
-Node license) to match. Later browser and dependency layers may differ. It uses
-`BROWSER_TESTS_IMAGE` and `API_BROWSER_TESTS_IMAGE`, which can be overridden on
-the Make command line, and needs no API checkout. Missing images, incompatible
-platforms or different shared layers fail the check. It runs separately from
-`make tests`, which does not require a built API browser image.
+This read-only check requires the first four filesystem layers (OS, Node,
+Node license, and Chromium/Firefox) to match. Later WebKit and dependency layers
+may differ. It uses `BROWSER_TESTS_IMAGE` and `API_BROWSER_TESTS_IMAGE`, which can
+be overridden on the Make command line, and needs no API checkout. Missing images,
+incompatible platforms or different shared layers fail the check. It runs
+separately from `make tests`, which does not require a built API browser image.
 
 Select individual unit test files through the same container lane:
 

@@ -1,4 +1,4 @@
-"""Compare the common OS, Node and license layers of two already-built runners."""
+"""Compare the common filesystem layers of two already-built browser runners."""
 from __future__ import annotations
 
 import json
@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 
-SHARED_LAYERS = ("operating system", "Node", "Node license")
+SHARED_LAYERS = ("operating system", "Node", "Node license", "Chromium and Firefox")
 IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
 
 
@@ -21,7 +21,7 @@ def image_prefix(reference, image):
     rootfs = image.get("RootFS")
     layers = rootfs.get("Layers") if isinstance(rootfs, dict) else None
     if not isinstance(rootfs, dict) or rootfs.get("Type") != "layers" or not isinstance(layers, list) or len(layers) < len(SHARED_LAYERS):
-        raise ValueError(f"Image {reference!r} must contain the OS, Node and Node license as its first three filesystem layers.")
+        raise ValueError(f"Image {reference!r} must contain {len(SHARED_LAYERS)} shared filesystem layers: {', '.join(SHARED_LAYERS)}.")
     prefix = layers[:len(SHARED_LAYERS)]
     if not all(isinstance(layer, str) and IMAGE_ID.fullmatch(layer) for layer in prefix):
         raise ValueError(f"Docker returned malformed shared-layer hashes for {reference!r}.")
