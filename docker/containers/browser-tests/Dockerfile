@@ -19,7 +19,8 @@ RUN rm -rf /ms-playwright/chromium-[0-9]* \
 FROM ${PLAYWRIGHT_IMAGE} AS browser_os
 # Use the donor's native package manager offline to preserve its library ABI.
 # Repacking below removes these bytes from the image's layers as well as paths.
-RUN --network=none apt-get --no-download --yes --auto-remove purge \
+RUN --network=none npm uninstall --global --offline --ignore-scripts --no-audit --no-fund yarn \
+    && apt-get --no-download --yes --auto-remove purge \
         nodejs git openssh-client curl wget gpg \
     && rm -rf /ms-playwright \
     && find /usr -type f -perm /6000 -exec chmod a-s {} +
