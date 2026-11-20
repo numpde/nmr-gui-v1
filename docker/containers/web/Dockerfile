@@ -21,10 +21,11 @@ RUN find dist/assets -type f \
 
 FROM ${NGINX_IMAGE} AS runtime
 USER root
-# The GUI config loads no dynamic nginx modules. Let apk remove their unused
-# native libraries while preserving the core server's dependency closure.
+# The GUI loads no dynamic modules, and its shell/sed entrypoint needs neither
+# curl nor envsubst. Let apk preserve only the remaining dependency closure.
 RUN apk del --no-network \
-      nginx-module-geoip nginx-module-image-filter nginx-module-njs nginx-module-xslt
+      nginx-module-geoip nginx-module-image-filter nginx-module-njs nginx-module-xslt \
+      curl gettext-envsubst
 
 FROM scratch
 # Copy the cleaned filesystem so removed packages do not remain in lower layers.
