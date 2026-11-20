@@ -1,7 +1,7 @@
 import react from "@vitejs/plugin-react";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { defineConfig } from "vitest/config";
+import type { ViteUserConfig } from "vitest/config";
 
 const guiTopology = process.env.NMR_GUI_TOPOLOGY;
 const apiOrigin = process.env.NMR_API_ORIGIN;
@@ -15,7 +15,7 @@ if (
   );
 }
 
-export default defineConfig({
+export default {
   cacheDir: "/tmp/vite-cache",
   define: { __NMR_GUI_BUILT_AT__: "null" },
   // Native imports still load dependencies; keep the optional legacy preload
@@ -75,4 +75,4 @@ export default defineConfig({
     include: ["tests/{unit,repo-checks}/**/*.{test,spec}.{ts,tsx}"],
     restoreMocks: true
   }
-});
+} satisfies ViteUserConfig;
