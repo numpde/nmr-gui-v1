@@ -2,7 +2,7 @@
 override DOCKER_COMPOSE := bash docker/operations/owned-compose.sh
 LOCAL_UID = $(shell id -u)
 LOCAL_GID = $(shell id -g)
-DOCKER_BASE_IMAGE_NODE = docker.io/library/node:24.21.0-bookworm-slim@sha256:0e0ff40c39bc087845bfb27465a0df4ea419520094bc35842ff83dd8cbe6f9b6
+DOCKER_BASE_IMAGE_NODE = docker.io/library/node:24.22.3-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54
 DOCKER_BASE_IMAGE_PYTHON_PROXY = docker.io/library/python:3.13.15-alpine3.24@sha256:1a63a53928ce53d2b0baf08092a703f4840ac5dfbd61fd48802dbf48e08c801e
 DOCKER_BASE_IMAGE_NGINX = docker.io/nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
 DOCKER_BASE_IMAGE_PLAYWRIGHT = mcr.microsoft.com/playwright:v1.61.1-noble@sha256:5b8f294aff9041b7191c34a4bab3ac270157a28774d4b0660e9743297b697e48

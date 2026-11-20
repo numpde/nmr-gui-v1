@@ -2,8 +2,8 @@
   "schema": 2,
   "playwrightImage": "mcr.microsoft.com/playwright:v1.61.1-noble@sha256:5b8f294aff9041b7191c34a4bab3ac270157a28774d4b0660e9743297b697e48",
   "inputs": {
-    "app/package.json": "73d546d55be3248039204dbc7b391a768cc6926918e6f4c9dc0c3dd6f81eb4b0",
-    "app/package-lock.json": "3e5162f2c3ed1e01d81db7bb24ee712ad534350f9d968d71b0890fbb15823fa6",
+    "app/package.json": "ad8a9ea330e3cc99cd8808ec182d3afb9cee622154ee8820d67eda2a665c7156",
+    "app/package-lock.json": "6a8f0d39e7e1b174b5ece53cc42e8aafe30a5efe70bce985c03c82319678d609",
     "app/dependency-patches/smiles-drawer-svg-csp.mjs": "cb8eb893257afba34256966229fba0f550ef4d61eedf75671943039887969fc5",
     "app/src/assets/fonts/inter-4.1/Inter-Regular.ttf": "40d692fce188e4471e2b3cba937be967878f631ad3ebbbdcd587687c7ebe0c82",
     "app/src/assets/fonts/liberation-mono-2.1.5/LiberationMono-Regular.ttf": "395fa5ab8d40c8eba390ced528744ea75a7f69aabf3e68b6f925ca0e39a27370",

@@ -22,9 +22,9 @@ import unittest
 
 # Fixed versions: change here first, then align the declarations reported by tests.
 VERSIONS = {
-    "node": "24.21.0",                 # Node 24 LTS
+    "node": "24.22.3",                 # Node 24 LTS
     "setuptools": "84.0.0",            # explicit API package builder
-    "npm": "11.19.0",                  # bundled with the pinned Node image
+    "npm": "11.19.1",                  # bundled with the pinned Node image
     "python": "3.13.15",               # supported Python 3.13 release line
     "django": "5.2",                   # Django 5.2 LTS; patches live in the lock
     "postgres": "17",                  # retain the persistent database major
@@ -34,7 +34,7 @@ VERSIONS = {
     "dockerfile": "1.7",
 }
 IMAGES = {
-    "node": f"docker.io/library/node:{VERSIONS['node']}-bookworm-slim@sha256:0e0ff40c39bc087845bfb27465a0df4ea419520094bc35842ff83dd8cbe6f9b6",
+    "node": f"docker.io/library/node:{VERSIONS['node']}-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54",
     "python_slim": f"docker.io/library/python:{VERSIONS['python']}-slim-bookworm@sha256:2325bb286ec344af3e5898cc224b5844e2707ac6e26b1632516fd3edc84a5e26",
     "python_alpine": f"docker.io/library/python:{VERSIONS['python']}-alpine3.24@sha256:1a63a53928ce53d2b0baf08092a703f4840ac5dfbd61fd48802dbf48e08c801e",
     "postgres": f"docker.io/library/postgres:{VERSIONS['postgres']}@sha256:5c855ad7b85e68e48a62f34662853f38b57c1c1d80f3a927ab58034fd6d31c5e",
