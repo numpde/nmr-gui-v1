@@ -13,6 +13,11 @@ COPY --from=npm_deps /app/node_modules ./node_modules
 COPY app/*.html app/tsconfig.json app/vite.config.ts ./
 COPY app/src ./src
 RUN npm run build
+# nginx serves these gzip files directly or decompresses them for identity clients.
+# Keep fonts and small files in their original representation.
+RUN find dist/assets -type f \
+      \( -name '*.js' -o -name '*.css' -o -name '*.json' -o -name '*.svg' \) \
+      -size +1023c -exec gzip -n -9 -- {} +
 
 FROM ${NGINX_IMAGE} AS runtime
 USER root
