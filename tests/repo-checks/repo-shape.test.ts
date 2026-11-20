@@ -819,7 +819,10 @@ describe("repository shape", () => {
       "shared",
       "web"
     ]);
-    expect(listDir("docker/containers/browser-tests")).toEqual(["Dockerfile"]);
+    expect(listDir("docker/containers/browser-tests")).toEqual([
+      "Dockerfile",
+      "select-dependencies.mjs"
+    ]);
     expect(listDir("docker/containers/depiction-web")).toEqual(["Dockerfile"]);
     expect(listDir("docker/containers/https-egress-proxy")).toEqual([
       ".dockerignore",

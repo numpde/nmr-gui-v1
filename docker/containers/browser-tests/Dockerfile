@@ -4,6 +4,12 @@
 ARG NPM_DEPS_IMAGE
 ARG PLAYWRIGHT_IMAGE
 FROM ${NPM_DEPS_IMAGE} AS npm_deps
+# Select only the browser/capture consumers from the already locked installation.
+# Keep optional native binaries (Rollup/esbuild), but omit test-only peer packages.
+COPY select-dependencies.mjs /tmp/select-dependencies.mjs
+RUN node /tmp/select-dependencies.mjs \
+    && npm prune --offline --ignore-scripts --omit=dev --omit=peer --no-audit --no-fund
+
 FROM ${PLAYWRIGHT_IMAGE} AS browsers
 # The suites use headless Chromium, Firefox and WebKit. Keep browser bytes in
 # their own layer so the API runner can share the OS without taking WebKit.
