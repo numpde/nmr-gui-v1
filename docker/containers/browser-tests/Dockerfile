@@ -13,7 +13,7 @@ RUN node /tmp/select-dependencies.mjs \
 FROM ${PLAYWRIGHT_IMAGE} AS browsers
 # The suites use headless Chromium, Firefox and WebKit. Keep browser bytes in
 # their own layer so the API runner can share the OS without taking WebKit.
-RUN rm -rf /ms-playwright/chromium-[0-9]* \
+RUN rm -rf /ms-playwright/chromium-[0-9]* /ms-playwright/ffmpeg-* \
     && chmod -R a-w /ms-playwright
 
 FROM ${PLAYWRIGHT_IMAGE} AS browser_os

@@ -26,6 +26,11 @@ is no Playwright Test configuration file. UI case membership is selected by
 signed scenario
 selection is owned by `tests/system/rehearse-signed-job-lifecycle.sh`. Scenario
 helpers, including imported `*-proof.mjs` files, are not separate Make lanes.
+
+The image keeps headless Chromium, Firefox and WebKit. Maintained scenarios
+capture still screenshots and do not record video, so the bundled FFmpeg helper
+is omitted.
+
 The current flat layout does not require a taxonomy migration or empty helpers
 configuration to become usable.
 
