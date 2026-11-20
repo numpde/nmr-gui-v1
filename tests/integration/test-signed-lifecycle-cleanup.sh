@@ -81,13 +81,14 @@ done
 mkdir "$test_root/signal-bin" "$test_root/signal-workspaces"
 ln -s "$repo_root/tests/integration/fake-signalling-mktemp.py" "$test_root/signal-bin/mktemp"
 real_mktemp=$(command -v mktemp)
+# API mode reaches the shared allocation without requiring committed GUI inputs.
 for signal in SIGINT SIGTERM; do
   set +e
   PATH="$test_root/signal-bin:$PATH" TMPDIR="$test_root/signal-workspaces" \
     REAL_MKTEMP="$real_mktemp" FAKE_MKTEMP_SIGNAL_GROUP=1 \
     FAKE_MKTEMP_SIGNAL="$signal" DOCKER_CONTEXT=nmr-app \
     DOCKER_HOST=unix:///selected.sock NMR_GUI_DOCKER_ENDPOINT_ID=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
-    timeout -k 2s 10s setsid sh "$repo_root/tests/system/rehearse-signed-job-lifecycle.sh" \
+    timeout -k 2s 10s setsid sh "$repo_root/tests/system/rehearse-signed-job-lifecycle.sh" api \
     >"$test_root/$signal.out" 2>&1
   result=$?
   set -e
