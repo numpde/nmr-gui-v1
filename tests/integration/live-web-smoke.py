@@ -156,6 +156,19 @@ def require_asset_compression(path: str, identity: bytes) -> None:
         elif "content-encoding" in headers or body != identity:
             raise SmokeFailure(f"{path}: gzip;q=0 did not return the original uncompressed asset")
 
+        # Reusing the same immutable file must preserve each representation's
+        # validator, including identity responses produced through gunzip.
+        etag = headers.get("etag")
+        if not etag:
+            raise SmokeFailure(f"{path}: asset response did not include an ETag")
+        status, conditional_headers, conditional_body = fetch(
+            path, {**request_headers, "If-None-Match": etag}
+        )
+        if status != 304 or conditional_body:
+            raise SmokeFailure(f"{path}: matching ETag expected an empty 304 response, got status {status}")
+        require_security_headers(path, conditional_headers)
+        require_header(path, conditional_headers, "Cache-Control", "public, max-age=31536000, immutable")
+
 
 def main() -> int:
     index_status, index_headers, index_body = await_index()

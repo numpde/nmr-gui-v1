@@ -1,0 +1,61 @@
+Immutable asset serving CPU
+==========================
+
+The web image already runs compiled nginx. The API's Python standard-library
+precompilation does not apply to this server. Cache open file descriptors and
+metadata only within /assets/, whose files are immutable in the read-only image.
+Keep runtime configuration and HTML outside this cache. The bound is 128 entries
+per worker; the current image has 34 asset files. Native defaults expire inactive
+entries after 60 seconds, revalidate after 60 seconds, and do not cache errors.
+This is separate from the existing HTTP Cache-Control policy.
+
+Official directive contract:
+https://nginx.org/en/docs/http/ngx_http_core_module.html#open_file_cache
+
+Measurement used the local nmr-app engine and the same baseline image, changing
+only the mounted nginx template between cases. Each fresh server was network
+isolated, nonroot, read-only, capability-free, with 256 MiB and 0.5 CPU, matching
+the maintained production-shaped CPU quota. Four independent Python client
+processes in a separate container shared only the server's network namespace.
+After 200 warmup requests, each case made 20,000 keepalive GETs accepting gzip,
+cycling through these real initial JS/CSS assets:
+
+  /assets/index-CySz_t9N.js
+  /assets/column-bootstrap-BPFDoTJy.css
+  /assets/column-bootstrap-UMLr6MnG.js
+  /assets/index-D0QhkO81.js
+
+Every case transferred 1,144,075,000 response-body bytes. Five paired repetitions
+alternated baseline/candidate ordering. Server CPU was measured from its cgroup
+cpu.stat usage_usec around the load phase; the client reports elapsed time.
+The CPU totals include the small, common cost of reading that cgroup counter.
+
+             Baseline CPU   Cached CPU   Baseline elapsed   Cached elapsed
+  Pair 1       1.205184      0.816768         2.532616          2.109136
+  Pair 2       1.027163      0.781458         2.163454          2.202066
+  Pair 3       1.050929      0.868418         2.286589          2.193134
+  Pair 4       1.128594      0.826938         2.388562          2.184391
+  Pair 5       0.984842      0.849643         2.150625          2.231916
+  Median       1.050929      0.826938         2.286589          2.193134
+
+Times are seconds. Median nginx CPU fell 21.3%; elapsed time fell 4.1%, with
+overlap between individual timings. This supports less server CPU for repeated
+gzip asset traffic, not a cold-start or browser-rendering speed claim.
+
+An initial four-thread Python client was client-limited: median server CPU fell
+13.9%, but elapsed time increased. Independent client processes removed that
+Python thread bottleneck. In that initial experiment, fixing nginx to one worker
+increased both server CPU and elapsed time, so worker_processes remains auto.
+
+Baseline image: sha256:06885991cc0239570576d52f491220dcf2f8b2780b5dc82053f15505ab0fe987
+Built image: sha256:a4a4a4b16780f9b2b9d6f0ba3f2ff9a764c7201b9f42a962562bd06914eb1776
+Docker-reported size changed from 23,302,382 to 23,302,474 bytes.
+
+make web/test/runtime DOCKER_CONTEXT=nmr-app passes the rebuilt image's real
+HTTP checks, including gzip, proxied gzip and gzip;q=0 bodies, missing assets,
+security/cache headers, and matching-ETag empty 304 responses. The first four
+GUI/API browser layers still match. No application or browser-layer inputs,
+packages, worker count or deployed containers changed.
+
+make tests/repo-checks DOCKER_CONTEXT=nmr-app passed 159 TypeScript checks and
+107 Python tests. The independent audit found no correctness or reporting issue.
