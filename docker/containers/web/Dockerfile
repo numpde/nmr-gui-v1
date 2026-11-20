@@ -26,6 +26,9 @@ USER root
 RUN apk del --no-network \
       nginx-module-geoip nginx-module-image-filter nginx-module-njs nginx-module-xslt \
       curl gettext-envsubst
+# The runtime starts the regular binary; omit the separate vendor debug build.
+# Keep APK's package records and licenses as provenance for the retained server.
+RUN rm /usr/sbin/nginx-debug
 
 FROM scratch
 # Copy the cleaned filesystem so removed packages do not remain in lower layers.
