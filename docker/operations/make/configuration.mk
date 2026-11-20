@@ -19,6 +19,7 @@ override NPM_DEPS_CANDIDATE_IMAGE_PREFIX := nmr-gui/npm-deps:building-
 override NPM_DEPS_IMAGE := $(NPM_DEPS_IMAGE_PREFIX)$(NPM_DEPS_BUILD_FINGERPRINT)
 WEB_IMAGE = nmr-gui/web:built-from-source
 BROWSER_TESTS_IMAGE = nmr-gui/browser-tests:built-for-tests
+API_BROWSER_TESTS_IMAGE = nmr-api-v1-admin-browser-tests:local
 DEPICTION_WEB_IMAGE = nmr-gui/depiction-web:built-for-tests
 WEB_INTEGRATION_PUBLICATION_ID := $(shell pwd -P | sha256sum | cut -d' ' -f1)
 WEB_ADMITTED_IMAGE_NAMESPACE = nmr-gui/web:admitted-

@@ -5,6 +5,15 @@
 .PHONY: _messages/inventory tests/browser/startup _tests/browser/startup tests/signed-upload-lifecycle
 .PHONY: _tests/signed-upload-lifecycle tests/api-source/check tests/signed-invitation-projects
 .PHONY: _tests/signed-invitation-projects tests/image-cleanup
+.PHONY: tests/images/shared-browser-layers _tests/images/shared-browser-layers
+
+tests/images/shared-browser-layers:
+	$(call RUN_WITH_LOCAL_DOCKER_ENDPOINT,_tests/images/shared-browser-layers)
+
+_tests/images/shared-browser-layers: private export NMR_GUI_SHARED_BROWSER_IMAGE := $(BROWSER_TESTS_IMAGE)
+_tests/images/shared-browser-layers: private export NMR_API_SHARED_BROWSER_IMAGE := $(API_BROWSER_TESTS_IMAGE)
+_tests/images/shared-browser-layers:
+	python3 -I -B tests/integration/shared-browser-layers.py
 
 # Make owns lane-specific environment and Compose merging; the Python test owns
 # assertions over the normalized models that Compose renders.

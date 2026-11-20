@@ -74,6 +74,7 @@ help:
 		'  make api-contract/generate                   Refresh generated client contract artifacts.' \
 		'  make npm-deps/image/build-from-package-lock  Build $(NPM_DEPS_IMAGE).' \
 		'  make tests/image-cleanup                     Check image cleanup and publication without Docker.' \
+		'  make tests/images/shared-browser-layers      Compare built GUI/API browser OS, Node and license layers; no builds or pulls.' \
 		'  make cleanup/images/preview                  Emit the GUI-owned image cleanup plan as JSON.' \
 		'  make cleanup/images/apply CLEANUP_PLAN=path   Apply an unchanged reviewed cleanup plan.' \
 		'  make web/image/build-from-source             Build the local web image $(WEB_IMAGE).'
