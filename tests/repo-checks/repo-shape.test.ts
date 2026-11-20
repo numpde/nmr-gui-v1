@@ -2059,7 +2059,7 @@ describe("repository shape", () => {
       }
 
       for (const fromLine of fromLines) {
-        if (relativePath === "docker/containers/browser-tests/Dockerfile" && fromLine === "FROM scratch") {
+        if (["docker/containers/browser-tests/Dockerfile", "docker/containers/web/Dockerfile"].includes(relativePath) && fromLine === "FROM scratch") {
           continue;
         }
         expect(fromLine).toMatch(/^FROM \$\{\w+\}(?:\s+AS\s+\S+)?$/);

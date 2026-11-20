@@ -14,7 +14,20 @@ COPY app/*.html app/tsconfig.json app/vite.config.ts ./
 COPY app/src ./src
 RUN npm run build
 
-FROM ${NGINX_IMAGE}
+FROM ${NGINX_IMAGE} AS runtime
+USER root
+# The GUI config loads no dynamic nginx modules. Let apk remove their unused
+# native libraries while preserving the core server's dependency closure.
+RUN apk del --no-network \
+      nginx-module-geoip nginx-module-image-filter nginx-module-njs nginx-module-xslt
+
+FROM scratch
+# Copy the cleaned filesystem so removed packages do not remain in lower layers.
+COPY --from=runtime / /
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+USER 101
+EXPOSE 8080
+STOPSIGNAL SIGQUIT
 
 ARG WEB_ADMITTED_REVISION_LABEL
 ARG WEB_ADMITTED_REVISION
