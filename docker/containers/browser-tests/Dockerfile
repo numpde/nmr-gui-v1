@@ -4,13 +4,33 @@
 ARG NPM_DEPS_IMAGE
 ARG PLAYWRIGHT_IMAGE
 FROM ${NPM_DEPS_IMAGE} AS npm_deps
-FROM ${PLAYWRIGHT_IMAGE}
+FROM ${PLAYWRIGHT_IMAGE} AS browsers
+# The suites use headless Chromium, Firefox and WebKit. Keep browser bytes in
+# their own layer so the API runner can share the OS without taking WebKit.
+RUN rm -rf /ms-playwright/chromium-[0-9]* \
+    && chmod -R a-w /ms-playwright
 
-WORKDIR /work
+FROM ${PLAYWRIGHT_IMAGE} AS browser_os
+# Use the donor's native package manager offline to preserve its library ABI.
+# Repacking below removes these bytes from the image's layers as well as paths.
+RUN --network=none apt-get --no-download --yes --auto-remove purge \
+        nodejs git openssh-client curl wget gpg \
+    && rm -rf /ms-playwright \
+    && find /usr -type f -perm /6000 -exec chmod a-s {} +
+
+FROM scratch
+COPY --from=browser_os / /
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 # Playwright supplies browsers and system libraries; the shared dependency
 # image supplies Node and npm so browser tests use the build toolchain too.
 COPY --from=npm_deps /usr/local/bin/node /usr/bin/node
+COPY --from=npm_deps /usr/local/LICENSE /usr/share/doc/node/LICENSE
+COPY --from=browsers /ms-playwright /ms-playwright
+WORKDIR /work
 COPY --from=npm_deps /usr/local/lib/node_modules/npm /usr/lib/node_modules/npm
 COPY --from=npm_deps /app/node_modules ./node_modules
 

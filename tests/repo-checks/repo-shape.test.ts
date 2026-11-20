@@ -2056,6 +2056,9 @@ describe("repository shape", () => {
       }
 
       for (const fromLine of fromLines) {
+        if (relativePath === "docker/containers/browser-tests/Dockerfile" && fromLine === "FROM scratch") {
+          continue;
+        }
         expect(fromLine).toMatch(/^FROM \$\{\w+\}(?:\s+AS\s+\S+)?$/);
         expect(fromLine).not.toMatch(/:latest\b/);
       }

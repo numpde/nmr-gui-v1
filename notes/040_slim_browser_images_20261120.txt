@@ -1,0 +1,55 @@
+Slim browser images
+===================
+
+The browser runner retains the pinned Playwright Ubuntu filesystem and native
+libraries, but removes its bundled Node, package acquisition tools and headed
+Chromium. Tests launch Chromium's headless shell, Firefox and WebKit. WebKit is
+required by the molecule filter suite even though shared workspace tests select
+only Chromium and Firefox.
+
+The final image copies the pruned OS from a scratch boundary. Deleting files
+from a final image based on Playwright would retain their bytes in lower layers.
+Browser binaries are copied separately and made nonwritable. The replacement
+Node binary retains its license from the pinned Node image. The OS pruning
+command, OS copy and Node copy match the sibling API browser runner, allowing
+the selected Docker engine to share those layers while the GUI retains WebKit.
+Each repository owns its dependency tree and can build without the other repo.
+
+Both repositories select Node 24.22.3-bookworm-slim at the same multiarchitecture
+digest, with bundled npm 11.19.1. This includes the November 11 Node security
+release; browser binaries stay on Playwright 1.61.1. Dependency versions remain
+locked. The visual reference receipt must be refreshed after manifest changes,
+and any changed PNGs require review.
+
+The production image already contains only nginx, runtime scripts and built
+assets. It does not contain Node or the test runner. This change does not replace
+the deployed production container.
+
+Use make cleanup/images/preview and cleanup/images/apply for normal retirement.
+The policy protects current dependencies, running or stopped container images,
+the two newest web publications, and images with additional tags or digests.
+Explicitly requested retirement outside that policy requires inspection of the
+exact image, its ownership and every container reference; remove without force.
+Do not prune shared base images or the sibling API's images.
+
+Measured on the local nmr-app engine: browser runner 3,888,088,613 bytes before,
+2,877,703,290 after (26.0% smaller, Docker-reported image sizes). The built GUI
+and API runners have identical first OS and Node filesystem layer hashes. All
+three GUI browser engines launch. Reference regeneration passed 12 tests,
+including three rendered Chromium cases; reference PNGs remain byte-identical,
+and 3,028 unit tests pass.
+
+The full production browser lane reports 386 passes, 17 failures and eight
+cancelled tests. Controls reproduce pointer-gesture, 59-versus-60 filter and
+credential-restoration failures with both old and updated Node toolchains.
+The original-Node control sampled saved credentials and storage-v3 restoration,
+rather than every storage-version/browser combination. An unslimmed control
+also reproduces all four result-viewer loading failures. Tray visibility and
+welcome failures were not isolated in control runs. The full browser gate
+remains failed; these probes do not establish complete browser qualification.
+
+Repository checks, the production runtime smoke test and all 41 depiction tests
+pass. Regenerated reference PNGs remain unchanged. Obsolete GUI-owned images
+were removed after ownership and container-reference inspection: 20 on the VPS
+and six locally, excluding temporary control artifacts. The running VPS image
+was retained and remained healthy.
