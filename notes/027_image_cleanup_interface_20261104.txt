@@ -105,3 +105,138 @@ execution/disclosure ownership, startup-guard roster, API/auth import direction,
 the old Docker-context source assertion and SmilesBrowserTools tooltip ownership).
 The introduced grouped-target help assertion failure was corrected using the
 existing Make target parser; cleanup lock wiring and operation rosters pass.
+
+Cross-repository preparation, 2026-11-21
+======================================
+This section records the proposed end-state contract before DRY implementation.
+It supersedes the assumption that newest-build retention identifies a successful
+rollback. No cleanup enrollment or deployment behavior changes in this slice.
+Evidence: GUI f89775ca, API ceaffd81, auto-cleanup b29623b; inspected source,
+not a qualification of the installed cleanup service on either host.
+
+Owners and identity
+-------------------
+The component build/publisher owns provenance: GUI web publication labels and
+npm input fingerprints; API runtime OCI revision labels. Repository namespace
+alone does not prove ownership. Shared filesystem layers are Docker's storage
+concern; they do not make two different image IDs one shared publication.
+
+The deployment lifecycle owns current, previous successful, and unresolved
+recovery image IDs for each deployment. A source checkout and Docker Created
+order cannot supply those facts. A failed candidate must not displace a proven
+rollback. Before the first automated cleanup, reconcile actual containers and
+known release evidence; preserve uncertain rollback candidates rather than
+inventing successful-deployment history. Retaining a previous image set does
+not prove rollback executable: database/configuration compatibility remains the
+deployment owner's responsibility.
+
+Each build/test consumer owns its reusable input requirements, including npm
+publications and browser/base images. Container inventory only proves current
+container references; it cannot prove that an idle dependency is obsolete.
+Multiple consumers protect the union of their requirements. One consumer's
+release of an image never releases another consumer's protection. The first
+automatic deletion set is limited to admitted runtime publications. Dependency,
+browser and base images remain outside it until their consumer coverage is
+qualified; no global inventory of unrelated inputs is required for that scope.
+
+Use the selected daemon identity plus full immutable local image ID as identity.
+Tags locate images and receipts prove their origin; neither replaces the ID.
+The cleaner owns engine inspection, plan admission, exact non-forced removal,
+and confirmed-effects reporting. Deployment orchestration owns sequencing;
+it must not duplicate component receipt or retention selectors.
+
+Protection and deletion contract
+--------------------------------
+Protect all running/stopped container references, deployment current/rollback/
+recovery IDs, active build/deployment inputs and candidates, and declared reusable
+inputs. Unknown ownership, incomplete consumer coverage for an admitted deletion
+candidate, or unresolved effects withhold deletion. Preserve extra-tag/digest images under the current conservative
+policy until their ownership and consumers are explicitly accounted for.
+
+Automatic selection must be limited to positively admitted managed publications.
+No implicit daemon-wide permission follows from enrolling API and GUI. Unmanaged
+images, data, volumes, credentials and shared build cache remain outside this
+operation. Preview/apply still compares the entire fresh plan, reinspects each
+candidate immediately before deletion, uses --no-prune without force, verifies
+absence on the same daemon and reports partial completion honestly.
+
+Concurrency and lifecycle
+-------------------------
+One canonical stable exclusion lock on the engine host must coordinate
+participating builders, publishers, deployers and the cleaner across users,
+checkouts and endpoint aliases. Client-local locks cannot serialize SSH clients.
+Pin endpoint and daemon identity before acquiring it and verify identity again
+after acquisition. Repository locks alone cannot protect a
+cross-repository handoff. Acquire the daemon lock before repository locks in one
+consistent order. The maintained outer entrypoint owns exclusion; nested calls
+receive verifiable inherited lock authority rather than an already-locked flag.
+Standalone calls acquire exclusion themselves. Qualify the actual process and
+SSH boundaries before relying on inherited descriptors. Initial implementation
+may serialize the whole operation rather than add a lease system.
+Protection must span input selection/acquisition through build publication and
+container handoff; a lock released between build and deployment leaves a gap.
+
+Before the first deployment mutation, persist recovery protection for the
+current, previous and candidate image IDs under exclusion. Build admission must
+protect a newly materialized candidate before releasing exclusion; a crash that
+leaves an unidentified candidate requires reconciliation, not automatic removal.
+During replacement retain both old and new IDs. Promote the candidate only after the
+owning readiness proof; an interrupted or uncertain replacement retains recovery
+protection until reconciled. A component success records its own actual state
+even if a later stack stage fails. Redeploying A onto A does not rotate away
+its predecessor. Failed A-to-B preserves A, its predecessor and B recovery until
+reconciled. Reconcile before retiring obsolete IDs and
+renew any expiring protection even when no new deployment happens. Expiry or
+missing state blocks cleanup; it does not authorize deletion. Direct Docker
+clients that ignore this protocol remain an explicit operational limitation.
+
+Existing shared tool fit
+------------------------
+auto-cleanup/fixtures/bin/vps-docker-clean already has a stable shared lock,
+container protection and an expiring deployment/recovery inventory. Its current
+inventory accepts only repository@sha256 digests present in RepoDigests
+(load_protection); a locally built sha256 image ID is not accepted. Its image
+retention scans the daemon rather than the API/GUI admitted publication set.
+Its age/free-space selection also differs from the native reviewed retention
+plans; adopting that policy silently would change the deletion contract.
+Therefore it is not a drop-in replacement for these component cleanup commands.
+Tag mode supports selected local aliases but does not supply durable release
+history or complete consumer coverage. Do not fake registry digests, enroll an
+incomplete daemon inventory, or introduce a second competing deletion authority.
+
+The next design decision is whether extending that existing owner with local-ID
+protection and explicit managed selection is smaller than extracting a scoped
+shared removal library. First assess a narrowly extended existing cleaner
+against local-ID protection, caller-admitted managed selection and exact
+preview/apply; preserve native selectors while evaluating that fit.
+No new package, publisher service or inventory format
+is selected here. Any inventory must have a concrete deployment/recovery consumer
+and one publication mechanism that preserves all enrolled consumers under the
+shared lock. API integration/web/up owns its component outcome; GUI
+integration/web/up owns its outcome. Standalone lifecycle commands must use
+the same publication path. The edge wizard sequences these owners; it must not
+be the sole history writer because it is not the only deployment caller.
+
+Required proof before automatic cleanup
+--------------------------------------
+- A newer failed build leaves the previous successful image set protected.
+- Two checkouts/consumers sharing an input cannot delete each other's input.
+- Cleanup contending with build, tag publication or deployment cannot enter a
+  handoff gap; interruption retains enough protection for reconciliation.
+- Wrong daemon, stale/malformed/missing state, incomplete enrollment and changed
+  plans refuse deletion; repeat cleanup is safe after a confirmed completion.
+- Unmanaged images and all container references survive; deletion failure reports
+  exact confirmed effects without claiming rollback or physical byte savings.
+- Both maintained API/GUI entrypoints consume the same shared mechanism, their
+  native ownership checks remain authoritative, and displaced mechanics are
+  removed once those real consumers are qualified.
+
+Joint review
+------------
+The API owner and independent reviewer confirmed the digest/daemon-scope gaps
+and supplied the bounded deletion-set, lock delegation, repeat-deployment and
+image-retention-versus-executable-rollback corrections above. Existing component
+cleanup remains authoritative until a replacement passes the named proofs. This
+preparation selects no new package or daemon-wide enrollment. Validation was
+source/consumer inspection and independent contract review; no runtime probes
+or lifecycle behavior tests were required for this design-only addition.
