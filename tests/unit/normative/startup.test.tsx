@@ -43,7 +43,38 @@ describe("application startup", () => {
     vi.doUnmock(browserCompositionPath);
     vi.doUnmock(viewerCompositionPath);
     vi.doUnmock("../../../src/ui/theme");
+    vi.doUnmock("../../../src/features/workspace/credential-invitation");
     vi.resetModules();
+  });
+
+  it("loads an invitation alongside pending theme without opening the workspace", async () => {
+    window.history.replaceState(null, "", "/v1b#invite=synthetic-startup-invitation");
+    let releaseTheme!: (module: { initTheme: () => void }) => void;
+    const theme = new Promise<{ initTheme: () => void }>(resolve => { releaseTheme = resolve; });
+    const initTheme = vi.fn();
+    const invitation = Object.freeze({ fixture: "invitation" });
+    const createInvitation = vi.fn(() => invitation);
+    const composeWorkspace = vi.fn();
+    const mount = vi.fn();
+    vi.doMock("../../../src/ui/theme", () => theme);
+    vi.doMock("../../../src/features/workspace/credential-invitation", () => ({ createCredentialInvitation: createInvitation }));
+    vi.doMock(browserCompositionPath, () => { composeWorkspace(); return { BROWSER_WORKSPACE_PORTS: {} }; });
+    vi.doMock(columnBootstrapPath, () => ({ mountColumnWorkspace: mount }));
+    const root = appendRoot();
+    const { startApplication } = await import("../../../src/startup");
+    const starting = startApplication(root);
+    try {
+      await vi.waitFor(() => expect(createInvitation).toHaveBeenCalledWith("synthetic-startup-invitation"));
+      expect(window.location.hash).toBe("");
+      expect(initTheme).not.toHaveBeenCalled();
+      expect(composeWorkspace).not.toHaveBeenCalled();
+      expect(mount).not.toHaveBeenCalled();
+    } finally {
+      releaseTheme({ initTheme });
+      await starting;
+    }
+    expect(initTheme).toHaveBeenCalledOnce();
+    expect(mount.mock.calls[0]?.[2]).toBe(invitation);
   });
 
   it("contains a shared startup dependency failure before opening the workspace", async () => {
@@ -122,6 +153,7 @@ describe("application startup", () => {
   it("carries an invitation from the retired route into the current workspace link", async () => {
     window.history.replaceState(null, "", "/v1a?view=wide#invite=synthetic-retired-invitation");
     vi.doMock(browserCompositionPath, () => { throw new Error("The retired route must not load signing ports."); });
+    vi.doMock("../../../src/features/workspace/credential-invitation", () => { throw new Error("The retired route must not load an invitation controller."); });
     const root = appendRoot();
     const { startApplication } = await import("../../../src/startup");
     await startApplication(root);

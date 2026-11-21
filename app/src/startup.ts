@@ -11,17 +11,21 @@ export async function startApplication(rootElement: HTMLElement): Promise<void> 
   try {
     let invitationToken = captureCredentialInvitationToken();
     invitationCaptured = invitationToken !== undefined;
-    const { initTheme } = await import("./ui/theme");
-    initTheme();
     const route = resolveAndCanonicalizeApplicationRoute();
+    // The invitation controller is pure. Load it with theme while keeping
+    // browser composition behind successful theme initialization.
+    const [{ initTheme }, invitation] = await Promise.all([
+      import("./ui/theme"),
+      invitationToken === undefined || route === "deprecated-workspace"
+        ? undefined
+        : import("./features/workspace/credential-invitation")
+            .then(({ createCredentialInvitation }) => createCredentialInvitation(invitationToken!))
+    ]);
+    initTheme();
     if (route === "deprecated-workspace") {
       renderDeprecatedWorkspace(rootElement, invitationToken);
       return;
     }
-    const invitation = invitationToken === undefined
-      ? undefined
-      : (await import("./features/workspace/credential-invitation"))
-          .createCredentialInvitation(invitationToken);
     invitationToken = undefined;
     switch (route) {
       case "v1b-result-viewer-candidate": {

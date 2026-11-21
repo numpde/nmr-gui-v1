@@ -52,3 +52,71 @@ their earlier SHA-256 hashes exactly. The 26 real-browser identifier checks
 passed, including late-font refitting. Independent decision and dirty-diff
 audits found no correctness issue.
 The local web image is 22,717,725 B after this slice, from 23,302,474 B before.
+
+Font slice committed as 74572c74.
+
+Explicit cleanup request during startup qualification
+----------------------------------------------------
+The user requested old image/cache cleanup immediately. Retired this task's
+long-running browser qualification container through its normal lane cleanup,
+releasing the image lock and removing its disposable web/dev services. The
+run had reproduced the previously observed saved-credential failures; focused
+before-image controls and remaining startup checks are still required.
+
+On nmr-app only, BuildKit prune --all --filter until=1h reclaimed 18.79 GB.
+Native system df changed build cache from 683 records / 27.9 GB to 260 records /
+9.1 GB. Recent working cache remains. GUI's maintained retirement preview found
+no obsolete publications: the older dependency image still has a stopped
+container reference, and the current dependency image is retained. Shared live
+services, all volumes, pinned base images and required startup comparison images
+were preserved. The API peer owns its image retirement; no API tag is removed
+by this coordinator.
+
+Startup decision and qualification
+---------------------------------
+The built request trace showed theme -> invitation controller -> route imports
+on invitation visits. Keep the theme/composition failure boundary: a failed
+theme must prevent browser composition from evaluating. The invitation module
+only constructs local state, so load it alongside theme after synchronous
+fragment capture. Classify routes first so retired routes still omit this
+controller; initialize theme before importing or mounting workspace consumers.
+Ordinary visits do not gain a new parallel fetch from this change.
+
+The new pending-theme regression test failed on the serialized implementation,
+then passed with the change; all 21 startup unit tests pass. Its first attempt
+used unsupported Promise.withResolvers in this ES2022 test lane, corrected to
+the repository's explicit Promise resolver pattern without changing the target.
+The retired-route test also rejects any invitation-controller import.
+
+Before image: sha256:4fae76f47eae552b39f7679371de4e70322a3a76d2a0e351fea99d30ae52ec66
+After image: sha256:d1a775a35e0124c32edcb73a64f80af5c6e978bf62f876753871fd194f53f92a
+Both are actual web images with the WOFF2 fonts. Each server has 0.5 CPU and
+256 MiB in an isolated shared loopback namespace; the after-server uses port8081
+only for comparison. The unchanged default port8080 image passed live HTTP smoke.
+The Chromium client has 2 CPUs, cache disabled and a fresh context per visit.
+Seven pairs alternate image order for each case. A document MutationObserver
+records performance.now when the Workspace main element enters the DOM; this
+avoids measuring Playwright's polling interval. Recent-welcome state is seeded,
+API traffic is blocked, and every invitation fragment is verified cleared.
+
+Workspace DOM-ready medians, milliseconds:
+                              Before     After
+60 ms latency, no invitation   690.4     693.4
+60 ms latency, invitation      771.1     702.4
+No added latency, no invite    457.1     447.4
+No added latency, invitation   457.0     453.1
+
+The network profile also caps transfer at 1,250,000 B/s in each direction.
+The invitation latency case improves by 68.7 ms (8.9%); ordinary startup is
+essentially unchanged. The local differences are small/noisy and are not a
+CPU, cold-process or general browser-loading speed claim.
+
+All 17 focused maintained browser checks pass: workspace concurrent imports,
+negotiated cold assets, production/development failure containment, and the
+supported invitation workflows. The broader attempt was stopped for the user's
+cleanup request. Saved-credential waiting and a result-viewer fixture waiting
+for browser-workspace-ports both fail on the retained before-image as well.
+These existing failures remain outside this change; no full-suite pass is
+claimed. A custom filter command initially lost shell quoting around regex
+alternation, exited127, and was rerun with the literal regex correctly quoted.
+Independent decision and dirty-diff audits found no correctness issue.
