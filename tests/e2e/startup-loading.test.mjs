@@ -70,6 +70,8 @@ for (const browserType of workspaceBrowsers) {
       const readyMs = await page.evaluate(() => performance.now());
       await page.waitForLoadState("networkidle");
       assert.ok(assets.length > 0);
+      assert.equal(assets.some(asset => new URL(asset.url()).pathname.includes("/upload-zip-")), false,
+        "ZIP preparation code must remain unloaded until a file is selected");
       for (const asset of assets) {
         const body = await asset.body();
         if (body.length < 1024) continue;

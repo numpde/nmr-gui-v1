@@ -196,3 +196,110 @@ remain protected by the existing digest/rollback policy. The 18.79 GB shared-cac
 reclaim is counted once. No live shared service, volume or deployed release was
 changed. Temporary conversion and comparison tools/images are retired after
 recording the final measurements; the completed web and proxy images remain.
+
+Continued optimization: on-demand ZIP preparation
+------------------------------------------------
+The next source-map profile found ZIP code in the ordinary workspace bundle.
+Only archiveUpload consumes the writer/reader modules in application code, and
+that facade is already asynchronous. Prefer this boundary over deferring
+Markdown, which would add presentation/loading/focus tradeoffs. Import the
+reader only for ZIP selections and the writer for ordinary files/folders.
+Check cancellation before import and again before beginning archive work.
+Reader still imports writer, preserving the existing shared-codec configuration.
+No ZIP library, archive algorithm, metadata, checksum or size budget changes.
+
+Built-image probes in Chromium, Firefox and WebKit found a failed writer module
+load was retained: removing the blocking route and importing again made no new
+request and failed; reloading the page allowed a successful import. Map only
+import failures to UploadPreparationError with reload/reselect guidance and the
+original cause. Archive/CRC errors remain outside that catch. Cancelled loads
+retain the cancellation reason, and the existing selection owner ignores stale
+results. Unit tests cover each import branch, cancellation during successful
+and failed loading, error type/cause, and successful ZIP dispatch. The original
+loading/pre-abort regression failed before the change; all 51 focused archive,
+folder, codec-pool and file-selection tests now pass.
+
+Before image: sha256:d1a775a35e0124c32edcb73a64f80af5c6e978bf62f876753871fd194f53f92a
+After image: sha256:06dd07a80aecb59ec594e8e63b9fc0eb99a33eeb7bc8f85cfc98bc33035d965c
+Docker-reported size: 22,717,714 -> 22,721,349 B. ZIP code stays in the image,
+but is no longer part of the initial workspace load.
+
+Seven alternating fresh Chromium-context pairs per visitor case used the same
+0.5-CPU/256-MiB servers, a 2-CPU browser, disabled HTTP cache, 60 ms simulated
+latency and 1,250,000 B/s transfer budget as the earlier comparison. Browser
+MutationObservers record Workspace and Welcome DOM insertion timestamps.
+No ZIP module was requested before selection. Initial JS/CSS response-body
+bytes fell from 441,891 to 375,516 (15.0%). Returning-visitor Workspace medians
+fell 695.8 -> 642.7 ms (7.6%); first-visitor Workspace 690.7 -> 636.1 ms (7.9%);
+first-visitor Welcome 788.4 -> 732.2 ms (7.1%). These are DOM-ready/network-profile
+measurements, not broad CPU or local-network speed claims.
+
+Pair     Returning workspace      First workspace       First Welcome
+           Before    After        Before    After       Before   After
+ 1          718.4    649.8          710.7    636.1         807.6   732.2
+ 2          691.7    636.5          688.8    633.9         788.4   729.1
+ 3          695.8    661.0          690.7    639.6         785.2   736.3
+ 4          710.1    665.0          686.7    638.0         782.9   735.8
+ 5          687.8    638.1          696.1    636.1         792.6   731.5
+ 6          692.6    642.7          688.7    633.9         785.8   727.8
+ 7          699.6    641.5          693.1    636.0         790.2   733.9
+
+Probe corrections: Vite's read-only analysis needed its existing bounded
+configuration-cache tmpfs. First-visit measurement needed the actual main DOM
+element because Welcome correctly hides background content from accessibility
+queries. Automatic approval review timed out before that corrected probe could
+start; the permitted single retry succeeded. Import-failure unit assertions
+were corrected to retain Vitest's wrapper plus the original cause, rather than
+incorrectly requiring that the runner expose the raw factory exception directly.
+
+Seven maintained cold-start/containment browser checks passed. One full unit
+attempt reported an existing Firefox-style startup-error-copy assertion failure;
+the isolated 21-test startup run and a full rerun with diagnostic context both
+passed (3,036 tests). It did not recur, its cause remains unverified, and no
+production classifier change is claimed as a fix. Temporary assertion context
+was removed. Repository checks passed 159 TypeScript checks and 107 Python tests.
+Independent decision, loading-boundary and error-path audits found no correctness
+issue. The image retains the ZIP code; its first use now pays that module fetch
+inside the existing preparation state rather than on every workspace startup.
+
+Signed-Upload qualification and closure
+--------------------------------------
+The maintained rehearsal requires committed production inputs, so its real
+GUI/API qualification followed the local implementation commit. Default API
+submodule 1b60de166f177a4500d34e7ddaec835716fe70fa and its existing wheel cache
+were used offline in disposable services. Shared live API services were not
+changed. Chromium and Firefox both passed the shared signed Upload workflows:
+the GUI-prepared archive was read back and its complete original file bytes
+verified before those exact bytes were signed, published and downloaded.
+
+The new blocked-module GUI test initially omitted the existing topology browser
+launcher and could not resolve the fixture gateway correctly. Reusing that
+launcher closed the setup fault. Its text locator then matched both the visible
+toast and its accessibility announcement; scope it to the existing Notifications
+region. The final focused GUI check passed (1/1): the reload/reselect message is
+displayed, a fresh selection after the first failure issues no second module
+request, preparation settles, and no Upload mutation is sent.
+
+The broad signed attempt also hit three deletion/saved-state checks. Controls
+against the retained before-image reproduced all three at the same boundaries:
+Upload deletion's card lookup, and Analysis selection in saved-state scenarios
+for Chromium and Firefox. They remain outside this change; the complete signed
+suite is not claimed green. Scoped replay used temporary copies of the owned
+rehearsal, changing only the fixed repository root, test-name selector, and web
+image for the before control. Actor creation, isolation and retirement routines
+were retained. Test-only topology/locator corrections are folded into the owning
+unpublished commit.
+
+All rehearsal services retired, and the engine retains only its three original
+development volumes. Timing/failed-load probe containers and temporary comparison
+images were retired after their evidence was captured. The completed web/browser
+images and pinned API artifacts remain. Source changes and validation results are
+kept in this one work log; scratch scripts, captures and logs are removed after
+the final audit.
+
+This continuation's final unused-cache prune (nmr-app, older than one hour)
+reclaimed 508.8 MB, separate from the earlier 18.79 GB cleanup. Final build-cache
+usage is 8.998 GB; recent working cache and pinned/published images are retained.
+The final shared-browser check still proves the same first four GUI/API layers.
+No push, deployment, shared service or persistent volume change is part of this
+optimization.

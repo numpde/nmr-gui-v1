@@ -69,7 +69,7 @@ it("preserves file bytes, names, attributes, timestamps and comments when recomp
 
 it("retains the original File when rebuilding would not make it smaller", async () => {
   const original = await fixture("tiny.zip");
-  expect(await recompressUploadZip(original, signal())).toBe(original);
+  expect(await archiveUpload(original, signal())).toBe(original);
 });
 
 it("counts expanded bytes across entries rather than resetting the budget per entry", async () => {

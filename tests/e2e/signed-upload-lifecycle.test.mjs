@@ -16,6 +16,44 @@ import { workspaceBrowsers } from "./workspace-browsers.mjs";
 import { readUploadScenario, openUploadWorkspace, prepareUpload, submitUpload, verifyUploadPublication, qualifyUploadDescription, qualifyUploadDownload,
   waitForSavedDescription, waitForVisibleColumn, waitForSelectedUploads, observeWorkspaceMutations, requiredEnvironment, uploadSourceBytes } from "./signed-upload-workflow.mjs";
 
+test("chromium: unavailable ZIP preparation asks for reload without publishing bytes", { timeout: 40_000 }, async () => {
+  const { origin, credentialText } = await readUploadScenario();
+  const browser = await launchUploadBrowser(chromium);
+  try {
+    const context = await browser.newContext({ ignoreHTTPSErrors: true });
+    const page = await context.newPage();
+    await seedRecentlySeenWelcome(page);
+    const mutations = observeWorkspaceMutations(context, origin);
+    await openUploadWorkspace(page, origin, credentialText);
+    let loads = 0;
+    const chunk = `${origin}/assets/upload-zip-writer-*.js`;
+    page.on("request", request => { if (request.url().startsWith(`${origin}/assets/upload-zip-writer-`)) loads++; });
+    await page.route(chunk, route => route.abort());
+    await page.getByRole("region", { name: "Uploads", exact: true })
+      .getByRole("button", { name: "Add upload", exact: true }).click();
+    await waitForVisibleColumn(page, "upload-details");
+    const details = page.getByRole("region", { name: "Upload details", exact: true });
+    const input = details.getByLabel("Choose file to upload", { exact: true });
+    const source = { name: "spectrum.jdx", mimeType: "text/plain", buffer: Buffer.from("##TITLE=Example\n##END=\n") };
+    const message = "Upload preparation in Project project:user-demo: Upload preparation could not load. Reload this page, then select the file or folder again.";
+    const notifications = page.getByRole("region", { name: "Notifications", exact: true });
+    const notice = notifications.getByText(message, { exact: true });
+    await input.setInputFiles(source);
+    await notice.waitFor();
+    const failedLoads = loads;
+    assert.ok(failedLoads > 0);
+    await notifications.getByRole("button", { name: `Dismiss notification: ${message}`, exact: true }).click();
+    await notice.waitFor({ state: "detached" });
+    await page.unroute(chunk);
+    await input.setInputFiles(source);
+    await notice.waitFor();
+    await details.getByText("Preparing upload", { exact: true }).waitFor({ state: "hidden" });
+    assert.equal(loads, failedLoads, "a failed module remains cached until page reload");
+    assert.equal(await details.getByRole("button", { name: "Upload file", exact: true }).and(page.locator(":enabled")).count(), 0);
+    assert.deepEqual(mutations, [], "failed preparation must not reserve or publish an Upload");
+  } finally { await browser.close(); }
+});
+
 test("chromium: controlled Upload response loss, streaming and recovery", {
   timeout: 90_000
 }, async (t) => {
