@@ -340,3 +340,12 @@ including SIGKILL recovery and lock contention, are acceptance requirements.
 No production activation, shared package release or third-repository edits are
 part of this preparation decision. API owner and independent reviewer jointly
 recommended this route; source review and diff checks validate this note only.
+
+Package design authority
+------------------------
+The subsequent joint package design lives in container-tools under
+notes/034_image_lifecycle_design.txt. It generalizes the mechanism against API,
+GUI, provider-tools and magnet-deploy workflows: deployment history is optional,
+engine-wide enrolled protection is always honored, and native retention remains
+with each consumer. That document supersedes package API/locking detail here;
+this note retains the NMR motivation and consumer acceptance requirements.
