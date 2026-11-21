@@ -91,8 +91,8 @@ The retired-route test also rejects any invitation-controller import.
 Before image: sha256:4fae76f47eae552b39f7679371de4e70322a3a76d2a0e351fea99d30ae52ec66
 After image: sha256:d1a775a35e0124c32edcb73a64f80af5c6e978bf62f876753871fd194f53f92a
 Both are actual web images with the WOFF2 fonts. Each server has 0.5 CPU and
-256 MiB in an isolated shared loopback namespace; the after-server uses port8081
-only for comparison. The unchanged default port8080 image passed live HTTP smoke.
+256 MiB in an isolated shared loopback namespace; the after-server uses port 8081
+only for comparison. The unchanged default port 8080 image passed live HTTP smoke.
 The Chromium client has 2 CPUs, cache disabled and a fresh context per visit.
 Seven pairs alternate image order for each case. A document MutationObserver
 records performance.now when the Workspace main element enters the DOM; this
@@ -118,5 +118,81 @@ cleanup request. Saved-credential waiting and a result-viewer fixture waiting
 for browser-workspace-ports both fail on the retained before-image as well.
 These existing failures remain outside this change; no full-suite pass is
 claimed. A custom filter command initially lost shell quoting around regex
-alternation, exited127, and was rerun with the literal regex correctly quoted.
+alternation, exited 127, and was rerun with the literal regex correctly quoted.
 Independent decision and dirty-diff audits found no correctness issue.
+
+Startup slice committed as 54e64f6a. Its comparison containers and temporary
+baseline image were retired after qualification.
+
+Proxy decision and qualification
+--------------------------------
+The proxy base also omitted stdlib bytecode. Compare a temporary whole-stdlib
+compileall candidate with an offline import of http.server and urllib.request,
+the two actual server/health consumers. Targeted import caching added 2.64 MB;
+whole-stdlib compilation added 18.73 MB. The larger candidate saved only a few
+additional milliseconds in the exploratory samples, so retain the smaller
+import cache. No packages, Python pin, server source, entrypoint, UID, runtime
+network or filesystem grants change. The shared Dockerfile serves both the
+dependency-build and lock-update proxy consumers.
+
+The initial three-candidate exploration showed host-load variation in later
+samples. After the broad test jobs finished, rerun nine alternating before/final
+pairs using the exact maintained final image. Each sample uses a fresh container
+with UID/GID 65532, read-only root, no network, no capabilities, 128 MiB and 0.5 CPU.
+An orchestrator in that container starts the real proxy command as a fresh child,
+waits for a successful loopback 204 and records child CPU through wait4. Its own
+imports and Docker startup are excluded; a 250 ms quiet period replenishes quota
+before each timed launch. Server initialization includes its first health probe.
+
+The second measured consumer is the exact Compose health command, launched as a
+fresh Python process against a warm local proxy. No external registry request
+or tunnel throughput is measured. Each sample also verifies GET /healthz (204),
+unknown path (405) and disallowed CONNECT (403).
+
+CPU seconds, baseline versus final:
+          Proxy startup             Fresh health command
+Pair      Before       Final        Before       Final
+ 1        0.266487    0.052807       0.282125    0.064812
+ 2        0.264378    0.055207       0.278770    0.071177
+ 3        0.264699    0.056466       0.302732    0.078863
+ 4        0.272072    0.064555       0.307217    0.091625
+ 5        0.280959    0.051192       0.281293    0.065353
+ 6        0.265692    0.050674       0.282905    0.065671
+ 7        0.269185    0.055255       0.287311    0.063250
+ 8        0.274253    0.053621       0.280706    0.065383
+ 9        0.272260    0.049014       0.289194    0.071237
+Median    0.269185    0.053621       0.282905    0.065671
+
+Median proxy initialization CPU falls 80.1%; health CPU falls 76.8%. Corresponding
+elapsed medians are 0.542156 -> 0.109931 s and 0.533138 -> 0.066554 s at this 0.5 CPU quota.
+These are startup/health measurements, not request or tunnel throughput claims.
+
+Baseline image: sha256:ecc53867e0a05ea3f88036d6f57ffe155fe57a743087ebe088001d4087e6302b
+Final build proxy: sha256:25039d0b1356134fd7ef7d27f3146fa1954b6097c2ea2dcf5aee49e74c51ed3c
+Docker-reported size: 69,838,929 -> 72,479,502 B. The update proxy has identical
+filesystem layers and runtime configuration; its manifest differs only in build
+metadata. Both were built through their existing Compose definition without
+starting acquisition services or networks. An initial direct Compose invocation
+omitted its required ownership/Node inputs and failed before building; rerunning
+with the repository's pinned inputs and checkout ownership closed that attempt.
+
+All 1,244 non-bytecode Python/package files have the same contents and ownership
+manifest before/after (SHA-256 d8329d1a9fc248e369cea75466800d02132ff42c065d8973eeda0feb40b5a8e4).
+The final image adds 68 bytecode files, all readable by UID 65532. Proxy source
+remains SHA-256 e8df70039f16dd26d0c6bf4f84b5bf80b0cbad1884ab222d7a96585547160354.
+All 8 existing proxy policy tests pass in the final image. The independent
+decision and dirty-diff reviews found no correctness issue.
+
+Combined validation and cleanup
+-------------------------------
+The maintained full unit lane passed 3,029 tests; repository checks passed 159
+TypeScript checks and 107 Python tests. Font, rendering, startup and HTTP checks
+are recorded above. Previously observed full-browser failures remain disclosed;
+no full-browser-suite pass or deployment qualification is claimed.
+
+The API peer retired 3 obsolete browser dependency carriers 18558a0e/a9ccc3f6/
+c632610e, retaining current and previous carriers. All 8 API runtime publications
+remain protected by the existing digest/rollback policy. The 18.79 GB shared-cache
+reclaim is counted once. No live shared service, volume or deployed release was
+changed. Temporary conversion and comparison tools/images are retired after
+recording the final measurements; the completed web and proxy images remain.

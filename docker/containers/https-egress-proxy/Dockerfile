@@ -3,6 +3,9 @@
 ARG PYTHON_IMAGE
 FROM ${PYTHON_IMAGE}
 
+# Cache the standard-library imports used by the server and fresh health probes.
+RUN --network=none python3 -I -c 'import http.server, urllib.request'
+
 RUN addgroup -S egressproxy \
   && adduser -S -D -H -u 65532 -G egressproxy egressproxy
 
