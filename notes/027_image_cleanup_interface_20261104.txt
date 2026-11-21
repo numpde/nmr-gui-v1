@@ -240,3 +240,103 @@ cleanup remains authoritative until a replacement passes the named proofs. This
 preparation selects no new package or daemon-wide enrollment. Validation was
 source/consumer inspection and independent contract review; no runtime probes
 or lifecycle behavior tests were required for this design-only addition.
+
+Implementation decision, joint API/GUI review
+============================================
+This decision closes the implementation choice left open above. Use a separate
+stdlib-only Python package at container-tools/packages/image-lifecycle/. Keep it
+separate from linux-idmap. The two native cleanup consumers justify the package;
+a plugin registry, policy language, new timer and publisher service do not.
+container-tools already owns versioned host-side Python releases (inspected
+c3fd1ba). auto-cleanup couples selection to daemon enrollment, timers and
+age/free-space policy; extending that runner is broader than sharing these
+component lifecycle mechanics.
+
+The package owns one locked engine session, Docker inspection, persistent
+protection, plan equality, exact removal and confirmed-effects reporting.
+GUI/API adapters retain namespace/receipt admission, candidate inventory,
+retention selectors and readiness proofs. Adapters pass their admitted runtime
+records into the package; the package reinspects them and applies the union of
+protection before admitting removal. It does not learn GUI/API tag conventions.
+The adapters replace their duplicated mechanics after qualification; no second
+bulk removal implementation remains active for the same managed runtime set.
+
+Both repositories pin the same reviewed package release and artifact hash through
+explicit offline-capable acquisition. Do not import a sibling checkout. GUI has
+an existing host-tool environment; API currently admits released source for its
+identity tool rather than assuming an installed SDK. Choose an explicit package
+preparation lane there; do not smuggle lifecycle code into acquisition bootstrap.
+Normal deployment and cleanup install nothing and fail on a missing/wrong tool.
+
+State and process boundary
+--------------------------
+Configure one absolute operator-owned state directory on the engine host for
+each daemon ID, outside checkouts. It contains a stable lock and atomically
+replaced state.json. The configured directory, daemon ID and designated operator
+account must agree across endpoint aliases and checkouts. Do not derive this
+from the SSH client's home. V1 runs as the designated engine operator (ra for
+local nmr-app, wc for the current VPS deployment); additional accounts use that
+operator's maintained entrypoint or are refused. This is an execution contract,
+not evidence that unrelated Docker clients obey it.
+
+The document needs a format version, daemon ID, and deployment records keyed by
+stable component/Compose-project identity, each with current, previous successful
+and recovery image-ID sets (sorted, unique full IDs). It records retained lifecycle facts, not a duplicate
+image/provenance registry. Changes preserve every other deployment's record.
+The stable lock is never replaced; state replacement must be crash-durable before
+an associated deployment effect. Missing/malformed state requires explicit
+reconciliation. Bootstrap reconciliation acquires the lock and verifies the
+daemon without requiring an existing document, then initializes it from explicit
+evidence. Ordinary build/deploy/cleanup refuse absent state; malformed existing
+state is never silently reset. Recovery is cleared only by reconciliation, never by elapsed
+age. Any future expiring external projection must renew or block deletion.
+
+The concrete package operations are:
+- locked_session: pin/verify daemon, acquire exclusion, read protection state;
+- reconcile: explicitly admit observed current and proven previous sets, preserving
+  unresolved recovery; absence of proof never invents deployment history;
+- begin_replace: persist old/current/previous plus selected candidate recovery
+  before replacement; new builds stay inside this session through handoff;
+- mark_success: record the actual verified image set, rotating previous only
+  when the current set changes; A-to-A preserves its predecessor;
+- preview: combine native admitted runtime inventory/retention with protection;
+- apply: compare fresh observed state with the plan snapshot (no separate hash
+  protocol), revalidate candidates and remove exact
+  IDs without force or parent pruning, preserving confirmed partial effects.
+
+Native build/up/cleanup entrypoints open this session before their existing
+repository locks. Nested local commands reuse verified inherited lock authority;
+independent invocations acquire it. Standalone build outputs enter the owning
+deployment's durable recovery set before returning/releasing exclusion; they
+remain protected until consumed or explicitly reconciled/released. A returned
+ID alone is not a protection claim. Execute the entire operation on the engine
+host, including when launched by SSH; never transport a descriptor across SSH.
+The wizard sequences component entrypoints rather than becoming the sole state
+writer. API success followed by GUI failure preserves each component's actual
+outcome. Automatic retirement runs only after the corresponding successful
+readiness/state update and reconciliation, while exclusion still covers the
+handoff. A normal successful up reconciles only recovery IDs resolved by its
+verified operation; it never clears unrelated standalone outputs or uncertain
+attempts. Failed/interrupted operations retain their unresolved protection. Explicit
+operator preview/apply remains available through the same package.
+
+Coexistence and acceptance
+--------------------------
+Before activation, inspect installed auto-cleanup enrollment for the actual
+daemon. Its runner currently always performs image retention: there is no
+assumed image-disable option. If unenrolled, do not enroll it as part of this
+change. If enrolled, it must honor the same protection/exclusion and exclude
+this managed runtime set from its own deletion selection before the scoped path
+is enabled. Shared base/dependency inputs still require protection from any
+host-wide collector. This needs an explicit integration, not a second inventory
+that can drift or a claim that runtime-only selection solves host-wide safety.
+
+Implement/qualify the package with both native preview/apply adapters on a
+disposable engine first, then integrate history/exclusion through every native
+build/up entrypoint before enabling automatic retirement. Extraction preserves the existing keep-two/current/digest/container policy;
+do not remove it before both standalone deployment consumers write/read qualified
+history. Extraction alone is not completion of automatic cleanup. The failure/identity/consumer proofs above,
+including SIGKILL recovery and lock contention, are acceptance requirements.
+No production activation, shared package release or third-repository edits are
+part of this preparation decision. API owner and independent reviewer jointly
+recommended this route; source review and diff checks validate this note only.
