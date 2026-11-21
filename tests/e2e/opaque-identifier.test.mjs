@@ -365,12 +365,12 @@ for (const browserType of workspaceBrowsers) {
           requestTimeout = setTimeout(() => reject(new Error("The late-font request did not reach its controlled route within five seconds.")), 5000);
           requested = () => { clearTimeout(requestTimeout); resolve(); };
         });
-        await page.route("**/Inter-Regular.ttf?identifier-proof", async route => {
+        await page.route("**/Inter-Regular.woff2?identifier-proof", async route => {
           requested(); await gate; await route.continue();
         });
         try {
           await page.evaluate(() => {
-            const face = new FontFace("IdentifierLate", 'url("/src/assets/fonts/inter-4.1/Inter-Regular.ttf?identifier-proof")');
+            const face = new FontFace("IdentifierLate", 'url("/src/assets/fonts/inter-4.1/Inter-Regular.woff2?identifier-proof")');
             document.fonts.add(face);
             window.identifierFontLoaded = face.load().then(() => true);
           });
@@ -388,7 +388,7 @@ for (const browserType of workspaceBrowsers) {
         } finally {
           clearTimeout(requestTimeout);
           release();
-          await page.unroute("**/Inter-Regular.ttf?identifier-proof");
+          await page.unroute("**/Inter-Regular.woff2?identifier-proof");
         }
       });
     } finally { await browser.close(); }

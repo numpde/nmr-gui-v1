@@ -2,7 +2,7 @@
 
 @font-face {
   font-family: "NMR Mono";
-  src: url("../assets/fonts/liberation-mono-2.1.5/LiberationMono-Regular.ttf") format("truetype");
+  src: url("../assets/fonts/liberation-mono-2.1.5/LiberationMono-Regular.woff2") format("woff2");
   font-style: normal;
   font-weight: 400;
   font-display: swap;

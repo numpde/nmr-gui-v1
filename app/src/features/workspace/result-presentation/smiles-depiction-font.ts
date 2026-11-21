@@ -1,4 +1,4 @@
-import fontUrl from "../../../assets/fonts/inter-4.1/Inter-Regular.ttf?url";
+import fontUrl from "../../../assets/fonts/inter-4.1/Inter-Regular.woff2?url";
 
 const DEPICTION_FONT_FACE = "NMR Depiction";
 

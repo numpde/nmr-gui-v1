@@ -1,0 +1,54 @@
+Loading and proxy optimization work log
+=======================================
+
+Scope: compressed browser fonts, measured application startup, and Python
+dependency proxy startup. Keep each decision, qualification and commit in this
+one work log. Historical optimization notes remain historical. No deployment
+or push is part of this work.
+
+Font decision
+-------------
+Convert the two pinned complete fonts to WOFF2 without subsetting. The workspace
+CSS and molecule FontFace consumers both use browser font APIs. The converter
+is temporary; no application dependency or image toolchain is added.
+
+                    Original TTF     WOFF2      Glyphs
+Liberation Mono       319,624 B     126,032 B      2,423
+Inter                 411,640 B     140,696 B      2,937
+Total                 731,264 B     266,728 B      5,360
+
+Font bytes fall by 464,536 B (63.5%). Inter is loaded for molecule depiction,
+so this is not a claim that all these bytes belonged to initial-page loading.
+
+The temporary converter is Ubuntu noble woff2 1.0.2-2build1, SHA-256
+6a7697c0152e630c6a76667de5acbb4a64262a454f92b1a311871cc2ec2f0491,
+from the official Ubuntu archive, with its checksum checked against:
+https://packages.ubuntu.com/noble/amd64/woff2/download
+It reused the matching libwoff1 in the pinned GUI browser image. The Debian
+security tracker listed no woff2 issue during acquisition. Both original font
+licenses and names are retained; only lossless format conversion is applied:
+https://openfontlicense.org/webfonts-and-reserved-font-names/
+
+Decode each WOFF2 with the same reference tool. FontTools 4.68.0 verified the
+glyph order and canonically compiled outlines/hinting of every glyph. All other
+SFNT tables match byte-for-byte except head, loca and glyf: the latter two
+reflect the lossless glyph encoding; head changes only its checksum and the
+WOFF2 lossless-transform flag. Character maps, metrics, names, kerning/layout
+and original license metadata remain unchanged.
+
+FontTools was a temporary pure-Python verification wheel, not an application
+dependency. Exact wheel SHA-256:
+d76f8fdcb6936f5e1045a0c9dd721a4bf11112e60d1e243bfa1d39f06a8b3104.
+PyPI's exact-release advisory list was empty, and the upstream security page
+was checked. Verification ran offline in the selected pinned Python container.
+
+Font qualification
+------------------
+The focused font-loading unit test passed. Maintained reference regeneration
+passed 12 checks and changed only the input receipt; every reference PNG stayed
+byte-identical. All 41 depiction checks passed across Chromium, Firefox and
+WebKit, including dev/web rendering equivalence. Both welcome captures match
+their earlier SHA-256 hashes exactly. The 26 real-browser identifier checks
+passed, including late-font refitting. Independent decision and dirty-diff
+audits found no correctness issue.
+The local web image is 22,717,725 B after this slice, from 23,302,474 B before.
