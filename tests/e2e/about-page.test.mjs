@@ -52,8 +52,8 @@ for (const browserType of workspaceBrowsers) {
       await page.goto(`${origin}/v1b`, { waitUntil: "networkidle" });
       const trigger = page.getByRole("button", { name: "About", exact: true });
       const dialog = page.getByRole("dialog", { name: "Welcome" });
-      const app = page.getByRole("link", { name: "For humans: the GUI (opens in a new tab)", exact: true });
-      const api = page.getByRole("link", { name: "For agents: the auto-discoverable API (opens in a new tab)", exact: true });
+      const app = page.getByRole("link", { name: "For humans (opens in a new tab)", exact: true });
+      const api = page.getByRole("link", { name: "For agents (opens in a new tab)", exact: true });
       await trigger.focus();
       await page.keyboard.press("Enter");
       await dialog.waitFor();
@@ -162,7 +162,7 @@ for (const browserType of workspaceBrowsers) {
         const trigger = page.getByRole("button", { name: "About", exact: true });
         assert.equal(await trigger.count(), 1);
         assert.equal(await page.locator(".preference-control-dock .preference-control").first().getAttribute("aria-label"), "About");
-        const link = page.getByRole("link", { name: "For humans: the GUI (opens in a new tab)", exact: true });
+        const link = page.getByRole("link", { name: "For humans (opens in a new tab)", exact: true });
         assert.equal(await link.count(), 0);
         await trigger.click();
         const dialog = page.getByRole("dialog", { name: "Welcome" });
@@ -172,7 +172,7 @@ for (const browserType of workspaceBrowsers) {
           assert.equal(await destination.getAttribute("rel"), "noopener noreferrer");
         }
         const apiPopup = page.waitForEvent("popup");
-        await page.getByRole("link", { name: "For agents: the auto-discoverable API (opens in a new tab)", exact: true }).click();
+        await page.getByRole("link", { name: "For agents (opens in a new tab)", exact: true }).click();
         const apiAbout = await apiPopup;
         await apiAbout.waitForLoadState("networkidle");
         assert.equal(apiAbout.url(), "https://api.example.test:8443/.well-known/api-catalog");

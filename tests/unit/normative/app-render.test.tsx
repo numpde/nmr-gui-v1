@@ -22,7 +22,7 @@ describe("current workspace application", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "About" }));
-    expect((await screen.findByRole("link", { name: "For agents: the auto-discoverable API (opens in a new tab)" })).getAttribute("href"))
+    expect((await screen.findByRole("link", { name: "For agents (opens in a new tab)" })).getAttribute("href"))
       .toBe("http://127.0.0.1:8000/.well-known/api-catalog");
   });
 

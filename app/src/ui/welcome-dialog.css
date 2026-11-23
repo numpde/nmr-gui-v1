@@ -77,10 +77,6 @@
   margin-block-start: 0.4rem;
 }
 
-.welcome-dialog__body li > p:first-child > a {
-  font-weight: 600;
-}
-
 .welcome-dialog__body a {
   color: var(--color-text-link);
   text-underline-offset: 0.15em;

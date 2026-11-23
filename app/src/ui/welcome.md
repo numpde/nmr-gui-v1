@@ -4,15 +4,12 @@ _Molecular debugger_ brings together computational services to predict NMR featu
 
 To submit jobs, you need a signing credential for this service and access to a project. Credentials are currently issued on request, case by case. Email [nmr-2026-11@dapp32.com](mailto:nmr-2026-11@dapp32.com) to request a credential or ask about project access.
 
-Select a credential saved in this browser, or import one you received.
-
 ## Two ways to work
 
-- [For humans: the GUI](/about.html) — submit analyses, follow jobs, and inspect results in the workspace.
+- **[For humans](/about.html)**: the GUI — submit analyses, follow jobs, and inspect results in the workspace.
+  [Watch a walkthrough](https://youtu.be/igmDy2No2Vs).
 
-  [Watch a walkthrough of the workspace GUI](https://youtu.be/igmDy2No2Vs).
-
-- [For agents: the auto-discoverable API](/.well-known/api-catalog) — discover available operations and use the service programmatically.
+- **[For agents](/.well-known/api-catalog)**: the auto-discoverable API — discover available operations and use the service programmatically.
 
 ## Working in tandem
 

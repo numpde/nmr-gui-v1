@@ -53,11 +53,11 @@ describe("first-visit welcome", () => {
 
   it("links human guidance and agent discovery separately, and opens credential contact as email", () => {
     render(<WelcomeDialog apiOrigin="https://api.example.test" manualOpen onClose={() => {}} />);
-    const guide = screen.getByRole("link", { name: "For humans: the GUI (opens in a new tab)" });
+    const guide = screen.getByRole("link", { name: "For humans (opens in a new tab)" });
     expect(guide.getAttribute("href")).toBe("/about.html");
-    const discovery = screen.getByRole("link", { name: "For agents: the auto-discoverable API (opens in a new tab)" });
+    const discovery = screen.getByRole("link", { name: "For agents (opens in a new tab)" });
     expect(discovery.getAttribute("href")).toBe("https://api.example.test/.well-known/api-catalog");
-    const video = screen.getByRole("link", { name: "Watch a walkthrough of the workspace GUI (opens in a new tab)" });
+    const video = screen.getByRole("link", { name: "Watch a walkthrough (opens in a new tab)" });
     expect(video.getAttribute("href")).toBe("https://youtu.be/igmDy2No2Vs");
     for (const link of [guide, discovery, video]) {
       expect(link.getAttribute("target")).toBe("_blank");
