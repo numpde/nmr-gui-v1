@@ -20,7 +20,7 @@ export function mountColumnWorkspace(
   workspacePorts: WorkspacePorts,
   invitation?: CredentialInvitation
 ): Root {
-  document.title = "Workspace";
+  document.title = "Molecular debugger | NMR workspace";
   const runtimeConfig = readRuntimeConfig();
   const root = createRoot(rootElement);
   root.render(

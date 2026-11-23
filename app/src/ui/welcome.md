@@ -1,4 +1,4 @@
-Use computational services to predict NMR features from a molecular structure, or generate candidate structures from NMR measurements and a molecular formula. Available analyses depend on your project.
+_Molecular debugger_ brings together computational services to predict NMR features from a molecular structure, or generate candidate structures from NMR measurements and a molecular formula. Available analyses depend on your project.
 
 ## Getting access
 

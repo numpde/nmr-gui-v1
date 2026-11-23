@@ -6,7 +6,7 @@ import { assertForegroundContrast } from "./foreground-contrast.mjs";
 
 const origin = "http://127.0.0.1:8080";
 const sourceCommit = "0123456789abcdef0123456789abcdef01234567";
-const aboutHeading = "Explore molecular structures through NMR analysis";
+const aboutHeading = "Molecular debugger";
 const resultPath = `/v1b/jobs/job:about/analysis-results/analysis_result:sha256:${"a".repeat(64)}#credential=credential:user:key:v1:d9f6cb381f018e5f9c983f592ca24d0bbe511ac7f6419168dcb31b77a7b8263c`;
 
 for (const browserType of workspaceBrowsers) {
@@ -21,7 +21,7 @@ for (const browserType of workspaceBrowsers) {
         assert.ok((await response.text()).includes(aboutHeading), "The scientific introduction must be in the served HTML");
         await page.getByRole("heading", { name: aboutHeading, exact: true }).waitFor();
         await page.getByRole("heading", { name: "Getting started", exact: true }).waitFor();
-        assert.match(await page.title(), /NMR workspace.*molecular structure/);
+        assert.match(await page.title(), /Molecular debugger.*NMR analysis/);
         assert.match(await page.locator('meta[name="description"]').getAttribute("content"), /computational NMR analysis/);
         assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), "https://nmr.dapp32.com/about.html");
         assert.equal(await page.getByRole("link", { name: "Open the workspace", exact: true }).getAttribute("href"), "/v1b");
