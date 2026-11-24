@@ -11,13 +11,14 @@ type Provider = Readonly<{
 }>;
 
 export type ProviderCatalog = Readonly<{
+  updatedAt: string;
   integrated: readonly Provider[];
   candidates: readonly Provider[];
 }>;
 
 export function renderProviderCatalog(shell: string, catalog: ProviderCatalog): string {
   const groups = ["integrated", "candidates"] as const;
-  for (const group of groups) {
+  for (const group of [...groups, "updated-at"]) {
     const marker = `<!-- provider-catalog:${group} -->`;
     const count = shell.split(marker).length - 1;
     if (count !== 1) {
@@ -32,7 +33,9 @@ export function renderProviderCatalog(shell: string, catalog: ProviderCatalog): 
       catalog[group].map(renderProvider).join("\n")
     );
   }
-  return html;
+  return html.replace("<!-- provider-catalog:updated-at -->", () =>
+    `<time datetime="${escapeHtml(catalog.updatedAt)}">${escapeHtml(catalog.updatedAt.replace("T", " ").replace("Z", " UTC"))}</time> <span class="provider-updated-relative"></span>`
+  );
 }
 
 function renderProvider(provider: Provider): string {

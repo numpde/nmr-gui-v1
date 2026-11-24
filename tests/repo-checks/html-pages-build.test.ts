@@ -10,11 +10,12 @@ describe("HTML page build policy", () => {
     const root = mkdtempSync(join(tmpdir(), "gui-provider-html-"));
     let server: ViteDevServer | undefined;
     try {
-      const shell = '<main><!-- provider-catalog:integrated --><!-- provider-catalog:candidates --></main>';
+      const shell = '<main><!-- provider-catalog:integrated --><!-- provider-catalog:candidates --><!-- provider-catalog:updated-at --></main>';
       const catalogPath = join(root, "src/features/providers/provider-catalog.json");
       mkdirSync(join(root, "src/features/providers"), { recursive: true });
       writeFileSync(join(root, "providers.html"), shell);
       const catalog = (name: string) => JSON.stringify({
+        updatedAt: "2024-01-02T03:04:05Z",
         integrated: [{ name, analysisKinds: ["¹H prediction"], description: "Full provider description", links: [{ text: "Source", url: "https://example.test/" }],
           authors: "Example author", year: "2026", publications: [{ text: "Example journal", url: "https://example.test/paper" }] }],
         candidates: [{ name: "Future method", analysisKinds: [], description: "Candidate description", links: [], authors: null, year: "2026", publications: [] }]
@@ -31,7 +32,7 @@ describe("HTML page build policy", () => {
       await build(selected);
       const produced = readFileSync(join(root, "dist/providers.html"), "utf8");
       for (const text of ["Updated provider", "¹H prediction", "Full provider description", "https://example.test/", "Future method", "Candidate description",
-        "Example author (2026)", "Example journal", "https://example.test/paper"]) {
+        "Example author (2026)", "Example journal", "https://example.test/paper", 'datetime="2024-01-02T03:04:05Z"', "2024-01-02 03:04:05 UTC"]) {
         expect(produced).toContain(text);
       }
       expect(produced).not.toContain("<!-- provider-catalog:");

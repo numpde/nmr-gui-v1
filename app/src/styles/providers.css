@@ -13,6 +13,14 @@
   font-weight: 600;
 }
 
+.provider-updated-relative {
+  display: inline-block;
+  min-inline-size: 23ch;
+  min-block-size: 1lh;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
 .provider-links {
   display: flex;
   flex-wrap: wrap;

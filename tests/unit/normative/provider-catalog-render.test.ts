@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderProviderCatalog, type ProviderCatalog } from "../../../src/features/providers/render";
 
 const integrated = "<!-- provider-catalog:integrated -->";
 const candidates = "<!-- provider-catalog:candidates -->";
-const shell = `<main><div id="integrated">${integrated}</div><div id="candidates">${candidates}</div></main>`;
+const updatedAt = "<!-- provider-catalog:updated-at -->";
+const shell = `<main><div id="integrated">${integrated}</div><div id="candidates">${candidates}</div><p class="provider-updated">Last updated: ${updatedAt}</p></main>`;
 const catalog: ProviderCatalog = {
+  updatedAt: "2024-01-02T03:04:05Z",
   integrated: [{
     name: 'Provider <img src=x onerror="alert(1)"> & partners',
     analysisKinds: ["¹H <structure>", "¹³C & shifts"],
@@ -37,7 +39,44 @@ describe("provider catalog HTML", () => {
     expect(html).not.toContain("<!-- provider-catalog:");
   });
 
-  it.each([integrated, candidates])("rejects missing or duplicated insertion points: %s", marker => {
+  it("keeps the content-update time unchanged when rendered later", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2030-01-01T00:00:00Z"));
+      const initial = renderProviderCatalog(shell, catalog);
+      vi.setSystemTime(new Date("2040-01-01T00:00:00Z"));
+      expect(renderProviderCatalog(shell, catalog)).toBe(initial);
+      const time = new DOMParser().parseFromString(initial, "text/html").querySelector("time");
+      expect(time?.getAttribute("datetime")).toBe(catalog.updatedAt);
+      expect(time?.textContent).toBe("2024-01-02 03:04:05 UTC");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows an aging relative label alongside the unchanged exact timestamp", async () => {
+    vi.useFakeTimers();
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    try {
+      vi.setSystemTime(new Date("2024-01-02T03:09:05Z"));
+      document.body.innerHTML = renderProviderCatalog(shell, catalog);
+      await import("../../../src/features/providers/provider-catalog");
+      const time = document.querySelector("time")!;
+      const relative = document.querySelector(".provider-updated-relative")!;
+      expect(time.textContent).toBe("2024-01-02 03:04:05 UTC");
+      expect(relative.textContent).toBe("(5 minutes ago)");
+      vi.advanceTimersByTime(60_000);
+      expect(relative.textContent).toBe("(6 minutes ago)");
+      expect(time.textContent).toBe("2024-01-02 03:04:05 UTC");
+      expect(time.dateTime).toBe(catalog.updatedAt);
+    } finally {
+      visibility.mockRestore();
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([integrated, candidates, updatedAt])("rejects missing or duplicated insertion points: %s", marker => {
     for (const [html, count] of [[shell.replace(marker, ""), 0], [shell + marker, 2]] as const) {
       expect(() => renderProviderCatalog(html, catalog)).toThrow(`contains ${count} copies of ${marker}`);
     }

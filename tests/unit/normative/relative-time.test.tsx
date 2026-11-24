@@ -5,9 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   formatRelativeTime,
-  formatTimestampForDisplay,
-  RelativeTime
-} from "../../../src/features/RelativeTime";
+  formatTimestampForDisplay
+} from "../../../src/features/relative-time-format";
+import { RelativeTime } from "../../../src/features/RelativeTime";
 
 const NOW = Date.parse("2026-07-16T16:00:00Z");
 

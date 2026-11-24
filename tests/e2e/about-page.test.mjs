@@ -21,6 +21,9 @@ for (const browserType of workspaceBrowsers) {
           assert.match(response.headers()["content-type"], /text\/html/);
           assert.match(await page.title(), /Molecular debugger/);
           assert.match(await page.title(), /Providers/i);
+          const updatedAt = await page.locator("time").getAttribute("datetime");
+          assert.match(updatedAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+          assert.equal(await page.locator("time").innerText(), updatedAt.replace("T", " ").replace("Z", " UTC"));
           await page.getByRole("heading", { level: 1 }).waitFor();
           assert.deepEqual((await page.locator(".provider-list h3").allTextContents()).sort(),
             ["Magnet", "NMRPeak", "NMRNet++", "SECS", "ChefNMR2", "NMRTrans", "PRISM", "MolDeTr"].sort());
@@ -65,6 +68,18 @@ for (const browserType of workspaceBrowsers) {
       const catalog = await opened;
       await catalog.getByRole("heading", { level: 1 }).waitFor();
       await catalog.getByRole("heading", { name: "ChefNMR2", exact: true }).waitFor();
+      await catalog.waitForFunction(() => document.querySelector(".provider-updated-relative")?.textContent.includes("ago"));
+      assert.match(await catalog.locator(".provider-updated time").innerText(), /UTC$/);
+      const geometry = await catalog.evaluate(() => {
+        const relative = document.querySelector(".provider-updated-relative");
+        const text = relative.textContent;
+        const bounds = () => document.querySelector(".provider-updated").getBoundingClientRect().toJSON();
+        relative.textContent = "";
+        const empty = bounds();
+        relative.textContent = text;
+        return { empty, filled: bounds() };
+      });
+      assert.deepEqual(geometry.filled, geometry.empty, "Adding the relative label must not move the timestamp row");
       assert.equal(new URL(page.url()).pathname, "/v1b");
       assert.equal(new URL(catalog.url()).pathname, "/providers");
       assert.equal(await catalog.evaluate(() => window.opener === null), true);
@@ -82,6 +97,12 @@ for (const browserType of workspaceBrowsers) {
         for (const width of [320, 1200]) {
           await catalog.setViewportSize({ width, height: 800 });
           assert.equal(await catalog.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+          if (width === 1200) {
+            const exact = await catalog.locator(".provider-updated time").boundingBox();
+            const relative = await catalog.locator(".provider-updated-relative").boundingBox();
+            assert.ok(relative.x >= exact.x + exact.width && Math.abs(relative.y - exact.y) < 8,
+              "Exact and relative update times must share one line when space permits");
+          }
           await assertForegroundContrast(catalog.getByRole("heading", { level: 1 }), 4.5);
         }
       }
