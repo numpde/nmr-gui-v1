@@ -28,6 +28,12 @@ services:
         bind:
           create_host_path: false
       - type: bind
+        source: ../../app/providers.html
+        target: /app/providers.html
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
         source: ../containers/shared/validate-runtime-origin.sh
         target: /runtime/validate-runtime-origin.sh
         read_only: true

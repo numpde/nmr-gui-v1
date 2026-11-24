@@ -1,0 +1,137 @@
+{
+  "source": {
+    "repository": "nmr-provider-tools",
+    "path": "notes/105_nmr_provider_candidates.html",
+    "revision": "2089ceaf6a37d05a42c983154a1b260ed014045d"
+  },
+  "integrated": [
+    {
+      "name": "Magnet",
+      "analysisKinds": [
+        "Structure generation from ¹H or ¹H + ¹³C peaks",
+        "Chemical-shift prediction from molecular structure"
+      ],
+      "description": "Our E01/E02 models generate molecular candidates from ¹H and paired ¹H+¹³C peak inputs, respectively. G01 maps a molecular graph to atom-indexed ¹H/¹³C shift predictions, reported J-value candidates/counts and multiplicities, learned using unassigned experimental NMR peak sets; J-coupling partners are not identified.",
+      "links": [
+        {
+          "text": "Scientific code",
+          "url": "https://github.com/numpde/magnet"
+        },
+        {
+          "text": "Integration",
+          "url": "https://github.com/numpde/magnet-deploy"
+        }
+      ]
+    },
+    {
+      "name": "NMRPeak",
+      "analysisKinds": [
+        "Structure generation from molecular formula and ¹H or ¹H + ¹³C peaks"
+      ],
+      "description": "Peak-token Transformer modules for molecular-to-spectrum prediction, retrieval and spectrum-to-SMILES generation. Our integration exposes formula + ¹H (HF) and formula + ¹H/¹³C (CHF) generation.",
+      "links": [
+        {
+          "text": "Method",
+          "url": "https://github.com/numpde/nmrpeak-repro"
+        },
+        {
+          "text": "Upstream",
+          "url": "https://github.com/Colin-Jay/NMRPeak"
+        }
+      ]
+    },
+    {
+      "name": "NMRNet++",
+      "analysisKinds": [
+        "¹H and ¹³C chemical-shift prediction from 3D molecular structure"
+      ],
+      "description": "An SE(3)-equivariant model predicts per-atom ¹H and ¹³C shifts from 3D geometry; training combines atom-assigned labels with unassigned literature spectra. Our integration serves the released H/C heads.",
+      "links": [
+        {
+          "text": "Method",
+          "url": "https://github.com/numpde/nmrnet-repro"
+        },
+        {
+          "text": "Upstream",
+          "url": "https://github.com/YongqiJin/NMRNetplusplus"
+        }
+      ]
+    },
+    {
+      "name": "SECS",
+      "analysisKinds": [
+        "Structure elucidation from molecular formula and a dense ¹H spectrum"
+      ],
+      "description": "Contrastive molecular/spectral embeddings support nearest-neighbor retrieval and graph-evolutionary refinement. The implemented analysis accepts a dense ¹H spectrum and formula.",
+      "links": [
+        {
+          "text": "Method",
+          "url": "https://github.com/numpde/secs-repro"
+        },
+        {
+          "text": "Upstream",
+          "url": "https://github.com/lamalab-org/secs"
+        }
+      ]
+    },
+    {
+      "name": "ChefNMR2",
+      "analysisKinds": [
+        "Structure generation from molecular formula and ¹H + ¹³C peaks"
+      ],
+      "description": "Atomic flow matching constructs candidate molecular structures from molecular formula and ¹H/¹³C peak lists. Its LLM reasoning agent is described in the paper but not included in the released inference code.",
+      "links": [
+        {
+          "text": "GitHub",
+          "url": "https://github.com/ml-struct-bio/chefnmr2"
+        }
+      ]
+    }
+  ],
+  "candidates": [
+    {
+      "name": "NMRTrans",
+      "analysisKinds": [
+        "Structure generation from ¹H + ¹³C peaks"
+      ],
+      "description": "Set Transformer encodes unordered ¹H/¹³C peak lists; a T5 decoder generates SMILES, optionally conditioned on molecular formula.",
+      "links": [
+        {
+          "text": "GitHub",
+          "url": "https://github.com/little1d/NMRTrans"
+        }
+      ]
+    },
+    {
+      "name": "PRISM",
+      "analysisKinds": [
+        "Structure generation from ¹H and/or ¹³C peaks",
+        "NMR peak prediction from molecular structure"
+      ],
+      "description": "Two Transformer models: spect2mol generates SMILES from ¹H and/or ¹³C peak lists, with optional formula and solvent conditioning; mol2spec predicts separate ¹H and ¹³C peak lists from SMILES.",
+      "links": [
+        {
+          "text": "GitHub",
+          "url": "https://github.com/alhqlearn/PRISM"
+        },
+        {
+          "text": "Inverse inference",
+          "url": "https://github.com/alhqlearn/PRISM/blob/main/spect2mol/inference.py"
+        }
+      ]
+    },
+    {
+      "name": "MolDeTr",
+      "analysisKinds": [
+        "Multiplet detection and characterization from a dense ¹H spectrum"
+      ],
+      "description": "Deformable DETR detects and parameterizes multiplets in preprocessed dense ¹H spectrum windows: chemical shift, largest J coupling, proton count and line width. It does not generate molecular structures.",
+      "links": [
+        {
+          "text": "GitHub",
+          "url": "https://github.com/smidooo/MolDeTr"
+        }
+      ]
+    }
+  ]
+}

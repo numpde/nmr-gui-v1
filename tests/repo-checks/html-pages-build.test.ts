@@ -1,11 +1,44 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { build, mergeConfig, resolveConfig } from "vite";
+import { build, createServer, mergeConfig, resolveConfig, type ViteDevServer } from "vite";
 import { describe, expect, it, vi } from "vitest";
 import config from "../../vite.config";
 
 describe("HTML page build policy", () => {
+  it("renders providers during builds and rereads catalog changes in development", async () => {
+    const root = mkdtempSync(join(tmpdir(), "gui-provider-html-"));
+    let server: ViteDevServer | undefined;
+    try {
+      const shell = '<main><!-- provider-catalog:integrated --><!-- provider-catalog:candidates --></main>';
+      const catalogPath = join(root, "src/features/providers/provider-catalog.json");
+      mkdirSync(join(root, "src/features/providers"), { recursive: true });
+      writeFileSync(join(root, "providers.html"), shell);
+      const catalog = (name: string) => JSON.stringify({
+        integrated: [{ name, analysisKinds: ["¹H prediction"], description: "Full provider description", links: [{ text: "Source", url: "https://example.test/" }] }],
+        candidates: [{ name: "Future method", analysisKinds: [], description: "Candidate description", links: [] }]
+      });
+      writeFileSync(catalogPath, catalog("Initial provider"));
+      const selected = mergeConfig(config, { root, logLevel: "silent", cacheDir: join(root, ".cache") });
+      server = await createServer(mergeConfig(selected, { server: { middlewareMode: true, watch: null } }));
+      const initial = await server.transformIndexHtml("/providers.html", shell);
+      expect(initial).toContain("<h3>Initial provider</h3>");
+      writeFileSync(catalogPath, catalog("Updated provider"));
+      const updated = await server.transformIndexHtml("/providers.html", shell);
+      expect(updated).toContain("<h3>Updated provider</h3>");
+      expect(updated).not.toContain("Initial provider");
+      await build(selected);
+      const produced = readFileSync(join(root, "dist/providers.html"), "utf8");
+      for (const text of ["Updated provider", "¹H prediction", "Full provider description", "https://example.test/", "Future method", "Candidate description"]) {
+        expect(produced).toContain(text);
+      }
+      expect(produced).not.toContain("<!-- provider-catalog:");
+    } finally {
+      await server?.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it.each([["index.html", "about.html"], ["index.html", "future.html"]])(
     "builds every page in the selected root with one actual build timestamp: %j",
     async (first, second) => {

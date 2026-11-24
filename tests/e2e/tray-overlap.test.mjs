@@ -177,6 +177,9 @@ for (const browserType of workspaceBrowsers) {
       assert.equal(await tray.evaluate(element => getComputedStyle(element).opacity), "1",
         "Keyboard focus must reveal the tray immediately");
       await page.keyboard.press("Tab");
+      assert.equal(await page.getByRole("link", { name: "Providers (opens in a new tab)", exact: true })
+        .evaluate(link => document.activeElement === link), true);
+      await page.keyboard.press("Tab");
       await page.keyboard.press("Space");
       assert.equal(await page.getByRole("button", { name: "Theme mode light. Activate dark." }).evaluate(button => document.activeElement === button), true);
 

@@ -10,6 +10,78 @@ const aboutHeading = "Molecular debugger";
 const resultPath = `/v1b/jobs/job:about/analysis-results/analysis_result:sha256:${"a".repeat(64)}#credential=credential:user:key:v1:d9f6cb381f018e5f9c983f592ca24d0bbe511ac7f6419168dcb31b77a7b8263c`;
 
 for (const browserType of workspaceBrowsers) {
+  test(`${browserType.name()}: Providers resolves as an HTML document in development and production`, { timeout: 30_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      const page = await browser.newPage({ javaScriptEnabled: false });
+      for (const serverOrigin of [origin, "http://127.0.0.1:5177"]) {
+        for (const path of ["/providers", "/providers?source=workspace", "/providers.html"]) {
+          const response = await page.goto(`${serverOrigin}${path}`, { waitUntil: "networkidle" });
+          assert.equal(response.status(), 200);
+          assert.match(response.headers()["content-type"], /text\/html/);
+          assert.match(await page.title(), /Molecular debugger/);
+          assert.match(await page.title(), /Providers/i);
+          await page.getByRole("heading", { level: 1 }).waitFor();
+          assert.deepEqual(await page.locator(".provider-list h3").allTextContents(),
+            ["Magnet", "NMRPeak", "NMRNet++", "SECS", "ChefNMR2", "NMRTrans", "PRISM", "MolDeTr"]);
+          assert.equal(await page.locator(".provider-analysis-kinds").count(), 8);
+          const descriptions = await page.locator(".provider-list section > p:not([class])").allTextContents();
+          assert.equal(descriptions.length, 8);
+          assert.ok(descriptions.every(text => text.length > 50), "Full descriptions must be readable without JavaScript");
+          assert.match(descriptions[0], /J-coupling partners are not identified/);
+          assert.equal(await page.getByRole("link", { name: "Integration", exact: true }).getAttribute("href"),
+            "https://github.com/numpde/magnet-deploy");
+          const sourceLinks = await page.locator(".provider-links a").evaluateAll(links =>
+            links.map(link => ({ text: link.textContent, href: link.getAttribute("href") })));
+          assert.ok(sourceLinks.length >= 8);
+          assert.ok(sourceLinks.every(link => link.text && /^https?:\/\//.test(link.href)));
+          assert.equal(await page.getByText("Enable JavaScript to display the provider catalog.", { exact: true }).count(), 0);
+          assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"),
+            "https://nmr.dapp32.com/providers");
+          const head = await page.request.head(`${serverOrigin}${path}`);
+          assert.equal(head.status(), 200);
+          assert.match(head.headers()["content-type"], /text\/html/);
+        }
+      }
+    } finally { await browser.close(); }
+  });
+
+  test(`${browserType.name()}: Providers tray link opens the catalog without leaving the workspace`, { timeout: 30_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 320, height: 800 } });
+      await seedRecentlySeenWelcome(page);
+      await page.goto(`${origin}/v1b`, { waitUntil: "networkidle" });
+      const link = page.getByRole("link", { name: "Providers (opens in a new tab)", exact: true });
+      await link.focus();
+      const opened = page.waitForEvent("popup");
+      await page.keyboard.press("Enter");
+      const catalog = await opened;
+      await catalog.getByRole("heading", { level: 1 }).waitFor();
+      await catalog.getByRole("heading", { name: "ChefNMR2", exact: true }).waitFor();
+      assert.equal(new URL(page.url()).pathname, "/v1b");
+      assert.equal(new URL(catalog.url()).pathname, "/providers");
+      assert.equal(await catalog.evaluate(() => window.opener === null), true);
+      assert.equal(await catalog.getByRole("region", { name: "Integrated", exact: true }).getByRole("heading", { level: 3 }).count(), 5);
+      assert.equal(await catalog.getByRole("region", { name: "Candidates for integration", exact: true }).getByRole("heading", { level: 3 }).count(), 3);
+      await catalog.getByRole("heading", { name: "Magnet", exact: true }).waitFor();
+      await catalog.getByRole("heading", { name: "NMRPeak", exact: true }).waitFor();
+      await catalog.getByRole("heading", { name: "NMRNet++", exact: true }).waitFor();
+      await catalog.getByRole("heading", { name: "SECS", exact: true }).waitFor();
+      assert.match(await catalog.locator("main").innerText(), /Chemical-shift prediction from molecular structure/);
+      assert.equal(await catalog.getByRole("link", { name: "Integration", exact: true }).getAttribute("href"),
+        "https://github.com/numpde/magnet-deploy");
+      for (const theme of ["light", "dark"]) {
+        await catalog.emulateMedia({ colorScheme: theme });
+        for (const width of [320, 1200]) {
+          await catalog.setViewportSize({ width, height: 800 });
+          assert.equal(await catalog.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+          await assertForegroundContrast(catalog.getByRole("heading", { level: 1 }), 4.5);
+        }
+      }
+    } finally { await browser.close(); }
+  });
+
   test(`${browserType.name()}: public About content, metadata, and styles work without JavaScript`, { timeout: 30_000 }, async () => {
     const browser = await browserType.launch();
     try {

@@ -1,7 +1,8 @@
 import react from "@vitejs/plugin-react";
 import { readFileSync, readdirSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import type { ViteUserConfig } from "vitest/config";
+import { renderProviderCatalog } from "./src/features/providers/render";
 
 const guiTopology = process.env.NMR_GUI_TOPOLOGY;
 const apiOrigin = process.env.NMR_API_ORIGIN;
@@ -22,6 +23,16 @@ export default {
   // polyfill from becoming a shared dependency ahead of the startup boundary.
   build: { modulePreload: { polyfill: false } },
   plugins: [react(), {
+    name: "provider-catalog-html",
+    transformIndexHtml: {
+      order: "pre",
+      handler(html, context) {
+        if (!context.filename.endsWith("/providers.html")) return html;
+        const catalogPath = resolve(dirname(context.filename), "src/features/providers/provider-catalog.json");
+        return renderProviderCatalog(html, JSON.parse(readFileSync(catalogPath, "utf8")));
+      }
+    }
+  }, {
     name: "standalone-scripts",
     apply: "build",
     generateBundle() {
