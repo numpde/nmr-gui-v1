@@ -6,24 +6,6 @@
   },
   "integrated": [
     {
-      "name": "Magnet",
-      "analysisKinds": [
-        "Structure generation from ¹H or ¹H + ¹³C peaks",
-        "Chemical-shift prediction from molecular structure"
-      ],
-      "description": "Our E01/E02 models generate molecular candidates from ¹H and paired ¹H+¹³C peak inputs, respectively. G01 maps a molecular graph to atom-indexed ¹H/¹³C shift predictions, reported J-value candidates/counts and multiplicities, learned using unassigned experimental NMR peak sets; J-coupling partners are not identified.",
-      "links": [
-        {
-          "text": "Scientific code",
-          "url": "https://github.com/numpde/magnet"
-        },
-        {
-          "text": "Integration",
-          "url": "https://github.com/numpde/magnet-deploy"
-        }
-      ]
-    },
-    {
       "name": "NMRPeak",
       "analysisKinds": [
         "Structure generation from molecular formula and ¹H or ¹H + ¹³C peaks"
@@ -37,6 +19,14 @@
         {
           "text": "Upstream",
           "url": "https://github.com/Colin-Jay/NMRPeak"
+        }
+      ],
+      "authors": "Fanjie Xu et al.",
+      "year": "2026",
+      "publications": [
+        {
+          "text": "arXiv",
+          "url": "https://arxiv.org/abs/2602.08752"
         }
       ]
     },
@@ -55,6 +45,14 @@
           "text": "Upstream",
           "url": "https://github.com/YongqiJin/NMRNetplusplus"
         }
+      ],
+      "authors": "Yongqi Jin et al.",
+      "year": "2026",
+      "publications": [
+        {
+          "text": "ICML 2026",
+          "url": "https://proceedings.mlr.press/v306/jin26k.html"
+        }
       ]
     },
     {
@@ -72,6 +70,14 @@
           "text": "Upstream",
           "url": "https://github.com/lamalab-org/secs"
         }
+      ],
+      "authors": "Adrian Mirza, Luc Patiny & Kevin M. Jablonka",
+      "year": "2026",
+      "publications": [
+        {
+          "text": "Nature Communications",
+          "url": "https://doi.org/10.1038/s41467-026-73846-y"
+        }
       ]
     },
     {
@@ -85,7 +91,36 @@
           "text": "GitHub",
           "url": "https://github.com/ml-struct-bio/chefnmr2"
         }
+      ],
+      "authors": "Ziyu Xiong et al.",
+      "year": "2026",
+      "publications": [
+        {
+          "text": "bioRxiv preprint",
+          "url": "https://doi.org/10.64898/2026.10.29.762711"
+        }
       ]
+    },
+    {
+      "name": "Magnet",
+      "analysisKinds": [
+        "Structure generation from ¹H or ¹H + ¹³C peaks",
+        "Chemical-shift prediction from molecular structure"
+      ],
+      "description": "Our E01/E02 models generate molecular candidates from ¹H and paired ¹H+¹³C peak inputs, respectively. G01 maps a molecular graph to atom-indexed ¹H/¹³C shift predictions, reported J-value candidates/counts and multiplicities, learned using unassigned experimental NMR peak sets; J-coupling partners are not identified.",
+      "links": [
+        {
+          "text": "Scientific code",
+          "url": "https://github.com/numpde/magnet"
+        },
+        {
+          "text": "Integration",
+          "url": "https://github.com/numpde/magnet-deploy"
+        }
+      ],
+      "authors": null,
+      "year": "2026",
+      "publications": []
     }
   ],
   "candidates": [
@@ -99,6 +134,14 @@
         {
           "text": "GitHub",
           "url": "https://github.com/little1d/NMRTrans"
+        }
+      ],
+      "authors": "Liujia Yang et al.",
+      "year": "2026",
+      "publications": [
+        {
+          "text": "KDD 2026",
+          "url": "https://doi.org/10.1145/3770855.3818935"
         }
       ]
     },
@@ -118,6 +161,14 @@
           "text": "Inverse inference",
           "url": "https://github.com/alhqlearn/PRISM/blob/main/spect2mol/inference.py"
         }
+      ],
+      "authors": "Ajnabiul Hoque & Frank Glorius",
+      "year": "2026",
+      "publications": [
+        {
+          "text": "Angew. Chem. Int. Ed.",
+          "url": "https://doi.org/10.1002/anie.7185622"
+        }
       ]
     },
     {
@@ -130,6 +181,14 @@
         {
           "text": "GitHub",
           "url": "https://github.com/smidooo/MolDeTr"
+        }
+      ],
+      "authors": "Nicolas Schmid et al.",
+      "year": "2026",
+      "publications": [
+        {
+          "text": "Analytical Chemistry",
+          "url": "https://doi.org/10.1021/acs.analchem.5c03465"
         }
       ]
     }

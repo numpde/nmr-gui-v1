@@ -15,8 +15,9 @@ describe("HTML page build policy", () => {
       mkdirSync(join(root, "src/features/providers"), { recursive: true });
       writeFileSync(join(root, "providers.html"), shell);
       const catalog = (name: string) => JSON.stringify({
-        integrated: [{ name, analysisKinds: ["¹H prediction"], description: "Full provider description", links: [{ text: "Source", url: "https://example.test/" }] }],
-        candidates: [{ name: "Future method", analysisKinds: [], description: "Candidate description", links: [] }]
+        integrated: [{ name, analysisKinds: ["¹H prediction"], description: "Full provider description", links: [{ text: "Source", url: "https://example.test/" }],
+          authors: "Example author", year: "2026", publications: [{ text: "Example journal", url: "https://example.test/paper" }] }],
+        candidates: [{ name: "Future method", analysisKinds: [], description: "Candidate description", links: [], authors: null, year: "2026", publications: [] }]
       });
       writeFileSync(catalogPath, catalog("Initial provider"));
       const selected = mergeConfig(config, { root, logLevel: "silent", cacheDir: join(root, ".cache") });
@@ -29,7 +30,8 @@ describe("HTML page build policy", () => {
       expect(updated).not.toContain("Initial provider");
       await build(selected);
       const produced = readFileSync(join(root, "dist/providers.html"), "utf8");
-      for (const text of ["Updated provider", "¹H prediction", "Full provider description", "https://example.test/", "Future method", "Candidate description"]) {
+      for (const text of ["Updated provider", "¹H prediction", "Full provider description", "https://example.test/", "Future method", "Candidate description",
+        "Example author (2026)", "Example journal", "https://example.test/paper"]) {
         expect(produced).toContain(text);
       }
       expect(produced).not.toContain("<!-- provider-catalog:");

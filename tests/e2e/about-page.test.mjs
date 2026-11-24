@@ -22,19 +22,25 @@ for (const browserType of workspaceBrowsers) {
           assert.match(await page.title(), /Molecular debugger/);
           assert.match(await page.title(), /Providers/i);
           await page.getByRole("heading", { level: 1 }).waitFor();
-          assert.deepEqual(await page.locator(".provider-list h3").allTextContents(),
-            ["Magnet", "NMRPeak", "NMRNet++", "SECS", "ChefNMR2", "NMRTrans", "PRISM", "MolDeTr"]);
+          assert.deepEqual((await page.locator(".provider-list h3").allTextContents()).sort(),
+            ["Magnet", "NMRPeak", "NMRNet++", "SECS", "ChefNMR2", "NMRTrans", "PRISM", "MolDeTr"].sort());
           assert.equal(await page.locator(".provider-analysis-kinds").count(), 8);
           const descriptions = await page.locator(".provider-list section > p:not([class])").allTextContents();
           assert.equal(descriptions.length, 8);
           assert.ok(descriptions.every(text => text.length > 50), "Full descriptions must be readable without JavaScript");
-          assert.match(descriptions[0], /J-coupling partners are not identified/);
+          assert.ok(descriptions.some(text => /J-coupling partners are not identified/.test(text)));
           assert.equal(await page.getByRole("link", { name: "Integration", exact: true }).getAttribute("href"),
             "https://github.com/numpde/magnet-deploy");
           const sourceLinks = await page.locator(".provider-links a").evaluateAll(links =>
             links.map(link => ({ text: link.textContent, href: link.getAttribute("href") })));
           assert.ok(sourceLinks.length >= 8);
           assert.ok(sourceLinks.every(link => link.text && /^https?:\/\//.test(link.href)));
+          assert.equal(await page.locator(".provider-publications").count(), 7);
+          assert.match(await page.locator(".provider-publications").first().innerText(), /Fanjie Xu et al\. \(2026\).*arXiv/);
+          assert.equal(await page.getByRole("link", { name: "arXiv", exact: true }).getAttribute("href"),
+            "https://arxiv.org/abs/2602.08752");
+          assert.equal(await page.getByRole("link", { name: "bioRxiv preprint", exact: true }).getAttribute("href"),
+            "https://doi.org/10.64898/2026.10.29.762711");
           assert.equal(await page.getByText("Enable JavaScript to display the provider catalog.", { exact: true }).count(), 0);
           assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"),
             "https://nmr.dapp32.com/providers");

@@ -1,8 +1,13 @@
+type CatalogLink = Readonly<{ text: string; url: string }>;
+
 type Provider = Readonly<{
   name: string;
   analysisKinds: readonly string[];
   description: string;
-  links: readonly Readonly<{ text: string; url: string }>[];
+  links: readonly CatalogLink[];
+  authors: string | null;
+  year: string;
+  publications: readonly CatalogLink[];
 }>;
 
 export type ProviderCatalog = Readonly<{
@@ -31,21 +36,28 @@ export function renderProviderCatalog(shell: string, catalog: ProviderCatalog): 
 }
 
 function renderProvider(provider: Provider): string {
-  const links = provider.links.map(link => {
-    const url = new URL(link.url);
-    if (url.protocol !== "http:" && url.protocol !== "https:") {
-      throw new Error(
-        `Cannot render the provider catalog link ${JSON.stringify(link.text)} for ${JSON.stringify(provider.name)}: URL ${JSON.stringify(link.url)} must use HTTP or HTTPS.`
-      );
-    }
-    return `<li><a href="${escapeHtml(link.url)}">${escapeHtml(link.text)}</a></li>`;
-  }).join("\n");
+  const links = provider.links.map(link => `<li>${renderLink(provider.name, link)}</li>`).join("\n");
+  const publications = provider.publications.map(link => renderLink(provider.name, link)).join("; ");
+  const authors = provider.authors === null ? "" : `${escapeHtml(provider.authors)} `;
+  const citation = publications === "" ? "" :
+    `<p class="provider-publications">${authors}(${escapeHtml(provider.year)}). ${publications}.</p>`;
   return `<section>
   <h3>${escapeHtml(provider.name)}</h3>
   <p class="provider-analysis-kinds">${escapeHtml(provider.analysisKinds.join(" · "))}</p>
   <p>${escapeHtml(provider.description)}</p>
+  ${citation}
   <ul class="provider-links">${links}</ul>
 </section>`;
+}
+
+function renderLink(providerName: string, link: CatalogLink): string {
+  const url = new URL(link.url);
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new Error(
+      `Cannot render the provider catalog link ${JSON.stringify(link.text)} for ${JSON.stringify(providerName)}: URL ${JSON.stringify(link.url)} must use HTTP or HTTPS.`
+    );
+  }
+  return `<a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.text)}</a>`;
 }
 
 function escapeHtml(text: string): string {
