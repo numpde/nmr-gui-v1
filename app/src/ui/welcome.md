@@ -6,7 +6,7 @@ To submit jobs, you need a signing credential for this service and access to a p
 
 ## Two ways to work
 
-- **[For humans](/about.html)**: the GUI — submit analyses, follow jobs, and inspect results in the workspace.
+- **[For humans](/about)**: the GUI — submit analyses, follow jobs, and inspect results in the workspace.
   [Watch a walkthrough](https://youtu.be/igmDy2No2Vs).
 
 - **[For agents](/.well-known/api-catalog)**: the auto-discoverable API — discover available operations and use the service programmatically.

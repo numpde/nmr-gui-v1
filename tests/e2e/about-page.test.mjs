@@ -30,17 +30,20 @@ for (const browserType of workspaceBrowsers) {
           assert.equal(response.status(), 200);
           const isAbout = path.startsWith("/about");
           const isProviders = path.startsWith("/providers");
-          const expectedLinks = isAbout ? ["/providers", "/v1b"]
-            : isProviders ? ["/about.html", "/v1b"] : ["/about.html", "/providers"];
+          const expectedLinks = isAbout ? ["/v1b", "/providers"]
+            : isProviders ? ["/v1b", "/about"] : ["/about", "/providers"];
           if (isAbout) await page.getByRole("heading", { name: aboutHeading, exact: true }).waitFor();
           if (isProviders) await page.getByRole("heading", { name: "Analysis providers", exact: true }).waitFor();
           if (isAbout) {
-            assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), "https://nmr.dapp32.com/about.html");
+            assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), "https://nmr.dapp32.com/about");
           }
           assert.equal(await page.locator("html").evaluate(element => getComputedStyle(element).colorScheme), "light",
             "Without JavaScript, the site uses its readable light fallback");
           const nav = page.getByRole("navigation", { name: "Related pages", exact: true });
           assert.deepEqual(await nav.locator("a").evaluateAll(links => links.map(link => link.getAttribute("href"))), expectedLinks);
+          const fileLinks = await page.locator("a[href]").evaluateAll(links => links.map(link => new URL(link.href))
+            .filter(url => url.origin === location.origin && url.pathname.endsWith(".html")).map(url => url.pathname));
+          assert.deepEqual(fileLinks, [], "Public navigation must use extensionless URLs, including when entered through an HTML alias");
           assert.equal(await nav.evaluate(element => getComputedStyle(element).display), "flex");
           for (const width of [320, 1200]) await assertReadableNavigation(page, nav, width);
           await page.keyboard.press("Tab");
@@ -52,31 +55,27 @@ for (const browserType of workspaceBrowsers) {
           assert.ok(focusStyle.visible && focusStyle.outline !== "none" && focusStyle.width > 0);
           await page.keyboard.press("Tab");
           assert.equal(await nav.locator("a").nth(1).evaluate(link => link === document.activeElement), true);
-          if (isProviders) {
-            const workspace = nav.getByRole("link", { name: "Open the workspace (opens in a new tab)", exact: true });
-            const popup = page.waitForEvent("popup");
-            await page.keyboard.press("Enter");
-            const opened = await popup;
-            await opened.waitForLoadState();
-            assert.equal(new URL(opened.url()).pathname, "/v1b");
-            assert.equal(await workspace.getAttribute("rel"), "noopener noreferrer");
-            await opened.close();
-          }
-          const publicLink = nav.locator("a").first();
-          assert.equal(await publicLink.getAttribute("target"), null);
-          await publicLink.focus();
-          await page.keyboard.press("Enter");
-          await page.waitForURL(`${serverOrigin}${expectedLinks[0]}`);
-          await page.getByRole("heading", { name: isAbout ? "Analysis providers" : aboutHeading, exact: true }).waitFor();
-          assert.equal(page.context().pages().length, 1, "Public-page navigation must stay in the current tab");
-          if (!isProviders) {
+          for (const [index, href] of expectedLinks.entries()) {
             await page.goto(`${serverOrigin}${path}`, { waitUntil: "networkidle" });
-            await nav.locator("a").nth(1).focus();
-            await page.keyboard.press("Enter");
-            await page.waitForURL(`${serverOrigin}${expectedLinks[1]}`);
-            if (isAbout) await page.getByRole("status").filter({ hasText: "Loading" }).waitFor();
-            else await page.getByRole("heading", { name: "Analysis providers", exact: true }).waitFor();
-            assert.equal(page.context().pages().length, 1);
+            const link = nav.locator("a").nth(index);
+            await link.focus();
+            if (isProviders && href === "/v1b") {
+              assert.equal(await link.getAttribute("aria-label"), "Open the workspace (opens in a new tab)");
+              const popup = page.waitForEvent("popup");
+              await page.keyboard.press("Enter");
+              const opened = await popup;
+              await opened.waitForLoadState();
+              assert.equal(new URL(opened.url()).pathname, href);
+              assert.equal(await link.getAttribute("rel"), "noopener noreferrer");
+              await opened.close();
+            } else {
+              assert.equal(await link.getAttribute("target"), null);
+              await page.keyboard.press("Enter");
+              await page.waitForURL(`${serverOrigin}${href}`);
+              if (href === "/v1b") await page.getByRole("status").filter({ hasText: "Loading" }).waitFor();
+              else await page.getByRole("heading", { name: href === "/about" ? aboutHeading : "Analysis providers", exact: true }).waitFor();
+              assert.equal(page.context().pages().length, 1, "Public-page navigation must stay in the current tab");
+            }
           }
           await page.close();
         }
@@ -242,7 +241,7 @@ for (const browserType of workspaceBrowsers) {
     try {
       for (const javaScriptEnabled of [true, false]) {
         const page = await browser.newPage({ javaScriptEnabled, viewport: { width: 320, height: 800 } });
-        const response = await page.goto(`${origin}/about.html`, { waitUntil: "networkidle" });
+        const response = await page.goto(`${origin}/about`, { waitUntil: "networkidle" });
         assert.equal(response.status(), 200);
         assert.match(response.headers()["content-type"], /text\/html/);
         assert.ok((await response.text()).includes(aboutHeading), "The scientific introduction must be in the served HTML");
@@ -250,7 +249,7 @@ for (const browserType of workspaceBrowsers) {
         await page.getByRole("heading", { name: "Getting started", exact: true }).waitFor();
         assert.match(await page.title(), /Molecular debugger.*NMR analysis/);
         assert.match(await page.locator('meta[name="description"]').getAttribute("content"), /computational NMR analysis/);
-        assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), "https://nmr.dapp32.com/about.html");
+        assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), "https://nmr.dapp32.com/about");
         assert.equal(await page.getByRole("link", { name: "Open the workspace", exact: true }).getAttribute("href"), "/v1b");
         assert.match(await page.locator("main").innerText(), /signing credential and access to a Project/);
         assert.equal(await page.getByText("More information coming soon.", { exact: true }).count(), 0);
@@ -387,6 +386,7 @@ for (const browserType of workspaceBrowsers) {
         const draft = page.getByRole("textbox", { name: "Use a credential", exact: true });
         if (path !== resultPath) await draft.fill("Unsaved credential draft");
         const trigger = page.getByRole("button", { name: "About", exact: true });
+        await trigger.waitFor({ state: "visible" });
         assert.equal(await trigger.count(), 1);
         assert.equal(await page.locator(".preference-control-dock .preference-control").first().getAttribute("aria-label"), "About");
         const link = page.getByRole("link", { name: "For humans (opens in a new tab)", exact: true });
@@ -409,7 +409,7 @@ for (const browserType of workspaceBrowsers) {
         await link.click();
         const about = await popup;
         await about.waitForLoadState("networkidle");
-        assert.equal(about.url(), `${origin}/about.html`);
+        assert.equal(about.url(), `${origin}/about`);
         assert.equal(await about.evaluate(() => window.opener), null);
         await dialog.getByRole("button", { name: "Continue" }).click();
         assert.equal(page.url(), initialUrl);
@@ -446,7 +446,7 @@ for (const browserType of workspaceBrowsers) {
     const browser = await browserType.launch();
     try {
       const page = await browser.newPage();
-      await page.goto("http://127.0.0.1:5177/about.html", { waitUntil: "networkidle" });
+      await page.goto("http://127.0.0.1:5177/about", { waitUntil: "networkidle" });
       assert.equal(await page.locator("#build-information").innerText(), "Development build");
       assert.equal(await page.locator("#build-information time").count(), 0);
     } finally { await browser.close(); }

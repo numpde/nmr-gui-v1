@@ -54,7 +54,11 @@ describe("first-visit welcome", () => {
   it("links human guidance and agent discovery separately, and opens credential contact as email", () => {
     render(<WelcomeDialog apiOrigin="https://api.example.test" manualOpen onClose={() => {}} />);
     const guide = screen.getByRole("link", { name: "For humans (opens in a new tab)" });
-    expect(guide.getAttribute("href")).toBe("/about.html");
+    expect(guide.getAttribute("href")).toBe("/about");
+    const internalHtmlLinks = screen.getAllByRole("link")
+      .map(link => new URL((link as HTMLAnchorElement).href))
+      .filter(url => url.origin === window.location.origin && url.pathname.endsWith(".html"));
+    expect(internalHtmlLinks).toEqual([]);
     const discovery = screen.getByRole("link", { name: "For agents (opens in a new tab)" });
     expect(discovery.getAttribute("href")).toBe("https://api.example.test/.well-known/api-catalog");
     const video = screen.getByRole("link", { name: "Watch a walkthrough (opens in a new tab)" });
