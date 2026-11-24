@@ -1,5 +1,4 @@
 import { startApplication } from "./startup";
-import "./styles/base.css";
 
 const rootElement = document.getElementById("root");
 

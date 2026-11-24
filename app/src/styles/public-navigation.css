@@ -1,0 +1,10 @@
+.page-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+
+.page-navigation a {
+  color: var(--color-text-link);
+  text-underline-offset: 0.2em;
+}

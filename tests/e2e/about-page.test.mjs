@@ -9,7 +9,135 @@ const sourceCommit = "0123456789abcdef0123456789abcdef01234567";
 const aboutHeading = "Molecular debugger";
 const resultPath = `/v1b/jobs/job:about/analysis-results/analysis_result:sha256:${"a".repeat(64)}#credential=credential:user:key:v1:d9f6cb381f018e5f9c983f592ca24d0bbe511ac7f6419168dcb31b77a7b8263c`;
 
+async function assertReadableNavigation(page, nav, width) {
+  await page.setViewportSize({ width, height: 800 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  for (const link of await nav.getByRole("link").all()) {
+    const box = await link.boundingBox();
+    assert.ok(box && box.x >= 0 && box.x + box.width <= width, "Navigation links must fit the viewport");
+    await assertForegroundContrast(link, 4.5);
+  }
+}
+
 for (const browserType of workspaceBrowsers) {
+  test(`${browserType.name()}: public navigation works before JavaScript in development and production`, { timeout: 60_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      for (const serverOrigin of [origin, "http://127.0.0.1:5177"]) {
+        for (const path of ["/about", "/about.html", "/providers", "/providers.html", "/", "/v1b"]) {
+          const page = await browser.newPage({ javaScriptEnabled: false });
+          const response = await page.goto(`${serverOrigin}${path}`, { waitUntil: "networkidle" });
+          assert.equal(response.status(), 200);
+          const isAbout = path.startsWith("/about");
+          const isProviders = path.startsWith("/providers");
+          const expectedLinks = isAbout ? ["/providers", "/v1b"]
+            : isProviders ? ["/about.html", "/v1b"] : ["/about.html", "/providers"];
+          if (isAbout) await page.getByRole("heading", { name: aboutHeading, exact: true }).waitFor();
+          if (isProviders) await page.getByRole("heading", { name: "Analysis providers", exact: true }).waitFor();
+          if (isAbout) {
+            assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), "https://nmr.dapp32.com/about.html");
+          }
+          assert.equal(await page.locator("html").evaluate(element => getComputedStyle(element).colorScheme), "light",
+            "Without JavaScript, the site uses its readable light fallback");
+          const nav = page.getByRole("navigation", { name: "Related pages", exact: true });
+          assert.deepEqual(await nav.locator("a").evaluateAll(links => links.map(link => link.getAttribute("href"))), expectedLinks);
+          assert.equal(await nav.evaluate(element => getComputedStyle(element).display), "flex");
+          for (const width of [320, 1200]) await assertReadableNavigation(page, nav, width);
+          await page.keyboard.press("Tab");
+          assert.equal(await nav.locator("a").first().evaluate(link => link === document.activeElement), true);
+          const focusStyle = await nav.locator("a").first().evaluate(link => {
+            const style = getComputedStyle(link);
+            return { visible: link.matches(":focus-visible"), outline: style.outlineStyle, width: parseFloat(style.outlineWidth) };
+          });
+          assert.ok(focusStyle.visible && focusStyle.outline !== "none" && focusStyle.width > 0);
+          await page.keyboard.press("Tab");
+          assert.equal(await nav.locator("a").nth(1).evaluate(link => link === document.activeElement), true);
+          if (isProviders) {
+            const workspace = nav.getByRole("link", { name: "Open the workspace (opens in a new tab)", exact: true });
+            const popup = page.waitForEvent("popup");
+            await page.keyboard.press("Enter");
+            const opened = await popup;
+            await opened.waitForLoadState();
+            assert.equal(new URL(opened.url()).pathname, "/v1b");
+            assert.equal(await workspace.getAttribute("rel"), "noopener noreferrer");
+            await opened.close();
+          }
+          const publicLink = nav.locator("a").first();
+          assert.equal(await publicLink.getAttribute("target"), null);
+          await publicLink.focus();
+          await page.keyboard.press("Enter");
+          await page.waitForURL(`${serverOrigin}${expectedLinks[0]}`);
+          await page.getByRole("heading", { name: isAbout ? "Analysis providers" : aboutHeading, exact: true }).waitFor();
+          assert.equal(page.context().pages().length, 1, "Public-page navigation must stay in the current tab");
+          if (!isProviders) {
+            await page.goto(`${serverOrigin}${path}`, { waitUntil: "networkidle" });
+            await nav.locator("a").nth(1).focus();
+            await page.keyboard.press("Enter");
+            await page.waitForURL(`${serverOrigin}${expectedLinks[1]}`);
+            if (isAbout) await page.getByRole("status").filter({ hasText: "Loading" }).waitFor();
+            else await page.getByRole("heading", { name: "Analysis providers", exact: true }).waitFor();
+            assert.equal(page.context().pages().length, 1);
+          }
+          await page.close();
+        }
+      }
+    } finally { await browser.close(); }
+  });
+
+  test(`${browserType.name()}: public navigation is readable in the applied light and dark themes`, { timeout: 60_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      for (const serverOrigin of [origin, "http://127.0.0.1:5177"]) {
+        for (const path of ["/about.html", "/providers", "/v1b"]) {
+          const page = await browser.newPage({ colorScheme: "light" });
+          const bootstrap = Promise.withResolvers();
+          try {
+            // Hold the workspace after theme initialization so its real loading navigation remains visible.
+            if (path === "/v1b") {
+              await page.route(/\/column-bootstrap[.-][^/]*$/, async route => {
+                await bootstrap.promise;
+                await route.continue();
+              });
+            }
+            await page.goto(`${serverOrigin}${path}`, { waitUntil: "domcontentloaded" });
+            const nav = page.getByRole("navigation", { name: "Related pages", exact: true });
+            for (const theme of ["light", "dark"]) {
+              await page.emulateMedia({ colorScheme: theme });
+              await page.waitForFunction(theme => getComputedStyle(document.documentElement).colorScheme === theme, theme);
+              for (const width of [320, 1200]) {
+                await assertReadableNavigation(page, nav, width);
+                for (const link of await nav.getByRole("link").all()) {
+                  await link.focus();
+                  assert.equal(await link.evaluate(element => element.matches(":focus-visible")), true);
+                }
+              }
+            }
+          } finally {
+            bootstrap.resolve();
+            await page.close();
+          }
+        }
+      }
+    } finally { await browser.close(); }
+  });
+
+  test(`${browserType.name()}: singular provider.html is an unknown route, not a catalog alias`, { timeout: 30_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      for (const serverOrigin of [origin, "http://127.0.0.1:5177"]) {
+        const page = await browser.newPage();
+        await page.goto(`${serverOrigin}/provider.html`, { waitUntil: "networkidle" });
+        await page.getByRole("heading", { name: "Page not found", exact: true }).waitFor();
+        assert.equal(await page.title(), "Page not found");
+        assert.equal(await page.getByRole("heading", { name: "Analysis providers", exact: true }).count(), 0);
+        assert.equal(await page.locator('link[rel="canonical"]').count(), 0);
+        assert.equal(new URL(page.url()).pathname, "/provider.html");
+        assert.equal(await page.getByRole("link", { name: "Open the workspace", exact: true }).getAttribute("href"), "/");
+        await page.close();
+      }
+    } finally { await browser.close(); }
+  });
+
   test(`${browserType.name()}: Providers resolves as an HTML document in development and production`, { timeout: 30_000 }, async () => {
     const browser = await browserType.launch();
     try {
