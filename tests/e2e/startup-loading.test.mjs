@@ -6,9 +6,9 @@ import { workspaceBrowsers } from "./workspace-browsers.mjs";
 const origin = "http://127.0.0.1:8080";
 const apiOrigin = "https://api.example.test:8443";
 const destinations = [
-  { path: "/v1b", bootstrap: "column-bootstrap", view: "Workspace" },
+  { path: "/v1b", bootstrap: "column-bootstrap", ports: "browser-workspace-ports", view: "Workspace" },
   { path: `/v1b/jobs/job:startup/analysis-results/analysis_result:sha256:${"a".repeat(64)}#credential=credential:user:key:v1:673a626b28779bb1498fa401468d3911b9c5aacce9301261817c916992b2d1a7`,
-    bootstrap: "result-viewer-bootstrap", view: "Result" }
+    bootstrap: "result-viewer-bootstrap", ports: "browser-result-viewer-ports", view: "Result" }
 ];
 
 for (const browserType of workspaceBrowsers) {
@@ -26,9 +26,9 @@ for (const browserType of workspaceBrowsers) {
             if (new URL(request.url()).origin === apiOrigin) apiRequests.push(request.url());
           });
           await page.route(`${apiOrigin}/**`, route => route.abort());
-          const portsRequested = page.waitForRequest(`${origin}/assets/browser-workspace-ports-*.js`);
+          const portsRequested = page.waitForRequest(`${origin}/assets/${destination.ports}-*.js`);
           const bootstrapRequested = page.waitForRequest(`${origin}/assets/${destination.bootstrap}-*.js`);
-          await page.route(`${origin}/assets/browser-workspace-ports-*.js`, async route => {
+          await page.route(`${origin}/assets/${destination.ports}-*.js`, async route => {
             await gate.promise;
             if (outcome === "failed") await route.abort("failed");
             else await route.continue();
