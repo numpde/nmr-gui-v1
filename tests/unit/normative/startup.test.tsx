@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { within } from "@testing-library/dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const columnBootstrapPath = "../../../src/column-bootstrap";
 const resultViewerBootstrapPath = "../../../src/result-viewer-bootstrap";
@@ -14,6 +14,77 @@ const contractDiagnostic =
   "API contract job-execution-attempt-list operation and schemas must keep the reviewed shapes.";
 
 describe("application startup", () => {
+  const runtimeConfig = { nmrApiOrigin: "https://api.example.test", sourceCommit: null };
+  beforeEach(() => { window.__NMR_GUI_RUNTIME_CONFIG__ = runtimeConfig; });
+
+  it.each([
+    ["/v1b", columnBootstrapPath, browserCompositionPath, "BROWSER_WORKSPACE_PORTS", "mountColumnWorkspace"],
+    ["/v1b/result-candidate", resultViewerBootstrapPath, viewerCompositionPath, "BROWSER_RESULT_VIEWER_PORTS", "mountResultViewer"]
+  ])("keeps a ready %s loading screen until the configured minimum", async (path, bootstrap, portsPath, portsName, mountName) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    window.history.replaceState(null, "", path);
+    const mount = vi.fn();
+    vi.doMock("../../../src/ui/theme", () => ({ initTheme: vi.fn() }));
+    vi.doMock(portsPath, () => ({ [portsName]: {} }));
+    vi.doMock(bootstrap, () => ({ [mountName]: mount }));
+    vi.doMock(resultViewerRoutePath, () => ({ parseResultViewerRoute: () => ({ jobRef: "job:one" }) }));
+    const { startApplication, MINIMUM_LOADING_DURATION_MS } = await import("../../../src/startup");
+    const starting = startApplication(appendRoot());
+    await vi.dynamicImportSettled();
+    await vi.advanceTimersByTimeAsync(MINIMUM_LOADING_DURATION_MS - 1);
+    expect(mount).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await starting;
+    expect(mount).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["/v1b", columnBootstrapPath, browserCompositionPath, "BROWSER_WORKSPACE_PORTS", "mountColumnWorkspace"],
+    ["/v1b/result-candidate", resultViewerBootstrapPath, viewerCompositionPath, "BROWSER_RESULT_VIEWER_PORTS", "mountResultViewer"]
+  ])("adds no extra delay after slow %s dependency loading", async (path, bootstrap, portsPath, portsName, mountName) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    window.history.replaceState(null, "", path);
+    let didLoad!: () => void;
+    let releasePorts!: () => void;
+    const loaded = new Promise<void>(resolve => { didLoad = resolve; });
+    const release = new Promise<void>(resolve => { releasePorts = resolve; });
+    const mount = vi.fn();
+    vi.doMock("../../../src/ui/theme", () => ({ initTheme: vi.fn() }));
+    vi.doMock(portsPath, async () => { didLoad(); await release; return { [portsName]: {} }; });
+    vi.doMock(bootstrap, () => ({ [mountName]: mount }));
+    vi.doMock(resultViewerRoutePath, () => ({ parseResultViewerRoute: () => ({ jobRef: "job:one" }) }));
+    const { startApplication, MINIMUM_LOADING_DURATION_MS } = await import("../../../src/startup");
+    const starting = startApplication(appendRoot());
+    await loaded;
+    await vi.advanceTimersByTimeAsync(MINIMUM_LOADING_DURATION_MS + 500);
+    expect(mount).not.toHaveBeenCalled();
+    releasePorts();
+    await starting;
+    expect(mount).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each(["/v1b", "/v1b/result-candidate"])("reports invalid configuration at %s without waiting", async path => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    window.history.replaceState(null, "", path);
+    window.__NMR_GUI_RUNTIME_CONFIG__ = { nmrApiOrigin: "invalid", sourceCommit: null };
+    const mount = vi.fn();
+    vi.doMock("../../../src/ui/theme", () => ({ initTheme: vi.fn() }));
+    vi.doMock(browserCompositionPath, () => ({ BROWSER_WORKSPACE_PORTS: {} }));
+    vi.doMock(viewerCompositionPath, () => ({ BROWSER_RESULT_VIEWER_PORTS: {} }));
+    vi.doMock(columnBootstrapPath, () => ({ mountColumnWorkspace: mount }));
+    vi.doMock(resultViewerBootstrapPath, () => ({ mountResultViewer: mount }));
+    vi.doMock(resultViewerRoutePath, () => ({ parseResultViewerRoute: () => ({ jobRef: "job:one" }) }));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const root = appendRoot();
+    const { startApplication } = await import("../../../src/startup");
+    await startApplication(root);
+    expect(within(root).getByRole("heading", { name: "Workspace unavailable" })).toBeTruthy();
+    expect(mount).not.toHaveBeenCalled();
+    expect(performance.now()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("strips an invitation before asynchronous startup and passes only its clearable controller to the workspace", async () => {
     window.history.replaceState(null, "", "/#invite=synthetic-startup-invitation");
     const mountColumnWorkspace = vi.fn();
@@ -27,13 +98,15 @@ describe("application startup", () => {
     await startApplication(appendRoot());
     expect(window.location.pathname).toBe("/v1b");
     expect(mountColumnWorkspace).toHaveBeenCalledOnce();
-    const invitation = mountColumnWorkspace.mock.calls[0]?.[2];
+    const invitation = mountColumnWorkspace.mock.calls[0]?.[3];
     expect(invitation.read()).toEqual({ status: "pending" });
     invitation.dismiss();
     expect(invitation.read()).toEqual({ status: "closed" });
   });
 
   afterEach(() => {
+    vi.useRealTimers();
+    delete window.__NMR_GUI_RUNTIME_CONFIG__;
     document.body.replaceChildren();
     document.title = "";
     window.history.replaceState(null, "", "/");
@@ -74,7 +147,7 @@ describe("application startup", () => {
       await starting;
     }
     expect(initTheme).toHaveBeenCalledOnce();
-    expect(mount.mock.calls[0]?.[2]).toBe(invitation);
+    expect(mount.mock.calls[0]?.[3]).toBe(invitation);
   });
 
   it("contains a shared startup dependency failure before opening the workspace", async () => {
@@ -220,7 +293,8 @@ describe("application startup", () => {
     expect(window.location.hash).toBe("#results");
     expect(mountColumnWorkspace).toHaveBeenCalledWith(
       rootElement,
-      browserWorkspacePorts
+      browserWorkspacePorts,
+      runtimeConfig
     );
   });
 
@@ -240,7 +314,8 @@ describe("application startup", () => {
     expect(mountColumnWorkspace).toHaveBeenCalledOnce();
     expect(mountColumnWorkspace).toHaveBeenCalledWith(
       rootElement,
-      browserWorkspacePorts
+      browserWorkspacePorts,
+      runtimeConfig
     );
     expect(window.location.pathname).toBe("/v1b");
   });
@@ -271,7 +346,8 @@ describe("application startup", () => {
     expect(mountResultViewer).toHaveBeenCalledWith(
       rootElement,
       browserWorkspacePorts,
-      viewerRoute
+      viewerRoute,
+      runtimeConfig
     );
   });
 

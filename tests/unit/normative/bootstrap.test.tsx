@@ -4,6 +4,7 @@ import { within } from "@testing-library/dom";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { readRuntimeConfig } from "../../../src/config/runtime-config";
 import { mountColumnWorkspace } from "../../../src/column-bootstrap";
 import { testWorkspacePorts } from "../helpers/workspace-ports";
 
@@ -20,7 +21,7 @@ async function mount(): Promise<HTMLElement> {
 
   try {
     await act(async () => {
-      const root = mountColumnWorkspace(container, testWorkspacePorts());
+      const root = mountColumnWorkspace(container, testWorkspacePorts(), readRuntimeConfig());
       mountedRoots.push({ container, root });
     });
   } catch (cause) { container.remove(); throw cause; }

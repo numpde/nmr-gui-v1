@@ -12,6 +12,37 @@ const destinations = [
 ];
 
 for (const browserType of workspaceBrowsers) {
+  test(`${browserType.name()}: loading links precede the larger centered status`, async () => {
+    const browser = await browserType.launch();
+    try {
+      const page = await browser.newPage({ javaScriptEnabled: false });
+      for (const serverOrigin of [origin, "http://127.0.0.1:5177"]) {
+        await page.goto(`${serverOrigin}/v1b`, { waitUntil: "networkidle" });
+        for (const [width, height] of [[320, 800], [1200, 800], [640, 320]]) {
+          await page.setViewportSize({ width, height });
+          const geometry = await page.evaluate(() => {
+            const nav = document.querySelector(".page-navigation");
+            const links = [...nav.querySelectorAll("p > a")];
+            const status = document.querySelector('[role="status"]');
+            return { links: links.map(link => link.getBoundingClientRect().toJSON()),
+              status: status.getBoundingClientRect().toJSON(),
+              statusFont: parseFloat(getComputedStyle(status).fontSize),
+              linkFont: parseFloat(getComputedStyle(links[0]).fontSize),
+              navFirst: Boolean(nav.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING),
+              overflow: document.documentElement.scrollWidth > innerWidth };
+          });
+          assert.equal(geometry.links.length, 2);
+          assert.equal(geometry.navFirst, true);
+          assert.ok(geometry.links[1].y >= geometry.links[0].y + geometry.links[0].height);
+          assert.ok(geometry.statusFont > geometry.linkFont);
+          assert.ok(Math.abs(geometry.status.x + geometry.status.width / 2 - width / 2) < 2);
+          assert.ok(Math.abs(geometry.status.y + geometry.status.height / 2 - height / 2) < 2);
+          assert.equal(geometry.overflow, false);
+        }
+      }
+    } finally { await browser.close(); }
+  });
+
   for (const destination of destinations) {
     for (const outcome of ["ready", "failed"]) {
       test(`${browserType.name()}: ${destination.bootstrap} loads concurrently and ${outcome} replaces loading feedback`, { timeout: 30_000 }, async () => {
@@ -44,6 +75,9 @@ for (const browserType of workspaceBrowsers) {
           const settled = outcome === "ready" ? page.getByRole("main", { name: destination.view, exact: true })
             : page.getByRole("heading", { name: "Workspace unavailable", exact: true });
           await settled.waitFor();
+          if (outcome === "ready") {
+            assert.ok(await page.evaluate(() => performance.now()) >= 2_000, "Successful workspace and result screens must respect the minimum loading duration");
+          }
           assert.equal(await loading.count(), 0);
           if (outcome === "failed") assert.deepEqual(apiRequests, []);
         } finally {
@@ -68,6 +102,7 @@ for (const browserType of workspaceBrowsers) {
       await page.goto(`${origin}/v1b`, { waitUntil: "domcontentloaded" });
       await page.getByRole("heading", { name: "Credentials", exact: true }).waitFor();
       const readyMs = await page.evaluate(() => performance.now());
+      assert.ok(readyMs >= 2_000, "A cold workspace must retain the loading screen for at least two seconds");
       await page.waitForLoadState("networkidle");
       assert.ok(assets.length > 0);
       assert.equal(assets.some(asset => new URL(asset.url()).pathname.includes("/upload-zip-")), false,

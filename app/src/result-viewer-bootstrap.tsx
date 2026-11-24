@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-import { readRuntimeConfig } from "./config/runtime-config";
+import type { RuntimeConfig } from "./config/runtime-config";
 import { GuiUpdateProvider } from "./ui/GuiUpdateNotice";
 import { ResultViewer } from "./features/result-viewer/ResultViewer";
 import type { ResultViewerPorts } from "./features/result-viewer/result-viewer-loader";
@@ -11,10 +11,10 @@ import { FeatureErrorBoundary } from "./ui/FeatureErrorBoundary";
 export function mountResultViewer(
   rootElement: HTMLElement,
   ports: ResultViewerPorts,
-  route: ResultViewerRoute
+  route: ResultViewerRoute,
+  runtimeConfig: RuntimeConfig
 ): Root {
   document.title = "Result";
-  const runtimeConfig = readRuntimeConfig();
   const root = createRoot(rootElement);
   root.render(
     <StrictMode>

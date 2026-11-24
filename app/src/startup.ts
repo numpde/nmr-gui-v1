@@ -1,5 +1,8 @@
 import type { ResultViewerRoute } from "./features/result-viewer/result-viewer-route";
 
+/** Minimum loading-screen duration; dependency loading runs concurrently. */
+export const MINIMUM_LOADING_DURATION_MS = 2_000;
+
 type ApplicationRoute =
   | "deprecated-workspace"
   | "v1b-workspace"
@@ -7,6 +10,7 @@ type ApplicationRoute =
   | "not-found";
 
 export async function startApplication(rootElement: HTMLElement): Promise<void> {
+  const loadingStartedAt = performance.now();
   let invitationCaptured = false;
   try {
     let invitationToken = captureCredentialInvitationToken();
@@ -37,18 +41,20 @@ export async function startApplication(rootElement: HTMLElement): Promise<void> 
           renderNotFound(rootElement);
           return;
         }
-        await mountViewer(rootElement, viewerRoute);
+        await mountViewer(rootElement, viewerRoute, loadingStartedAt);
         return;
       }
       case "not-found":
         renderNotFound(rootElement);
         return;
       case "v1b-workspace": {
-        const [{ BROWSER_WORKSPACE_PORTS }, { mountColumnWorkspace }] = await Promise.all([
+        const [{ BROWSER_WORKSPACE_PORTS }, { mountColumnWorkspace }, runtimeConfig] = await Promise.all([
           import("./features/workspace/browser-workspace-ports"),
-          import("./column-bootstrap")
+          import("./column-bootstrap"),
+          import("./config/runtime-config").then(({ readRuntimeConfig }) => readRuntimeConfig())
         ]);
-        mountColumnWorkspace(rootElement, BROWSER_WORKSPACE_PORTS, ...(invitation ? [invitation] as const : []));
+        await waitForMinimumLoadingDuration(loadingStartedAt);
+        mountColumnWorkspace(rootElement, BROWSER_WORKSPACE_PORTS, runtimeConfig, ...(invitation ? [invitation] as const : []));
         return;
       }
     }
@@ -106,13 +112,21 @@ function replacePathnamePreservingSearchAndHash(
 
 async function mountViewer(
   rootElement: HTMLElement,
-  route: ResultViewerRoute
+  route: ResultViewerRoute,
+  loadingStartedAt: number
 ): Promise<void> {
-  const [{ BROWSER_RESULT_VIEWER_PORTS }, { mountResultViewer }] = await Promise.all([
+  const [{ BROWSER_RESULT_VIEWER_PORTS }, { mountResultViewer }, runtimeConfig] = await Promise.all([
     import("./features/result-viewer/browser-result-viewer-ports"),
-    import("./result-viewer-bootstrap")
+    import("./result-viewer-bootstrap"),
+    import("./config/runtime-config").then(({ readRuntimeConfig }) => readRuntimeConfig())
   ]);
-  mountResultViewer(rootElement, BROWSER_RESULT_VIEWER_PORTS, route);
+  await waitForMinimumLoadingDuration(loadingStartedAt);
+  mountResultViewer(rootElement, BROWSER_RESULT_VIEWER_PORTS, route, runtimeConfig);
+}
+
+async function waitForMinimumLoadingDuration(startedAt: number): Promise<void> {
+  const remaining = MINIMUM_LOADING_DURATION_MS - (performance.now() - startedAt);
+  if (remaining > 0) await new Promise<void>(resolve => window.setTimeout(resolve, remaining));
 }
 
 /** Keeps old bookmarks useful without loading the retired workspace. */
