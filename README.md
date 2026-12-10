@@ -40,6 +40,10 @@ private API submodule. Authorized developers can initialize that checkout with:
 git submodule update --init -- upstream/nmr-api
 ```
 
+GitHub Actions checks out the same pinned revision using the repository secret
+`NMR_API_READONLY_DEPLOY_KEY`, a dedicated read-only deploy key on `nmr-api-v1`.
+The checkout action removes its credentials before running the validation lanes.
+
 The input can instead be any directory containing these files; Git metadata is
 not required:
 

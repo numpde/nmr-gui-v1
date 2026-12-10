@@ -1561,9 +1561,7 @@ describe("repository shape", () => {
     const usesLines = activeYamlLines(workflow).filter((line) =>
       /^\s*uses:/.test(line)
     );
-    expect(usesLines).toEqual([
-      "        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5"
-    ]);
+    expect(usesLines).toHaveLength(2);
     for (const line of usesLines) {
       const actionRef = line.match(/@(.+)$/)?.[1] ?? "";
       expect(actionRef).toMatch(/^[a-f0-9]{40}$/);
@@ -1573,6 +1571,7 @@ describe("repository shape", () => {
       /^\s*run:\s*\S/.test(line)
     );
     expect(runLines).toEqual([
+      `        run: printf 'sha=%s\\n' "$(git rev-parse HEAD:upstream/nmr-api)" >> "$GITHUB_OUTPUT"`,
       "        run: make docker/base-images/pull",
       "        run: make host-tools/prepare",
       "        run: make tests",
@@ -1580,10 +1579,12 @@ describe("repository shape", () => {
       "        run: make tests/browser",
       "        run: make tests/integration-runtime"
     ]);
-    expect(workflow).not.toContain("secrets.");
-    expect(workflow).not.toContain("numpde/nmr-api-v1");
+    expect(workflow).toContain("repository: numpde/nmr-api-v1");
+    expect(workflow).toContain("ref: ${{ steps.api-revision.outputs.sha }}");
+    expect(workflow).toContain("path: upstream/nmr-api");
+    expect(workflow).toContain("ssh-key: ${{ secrets.NMR_API_READONLY_DEPLOY_KEY }}");
     expect(workflow).not.toContain("NMR_API_TEST_REVISION");
-    expect(workflow.match(/persist-credentials: false/g)).toHaveLength(1);
+    expect(workflow.match(/persist-credentials: false/g)).toHaveLength(usesLines.length);
     expect(workflow).not.toContain("actions/setup-node");
   });
 
