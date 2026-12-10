@@ -1,6 +1,6 @@
 {
-  "updatedAt": "2026-11-24T08:17:41Z",
-  "source": {
+  "updatedAt": "2026-12-10T18:04:00Z",
+  "initialSource": {
     "repository": "nmr-provider-tools",
     "path": "notes/105_nmr_provider_candidates.html",
     "revision": "2089ceaf6a37d05a42c983154a1b260ed014045d"
@@ -36,7 +36,7 @@
       "analysisKinds": [
         "¹H and ¹³C chemical-shift prediction from 3D molecular structure"
       ],
-      "description": "An SE(3)-equivariant model predicts per-atom ¹H and ¹³C shifts from 3D geometry; training combines atom-assigned labels with unassigned literature spectra. Our integration serves the released H/C heads.",
+      "description": "An SE(3)-equivariant model predicts per-atom ¹H and ¹³C shifts from 3D geometry; training combines atom-assigned labels with unassigned literature spectra. Our integration accepts supplied coordinates or structure files, or generates conformers from SMILES. Results are reported per geometry without conformer averaging.",
       "links": [
         {
           "text": "Method",
@@ -61,7 +61,7 @@
       "analysisKinds": [
         "Structure elucidation from molecular formula and a dense ¹H spectrum"
       ],
-      "description": "Contrastive molecular/spectral embeddings support nearest-neighbor retrieval and graph-evolutionary refinement. The implemented analysis accepts a dense ¹H spectrum and formula.",
+      "description": "Contrastive molecular/spectral embeddings support nearest-neighbor retrieval and graph-evolutionary refinement. Our integration takes a molecular formula and dense 1D ¹H data from supported processed spectra or FIDs. Peak tables alone cannot replace a spectrum.",
       "links": [
         {
           "text": "Method",
@@ -86,10 +86,14 @@
       "analysisKinds": [
         "Structure generation from molecular formula and ¹H + ¹³C peaks"
       ],
-      "description": "Atomic flow matching constructs candidate molecular structures from molecular formula and ¹H/¹³C peak lists. Its LLM reasoning agent is described in the paper but not included in the released inference code.",
+      "description": "Atomic flow matching constructs candidate molecular structures from a molecular formula and ¹H/¹³C peak lists. Our integration accepts prose or formula/peaks JSON as job text; attachments are not read. The paper's LLM reasoning agent is not included in the released inference code.",
       "links": [
         {
-          "text": "GitHub",
+          "text": "Method",
+          "url": "https://github.com/numpde/chefnmr2-repro"
+        },
+        {
+          "text": "Upstream",
           "url": "https://github.com/ml-struct-bio/chefnmr2"
         }
       ],
@@ -105,10 +109,10 @@
     {
       "name": "Magnet",
       "analysisKinds": [
-        "Structure generation from ¹H or ¹H + ¹³C peaks",
-        "Chemical-shift prediction from molecular structure"
+        "Structure generation from molecular formula and ¹H or ¹H + ¹³C peaks",
+        "NMR-property prediction from molecular structure and solvent (in development)"
       ],
-      "description": "Our E01/E02 models generate molecular candidates from ¹H and paired ¹H+¹³C peak inputs, respectively. G01 maps a molecular graph to atom-indexed ¹H/¹³C shift predictions, reported J-value candidates/counts and multiplicities, learned using unassigned experimental NMR peak sets; J-coupling partners are not identified.",
+      "description": "E01/E02 propose ranked SMILES candidates from a molecular formula and unassigned ¹H or paired ¹H + ¹³C peak lists. G01 (in development) predicts atom-indexed ¹H/¹³C shifts, ¹H multiplicities and candidate J values from SMILES and one supported solvent shared by both nuclei. It uses the molecular graph without conformer generation or averaging; J-coupling partners are not identified.",
       "links": [
         {
           "text": "Scientific code",
@@ -122,6 +126,31 @@
       "authors": null,
       "year": "2026",
       "publications": []
+    },
+    {
+      "name": "MolDeTr",
+      "analysisKinds": [
+        "Multiplet detection and characterization from a dense ¹H spectrum"
+      ],
+      "description": "Deformable DETR predicts multiplet chemical shifts, largest J couplings, proton counts and line widths. Our integration analyzes one requested region from an uploaded dense, phased, real-absorption ¹H spectrum, using a specified center or ppm bounds and an explicit or source-metadata spectrometer frequency. Submit a separate job for each region. It does not generate molecular structures.",
+      "links": [
+        {
+          "text": "Method",
+          "url": "https://github.com/numpde/moldetr-repro"
+        },
+        {
+          "text": "Upstream",
+          "url": "https://github.com/smidooo/MolDeTr"
+        }
+      ],
+      "authors": "Nicolas Schmid et al.",
+      "year": "2026",
+      "publications": [
+        {
+          "text": "Analytical Chemistry",
+          "url": "https://doi.org/10.1021/acs.analchem.5c03465"
+        }
+      ]
     }
   ],
   "candidates": [
@@ -169,27 +198,6 @@
         {
           "text": "Angew. Chem. Int. Ed.",
           "url": "https://doi.org/10.1002/anie.7185622"
-        }
-      ]
-    },
-    {
-      "name": "MolDeTr",
-      "analysisKinds": [
-        "Multiplet detection and characterization from a dense ¹H spectrum"
-      ],
-      "description": "Deformable DETR detects and parameterizes multiplets in preprocessed dense ¹H spectrum windows: chemical shift, largest J coupling, proton count and line width. It does not generate molecular structures.",
-      "links": [
-        {
-          "text": "GitHub",
-          "url": "https://github.com/smidooo/MolDeTr"
-        }
-      ],
-      "authors": "Nicolas Schmid et al.",
-      "year": "2026",
-      "publications": [
-        {
-          "text": "Analytical Chemistry",
-          "url": "https://doi.org/10.1021/acs.analchem.5c03465"
         }
       ]
     }
