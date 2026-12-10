@@ -2,7 +2,7 @@ _Molecular debugger_ brings together computational services to predict NMR featu
 
 ## Getting access
 
-To submit jobs, you need a signing credential for this service and access to a project. Credentials are currently issued on request, case by case. Email [nmr-2026-11@dapp32.com](mailto:nmr-2026-11@dapp32.com) to request a credential or ask about project access.
+[Request credentials and project access](/about#access).
 
 ## Two ways to work
 

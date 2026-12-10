@@ -51,7 +51,7 @@ describe("first-visit welcome", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Welcome" })));
   });
 
-  it("links human guidance and agent discovery separately, and opens credential contact as email", () => {
+  it("links human guidance, agent discovery, and access instructions", () => {
     render(<WelcomeDialog apiOrigin="https://api.example.test" manualOpen onClose={() => {}} />);
     const guide = screen.getByRole("link", { name: "For humans (opens in a new tab)" });
     expect(guide.getAttribute("href")).toBe("/about");
@@ -63,14 +63,12 @@ describe("first-visit welcome", () => {
     expect(discovery.getAttribute("href")).toBe("https://api.example.test/.well-known/api-catalog");
     const video = screen.getByRole("link", { name: "Watch a walkthrough (opens in a new tab)" });
     expect(video.getAttribute("href")).toBe("https://youtu.be/igmDy2No2Vs");
-    for (const link of [guide, discovery, video]) {
+    const access = screen.getByRole("link", { name: "Request credentials and project access (opens in a new tab)" });
+    expect(access.getAttribute("href")).toBe("/about#access");
+    for (const link of [guide, discovery, video, access]) {
       expect(link.getAttribute("target")).toBe("_blank");
       expect(link.getAttribute("rel")).toBe("noopener noreferrer");
     }
-    const contact = screen.getByRole("link", { name: "nmr-2026-11@dapp32.com" });
-    expect(contact.getAttribute("href")).toBe("mailto:nmr-2026-11@dapp32.com");
-    expect(contact.hasAttribute("target")).toBe(false);
-    expect(contact.hasAttribute("aria-label")).toBe(false);
   });
 
   it("shows the new welcome even when the browser has a remembered credential", async () => {
