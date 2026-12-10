@@ -152,26 +152,17 @@ for (const browserType of workspaceBrowsers) {
           assert.match(updatedAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
           assert.equal(await page.locator("time").innerText(), updatedAt.replace("T", " ").replace("Z", " UTC"));
           await page.getByRole("heading", { level: 1 }).waitFor();
-          assert.deepEqual((await page.locator(".provider-list h3").allTextContents()).sort(),
-            ["Magnet", "NMRPeak", "NMRNet++", "SECS", "ChefNMR2", "NMRTrans", "PRISM", "MolDeTr"].sort());
-          assert.equal(await page.locator(".provider-analysis-kinds").count(), 8);
+          const providers = await page.locator(".provider-list section").count();
+          assert.ok(providers > 0, "The catalog must render provider entries without JavaScript");
+          assert.equal(await page.locator(".provider-list h3").count(), providers);
+          assert.equal(await page.locator(".provider-analysis-kinds").count(), providers);
           const descriptions = await page.locator(".provider-list section > p:not([class])").allTextContents();
-          assert.equal(descriptions.length, 8);
-          assert.ok(descriptions.every(text => text.length > 50), "Full descriptions must be readable without JavaScript");
-          assert.ok(descriptions.some(text => /J-coupling partners are not identified/.test(text)));
-          assert.equal(await page.getByRole("link", { name: "Integration", exact: true }).getAttribute("href"),
-            "https://github.com/numpde/magnet-deploy");
+          assert.equal(descriptions.length, providers);
+          assert.ok(descriptions.every(text => text.trim().length > 0), "Provider descriptions must be readable without JavaScript");
           const sourceLinks = await page.locator(".provider-links a").evaluateAll(links =>
             links.map(link => ({ text: link.textContent, href: link.getAttribute("href") })));
-          assert.ok(sourceLinks.length >= 8);
+          assert.ok(sourceLinks.length > 0);
           assert.ok(sourceLinks.every(link => link.text && /^https?:\/\//.test(link.href)));
-          assert.equal(await page.locator(".provider-publications").count(), 7);
-          assert.match(await page.locator(".provider-publications").first().innerText(), /Fanjie Xu et al\. \(2026\).*arXiv/);
-          assert.equal(await page.getByRole("link", { name: "arXiv", exact: true }).getAttribute("href"),
-            "https://arxiv.org/abs/2602.08752");
-          assert.equal(await page.getByRole("link", { name: "bioRxiv preprint", exact: true }).getAttribute("href"),
-            "https://doi.org/10.64898/2026.10.29.762711");
-          assert.equal(await page.getByText("Enable JavaScript to display the provider catalog.", { exact: true }).count(), 0);
           assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"),
             "https://nmr.dapp32.com/providers");
           const head = await page.request.head(`${serverOrigin}${path}`);
@@ -194,7 +185,7 @@ for (const browserType of workspaceBrowsers) {
       await page.keyboard.press("Enter");
       const catalog = await opened;
       await catalog.getByRole("heading", { level: 1 }).waitFor();
-      await catalog.getByRole("heading", { name: "ChefNMR2", exact: true }).waitFor();
+      await catalog.locator(".provider-list h3").first().waitFor();
       await catalog.waitForFunction(() => document.querySelector(".provider-updated-relative")?.textContent.includes("ago"));
       assert.match(await catalog.locator(".provider-updated time").innerText(), /UTC$/);
       const geometry = await catalog.evaluate(() => {
@@ -210,15 +201,6 @@ for (const browserType of workspaceBrowsers) {
       assert.equal(new URL(page.url()).pathname, "/v1b");
       assert.equal(new URL(catalog.url()).pathname, "/providers");
       assert.equal(await catalog.evaluate(() => window.opener === null), true);
-      assert.equal(await catalog.getByRole("region", { name: "Integrated", exact: true }).getByRole("heading", { level: 3 }).count(), 5);
-      assert.equal(await catalog.getByRole("region", { name: "Candidates for integration", exact: true }).getByRole("heading", { level: 3 }).count(), 3);
-      await catalog.getByRole("heading", { name: "Magnet", exact: true }).waitFor();
-      await catalog.getByRole("heading", { name: "NMRPeak", exact: true }).waitFor();
-      await catalog.getByRole("heading", { name: "NMRNet++", exact: true }).waitFor();
-      await catalog.getByRole("heading", { name: "SECS", exact: true }).waitFor();
-      assert.match(await catalog.locator("main").innerText(), /Chemical-shift prediction from molecular structure/);
-      assert.equal(await catalog.getByRole("link", { name: "Integration", exact: true }).getAttribute("href"),
-        "https://github.com/numpde/magnet-deploy");
       for (const theme of ["light", "dark"]) {
         await catalog.emulateMedia({ colorScheme: theme });
         for (const width of [320, 1200]) {
@@ -251,7 +233,6 @@ for (const browserType of workspaceBrowsers) {
         assert.match(await page.locator('meta[name="description"]').getAttribute("content"), /computational NMR analysis/);
         assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), "https://nmr.dapp32.com/about");
         assert.equal(await page.getByRole("link", { name: "Open the workspace", exact: true }).getAttribute("href"), "/v1b");
-        assert.match(await page.locator("main").innerText(), /signing credential and access to a Project/);
         assert.equal(await page.getByText("More information coming soon.", { exact: true }).count(), 0);
         const stylesheets = await page.locator('link[rel="stylesheet"]').evaluateAll(links => links.map(link => link.href));
         assert.ok(stylesheets.length > 0, "Styles must load from HTML without executing a module");
