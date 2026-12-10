@@ -1,10 +1,8 @@
 import { readRuntimeConfig } from "./config/runtime-config";
-import { initTheme } from "./ui/theme";
 import { APPLICATION_LABELS } from "./ui/application-presentation";
 
 declare const __NMR_GUI_BUILT_AT__: string | null;
 
-initTheme();
 const { sourceCommit } = readRuntimeConfig();
 const information = document.getElementById("build-information");
 if (information === null) throw new Error("Cannot show About build information: the page is missing #build-information.");

@@ -1,15 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { WorkspaceColumnNavigationControl } from "../../../src/features/workspace/WorkspaceColumnNavigationControl";
 import { IdentityColorKeyControl } from "../../../src/ui/IdentityColorKeyControl";
 import ThemeToggle from "../../../src/ui/ThemeToggle";
-import { initTheme, setTheme, THEME_KEY } from "../../../src/ui/theme";
-
-beforeEach(() => {
-  initTheme();
-});
+import { setTheme } from "../../../src/ui/theme";
 
 afterEach(() => {
   cleanup();
@@ -41,7 +37,7 @@ describe("preference wheel interaction", () => {
       expect(wheel(control, gesture).defaultPrevented).toBe(false);
     }
     expect(change).not.toHaveBeenCalled();
-    expect(localStorage.getItem(THEME_KEY)).toBeNull();
+    expect(localStorage.getItem("theme")).toBeNull();
   });
 
   it("selects navigation states without flipping on repeated wheel packets", () => {
@@ -73,7 +69,7 @@ describe("preference wheel interaction", () => {
       for (const mode of modes) {
         expect(wheel(control, { deltaY }).defaultPrevented).toBe(true);
         expect(control.title).toBe(`Theme: ${mode}`);
-        expect(localStorage.getItem(THEME_KEY)).toBe(mode);
+        expect(localStorage.getItem("theme")).toBe(mode);
       }
     }
     // Wheel packets can arrive before React renders the preceding step.
@@ -84,7 +80,7 @@ describe("preference wheel interaction", () => {
     });
     expect(control.title).toBe("Theme: dark");
     expect(document.documentElement.classList.contains("dark-mode")).toBe(true);
-    expect(localStorage.getItem(THEME_KEY)).toBe("dark");
+    expect(localStorage.getItem("theme")).toBe("dark");
     view.unmount();
     render(<ThemeToggle />);
     const restored = screen.getByRole("button");
@@ -93,9 +89,9 @@ describe("preference wheel interaction", () => {
     expect(restored.title).toBe("Theme: system");
     wheel(restored, { deltaY: 1 });
     expect(restored.title).toBe("Theme: light");
-    localStorage.setItem(THEME_KEY, "dark");
+    localStorage.setItem("theme", "dark");
     fireEvent(window, new StorageEvent("storage", {
-      key: THEME_KEY,
+      key: "theme",
       storageArea: localStorage
     }));
     wheel(restored, { deltaY: -1 });

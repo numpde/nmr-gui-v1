@@ -16,16 +16,13 @@ export async function startApplication(rootElement: HTMLElement): Promise<void> 
     let invitationToken = captureCredentialInvitationToken();
     invitationCaptured = invitationToken !== undefined;
     const route = resolveAndCanonicalizeApplicationRoute();
-    // The invitation controller is pure. Load it with theme while keeping
-    // browser composition behind successful theme initialization.
-    const [{ initTheme }, invitation] = await Promise.all([
-      import("./ui/theme"),
-      invitationToken === undefined || route === "deprecated-workspace"
-        ? undefined
-        : import("./features/workspace/credential-invitation")
-            .then(({ createCredentialInvitation }) => createCredentialInvitation(invitationToken!))
-    ]);
-    initTheme();
+    if (window.__NMR_GUI_THEME__ === undefined) {
+      throw new Error("Cannot start the workspace: /src/theme.js did not initialize its theme controller.");
+    }
+    const invitation = invitationToken === undefined || route === "deprecated-workspace"
+      ? undefined
+      : (await import("./features/workspace/credential-invitation"))
+          .createCredentialInvitation(invitationToken);
     if (route === "deprecated-workspace") {
       renderDeprecatedWorkspace(rootElement, invitationToken);
       return;

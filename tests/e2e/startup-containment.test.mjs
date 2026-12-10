@@ -20,7 +20,7 @@ const MAX_INDEX_HTML_BYTES = 64 * 1024;
 
 for (const browserType of workspaceBrowsers) {
   for (const target of ["production entry", "development dependency"]) {
-    test(`${browserType.name()}: reports a blocked ${target} before application startup`, { timeout: 30_000 }, async () => {
+    test(`${browserType.name()}: reports a blocked ${target} and reloads after recovery`, { timeout: 30_000 }, async () => {
       const browser = await browserType.launch();
       try {
         const page = await browser.newPage();
@@ -35,11 +35,13 @@ for (const browserType of workspaceBrowsers) {
         await page.goto(`${origin}/v1b`, { waitUntil: "domcontentloaded" });
         await page.getByRole("heading", { name: "Workspace unavailable", exact: true }).waitFor();
         const message = await page.locator("#root").innerText();
-        assert.match(message, /startup script or one of its dependencies/i);
+        assert.match(message, /could not load (?:a startup script or one of its dependencies|an application file)/i);
         assert.match(message, /application operator/i);
         assert.doesNotMatch(message, /Loading…/);
-        assert.match(message, /HTTP 403|browser did not provide.*HTTP status/i);
-        if (production) assert.ok(message.includes(new URL(url).pathname));
+        if (production) {
+          assert.match(message, /HTTP 403|browser did not provide.*HTTP status/i);
+          assert.ok(message.includes(new URL(url).pathname));
+        }
         await page.unroute(url);
         await page.getByRole("button", { name: "Reload page", exact: true }).click();
         await page.getByRole("textbox", { name: "Use a credential", exact: true }).waitFor();

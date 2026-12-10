@@ -38,6 +38,11 @@ export default {
     generateBundle() {
       this.emitFile({
         type: "asset",
+        fileName: "src/theme.js",
+        source: readFileSync(new URL("./src/theme.js", import.meta.url), "utf8")
+      });
+      this.emitFile({
+        type: "asset",
         fileName: "src/startup-guard.js",
         source: readFileSync(new URL("./src/startup-guard.js", import.meta.url), "utf8")
       });
@@ -79,6 +84,7 @@ export default {
       : {})
   },
   test: {
+    setupFiles: ["tests/unit/setup-theme.ts"],
     // Repo-checks are filesystem/shape tests. Browser-like unit tests should
     // opt into jsdom at the test file boundary instead of making DOM globals
     // available to every test lane.

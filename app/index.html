@@ -3,6 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script src="/src/startup-guard.js"></script>
+    <script src="/src/theme.js"></script>
     <meta name="description" content="Molecular debugger brings computational NMR analysis services together to predict NMR features, explore candidate molecular structures, and review results." />
     <meta itemprop="name" content="Molecular debugger" />
     <link itemprop="url" href="https://nmr.dapp32.com/" />
@@ -17,11 +19,11 @@
     <link rel="api-catalog" href="/.well-known/api-catalog" />
     <!-- @messageContext Browser document title before application code has loaded. -->
     <title>Molecular debugger | Computational NMR analysis</title>
-    <script src="/src/startup-guard.js"></script>
   </head>
   <body>
     <div id="root">
       <main class="startup-status startup-loading">
+        <!-- @messageContext Navigation from the loading shell, including when application scripts are unavailable. -->
         <nav class="page-navigation" aria-label="Related pages">
           <p><a href="/about">About Molecular debugger</a></p>
           <p><a href="/providers">Explore analysis providers</a></p>

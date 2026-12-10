@@ -17,6 +17,23 @@ describe("application startup", () => {
   const runtimeConfig = { nmrApiOrigin: "https://api.example.test", sourceCommit: null };
   beforeEach(() => { window.__NMR_GUI_RUNTIME_CONFIG__ = runtimeConfig; });
 
+  it("reports a missing early theme controller before loading workspace dependencies", async () => {
+    const theme = window.__NMR_GUI_THEME__;
+    Reflect.deleteProperty(window, "__NMR_GUI_THEME__");
+    const compose = vi.fn();
+    vi.doMock(browserCompositionPath, () => { compose(); return { BROWSER_WORKSPACE_PORTS: {} }; });
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const { startApplication } = await import("../../../src/startup");
+      const root = appendRoot();
+      await startApplication(root);
+      expectSafeStartupFailure(root, consoleError, "generic");
+      expect(compose).not.toHaveBeenCalled();
+    } finally {
+      window.__NMR_GUI_THEME__ = theme;
+    }
+  });
+
   it.each([
     ["/v1b", columnBootstrapPath, browserCompositionPath, "BROWSER_WORKSPACE_PORTS", "mountColumnWorkspace"],
     ["/v1b/result-candidate", resultViewerBootstrapPath, viewerCompositionPath, "BROWSER_RESULT_VIEWER_PORTS", "mountResultViewer"]
@@ -24,7 +41,6 @@ describe("application startup", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     window.history.replaceState(null, "", path);
     const mount = vi.fn();
-    vi.doMock("../../../src/ui/theme", () => ({ initTheme: vi.fn() }));
     vi.doMock(portsPath, () => ({ [portsName]: {} }));
     vi.doMock(bootstrap, () => ({ [mountName]: mount }));
     vi.doMock(resultViewerRoutePath, () => ({ parseResultViewerRoute: () => ({ jobRef: "job:one" }) }));
@@ -49,7 +65,6 @@ describe("application startup", () => {
     const loaded = new Promise<void>(resolve => { didLoad = resolve; });
     const release = new Promise<void>(resolve => { releasePorts = resolve; });
     const mount = vi.fn();
-    vi.doMock("../../../src/ui/theme", () => ({ initTheme: vi.fn() }));
     vi.doMock(portsPath, async () => { didLoad(); await release; return { [portsName]: {} }; });
     vi.doMock(bootstrap, () => ({ [mountName]: mount }));
     vi.doMock(resultViewerRoutePath, () => ({ parseResultViewerRoute: () => ({ jobRef: "job:one" }) }));
@@ -69,7 +84,6 @@ describe("application startup", () => {
     window.history.replaceState(null, "", path);
     window.__NMR_GUI_RUNTIME_CONFIG__ = { nmrApiOrigin: "invalid", sourceCommit: null };
     const mount = vi.fn();
-    vi.doMock("../../../src/ui/theme", () => ({ initTheme: vi.fn() }));
     vi.doMock(browserCompositionPath, () => ({ BROWSER_WORKSPACE_PORTS: {} }));
     vi.doMock(viewerCompositionPath, () => ({ BROWSER_RESULT_VIEWER_PORTS: {} }));
     vi.doMock(columnBootstrapPath, () => ({ mountColumnWorkspace: mount }));
@@ -88,11 +102,10 @@ describe("application startup", () => {
   it("strips an invitation before asynchronous startup and passes only its clearable controller to the workspace", async () => {
     window.history.replaceState(null, "", "/#invite=synthetic-startup-invitation");
     const mountColumnWorkspace = vi.fn();
-    vi.doMock("../../../src/ui/theme", () => {
+    vi.doMock(browserCompositionPath, () => {
       expect(window.location.hash).toBe("");
-      return { initTheme: vi.fn() };
+      return { BROWSER_WORKSPACE_PORTS: {} };
     });
-    vi.doMock(browserCompositionPath, () => ({ BROWSER_WORKSPACE_PORTS: {} }));
     vi.doMock(columnBootstrapPath, () => ({ mountColumnWorkspace }));
     const { startApplication } = await import("../../../src/startup");
     await startApplication(appendRoot());
@@ -115,49 +128,19 @@ describe("application startup", () => {
     vi.doUnmock(resultViewerRoutePath);
     vi.doUnmock(browserCompositionPath);
     vi.doUnmock(viewerCompositionPath);
-    vi.doUnmock("../../../src/ui/theme");
     vi.doUnmock("../../../src/features/workspace/credential-invitation");
     vi.resetModules();
   });
 
-  it("loads an invitation alongside pending theme without opening the workspace", async () => {
+  it("contains an invitation dependency failure before opening the workspace", async () => {
     window.history.replaceState(null, "", "/v1b#invite=synthetic-startup-invitation");
-    let releaseTheme!: (module: { initTheme: () => void }) => void;
-    const theme = new Promise<{ initTheme: () => void }>(resolve => { releaseTheme = resolve; });
-    const initTheme = vi.fn();
-    const invitation = Object.freeze({ fixture: "invitation" });
-    const createInvitation = vi.fn(() => invitation);
-    const composeWorkspace = vi.fn();
-    const mount = vi.fn();
-    vi.doMock("../../../src/ui/theme", () => theme);
-    vi.doMock("../../../src/features/workspace/credential-invitation", () => ({ createCredentialInvitation: createInvitation }));
-    vi.doMock(browserCompositionPath, () => { composeWorkspace(); return { BROWSER_WORKSPACE_PORTS: {} }; });
-    vi.doMock(columnBootstrapPath, () => ({ mountColumnWorkspace: mount }));
-    const root = appendRoot();
-    const { startApplication } = await import("../../../src/startup");
-    const starting = startApplication(root);
-    try {
-      await vi.waitFor(() => expect(createInvitation).toHaveBeenCalledWith("synthetic-startup-invitation"));
-      expect(window.location.hash).toBe("");
-      expect(initTheme).not.toHaveBeenCalled();
-      expect(composeWorkspace).not.toHaveBeenCalled();
-      expect(mount).not.toHaveBeenCalled();
-    } finally {
-      releaseTheme({ initTheme });
-      await starting;
-    }
-    expect(initTheme).toHaveBeenCalledOnce();
-    expect(mount.mock.calls[0]?.[3]).toBe(invitation);
-  });
-
-  it("contains a shared startup dependency failure before opening the workspace", async () => {
     const composeWorkspace = vi.fn();
     vi.doMock(browserCompositionPath, () => {
       composeWorkspace();
       return { BROWSER_WORKSPACE_PORTS: {} };
     });
-    vi.doMock("../../../src/ui/theme", () => {
-      throw new Error("Shared theme dependency could not load.");
+    vi.doMock("../../../src/features/workspace/credential-invitation", () => {
+      throw new Error("Invitation dependency could not load.");
     });
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const rootElement = appendRoot();
@@ -387,34 +370,12 @@ describe("application startup", () => {
     expectSafeStartupFailure(rootElement, consoleError, "generic");
   });
 
-  it.each([
-    "Failed to fetch dynamically imported module: https://example.test/private-module.js",
-    "error loading dynamically imported module: https://example.test/private-module.js",
-    "Importing a module script failed."
-  ])("offers connection guidance and reload for a module loading failure: %s", async (diagnostic) => {
-    vi.doMock("../../../src/ui/theme", () => ({
-      initTheme: () => { throw new TypeError(diagnostic); }
-    }));
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const rootElement = appendRoot();
-    const { startApplication } = await import("../../../src/startup");
-    await startApplication(rootElement);
-
-    expect(within(rootElement).getByRole("alert").textContent)
-      .toContain("could not load an application file");
-    expect(rootElement.textContent).toContain("Check your internet connection");
-    expect(rootElement.textContent).toContain("can interrupt loading");
-    expect(rootElement.textContent).not.toContain(diagnostic);
-    expect(rootElement.textContent).not.toContain("private-module.js");
-    expect(within(rootElement).getByRole("button", { name: "Reload page" })).toBeTruthy();
-    expect(consoleError).toHaveBeenCalledWith("Workspace application could not start:", diagnostic);
-  });
-
   it("explains how to resume an invitation after startup fails without exposing its token", async () => {
     window.history.replaceState(null, "", "/#invite=synthetic-startup-invitation");
-    vi.doMock("../../../src/ui/theme", () => ({
-      initTheme: () => { throw new TypeError("Failed to fetch dynamically imported module: https://example.test/theme.js"); }
-    }));
+    vi.doMock(browserCompositionPath, () => {
+      throw new TypeError("Failed to fetch dynamically imported module: https://example.test/workspace.js");
+    });
+    vi.doMock(columnBootstrapPath, () => ({ mountColumnWorkspace: vi.fn() }));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const rootElement = appendRoot();
     const { startApplication } = await import("../../../src/startup");

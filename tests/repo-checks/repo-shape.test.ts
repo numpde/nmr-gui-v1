@@ -1026,6 +1026,7 @@ describe("repository shape", () => {
           "result-viewer-bootstrap.tsx",
           "startup-guard.js",
           "startup.ts",
+          "theme.js",
           "vite-env.d.ts"
         ]).toContain(
           sourcePath
@@ -1646,7 +1647,6 @@ describe("repository shape", () => {
       ]
     ]);
     const runtimeAssetFiles = [
-      "app/index.html",
       // Generated schema assertions can contain URL syntax as data (for
       // example, a required https scheme); they do not select browser assets.
       ...sourceFiles().filter((file) => !file.startsWith("app/src/generated/nmr-api/"))

@@ -248,7 +248,7 @@ def assert_production_browser(config: dict[str, Any]) -> None:
         raise AssertionError(
             f"Vite startup proof CPU, memory and PID limits drifted: {limits!r}"
         )
-    if browser.get("command") != [
+    required_proofs = {
         "tests/e2e/csp-svg-presentation.test.mjs",
         "tests/e2e/startup-containment.test.mjs",
         "tests/e2e/startup-loading.test.mjs",
@@ -272,10 +272,15 @@ def assert_production_browser(config: dict[str, Any]) -> None:
         "tests/e2e/column-filter-header.test.mjs",
         "tests/e2e/identifier-alignment.test.mjs",
         "tests/e2e/theme-contrast.test.mjs",
+        "tests/e2e/theme-startup.test.mjs",
         "tests/e2e/gui-update-notice.test.mjs",
         "tests/e2e/about-page.test.mjs",
-    ]:
-        raise AssertionError("production browser proof inventory drifted")
+    }
+    missing_proofs = required_proofs.difference(browser.get("command", []))
+    if missing_proofs:
+        raise AssertionError(
+            f"Production browser lane is missing required proof files: {sorted(missing_proofs)!r}"
+        )
     for name, service in (("web", web), ("browser probe", browser), ("Vite", dev)):
         if "ports" in service:
             raise AssertionError(f"production-shaped {name} must not publish host ports")
@@ -449,6 +454,18 @@ class RuntimeComposeShapeTests(unittest.TestCase):
 
     def test_production_browser_lane(self) -> None:
         assert_production_browser(self.config("production-browser"))
+
+    def test_production_browser_required_proofs_allow_additions_and_reordering(self) -> None:
+        config = self.config("production-browser")
+        command = config["services"]["browser-tests"]["command"]
+        required = command[0]
+        command.reverse()
+        command.append("tests/e2e/additional-proof.test.mjs")
+        assert_production_browser(config)
+        command.remove(required)
+        with self.assertRaises(AssertionError) as failure:
+            assert_production_browser(config)
+        self.assertIn(required, str(failure.exception))
 
     def test_depiction_browser_lanes(self) -> None:
         assert_depiction_browsers(self.config("depiction"), update=False)

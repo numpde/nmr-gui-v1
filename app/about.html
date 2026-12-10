@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script src="/src/theme.js"></script>
     <meta
       name="description"
       content="Molecular debugger brings computational NMR analysis services together to predict NMR features, explore candidate molecular structures, and review results."
@@ -27,6 +28,7 @@
         you connect nuclear magnetic resonance (NMR) measurements with
         molecular structure.
       </p>
+      <!-- @messageContext Navigation from the public introduction into the workspace or method catalog. -->
       <nav class="page-navigation" aria-label="Related pages">
         <a href="/v1b">Open the workspace</a>
         <a href="/providers">Explore analysis providers</a>
@@ -67,6 +69,10 @@
       </section>
       <section aria-labelledby="access">
         <h2 id="access">Getting access</h2>
+        <!--
+          @displayWhen Readers need credentials or project access before submitting jobs.
+          @evidence This is the maintained access destination linked from the welcome; credential issuance and project membership are separate prerequisites.
+        -->
         <p>
           To submit jobs, you need a signing credential for this service and
           access to a project. Credentials are currently issued on request,

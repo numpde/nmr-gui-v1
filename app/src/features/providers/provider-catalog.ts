@@ -1,7 +1,4 @@
-import { initTheme } from "../../ui/theme";
 import { formatRelativeTime } from "../relative-time-format";
-
-initTheme();
 
 const updatedAt = document.querySelector<HTMLTimeElement>(".provider-updated time")!;
 const relativeUpdatedAt = document.querySelector<HTMLElement>(".provider-updated-relative")!;
