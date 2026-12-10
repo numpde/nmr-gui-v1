@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-10T18:04:00Z",
+  "updatedAt": "2026-12-10T19:33:15Z",
   "initialSource": {
     "repository": "nmr-provider-tools",
     "path": "notes/105_nmr_provider_candidates.html",
@@ -86,7 +86,7 @@
       "analysisKinds": [
         "Structure generation from molecular formula and ¹H + ¹³C peaks"
       ],
-      "description": "Atomic flow matching constructs candidate molecular structures from a molecular formula and ¹H/¹³C peak lists. Our integration accepts prose or formula/peaks JSON as job text; attachments are not read. The paper's LLM reasoning agent is not included in the released inference code.",
+      "description": "Atomic flow matching constructs candidate molecular structures from a molecular formula and ¹H/¹³C peak lists. Our integration is text-only. The paper's LLM reasoning agent is not included in the released inference code.",
       "links": [
         {
           "text": "Method",
@@ -112,7 +112,7 @@
         "Structure generation from molecular formula and ¹H or ¹H + ¹³C peaks",
         "NMR-property prediction from molecular structure and solvent (in development)"
       ],
-      "description": "E01/E02 propose ranked SMILES candidates from a molecular formula and unassigned ¹H or paired ¹H + ¹³C peak lists. G01 (in development) predicts atom-indexed ¹H/¹³C shifts, ¹H multiplicities and candidate J values from SMILES and one supported solvent shared by both nuclei. It uses the molecular graph without conformer generation or averaging; J-coupling partners are not identified.",
+      "description": "Magnet-HF and Magnet-CHF generate ranked candidate molecular structures from a molecular formula and unassigned ¹H or paired ¹H/¹³C peak annotations, respectively. Magnet-Forward (in development) predicts atom-specific ¹H/¹³C chemical shifts, ¹H multiplicities and candidate coupling constants from molecular structure and one shared solvent. It uses the molecular graph without conformer generation or averaging; coupling partners are not identified.",
       "links": [
         {
           "text": "Scientific code",
@@ -132,7 +132,7 @@
       "analysisKinds": [
         "Multiplet detection and characterization from a dense ¹H spectrum"
       ],
-      "description": "Deformable DETR predicts multiplet chemical shifts, largest J couplings, proton counts and line widths. Our integration analyzes one requested region from an uploaded dense, phased, real-absorption ¹H spectrum, using a specified center or ppm bounds and an explicit or source-metadata spectrometer frequency. Submit a separate job for each region. It does not generate molecular structures.",
+      "description": "Deformable DETR predicts multiplet chemical shifts, largest J couplings, proton counts and line widths from dense, phased, real-absorption ¹H spectrum regions. It does not generate molecular structures.",
       "links": [
         {
           "text": "Method",
