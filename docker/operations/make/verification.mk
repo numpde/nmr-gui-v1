@@ -113,6 +113,7 @@ tests/repo-checks: guard-reviewed-top-level runtime/compose/check api-contract/c
 	@bash tests/integration/test-host-tools-bootstrap.sh
 	# Recursive Make endpoint pinning belongs to the host operator preflights.
 	python3 -I -B tests/integration/local_docker_lock.py -v
+	python3 -I -B tests/integration/rehearsal_preflight.py -v
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/repo-checks)
 
 messages/inventory: guard-npm-deps-build-fingerprint-valid

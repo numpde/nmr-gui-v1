@@ -163,10 +163,6 @@ cleanup() {
     exit "$body_status"
   fi
 }
-trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-
 # The rehearsal stages synthetic contract pins only inside its private clone.
 # Operator checkouts and their optional API source remain unchanged.
 dirty="$(git status --porcelain --untracked-files=all)"
@@ -175,10 +171,28 @@ if [ -n "$dirty" ]; then
   exit 2
 fi
 run_make guard-host-output-tools
+
+cleanup_workspace() {
+  status="$?"
+  trap - EXIT
+  trap '' INT TERM
+  if [ -n "$rehearsal_workspace" ] && ! rm -rf "$rehearsal_workspace"; then
+    printf '%s\n' "Runtime rehearsal workspace cleanup failed: $rehearsal_workspace" >&2
+    if [ "$status" -eq 0 ]; then status=1; fi
+  fi
+  exit "$status"
+}
+
+# Before the private checkout exists, only its temporary files belong to us.
+# Runtime cleanup here could signal a service supervised by the operator checkout.
+trap cleanup_workspace EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 rehearsal_workspace="$(trap '' INT TERM; mktemp -d)"
 git clone --quiet --no-hardlinks --no-recurse-submodules "$repo_root" "$rehearsal_workspace/gui"
 repo_root="$rehearsal_workspace/gui"
 cd "$repo_root"
+trap cleanup EXIT
 # Contract generation accepts a plain directory, independently of API source.
 api_repo="$rehearsal_workspace/contracts"
 mkdir -p "$api_repo/public/openapi" "$api_repo/security/user_private_signing_schema"
