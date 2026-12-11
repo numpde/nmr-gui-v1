@@ -1,4 +1,4 @@
-import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
+import { openRenderedPage, seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { assertForegroundContrast } from "./foreground-contrast.mjs";
@@ -27,8 +27,7 @@ for (const browserType of workspaceBrowsers) {
       await seedRecentlySeenWelcome(page);
       const pageErrors = [];
       page.on("pageerror", error => pageErrors.push(error.message));
-      await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
-      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
+      await openRenderedPage(page, "http://127.0.0.1:5177/v1b");
       await page.evaluate(async () => {
         const fixture = await import("/tests/e2e/fixtures/member-navigation.tsx");
         fixture.show();

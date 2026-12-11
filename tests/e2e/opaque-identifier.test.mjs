@@ -1,4 +1,4 @@
-import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
+import { openRenderedPage, seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
@@ -12,8 +12,7 @@ for (const browserType of workspaceBrowsers) {
       await seedRecentlySeenWelcome(page);
       page.setDefaultTimeout(5000);
       page.setDefaultNavigationTimeout(15000);
-      await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
-      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
+      await openRenderedPage(page, "http://127.0.0.1:5177/v1b");
       await page.evaluate(async () => { window.identifiers = await import("/tests/e2e/fixtures/opaque-identifier.tsx"); });
       await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true,
         value: { writeText: async text => { window.copiedValue = text; } } }));
@@ -187,8 +186,7 @@ for (const browserType of workspaceBrowsers) {
       const page = await browser.newPage({ viewport: { width: 1200, height: 1000 }, hasTouch: true });
       await seedRecentlySeenWelcome(page);
       page.setDefaultTimeout(5000);
-      await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle", timeout: 15000 });
-      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
+      await openRenderedPage(page, "http://127.0.0.1:5177/v1b", { timeout: 15000 });
       await page.evaluate(async () => { window.identifiers = await import("/tests/e2e/fixtures/opaque-identifier.tsx"); });
       const show = async (value, width = 240, font = "Arial, sans-serif", hidden = false) => {
         await page.evaluate(args => window.identifiers.show(...args), [value, "always", width, font, hidden]);

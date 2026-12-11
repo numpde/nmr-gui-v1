@@ -1,4 +1,4 @@
-import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
+import { openRenderedPage, seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import test from "node:test";
@@ -17,7 +17,7 @@ test(`${browserType.name()}: numeric preferences retain dragging across rendered
     await seedRecentlySeenWelcome(page);
     page.setDefaultTimeout(5_000);
     await page.route("https://api.example.test:8443/**", route => route.abort());
-    await page.goto(COLUMN_WORKSPACE_URL, { waitUntil: "networkidle" });
+    await openRenderedPage(page, COLUMN_WORKSPACE_URL);
     const { privateKey, publicKey } = generateKeyPairSync("ed25519");
     await page.getByRole("textbox", { name: "Use a credential", exact: true }).fill(JSON.stringify({
       schema_id: "nmr.user.private_signing_credential.v2", algorithm: "ed25519",
@@ -83,7 +83,7 @@ test(`${browserType.name()}: column workspace keeps stable column and action lay
   try {
     const page = await browser.newPage({ viewport: { width: 700, height: 700 } });
     await seedRecentlySeenWelcome(page);
-    await page.goto(COLUMN_WORKSPACE_URL, { waitUntil: "networkidle" });
+    await openRenderedPage(page, COLUMN_WORKSPACE_URL);
 
     const columns = page.locator("[data-workspace-column]");
     await columns.first().waitFor();

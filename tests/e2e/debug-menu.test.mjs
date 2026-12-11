@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
+import { openRenderedPage, seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
 import { assertSymbolAligned } from "./symbol-alignment.mjs";
 
@@ -11,8 +11,7 @@ for (const browserType of workspaceBrowsers) {
       const page = await browser.newPage();
       page.setDefaultTimeout(5000);
       await seedRecentlySeenWelcome(page);
-      await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle", timeout: 15000 });
-      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
+      await openRenderedPage(page, "http://127.0.0.1:5177/v1b", { timeout: 15000 });
       const debug = page.getByRole("button", { name: "Debug tools" });
       assert.equal(await debug.count(), 0);
       await page.keyboard.down("ShiftLeft");
@@ -58,8 +57,7 @@ for (const browserType of workspaceBrowsers) {
       const page = await browser.newPage();
       page.setDefaultTimeout(5000);
       await seedRecentlySeenWelcome(page);
-      await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle", timeout: 15000 });
-      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
+      await openRenderedPage(page, "http://127.0.0.1:5177/v1b", { timeout: 15000 });
       const debug = page.getByRole("button", { name: "Debug tools" });
       assert.equal(await debug.count(), 0);
       await page.keyboard.press("Control+Alt+Shift+KeyD");

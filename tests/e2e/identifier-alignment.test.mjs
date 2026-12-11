@@ -1,4 +1,4 @@
-import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
+import { openRenderedPage, seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PNG } from "pngjs";
@@ -150,8 +150,7 @@ for (const browserType of workspaceBrowsers) {
       const page = await browser.newPage({ viewport: { width: 1100, height: 1000 }, deviceScaleFactor: 1 });
       await seedRecentlySeenWelcome(page);
       page.setDefaultTimeout(5000);
-      await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle", timeout: 15000 });
-      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
+      await openRenderedPage(page, "http://127.0.0.1:5177/v1b", { timeout: 15000 });
       await page.evaluate(async () => { window.identifiers = await import("/tests/e2e/fixtures/opaque-identifier.tsx"); });
       for (const font of ["system-ui, sans-serif", "Arial, sans-serif", "Georgia, serif"]) {
         for (const { width, textScale } of [{ width: 520, textScale: 1 }, { width: 320, textScale: 1 },

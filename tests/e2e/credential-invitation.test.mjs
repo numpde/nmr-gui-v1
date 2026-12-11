@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import test from "node:test";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
+import { waitForRenderedPage } from "./returning-visitor-fixture.mjs";
 
 const gui = "http://127.0.0.1:8080";
 const api = "https://api.example.test:8443";
@@ -217,6 +218,7 @@ for (const browserType of workspaceBrowsers) {
       assert.equal(requests.length, 3);
       assert.equal((await savedCredentials(page)).length, 2);
       await page.reload({ waitUntil: "networkidle" });
+      await waitForRenderedPage(page);
       assert.equal(await card.count(), 0);
       assert.equal((await savedCredentials(page)).length, 2);
     } finally { gate.resolve(); await browser.close(); }
@@ -234,6 +236,7 @@ for (const browserType of workspaceBrowsers) {
       await dismissWelcome(page);
       await card.waitFor();
       await page.reload({ waitUntil: "networkidle" });
+      await waitForRenderedPage(page);
       assert.equal(await card.count(), 0);
       await page.goto(`${gui}/#invite=${token}`, { waitUntil: "networkidle" });
       await card.getByRole("button", { name: "Dismiss invitation" }).click();
@@ -300,7 +303,8 @@ for (const browserType of workspaceBrowsers) {
         }, { legacy, modern, previousVersion, api });
         await page.goto(`${gui}/v1b`, { waitUntil: "networkidle" });
         await dismissWelcome(page);
-        await page.getByRole("button", { name: "Show projects for principal:user:legacy", exact: true }).waitFor();
+        const restoredCredential = page.getByRole("button", { name: "Show projects for principal:user:legacy", exact: true });
+        await restoredCredential.waitFor();
         const after = await page.evaluate(async () => {
           const db = await new Promise(resolve => { const r = indexedDB.open("nmr-gui-v1"); r.onsuccess = () => resolve(r.result); });
           const envelope = await new Promise(resolve => {
@@ -316,6 +320,7 @@ for (const browserType of workspaceBrowsers) {
         assert.equal(after.extractable, false);
         assert.deepEqual(after.ids.sort(), (previousVersion === 5 ? [legacy.credential_ref, modern.credential_ref] : [legacy.credential_ref]).sort());
         await page.reload({ waitUntil: "networkidle" });
+        await restoredCredential.waitFor();
         assert.equal((await savedCredentials(page)).length, previousVersion === 5 ? 2 : 1);
       } finally { await browser.close(); }
     });

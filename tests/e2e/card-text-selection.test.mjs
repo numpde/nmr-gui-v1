@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
+import { openRenderedPage, seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
 
 const value = `execution_attempt:${"Wi1m".repeat(20)}36b6`;
@@ -13,8 +13,7 @@ for (const browserType of workspaceBrowsers) {
       page.setDefaultTimeout(5000);
       page.setDefaultNavigationTimeout(15000);
       await seedRecentlySeenWelcome(page);
-      await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
-      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
+      await openRenderedPage(page, "http://127.0.0.1:5177/v1b");
       await page.evaluate(async () => {
         window.identifiers = await import("/tests/e2e/fixtures/opaque-identifier.tsx");
         Object.defineProperty(navigator, "clipboard", { configurable: true,

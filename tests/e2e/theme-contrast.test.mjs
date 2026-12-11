@@ -1,4 +1,4 @@
-import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
+import { openRenderedPage, seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
@@ -29,8 +29,9 @@ for (const browserType of workspaceBrowsers) {
         const route = pageKind === "result"
           ? `/v1b/jobs/job:theme/analysis-results/analysis_result:sha256:${"a".repeat(64)}#credential=credential:user:key:v1:a5de15fa1535a8525d72d9264759d8dc7aeba0d64454cd20ab0152c66294ef71`
           : "/v1b";
-        await page.goto(`http://127.0.0.1:5177${route}`, { waitUntil: "networkidle" });
-        await page.getByRole("main", { name: pageKind === "result" ? "Result" : "Workspace", exact: true }).waitFor();
+        await openRenderedPage(page, `http://127.0.0.1:5177${route}`, {
+          view: pageKind === "result" ? "Result" : "Workspace"
+        });
         await page.evaluate(async kind => { const fixture = await import("/tests/e2e/fixtures/theme-contrast.tsx"); await fixture.show(kind); }, pageKind);
         await page.getByRole(pageKind === "result" ? "heading" : "list", { name: pageKind === "result" ? "Result content" : "Selected uploads", exact: true }).waitFor();
         for (const theme of ["light", "dark"]) {

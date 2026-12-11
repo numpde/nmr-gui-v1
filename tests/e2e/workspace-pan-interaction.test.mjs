@@ -1,4 +1,4 @@
-import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
+import { openRenderedPage, seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -13,7 +13,7 @@ test("workspace separates native selection, mouse panning, and touch scrolling",
   try {
     const page = await browser.newPage({ viewport: { width: 700, height: 700 } });
     await seedRecentlySeenWelcome(page);
-    await page.goto(COLUMN_WORKSPACE_URL, { waitUntil: "networkidle" });
+    await openRenderedPage(page, COLUMN_WORKSPACE_URL);
 
     const setup = await page.evaluate(() => {
       const background = document.querySelector(
@@ -116,7 +116,7 @@ test("workspace separates native selection, mouse panning, and touch scrolling",
     });
     const touchPage = await touchContext.newPage();
     await seedRecentlySeenWelcome(touchPage);
-    await touchPage.goto(COLUMN_WORKSPACE_URL, { waitUntil: "networkidle" });
+    await openRenderedPage(touchPage, COLUMN_WORKSPACE_URL);
     const touchStart = await touchPage.evaluate(() => {
       const background = document.querySelector(
         ".column-workspace__content[data-horizontal-pan-background]"
@@ -193,7 +193,7 @@ test("mirrored scrollbar gutter pans while the native scrollbar retains its drag
   try {
     const page = await browser.newPage({ viewport: { width: 700, height: 700 } });
     await seedRecentlySeenWelcome(page);
-    await page.goto(COLUMN_WORKSPACE_URL, { waitUntil: "networkidle" });
+    await openRenderedPage(page, COLUMN_WORKSPACE_URL);
     const gutters = await page.evaluate(() => {
       const viewport = document.querySelector(".column-workspace-viewport");
       viewport.scrollLeft = 0;

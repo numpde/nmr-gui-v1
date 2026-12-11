@@ -1,4 +1,4 @@
-import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
+import { openRenderedPage, seedRecentlySeenWelcome, waitForRenderedPage } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import test from "node:test";
@@ -89,20 +89,21 @@ for (const browserType of workspaceBrowsers) {
       current = { ...loaded, sourceCommit: "c".repeat(40) };
       await page.evaluate(() => { window.dispatchEvent(new Event("focus")); window.dispatchEvent(new Event("online")); });
       await page.reload({ waitUntil: "networkidle" });
+      await waitForRenderedPage(page);
       assert.equal(await info.count(), 0);
-      await page.goto(`${origin}${viewerPath}`, { waitUntil: "networkidle" });
+      await openRenderedPage(page, `${origin}${viewerPath}`, { view: "Result" });
       assert.equal(await info.count(), 0);
       assert.deepEqual(errors, []);
 
       // Other tabs share the allowance; a fresh browser session does not.
       const freshPage = await context.newPage();
-      await freshPage.goto(`${origin}${viewerPath}`, { waitUntil: "networkidle" });
+      await openRenderedPage(freshPage, `${origin}${viewerPath}`, { view: "Result" });
       assert.equal(await freshPage.locator('[data-tone="info"]').count(), 0);
       const newSession = await browser.newContext();
       await installDeploymentSignal(newSession, () => current);
       await rememberViewerUser(newSession);
       const newPage = await newSession.newPage();
-      await newPage.goto(`${origin}${viewerPath}`, { waitUntil: "networkidle" });
+      await openRenderedPage(newPage, `${origin}${viewerPath}`, { view: "Result" });
       await newPage.locator('[data-tone="info"]').waitFor();
     } finally { await browser.close(); }
   });
@@ -127,7 +128,7 @@ for (const browserType of workspaceBrowsers) {
         });
       });
       const pages = await Promise.all([context.newPage(), context.newPage()]);
-      await Promise.all(pages.map(page => page.goto(`${origin}${viewerPath}`, { waitUntil: "networkidle" })));
+      await Promise.all(pages.map(page => openRenderedPage(page, `${origin}${viewerPath}`, { view: "Result" })));
       current = { ...loaded, sourceCommit: "b".repeat(40) };
       const checked = Promise.all(pages.map(page => page.waitForResponse(`${origin}/runtime-config.json`)));
       await Promise.all(pages.map(page => page.evaluate(() => window.dispatchEvent(new Event("focus")))));

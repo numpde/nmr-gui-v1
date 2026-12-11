@@ -1,4 +1,4 @@
-import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
+import { openRenderedPage, seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
@@ -24,8 +24,7 @@ for (const browserType of workspaceBrowsers) {
     try {
       const page = await browser.newPage({ viewport: { width: 390, height: 320 } });
       await seedRecentlySeenWelcome(page);
-      await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
-      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
+      await openRenderedPage(page, "http://127.0.0.1:5177/v1b");
       for (const kind of ["empty", "loading", "unknown"]) {
         await page.evaluate(async kind => {
           const fixture = await import("/tests/e2e/fixtures/layout-containment.tsx");
@@ -54,7 +53,7 @@ for (const browserType of workspaceBrowsers) {
     try {
       const page = await browser.newPage();
       await seedRecentlySeenWelcome(page);
-      await page.goto(`${origin}/v1b`, { waitUntil: "networkidle" });
+      await openRenderedPage(page, `${origin}/v1b`);
       const columns = page.locator("[data-workspace-column]");
       await columns.first().waitFor();
       for (const viewport of [{ width: 320, height: 320 }, { width: 700, height: 320 }, { width: 1280, height: 720 }]) {
@@ -93,8 +92,7 @@ for (const browserType of workspaceBrowsers) {
     try {
       const page = await browser.newPage({ viewport: { width: 320, height: 260 } });
       await seedRecentlySeenWelcome(page);
-      await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
-      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
+      await openRenderedPage(page, "http://127.0.0.1:5177/v1b");
       for (const direction of ["ltr", "rtl"]) {
         await page.evaluate(direction => { document.documentElement.dir = direction; }, direction);
         for (const placement of ["top-left", "bottom-right"]) {
@@ -147,8 +145,7 @@ for (const browserType of workspaceBrowsers) {
     try {
       const page = await browser.newPage({ viewport: { width: 320, height: 260 } });
       await seedRecentlySeenWelcome(page);
-      await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
-      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
+      await openRenderedPage(page, "http://127.0.0.1:5177/v1b");
       await page.evaluate(async () => {
         const fixture = await import("/tests/e2e/fixtures/layout-containment.tsx");
         fixture.showMovingHelp();
@@ -196,7 +193,7 @@ for (const browserType of workspaceBrowsers) {
       const page = await browser.newPage({ viewport: { width: 700, height: 320 } });
       await seedRecentlySeenWelcome(page);
       for (const url of [`${origin}/v1b`, "http://127.0.0.1:5177/v1b"]) {
-        await page.goto(url, { waitUntil: "networkidle" });
+        await openRenderedPage(page, url);
         const trigger = page.locator(".column-information__trigger").first();
         const tooltip = page.locator(`[id="${await trigger.getAttribute("aria-describedby")}"]`);
         const viewport = page.locator(".column-workspace-viewport");
@@ -246,8 +243,7 @@ for (const browserType of workspaceBrowsers) {
     try {
       const page = await browser.newPage({ viewport: { width: 700, height: 500 } });
       await seedRecentlySeenWelcome(page);
-      await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
-      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
+      await openRenderedPage(page, "http://127.0.0.1:5177/v1b");
       for (const direction of ["ltr", "rtl"]) {
         for (const linked of [false, true]) {
           await page.evaluate(async ({ direction, linked }) => {
@@ -320,8 +316,11 @@ for (const browserType of workspaceBrowsers) {
     try {
       const page = await browser.newPage();
       await seedRecentlySeenWelcome(page);
-      for (const path of ["/v1a", "/v1b", viewer, "/about.html"]) {
-        await page.goto(`${origin}${path}`, { waitUntil: "networkidle" });
+      for (const [path, view] of [
+        ["/v1a", "Workspace v1a is deprecated"], ["/v1b", "Workspace"],
+        [viewer, "Result"], ["/about.html", ""]
+      ]) {
+        await openRenderedPage(page, `${origin}${path}`, { view });
         await page.evaluate(() => {
           document.documentElement.style.scrollbarGutter = "stable";
           const tallContent = document.createElement("div");

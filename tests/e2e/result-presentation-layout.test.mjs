@@ -1,4 +1,4 @@
-import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
+import { openRenderedPage, seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -16,8 +16,7 @@ for (const browserType of [chromium, firefox]) {
     try {
       const page = await browser.newPage();
       await seedRecentlySeenWelcome(page);
-      await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "domcontentloaded" });
-      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
+      await openRenderedPage(page, "http://127.0.0.1:5177/v1b");
       const expected = await page.evaluate(async () => {
         const gallery = await import("/tests/e2e/fixtures/icon-gallery.tsx");
         return gallery.show();
@@ -79,7 +78,7 @@ test("browser tools adapt to their containing width", {
   try {
     const page = await browser.newPage({ viewport: { width: 1000, height: 844 } });
     await seedRecentlySeenWelcome(page);
-    await page.goto(RESULT_VIEWER_URL, { waitUntil: "networkidle" });
+    await openRenderedPage(page, RESULT_VIEWER_URL, { view: "Result" });
 
     const layout = await page.evaluate(() => {
       function measureBrowserToolsLayout({

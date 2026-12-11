@@ -1,4 +1,4 @@
-import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
+import { openRenderedPage, seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
@@ -6,8 +6,7 @@ import { workspaceBrowsers } from "./workspace-browsers.mjs";
 async function openSubmission(browser, viewport) {
   const page = await browser.newPage({ viewport });
   await seedRecentlySeenWelcome(page);
-  await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
-  await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
+  await openRenderedPage(page, "http://127.0.0.1:5177/v1b");
   await page.evaluate(async () => {
     window.trayOverlap = await import("/tests/e2e/fixtures/tray-overlap.tsx");
     window.trayOverlap.show();
@@ -39,8 +38,7 @@ for (const browserType of workspaceBrowsers) {
       const page = await browser.newPage({ viewport: { width: 700, height: 390 } });
       page.setDefaultTimeout(5000);
       await seedRecentlySeenWelcome(page);
-      await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
-      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
+      await openRenderedPage(page, "http://127.0.0.1:5177/v1b");
       await page.evaluate(async () => {
         window.trayOverlap = await import("/tests/e2e/fixtures/tray-overlap.tsx");
         window.trayOverlap.showCardOverlap();

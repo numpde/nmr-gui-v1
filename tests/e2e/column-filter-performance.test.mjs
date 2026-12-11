@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { chromium } from "playwright";
-import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
+import { openRenderedPage, seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 
 // Use the same rendered card workload in both directions in the existing
 // browser lane; jsdom cannot expose synchronous layout costs.
@@ -10,8 +10,7 @@ test("generic column filter restores 60 identifier-rich cards without fitting th
   try {
     const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
     await seedRecentlySeenWelcome(page);
-    await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
-    await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
+    await openRenderedPage(page, "http://127.0.0.1:5177/v1b");
     await page.evaluate(async () => {
       const fixture = await import("/tests/e2e/fixtures/opaque-identifier.tsx");
       fixture.showFilteredCollection(60);

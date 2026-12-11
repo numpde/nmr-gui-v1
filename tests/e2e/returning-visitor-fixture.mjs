@@ -8,3 +8,13 @@ export async function seedRecentlySeenWelcome(page) {
     }
   });
 }
+
+// Interactions and fixture replacement start after the application mounts.
+export async function openRenderedPage(page, url, { view = "Workspace", timeout } = {}) {
+  await page.goto(url, { waitUntil: "networkidle", timeout });
+  await waitForRenderedPage(page, view);
+}
+
+export async function waitForRenderedPage(page, view = "Workspace") {
+  await page.getByRole("main", { name: view, exact: true }).waitFor();
+}

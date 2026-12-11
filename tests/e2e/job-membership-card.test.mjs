@@ -1,4 +1,4 @@
-import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
+import { openRenderedPage, seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { assertSymbolAligned } from "./symbol-alignment.mjs";
@@ -12,8 +12,7 @@ for (const browserType of workspaceBrowsers) {
       await seedRecentlySeenWelcome(page);
       const errors = [];
       page.on("pageerror", error => errors.push(error.message));
-      await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
-      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
+      await openRenderedPage(page, "http://127.0.0.1:5177/v1b");
       await page.evaluate(async () => { window.membershipFixture = await import("/tests/e2e/fixtures/job-membership-card.tsx"); });
       const show = (noun, editing = true, disabled = false) => page.evaluate(args => window.membershipFixture.show(...args), [noun, editing, disabled]);
       for (const noun of ["provider", "upload"]) {
