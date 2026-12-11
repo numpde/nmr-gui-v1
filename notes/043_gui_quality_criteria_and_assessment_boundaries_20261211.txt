@@ -218,10 +218,10 @@ typechecking and all 15 focused filter unit tests pass. The independent diff
 audit found only the intended shared CSS rule and no whitespace errors.
 
 Adjacent investigation confirmed the same 3.62:1 dark placeholder contrast on
-the existing Formula/SMILES result filter. A proposal to own placeholder color
-in shared input/textarea defaults is pending user discussion. The repaired
-ColumnFilter score does not establish that all field placeholders pass. The
-reviewer reassessed broader C3 at 6/10 while this second defect remains open;
+the existing Formula/SMILES result filter. At that point the proposal to own
+placeholder color in shared input/textarea defaults awaited user discussion.
+The repaired ColumnFilter score did not establish that all field placeholders
+passed. The reviewer reassessed broader C3 at 6/10 while this defect was open;
 the previous 8/10 is retained as the completed filter-repair slice assessment.
 
 CI repair 5b13a0f6 preserves first-paint coverage while expecting the deliberate
@@ -230,8 +230,8 @@ denied and application scripts held. Identifier preview checks now wait for the
 expected compacted value and measure from the stable outer owner, avoiding a
 code-node handle detached by visibility-driven fitting. All existing assertions
 remain. Sixteen actual component mounts covering combining marks, joined emoji,
-flags and skin-tone modifiers pass in Chromium. Firefox reproduction and the
-complete remote CI run remain pending.
+flags and skin-tone modifiers pass in Chromium. Subsequent local CI below
+confirms the formerly failing test passes in Firefox as well.
 
 Local evidence is ignored under .make/browser-review/round-01: interaction-live,
 interaction-edges, state-read-probe, layout-contrast-variants, filter-timings,
@@ -239,3 +239,48 @@ clipboard-diagnostic, filter-repair, and scientific source/export comparisons.
 Raw authenticated payloads/screenshots stay local. This round does not assess
 real assistive-technology use, announcements, browser zoom, other engines,
 physical devices, task discovery or representative scientists' usability.
+
+
+Shared placeholder follow-up and local CI — 2026-12-11
+------------------------------------------------------
+The user approved the broader repair. Commit e3401993 moves the hint-color rule
+to :where(input, textarea)::placeholder in base.css and removes the filter-only
+rule. Existing class-specific description and analysis-input overrides retain
+precedence. Actual source components in the reused Chromium page verify Jobs,
+Uploads, Formula/SMILES search, credential, description and analysis placeholders
+in both themes: 5.93–6.32:1 light and 6.16–10.30:1 dark. The formerly failing
+molecule filter measures 9.16:1 dark. Labels, placeholder wording and interaction
+are unchanged. The independent reviewer reassessed broader C3 at 8/10, moderate
+confidence; assistive technology, announcements and zoom remain unassessed.
+
+Regenerating molecule references changed no PNGs. Only the base stylesheet hash
+in the reference receipt changed. Shared-placeholder captures are ignored under
+.make/browser-review/round-01/shared-placeholder-repair.json and matching PNGs.
+
+Local CI exposed a rehearsal cleanup ownership defect: early preflight failure
+could signal a dev service supervised from the operator checkout. Commit
+2cf2f0bb runs preflights before arming cleanup, limits incomplete-clone cleanup
+to owned temporary files, and arms runtime cleanup only inside the private clone.
+Six host checks cover early failures, partial clones, private teardown, failure
+status and retained-path reporting. Three checks fail against the original script.
+A native dirty-source check also retains the exact running dev container and
+HTTP reachability. These Git-dependent checks belong to the host-operator stage,
+not the Python policy container, which has no Git executable.
+
+All four checked-in CI lanes now pass locally on Docker context nmr-app:
+* make tests: full typechecks, 3,054 unit tests, 162 JavaScript repository checks,
+  107 Python policy checks and the host-operator checks, including six new cases.
+* make web/test/runtime: passed.
+* make tests/browser: 435 browser tests and 41 depiction checks passed; both
+  Chromium and Firefox pass the identifier and themed-404 cases that failed CI.
+* make tests/integration-runtime: passed, including owned teardown.
+
+An overlapping unit rerun hit three timeouts. The source-identical standalone
+run passed all 3,054 tests with the original timeouts. Overlap is a plausible
+execution cause; this does not establish that UI behavior failed. Local CI
+evidence and earlier unsuccessful attempts remain under .make/local-ci-20261211.
+The tested tree before this result-note update is
+3d7114bb4cb0dad72b1c347d1fe34281903cb3e6; folding the unpublished test-wiring
+fixup preserved that entire tree. The signed-in review
+window remains open on the original workspace. Nothing was pushed or deployed.
+The manual desktop clipboard comparison remains unresolved.
