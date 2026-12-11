@@ -28,7 +28,7 @@ tests/host-tools: guard-host-output-tools
 
 guard-host-output-tools:
 	@test -x "$(HOST_TOOLS_PYTHON)" && \
-		"$(HOST_TOOLS_PYTHON)" -c 'import linux_idmap; from importlib.metadata import version; assert version("linux-idmap") == "0.3.0"' >/dev/null 2>&1 || { \
+		"$(HOST_TOOLS_PYTHON)" -c 'import linux_idmap; from importlib.metadata import version; assert version("linux-idmap") == "0.3.7"' >/dev/null 2>&1 || { \
 		printf '%s\n' 'Run make host-tools/prepare before writing host outputs.' >&2; exit 2; \
 	}
 
