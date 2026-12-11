@@ -15,7 +15,7 @@ if tool == "git":
         sys.exit(128)
     os.execv(os.environ["REHEARSAL_REAL_GIT"], ["git", *arguments])
 if tool == "rm" and not (
-    arguments[:1] == ["-rf"] and os.environ.get("REHEARSAL_FAIL_REMOVE")
+    os.environ.get("REHEARSAL_FAIL_REMOVE") and Path(arguments[-1]).is_dir()
 ):
     os.execv(os.environ["REHEARSAL_REAL_RM"], ["rm", *arguments])
 
@@ -24,10 +24,16 @@ with open(os.environ["REHEARSAL_CALL_LOG"], "a", encoding="utf8") as stream:
 
 if tool == "make":
     if "guard-host-output-tools" in arguments:
-        sys.exit(2 if os.environ.get("REHEARSAL_FAIL_HOST_TOOLS") else 0)
-    sys.exit(2 if os.environ.get("REHEARSAL_FAIL_DOWN") else 0)
+        sys.exit(int(os.environ.get("REHEARSAL_FAIL_HOST_TOOLS", "0")))
+    if any(argument.endswith("/down") for argument in arguments):
+        sys.exit(2 if os.environ.get("REHEARSAL_FAIL_DOWN") else 0)
+    raise SystemExit(f"Unexpected fixture Make invocation: {arguments}")
 if tool == "docker":
-    sys.exit(1 if arguments[:2] == ["network", "inspect"] else 0)
+    if arguments[:2] == ["network", "inspect"]:
+        sys.exit(1)
+    if arguments[:1] == ["ps"]:
+        sys.exit(0)
+    raise SystemExit(f"Unexpected fixture Docker invocation: {arguments}")
 if tool == "rm":
     sys.exit(1)
 raise SystemExit(f"Unexpected fixture tool: {tool}")

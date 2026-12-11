@@ -66,53 +66,60 @@ class RehearsalPreflightTests(unittest.TestCase):
             return []
         return [json.loads(line) for line in self.calls.read_text().splitlines()]
 
+    def runtime_calls(self) -> list[dict]:
+        return [call for call in self.recorded() if call["tool"] == "docker" or any(
+            argument.endswith(("/up", "/down")) for argument in call["args"])]
+
     def test_dirty_checkout_performs_no_runtime_or_daemon_operations(self) -> None:
-        (self.checkout / "uncommitted").touch()
+        dirty_file = self.checkout / "uncommitted-rehearsal-probe"
+        dirty_file.touch()
         result = self.run_rehearsal()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("requires a clean source checkout", result.stderr)
-        self.assertEqual(self.recorded(), [])
+        self.assertIn(dirty_file.name, result.stderr)
+        self.assertEqual(self.runtime_calls(), [])
 
     def test_host_tool_failure_only_runs_the_preflight(self) -> None:
-        result = self.run_rehearsal(REHEARSAL_FAIL_HOST_TOOLS="1")
-        self.assertNotEqual(result.returncode, 0)
-        calls = self.recorded()
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0]["tool"], "make")
-        self.assertIn("guard-host-output-tools", calls[0]["args"])
+        result = self.run_rehearsal(REHEARSAL_FAIL_HOST_TOOLS="23")
+        self.assertEqual(result.returncode, 23)
+        self.assertEqual(self.runtime_calls(), [])
+        self.assertEqual(list(self.scratch.iterdir()), [])
 
     def test_partial_clone_failure_only_cleans_its_files(self) -> None:
         result = self.run_rehearsal(REHEARSAL_FAIL_CLONE="1")
         self.assertEqual(result.returncode, 128)
-        self.assertEqual(len(self.recorded()), 1)
-        self.assertIn("guard-host-output-tools", self.recorded()[0]["args"])
+        self.assertEqual(self.runtime_calls(), [])
         self.assertEqual(list(self.scratch.iterdir()), [])
 
-    def test_post_clone_failure_cleans_only_the_private_runtime_scope(self) -> None:
+    def test_post_clone_failure_cleans_its_checkout_without_mutating_operator_source(self) -> None:
         result = self.run_rehearsal()
         self.assertNotEqual(result.returncode, 0)
-        downs = [call for call in self.recorded() if any(
-            argument.endswith("/down") for argument in call["args"])]
-        self.assertEqual(len(downs), 4)
-        for call in downs:
-            self.assertNotEqual(Path(call["cwd"]), self.checkout)
-            self.assertTrue(Path(call["cwd"]).is_relative_to(self.scratch))
+        status = subprocess.run([self.real_git, "status", "--porcelain"],
+                                cwd=self.checkout, env=self.environment,
+                                check=True, text=True, capture_output=True)
+        self.assertEqual(status.stdout, "")
         self.assertEqual(list(self.scratch.iterdir()), [])
 
     def test_partial_clone_cleanup_failure_retains_path_and_original_status(self) -> None:
         result = self.run_rehearsal(REHEARSAL_FAIL_CLONE="1", REHEARSAL_FAIL_REMOVE="1")
         self.assertEqual(result.returncode, 128)
-        self.assertIn("workspace cleanup failed", result.stderr)
         retained = list(self.scratch.iterdir())
         self.assertEqual(len(retained), 1)
         self.assertIn(str(retained[0]), result.stderr)
-        self.assertFalse(any(call["tool"] == "docker" for call in self.recorded()))
+        self.assertEqual(self.runtime_calls(), [])
 
     def test_cleanup_failure_retains_the_private_workspace_and_reports_it(self) -> None:
         result = self.run_rehearsal(REHEARSAL_FAIL_DOWN="1")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Runtime rehearsal cleanup failed", result.stderr)
-        self.assertEqual(len(list(self.scratch.iterdir())), 1)
+        teardown_requests = [call for call in self.recorded() if call["tool"] == "make" and any(
+            argument.endswith("/down") for argument in call["args"])]
+        self.assertTrue(teardown_requests, "The injected teardown failure must be reached")
+        for call in self.runtime_calls():
+            self.assertNotEqual(Path(call["cwd"]), self.checkout)
+            self.assertTrue(Path(call["cwd"]).is_relative_to(self.scratch))
+        retained = list(self.scratch.iterdir())
+        self.assertEqual(len(retained), 1)
+        self.assertIn(str(retained[0]), result.stderr)
+        self.assertTrue((retained[0] / "gui" / ".git").is_dir())
 
 
 if __name__ == "__main__":
