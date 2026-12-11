@@ -350,3 +350,83 @@ host tools, native lock/stop directories, active API/edge/dev-local services and
 shared Docker state were preserved. No task test containers or extra worktrees
 remained. The native image-cleanup preview on nmr-app had no removal candidates.
 This housekeeping inspected local resources only; no remote resource was changed.
+
+
+Deployment and second review round — 2026-12-11
+----------------------------------------------
+Published and deployed 1d03dd51e076245eb99add152a1b82b138ac6d34 using the existing
+production edge wizard with COMPONENT=gui YES=1. The admitted container carries
+that exact revision, is healthy, has zero restarts and no OOM event. Public HTTPS
+returns 200 for /v1b, /about, /providers and /src/theme.js. API and edge were not
+redeployed. Deployment evidence is in .make/local-ci-20261211/deployment.log;
+GitHub validation: https://github.com/numpde/nmr-gui-v1/actions/runs/48819010254.
+That run passed the other three lanes but failed both About browser cases: an
+earlier test-quality edit removed the About-link binding and left its click.
+The orphan popup wait masked that error during teardown. Repair 1e3760eb restores
+destination lookup by href and joins event waits with their actions across 15
+adjacent browser modules, preserving popup cleanup and response-loss gates.
+The affected public paths pass 50 About/identifier cases and 37 chooser/startup/
+update cases; each native invocation also passed its 41 depiction checks. All
+15 changed modules pass syntax checks and independent read-only audit. Signed
+workflow helpers were reviewed, not qualified by a new signed API lifecycle run.
+Evidence: ci-browser-failures-48819010254.log, popup-actions-after.log and
+event-waits-adjacent.log in the existing local CI directory.
+
+Reused the original signed-in window. At 320 CSS px and 32 px root text, 40 native
+Tab steps in each theme retained Project/Job selection and showed visible focus
+indicators. This is root-text enlargement, not browser zoom. Some focused cards and
+fields remain partly offscreen until horizontally panned. The column layout is
+unchanged; investigating a viewport-fitting alternative awaits the user's choice.
+Project, Job and Result reference disclosures retain exact references, dismiss
+with Escape and return focus without changing the selected Job.
+
+A real successful Job A detail GET (1,142 bytes) was buffered locally, then held
+before returning an unchanged reconstructed Response. After selecting Job B and
+loading its details, releasing A despite its aborted signal left selection and
+details on B. Restored the original fetch implementation and Job A; no description
+draft was dirty. This verifies a late selected-detail response, not a cross-Project
+list race or result-viewer route race. No server record was changed.
+
+Independent panel history for this round:
+* C1 initially 5/10, revised to 6/10 after a fresh native-Tab capture disproved
+  the missing-focus claim: the ancestor card owns the visible 2 px ring. Partial
+  card/title visibility remains the reviewer's interaction deduction.
+* C2 8/10 for tested read failure/recovery and the late selected-detail response.
+* C3 initially 8/10 and C4 7/10, then both 6/10 after the popover failure below.
+  After repair evidence, C3 returns to 8/10 and C4 to 7/10. Assistive technology,
+  physical devices and browser zoom remain unassessed.
+* C5 initially 5/10 based on layout clipping; that deduction was rerouted to C4.
+  Reassessment is 7/10, low confidence, only for the earlier 17-item warm filter
+  sample. Startup, theme latency and large workloads remain unverified.
+* Scientific display/export gate remains scoped to the two prior source-matched
+  results. The new Job-detail identity check passes; engine validity and stale
+  result-viewer route behavior remain unverified. Desktop clipboard comparison
+  is still unresolved.
+
+Verified adjacent defect: at enlarged text, the selected Job-reference popup
+opened at y=-224..418, placing its title and Copy button entirely above the
+viewport. It had no internal scroll extent. The positioner supplied 412.789 px
+of available height, but the shared CSS allowed 777 px from the whole viewport.
+Shared repair 481d1acb caps height by both --available-height and the viewport,
+retaining overflow:auto. ColumnFilter already uses available height; the custom
+tooltip computes its own available space, while the centered dialog owns a
+different viewport constraint. These owners did not need the same change.
+
+The generic reference-popover regression fails against the original CSS in both
+Chromium and Firefox (top=-157 at 320x400, doubled text). The repaired neighboring
+identifier browser file passes all 28 cases, plus 41 native depiction checks.
+It covers 400/841 px heights, normal/doubled text, both themes, exact Copy dispatch
+and focus return. A temporary CSSOM preview in the same signed-in page verifies
+Project/Job/Result popup bounds, exact references and focus return at both heights.
+Fresh-opening evidence confirms the full Copy control is reachable by ordinary
+autofocus/internal scrolling; resetting scrollTop after autofocus is not evidence
+of a positioning failure. Production CSP was preserved. No full CI rerun was
+made locally for this CSS-only repair.
+
+Local evidence: round-01/post-deploy-enlarged.json and matching PNGs,
+post-deploy-stale-read.json, post-deploy-popover-before.json/PNG and
+post-deploy-popover-repair.json/PNG under .make/browser-review; popover-before.log
+and popover-after.log under .make/local-ci-20261211. Retain these under the review
+lifetime above. Invalid preview captures and the superseded diagnostic screenshot
+were retired. Temporary fetch/CSS overrides, text size, theme and viewport were
+restored; the existing browser and scientific captures remain intact.
