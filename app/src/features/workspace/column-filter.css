@@ -35,6 +35,11 @@
   font: inherit;
 }
 
+.column-filter__input::placeholder {
+  color: var(--color-field-hint);
+  opacity: 1;
+}
+
 .column-workspace-root :is(.column-filter__trigger, .column-filter__clear) {
   display: grid;
   place-items: center;
