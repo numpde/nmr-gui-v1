@@ -12,6 +12,51 @@ async function copyAndAssert(page, button, expected) {
 }
 
 for (const browserType of workspaceBrowsers) {
+  test(`${browserType.name()}: reference popovers remain within the viewport and keep Copy reachable`, { timeout: 60_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 320, height: 841 } });
+      await seedRecentlySeenWelcome(page);
+      page.setDefaultTimeout(5000);
+      await openRenderedPage(page, "http://127.0.0.1:5177/v1b");
+      await page.evaluate(async () => { window.identifiers = await import("/tests/e2e/fixtures/opaque-identifier.tsx"); });
+      await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true,
+        value: { writeText: async text => { window.copiedValue = text; } } }));
+      const reference = `analysis_result:sha256:${"0123456789abcdef".repeat(4)}`;
+      for (const height of [400, 841]) {
+        await page.setViewportSize({ width: 320, height });
+        for (const textScale of [1, 2]) {
+          for (const theme of ["light", "dark"]) {
+            await page.evaluate(({ reference, textScale, theme }) => {
+              document.documentElement.style.fontSize = `${16 * textScale}px`;
+              document.documentElement.dataset.theme = theme;
+              window.identifiers.showLinked(reference);
+            }, { reference, textScale, theme });
+            await page.locator(".result-details--summary").evaluate(card => Object.assign(card.parentElement.style, {
+              position: "fixed", top: "40%", left: "1rem", maxWidth: "calc(100vw - 2rem)"
+            }));
+            const trigger = page.getByRole("button", { name: "Show Result reference" });
+            await trigger.focus();
+            await page.keyboard.press("Enter");
+            const popup = page.getByRole("dialog", { name: "Result reference" });
+            await popup.waitFor();
+            await settleLayout(page);
+            const bounds = await popup.evaluate(element => {
+              const r = element.getBoundingClientRect();
+              return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: innerWidth, height: innerHeight };
+            });
+            assert.ok(bounds.left >= 0 && bounds.top >= 0 && bounds.right <= bounds.width && bounds.bottom <= bounds.height,
+              `The reference must stay within the viewport: ${JSON.stringify({ height, textScale, theme, bounds })}`);
+            assert.equal(await popup.getByLabel(reference, { exact: true }).textContent(), reference);
+            await copyAndAssert(page, popup.getByRole("button", { name: "Copy Result reference" }), reference);
+            await popup.waitFor({ state: "hidden" });
+            assert.equal(await trigger.evaluate(element => document.activeElement === element), true);
+          }
+        }
+      }
+    } finally { await browser.close(); }
+  });
+
   test(`${browserType.name()}: identifiers truncate responsively without losing or overlapping text`, { timeout: 30_000 }, async () => {
     const browser = await browserType.launch();
     try {
