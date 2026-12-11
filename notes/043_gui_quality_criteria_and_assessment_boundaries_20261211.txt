@@ -5,7 +5,8 @@ Purpose
 -------
 Define how to assess the NMR GUI, separating behavior an assistant can verify
 confidently from judgments that require representative users or specialists.
-This note defines an assessment rubric; it records no ratings of the current GUI.
+The first part defines the rubric. Dated review rounds below record scoped
+findings and ratings; they do not establish whole-GUI usability or acceptance.
 
 Confident assessment requires an explicit expected behavior and evidence from
 the relevant running interface or trusted data. State the tested conditions and
@@ -143,3 +144,98 @@ Reviewed for the criteria discussion on 2026-12-11:
 * Apple Human Interface Guidelines, Design principles and Charts:
   https://developer.apple.com/design/human-interface-guidelines/design-principles/
   https://developer.apple.com/design/human-interface-guidelines/charts
+
+
+Signed-in review rounds — 2026-12-11
+-----------------------------------
+User-selected scope: interaction correctness (C1), state/feedback/recovery (C2),
+concrete accessibility (C3), layout/adaptability (C4), responsiveness/stability
+(C5). Scientific values and identity preservation are a separate mandatory gate.
+Independent reviewers own one criterion each; a sixth checks scientific fidelity.
+No numeric acceptance target was supplied. New or unexpected product behavior
+must be discussed with the user before implementation.
+
+Baseline: source 9a8a0870, production 4669a696 (documentation-only difference).
+All browser work reuses the same signed-in Chromium window and page. The review
+does not create, modify or delete server records. Reduced-motion preferences
+remain unchanged. Debugger focus emulation was necessary for animation-frame
+measurements; timings describe this lab session, not field Web Vitals.
+
+Review history, preserving earlier assessments:
+  Initial snapshot/source: C1 6/10, C2 7/10, C3 5/10, C4 5/10;
+    C5 unassessed; scientific gate unverified. Limited rendered evidence.
+  Native pointer/keyboard evidence: C1 7/10, C2 7/10, C3 7/10 provisional.
+  Settled theme/width and timing evidence: C3 6/10 after confirmed placeholder
+    failure; C4 initially 6/10, then 7/10 after adjudication below; C5 7/10.
+  Read failure/retry and project-switch evidence: C2 remains 7/10, with moderate
+    confidence for the tested read path and low confidence for broader recovery.
+  Approved filter-placeholder repair: C3 8/10, moderate confidence, following
+    independent actual-diff and rendered-evidence review.
+These changes in ratings mostly reflect additional evidence, not product edits.
+
+Verified behavior and limits:
+* Pointer and Enter select Projects consistently; repeating activation preserves
+  scope. Native title-text dragging selects text without selecting another Job.
+  Vertical list scrolling and horizontal workspace scrolling preserve selection.
+  Sampled keyboard paths have visible focus distinct from persistent selection.
+* A controlled failed Jobs GET retains all 17 known rows, shows a failure alert
+  and permits Refresh. Successful Refresh clears the alert. Switching Projects
+  clears the previous rows and cancels the held old read. No late stale payload
+  arrives in this check, so rejection of a settled stale response is unverified.
+  A real HTTP 503 occurred during a later reload; the list eventually recovered,
+  but capture missed the settlement transition. No recovery latency is claimed.
+  Mutation pending/unknown outcomes remain unassessed.
+* Six settled captures cover dark/light at 320, 720 and 1280 CSS px. These are
+  emulated desktop viewports, not physical mobile or browser zoom. Long content
+  wraps and columns remain scrollable without document-level horizontal overflow.
+* The layout reviewer initially classified dock/title text overlap as a defect.
+  That classification was withdrawn against the established decision in note 037.
+  Transient text overlap alone does not authorize a reserved toolbar strip.
+  Native scrolling subsequently reveals the entire affected title. Placing an
+  actual Copy control beneath the dock makes it hide, disable pointer interception
+  and yield the hit test to Copy. No action obstruction was observed in this
+  tested case; C4 stays 7/10.
+* Five filter/clear pairs on 17 loaded Jobs: input-to-second-animation-frame
+  medians 17.1 ms filtering and 34.9 ms clearing. Warm, unthrottled desktop session;
+  this is neither a field percentile nor a large-list/slow-device qualification.
+* Two existing results pass authenticated source-to-rendered Text and actual
+  file-export comparisons. Byte lengths and SHA-256 fingerprints agree, as do
+  Job/Project/result bindings. Formatted JSON preserves strings and numeric
+  tokens. This proves GUI fidelity for those results, not engine correctness,
+  chemical depiction validity or reconciliation of the entire result list.
+* Native Copy passes the exact Analysis kind reference to the browser API and receives
+  a resolved Promise, but desktop clipboard readback differs. No clipboard
+  contents are recorded. Browser/desktop integration remains unresolved; mocked
+  clipboard tests cannot close this gap. Do not classify it as a successful copy
+  or change application success semantics without identifying the failed layer.
+
+Confirmed repair: shared ColumnFilter inherited browser-default placeholder gray,
+3.62:1 in dark mode for 16 px regular text. The user approved using the existing
+field-hint token, matching description fields. Jobs and Uploads now measure
+9.16:1 dark and 6.32:1 light in actual local workspace captures at 320/720 px.
+The labels, wording, values and interaction contracts are unchanged. Full app
+typechecking and all 15 focused filter unit tests pass. The independent diff
+audit found only the intended shared CSS rule and no whitespace errors.
+
+Adjacent investigation confirmed the same 3.62:1 dark placeholder contrast on
+the existing Formula/SMILES result filter. A proposal to own placeholder color
+in shared input/textarea defaults is pending user discussion. The repaired
+ColumnFilter score does not establish that all field placeholders pass. The
+reviewer reassessed broader C3 at 6/10 while this second defect remains open;
+the previous 8/10 is retained as the completed filter-repair slice assessment.
+
+CI repair 5b13a0f6 preserves first-paint coverage while expecting the deliberate
+404 for /unknown. A same-window check confirms dark first paint with storage
+denied and application scripts held. Identifier preview checks now wait for the
+expected compacted value and measure from the stable outer owner, avoiding a
+code-node handle detached by visibility-driven fitting. All existing assertions
+remain. Sixteen actual component mounts covering combining marks, joined emoji,
+flags and skin-tone modifiers pass in Chromium. Firefox reproduction and the
+complete remote CI run remain pending.
+
+Local evidence is ignored under .make/browser-review/round-01: interaction-live,
+interaction-edges, state-read-probe, layout-contrast-variants, filter-timings,
+clipboard-diagnostic, filter-repair, and scientific source/export comparisons.
+Raw authenticated payloads/screenshots stay local. This round does not assess
+real assistive-technology use, announcements, browser zoom, other engines,
+physical devices, task discovery or representative scientists' usability.
