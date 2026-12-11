@@ -3,8 +3,8 @@ SHELL := bash
 .DEFAULT_GOAL := help
 
 # Make 4.4 exports command-line variables to $(shell ...) during parsing.
-# Only the literal NMR_GUI_TEST_FILES value may enter child environments.
-unexport TEST_FILES
+# Forward test selections through their literal environment values only.
+unexport TEST_FILES BROWSER_TEST_ARGUMENTS
 
 # Root Make targets are the operator entrypoint. JavaScript metadata stays under
 # app/, and later targets must call app-owned scripts through Docker lanes rather

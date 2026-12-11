@@ -85,9 +85,10 @@ runtime/compose/check:
 # target builds or runs production-like containers.
 # Preserve caller text through recursive Make and the container environment.
 # Selectors are data: the app-owned runner validates them and builds argv.
-override GUI_TEST_FILES_LITERAL := $(value TEST_FILES)
-override TEST_FILES := $(GUI_TEST_FILES_LITERAL)
+override TEST_FILES := $(value TEST_FILES)
 override export NMR_GUI_TEST_FILES := $(value TEST_FILES)
+override BROWSER_TEST_ARGUMENTS := $(value BROWSER_TEST_ARGUMENTS)
+override export NMR_GUI_BROWSER_TEST_ARGUMENTS := $(value BROWSER_TEST_ARGUMENTS)
 
 tests: tests/unit tests/repo-checks
 
@@ -206,8 +207,8 @@ _tests/browser/production:
 		down --remove-orphans >/dev/null; \
 	$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) \
 		up --detach --no-build --pull never --wait --wait-timeout 40 dev web; \
-	$(TESTS_BROWSER_ENV) $(TESTS_PRODUCTION_BROWSER_COMPOSE) \
-		run --rm --no-deps browser-tests $(BROWSER_TEST_ARGUMENTS)
+	$(TESTS_BROWSER_ENV) python3 docker/operations/browser-test-arguments.py \
+		$(TESTS_PRODUCTION_BROWSER_COMPOSE) run --rm --no-deps browser-tests
 
 _tests/browser/depiction:
 	@cleanup() { \

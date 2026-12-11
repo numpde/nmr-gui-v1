@@ -834,6 +834,7 @@ describe("repository shape", () => {
     expect(listDir("docker/operations")).toEqual([
       "api-source.py",
       "assert-compose-project-retired.sh",
+      "browser-test-arguments.py",
       "disposable-api-root-location.conf",
       "host-output-identity.py",
       "image-tag-publication.sh",
