@@ -129,7 +129,9 @@ for (const path of ["/v1a", "/v1b"]) {
         throw error;
       }
       assert.equal(await welcome.count(), 0);
-      await page.evaluate(() => localStorage.setItem("nmr-gui:welcome-shown-at", String(Date.now() - 3_600_001)));
+      // Seed the next document before its welcome decision; the current page
+      // may still be loading that feature after the credential form appears.
+      await page.addInitScript(() => localStorage.setItem("nmr-gui:welcome-shown-at", String(Date.now() - 3_600_001)));
       await page.reload();
       await welcome.waitFor({ state: "visible", timeout: 30_000 });
       await page.keyboard.press("Escape");
@@ -180,7 +182,7 @@ for (const path of ["/v1a", "/v1b"]) {
       await page.reload();
       await welcome.waitFor({ state: "visible" });
       await welcome.getByRole("button", { name: "Continue" }).click();
-      await page.evaluate(() => localStorage.setItem("nmr-gui:welcome-shown-at", String(Date.now() - 3_600_001)));
+      await page.addInitScript(() => localStorage.setItem("nmr-gui:welcome-shown-at", String(Date.now() - 3_600_001)));
       await page.reload();
       await page.getByRole("button", { name: "Show projects for principal:user:welcome-test", exact: true }).waitFor();
       assert.equal(await welcome.count(), 0);
