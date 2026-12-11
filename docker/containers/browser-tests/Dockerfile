@@ -46,4 +46,5 @@ WORKDIR /work
 COPY --from=npm_deps /app/node_modules ./node_modules
 
 USER pwuser
-ENTRYPOINT ["node", "--test"]
+# Emit failure details as tests finish, even if a later case reaches the job limit.
+ENTRYPOINT ["node", "--test", "--test-reporter=tap"]

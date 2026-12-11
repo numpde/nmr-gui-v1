@@ -1574,11 +1574,12 @@ describe("repository shape", () => {
       `        run: printf 'sha=%s\\n' "$(git rev-parse HEAD:upstream/nmr-api)" >> "$GITHUB_OUTPUT"`,
       "        run: make docker/base-images/pull",
       "        run: make host-tools/prepare",
-      "        run: make tests",
-      "        run: make web/test/runtime",
-      "        run: make tests/browser",
-      "        run: make tests/integration-runtime"
+      "        run: make ${{ matrix.target }}"
     ]);
+    for (const target of ["tests", "web/test/runtime", "tests/browser", "tests/integration-runtime"]) {
+      expect(workflow).toContain(`          - ${target}\n`);
+    }
+    expect(workflow).toContain("fail-fast: false");
     expect(workflow).toContain("repository: numpde/nmr-api-v1");
     expect(workflow).toContain("ref: ${{ steps.api-revision.outputs.sha }}");
     expect(workflow).toContain("path: upstream/nmr-api");

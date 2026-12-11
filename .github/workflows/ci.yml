@@ -19,9 +19,17 @@ concurrency:
 
 jobs:
   validation:
-    name: make tests and web/test/runtime
+    name: make ${{ matrix.target }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - tests
+          - web/test/runtime
+          - tests/browser
+          - tests/integration-runtime
 
     steps:
       - name: Check out repository
@@ -48,14 +56,5 @@ jobs:
       - name: Prepare host tools
         run: make host-tools/prepare
 
-      - name: Run test lanes
-        run: make tests
-
-      - name: Verify production runtime image
-        run: make web/test/runtime
-
-      - name: Verify production browser policy
-        run: make tests/browser
-
-      - name: Rehearse coordinated runtime lifecycle
-        run: make tests/integration-runtime
+      - name: Run validation lane
+        run: make ${{ matrix.target }}
