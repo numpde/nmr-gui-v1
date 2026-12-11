@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
+import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 
 for (const browserType of workspaceBrowsers) {
   for (const kind of ["references", "collection-feedback", "action-feedback"]) {
@@ -10,7 +11,9 @@ for (const browserType of workspaceBrowsers) {
       const browser = await browserType.launch();
       try {
         const page = await browser.newPage({ viewport: { width: 1076, height: 841 } });
+        await seedRecentlySeenWelcome(page);
         await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
+        await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
         await page.evaluate(async kind => {
           const fixture = await import("/tests/e2e/fixtures/layout-containment.tsx");
           fixture.showColumnContainment(kind);

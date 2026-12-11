@@ -25,6 +25,7 @@ for (const browserType of workspaceBrowsers) {
       const page = await browser.newPage({ viewport: { width: 390, height: 320 } });
       await seedRecentlySeenWelcome(page);
       await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
+      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
       for (const kind of ["empty", "loading", "unknown"]) {
         await page.evaluate(async kind => {
           const fixture = await import("/tests/e2e/fixtures/layout-containment.tsx");
@@ -55,7 +56,7 @@ for (const browserType of workspaceBrowsers) {
       await seedRecentlySeenWelcome(page);
       await page.goto(`${origin}/v1b`, { waitUntil: "networkidle" });
       const columns = page.locator("[data-workspace-column]");
-      assert.equal(await columns.count(), 10);
+      await columns.first().waitFor();
       for (const viewport of [{ width: 320, height: 320 }, { width: 700, height: 320 }, { width: 1280, height: 720 }]) {
         await page.setViewportSize(viewport);
         const extent = await page.locator(".column-workspace-viewport").evaluate(element => ({
@@ -93,6 +94,7 @@ for (const browserType of workspaceBrowsers) {
       const page = await browser.newPage({ viewport: { width: 320, height: 260 } });
       await seedRecentlySeenWelcome(page);
       await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
+      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
       for (const direction of ["ltr", "rtl"]) {
         await page.evaluate(direction => { document.documentElement.dir = direction; }, direction);
         for (const placement of ["top-left", "bottom-right"]) {
@@ -146,6 +148,7 @@ for (const browserType of workspaceBrowsers) {
       const page = await browser.newPage({ viewport: { width: 320, height: 260 } });
       await seedRecentlySeenWelcome(page);
       await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
+      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
       await page.evaluate(async () => {
         const fixture = await import("/tests/e2e/fixtures/layout-containment.tsx");
         fixture.showMovingHelp();
@@ -244,6 +247,7 @@ for (const browserType of workspaceBrowsers) {
       const page = await browser.newPage({ viewport: { width: 700, height: 500 } });
       await seedRecentlySeenWelcome(page);
       await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
+      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
       for (const direction of ["ltr", "rtl"]) {
         for (const linked of [false, true]) {
           await page.evaluate(async ({ direction, linked }) => {

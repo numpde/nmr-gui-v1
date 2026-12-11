@@ -13,6 +13,7 @@ for (const browserType of workspaceBrowsers) {
       page.setDefaultTimeout(5000);
       page.setDefaultNavigationTimeout(15000);
       await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
+      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
       await page.evaluate(async () => { window.identifiers = await import("/tests/e2e/fixtures/opaque-identifier.tsx"); });
       await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true,
         value: { writeText: async text => { window.copiedValue = text; } } }));
@@ -187,6 +188,7 @@ for (const browserType of workspaceBrowsers) {
       await seedRecentlySeenWelcome(page);
       page.setDefaultTimeout(5000);
       await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle", timeout: 15000 });
+      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
       await page.evaluate(async () => { window.identifiers = await import("/tests/e2e/fixtures/opaque-identifier.tsx"); });
       const show = async (value, width = 240, font = "Arial, sans-serif", hidden = false) => {
         await page.evaluate(args => window.identifiers.show(...args), [value, "always", width, font, hidden]);

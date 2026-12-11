@@ -71,7 +71,8 @@ for (const browserType of workspaceBrowsers) {
         assert.equal(projectReads, 0, "Startup must not send a signed Project read");
         const border = await card.evaluate(node => getComputedStyle(node).borderColor);
         await card.click({ position: { x: 12, y: 12 } });
-        await page.getByRole("region", { name: "Projects", exact: true }).getByText("project:startup", { exact: true }).waitFor();
+        await page.getByRole("region", { name: "Projects", exact: true })
+          .getByRole("button", { name: "Select Project project:startup", exact: true }).waitFor();
         assert.equal(await activation.getAttribute("aria-pressed"), "true");
         assert.equal(await card.getAttribute("aria-current"), "true");
         assert.equal(projectReads, 1);
@@ -249,8 +250,11 @@ for (const browserType of workspaceBrowsers) {
       const browser = await browserType.launch();
       try {
         const page = await browser.newPage();
-        await page.goto(gui, { waitUntil: "networkidle" });
-        await dismissWelcome(page);
+        const fixtureUrl = `${gui}/credential-migration-fixture`;
+        await page.route(fixtureUrl, route => route.fulfill({
+          contentType: "text/html", body: "<!doctype html><title>Credential migration fixture</title>"
+        }));
+        await page.goto(fixtureUrl);
         const legacy = JSON.parse(credential("legacy"));
         legacy.schema_id = "nmr.user.private_signing_credential.v1";
         legacy.credential_ref = "credential:user:legacy:initial";
@@ -259,8 +263,8 @@ for (const browserType of workspaceBrowsers) {
           const done = request => new Promise((resolve, reject) => {
             request.onsuccess = () => resolve(request.result);
             request.onerror = () => reject(new Error("Fixture storage operation failed."));
+            request.onblocked = () => reject(new Error("Fixture database upgrade is blocked."));
           });
-          await done(indexedDB.deleteDatabase("nmr-gui-v1"));
           const request = indexedDB.open("nmr-gui-v1", previousVersion);
           request.onupgradeneeded = () => {
             request.result.createObjectStore("remembered-credentials", { keyPath: "key" });
@@ -294,9 +298,9 @@ for (const browserType of workspaceBrowsers) {
           db.close();
           return Array.from(new Uint8Array(signature));
         }, { legacy, modern, previousVersion, api });
-        await page.reload({ waitUntil: "networkidle" });
-        await page.getByText("principal:user:legacy", { exact: true }).waitFor();
-        await page.getByText("Credential (v1)", { exact: true }).waitFor();
+        await page.goto(`${gui}/v1b`, { waitUntil: "networkidle" });
+        await dismissWelcome(page);
+        await page.getByRole("button", { name: "Show projects for principal:user:legacy", exact: true }).waitFor();
         const after = await page.evaluate(async () => {
           const db = await new Promise(resolve => { const r = indexedDB.open("nmr-gui-v1"); r.onsuccess = () => resolve(r.result); });
           const envelope = await new Promise(resolve => {

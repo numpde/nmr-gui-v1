@@ -13,6 +13,7 @@ for (const browserType of workspaceBrowsers) {
       const errors = [];
       page.on("pageerror", error => errors.push(error.message));
       await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
+      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
       await page.evaluate(async () => { window.membershipFixture = await import("/tests/e2e/fixtures/job-membership-card.tsx"); });
       const show = (noun, editing = true, disabled = false) => page.evaluate(args => window.membershipFixture.show(...args), [noun, editing, disabled]);
       for (const noun of ["provider", "upload"]) {

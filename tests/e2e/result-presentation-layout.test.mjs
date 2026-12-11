@@ -17,6 +17,7 @@ for (const browserType of [chromium, firefox]) {
       const page = await browser.newPage();
       await seedRecentlySeenWelcome(page);
       await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "domcontentloaded" });
+      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
       const expected = await page.evaluate(async () => {
         const gallery = await import("/tests/e2e/fixtures/icon-gallery.tsx");
         return gallery.show();

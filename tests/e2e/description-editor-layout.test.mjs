@@ -14,6 +14,7 @@ for (const browserType of workspaceBrowsers) {
       const page = await browser.newPage();
       await seedRecentlySeenWelcome(page);
       await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
+      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
       await page.evaluate(async () => {
         window.descriptionLayout = await import("/tests/e2e/fixtures/description-editor.tsx");
       });

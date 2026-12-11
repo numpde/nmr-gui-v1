@@ -7,6 +7,7 @@ async function openSubmission(browser, viewport) {
   const page = await browser.newPage({ viewport });
   await seedRecentlySeenWelcome(page);
   await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
+  await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
   await page.evaluate(async () => {
     window.trayOverlap = await import("/tests/e2e/fixtures/tray-overlap.tsx");
     window.trayOverlap.show();
@@ -36,8 +37,10 @@ for (const browserType of workspaceBrowsers) {
     const browser = await browserType.launch();
     try {
       const page = await browser.newPage({ viewport: { width: 700, height: 390 } });
+      page.setDefaultTimeout(5000);
       await seedRecentlySeenWelcome(page);
       await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
+      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
       await page.evaluate(async () => {
         window.trayOverlap = await import("/tests/e2e/fixtures/tray-overlap.tsx");
         window.trayOverlap.showCardOverlap();
@@ -57,10 +60,15 @@ for (const browserType of workspaceBrowsers) {
       }), true, "The full-card activation footprint must overlap the tray");
       const point = await page.getByRole("button", { name: "Result action", exact: true }).evaluate(button => {
         const tray = document.querySelector(".preference-control-dock").getBoundingClientRect();
-        Object.assign(button.style, { position: "fixed", left: `${tray.left}px`, top: `${tray.top}px` });
+        Object.assign(button.style, { position: "fixed", left: "0px", top: "0px" });
+        const origin = button.getBoundingClientRect();
+        Object.assign(button.style, { left: `${tray.left - origin.left}px`, top: `${tray.top - origin.top}px` });
         const bounds = button.getBoundingClientRect();
-        return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+        return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2,
+          overlapsTray: bounds.left < tray.right && bounds.right > tray.left &&
+            bounds.top < tray.bottom && bounds.bottom > tray.top };
       });
+      assert.equal(point.overlapsTray, true, "The nested action must overlap the tray before testing interception");
       await page.waitForFunction(() => getComputedStyle(document.querySelector(".preference-control-dock")).opacity === "0");
       await page.mouse.click(point.x, point.y);
       assert.equal(await page.evaluate(() => window.trayOverlap.submissionCount()), 1,

@@ -11,6 +11,7 @@ test("generic column filter restores 60 identifier-rich cards without fitting th
     const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
     await seedRecentlySeenWelcome(page);
     await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
+    await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
     await page.evaluate(async () => {
       const fixture = await import("/tests/e2e/fixtures/opaque-identifier.tsx");
       fixture.showFilteredCollection(60);
@@ -55,16 +56,18 @@ test("generic column filter restores 60 identifier-rich cards without fitting th
     context.diagnostic(JSON.stringify(measurement));
     // Bound browser work, not host scheduling: the aggregate browser lane runs
     // files concurrently. This allowance covers inserting the restored cards
-    // and fitting the visible subset; fitting all 118 restored identifiers
-    // reproduced 5,549 layouts. Timing remains diagnostic, not field INP.
+    // and fitting the visible subset. Timing remains diagnostic, not field INP.
     assert.ok(measurement.clearing.LayoutCount <= 59 * 12,
       `Clearing must not fit every offscreen identifier: ${JSON.stringify(measurement)}`);
     const last = page.locator("article").last();
     await last.scrollIntoViewIfNeeded();
     await page.waitForFunction(() => [...document.querySelectorAll("article:last-child .opaque-identifier")]
       .every(element => element.dataset.measuring !== "true"));
-    assert.equal(await last.locator('.opaque-identifier[data-compacted="true"]').count(), 2,
-      "Cards restored offscreen must still fit their identifiers when scrolled into view");
+    const identifiers = await last.locator(".opaque-identifier").evaluateAll(elements =>
+      elements.map(element => ({ width: element.clientWidth, contentWidth: element.scrollWidth })));
+    assert.ok(identifiers.length > 0 && identifiers.every(({ width, contentWidth }) =>
+      width > 0 && contentWidth <= width + 1),
+      "Cards restored offscreen must fit their visible identifiers when scrolled into view");
   } finally {
     await browser.close();
   }

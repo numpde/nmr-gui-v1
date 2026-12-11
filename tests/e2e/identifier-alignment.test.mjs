@@ -151,6 +151,7 @@ for (const browserType of workspaceBrowsers) {
       await seedRecentlySeenWelcome(page);
       page.setDefaultTimeout(5000);
       await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle", timeout: 15000 });
+      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
       await page.evaluate(async () => { window.identifiers = await import("/tests/e2e/fixtures/opaque-identifier.tsx"); });
       for (const font of ["system-ui, sans-serif", "Arial, sans-serif", "Georgia, serif"]) {
         for (const { width, textScale } of [{ width: 520, textScale: 1 }, { width: 320, textScale: 1 },

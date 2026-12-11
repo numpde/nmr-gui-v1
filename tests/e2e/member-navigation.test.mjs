@@ -28,6 +28,7 @@ for (const browserType of workspaceBrowsers) {
       const pageErrors = [];
       page.on("pageerror", error => pageErrors.push(error.message));
       await page.goto("http://127.0.0.1:5177/v1b", { waitUntil: "networkidle" });
+      await page.getByRole("main", { name: "Workspace", exact: true }).waitFor();
       await page.evaluate(async () => {
         const fixture = await import("/tests/e2e/fixtures/member-navigation.tsx");
         fixture.show();
