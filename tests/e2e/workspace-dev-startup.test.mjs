@@ -118,9 +118,10 @@ for (const path of ["/v1a", "/v1b"]) {
       await welcome.getByRole("button", { name: "Continue" }).click();
       const invitation = page.getByLabel("Pending invitation");
       await invitation.waitFor({ state: "visible" });
-      const request = page.waitForRequest("https://api.example.test:8443/invite/welcome-test-token");
-      await invitation.getByRole("button", { name: "Activate", exact: true }).click();
-      await request;
+      await Promise.all([
+        page.waitForRequest("https://api.example.test:8443/invite/welcome-test-token"),
+        invitation.getByRole("button", { name: "Activate", exact: true }).click()
+      ]);
       await page.reload();
       try {
         await page.getByRole("textbox", { name: "Use a credential", exact: true }).waitFor();

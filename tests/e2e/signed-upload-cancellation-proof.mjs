@@ -13,13 +13,15 @@ export async function qualifyUploadDownloadCancellation({ page, uploadRef }) {
   page.context().on("request", observe);
   await page.route(path, route => { intercept(route); });
   try {
-    const opened = page.waitForEvent("popup");
-    await details.getByRole("button", { name: "Download file", exact: true }).click();
-    const popup = await opened;
+    const [popup] = await Promise.all([
+      page.waitForEvent("popup"),
+      details.getByRole("button", { name: "Download file", exact: true }).click()
+    ]);
     const route = await intercepted;
-    const closed = popup.waitForEvent("close");
-    await details.getByRole("button", { name: "Cancel download", exact: true }).click();
-    await closed;
+    await Promise.all([
+      popup.waitForEvent("close"),
+      details.getByRole("button", { name: "Cancel download", exact: true }).click()
+    ]);
     await route.abort();
     assert.equal(deliveries.length, 0);
     assert.equal(await details.getByRole("button", { name: "Download file", exact: true }).isEnabled(), true);

@@ -66,13 +66,10 @@ test("production startup contains a failed dynamic dependency", {
       entryUrl
     );
 
-    const entryResponsePromise = page.waitForResponse(
-      (response) => response.url() === entryUrl.href
-    );
-    const indexResponse = await page.goto(WORKSPACE_URL, {
-      waitUntil: "domcontentloaded"
-    });
-    const entryResponse = await entryResponsePromise;
+    const [entryResponse, indexResponse] = await Promise.all([
+      page.waitForResponse((response) => response.url() === entryUrl.href),
+      page.goto(WORKSPACE_URL, { waitUntil: "domcontentloaded" })
+    ]);
     assert.equal(indexResponse?.status(), 200);
     assert.equal(entryResponse.status(), 200);
     await page.getByRole("heading", {

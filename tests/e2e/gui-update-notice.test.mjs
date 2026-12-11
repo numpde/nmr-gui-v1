@@ -130,9 +130,10 @@ for (const browserType of workspaceBrowsers) {
       const pages = await Promise.all([context.newPage(), context.newPage()]);
       await Promise.all(pages.map(page => openRenderedPage(page, `${origin}${viewerPath}`, { view: "Result" })));
       current = { ...loaded, sourceCommit: "b".repeat(40) };
-      const checked = Promise.all(pages.map(page => page.waitForResponse(`${origin}/runtime-config.json`)));
-      await Promise.all(pages.map(page => page.evaluate(() => window.dispatchEvent(new Event("focus")))));
-      await checked;
+      await Promise.all([
+        ...pages.map(page => page.waitForResponse(`${origin}/runtime-config.json`)),
+        ...pages.map(page => page.evaluate(() => window.dispatchEvent(new Event("focus"))))
+      ]);
       await Promise.any(pages.map(page => page.locator('[data-tone="info"]').waitFor()));
       // Wait for each document to finish its render turn after detection.
       await Promise.all(pages.map(page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))));

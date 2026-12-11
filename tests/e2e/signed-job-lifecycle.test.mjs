@@ -225,11 +225,12 @@ async function qualifyInvitationActivation(browser, credentialText) {
     await card.waitFor();
     assert.equal(new URL(page.url()).hash, "");
     assert.equal(requests, 0);
-    const acceptance = page.waitForResponse(response =>
-      new URL(response.url()).pathname.startsWith("/invite/") && response.request().method() === "POST"
-    );
-    await card.getByRole("button", { name: "Activate", exact: true }).click();
-    const response = await acceptance;
+    const [response] = await Promise.all([
+      page.waitForResponse(response =>
+        new URL(response.url()).pathname.startsWith("/invite/") && response.request().method() === "POST"
+      ),
+      card.getByRole("button", { name: "Activate", exact: true }).click()
+    ]);
     assert.equal(response.status(), 200);
     const request = response.request();
     assert.ok(!request.postData());
@@ -525,9 +526,10 @@ async function qualifyLostDeletion(page, jobRef) {
     await assertVisible(recovery.getByRole("button", { name: "Retry same deletion", exact: true }));
     assert.match(await recovery.innerText(), /A rejected retry does not tell us whether the earlier deletion succeeded/);
     assert.deepEqual(requests, [url]);
-    const responsePromise = page.waitForResponse(response => response.url() === url && response.request().method() === "DELETE");
-    await recovery.getByRole("button", { name: "Retry same deletion", exact: true }).click();
-    const response = await responsePromise;
+    const [response] = await Promise.all([
+      page.waitForResponse(response => response.url() === url && response.request().method() === "DELETE"),
+      recovery.getByRole("button", { name: "Retry same deletion", exact: true }).click()
+    ]);
     assert.equal(response.status(), 403);
     assert.match(response.headers()["content-type"], /application\/problem\+json/);
     const problem = await response.json();
@@ -785,16 +787,18 @@ async function qualifyCompletedExecutionInGui(page, jobRef, execution) {
   }));
 
   const resultPath = `/v1/jobs/${jobRef}/analysis-results/${execution.analysisResultRef}`;
-  const responsePromise = page.context().waitForEvent("response", {
-    predicate: response => response.url() === `${EXPECTED_ORIGIN}${resultPath}` && response.request().method() === "GET"
-  });
-  const popup = page.waitForEvent("popup");
-  await result.getByRole("link", { name: `Open Result ${execution.analysisResultRef}`, exact: true }).click();
-  const viewer = await popup;
+  let viewer;
   try {
-    assert.equal((await responsePromise).status(), 200);
+    const [response] = await Promise.all([
+      page.context().waitForEvent("response", {
+        predicate: response => response.url() === `${EXPECTED_ORIGIN}${resultPath}` && response.request().method() === "GET"
+      }),
+      page.waitForEvent("popup").then(opened => { viewer = opened; }),
+      result.getByRole("link", { name: `Open Result ${execution.analysisResultRef}`, exact: true }).click()
+    ]);
+    assert.equal(response.status(), 200);
     await qualifyResultContent(viewer, execution, { text: RESULT_TEXT, schemaId: RESULT_SCHEMA_ID });
-  } finally { await viewer.close(); }
+  } finally { if (viewer) await viewer.close(); }
 }
 
 async function reportProgress(
@@ -848,14 +852,15 @@ async function refreshJobs(page) {
 }
 
 async function runAndRequireSuccess(page, method, path, action) {
-  const responsePromise = page.waitForResponse((candidate) => {
-    const url = new URL(candidate.url());
-    return url.origin === EXPECTED_ORIGIN &&
-      url.pathname === path &&
-      candidate.request().method() === method;
-  }, { timeout: OPERATION_TIMEOUT_MS });
-  await action();
-  const response = await responsePromise;
+  const [response] = await Promise.all([
+    page.waitForResponse((candidate) => {
+      const url = new URL(candidate.url());
+      return url.origin === EXPECTED_ORIGIN &&
+        url.pathname === path &&
+        candidate.request().method() === method;
+    }, { timeout: OPERATION_TIMEOUT_MS }),
+    Promise.resolve().then(action)
+  ]);
   assert.equal(response.status(), 200, `${method} ${path} returned ${response.status()}.`);
   return response;
 }

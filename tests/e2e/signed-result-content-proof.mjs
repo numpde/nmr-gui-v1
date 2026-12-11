@@ -20,9 +20,10 @@ async function qualifyResultDownload(page, execution, schemaId) {
   assert.match(filename, /^[A-Za-z0-9._-]+\.bin$/u);
   assert.ok(filename.includes(execution.analysisResultRef.replaceAll(":", "-")));
   assert.ok(filename.includes(schemaId));
-  const pending = page.waitForEvent("download");
-  await link.click();
-  const download = await pending;
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    link.click()
+  ]);
   assert.equal(await download.failure(), null);
   assert.equal(download.suggestedFilename(), filename);
   const path = await download.path();

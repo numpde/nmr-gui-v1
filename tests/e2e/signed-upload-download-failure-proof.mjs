@@ -16,13 +16,13 @@ export async function qualifyUploadDownloadFailure(page, uploadRef) {
   });
   let popup;
   try {
-    const opened = page.waitForEvent("popup");
-    const delivered = page.context().waitForEvent("response", {
-      predicate: response => response.url().endsWith(`/upload/v1/uploads/${uploadRef}/attachment`)
-    });
-    await details.getByRole("button", { name: "Download file", exact: true }).click();
-    popup = await opened;
-    const response = await delivered;
+    const [, response] = await Promise.all([
+      page.waitForEvent("popup").then(opened => { popup = opened; }),
+      page.context().waitForEvent("response", {
+        predicate: response => response.url().endsWith(`/upload/v1/uploads/${uploadRef}/attachment`)
+      }),
+      details.getByRole("button", { name: "Download file", exact: true }).click()
+    ]);
     assert.equal(response.status(), 401);
     assert.equal(response.request().method(), "POST");
     assert.equal(new URL(response.url()).search, "");

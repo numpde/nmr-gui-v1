@@ -76,9 +76,10 @@ for (const browserType of workspaceBrowsers) {
             await link.focus();
             if (isProviders && href === "/v1b") {
               assert.equal(await link.getAttribute("aria-label"), "Open the workspace (opens in a new tab)");
-              const popup = page.waitForEvent("popup");
-              await page.keyboard.press("Enter");
-              const opened = await popup;
+              const [opened] = await Promise.all([
+                page.waitForEvent("popup"),
+                page.keyboard.press("Enter")
+              ]);
               await opened.waitForLoadState();
               assert.equal(new URL(opened.url()).pathname, href);
               assert.equal(await link.getAttribute("rel"), "noopener noreferrer");
@@ -196,9 +197,10 @@ for (const browserType of workspaceBrowsers) {
       await page.goto(`${origin}/v1b`, { waitUntil: "networkidle" });
       const link = page.getByRole("link", { name: "Providers (opens in a new tab)", exact: true });
       await link.focus();
-      const opened = page.waitForEvent("popup");
-      await page.keyboard.press("Enter");
-      const catalog = await opened;
+      const [catalog] = await Promise.all([
+        page.waitForEvent("popup"),
+        page.keyboard.press("Enter")
+      ]);
       await catalog.getByRole("heading", { level: 1 }).waitFor();
       await catalog.locator(".provider-list h3").first().waitFor();
       await catalog.waitForFunction(() => document.querySelector(".provider-updated-relative")?.textContent.includes("ago"));
@@ -388,16 +390,18 @@ for (const browserType of workspaceBrowsers) {
           assert.equal(await destination.getAttribute("target"), "_blank");
           assert.equal(await destination.getAttribute("rel"), "noopener noreferrer");
         }
-        const apiPopup = page.waitForEvent("popup");
-        await page.getByRole("link", { name: "For agents (opens in a new tab)", exact: true }).click();
-        const apiAbout = await apiPopup;
+        const [apiAbout] = await Promise.all([
+          page.waitForEvent("popup"),
+          dialog.locator('a[href="https://api.example.test:8443/.well-known/api-catalog"]').click()
+        ]);
         await apiAbout.waitForLoadState("networkidle");
         assert.equal(apiAbout.url(), "https://api.example.test:8443/.well-known/api-catalog");
         assert.equal(await apiAbout.evaluate(() => window.opener), null);
         await apiAbout.close();
-        const popup = page.waitForEvent("popup");
-        await link.click();
-        const about = await popup;
+        const [about] = await Promise.all([
+          page.waitForEvent("popup"),
+          dialog.locator('a[href="/about"]').click()
+        ]);
         await about.waitForLoadState("networkidle");
         assert.equal(about.url(), `${origin}/about`);
         assert.equal(await about.evaluate(() => window.opener), null);

@@ -57,16 +57,16 @@ for (const browserType of workspaceBrowsers) {
             if (new URL(request.url()).origin === apiOrigin) apiRequests.push(request.url());
           });
           await page.route(`${apiOrigin}/**`, route => route.abort());
-          const portsRequested = page.waitForRequest(`${origin}/assets/${destination.ports}-*.js`);
-          const bootstrapRequested = page.waitForRequest(`${origin}/assets/${destination.bootstrap}-*.js`);
           await page.route(`${origin}/assets/${destination.ports}-*.js`, async route => {
             await gate.promise;
             if (outcome === "failed") await route.abort("failed");
             else await route.continue();
           });
-          await page.goto(`${origin}${destination.path}`, { waitUntil: "domcontentloaded" });
-          await portsRequested;
-          await bootstrapRequested;
+          await Promise.all([
+            page.waitForRequest(`${origin}/assets/${destination.ports}-*.js`),
+            page.waitForRequest(`${origin}/assets/${destination.bootstrap}-*.js`),
+            page.goto(`${origin}${destination.path}`, { waitUntil: "domcontentloaded" })
+          ]);
           const loading = page.locator(".startup-status").getByRole("status");
           await loading.waitFor({ state: "visible" });
           assert.equal(await page.getByRole("main", { name: destination.view, exact: true }).count(), 0);

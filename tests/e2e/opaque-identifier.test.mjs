@@ -162,9 +162,11 @@ for (const browserType of workspaceBrowsers) {
       assert.equal(await resultLink.locator(".opaque-identifier").count(), 0);
       assert.equal(popups.length, 0, "Reference actions must not open the Result");
       assert.equal(await resultLink.getAttribute("href"), "#result");
-      const opened = page.waitForEvent("popup");
-      await resultLink.getByText("Result", { exact: true }).click();
-      await (await opened).close();
+      const [opened] = await Promise.all([
+        page.waitForEvent("popup"),
+        resultLink.getByText("Result", { exact: true }).click()
+      ]);
+      await opened.close();
       await show("abcd", "never", 320);
       assert.equal(await page.locator(".opaque-identifier-value").innerText(), "abcd");
       await show("job:Wi1m36b6", "always", 320);

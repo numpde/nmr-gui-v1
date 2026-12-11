@@ -57,9 +57,10 @@ async function openResult(context, origin, credentialText, analysisResultRef) {
   await workspace.getByRole("button", { name: "Select Project project:user-demo", exact: true }).locator("..").click();
   await workspace.getByRole("button", { name: "Select Signed lifecycle successful provider candidate", exact: true }).locator("..").click();
   await workspace.getByRole("button", { name: "Refresh results", exact: true }).and(workspace.locator(":enabled")).click();
-  const pending = workspace.waitForEvent("popup");
-  await workspace.getByRole("link", { name: `Open Result ${analysisResultRef}`, exact: true }).click();
-  const viewer = await pending;
+  const [viewer] = await Promise.all([
+    workspace.waitForEvent("popup"),
+    workspace.getByRole("link", { name: `Open Result ${analysisResultRef}`, exact: true }).click()
+  ]);
   viewer.setDefaultTimeout(10_000);
   return { workspace, viewer };
 }

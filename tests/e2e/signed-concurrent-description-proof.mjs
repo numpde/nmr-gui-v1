@@ -33,9 +33,11 @@ async function qualifyDescription({ page, other, origin, editor }) {
   const draft = `${editor.subject} description — unsaved in the first tab`;
   await localField.fill(draft);
   await remote.getByLabel(editor.field, { exact: true }).fill(editor.saved);
-  const pending = other.waitForResponse(response => response.request().method() === "PATCH" && response.url() === `${origin}${editor.path}`);
-  await remote.getByRole("button", { name: "Save description", exact: true }).click();
-  assert.equal((await pending).status(), 200);
+  const [response] = await Promise.all([
+    other.waitForResponse(response => response.request().method() === "PATCH" && response.url() === `${origin}${editor.path}`),
+    remote.getByRole("button", { name: "Save description", exact: true }).click()
+  ]);
+  assert.equal(response.status(), 200);
   await remote.getByRole("button", { name: "Save description", exact: true }).and(other.locator(":disabled")).waitFor();
   await other.locator('button[aria-busy="true"]').first().waitFor({ state: "detached" });
   assert.equal(await editor.read(), editor.saved);

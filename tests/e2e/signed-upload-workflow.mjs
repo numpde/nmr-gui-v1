@@ -146,9 +146,10 @@ export async function verifyUploadPublication(page, uploadRef, { prepared, archi
 /** The user action must produce a completed browser download containing the stored bytes. */
 export async function qualifyUploadDownload(page, uploadRef, expectedBytes) {
   const details = page.getByRole("region", { name: "Upload details", exact: true });
-  const pending = page.waitForEvent("popup").then(async popup => ({ popup, download: await popup.waitForEvent("download") }));
-  await details.getByRole("button", { name: "Download file", exact: true }).click();
-  const { popup, download } = await pending;
+  const [{ popup, download }] = await Promise.all([
+    page.waitForEvent("popup").then(async popup => ({ popup, download: await popup.waitForEvent("download") })),
+    details.getByRole("button", { name: "Download file", exact: true }).click()
+  ]);
   assert.equal(await download.failure(), null);
   assert.equal(download.suggestedFilename(), "gui-upload-épreuve.bin.zip");
   const path = await download.path();

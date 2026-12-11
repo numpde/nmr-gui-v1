@@ -110,15 +110,19 @@ for (const browserType of workspaceBrowsers) {
         await draft.fill("unfinished draft");
 
         await action.focus();
-        const cancelledChooser = page.waitForEvent("filechooser");
-        await page.keyboard.press("Space");
-        await (await cancelledChooser).setFiles([]);
+        const [cancelledChooser] = await Promise.all([
+          page.waitForEvent("filechooser"),
+          page.keyboard.press("Space")
+        ]);
+        await cancelledChooser.setFiles([]);
         assert.equal(await draft.inputValue(), "unfinished draft");
         assert.equal(await users.getByRole("alert").count(), 0);
 
-        const chooser = page.waitForEvent("filechooser");
-        await action.click();
-        await (await chooser).setFiles({
+        const [chooser] = await Promise.all([
+          page.waitForEvent("filechooser"),
+          action.click()
+        ]);
+        await chooser.setFiles({
           name: "credential.json", mimeType: "application/json",
           buffer: Buffer.from(credentialText("principal:user:file-import"))
         });

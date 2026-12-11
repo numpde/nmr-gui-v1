@@ -10,9 +10,10 @@ const casesPath = process.env.NMR_SIGNED_JOB_LIFECYCLE_INVITATION;
 const certificatePath = process.env.NMR_SIGNED_JOB_LIFECYCLE_TLS_CERTIFICATE;
 
 async function projectsFor(page, principal) {
-  const response = page.waitForResponse(r => new URL(r.url()).pathname === "/v1/projects" && r.request().method() === "GET");
-  await page.getByRole("button", { name: `Show projects for ${principal}`, exact: true }).press("Enter");
-  const received = await response;
+  const [received] = await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname === "/v1/projects" && r.request().method() === "GET"),
+    page.getByRole("button", { name: `Show projects for ${principal}`, exact: true }).press("Enter")
+  ]);
   assert.equal(received.status(), 200);
   assert.ok(received.request().headers()["signature-input"], "Project discovery must use the accepted credential");
   return (await received.json()).projects.map(project => project.project_ref);
@@ -45,9 +46,10 @@ test("native Project invitations provision the selected destination and revoked 
         await card.waitFor();
         assert.ok(new URL(page.url()).hash === "", "The invitation fragment must be removed from the address bar");
         assert.equal(accepts, 0, "Opening the invitation must not accept it");
-        const acceptance = page.waitForResponse(r => new URL(r.url()).pathname.startsWith("/invite/") && r.request().method() === "POST");
-        await card.getByRole("button", { name: "Activate", exact: true }).click();
-        const response = await acceptance;
+        const [response] = await Promise.all([
+          page.waitForResponse(r => new URL(r.url()).pathname.startsWith("/invite/") && r.request().method() === "POST"),
+          card.getByRole("button", { name: "Activate", exact: true }).click()
+        ]);
         assert.equal(response.status(), scenario.name === "revoked" ? 404 : 200);
         assert.equal(accepts, 1);
         assert.ok(!response.request().postData());
