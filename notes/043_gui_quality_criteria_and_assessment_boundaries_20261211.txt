@@ -235,7 +235,7 @@ confirms the formerly failing test passes in Firefox as well.
 
 Local evidence is ignored under .make/browser-review/round-01: interaction-live,
 interaction-edges, state-read-probe, layout-contrast-variants, filter-timings,
-clipboard-diagnostic, filter-repair, and scientific source/export comparisons.
+clipboard-diagnostic, shared-placeholder-repair, and scientific source/export comparisons.
 Raw authenticated payloads/screenshots stay local. This round does not assess
 real assistive-technology use, announcements, browser zoom, other engines,
 physical devices, task discovery or representative scientists' usability.
@@ -278,7 +278,7 @@ All four checked-in CI lanes now pass locally on Docker context nmr-app:
 An overlapping unit rerun hit three timeouts. The source-identical standalone
 run passed all 3,054 tests with the original timeouts. Overlap is a plausible
 execution cause; this does not establish that UI behavior failed. Local CI
-evidence and earlier unsuccessful attempts remain under .make/local-ci-20261211.
+evidence and representative failure evidence remain under .make/local-ci-20261211.
 The tested tree before this result-note update is
 3d7114bb4cb0dad72b1c347d1fe34281903cb3e6; folding the unpublished test-wiring
 fixup preserved that entire tree. The signed-in review
@@ -321,3 +321,32 @@ checks. No full CI-matrix rerun was made for this tests-only follow-up. Evidence
 .make/local-ci-20261211/qa-generic-copy-final.log, qa-final-host.log,
 qa-adjacent-browser.log and qa-final-browser.log. Commits: 4577ac07, d21dc1e2,
 ed3b5caf. Runtime application code is unchanged; nothing was pushed or deployed.
+
+
+Local artifact retention — 2026-12-11
+------------------------------------
+Retired 55 owned files (2,156,760 bytes): completed browser probes, intermediate
+filter-only screenshots, invalid or superseded measurements, redundant CI retries,
+copied runners and status/source sidecars, and two task files in /tmp. Three
+original remote-CI failure blocks remain in local-ci-20261211/remote-browser-failures.log;
+the full downloaded transcript was retired. Existing summary.json now keeps the
+source/tree identities, native invocations, final logs and scoped QA results
+together. Full CI results and later focused test results remain distinct.
+
+The local review owner retains 43 browser-review files and 13 CI files: final
+captures/logs, representative failures and unresolved clipboard diagnostics.
+Scientific source captures, manifests, viewer comparisons, decoded results and
+downloaded exports are unchanged, including their paths. All 54 unchanged retained
+files were checked byte-for-byte during cleanup; the existing summary was updated
+and the failure excerpt added. Keep review evidence until review, clipboard
+follow-up and release acceptance are resolved. Scientific artifacts have separate
+provenance value; review their retention explicitly rather than expiring them.
+
+The signed-in browser stays open with its profile and minimal connection driver.
+Its lifetime follows the ongoing user review; it must not be replaced. Completed
+one-off probe producers were removed, so they cannot keep generating snapshots.
+Native Make workflows already own test-container and rehearsal teardown. Reusable
+host tools, native lock/stop directories, active API/edge/dev-local services and
+shared Docker state were preserved. No task test containers or extra worktrees
+remained. The native image-cleanup preview on nmr-app had no removal candidates.
+This housekeeping inspected local resources only; no remote resource was changed.
