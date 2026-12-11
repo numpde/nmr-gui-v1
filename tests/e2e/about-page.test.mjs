@@ -20,6 +20,21 @@ async function assertReadableNavigation(page, nav, width) {
 }
 
 for (const browserType of workspaceBrowsers) {
+  test(`${browserType.name()}: public redirects preserve query and fragment without JavaScript`, { timeout: 30_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      const page = await browser.newPage({ javaScriptEnabled: false });
+      for (const [alias, target, fragment] of [
+        ["/about/", "/about", "#access"],
+        ["/index.html", "/", "#invite=crawl-fixture"]
+      ]) {
+        const response = await page.goto(`${origin}${alias}?source=crawl-check${fragment}`);
+        assert.equal(response.status(), 200);
+        assert.equal(page.url(), `${origin}${target}?source=crawl-check${fragment}`);
+      }
+    } finally { await browser.close(); }
+  });
+
   test(`${browserType.name()}: public navigation works before JavaScript in development and production`, { timeout: 60_000 }, async () => {
     const browser = await browserType.launch();
     try {
@@ -125,7 +140,8 @@ for (const browserType of workspaceBrowsers) {
     try {
       for (const serverOrigin of [origin, "http://127.0.0.1:5177"]) {
         const page = await browser.newPage();
-        await page.goto(`${serverOrigin}/provider.html`, { waitUntil: "networkidle" });
+        const response = await page.goto(`${serverOrigin}/provider.html`, { waitUntil: "networkidle" });
+        if (serverOrigin === origin) assert.equal(response.status(), 404);
         await page.getByRole("heading", { name: "Page not found", exact: true }).waitFor();
         assert.equal(await page.title(), "Page not found");
         assert.equal(await page.getByRole("heading", { name: "Analysis providers", exact: true }).count(), 0);

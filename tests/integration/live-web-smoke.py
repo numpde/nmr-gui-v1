@@ -92,12 +92,12 @@ def await_index() -> tuple[int, dict[str, str], bytes]:
     last_error: BaseException | None = None
     while time.monotonic() < deadline:
         try:
-            return fetch("/index.html")
+            return fetch("/")
         except (ConnectionError, http.client.HTTPException, socket.timeout) as error:
             last_error = error
             time.sleep(0.05)
     raise SmokeFailure(
-        f"web process did not serve /index.html within {READINESS_SECONDS:g}s: "
+        f"web process did not serve / within {READINESS_SECONDS:g}s: "
         f"{last_error}"
     )
 
@@ -172,15 +172,15 @@ def require_asset_compression(path: str, identity: bytes) -> None:
 
 def main() -> int:
     index_status, index_headers, index_body = await_index()
-    require_status("/index.html", index_status)
-    require_content_type("/index.html", index_headers, {"text/html"})
-    require_security_headers("/index.html", index_headers)
-    require_header("/index.html", index_headers, "Cache-Control", "no-store")
+    require_status("/", index_status)
+    require_content_type("/", index_headers, {"text/html"})
+    require_security_headers("/", index_headers)
+    require_header("/", index_headers, "Cache-Control", "no-store")
     index_text = index_body.decode("utf-8", errors="strict")
     if '<div id="root">' not in index_text:
-        raise SmokeFailure("/index.html: missing application root")
+        raise SmokeFailure("/: missing application root")
     if 'src="/runtime-config.js"' not in index_text:
-        raise SmokeFailure("/index.html: missing runtime-config.js script")
+        raise SmokeFailure("/: missing runtime-config.js script")
     root_path = "/"
     root_status, root_headers, root_body = fetch(root_path)
     require_status(root_path, root_status)
@@ -190,7 +190,40 @@ def main() -> int:
     if catalog_links.hrefs != ["/.well-known/api-catalog"]:
         raise SmokeFailure(f"{root_path}: expected one API catalog link, got {catalog_links.hrefs!r}")
 
-    about_path = "/about.html"
+    for path, target in (
+        ("/index.html", "/"),
+        ("/about/", "/about"),
+        ("/about.html", "/about"),
+        ("/about.html/", "/about"),
+        ("/providers/", "/providers"),
+        ("/providers.html", "/providers"),
+        ("/providers.html/", "/providers"),
+    ):
+        requested = f"{path}?source=crawl-check"
+        status, headers, _ = fetch(requested)
+        if status != 308:
+            raise SmokeFailure(f"{requested}: expected a permanent redirect, got {status}")
+        require_header(requested, headers, "Location", f"{target}?source=crawl-check")
+        require_security_headers(requested, headers)
+        require_header(requested, headers, "Cache-Control", "no-store")
+
+    for path in ("/v1a", "/v1a/", "/v1b", "/v1b/",
+                 "/v1b/jobs/job:smoke/analysis-results/analysis_result:sha256:" + "a" * 64):
+        status, headers, body = fetch(path)
+        require_status(path, status)
+        require_security_headers(path, headers)
+        if body != index_body:
+            raise SmokeFailure(f"{path}: expected the application document")
+
+    for path in ("/missing-page", "/about/missing", "/providers/missing",
+                 "/src/missing.js", "/v1a/missing", "/v1b/missing", "/provider.html"):
+        status, headers, _ = fetch(path)
+        if status != 404:
+            raise SmokeFailure(f"{path}: expected status 404, got {status}")
+        require_security_headers(path, headers)
+        require_header(path, headers, "Cache-Control", "no-store")
+
+    about_path = "/about"
     about_status, about_headers, about_body = fetch(about_path)
     require_status(about_path, about_status)
     require_content_type(about_path, about_headers, {"text/html"})
@@ -232,7 +265,7 @@ def main() -> int:
     }
     index_extensions = {match.group("extension") for match in ASSET_RE.finditer(index_text)}
     if "js" not in index_extensions:
-        raise SmokeFailure("/index.html: no hash-named JavaScript asset found")
+        raise SmokeFailure("/: no hash-named JavaScript asset found")
     about_extensions = {match.group("extension") for match in ASSET_RE.finditer(about_text)}
     if not {"js", "css"}.issubset(about_extensions):
         raise SmokeFailure(f"{about_path}: missing bundled JavaScript or stylesheet")
@@ -258,7 +291,7 @@ def main() -> int:
         if len(asset_body) >= 1024:
             require_asset_compression(asset_path, asset_body)
 
-    for path in ("/index.html", "/about.html", "/runtime-config.js", "/runtime-config.json"):
+    for path in ("/", "/about", "/runtime-config.js", "/runtime-config.json"):
         status, headers, _ = fetch(path, {"Accept-Encoding": "gzip"})
         require_status(path, status)
         require_security_headers(path, headers)
