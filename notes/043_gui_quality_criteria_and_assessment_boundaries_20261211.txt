@@ -430,3 +430,50 @@ and popover-after.log under .make/local-ci-20261211. Retain these under the revi
 lifetime above. Invalid preview captures and the superseded diagnostic screenshot
 were retired. Temporary fetch/CSS overrides, text size, theme and viewport were
 restored; the existing browser and scientific captures remain intact.
+
+
+Deployed follow-up and expanded checks — 2026-12-11
+---------------------------------------------------
+Published and deployed 86d51c34f7908c316f431056e1b98b686ae7c096 through the GUI-only
+wizard. The exact admitted revision is healthy, with zero restarts and no OOM;
+public workspace/About/Providers responses are 200. All four GitHub CI lanes pass:
+https://github.com/numpde/nmr-gui-v1/actions/runs/48825617242.
+
+The existing signed-in page reports that loaded revision and the external repaired
+stylesheet, without a CSS override. Six actual deployed Project/Job/Result popup
+opening cases pass at 320 px, doubled root text and both heights. Native Enter
+opens, Copy remains reachable, references match exactly, and Escape returns focus.
+This confirms the initial-opening height repair, not every popup lifecycle.
+
+Expanded testing finds a separate unresolved case: a visible Result trigger and
+contained popup at 720x841 become an offscreen popup at x=369..657 when narrowed
+to 320x400 without changing text size. Copy retains focus, but is unreachable by
+pointer; restoring the viewport restores the popup. Text enlargement separately
+reproduces hidden-anchor positioning. Use validOpenResize and its visible-anchor
+precondition in post-deploy-popover-live.json; the earlier isolatedOpenResize
+section starts with a hidden anchor and is explicitly invalidated. The shared
+Positioner lifecycle owns this concern. Keeping the open popup visible at the
+viewport edge and dismissing it when the trigger disappears are different choices;
+the user's preference is pending. No lifecycle or column-width change was made.
+Independent reassessment is C3 7/10 and C4 6/10 for this expanded scope; preserve
+the preceding 8/10 and 7/10 assessments of the repaired opening condition.
+
+The deployed Job-description check also passes: an initially clean local draft
+survives switching A to B to A; Reset restores the baseline and disables Save.
+A temporary fetch guard observed zero write attempts. Original description text
+is not recorded. This does not test a fresh response, remote edit or saved-write
+failure; Upload's shared retention hook was inspected but not manually exercised.
+Evidence is round-01/job-description-draft.json under the existing review root.
+
+An earlier retained native fixture diagnostic restores 59 of 60 synthetic cards
+in 96 ms to settled visible fitting/paint. This single lab observation is not
+field INP or larger-workload qualification. A new larger-fixture attempt stopped
+before measurement because the ordinary dev lane excludes browser fixtures. Its
+service was retired, the production workspace restored, and resolved diagnostic
+files removed. No performance change or larger-workload pass is claimed.
+
+Retain post-deploy-popover-live.json/PNG and job-description-draft.json under the
+existing review lifetime. Temporary guards, text sizing, viewport changes and
+resolved diagnostics were retired; the original browser, selected Job and
+scientific captures remain. The existing run summary also records deployment,
+validation limits, current scoped scores and the pending lifecycle choice.
