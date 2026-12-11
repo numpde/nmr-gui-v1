@@ -5,7 +5,7 @@ workspace=$(mktemp -d)
 trap 'rm -rf -- "$workspace"' EXIT
 export FOCUSED_SELECTION_MAKEFILE="$workspace/selection.mk"
 cat >"$FOCUSED_SELECTION_MAKEFILE" <<'MAKE'
-.PHONY: selection-outer selection-inner browser-selection-outer browser-selection-inner
+.PHONY: selection-outer selection-inner browser-selection-outer browser-selection-inner capture-name-outer capture-name-inner
 selection-outer:
 	@$(MAKE) --no-print-directory -f Makefile -f "$$FOCUSED_SELECTION_MAKEFILE" selection-inner
 selection-inner:
@@ -14,6 +14,10 @@ browser-selection-outer:
 	@$(MAKE) --no-print-directory -f Makefile -f "$$FOCUSED_SELECTION_MAKEFILE" browser-selection-inner
 browser-selection-inner:
 	@python3 docker/operations/browser-test-arguments.py python3 -c 'import json, sys; print(json.dumps(sys.argv[1:]))'
+capture-name-outer:
+	@$(MAKE) --no-print-directory -f Makefile -f "$$FOCUSED_SELECTION_MAKEFILE" capture-name-inner
+capture-name-inner:
+	@python3 -c 'import os; print(os.environ["UI_REVIEW_CAPTURE_NAME"])'
 MAKE
 cd "$repo_root"
 selection='$(shell touch '
@@ -43,3 +47,7 @@ if make --no-print-directory -s -f Makefile -f "$FOCUSED_SELECTION_MAKEFILE" bro
   exit 1
 fi
 grep -q 'Cannot select browser tests' "$workspace/malformed.out"
+
+actual=$(make --no-print-directory -s -f Makefile -f "$FOCUSED_SELECTION_MAKEFILE" capture-name-outer "UI_REVIEW_NAME=$selection")
+[[ "$actual" == "$selection" ]] || { printf '%s\n' 'Recursive Make changed the UI capture name.' >&2; exit 1; }
+[[ ! -e "$workspace/make-expanded" && ! -e "$workspace/shell-expanded" ]] || { printf '%s\n' 'UI capture name executed as code.' >&2; exit 1; }
