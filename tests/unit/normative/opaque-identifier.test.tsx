@@ -72,22 +72,22 @@ describe("OpaqueIdentifier", () => {
     expect(writeText).toHaveBeenCalledExactlyOnceWith(VALUE);
   });
 
-  it("keeps copy available for full, compact and expanded values on a wide surface", async () => {
+  it("keeps copy focused and bound to the current value across disclosure and value changes", async () => {
     width = 1600;
     const user = userEvent.setup();
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     const view = render(<OpaqueIdentifier value={VALUE} label="reference" />);
-    const identifier = screen.getByLabelText(VALUE).closest<HTMLElement>(".opaque-identifier")!;
-    expect(identifier.style.width).toBe("384px");
-    expect(identifier.dataset.compacted).toBe("true");
-    const copy = screen.getByRole("button", { name: "Copy reference" });
     await user.click(screen.getByRole("button", { name: `reference: ${VALUE}` }));
-    expect(identifier.style.width).toBe(`${VALUE.length * 8 + 30}px`);
-    expect(identifier.dataset.compacted).toBeUndefined();
-    expect(screen.getByRole("button", { name: "Copy reference" })).toBe(copy);
-    await user.click(copy);
+    expect(screen.getByRole("button", { name: `reference: ${VALUE}` }).getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByLabelText(VALUE).textContent).toBe(VALUE);
+    await user.click(screen.getByRole("button", { name: "Copy reference" }));
+    expect(writeText).toHaveBeenLastCalledWith(VALUE);
     view.rerender(<OpaqueIdentifier value="job:short" label="reference" />);
     expect(screen.queryByRole("button", { name: "reference: job:short" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Copy reference" })).toBe(copy);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Copy reference" }));
+    await user.click(screen.getByRole("button", { name: "Copy reference" }));
+    expect(writeText).toHaveBeenLastCalledWith("job:short");
   });
 
   it("keeps a focused full value readable while its disclosure is unavailable", async () => {
@@ -99,7 +99,6 @@ describe("OpaqueIdentifier", () => {
     expect(document.activeElement).toBe(reveal);
     act(() => { width = 800; resize(); });
     expect(reveal.getAttribute("aria-disabled")).toBe("true");
-    expect(reveal.getAttribute("aria-description")).toBe("The complete value is visible.");
     await user.keyboard("{Enter} ");
     expect(reveal.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(reveal);

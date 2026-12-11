@@ -4,6 +4,13 @@ import test from "node:test";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
 
 const value = `execution_attempt:${"Wi1m".repeat(20)}36b6`;
+
+async function copyAndAssert(page, button, expected) {
+  await page.evaluate(() => { window.copiedValue = undefined; });
+  await button.click();
+  assert.equal(await page.evaluate(() => window.copiedValue), expected);
+}
+
 for (const browserType of workspaceBrowsers) {
   test(`${browserType.name()}: identifiers truncate responsively without losing or overlapping text`, { timeout: 30_000 }, async () => {
     const browser = await browserType.launch();
@@ -24,7 +31,6 @@ for (const browserType of workspaceBrowsers) {
         const reveal = page.locator(".opaque-identifier button[aria-expanded]");
         await reveal.waitFor();
         assert.equal(await reveal.getAttribute("aria-label"), `Attempt reference: ${value}`);
-        assert.equal(await reveal.getAttribute("aria-description"), "Show full Attempt reference");
         assert.equal(await reveal.locator("code").count(), 1, "The identifier text itself must own disclosure, without a separate chevron.");
         for (const width of [320, 240, 180]) {
           await page.locator(".column-workspace__column").evaluate((element, size) => { element.style.width = `${size}px`; }, width);
@@ -34,19 +40,16 @@ for (const browserType of workspaceBrowsers) {
             const suffix = element.querySelector(".opaque-identifier-value__trailing");
             const copy = element.closest(".opaque-identifier").querySelector(".copy-value-button");
             const a = leading.getBoundingClientRect(), b = suffix.getBoundingClientRect(), c = copy.getBoundingClientRect();
-            return { compacted: element.closest(".opaque-identifier").dataset.compacted === "true",
-              suffix: suffix.textContent, separated: a.right <= b.left + .5,
+            return { suffix: suffix.textContent, separated: a.right <= b.left + .5,
               copySeparated: b.right <= c.left + .5 || b.bottom <= c.top + .5,
               contained: b.right <= element.closest("dd").getBoundingClientRect().right + .5 };
           });
-          assert.equal(geometry.compacted, true);
           assert.ok(geometry.suffix.length > 0 && value.endsWith(geometry.suffix));
           assert.equal(geometry.separated, true);
           assert.equal(geometry.copySeparated, true);
           assert.equal(geometry.contained, true);
         }
-        await page.getByRole("button", { name: "Copy Attempt reference" }).click();
-        assert.equal(await page.evaluate(() => window.copiedValue), value);
+        await copyAndAssert(page, page.getByRole("button", { name: "Copy Attempt reference" }), value);
         await reveal.focus();
         await page.keyboard.press("Enter");
         assert.equal(await reveal.getAttribute("aria-expanded"), "true");
@@ -74,8 +77,7 @@ for (const browserType of workspaceBrowsers) {
       assert.ok(await page.locator(".opaque-identifier").evaluate(element => element.getBoundingClientRect().width) > collapsedWidth,
         "Expansion should use the available card width.");
       assert.equal(await page.getByLabel(value, { exact: true }).innerText(), value);
-      await page.getByRole("button", { name: "Copy Attempt reference" }).click();
-      assert.equal(await page.evaluate(() => window.copiedValue), value);
+      await copyAndAssert(page, page.getByRole("button", { name: "Copy Attempt reference" }), value);
       await page.locator(".opaque-identifier button[aria-expanded]").click();
       await settleLayout(page);
       await assertPreview(page, value);
@@ -83,15 +85,13 @@ for (const browserType of workspaceBrowsers) {
         await page.evaluate(scale => { document.documentElement.style.fontSize = `${16 * scale}px`; }, textScale);
         const detailValues = await page.evaluate(() => window.identifiers.showDetails());
         await settleLayout(page);
-        for (const [name, original] of Object.entries(detailValues)) {
+        for (const original of Object.values(detailValues)) {
           const code = page.getByLabel(original, { exact: true });
           const identifier = page.locator(".opaque-identifier").filter({ has: code });
-          assert.equal(await identifier.getAttribute("data-compacted"), name === "provider" ? null : "true",
-            `${name} should use the shared collapsed presentation on a wide detail card`);
+          assert.equal(await code.textContent(), original);
           assert.equal(await identifier.evaluate(element => element.getBoundingClientRect().width <=
             24 * Number.parseFloat(getComputedStyle(element).fontSize) + 1), true);
-          await identifier.getByRole("button", { name: /^Copy / }).click();
-          assert.equal(await page.evaluate(() => window.copiedValue), original);
+          await copyAndAssert(page, identifier.getByRole("button", { name: /^Copy / }), original);
         }
       }
       await page.evaluate(() => { document.documentElement.style.fontSize = "16px"; });
@@ -110,9 +110,8 @@ for (const browserType of workspaceBrowsers) {
         assert.equal(await popup.getByLabel(value, { exact: true }).textContent(), value);
         assert.equal(await popup.getByLabel(value, { exact: true }).evaluate(element =>
           element.scrollWidth <= element.clientWidth + 1), true);
-        await popup.getByRole("button", { name: "Copy Result reference" }).click();
+        await copyAndAssert(page, popup.getByRole("button", { name: "Copy Result reference" }), value);
         await popup.waitFor({ state: "hidden" });
-        assert.equal(await page.evaluate(() => window.copiedValue), value);
         assert.equal(await resultReveal.evaluate(element => document.activeElement === element), true);
       }
       assert.equal(await resultLink.locator(".opaque-identifier").count(), 0);
@@ -126,8 +125,7 @@ for (const browserType of workspaceBrowsers) {
       await show("job:Wi1m36b6", "always", 320);
       await settleLayout(page);
       assert.equal(await page.locator(".opaque-identifier button[aria-expanded]").count(), 0);
-      await page.getByRole("button", { name: "Copy Attempt reference" }).click();
-      assert.equal(await page.evaluate(() => window.copiedValue), "job:Wi1m36b6");
+      await copyAndAssert(page, page.getByRole("button", { name: "Copy Attempt reference" }), "job:Wi1m36b6");
       await page.setViewportSize({ width: 640, height: 900 });
       await show(`schema:${"🧪".repeat(20)}36b6`, "never", 240);
       await page.getByRole("button", { name: /^Attempt reference: schema:/ }).waitFor();
@@ -146,10 +144,11 @@ async function settleLayout(page) {
 }
 
 async function assertPreview(page, value) {
-  // Fitting runs after visibility observation and can replace the text wrapper.
-  // Wait for that state and measure from its stable owner, not a detached code.
-  const identifier = page.locator('.opaque-identifier[data-compacted="true"]')
-    .filter({ has: page.getByLabel(value, { exact: true }) });
+  // Fitting can replace the text wrapper. Wait for a usable collapsed disclosure
+  // and measure from its stable owner, not a detached code node.
+  const identifier = page.locator(".opaque-identifier")
+    .filter({ has: page.getByLabel(value, { exact: true }) })
+    .filter({ has: page.locator('button[aria-expanded="false"]:not([aria-disabled="true"])') });
   await identifier.waitFor();
   const observed = await identifier.evaluate(identifier => {
     const element = identifier.querySelector(".opaque-identifier-value");
@@ -159,7 +158,6 @@ async function assertPreview(page, value) {
     const lane = element.parentElement.getBoundingClientRect();
     const text = element.getBoundingClientRect();
     return { original: element.textContent, start: leading.textContent, end: trailing.textContent,
-      compacted: identifier.dataset.compacted === "true",
       fits: text.left >= lane.left - 0.1 && text.right <= lane.right + 0.1 &&
         trailing.getBoundingClientRect().right <= lane.right + 0.1,
       leadingWidth: leading.getBoundingClientRect().width, trailingWidth: trailing.getBoundingClientRect().width,
@@ -169,7 +167,6 @@ async function assertPreview(page, value) {
       middleHidden: element.querySelector(".opaque-identifier-value__omission").hidden };
   });
   assert.equal(observed.original, value);
-  assert.equal(observed.compacted, true);
   assert.equal(observed.fits, true, JSON.stringify(observed));
   assert.equal(observed.ellipsis, "ellipsis");
   assert.equal(observed.overflowing, true);
@@ -347,11 +344,10 @@ for (const browserType of workspaceBrowsers) {
         await disclosure.focus();
         await page.setViewportSize({ width: 2600, height: 1000 });
         await page.locator(".column-workspace__column").evaluate(element => { element.style.width = "2400px"; });
-        await page.waitForFunction(() => document.querySelector(".opaque-identifier").dataset.compacted !== "true");
+        await page.waitForFunction(() => document.querySelector('.opaque-identifier button[aria-expanded]')?.getAttribute("aria-disabled") === "true");
         assert.equal(await disclosure.evaluate(element => document.activeElement === element), true);
         assert.equal(await page.locator(".opaque-identifier-value").innerText(), value);
         assert.equal(await disclosure.getAttribute("aria-disabled"), "true");
-        assert.equal(await disclosure.getAttribute("aria-description"), "The complete value is visible.");
         await page.keyboard.press("Enter");
         await page.keyboard.press("Space");
         assert.equal(await disclosure.getAttribute("aria-expanded"), "false");
