@@ -45,6 +45,11 @@ select {
   font: inherit;
 }
 
+:where(input, textarea)::placeholder {
+  color: var(--color-field-hint);
+  opacity: 1;
+}
+
 :where(
   a[href],
   button,
