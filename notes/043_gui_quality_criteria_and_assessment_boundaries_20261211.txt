@@ -1,0 +1,145 @@
+GUI quality criteria and assessment boundaries — 2026-12-11
+=========================================================
+
+Purpose
+-------
+Define how to assess the NMR GUI, separating behavior an assistant can verify
+confidently from judgments that require representative users or specialists.
+This note defines an assessment rubric; it records no ratings of the current GUI.
+
+Confident assessment requires an explicit expected behavior and evidence from
+the relevant running interface or trusted data. State the tested conditions and
+coverage limits. Source inspection, test counts and screenshots alone do not
+establish successful interaction or usability.
+
+An assistant can identify likely usability and visual problems through heuristic
+review. Those findings remain hypotheses until supported by appropriate human
+evidence. A criterion may contain both verifiable behavior and human questions;
+assess the two independently.
+
+Criteria and assessment ownership
+--------------------------------
+1. Task clarity and navigation
+   Assistant: verify defined workflows, destinations, browser history, refresh,
+   deep links and preservation of the specified task context.
+   Human: establish whether first-time and returning scientists discover the
+   right workflow, understand their location and resume work without assistance.
+
+2. Visual hierarchy and coherence
+   Assistant: inspect alignment, spacing, typography and colour consistency,
+   clipping, overlap and truncation across content, supported themes and states.
+   Human: judge whether emphasis matches scientific priorities and whether the
+   density, appearance and reading comfort suit the audience. Useful scientific
+   detail is not a defect merely because it makes a screen dense.
+
+3. Predictable interaction
+   Assistant: verify control semantics and keyboard, pointer and touch behavior;
+   distinguish focus, selection, activation, copying, dragging and navigation.
+   Check repeated activation and nearby interactions that must have no effect.
+   Human: assess whether controls are intuitive and whether routine work demands
+   acceptable effort from both inexperienced and frequent users.
+
+4. Truthful state and feedback
+   Assistant: compare visible state with actual operation events, including
+   delayed, interrupted and out-of-order responses. Distinguish acceptance,
+   pending work and confirmed outcomes wherever the product makes them distinct.
+   Human: establish whether users correctly understand what happened, what
+   remains pending and what they can do next.
+
+5. Error prevention and recovery
+   Assistant: exercise specified failures and verify input preservation,
+   duplicate-submission prevention, retry behavior and available recovery paths.
+   Human: identify the mistakes users actually make and judge whether safeguards
+   and explanations help them recover with proportionate friction.
+
+6. Accessibility and adaptability
+   Assistant: check concrete requirements such as names, roles, relationships,
+   keyboard operation, focus, contrast, target geometry, zoom and reflow.
+   Human: assess actual assistive-technology use and cognitive accessibility;
+   specialist review contributes to a complete accessibility audit. Automated
+   checks alone cannot establish WCAG conformance.
+
+7. Responsiveness and stability
+   Assistant: measure latency, blocking work, layout shifts and preference
+   restoration under documented workloads and environments. Assess field
+   metrics when meaningful field data is available.
+   Human: judge whether interaction and waiting are acceptable during realistic
+   scientific work, and help establish representative devices and workloads.
+
+8. Scientific fidelity and traceability
+   Assistant: compare trusted fixtures with displayed and exported values,
+   identifiers, units, provenance and supplied uncertainty. Verify that results
+   remain bound to the correct project, input and method.
+   Human: judge method suitability, scientific interpretation and whether the
+   presentation supports sound decisions. Scientific-engine validity requires
+   its own evidence, separate from faithful GUI presentation.
+
+9. Privacy and persistence control
+   Assistant: use seeded sensitive values to check tested URLs, errors,
+   diagnostics, incidental clipboard contents and exports for unintended
+   disclosure. Verify save location, retention, clearing and persistence against
+   the specified policy across reloads, tabs and sessions.
+   Human: assess whether users understand and trust these behaviors and whether
+   the policy suits their work. Security assurance requires separate specialist
+   evidence; these GUI checks cannot prove the absence of every possible leak.
+
+Standards and measurement
+-------------------------
+Use WCAG 2.2 AA as the accessibility baseline across complete workflows.
+Selected measurable checks include 4.5:1 normal-text contrast, 3:1 large-text
+contrast, 200% text resizing, reflow at 320 CSS pixels, and pointer targets of
+24 by 24 CSS pixels or the permitted exceptions. These examples are not a
+complete conformance checklist. Scientific plots can require two-dimensional
+navigation; their surrounding controls still need to adapt.
+
+Use the Core Web Vitals good-experience field targets: LCP <= 2.5 seconds,
+INP <= 200 milliseconds and CLS <= 0.1, at the 75th percentile, segmented by
+mobile and desktop. Laboratory measurements are diagnostic evidence and must
+not be presented as proof of meeting field targets. Measure scientific
+computation duration separately from interface responsiveness. These targets
+do not specify an analysis-job deadline or justify collecting sensitive telemetry.
+
+Assessment records and scoring
+------------------------------
+Keep two assessment records:
+
+* Verified findings: requirement, scenario, actual observation, expected
+  behavior, evidence, environment and coverage limits.
+* Human evaluation: question, relevant participant or specialist, task,
+  observation and conclusion. Record unresolved hypotheses explicitly.
+
+Use representative first-time and returning scientists for task evaluation,
+with accessibility, scientific-domain and security specialists for the claims
+that need their expertise. Record completion, assistance, wrong turns, errors,
+recovery, time and interpretation of outcomes. A developer's familiarity with
+the interface does not establish discoverability for a new user.
+
+Score criteria independently when the evidence supports a rating:
+0–3 blocked or unreliable; 4–6 substantial friction; 7–8 coherent with minor
+issues; 9–10 consistently strong across representative tested conditions.
+Mark missing evidence as unverified rather than assigning a confident score.
+Keep the scope and confidence of each judgment visible, and avoid counting the
+same problem repeatedly under several criteria.
+
+Observed credential disclosure, wrong-project results, silent data loss, false
+completion or an inaccessible critical workflow block acceptance regardless of
+other scores. An average must not conceal such failures. No overall target
+score or user-success percentage is established by this note.
+
+Research references
+-------------------
+Reviewed for the criteria discussion on 2026-12-11:
+
+* W3C, Web Content Accessibility Guidelines 2.2:
+  https://www.w3.org/TR/WCAG22/
+* W3C, Developing a Keyboard Interface:
+  https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/
+* web.dev, Web Vitals:
+  https://web.dev/articles/vitals
+* Nielsen Norman Group, 10 Usability Heuristics:
+  https://www.nngroup.com/articles/ten-usability-heuristics/
+* GOV.UK Design System, Recover from validation errors:
+  https://design-system.service.gov.uk/patterns/validation/
+* Apple Human Interface Guidelines, Design principles and Charts:
+  https://developer.apple.com/design/human-interface-guidelines/design-principles/
+  https://developer.apple.com/design/human-interface-guidelines/charts
