@@ -157,7 +157,7 @@ export function InteractiveCard({
   function activateUnlessDragging(event: MouseEvent<HTMLElement>): void {
     const gesture = pointerGesture.current;
     pointerGesture.current = null;
-    if (disabled || targetBlocksCardActivation(event.target)) return;
+    if (disabled || event.detail > 1 || targetBlocksCardActivation(event.target)) return;
     const dragged = gesture !== null && (
       gesture.dragged ||
       movedBeyondTapTolerance(gesture, event.clientX, event.clientY)
@@ -204,6 +204,7 @@ export function InteractiveCard({
         disabled={activation.disabled}
         onClick={(event) => {
           event.stopPropagation();
+          if (event.detail > 1) return;
           activateCard();
         }}
       /> : null}
