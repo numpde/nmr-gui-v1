@@ -284,3 +284,40 @@ The tested tree before this result-note update is
 fixup preserved that entire tree. The signed-in review
 window remains open on the original workspace. Nothing was pushed or deployed.
 The manual desktop clipboard comparison remains unresolved.
+
+
+Test-quality follow-up — 2026-12-11
+----------------------------------
+Applied silly-tests, then authority-proof-simplification under QA/QC, widening
+each finding across its adjacent owners. Removed fixed cleanup-call inventories,
+editorial wording and CSS-engine assertions, internal compaction-state checks,
+and mocked width expectations. Navigation checks permit additional destinations,
+verify keyboard focus on every rendered link and locate required routes by href. Provider checks
+validate each entry's own heading/description. Build-status checks require a
+visible nonempty status without claiming an immutable revision/date in development.
+
+The shared CopyValueButton owns generic per-activation exact-value tests,
+including repeated values, changes and return, pointer/keyboard activation,
+stale success/failure after value changes and both overlapping outcome directions.
+Feedback checks use observations from controlled pending, resolved and rejected
+writes without pinning prose. Identifier consumers retain binding, focus, disclosure, geometry
+and grapheme checks. Browser capture is reset per action; an old successful write
+cannot satisfy a later assertion. The adjacent card-selection checks already
+reset their capture. This proves Clipboard API dispatch, not desktop integration.
+
+Six cleanup cases remain, checking rejection before runtime effects, propagated
+failure status, owned-file cleanup and retained paths. Private-CWD validation
+lives in the injected teardown-failure case, which must observe that request;
+the no-runtime setup-failure case does not require unnecessary teardown calls.
+Command stand-ins reject unsupported calls; real engine teardown remains covered
+by the previously passing runtime rehearsal.
+
+Independent audits found no further actionable issue in this follow-up.
+Focused validation: 5 shared Copy and 11 identifier unit cases through native
+tests/unit, whose full typecheck gate is owned by app/scripts/run-tests.mjs,
+6 host cases, and the affected public-page/identifier browser cases passed in
+Chromium and Firefox. Native browser targets also ran their required 41 depiction
+checks. No full CI-matrix rerun was made for this tests-only follow-up. Evidence:
+.make/local-ci-20261211/qa-generic-copy-final.log, qa-final-host.log,
+qa-adjacent-browser.log and qa-final-browser.log. Commits: 4577ac07, d21dc1e2,
+ed3b5caf. Runtime application code is unchanged; nothing was pushed or deployed.
