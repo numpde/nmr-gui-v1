@@ -5,7 +5,7 @@ import { workspaceBrowsers } from "./workspace-browsers.mjs";
 const origins = ["http://127.0.0.1:8080", "http://127.0.0.1:5177"];
 const documents = ["/v1b", "/about", "/providers"];
 
-async function openBeforePageScripts(context, url) {
+async function openBeforePageScripts(context, url, expectedStatus = 200) {
   const page = await context.newPage();
   let release;
   const pendingScripts = new Promise(resolve => { release = resolve; });
@@ -26,7 +26,7 @@ async function openBeforePageScripts(context, url) {
     await route.continue();
   });
   const response = await page.goto(url, { waitUntil: "commit" });
-  assert.equal(response.status(), 200);
+  assert.equal(response.status(), expectedStatus);
   return {
     page,
     close: async () => {
@@ -74,8 +74,9 @@ for (const browserType of workspaceBrowsers) {
       Object.defineProperty(window, "localStorage", { get() { throw new DOMException("Storage unavailable", "SecurityError"); } });
     });
     try {
-      for (const path of ["/", "/v1a", "/unknown", "/v1b/jobs/job:theme/analysis-results/analysis_result:sha256:" + "a".repeat(64)]) {
-        const opened = await openBeforePageScripts(context, origins[0] + path);
+      for (const [path, status] of [["/", 200], ["/v1a", 200], ["/unknown", 404],
+        ["/v1b/jobs/job:theme/analysis-results/analysis_result:sha256:" + "a".repeat(64), 200]]) {
+        const opened = await openBeforePageScripts(context, origins[0] + path, status);
         try {
           await opened.page.waitForFunction(() => window.themeAtFirstPaint !== undefined);
           assert.equal(await opened.page.evaluate(() => window.themeAtFirstPaint), "dark", path);

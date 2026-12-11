@@ -146,14 +146,20 @@ async function settleLayout(page) {
 }
 
 async function assertPreview(page, value) {
-  const observed = await page.locator(".opaque-identifier-value").evaluate(element => {
+  // Fitting runs after visibility observation and can replace the text wrapper.
+  // Wait for that state and measure from its stable owner, not a detached code.
+  const identifier = page.locator('.opaque-identifier[data-compacted="true"]')
+    .filter({ has: page.getByLabel(value, { exact: true }) });
+  await identifier.waitFor();
+  const observed = await identifier.evaluate(identifier => {
+    const element = identifier.querySelector(".opaque-identifier-value");
     const leading = element.querySelector(".opaque-identifier-value__leading");
     const trailing = element.querySelector(".opaque-identifier-value__trailing");
     const clip = element.querySelector(".opaque-identifier-value__clip");
     const lane = element.parentElement.getBoundingClientRect();
     const text = element.getBoundingClientRect();
     return { original: element.textContent, start: leading.textContent, end: trailing.textContent,
-      compacted: element.closest(".opaque-identifier").dataset.compacted === "true",
+      compacted: identifier.dataset.compacted === "true",
       fits: text.left >= lane.left - 0.1 && text.right <= lane.right + 0.1 &&
         trailing.getBoundingClientRect().right <= lane.right + 0.1,
       leadingWidth: leading.getBoundingClientRect().width, trailingWidth: trailing.getBoundingClientRect().width,
