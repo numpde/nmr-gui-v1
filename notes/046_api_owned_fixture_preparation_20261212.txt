@@ -1,0 +1,125 @@
+API-owned preparation for disposable GUI tests
+==============================================
+
+Proposed, 2026-12-12. Examined GUI 3835464d and its API pin e23f9c33.
+
+Goal
+----
+An API change to host tools, wheel acquisition, image naming or user mapping
+should be fixable and testable in the API repository alone. The GUI selects
+the API commit to exercise, supplies its local environment and runs the
+browser scenarios. A clean runner and a prepared workstation must exercise
+the same fixture. Only explicit preparation may fetch API dependencies.
+
+Two failures exposed this boundary. Local signed tests reused prepared wheels
+that a fresh runner lacked (note 043). After adoption, the GUI called the
+API probe outside its installed tool environment and hit KeyError
+HUB_RELEASE_ROOT (note 045). The current GUI fixes repeat API startup details
+in .github/workflows/ci.yml and tests/system/rehearse-signed-job-lifecycle.sh.
+The corresponding GUI tests even prescribe the order of API installation.
+
+Precedent
+---------
+dapp32 c4d1dc46, docs/development/payment-fixture.md and
+tools/pay_to_play_fixture.sh, separates explicit dependency installation
+from fixture/up. The producer verifies prerequisites, builds, starts and
+verifies its services. Conix 3bbe5e3, tools/fixtures/pay_to_play.py, allocates
+the ID, calls up/info/down through Make, checks what it received and retires
+its own clients first. An attempted start alone grants no cleanup rights.
+
+Adopt the ownership split. Dapp32 returns addresses and ABIs because clients
+need them. NMR already has a caller-owned gateway, a run ID and an API-owned
+frozen Compose model. Keep the image IDs and measured UID:GID inside the API.
+The GUI would only pass them back. No second model or descriptor is needed.
+
+1. Give the API one explicit dependency preparation command
+----------------------------------------------------------
+[ ] Add make integration/fixture/prepare in nmr-api-v1. Accept the existing
+    DOCKER_CONTEXT, EGRESS_INTERFACE and HOST_WHEELHOUSE inputs. The runner
+    selects its route and temporary wheel pool. Workstations reuse their
+    selected pool. Do not create a GUI wheel cache or start a fixture.
+[ ] Use the cold bootstrap path for hub/setup before invoking any recipe that
+    requires the installed hub. Then use the existing image pull, wheel Tool
+    acquisition and locked runtime wheel targets in order. Keep ordering
+    under parallel Make. Stop at the first failure. Share the runtime steps
+    with API CI where it needs the same inputs. Test-only dependencies stay
+    in their own lanes.
+[ ] Prove the public command on a clean runner without a preinstalled hub,
+    images or wheels. Repeat with prepared inputs. With acquisition disabled,
+    prove that the normal runtime build succeeds. With a required input
+    missing, startup must name the preparation command and abort offline.
+
+2. Let the API build and start the disposable runtime offline
+------------------------------------------------------------
+[ ] Add integration/fixture/build-and-start alongside the existing low-level
+    check/up targets in tools/host/make/fixture.mk. Keep check read-only and
+    preserve up for callers with prepared images. Both start paths must use
+    the same admission, creation, readiness and teardown code.
+[ ] Accept the caller's expected full API revision, existing run directory,
+    project, run ID, engine context, expected socket and daemon ID, helper
+    receipt directory, edge network, gateway IP and authority. Reject a dirty
+    or different checkout and engine mismatch before building. Recheck the
+    selected revision before startup.
+[ ] Reuse RUN_IMAGE_BUILD and BIND_OWNER_USER_RESOLVE under the API's normal
+    tool environment and existing image lock. Capture the built image ID and
+    verify its revision. Resolve the pinned PostgreSQL image through the API
+    Compose configuration. Probe the exact API image on that engine. Pass
+    immutable IDs and the measured identity directly into fixture admission.
+    Freeze the model before service creation. Report the selected revision
+    and image in diagnostics. Return success only after existing readiness
+    checks pass.
+[ ] Expose the existing coordinator retirement check as
+    integration/fixture/helpers-retired. It must work even before a model
+    exists. Its exit status must distinguish confirmed
+    retirement from active or unknown helpers even when setup failed. Keep
+    this query usable without acquiring tools. Running fixture status and
+    helper retirement answer different questions.
+
+3. Switch the GUI once the API candidate works
+---------------------------------------------
+[ ] Exercise the candidate through CANDIDATE_API_REVISION and NMR_API_REPO
+    with the proposed GUI caller. Publish the qualified API commit before
+    pinning it in the GUI. Check generated output and refresh only if needed.
+    Land the pin, caller, CI, tests and instructions together.
+[ ] Signed CI calls prepare once in each fresh signed job. Keep checkout at
+    the exact pin. Replace the installation sequence assertions in
+    tests/repo-checks/repo-shape.test.ts with checks of the signed job scope,
+    selected checkout and preparation before validation.
+[ ] In the shared rehearsal, select the pin or explicit candidate, allocate
+    the private run and start the GUI gateway to obtain its IP. Call the new
+    start target with the selected SHA. Remove run/build, guessed image tags,
+    PostgreSQL YAML scraping, direct hub and dkr calls, and the repeated
+    check/up arguments. A build failure now also needs gateway cleanup.
+    Update tests/e2e/README.md and both repositories' fixture instructions.
+[ ] Keep browser actions, TLS, external network, scenario assertions and
+    run-directory cleanup in the GUI. Retire one-offs and verify helpers
+    before teardown. Stop clients before API down. Only release the network
+    and scratch after confirmed retirement. A failed or interrupted start
+    must allow cleanup of this run's partial fixture via the existing model
+    and ownership checks. Never tear down a colliding run. Retain recovery
+    inputs and report the original error if ownership or retirement is unclear.
+    If startup fails before it creates a model, verify project absence and
+    helper retirement rather than treating a missing file as proof of cleanup.
+
+Acceptance
+----------
+[ ] API tests exercise the real Make boundary, including a missing hub,
+    failed acquisition, wrong source or daemon, a failed probe before model
+    creation, and interruption after model creation. Prove collision refusal
+    and repeatable down on the original engine without repeating preparation.
+[ ] Replace GUI probe-launcher mocks in tests/integration/test-signed-lifecycle-cleanup.sh
+    with caller tests for failure before readiness, unresolved helpers and
+    ordered cleanup. Verify the actual signed Job and Upload workflows from
+    a fresh runner and a prepared workstation. Exercise candidate invitations
+    and dev/api cancellation. Check for leftover resources by run ID.
+[ ] Change an API-internal preparation detail in a disposable test fixture.
+    The same GUI caller must still work. No GUI test should prescribe the
+    API bootstrap path, image naming, probe command or dependency order.
+
+Separate follow-up
+------------------
+The scenario setup still calls API tools through the frozen model and embeds
+Django code for invitation setup and database checks. Move those operations
+behind API-owned test commands separately, preserving GUI assertions about
+the resulting user behavior. This plan covers preparation and startup only.
+It does not automate pin selection or change production deployment.
