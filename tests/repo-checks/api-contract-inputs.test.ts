@@ -104,6 +104,22 @@ it.each(["userSigningV1", "userSigningV2"] as const)(
   }
 );
 
+it.each([null, true, [], "schema", 42].map(value => [value]))(
+  "rejects malformed unreferenced component schemas before changing generated files: %j",
+  value => {
+    const { root, output } = contractDirectory();
+    writeFileSync(join(output, "retained.ts"), "prior client");
+    const path = join(root, apiContractFiles.public);
+    const document = JSON.parse(readFileSync(path, "utf8"));
+    document.components.schemas.FutureSchema = value;
+    writeFileSync(path, JSON.stringify(document));
+    const result = generate(root, output);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("OpenAPI snapshot component FutureSchema must be a schema object.");
+    expect(artifacts(output)).toEqual({ "retained.ts": "prior client" });
+  }
+);
+
 const providerConditionCatalogFixture = () => ({ version: 1, conditions: Object.fromEntries(
   ["retrying", "reconciling", "held"].map((name) => [name, {
     code: `test_${name}`, message: `Explanation ${name}`, next_action: `Action ${name}`

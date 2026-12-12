@@ -76,7 +76,7 @@ export function buildApiContractModel(document) {
     ])
   );
   const schemaFacts = Object.fromEntries(
-    schemaNames.map((name) => [name, readSchemaFacts(name, schemas[name])])
+    schemaNames.map((name) => [name, readSchemaFacts(schemas[name])])
   );
   const problem = finalizeProblemProfile(problemProfile);
   inlineValidatorSchemas.validateProblemRequestId = Object.freeze({
@@ -318,10 +318,7 @@ export function validateProviderConditionCatalog(value, validateCode) {
   }
 }
 
-function readSchemaFacts(name, schema) {
-  if (!isRecord(schema)) {
-    throw new Error(`OpenAPI snapshot component ${name} must be a schema object.`);
-  }
+function readSchemaFacts(schema) {
   return Object.freeze({
     ...(schema.type === undefined ? {} : { type: schema.type }),
     ...(schema.minLength === undefined ? {} : { minLength: schema.minLength }),
@@ -868,9 +865,7 @@ function validatorExportName(schemaName) {
 
 function generatedSchema(name, schema) {
   validateContractExtensions(name, schema);
-  const projected = projectSchema(schema);
-  if (!isRecord(projected)) throw new Error(`${name} is not an object schema.`);
-  return { $id: schemaUrn(name), ...projected };
+  return { $id: schemaUrn(name), ...projectSchema(schema) };
 }
 
 function validateContractExtensions(name, schema) {
