@@ -11,7 +11,7 @@ services:
     entrypoint: [node, app/scripts/capture-welcome.mjs]
     command: ["${UI_REVIEW_CAPTURE_NAME:?missing_UI_REVIEW_CAPTURE_NAME}"]
     working_dir: /work
-    user: "${LOCAL_UID:?missing_LOCAL_UID}:${LOCAL_GID:?missing_LOCAL_GID}"
+    user: "65532:65532"
     init: true
     network_mode: none
     read_only: true
@@ -33,11 +33,45 @@ services:
         read_only: true
         bind:
           create_host_path: false
-      - type: bind
-        source: ${UI_REVIEW_OUTPUT_DIR:?missing_UI_REVIEW_OUTPUT_DIR}
+      - type: volume
+        source: capture-output
         target: /output
-        bind:
-          create_host_path: false
     tmpfs:
       - /tmp:rw,nosuid,nodev,size=512m,mode=1777
       - /work/node_modules/.vite-temp:rw,noexec,nosuid,nodev,size=64m,mode=1777
+  export:
+    extends:
+      service: capture
+    entrypoint: ["tar", "-C", "/output", "-cf", "-", "."]
+    command: []
+    volumes:
+      - type: volume
+        source: capture-output
+        target: /output
+        read_only: true
+  output-store:
+    image: ${BROWSER_TESTS_IMAGE:?missing_BROWSER_TESTS_IMAGE}
+    pull_policy: never
+    entrypoint: [node, -e, "setInterval(() => {}, 3600000)"]
+    user: "65532:65532"
+    init: true
+    network_mode: none
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    pids_limit: 32
+    mem_limit: 64m
+    volumes:
+      - type: volume
+        source: capture-output
+        target: /output
+
+volumes:
+  capture-output:
+    labels:
+      com.docker.compose.project.working_dir: ${NMR_GUI_RUNTIME_WORKING_DIR:?missing_NMR_GUI_RUNTIME_WORKING_DIR}
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=48m,nr_inodes=24,uid=65532,gid=65532,mode=0700

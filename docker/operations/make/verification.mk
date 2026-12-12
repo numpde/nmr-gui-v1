@@ -6,6 +6,13 @@
 .PHONY: _tests/signed-upload-lifecycle tests/api-source/check tests/signed-invitation-projects
 .PHONY: _tests/signed-invitation-projects tests/image-cleanup
 .PHONY: tests/images/shared-browser-layers _tests/images/shared-browser-layers
+.PHONY: tests/review-output _tests/review-output
+
+tests/review-output: guard-non-root-host-writes guard-npm-deps-build-fingerprint-valid
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/review-output)
+
+_tests/review-output:
+	python3 -I -B tests/integration/review_output_native.py
 
 tests/images/shared-browser-layers:
 	$(call RUN_WITH_LOCAL_DOCKER_ENDPOINT,_tests/images/shared-browser-layers)
@@ -63,6 +70,8 @@ runtime/compose/check:
 		config --format json >"$$rendered_configs/depiction.json"; \
 	$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
 		config --format json >"$$rendered_configs/depiction-update.json"; \
+	UI_REVIEW_BASE_COMMIT=compose-shape $(RUNTIME_OWNER_ENV) $(TESTS_BROWSER_ENV) \
+		$(UI_REVIEW_COMPOSE) config --format json >"$$rendered_configs/ui-review.json"; \
 	for scenario in job upload invitation; do \
 		NMR_SIGNED_JOB_LIFECYCLE_NETWORK=nmr_gui_signed_probe \
 		NMR_SIGNED_JOB_LIFECYCLE_ORIGIN=https://nmr-lifecycle.test:8443 \
@@ -110,7 +119,8 @@ tests/repo-checks: guard-reviewed-top-level runtime/compose/check api-contract/c
 	@bash tests/integration/test-owned-container-cleanup.sh
 	@bash tests/integration/test-web-smoke-cleanup.sh
 	@bash tests/integration/test-signed-lifecycle-cleanup.sh
-	@bash tests/integration/test-host-tools-bootstrap.sh
+	@python3 -I -B tests/integration/host_tools_lifecycle.py
+	@python3 -I -B tests/integration/review_output_lifecycle.py
 	# Recursive Make endpoint pinning belongs to the host operator preflights.
 	python3 -I -B tests/integration/local_docker_lock.py -v
 	python3 -I -B tests/integration/rehearsal_preflight.py -v

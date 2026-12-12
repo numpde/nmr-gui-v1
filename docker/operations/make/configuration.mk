@@ -78,7 +78,7 @@ NMR_API_REPO = upstream/nmr-api
 API_CONTRACT_ROOT = $(CURDIR)/upstream/nmr-api/nmr_api
 API_CONTRACT_ENV = API_CONTRACT_ROOT="$$(realpath -e -- "$(API_CONTRACT_ROOT)")"
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
-HOST_TOOLS_PYTHON := $(CURDIR)/.make/host-tools/bin/python
+HOST_TOOLS_RUN := python3 -B docker/operations/host-tools.py run
 # Recursive Make must not re-export a selector over an already pinned socket.
 ifneq ($(NMR_GUI_DOCKER_ENDPOINT_ID),)
 unexport DOCKER_CONTEXT
@@ -86,7 +86,7 @@ endif
 LOCAL_DOCKER_LOCK = docker/operations/with-local-docker-lock.py
 COMPOSE_SERVICE_SUPERVISOR = docker/operations/supervise-compose-service.py
 RUNTIME_STOP_WAIT_SECONDS = 30
-RUNTIME_STOP_ROOT = $(CURDIR)/.make/runtime-stops
+RUNTIME_STOP_ROOT = $(CURDIR)/tmp/runtime-stops
 DEV_LOCAL_STOP_REQUEST_DIR = $(RUNTIME_STOP_ROOT)/dev-local
 DEV_STOP_REQUEST_DIR = $(RUNTIME_STOP_ROOT)/dev
 DEV_SOLO_STOP_REQUEST_DIR = $(RUNTIME_STOP_ROOT)/dev-solo

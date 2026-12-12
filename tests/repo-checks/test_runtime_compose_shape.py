@@ -47,6 +47,7 @@ def assert_model_identity(
 
 
 _MODEL_IDENTITIES = {
+    "ui-review": ("UI review", "nmr-gui-ui-review", frozenset({"capture", "export", "output-store"})),
     "signed-invitation": ("signed invitations", "nmr-gui-signed-lifecycle-shape", frozenset({"web", "gateway", "browser"})),
     "signed-job": ("signed Job", "nmr-gui-signed-lifecycle-shape", frozenset({"web", "gateway", "browser"})),
     "signed-upload": ("signed Upload", "nmr-gui-signed-lifecycle-shape", frozenset({"web", "gateway", "browser"})),
@@ -81,6 +82,28 @@ _MODEL_IDENTITIES = {
         ),
     ),
 }
+
+
+def assert_review_storage(config: dict[str, Any]) -> None:
+    """Require engine-bounded output without writable checkout mounts."""
+    for name, service in config["services"].items():
+        if service.get("read_only") is not True or service.get("network_mode") != "none":
+            raise AssertionError(f"Review {name} must be read-only and networkless")
+        if service.get("user") != "65532:65532":
+            raise AssertionError(f"Review {name} must use the fixed unprivileged identity")
+        if any(mount.get("type") == "bind" and not mount.get("read_only") for mount in service.get("volumes", [])):
+            raise AssertionError(f"Review {name} must not write through a host bind")
+    volume = config.get("volumes", {}).get("capture-output", {})
+    options = volume.get("driver_opts", {})
+    if options.get("type") != "tmpfs" or options.get("device") != "tmpfs":
+        raise AssertionError("Review output must use an engine-bounded tmpfs volume")
+    values = dict(option.split("=", 1) for option in options.get("o", "").split(","))
+    size = values.get("size", "")
+    if not size.endswith("m") or not 0 < int(size[:-1]) <= 48 or not 0 < int(values.get("nr_inodes", "0")) <= 24:
+        raise AssertionError("Review output exceeds its live byte or inode bound")
+    owner = volume.get("labels", {}).get("com.docker.compose.project.working_dir", "")
+    if not owner.endswith("/docker/compose"):
+        raise AssertionError("Review output must retain checkout ownership for automatic retirement")
 
 
 def assert_dev_hardening(dev: dict[str, Any]) -> None:
@@ -472,6 +495,9 @@ class RuntimeComposeShapeTests(unittest.TestCase):
 
     def test_depiction_reference_update_lane(self) -> None:
         assert_depiction_browsers(self.config("depiction-update"), update=True)
+
+    def test_review_storage_and_security_after_native_inheritance(self) -> None:
+        assert_review_storage(self.config("ui-review"))
 
 
 if __name__ == "__main__":

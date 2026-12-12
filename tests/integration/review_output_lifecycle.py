@@ -1,0 +1,365 @@
+"""Drive maintained Make review targets against an isolated renderer/engine fixture."""
+from __future__ import annotations
+
+import os
+import importlib.util
+import io
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import tarfile
+import threading
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+RENDERER = '''import json, os, pathlib, shutil, sys, tarfile, time
+root = pathlib.Path(os.environ['FIXTURE_ROOT'])
+output = root / 'volume'
+command = sys.argv[1]
+active = root / 'active'
+if command == 'assert-retired':
+    sys.exit(2 if active.exists() else 0)
+if command == 'down':
+    if (root / 'retire-fails').exists(): sys.exit(19)
+    active.unlink(missing_ok=True)
+    shutil.rmtree(output, ignore_errors=True)
+    sys.exit(0)
+if command == 'build': sys.exit(0)
+if command == 'up': sys.exit(0)
+if command != 'run': sys.exit(99)
+if sys.argv[-1] == 'export':
+    with tarfile.open(fileobj=sys.stdout.buffer, mode='w|') as archive:
+        archive.add(output, arcname='.')
+    sys.exit(0)
+output.mkdir(exist_ok=True)
+active.write_text(str(output))
+name = sys.argv[-1]
+kind = os.environ['UI_REVIEW_KIND']
+folder = output / name if kind == 'references' else output
+folder.mkdir(exist_ok=True)
+manifest = folder / ('capture.json' if kind == 'references' else name + '-capture.json')
+manifest.write_text(json.dumps({'fixture': True, 'name': name}))
+(folder / (name + '.png')).write_bytes(b'fixture image')
+if (root / 'verbose').exists():
+    sys.stdout.write('x' * (2 * 1024 * 1024))
+    sys.stdout.flush()
+while (root / 'pause').exists(): time.sleep(.01)
+if (root / 'fail').exists(): sys.exit(7)
+'''
+
+
+class ReviewOutputLifecycleTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        operations = self.root / 'docker/operations'
+        operations.mkdir(parents=True)
+        for name in ('review-output.py', 'local_state.py'):
+            shutil.copyfile(ROOT / 'docker/operations' / name, operations / name)
+        (self.root / 'renderer.py').write_text(RENDERER)
+        (self.root / 'Makefile').write_text(
+            'SHELL := bash\n.SHELLFLAGS := -eu -o pipefail -c\n'
+            'unexport UI_REVIEW_NAME\n'
+            f'include {ROOT}/docker/operations/make/ui-review.mk\n'
+            'UI_REVIEW_COMPOSE := python3 renderer.py\n'
+            'ENSURE_NPM_DEPS_IMAGE = true\n'
+            'SELECT_HOST_OUTPUT_IDENTITY = container_uid=1000; container_gid=1000\n'
+            'ASSERT_PROJECT_OWNERSHIP = true\n'
+            'ASSERT_PROJECT_RETIRED = python3 renderer.py assert-retired\n'
+            'define RUN_WITH_NPM_DEPS_IMAGE_LOCK\n'
+            '\t@$(MAKE) --no-print-directory $(1)\nendef\n'
+            'guard-non-root-host-writes guard-host-output-tools guard-npm-deps-build-fingerprint-valid guard-docker-base-images/browser-present:\n\t@true\n')
+        self.environment = {**os.environ, 'FIXTURE_ROOT': str(self.root), 'PYTHONDONTWRITEBYTECODE': '1'}
+        self.state = self.root / 'tmp/ui-review/welcome'
+
+    def review(self, *arguments, kind='welcome'):
+        return subprocess.run(['make', '--no-print-directory', f'ui-review/{kind}', *arguments],
+                              cwd=self.root, env=self.environment, capture_output=True, text=True, timeout=15)
+
+    def assert_settled(self, *, failed=False, kind='welcome'):
+        state = self.root / 'tmp/ui-review' / kind
+        names = ['.lock', 'latest', 'retire.log'] + (['failed'] if failed else [])
+        self.assertEqual(sorted(names), sorted(path.name for path in state.iterdir()))
+        self.assertFalse((self.root / 'active').exists())
+
+    def test_repeated_named_captures_keep_one_complete_bundle(self):
+        for name in ('first', 'second', 'third'):
+            result = self.review(f'UI_REVIEW_NAME={name}')
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assert_settled()
+            self.assertEqual([f'{name}-capture.json'], [p.name for p in (self.state / 'latest').glob('*-capture.json')])
+        self.assertFalse((self.root / 'ui-review').exists())
+        self.assertLess(sum(p.stat().st_size for p in self.state.rglob('*') if p.is_file()), 10000)
+
+    def test_reference_kind_and_name_survive_recursive_make(self):
+        result = self.review(kind='references')
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assert_settled(kind='references')
+        self.assertTrue((self.root / 'tmp/ui-review/references/latest/round-01/capture.json').is_file())
+
+    def test_failure_preserves_latest_and_success_clears_failed_capture(self):
+        self.assertEqual(0, self.review('UI_REVIEW_NAME=good').returncode)
+        (self.root / 'fail').touch()
+        result = self.review('UI_REVIEW_NAME=bad')
+        self.assertNotEqual(0, result.returncode)
+        self.assert_settled(failed=True)
+        self.assertTrue((self.state / 'latest/good-capture.json').is_file())
+        self.assertTrue((self.state / 'failed/bad-capture.json').is_file())
+        (self.root / 'fail').unlink()
+        self.assertEqual(0, self.review().returncode)
+        self.assert_settled()
+
+    def test_unconfirmed_retirement_preserves_pending_and_next_run_recovers(self):
+        self.assertEqual(0, self.review().returncode)
+        (self.root / 'pause').touch()
+        process = subprocess.Popen(['python3', '-B', 'docker/operations/review-output.py'],
+                                   cwd=self.root, env={**self.environment, 'UI_REVIEW_KIND': 'welcome',
+                                                     'UI_REVIEW_CAPTURE_NAME': 'interrupted'},
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(self.stop, process)
+        self.wait_active()
+        (self.root / 'retire-fails').touch()
+        process.send_signal(signal.SIGTERM)
+        _, error = process.communicate(timeout=10)
+        self.assertEqual(143, process.returncode, error)
+        self.assertTrue((self.state / '.pending/capture.log').is_file())
+        self.assertTrue((self.root / 'volume/interrupted-capture.json').is_file())
+        self.assertTrue((self.root / 'active').exists())
+        before = sorted(p.name for p in self.state.iterdir())
+        self.assertNotEqual(0, self.review().returncode)
+        self.assertEqual(before, sorted(p.name for p in self.state.iterdir()))
+        (self.root / 'retire-fails').unlink()
+        (self.root / 'pause').unlink()
+        self.assertEqual(0, self.review().returncode)
+        self.assert_settled()
+
+    def test_cancelled_capture_retires_and_next_run_needs_no_housekeeping(self):
+        (self.root / 'pause').touch()
+        process = subprocess.Popen(['python3', '-B', 'docker/operations/review-output.py'],
+                                   cwd=self.root, env={**self.environment, 'UI_REVIEW_KIND': 'welcome',
+                                                     'UI_REVIEW_CAPTURE_NAME': 'cancelled'},
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(self.stop, process)
+        self.wait_active()
+        process.send_signal(signal.SIGTERM)
+        _, error = process.communicate(timeout=10)
+        self.assertEqual(143, process.returncode, error)
+        self.assertFalse((self.root / 'active').exists())
+        self.assertFalse((self.state / '.pending').exists())
+        (self.root / 'pause').unlink()
+        self.assertEqual(0, self.review().returncode)
+        self.assert_settled()
+
+    def test_explicit_exports_survive_later_automatic_cleanup_and_refuse_overwrite(self):
+        export = self.root / 'kept'
+        result = self.review(f'UI_REVIEW_DIRECTORY={export}')
+        self.assertEqual(0, result.returncode, result.stderr)
+        original = (export / 'welcome-capture.json').read_bytes()
+        self.assertEqual(0, self.review('UI_REVIEW_NAME=later').returncode)
+        self.assertEqual(original, (export / 'welcome-capture.json').read_bytes())
+        self.assertNotEqual(0, self.review(f'UI_REVIEW_DIRECTORY={export}').returncode)
+        self.assertEqual(original, (export / 'welcome-capture.json').read_bytes())
+        self.assertFalse(list(self.root.glob('.review-export-*')))
+
+    def test_symlink_output_root_is_preserved_without_outside_writes(self):
+        outside = self.root / 'outside'
+        outside.mkdir()
+        (outside / 'keep').write_text('preserve')
+        (self.root / 'tmp').symlink_to(outside, target_is_directory=True)
+        self.assertNotEqual(0, self.review().returncode)
+        self.assertEqual(['keep'], [p.name for p in outside.iterdir()])
+
+    def test_export_publication_preserves_a_destination_created_after_admission(self):
+        spec = importlib.util.spec_from_file_location('local_state', ROOT / 'docker/operations/local_state.py')
+        state = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(state)
+        source = self.root / 'source'
+        source.mkdir()
+        (source / 'capture.json').write_text('{}')
+        destination = self.root / 'raced-export'
+        self.assertFalse(destination.exists())
+        # An unrelated actor wins the name after the earlier admission check.
+        destination.mkdir(mode=0o700)
+        identity = destination.stat().st_ino
+        with self.assertRaises(FileExistsError):
+            state.publish_new_directory(source, destination)
+        self.assertEqual(identity, destination.stat().st_ino)
+        self.assertEqual([], list(destination.iterdir()))
+        self.assertTrue((source / 'capture.json').is_file())
+
+    def test_verbose_failure_retains_a_bounded_log_and_next_run_recovers(self):
+        (self.root / 'verbose').touch()
+        result = self.review()
+        self.assertNotEqual(0, result.returncode)
+        self.assertLessEqual((self.state / 'failed/capture.log').stat().st_size, 1024 * 1024)
+        (self.root / 'verbose').unlink()
+        self.assertEqual(0, self.review().returncode)
+        self.assert_settled()
+
+    def test_concurrent_reviews_do_not_release_live_capture_state(self):
+        (self.root / 'pause').touch()
+        first = subprocess.Popen(['make', '--no-print-directory', 'ui-review/welcome', 'UI_REVIEW_NAME=one'],
+                                 cwd=self.root, env=self.environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(self.stop, first)
+        self.wait_active()
+        second = subprocess.Popen(['make', '--no-print-directory', 'ui-review/welcome', 'UI_REVIEW_NAME=two'],
+                                  cwd=self.root, env=self.environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(self.stop, second)
+        time.sleep(.1)
+        self.assertIsNone(second.poll())
+        self.assertTrue((self.root / 'volume/one-capture.json').exists())
+        (self.root / 'pause').unlink()
+        for process in (first, second):
+            _, error = process.communicate(timeout=15)
+            self.assertEqual(0, process.returncode, error)
+        self.assert_settled()
+        self.assertTrue((self.state / 'latest/two-capture.json').exists())
+
+    def test_post_publish_cleanup_failure_is_reported_and_next_run_recovers(self):
+        self.assertEqual(0, self.review('UI_REVIEW_NAME=old').returncode)
+        helper = self.root / 'docker/operations/review-output.py'
+        original = helper.read_text()
+        helper.write_text(original.replace('import shutil\n',
+            'import shutil\n_original_remove = shutil.rmtree\n'
+            'def _fault_remove(path):\n'
+            '    if Path(path).name == ".pending": raise OSError("injected cleanup failure")\n'
+            '    return _original_remove(path)\n'
+            'shutil.rmtree = _fault_remove\n'))
+        result = self.review('UI_REVIEW_NAME=new')
+        self.assertNotEqual(0, result.returncode)
+        self.assertTrue((self.state / 'latest/new-capture.json').exists())
+        self.assertTrue((self.state / '.pending/old-capture.json').exists())
+        self.assertFalse((self.root / 'active').exists())
+        helper.write_text(original)
+        self.assertEqual(0, self.review().returncode)
+        self.assert_settled()
+
+    def test_transfer_rejects_unsafe_entries_and_declared_bounds_before_writing(self):
+        state_spec = importlib.util.spec_from_file_location('local_state', ROOT / 'docker/operations/local_state.py')
+        state = importlib.util.module_from_spec(state_spec)
+        state_spec.loader.exec_module(state)
+        with patch.dict(sys.modules, {'local_state': state}):
+            spec = importlib.util.spec_from_file_location('review_output', ROOT / 'docker/operations/review-output.py')
+            review = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(review)
+        for kind in ('parent', 'symlink', 'oversized', 'too-many'):
+            with self.subTest(kind=kind):
+                stream = io.BytesIO()
+                with tarfile.open(fileobj=stream, mode='w') as archive:
+                    for i in range(25 if kind == 'too-many' else 1):
+                        entry = tarfile.TarInfo('../outside.json' if kind == 'parent' else f'capture-{i}.json')
+                        if kind == 'symlink':
+                            entry.type = tarfile.SYMTYPE
+                            entry.linkname = '../outside'
+                        if kind == 'oversized': entry.size = 49 * 1024 * 1024
+                        archive.addfile(entry)
+                stream.seek(0)
+                destination = self.root / kind
+                destination.mkdir()
+                with self.assertRaises(ValueError): review.receive_capture(stream, destination)
+                self.assertFalse((self.root / 'outside.json').exists())
+                self.assertLessEqual(len(list(destination.iterdir())), 24)
+
+    def test_atomic_replacement_keeps_a_complete_current_bundle_visible_to_readers(self):
+        spec = importlib.util.spec_from_file_location('local_state', ROOT / 'docker/operations/local_state.py')
+        state = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(state)
+        current = self.root / 'current'
+        current.mkdir()
+        (current / 'capture.json').write_text('old')
+        pending = self.root / 'pending'
+        pending.mkdir()
+        (pending / 'capture.json').write_text('new')
+        stopped = threading.Event()
+        failures = []
+        observations = []
+
+        def read_current():
+            while not stopped.is_set():
+                try:
+                    value = (current / 'capture.json').read_text()
+                    observations.append(value)
+                    if value not in ('old', 'new'): failures.append(value)
+                except OSError as error:
+                    failures.append(str(error))
+
+        reader = threading.Thread(target=read_current)
+        reader.start()
+        try:
+            for _ in range(500): state.exchange_directories(pending, current)
+        finally:
+            stopped.set()
+            reader.join()
+        self.assertEqual([], failures)
+        self.assertTrue(observations)
+
+    def test_killed_export_copy_is_recovered_without_accumulating_sibling_scratch(self):
+        helper = self.root / 'docker/operations/review-output.py'
+        original = helper.read_text()
+        copy = "shutil.copytree(pending, temporary, dirs_exist_ok=True, ignore=shutil.ignore_patterns('.owner'))"
+        helper.write_text(original.replace(copy,
+            'import time\n            (ROOT / "export-copying").touch()\n'
+            '            (temporary / "partial.json").write_text("partial")\n'
+            '            while (ROOT / "pause-export").exists(): time.sleep(.01)\n            ' + copy))
+        (self.root / 'pause-export').touch()
+        export = self.root / 'kept'
+        process = subprocess.Popen(['python3', '-B', 'docker/operations/review-output.py'],
+                                   cwd=self.root, env={**self.environment, 'UI_REVIEW_KIND': 'welcome',
+                                                     'UI_REVIEW_CAPTURE_NAME': 'welcome',
+                                                     'UI_REVIEW_REQUESTED_DIRECTORY': str(export)},
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(self.stop, process)
+        until = time.monotonic() + 10
+        while not (self.root / 'export-copying').exists():
+            if process.poll() is not None: self.fail(str(process.communicate()))
+            if time.monotonic() >= until: self.fail('Export did not reach copy')
+            time.sleep(.01)
+        process.kill()
+        process.communicate(timeout=5)
+        self.assertEqual(1, len(list(self.root.glob('.nmr-gui-review-*.pending'))))
+        self.assertFalse((self.root / 'active').exists())
+        helper.write_text(original)
+        (self.root / 'pause-export').unlink()
+        result = self.review(f'UI_REVIEW_DIRECTORY={export}')
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual([], list(self.root.glob('.nmr-gui-review-*.pending')))
+        self.assertTrue((export / 'welcome-capture.json').is_file())
+
+    def test_unrecognized_empty_published_destinations_are_preserved(self):
+        self.state.mkdir(parents=True)
+        for name in ('latest', 'failed'):
+            with self.subTest(destination=name):
+                destination = self.state / name
+                destination.mkdir()
+                identity = destination.stat().st_ino
+                if name == 'failed': (self.root / 'fail').touch()
+                result = self.review()
+                self.assertNotEqual(0, result.returncode)
+                self.assertEqual(identity, destination.stat().st_ino)
+                self.assertEqual([], list(destination.iterdir()))
+                destination.rmdir()
+                (self.root / 'fail').unlink(missing_ok=True)
+
+    def wait_active(self):
+        until = time.monotonic() + 10
+        while time.monotonic() < until:
+            if (self.root / 'active').exists(): return
+            time.sleep(.01)
+        self.fail('Renderer did not start')
+
+    def stop(self, process):
+        if process.poll() is None: process.terminate()
+        try: process.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.communicate(timeout=5)
+
+
+if __name__ == '__main__':
+    unittest.main()

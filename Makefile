@@ -55,9 +55,10 @@ help:
 		'    TEST_FILES="tests/unit/normative/column-filter.test.tsx" selects files; typechecking stays full.' \
 		'  make tests/repo-checks                       Run repository posture checks.' \
 		'  make messages/inventory                     Print GUI message definitions, consumers and guideline findings as JSON.' \
-		'  make ui-review/welcome UI_REVIEW_DIRECTORY=ui-review/welcome UI_REVIEW_NAME=welcome' \
+		'  make ui-review/welcome                       Capture the actual welcome with bounded automatic tmp retention.' \
 		'                                                Capture actual welcome light/dark PNGs headlessly; no live API or browser profile.' \
 		'  make ui-review/references                    Capture reference treatments with actual job cards; review-only styles.' \
+		'  make tests/review-output                     Verify native capture limits, cancellation and recovery on the selected engine.' \
 		'  make tests/browser                           Exercise production browser boundaries and dev/web molecule rendering.' \
 		'  make tests/browser/startup                   Load both workspaces through the real Vite source graph.' \
 		'  make tests/signed-invitation-projects CANDIDATE_API_REVISION=<commit>  Qualify native Project create/join invitations and rejection.' \

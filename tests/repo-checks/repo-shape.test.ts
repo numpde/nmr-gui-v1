@@ -837,9 +837,11 @@ describe("repository shape", () => {
       "browser-test-arguments.py",
       "disposable-api-root-location.conf",
       "host-output-identity.py",
+      "host-tools.py",
       "image-tag-publication.sh",
       "image_cleanup.py",
       "integration_state.py",
+      "local_state.py",
       "make",
       "molecule-reference-receipt.sh",
       "npm-deps-build-fingerprint.sh",
@@ -849,6 +851,7 @@ describe("repository shape", () => {
       "publish-npm-deps-image.sh",
       "remove-unused-admitted-web-image.sh",
       "requirements.host.lock",
+      "review-output.py",
       "run-owned-container.sh",
       "signed-job-lifecycle-gateway.conf",
       "signed-job-lifecycle-web-location.conf",
@@ -1600,7 +1603,7 @@ describe("repository shape", () => {
     expect(apiPreparation).toMatch(/HOST_WHEELHOUSE="\$RUNNER_TEMP\/[^\"]+"/);
     expect(apiPreparation).toContain("EGRESS_INTERFACE=system");
     expect(workflow.indexOf(apiPreparation!)).toBeLessThan(workflow.indexOf("run: make ${{ matrix.target }}"));
-    for (const target of ["tests", "web/test/runtime", "tests/browser", "tests/integration-runtime",
+    for (const target of ["tests", "web/test/runtime", "tests/browser", "tests/review-output", "tests/integration-runtime",
       "tests/signed-job-lifecycle", "tests/signed-upload-lifecycle"]) {
       expect(workflow).toContain(`          - ${target}\n`);
     }
@@ -1645,7 +1648,7 @@ describe("repository shape", () => {
       "app/dist/",
       "app/.vite/",
       "app/coverage/",
-      ".make/",
+      "/tmp/",
       "config/runtime/*.env",
       "!config/runtime/*.env.example",
       "__pycache__/",
@@ -1722,9 +1725,7 @@ describe("repository shape", () => {
     const lanes: Array<[string, string, string]> = [
       ["__npm-deps/update-package-lock", "$$output_dir", "run --build --rm npm-deps-update-package-lock"],
       ["_api-contract/generate", "$(CURDIR)/app/src/generated/nmr-api", "run --rm --no-deps api-contract-generate"],
-      ["_tests/depiction-references/update", "$(CURDIR)/tests/e2e/fixtures/molecule-structure/references", "run --rm --no-deps browser-reference-update"],
-      ["_ui-review/welcome", "$$UI_REVIEW_OUTPUT_DIR", "run --rm --no-deps --entrypoint node capture"],
-      ["_ui-review/references", "$$UI_REVIEW_OUTPUT_DIR", "run --rm --no-deps --entrypoint node capture"]
+      ["_tests/depiction-references/update", "$(CURDIR)/tests/e2e/fixtures/molecule-structure/references", "run --rm --no-deps browser-reference-update"]
     ];
     for (const [target, output, writer] of lanes) {
       const recipe = makeRecipeLinesForTarget(makefile, target).join("\n");
@@ -1771,10 +1772,6 @@ describe("repository shape", () => {
 
   it("keeps compose files inside the reviewed lane inventory", () => {
     const allowedWritableBindByCompose = new Map([
-      [
-        "docker/compose/ui-review.welcome.yml",
-        "${UI_REVIEW_OUTPUT_DIR:?missing_UI_REVIEW_OUTPUT_DIR}:/output"
-      ],
       [
         "docker/compose/api-contract.generate.yml",
         "${API_CONTRACT_GENERATED_DIR:?missing_API_CONTRACT_GENERATED_DIR}:/app/src/generated/nmr-api"
@@ -1835,11 +1832,11 @@ describe("repository shape", () => {
           const extendedFile = yamlScalarValueText(extension, "file");
           const extendedServiceName = yamlScalarValueText(extension, "service");
           const inheritedReadOnly =
-            extendedFile === undefined || extendedServiceName === undefined
+            extendedServiceName === undefined
               ? undefined
               : yamlDirectScalarValue(
                   composeServiceBlock(
-                    readRepoFile(path.join(path.dirname(relativePath), extendedFile)),
+                    extendedFile === undefined ? compose : readRepoFile(path.join(path.dirname(relativePath), extendedFile)),
                     extendedServiceName
                   ),
                   "read_only"

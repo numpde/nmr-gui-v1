@@ -15,6 +15,8 @@ import tempfile
 import time
 from typing import TextIO
 
+from local_state import owned_directory
+
 
 CONTAINER_ID_RE = re.compile(r"[0-9a-f]{64}\Z")
 CONTAINER_STATE_RE = re.compile(r"(true|false) ([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])\Z")
@@ -24,6 +26,11 @@ PUBLISHED_REQUEST_DEVICE_ENV = "NMR_GUI_PUBLISHED_STOP_REQUEST_DEVICE"
 PUBLISHED_REQUEST_INODE_ENV = "NMR_GUI_PUBLISHED_STOP_REQUEST_INODE"
 
 type InodeIdentity = tuple[int, int]
+
+
+def state_directory(directory: Path, *, create: bool = True) -> Path:
+    root = Path(os.environ.get("NMR_GUI_LOCAL_STATE_ROOT", str(Path(__file__).resolve().parents[2] / "tmp")))
+    return owned_directory(directory, create=create, boundary=root)
 
 
 class SupervisionError(Exception):
@@ -169,9 +176,9 @@ def publish_stop_request(
     directory: Path, admitted_endpoint: str, command: list[str]
 ) -> int:
     try:
-        directory.mkdir(parents=True, exist_ok=True)
+        state_directory(directory)
         descriptor, temporary_name = tempfile.mkstemp(prefix=".request-", dir=directory)
-    except OSError as error:
+    except (OSError, ValueError) as error:
         raise SupervisionError(
             "Compose stop request could not be created safely."
         ) from error
@@ -428,8 +435,8 @@ def incomplete_teardown_exists(directory: Path, admitted_endpoint: str) -> bool:
 
 def mark_teardown_incomplete(directory: Path, admitted_endpoint: str) -> None:
     try:
-        directory.mkdir(parents=True, exist_ok=True)
-    except OSError as error:
+        state_directory(directory)
+    except (OSError, ValueError) as error:
         raise SupervisionError(
             "Compose stop-request directory could not be created safely."
         ) from error
@@ -535,6 +542,10 @@ def require_no_live_stop(directory: Path, admitted_endpoint: str) -> None:
 def require_absolute_directory(directory: Path) -> None:
     if not directory.is_absolute():
         raise SupervisionError("Compose stop-request directory must be absolute.")
+    try:
+        state_directory(directory, create=False)
+    except (OSError, ValueError) as error:
+        raise SupervisionError(str(error)) from error
 
 
 def endpoint_id() -> str:

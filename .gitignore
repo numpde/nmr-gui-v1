@@ -9,8 +9,8 @@ config/runtime/*.env
 .agents/
 .codex/
 
-# Local Make runtime state
-.make/
+# Local tooling state and review artifacts
+/tmp/
 
 # JavaScript app dependencies and build output
 app/node_modules/

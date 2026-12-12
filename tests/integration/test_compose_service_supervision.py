@@ -30,8 +30,8 @@ class ComposeServiceSupervisionTests(unittest.TestCase):
             (self.bin_dir / name).symlink_to(FIXTURE)
         self.compose = self.bin_dir / "fake-compose"
         self.compose.symlink_to(FIXTURE)
-        self.stop_request_dir = self.root / "stop-requests"
-        self.stop_request_dir.mkdir()
+        self.stop_request_dir = self.root / "tmp/runtime-stops/web"
+        self.stop_request_dir.mkdir(parents=True)
         self.incomplete_teardown = self.stop_request_dir / f"incomplete-{ENDPOINT_ID}"
         self.down_record = self.root / "down-record"
         self.stop_record = self.root / "stop-record"
@@ -42,6 +42,7 @@ class ComposeServiceSupervisionTests(unittest.TestCase):
             "FAKE_DOWN_RECORD": str(self.down_record),
             "FAKE_STOP_RECORD": str(self.stop_record),
             "NMR_GUI_DOCKER_ENDPOINT_ID": ENDPOINT_ID,
+            "NMR_GUI_LOCAL_STATE_ROOT": str(self.root / "tmp"),
         }
 
     def tearDown(self) -> None:
@@ -464,6 +465,36 @@ class ComposeServiceSupervisionTests(unittest.TestCase):
         self.assertEqual(missing_endpoint.returncode, 2)
         self.assertIn("endpoint identity is unavailable", missing_endpoint.stderr)
         self.assertFalse(self.down_record.exists())
+
+    def test_state_path_conflicts_never_write_through_to_unrelated_data(self) -> None:
+        import shutil
+
+        outside = self.root / "outside"
+        outside.mkdir()
+        (outside / "keep").write_text("preserve")
+        for relative in ("tmp", "tmp/runtime-stops", "tmp/runtime-stops/web"):
+            for kind in ("symlink", "file", "writable-parent"):
+                with self.subTest(path=relative, kind=kind):
+                    state = self.root / "tmp"
+                    if state.is_symlink() or state.is_file():
+                        state.unlink()
+                    elif state.exists():
+                        shutil.rmtree(state)
+                    path = self.root / relative
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    if kind == "symlink":
+                        path.symlink_to(outside, target_is_directory=True)
+                    elif kind == "file":
+                        path.write_text("preserve")
+                    else:
+                        path.mkdir(mode=0o666)
+                        path.chmod(0o666)
+                    result = self.run_stop_request(["true"])
+                    self.assertEqual(2, result.returncode, result.stderr)
+                    self.assertEqual(["keep"], [entry.name for entry in outside.iterdir()])
+                    self.assertEqual("preserve", (outside / "keep").read_text())
+                    if kind == "file":
+                        self.assertEqual("preserve", path.read_text())
 
 
 if __name__ == "__main__":

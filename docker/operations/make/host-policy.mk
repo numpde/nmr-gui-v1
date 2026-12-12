@@ -7,39 +7,19 @@
 .PHONY: host-tools/prepare tests/host-tools guard-host-output-tools
 
 host-tools/prepare:
-	@bootstrap_dir=; \
-	cleanup() { status="$$?"; trap - EXIT; trap '' INT TERM; \
-		if [ -n "$$bootstrap_dir" ] && ! rm -rf -- "$$bootstrap_dir"; then \
-			printf '%s\n' "Host-tool bootstrap cleanup failed: $$bootstrap_dir" >&2; \
-			if [ "$$status" -eq 0 ]; then status=2; fi; \
-		fi; exit "$$status"; }; \
-	trap cleanup EXIT; \
-	$(ARM_TEMP_ALLOCATION_SIGNALS); \
-	$(call ALLOCATE_OWNED_TEMP,bootstrap_dir,-d); \
-	curl --fail --location --silent --show-error --max-time 60 \
-		https://bootstrap.pypa.io/pip/zipapp/pip-26.3.pyz -o "$$bootstrap_dir/pip.pyz"; \
-	printf '%s  %s\n' be510f6d23d345eeabdd3eec2599a3ca2df3cbc98c4afbe2631561ca12e744d7 "$$bootstrap_dir/pip.pyz" | sha256sum --check; \
-	python3 -m venv --without-pip .make/host-tools; \
-	python3 "$$bootstrap_dir/pip.pyz" --python "$(HOST_TOOLS_PYTHON)" install \
-		--no-deps --require-hashes --only-binary=:all: -r docker/operations/requirements.host.lock
+	@python3 -B docker/operations/host-tools.py prepare
 
 tests/host-tools: guard-host-output-tools
-	"$(HOST_TOOLS_PYTHON)" tests/integration/host_output_identity.py -v
+	$(HOST_TOOLS_RUN) tests/integration/host_output_identity.py -v
 
 guard-host-output-tools:
-	@test -x "$(HOST_TOOLS_PYTHON)" && \
-		"$(HOST_TOOLS_PYTHON)" -c 'import linux_idmap; from importlib.metadata import version; assert version("linux-idmap") == "0.3.7"' >/dev/null 2>&1 || { \
-		printf '%s\n' 'Run make host-tools/prepare before writing host outputs.' >&2; exit 2; \
-	}
+	@python3 -B docker/operations/host-tools.py check
 
 define SELECT_HOST_OUTPUT_IDENTITY
-	if [ ! -x "$(HOST_TOOLS_PYTHON)" ]; then \
-		printf '%s\n' 'Run make host-tools/prepare before writing host outputs.' >&2; exit 2; \
-	fi; \
 	if ! docker image inspect '$(DOCKER_BASE_IMAGE_PYTHON_PROXY)' >/dev/null 2>&1; then \
 		printf '%s\n' 'The Python probe image is missing; run make docker/base-images/pull on the selected engine.' >&2; exit 2; \
 	fi; \
-	identity="$$($(HOST_TOOLS_PYTHON) docker/operations/host-output-identity.py "$(1)" '$(DOCKER_BASE_IMAGE_PYTHON_PROXY)')"; \
+	identity="$$($(HOST_TOOLS_RUN) docker/operations/host-output-identity.py "$(1)" '$(DOCKER_BASE_IMAGE_PYTHON_PROXY)')"; \
 	read -r container_uid container_gid <<< "$$identity"
 endef
 

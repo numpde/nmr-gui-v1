@@ -27,7 +27,7 @@ class ApiSourceTests(unittest.TestCase):
         (self.api / "source.txt").write_text("API source")
         self.initial = self.commit(self.api)
         self.pin(self.initial)
-        (self.root / ".gitignore").write_text(".make/\n")
+        (self.root / ".gitignore").write_text("tmp/\n")
         self.commit(self.root)
 
     def git(self, repository: Path, *arguments: str, input: str | None = None) -> str:

@@ -29,6 +29,7 @@ jobs:
           - tests
           - web/test/runtime
           - tests/browser
+          - tests/review-output
           - tests/integration-runtime
           - tests/signed-job-lifecycle
           - tests/signed-upload-lifecycle

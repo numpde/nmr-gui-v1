@@ -15,7 +15,6 @@ dev_project="nmr-gui-rehearsal-dev-$suffix"
 web_project="nmr-gui-rehearsal-web-$suffix"
 solo_project="nmr-gui-rehearsal-solo-$suffix"
 origin="https://api.example.test"
-host_tools_python="$repo_root/.make/host-tools/bin/python"
 rehearsal_workspace=""
 api_repo=""
 foreign_container=""
@@ -41,7 +40,6 @@ run_make() {
     NMR_GUI_EDGE_NETWORK="$network" \
     NMR_GUI_DEV_HOST_PORT=0 \
     make --no-print-directory \
-      HOST_TOOLS_PYTHON="$host_tools_python" \
       API_CONTRACT_ROOT="$API_CONTRACT_ROOT" \
       DEV_COMPOSE_PROJECT="$dev_project" \
       DEV_LOCAL_COMPOSE_PROJECT="$dev_local_project" \

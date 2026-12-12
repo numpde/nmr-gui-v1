@@ -30,6 +30,26 @@ The standalone development server listens on loopback port 5177. The configured
 API must support requests from the GUI's browser origin. Routed development and
 production operation use the edge integration described by `make help`.
 
+## Local tooling state
+
+Keep local tools, review captures and retained diagnostics under the ignored
+`./tmp/` directory. Host tools use `tmp/host-tools`, prepared explicitly with
+`make host-tools/prepare`. Runtime supervisors use `tmp/runtime-stops`.
+Ordinary builds exclude this directory from their Docker context.
+
+Each review or diagnostic command must own its run directory under `tmp/`,
+capture bounded evidence, and automatically release superseded captures and
+scratch when consumers finish. Routine operation must require no manual cleanup
+or separate cleanup setup. Reusable helpers belong in the maintained source
+tree. Record durable conclusions and validation in tracked notes rather than
+relying on local transcripts.
+
+Operation scratch uses private temporary directories and cleanup on exit,
+including failure and interruption. Preserve receipts and borrowed inputs
+until engine resource retirement is confirmed. Stop the owning runtime before
+removing its supervisor state. Cleanup must preserve active work, unresolved
+recovery inputs and outputs explicitly retained by the user.
+
 ## API source
 
 Contract generation and contract-aware checks read files directly from
@@ -120,11 +140,11 @@ Render the actual welcome in isolated headless Chromium without a running stack
 or shared browser session:
 
 ```sh
-make ui-review/welcome DOCKER_CONTEXT=my-context \
-  UI_REVIEW_DIRECTORY=ui-review/welcome UI_REVIEW_NAME=welcome
+make ui-review/welcome DOCKER_CONTEXT=my-context
 ```
 
-The selected folder receives light/dark PNGs and a JSON manifest with source
+The command prints its output directory under `tmp/ui-review/welcome/latest`.
+It receives light/dark PNGs and a JSON manifest with source
 fingerprints, painted fonts and layout observations. The lane has no external
 network access and mounts application source read-only. It renders the real
 React/Markdown/CSS through Vite; the screenshots reflect that browser environment.
@@ -133,11 +153,28 @@ Compare job-card reference treatments using production components and synthetic
 fixtures in the same isolated renderer:
 
 ```sh
-make ui-review/references DOCKER_CONTEXT=my-context \
-  UI_REVIEW_DIRECTORY=ui-review/references UI_REVIEW_NAME=round-01
+make ui-review/references DOCKER_CONTEXT=my-context
 ```
 
-Reference captures go under `<UI_REVIEW_NAME>/` in the selected folder.
+Reference captures go under `<UI_REVIEW_NAME>/` in
+`tmp/ui-review/references/latest`.
 They include light/dark comparisons, narrow and enlarged-text layouts, explicit
 expansion, and keyboard/copy observations. Proposed styling
 is confined to the review fixture; it does not change workspace styles.
+
+Each lane automatically keeps its latest successful bundle and at most one
+failed bundle. A successful rerun releases the failed capture. Each bundle is
+limited to 32 files and 64 MiB, and each command log to 1 MiB. Files borrowed by
+an unresolved container are retained until the next invocation confirms
+retirement. Normal runs need no cleanup command or scheduled task.
+
+For an explicitly retained export, set `UI_REVIEW_DIRECTORY` to a new directory.
+Existing destinations are preserved and refused. Exports remain outside
+automatic retention. Existing tracked captures under `ui-review/` also remain
+retained records.
+
+Run `make tests/review-output DOCKER_CONTEXT=my-context` to verify actual
+capture cancellation, output byte and inode exhaustion, and a lost teardown
+reply. Each case checks ordinary-command recovery and absence of retained
+containers or volumes. Routine CI runs this isolated lane as well as the
+offline lifecycle fixtures in repository checks.

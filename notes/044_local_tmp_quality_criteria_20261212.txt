@@ -1,0 +1,453 @@
+Local tmp quality criteria
+==========================
+
+Scope
+-----
+Checkout-local tools, operation scratch, runtime recovery records and GUI review
+artifacts. Current status and evidence are recorded at the end of this note.
+Application behavior and the API dependency update are outside this slice.
+
+Recent repository precedents inspected on 2026-12-12
+--------------------------------------------------
+../nmr-provider-tools/host/hub/work.py and README.md
+  December 9-11 changes release captures after their last consumer and use the
+  common retention and recovery owner. Runs live under tmp. Active runs,
+  dependency borrowers and image ownership constrain cleanup. Successful inputs
+  can be compacted independently of their small recovery records. Logs have
+  explicit limits and capture failure does not overwrite the original failure.
+
+../ruffer/operations/prepare-runtime.sh and operations/test_runtime_layout.py
+  December 4 change retains image ownership until cleanup completes. Preparation
+  uses tmp/runtime, rejects symlink and file obstacles, serializes preparation,
+  and removes private staging on exit. Behavioral fixtures check resulting files
+  and untouched outside directories after failure.
+
+../nmr-api-v1/tools/host/acquire_dependencies.sh
+  December 6 acquisition changes preserve source and input identity. Cleanup
+  releases staging only after native and shared retirement is confirmed. Unknown
+  retirement retains recovery inputs and fails. This adapter still uses /tmp
+  for its private transient stage, so the donor repos do not impose one path
+  rule on every temporary allocation.
+
+Acceptance criteria
+-------------------
+1. One checkout-local root and explicit owners
+   Persistent local tooling state and retained review output use ignored ./tmp.
+   Shared configuration owns paths used by multiple entrypoints. Each child has
+   an identifiable producer and consumer. No .make alias, silent fallback or
+   temporary source checkout is introduced. Help and read-only checks do not
+   prepare tools or create state merely by parsing Make. Private transient
+   allocations may use system TMPDIR when their existing owner cleans them.
+   Retained checkout-local evidence and caches use ./tmp.
+
+2. Clear lifetimes
+   Rebuildable tool caches, live recovery records and completed review evidence
+   have distinct lifetimes. A cache can be rebuilt from pinned inputs. Recovery
+   state remains until its operation is settled. Review artifacts have a named
+   run, purpose and completion point. Durable helpers and conclusions belong in
+   maintained source and notes rather than an accumulating scratch directory.
+
+3. Safe filesystem boundaries
+   Writers reject a file or symlink in place of an owned state directory before
+   writing through it. Sensitive records and captures use private permissions.
+   Cleanup touches only paths owned by the operation and preserves unrelated
+   files. State stays out of Git and Docker build contexts, and diagnostic
+   capture does not disclose credentials.
+
+4. Coherent preparation and publication
+   Concurrent writers cannot corrupt or replace state used by an active
+   consumer. Partially prepared tools or outputs never appear as usable success.
+   Publication is atomic where consumers observe replacement. Existing shared
+   locking and operation owners supply these guarantees where applicable.
+
+5. Correct failure and interruption behavior
+   Success, failure and cancellation clean disposable scratch once consumers
+   have stopped. Unconfirmed engine retirement preserves the exact recovery
+   inputs and reports their location. Cleanup failure fails an otherwise
+   successful operation and does not replace an existing primary failure.
+   A missing client process is not proof that engine resources are retired.
+
+6. Bounded retention
+   Cleanup is automatic and requires no routine operator action. The owning
+   command performs cleanup on exit and applies retention during ordinary use.
+   A separate clean command, scheduled task installation, confirmation prompt
+   or manual directory inspection must not be required for normal operation.
+   Completed operation scratch is removed automatically after its consumers
+   finish, including on failure and cancellation.
+
+   Successful work releases bulky inputs after the last consumer. Retained
+   captures have an explicit size or count bound and a defined removal point.
+   Automated retention excludes active work, borrowed inputs and unresolved
+   recovery records. Repeated completed runs converge instead of accumulating
+   indefinitely. No blanket tmp deletion or age-only cleanup can erase live
+   ownership. Prefer an existing lifecycle owner over a new cleanup framework.
+
+   Repeated cleanup is safe and already absent artifacts are a settled no-op.
+   Cleanup preserves verified reusable caches, explicitly retained outputs,
+   unrelated files, active consumers and unresolved recovery inputs. The normal
+   recovery owner revisits unresolved work and releases its inputs once safe.
+   Successful cleanup is quiet. An unresolved cleanup failure reports the exact
+   retained path and actionable cause without claiming the operation is clean.
+
+   Verify resulting files and engine resources, not merely that a cleanup
+   function ran. Repeated success, failure, interruption and subsequent recovery
+   must leave only the declared bounded artifacts without manual deletion.
+
+7. Reproducible, explicit preparation
+   Tool caches derive from versioned, verified inputs and prepare only through
+   the explicit owning command. Ordinary builds remain offline. Removing an
+   inactive cache leads to a clear preparation instruction or the documented
+   explicit rebuild, never silent network acquisition or false cache reuse.
+
+8. Behavioral proof
+   Disposable fixtures verify filesystem outcomes for success, failure,
+   interruption, cleanup failure, conflicting paths and concurrent ownership
+   where those behaviors exist. They check that unrelated files survive and
+   recovery inputs remain when retirement is unknown. Tests exercise owning
+   entrypoints and general lifecycle invariants rather than copying path lists
+   or freezing implementation text.
+
+9. Minimal operator friction
+   A prepared checkout needs one normal command per requested operation, zero
+   interactive prompts and zero manual housekeeping. The owning command chooses
+   scratch paths, captures bounded diagnostics and releases completed temporary
+   state. Operators do not need to invent run names, redirect logs, inspect tmp
+   to decide what is safe to remove, or repeat approval for routine local work.
+
+   Count initial preparation separately. A fresh checkout or removed inactive
+   cache has a documented preparation path with actionable prerequisite errors.
+   Repeated runs reuse verified tools without redundant acquisition. Explicit
+   network preparation remains explicit. Consolidate avoidable setup steps at
+   their existing owner rather than hiding them in ordinary offline commands.
+
+   Known recoverable interruption is handled by the next ordinary invocation
+   once ownership and retirement are established. Human intervention is reserved
+   for a real unresolved fact or decision. Such a blocker reports the failed
+   operation, retained state and exact supported recovery command when one
+   exists. It must not require guessing a deletion command, reconstructing
+   context across threads or answering repeated questions about the same fact.
+
+   Measure command count, prompts, manual file operations and recovery steps
+   for the same task before and after a change. Record elapsed preparation and
+   repeated-run time plus retained file count and bytes. Include fresh setup,
+   repeated success, a failed run, cancellation, concurrent invocation and the
+   next run after interruption. Exercise retention thresholds without waiting
+   for wall-clock expiry. Completed runs must stay within declared storage
+   bounds, and active or unresolved work must remain protected throughout.
+
+   Acceptance requires the prepared success path to meet the one-command,
+   zero-prompt, zero-housekeeping target. Failure scenarios must demonstrate
+   automatic safe recovery or a concrete unavoidable blocker. Extra operator
+   steps need an identified necessity and cannot be waved through because the
+   underlying command eventually succeeds. Reuse shared lifecycle owners and
+   keep local glue small so reducing operator effort does not create a second
+   maintenance burden.
+
+Assessment boundaries
+---------------------
+Machine checks can establish paths, permissions, exclusion, preparation,
+publication, concurrency, cleanup outcomes, bounded retention and measured
+operator steps. Human review assesses whether instructions and recovery messages
+are understandable without prior context, which scientific captures remain
+valuable and whether retained evidence is useful. Explicit preservation requests
+take precedence over routine cleanup.
+
+Assess each criterion independently as passed, failed or not yet demonstrated.
+There is no average that can compensate for lost recovery state or unintended
+filesystem writes. A path rename alone does not establish lifecycle correctness.
+
+GUI implementation baseline
+---------------------------
+The current uncommitted change moves host-tools and runtime-stops from .make to
+tmp and updates their consumers and ignore policy. Existing bootstrap fixtures
+already cover failure, interruption and cleanup failure. Directory admission,
+publication and retention still require assessment against the actual owners.
+Do not add a general run-record system merely to reproduce donor architecture.
+
+The user removed .make on 2026-12-12. Historical local evidence paths in note 043
+refer to deleted artifacts and are not available for current verification.
+
+
+Iteration log
+=============
+
+Round 0: criteria challenge, baseline 25ea98b6 plus path rename and docs
+--------------------------------------------------------------------
+Three independent read-only critics challenged criteria before implementation.
+Boundaries reviewer owns criteria 1, 3, 4, 7. Lifecycle reviewer owns 2, 5, 6.
+Friction reviewer owns 8, 9. No implementation ratings were requested yet.
+
+Accepted findings:
+- Host-tool preparation follows symlinks, writes directly into the usable cache
+  and has no preparation/consumer serialization. Existing stub checks observe
+  bootstrap scratch rather than coherent persistent cache publication.
+- Runtime supervisor directories follow symlinks even though request files use
+  exclusive creation and inode-aware cleanup.
+- Maintained review targets still default to ui-review and named captures can
+  accumulate without a retention owner. Existing explicit review exports must
+  be distinguished from automatic temporary captures.
+- Keep private system TMPDIR allocations when their existing owner already
+  cleans them. A universal path rewrite adds risk without fixing a lifetime.
+- Criteria 5 owns per-operation exit correctness, 6 owns cross-run retention,
+  8 owns evidence quality and 9 owns measured operator burden. Grade those
+  distinctions rather than charging the same finding four times.
+
+Implementation scope fixed for round 1:
+- Host-tool preparation and its consumers: directory admission, serialized
+  preparation, verified cache reuse, coherent publication and bounded scratch.
+- Runtime supervisor: admit owned directory paths while retaining its existing
+  request publication, teardown recovery and resource retirement mechanisms.
+- Maintained review capture defaults: tmp ownership, bounded automatic captures,
+  preserved explicit exports and cleanup after the existing container owner.
+- General behavioral fixtures exercise actual entrypoints and resulting state.
+  API tooling, live GUI behavior and unrelated root entries remain outside this
+  change. No manual browser windows or API records are touched.
+
+Mandatory gates: preserve unrelated and explicitly retained data, active
+consumers and unresolved recovery inputs. No silent network acquisition in
+ordinary commands. No false success after cleanup failure. Missing required
+proof blocks acceptance independently of ratings.
+
+Scoring anchors for each assigned criterion:
+0-3: concrete normal-path failure or an absent owner.
+4-6: useful behavior with a material lifecycle gap or mostly indirect proof.
+7-8: intended behavior works, but a realistic failure or required proof remains.
+9: representative normal/failure/concurrency paths verified with bounded state
+and no demonstrated material defect, with residual limits stated.
+10: decisive evidence also resolves the identified realistic counterexamples.
+Scores describe this tooling slice and confer no whole-GUI quality claim.
+
+Round 1: frozen implementation review
+--------------------------------------
+Base 25ea98b6, implementation source fingerprint excluding this note:
+6450b3fd5f7e4857b323fe3b2c02e55f51d15d0f6b2d46c91baeb59d20dab4de.
+Three fresh independent reviewers inspected the actual tracked and untracked diff.
+Scores: boundaries C1 8, C3 7, C4 8, C7 9. Lifecycle C2 8, C5 8, C6 6.
+Proof/friction C8 8, C9 7. Each score is out of 10 and stands independently.
+
+Accepted findings and next repairs:
+- Export exists-check followed by directory rename can replace an unrelated
+  empty directory created concurrently. Use atomic no-replace publication and
+  prove preservation under a controlled destination race.
+- Capture size/count checks run after rendering. Per-file limits do not bound
+  the whole writable output during execution. Move the aggregate bound to the
+  engine output filesystem and use a bounded host transfer after rendering.
+- Replacement host-tool tests need explicit hash/install/cleanup failure cases
+  and primary-failure preservation, previously present in the removed fixture.
+- Quantify ordinary command count, lack of prompts/housekeeping, repeated reuse
+  time and settled retained bytes rather than inferring low friction from exit 0.
+
+Observed validation before reassessment:
+- Host lifecycle 8 cases and review lifecycle 7 cases pass in disposable offline
+  fixtures using the owning Make entrypoints and real pip-free Python venvs.
+- Real explicit host-tool preparation fetched and hash-verified the pinned pip
+  bootstrap and linux-idmap 0.3.7 wheel, then published the usable interpreter.
+- Two sandboxed warm prepare invocations reused that cache silently in 0.494s
+  and 0.138s. Both before and after: 46 regular non-symlink files, 219858 bytes.
+- Focused repository-shape checks 61 pass and native Compose checks 10 pass.
+  Python policies pass 107/108. The new directory-mode conflict fixture trips
+  the existing noexec fixture AST detector on chmod(0o777), although the runtime
+  supervision behaviors pass. Adjust the directory fixture to represent an
+  unsafe writable directory without introducing executable-file fixture syntax.
+- Aggregate repo checks also have an unrelated pre-existing .aws root inventory
+  refusal. It was reported separately and omitted only for the focused run.
+  No credential directory was inspected or modified.
+- Actual isolated welcome capture failed during page navigation with a closed
+  browser. Logs were retained automatically under tmp/ui-review/welcome/failed,
+  capture.log 4701 bytes and status 2. Retirement completed and no pending output
+  remained. The failure cause still needs qualification. A container-wide file
+  size limit is a candidate cause and should not constrain unrelated browser
+  profile files merely to bound exported captures.
+
+Adjudication: accept the concrete export, in-flight bound and missing-proof
+findings. Keep transient system scratch, fixed empty runtime directories and
+verified tool caches because their lifetimes are already bounded. Do not erase
+unresolved state to obtain a cleaner filesystem or a higher rating.
+
+Round 2: aggregate bounds, preservation and native qualification
+---------------------------------------------------------------
+Frozen implementation fingerprint excluding this note:
+5d1c3ebc3833c5eb6bca4fa722aeec7bd04c97c707fbeff7ffb786fec65a3ae4.
+Fresh reviewers: boundaries C1 8, C3 8, C4 7, C7 9. Lifecycle C2 9, C5 8,
+C6 9. Proof/friction C8 8, C9 8. Scores are independently out of 10.
+One lifecycle reviewer accidentally read earlier grades in this note and stopped
+without issuing an assessment. Its replacement received criteria directly and
+was explicitly told not to open this note. The recorded lifecycle grades are
+from that fresh uncontaminated assessment.
+
+Changes and evidence:
+- Explicit exports now use Linux renameat2 NOREPLACE. A controlled destination
+  race proves an unrelated directory created after admission keeps its inode
+  and contents while the candidate source remains intact.
+- Capture writes go to an engine tmpfs volume: 48 MiB, 24 inodes, unprivileged
+  identity and checkout ownership label. A small output-store service keeps
+  the mount alive through capture and bounded tar export. The established
+  Compose owner retires all services and the volume before host retention.
+- Real quota saturation on the exact configured native volume returned ENOSPC
+  at 50331648 bytes and 23 files. The temporary probe container retired. The
+  first newly created volume lacked a checkout label and correctly failed
+  ownership admission. Its exact name, creation time, options and absence of
+  borrowers were checked before retiring this self-created qualification
+  artifact. No production volume or general cleanup fallback was involved.
+- During integration, a tmpfs volume remounted empty after its last consumer
+  exited. Keeping output-store mounted through export fixes that lifetime gap.
+- Real welcome and references captures now succeed, with automatic store and
+  volume removal in their retire logs. Measured one-command invocations took
+  11.098s and 8.723s. Each returned status 0, one output path on stdout and empty
+  stderr. Settled inventories: welcome 10 files/482544 bytes, references
+  16 files/2172872 bytes, including bounded diagnostic logs and locks.
+- Host fixtures now cover hash mismatch, install failure, cleanup failures with
+  primary-status preservation and automatic later recovery. Shared native
+  invocation also kills resistant descendants after their leader exits. A
+  bounded recovery record protects inputs if local retirement is unconfirmed.
+  The next owning command refuses cleanup while that process group remains live.
+- Host lifecycle and review lifecycle each pass 12 cases. Native Compose 11,
+  focused repository-shape 61 and Python policy 108 pass. The noexec detector
+  now accepts the intentionally non-executable unsafe-directory fixture.
+- Native review configuration checks include resolved same-file inheritance,
+  fixed unprivileged identity, no writable host bind, bounded filesystem options
+  and volume checkout identity. Source policy accepts valid same-file extends.
+
+Accepted remaining findings:
+- Review latest uses two renames, briefly exposing an absent current bundle to
+  a concurrent reader. Replace using an atomic directory exchange and exercise
+  readers during publication. Preserve explicit export no-replace semantics.
+- Real-engine success and quota proof do not establish native cancellation or
+  lost retirement acknowledgement recovery. Add maintained native checks for
+  those cases without changing a daemon, deployment or production record.
+
+Limit: path admission assumes the operator does not maliciously replace private
+state ancestors during an active operation. Static redirects and cooperating
+concurrent commands are in scope. Same-UID malicious filesystem mutation is
+not a demonstrated normal workflow and is not a reason to add a second sandbox.
+
+Round 3: atomic current output and native failure/recovery
+-----------------------------------------------------------
+Frozen implementation fingerprint excluding this note:
+0d4fbc5632fcfa61529c0b6df55136350421e6d182664b10c0320510adaf40ea.
+Fresh independent grades: boundaries C1 9, C3 9, C4 8, C7 8. Lifecycle C2 9,
+C5 9, C6 8. Proof/friction C8 8, C9 8, each out of 10.
+
+Accepted and repaired:
+- Atomic directory exchange replaces current review output and tool caches.
+  The incomplete two-rename publication state is gone. A concurrent reader
+  observes complete old/new bundles during 500 actual kernel exchanges, with
+  no missing current path. Shared host-tool leases still protect borrowers.
+- Explicit export copy had anonymous sibling scratch that a hard kill could
+  orphan. It now has one deterministic owned stage per requested destination,
+  protected by the parent directory lease and recovered by the same export
+  command. A SIGKILL mid-copy fixture proves automatic removal and successful
+  retained export on retry, with no accumulating sibling directories.
+- Bootstrap curl now restricts initial and redirected transport to HTTPS and
+  bounds its download to 16 MiB, in addition to the existing SHA-256 admission.
+- The native fault lane initially timed out during retry while competing with
+  the full repository lane for its shared image/dependency lock. Its retry used
+  subprocess.run, which did not own cancellation of the whole command group.
+  The interrupted qualification retained a holder and pending capture, rather
+  than claiming retirement. The next owning command retired that project.
+- The public native test target now owns the dependency lease across the whole
+  failure/recovery workflow and invokes the same private capture owner beneath
+  it. All operation attempts, including retry, use owned process groups and
+  terminate through cleanup handlers on a test deadline. No recursive lock
+  acquisition or unrelated engine work can interleave between failure and retry.
+- The native byte-pressure test initially exhausted inodes by using one file
+  per block. It now writes through one file descriptor, independently exercising
+  the byte quota. Inode pressure remains a separate case.
+
+Adjudication of other observations:
+- Reject requiring a transaction spanning the optional retained export and the
+  temporary latest capture. Each published bundle must be complete, an existing
+  export must be preserved, and cleanup failure must report failure. A joint
+  all-or-nothing transaction across these destinations was not a requirement.
+- Keep the stated Linux host boundary. Kernel no-replace/exchange primitives
+  have no weaker fallback. Unsupported hosts should fail rather than overwrite.
+- Native concurrent-reader visibility is covered by actual kernel exchange and
+  filesystem fixtures. Multi-engine certification and power-loss guarantees
+  beyond the identified recoverable stages are not implied by local proof.
+
+Native qualification, completed with exit 0 after the fixes:
+  make tests/review-output DOCKER_CONTEXT=nmr-app
+  cancel: failure status143, 1.816s, ordinary retry10.297s.
+  byte limit: ENOSPC at50331648 bytes, failure status2, 7.469s, retry10.104s.
+  inode limit: ENOSPC at23 files, failure status2, 6.879s, retry10.233s.
+  lost teardown reply: failure status2, 10.811s, retry10.130s.
+Each case used two requested operations, zero prompts and zero manual cleanup.
+Each retry verified no review containers or volumes remained, no pending/failed
+capture remained, and settled state was 10 files, approximately482540 bytes.
+The fault proxy delegates real native teardown before losing its response,
+so this proves uncertainty handling without changing a daemon or deployment.
+
+Host lifecycle13 and review lifecycle14 cases pass. Full JavaScript repository
+checks162, native Compose11 and Python policies108 passed before the final
+export-stage repair. The complete lane will be repeated on the final source.
+Normal CI includes tests/review-output and offline lifecycle checks.
+
+Round 4 frozen implementation for final independent audit:
+f8515cf5819ea770c23fa53cee3cbf8f7049589adbb4609df0cf0cd4b1f25fac.
+
+
+Round 4 final audit and preservation repair
+------------------------------------------
+Audited source f8515cf5819ea770c23fa53cee3cbf8f7049589adbb4609df0cf0cd4b1f25fac.
+Three fresh reviewers, supplied criteria directly and instructed not to read
+this note, graded boundaries C1 9, C3 8, C4 9, C7 9; lifecycle C2 9, C5 9,
+C6 9; proof/friction C8 9, C9 9. No grades were averaged.
+
+Accepted final finding: an empty-directory shortcut treated an unmarked current
+cache/latest/failed destination as owned. Published destinations now always
+require their owner marker. Empty recovery is opt-in only for reserved internal
+scratch slots that can survive a kill between mkdir and marker creation.
+Actual entrypoint tests preserve empty cache/latest/failed inodes and contents,
+and prove no network acquisition for an unrecognized cache. Host lifecycle14
+and review lifecycle15 cases pass. The primary boundaries reviewer re-inspected
+this exact repair, found no remaining material issue in the assigned criteria,
+and revised C3 to9, retaining C1/C4/C7 at9.
+
+Final implementation fingerprint excluding this note:
+8c85d6a3a01d8f417005b15c1ec6573700f0789ae872d65954651c23b961f353.
+The final staged whitespace check removed one extra EOF blank line from the
+shared helper. Behavior and assessed ownership boundaries are unchanged.
+
+Current status
+--------------
+Implemented in the main checkout. Every criterion has an independent final
+9/10 assessment for this tooling slice. These are judgments, not proof of the
+entire GUI or untested engines. No production application source, API dependency
+pin, deployment, credentials or live review browser was changed in this slice.
+
+Final validation:
+- Complete repository JavaScript suite:162 pass.
+- Python policy suite:108 pass.
+- Native normalized Compose suite:11 pass.
+- Native host preflights and existing lock/cleanup/rehearsal checks pass.
+- Latest targeted host/review lifecycle suites:14 and15 pass, including the
+  final empty-destination preservation change.
+- Four maintained native fault/recovery scenarios pass, with zero prompts,
+  zero manual cleanup and no retained test project containers or volumes.
+- Actual isolated welcome and references capture both pass.
+- Existing verified host cache remains usable through the leased wrapper.
+- git diff --check passes. Executable/Make consumers have no .make path alias.
+
+The full repository suites used:
+  make tests/repo-checks DOCKER_CONTEXT=nmr-app -o guard-reviewed-top-level
+That explicit omission isolates the pre-existing .aws root inventory blocker.
+A separate unmodified guard-reviewed-top-level invocation still exits2 and names
+.aws. Its contents and permissions were not inspected or modified. Therefore
+this note does not claim an unqualified aggregate CI pass in this checkout.
+
+The complete suite passed before the narrow final ownership-default repair.
+The affected owner/entrypoint suites were rerun after that repair and passed.
+Broader app unit/browser testing was not repeated because production app code
+and runtime images are unchanged by these tooling mechanics.
+
+Normal state now contains one verified host interpreter cache and current
+welcome/references capture bundles with bounded logs. No .make tree was
+recreated. No pending or failed review state remained after native recovery.
+Explicit user exports remain outside automatic retention. An unresolved native
+or engine owner continues to protect its inputs and reports a concrete retry.
+
+Remaining assessment limits: native fault cases ran on the selected nmr-app
+engine. Concurrency and current-reader availability use real kernel/process and
+filesystem fixtures. Cross-engine certification, hostile same-UID ancestor
+replacement, exhaustive host power-loss behavior and filesystem failure at
+all syscall boundaries are not claimed.
