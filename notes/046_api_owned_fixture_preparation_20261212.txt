@@ -260,3 +260,13 @@ final absence and uncertain-receipt retention. The normal web probe admission
 also remains. All three focused one-off, web-smoke and signed-lifecycle cleanup
 scripts passed. Independent read-only review traced every assignment and found
 no boundary or failure behavior lost. No tests were deleted for this slice.
+
+Slice 5 derives two decisions from their existing input instead of mirroring
+it. Provider credential staging follows the admitted job scenario rather than
+the selected Compose overlay filename. The one-off Compose parser uses its
+remaining arguments to detect a missing service, removing service_seen. Its
+early no-argument diagnostic still precedes endpoint admission. Existing
+one-off and signed cleanup scripts passed; five direct missing-service and
+option-only calls kept exit 2, the same diagnostic and zero Docker effects.
+Independent review traced every loop exit and accepted scenario with no lost
+behavior. The documented invitation candidate-selection policy remains.

@@ -291,7 +291,7 @@ chmod 0444 "$credential_fixture_dir/user-invitation.txt"
 if [ "${1:-job}" != invitations ]; then
   chmod 0444 "$credential_fixture_dir/user-signing.private.json"
 fi
-if [ "$browser_overlay" = tests.signed-job-browser.yml ]; then
+if [ "${1:-job}" = job ]; then
   install -m 0444 \
     "$temporary/api/actors/providers/dev/signing.private.json" \
     "$credential_fixture_dir/provider-signing.private.json"

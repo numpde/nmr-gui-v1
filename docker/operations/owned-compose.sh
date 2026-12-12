@@ -26,7 +26,6 @@ if [[ ! ${NMR_GUI_DOCKER_ENDPOINT_ID:-} =~ ^[0-9a-f]{64}$ || ${DOCKER_HOST:-} !=
   exit 2
 fi
 run_args=()
-service_seen=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --rm) shift ;;
@@ -40,9 +39,9 @@ while [[ $# -gt 0 ]]; do
     --build|--no-deps|--quiet|-q|--quiet-build|--quiet-pull|--service-ports|-P|--use-aliases|-T|--no-tty|-i|--interactive)
       run_args+=("$1"); shift ;;
     -*) printf '%s\n' "Compose run option is not admitted by the cleanup runner: $1" >&2; exit 2 ;;
-    *) run_args+=("$@"); service_seen=1; break ;;
+    *) run_args+=("$@"); break ;;
   esac
 done
-if [[ $service_seen == 0 ]]; then printf '%s\n' 'Compose run requires a service.' >&2; exit 2; fi
+if [[ $# == 0 ]]; then printf '%s\n' 'Compose run requires a service.' >&2; exit 2; fi
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 exec bash "$script_dir/run-owned-container.sh" --compose "${compose[@]}" -- "${run_args[@]}"
