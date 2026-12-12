@@ -12,7 +12,7 @@ import { rootContract } from "../generated/nmr-api/root-contract";
 
 export type ApiMethod = "DELETE" | "GET" | "PATCH" | "POST" | "PUT";
 
-type GeneratedOperationBase<Method extends ApiMethod = ApiMethod> = Readonly<{
+export type GeneratedOperation<Method extends ApiMethod = ApiMethod> = Readonly<{
   operationId: string;
   routeName: string;
   method: Method;
@@ -30,9 +30,6 @@ type GeneratedOperationBase<Method extends ApiMethod = ApiMethod> = Readonly<{
   topology: GeneratedTopologyContract;
   problems: readonly GeneratedProblemResponse[];
 }>;
-
-export type GeneratedOperation<Method extends ApiMethod = ApiMethod> =
-  GeneratedOperationBase<Method>;
 
 type GeneratedOutcomeCertainty = Readonly<{
   committedStatuses: readonly number[];

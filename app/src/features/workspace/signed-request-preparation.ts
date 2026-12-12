@@ -1,3 +1,4 @@
+import type { NmrSignedRequestMethod } from "../../protocol/nmr-signed-request-method";
 import type { ImportedSigningCredential } from "../../auth/client-signing-credential";
 import {
   requireRfc9421SignedRequest,
@@ -79,7 +80,7 @@ async function prepareJson<Method extends "PATCH" | "POST" | "PUT">(
 }
 
 function requireSignedRequestCorrelation<
-  Method extends "DELETE" | "GET" | "PATCH" | "POST" | "PUT",
+  Method extends NmrSignedRequestMethod,
   Body extends string | undefined
 >(
   value: Rfc9421SignedRequest,

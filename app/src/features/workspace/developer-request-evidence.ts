@@ -1,3 +1,4 @@
+import type { NmrSignedRequestMethod } from "../../protocol/nmr-signed-request-method";
 import type { JobUploadSetReadResult } from "../../api/job-upload-set";
 import type { SignedJsonMutationFailure } from "../../api/signed-json-mutation-failure";
 import type { UploadReadResult } from "../../api/upload-read";
@@ -82,7 +83,7 @@ export type DeveloperSnapshot<
   Owner extends SignedRequestOwner = SignedRequestOwner
 > = Readonly<{
   owner: Owner;
-  method: "DELETE" | "GET" | "PATCH" | "POST" | "PUT";
+  method: NmrSignedRequestMethod;
   url: string;
   headers: Readonly<Record<string, string>>;
   outcome?: DeveloperOutcome;
@@ -257,7 +258,7 @@ export function developerRequestSnapshot<Owner extends SignedRequestOwner>({
   sensitiveQueryNames = []
 }: {
   owner: Owner;
-  method: "DELETE" | "GET" | "PATCH" | "POST" | "PUT";
+  method: NmrSignedRequestMethod;
   url: string;
   headers: Record<string, string>;
   secrets?: readonly string[];

@@ -76,3 +76,27 @@ Full typechecking and 45 focused signing, preparation, request-runtime and
 ledger cases passed, including exact signature bytes, literal method/body types,
 immutability and reflected-constructor/structural-forgery rejection. Independent
 review of the exact forwarding deletion found no changed obligation.
+
+Method types and generated operation types
+-----------------------------------------
+Use the existing signing protocol method type for both diagnostic method fields
+and the signing-correlation generic. These are type-only imports of the same
+five-method union. Keep the API-supported method set and positive JSON,
+bodyless and mutation subsets at their distinct policy boundaries. Define the
+exported GeneratedOperation type directly instead of forwarding through an
+unused private base alias. Its generic constraint, default and readonly body
+remain unchanged.
+
+Retain the snapshot builder's type assertion. It issues the private snapshot
+brand after redaction. Independent review identified this role, and removing
+the assertion failed typechecking on the missing brand. The experiment was
+withdrawn without changing the runtime object or its construction boundary.
+
+Full application typechecking and all 3,058 unit tests in 242 files passed.
+Independent review of this slice and the combined pass found no changed
+ownership, redaction, unknown-code fallback, signing provenance or file-error
+obligation. This slice changes erased types only.
+
+After withdrawing the brand-assertion experiment, fresh full application
+typechecking and 20 focused evidence, secret-redaction and preparation tests
+passed. The application source matches the preceding all-unit-tested tree.
