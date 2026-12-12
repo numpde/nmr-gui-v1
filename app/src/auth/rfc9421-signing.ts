@@ -191,7 +191,7 @@ class Rfc9421SigningMaterial<
       new TextEncoder().encode(this.signatureBase)
     );
 
-    return createRfc9421SignedRequest(
+    return new SignerProducedRequest(
       SIGNED_REQUEST_CONSTRUCTION_TOKEN,
       {
         method: this.method,
@@ -281,25 +281,6 @@ class SignerProducedRequest<
     SIGNED_REQUESTS.add(this);
     Object.freeze(this);
   }
-}
-
-function createRfc9421SignedRequest<
-  Method extends NmrSignedRequestMethod,
-  Body extends string | undefined
->(
-  token: typeof SIGNED_REQUEST_CONSTRUCTION_TOKEN,
-  evidence: {
-    method: Method;
-    url: string;
-    headers: Record<string, string>;
-    coveredComponents: string[];
-    nonce: string;
-    created: number;
-    expires: number;
-  },
-  body: Body
-): Rfc9421SignedRequest<Method, Body> {
-  return new SignerProducedRequest(token, evidence, body);
 }
 
 /** Reject values that do not carry the signer's runtime construction authority. */

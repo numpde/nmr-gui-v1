@@ -62,3 +62,17 @@ Both filesystem cases prove output bytes remain unchanged, and the permission
 case restores its file mode in finally. The new test failed on the old catch.
 All 21 generator input cases passed after the correction, alongside 111 policy
 cases and the maintained preflights. Independent exact-diff review passed.
+
+Signer construction
+-------------------
+Remove the private createRfc9421SignedRequest function. It had one caller and
+only forwarded the same token, evidence and body to SignerProducedRequest,
+repeating its evidence type. The signing method now calls that existing
+constructor directly. Both construction-token guards remain: JavaScript can
+recover constructors from genuine values. WeakSet provenance, the public
+material-instance check, signature/key checks and request correlation remain.
+
+Full typechecking and 45 focused signing, preparation, request-runtime and
+ledger cases passed, including exact signature bytes, literal method/body types,
+immutability and reflected-constructor/structural-forgery rejection. Independent
+review of the exact forwarding deletion found no changed obligation.
