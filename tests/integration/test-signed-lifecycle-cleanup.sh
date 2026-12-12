@@ -11,8 +11,7 @@ printf '%s\n' "$*" >>"$CALLS"
 if [[ $1 == --context ]]; then shift 2; fi
 case "$1 $2" in
   'ps --all')
-    if [[ ${REMAINDER:-} == browser && $* == *project=browser-test* ]] || \
-       [[ ${REMAINDER:-} == api && $* == *project=api-test* ]]; then echo remaining; fi
+    if [[ ${REMAINDER:-} == browser && $* == *project=browser-test* ]]; then echo remaining; fi
     exit 0 ;;
   'network ls'|'volume ls') exit 0 ;;
   'network inspect') echo "${NETWORK_ID:-network-id}" ;;
@@ -24,14 +23,13 @@ esac
 DOCKER
 chmod +x "$test_root/bin/docker"
 sed -n '/^cleanup() {$/,/^}$/p' "$repo_root/tests/system/rehearse-signed-job-lifecycle.sh" >"$test_root/cleanup"
-for scenario in success down-fails residual network-replaced api-success api-down-fails api-residual outstanding-receipt api-receipt api-down-receipt api-start-fails api-start-unresolved; do
+for scenario in success down-fails residual network-replaced api-success api-down-fails outstanding-receipt api-receipt api-start-fails api-start-unresolved; do
   workspace="$test_root/$scenario"
   mkdir -p "$workspace/receipts" "$workspace/api-receipts"
   [[ $scenario != outstanding-receipt ]] || touch "$workspace/receipts/pending"
   [[ $scenario != api-receipt && $scenario != api-start-unresolved ]] || touch "$workspace/api-receipts/pending"
   export CALLS="$test_root/$scenario.calls" REMAINDER= NETWORK_ID=network-id INSPECTED_IMAGE=image-id
   [[ $scenario == residual ]] && export REMAINDER=browser
-  [[ $scenario == api-residual ]] && export REMAINDER=api
   [[ $scenario == network-replaced ]] && export NETWORK_ID=replacement-id
   set +e
   PATH="$test_root/bin:$PATH" REPO_ROOT="$repo_root" WORKSPACE="$workspace" SCENARIO="$scenario" CLEANUP="$test_root/cleanup" bash -c '
@@ -46,7 +44,6 @@ for scenario in success down-fails residual network-replaced api-success api-dow
     lifecycle_compose() { echo "browser-$*" >>"$CALLS"; [[ $SCENARIO != down-fails ]]; }
     api_fixture() {
       echo api-down >>"$CALLS"
-      [[ $SCENARIO != api-down-receipt ]] || touch "$api_helper_receipts/pending"
       [[ $SCENARIO != api-down-fails ]]
     }
     api_only=1
@@ -71,7 +68,6 @@ for scenario in success down-fails residual network-replaced api-success api-dow
   fi
   if [[ $scenario == api-* && $scenario != api-receipt && $scenario != api-start-unresolved ]]; then
     grep -Fxq 'api-down' "$CALLS"
-    grep -Fq 'label=com.docker.compose.project=api-test' "$CALLS"
   fi
   if [[ $scenario == success || $scenario == api-success || $scenario == api-start-fails ]]; then
     if [[ $scenario == api-start-fails ]]; then [[ $result == 37 ]]; else [[ $result == 0 ]]; fi
@@ -91,7 +87,7 @@ ORDER
     [[ $scenario != api-start-unresolved || $result == 37 ]]
     if [[ -e $CALLS ]]; then ! grep -q 'network rm' "$CALLS"; fi
     if [[ $scenario == down-fails || $scenario == residual ]]; then ! grep -q 'api-down' "$CALLS"; fi
-    if [[ $scenario == api-down-fails || $scenario == api-residual ]]; then ! grep -q 'image rm' "$CALLS"; fi
+    if [[ $scenario == api-down-fails ]]; then ! grep -q 'image rm' "$CALLS"; fi
     grep -Fq "workspace retained because teardown is unconfirmed: $workspace" "$test_root/$scenario.out"
   fi
 done

@@ -129,11 +129,6 @@ cleanup() {
   fi
   if [ "$retired" -eq 1 ] && [ "$api_cleanup_required" -eq 1 ]; then
     api_fixture down >/dev/null 2>&1 || retired=0
-    if ! api_retired; then
-      printf '%s\n' "API helper retirement is unconfirmed: $api_helper_receipts" >&2
-      retired=0
-    fi
-    DOCKER_HOST="$selected_docker_host" bash "$repo_root/docker/operations/assert-compose-project-retired.sh" "$api_project" || retired=0
   fi
   if [ "$retired" -eq 1 ] && [ "$network_create_attempted" -eq 1 ]; then
     current_network_id="$(DOCKER_HOST="$selected_docker_host" docker network inspect "$network" --format '{{.Id}}')" || retired=0

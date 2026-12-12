@@ -208,3 +208,22 @@ on the final pin to verify startup and teardown through the shared caller.
 The independent GUI audits found no blocker. Native preparation had installed
 fresh host tools and wheels, but used existing engine images. No hosted CI,
 remote publication or production deployment is claimed.
+
+Authority and proof simplification, 2026-12-12
+---------------------------------------------
+Scope is the recent fixture handoff, its source admission and maintained
+proofs. Preserve input admission, source/engine identity, resource ownership,
+cleanup ordering, uncertainty retention and original failures. Work in small
+deletion slices without adding a second source of truth or protocol.
+
+Slice 1 removes the GUI's repeated helper and API project observations after
+successful integration/fixture/down. The pinned API owns that postcondition.
+Both its no-model and prepared paths prove project resource absence and helper
+retirement. Its native project teardown also rejects remaining resources.
+The API owner confirmed this contract. The GUI retains its pre-client-down
+helper fence, browser-project observations, external-network identity check
+and nonzero-down handling. The two GUI mocks of API down returning success
+while leaving API residue were removed with their duplicate guards. API
+collision, pending-helper, partial-model and foreign-one-off proofs remain
+at their producer boundary. The focused GUI cleanup test passed, and an
+independent read-only audit of the actual diff found no lost obligation.
