@@ -321,7 +321,41 @@ already used by identity probes. Rehearsal forwards the shell-quoted absolute
 original owner through that seam into its private checkout and recursive Make.
 It neither prepares a clone cache nor copies the archive. Ten host-tool lifecycle
 cases and six rehearsal preflight cases passed, including actual selected-owner
-reuse from an unprepared checkout without another download or cache. Forwarding
-is checked with a source path containing spaces. Independent audit found the
+reuse from an unprepared checkout without another download or cache. The actual
+owner command is also executed through a path with spaces and an apostrophe.
+Forwarding is checked with a source path containing spaces. Independent audit found the
 intentional direct unreachable-daemon probe should be excluded from the forwarding
 assertion; that assertion was narrowed to the run_make composition seam.
+
+Final pass evidence
+-------------------
+The full runtime rehearsal passed on dc6b5578 after the cache-owner repair,
+including cold/running runtime convergence with prepared inputs and existing
+engine images, actual web image publication, contract write refusal under active
+consumers, foreign-owner refusal and teardown.
+Independent external inventory confirmed all four rehearsal projects and its
+external network absent. The final maintained tests/repo-checks lane passed
+61 repository checks, 111 Python policy cases and its host/Compose preflights.
+It also ran the 10 host-tool, 19 capture-lifecycle, 6 rehearsal-preflight and
+5 API-source cases. After that lane, the owner-command path proof was strengthened
+with spaces and an apostrophe; all 10 host-tool cases passed again directly.
+Only this test and the evidence note changed afterward. The 13 publication fault
+cases passed both focused and through the final policy lane.
+
+Native default-pin signed Job qualification passed at 9cccd900; its workspace,
+API/browser projects and exact external network were absent afterward. The
+candidate HEAD partial-start SIGINT proof passed before readiness, with signal
+status preserved and its projects/network/workspace absent. Production web
+runtime qualification passed. Native capture qualification passed cancellation,
+byte/inode limits, lost replies, three owner-kill stages, concurrent captures
+and two public-client owner-kill stages. Fault cases recovered through ordinary
+retry with zero prompts or manual cleanup. Those capture checks ran at 0ce06c6d.
+Task-owned admission/cancellation/clone proof scratch was removed automatically.
+The prepared original host archive and bounded review outputs remain owned
+reusable state, not extra dependency pools.
+
+Independent exact-slice and combined audits found no remaining blocker. No new
+registry, compatibility layer, process supervisor or acquisition lane was added.
+API source/pin remains a9bcc1e8; API-owner simplification work is independent
+and was not adopted here. Scenario setup still invokes API internals, as the
+separate follow-up above records. This pass did not publish or deploy anything.

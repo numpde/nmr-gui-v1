@@ -115,7 +115,9 @@ class HostToolsLifecycleTests(unittest.TestCase):
         consumer = self.root / 'other checkout'
         consumer.mkdir()
         shutil.copyfile(self.root / 'Makefile', consumer / 'Makefile')
-        owner = shlex.join(['python3', '-I', '-B', str(self.root / 'docker/operations/host-tools.py')])
+        entry = self.root / "docker/operations/owner entry's.py"
+        entry.symlink_to(self.root / 'docker/operations/host-tools.py')
+        owner = shlex.join(['python3', '-I', '-B', str(entry)])
 
         for target in ('guard-host-output-tools', 'host-tools/prepare'):
             with self.subTest(target=target):
