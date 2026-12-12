@@ -1445,3 +1445,11 @@ All fault-injection scratch was under ignored tmp and removed automatically.
 The reproduced surviving-creator cleanup gap is closed. Daemon-side completion
 after killing the entire client tree was outside this owner-SIGKILL reproduction.
 No new final panel score is asserted.
+
+Closure
+---------
+The user accepted the collected local evidence and directed closure of this
+local tooling scope. The implementation is c8aa5c53. Hosted CI is a routine
+publication check, not an additional prerequisite for this local completion.
+The validation scope and limits above remain part of the record. No numerical
+final panel acceptance is inferred from task closure.
