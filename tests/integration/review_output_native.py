@@ -12,7 +12,8 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-PROJECT = 'nmr-gui-ui-review'
+ROOT_LABEL = f'io.github.numpde.nmr-gui.review.root={ROOT}'
+KIND_LABEL = 'io.github.numpde.nmr-gui.review.kind=welcome'
 STATE = ROOT / 'tmp/ui-review/welcome'
 
 # The public tests target owns the dependency lease for this complete workflow.
@@ -21,7 +22,7 @@ COMMAND = ['make', '--no-print-directory', '_ui-review/welcome']
 
 
 def docker(*arguments):
-    return subprocess.check_output(['docker', *arguments], text=True).strip()
+    return subprocess.check_output(['docker', *arguments], text=True, timeout=20).strip()
 
 
 def active(service):
@@ -30,7 +31,9 @@ def active(service):
         '--no-trunc',
         '--quiet',
         '--filter',
-        f'label=com.docker.compose.project={PROJECT}',
+        f'label={ROOT_LABEL}',
+        '--filter',
+        f'label={KIND_LABEL}',
         '--filter',
         f'label=com.docker.compose.service={service}',
     )
@@ -52,8 +55,8 @@ def assert_retained_bounds(capture_root):
 
 
 def settled():
-    assert not docker('ps', '--all', '--quiet', '--filter', f'label=com.docker.compose.project={PROJECT}')
-    assert not docker('volume', 'ls', '--quiet', '--filter', f'label=com.docker.compose.project={PROJECT}')
+    assert not docker('ps', '--all', '--quiet', '--filter', f'label={ROOT_LABEL}', '--filter', f'label={KIND_LABEL}')
+    assert not docker('volume', 'ls', '--quiet', '--filter', f'label={ROOT_LABEL}', '--filter', f'label={KIND_LABEL}')
     assert not (STATE / '.pending').exists()
     assert_retained_bounds(STATE)
 
@@ -188,13 +191,8 @@ def run_case(kind):
             (output, error) = communicate(process, 90)
             status = process.returncode if process.returncode >= 0 else 128 - process.returncode
 
-            assert status != 0, (kind, output, error)
-
-            if kind == 'lost-reply':
-                assert (STATE / '.pending/capture.log').is_file()
-                assert not docker('ps', '--all', '--quiet', '--filter', f'label=com.docker.compose.project={PROJECT}')
-            else:
-                settled()
+            assert (status == 0) if kind == 'lost-reply' else (status != 0), (kind, output, error)
+            settled()
 
             failed_seconds = time.monotonic() - started
 
@@ -215,7 +213,6 @@ def run_case(kind):
             (retry_output, retry_error) = communicate(retry, 90)
 
             assert retry.returncode == 0, (kind, retry_output, retry_error)
-            assert not retry_error, retry_error
             settled()
             assert not (STATE / 'failed').exists()
             assert_capture_identity(STATE / 'latest/welcome-capture.json')
@@ -249,6 +246,263 @@ def run_case(kind):
                 except subprocess.TimeoutExpired:
                     os.killpg(process.pid, signal.SIGKILL)
                     process.communicate(timeout=5)
+
+
+def killed_owner(operation):
+    """A killed owner and delayed client cannot revive a removed container ID."""
+
+    with tempfile.TemporaryDirectory(prefix='.native-owner-', dir=ROOT / 'tmp') as temporary:
+        scratch = Path(temporary)
+
+        (scratch / 'bin').mkdir()
+        (scratch / 'bin/docker').symlink_to(ROOT / 'tests/integration/faulting-docker-reply.py')
+        pause = scratch / 'pause'
+        owner = scratch / 'owner'
+
+        if operation != 'running':
+            pause.touch()
+
+        environment = {
+            **os.environ,
+            'NMR_GUI_NATIVE_DOCKER': shutil.which('docker'),
+            'NMR_GUI_NATIVE_PAUSE_FLAG': str(pause),
+            'NMR_GUI_NATIVE_PAUSE_OPERATION': operation,
+            'NMR_GUI_NATIVE_OWNER_PID': str(owner),
+            'PATH': f'{scratch}/bin:{os.environ["PATH"]}',
+        }
+
+        process = subprocess.Popen(
+            COMMAND,
+            cwd=ROOT,
+            env=environment,
+            start_new_session=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+
+        try:
+            deadline = time.monotonic() + 60
+            ready = owner if operation == 'running' else Path(str(pause) + '.ready')
+
+            while not ready.exists() or ((operation == 'running') and not active('capture')):
+                if (process.poll() is not None) or (time.monotonic() >= deadline):
+                    raise AssertionError(f'Owner did not reach {operation}: {process.poll()}')
+
+                time.sleep(0.02)
+
+            if operation == 'running':
+                container = active('capture')
+
+                # Two detached generations, no inherited descriptors, still inside Docker.
+                child = 'require("node:fs").writeFileSync("/output/descendant.json","{}");setInterval(()=>{},1000)'
+
+                intermediate = (
+                    'require("node:child_process").spawn(process.execPath,["-e",'
+                    + json.dumps(child)
+                    + '],{detached:true,stdio:"ignore"}).unref()'
+                )
+
+                docker(
+                    'exec',
+                    container,
+                    'node',
+                    '-e',
+                    'require("node:child_process").spawn(process.execPath,["-e",'
+                    + json.dumps(intermediate)
+                    + '],{detached:true,stdio:"ignore"}).unref();const t=setInterval(()=>{if(require("node:fs").existsSync("/output/descendant.json"))clearInterval(t)},10)',
+                )
+
+            descriptor = os.pidfd_open(int(ready.read_text()))
+
+            try:
+                signal.pidfd_send_signal(descriptor, signal.SIGKILL)
+            finally:
+                os.close(descriptor)
+
+            (stdout, stderr) = communicate(process, 20)
+
+            assert process.returncode != 0, (stdout, stderr)
+
+            retry = subprocess.Popen(
+                COMMAND,
+                cwd=ROOT,
+                start_new_session=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True
+            )
+
+            (stdout, stderr) = communicate(retry, 90)
+
+            assert retry.returncode == 0, (stdout, stderr)
+            settled()
+            pause.unlink(missing_ok=True)
+
+            if operation != 'running':
+                reply = Path(str(pause) + '.reply')
+                deadline = time.monotonic() + 10
+
+                while not reply.exists():
+                    assert time.monotonic() < deadline, operation
+                    time.sleep(0.02)
+
+                if operation == 'start --attach':
+                    assert int(reply.read_text()) != 0, operation
+
+                settled()
+
+            assert_capture_identity(STATE / 'latest/welcome-capture.json')
+
+            print(
+                json.dumps({'case': 'owner-SIGKILL-' + operation, 'commands': 2, 'prompts': 0, 'manualCleanup': 0}),
+                flush=True,
+            )
+        finally:
+            pause.unlink(missing_ok=True)
+
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGTERM)
+                communicate(process, 20)
+
+
+def public_client_lifetime(operation):
+    """Creation retains the lease; an attached client must allow recovery."""
+    public = ['make', '--no-print-directory', 'ui-review/welcome']
+
+    with tempfile.TemporaryDirectory(prefix='.native-create-', dir=ROOT / 'tmp') as temporary:
+        scratch = Path(temporary)
+
+        (scratch / 'bin').mkdir()
+        (scratch / 'bin/docker').symlink_to(ROOT / 'tests/integration/faulting-docker-reply.py')
+        pause = scratch / 'pause'
+
+        pause.touch()
+
+        environment = {
+            **os.environ,
+            'NMR_GUI_NATIVE_DOCKER': shutil.which('docker'),
+            'NMR_GUI_NATIVE_PAUSE_FLAG': str(pause),
+            'NMR_GUI_NATIVE_PAUSE_OPERATION': operation,
+            'NMR_GUI_NATIVE_OWNER_PID': str(scratch / 'owner'),
+            'PATH': f'{scratch}/bin:{os.environ["PATH"]}',
+        }
+
+        first = subprocess.Popen(
+            public,
+            cwd=ROOT,
+            env=environment,
+            start_new_session=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+
+        retry = None
+        succeeded = False
+
+        try:
+            ready = Path(str(pause) + '.ready')
+            deadline = time.monotonic() + 60
+
+            while not ready.exists():
+                assert (first.poll() is None) and (time.monotonic() < deadline), 'Creator did not pause'
+                time.sleep(0.02)
+
+            descriptor = os.pidfd_open(int((scratch / 'owner').read_text()))
+
+            try:
+                signal.pidfd_send_signal(descriptor, signal.SIGKILL)
+            finally:
+                os.close(descriptor)
+
+            communicate(first, 20)
+            assert first.returncode != 0
+
+            # Exercise the same native lease used by every public capture.
+            probe = subprocess.run(
+                [
+                    str(ROOT / 'docker/operations/with-local-docker-lock.py'),
+                    'npm-deps',
+                    '--timeout',
+                    '0.25',
+                    '--',
+                    'python3',
+                    '-c',
+                    'pass',
+                ],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+
+            expected = 2 if operation == 'compose-create' else 0
+
+            assert probe.returncode == expected, (operation, probe.returncode, probe.stdout, probe.stderr)
+
+            retry = subprocess.Popen(
+                public,
+                cwd=ROOT,
+                start_new_session=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True
+            )
+
+            if operation == 'compose-create':
+                pause.unlink()
+
+            (stdout, stderr) = communicate(retry, 90)
+
+            assert retry.returncode == 0, (stdout, stderr)
+            settled()
+            pause.unlink(missing_ok=True)
+            deadline = time.monotonic() + 10
+            reply = Path(str(pause) + '.reply')
+
+            while not reply.exists():
+                assert time.monotonic() < deadline, operation
+                time.sleep(0.02)
+
+            assert (int(reply.read_text()) == 0) == (operation == 'compose-create'), reply.read_text()
+            settled()
+            succeeded = True
+
+            print(
+                json.dumps(
+                    {
+                        'case': 'public-owner-SIGKILL-' + operation,
+                        'commands': 2,
+                        'prompts': 0,
+                        'manualCleanup': 0,
+                        'remainingResources': 0,
+                    }
+                ),
+                flush=True,
+            )
+        finally:
+            pause.unlink(missing_ok=True)
+
+            for process in (first, retry):
+                if (process is not None) and (process.poll() is None):
+                    os.killpg(process.pid, signal.SIGTERM)
+                    communicate(process, 20)
+
+            if not succeeded:
+                recovery = subprocess.Popen(
+                    public,
+                    cwd=ROOT,
+                    start_new_session=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True
+                )
+
+                (stdout, stderr) = communicate(recovery, 90)
+
+                assert recovery.returncode == 0, (stdout, stderr)
 
 
 def concurrent_captures() -> None:
@@ -339,6 +593,12 @@ if __name__ == '__main__':
 
     if arguments.concurrent:
         concurrent_captures()
+
+        for operation in ('compose-create', 'start --attach'):
+            public_client_lifetime(operation)
     else:
         for kind in ('cancel', 'bytes', 'inodes', 'lost-reply'):
             run_case(kind)
+
+        for operation in ('running', 'start --attach', 'rm --force'):
+            killed_owner(operation)

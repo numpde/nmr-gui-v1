@@ -73,7 +73,7 @@ help:
 		'  make runtime/compose/check                    Check rendered runtime Compose lanes.' \
 		'' \
 		'Inputs and images:' \
-		'  make host-tools/prepare                      Install pinned tooling for host output updates.' \
+		'  make host-tools/prepare                      Prepare pinned tooling for host output updates.' \
 		'  make docker/base-images/pull                 Pull pinned base images.' \
 		'  make npm-deps/update-package-lock            Refresh app/package-lock.json through the npm proxy.' \
 		'  make api-contract/generate                   Refresh generated client contract artifacts.' \

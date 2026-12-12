@@ -1,5 +1,12 @@
+name: ${UI_REVIEW_PROJECT:?missing_UI_REVIEW_PROJECT}
+
+x-review-labels: &review-labels
+  io.github.numpde.nmr-gui.review.root: ${UI_REVIEW_ROOT:?missing_UI_REVIEW_ROOT}
+  io.github.numpde.nmr-gui.review.kind: ${UI_REVIEW_KIND:?missing_UI_REVIEW_KIND}
+
 services:
   capture:
+    labels: *review-labels
     image: ${BROWSER_TESTS_IMAGE:?missing_BROWSER_TESTS_IMAGE}
     pull_policy: never
     build:
@@ -39,17 +46,8 @@ services:
     tmpfs:
       - /tmp:rw,nosuid,nodev,size=512m,mode=1777
       - /work/node_modules/.vite-temp:rw,noexec,nosuid,nodev,size=64m,mode=1777
-  export:
-    extends:
-      service: capture
-    entrypoint: ["tar", "-C", "/output", "-cf", "-", "."]
-    command: []
-    volumes:
-      - type: volume
-        source: capture-output
-        target: /output
-        read_only: true
   output-store:
+    labels: *review-labels
     image: ${BROWSER_TESTS_IMAGE:?missing_BROWSER_TESTS_IMAGE}
     pull_policy: never
     entrypoint: [node, -e, "setInterval(() => {}, 3600000)"]
@@ -69,6 +67,7 @@ services:
 volumes:
   capture-output:
     labels:
+      <<: *review-labels
       com.docker.compose.project.working_dir: ${NMR_GUI_RUNTIME_WORKING_DIR:?missing_NMR_GUI_RUNTIME_WORKING_DIR}
     driver: local
     driver_opts:

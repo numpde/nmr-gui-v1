@@ -77,6 +77,7 @@ runtime/compose/check:
 	$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
 		config --format json >"$$rendered_configs/depiction-update.json"; \
 	UI_REVIEW_BASE_COMMIT=compose-shape UI_REVIEW_KIND=welcome UI_REVIEW_CAPTURE_NAME=compose-shape \
+	UI_REVIEW_PROJECT=nmr-gui-ui-review UI_REVIEW_ROOT="$(CURDIR)" \
 		$(RUNTIME_OWNER_ENV) $(TESTS_BROWSER_ENV) \
 		$(UI_REVIEW_COMPOSE) config --format json >"$$rendered_configs/ui-review.json"; \
 	for scenario in job upload invitation; do \
@@ -106,7 +107,7 @@ override export NMR_GUI_TEST_FILES := $(value TEST_FILES)
 override BROWSER_TEST_ARGUMENTS := $(value BROWSER_TEST_ARGUMENTS)
 override export NMR_GUI_BROWSER_TEST_ARGUMENTS := $(value BROWSER_TEST_ARGUMENTS)
 
-tests: tests/unit tests/repo-checks
+tests: tests/unit tests/repo-checks tests/host-tools
 
 tests/unit: guard-npm-deps-build-fingerprint-valid
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/unit)
@@ -126,7 +127,6 @@ tests/repo-checks: guard-reviewed-top-level runtime/compose/check api-contract/c
 	@bash tests/integration/test-owned-container-cleanup.sh
 	@bash tests/integration/test-web-smoke-cleanup.sh
 	@bash tests/integration/test-signed-lifecycle-cleanup.sh
-	@python3 -I -B tests/integration/local_command_lifetime.py
 	@python3 -I -B tests/integration/host_tools_lifecycle.py
 	@python3 -I -B tests/integration/review_output_lifecycle.py
 	# Recursive Make endpoint pinning belongs to the host operator preflights.

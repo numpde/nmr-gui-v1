@@ -7,8 +7,8 @@ Checkout-local tools, operation scratch, runtime recovery records and GUI review
 artifacts. Current status and evidence are recorded at the end of this note.
 Application behavior and the API dependency update are outside this slice.
 
-The current redesign contract is the final section, Radical simplification
-acceptance criteria. Earlier criteria, implementations and ratings remain as
+The redesign contract is under Radical simplification acceptance criteria.
+The latest implementation status follows that contract. Earlier criteria, implementations and ratings remain as
 history. They do not establish acceptance of the redesign.
 
 Recent repository precedents inspected on 2026-12-12
@@ -1235,3 +1235,213 @@ independence, recovery timing, cold preparation, numerical retention bounds,
 CLI contracts and the evidence matrix. No implementation or tests were started
 for this criteria-setting request. The existing cgroup design fails condition 2
 and is not accepted as the radically simpler end state.
+
+
+Simplification implementation, 2026-12-12
+=========================================
+Current status supersedes the paused criteria-setting status above. The user
+resumed implementation, then directed the coordinator to finish the work
+personally and imposed a twenty-minute wrap-up. Delegated review was stopped.
+No production GUI/API files, dependency pin, host configuration, push or
+deployment are changed by this slice.
+
+Removed responsibilities
+--------------------------
+- Deleted the generic command supervisor, handwritten cgroup discovery,
+  admission, killing and abandoned-consumer journal recovery. No replacement
+  background service or second registry was introduced.
+- Removed root/systemd CI provisioning and its cleanup step. CI again invokes
+  ordinary Make preparation and validation directly.
+- Removed pip bootstrap, installed virtual environment, readiness fingerprint,
+  interpreter tree publication and arbitrary host Python runner. One verified
+  wheel remains in tmp/host-tools. Preparation alone downloads it. No new
+  interpreter installation or package-manager bootstrap is required.
+- Removed the separate export service and the capture/export Compose one-off
+  owners. The existing output-store keeps the bounded output volume mounted.
+  Export executes tar in that known container.
+- Removed the capture lock record. A lease on its existing directory serializes
+  owners, as it already does for short cache/publication work. Runtime-stop
+  file leases retain their existing separate purpose.
+- Deleted tests of the removed supervisor protocol and venv implementation.
+  Retained distinct input-lifetime, cancellation, atomicity, foreign-state,
+  explicit-export and failure-recovery proofs at the surviving entrypoints.
+
+Remaining ownership
+----------------------
+Host preparation reads the single HTTPS wheel/hash from requirements.host.lock,
+checks its SHA-256 and loadability before atomic replacement, and recovers only
+its private interrupted download. Supported commands copy verified bytes into
+an anonymous in-memory archive and import the pinned pure-Python package before
+running the known identity/test script. The archive FD is then closed and its
+import search paths removed. There is no ongoing dependency borrow to supervise.
+This depends on the pinned package needing no late package-file/resource reads.
+The actual pinned wheel was inspected and exercised after its archive vanished.
+The maintained host-tool test now performs a real Docker probe after FD closure,
+so an incompatible future pin has an owning-entrypoint detector.
+
+Compose remains the authority for capture configuration and confinement. It
+creates stopped objects for a unique run project. Only the Python owner starts
+immutable container IDs. A delayed start for an already removed ID cannot
+recreate that workload. Docker owns all container descendants and temporary
+storage. Checkout/kind labels provide native resource recovery without a host
+PID or cgroup journal. Removal is confirmed even when its CLI reply is lost.
+The entire final bundle is size-checked after result and retirement diagnostics
+are written. Error evidence is bounded before retention.
+
+A stopped-only Compose creator can finish after a recovery scan. It cannot
+start workload, but a late stopped object may await a later ordinary invocation.
+No new supervision mechanism was added to eliminate that tail. This remains a
+limit on the strongest same-invocation cleanup claim, not proof of its absence.
+Labels are the declared ownership boundary for this private Docker workflow.
+A same-daemon actor can forge them; project/service cross-checks were proposed
+by review but are not a separate security boundary against that actor.
+
+Proof and criteria mapping
+-----------------------------
+1. Independent inputs: the actual 0.3.7 wheel SHA-256 is
+   bb1d00419d27137e67b14ceb7e6e8cd389b3976da6476079ea06ae58ce6a61cf.
+   It is 31,891 bytes and loads 15 modules. With its FD closed and cached wheel
+   removed under the cache lease, the real identity probe returned 0 0 in 1.463s.
+   The archive was restored before releasing the lease. The detached synthetic
+   consumer setsid/double-forks, closes inherited FDs and still imports the old
+   value after cache replacement and removal. Native capture tests cover a
+   detached two-generation container child, owner SIGKILL, delayed start and
+   SIGKILL during retirement. Ordinary retry removes the old resources.
+2. Economy: the removed owners, state records, setup steps and cleanup paths are
+   enumerated above. The replacement uses process-owned code and Docker-owned
+   resources. It adds no daemon, SDK, host delegation or administrator step.
+3. Operator friction: cold preparation has one wheel download, warm preparation
+   and ordinary consumption reuse it. Concurrent prepare/consume share a complete
+   artifact and perform no duplicate refresh download. No ordinary identity/check
+   operation fetches. Native fault and retry cases use two ordinary commands,
+   zero prompts and zero manual cleanup. A lost completed removal reply now
+   settles successfully without a false failure requiring a retry.
+4. Retention: cache retains its owner token and current wheel. Review retains
+   latest plus at most one failed bundle per kind. Existing transfer limits are
+   24 entries/48 MiB and final bundles remain within 32 files/64 MiB, including
+   result/phase diagnostics. Native byte/inode exhaustion occurs at 50,331,648
+   bytes and 23 new files respectively. Each phase log remains at most 1 MiB.
+   Explicit exports survive later captures and refuse overwrite.
+5. Replacement/failure: nine host lifecycle cases cover interrupted download,
+   unusable/hash-invalid update, reuse, contention, detached use and foreign
+   symlink/hardlink/writable inputs. Nineteen capture lifecycle cases retain
+   publication-reader availability, export-copy SIGKILL recovery, cleanup failure,
+   concurrent owners, unsafe transfer and foreign destination guarantees.
+6. Identity/authority: app/scripts/review-captures.json remains the single capture
+   definition. Existing source tests change transitive input during rendering,
+   mutate at the copy boundary, reject redirects and add a future capture kind.
+   Native manifests match the maintained source hashes. Runtime/dependency pins
+   remain separately declared by the existing image/lock configuration.
+7. Contracts/scope: Make preparation/readiness, output identity, both capture
+   kinds, explicit exports and primary failure meanings remain supported. The
+   unused arbitrary Python helper was removed. No shared npm acquisition policy
+   changed. Repository shape checks now allow additional required test lanes;
+   normalized Compose checks own effective project identity instead of a blanket
+   source-text ban on the name key.
+8. Integration: make tests/review-output DOCKER_CONTEXT=nmr-app passed all seven
+   fault/death cases plus concurrent welcome/references. Successful fault retries
+   took about 9.3-10.5s. Concurrent public captures took 26.318s and retained 30
+   files/2,884,488 bytes across both kinds, including old inert lock records
+   scheduled for removal in this local unpublished migration. The actual native
+   host-tool target passes seven cases, including the real probe. Unit tests
+   pass 3,068 cases. Final repository/format results are recorded below.
+
+Review history and adjudication
+----------------------------------
+The first host implementation review rated lifetime/concurrency 8/10, economy
+7/10 and friction 9/10. Its missing real-wheel and contention evidence was
+addressed by the actual archive-removal probe, maintained native probe and
+concurrent cache case. It did not assess the later integrated candidate.
+The capture review rated native ownership 8.5/10 and recovery/concurrency 7.5/10.
+It withdrew its initial live-source finding after reading the private source
+snapshot owner. The missing SIGKILL/delayed-start/interrupted-retirement cases
+are now exercised natively. The late stopped-creation tail remains as above.
+A later economy review was interrupted on the user instruction to do this work
+personally. No fresh final panel rating is claimed. These historical scores
+provide no final acceptance credit and this note does not claim 10/10.
+
+Ruffer proposals were previewed, inspected and applied exactly with context
+changes rejected. Each application was independently checked for an unchanged
+Python AST. Publication, durability and retirement results were completed.
+Unused imports left by deletion were removed. Advisory generic-name/style
+findings were considered in their small module context rather than suppressed
+or used to trigger a new abstraction. The single-threaded review owner retains
+one child-only file-size limit; no general process-lifetime supervision remains.
+
+Final correction and local cleanup
+-----------------------------------
+The coordinator audit reproduced status masking during diagnostic cleanup:
+failed capture status7 plus an injected rmtree failure returned2. The owning
+outcome now preserves7 while retaining incomplete diagnostics for ordinary
+retry. The focused regression failed before the repair and passed afterward;
+all nineteen capture lifecycle cases and seven native host-tool cases passed.
+The final bundle bound is checked after diagnostics, rather than counting only
+payload before the final writes.
+
+This host-tool/cache format was never published on origin/main. The sole main
+checkout cache was converted while inactive during this redesign. The retired
+host-tools file lease and both old review file leases were checked as private,
+empty, operator-owned, singly linked and exclusively lockable, then removed.
+No compatibility/migration framework or new routine operator step was shipped.
+Native Docker inspection found zero remaining labeled containers or volumes.
+Final Ruffer previews have no formatting diff across all twelve changed Python
+files. The final local CI result follows.
+
+Final integrated validation, 2026-12-12 14:51 UTC
+-------------------------------------------------
+make tests DOCKER_CONTEXT=nmr-app exited0 on the integrated candidate:
+- 3,068 unit tests across243 files.
+- 173 repository checks across14 files.
+- 111 Python policy/runtime tests.
+- 11 normalized Compose models, nine host cache lifecycle cases, nineteen review
+  lifecycle cases and the existing shell/operator/source-admission checks.
+- Seven actual pinned host-tool tests, including a real native identity probe.
+make tests/review-output DOCKER_CONTEXT=nmr-app exited0 with the seven native
+fault/death cases and concurrent public capture commands described above.
+Ruffer final previews are clean and git diff --check passes. Task-only temporary
+logs and formatter previews were transcribed into this record and removed.
+No final independent10/10 assessment is claimed. The stopped-creator recovery
+limit remains explicit above. This is the completed simplification slice, not
+an assertion that every stronger original acceptance claim has been proved.
+
+
+Ten-minute follow-up: surviving creator, 2026-12-12 15:01-15:09 UTC
+==================================================================
+The earlier late-creation caveat was reproduced through public Make commands
+on the real nmr-app engine. A paused Compose creator survived owner SIGKILL.
+A normal retry returned0 while that creator remained paused. Releasing it then
+created two stopped containers and one volume after successful recovery.
+A further ordinary capture removed them. This was a concrete failure, not just
+an assessment concern.
+
+The responsible layer was subprocess descriptor inheritance. The existing
+endpoint command lock is intentionally inheritable, but Python Popen defaults
+closed it when launching the stopped-resource creator. The correction keeps
+that existing lease for creation only. A successor waits until creation ends,
+then its ordinary recovery sees those resources. Attached clients retain the
+usual descriptor-closing behavior so an abandoned attachment cannot prevent
+recovery. No new lock, journal, supervisor, service or host requirement was added.
+
+Two native public-command regressions now exercise both obligations. While the
+old creator is paused after owner SIGKILL, acquisition of the existing lease
+times out. Once creation finishes, one ordinary retry succeeds and leaves zero
+containers/volumes. With an attached client paused, lease acquisition succeeds
+and ordinary recovery finishes before the obsolete attachment is released.
+That delayed start then fails against its removed immutable container ID.
+These cases cover the actual public command boundary that the earlier private
+fault lane, protected by its enclosing lease, could not establish.
+
+Validation after the correction:
+- make tests/review-output DOCKER_CONTEXT=nmr-app exited0: all seven earlier
+  native fault/death cases, concurrent welcome/reference captures and both new
+  public-command regressions passed. The two new cases each use two ordinary
+  commands, zero prompts, zero manual cleanup and zero remaining resources.
+- Nineteen review-output lifecycle cases and nine host-cache lifecycle cases
+  passed. The earlier full make tests result remains recorded above; the broad
+  suite was not repeated for this narrowly scoped descriptor change.
+- Ruffer previews/exact applications retained the Python AST and final previews
+  have zero formatting diff. git diff --check passed.
+All fault-injection scratch was under ignored tmp and removed automatically.
+The reproduced surviving-creator cleanup gap is closed. Daemon-side completion
+after killing the entire client tree was outside this owner-SIGKILL reproduction.
+No new final panel score is asserted.

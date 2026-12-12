@@ -78,7 +78,7 @@ NMR_API_REPO = upstream/nmr-api
 API_CONTRACT_ROOT = $(CURDIR)/upstream/nmr-api/nmr_api
 API_CONTRACT_ENV = API_CONTRACT_ROOT="$$(realpath -e -- "$(API_CONTRACT_ROOT)")"
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
-HOST_TOOLS_RUN := python3 -B docker/operations/host-tools.py run
+HOST_TOOLS := python3 -I -B docker/operations/host-tools.py
 # Recursive Make must not re-export a selector over an already pinned socket.
 ifneq ($(NMR_GUI_DOCKER_ENDPOINT_ID),)
 unexport DOCKER_CONTEXT

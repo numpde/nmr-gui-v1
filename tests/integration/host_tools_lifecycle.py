@@ -1,6 +1,4 @@
-"""Exercise the real Make host-tool entrypoints with an offline wheel fixture."""
-
-from __future__ import annotations
+"""Exercise archive preparation and cache-independent consumers through Make."""
 
 import hashlib
 import os
@@ -11,23 +9,9 @@ import subprocess
 import tempfile
 import time
 import unittest
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
-
-PIP = '''import os, pathlib, subprocess, sys
-if (pathlib.Path(os.environ['FIXTURE_ROOT']) / 'install-fails').exists(): sys.exit(17)
-python = sys.argv[sys.argv.index("--python") + 1]
-code = r"""from pathlib import Path
-import sysconfig
-site = Path(sysconfig.get_path('purelib'))
-(site / 'linux_idmap').mkdir(exist_ok=True)
-(site / 'linux_idmap/__init__.py').write_text('fixture = True\\n')
-metadata = site / 'linux_idmap-0.3.7.dist-info'
-metadata.mkdir(exist_ok=True)
-(metadata / 'METADATA').write_text('Name: linux-idmap\\nVersion: 0.3.7\\n')
-"""
-subprocess.run([python, '-c', code], check=True)
-'''
 
 
 class HostToolsLifecycleTests(unittest.TestCase):
@@ -37,49 +21,40 @@ class HostToolsLifecycleTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
 
-        hooks = self.root / 'test-hooks'
-
-        hooks.mkdir()
-        (hooks / 'sitecustomize.py').symlink_to(ROOT / 'tests/integration/filesystem_faults.py')
-
         operations = self.root / 'docker/operations'
 
         operations.mkdir(parents=True)
-
-        for name in ('host-tools.py', 'local_state.py', 'requirements.host.lock'):
-            shutil.copyfile(ROOT / 'docker/operations' / name, operations / name)
-
-        helper = operations / 'host-tools.py'
-
-        helper.write_text(
-            helper
-            .read_text()
-            .replace(
-                'be510f6d23d345eeabdd3eec2599a3ca2df3cbc98c4afbe2631561ca12e744d7',
-                hashlib.sha256(PIP.encode()).hexdigest(),
-            )
-        )
-
-        (self.root / 'pip-fixture.py').write_text(PIP)
+        shutil.copyfile(ROOT / 'docker/operations/host-tools.py', operations / 'host-tools-actual.py')
+        shutil.copyfile(ROOT / 'docker/operations/local_state.py', operations / 'local_state.py')
+        shutil.copyfile(ROOT / 'tests/integration/fake-host-tools-download.py', operations / 'host-tools.py')
 
         (self.root / 'Makefile').write_text(
             f'SHELL := bash\n'
-            f'HOST_TOOLS_RUN := python3 -B docker/operations/host-tools.py run\n'
+            f'HOST_TOOLS := python3 -I -B docker/operations/host-tools.py\n'
             f'include {ROOT}/docker/operations/make/host-policy.mk\n'
         )
 
-        binary = self.root / 'bin'
+        self.environment = {**os.environ, 'FIXTURE_ROOT': str(self.root), 'PYTHONDONTWRITEBYTECODE': '1'}
+        self.consumer = operations / 'host-output-identity.py'
 
-        binary.mkdir()
-        (binary / 'curl').symlink_to(ROOT / 'tests/integration/fake-host-tools-curl.py')
+        self.consumer.write_text('from linux_idmap.late import answer\n'
+            'print(answer)\n')
 
-        self.environment = {
-            **os.environ,
-            'PATH': f'{binary}:{os.environ["PATH"]}',
-            'PYTHONPATH': str(hooks),
-            'FIXTURE_ROOT': str(self.root),
-            'PYTHONDONTWRITEBYTECODE': '1',
-        }
+        self.package('original')
+
+    def package(self, answer):
+        archive = self.root / 'fixture.whl'
+
+        with zipfile.ZipFile(archive, 'w') as wheel:
+            wheel.writestr('linux_idmap/__init__.py', '')
+            wheel.writestr('linux_idmap/late.py', f'answer = {answer!r}\n')
+
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+
+        (self.root / 'docker/operations/requirements.host.lock').write_text(
+            f'linux-idmap @ https://fixture.invalid/tool.whl \\\n'
+            f'    --hash=sha256:{digest}\n'
+        )
 
     def command(self, *arguments):
         return subprocess.run(
@@ -88,474 +63,274 @@ class HostToolsLifecycleTests(unittest.TestCase):
             env=self.environment,
             capture_output=True,
             text=True,
-            timeout=20,
+            timeout=15,
             check=False
         )
 
     def prepare(self):
         return self.command('make', '--no-print-directory', 'host-tools/prepare')
 
-    def start(self, *arguments):
-        process = subprocess.Popen(
-            arguments,
-            cwd=self.root,
-            env=self.environment,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True
-        )
-
-        self.addCleanup(self.stop, process)
-
-        return process
-
-    def stop(self, process):
-        if process.poll() is None:
-            process.terminate()
-
-        try:
-            process.communicate(timeout=10)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.communicate(timeout=5)
+    def invoke(self):
+        return self.command('python3', '-I', '-B', 'docker/operations/host-tools.py', 'identity')
 
     def wait_file(self, name):
-        until = time.monotonic() + 10
+        deadline = time.monotonic() + 10
 
-        while time.monotonic() < until:
-            if (self.root / name).exists():
-                return
+        while not (self.root / name).exists():
+            if time.monotonic() > deadline:
+                self.fail(f'Fixture did not reach {name}')
 
             time.sleep(0.01)
 
-        self.fail(f'Fixture did not reach {name}')
+    def settled(self):
+        cache = self.root / 'tmp/host-tools'
 
-    def assert_settled(self):
-        self.assertEqual(
-            ['.host-tools.lock', 'host-tools'],
-            sorted(
-                path.name
-                for path in (self.root / 'tmp').iterdir()
-            )
-        )
+        self.assertEqual(['.owner', 'linux-idmap.whl'], sorted(path.name for path in cache.iterdir()))
 
-        self.assertFalse((self.root / '.make').exists())
+        return cache
 
-    def test_prepare_reuse_and_actual_consumer_need_no_housekeeping(self):
+    def test_explicit_prepare_reuses_verified_archive_without_installation(self):
+        result = self.invoke()
+
+        self.assertEqual(2, result.returncode)
+        self.assertIn('host-tools/prepare', result.stderr)
+        self.assertFalse((self.root / 'tmp').exists())
         result = self.prepare()
 
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assert_settled()
 
         for _ in range(3):
             self.assertEqual(0, self.prepare().returncode)
-
-            result = self.command(
-                'python3',
-                '-B',
-                'docker/operations/host-tools.py',
-                'run',
-                '-c',
-                'import linux_idmap; print(linux_idmap.fixture)',
-            )
+            result = self.invoke()
 
             self.assertEqual(0, result.returncode, result.stderr)
-            self.assertEqual('True', result.stdout.strip())
-            self.assert_settled()
+            self.assertEqual('original', result.stdout.strip())
+            self.settled()
 
-        self.assertEqual('download\n', (self.root / 'downloads').read_text())
-        self.assertFalse((self.root / 'tmp/host-tools/pip.pyz').exists())
+        self.assertEqual(1, len((self.root / 'downloads').read_text().splitlines()))
 
-    def test_failed_refresh_preserves_previous_cache_and_next_prepare_recovers(self):
+    def test_failed_refresh_retains_old_complete_archive_and_retry_recovers(self):
         self.assertEqual(0, self.prepare().returncode)
-        marker = (self.root / 'tmp/host-tools/.ready').read_bytes()
+        cache = self.settled()
+        previous = (cache / 'linux-idmap.whl').read_bytes()
 
-        with (self.root / 'docker/operations/requirements.host.lock').open('a') as stream:
-            stream.write('\n')
+        self.package('updated')
+        (self.root / 'download-fails').touch()
+        result = self.prepare()
 
-        (self.root / 'fail').touch()
+        self.assertEqual(2, result.returncode)
+        self.assertEqual(previous, (cache / 'linux-idmap.whl').read_bytes())
+        self.settled()
+        (self.root / 'download-fails').unlink()
+        self.assertEqual(0, self.prepare().returncode)
+        self.assertEqual('updated', self.invoke().stdout.strip())
+        self.settled()
+
+    def test_unusable_pinned_update_is_not_published(self):
+        self.assertEqual(0, self.prepare().returncode)
+        cache = self.settled()
+        previous = (cache / 'linux-idmap.whl').read_bytes()
+        archive = self.root / 'fixture.whl'
+
+        with zipfile.ZipFile(archive, 'w') as wheel:
+            wheel.writestr('linux_idmap/__init__.py', '')
+            wheel.writestr('linux_idmap/broken.py', 'raise RuntimeError("Unusable pinned tool")')
+
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+
+        (self.root / 'docker/operations/requirements.host.lock').write_text(
+            f'linux-idmap @ https://fixture.invalid/tool.whl --hash=sha256:{digest}\n'
+        )
+
         result = self.prepare()
 
         self.assertNotEqual(0, result.returncode)
-        self.assert_settled()
-        self.assertEqual(marker, (self.root / 'tmp/host-tools/.ready').read_bytes())
-        (self.root / 'fail').unlink()
+        self.assertIn('Unusable pinned tool', result.stderr)
+        self.assertEqual(previous, (cache / 'linux-idmap.whl').read_bytes())
+        self.settled()
+
+    def test_corrupt_download_is_never_published(self):
+        (self.root / 'fixture.whl').write_bytes(b'incomplete archive')
+        result = self.prepare()
+
+        self.assertEqual(2, result.returncode)
+        self.assertIn('pinned SHA-256', result.stderr)
+        self.assertFalse((self.root / 'tmp/host-tools/linux-idmap.whl').exists())
+        self.assertFalse((self.root / 'tmp/host-tools/.pending').exists())
+        self.package('recovered')
         self.assertEqual(0, self.prepare().returncode)
-        self.assert_settled()
-        self.assertNotEqual(marker, (self.root / 'tmp/host-tools/.ready').read_bytes())
+        self.assertEqual('recovered', self.invoke().stdout.strip())
 
-    def test_cancelled_preparation_cleans_stage_and_next_invocation_succeeds(self):
-        (self.root / 'pause').touch()
-        process = self.start('python3', '-B', 'docker/operations/host-tools.py', 'prepare')
+    def test_interrupted_download_recovers_with_the_same_prepare_command(self):
+        (self.root / 'pause-download').touch()
 
-        self.wait_file('downloading')
-        process.send_signal(signal.SIGTERM)
-        (_, error) = process.communicate(timeout=10)
-
-        self.assertEqual(143, process.returncode, error)
-        self.assertEqual(['.host-tools.lock'], sorted(path.name for path in (self.root / 'tmp').iterdir()))
-        (self.root / 'pause').unlink()
-        self.assertEqual(0, self.prepare().returncode)
-        self.assert_settled()
-
-    def test_concurrent_preparations_download_once(self):
-        (self.root / 'pause').touch()
-        first = self.start('make', '--no-print-directory', 'host-tools/prepare')
-
-        self.wait_file('downloading')
-        second = self.start('make', '--no-print-directory', 'host-tools/prepare')
-
-        (self.root / 'pause').unlink()
-
-        for process in (first, second):
-            (_, error) = process.communicate(timeout=20)
-
-            self.assertEqual(0, process.returncode, error)
-
-        self.assertEqual('download\n', (self.root / 'downloads').read_text())
-        self.assert_settled()
-
-    def test_live_consumer_prevents_cache_refresh(self):
-        self.assertEqual(0, self.prepare().returncode)
-
-        code = (
-            'from pathlib import Path\n'
-            'import time\n'
-            'Path("reader-ready").touch()\n'
-            'while not Path("release-reader").exists(): time.sleep(.01)\n'
+        process = subprocess.Popen(
+            ['make', '--no-print-directory', 'host-tools/prepare'],
+            cwd=self.root,
+            env=self.environment,
+            start_new_session=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
         )
 
-        reader = self.start('python3', '-B', 'docker/operations/host-tools.py', 'run', '-c', code)
+        try:
+            self.wait_file('download-started')
+            os.killpg(process.pid, signal.SIGKILL)
+            process.communicate(timeout=5)
+        finally:
+            (self.root / 'pause-download').unlink(missing_ok=True)
 
-        self.wait_file('reader-ready')
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.communicate(timeout=5)
 
-        with (self.root / 'docker/operations/requirements.host.lock').open('a') as stream:
-            stream.write('\n')
-
-        (self.root / 'pause').touch()
-        (self.root / 'downloading').unlink()
-        writer = self.start('make', '--no-print-directory', 'host-tools/prepare')
-
-        # The held shared lease excludes preparation until the actual consumer exits.
-        time.sleep(0.1)
-
-        self.assertIsNone(writer.poll())
-        self.assertFalse((self.root / 'downloading').exists())
-        (self.root / 'release-reader').touch()
-        self.assertEqual(0, reader.wait(timeout=10))
-        self.wait_file('downloading')
-        (self.root / 'pause').unlink()
-        (_, error) = writer.communicate(timeout=20)
-
-        self.assertEqual(0, writer.returncode, error)
-        self.assert_settled()
-
-    def test_interrupted_postpublication_cleanup_keeps_current_cache_usable(self):
         self.assertEqual(0, self.prepare().returncode)
-        state = self.root / 'tmp'
-        stage = state / '.host-tools-stage'
+        self.settled()
 
-        stage.mkdir(mode=0o700)
-        (stage / '.owner').write_text('nmr-gui-host-tools-v1\n')
-        (stage / 'partial').write_text('discard')
-        result = self.command('make', '--no-print-directory', 'guard-host-output-tools')
+    def test_detached_consumer_is_independent_before_cache_replacement(self):
+        self.assertEqual(0, self.prepare().returncode)
+        (self.root / 'gate').touch()
 
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assert_settled()
-        self.assertEqual('download\n', (self.root / 'downloads').read_text())
+        self.consumer.write_text(f'''
+from pathlib import Path
+import os,time
+root=Path({str(self.root)!r})
+if os.fork():
+    while not (root/'ready').exists():time.sleep(.01)
+    os._exit(0)
+os.setsid()
+if os.fork():os._exit(0)
+os.closerange(0,1024)
+(root/'ready').write_text(str(os.getpid()))
+while (root/'gate').exists():time.sleep(.01)
+from linux_idmap.late import answer
+(root/'result').write_text(answer)
+''')
 
-    def test_conflicting_state_paths_preserve_outside_files(self):
+        child = None
+
+        try:
+            result = self.invoke()
+
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.wait_file('ready')
+            child = os.pidfd_open(int((self.root / 'ready').read_text()))
+
+            self.package('replacement')
+            self.assertEqual(0, self.prepare().returncode)
+            (self.settled() / 'linux-idmap.whl').unlink()
+            (self.root / 'gate').unlink()
+            self.wait_file('result')
+            self.assertEqual('original', (self.root / 'result').read_text())
+        finally:
+            (self.root / 'gate').unlink(missing_ok=True)
+
+            if child is not None:
+                try:
+                    signal.pidfd_send_signal(child, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+
+                os.close(child)
+
+    def test_concurrent_prepare_and_consumer_share_one_complete_download(self):
+        self.assertEqual(0, self.prepare().returncode)
+        previous = (self.settled() / 'linux-idmap.whl').read_bytes()
+
+        self.package('replacement')
+        (self.root / 'pause-download').touch()
+        processes = []
+
+        try:
+            for arguments in (
+                ['make', '--no-print-directory', 'host-tools/prepare'],
+                ['python3', '-I', '-B', 'docker/operations/host-tools.py', 'identity'],
+                ['make', '--no-print-directory', 'host-tools/prepare'],
+            ):
+                processes.append(
+                    subprocess.Popen(
+                        arguments,
+                        cwd=self.root,
+                        env=self.environment,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                    )
+                )
+
+                self.wait_file('download-started')
+
+            self.assertEqual(previous, (self.root / 'tmp/host-tools/linux-idmap.whl').read_bytes())
+            self.assertTrue(all((process.poll() is None) for process in processes))
+            (self.root / 'pause-download').unlink()
+
+            for process in processes:
+                (output, error) = process.communicate(timeout=10)
+
+                self.assertEqual(0, process.returncode, error)
+
+            self.assertEqual(2, len((self.root / 'downloads').read_text().splitlines()))
+            self.assertEqual('replacement', self.invoke().stdout.strip())
+            self.settled()
+        finally:
+            (self.root / 'pause-download').unlink(missing_ok=True)
+
+            for process in processes:
+                if process.poll() is None:
+                    process.kill()
+
+                process.communicate(timeout=10)
+
+    def test_cache_files_reject_redirects_hardlinks_and_other_writers(self):
+        self.assertEqual(0, self.prepare().returncode)
+        cache = self.settled()
+        original = (cache / 'linux-idmap.whl').read_bytes()
         outside = self.root / 'outside'
 
-        outside.mkdir()
-        (outside / 'keep').write_text('preserve')
+        outside.write_bytes(original)
+        outside.chmod(0o600)
 
-        for relative in ('tmp', 'tmp/host-tools', 'tmp/.host-tools-stage', 'tmp/.host-tools.lock'):
-            for kind in ('symlink', 'file'):
-                with self.subTest(path=relative, kind=kind):
-                    state = self.root / 'tmp'
+        for filename in ('.pending', 'linux-idmap.whl'):
+            for form in ('symlink', 'hardlink', 'writable'):
+                with self.subTest(filename=filename, form=form):
+                    path = cache / filename
 
-                    if state.exists() or state.is_symlink():
-                        if state.is_symlink() or state.is_file():
-                            state.unlink()
-                        else:
-                            shutil.rmtree(state)
+                    path.unlink(missing_ok=True)
 
-                    path = self.root / relative
-
-                    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-
-                    if kind == 'symlink':
-                        path.symlink_to(outside, target_is_directory=True)
+                    if form == 'symlink':
+                        path.symlink_to(outside)
+                    elif form == 'hardlink':
+                        os.link(outside, path)
                     else:
-                        path.write_text('preserve')
+                        path.write_bytes(original)
+                        path.chmod(0o666)
 
                     result = self.prepare()
 
-                    self.assertNotEqual(0, result.returncode)
-                    self.assertEqual(['keep'], sorted(path.name for path in outside.iterdir()))
-                    self.assertEqual('preserve', (outside / 'keep').read_text())
+                    self.assertEqual(2, result.returncode, result.stderr)
+                    self.assertEqual(original, outside.read_bytes())
+                    self.assertTrue(path.exists())
+                    path.unlink()
 
-                    if kind == 'file':
-                        self.assertEqual('preserve', path.read_text())
+            (cache / 'linux-idmap.whl').write_bytes(original)
+            (cache / 'linux-idmap.whl').chmod(0o600)
 
-    def test_help_and_dry_run_leave_no_state(self):
-        for arguments in (
-            ('--file', str(ROOT / 'Makefile'), 'help'),
-            ('-n', 'host-tools/prepare'),
-        ):
-            with self.subTest(arguments=arguments):
-                result = self.command('make', '--no-print-directory', *arguments)
+        self.assertEqual(1, len((self.root / 'downloads').read_text().splitlines()))
 
-                self.assertEqual(0, result.returncode, result.stderr)
-                self.assertFalse((self.root / 'tmp').exists())
-
-    def test_unprepared_admission_does_not_create_state_or_acquire_dependencies(self):
-        for operation in ('check', 'run'):
-            result = self.command(
-                'python3',
-                '-B',
-                'docker/operations/host-tools.py',
-                operation,
-                *(['-V'] if operation == 'run' else [])
-            )
-
-            self.assertEqual(2, result.returncode)
-            self.assertIn('make host-tools/prepare', result.stderr)
-            self.assertFalse((self.root / 'tmp').exists())
-            self.assertFalse((self.root / 'downloads').exists())
-
-        state = self.root / 'tmp'
-
-        state.mkdir(mode=0o700)
-        (state / 'other-owner').write_text('preserve')
-        result = self.command('python3', '-B', 'docker/operations/host-tools.py', 'check')
-
-        self.assertEqual(2, result.returncode)
-        self.assertIn('make host-tools/prepare', result.stderr)
-        self.assertEqual(['other-owner'], [entry.name for entry in state.iterdir()])
-
-    def test_interrupted_initial_owner_write_recovers_but_foreign_stage_survives(self):
-        self.assertEqual(0, self.prepare().returncode)
-        stage = self.root / 'tmp/.host-tools-stage'
-        token = b'nmr-gui-host-tools-v1\n'
-
-        for prefix_length in range(len(token)):
-            with self.subTest(prefix_length=prefix_length):
-                stage.mkdir(mode=0o700)
-                (stage / '.owner').write_bytes(token[:prefix_length])
-                result = self.prepare()
-
-                self.assertEqual(0, result.returncode, result.stderr)
-                self.assertFalse(stage.exists())
-
-        for (marker_bytes, payload) in ((b'foreign', False), (token[:4], True)):
-            stage.mkdir(mode=0o700)
-            (stage / '.owner').write_bytes(marker_bytes)
-
-            if payload:
-                (stage / 'keep').write_text('preserve')
-
-            result = self.prepare()
-
-            self.assertNotEqual(0, result.returncode)
-            self.assertIn('has no recognized owner', result.stderr)
-            self.assertEqual(marker_bytes, (stage / '.owner').read_bytes())
-
-            if payload:
-                self.assertEqual('preserve', (stage / 'keep').read_text())
-
-            shutil.rmtree(stage)
-
-        self.assertEqual('download\n', (self.root / 'downloads').read_text())
-
-        published_marker = self.root / 'tmp/host-tools/.owner'
-
-        for marker_bytes in (b'', token[:4], b'foreign'):
-            published_marker.write_bytes(marker_bytes)
-            result = self.prepare()
-
-            self.assertNotEqual(0, result.returncode)
-            self.assertIn('has no recognized owner', result.stderr)
-            self.assertEqual(marker_bytes, published_marker.read_bytes())
-
-        published_marker.write_bytes(token)
-        self.assertEqual(0, self.prepare().returncode)
-
-    def test_writable_state_and_nonprivate_or_linked_leases_are_preserved(self):
-        self.assertEqual(0, self.prepare().returncode)
-        state = self.root / 'tmp'
-        stage = state / '.host-tools-stage'
-
-        for (path, modes, rejection) in (
-            (state, (0o720, 0o702), 'allows another operator'),
-            (state / 'host-tools', (0o720, 0o702), 'allows another operator'),
-            (stage, (0o720, 0o702), 'allows another operator'),
-            (state / '.host-tools.lock', (0o640, 0o602), 'private operator-owned file'),
-        ):
-            if path == stage:
-                stage.mkdir(mode=0o700)
-                (stage / '.owner').write_text('nmr-gui-host-tools-v1\n')
-
-            original_mode = path.stat().st_mode & 0o777
-
-            for mode in modes:
-                with self.subTest(path=path.name, mode=oct(mode)):
-                    identity = path.stat().st_ino
-
-                    path.chmod(mode)
-
-                    try:
-                        result = self.prepare()
-
-                        self.assertNotEqual(0, result.returncode)
-                        self.assertIn(rejection, result.stderr)
-                        self.assertIn(str(path), result.stderr)
-                        self.assertRegex(result.stderr, r'(?i)(rerun|retry).*command')
-                        self.assertEqual(identity, path.stat().st_ino)
-                    finally:
-                        path.chmod(original_mode)
-
-        linked_lease = self.root / 'unrelated-lease-link'
-
-        linked_lease.hardlink_to(state / '.host-tools.lock')
-        lease_identity = linked_lease.stat().st_ino
-        result = self.prepare()
-
-        self.assertNotEqual(0, result.returncode)
-        self.assertIn('private operator-owned file', result.stderr)
-        self.assertEqual(lease_identity, linked_lease.stat().st_ino)
-        self.assertEqual(2, linked_lease.stat().st_nlink)
-        self.assertEqual('download\n', (self.root / 'downloads').read_text())
-        linked_lease.unlink()
-        self.assertEqual(0, self.prepare().returncode)
-        self.assert_settled()
-
-    def test_hash_and_install_failure_never_publish_partial_cache(self):
-        for failure in ('corrupt', 'install-fails'):
-            with self.subTest(failure=failure):
-                (self.root / failure).touch()
-                result = self.command('python3', '-B', 'docker/operations/host-tools.py', 'prepare')
-
-                self.assertEqual(2 if failure == 'corrupt' else 17, result.returncode, result.stderr)
-                self.assertFalse((self.root / 'tmp/host-tools').exists())
-                self.assertFalse((self.root / 'tmp/.host-tools-stage').exists())
-                (self.root / failure).unlink()
-
-        self.assertEqual(0, self.prepare().returncode)
-        self.assert_settled()
-
-    def inject_cleanup_failure(self, name):
-        (self.root / 'fault-rmtree').write_text(name)
-
-    def test_cleanup_failure_preserves_primary_failure_and_reports_retained_path(self):
-        self.inject_cleanup_failure('.host-tools-stage')
-        (self.root / 'fail').touch()
-        result = self.command('python3', '-B', 'docker/operations/host-tools.py', 'prepare')
-
-        self.assertEqual(22, result.returncode, result.stderr)
-        self.assertIn('cleanup failed', result.stderr)
-        self.assertIn(str(self.root / 'tmp/.host-tools-stage'), result.stderr)
-        self.assertTrue((self.root / 'tmp/.host-tools-stage/.owner').is_file())
-
-    def test_cleanup_failure_after_publication_fails_and_next_normal_check_recovers(self):
-        self.assertEqual(0, self.prepare().returncode)
-
-        with (self.root / 'docker/operations/requirements.host.lock').open('a') as stream:
-            stream.write('\n')
-
-        self.inject_cleanup_failure('.host-tools-stage')
-        result = self.command('python3', '-B', 'docker/operations/host-tools.py', 'prepare')
-
-        self.assertEqual(2, result.returncode, result.stderr)
-        self.assertTrue((self.root / 'tmp/.host-tools-stage/.owner').is_file())
-        (self.root / 'fault-rmtree').unlink()
-        result = self.command('make', '--no-print-directory', 'guard-host-output-tools')
-
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assert_settled()
-
-    def test_cancellation_stops_a_descendant_after_its_leader_exits(self):
-        (self.root / 'pause').touch()
-
-        (self.root / 'descendant.py').write_text(
-            'import os, signal, time\n'
-            'from pathlib import Path\n'
-            'signal.signal(signal.SIGTERM, signal.SIG_IGN)\n'
-            'Path("descendant-ready").write_text(str(os.getpid()))\n'
-            'with Path("tmp/.host-tools-stage/writer").open("wb") as stream:\n'
-            '    while True:\n'
-            '        stream.write(b"x"); stream.flush(); time.sleep(.01)\n'
-        )
-
-        process = self.start('python3', '-B', 'docker/operations/host-tools.py', 'prepare')
-
-        self.wait_file('descendant-ready')
-        child = int((self.root / 'descendant-ready').read_text())
-
-        process.send_signal(signal.SIGTERM)
-        (_, error) = process.communicate(timeout=15)
-
-        self.assertEqual(143, process.returncode, error)
-        stat = Path(f'/proc/{child}/stat')
-
-        self.assertTrue(not stat.exists() or (stat.read_text().rsplit(')', 1)[1].split()[0] == 'Z'))
-        self.assertFalse((self.root / 'tmp/.host-tools-stage').exists())
-
-    def test_malformed_consumer_records_preserve_inputs_and_explain_retry(self):
-        self.assertEqual(0, self.prepare().returncode)
-
-        for malformed in ('invalid', 'foreign-link', 'foreign-file'):
-            with self.subTest(malformed=malformed):
-                record = (
-                    self.root / 'tmp' / ('.consumer-invalid' if malformed == 'invalid' else '.consumer-' + 'a' * 32)
-                )
-
-                record.mkdir(mode=0o700)
-
-                if malformed == 'foreign-link':
-                    (record / 'cgroup').symlink_to('/sys/fs/cgroup')
-                elif malformed == 'foreign-file':
-                    (record / 'foreign').write_text('preserved')
-
-                identity = record.stat().st_ino
-                result = self.command('make', '--no-print-directory', 'guard-host-output-tools')
-
-                self.assertEqual(2, result.returncode)
-                self.assertIn(str(record), result.stderr)
-                self.assertRegex(result.stderr, r'(?i)(rerun|retry).*command')
-                self.assertEqual(identity, record.stat().st_ino)
-                shutil.rmtree(record)
-
-        self.assertEqual(0, self.command('make', '--no-print-directory', 'guard-host-output-tools').returncode)
-        self.assert_settled()
-
-    def test_concurrent_shared_admissions_recover_an_abandoned_empty_record(self):
-        self.assertEqual(0, self.prepare().returncode)
-        record = self.root / 'tmp' / ('.consumer-' + 'a' * 32)
-
-        record.mkdir(mode=0o700)
-        first = self.start('python3', '-B', 'docker/operations/host-tools.py', 'check')
-        second = self.command('python3', '-B', 'docker/operations/host-tools.py', 'check')
-        (_, error) = first.communicate(timeout=5)
-
-        self.assertEqual(0, first.returncode, error)
-        self.assertEqual(0, second.returncode, second.stderr)
-        self.assertFalse(record.exists())
-        self.assert_settled()
-
-    def test_unrecognized_empty_cache_is_preserved_without_network_work(self):
+    def test_foreign_cache_paths_are_preserved(self):
         cache = self.root / 'tmp/host-tools'
 
         cache.parent.mkdir(mode=0o700)
-        cache.mkdir(mode=0o700)
-        identity = cache.stat().st_ino
+        outside = self.root / 'outside'
+
+        outside.mkdir()
+        (outside / 'keep').write_text('private')
+        cache.symlink_to(outside, target_is_directory=True)
         result = self.prepare()
 
-        self.assertNotEqual(0, result.returncode)
-        self.assertIn('Host-tool state has no recognized owner and was preserved', result.stderr)
-        self.assertEqual(identity, cache.stat().st_ino)
-        self.assertEqual([], list(cache.iterdir()))
+        self.assertEqual(2, result.returncode)
+        self.assertEqual('private', (outside / 'keep').read_text())
         self.assertFalse((self.root / 'downloads').exists())
 
 

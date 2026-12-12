@@ -4,13 +4,16 @@
 .PHONY: guard-project-ownership/dev-local guard-project-ownership/dev guard-project-ownership/dev-solo
 .PHONY: guard-project-ownership/web guard-project-ownership/browser guard-docker-base-images/npm-deps-present
 .PHONY: guard-docker-base-images/web-present guard-docker-base-images/browser-present guard-reviewed-top-level
-.PHONY: host-tools/prepare tests/host-tools guard-host-output-tools
+.PHONY: host-tools/prepare tests/host-tools _tests/host-tools guard-host-output-tools
 
 host-tools/prepare:
 	@python3 -B docker/operations/host-tools.py prepare
 
 tests/host-tools: guard-host-output-tools
-	$(HOST_TOOLS_RUN) tests/integration/host_output_identity.py -v
+	$(call RUN_WITH_LOCAL_DOCKER_ENDPOINT,_tests/host-tools)
+
+_tests/host-tools:
+	NMR_GUI_HOST_PROBE_IMAGE='$(DOCKER_BASE_IMAGE_PYTHON_PROXY)' $(HOST_TOOLS) test -v
 
 guard-host-output-tools:
 	@python3 -B docker/operations/host-tools.py check
@@ -19,7 +22,7 @@ define SELECT_HOST_OUTPUT_IDENTITY
 	if ! docker image inspect '$(DOCKER_BASE_IMAGE_PYTHON_PROXY)' >/dev/null 2>&1; then \
 		printf '%s\n' 'The Python probe image is missing; run make docker/base-images/pull on the selected engine.' >&2; exit 2; \
 	fi; \
-	identity="$$($(HOST_TOOLS_RUN) docker/operations/host-output-identity.py "$(1)" '$(DOCKER_BASE_IMAGE_PYTHON_PROXY)')"; \
+	identity="$$($(HOST_TOOLS) identity "$(1)" '$(DOCKER_BASE_IMAGE_PYTHON_PROXY)')"; \
 	read -r container_uid container_gid <<< "$$identity"
 endef
 

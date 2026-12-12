@@ -46,7 +46,7 @@ def assert_model_identity(
 
 
 _MODEL_IDENTITIES = {
-    "ui-review": ("UI review", "nmr-gui-ui-review", frozenset({"capture", "export", "output-store"})),
+    "ui-review": ("UI review", "nmr-gui-ui-review", frozenset({"capture", "output-store"})),
     "signed-invitation": (
         "signed invitations",
         "nmr-gui-signed-lifecycle-shape",

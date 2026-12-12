@@ -6,8 +6,11 @@ import json
 import os
 from pathlib import Path
 import re
+import resource
 import shutil
 import signal
+import subprocess
+import uuid
 import sys
 import tarfile
 from typing import BinaryIO, NamedTuple
@@ -18,8 +21,6 @@ from local_state import (
     cancel_operation,
     directory_lease,
     exchange_directories,
-    file_lease,
-    invoke,
     owned_directory,
     publish_new_directory,
     recognized_owner,
@@ -32,7 +33,9 @@ CAPTURE_BYTES = 64 * 1024 * 1024
 CAPTURE_FILES = 32
 TRANSFER_BYTES = 48 * 1024 * 1024
 TRANSFER_ENTRIES = 24
-RETAINED_DIAGNOSTICS = frozenset({'.owner', 'capture.log', 'export.log', 'retire.log'})
+RETAINED_DIAGNOSTICS = frozenset({'.owner', 'create.log', 'store.log', 'capture.log', 'export.log', 'retire.log'})
+REVIEW_ROOT_LABEL = 'io.github.numpde.nmr-gui.review.root'
+REVIEW_KIND_LABEL = 'io.github.numpde.nmr-gui.review.kind'
 
 
 class CaptureOutcome(NamedTuple):
@@ -106,22 +109,125 @@ def capture_size(capture_directory: Path) -> None:
         raise ValueError('Review capture exceeded its 32-file or 64 MiB bound')
 
 
-def recorded(command: str, capture_directory: Path, lease: int, environment: dict[str, str]) -> int:
-    """Record one native phase with bounded diagnostics and cgroup supervision."""
+def client(arguments: list[str], log_stream, *, environment=None, receive=None, retain_lease: bool = False) -> int:
+    """Bound client diagnostics; Docker owns workload lifetime, not this client."""
 
-    with (capture_directory / f'{command}.log').open('wb') as log_stream:
-        return invoke(
+    with subprocess.Popen(
+        arguments,
+        stdout=subprocess.PIPE if receive else log_stream,
+        stderr=log_stream,
+        env=environment,
+        # Creation must finish before a successor can recover its resources.
+        close_fds=not retain_lease,
+        preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (LOG_BYTES, LOG_BYTES)),
+    ) as process:
+        try:
+            if receive:
+                receive(process.stdout)
+                process.stdout.close()
+
+            status = process.wait()
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+
+    return status if status >= 0 else 128 - status
+
+
+def docker_lines(*arguments: str) -> list[str]:
+    result = subprocess.run(['docker', *arguments], capture_output=True, text=True, check=False)
+
+    if result.returncode:
+        raise ValueError(f'Docker {arguments[0]} failed: {result.stderr.strip()}')
+
+    return result.stdout.splitlines()
+
+
+def resources(resource: str, kind: str, *, project: str | None = None, service: str | None = None) -> list[str]:
+    arguments = ['ps', '--all', '--quiet', '--no-trunc'] if resource == 'container' else ['volume', 'ls', '--quiet']
+
+    for (key, value) in (
+        (REVIEW_ROOT_LABEL, str(ROOT)),
+        (REVIEW_KIND_LABEL, kind),
+        ('com.docker.compose.project', project),
+        ('com.docker.compose.service', service),
+    ):
+        if value is not None:
+            arguments.extend(['--filter', f'label={key}={value}'])
+
+    return docker_lines(*arguments)
+
+
+def retire(capture_directory: Path, kind: str) -> int:
+    """Retire exact native resources, including stopped uncertain creations."""
+
+    with (capture_directory / 'retire.log').open('wb') as log:
+        for resource in ('container', 'volume'):
+            for identity in resources(resource, kind):
+                arguments = (
+                    ['docker', 'rm', '--force', identity]
+                    if resource == 'container'
+                    else ['docker', 'volume', 'rm', identity]
+                )
+
+                status = client(arguments, log)
+
+                if identity in resources(resource, kind):
+                    return status or 2
+
+    return 0
+
+
+def produce(capture_directory: Path, environment: dict[str, str]) -> tuple[int, str | None]:
+    """Create stopped resources first; only this owner can start their IDs."""
+    kind = environment['UI_REVIEW_KIND']
+
+    with (capture_directory / 'create.log').open('wb') as log:
+        status = client(
             [
                 'make',
                 '--no-print-directory',
-                f'_ui-review/{command}',
-                f'UI_REVIEW_KIND={environment["UI_REVIEW_KIND"]}',
+                '_ui-review/create',
+                f'UI_REVIEW_KIND={kind}',
                 f'UI_REVIEW_NAME={environment["UI_REVIEW_CAPTURE_NAME"]}',
             ],
-            lease,
-            log_stream=log_stream,
-            command_environment=environment,
-            file_size_limit_bytes=LOG_BYTES,
+            log,
+            environment=environment,
+            retain_lease=True,
+        )
+
+    if status:
+        return (status, None)
+
+    identities = {}
+
+    for service in ('capture', 'output-store'):
+        matches = resources('container', kind, project=environment['UI_REVIEW_PROJECT'], service=service)
+
+        if len(matches) != 1:
+            raise ValueError(f'Review must create one stopped {service} container, found {matches}')
+
+        identities[service] = matches[0]
+
+    with (capture_directory / 'store.log').open('wb') as log:
+        status = client(['docker', 'start', identities['output-store']], log)
+
+    if status:
+        return (status, None)
+
+    with (capture_directory / 'capture.log').open('wb') as log:
+        capture_status = client(['docker', 'start', '--attach', identities['capture']], log)
+
+    return (capture_status, identities['output-store'])
+
+
+def export_capture(capture_directory: Path, store: str) -> int:
+    with (capture_directory / 'export.log').open('wb') as log:
+        return client(
+            ['docker', 'exec', store, 'tar', '-C', '/output', '-cf', '-', '.'],
+            log,
+            receive=lambda stream: receive_capture(stream, capture_directory),
         )
 
 
@@ -174,26 +280,6 @@ def receive_capture(archive_stream: BinaryIO, capture_directory: Path) -> None:
                 raise ValueError(f'Review transfer contains an unsupported entry: {member.name}')
 
 
-def export_capture(capture_directory: Path, lease: int, environment: dict[str, str]) -> int:
-    """Receive bounded output before the engine volume is retired."""
-
-    with (capture_directory / 'export.log').open('wb') as log_stream:
-        return invoke(
-            [
-                'make',
-                '--no-print-directory',
-                '_ui-review/export',
-                f'UI_REVIEW_KIND={environment["UI_REVIEW_KIND"]}',
-                f'UI_REVIEW_NAME={environment["UI_REVIEW_CAPTURE_NAME"]}',
-            ],
-            lease,
-            log_stream=log_stream,
-            command_environment=environment,
-            file_size_limit_bytes=LOG_BYTES,
-            receive_stdout=lambda archive_stream: receive_capture(archive_stream, capture_directory),
-        )
-
-
 def retained_export(*, capture_directory: Path | None, export_directory: Path) -> None:
     """Recover a reserved sibling stage before preflight or retained publication."""
     export_parent = owned_directory(export_directory.parent)
@@ -227,40 +313,32 @@ def retained_export(*, capture_directory: Path | None, export_directory: Path) -
             remove_capture(export_stage, transient=True)
 
 
-def capture_attempt(
-    *,
-    capture_directory: Path,
-    manifest_path: Path,
-    lease: int,
-    environment: dict[str, str]
-) -> CaptureOutcome:
+def capture_attempt(*, capture_directory: Path, manifest_path: Path, environment: dict[str, str]) -> CaptureOutcome:
     """Retire every capture attempt while preserving its primary failure."""
     capture_status = 0
     capture_failure = None
-    local_retired = True
 
     try:
-        capture_status = recorded('capture', capture_directory, lease, environment)
-        transfer_status = export_capture(capture_directory, lease, environment)
-        capture_status = capture_status or transfer_status
+        (capture_status, store) = produce(capture_directory, environment)
+
+        if store is not None:
+            transfer_status = export_capture(capture_directory, store)
+            capture_status = capture_status or transfer_status
 
         if (not capture_status) and not manifest_path.is_file():
             raise ValueError('Review completed without its capture manifest')
 
-        capture_size(capture_directory)
     except OperationCancelledError as capture_error:
         capture_status = capture_error.status
-        local_retired = capture_error.retired
     except (OSError, ValueError, tarfile.TarError) as capture_error:
         capture_status = capture_status or getattr(capture_error, 'status', 2)
-        capture_failure = str(capture_error)
-        local_retired = getattr(capture_error, 'retired', True)
+        capture_failure = str(capture_error)[:LOG_BYTES]
     finally:
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
 
         try:
-            retirement_status = recorded('retire', capture_directory, lease, environment) if local_retired else 2
+            retirement_status = retire(capture_directory, environment['UI_REVIEW_KIND'])
         except (OSError, ValueError) as retirement_error:
             print(f'Review retirement failed at {capture_directory}: {retirement_error}.', file=sys.stderr)
             retirement_status = 2
@@ -280,7 +358,7 @@ def store_outcome(capture_directory: Path, outcome: CaptureOutcome) -> None:
                     capture_path.unlink()
 
     (capture_directory / 'result.json').write_text(
-        json.dumps({'status': outcome.status, 'error': outcome.failure}) + '\n'
+        json.dumps({'status': outcome.status, 'error': outcome.failure}, ensure_ascii=False) + '\n'
     )
 
 
@@ -334,12 +412,19 @@ def main() -> int:
     if export is not None:
         owned_directory(export.parent)
 
-    with file_lease(root / '.lock') as lease:
+    with directory_lease(root):
         pending = root / '.pending'
         latest = root / 'latest'
         failed = root / 'failed'
-        environment = {**os.environ, 'UI_REVIEW_OUTPUT_DIR': str(root), 'UI_REVIEW_CAPTURE_NAME': name}
-        retirement_status = recorded('retire', root, lease, environment)
+
+        environment = {
+            **os.environ,
+            'UI_REVIEW_ROOT': str(ROOT),
+            'UI_REVIEW_CAPTURE_NAME': name,
+            'UI_REVIEW_PROJECT': f'nmr-gui-review-{hashlib.sha256(os.fsencode(ROOT)).hexdigest()[:10]}-{kind}-{uuid.uuid4().hex[:12]}',
+        }
+
+        retirement_status = retire(root, kind)
 
         if not (retirement_status == 0):
             raise ValueError(f'Review retirement is unconfirmed, diagnostics at {root / "retire.log"}. Rerun the same review command to retry retirement')
@@ -351,15 +436,9 @@ def main() -> int:
 
         pending.mkdir(mode=0o700)
         (pending / '.owner').write_text(OWNER)
-        environment['UI_REVIEW_OUTPUT_DIR'] = str(pending)
         manifest = pending / manifest_relative
 
-        outcome = capture_attempt(
-            capture_directory=pending,
-            manifest_path=manifest,
-            lease=lease,
-            environment=environment
-        )
+        outcome = capture_attempt(capture_directory=pending, manifest_path=manifest, environment=environment)
 
         if outcome.retirement_status:
             print(
@@ -369,7 +448,16 @@ def main() -> int:
 
             return outcome.status or outcome.retirement_status
 
-        store_outcome(pending, outcome)
+        try:
+            store_outcome(pending, outcome)
+            capture_size(pending)
+        except (OSError, ValueError) as publication_error:
+            if not outcome.status:
+                raise
+
+            print(f'Review diagnostics remain incomplete at {pending}: {publication_error}.', file=sys.stderr)
+
+            return outcome.status
 
         if outcome.status:
             diagnostics_directory = pending

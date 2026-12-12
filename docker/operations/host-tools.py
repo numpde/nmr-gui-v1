@@ -1,237 +1,208 @@
 #!/usr/bin/env python3
-"""Prepare one verified interpreter cache and lease it for each consumer."""
+"""Prepare one pinned archive and load the host tool before releasing its cache."""
 
-import fcntl
 import hashlib
+import importlib
+import os
 from pathlib import Path
-import shutil
+import pkgutil
+import runpy
+import shlex
 import signal
+import stat
 import sys
+from urllib.request import urlopen
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from local_state import (
     OWNER_CONFLICT_RECOVERY,
     OperationCancelledError,
     cancel_operation,
-    exchange_directories,
-    file_lease,
-    invoke,
+    directory_lease,
     owned_directory,
-    publish_new_directory,
     recognized_owner,
 )
 
+sys.path.pop(0)
 
 ROOT = Path(__file__).resolve().parents[2]
-PIP_URL = "https://bootstrap.pypa.io/pip/zipapp/pip-26.3.pyz"
-PIP_SHA256 = "be510f6d23d345eeabdd3eec2599a3ca2df3cbc98c4afbe2631561ca12e744d7"
-OWNER = "nmr-gui-host-tools-v1\n"
+OWNER = 'nmr-gui-host-tools-archive-v1\n'
+DOWNLOAD_LIMIT = 16 * 1024 * 1024
 
 
-def owned_cache(path: Path, *, transient: bool = False) -> bool:
-    if not path.exists() and not path.is_symlink():
+def pinned_archive() -> tuple[str, str]:
+    (requirement, separator, url, digest) = shlex.split(
+        (ROOT / 'docker/operations/requirements.host.lock').read_text().replace('\\\n', '')
+    )
+
+    if (
+        (requirement != 'linux-idmap') or
+        (separator != '@') or
+        not url.startswith('https://') or
+        not digest.startswith('--hash=sha256:')
+    ):
+        raise ValueError('Host tools require one HTTPS linux-idmap wheel with a pinned SHA-256')
+
+    return (url, digest.removeprefix('--hash=sha256:'))
+
+
+def private_file(path: Path) -> bool:
+    try:
+        metadata = path.lstat()
+    except FileNotFoundError:
         return False
 
-    owned_directory(path)
-
-    if not recognized_owner(path, owner_text=OWNER, transient=transient):
-        raise ValueError(f"Host-tool state has no recognized owner and was preserved: {path}. {OWNER_CONFLICT_RECOVERY}")
+    if not (
+        stat.S_ISREG(metadata.st_mode) and
+        (metadata.st_uid == os.getuid()) and
+        (metadata.st_nlink == 1) and
+        (not metadata.st_mode & 0o077)
+    ):
+        raise ValueError(f'Host-tool input must be a private operator-owned file: {path}. {OWNER_CONFLICT_RECOVERY}')
 
     return True
 
 
-def remove_cache(path: Path) -> None:
-    if owned_cache(path, transient=True):
-        shutil.rmtree(path)
+def archive_bytes(*, prepare: bool) -> bytes:
+    (url, expected) = pinned_archive()
+    cache = owned_directory(ROOT / 'tmp/host-tools', create_missing=prepare, owned_root=ROOT / 'tmp')
 
+    if not cache.exists():
+        raise ValueError('Run make host-tools/prepare before writing host outputs')
 
-def recover(state: Path) -> None:
-    remove_cache(state / ".host-tools-stage")
+    with directory_lease(cache):
+        if not recognized_owner(cache, owner_text=OWNER, transient=True):
+            raise ValueError(f'Host-tool cache has another owner and was preserved: {cache}. {OWNER_CONFLICT_RECOVERY}')
 
+        (cache / '.owner').write_text(OWNER)
 
-def fingerprint() -> str:
-    lock = (ROOT / "docker/operations/requirements.host.lock").read_bytes()
+        for entry in cache.iterdir():
+            if entry.name not in ('.owner', 'linux-idmap.whl', '.pending'):
+                raise ValueError(f'Unrecognized host-tool input was preserved: {entry}. {OWNER_CONFLICT_RECOVERY}')
 
-    return hashlib.sha256(lock + PIP_SHA256.encode() + sys.version.encode()).hexdigest() + "\n"
+        pending = cache / '.pending'
 
+        if private_file(pending):
+            pending.unlink()
 
-def ready(cache: Path, lease: int) -> bool:
-    if not owned_cache(cache):
-        return False
+        published = cache / 'linux-idmap.whl'
 
-    marker = cache / ".ready"
+        if private_file(published) and (published.stat().st_size <= DOWNLOAD_LIMIT):
+            payload = published.read_bytes()
 
-    if marker.is_symlink() or not marker.is_file() or (marker.read_text() != fingerprint()):
-        return False
+            if hashlib.sha256(payload).hexdigest() == expected:
+                if prepare:
+                    load_tool(payload)
 
-    return (
-        invoke(
-            [
-                str(cache / "bin/python"),
-                "-I",
-                "-c",
-                'import linux_idmap; from importlib.metadata import version; assert version("linux-idmap") == "0.3.7"',
-            ],
-            lease,
-            quiet=True,
-        )
-        == 0
-    )
+                return payload
 
-
-def prepare(state: Path, lease: int) -> int:
-    cache = state / "host-tools"
-
-    if ready(cache, lease):
-        return 0
-
-    stage = state / ".host-tools-stage"
-
-    stage.mkdir(mode=0o700)
-    (stage / ".owner").write_text(OWNER)
-    primary_status = 0
-
-    try:
-        pip = stage / "pip.pyz"
-
-        status = invoke(
-            [
-                "curl",
-                "--fail",
-                "--location",
-                "--proto",
-                "=https",
-                "--proto-redir",
-                "=https",
-                "--silent",
-                "--show-error",
-                "--max-time",
-                "60",
-                "--max-filesize",
-                "16777216",
-                PIP_URL,
-                "-o",
-                str(pip),
-            ],
-            lease,
-        )
-
-        if status:
-            primary_status = status
-
-            return status
-
-        if not (hashlib.sha256(pip.read_bytes()).hexdigest() == PIP_SHA256):
-            raise ValueError("Host-tool bootstrap download does not match the pinned SHA-256")
-
-        status = invoke([sys.executable, "-m", "venv", "--without-pip", str(stage)], lease)
-
-        if status:
-            primary_status = status
-
-            return status
-
-        status = invoke(
-            [
-                sys.executable,
-                str(pip),
-                "--python",
-                str(stage / "bin/python"),
-                "install",
-                "--no-deps",
-                "--no-cache-dir",
-                "--require-hashes",
-                "--only-binary=:all:",
-                "-r",
-                str(ROOT / "docker/operations/requirements.host.lock"),
-            ],
-            lease,
-        )
-
-        if status:
-            primary_status = status
-
-            return status
-
-        pip.unlink()
-        (stage / ".ready").write_text(fingerprint())
-
-        if not ready(stage, lease):
-            raise ValueError("Prepared host tools failed validation")
-
-        if owned_cache(cache):
-            exchange_directories(staged_directory=stage, published_directory=cache)
-        else:
-            publish_new_directory(staged_directory=stage, published_directory=cache)
-
-        return 0
-    finally:
-        exception = sys.exc_info()[1]
-        primary_exception = (exception is not None)
-
-        signal.signal(signal.SIGINT, signal.SIG_IGN)
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        if not prepare:
+            raise ValueError('Run make host-tools/prepare before writing host outputs')
 
         try:
-            if getattr(exception, 'retired', True):
-                remove_cache(stage)
-            else:
-                print(f'Host-tool inputs retained until the local command retires: {stage}.', file=sys.stderr)
-        except (OSError, ValueError) as error:
-            print(f"Host-tool cleanup failed, retained state at {stage}: {error}.", file=sys.stderr)
+            with (
+                urlopen(url, timeout=60) as response,
+                os.fdopen(
+                    os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600),
+                    'wb'
+                ) as output,
+            ):
+                remaining = DOWNLOAD_LIMIT
 
-            if (not primary_status) and (not primary_exception):
-                raise
+                while chunk := response.read(min(65536, remaining + 1)):
+                    remaining -= len(chunk)
+
+                    if remaining < 0:
+                        raise ValueError('Host-tool download exceeds its 16 MiB bound')
+
+                    output.write(chunk)
+
+            payload = pending.read_bytes()
+
+            if hashlib.sha256(payload).hexdigest() != expected:
+                raise ValueError('Host-tool download does not match its pinned SHA-256')
+
+            load_tool(payload)
+            os.replace(pending, published)
+
+            return payload
+        finally:
+            primary_failure = sys.exc_info()[1]
+
+            try:
+                pending.unlink(missing_ok=True)
+            except OSError as cleanup_error:
+                if primary_failure is None:
+                    raise
+
+                print(
+                    f'Host-tool cleanup failed at {pending}: {cleanup_error}. Retry the same command.',
+                    file=sys.stderr
+                )
+
+
+def load_tool(payload: bytes) -> None:
+    """Release every managed filesystem input before the tool can launch work."""
+    descriptor = os.memfd_create('nmr-gui-host-tool', os.MFD_CLOEXEC)
+    archive_path = f'/proc/self/fd/{descriptor}'
+
+    try:
+        with os.fdopen(os.dup(descriptor), 'wb') as archive:
+            archive.write(payload)
+
+        sys.path.insert(0, archive_path)
+        package = importlib.import_module('linux_idmap')
+
+        for module in pkgutil.walk_packages(package.__path__, 'linux_idmap.'):
+            importlib.import_module(module.name)
+    finally:
+        if archive_path in sys.path:
+            sys.path.remove(archive_path)
+
+        os.close(descriptor)
+
+    # Imported packages must not later resolve an unrelated reused descriptor.
+    for (name, module) in tuple(sys.modules.items()):
+        if ((name == 'linux_idmap') or name.startswith('linux_idmap.')) and hasattr(module, '__path__'):
+            module.__path__ = []
 
 
 def main(arguments: list[str]) -> int:
-    if not (arguments and (arguments[0] in ("prepare", "check", "run"))):
-        raise ValueError("Use host-tools.py prepare, check or run <Python arguments>")
+    if (not arguments) or (arguments[0] not in ('prepare', 'check', 'identity', 'test')):
+        raise ValueError('Use host-tools.py prepare, check, identity or test')
 
-    operation = arguments[0]
+    (operation, *parameters) = arguments
 
-    if not ((operation == "run") or (len(arguments) == 1)):
-        raise ValueError("Only run accepts Python arguments")
+    if (operation in ('prepare', 'check')) and parameters:
+        raise ValueError('Host-tool preparation and checks take no arguments')
 
-    if not ((operation != "run") or (len(arguments) > 1)):
-        raise ValueError("Host-tool run requires Python arguments")
+    payload = archive_bytes(prepare=(operation == 'prepare'))
 
-    state = owned_directory(ROOT / "tmp", create_missing=(operation == 'prepare'))
-    lock_path = state / '.host-tools.lock'
+    if operation == 'prepare':
+        return 0
 
-    if (operation != 'prepare') and not lock_path.exists() and not lock_path.is_symlink():
-        raise ValueError("Run make host-tools/prepare before writing host outputs")
+    load_tool(payload)
 
-    with file_lease(lock_path, exclusive=(operation == "prepare"), create_missing=(operation == 'prepare')) as lease:
-        recovery_needed = any(
-            ((state / name).exists() or (state / name).is_symlink())
-            for name in (".host-tools-stage",)
-        )
+    if operation == 'check':
+        return 0
 
-        if (operation == "prepare") or recovery_needed:
-            if operation != "prepare":
-                fcntl.flock(lease, fcntl.LOCK_UN)
-                fcntl.flock(lease, fcntl.LOCK_EX)
+    script = ROOT / (
+        'docker/operations/host-output-identity.py'
+        if operation == 'identity'
+        else 'tests/integration/host_output_identity.py'
+    )
 
-            recover(state)
+    sys.argv = [str(script), *parameters]
 
-            if operation != "prepare":
-                fcntl.flock(lease, fcntl.LOCK_SH)
+    runpy.run_path(str(script), run_name='__main__')
 
-        if operation == "prepare":
-            return prepare(state, lease)
-
-        cache = state / "host-tools"
-
-        if not ready(cache, lease):
-            raise ValueError("Run make host-tools/prepare before writing host outputs")
-
-        if operation == "check":
-            return 0
-
-        return invoke([str(cache / "bin/python"), *arguments[1:]], lease)
+    return 0
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
+    sys.dont_write_bytecode = True
+
     signal.signal(signal.SIGINT, cancel_operation)
     signal.signal(signal.SIGTERM, cancel_operation)
 
@@ -240,7 +211,7 @@ if __name__ == "__main__":
     except OperationCancelledError as error:
         status = error.status
     except (OSError, ValueError) as error:
-        print(f"Host tools failed: {error}.", file=sys.stderr)
-        status = getattr(error, 'status', 2)
+        print(f'Host tools failed: {error}.', file=sys.stderr)
+        status = 2
 
     sys.exit(status)

@@ -8,10 +8,8 @@ requires a signing credential and access to a Project.
 
 Use Git, GNU Make, Bash, Python 3.12 or later and Docker with the Compose
 plugin. Builds and JavaScript tooling run through the repository containers.
-Host tools and GUI captures require Linux cgroup v2 with a writable delegation
-that supports `cgroup.kill`. Commands use that delegation directly to supervise
-descendants and recover abandoned consumers on the next invocation. CI uses
-the runner system manager to prepare and retire its delegation.
+Host tools load their verified dependency into process memory before running.
+Docker owns capture processes and their temporary storage.
 
 Select a local Docker context explicitly:
 
@@ -60,7 +58,7 @@ performs safe recovery. No separate cleanup command is needed.
 
 | Owner | State and transition | Release condition |
 | --- | --- | --- |
-| Host tools | Explicit preparation builds `.host-tools-stage`, validates it, then atomically publishes `host-tools`. Readers hold a shared lease and preparation holds an exclusive lease. | Retired staging is removed on exit or the next admission. A verified cache remains reusable. |
+| Host tools | Explicit preparation verifies and atomically replaces one wheel. A directory lease protects cache reads and writes. Each command loads its dependency before starting work. | The next admission removes an interrupted download. Running commands own their imported code independently of the cache. |
 | Review capture | A kind-specific lease protects `.pending` through capture, transfer and engine retirement. Complete output atomically replaces `latest` or bounded `failed` diagnostics. | Confirmed retirement permits publication and scratch release. Unknown retirement retains inputs for the same command to retry. |
 | Explicit export | The parent directory lease protects one destination-specific stage. Publication refuses an existing destination. | The next export recovers retired staging. Published exports belong to the user and are never removed automatically. |
 | Runtime stop | A directory lease protects request creation until the file lease is held. The request is then published. Accepted teardown has an `incomplete-*` record until exact teardown succeeds. | Ordinary admission removes unlocked request records. Active requests and unresolved teardown remain barriers to startup. |

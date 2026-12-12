@@ -21,42 +21,6 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 
-RENDERER = '''import json, os, pathlib, shutil, sys, tarfile, time
-root = pathlib.Path(os.environ['FIXTURE_ROOT'])
-output = root / 'volume'
-command = sys.argv[1]
-active = root / 'active'
-if command == 'assert-retired':
-    sys.exit(2 if active.exists() else 0)
-if command == 'down':
-    if (root / 'retire-fails').exists(): sys.exit(19)
-    active.unlink(missing_ok=True)
-    shutil.rmtree(output, ignore_errors=True)
-    sys.exit(0)
-if command == 'build': sys.exit(0)
-if command == 'up': sys.exit(0)
-if command != 'run': sys.exit(99)
-if sys.argv[-1] == 'export':
-    with tarfile.open(fileobj=sys.stdout.buffer, mode='w|') as archive:
-        archive.add(output, arcname='.')
-    sys.exit(0)
-output.mkdir(exist_ok=True)
-active.write_text(str(output))
-name = sys.argv[-1]
-kind = os.environ['UI_REVIEW_KIND']
-definition = json.loads((root / 'app/scripts/review-captures.json').read_text())[kind]
-manifest = output / definition['manifest'].format(name=name)
-folder = manifest.parent
-folder.mkdir(parents=True, exist_ok=True)
-manifest.write_text(json.dumps({'fixture': True, 'name': name}))
-(folder / (name + '.png')).write_bytes(b'fixture image')
-if (root / 'verbose').exists():
-    sys.stdout.write('x' * (2 * 1024 * 1024))
-    sys.stdout.flush()
-while (root / 'pause').exists(): time.sleep(.01)
-if (root / 'fail').exists(): sys.exit(7)
-'''
-
 
 class ReviewOutputLifecycleTests(unittest.TestCase):
     def setUp(self):
@@ -80,7 +44,12 @@ class ReviewOutputLifecycleTests(unittest.TestCase):
         (self.root / 'app/scripts').mkdir(parents=True)
         shutil.copyfile(ROOT / 'app/scripts/review-captures.json', self.root / 'app/scripts/review-captures.json')
 
-        (self.root / 'renderer.py').write_text(RENDERER)
+        shutil.copyfile(ROOT / 'tests/integration/review-engine.py', self.root / 'renderer.py')
+        (self.root / 'bin').mkdir()
+        engine = self.root / 'bin/docker'
+
+        engine.symlink_to(self.root / 'renderer.py')
+        engine.chmod(0o700)
 
         (self.root / 'Makefile').write_text(
             f'SHELL := bash\n'
@@ -90,8 +59,6 @@ class ReviewOutputLifecycleTests(unittest.TestCase):
             f'UI_REVIEW_COMPOSE := python3 renderer.py\n'
             f'ENSURE_NPM_DEPS_IMAGE = true\n'
             f'SELECT_HOST_OUTPUT_IDENTITY = container_uid=1000; container_gid=1000\n'
-            f'ASSERT_PROJECT_OWNERSHIP = true\n'
-            f'ASSERT_PROJECT_RETIRED = python3 renderer.py assert-retired\n'
             f'define RUN_WITH_NPM_DEPS_IMAGE_LOCK\n'
             f'\t@$(MAKE) --no-print-directory $(1)\n'
             f'endef\n'
@@ -103,6 +70,7 @@ class ReviewOutputLifecycleTests(unittest.TestCase):
             **os.environ,
             'PYTHONPATH': str(hooks),
             'FIXTURE_ROOT': str(self.root),
+            'PATH': str(self.root / 'bin') + os.pathsep + os.environ['PATH'],
             'PYTHONDONTWRITEBYTECODE': '1',
         }
 
@@ -121,7 +89,7 @@ class ReviewOutputLifecycleTests(unittest.TestCase):
 
     def assert_settled(self, *, failed=False, kind='welcome'):
         state = self.root / 'tmp/ui-review' / kind
-        names = ['.lock', 'latest', 'retire.log'] + (['failed'] if failed else [])
+        names = ['latest', 'retire.log'] + (['failed'] if failed else [])
 
         self.assertEqual(sorted(names), sorted(path.name for path in state.iterdir()))
         self.assertFalse((self.root / 'active').exists())
@@ -224,6 +192,32 @@ class ReviewOutputLifecycleTests(unittest.TestCase):
         (self.root / 'pause').unlink()
         self.assertEqual(0, self.review().returncode)
         self.assert_settled()
+
+    def test_failed_capture_keeps_its_status_when_diagnostic_cleanup_fails(self):
+        (self.root / 'fail').touch()
+        (self.root / 'bad-output').touch()
+        (self.root / 'fault-rmtree').write_text('round-01')
+
+        result = subprocess.run(
+            ['python3', '-B', 'docker/operations/review-output.py'],
+            cwd=self.root,
+            env={**self.environment, 'UI_REVIEW_KIND': 'references'},
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+
+        self.assertEqual(7, result.returncode, result.stderr)
+        self.assertFalse((self.root / 'active').exists())
+
+        for marker in ('fail', 'bad-output', 'fault-rmtree'):
+            (self.root / marker).unlink()
+
+        retry = self.review(kind='references')
+
+        self.assertEqual(0, retry.returncode, retry.stderr)
+        self.assert_settled(kind='references')
 
     def test_cancelled_capture_retires_and_next_run_needs_no_housekeeping(self):
         (self.root / 'pause').touch()
