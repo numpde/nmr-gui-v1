@@ -4,6 +4,7 @@ import hashlib
 import os
 from pathlib import Path
 import shutil
+import shlex
 import signal
 import subprocess
 import tempfile
@@ -108,6 +109,23 @@ class HostToolsLifecycleTests(unittest.TestCase):
             self.settled()
 
         self.assertEqual(1, len((self.root / 'downloads').read_text().splitlines()))
+
+    def test_selected_owner_is_reused_from_an_unprepared_checkout(self):
+        self.assertEqual(0, self.prepare().returncode)
+        consumer = self.root / 'other checkout'
+        consumer.mkdir()
+        shutil.copyfile(self.root / 'Makefile', consumer / 'Makefile')
+        owner = shlex.join(['python3', '-I', '-B', str(self.root / 'docker/operations/host-tools.py')])
+
+        for target in ('guard-host-output-tools', 'host-tools/prepare'):
+            with self.subTest(target=target):
+                result = self.command('make', '--no-print-directory', '-C', str(consumer),
+                                      f'HOST_TOOLS={owner}', target)
+                self.assertEqual(0, result.returncode, result.stderr)
+
+        self.assertFalse((consumer / 'tmp').exists())
+        self.assertEqual(1, len((self.root / 'downloads').read_text().splitlines()))
+        self.settled()
 
     def test_failed_refresh_retains_old_complete_archive_and_retry_recovers(self):
         self.assertEqual(0, self.prepare().returncode)

@@ -7,7 +7,7 @@
 .PHONY: host-tools/prepare tests/host-tools _tests/host-tools guard-host-output-tools
 
 host-tools/prepare:
-	@python3 -B docker/operations/host-tools.py prepare
+	@$(HOST_TOOLS) prepare
 
 tests/host-tools: guard-host-output-tools
 	$(call RUN_WITH_LOCAL_DOCKER_ENDPOINT,_tests/host-tools)
@@ -16,7 +16,7 @@ _tests/host-tools:
 	NMR_GUI_HOST_PROBE_IMAGE='$(DOCKER_BASE_IMAGE_PYTHON_PROXY)' $(HOST_TOOLS) test -v
 
 guard-host-output-tools:
-	@python3 -B docker/operations/host-tools.py check
+	@$(HOST_TOOLS) check
 
 define SELECT_HOST_OUTPUT_IDENTITY
 	if ! docker image inspect '$(DOCKER_BASE_IMAGE_PYTHON_PROXY)' >/dev/null 2>&1; then \

@@ -309,3 +309,19 @@ remain. Capture definitions can be edited in the reviewed working tree, so
 pre-effect definition/path admission is not an obsolete schema compatibility
 check. Optional O_NOFOLLOW handling in the separate runtime supervisor remains;
 changing its host-support policy is outside this pass.
+
+Native qualification exposed one adjacent ownership regression. Runtime rehearsal
+first correctly refused an unprepared host archive. After explicit preparation,
+it reached a healthy private dev-local runtime but failed the generation refusal
+proof. An isolated clean-clone reproduction confirmed the clone's host-tool guard
+looked for a second cache even though the original prepared owner was available.
+
+Slice 9 makes host-tool prepare/check use the existing HOST_TOOLS command seam,
+already used by identity probes. Rehearsal forwards the shell-quoted absolute
+original owner through that seam into its private checkout and recursive Make.
+It neither prepares a clone cache nor copies the archive. Ten host-tool lifecycle
+cases and six rehearsal preflight cases passed, including actual selected-owner
+reuse from an unprepared checkout without another download or cache. Forwarding
+is checked with a source path containing spaces. Independent audit found the
+intentional direct unreachable-daemon probe should be excluded from the forwarding
+assertion; that assertion was narrowed to the run_make composition seam.

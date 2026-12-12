@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import shlex
 import subprocess
 import tempfile
 import unittest
@@ -21,7 +22,7 @@ class RehearsalPreflightTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
-        self.checkout = self.root / "operator"
+        self.checkout = self.root / "operator checkout"
         self.checkout.mkdir()
         self.scratch = self.root / "scratch"
         self.scratch.mkdir()
@@ -98,6 +99,12 @@ class RehearsalPreflightTests(unittest.TestCase):
                                 check=True, text=True, capture_output=True)
         self.assertEqual(status.stdout, "")
         self.assertEqual(list(self.scratch.iterdir()), [])
+        for call in self.recorded():
+            if call['tool'] == 'make' and any(value.startswith('API_CONTRACT_ROOT=') for value in call['args']):
+                selected = next(value.removeprefix('HOST_TOOLS=') for value in call['args']
+                                if value.startswith('HOST_TOOLS='))
+                self.assertEqual(shlex.split(selected), ['python3', '-I', '-B',
+                    str(self.checkout / 'docker/operations/host-tools.py')])
 
     def test_partial_clone_cleanup_failure_retains_path_and_original_status(self) -> None:
         result = self.run_rehearsal(REHEARSAL_FAIL_CLONE="1", REHEARSAL_FAIL_REMOVE="1")

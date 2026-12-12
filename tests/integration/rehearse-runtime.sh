@@ -34,12 +34,18 @@ foreground_up_pid=""
 foreground_up_log=""
 cleanup_plan=""
 
+# The private checkout reuses this prepared owner rather than a second cache.
+host_tools="$(python3 -I -B -c \
+  'import shlex, sys; print(shlex.join(["python3", "-I", "-B", sys.argv[1]]))' \
+  "$repo_root/docker/operations/host-tools.py")"
+
 run_make() {
   DOCKER_CONTEXT="$context" \
     NMR_API_ORIGIN="$origin" \
     NMR_GUI_EDGE_NETWORK="$network" \
     NMR_GUI_DEV_HOST_PORT=0 \
     make --no-print-directory \
+      "HOST_TOOLS=$host_tools" \
       API_CONTRACT_ROOT="$API_CONTRACT_ROOT" \
       DEV_COMPOSE_PROJECT="$dev_project" \
       DEV_LOCAL_COMPOSE_PROJECT="$dev_local_project" \
