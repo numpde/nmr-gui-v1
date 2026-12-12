@@ -58,5 +58,9 @@ jobs:
       - name: Prepare host tools
         run: make host-tools/prepare
 
+      - name: Prepare signed workflow API dependencies
+        if: startsWith(matrix.target, 'tests/signed-')
+        run: make -C upstream/nmr-api dependencies/images/pull dependencies/python-wheels/runtime/download-locked HOST_WHEELHOUSE="$RUNNER_TEMP/wheelhouse" EGRESS_INTERFACE=system
+
       - name: Run validation lane
         run: make ${{ matrix.target }}

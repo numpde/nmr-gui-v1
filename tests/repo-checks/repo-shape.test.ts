@@ -1571,12 +1571,35 @@ describe("repository shape", () => {
     const runLines = activeYamlLines(workflow).filter((line) =>
       /^\s*run:\s*\S/.test(line)
     );
-    expect(runLines).toEqual([
-      `        run: printf 'sha=%s\\n' "$(git rev-parse HEAD:upstream/nmr-api)" >> "$GITHUB_OUTPUT"`,
+    const readPinnedRevision =
+      `        run: printf 'sha=%s\\n' "$(git rev-parse HEAD:upstream/nmr-api)" >> "$GITHUB_OUTPUT"`;
+    const requiredCommands = [
+      readPinnedRevision,
       "        run: make docker/base-images/pull",
       "        run: make host-tools/prepare",
       "        run: make ${{ matrix.target }}"
-    ]);
+    ];
+    expect(runLines).toEqual(expect.arrayContaining(requiredCommands));
+    expect(runLines[0]).toBe(readPinnedRevision);
+    // Additional prerequisite steps still delegate execution to the native Make owners.
+    const nativeMakeRun = (line: string) => /^run: make /.test(line.trim()) &&
+      !/[;&|`<>]|\$\(/.test(line);
+    for (const line of runLines.slice(1)) {
+      expect(nativeMakeRun(line)).toBe(true);
+    }
+    expect(nativeMakeRun('run: make future/check TOOL_CACHE="$RUNNER_TEMP/cache"')).toBe(true);
+    for (const command of ["make tests && curl example.test", "make tests; node script.mjs", "make tests $(id)"]) {
+      expect(nativeMakeRun(`run: ${command}`)).toBe(false);
+    }
+    const apiPreparations = workflow.split(/\n(?=\s*- name:)/)
+      .filter(step => step.includes("dependencies/python-wheels/runtime/download-locked"));
+    expect(apiPreparations).toHaveLength(1);
+    const apiPreparation = apiPreparations[0];
+    expect(apiPreparation).toContain("if: startsWith(matrix.target, 'tests/signed-')");
+    expect(apiPreparation).toContain("make -C upstream/nmr-api dependencies/images/pull");
+    expect(apiPreparation).toMatch(/HOST_WHEELHOUSE="\$RUNNER_TEMP\/[^\"]+"/);
+    expect(apiPreparation).toContain("EGRESS_INTERFACE=system");
+    expect(workflow.indexOf(apiPreparation!)).toBeLessThan(workflow.indexOf("run: make ${{ matrix.target }}"));
     for (const target of ["tests", "web/test/runtime", "tests/browser", "tests/integration-runtime",
       "tests/signed-job-lifecycle", "tests/signed-upload-lifecycle"]) {
       expect(workflow).toContain(`          - ${target}\n`);
