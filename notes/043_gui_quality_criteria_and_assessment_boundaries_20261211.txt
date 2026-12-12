@@ -677,3 +677,53 @@ reference-popup mechanism and callback path have no remaining app/test consumers
 Publication, exact-revision signed workflows and deployment verification follow.
 The broader 9.5+ acceptance remains open; no aggregate score is inferred from
 this feature slice or from test counts.
+
+Published-candidate qualification at 2e30d485
+-------------------------------------------
+Local exact-revision signed Job qualification passes its complete lifecycle;
+signed Upload qualification passes six native browser cases. GitHub run
+48948805255 independently passes 3060 unit tests, 162 JavaScript repository
+checks, 107 Python policy checks, web runtime and integration runtime. Its full
+browser lane passes 439 checks plus 41 depiction checks. The 60-card filter
+workload reports 128ms from clearing to paint in this lab environment. This is
+not a field INP measurement. Raw CI job logs are retained with round02-ci prefixes.
+
+The two newly admitted signed CI lanes stop before browser execution because a
+clean runner has no prepared API runtime wheels. Local success had reused the
+explicitly acquired dependency cache. d9d27926 repairs CI preparation through the
+pinned API repository's own image/wheel acquisition Make targets, scoped to the
+signed target family, with runner-owned temporary wheelhouse and explicit system
+egress. Normal API builds remain offline. The CI policy keeps mandatory native
+entrypoints and pinned API checkout, permits future Make-owned prerequisite
+steps, rejects common shell composition, and checks conditional preparation and
+required noninteractive inputs. Focused repository validation passes 61 checks
+and 107 Python policies. This is a structural tripwire, not a shell sandbox.
+
+The scoped C4 reassessment is 9/10 at 2e30d485, with no observed layout defect in
+the completed browser matrix and exact-source light/dark captures. It is not a
+whole-GUI acceptance claim. The one live workspace still needs its deployment
+check, and physical device and human assessments remain separate.
+
+Viewer identity coverage now additionally holds a successful old Job or result
+read across each independent change of Job reference, result reference, credential
+reference and API origin. Eight rendered cases observe the fresh Job and its
+Project plus a fresh result failure, then release old successful reads. Old text
+and exports must not replace current observations, and a retired Job read must
+not start the next old result request. This exercises UI ownership with isolated
+ports that deliberately ignore cancellation. It does not send personal credentials
+to another API. All twelve viewer tests pass; independent actual-diff review
+accepts this as the missing late-settlement proof alongside native signed exports
+and decoder identity/fingerprint checks. There is no production code change.
+
+A proposed browser concurrency experiment did not reach browser execution: the
+isolated Vite fixture server failed with EMFILE while opening a filesystem watch.
+Preserve round02-browser-worker-budget.log. Read-only environment diagnostics show
+128 inotify instances allowed, 65536 watches and an open-file limit of 1048576.
+No host limits or live development services were changed. The full GitHub browser
+lane completed successfully, so a browser concurrency cap is deferred without a
+controlled comparison. The confirmed Vitest worker correction remains separate.
+
+For subsequent C5 profiling, the raw canonical-result cap is 786432 bytes, distinct
+from the 2097152-byte HTTP response cap. Use source-valid bounded data and separate
+main-thread work from network/provider duration. Synchronous parsing is a profiling
+hypothesis, not itself a demonstrated responsiveness defect.
