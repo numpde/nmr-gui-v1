@@ -135,7 +135,10 @@ if (checkOnly) {
       continue;
     }
     const actual = await readFile(resolve(outputDirectory, name), "utf8")
-      .catch(() => undefined);
+      .catch(error => {
+        if (error.code === "ENOENT") return undefined;
+        throw error;
+      });
     if (actual !== expected) stale.push(resolve(outputDirectory, name));
   }
   if (stale.length > 0) {

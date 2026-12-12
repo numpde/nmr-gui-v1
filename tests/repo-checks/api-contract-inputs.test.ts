@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -148,4 +148,35 @@ it.each([
   expect(result.status).not.toBe(0);
   expect(result.stderr).toContain("API provider condition catalog");
   expect(artifacts(output)).toEqual({ "retained.ts": "prior client" });
+});
+
+it("reports a missing generated artifact without recreating it", () => {
+  const { root, output } = contractDirectory();
+  expect(generate(root, output).status).toBe(0);
+  const path = join(output, "root-contract.ts");
+  rmSync(path);
+  const before = artifacts(output);
+  const result = generate(root, output, true);
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain("Generated API contract artifacts are stale");
+  expect(result.stderr).toContain(path);
+  expect(artifacts(output)).toEqual(before);
+});
+
+it("preserves filesystem read failures instead of reporting stale output", () => {
+  const { root, output } = contractDirectory();
+  expect(generate(root, output).status).toBe(0);
+  const before = artifacts(output);
+  const path = join(output, "root-contract.ts");
+  chmodSync(path, 0);
+  try {
+    const result = generate(root, output, true);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("EACCES");
+    expect(result.stderr).toContain(path);
+    expect(result.stderr).not.toContain("Generated API contract artifacts are stale");
+  } finally {
+    chmodSync(path, 0o644);
+  }
+  expect(artifacts(output)).toEqual(before);
 });

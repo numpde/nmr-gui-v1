@@ -48,3 +48,17 @@ input cases passed, including changed metadata projection and all prior catalog
 rejections with output preservation. The maintained repository lane also passed
 111 Python policy cases and its host/Compose checks. Independent exact-diff
 review confirmed the original constraints and publication boundary remain.
+
+Generated-file read failures
+---------------------------
+The freshness checker translated every read failure into missing/stale output.
+A real mode-zero file in the unprivileged repository lane reproduced the wrong
+regeneration diagnosis. Translate only ENOENT to missing output and let other
+filesystem failures retain their original cause and path. No replacement error
+class or intermediate wrapper is needed. Missing output still receives the
+existing stale-artifact diagnosis without being recreated.
+
+Both filesystem cases prove output bytes remain unchanged, and the permission
+case restores its file mode in finally. The new test failed on the old catch.
+All 21 generator input cases passed after the correction, alongside 111 policy
+cases and the maintained preflights. Independent exact-diff review passed.
