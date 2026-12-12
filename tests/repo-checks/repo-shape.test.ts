@@ -23,7 +23,8 @@ function repoPath(...parts: string[]): string {
 }
 
 function listDir(relativePath: string): string[] {
-  return readdirSync(repoPath(relativePath)).sort();
+  // Python bytecode is ignored generated state, not implementation inventory.
+  return readdirSync(repoPath(relativePath)).filter(name => name !== "__pycache__").sort();
 }
 
 function readRepoFile(relativePath: string): string {

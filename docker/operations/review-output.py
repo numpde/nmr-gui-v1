@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Own the bounded temporary output of the two maintained UI capture lanes."""
+"""Own bounded UI capture output through retirement and atomic publication."""
 
-import json
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -10,224 +10,374 @@ import shutil
 import signal
 import sys
 import tarfile
+from typing import BinaryIO, NamedTuple
 
-from local_state import Cancelled, cancel, exchange_directories, file_lease, invoke, owned_directory, publish_new_directory
+from local_state import (
+    OWNER_CONFLICT_RECOVERY,
+    OperationCancelledError,
+    cancel_operation,
+    directory_lease,
+    exchange_directories,
+    file_lease,
+    invoke,
+    owned_directory,
+    publish_new_directory,
+    recognized_owner,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 OWNER = 'nmr-gui-review-v1\n'
 LOG_BYTES = 1024 * 1024
 CAPTURE_BYTES = 64 * 1024 * 1024
 CAPTURE_FILES = 32
+TRANSFER_BYTES = 48 * 1024 * 1024
+TRANSFER_ENTRIES = 24
+RETAINED_DIAGNOSTICS = frozenset({'.owner', 'capture.log', 'export.log', 'retire.log'})
 
 
-def owned_capture(path: Path, *, transient: bool = False) -> bool:
-    if not path.exists() and not path.is_symlink():
+class CaptureOutcome(NamedTuple):
+    """Keep capture failure distinct from unresolved consumer retirement."""
+
+    status: int
+    failure: str | None
+    retirement_status: int
+
+
+class BoundedArchiveStream:
+    """Bound archive headers as well as extracted file payloads."""
+
+    def __init__(self, archive_stream: BinaryIO) -> None:
+        self.archive_stream = archive_stream
+        self.remaining_bytes = CAPTURE_BYTES
+
+    def read(self, requested_bytes: int) -> bytes:
+        archive_chunk = self.archive_stream.read(min(requested_bytes, self.remaining_bytes + 1))
+        self.remaining_bytes -= len(archive_chunk)
+
+        if not (self.remaining_bytes >= 0):
+            raise ValueError('Review archive exceeded its transfer bound')
+
+        return archive_chunk
+
+
+def owned_capture(capture_directory: Path, *, transient: bool = False) -> bool:
+    """Require ownership for published bundles, including empty destinations."""
+
+    if not capture_directory.exists() and not capture_directory.is_symlink():
         return False
-    owned_directory(path)
-    marker = path / '.owner'
-    # Only reserved scratch slots may be empty after a kill before marker write.
-    # Published destinations require an owner even when they contain no files.
-    if transient and not any(path.iterdir()):
-        return True
-    if marker.is_symlink() or not marker.is_file() or marker.read_text() != OWNER:
-        raise ValueError(f'Review output has no recognized owner and was preserved: {path}')
+
+    owned_directory(capture_directory)
+
+    if not recognized_owner(capture_directory, owner_text=OWNER, transient=transient):
+        raise ValueError(f'Review output has no recognized owner and was preserved: {capture_directory}. {OWNER_CONFLICT_RECOVERY}')
+
     return True
 
 
-def remove_capture(path: Path, *, transient: bool = False):
-    if owned_capture(path, transient=transient):
-        shutil.rmtree(path)
+def remove_capture(capture_directory: Path, *, transient: bool = False) -> None:
+    """Remove only an admitted bundle or a reserved retired scratch slot."""
+
+    if owned_capture(capture_directory, transient=transient):
+        shutil.rmtree(capture_directory)
 
 
-def publish_capture(pending: Path, destination: Path):
-    if owned_capture(destination):
-        exchange_directories(pending, destination)
-        remove_capture(pending)
+def publish_capture(*, pending_directory: Path, destination_directory: Path) -> None:
+    """Keep a complete current bundle available while replacing it."""
+
+    if owned_capture(destination_directory):
+        exchange_directories(staged_directory=pending_directory, published_directory=destination_directory)
+        remove_capture(pending_directory)
     else:
-        publish_new_directory(pending, destination)
+        publish_new_directory(staged_directory=pending_directory, published_directory=destination_directory)
 
 
-def capture_size(stage: Path):
-    files = []
-    for path in stage.rglob('*'):
-        if path.is_symlink() or not (path.is_file() or path.is_dir()):
-            raise ValueError(f'Review produced an unsupported filesystem entry: {path}')
-        if path.is_file():
-            files.append(path)
-    if len(files) > CAPTURE_FILES or sum(path.stat().st_size for path in files) > CAPTURE_BYTES:
+def capture_size(capture_directory: Path) -> None:
+    """Admit the final bundle before publishing it as a complete result."""
+    capture_files = []
+
+    for capture_path in capture_directory.rglob('*'):
+        if not (not capture_path.is_symlink() and (capture_path.is_file() or capture_path.is_dir())):
+            raise ValueError(f'Review produced an unsupported filesystem entry: {capture_path}')
+
+        if capture_path.is_file():
+            capture_files.append(capture_path)
+
+    if not ((len(capture_files) <= CAPTURE_FILES) and (sum(p.stat().st_size for p in capture_files) <= CAPTURE_BYTES)):
         raise ValueError('Review capture exceeded its 32-file or 64 MiB bound')
 
 
-def recorded(command: str, stage: Path, lease: int, environment: dict[str, str]) -> int:
-    with (stage / f'{command}.log').open('wb') as output:
-        return invoke(['make', '--no-print-directory', f'_ui-review/{command}',
-                       f'UI_REVIEW_KIND={environment["UI_REVIEW_KIND"]}',
-                       f'UI_REVIEW_NAME={environment["UI_REVIEW_CAPTURE_NAME"]}'], lease,
-                      output=output, environment=environment, file_limit=LOG_BYTES)
+def recorded(command: str, capture_directory: Path, lease: int, environment: dict[str, str]) -> int:
+    """Record one native phase with bounded diagnostics and an inherited lease."""
+
+    with (capture_directory / f'{command}.log').open('wb') as log_stream:
+        return invoke(
+            [
+                'make',
+                '--no-print-directory',
+                f'_ui-review/{command}',
+                f'UI_REVIEW_KIND={environment["UI_REVIEW_KIND"]}',
+                f'UI_REVIEW_NAME={environment["UI_REVIEW_CAPTURE_NAME"]}',
+            ],
+            lease,
+            log_stream=log_stream,
+            command_environment=environment,
+            file_size_limit_bytes=LOG_BYTES,
+        )
 
 
-def receive_capture(stream, stage: Path):
-    class BoundedStream:
-        def __init__(self):
-            self.remaining = CAPTURE_BYTES
+def receive_capture(archive_stream: BinaryIO, capture_directory: Path) -> None:
+    """Extract only bounded regular capture files without filesystem redirects."""
+    entry_count = 0
+    payload_bytes = 0
 
-        def read(self, size):
-            chunk = stream.read(min(size, self.remaining + 1))
-            self.remaining -= len(chunk)
-            if self.remaining < 0:
-                raise ValueError('Review archive exceeded its transfer bound')
-            return chunk
-
-    count = 0
-    size = 0
-    with tarfile.open(fileobj=BoundedStream(), mode='r|') as archive:
+    with tarfile.open(fileobj=BoundedArchiveStream(archive_stream), mode='r|') as archive:
         for member in archive:
-            path = Path(member.name)
-            if path == Path('.') and member.isdir():
+            archive_path = Path(member.name)
+
+            if (archive_path == Path('.')) and member.isdir():
                 continue
-            count += 1
-            size += member.size
-            if count > 24 or size > 48 * 1024 * 1024:
+
+            entry_count += 1
+            payload_bytes += member.size
+
+            if not ((entry_count <= TRANSFER_ENTRIES) and (payload_bytes <= TRANSFER_BYTES)):
                 raise ValueError('Review transfer exceeded its file or byte bound')
-            if path.is_absolute() or any(not re.fullmatch(r'[A-Za-z0-9_.-]+', part) or part.startswith('.') for part in path.parts):
+
+            if not (
+                not archive_path.is_absolute() and
+                all(
+                    (re.fullmatch(r'[A-Za-z0-9_.-]+', component) and not component.startswith('.'))
+                    for component in archive_path.parts
+                )
+            ):
                 raise ValueError(f'Review transfer contains an unsafe path: {member.name}')
-            destination = stage / path
+
+            capture_path = capture_directory / archive_path
+
             if member.isdir():
-                destination.mkdir(mode=0o700, parents=True, exist_ok=True)
-            elif member.isfile() and path.suffix in ('.png', '.json'):
-                destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-                with destination.open('xb') as output, archive.extractfile(member) as source:
-                    remaining = member.size
-                    while remaining:
-                        chunk = source.read(min(remaining, 65536))
-                        if not chunk:
+                capture_path.mkdir(mode=0o700, parents=True, exist_ok=True)
+            elif member.isfile() and (archive_path.suffix in ('.png', '.json')):
+                capture_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+
+                with capture_path.open('xb') as capture_file, archive.extractfile(member) as member_stream:
+                    remaining_bytes = member.size
+
+                    while remaining_bytes:
+                        archive_chunk = member_stream.read(min(remaining_bytes, 65536))
+
+                        if not archive_chunk:
                             raise ValueError('Review transfer ended before its declared file size')
-                        output.write(chunk)
-                        remaining -= len(chunk)
+
+                        capture_file.write(archive_chunk)
+                        remaining_bytes -= len(archive_chunk)
             else:
                 raise ValueError(f'Review transfer contains an unsupported entry: {member.name}')
 
 
-def export_capture(stage: Path, lease: int, environment: dict[str, str]) -> int:
-    with (stage / 'export.log').open('wb') as output:
-        return invoke(['make', '--no-print-directory', '_ui-review/export',
-                       f'UI_REVIEW_KIND={environment["UI_REVIEW_KIND"]}',
-                       f'UI_REVIEW_NAME={environment["UI_REVIEW_CAPTURE_NAME"]}'], lease,
-                      output=output, environment=environment, file_limit=LOG_BYTES,
-                      receive=lambda stream: receive_capture(stream, stage))
+def export_capture(capture_directory: Path, lease: int, environment: dict[str, str]) -> int:
+    """Receive bounded output before the engine volume is retired."""
+
+    with (capture_directory / 'export.log').open('wb') as log_stream:
+        return invoke(
+            [
+                'make',
+                '--no-print-directory',
+                '_ui-review/export',
+                f'UI_REVIEW_KIND={environment["UI_REVIEW_KIND"]}',
+                f'UI_REVIEW_NAME={environment["UI_REVIEW_CAPTURE_NAME"]}',
+            ],
+            lease,
+            log_stream=log_stream,
+            command_environment=environment,
+            file_size_limit_bytes=LOG_BYTES,
+            receive_stdout=lambda archive_stream: receive_capture(archive_stream, capture_directory),
+        )
 
 
-def retained_export(pending: Path | None, export: Path):
-    """Recover one deterministic sibling stage while holding its parent lease."""
-    import fcntl
-    parent = owned_directory(export.parent)
-    descriptor = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    temporary = parent / ('.nmr-gui-review-' + hashlib.sha256(export.name.encode()).hexdigest()[:20] + '.pending')
-    try:
-        fcntl.flock(descriptor, fcntl.LOCK_EX)
-        remove_capture(temporary, transient=True)
-        if export.exists() or export.is_symlink():
-            raise ValueError(f'Explicit review export already exists and was preserved: {export}')
-        if pending is None:
+def retained_export(*, capture_directory: Path | None, export_directory: Path) -> None:
+    """Recover a reserved sibling stage before preflight or retained publication."""
+    export_parent = owned_directory(export_directory.parent)
+
+    export_stage = export_parent / (
+        '.nmr-gui-review-' + hashlib.sha256(export_directory.name.encode()).hexdigest()[:20] + '.pending'
+    )
+
+    with directory_lease(export_parent):
+        remove_capture(export_stage, transient=True)
+
+        if not (not export_directory.exists() and not export_directory.is_symlink()):
+            raise ValueError(f'Explicit review export already exists and was preserved: {export_directory}. Rerun with UI_REVIEW_DIRECTORY set to an unused destination')
+
+        if capture_directory is None:
             return
-        temporary.mkdir(mode=0o700)
-        (temporary / '.owner').write_text(OWNER)
+
+        export_stage.mkdir(mode=0o700)
+        (export_stage / '.owner').write_text(OWNER)
+
         try:
-            shutil.copytree(pending, temporary, dirs_exist_ok=True, ignore=shutil.ignore_patterns('.owner'))
-            publish_new_directory(temporary, export)
+            shutil.copytree(
+                capture_directory,
+                export_stage,
+                dirs_exist_ok=True,
+                ignore=shutil.ignore_patterns('.owner')
+            )
+
+            publish_new_directory(staged_directory=export_stage, published_directory=export_directory)
         finally:
-            remove_capture(temporary, transient=True)
+            remove_capture(export_stage, transient=True)
+
+
+def capture_attempt(
+    *,
+    capture_directory: Path,
+    manifest_path: Path,
+    lease: int,
+    environment: dict[str, str]
+) -> CaptureOutcome:
+    """Retire every capture attempt while preserving its primary failure."""
+    capture_status = 0
+    capture_failure = None
+    local_retired = True
+
+    try:
+        capture_status = recorded('capture', capture_directory, lease, environment)
+        transfer_status = export_capture(capture_directory, lease, environment)
+        capture_status = capture_status or transfer_status
+
+        if (not capture_status) and not manifest_path.is_file():
+            raise ValueError('Review completed without its capture manifest')
+
+        capture_size(capture_directory)
+    except OperationCancelledError as capture_error:
+        capture_status = capture_error.status
+        local_retired = capture_error.retired
+    except (OSError, ValueError, tarfile.TarError) as capture_error:
+        capture_status = capture_status or getattr(capture_error, 'status', 2)
+        capture_failure = str(capture_error)
+        local_retired = getattr(capture_error, 'retired', True)
     finally:
-        os.close(descriptor)
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+
+        try:
+            retirement_status = recorded('retire', capture_directory, lease, environment) if local_retired else 2
+        except (OSError, ValueError) as retirement_error:
+            print(f'Review retirement failed at {capture_directory}: {retirement_error}.', file=sys.stderr)
+            retirement_status = 2
+
+    return CaptureOutcome(capture_status, capture_failure, retirement_status)
+
+
+def store_outcome(capture_directory: Path, outcome: CaptureOutcome) -> None:
+    """Discard rejected payload only after retirement and keep its diagnostics."""
+
+    if outcome.failure:
+        for capture_path in capture_directory.iterdir():
+            if capture_path.name not in RETAINED_DIAGNOSTICS:
+                if capture_path.is_dir() and not capture_path.is_symlink():
+                    shutil.rmtree(capture_path)
+                else:
+                    capture_path.unlink()
+
+    (capture_directory / 'result.json').write_text(
+        json.dumps({'status': outcome.status, 'error': outcome.failure}) + '\n'
+    )
 
 
 def main() -> int:
     kind = os.environ['UI_REVIEW_KIND']
-    if kind not in ('welcome', 'references'):
+
+    if not (kind in ('welcome', 'references')):
         raise ValueError('Review kind must be welcome or references')
+
     name = os.environ['UI_REVIEW_CAPTURE_NAME']
+
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', name):
         raise ValueError('Capture name must be 1 to 64 letters, digits, underscores or hyphens')
-    root = owned_directory(ROOT / 'tmp/ui-review' / kind, boundary=ROOT / 'tmp')
+
+    root = owned_directory(ROOT / 'tmp/ui-review' / kind, owned_root=ROOT / 'tmp')
     requested = os.environ.get('UI_REVIEW_REQUESTED_DIRECTORY', '')
     export = Path(os.path.abspath(requested)) if requested else None
+
     if export is not None:
         owned_directory(export.parent)
+
     with file_lease(root / '.lock') as lease:
         pending = root / '.pending'
         latest = root / 'latest'
         failed = root / 'failed'
-        # Ask the existing Compose retirement owner before touching borrowed files.
         environment = {**os.environ, 'UI_REVIEW_OUTPUT_DIR': str(root)}
-        status = recorded('retire', root, lease, environment)
-        if status:
+        retirement_status = recorded('retire', root, lease, environment)
+
+        if not (retirement_status == 0):
             raise ValueError(f'Review retirement is unconfirmed, diagnostics at {root / "retire.log"}. Rerun the same review command to retry retirement')
+
         remove_capture(pending, transient=True)
+
         if export is not None:
-            retained_export(None, export)
+            retained_export(capture_directory=None, export_directory=export)
+
         pending.mkdir(mode=0o700)
         (pending / '.owner').write_text(OWNER)
         environment['UI_REVIEW_OUTPUT_DIR'] = str(pending)
-        status = 0
-        failure = None
-        local_retired = True
-        try:
-            status = recorded('capture', pending, lease, environment)
-            transferred = export_capture(pending, lease, environment)
-            status = status or transferred
-            if not status:
-                manifest = pending / (f'{name}-capture.json' if kind == 'welcome' else f'{name}/capture.json')
-                if not manifest.is_file():
-                    raise ValueError('Review completed without its capture manifest')
-            capture_size(pending)
-        except Cancelled as error:
-            status = error.status
-            local_retired = error.retired
-        except (OSError, ValueError, tarfile.TarError) as error:
-            status = status or getattr(error, 'status', 2)
-            failure = str(error)
-            local_retired = getattr(error, 'retired', True)
-        finally:
-            signal.signal(signal.SIGINT, signal.SIG_IGN)
-            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        manifest = pending / (f'{name}-capture.json' if kind == 'welcome' else f'{name}/capture.json')
+
+        outcome = capture_attempt(
+            capture_directory=pending,
+            manifest_path=manifest,
+            lease=lease,
+            environment=environment
+        )
+
+        if outcome.retirement_status:
+            print(
+                f'Review retirement is unconfirmed, inputs retained at {pending}. Rerun the same review command to retry retirement.',
+                file=sys.stderr,
+            )
+
+            return outcome.status or outcome.retirement_status
+
+        store_outcome(pending, outcome)
+
+        if outcome.status:
+            diagnostics_directory = pending
+
             try:
-                retired = recorded('retire', pending, lease, environment) if local_retired else 2
-            except (OSError, ValueError) as error:
-                print(f'Review retirement failed at {pending}: {error}.', file=sys.stderr)
-                retired = 2
-        if retired:
-            print(f'Review retirement is unconfirmed, inputs retained at {pending}. Rerun the same review command to retry retirement.', file=sys.stderr)
-            return status or retired
-        if failure:
-            # Invalid or oversized captures are disposable once the container retires.
-            for path in pending.iterdir():
-                if path.name not in ('.owner', 'capture.log', 'export.log', 'retire.log'):
-                    if path.is_dir() and not path.is_symlink(): shutil.rmtree(path)
-                    else: path.unlink()
-        (pending / 'result.json').write_text(json.dumps({'status': status, 'error': failure}) + '\n')
-        if status:
-            try:
-                publish_capture(pending, failed)
-            except (OSError, ValueError) as error:
-                print(f'Failed-capture cleanup is incomplete at {root}: {error}.', file=sys.stderr)
-            print(f'Review failed with status {status}. Diagnostics: {failed / "capture.log"}', file=sys.stderr)
-            return status
+                publish_capture(pending_directory=pending, destination_directory=failed)
+                diagnostics_directory = failed
+            except (OSError, ValueError) as publish_error:
+                print(f'Failed-capture cleanup is incomplete at {root}: {publish_error}.', file=sys.stderr)
+
+                if not pending.exists():
+                    diagnostics_directory = failed
+
+            print(
+                f'Review failed with status {outcome.status}. Diagnostics: {diagnostics_directory / "capture.log"}',
+                file=sys.stderr,
+            )
+
+            return outcome.status
+
         if export is not None:
-            retained_export(pending, export)
-        publish_capture(pending, latest)
+            retained_export(capture_directory=pending, export_directory=export)
+
+        publish_capture(pending_directory=pending, destination_directory=latest)
         remove_capture(failed)
         print(f'Review capture: {export or latest}')
+
         return 0
 
 
 if __name__ == '__main__':
-    signal.signal(signal.SIGINT, cancel)
-    signal.signal(signal.SIGTERM, cancel)
+    signal.signal(signal.SIGINT, cancel_operation)
+    signal.signal(signal.SIGTERM, cancel_operation)
+
     try:
         status = main()
-    except Cancelled as error:
+    except OperationCancelledError as error:
         status = error.status
     except (OSError, ValueError, KeyError) as error:
         print(f'Review output failed: {error}.', file=sys.stderr)
         status = 2
+
     sys.exit(status)

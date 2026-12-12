@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+.aws/
 config/runtime/*.env
 !config/runtime/*.env.example
 
