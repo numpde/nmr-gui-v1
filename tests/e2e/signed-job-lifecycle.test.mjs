@@ -831,6 +831,7 @@ async function refreshExecutionAttempts(page, jobRef) {
   const refresh = page.getByRole("button", {
     name: "Refresh attempts"
   });
+  await waitForValue(() => refresh.getAttribute("aria-busy"), "false");
   if (await refresh.getAttribute("aria-pressed") === "true") await refresh.press("Enter");
   const response = await runAndRequireSuccess(
     page, "GET", `/v1/jobs/${jobRef}/execution-attempts`, () => refresh.press("Enter")
@@ -841,6 +842,7 @@ async function refreshExecutionAttempts(page, jobRef) {
 
 async function refreshAnalysisResults(page, jobRef) {
   const refresh = page.getByRole("button", { name: "Refresh results" });
+  await waitForValue(() => refresh.getAttribute("aria-busy"), "false");
   if (await refresh.getAttribute("aria-pressed") === "true") await refresh.press("Enter");
   await runAndRequireSuccess(
     page, "GET", `/v1/jobs/${jobRef}/analysis-results`, () => refresh.press("Enter")
@@ -850,6 +852,7 @@ async function refreshAnalysisResults(page, jobRef) {
 
 async function refreshJobs(page) {
   const refresh = page.getByRole("button", { name: "Refresh jobs" });
+  await waitForValue(() => refresh.getAttribute("aria-busy"), "false");
   if (await refresh.getAttribute("aria-pressed") === "true") await refresh.press("Enter");
   await runAndRequireSuccess(page, "GET", "/v1/jobs", () => refresh.press("Enter"));
   await assertEnabled(refresh);
