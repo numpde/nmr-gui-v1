@@ -211,8 +211,9 @@ remote publication or production deployment is claimed.
 
 Authority and proof simplification, 2026-12-12
 ---------------------------------------------
-Scope is the recent fixture handoff, its source admission and maintained
-proofs. Preserve input admission, source/engine identity, resource ownership,
+Scope is the recent fixture handoff, its source admission, maintained proofs
+and adjacent shared temporary/output/publication owners. Preserve input
+admission, source/engine identity, resource ownership,
 cleanup ordering, uncertainty retention and original failures. Work in small
 deletion slices without adding a second source of truth or protocol.
 
@@ -286,3 +287,25 @@ error branch. Existing capture status still wins over a later transfer error.
 All 19 capture lifecycle cases passed, including cancellation, failed diagnostics,
 publication, bounded transfers and retry without manual cleanup. Independent
 source tracing found no producer or consumer for the removed attribute protocol.
+
+Slice 8 removes image publication's prior_captured and published flags and
+internal guards that merely repeat the order enforced by its two shell callers.
+Both callers admit distinct nonempty tags, admit the candidate, capture prior
+state, publish and verify receipts before committing. Attempted and committed
+remain separate because failed or interrupted Docker calls can already have
+mutated the tag. Raw Docker ID validation, final/prior observations, ownership
+receipts and interference-safe rollback remain. All 8 web-publication and 5
+npm-publication tests passed, including mutation with failed acknowledgement,
+foreign-tag interference, precommit signals and postcommit cleanup signals.
+Independent review of the exact diff also verified shell return statuses.
+
+Retained boundaries
+-------------------
+Early GUI source admission avoids GUI effects on bad source. API admission
+checks again at its own mutation boundary after GUI gateway setup. These are
+different obligations. Filesystem markers, private ownership/leases, archive
+bounds, publication atomicity, signal joining and uncertain retirement likewise
+remain. Capture definitions can be edited in the reviewed working tree, so
+pre-effect definition/path admission is not an obsolete schema compatibility
+check. Optional O_NOFOLLOW handling in the separate runtime supervisor remains;
+changing its host-support policy is outside this pass.

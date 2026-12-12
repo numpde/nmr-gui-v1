@@ -9,9 +9,7 @@ image_tag_publication_candidate=
 image_tag_publication_final=
 image_tag_publication_candidate_id=
 image_tag_publication_prior_final_id=
-image_tag_publication_prior_captured=0
 image_tag_publication_attempted=0
-image_tag_publication_published=0
 image_tag_publication_committed=0
 
 image_tag_publication_is_image_id() {
@@ -42,7 +40,6 @@ image_tag_publication_read_reference() {
 }
 
 image_tag_publication_begin() {
-  [ -n "$1" ] && [ -n "$2" ] && [ "$1" != "$2" ] || return 2
   image_tag_publication_candidate="$1"
   image_tag_publication_final="$2"
   image_tag_publication_read_reference "$image_tag_publication_candidate" || return
@@ -51,33 +48,26 @@ image_tag_publication_begin() {
 }
 
 image_tag_publication_capture_prior() {
-  [ -n "$image_tag_publication_final" ] || return 2
   image_tag_publication_read_reference "$image_tag_publication_final" || return
   image_tag_publication_prior_final_id="$image_tag_publication_reference_id"
-  image_tag_publication_prior_captured=1
 }
 
 image_tag_publication_publish() {
-  [ "$image_tag_publication_prior_captured" -eq 1 ] &&
-    [ -n "$image_tag_publication_candidate_id" ] || return 2
   image_tag_publication_attempted=1
   docker image tag \
     "$image_tag_publication_candidate_id" "$image_tag_publication_final" || return
   image_tag_publication_read_reference "$image_tag_publication_final" || return
   [ "$image_tag_publication_reference_id" = \
     "$image_tag_publication_candidate_id" ] || return 2
-  image_tag_publication_published=1
 }
 
 image_tag_publication_commit() {
-  [ "$image_tag_publication_published" -eq 1 ] || return 2
   image_tag_publication_committed=1
 }
 
 image_tag_publication_rollback() {
   [ "$image_tag_publication_attempted" -eq 1 ] &&
-    [ "$image_tag_publication_committed" -eq 0 ] &&
-    [ -n "$image_tag_publication_candidate_id" ] || return 0
+    [ "$image_tag_publication_committed" -eq 0 ] || return 0
 
   image_tag_publication_read_reference "$image_tag_publication_final" || return 2
   image_tag_publication_current_final_id="$image_tag_publication_reference_id"
