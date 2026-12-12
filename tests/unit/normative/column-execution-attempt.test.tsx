@@ -8,6 +8,23 @@ import { executionAttemptRef, providerRef } from "../helpers/public-api-refs";
 describe("Attempt condition captions", () => {
   afterEach(cleanup);
 
+  it("shows an unknown reported code without inventing an explanation", () => {
+    render(<ColumnExecutionAttempt identityColorKey={0} attempt={{
+      executionAttemptRef: executionAttemptRef(`execution_attempt:sha256:${"a".repeat(64)}`),
+      providerRef: providerRef("provider:example"),
+      state: "in_progress", providerCondition: {
+        code: "unrecognized_condition", observedAt: "2026-09-28T10:00:00Z"
+      },
+      startedAt: "2026-09-28T09:00:00Z", updatedAt: "2026-09-28T10:00:00Z"
+    }} />);
+    expect(screen.getByText("unrecognized_condition")).toBeTruthy();
+    expect(screen.queryByText("Condition", { selector: "dt" })).toBeNull();
+    expect(screen.queryByText("Accepted", { selector: "dt" })).toBeNull();
+    expect(screen.getByText("Progress updated", { selector: "dt" })
+      .nextElementSibling?.querySelector("time")?.getAttribute("datetime"))
+      .toBe("2026-09-28T10:00:00Z");
+  });
+
   it.each([null, {
     code: conditionSchema.providerConditions.conditions.held.code,
     observedAt: "2026-09-28T10:00:00Z"

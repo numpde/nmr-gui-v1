@@ -299,6 +299,25 @@ function projectSchemaReferenceSiblings(value) {
   return { allOf: [{ $ref }], ...siblings };
 }
 
+/** Admit API-owned display metadata before any generated output is published. */
+export function validateProviderConditionCatalog(value, validateCode) {
+  const invalid = () => new Error("API provider condition catalog is missing or unsupported.");
+  if (!isRecord(value) || !sameStringSet(Object.keys(value), ["version", "conditions"]) ||
+      value.version !== 1 || !isRecord(value.conditions) ||
+      !sameStringSet(Object.keys(value.conditions), ["retrying", "reconciling", "held"])) {
+    throw invalid();
+  }
+  const codes = new Set();
+  for (const entry of Object.values(value.conditions)) {
+    if (!isRecord(entry) || !sameStringSet(Object.keys(entry), ["code", "message", "next_action"]) ||
+        !validateCode(entry.code) ||
+        typeof entry.message !== "string" || entry.message.trim().length === 0 ||
+        typeof entry.next_action !== "string" || entry.next_action.trim().length === 0 ||
+        codes.has(entry.code)) throw invalid();
+    codes.add(entry.code);
+  }
+}
+
 function readSchemaFacts(name, schema) {
   if (!isRecord(schema)) {
     throw new Error(`OpenAPI snapshot component ${name} must be a schema object.`);

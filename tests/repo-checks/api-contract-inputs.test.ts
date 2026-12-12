@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, expect, it } from "vitest";
 
 import { apiContractFiles } from "../../scripts/api-contract-inputs.mjs";
@@ -102,3 +103,49 @@ it.each(["userSigningV1", "userSigningV2"] as const)(
     expect(artifacts(output)).toEqual({ "retained.ts": "prior client" });
   }
 );
+
+const providerConditionCatalogFixture = () => ({ version: 1, conditions: Object.fromEntries(
+  ["retrying", "reconciling", "held"].map((name) => [name, {
+    code: `test_${name}`, message: `Explanation ${name}`, next_action: `Action ${name}`
+  }])
+) });
+
+it("projects changed provider explanations from the selected contract", () => {
+  const { root, output } = contractDirectory();
+  const path = join(root, apiContractFiles.public);
+  const document = JSON.parse(readFileSync(path, "utf8"));
+  document.components.schemas.ExecutionAttemptConditionCode["x-nmr-provider-conditions"] = providerConditionCatalogFixture();
+  writeFileSync(path, JSON.stringify(document));
+  const result = generate(root, output);
+  expect(result.status, result.stderr).toBe(0);
+  const projected = spawnSync(process.execPath, ["--input-type=module", "--eval",
+    'const { schema } = await import(process.argv[1]); process.stdout.write(JSON.stringify(schema.providerConditions));',
+    pathToFileURL(join(output, "schema-ExecutionAttemptConditionCode.ts")).href
+  ], { encoding: "utf8", timeout: 10_000 });
+  expect(projected.status, projected.stderr).toBe(0);
+  expect(JSON.parse(projected.stdout)).toEqual(providerConditionCatalogFixture());
+});
+
+it.each([
+  undefined,
+    { ...providerConditionCatalogFixture(), version: 2 },
+    { version: 1, conditions: { ...providerConditionCatalogFixture().conditions, held: { code: "INVALID CODE", message: "Explanation", next_action: "Action" } } },
+    { version: 1, conditions: { ...providerConditionCatalogFixture().conditions, held: { code: "test_held", message: "Explanation", next_action: 12 } } },
+    { ...providerConditionCatalogFixture(), inferred_policy: true },
+    { version: 1, conditions: {} },
+    { version: 1, conditions: { ...providerConditionCatalogFixture().conditions, extra: {} } },
+    { version: 1, conditions: { ...providerConditionCatalogFixture().conditions, held: { code: "test_held", message: " ", next_action: "Action" } } },
+    { version: 1, conditions: { ...providerConditionCatalogFixture().conditions, held: { code: "test_retrying", message: "Explanation", next_action: "Action" } } },
+    { version: 1, conditions: { ...providerConditionCatalogFixture().conditions, held: { code: "test_held", message: "Explanation", next_action: "Action", retry: true } } }
+])("rejects invalid provider catalogs before changing generated files: %j", value => {
+  const { root, output } = contractDirectory();
+  writeFileSync(join(output, "retained.ts"), "prior client");
+  const path = join(root, apiContractFiles.public);
+  const document = JSON.parse(readFileSync(path, "utf8"));
+  document.components.schemas.ExecutionAttemptConditionCode["x-nmr-provider-conditions"] = value;
+  writeFileSync(path, JSON.stringify(document));
+  const result = generate(root, output);
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain("API provider condition catalog");
+  expect(artifacts(output)).toEqual({ "retained.ts": "prior client" });
+});

@@ -9,7 +9,8 @@ import openapiTS, { astToString } from "openapi-typescript";
 
 import {
   buildApiContractModel,
-  projectOpenApiForTypeGeneration
+  projectOpenApiForTypeGeneration,
+  validateProviderConditionCatalog
 } from "./api-contract-model.mjs";
 import { readApiContract } from "./api-contract-inputs.mjs";
 import { buildUserSigningContractModel } from "./user-signing-contract-model.mjs";
@@ -117,6 +118,12 @@ for (const schemaId of schemaIds) {
     outputs.set(`schema-${schemaName}.ts`, renderSchemaFacts(facts));
   }
 }
+
+// Use the compiled validator without changing standalone generation order.
+validateProviderConditionCatalog(
+  model.schemaFacts.ExecutionAttemptConditionCode?.providerConditions,
+  publicAjv.getSchema("urn:nmr-gui:generated:ExecutionAttemptConditionCode")
+);
 
 if (checkOnly) {
   const stale = [];

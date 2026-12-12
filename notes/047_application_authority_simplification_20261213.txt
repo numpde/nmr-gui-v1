@@ -25,3 +25,26 @@ Full application typechecking and 44 focused ledger, request-runtime, evidence
 and secret-redaction tests passed. Independent source and exact-diff review
 confirmed no history persistence/wire contract or entry.owner consumer. The
 existing owner-rejection, immutable-history and ordering behavior remains.
+
+Generated provider condition catalog
+-----------------------------------
+Move catalog admission from browser module initialization to the existing
+contract generator. The API annotation is an external build input. Preserve
+version, exact membership/entry shape, nonblank prose, code validity and code
+uniqueness checks there, using the existing Ajv schema validator. The browser
+now derives frozen explanations from generated typed facts. Remove its unused
+arbitrary-catalog constructor and move its rejection cases to the actual
+writer boundary, proving prior output files survive invalid input.
+
+An early validator lookup changed Ajv compilation ordinals, and the freshness
+check rejected the resulting output differences. Validation now uses the
+already compiled validator after in-memory generation and before any output
+inspection or mutation. No generated artifacts need changing. The projection
+proof imports an actual generated TypeScript module rather than matching its
+source spelling. Unknown wire codes retain their existing display fallback.
+
+Full typechecking and 32 focused Attempt/display tests passed. All 19 generator
+input cases passed, including changed metadata projection and all prior catalog
+rejections with output preservation. The maintained repository lane also passed
+111 Python policy cases and its host/Compose checks. Independent exact-diff
+review confirmed the original constraints and publication boundary remain.
