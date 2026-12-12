@@ -477,3 +477,85 @@ existing review lifetime. Temporary guards, text sizing, viewport changes and
 resolved diagnostics were retired; the original browser, selected Job and
 scientific captures remain. The existing run summary also records deployment,
 validation limits, current scoped scores and the pending lifecycle choice.
+
+Readback feedback ownership — 2026-12-12
+--------------------------------------
+The user deprioritized reference-popover refinements. Continue with meaningful
+interaction/state failures; the lifecycle choice above is not a release gate.
+
+A fail-closed review intercepted one description PATCH before dispatch, then let
+the real Jobs read through. Unconfirmed Save correctly preserved the draft and
+blocked another Save. After the accepted read, Save became available but the
+readback message disappeared. Evidence: round-01/job-save-readback-before.json.
+The earlier job-save-unknown-before.json used Refresh job details rather than the
+instructed Refresh Jobs; its recovery timeout is not evidence of a product bug.
+Cleanup restored the original draft/selection and removed the local write guard.
+
+The responsible boundary is UI projection, not mutation/recovery ownership.
+Job description's hook discarded observed feedback; its visible text also lived
+inside the recovery-button branch, while its associated status was CSS-clipped.
+Provider selection independently collapsed observed into ready and discarded its
+message. Upload description already retains visible observed feedback. Definitive
+failures intentionally use notifications; busy states use their existing controls.
+
+Completion contract: preserve the controllers' read admission, certainty and
+draft/identity ownership; classify each semantic presentation state explicitly;
+deliver readback feedback visibly and accessibly independently of recovery
+controls; retain exact observed membership and explicit-only mutation actions.
+TypeScript exhaustiveness guards require future outcomes to receive a presentation
+decision. No universal operation framework or mirrored runtime inventory is added.
+
+The browser contract follows actual reconciliation functions through panel models
+to real columns for same/different observations, including Upload as an adjacent
+working consumer. It checks draft/reset/restore and provider references, failed
+provider reads, status association, clipping, contrast in both themes, and absence
+of mutation callbacks. A negative control reinstates the original hidden-label
+CSS and must fail. This is UI/transition evidence, not HTTP-delivery or human
+assistive-technology evidence. Default browser CI includes the new contract.
+
+Independent scope and actual-diff reviews found no read/edit/admission regression.
+The recovery reviewer retains C2 at 6/10: same-value Job/Provider messages describe
+the current value without explicitly restating the earlier write's uncertainty.
+The user has been asked about a concrete wording clarification; it is not silently
+introduced. Changing resources still clears observed Job feedback under the
+existing policy; that policy was not established as a bug in this investigation.
+Empty status nodes remain mounted and clipped; populated messages are visible.
+A layout-effect assertion checks that empty feedback creates no blank grid row.
+
+The user subsequently approved explicit uncertainty wording using iE, with no
+apostrophes or semicolons. Job and Provider observations now say which value was
+read and that the earlier save remains unconfirmed, for both matching and
+differing values. The known-confirmed Job branch does not invent uncertainty.
+An isolated reader found that the retained instruction to review the current
+description could mean either the read value or the unsent editor draft. Removing
+that ambiguous instruction leaves the two established facts. A fresh reader of
+the final text distinguished matching values from proof of the save, and found
+that the second sentence explicitly rules out that misreading. This is a reader
+review, not independent human usability or assistive-technology qualification.
+
+Local validation before the final wording change: 3058 unit tests, 439 browser
+checks, 41 depiction checks, 162 JavaScript repository tests and 107 Python policy
+tests pass, along with the native host/Compose preflights. The full unit run first
+hit a startup-test isolation failure, preserved in readback-routing-ci.log. An
+isolated run passed before repair. Startup failure fixtures can return before a
+sibling mocked import settles, so teardown now drains imports before resetting
+mocks and always releases deferred gates in finally. Its focused 24 tests and
+the subsequent full unit run pass. This is a separate reviewed fixture fix,
+e48d04dc, with no change to application startup. The adjacent archive-loading
+fixtures already release their owned gates in finally.
+
+The approved wording passes the focused TypeScript/unit lane, 29 tests. Final
+browser verification checks the exact delivered messages, the character constraint,
+visibility and contrast through both real column projections. Raw logs remain
+under .make/local-ci-20261211 with the readback-routing and readback-copy prefixes.
+
+After the approved wording change, the returning recovery reviewer rates scoped
+C2 at 8/10. Preserve the preceding 6/10 assessment. The deductions distinguish
+rendered fixture/model evidence from signed/live HTTP and human evaluation.
+The final contract also requires explicit uncertainty language for matching and
+differing readbacks, without pinning the whole sentence, and rejects straight
+and both curly apostrophe forms plus semicolons. That wording guard is a regression
+tripwire, not a machine proof of comprehension. Source-aware review confirms that
+the copy makes no causal claim about which save produced the observed value.
+Final approved-copy verification passes in both browsers, 2 contract tests, with
+all 41 native depiction checks. No further production changes followed that run.

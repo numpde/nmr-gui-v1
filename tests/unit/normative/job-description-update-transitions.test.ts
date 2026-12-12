@@ -71,12 +71,10 @@ describe("Job-description update workflow", () => {
       retry,
       TARGET,
       ATTEMPT.description
-    )).toEqual({
+    )).toMatchObject({
       status: "observed",
       attemptedDescription: ATTEMPT.description,
-      jobRef: ATTEMPT.jobRef,
-      message:
-        "The requested description is now current."
+      jobRef: ATTEMPT.jobRef
     });
 
     const otherDescription = requireJobDescription(
@@ -87,7 +85,8 @@ describe("Job-description update workflow", () => {
       retry,
       TARGET,
       otherDescription
-    )).toMatchObject({ status: "observed", message: expect.stringContaining("earlier request's outcome is still unknown") });
+    )).toMatchObject({ status: "observed", jobRef: ATTEMPT.jobRef,
+      attemptedDescription: ATTEMPT.description });
     expect(observeJobDescriptionUpdate({
       status: "saved",
       jobRef: ATTEMPT.jobRef,

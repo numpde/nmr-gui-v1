@@ -42,6 +42,19 @@ for (const browserType of workspaceBrowsers) {
               assert.equal(await page.getByRole("button", { name: interruptionLabel, exact: true }).isVisible(), true);
             }
           }
+          // An empty live region must not leave a blank grid row. Verify the
+          // layout effect rather than requiring one particular hiding class.
+          const statuses = page.locator('[role="status"]');
+          for (const status of await statuses.all()) {
+            if ((await status.textContent()).trim() !== "") continue;
+            try {
+              await assertStableLayout(anchors, () => status.evaluate(element => {
+                element.style.display = "none";
+              }), `${kind} empty feedback`);
+            } finally {
+              await status.evaluate(element => element.style.removeProperty("display"));
+            }
+          }
           // Recreate the reported defect without changing production source:
           // move the real cancellation control onto a new editor row.
           await show("preparing");

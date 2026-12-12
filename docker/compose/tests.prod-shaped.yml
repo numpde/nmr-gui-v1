@@ -86,6 +86,7 @@ services:
       - tests/e2e/resource-refresh.test.mjs
       - tests/e2e/credential-invitation.test.mjs
       - tests/e2e/description-editor-layout.test.mjs
+      - tests/e2e/mutation-readback-feedback.test.mjs
       - tests/e2e/column-workspace-layout.test.mjs
       - tests/e2e/layout-containment.test.mjs
       - tests/e2e/tray-overlap.test.mjs

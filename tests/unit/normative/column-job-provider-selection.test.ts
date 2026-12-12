@@ -29,7 +29,7 @@ const ADVERTISED: AnalysisProviderListItem = {
 const UNADVERTISED = providerRef("provider:retained");
 
 describe("columnJobProviderSelection", () => {
-  it.each(["success", "failure"] as const)("shows the actual recovery read as busy until %s settles", (outcome) => {
+  it.each(["same", "different", "failure"] as const)("keeps recovery feedback and exact membership after a %s read", (outcome) => {
     const controller = createJobProviderSelectionController({
       workflow: {
         status: "unconfirmed", scope: SCOPE, intendedProviderRefs: [ADVERTISED.providerRef],
@@ -45,14 +45,19 @@ describe("columnJobProviderSelection", () => {
     const reading = controller.beginRead(SCOPE)!;
     expect(project().state).toMatchObject({ kind: "unknown", loading: true });
     expect(controller.beginRead(SCOPE)).toBeUndefined();
-    controller.recordRead(reading, outcome === "success"
-      ? { status: "success", httpStatus: 200, response: { providerRefs: [ADVERTISED.providerRef] } }
+    const currentProviderRefs = outcome === "same" ? [ADVERTISED.providerRef] : [UNADVERTISED];
+    controller.recordRead(reading, outcome !== "failure"
+      ? { status: "success", httpStatus: 200, response: { providerRefs: currentProviderRefs } }
       : { message: "Recovery read failed." });
     const settled = project();
-    if (outcome === "success") {
-      expect(settled.state).toMatchObject({ kind: "ready", selectedProviders: [{
-        providerRef: ADVERTISED.providerRef, label: ADVERTISED.displayName
-      }] });
+    if (outcome !== "failure") {
+      expect(settled.state).toMatchObject({ kind: "observed", editDisabled: false });
+      if (settled.state.kind !== "observed") throw new Error("Missing readback feedback.");
+      expect(settled.state.selectedProviders.map(item => item.providerRef)).toEqual(currentProviderRefs);
+      const panel = jobProviderSelectionPanelModel({ state: controller.read(),
+        selection: { currentJobScope: SCOPE }, availableProviders: [ADVERTISED], mutationDisabledReason: undefined });
+      if (panel.kind !== "visible" || panel.editor.kind !== "observed") throw new Error("Missing observed panel.");
+      expect(settled.state.message).toBe(panel.editor.message);
     } else {
       expect(settled.state.kind).toBe("unconfirmed");
       expect(settled.recovery).toMatchObject({ canReconcile: true, latestReadFailure: "Recovery read failed." });

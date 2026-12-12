@@ -297,7 +297,7 @@ export function jobProviderSelectionPanelModel(
       case "observed":
         editor = freeze({
           kind: "observed",
-          message: `Current selection ${jobProviderSelectionComparison(workflow) === "matches-intended" ? "matches the requested update" : "differs from the requested update"}.`,
+          message: `The provider selection we read ${jobProviderSelectionComparison(workflow) === "matches-intended" ? "matches" : "differs from"} what you tried to save. We still do not know whether that save succeeded.`,
           editDisabled: input.mutationDisabledReason !== undefined || recovery !== null
         });
         break;
@@ -305,6 +305,8 @@ export function jobProviderSelectionPanelModel(
       case "unconfirmed":
       case "idle":
         break;
+      default:
+        workflow satisfies never;
     }
   }
 

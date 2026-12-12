@@ -52,11 +52,31 @@ export function useSelectedJobDescriptionEditor(
       notTracked !== null ||
       !changed ||
       unconfirmed !== null,
-    statusMessage: recovery === null ? "" : jobDescriptionRecoveryMessage(recovery.kind),
+    statusMessage: descriptionUpdateFeedback(update),
     recovery,
     changeDraft: editor.changeDraft,
     resetDraft: editor.resetDraft,
     restoreAttempted: update.kind === "observed" && update.attemptedDescription !== draft
       ? () => editor.changeDraft(update.attemptedDescription) : null
   };
+}
+
+/** Readback feedback is independent of recovery controls and Save admission. */
+function descriptionUpdateFeedback(update: SelectedJobDescriptionUpdateView): string {
+  switch (update.kind) {
+    case "observed":
+      return update.message;
+    case "unconfirmed":
+    case "not-tracked":
+      return jobDescriptionRecoveryMessage(update.kind);
+    // Progress belongs to the busy control; definitive outcomes are notified
+    // by the coordinator. A subsequent read is not a definitive write outcome.
+    case "none":
+    case "preparing":
+    case "running":
+    case "saved":
+    case "input-invalid":
+    case "update-failed":
+      return "";
+  }
 }

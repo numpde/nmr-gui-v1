@@ -116,8 +116,8 @@ export function observeJobDescriptionUpdate(
       attemptedDescription: state.description,
       jobRef,
       message: state.description === description
-        ? "The requested description is now current."
-        : "The current description differs from the requested update. The earlier request's outcome is still unknown. Review the current value before saving again."
+        ? "The description we read matches what you tried to save. We still do not know whether that save succeeded."
+        : "The description we read differs from what you tried to save. We still do not know whether that save succeeded."
     };
   }
   if (state.description === description) return state;

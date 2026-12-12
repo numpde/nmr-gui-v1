@@ -492,8 +492,10 @@ function SelectedJobDetails({
         onClick={actions.onCancelDescriptionPreparation}
       /> : null}
       {update.kind === "running" ? <ColumnStateIndicator kind="loading" label="Saving description." /> : null}
-      <span className="column-workspace__state-label" role="status">{descriptionEditor.statusMessage}</span>
-      <ColumnJobDescriptionRecovery recovery={descriptionEditor.recovery} statusMessage={descriptionEditor.statusMessage} actions={actions} />
+      <div role="status" className={descriptionEditor.statusMessage === "" ? "column-workspace__state-label" : undefined}>
+        {descriptionEditor.statusMessage}
+      </div>
+      <ColumnJobDescriptionRecovery recovery={descriptionEditor.recovery} actions={actions} />
     </DetailCardContent></DetailCard>;
   }
   const newFromSelectedDisabled = newFromSelected.disabled ||
@@ -575,15 +577,14 @@ function ColumnJobDescriptionEditor({
       statusId="column-job-description-status" onSave={actions.onSaveDescription}
       onCancelPreparation={selected.descriptionUpdate.kind === "preparing"
         ? actions.onCancelDescriptionPreparation : undefined}>
-      <span
+      <div
         id="column-job-description-status"
-        className="column-workspace__state-label"
-        aria-live="polite"
+        className={editor.statusMessage === "" ? "column-workspace__state-label" : undefined}
+        role="status"
         aria-atomic="true"
-      >{editor.statusMessage}</span>
+      >{editor.statusMessage}</div>
       <ColumnJobDescriptionRecovery
         recovery={editor.recovery}
-        statusMessage={editor.statusMessage}
         actions={actions}
       />
     </JobDescriptionEditor>
@@ -603,6 +604,7 @@ function JobProviderSelection({
 }>) {
   if (!selection.visible) return null;
   const state = selection.state;
+  const editable = state.kind === "ready" || state.kind === "observed";
 
   const loading = state.kind === "unknown" && state.loading;
   return (
@@ -633,17 +635,20 @@ function JobProviderSelection({
         </div>
         {state.kind === "unknown" && state.failureMessage !== null
           ? <p role="alert">Could not load provider selection. {state.failureMessage}</p> : null}
+        <div role="status" className={state.kind === "observed" ? undefined : "column-workspace__state-label"}>
+          {state.kind === "observed" ? state.message : ""}
+        </div>
         <ColumnSelectionActions label="provider selection"
-          disabledReason={state.kind === "ready" || state.kind === "editing" ? selection.mutationDisabledReason : undefined}
+          disabledReason={editable || state.kind === "editing" ? selection.mutationDisabledReason : undefined}
           mode={state.kind === "unknown" || state.kind === "unconfirmed" ? "load"
-            : state.kind === "ready" ? "edit" : "save"}
+            : editable ? "edit" : "save"}
           busy={state.kind === "saving" ||
             ((state.kind === "unknown" || state.kind === "unconfirmed") && loading)}
           disabled={state.kind === "unknown" || state.kind === "unconfirmed" ? loading
-            : state.kind === "ready" ? state.editDisabled
+            : editable ? state.editDisabled
             : state.kind === "editing" ? state.saveDisabled : false}
           onAction={state.kind === "unknown" || state.kind === "unconfirmed" ? actions.onRead
-            : state.kind === "ready" ? actions.onBeginEdit : editActions.onApplyEdit}
+            : editable ? actions.onBeginEdit : editActions.onApplyEdit}
           onCancel={editActions.onDiscardEdit} />
       </DetailCardContent>
     </DetailCard>
@@ -715,14 +720,12 @@ function JobDescriptionRecovery({
   );
 }
 
-function ColumnJobDescriptionRecovery({ recovery, statusMessage, actions }: Readonly<{
+function ColumnJobDescriptionRecovery({ recovery, actions }: Readonly<{
   recovery: SelectedJobDescriptionEditor["recovery"];
-  statusMessage: string;
   actions: SelectedJobDetailsPanelActions;
 }>) {
   if (recovery === null) return null;
   return <div className="column-workspace__actions">
-    <span aria-hidden="true">{statusMessage}</span>
     <JobRecoveryActions recovery={recovery} actions={actions} />
   </div>;
 }

@@ -25,6 +25,7 @@ export type ColumnJobProviderSelection = Readonly<{
   state:
     | Readonly<{ kind: "unknown"; failureMessage: string | null; loading: boolean; selectedProviders?: readonly ProviderSelectionDisplayItem[] }>
     | Readonly<{ kind: "ready"; selectedProviders: readonly ProviderSelectionDisplayItem[]; editDisabled: boolean }>
+    | Readonly<{ kind: "observed"; selectedProviders: readonly ProviderSelectionDisplayItem[]; editDisabled: boolean; message: string }>
     | Readonly<{ kind: "editing"; selectedProviders: readonly ProviderSelectionDisplayItem[]; saveDisabled: boolean }>
     | Readonly<{ kind: "saving"; selectedProviders: readonly ProviderSelectionDisplayItem[] }>
     | Readonly<{ kind: "unconfirmed" }>;
@@ -86,29 +87,6 @@ export function columnJobProviderSelection(
       state: { kind: "unconfirmed" }
     };
   }
-  if (editor.kind === "preparing" || editor.kind === "running") {
-    return {
-      ...presentation,
-      state: {
-        kind: "saving",
-        selectedProviders
-      }
-    };
-  }
-  if (
-    editor.kind === "draft" || editor.kind === "preview" ||
-    editor.kind === "preparation-failed"
-  ) {
-    return {
-      ...presentation,
-      state: {
-        kind: "editing",
-        selectedProviders,
-        saveDisabled: !directoryComplete || model.mutationDisabledReason !== undefined ||
-          (editor.kind === "draft" && editor.reviewDisabled)
-      }
-    };
-  }
   if (model.readAction.state === "busy" || model.failureMessage !== null) {
     return {
       ...presentation,
@@ -130,22 +108,37 @@ export function columnJobProviderSelection(
       }
     };
   }
-  const editDisabled = editor.kind === "edit"
-    ? editor.disabled
-    : editor.kind === "rejected" || editor.kind === "observed"
-      ? editor.editDisabled
-      : true;
-  return {
-    ...presentation,
-    state: {
-      kind: "ready",
-      selectedProviders,
-      editDisabled: editDisabled || !beginEditAllowed ||
-        (providerDirectory.kind === "other-analysis"
-          ? !providerDirectory.jobAnalysisSelectable
-          : !directoryComplete)
-    }
-  };
+  const editingBlocked = !beginEditAllowed ||
+    (providerDirectory.kind === "other-analysis"
+      ? !providerDirectory.jobAnalysisSelectable : !directoryComplete);
+  // Classify every semantic editor outcome. Observing current membership does
+  // not turn an uncertain mutation into a confirmed write.
+  switch (editor.kind) {
+    case "preparing":
+    case "running":
+      return { ...presentation, state: { kind: "saving", selectedProviders } };
+    case "draft":
+    case "preview":
+    case "preparation-failed": // Definitive failure is delivered by notification.
+      return { ...presentation, state: {
+        kind: "editing", selectedProviders,
+        saveDisabled: !directoryComplete || model.mutationDisabledReason !== undefined ||
+          (editor.kind === "draft" && editor.reviewDisabled)
+      } };
+    case "observed":
+      return { ...presentation, state: {
+        kind: "observed", selectedProviders, message: editor.message,
+        editDisabled: editingBlocked || editor.editDisabled
+      } };
+    case "edit":
+    case "rejected": // Definitive rejection is delivered by notification.
+    case "hidden":
+      return { ...presentation, state: {
+        kind: "ready", selectedProviders,
+        editDisabled: editingBlocked || (editor.kind === "edit" ? editor.disabled
+          : editor.kind === "rejected" ? editor.editDisabled : true)
+      } };
+  }
 }
 
 function draftCards(
