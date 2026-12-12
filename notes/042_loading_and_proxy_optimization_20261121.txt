@@ -63,7 +63,7 @@ releasing the image lock and removing its disposable web/dev services. The
 run had reproduced the previously observed saved-credential failures; focused
 before-image controls and remaining startup checks are still required.
 
-On nmr-app only, BuildKit prune --all --filter until=1h reclaimed 18.79 GB.
+On the selected local engine only, BuildKit prune --all --filter until=1h reclaimed 18.79 GB.
 Native system df changed build cache from 683 records / 27.9 GB to 260 records /
 9.1 GB. Recent working cache remains. GUI's maintained retirement preview found
 no obsolete publications: the older dependency image still has a stopped
@@ -297,7 +297,7 @@ images and pinned API artifacts remain. Source changes and validation results ar
 kept in this one work log; scratch scripts, captures and logs are removed after
 the final audit.
 
-This continuation's final unused-cache prune (nmr-app, older than one hour)
+This continuation's final unused-cache prune (local engine, older than one hour)
 reclaimed 508.8 MB, separate from the earlier 18.79 GB cleanup. Final build-cache
 usage is 8.998 GB; recent working cache and pinned/published images are retained.
 The final shared-browser check still proves the same first four GUI/API layers.

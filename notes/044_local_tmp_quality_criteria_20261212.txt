@@ -253,7 +253,7 @@ Observed validation before reassessment:
   the existing noexec fixture AST detector on chmod(0o777), although the runtime
   supervision behaviors pass. Adjust the directory fixture to represent an
   unsafe writable directory without introducing executable-file fixture syntax.
-- Aggregate repo checks also have an unrelated pre-existing .aws root inventory
+- Aggregate repo checks also have an unrelated pre-existing private-state root inventory
   refusal. It was reported separately and omitted only for the focused run.
   No credential directory was inspected or modified.
 - Actual isolated welcome capture failed during page navigation with a closed
@@ -370,7 +370,7 @@ Adjudication of other observations:
   beyond the identified recoverable stages are not implied by local proof.
 
 Native qualification, completed with exit 0 after the fixes:
-  make tests/review-output DOCKER_CONTEXT=nmr-app
+  make tests/review-output DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT"
   cancel: failure status143, 1.816s, ordinary retry10.297s.
   byte limit: ENOSPC at50331648 bytes, failure status2, 7.469s, retry10.104s.
   inode limit: ENOSPC at23 files, failure status2, 6.879s, retry10.233s.
@@ -433,10 +433,10 @@ Final validation:
 - git diff --check passes. Executable/Make consumers have no .make path alias.
 
 The full repository suites used:
-  make tests/repo-checks DOCKER_CONTEXT=nmr-app -o guard-reviewed-top-level
-That explicit omission isolates the pre-existing .aws root inventory blocker.
+  make tests/repo-checks DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT" -o guard-reviewed-top-level
+That explicit omission isolates the pre-existing private-state root inventory blocker.
 A separate unmodified guard-reviewed-top-level invocation still exits2 and names
-.aws. Its contents and permissions were not inspected or modified. Therefore
+that directory. Its contents and permissions were not inspected or modified. Therefore
 this note does not claim an unqualified aggregate CI pass in this checkout.
 
 The complete suite passed before the narrow final ownership-default repair.
@@ -450,7 +450,7 @@ recreated. No pending or failed review state remained after native recovery.
 Explicit user exports remain outside automatic retention. An unresolved native
 or engine owner continues to protect its inputs and reports a concrete retry.
 
-Remaining assessment limits: native fault cases ran on the selected nmr-app
+Remaining assessment limits: native fault cases ran on the selected local
 engine. Concurrency and current-reader availability use real kernel/process and
 filesystem fixtures. Cross-engine certification, hostile same-UID ancestor
 replacement, exhaustive host power-loss behavior and filesystem failure at
@@ -523,10 +523,10 @@ fixed criteria, anchors, scope, source identity and raw proof, with no requested
 scores, earlier verdicts or this grade-bearing note. Findings and current run
 results will be recorded below before acceptance.
 
-The user removed .aws. The unmodified root inventory gate now passes on the
+The unrelated local directory was removed. The root inventory gate now passes on the
 actual host. The default sandbox retains a protected view of the removed entry.
 The current full repository run therefore uses the real host and the unqualified
-make tests/repo-checks DOCKER_CONTEXT=nmr-app command, with no omitted gate.
+make tests/repo-checks DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT" command, with no omitted gate.
 
 Round 5 independent findings and adjudication
 ---------------------------------------------
@@ -709,8 +709,8 @@ Accepted findings and repairs:
 - Python source inventory treated ignored __pycache__ as new implementation.
   Its shared directory reader now excludes that generated Python namespace,
   matching Git exclusion rather than requiring cache deletion before CI.
-- Local .aws state reappeared and blocked the root inventory gate. Adopted
-  ../nmr-provider-tools/.gitignore convention for .aws/. The deny-by-default
+- Private local state reappeared and blocked the root inventory gate. Adopted
+  ../nmr-provider-tools/.gitignore convention for private local state. The deny-by-default
   Docker context already excludes it. Only directory metadata and ignore policy
   were inspected. No credential contents were read, edited or removed.
 
@@ -988,7 +988,7 @@ and receipt recovery boundaries. A same-UID actor deliberately replacing both
 source/receipts remains outside the declared contract. This is not a claim of
 security against the operator. The stated platform validation limits remain.
 
-Native capture qualification, make tests/review-output DOCKER_CONTEXT=nmr-app:
+Native capture qualification, make tests/review-output DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT":
 cancel143 in3.838s, retry0 in13.145s;
 byte ENOSPC50331648, failure2 in8.330s, retry0 in10.343s;
 inode ENOSPC23, failure2 in7.327s, retry0 in10.344s;
@@ -1338,7 +1338,7 @@ Proof and criteria mapping
    changed. Repository shape checks now allow additional required test lanes;
    normalized Compose checks own effective project identity instead of a blanket
    source-text ban on the name key.
-8. Integration: make tests/review-output DOCKER_CONTEXT=nmr-app passed all seven
+8. Integration: make tests/review-output DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT" passed all seven
    fault/death cases plus concurrent welcome/references. Successful fault retries
    took about 9.3-10.5s. Concurrent public captures took 26.318s and retained 30
    files/2,884,488 bytes across both kinds, including old inert lock records
@@ -1389,14 +1389,14 @@ files. The final local CI result follows.
 
 Final integrated validation, 2026-12-12 14:51 UTC
 -------------------------------------------------
-make tests DOCKER_CONTEXT=nmr-app exited0 on the integrated candidate:
+make tests DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT" exited0 on the integrated candidate:
 - 3,068 unit tests across243 files.
 - 173 repository checks across14 files.
 - 111 Python policy/runtime tests.
 - 11 normalized Compose models, nine host cache lifecycle cases, nineteen review
   lifecycle cases and the existing shell/operator/source-admission checks.
 - Seven actual pinned host-tool tests, including a real native identity probe.
-make tests/review-output DOCKER_CONTEXT=nmr-app exited0 with the seven native
+make tests/review-output DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT" exited0 with the seven native
 fault/death cases and concurrent public capture commands described above.
 Ruffer final previews are clean and git diff --check passes. Task-only temporary
 logs and formatter previews were transcribed into this record and removed.
@@ -1408,7 +1408,7 @@ an assertion that every stronger original acceptance claim has been proved.
 Ten-minute follow-up: surviving creator, 2026-12-12 15:01-15:09 UTC
 ==================================================================
 The earlier late-creation caveat was reproduced through public Make commands
-on the real nmr-app engine. A paused Compose creator survived owner SIGKILL.
+on the selected local engine. A paused Compose creator survived owner SIGKILL.
 A normal retry returned0 while that creator remained paused. Releasing it then
 created two stopped containers and one volume after successful recovery.
 A further ordinary capture removed them. This was a concrete failure, not just
@@ -1432,7 +1432,7 @@ These cases cover the actual public command boundary that the earlier private
 fault lane, protected by its enclosing lease, could not establish.
 
 Validation after the correction:
-- make tests/review-output DOCKER_CONTEXT=nmr-app exited0: all seven earlier
+- make tests/review-output DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT" exited0: all seven earlier
   native fault/death cases, concurrent welcome/reference captures and both new
   public-command regressions passed. The two new cases each use two ordinary
   commands, zero prompts, zero manual cleanup and zero remaining resources.

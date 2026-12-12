@@ -12,7 +12,7 @@ This is separate from the existing HTTP Cache-Control policy.
 Official directive contract:
 https://nginx.org/en/docs/http/ngx_http_core_module.html#open_file_cache
 
-Measurement used the local nmr-app engine and the same baseline image, changing
+Measurement used the local Docker engine and the same baseline image, changing
 only the mounted nginx template between cases. Each fresh server was network
 isolated, nonroot, read-only, capability-free, with 256 MiB and 0.5 CPU, matching
 the maintained production-shaped CPU quota. Four independent Python client
@@ -51,11 +51,11 @@ Baseline image: sha256:06885991cc0239570576d52f491220dcf2f8b2780b5dc82053f15505a
 Built image: sha256:a4a4a4b16780f9b2b9d6f0ba3f2ff9a764c7201b9f42a962562bd06914eb1776
 Docker-reported size changed from 23,302,382 to 23,302,474 bytes.
 
-make web/test/runtime DOCKER_CONTEXT=nmr-app passes the rebuilt image's real
+make web/test/runtime DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT" passes the rebuilt image's real
 HTTP checks, including gzip, proxied gzip and gzip;q=0 bodies, missing assets,
 security/cache headers, and matching-ETag empty 304 responses. The first four
 GUI/API browser layers still match. No application or browser-layer inputs,
 packages, worker count or deployed containers changed.
 
-make tests/repo-checks DOCKER_CONTEXT=nmr-app passed 159 TypeScript checks and
+make tests/repo-checks DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT" passed 159 TypeScript checks and
 107 Python tests. The independent audit found no correctness or reporting issue.

@@ -40,14 +40,14 @@ Implemented
   and host-tool preparation. The GUI requires API-owned retired status before
   and after API teardown. The fixture is pinned to API commit baad257e.
 
-Verified on nmr-app: the dependency image build, dependency-version checks,
+Verified on the selected local engine: the dependency image build, dependency-version checks,
 web runtime smoke target, selected policy tests and cleanup fault fixtures.
 The npm build left no project containers, networks, volumes or candidate tag.
 The unit suite completed with 3,077 passing and 15 application assertions
 failing; its owned container was removed. The repository-check suite reported
 six existing GUI policy failures after the cleanup-specific tests passed.
 
-The coordinated signed Job lifecycle was exercised twice on nmr-app with API
+The coordinated signed Job lifecycle was exercised twice on the selected local engine with API
 fixture baad257e. Both runs reached healthy API and gateway services and ran
 the browser and failed. In the second run, the test navigated to /v1a, which
 the current application routes to its deprecated-workspace page, then timed
@@ -79,9 +79,9 @@ Remaining work
 * Makefile allocation enforcement does not cover standalone shell/Python
   entrypoints. Extend the shared rule to those paths or add equivalent
   behavioral enforcement; do not infer safety from the presence of a trap.
-* Earlier manual validation left three nmr-gui-proof image tags on nmr-app and
+* Earlier manual validation left three nmr-gui-proof image tags on the selected local engine and
   scratch checkouts/logs under /tmp. They are not evidence of automatic target
   cleanup. The normal dependency and web images are intended retained outputs.
 * API credential and signing writers still need linux-idmap integration;
-  the peer's Traefik adoption is separate and has been qualified on nmr-app
+  the peer's Traefik adoption is separate and has been qualified on the selected local engine
   and the production engine. No API credential behavior was changed here.

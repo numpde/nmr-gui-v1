@@ -10,8 +10,8 @@ npm script would not solve this: Vitest would still receive tests/unit as well.
 
 Use the existing Make targets with TEST_FILES instead:
 
-make tests/unit DOCKER_CONTEXT=nmr-app TEST_FILES='tests/unit/normative/column-filter.test.tsx tests/unit/normative/workspace.test.tsx'
-make tests/repo-checks DOCKER_CONTEXT=nmr-app TEST_FILES='tests/repo-checks/dropdown-contract.test.ts'
+make tests/unit DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT" TEST_FILES='tests/unit/normative/column-filter.test.tsx tests/unit/normative/workspace.test.tsx'
+make tests/repo-checks DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT" TEST_FILES='tests/repo-checks/dropdown-contract.test.ts'
 
 Omitting TEST_FILES runs the complete suite. The selector narrows only Vitest's
 file filters; the full corresponding TypeScript project still runs first.

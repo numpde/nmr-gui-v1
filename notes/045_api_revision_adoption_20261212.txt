@@ -45,12 +45,12 @@ that probe through this owner. It does not choose a release path or prepare a
 second dependency pool. A focused native-shell fixture verifies release
 entry, endpoint/daemon/receipt forwarding, image selection and paths with spaces.
 
-make tests/signed-job-lifecycle DOCKER_CONTEXT=nmr-app passed: one end-to-end
+make tests/signed-job-lifecycle DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT" passed: one end-to-end
 browser test, one pass and zero failures, using the pinned API submodule
 revision e23f9c33ba0193b130b116d19279a38a2d7129f7. The successful rehearsal
 used owned scratch under this checkout's tmp root and removed it on exit.
 No signed-lifecycle containers remain. The earlier failed-import rehearsal
-retained /tmp/tmp.h4vkEj9pt1 under its existing unconfirmed-retirement rule;
+retained its private workspace under the unconfirmed-retirement rule;
 that historical failure is not a passing cleanup result.
 
 Recent tmp precedents, inspected directly

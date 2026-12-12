@@ -89,7 +89,7 @@ GUI/API attribution, so image apply never prunes it implicitly or per component.
 Validation and limits
 ---------------------
 New contract tests first failed because no native planner existed. Offline
-policy/publication tests then passed. A real read-only nmr-app preview exposed
+policy/publication tests then passed. A real read-only local Docker preview exposed
 Docker timestamps containing +03:00, which both peers' initial Z-only parsing
 rejected. Added an offset/nanosecond-ordering regression, observed that failure,
 then fixed both implementations to normalize the instant without losing nanos.
@@ -274,9 +274,9 @@ Configure one absolute operator-owned state directory on the engine host for
 each daemon ID, outside checkouts. It contains a stable lock and atomically
 replaced state.json. The configured directory, daemon ID and designated operator
 account must agree across endpoint aliases and checkouts. Do not derive this
-from the SSH client's home. V1 runs as the designated engine operator (ra for
-local nmr-app, wc for the current VPS deployment); additional accounts use that
-operator's maintained entrypoint or are refused. This is an execution contract,
+from the SSH client's home. V1 runs as the designated engine operator on each
+host; additional accounts use that operator's maintained entrypoint or are
+refused. This is an execution contract,
 not evidence that unrelated Docker clients obey it.
 
 The document needs a format version, daemon ID, and deployment records keyed by

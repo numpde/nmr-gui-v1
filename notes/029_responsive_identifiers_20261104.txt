@@ -71,7 +71,7 @@ with these contracts. Composition tests now query the full accessible reference
 instead of assuming its characters occupy one text node. Conditional-copy
 layout assertions belong to the rendered checks rather than dimensionless jsdom.
 
-Final results (maintained lanes, DOCKER_CONTEXT=nmr-app)
+Final results (maintained lanes, DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT")
 ------------------------------------------------------
 - make tests/unit: typecheck passed; nine identifier regressions, four workspace
   composition cases and nine credential-storage cases passed. Full suite:

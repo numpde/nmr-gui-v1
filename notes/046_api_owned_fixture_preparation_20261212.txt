@@ -131,8 +131,8 @@ It does not automate pin selection or change production deployment.
 
 Implementation log
 ------------------
-User authorized joint implementation with API owner session
-01a2696f-3c1d-78c2-8d88-09ae4759b6cb. GUI owns the caller migration.
+Implementation was coordinated between the API and GUI repository owners.
+The GUI owns the caller migration.
 API owner accepted the three public commands and the full revision input
 FIXTURE_EXPECTED_API_REVISION. Retirement success is exit zero. Nonzero
 means unresolved helpers or failure to establish retirement.

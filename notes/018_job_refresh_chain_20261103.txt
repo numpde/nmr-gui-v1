@@ -40,7 +40,7 @@ Timer scheduling precedes producer dispatch, so synchronous stop/restart cannot
 leave two scheduled ticks. Cleanup remains reusable for React effect replay;
 Workspace separately rejects late semantic events after unmount.
 
-Validation result: make tests/unit DOCKER_CONTEXT=nmr-app typechecks and passes
+Validation result: make tests/unit DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT" typechecks and passes
 all 92 tests in the six changed owner/policy suites. Overall: 3206 passed,
 16 existing failures (7 result depiction/grouping, 4 Upload transfer wording,
 1 Upload deletion wording, 3 Workspace workflows, 1 column composition).
@@ -48,7 +48,7 @@ The initial red run proved startWatch was absent. The final generated sequence
 advances fake time across 256 steps; all I/O is fake and the container has no
 network. No remaining in-scope findings after independent recheck.
 
-make tests/repo-checks DOCKER_CONTEXT=nmr-app completed its lifecycle fixtures
+make tests/repo-checks DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT" completed its lifecycle fixtures
 and generated-contract check, then reported 170 passing and the same 6 existing
 repo-check failures: ProjectUsage presentation/execution boundary and disclosure
 order; startup-guard source roster; create-operation-ref import direction;

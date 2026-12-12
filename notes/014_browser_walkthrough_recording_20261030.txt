@@ -34,24 +34,28 @@ were explicitly requested. No application source changes were needed.
 Files and current continuation point
 -----------------------------------
 
+Artifact paths below are schematic: SCRATCH_DIRECTORY is the base directory
+for recording scratch and EXPORT_DIRECTORY is the chosen export destination. Filenames
+identify the historical artifacts, not their current absolute locations.
+
 Final movie copied to the user's requested destination:
-    /home/example/tmp/walkthrough-input-highlight.mp4
+    $EXPORT_DIRECTORY/walkthrough-input-highlight.mp4
 
 Working movie and recording material:
-    /tmp/nmr-input-highlight/walkthrough-input-highlight.mp4
-    /tmp/nmr-input-highlight/timeline.json
-    /tmp/nmr-input-highlight/000.jpg through 100.jpg
-    /tmp/nmr-input-highlight/frames.ffconcat
-    /tmp/nmr-input-highlight/check-input.jpg
-    /tmp/nmr-input-highlight/check-final.jpg
+    $SCRATCH_DIRECTORY/nmr-input-highlight/walkthrough-input-highlight.mp4
+    $SCRATCH_DIRECTORY/nmr-input-highlight/timeline.json
+    $SCRATCH_DIRECTORY/nmr-input-highlight/000.jpg through 100.jpg
+    $SCRATCH_DIRECTORY/nmr-input-highlight/frames.ffconcat
+    $SCRATCH_DIRECTORY/nmr-input-highlight/check-input.jpg
+    $SCRATCH_DIRECTORY/nmr-input-highlight/check-final.jpg
 
 Local helpers used for this take:
-    /tmp/nmr_walkthrough_cdp.py  -- small synchronous Python CDP connection
-    /tmp/nmr_highlight.py        -- cursor, action and capture helpers
+    $SCRATCH_DIRECTORY/nmr_walkthrough_cdp.py  -- small synchronous Python CDP connection
+    $SCRATCH_DIRECTORY/nmr_highlight.py        -- cursor, action and capture helpers
 
-Older takes are under /tmp/nmr-controlled-walkthrough and
-/tmp/nmr-smooth-walkthrough. Their helpers are not the final implementation.
-In particular, do not resume /tmp/record-nmr-smooth.py: that was the old
+Older takes are under $SCRATCH_DIRECTORY/nmr-controlled-walkthrough and
+$SCRATCH_DIRECTORY/nmr-smooth-walkthrough. Their helpers are not the final implementation.
+In particular, do not resume $SCRATCH_DIRECTORY/record-nmr-smooth.py: that was the old
 whole-walkthrough recorder, was paused, and was subsequently stopped.
 
 At the final live check, Chromium had Workspace and Result tabs. Workspace was
@@ -60,7 +64,7 @@ input temporarily emphasized. Result showed that Job's Magnet result, scrolled
 to the Molecule browser with candidate 6 selected. Treat this as an observation,
 not a durable browser state: discover and inspect the live tabs before acting.
 
-The files under /tmp and injected browser elements are temporary. Reloading a
+The scratch files and injected browser elements are temporary. Reloading a
 page removes its cursor and temporary styling. These helper files are pointers
 for continuation on the same host, not committed tooling. If they are gone,
 reconstruct the small operations described below instead of assuming a repo
@@ -247,8 +251,8 @@ click, shot and timeline. For example, in a short exec cell:
 
 Then stop to inspect the selected state and decide the next capture. This is
 an example for the matching live page, not a command to replay without checking.
-The module writes to /tmp/nmr-input-highlight; clone it with a different ROOT
-for a new take, and leave the accepted take intact.
+The module writes to $SCRATCH_DIRECTORY/nmr-input-highlight. Clone it with a
+different ROOT for a new take, and leave the accepted take intact.
 
 Encoding the movie and checking the final hold
 ----------------------------------------------
@@ -303,9 +307,9 @@ the second shows candidate 6 selected with its structure. The resulting movie
 reported 24 fps and 40.291667 seconds, within one frame of the 40.3-second plan.
 Checking only source screenshots or the gap between timestamps is insufficient.
 
-Copy the finished movie to /home/example/tmp with an informative new filename and
+Copy the finished movie to $EXPORT_DIRECTORY with an informative new filename and
 compare it with the source copy. A new filename also avoids confusion with
 cached playback of an older take. Writing there required a sandbox escalation;
-the user had explicitly requested ~/tmp as the destination. The latest copy
+the user had explicitly requested that export destination. The latest copy
 is walkthrough-input-highlight.mp4; the earlier walkthrough.mp4 and
 walkthrough-5s-hold.mp4 are separate takes.

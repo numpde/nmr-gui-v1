@@ -48,7 +48,7 @@ publication failure and newer reentrant request preservation. Independent audit
 found no remaining in-scope issue. Creation's still-used cancellation grant is
 retained; it belongs to the remaining test-presentation migration described above.
 
-Final make tests/unit DOCKER_CONTEXT=nmr-app typechecks: 3255 passed and the same
+Final make tests/unit DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT" typechecks: 3255 passed and the same
 16 unrelated failures remain. No new failure after the complete cleanup.
 
 Final repository checks completed the cleanup fixtures and generated-contract

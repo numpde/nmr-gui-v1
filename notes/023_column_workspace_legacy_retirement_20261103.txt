@@ -64,7 +64,7 @@ Repo-check baseline: 170 passed / 6 failures, recorded in note 022.
 No API fixture update, push, or deployment is part of this task.
 
 Validation checkpoint
-- make tests/unit DOCKER_CONTEXT=nmr-app: typechecks; 2830 pass, six known
+- make tests/unit DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT": typechecks; 2830 pass, six known
   unrelated failures (current-column composition and five Upload wording tests).
   All migrated root/storage/deletion/StrictMode tests pass.
 - Maintained reference update lane passes all four checks. Fixture-owned framing
@@ -102,13 +102,13 @@ Independent audit found no remaining list behavior regression; its distinct-owne
 cancellation correction and live negative-capability correction were incorporated.
 
 Final repository and browser validation
-- make tests/repo-checks DOCKER_CONTEXT=nmr-app: all maintained shell cleanup
+- make tests/repo-checks DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT": all maintained shell cleanup
   fixtures and generated-contract checks complete; typecheck passes; 170 tests
   pass with exactly the six previously recorded baseline failures. Copy ownership
   is green after the two panel-removal corrections.
-- make tests/browser/startup DOCKER_CONTEXT=nmr-app: production build succeeds;
+- make tests/browser/startup DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT": production build succeeds;
   all four Chromium/Firefox route-startup checks pass.
-- The browser project has no remaining containers on nmr-app after validation.
+- The browser project has no remaining containers on the selected local engine after validation.
 - Source search finds no remaining retired panel imports, configuration flags,
   manual authentication commands, saved-copy-only methods, or embedded Result
   read commands/state/request owner. Shared transport and presentation helpers

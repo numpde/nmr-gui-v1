@@ -70,7 +70,7 @@ and SmilesBrowserTools tooltip ownership. Those files are outside this change.
 The full browser target passed: 113 production/browser cases and 33 Worker and
 depiction cases. This includes pending-request refresh/watch gestures and
 unchanged revalidation in Chromium and Firefox. The target completed its owned
-container cleanup successfully. All lanes used DOCKER_CONTEXT=nmr-app as a Make
+container cleanup successfully. All lanes used DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT" as a Make
 parameter. No deployment was performed.
 
 QA/QC follow-up

@@ -60,7 +60,7 @@ layout defects; no expectations are skipped, marked todo or weakened to pass.
 
 Command
 -------
-make tests/browser DOCKER_CONTEXT=nmr-app BROWSER_TEST_ARGUMENTS='tests/e2e/identifier-alignment.test.mjs tests/e2e/opaque-identifier.test.mjs'
+make tests/browser DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT" BROWSER_TEST_ARGUMENTS='tests/e2e/identifier-alignment.test.mjs tests/e2e/opaque-identifier.test.mjs'
 
 Final verification results follow below.
 

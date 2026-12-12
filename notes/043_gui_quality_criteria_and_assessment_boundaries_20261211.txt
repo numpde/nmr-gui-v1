@@ -267,7 +267,7 @@ A native dirty-source check also retains the exact running dev container and
 HTTP reachability. These Git-dependent checks belong to the host-operator stage,
 not the Python policy container, which has no Git executable.
 
-All four checked-in CI lanes now pass locally on Docker context nmr-app:
+All four checked-in CI lanes now pass locally on the selected local Docker context:
 * make tests: full typechecks, 3,054 unit tests, 162 JavaScript repository checks,
   107 Python policy checks and the host-operator checks, including six new cases.
 * make web/test/runtime: passed.
@@ -348,7 +348,7 @@ one-off probe producers were removed, so they cannot keep generating snapshots.
 Native Make workflows already own test-container and rehearsal teardown. Reusable
 host tools, native lock/stop directories, active API/edge/dev-local services and
 shared Docker state were preserved. No task test containers or extra worktrees
-remained. The native image-cleanup preview on nmr-app had no removal candidates.
+remained. The native image-cleanup preview on the selected local engine had no removal candidates.
 This housekeeping inspected local resources only; no remote resource was changed.
 
 

@@ -42,12 +42,12 @@ centralization did not repair those two owner-level gaps. Both are subsequently
 repaired in note 021. No deployment is included.
 
 Validation: the new pending-directory assertion failed before its owner change.
-Final make tests/unit DOCKER_CONTEXT=nmr-app typechecks and reports 3222 passed,
+Final make tests/unit DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT" typechecks and reports 3222 passed,
 with the same 16 unrelated baseline failures documented in note 018. All 99
 tests across the eight changed suites pass; existing description-draft tests
 also pass. Mixed Upload events participate in the generated no-feedback test.
 Independent recheck found no remaining actionable issues within this slice.
 
-Repository validation: make tests/repo-checks DOCKER_CONTEXT=nmr-app completed
+Repository validation: make tests/repo-checks DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT" completed
 the lifecycle fixtures and generated-contract check; 170 passed and the same
 6 baseline failures listed in note 018 remain. No new repository-check failure.

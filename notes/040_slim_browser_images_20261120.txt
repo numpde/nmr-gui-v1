@@ -32,7 +32,7 @@ Explicitly requested retirement outside that policy requires inspection of the
 exact image, its ownership and every container reference; remove without force.
 Do not prune shared base images or the sibling API's images.
 
-Measured on the local nmr-app engine: browser runner 3,888,088,613 bytes before,
+Measured on the local Docker engine: browser runner 3,888,088,613 bytes before,
 2,877,703,290 after (26.0% smaller, Docker-reported image sizes). The built GUI
 and API runners have identical first OS and Node filesystem layer hashes. All
 three GUI browser engines launch. Reference regeneration passed 12 tests,

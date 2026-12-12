@@ -36,7 +36,7 @@ Validation: tests were added before implementation; the first run proved the
 membership reconciliation primitive absent. All 21 new regressions pass,
 including scope/reimport, unrelated drafts/saves, initial/unseen/paginated Job
 reads, immutable recovery history, exact reentrant cancellation and rendered
-off-page inventory. Final make tests/unit DOCKER_CONTEXT=nmr-app typechecks:
+off-page inventory. Final make tests/unit DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT" typechecks:
 3249 passed, the same 16 unrelated baseline failures remain (note 018).
 Independent final audit found no remaining in-scope findings. No deployment.
 

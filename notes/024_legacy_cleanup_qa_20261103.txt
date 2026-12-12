@@ -37,7 +37,7 @@ stereo-identity grouping test. This corrects the test's precondition, without
 changing product defaults or adding timing allowances.
 
 Maintained browser lane now passes completely:
-make tests/browser DOCKER_CONTEXT=nmr-app
+make tests/browser DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT"
   BROWSER_TEST_ARGUMENTS=tests/e2e/description-editor-layout.test.mjs
 - Chromium/Firefox description-editor layout: 2 passed.
 - Real Worker filtering in Chromium/Firefox/WebKit: 3 passed.
@@ -53,7 +53,7 @@ only six failures or infer its timing cause. Final standalone rerun is pending.
 Repository checks will be rerun against the final test-only changes.
 
 Final unit result
-make tests/unit DOCKER_CONTEXT=nmr-app typechecks: 2821 passed / six persistent
+make tests/unit DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT" typechecks: 2821 passed / six persistent
 baseline failures. All added/current root proofs pass. Upload navigation passes
 on the standalone rerun, but its earlier intermittent timeout remains an observed
 validation limitation; this QA did not establish or fix its timing cause.
@@ -69,7 +69,7 @@ only tests, so production authority and interfaces remain as reviewed. Browser
 state preconditions now match current product behavior; no timeout was increased.
 
 Final repository result
-make tests/repo-checks DOCKER_CONTEXT=nmr-app completes shell cleanup fixtures
+make tests/repo-checks DOCKER_CONTEXT="$LOCAL_DOCKER_CONTEXT" completes shell cleanup fixtures
 and generated-contract checks; typecheck passes; 170 tests pass with the same
 six baseline failures. They concern ProjectUsage's execution import and disclosure
 ordering, the startup-guard roster, create-operation-ref's import direction, the
