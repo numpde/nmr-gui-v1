@@ -1,4 +1,6 @@
 import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
+import { referenceCard } from "./reference-card.mjs";
+import { assertReadableFeedback } from "./readable-feedback.mjs";
 import { lookup } from "node:dns/promises";
 import assert from "node:assert/strict";
 import {
@@ -300,13 +302,13 @@ async function importCredential(page, credentialText) {
 async function selectProjectAndAnalysisKind(page) {
   await page.getByRole("button", { name: /^Show projects for / }).locator("..").click();
   await page.getByRole("button", { name: `Select Project ${PROJECT_REF}`, exact: true }).locator("..").click();
-  await page.getByRole("region", { name: "Analyses", exact: true }).locator("article")
-    .filter({ hasText: ANALYSIS_KIND_REF }).getByRole("button", { name: /^Select / }).locator("..").click();
+  await referenceCard(page.getByRole("region", { name: "Analyses", exact: true }), ANALYSIS_KIND_REF)
+    .getByRole("button", { name: /^Select / }).press("Enter");
 }
 
 async function loadProviderDirectory(page) {
   await page.getByRole("button", { name: "Refresh providers", exact: true }).click();
-  await assertVisible(page.getByRole("region", { name: "Providers", exact: true }).getByLabel(PROVIDER_REF, { exact: true }));
+  await assertVisible(referenceCard(page.getByRole("region", { name: "Providers", exact: true }), PROVIDER_REF));
 }
 
 async function createAndOpenJob(page, { description, specification, loseResponse = false }) {
@@ -346,7 +348,7 @@ async function qualifyCreatedJobReadFailure(page, panel, jobRef) {
     await runAndRequireSuccess(page, "GET", `/v1/jobs/${jobRef}`, () =>
       panel.getByRole("button", { name: "Refresh job details", exact: true }).click());
     await failure.waitFor({ state: "detached" });
-    await assertVisible(panel.getByLabel(jobRef, { exact: true }));
+    await assertVisible(referenceCard(panel, jobRef));
     await page.locator('button[aria-busy="true"]').first().waitFor({ state: "detached" });
     assert.equal(creates, 0, "Recovering a supplementary read must never resubmit creation.");
   } finally { page.off("request", count); }
@@ -383,7 +385,7 @@ async function qualifyLostJobCreate(page, panel, description, specification) {
     assert.equal(receipt.replayed, true);
     assert.equal(receipt.operation_ref, original.operation_ref);
     assert.deepEqual(submissions, [submissions[0], submissions[0]], "Replay must preserve the exact serialized request.");
-    await assertVisible(page.getByRole("region", { name: "Jobs", exact: true }).getByLabel(receipt.job_ref, { exact: true }));
+    await assertVisible(jobOption(page, receipt.job_ref));
     return receipt;
   } finally { page.off("request", capture); }
 }
@@ -391,7 +393,7 @@ async function qualifyLostJobCreate(page, panel, description, specification) {
 async function openJob(page, jobRef) {
   await jobOption(page, jobRef).getByRole("button", { name: /^Select / }).locator("..").click();
   const details = page.getByRole("region", { name: "Job details" });
-  await assertVisible(details.getByLabel(jobRef, { exact: true }));
+  await assertVisible(referenceCard(details, jobRef));
   await assertVisible(details.getByRole("region", { name: "Analysis input", exact: true }));
 }
 
@@ -431,8 +433,8 @@ async function selectProvider(page, jobRef, loseResponse = false) {
   await panel.getByRole("button", { name: "Edit provider selection", exact: true }).waitFor();
   await assertVisible(panel.getByText("No providers selected.", { exact: true }));
   await panel.getByRole("button", { name: "Edit provider selection", exact: true }).click();
-  await page.getByRole("region", { name: "Providers", exact: true }).locator("article")
-    .filter({ has: page.getByLabel(PROVIDER_REF, { exact: true }) }).getByRole("checkbox").check();
+  await referenceCard(page.getByRole("region", { name: "Providers", exact: true }), PROVIDER_REF)
+    .getByRole("checkbox").check();
   if (loseResponse) await qualifyLostProviderSelection(page, panel, jobRef);
   else await panel.getByRole("button", { name: "Save provider selection", exact: true }).click();
   await assertCurrentProviderSelection(panel);
@@ -440,6 +442,8 @@ async function selectProvider(page, jobRef, loseResponse = false) {
 
 async function qualifyLostProviderSelection(page, panel, jobRef) {
   const path = providerSelectionPath(jobRef);
+  const recovery = page.getByRole("region", { name: "Job details", exact: true }).getByRole("article")
+    .filter({ has: page.getByRole("button", { name: "Provider recovery", exact: true }) });
   let putCount = 0;
   const count = request => {
     if (request.method() === "PUT" && request.url() === `${EXPECTED_ORIGIN}${path}`) putCount += 1;
@@ -448,13 +452,15 @@ async function qualifyLostProviderSelection(page, panel, jobRef) {
   try {
     await replaceSuccessResponse(page, `${EXPECTED_ORIGIN}${path}`, "PUT", 200,
       () => panel.getByRole("button", { name: "Save provider selection", exact: true }).click());
-    await assertVisible(panel.getByText("Provider selection unconfirmed", { exact: true }));
+    await assertReadableFeedback(recovery.getByRole("alert"));
     await assertCount(panel.getByRole("button", { name: "Save provider selection", exact: true }), 0);
     await assertCount(panel.getByRole("button", { name: "Edit provider selection", exact: true }), 0);
     await runAndRequireSuccess(page, "GET", path, () =>
       panel.getByRole("button", { name: "Load provider selection", exact: true }).click());
     await assertCurrentProviderSelection(panel);
-    await assertCount(panel.getByText("Provider selection unconfirmed", { exact: true }), 0);
+    await assertCount(recovery, 0);
+    await assertReadableFeedback(panel.getByRole("status"));
+    assert.match(await panel.getByRole("status").innerText(), /\b(?:unknown|unconfirmed|do not know|cannot confirm)\b/i);
     await assertEnabled(panel.getByRole("button", { name: "Edit provider selection", exact: true }));
     assert.equal(putCount, 1, "Provider reconciliation must read back without replaying PUT.");
   } finally { page.off("request", count); }
@@ -639,9 +645,7 @@ async function qualifyFailedExecutionsInColumn(
     assert.deepEqual(stored?.provider_failure, {
       code: execution.code, message: execution.message
     });
-    const card = attemptsColumn.locator(".column-execution-attempt").filter({
-      has: page.getByLabel(execution.executionAttemptRef, { exact: true })
-    });
+    const card = referenceCard(attemptsColumn, execution.executionAttemptRef);
     await assertVisible(card);
     await assertVisible(card.getByText(execution.code, { exact: true }));
     await assertLiteralFailureText(
@@ -870,19 +874,15 @@ function providerSelectionPath(jobRef) {
 }
 
 function jobOption(page, jobRef) {
-  return page.getByRole("region", { name: "Jobs", exact: true }).locator("article").filter({ has: page.getByLabel(jobRef, { exact: true }) });
+  return referenceCard(page.getByRole("region", { name: "Jobs", exact: true }), jobRef);
 }
 
 function executionAttemptItem(page, executionAttemptRef) {
-  return page.getByRole("region", { name: "Attempts", exact: true }).locator(".column-execution-attempt").filter({
-    has: page.getByLabel(executionAttemptRef, { exact: true })
-  });
+  return referenceCard(page.getByRole("region", { name: "Attempts", exact: true }), executionAttemptRef);
 }
 
 function analysisResultItem(page, analysisResultRef) {
-  return page.getByRole("region", { name: "Results", exact: true }).locator(".result-details").filter({
-    has: page.getByLabel(analysisResultRef, { exact: true })
-  });
+  return referenceCard(page.getByRole("region", { name: "Results", exact: true }), analysisResultRef);
 }
 
 async function assertStateFact(item, expectedState) {

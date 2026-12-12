@@ -1577,7 +1577,8 @@ describe("repository shape", () => {
       "        run: make host-tools/prepare",
       "        run: make ${{ matrix.target }}"
     ]);
-    for (const target of ["tests", "web/test/runtime", "tests/browser", "tests/integration-runtime"]) {
+    for (const target of ["tests", "web/test/runtime", "tests/browser", "tests/integration-runtime",
+      "tests/signed-job-lifecycle", "tests/signed-upload-lifecycle"]) {
       expect(workflow).toContain(`          - ${target}\n`);
     }
     expect(workflow).toContain("fail-fast: false");

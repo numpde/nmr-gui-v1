@@ -30,6 +30,8 @@ jobs:
           - web/test/runtime
           - tests/browser
           - tests/integration-runtime
+          - tests/signed-job-lifecycle
+          - tests/signed-upload-lifecycle
 
     steps:
       - name: Check out repository

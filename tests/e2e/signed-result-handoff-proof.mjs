@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { qualifyResultContent } from "./signed-result-content-proof.mjs";
+import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
 
 export async function qualifyResultHandoff({ browser, context, origin, credentialText, jobRef, execution, content }) {
   const reads = observeResultReads(context, origin, jobRef, execution.analysisResultRef);
@@ -49,6 +50,7 @@ async function qualifyUnavailableStorage({ browser, origin, credentialText, jobR
 
 async function openResult(context, origin, credentialText, analysisResultRef) {
   const workspace = await context.newPage();
+  await seedRecentlySeenWelcome(workspace);
   workspace.setDefaultTimeout(10_000);
   await workspace.goto(new URL("/v1b", origin).href);
   await workspace.getByLabel("Use a credential", { exact: true }).fill(credentialText);

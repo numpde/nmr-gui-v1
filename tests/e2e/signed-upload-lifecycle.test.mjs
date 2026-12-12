@@ -1,4 +1,5 @@
 import { seedRecentlySeenWelcome } from "./returning-visitor-fixture.mjs";
+import { referenceCard } from "./reference-card.mjs";
 import { lookup } from "node:dns/promises";
 import assert from "node:assert/strict";
 import { createHash, X509Certificate } from "node:crypto";
@@ -245,8 +246,8 @@ for (const browserType of workspaceBrowsers) {
       const mutations = observeWorkspaceMutations(page.context(), origin);
       const unsavedUploadDescription = `${description} — unsaved upload edit`;
       await uploadDetails.getByLabel("Upload description", { exact: true }).fill(unsavedUploadDescription);
-      const analysis = page.getByRole("region", { name: "Analyses", exact: true })
-        .locator("article").filter({ hasText: "mol_from_1h_peaks" }).getByRole("button", { name: /^Select / });
+      const analysis = referenceCard(page.getByRole("region", { name: "Analyses", exact: true }), "mol_from_1h_peaks")
+        .getByRole("button", { name: /^Select / });
       await activateReadyButtonWithKeyboard(analysis);
       await activateReadyButtonWithKeyboard(jobs.getByRole("button", { name: "Add job", exact: true }));
       const jobDescription = `${description} — saved job`;

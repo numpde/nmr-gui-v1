@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { replaceSuccessResponse } from "./response-loss.mjs";
+import { referenceCard } from "./reference-card.mjs";
 
 export async function qualifyUploadDeletion({ page, origin, jobRef, refs }) {
   const uploads = page.getByRole("region", { name: "Uploads", exact: true });
   const uploadDetails = page.getByRole("region", { name: "Upload details", exact: true });
   const notifications = page.getByRole("region", { name: "Notifications", exact: true });
-  const card = ref => uploads.getByRole("article").filter({ has: page.getByLabel(ref, { exact: true }) });
+  const card = ref => referenceCard(uploads, ref);
   const selectUpload = async ref => {
     await uploads.getByRole("button", { name: `Show Upload ${ref}`, exact: true }).locator("..").click();
     await uploadDetails.getByRole("button", { name: "Delete Upload", exact: true }).waitFor();
