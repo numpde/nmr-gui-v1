@@ -55,6 +55,22 @@ until engine resource retirement is confirmed. Stop the owning runtime before
 removing its supervisor state. Cleanup must preserve active work, unresolved
 recovery inputs and outputs explicitly retained by the user.
 
+The lifecycle owners use the following states. Repeating the owning command
+performs safe recovery. No separate cleanup command is needed.
+
+| Owner | State and transition | Release condition |
+| --- | --- | --- |
+| Host tools | Explicit preparation builds `.host-tools-stage`, validates it, then atomically publishes `host-tools`. Readers hold a shared lease and preparation holds an exclusive lease. | Retired staging is removed on exit or the next admission. A verified cache remains reusable. |
+| Review capture | A kind-specific lease protects `.pending` through capture, transfer and engine retirement. Complete output atomically replaces `latest` or bounded `failed` diagnostics. | Confirmed retirement permits publication and scratch release. Unknown retirement retains inputs for the same command to retry. |
+| Explicit export | The parent directory lease protects one destination-specific stage. Publication refuses an existing destination. | The next export recovers retired staging. Published exports belong to the user and are never removed automatically. |
+| Runtime stop | A directory lease protects request creation until the file lease is held. The request is then published. Accepted teardown has an `incomplete-*` record until exact teardown succeeds. | Ordinary admission removes unlocked request records. Active requests and unresolved teardown remain barriers to startup. |
+| Review source | The isolated container copies app inputs into private temporary storage and runs the capture from those exact hashed bytes. | The launcher releases its snapshot on completion. Container retirement releases remaining private temporary storage after interruption. |
+
+Ownership checks preserve foreign data. If a reserved path belongs to another
+owner, identify that owner and wait for its consumers to stop before moving the
+conflicting state. Then repeat the same command. Do not manufacture an owner
+marker or delete a path to bypass admission.
+
 ## API source
 
 Contract generation and contract-aware checks read files directly from

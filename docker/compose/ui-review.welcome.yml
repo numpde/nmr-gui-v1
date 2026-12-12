@@ -8,7 +8,7 @@ services:
       args:
         NPM_DEPS_IMAGE: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}
         PLAYWRIGHT_IMAGE: ${DOCKER_BASE_IMAGE_PLAYWRIGHT:?missing_DOCKER_BASE_IMAGE_PLAYWRIGHT}
-    entrypoint: [node, app/scripts/capture-welcome.mjs]
+    entrypoint: [node, app/scripts/capture.mjs, "${UI_REVIEW_KIND:?missing_UI_REVIEW_KIND}"]
     command: ["${UI_REVIEW_CAPTURE_NAME:?missing_UI_REVIEW_CAPTURE_NAME}"]
     working_dir: /work
     user: "65532:65532"

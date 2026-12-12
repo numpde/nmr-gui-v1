@@ -107,7 +107,7 @@ def capture_size(capture_directory: Path) -> None:
 
 
 def recorded(command: str, capture_directory: Path, lease: int, environment: dict[str, str]) -> int:
-    """Record one native phase with bounded diagnostics and an inherited lease."""
+    """Record one native phase with bounded diagnostics and cgroup supervision."""
 
     with (capture_directory / f'{command}.log').open('wb') as log_stream:
         return invoke(
@@ -287,13 +287,45 @@ def store_outcome(capture_directory: Path, outcome: CaptureOutcome) -> None:
 def main() -> int:
     kind = os.environ['UI_REVIEW_KIND']
 
-    if not (kind in ('welcome', 'references')):
-        raise ValueError('Review kind must be welcome or references')
+    if not re.fullmatch(r'[a-z][a-z0-9-]*', kind):
+        raise ValueError(f'Invalid review kind: {kind}')
 
-    name = os.environ['UI_REVIEW_CAPTURE_NAME']
+    capture_contract = json.loads((ROOT / 'app/scripts/review-captures.json').read_text())
+
+    if not isinstance(capture_contract, dict) or (kind not in capture_contract):
+        raise ValueError(f'Unknown review kind: {kind}')
+
+    capture_definition = capture_contract[kind]
+
+    if (
+        not isinstance(capture_definition, dict) or
+        not all(
+            (isinstance(capture_definition.get(field), str) and capture_definition[field])
+            for field in ('script', 'defaultName', 'manifest')
+        )
+    ):
+        raise ValueError(f'Invalid review definition: {kind}')
+
+    if not re.fullmatch(r'[A-Za-z0-9_-]+\.mjs', capture_definition['script']):
+        raise ValueError(f'Invalid review script: {kind}')
+
+    name = os.environ.get('UI_REVIEW_CAPTURE_NAME') or capture_definition['defaultName']
 
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', name):
         raise ValueError('Capture name must be 1 to 64 letters, digits, underscores or hyphens')
+
+    manifest_text = capture_definition['manifest'].replace('{name}', name)
+
+    if (
+        not manifest_text.endswith('.json') or
+        not all(
+            re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9_.-]*', part)
+            for part in manifest_text.split('/')
+        )
+    ):
+        raise ValueError('Capture manifest must remain inside its output directory')
+
+    manifest_relative = Path(manifest_text)
 
     root = owned_directory(ROOT / 'tmp/ui-review' / kind, owned_root=ROOT / 'tmp')
     requested = os.environ.get('UI_REVIEW_REQUESTED_DIRECTORY', '')
@@ -306,7 +338,7 @@ def main() -> int:
         pending = root / '.pending'
         latest = root / 'latest'
         failed = root / 'failed'
-        environment = {**os.environ, 'UI_REVIEW_OUTPUT_DIR': str(root)}
+        environment = {**os.environ, 'UI_REVIEW_OUTPUT_DIR': str(root), 'UI_REVIEW_CAPTURE_NAME': name}
         retirement_status = recorded('retire', root, lease, environment)
 
         if not (retirement_status == 0):
@@ -320,7 +352,7 @@ def main() -> int:
         pending.mkdir(mode=0o700)
         (pending / '.owner').write_text(OWNER)
         environment['UI_REVIEW_OUTPUT_DIR'] = str(pending)
-        manifest = pending / (f'{name}-capture.json' if kind == 'welcome' else f'{name}/capture.json')
+        manifest = pending / manifest_relative
 
         outcome = capture_attempt(
             capture_directory=pending,

@@ -6,13 +6,19 @@
 .PHONY: _tests/signed-upload-lifecycle tests/api-source/check tests/signed-invitation-projects
 .PHONY: _tests/signed-invitation-projects tests/image-cleanup
 .PHONY: tests/images/shared-browser-layers _tests/images/shared-browser-layers
-.PHONY: tests/review-output _tests/review-output
+.PHONY: tests/review-output _tests/review-output _tests/review-output/concurrent
 
 tests/review-output: guard-non-root-host-writes guard-npm-deps-build-fingerprint-valid
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/review-output)
+	$(call RUN_WITH_LOCAL_DOCKER_ENDPOINT,_tests/review-output/concurrent)
 
 _tests/review-output:
 	python3 -I -B tests/integration/review_output_native.py
+
+# Public capture commands acquire their own shared dependency lease. Launch this
+# phase after releasing the fault lane lease so both commands can contend for it.
+_tests/review-output/concurrent:
+	python3 -I -B tests/integration/review_output_native.py --concurrent
 
 tests/images/shared-browser-layers:
 	$(call RUN_WITH_LOCAL_DOCKER_ENDPOINT,_tests/images/shared-browser-layers)
@@ -70,7 +76,8 @@ runtime/compose/check:
 		config --format json >"$$rendered_configs/depiction.json"; \
 	$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
 		config --format json >"$$rendered_configs/depiction-update.json"; \
-	UI_REVIEW_BASE_COMMIT=compose-shape $(RUNTIME_OWNER_ENV) $(TESTS_BROWSER_ENV) \
+	UI_REVIEW_BASE_COMMIT=compose-shape UI_REVIEW_KIND=welcome UI_REVIEW_CAPTURE_NAME=compose-shape \
+		$(RUNTIME_OWNER_ENV) $(TESTS_BROWSER_ENV) \
 		$(UI_REVIEW_COMPOSE) config --format json >"$$rendered_configs/ui-review.json"; \
 	for scenario in job upload invitation; do \
 		NMR_SIGNED_JOB_LIFECYCLE_NETWORK=nmr_gui_signed_probe \

@@ -1,9 +1,9 @@
 // Render production card owners; the preview adds only fixture data and sheet layout.
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { createHash } from "node:crypto";
 import { chromium } from "playwright";
-import { createServer } from "vite";
+import { createReviewServer } from "./review-server.mjs";
+import { writeCaptureManifest } from "./capture-manifest.mjs";
 
 const name = process.argv[2];
 if (process.argv.length !== 3 || !/^[a-zA-Z0-9_-]+$/.test(name)) throw new Error("Provide one safe numbered capture name.");
@@ -51,7 +51,7 @@ createRoot(document.getElementById('root')).render(<NotificationScope><main tabI
 </main></NotificationScope>);
 `;
 const css = `main.column-workspace{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;height:auto;gap:24px;padding:24px}main>section{min-width:0}section>h1{font:500 16px/1.5 sans-serif;color:var(--color-text-muted)}`;
-const server = await createServer({ root, cacheDir: "/tmp/vite-reference-cache", server: { host: "127.0.0.1", port: 5177, strictPort: true, fs: { allow: ["/work"] } },
+const server = await createReviewServer({ root, cacheDir: "/tmp/vite-reference-cache",
   plugins: [{ name: "reference-review", resolveId(id) { if (id === "/reference-entry.tsx") return id; }, load(id) { if (id === "/reference-entry.tsx") return entry; }, configureServer(server) {
     server.middlewares.use(async (req, res, next) => {
       if (req.url === "/reference-review") { res.setHeader("Content-Type", "text/html"); res.end(await server.transformIndexHtml(req.url, '<html><head><style>' + css + '</style></head><body><div id="root"></div><script type="module" src="/reference-entry.tsx"></script></body></html>')); }
@@ -114,7 +114,6 @@ try {
     measurements[theme].interaction = { copyExact: true, explicitDismiss: true, focusRestored: true, selectionUnchanged: true, resultNavigationPreserved: true };
   }
   if (errors.length) throw new Error(errors.join("; "));
-  const inputs = ["scripts/capture-references.mjs", "src/ui/DetailCard.tsx", "src/ui/DetailCardHeader.tsx", "src/ui/card-reference.ts", "src/ui/NotificationQueue.tsx", "src/ui/notification-queue.ts", "src/ui/use-notification-queue.ts", "src/ui/notification-queue.css", "src/ui/icon-button.css", "src/ui/CopyValueButton.tsx", "src/ui/OpaqueIdentifier.tsx", "src/ui/detail-card.css", "src/features/workspace/ColumnJobCard.tsx", "src/features/workspace/column-workspace.css", "src/features/result-details/ResultDetails.tsx", "src/features/result-details/result-details.css", "src/styles/base.css", "src/styles/palette.css"];
-  const sourceSha256 = Object.fromEntries(await Promise.all(inputs.map(async path => [path, createHash("sha256").update(await readFile(resolve(root, path))).digest("hex")])));
-  await writeFile(output + "/capture.json", JSON.stringify({ baseCommit: process.env.UI_REVIEW_BASE_COMMIT, renderer: browser.version(), sourceSha256, fixtures: "Production card owners with synthetic data. Only sheet layout and the pinned renderer UI font are configured by this preview.", measurements }, null, 2) + "\n");
+  const sourceSha256 = JSON.parse(await readFile(process.env.UI_REVIEW_SOURCE_MANIFEST, "utf8"));
+  await writeCaptureManifest({ baseCommit: process.env.UI_REVIEW_BASE_COMMIT, renderer: browser.version(), sourceSha256, watchedDirectoryCount: Object.keys(server.watcher.getWatched()).length, fixtures: "Production card owners with synthetic data. Only sheet layout and the pinned renderer UI font are configured by this preview.", measurements });
 } finally { if (browser) await browser.close(); await server.close(); }

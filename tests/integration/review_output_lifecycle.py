@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import hashlib
+import json
 import importlib.util
 import io
 from pathlib import Path
@@ -43,9 +44,10 @@ output.mkdir(exist_ok=True)
 active.write_text(str(output))
 name = sys.argv[-1]
 kind = os.environ['UI_REVIEW_KIND']
-folder = output / name if kind == 'references' else output
-folder.mkdir(exist_ok=True)
-manifest = folder / ('capture.json' if kind == 'references' else name + '-capture.json')
+definition = json.loads((root / 'app/scripts/review-captures.json').read_text())[kind]
+manifest = output / definition['manifest'].format(name=name)
+folder = manifest.parent
+folder.mkdir(parents=True, exist_ok=True)
 manifest.write_text(json.dumps({'fixture': True, 'name': name}))
 (folder / (name + '.png')).write_bytes(b'fixture image')
 if (root / 'verbose').exists():
@@ -74,6 +76,9 @@ class ReviewOutputLifecycleTests(unittest.TestCase):
 
         for name in ('review-output.py', 'local_state.py'):
             shutil.copyfile(ROOT / 'docker/operations' / name, operations / name)
+
+        (self.root / 'app/scripts').mkdir(parents=True)
+        shutil.copyfile(ROOT / 'app/scripts/review-captures.json', self.root / 'app/scripts/review-captures.json')
 
         (self.root / 'renderer.py').write_text(RENDERER)
 
@@ -138,6 +143,42 @@ class ReviewOutputLifecycleTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assert_settled(kind='references')
         self.assertTrue((self.root / 'tmp/ui-review/references/latest/round-01/capture.json').is_file())
+
+    def test_invalid_manifest_grammar_never_starts_native_work(self):
+        for manifest in (
+            '../escape.json',
+            '/outside.json',
+            'x//result.json',
+            'x/./result.json',
+            '{unknown}.json',
+            'x:result.json',
+        ):
+            with self.subTest(manifest=manifest):
+                contract_path = self.root / 'app/scripts/review-captures.json'
+                contract = json.loads(contract_path.read_text())
+                contract['welcome']['manifest'] = manifest
+
+                contract_path.write_text(json.dumps(contract))
+                result = self.review()
+
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn('Capture manifest must remain inside its output directory', result.stderr)
+                self.assertFalse((self.root / 'tmp').exists())
+
+    def test_changed_capture_definition_controls_default_and_manifest_without_owner_edits(self):
+        contract_path = self.root / 'app/scripts/review-captures.json'
+        contract = json.loads(contract_path.read_text())
+        contract['references']['defaultName'] = 'contract-default'
+        contract['references']['manifest'] = 'evidence/{name}-summary.json'
+
+        contract_path.write_text(json.dumps(contract))
+        result = self.review(kind='references')
+
+        self.assertEqual(0, result.returncode, result.stderr)
+
+        self.assertTrue(
+            (self.root / 'tmp/ui-review/references/latest/evidence/contract-default-summary.json').is_file()
+        )
 
     def test_failure_preserves_latest_and_success_clears_failed_capture(self):
         self.assertEqual(0, self.review('UI_REVIEW_NAME=good').returncode)

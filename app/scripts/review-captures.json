@@ -1,0 +1,12 @@
+{
+  "welcome": {
+    "script": "capture-welcome.mjs",
+    "defaultName": "welcome",
+    "manifest": "{name}-capture.json"
+  },
+  "references": {
+    "script": "capture-references.mjs",
+    "defaultName": "round-01",
+    "manifest": "{name}/capture.json"
+  }
+}

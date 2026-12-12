@@ -1040,3 +1040,75 @@ and durability, completed cleanup, then zero-format-diff previews. Advisory
 findings were inspected, not blanket-suppressed or mistaken for runtime proof.
 Domain names in the native lifetime owner were clarified. No runtime policy was
 copied from a sibling repo solely to silence findings.
+
+Local commit record and current acceptance boundary
+--------------------------------------------------
+9d69cb6b commits the native lifetime repair, CI delegation/teardown, behavioral
+CI policy checks, relevant README prerequisite text and this running log.
+The actual staged diff received an independent read-only coherence/scope audit.
+The final kernel-operation preflight and regressions also have zero Ruffer
+format diff and native12/12 after formatting. Host18/18 and review18/18 passed
+with that preflight. No API dependency update, push or deployment was performed.
+
+The separate capture slice received an independent actual-index audit of its
+15 files, including all new files. The auditor found no concrete regression or
+unrelated staged change. Shared path grammar, recursive Make propagation,
+snapshot source assertions and the native concurrency lock boundary were checked.
+This owning capture commit includes the completed implementation and proof.
+Published capture outputs remain bounded local evidence under ignored tmp.
+
+The functional counterexamples recorded in this cycle are repaired. Numerical
+acceptance remains withheld: latest lifecycle/boundary and capture/proof/bounds
+assessments are9, while the design/friction/preparation assessment remains7/7/6
+with its recorded policy and platform qualifications. The critic found no
+additional low risk deletion of the required cgroup protocol. Hosted CI's exact
+privileged provisioning path has not been run here. Shared npm preparation
+policy is unchanged and the user's decision remains pending after the requested
+plain-English explanation. This record does not claim10/10 or whole-task closure.
+
+$why reassessment of CI connection and verification scope
+---------------------------------------------------------
+The user challenged what CI had to do with the tmp repair. The actual task is
+safe automatic local tooling ownership, the main checkout, adjacent/general
+regressions and critical review. The user approved cgroups and required
+new host requirements to be discussed. CI is a caller of the changed host-tool
+and native capture/test commands, not a separate reported failure in this slice.
+The cgroup dependency came from this implementation choice. Its kernel subtree
+ownership addresses the reproduced detached-consumer failure. The workflow
+adaptation provides that prerequisite to CI's native commands.
+
+An independent read-only critic traced workflow -> host-tools/prepare and native
+lifecycle/capture tests -> file_lease/invoke -> consumer_cgroup. It supported
+keeping the cgroup lifetime boundary and CI provisioning. Removing provisioning
+would leave actual launches dependent on an unverified runner delegation. An
+already-delegated runner could make extra provisioning unnecessary, but that
+capability has not been observed. No current CI failure proves this exact new
+bootstrap is needed or works. Use normal hosted CI as the platform release check.
+
+The proposed local VM was the coordinator's response to the unexecuted root
+startup and reviewer reservations, not an extra user requirement. Comparing
+serious routes: a local root test needs credentials unavailable to this session;
+a separate VM adds acquisition and test infrastructure; hosted CI exercises the
+actual runner and matrix. The VM route is dropped. No VM, image download or
+new host setup was started. Read-only availability checks found installed tools;
+a temporary unshare probe exited with uid_map EPERM. No change to host privileges.
+The CI read returned only completed runs at older commits; no run of these local
+commits is live. This is a pending release check, not a verified process wait.
+
+Accepted narrower responsibility defect: file_lease unconditionally checked
+new-command delegation after already recovering recorded consumers. A filesystem
+lease need not create a cgroup. Recovery uses the recorded group's existing
+path/identity and kill operation; fresh launch capability is a different concern.
+Removed that redundant check from file_lease. consumer_cgroup still establishes
+and probes delegation before launching any target. Recovery must succeed before
+the lease yields, so caller cleanup cannot bypass an unfinished consumer.
+
+A general shared/exclusive no-launch lease case and the existing actual SIGKILL
+recovery case now run with new-launch capability unavailable. They failed red
+on the old check (three failures), then passed after its removal. Focused native
+13/13, actual host entrypoint18/18 and review owner18/18 pass. Independent actual
+diff review found the new boundary sound and actual native launches still
+protected. This correction is folded into the unpublished native owning commit;
+the earlier9d69cb6b identifier is historical and superseded by that fold.
+The running record remains in the separate capture owning commit. No shared npm
+preparation policy, product/API behavior, push or deployment changes occurred.

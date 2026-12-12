@@ -1,18 +1,17 @@
 // Render the actual app in an isolated headless browser; no live profile or API is used.
 import { createHash } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { createServer } from "vite";
+import { createReviewServer } from "./review-server.mjs";
+import { writeCaptureManifest } from "./capture-manifest.mjs";
 
 const name = process.argv[2];
 if (process.argv.length !== 3 || !/^[a-zA-Z0-9_-]+$/.test(name)) throw new Error("Capture name must contain only letters, digits, underscores or hyphens.");
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const output = "/output";
-const inputs = ["src/ui/WelcomeDialog.tsx", "src/ui/welcome.md", "src/ui/welcome-dialog.css", "src/styles/base.css", "src/styles/palette.css"];
-const hashes = Object.fromEntries(await Promise.all(inputs.map(async path => [path,
-  createHash("sha256").update(await readFile(resolve(appRoot, path))).digest("hex")])));
+const hashes = JSON.parse(await readFile(process.env.UI_REVIEW_SOURCE_MANIFEST, "utf8"));
 
 function geometry() {
   const popup = document.querySelector(".welcome-dialog__popup");
@@ -93,16 +92,17 @@ async function captureTheme(browser, theme) {
   } finally { await context.close(); }
 }
 
-const server = await createServer({ root: appRoot, configFile: resolve(appRoot, "vite.config.ts"),
-  cacheDir: "/tmp/vite-cache", server: { host: "127.0.0.1", port: 5177, strictPort: true, fs: { allow: ["/work"] } } });
+const server = await createReviewServer({ root: appRoot, configFile: resolve(appRoot, "vite.config.ts"),
+  cacheDir: "/tmp/vite-cache" });
 let browser;
 try {
   await server.listen();
   browser = await chromium.launch();
   const themes = {};
   for (const theme of ["light", "dark"]) themes[theme] = await captureTheme(browser, theme);
-  const manifest = { baseCommit: process.env.UI_REVIEW_BASE_COMMIT, renderer: await browser.version(), sourceSha256: hashes, themes };
-  await writeFile(`${output}/${name}-capture.json`, `${JSON.stringify(manifest, null, 2)}\n`);
+  const manifest = { baseCommit: process.env.UI_REVIEW_BASE_COMMIT, renderer: await browser.version(), sourceSha256: hashes,
+    watchedDirectoryCount: Object.keys(server.watcher.getWatched()).length, themes };
+  await writeCaptureManifest(manifest);
   console.log(`Captured ${name}-light.png and ${name}-dark.png from the actual welcome component.`);
 } finally {
   if (browser) await browser.close();
