@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cardFactLabel, cardReferenceControlViolations, cardsForReference } from "../helpers/card-reference-controls";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -20,6 +21,7 @@ import {
 import type { JobAnalysisResultReadSuccess } from "../../../src/api/job-analysis-result-read";
 import type { JobReadSuccess } from "../../../src/api/job-read";
 import { requireJobRef } from "../../../src/api/job-ref";
+import { requireJobDescription } from "../../../src/api/job-description";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import { ResultViewer } from "../../../src/features/result-viewer/ResultViewer";
 import type { ResultViewerPorts, ViewerResource } from "../../../src/features/result-viewer/result-viewer-loader";
@@ -31,7 +33,8 @@ import { testJobSpecification } from "../helpers/job-specification";
 import {
   analysisResultRef,
   executionAttemptRef,
-  providerRef
+  providerRef,
+  projectRef
 } from "../helpers/public-api-refs";
 import { testResultSchemaId } from "../helpers/result-schema-id";
 
@@ -339,6 +342,69 @@ describe("ResultViewer", () => {
     await waitFor(() => expect(cardsForReference(document.body, nextRoute.jobRef)).toHaveLength(1));
     expect(nextJobRead).toHaveBeenCalledOnce();
     expect(nextResultRead).toHaveBeenCalledOnce();
+  });
+
+  it.each((["Job", "Result", "credential", "API origin"] as const).flatMap(changed =>
+    (["Job", "Result"] as const).map(heldResource => ({ changed, heldResource }))
+  ))("ignores a successful old $heldResource read after the $changed target changes", async ({ changed, heldResource }) => {
+    let finishJob!: (resource: JobResource) => void;
+    let finishResult!: (resource: ResultResource) => void;
+    const pendingJob = new Promise<JobResource>(resolve => { finishJob = resolve; });
+    const pendingResult = new Promise<ResultResource>(resolve => { finishResult = resolve; });
+    // Ignore cancellation deliberately: a buffered response can settle after retirement.
+    const oldJobRead = vi.fn(() => heldResource === "Job" ? pendingJob : Promise.resolve(successfulJobResource()));
+    const oldResultRead = vi.fn(() => pendingResult);
+    const nextRoute: ResultViewerRoute = {
+      ...route,
+      ...(changed === "Job" ? { jobRef: requireJobRef("next Job", "job:two") } : {}),
+      ...(changed === "Result" ? { analysisResultRef: analysisResultRef(`analysis_result:sha256:${"d".repeat(64)}`) } : {}),
+      ...(changed === "credential" ? { credentialRef: credentialRef(`credential:user:key:v1:${"e".repeat(64)}`) } : {})
+    };
+    const runtimeConfig = { nmrApiOrigin: "https://api.example.test" };
+    const nextRuntimeConfig = changed === "API origin" ? { nmrApiOrigin: "https://other-api.example.test" } : runtimeConfig;
+    const nextJob = {
+      ...successfulJobResponse(nextRoute),
+      job: jobSnapshot({
+        jobRef: nextRoute.jobRef,
+        projectRef: projectRef("project:current"),
+        description: requireJobDescription("current Job description", "Current scope Job")
+      })
+    };
+    prepareResultViewerReads
+      .mockResolvedValueOnce({ status: "ready", principalRef: "principal:user:previous", readJob: oldJobRead, readResult: oldResultRead })
+      .mockResolvedValueOnce({
+        status: "ready", principalRef: "principal:user:current",
+        readJob: vi.fn(async () => ({ status: "success", response: nextJob } as const)),
+        readResult: vi.fn(async () => ({ status: "error", message: "Current scope result unavailable" } as const))
+      });
+    const ports = {} as ResultViewerPorts;
+    const view = render(<ResultViewer route={route} runtimeConfig={runtimeConfig} ports={ports} />);
+    try {
+      await waitFor(() => expect(heldResource === "Job" ? oldJobRead : oldResultRead).toHaveBeenCalledOnce());
+      view.rerender(<ResultViewer route={nextRoute} runtimeConfig={nextRuntimeConfig} ports={ports} />);
+      await screen.findByText("Current scope Job");
+      await screen.findByText("Current scope result unavailable");
+      fireEvent.click(within(screen.getByRole("region", { name: "Job details" }))
+        .getByRole("button", { name: "Show more of Additional Job details" }));
+      await act(async () => {
+        finishJob(successfulJobResource());
+        finishResult(successfulResultResource());
+      });
+      const jobDetails = screen.getByRole("region", { name: "Job details" });
+      expect(cardsForReference(jobDetails, nextRoute.jobRef)).toHaveLength(1);
+      expect(within(jobDetails).getByText("Current scope Job")).toBeTruthy();
+      expect(within(jobDetails).getByLabelText("project:current").textContent).toBe("project:current");
+      expect(screen.getByText("Current scope result unavailable")).toBeTruthy();
+      expect(screen.queryByText("hello")).toBeNull();
+      expect(screen.queryByRole("link", { name: "Download result bytes" })).toBeNull();
+      if (heldResource === "Job") expect(oldResultRead).not.toHaveBeenCalled();
+    } finally {
+      view.unmount();
+      await act(async () => {
+        finishJob(successfulJobResource());
+        finishResult(successfulResultResource());
+      });
+    }
   });
 });
 
