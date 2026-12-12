@@ -270,3 +270,10 @@ one-off and signed cleanup scripts passed; five direct missing-service and
 option-only calls kept exit 2, the same diagnostic and zero Docker effects.
 Independent review traced every loop exit and accepted scenario with no lost
 behavior. The documented invitation candidate-selection policy remains.
+
+Slice 6 removes the obsolete runtime-image ID and image-inspection answer from
+the GUI cleanup test. API startup now owns image selection, so those mock inputs
+were never read. Cached-image nondeletion assertions remain. The focused cleanup
+script passed, and the combined independent audit found no lost claim across
+source refusal, gateway failure, API partial start, unresolved helpers or down
+failure. No API source or GUI pin changed during this pass.

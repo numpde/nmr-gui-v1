@@ -16,7 +16,6 @@ case "$1 $2" in
   'network ls'|'volume ls') exit 0 ;;
   'network inspect') echo "${NETWORK_ID:-network-id}" ;;
   'network rm') exit 0 ;;
-  'image inspect') echo "${INSPECTED_IMAGE:-image-id}" ;;
   'image rm') exit 0 ;;
   *) exit 2 ;;
 esac
@@ -28,7 +27,7 @@ for scenario in success down-fails residual network-replaced api-success api-dow
   mkdir -p "$workspace/receipts" "$workspace/api-receipts"
   [[ $scenario != outstanding-receipt ]] || touch "$workspace/receipts/pending"
   [[ $scenario != api-receipt && $scenario != api-start-unresolved ]] || touch "$workspace/api-receipts/pending"
-  export CALLS="$test_root/$scenario.calls" REMAINDER= NETWORK_ID=network-id INSPECTED_IMAGE=image-id
+  export CALLS="$test_root/$scenario.calls" REMAINDER= NETWORK_ID=network-id
   [[ $scenario == residual ]] && export REMAINDER=browser
   [[ $scenario == network-replaced ]] && export NETWORK_ID=replacement-id
   set +e
@@ -39,7 +38,7 @@ for scenario in success down-fails residual network-replaced api-success api-dow
     browser_project=browser-test; api_project=api-test; network=test-network
     status=0; browser_cleanup_required=1; api_cleanup_required=0
     [[ $SCENARIO != down-fails && $SCENARIO != residual && $SCENARIO != api-* ]] || api_cleanup_required=1
-    network_create_attempted=1; network_id=network-id; api_runtime_image_id=image-id
+    network_create_attempted=1; network_id=network-id
     lifecycle_compose() { echo "browser-$*" >>"$CALLS"; [[ $SCENARIO != down-fails ]]; }
     api_fixture() {
       echo api-down >>"$CALLS"
