@@ -70,11 +70,14 @@ describe("application startup", () => {
     vi.doMock(resultViewerRoutePath, () => ({ parseResultViewerRoute: () => ({ jobRef: "job:one" }) }));
     const { startApplication, MINIMUM_LOADING_DURATION_MS } = await import("../../../src/startup");
     const starting = startApplication(appendRoot());
-    await loaded;
-    await vi.advanceTimersByTimeAsync(MINIMUM_LOADING_DURATION_MS + 500);
-    expect(mount).not.toHaveBeenCalled();
-    releasePorts();
-    await starting;
+    try {
+      await loaded;
+      await vi.advanceTimersByTimeAsync(MINIMUM_LOADING_DURATION_MS + 500);
+      expect(mount).not.toHaveBeenCalled();
+    } finally {
+      releasePorts();
+      await starting;
+    }
     expect(mount).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -117,7 +120,10 @@ describe("application startup", () => {
     expect(invitation.read()).toEqual({ status: "closed" });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    // Promise.all may fail before another startup import finishes. Drain those
+    // imports before replacing their mocks or resetting the module cache.
+    await vi.dynamicImportSettled();
     vi.useRealTimers();
     delete window.__NMR_GUI_RUNTIME_CONFIG__;
     document.body.replaceChildren();
