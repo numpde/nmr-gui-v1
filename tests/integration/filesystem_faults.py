@@ -14,29 +14,6 @@ if Path(sys.argv[0]).name in {'host-tools.py', 'review-output.py', 'supervise-co
     original_fdopen = os.fdopen
     original_link = os.link
     original_unlink = Path.unlink
-    original_read_text = Path.read_text
-    original_lstat = Path.lstat
-
-    def lstat(path: Path, *arguments: object, **keywords: object):
-        pause = fixture_root / 'pause-recovery-check'
-        ready = fixture_root / 'recovery-check-paused'
-
-        if path.name.startswith('.unretired-') and pause.exists() and not ready.exists():
-            ready.touch()
-
-            while pause.exists():
-                time.sleep(0.01)
-
-        return original_lstat(path, *arguments, **keywords)
-
-    def read_text(path: Path, *arguments: object, **keywords: object) -> str:
-        fault = fixture_root / 'opaque-process-stat'
-
-        if (path.name == 'stat') and (path.parent.parent == Path('/proc')) and fault.is_file():
-            if path.parent.name == original_read_text(fault):
-                raise PermissionError('Injected process observation failure')
-
-        return original_read_text(path, *arguments, **keywords)
 
     def unlink_path(path: Path, *arguments: object, **keywords: object) -> None:
         fault = fixture_root / 'fault-unlink-prefix'
@@ -100,5 +77,3 @@ if Path(sys.argv[0]).name in {'host-tools.py', 'review-output.py', 'supervise-co
     os.fdopen = open_descriptor
     os.link = link_request
     Path.unlink = unlink_path
-    Path.read_text = read_text
-    Path.lstat = lstat

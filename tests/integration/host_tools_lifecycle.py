@@ -502,92 +502,46 @@ class HostToolsLifecycleTests(unittest.TestCase):
         self.assertTrue(not stat.exists() or (stat.read_text().rsplit(')', 1)[1].split()[0] == 'Z'))
         self.assertFalse((self.root / 'tmp/.host-tools-stage').exists())
 
-    def test_unretired_local_group_blocks_cleanup_then_recovers_automatically(self):
-        self.assertEqual(0, self.prepare().returncode)
-        holder = subprocess.Popen(['python3', '-c', 'import time; time.sleep(30)'], start_new_session=True)
-
-        self.addCleanup(self.stop, holder)
-        state = self.root / 'tmp'
-        marker = state / f'.unretired-{holder.pid}'
-
-        marker.touch(mode=0o600)
-        stage = state / '.host-tools-stage'
-
-        stage.mkdir(mode=0o700)
-        (stage / '.owner').write_text('nmr-gui-host-tools-v1\n')
-        (stage / 'keep').write_text('borrowed')
-
-        for opaque in (False, True):
-            with self.subTest(opaque=opaque):
-                if opaque:
-                    (self.root / 'opaque-process-stat').write_text(str(holder.pid))
-
-                result = self.command('make', '--no-print-directory', 'guard-host-output-tools')
-
-                self.assertNotEqual(0, result.returncode)
-                self.assertIn('has not retired', result.stderr)
-                self.assertTrue(marker.exists())
-                self.assertEqual('borrowed', (stage / 'keep').read_text())
-
-        holder.terminate()
-        holder.wait(timeout=5)
-        result = self.command('make', '--no-print-directory', 'guard-host-output-tools')
-
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertFalse(marker.exists())
-        self.assert_settled()
-        self.assertEqual('download\n', (self.root / 'downloads').read_text())
-
-    def test_malformed_recovery_records_preserve_inputs_and_explain_retry(self):
+    def test_malformed_consumer_records_preserve_inputs_and_explain_retry(self):
         self.assertEqual(0, self.prepare().returncode)
 
-        for (suffix, content, mode) in (
-            ('invalid', b'', 0o600),
-            ('0', b'', 0o600),
-            ('123', b'foreign', 0o600),
-            ('123', b'', 0o644),
-        ):
-            with self.subTest(suffix=suffix, content=content, mode=mode):
-                marker = self.root / 'tmp' / f'.unretired-{suffix}'
+        for malformed in ('invalid', 'foreign-link', 'foreign-file'):
+            with self.subTest(malformed=malformed):
+                record = (
+                    self.root / 'tmp' / ('.consumer-invalid' if malformed == 'invalid' else '.consumer-' + 'a' * 32)
+                )
 
-                marker.write_bytes(content)
-                marker.chmod(mode)
-                identity = marker.stat().st_ino
+                record.mkdir(mode=0o700)
+
+                if malformed == 'foreign-link':
+                    (record / 'cgroup').symlink_to('/sys/fs/cgroup')
+                elif malformed == 'foreign-file':
+                    (record / 'foreign').write_text('preserved')
+
+                identity = record.stat().st_ino
                 result = self.command('make', '--no-print-directory', 'guard-host-output-tools')
 
                 self.assertEqual(2, result.returncode)
-                self.assertIn(str(marker), result.stderr)
+                self.assertIn(str(record), result.stderr)
                 self.assertRegex(result.stderr, r'(?i)(rerun|retry).*command')
-                self.assertEqual(identity, marker.stat().st_ino)
-                self.assertEqual(content, marker.read_bytes())
-                marker.unlink()
+                self.assertEqual(identity, record.stat().st_ino)
+                shutil.rmtree(record)
 
         self.assertEqual(0, self.command('make', '--no-print-directory', 'guard-host-output-tools').returncode)
         self.assert_settled()
 
-    def test_concurrent_admissions_accept_a_record_retired_by_the_other_reader(self):
+    def test_concurrent_shared_admissions_recover_an_abandoned_empty_record(self):
         self.assertEqual(0, self.prepare().returncode)
-        absent_group = int(Path('/proc/sys/kernel/pid_max').read_text()) + 1
-        marker = self.root / 'tmp' / f'.unretired-{absent_group}'
+        record = self.root / 'tmp' / ('.consumer-' + 'a' * 32)
 
-        marker.touch(mode=0o600)
-        pause = self.root / 'pause-recovery-check'
-
-        pause.touch()
+        record.mkdir(mode=0o700)
         first = self.start('python3', '-B', 'docker/operations/host-tools.py', 'check')
-
-        try:
-            self.wait_file('recovery-check-paused')
-            second = self.command('python3', '-B', 'docker/operations/host-tools.py', 'check')
-
-            self.assertEqual(0, second.returncode, second.stderr)
-            self.assertFalse(marker.exists())
-        finally:
-            pause.unlink(missing_ok=True)
-
+        second = self.command('python3', '-B', 'docker/operations/host-tools.py', 'check')
         (_, error) = first.communicate(timeout=5)
 
         self.assertEqual(0, first.returncode, error)
+        self.assertEqual(0, second.returncode, second.stderr)
+        self.assertFalse(record.exists())
         self.assert_settled()
 
     def test_unrecognized_empty_cache_is_preserved_without_network_work(self):

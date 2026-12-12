@@ -6,9 +6,14 @@ requires a signing credential and access to a Project.
 
 ## Development
 
-Use Git, GNU Make, Bash, Python 3 and Docker with the Compose plugin. Builds and
-JavaScript tooling run through the repository's container lanes. Select a local
-Docker context explicitly:
+Use Git, GNU Make, Bash, Python 3.12 or later and Docker with the Compose
+plugin. Builds and JavaScript tooling run through the repository containers.
+Host tools and GUI captures require Linux cgroup v2 with a writable delegation
+that supports `cgroup.kill`. Commands use that delegation directly to supervise
+descendants and recover abandoned consumers on the next invocation. CI uses
+the runner system manager to prepare and retire its delegation.
+
+Select a local Docker context explicitly:
 
 ```sh
 make help

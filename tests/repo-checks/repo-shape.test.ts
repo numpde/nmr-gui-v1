@@ -1577,33 +1577,81 @@ describe("repository shape", () => {
     );
     const readPinnedRevision =
       `        run: printf 'sha=%s\\n' "$(git rev-parse HEAD:upstream/nmr-api)" >> "$GITHUB_OUTPUT"`;
-    const requiredCommands = [
-      readPinnedRevision,
-      "        run: make docker/base-images/pull",
-      "        run: make host-tools/prepare",
-      "        run: make ${{ matrix.target }}"
-    ];
-    expect(runLines).toEqual(expect.arrayContaining(requiredCommands));
+    expect(runLines).toContain(readPinnedRevision);
+    expect(runLines).toContain("        run: make docker/base-images/pull");
     expect(runLines[0]).toBe(readPinnedRevision);
-    // Additional prerequisite steps still delegate execution to the native Make owners.
-    const nativeMakeRun = (line: string) => /^run: make /.test(line.trim()) &&
-      !/[;&|`<>]|\$\(/.test(line);
-    for (const line of runLines.slice(1)) {
-      expect(nativeMakeRun(line)).toBe(true);
+
+    // Execute the CI shell body with native owners replaced by recording functions.
+    // This checks command selection/order without depending on YAML one-line layout.
+    const workflowLines = workflow.split("\n");
+    const blockStart = workflowLines.findIndex(line => line.trim() === "run: |");
+    expect(blockStart).toBeGreaterThan(0);
+    const body: string[] = [];
+    for (const line of workflowLines.slice(blockStart + 1)) {
+      if (line.trim() && !line.startsWith("          ")) break;
+      body.push(line.slice(10));
     }
-    expect(nativeMakeRun('run: make future/check TOOL_CACHE="$RUNNER_TEMP/cache"')).toBe(true);
-    for (const command of ["make tests && curl example.test", "make tests; node script.mjs", "make tests $(id)"]) {
-      expect(nativeMakeRun(`run: ${command}`)).toBe(false);
+    const recordOwners = `
+      make() { printf 'MAKE:%s\\n' "$*"; }
+      sudo() {
+        [[ "$1" == -n ]] || return 97
+        shift
+        [[ "$1" == systemd-run ]] || return 97
+        printf 'DELEGATE:%s\\n' "$*"
+        while [[ "$1" != -- ]]; do shift; done
+        shift
+        "$@"
+      }
+      export -f make sudo
+    `;
+    for (const target of ["tests", "tests/review-output", "tests/signed-job-lifecycle", "tests/signed-upload-lifecycle"]) {
+      const script = body.join("\n").replace("${{ matrix.target }}", target);
+      const result = spawnSync("bash", ["--noprofile", "--norc", "-euo", "pipefail", "-c", recordOwners + script], {
+        encoding: "utf8", timeout: 10_000,
+        env: { ...process.env, BASH_ENV: "", NMR_GUI_CI_UNIT: "fixture.service", DOCKER_CONTEXT: "fixture", RUNNER_TEMP: "/ci-temporary", HOME: "/ci-home" },
+      });
+      expect(result.status, result.stderr).toBe(0);
+      const receipts = result.stdout.trim().split("\n");
+      const delegation = receipts.find(line => line.startsWith("DELEGATE:")) ?? "";
+      for (const property of ["Delegate=yes", "KillMode=control-group", "ExitType=cgroup", "Type=exec"]) {
+        expect(delegation).toContain(`--property=${property}`);
+      }
+      expect(delegation).toContain("--unit=fixture.service");
+      const calls = receipts.filter(line => line.startsWith("MAKE:")).map(line => line.slice(5));
+      expect(calls[0]).toBe("host-tools/prepare");
+      expect(calls.at(-1)).toBe(target);
+      const apiPreparation = calls.filter(call => call.includes("dependencies/python-wheels/runtime/download-locked"));
+      expect(apiPreparation).toHaveLength(target.startsWith("tests/signed-") ? 1 : 0);
+      if (apiPreparation.length) {
+        expect(apiPreparation[0]).toContain("-C upstream/nmr-api dependencies/images/pull");
+        expect(apiPreparation[0]).toContain("HOST_WHEELHOUSE=/ci-temporary/wheelhouse");
+        expect(apiPreparation[0]).toContain("EGRESS_INTERFACE=system");
+      }
+      expect(calls).toHaveLength(target.startsWith("tests/signed-") ? 3 : 2);
     }
-    const apiPreparations = workflow.split(/\n(?=\s*- name:)/)
-      .filter(step => step.includes("dependencies/python-wheels/runtime/download-locked"));
-    expect(apiPreparations).toHaveLength(1);
-    const apiPreparation = apiPreparations[0];
-    expect(apiPreparation).toContain("if: startsWith(matrix.target, 'tests/signed-')");
-    expect(apiPreparation).toContain("make -C upstream/nmr-api dependencies/images/pull");
-    expect(apiPreparation).toMatch(/HOST_WHEELHOUSE="\$RUNNER_TEMP\/[^\"]+"/);
-    expect(apiPreparation).toContain("EGRESS_INTERFACE=system");
-    expect(workflow.indexOf(apiPreparation!)).toBeLessThan(workflow.indexOf("run: make ${{ matrix.target }}"));
+    const cleanupStep = workflow.split(/\n(?=\s*- name:)/).find(step => step.includes("name: Retire validation delegation")) ?? "";
+    expect(cleanupStep).toContain("if: always()");
+    const cleanup = (cleanupStep.split("run: |\n")[1] ?? "").split("\n").map(line => line.slice(10)).join("\n");
+    for (const disposition of ["retired", "absent", "unresolved"]) {
+      const probe = `
+        sudo() {
+          [[ "$1" == -n && "$2" == systemctl ]] || return 97
+          if [[ "$3" == stop ]]; then
+            if [[ "$DISPOSITION" == retired ]]; then return 0; fi
+            printf 'native retirement failure\\n' >&2
+            return 1
+          fi
+          [[ "$3" == show ]] || return 97
+          if [[ "$DISPOSITION" == absent ]]; then printf 'not-found\\n'; else printf 'loaded\\n'; fi
+        }
+      `;
+      const result = spawnSync("bash", ["--noprofile", "--norc", "-euo", "pipefail", "-c", probe + cleanup], {
+        encoding: "utf8", timeout: 10_000,
+        env: { ...process.env, BASH_ENV: "", DISPOSITION: disposition, NMR_GUI_CI_UNIT: "fixture.service" },
+      });
+      expect(result.status, result.stderr).toBe(disposition === "unresolved" ? 1 : 0);
+      expect(result.stderr).toBe(disposition === "unresolved" ? "native retirement failure\n" : "");
+    }
     for (const target of ["tests", "web/test/runtime", "tests/browser", "tests/review-output", "tests/integration-runtime",
       "tests/signed-job-lifecycle", "tests/signed-upload-lifecycle"]) {
       expect(workflow).toContain(`          - ${target}\n`);

@@ -4,13 +4,17 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager, suppress
 import ctypes
 import fcntl
+import hashlib
+import errno
 import os
+import re
 from pathlib import Path
 import signal
 import stat
 import subprocess
 import sys
 import time
+import uuid
 from types import FrameType
 from typing import BinaryIO, NoReturn, cast
 
@@ -123,31 +127,243 @@ def cancel_operation(signum: int, _frame: FrameType | None) -> NoReturn:
     raise OperationCancelledError(signum)
 
 
-def group_retired(process_group_id: int) -> bool:
-    """Require every member to retire, allowing zombies whose handles are closed."""
+CGROUP_MOUNT = Path('/sys/fs/cgroup')
+
+
+def delegated_cgroup() -> Path:
+    """Find the existing writable delegation containing this operator."""
+
+    unified_membership = next(
+        (
+            line[3:]
+            for line in Path('/proc/self/cgroup').read_text().splitlines()
+            if line.startswith('0::')
+        ),
+        None
+    )
+
+    if (unified_membership is not None) and (CGROUP_MOUNT / 'cgroup.controllers').is_file():
+        current_cgroup = CGROUP_MOUNT / unified_membership.lstrip('/')
+
+        writable_ancestors = [
+            ancestor_cgroup
+            for ancestor_cgroup in [current_cgroup, *current_cgroup.parents]
+            if
+            ancestor_cgroup.is_relative_to(CGROUP_MOUNT) and
+            os.access(ancestor_cgroup, os.W_OK) and
+            os.access(ancestor_cgroup / 'cgroup.procs', os.W_OK)
+        ]
+
+        if writable_ancestors:
+            return writable_ancestors[0]
+
+    raise ValueError(
+        'Local tools require a writable cgroup v2 delegation containing the operator. '
+        'Ask the host administrator to delegate a subtree, then rerun the same command'
+    )
+
+
+def consumer_group_name(consumer_record: Path) -> str:
+    """Bind each unique native group to its checkout state directory."""
+    state_identity = hashlib.sha256(os.fsencode(consumer_record.parent)).hexdigest()[:20]
+
+    return f'nmr-gui-{state_identity}-{consumer_record.name.removeprefix(".consumer-")}'
+
+
+def recorded_group(consumer_record: Path) -> Path | None:
+    """Read atomic metadata as data, never follow its symlink as a file path."""
+
+    if not re.fullmatch(r'\.consumer-[0-9a-f]{32}', consumer_record.name):
+        raise ValueError(f'Unrecognized command lifetime record: {consumer_record}. {OWNER_CONFLICT_RECOVERY}')
+
+    owned_directory(consumer_record)
+    record_entries = list(consumer_record.iterdir())
+
+    if not record_entries:
+        return None  # Interrupted before any cgroup or consumer could exist.
+
+    identity_receipts = [entry for entry in record_entries if re.fullmatch(r'identity-[0-9]+-[0-9]+', entry.name)]
+
+    if (
+        (len(identity_receipts) > 1) or
+        (len(record_entries) != (1 + len(identity_receipts))) or
+        not (consumer_record / 'cgroup').is_symlink()
+    ):
+        raise ValueError(f'Unrecognized command lifetime record: {consumer_record}. {OWNER_CONFLICT_RECOVERY}')
+
+    command_group = (consumer_record / 'cgroup').readlink()
+
+    if (
+        not command_group.is_absolute() or
+        not command_group.is_relative_to(CGROUP_MOUNT) or
+        ('..' in command_group.parts) or
+        (command_group.name != consumer_group_name(consumer_record)) or
+        (command_group.resolve() != command_group)
+    ):
+        raise ValueError(f'Unrecognized command cgroup at {consumer_record}. {OWNER_CONFLICT_RECOVERY}')
+
+    if command_group.exists():
+        group_stat = command_group.stat()
+
+        if (
+            (group_stat.st_uid != os.getuid()) or
+            (group_stat.st_mode & 0o077) or
+            (group_stat.st_dev != CGROUP_MOUNT.stat().st_dev)
+        ):
+            raise ValueError(f'Command cgroup ownership conflict at {command_group}. {OWNER_CONFLICT_RECOVERY}')
+
+        if identity_receipts:
+            identity_receipt = identity_receipts[0]
+            identity_stat = identity_receipt.lstat()
+
+            if (
+                (identity_receipt.name != f'identity-{group_stat.st_dev}-{group_stat.st_ino}') or
+                not stat.S_ISREG(identity_stat.st_mode) or
+                (identity_stat.st_nlink != 1) or
+                (identity_stat.st_uid != os.getuid()) or
+                (identity_stat.st_mode & 0o077) or
+                (identity_stat.st_size != 0)
+            ):
+                raise ValueError(f'Command cgroup identity conflict at {consumer_record}. {OWNER_CONFLICT_RECOVERY}')
+        elif not cgroup_empty(command_group):
+            # Creation never starts a consumer before recording the inode.
+            raise ValueError(f'Unrecognized populated command cgroup at {command_group}. {OWNER_CONFLICT_RECOVERY}')
+
+    return command_group
+
+
+def cgroup_empty(command_group: Path) -> bool:
+    """Use the kernel subtree population fact rather than process identifiers."""
+
+    return (dict(line.split() for line in (command_group / 'cgroup.events').read_text().splitlines())['populated'] == '0')
+
+
+def retire_consumer(consumer_record: Path) -> None:
+    """Kill only the recorded subtree and remove its receipt after empty proof."""
+    command_group = recorded_group(consumer_record)
+
+    if (command_group is not None) and command_group.exists():
+        retirement_deadline = time.monotonic() + 5
+
+        while True:
+            if any(consumer_record.glob('identity-*')):
+                (command_group / 'cgroup.kill').write_text('1')
+
+            if cgroup_empty(command_group):
+                try:
+                    for child in sorted(command_group.rglob('*'), reverse=True):
+                        if child.is_dir():
+                            child.rmdir()
+
+                    command_group.rmdir()
+                    break
+                except OSError as error:
+                    if error.errno != errno.EBUSY:
+                        raise
+
+            if time.monotonic() >= retirement_deadline:
+                raise ValueError(f'Command retirement is unconfirmed at {command_group}. Inputs retained. Retry the same command')
+
+            time.sleep(0.01)
+
+    for identity_receipt in consumer_record.glob('identity-*'):
+        identity_receipt.unlink()
+
+    (consumer_record / 'cgroup').unlink(missing_ok=True)
+    consumer_record.rmdir()
+
+
+def recover_consumers(state_directory: Path) -> None:
+    """Recover dead owners while preserving other active shared admissions."""
+
+    with directory_lease(state_directory):
+        for consumer_record in state_directory.glob('.consumer-*'):
+            owned_directory(consumer_record)
+            owner_descriptor = os.open(consumer_record, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+
+            try:
+                try:
+                    fcntl.flock(owner_descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    continue
+
+                retire_consumer(consumer_record)
+            finally:
+                os.close(owner_descriptor)
+
+
+@contextmanager
+def consumer_cgroup(state_directory: Path) -> Iterator[Path]:
+    """Record lifetime before launch and keep the owner lock out of descendants."""
+    delegation_root = delegated_cgroup()
+    consumer_record = state_directory / f'.consumer-{uuid.uuid4().hex}'
+    owner_descriptor = None
+    primary_failure = None
 
     try:
-        os.killpg(process_group_id, 0)
-    except ProcessLookupError:
-        return True
-    except PermissionError:
-        return False
+        with directory_lease(state_directory):
+            consumer_record.mkdir(mode=0o700)
+            owner_descriptor = os.open(consumer_record, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
 
-    for process_entry in Path('/proc').iterdir():
-        if not process_entry.name.isdecimal():
-            continue
+            fcntl.flock(owner_descriptor, fcntl.LOCK_EX)
+            command_group = delegation_root / consumer_group_name(consumer_record)
+
+            # Symlink creation is atomic even across SIGKILL. It is a receipt,
+            # never a destination followed by file IO. No partial path is parsed.
+            (consumer_record / 'cgroup').symlink_to(command_group)
+
+            try:
+                command_group.mkdir(mode=0o700)
+            except FileExistsError:
+                # A failed creation never authorizes cleanup of that object.
+                (consumer_record / 'cgroup').unlink()
+
+                raise
+
+            try:
+                # Probe the kernel operation on our empty group. Permission bits
+                # alone do not establish support in every cgroup domain.
+                (command_group / 'cgroup.kill').write_text('1')
+            except OSError as prerequisite_error:
+                raise ValueError(
+                    f'Local tools require writable cgroup.kill below {delegation_root}: {prerequisite_error}. '
+                    f'Use a delegation with subtree kill support, then rerun the same command'
+                ) from prerequisite_error
+
+            group_stat = command_group.stat()
+
+            (consumer_record / f'identity-{group_stat.st_dev}-{group_stat.st_ino}').touch(mode=0o600, exist_ok=False)
+
+        yield command_group
+    except BaseException as failure:
+        primary_failure = failure
+
+        raise
+    finally:
+        previous_handlers = {
+            signum: signal.signal(signum, signal.SIG_IGN)
+            for signum in (signal.SIGINT, signal.SIGTERM)
+        }
 
         try:
-            process_fields = (process_entry / 'stat').read_text(errors='replace').rsplit(')', 1)[1].split()
+            with directory_lease(state_directory):
+                if consumer_record.exists():
+                    retire_consumer(consumer_record)
+        except (OSError, ValueError) as retirement_error:
+            if primary_failure is None:
+                retirement_error.retired = False
 
-            if (int(process_fields[2]) == process_group_id) and (process_fields[0] != 'Z'):
-                return False
-        except (FileNotFoundError, ProcessLookupError):
-            continue
-        except PermissionError:
-            return False
+                raise
 
-    return True
+            primary_failure.retired = False
+
+            print(f'Command inputs retained at {state_directory}: {retirement_error}', file=sys.stderr)
+        finally:
+            if owner_descriptor is not None:
+                os.close(owner_descriptor)
+
+            for (signum, handler) in previous_handlers.items():
+                signal.signal(signum, handler)
 
 
 def invoke(
@@ -160,7 +376,7 @@ def invoke(
     file_size_limit_bytes: int | None = None,
     receive_stdout: Callable[[BinaryIO], None] | None = None,
 ) -> int:
-    """Hold the inherited lease until the supervised process group retires."""
+    """Run inside a recoverable cgroup before any target code executes."""
 
     if file_size_limit_bytes is not None:
         # Set the limit after starting a fresh interpreter, avoiding preexec_fn
@@ -176,73 +392,64 @@ def invoke(
             *command_arguments,
         ]
 
-    command_process = subprocess.Popen(
-        command_arguments,
-        start_new_session=True,
-        pass_fds=(lease_descriptor,),
-        stdout=subprocess.PIPE if receive_stdout else (subprocess.DEVNULL if quiet else log_stream),
-        stderr=log_stream
-        if receive_stdout
-        else (subprocess.DEVNULL if quiet else (subprocess.STDOUT if log_stream is not None else None)),
-        env=command_environment,
-    )
+    state = Path(f'/proc/self/fd/{lease_descriptor}').readlink().parent
+
+    exit_status = 0
 
     try:
-        if receive_stdout is not None:
-            stdout_pipe = cast('BinaryIO', command_process.stdout)
+        with consumer_cgroup(state) as group:
+            # The wrapper joins before exec. Killing the owner before entry either
+            # leaves a member in the recorded group or removes the group first, in
+            # which case entry fails and the workload never runs.
+            command_arguments = [
+                sys.executable,
+                '-I',
+                '-c',
+                'import os, pathlib, sys; '
+                'pathlib.Path(sys.argv[1], "cgroup.procs").write_text(str(os.getpid())); '
+                'os.execvp(sys.argv[2], sys.argv[2:])',
+                str(group),
+                *command_arguments,
+            ]
 
-            receive_stdout(stdout_pipe)
-            stdout_pipe.close()
-
-        exit_status = command_process.wait()
-        exit_status = exit_status if exit_status >= 0 else 128 - exit_status
-
-        if not group_retired(command_process.pid):
-            raise CommandExecutionError(
-                f'Local command group retirement is unconfirmed after its leader exited: {command_process.pid}',
-                exit_status or 2,
+            command_process = subprocess.Popen(
+                command_arguments,
+                start_new_session=True,
+                stdout=subprocess.PIPE if receive_stdout else (subprocess.DEVNULL if quiet else log_stream),
+                stderr=log_stream
+                if receive_stdout
+                else (subprocess.DEVNULL if quiet else (subprocess.STDOUT if log_stream is not None else None)),
+                env=command_environment,
             )
-
-        return exit_status
-    except BaseException as command_error:
-        signal.signal(signal.SIGINT, signal.SIG_IGN)
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)
-
-        for stop_signal in (signal.SIGTERM, signal.SIGKILL):
-            with suppress(ProcessLookupError):
-                os.killpg(command_process.pid, stop_signal)
-
-            with suppress(subprocess.TimeoutExpired):
-                command_process.wait(timeout=5)
-
-        retirement_deadline = time.monotonic() + 5
-
-        while not group_retired(command_process.pid) and (time.monotonic() < retirement_deadline):
-            time.sleep(0.01)
-
-        if not group_retired(command_process.pid):
-            command_error.retired = False
-            recovery_root = Path(f'/proc/self/fd/{lease_descriptor}').readlink().parent
-            recovery_marker = recovery_root / f'.unretired-{command_process.pid}'
 
             try:
-                marker_descriptor = os.open(
-                    recovery_marker,
-                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-                    0o600
-                )
+                if receive_stdout is not None:
+                    stdout_pipe = cast('BinaryIO', command_process.stdout)
 
-                os.close(marker_descriptor)
-            except OSError as marker_error:
-                print(
-                    f'Cannot record unfinished command group {command_process.pid} at {recovery_marker}: {marker_error}.',
-                    file=sys.stderr,
-                )
+                    receive_stdout(stdout_pipe)
+                    stdout_pipe.close()
 
-            print(
-                f'Local command group {command_process.pid} has not retired. Inputs must be preserved.',
-                file=sys.stderr
-            )
+                exit_status = command_process.wait()
+                exit_status = exit_status if exit_status >= 0 else 128 - exit_status
+
+                if not cgroup_empty(group):
+                    raise CommandExecutionError(f'Local command left active descendants in {group}', exit_status or 2)
+
+                return exit_status
+            except BaseException:
+                # Also stop a wrapper that has not reached cgroup entry yet. The
+                # context then kills the whole subtree and proves it empty.
+                command_process.kill()
+
+                with suppress(subprocess.TimeoutExpired):
+                    command_process.wait(timeout=5)
+
+                raise
+
+    except (OSError, ValueError) as command_error:
+        # A retirement failure must not replace a command failure already known.
+        if exit_status:
+            command_error.status = exit_status
 
         raise
 
@@ -289,31 +496,7 @@ def file_lease(lock_path: Path, *, exclusive: bool = True, create_missing: bool 
 
         fcntl.flock(lock_descriptor, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
 
-        for recovery_marker in lock_path.parent.glob('.unretired-*'):
-            try:
-                marker_stat = recovery_marker.lstat()
-            except FileNotFoundError:
-                # Shared admissions can retire the same settled record.
-                continue
-
-            group_text = recovery_marker.name.removeprefix('.unretired-')
-
-            if not (
-                group_text.isascii() and
-                group_text.isdecimal() and
-                (int(group_text) > 0) and
-                stat.S_ISREG(marker_stat.st_mode) and
-                (marker_stat.st_uid == os.getuid()) and
-                (not marker_stat.st_mode & 0o077) and
-                (marker_stat.st_nlink == 1) and
-                (marker_stat.st_size == 0)
-            ):
-                raise ValueError(f'Unrecognized local command recovery record was preserved: {recovery_marker}. {OWNER_CONFLICT_RECOVERY}')
-
-            if not group_retired(int(group_text)):
-                raise ValueError(f'Local command group {group_text} has not retired. State preserved at {recovery_marker.parent}. Retry the same command after it stops')
-
-            recovery_marker.unlink(missing_ok=True)
+        recover_consumers(lock_path.parent)
 
         yield lock_descriptor
     finally:

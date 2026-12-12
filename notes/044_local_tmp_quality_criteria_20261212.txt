@@ -451,3 +451,592 @@ engine. Concurrency and current-reader availability use real kernel/process and
 filesystem fixtures. Cross-engine certification, hostile same-UID ancestor
 replacement, exhaustive host power-loss behavior and filesystem failure at
 all syscall boundaries are not claimed.
+
+Round 5: ruffer and stronger independent assessment, 2026-12-12
+--------------------------------------------------------------
+This round supersedes the earlier current-status paragraph. It remains open
+until the current implementation and required proof have been assessed.
+
+Recovered the established ruffer workflow from the December 2 nmr-cases and
+December 9 provider-tools Codex logs, then checked the current controller help:
+preview, inspect proposals and findings, apply with --apply-mode exact and
+--context-changes reject, exercise runtime behavior, then repeat preview.
+The prepared controller is ../ruffer/tmp/runtime/current/ruffer-controller.
+There is no GUI ruffer policy. The prepared default profile was used explicitly
+without copying sibling exceptions or adding blanket suppressions. Exit zero
+means a completed operation, not an absence of diagnostic findings. Recorded
+checks, publication effects, confirmed durability and completed retirement were
+checked separately. Ruffer owns and bounds its saved operation history.
+
+Applied AST-preserving formatting to the eleven Python files touched by the
+previous tooling commit and the two new maintained fixture helpers. Reviewed
+meaningful findings separately from formatting:
+- Shared state APIs now describe their distinct paths with keyword-only
+  publication arguments, typed command/lease/log/environment interfaces and
+  explicit cancellation/command exceptions. Updated all consumers together.
+- A fresh isolated interpreter sets the per-command file limit before exec.
+  Removed preexec_fn, avoiding child-after-fork callbacks in a threaded parent.
+- Split capture attempt, outcome storage and bounded archive reading into named
+  responsibilities. Retirement status remains distinct from capture failure.
+- Filesystem failure fixtures now inject at shutil boundaries in disposable
+  child processes through a scoped sitecustomize hook. They no longer rewrite
+  source text or depend on a particular spelling of the implementation.
+- The fake bootstrap executable is maintained source rather than a generated
+  executable string. It is linked only into the disposable test fixture.
+- Expected subprocess failures now use explicit check=False. Removed an unused
+  import, clarified acceptance guards and repaired observed/expected ordering
+  in the API source proof without touching its embedded Python payload.
+- Found incorrect diagnostics when publication of failed output is blocked.
+  Report the log that actually remains in .pending instead of naming failed.
+- The stronger assertion exposed a test-fixture problem: manually created parent
+  directories inherited a group-writable umask, so empty-owner preservation
+  tests could pass at the wrong admission boundary. Both host and capture cases
+  now create private parents and assert the actual owner rejection. Adjacent
+  conflicting-host-path fixtures likewise admit their parents before exercising
+  the intended conflict. Preservation checks remain and the diagnostics test
+  additionally verifies the reported log exists.
+
+Advisory disposition: generic-variable rankings, contextual exception strings,
+CLI printing, test-method documentation and repository copyright suggestions do
+not justify arbitrary renaming, extra exception layers, logging frameworks or
+suppression policy. Safety warnings about executing argv are reviewed against
+the actual literal/owned inputs. No shell execution was introduced. Residual
+complexity in existing supervisors is not removed by moving code to fake owners.
+Formatting stability and runtime correctness are separate acceptance checks.
+
+Added native contention proof to the existing public tests/review-output lane.
+The fault/recovery phase holds the dependency lease. After releasing it, an
+endpoint-admitted phase launches public welcome and references commands while
+the first native capture is active. Each public command acquires the shared
+lease itself. This avoids recursive lock deadlock and checks complete manifests,
+bounded settled output and absence of project containers, volumes and pending
+state. Initial preparation stays explicit and ordinary commands remain offline.
+
+Frozen implementation fingerprint for independent review, excluding this note:
+d8345b353a361bd1d7ef376a85622a56ad8917d9e8230841b12f3b029809900e.
+Fresh reviewers were assigned C1/C3/C4/C7, C2/C5/C6 and C8/C9. Briefs contain the
+fixed criteria, anchors, scope, source identity and raw proof, with no requested
+scores, earlier verdicts or this grade-bearing note. Findings and current run
+results will be recorded below before acceptance.
+
+The user removed .aws. The unmodified root inventory gate now passes on the
+actual host. The default sandbox retains a protected view of the removed entry.
+The current full repository run therefore uses the real host and the unqualified
+make tests/repo-checks DOCKER_CONTEXT=nmr-app command, with no omitted gate.
+
+Round 5 independent findings and adjudication
+---------------------------------------------
+Frozen d8345b... ratings, each out of10:
+  Boundaries: C1 9, C3 8, C4 9, C7 9.
+  Lifetimes: C2 8, C5 8, C6 8.
+  Proof/friction: C8 8, C9 8.
+No scores averaged or replaced. These assessments arrived before the complete
+current native receipts, so pending proof is retained as a historical deduction.
+
+Accepted:
+- Supervisor fixture state parents also inherited the operator umask. Two
+  reviewers independently reproduced20/21 failures under0002 and21/21 passing
+  under0022. The maintained container policy lane had passed under its default
+  umask. Set explicit private modes for every fixture ancestor, including the
+  adjacent conflict-test setup, rather than weakening production admission or
+  imposing a global process umask. The proof failure belongs to fixture setup.
+- Exercise the actual maintained make help rule, not GNU Make --help, as well
+  as dry run. Assert neither creates fixture state.
+- Add actual group/world-writable directory and nonprivate/hardlinked lock
+  preservation cases. Check the reported cause and path, surviving inode,
+  unchanged acquisition count and successful ordinary retry after conflict ends.
+- Native success now checks manifest baseCommit against HEAD and each declared
+  source SHA-256 against actual app bytes, including uncommitted content. This
+  proves provenance across recovery and concurrent publication rather than
+  treating any file with the right name as sufficient evidence.
+- Remove a genuinely unused top-level sys import without touching sys inside
+  the embedded package installer. Ruffer reports that distinction correctly.
+
+Additional proposed requirements under review:
+- Arbitrary environment preservation is not the C3 credential nondisclosure
+  requirement. A specific disclosure or unsupported mutation needs evidence.
+- Independent path opens spanning two directory exchanges are not a reader
+  transaction. The required atomic publication guarantees complete bundles and
+  no missing current name, while active tool borrowers hold their lease.
+  No unrequested multi-file snapshot API is added merely to increase a score.
+
+Current native lane completed exit0 before those test-only additions:
+  cancel status143,3.119s, retry0,11.244s.
+  bytes ENOSPC50331648, status2,8.996s, retry0,11.113s.
+  inodes ENOSPC23, status2,7.874s, retry0,11.093s.
+  real completed down then lost reply: status2,11.377s, retry0,11.813s.
+Each used2commands,0prompts,0manualcleanup and settled10files482544-482554bytes.
+  Public welcome/references contention: both status0,22.647s total,
+  2commands,0prompts,0manualcleanup,26files2655694bytes across both kinds.
+All cases verify no project containers/volumes, pending or failed state remain
+after ordinary successful recovery. The contention case begins its second
+public command while the first native capture is active.
+
+Complete unqualified repository lane exit0:
+  JavaScript162, Python policies108, normalized Compose11, host14, review15,
+  endpoint/lock11, rehearsal preflight6, API source proof5, other preflights pass.
+The maintained host-cache consumer check also exits0 silently without download.
+
+Round 6 findings, before further repairs
+----------------------------------------
+Frozen74d3ab5b5a907568ecede80f9eb4f9bce845248f81474f0cde524eb47d8c6862.
+Fresh independent ratings, each out of10:
+  Boundaries C1 6, C3 7, C4 9, C7 9.
+  Lifecycle C2 8, C5 9, C6 7.
+  Proof/friction C8 8, C9 8.
+
+Accepted concrete findings:
+- SIGKILL while creating .owner can leave a lone empty or partial token in a
+  reserved scratch directory. Existing recovery admitted only completely empty
+  directories or complete markers. This affected host staging, capture pending
+  and retained-export staging. The shared marker recognizer now bounds reads,
+  rejects links/foreign text and admits incomplete known token prefixes only
+  when they are the sole entry in a reserved transient slot. Producers cannot
+  write payload before the full marker. Published cache/latest/failed still
+  require the exact complete token. No extra marker, lock or recovery owner.
+- Under umask0077 a private nonempty file at the reserved lease path was
+  admitted. The shared lease requires an empty private single-link regular
+  operator-owned file. Foreign bytes remain untouched and no command runs.
+- Unprepared check/run created tmp and the lease before reporting missing
+  preparation. They now admit existing state/lease without creating it and fail
+  with the same explicit preparation command when absent. Known retired staging
+  recovery during normal admission remains intentional automatic maintenance.
+- Native repeat failed on Vite EMFILE watcher startup after cancellation retry
+  had passed exact provenance. Cleanup correctly retired resources and retained
+  bounded failed diagnostics. One-shot captures do not need file watching or
+  hot reload. A shared review-server constructor now owns fixed loopback
+  serving with both disabled. Both capture kinds use it. Native manifests record
+  watched-directory count and the harness requires zero after actual rendering.
+  Capture sources and the shared server are included in provenance hashes.
+
+Adjudicated proposals:
+- Withdraw outside-CWD state-write concern: supervisor rejects caller-relative
+  state outside its checkout-owned root before mkdir. Module inclusion for
+  fixtures does not promise every build command supports arbitrary CWD.
+- A pre-existing0755 parent is safe when it has no other writer. Sensitive child
+  state uses private directories/files. Requiring every pre-existing ancestor to
+  hide names is not the agreed boundary and would reject safe existing layouts.
+- Retirement-confirmed default capture scratch is disposable on ordinary retry.
+  A foreign latest destination is a real user conflict, not authority to replace
+  it. After resolving only that obstruction, the same command recaptures and
+  publishes without copying scratch. Added that follow-up to preservation tests.
+  Explicit retained exports retain their separate preservation guarantee.
+
+The four-umask matrix exposed the nonempty lease issue under0077. Before that
+finding, all three suites passed under0000,0002 and0022. No result is hidden by
+changing the test process umask. The matrix will repeat after repair.
+
+Criteria refinement requested by the user
+------------------------------------------
+Keep C1-C8 fixed. C9 now explicitly isolates no-babysitting operator burden,
+including zero routine prompts/housekeeping, safe ordinary retry and actionable
+unavoidable blockers. Add C10 for maintainability, simplicity and elegance.
+This makes an existing concern explicit rather than silently changing grades.
+The independent criteria challenger recommended one combined design criterion
+because separate simplicity/elegance/maintainability scores would largely
+charge the same mechanism repeatedly.
+
+C10. Maintainability and design economy
+  A maintainer can explain each state, owner, transition and exceptional path.
+  Shared concerns have one responsible layer. Common changes do not require
+  synchronized inventories, implementation-text test patches or duplicate
+  recovery protocols. Types/names expose consequential distinctions. Code and
+  tests add only mechanisms needed for demonstrated failures. Local fixes do
+  not create a second cleanup, publication or process-supervision framework.
+  Why: operational ease must not impose fragile complexity on the next repair.
+  Counterexample: lifecycle tests pass through a layered transaction/recovery
+  system whose markers, states and owner-specific exceptions make routine fixes
+  risky, or copied checks drift when a shared contract changes.
+  Evidence: independent actual-diff review, explanation of each abstraction and
+  ownership boundary, meaningful general tests, stable ruffer formatting and
+  investigated advisory findings, plus no unnecessary compatibility branches.
+  Grade with the same anchors as C1-C9. No earlier score grants C10 credit.
+
+Round 7, stronger source and runtime-owner counterexamples
+----------------------------------------------------------
+Frozen4480d9d1a2836f255b2ddc3641069b38ebff253addef95d47d32d86a96228e8a.
+Boundary reviewer returned provisional C1 9, C3 8, C4 8, C7 8 while awaiting
+current native receipts, with no material boundary finding. Lifecycle C2 9,
+C5 9, C6 8. Proof/friction C8 7, C9 8. First C10 design assessment7. No scores
+were rounded or averaged. Missing/failing native proof is not acceptance.
+
+Accepted findings and repairs:
+- Actual Vite watcher count was29. Inspection of the pinned image source showed
+  mergeConfigRecursively discards null while merging config files. The shared
+  server now sets resolved.server.watch=null in configResolved, before watcher
+  construction. The actual welcome capture now reports0 watched directories.
+- Curated source hash arrays omitted transitive rendering dependencies. The
+  mutable readonly bind was not an immutable rendering source. A single capture
+  launcher copies nonhidden app source into existing container-private tmp,
+  rejects redirects, excludes local dependency/build/credential state, hashes
+  every selected source file and compares live input bytes after copying. It
+  then executes the existing capture from that private snapshot with dependencies
+  linked to the verified image. Later checkout edits cannot change that run.
+  The source map is one private manifest file, avoiding environment-size limits.
+  Both curated arrays are deleted. No host run tree, lock or extra cleanup owner.
+  Snapshot retirement belongs to the existing container/tmp lifetime. The source
+  snapshot is provenance truth, not a promise of a hostile-writer transaction
+  spanning the host filesystem. The verified native welcome covers902 sources,
+  including startup, HTML, Vite config and the snapshot launcher itself.
+- New general source tests mutate an uncatalogued transitive input while capture
+  runs and verify snapshot bytes/complete hashes stay exact. They also prove
+  private snapshot removal after success/failure, credential exclusion and
+  redirect rejection with outside-target preservation. All3 pass in maintained
+  container CI. Native proof additionally requires all maintained nonhidden app
+  paths to be represented and checks hashes against the frozen checkout.
+- Hard kill before stop-request publication could orphan hidden .request-*.
+  A shared directory-inode lease now closes the mkstemp-before-file-flock race.
+  The request file lease then protects initialization and active teardown.
+  Ordinary request creation/start inspection reclaims only unlocked hidden
+  records, without parsing partial active payload. Explicit-export publication
+  uses the same directory-lease primitive. No new lock record was introduced.
+  Actual SIGKILL tests pause the maintained publisher immediately after creation
+  and immediately after hard-link publication, then verify active preservation,
+  waiting admission and automatic ordinary retry, with no housekeeping.
+- Widened record admission: all request/recovery records must be private ordinary
+  operator-owned files. Nonblocking open prevents a FIFO conflict from hanging
+  an admission probe. Shared-path tests preserve bad-mode files, symlinks and
+  FIFOs across hidden requests, published requests and incomplete markers.
+- Adjacent cleanup-status review found unlink failure could replace a failed
+  stop command result. Cleanup now attempts both owned names, reports failure,
+  fails otherwise-success and preserves primary failure/signal status. General
+  injected-unlink cases check1,2,143 and ordinary recovery after the fault ends.
+- Explicit export collisions now give the supported unused-destination input.
+- Python source inventory treated ignored __pycache__ as new implementation.
+  Its shared directory reader now excludes that generated Python namespace,
+  matching Git exclusion rather than requiring cache deletion before CI.
+- Local .aws state reappeared and blocked the root inventory gate. Adopted
+  ../nmr-provider-tools/.gitignore convention for .aws/. The deny-by-default
+  Docker context already excludes it. Only directory metadata and ignore policy
+  were inspected. No credential contents were read, edited or removed.
+
+A first fault-hook test hung because its pause also caught the recovery reader.
+The hook now pauses once per fixture, preserving subsequent recovery behavior.
+The identified superseded test group was retired explicitly. New admission
+probes have a deadline. Subsequent supervisor suites pass, including both real
+kill boundaries. This failure is recorded rather than attributed to product IO.
+
+The full lane after these additions initially reported164/165 JavaScript tests
+passing, with the one failure caused by the generated bytecode inventory issue.
+The new source isolation tests all passed. A complete lane is running again
+without omitted gates. Final evidence and independent grades follow below.
+
+Round 8 final evidence and remaining refinements
+------------------------------------------------
+Frozen8dd96165d83aebe6160e1ff51d0ed4c84e14269540954e35afd058bbe8ce9fc0.
+Every required assessment returned9/10: boundaries C1/C3/C4/C7, lifecycle
+C2/C5/C6, proof/friction C8/C9 and design C10. All findings and deductions remain
+recorded. These are independent judgments, not a claim of requested acceptance.
+
+Frozen full lane exit0, no gate omitted:
+  JavaScript165, Python policies111, normalized Compose11, host17, review16,
+  supervisor24, endpoint11, preflight6, API source5, other preflights pass.
+  Latest supervisor24 passes under0000,0002,0022,0077. Host/review also passed
+  that four-umask matrix. Ruffer final previews have zero formatting diff.
+Native five-case lane exit0, same frozen implementation:
+  cancel143 in4.891s, ordinary retry0 in10.371s.
+  bytes ENOSPC50331648, status2 in7.386s, retry0 in10.008s.
+  inodes ENOSPC23, status2 in7.078s, retry0 in10.185s.
+  completed down then lost reply2 in10.816s, retry0 in10.183s.
+Each fault used2commands,0prompts,0manualcleanup and settled10files
+601581-601698bytes. Public welcome/references contention both0 in18.070s,
+26files2892029bytes,2commands,0prompts,0manualcleanup. Both latest manifests
+have902source hashes and0watchers. Maintained-path coverage, every source hash,
+HEAD identity and absence of project containers/volumes/pending/failed are
+asserted by the native lane. The implementation fingerprint stayed unchanged.
+
+Adjudication and final refinements:
+- Several boundary deductions referenced explicitly excluded hostile same-UID,
+  all-engine, power-loss or multi-path transaction guarantees. Asked the reviewer
+  to distinguish a scoped missing requirement from a general confidence ceiling.
+  Do not add unnecessary mechanisms to chase guarantees outside the fixed scope.
+- Accept the narrow unknown-process-observation concern: a PermissionError is
+  not disappearance. A kernel group-existence probe now establishes absence
+  directly, and unreadable metadata while the group exists cannot confirm
+  retirement. The existing live-borrower entrypoint test now injects an unreadable
+  stat record and proves inputs/record survive, then ordinary recovery after the
+  real group exits. This adds no new owner or protocol.
+- Add direct copy-boundary edit injection to source tests. The prior three cases
+  proved mutation after snapshot creation, not copy-time mutation. The new test
+  edits the actual source after cp and before validation, verifies capture never
+  starts and the snapshot is removed. Fault injection remains maintained test
+  source and uses the standard Node builtin-export synchronization facility.
+- Unrecognized-owner errors now share safe next-action guidance. Human ownership
+  decisions remain necessary for foreign data, while routine recovery stays
+  automatic. Do not write an owner marker or delete unknown state to bypass it.
+- Document each state/transition/release owner together in README, reducing the
+  need to reconstruct protocol boundaries from the iteration log. Clarify the
+  existing Python3.12 source-syntax floor rather than add compatibility branches.
+  The syntax was already present at2847988a and was not a cycle regression.
+
+Round 9 closure checks
+-----------------------
+Frozen functional revision75e2b7367679a294f96a111547b69f38dad98a75f2ccf12e63e744a36c3bc150.
+Full CI exit0: JavaScript166 including4 source isolation/race cases, policies111,
+Compose11, host17, review16, supervisor24 and all maintained preflights.
+Final functional native lane exit0:
+  cancel143 in3.807s, retry0 in10.987s.
+  byte ENOSPC50331648, status2 in7.979s, retry0 in10.767s.
+  inode ENOSPC23, status2 in8.130s, retry0 in10.704s.
+  completed down then lost reply2 in11.263s, retry0 in10.482s.
+Each2commands,0prompts/manualcleanup,10files601581-601820bytes.
+Public welcome/references contention0/0 in21.659s,26files2892106bytes,
+2commands,0prompts/manualcleanup. All identity/coverage/hash/watcher and retired
+resource assertions passed. Only diagnostic wording and its contract checks
+changed after this native run, not admission or lifecycle semantics.
+
+Accepted final adjacency from design review: runtime directory/record conflicts
+needed the same safe next-action guidance as host/review marker conflicts.
+The shared admission layer now distinguishes foreign type/content conflicts
+from ownership/permission conflicts, gives actual paths and preserves all data.
+Runtime record checks reuse those messages. Existing file/symlink/FIFO/mode
+fixtures now require a retry instruction as well as status and inode/content
+preservation. Focused host17 and supervisor24 pass. Complete CI repeats on the
+final wording. No new state, compatibility path or recovery owner was added.
+
+Independent actual-diff checks additionally confirm that the embedded package
+installer and renderer fixtures retain their exact bytes across formatting and
+interface changes. The references preview React fixture template is unchanged.
+Ruffer exact apply outcomes/publication/durability/retirement all completed,
+and final read-only previews remain the formatting acceptance check.
+
+Final guidance audit also checked adjacent malformed recovery paths. The
+.unretired record validator and malformed stop/teardown records now name their
+preserved path and the same safe next action. Ordinary structurally valid lease
+files with bad permissions use permission-specific guidance. A generic malformed
+recovery fixture covers invalid/zero group names, foreign bytes and bad modes,
+checking preserved inode/content and ordinary recovery after the conflict ends.
+The stop reader is bounded to one ASCII endpoint hash plus newline and one
+lookahead character, so a malformed live record cannot require an unbounded
+read. Tests include a valid hash followed by excess payload. Latest targeted
+host18 and supervisor24 pass. Full CI and final independent verification run
+against this final admission policy. No extra recovery framework was added.
+
+Acceptance withdrawn after skeptical double-check
+--------------------------------------------------
+The user challenged the final scores. Those scores had been given too much
+weight. They are superseded by this independent adversarial check and must not
+be used as current acceptance or a claim of complete lifetime ownership.
+
+Three fresh reviewers received no prior scores, target or grade-bearing note.
+They checked lifecycle falsification, design economy and proof blind spots.
+The coordinator independently reproduced two failures without changing source:
+
+1. Open lifetime defect, a hard acceptance blocker
+   A same-UID command forks, its child calls setsid and retains the inherited
+   lease descriptor, and the command leader exits. invoke returns0 because only
+   the original process group is inspected. The child can still use borrowed
+   input after the caller publishes or removes staging.
+   Coordinator receipt: invokeStatus0, returnedBeforeConsumerFinished=true,
+   stageRemovedWhileConsumerActive=true, consumerLaterFinished=true. The fixture
+   used the maintained invoke/file_lease helpers, a private temporary stage and
+   an open borrowed file, and removed all fixture state after the child finished.
+   The lifecycle critic independently reproduced the same behavior.
+   This does not require a hostile actor. The child retains its inherited lease.
+   Existing tests only cover descendants remaining in the original group.
+   A process-group observation is insufficient as the lifetime ownership layer.
+   The fix needs a command/consumer boundary that survives session changes,
+   with failure and restart proof. No additional PID heuristic is an adequate
+   substitute. That redesign is not implemented or accepted by this note.
+
+2. Confirmed concurrent admission race, repaired narrowly
+   Two shared host-cache checks scan the same already-retired recovery record.
+   One removes it before the other calls lstat. The second exits2 with ENOENT
+   despite the first completing0. Coordinator reproduced these exact statuses
+   using the actual host-tools check entrypoint and a scheduling barrier.
+   file_lease now treats FileNotFoundError at this observation boundary as a
+   settled no-op, matching its existing missing_ok unlink behavior.
+   The maintained filesystem hook and an actual-entrypoint regression establish
+   the interleaving and require both readers to succeed. The absent group is
+   above the actual kernel pid_max, removing fixture PID-reuse ambiguity.
+   An independent reviewer verified the fix and test. This repair does not
+   resolve the detached-consumer lifetime defect or restore global acceptance.
+
+Maintainability also remains below the earlier claim: adding a capture kind or
+changing its manifest requires synchronized facts in the launcher, Make,
+Python capture owner and JS producer. That is a concrete ordinary-change
+coupling, even though the separate owner goals are legitimate. The source
+snapshot and bounds checks were not falsified in this audit. The proof reviewer
+also noted that loose aggregate retained-output assertions do not independently
+prove every per-bundle bound; this is an evidence limitation, not a demonstrated
+runtime quota violation. Production transfer and capture bounds still apply.
+
+No deployment or API changes occurred. The capture slice remains uncommitted.
+The complete CI/native passes recorded above are genuine but missed both
+counterexamples. The next acceptance review must start from these failures,
+not from the previous numerical scores.
+Focused verification after the race repair: host lifecycle19/19 and review
+lifecycle16/16 pass. The deterministic concurrency case fails on the previous
+helper and passes with the missing-record no-op. The fresh critic found no
+regression in that narrow repair. The detached-child failure remains open and
+blocks overall acceptance regardless of these passing checks.
+The concurrent-admission correction is folded into unpublished lifecycle commit
+3f1dc3b5. The capture implementation remains a separate uncommitted slice.
+The original race was verified red against the previous 0a742204 helper in an
+automatically cleaned fixture, and green against the repaired helper. Previous
+0a742204 was this session's unpublished owning commit and was amended.
+
+Goal and direct cgroup repair in progress
+-----------------------------------------
+Goal: replace process-group lifetime observations with kernel subtree ownership,
+preserve automatic recovery across interruption and shared admission, and remove
+capture contract fact duplication. Validate the concrete counterexamples and
+adjacent boundaries, run relevant CI and obtain fresh independent assessments.
+Scores are not proof. No production GUI/API changes or deployment belong here.
+
+The user approved cgroup v2 and asked why systemd was needed. It is not a runtime
+dependency of ordinary commands. A direct native probe entered a private cgroup
+and verified populated0 after exit. This host already supplies a writable user
+delegation. Commands select the nearest writable ancestor of current membership.
+CI uses its existing system manager solely to provision a temporary delegated
+service containing preparation and validation. No custom privileged bootstrap,
+change to the runner parent cgroup, controller policy or ordinary sudo fallback.
+A temporary user service with Delegate=yes ran the native suite9/9 locally.
+The privileged GitHub runner variant is not executed locally: sudo -n requires
+a password here. Hosted CI execution remains an explicit proof limitation.
+
+Native ownership is now a unique cgroup per invocation, with a parent-held record
+directory lock and no global lease inherited by target processes. An atomic
+readlink-only symlink stores the exact cgroup path and an exclusive empty receipt
+records kernel device/inode before launch. Empty records and missing groups are
+recoverable without parsing a partial text record. A fresh interpreter enters
+the group before exec. All descendant forks retain membership across setsid and
+closed descriptors. Leader exit with remaining descendants fails and retires
+them. Kernel population plus successful rmdir closes the late-entry boundary.
+On interruption the ordinary next admission retires the exact stale inode,
+while active shared owners remain protected by their individual record locks.
+Docker engine resources retain their separate native retirement owner.
+
+Design review findings accepted: choose nearest writable ancestry, bind the
+created inode, retry kill on EBUSY after late entry, use exclusive identity
+creation and preserve an existing cgroup when mkdir reports EEXIST. Tests now
+force the late-entry interleaving and SIGKILL after record creation, path link,
+group creation, identity publication, before entry and after entry. They also
+cover detached double-fork/closed-FD consumers, live shared admission followed
+by owner death, malformed records, replacement identity, creation collision and
+missing delegation. Latest native suite9/9, host entrypoint18/18, review owner
+18/18 pass before final formatting. These are focused results, not acceptance.
+
+A proposed additional metadata root requirement based on a same-UID actor
+rewriting both the private path receipt and matching inode is not accepted as a
+new security boundary. This tooling does not defend against an operator who
+can rewrite its maintained source, receipts or borrowed inputs. The current
+contract rejects other writers, redirects, malformed receipt paths and changed
+native identities. Arbitrary same-UID forgery is outside that contract. Further
+parent metadata writable by that same actor would not establish new authority.
+
+Capture inventory/default/manifest facts now live in app/scripts/review-captures.json.
+Public Make aliases remain explicit interfaces. Python owns host extraction and
+publication, JavaScript owns snapshot dispatch and manifest writing. A synthetic
+new kind and a changed default/manifest layout are exercised without owner edits.
+The first contract review rated maintainability8, design economy8 and source/
+manifest proof8. Accepted findings: Python format and JS substitution differed,
+and the writer helper trusted an unchecked path. Both now admit the same relative
+POSIX component grammar after literal name substitution; malformed paths fail
+before native work/producer execution. Native retained-output assertions now
+check each final bundle independently against32files/64MiB, including diagnostics.
+The earlier looser34files/65MiB aggregate check is removed.
+
+Full repository CI passed before the cgroup rewrite: Compose11, source/repo167,
+Python policy111, host19 and review17. This is intermediate evidence only. A later
+new test initially called a nonexistent fixture method, then was corrected to
+use the maintained review helper; review18/18 passes. No failing run is treated
+as a pass. Current cgroup/capture changes remain uncommitted pending integrated
+CI, native capture qualification and fresh critical assessment.
+
+Independent review and integration follow-through
+--------------------------------------------------
+Frozen reviewed code fingerprint, excluding this note:
+d10b02511997f4d99484fb048aafa8350d93b979b6e4694378d61ddd32df3b0b.
+Subsequent corrections below supersede that source snapshot and were separately
+checked. Fresh reviewers had distinct assignments and no score targets or prior
+verdicts. Initial scores: lifetime/recovery7, filesystem/native boundaries8;
+maintainability/design economy7, friction7, preparation6; capture behavioral
+proof7, source identity8, bounds/publication7. None of these meet the requested
+threshold. No average or blanket10 is claimed.
+
+Accepted native prerequisite finding: cgroup v2 alone does not guarantee a
+usable cgroup.kill operation. The owner now probes that kernel operation on its
+new empty group before identity publication or target launch. This supersedes
+a weaker os.access preflight: permission bits do not prove domain support.
+Tests inject ENOENT, EACCES and EOPNOTSUPP and require prelaunch failure with no
+leftover group/record. Normal native execution establishes the successful case.
+The reviewer initially inspected the sandbox namespace and could not run native
+fixtures there. After using authorized real-host execution, native10 and host18
+passed. Absence of cgroup.kill at the mount root is expected and was explicitly
+withdrawn as evidence of kernel version or non-root-group support.
+
+The coordinator then reproduced an additional status-masking failure: command
+exit23 followed by native retirement failure raised an error with default2.
+A regression failed red with23!=2. invoke now preserves a known command failure
+when its context cleanup also fails. The target is known to have run before
+the test injects retirement failure. Its receipt remains, retired=False, and
+next ordinary admission recovers it. An additional test SIGKILLs the recovery
+owner after its kernel kill, then requires another ordinary admission to finish
+cleanup while preserving borrowed data until retirement. Latest native12/12,
+host18/18 and review18/18 pass. The independent lifecycle reviewer reran12/12
+and verified these two added counterexamples, rating recovery9 and boundaries9.
+No concrete remaining lifecycle finding was reported within the assigned scope.
+
+The cgroup protocol was challenged for design economy. The reviewer found no
+low risk removal that preserves its distinct identity, owner lock, population
+and receipt recovery boundaries. A same-UID actor deliberately replacing both
+source/receipts remains outside the declared contract. This is not a claim of
+security against the operator. The stated platform validation limits remain.
+
+Native capture qualification, make tests/review-output DOCKER_CONTEXT=nmr-app:
+cancel143 in3.838s, retry0 in13.145s;
+byte ENOSPC50331648, failure2 in8.330s, retry0 in10.343s;
+inode ENOSPC23, failure2 in7.327s, retry0 in10.344s;
+completed down/lost reply2 in10.928s, retry0 in12.327s.
+Each case:2commands,0prompts/manualcleanup,10files601789-601861bytes.
+Concurrent public welcome/references both0 in18.747s,2commands,
+0prompts/manualcleanup,26files2892305bytes. Source coverage, exact hashes,
+base revision, renderer, zero watched directories, each final bundle bound and
+native resource retirement assertions passed. Reassessment on this evidence:
+behavioral proof9, source/manifest identity9, bounded retention/publication9.
+These are bounded local-engine results. Hidden app paths are intentionally
+excluded from the copied inputs rather than included in the source manifest.
+The critic noted that external/hidden inputs would need their own proof if
+future capture code used them. No such current dependency was demonstrated.
+
+Full make tests: unit3068 passed. Repository CI initially failed its old exact
+one-line YAML assertion after the delegated CI setup was added. The policy test
+now executes the workflow shell with recording native owners to check selected
+Make calls and ordering. This supports block YAML without copying its prose.
+The full repository rerun passed source/repo173 and Python policy111, plus
+Compose11, native12, host18 and review18. A later CI teardown addition required
+another focused policy check: it first failed TypeScript undefined access, then
+observed inherited shell-startup stderr. The fixture now guards missing blocks
+and explicitly disables shell startup profiles. Focused typed policy61/61 and
+Python policy111/111 pass after those corrections. No failed run is relabeled.
+
+The coordinator also tested death of the CI provisioning client. SIGTERM of
+systemd-run returned-15 while the temporary unit remained active. This is a real
+adjacent ownership gap. CI now names its unit with run/attempt/job identity and
+always retires that exact unit in a separate teardown step. Missing units are a
+settled no-op only after LoadState=not-found is observed; other stop failures
+remain failures with the original native diagnostic. Executing the actual
+teardown block via a user-manager adapter returned0, no stdout/stderr, and
+removed the kernel cgroup after the client had died. Policy fixtures cover
+retired, absent and unresolved cases. The exact privileged GitHub runner setup
+remains unexecuted locally. A user-manager probe with root-manager User/Group
+properties failed216 before payload execution; it is recorded as a credential
+restriction of that manager, not a passing root-manager qualification.
+
+Preparation review finding: the preexisting shared npm image owner can fetch
+packages when its image is missing/stale. Requiring a separate preparation step
+would change the existing workflow across builds, tests and captures. That
+choice was sent to the user, who requested a plain-English explanation. It has
+not been approved or applied. Recommendation: retain automatic setup and make
+network work clear. Do not change shared dependency behavior merely to improve
+a score for this tmp ownership slice. The earlier broad offline criterion is
+not demonstrated for existing npm preparation, and remains an explicit scope/
+policy issue rather than being silently waived.
+
+Ruffer was used through its prepared controller: preview and inspect, exact
+apply with changed-context rejection, syntax/AST checks, confirmed publication
+and durability, completed cleanup, then zero-format-diff previews. Advisory
+findings were inspected, not blanket-suppressed or mistaken for runtime proof.
+Domain names in the native lifetime owner were clarified. No runtime policy was
+copied from a sibling repo solely to silence findings.

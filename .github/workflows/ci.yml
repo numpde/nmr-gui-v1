@@ -21,6 +21,8 @@ jobs:
   validation:
     name: make ${{ matrix.target }}
     runs-on: ubuntu-latest
+    env:
+      NMR_GUI_CI_UNIT: nmr-gui-ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}.service
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -56,12 +58,31 @@ jobs:
       - name: Pull Docker base images
         run: make docker/base-images/pull
 
-      - name: Prepare host tools
-        run: make host-tools/prepare
+      # Provision the CI delegation here. Ordinary tooling only uses cgroup v2.
+      - name: Prepare and validate inside a delegated cgroup
+        run: |
+          sudo -n systemd-run --wait --pipe --collect --quiet --unit="$NMR_GUI_CI_UNIT" \
+            --property=Type=exec --property=ExitType=cgroup \
+            --property=KillMode=control-group --property=Delegate=yes \
+            --property="User=$(id -un)" --property="Group=$(id -gn)" \
+            --property="WorkingDirectory=$PWD" \
+            --setenv="HOME=$HOME" --setenv="DOCKER_CONTEXT=$DOCKER_CONTEXT" \
+            --setenv="RUNNER_TEMP=$RUNNER_TEMP" \
+            -- bash -euo pipefail -c '
+              make host-tools/prepare
+              if [[ "$1" == tests/signed-* ]]; then
+                make -C upstream/nmr-api dependencies/images/pull dependencies/python-wheels/runtime/download-locked \
+                  HOST_WHEELHOUSE="$RUNNER_TEMP/wheelhouse" EGRESS_INTERFACE=system
+              fi
+              make "$1"
+            ' validation '${{ matrix.target }}'
 
-      - name: Prepare signed workflow API dependencies
-        if: startsWith(matrix.target, 'tests/signed-')
-        run: make -C upstream/nmr-api dependencies/images/pull dependencies/python-wheels/runtime/download-locked HOST_WHEELHOUSE="$RUNNER_TEMP/wheelhouse" EGRESS_INTERFACE=system
-
-      - name: Run validation lane
-        run: make ${{ matrix.target }}
+      - name: Retire validation delegation
+        if: always()
+        run: |
+          if ! failure="$(sudo -n systemctl stop "$NMR_GUI_CI_UNIT" 2>&1)"; then
+            if [[ "$(sudo -n systemctl show --property=LoadState --value "$NMR_GUI_CI_UNIT")" != not-found ]]; then
+              printf '%s\n' "$failure" >&2
+              exit 1
+            fi
+          fi
