@@ -272,9 +272,7 @@ _web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-fr
 			else cleanup_status=2; fi; \
 		fi; \
 		if [ -n "$$web_cid" ]; then \
-			if [[ ! "$$web_cid" =~ ^[0-9a-f]{64}$$ ]]; then \
-				printf '%s\n' 'Production web smoke returned an invalid container identity.' >&2; cleanup_status=2; \
-			elif ! inspected="$$(docker container inspect --format '{{.Id}} {{index .Config.Labels "io.github.numpde.nmr-gui.smoke"}}' "$$web_cid" 2>/dev/null)"; then cleanup_status=2; \
+			if ! inspected="$$(docker container inspect --format '{{.Id}} {{index .Config.Labels "io.github.numpde.nmr-gui.smoke"}}' "$$web_cid" 2>/dev/null)"; then cleanup_status=2; \
 			elif ! read -r inspected_id inspected_owner inspected_extra <<< "$$inspected" || \
 				[[ "$$inspected_id" != "$$web_cid" || "$$inspected_owner" != "$$web_name" || -n "$${inspected_extra:-}" ]]; then cleanup_status=2; \
 			else \

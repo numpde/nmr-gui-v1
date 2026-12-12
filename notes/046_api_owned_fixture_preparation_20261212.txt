@@ -251,3 +251,12 @@ proves GUI-only cleanup still removes its workspace/network while preserving
 the original exit 37. Existing pending-helper cases still retain state. The
 focused cleanup script and independent review passed. No new state carrier
 or recovery protocol was added.
+
+Slice 4 removes repeated full-container-ID format checks in the generic one-off
+and web smoke cleanup paths. Each value is already admitted from a CID file
+or name recovery before reaching this branch. CID-file and Docker-output
+validation remain, as do exact immutable-ID/owner observations, removal results,
+final absence and uncertain-receipt retention. The normal web probe admission
+also remains. All three focused one-off, web-smoke and signed-lifecycle cleanup
+scripts passed. Independent read-only review traced every assignment and found
+no boundary or failure behavior lost. No tests were deleted for this slice.

@@ -36,9 +36,7 @@ cleanup() {
     fi
   fi
   if [[ -n $container_id ]]; then
-    if [[ ! $container_id =~ ^[0-9a-f]{64}$ ]]; then
-      cleanup_status=2
-    elif ! inspected=$(docker container inspect --format '{{.Id}} {{index .Config.Labels "io.github.numpde.nmr-gui.oneshot"}}' "$container_id" 2>/dev/null); then
+    if ! inspected=$(docker container inspect --format '{{.Id}} {{index .Config.Labels "io.github.numpde.nmr-gui.oneshot"}}' "$container_id" 2>/dev/null); then
       cleanup_status=2
     elif ! read -r inspected_id inspected_owner inspected_extra <<< "$inspected" || \
         [[ $inspected_id != "$container_id" || $inspected_owner != "$container_name" || -n ${inspected_extra:-} ]]; then
