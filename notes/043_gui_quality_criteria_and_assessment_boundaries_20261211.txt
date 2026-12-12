@@ -559,3 +559,121 @@ tripwire, not a machine proof of comprehension. Source-aware review confirms tha
 the copy makes no causal claim about which save produced the observed value.
 Final approved-copy verification passes in both browsers, 2 contract tests, with
 all 41 native depiction checks. No further production changes followed that run.
+
+Expanded iteration target — 2026-12-12
+------------------------------------
+The user now requests 9.5+ for each assessable C1-C5 criterion, without averaging.
+Human evaluation remains separate. Scientific identity/value preservation is a
+mandatory gate. Criteria and scoring anchors above remain unchanged. New visible
+behavior requires discussion before implementation. Reuse the one signed-in
+review window and preserve all scientific captures.
+
+Fresh independent source-led assessments at clean b26e3d32: C1 7/10, C2 8/10,
+C3 8/10, C4 7/10 provisional, C5 7/10. Scientific gate unverified for this revision
+because the result-route/export captures and stale-response receipts are older.
+Reviewers did not receive previous grades or the requested target. Most deductions
+concern current runtime breadth. C4 also requests reproduction of an older valid
+popup-resize failure. C5 identifies an intentional two-second startup policy and
+unmeasured bounded scanning/parsing, rather than a demonstrated runtime slowdown.
+The startup minimum is owned by ed92995e and must not be removed implicitly.
+
+Evidence for this iteration belongs under .make/browser-review/round-02 and the
+existing local CI root with round02 prefixes. Signed Job/Upload maintained lanes
+use disposable API fixtures. Production review remains read-only, with guarded
+write attempts only where needed to exercise recovery. Existing private desktop
+clipboard contents are not read to improve a score.
+
+Reference inspection redesign — 2026-12-12
+-----------------------------------------
+The native b26 popup reproduction in round-02/popup-lifecycle.json confirms that
+Copy becomes offscreen after resizing to 320px or enlarging text. The user also
+reports extra horizontal scrollbars on opening a reference. The user rejects
+copy-on-opening and chooses the usual notification toast containing the resource
+label, full reference and explicit Copy action. The reference popup mechanism
+must be deleted altogether.
+
+The implementation routes every shared card reference through the existing page
+notification owner. Workspace and Result viewer each own one queue. Reference
+content is structured data and snapshots label/value at inspection time. Opening
+never writes to the clipboard or changes card selection. Copy feedback stays in
+the notice, failed copying leaves the full text and retry available, and repeated
+inspection refreshes the same reference rather than stacking duplicate notices.
+The standard transient lifetime pauses during focus, hover or page inactivity.
+Only explicitly requested reference notices focus Copy. Removing any focused
+notice descendant restores surviving notification, originating control or page
+focus through the existing host policy. Ordinary outcomes do not autofocus.
+
+ReferencePopover, its stylesheet, popup callback forwarding and popup-specific
+tests are removed. Maintained production-card captures and browser fixtures use
+the real notification composition. No old popup import, selector or onCopied
+callback remains under app/ or tests/. The shared CopyValueButton ref API remains
+because the molecule editor uses it independently for focus.
+
+Focused native validation passes 41 unit tests, including inspection without
+copying, exact-copy behavior, pending-copy identity, retry, expiry pause/resume,
+Copy/Dismiss eviction focus and view composition. It caught an autofocus ordering
+bug: child layout autofocus ran before the host ref attached, causing focus to be
+mistaken for an outside origin. The host now performs insertion autofocus after
+its own ref is attached. Current light/dark card and toast captures match their
+recorded source hashes. Initial scoped C4 assessment is 8/10, with no rendered
+layout defect found and missing narrow/enlarged/resize/queued-toast evidence.
+
+The full unit run has five timeout failures and 3055 passes. Failures span
+workspace composition, storage, deletion signing and draft navigation, without a
+failed behavior assertion. Preserve round02-reference-toast-unit-final.log and
+repeat under controlled lane scheduling before attributing the timeouts to load
+or changing production code. Earlier logs also retain fixture import and type
+errors introduced during this change. Those are repaired, not product findings.
+
+Separately, b2146b62 admits the maintained signed Job and Upload lifecycles into
+routine CI and repairs dormant test setup/selector drift. Both disposable real-API
+lanes pass locally before the toast change. Their previous omission from ordinary
+CI is fixed at the CI owner, not by weakening product behavior or assertions.
+
+Native held-Enter checks then reproduce an accidental clipboard write in both
+Chromium and Firefox: opening focuses Copy, so a repeated keydown can follow focus
+into it. The shared CopyValueButton now cancels repeated Enter/Space keydowns.
+A fresh physical key press and pointer activation retain normal copying. This
+belongs to the shared copy gesture owner, without delayed focus or toast timers.
+The adverse browser log remains round02-reference-toast-browser-final.log. Fresh
+verification includes held Enter/Space, fresh activation and a full toast queue.
+
+A second unrestricted unit run has three timeout-only failures and 3057 passes.
+All five formerly failing files pass together in isolation, 41 tests. Composition
+is 22.118s, draft navigation 4.089s and filtering 3.875s under their existing 30s/5s
+limits. Docker exposes 12 CPUs and the shared host has sustained load near that
+capacity. These observations support test-worker contention rather than a stuck
+lifecycle. The independent reviewer agrees that a measured worker budget belongs
+in the Vitest configuration, where it covers both maintained and direct runs.
+The candidate is maxWorkers: 2, preserving all deadlines and assertions. Full
+validation is pending in round02-unit-worker-budget.log. This is a separate test
+infrastructure slice and does not change application behavior.
+
+The bounded full unit lane passes all 243 files and 3060 tests in 171.48s.
+Composition completes in 17.842s and filtering in 2.177s. Commit 227688f0 contains
+only the two Vitest configuration lines. The full repository lane separately
+passes 162 JavaScript checks and 107 Python policy checks. Independent actual-diff
+review approves the worker-budget scope and the staged reference-toast design.
+
+Both native browsers pass the new reference-toast contract in
+round02-reference-toast-browser-qualified.log: held Enter/Space does not copy,
+fresh Copy activation works, resizing and 200% text preserve the exact reference,
+keyboard reaches Copy/Dismiss in a full queue, and opening adds no document
+scrollbars. An older identifier test still checked focus immediately after
+notice removal, before the existing host restoration frame. Its assertion now
+uses a shared helper that waits for the actual originating control to regain
+focus. No production focus timing changes are needed. A complete rerun is pending
+in round02-reference-toast-browser-complete.log. The earlier queue-population
+fixture tried to pointer-click behind the ordinary toast overlay at 320px/200%
+and is corrected to native keyboard activation of the source reference button.
+
+Reference replacement integration is complete in 82b96ffa. The complete native
+identifier/toast module passes 28 checks across Chromium and Firefox, followed by
+41 depiction checks, in round02-reference-toast-browser-complete.log. All 3060
+unit tests pass with the measured worker budget. Full repository validation is
+162 JavaScript and 107 Python checks plus native host/Compose preflights. Actual
+dirty/staged-diff reviews approve the implementation and test boundaries. The old
+reference-popup mechanism and callback path have no remaining app/test consumers.
+Publication, exact-revision signed workflows and deployment verification follow.
+The broader 9.5+ acceptance remains open; no aggregate score is inferred from
+this feature slice or from test counts.
