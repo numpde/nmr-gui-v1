@@ -38,7 +38,6 @@ temporary=
 oneoff_receipts=
 api_helper_receipts=
 selected_docker_id=
-api_source_admitted=0
 authority="nmr.localhost:8443"
 origin="https://$authority"
 status=0
@@ -111,7 +110,7 @@ cleanup() {
     printf '%s\n' "Signed lifecycle one-off retirement is unconfirmed: $oneoff_receipts" >&2
     retired=0
   fi
-  if [ "$api_source_admitted" -eq 1 ] && ! api_retired; then
+  if [ "$api_cleanup_required" -eq 1 ] && ! api_retired; then
     printf '%s\n' "API helper retirement is unconfirmed: $api_helper_receipts" >&2
     retired=0
   fi
@@ -192,7 +191,6 @@ else
   api_input=submodule
 fi
 selected_docker_id="$(DOCKER_HOST="$selected_docker_host" docker info --format '{{.ID}}')"
-api_source_admitted=1
 printf '%s\n' "GUI checkout $gui_commit; upstream API $api_input $api_commit"
 
 network_create_attempted=1

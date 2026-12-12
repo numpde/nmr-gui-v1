@@ -23,7 +23,7 @@ esac
 DOCKER
 chmod +x "$test_root/bin/docker"
 sed -n '/^cleanup() {$/,/^}$/p' "$repo_root/tests/system/rehearse-signed-job-lifecycle.sh" >"$test_root/cleanup"
-for scenario in success down-fails residual network-replaced api-success api-down-fails outstanding-receipt api-receipt api-start-fails api-start-unresolved; do
+for scenario in success down-fails residual network-replaced api-success api-down-fails outstanding-receipt api-receipt api-start-fails api-start-unresolved gateway-start-fails; do
   workspace="$test_root/$scenario"
   mkdir -p "$workspace/receipts" "$workspace/api-receipts"
   [[ $scenario != outstanding-receipt ]] || touch "$workspace/receipts/pending"
@@ -36,7 +36,6 @@ for scenario in success down-fails residual network-replaced api-success api-dow
     repo_root=$REPO_ROOT; temporary=$WORKSPACE; docker_context=nmr-app
     selected_docker_host=unix:///selected.sock
     oneoff_receipts=$WORKSPACE/receipts; api_helper_receipts=$WORKSPACE/api-receipts
-    api_source_admitted=1
     browser_project=browser-test; api_project=api-test; network=test-network
     status=0; browser_cleanup_required=1; api_cleanup_required=0
     [[ $SCENARIO != down-fails && $SCENARIO != residual && $SCENARIO != api-* ]] || api_cleanup_required=1
@@ -48,9 +47,12 @@ for scenario in success down-fails residual network-replaced api-success api-dow
     }
     api_only=1
     api_tools() { return 0; }
-    api_retired() { [[ -z $(find "$api_helper_receipts" -mindepth 1 -print -quit) ]]; }
+    api_retired() {
+      [[ $SCENARIO != gateway-start-fails ]] || return 1
+      [[ -z $(find "$api_helper_receipts" -mindepth 1 -print -quit) ]]
+    }
     source "$CLEANUP"
-    if [[ $SCENARIO == api-start-* ]]; then
+    if [[ $SCENARIO == api-start-* || $SCENARIO == gateway-start-fails ]]; then
       trap cleanup EXIT
       exit 37
     fi
@@ -69,8 +71,8 @@ for scenario in success down-fails residual network-replaced api-success api-dow
   if [[ $scenario == api-* && $scenario != api-receipt && $scenario != api-start-unresolved ]]; then
     grep -Fxq 'api-down' "$CALLS"
   fi
-  if [[ $scenario == success || $scenario == api-success || $scenario == api-start-fails ]]; then
-    if [[ $scenario == api-start-fails ]]; then [[ $result == 37 ]]; else [[ $result == 0 ]]; fi
+  if [[ $scenario == success || $scenario == api-success || $scenario == api-start-fails || $scenario == gateway-start-fails ]]; then
+    if [[ $scenario == api-start-fails || $scenario == gateway-start-fails ]]; then [[ $result == 37 ]]; else [[ $result == 0 ]]; fi
     [[ ! -e $workspace ]]
     grep -q 'network rm network-id' "$CALLS"
     if [[ $scenario == api-* ]]; then

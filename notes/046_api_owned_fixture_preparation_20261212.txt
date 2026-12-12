@@ -240,3 +240,14 @@ admission and dirty-source rejection remain. The existing candidate proof now
 actually keeps the older staged pin while selecting both a full SHA and HEAD.
 All five source proofs and the focused cleanup script passed. Independent
 review found no lost trust, effect or failure contract.
+
+Slice 3 removes the separate API-source-admitted cleanup flag. Source selection
+only runs local Git/Python checks. API helpers cannot exist until the first API
+Make call, which is already marked by api_cleanup_required before startup.
+That existing flag now controls the pre-client helper fence too. The fence
+still runs after every API startup attempt, including pre-model failures.
+A new gateway-start-failure case makes the API status query unavailable and
+proves GUI-only cleanup still removes its workspace/network while preserving
+the original exit 37. Existing pending-helper cases still retain state. The
+focused cleanup script and independent review passed. No new state carrier
+or recovery protocol was added.
