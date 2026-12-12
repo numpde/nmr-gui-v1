@@ -331,7 +331,7 @@ def capture_attempt(*, capture_directory: Path, manifest_path: Path, environment
     except OperationCancelledError as capture_error:
         capture_status = capture_error.status
     except (OSError, ValueError, tarfile.TarError) as capture_error:
-        capture_status = capture_status or getattr(capture_error, 'status', 2)
+        capture_status = capture_status or 2
         capture_failure = str(capture_error)[:LOG_BYTES]
     finally:
         signal.signal(signal.SIGINT, signal.SIG_IGN)

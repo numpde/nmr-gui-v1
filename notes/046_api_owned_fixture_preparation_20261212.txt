@@ -277,3 +277,12 @@ were never read. Cached-image nondeletion assertions remain. The focused cleanup
 script passed, and the combined independent audit found no lost claim across
 source refusal, gateway failure, API partial start, unresolved helpers or down
 failure. No API source or GUI pin changed during this pass.
+
+The adjacent shared tmp owners were also inspected. Capture cancellation has
+its own exception carrying signal status. Ordinary filesystem/archive errors
+have no status attribute, and Docker outcomes already arrive as integers.
+Slice 7 removes the unused generic exception-status lookup from that closed
+error branch. Existing capture status still wins over a later transfer error.
+All 19 capture lifecycle cases passed, including cancellation, failed diagnostics,
+publication, bounded transfers and retry without manual cleanup. Independent
+source tracing found no producer or consumer for the removed attribute protocol.
