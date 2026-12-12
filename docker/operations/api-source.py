@@ -61,16 +61,10 @@ def staged_pin(root: Path) -> str:
     return commit.decode()
 
 
-def select(root: Path = ROOT, expected: str | None = None) -> str:
+def select(root: Path = ROOT) -> str:
     commit = staged_pin(root)
-    if expected is not None and commit != expected:
-        raise ValueError(
-            f"Staged API pin changed from {expected} to {commit}; "
-            "rerun the contract refresh with the intended staged pin."
-        )
     repository = root / DEPENDENCY
     clean_checkout(repository, commit)
-    resolve_commit(repository, commit)
     return commit
 
 
@@ -78,8 +72,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
     commands = parser.add_subparsers(dest="command", required=True)
-    selection = commands.add_parser("select")
-    selection.add_argument("--expected")
+    commands.add_parser("select")
     candidate = commands.add_parser("candidate")
     candidate.add_argument("--repository", type=Path, required=True)
     candidate.add_argument("--revision", required=True)
@@ -89,7 +82,7 @@ def main() -> None:
             commit = resolve_commit(arguments.repository, arguments.revision)
             clean_checkout(arguments.repository, commit)
         elif arguments.command == "select":
-            commit = select(arguments.root, arguments.expected)
+            commit = select(arguments.root)
         print(commit)
     except (ValueError, OSError) as error:
         parser.exit(1, f"Cannot {arguments.command} API source: {error}\n")

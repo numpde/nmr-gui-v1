@@ -227,3 +227,16 @@ while leaving API residue were removed with their duplicate guards. API
 collision, pending-helper, partial-model and foreign-one-off proofs remain
 at their producer boundary. The focused GUI cleanup test passed, and an
 independent read-only audit of the actual diff found no lost obligation.
+
+Slice 2 removes api-source.select's expected-pin argument and CLI --expected
+option. Repository and workspace caller searches found only the old test
+using it after the November 14 filesystem-root contract refresh replaced
+the Git-bound refresh workflow. It no longer protects a publication boundary.
+Selection also stops resolving the recorded commit again after clean_checkout
+has resolved HEAD and compared it with that same full SHA. Candidate selection
+now passes the quoted operator ref directly to the source owner, removing the
+shell's preliminary Git resolution. Git option separation, own-checkout
+admission and dirty-source rejection remain. The existing candidate proof now
+actually keeps the older staged pin while selecting both a full SHA and HEAD.
+All five source proofs and the focused cleanup script passed. Independent
+review found no lost trust, effect or failure contract.

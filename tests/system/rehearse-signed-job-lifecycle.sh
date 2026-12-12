@@ -184,9 +184,8 @@ browser_project="nmr-gui-signed-lifecycle-browser-$run_id"
 mkdir -p "$tls_dir" "$credential_fixture_dir"
 if [ -n "${NMR_API_CANDIDATE_REVISION:-}" ]; then
   candidate_repository="${NMR_API_CANDIDATE_REPOSITORY:?Candidate API repository is required}"
-  api_commit="$(git -C "$candidate_repository" rev-parse --verify --end-of-options "$NMR_API_CANDIDATE_REVISION^{commit}")"
   api_repo="$(CDPATH= cd -- "$candidate_repository" && pwd)"
-  api_commit="$(python3 -I -B "$repo_root/docker/operations/api-source.py" candidate --repository "$api_repo" --revision "$api_commit")"
+  api_commit="$(python3 -I -B "$repo_root/docker/operations/api-source.py" candidate --repository "$api_repo" --revision="$NMR_API_CANDIDATE_REVISION")"
   api_input=candidate
 else
   api_commit="$(python3 -I -B "$repo_root/docker/operations/api-source.py" select)"

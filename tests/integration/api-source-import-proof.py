@@ -134,19 +134,20 @@ class ApiSourceTests(unittest.TestCase):
 
     def test_clean_candidate_is_admitted_without_changing_the_pin(self) -> None:
         newer = self.update_source()
+        self.pin(self.initial)
 
-        result = subprocess.run(
-            ["python3", "-I", "-B", str(HELPER), "candidate", "--repository", str(self.api), "--revision", newer],
-            text=True,
-            capture_output=True,
-            check=False,
-        )
+        for revision in (newer, "HEAD"):
+            with self.subTest(revision=revision):
+                result = subprocess.run(
+                    ["python3", "-I", "-B", str(HELPER), "candidate", "--repository", str(self.api), "--revision", revision],
+                    text=True,
+                    capture_output=True,
+                    check=False,
+                )
 
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(newer, result.stdout.strip())
-
-        with self.assertRaisesRegex(ValueError, "Staged API pin changed"):
-            source.select(self.root, expected=self.initial)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertEqual(newer, result.stdout.strip())
+                self.assertEqual(self.initial, source.staged_pin(self.root))
 
 
 if __name__ == "__main__":
