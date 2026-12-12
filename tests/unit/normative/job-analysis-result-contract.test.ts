@@ -25,14 +25,12 @@ describe("Job AnalysisResult API contract helpers", () => {
   it("exposes the validated execution operations", () => {
     expect(JOB_ANALYSIS_RESULT_LIST_OPERATION).toMatchObject({
       method: "GET",
-      pathTemplate: "/v1/jobs/{job_ref}/analysis-results",
-      maxResponseBytes: 1_048_576
+      pathTemplate: "/v1/jobs/{job_ref}/analysis-results"
     });
     expect(JOB_ANALYSIS_RESULT_READ_OPERATION).toMatchObject({
       method: "GET",
       pathTemplate:
-        "/v1/jobs/{job_ref}/analysis-results/{analysis_result_ref}",
-      maxResponseBytes: 2_097_152
+        "/v1/jobs/{job_ref}/analysis-results/{analysis_result_ref}"
     });
   });
 

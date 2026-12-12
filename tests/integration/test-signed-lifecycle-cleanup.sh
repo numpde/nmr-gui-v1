@@ -200,3 +200,32 @@ for status_case in retired unresolved wrong_contract false_count malformed unava
   set -e
   if [[ $status_case == retired ]]; then [[ $result == 0 ]]; else [[ $result != 0 ]]; fi
 done
+
+# The external API probe borrows the verified release through its owning launcher.
+mkdir -p "$test_root/probe api/hub/bootstrap/acquisition_tool" "$test_root/probe api/tools/host"
+cat >"$test_root/probe api/hub/bootstrap/acquisition_tool/maintain_source.sh" <<'LAUNCH'
+#!/usr/bin/env bash
+set -eu
+[[ $1 == exec && $2 == --root && $3 == "$API_REPO" && $4 == -- ]]
+shift 4
+export HUB_RELEASE_ROOT="$API_REPO/selected-release"
+exec "$@"
+LAUNCH
+cat >"$test_root/probe api/tools/host/dkr" <<'PROBE'
+#!/usr/bin/env bash
+set -eu
+[[ $HUB_RELEASE_ROOT == "$API_REPO/selected-release" ]]
+[[ $DOCKER_CONTEXT == nmr-app && $NMR_API_DOCKER_ENDPOINT == unix:///selected.sock ]]
+[[ $NMR_API_EXPECTED_DOCKER_ENDPOINT == unix:///selected.sock && $NMR_API_EXPECTED_DOCKER_ID == engine-id ]]
+[[ $NMR_API_HELPER_RECEIPTS_DIR == /test/receipts ]]
+[[ $# == 5 && $1 == --probe && $2 == --endpoint && $3 == unix:///selected.sock && $4 == --image && $5 == selected-image ]]
+printf '%s\n' '103:104'
+PROBE
+sed -n '/^api_host_bind_user() {$/,/^}$/p' "$repo_root/tests/system/rehearse-signed-job-lifecycle.sh" >"$test_root/api-probe"
+API_PROBE="$test_root/api-probe" API_REPO="$test_root/probe api" bash -c '
+  unset HUB_RELEASE_ROOT DOCKER_HOST
+  docker_context=nmr-app; api_repo=$API_REPO; selected_docker_host=unix:///selected.sock
+  selected_docker_id=engine-id; api_helper_receipts=/test/receipts
+  source "$API_PROBE"
+  [[ $(api_host_bind_user selected-image) == 103:104 ]]
+'

@@ -55,6 +55,15 @@ api_make() {
   make --no-print-directory -C "$api_repo" "$@"
 }
 
+api_host_bind_user() {
+  DOCKER_CONTEXT="$docker_context" NMR_API_DOCKER_ENDPOINT="$selected_docker_host" \
+  NMR_API_EXPECTED_DOCKER_ENDPOINT="$selected_docker_host" \
+  NMR_API_EXPECTED_DOCKER_ID="$selected_docker_id" \
+  NMR_API_HELPER_RECEIPTS_DIR="$api_helper_receipts" \
+    bash "$api_repo/hub/bootstrap/acquisition_tool/maintain_source.sh" exec --root "$api_repo" -- \
+      bash "$api_repo/tools/host/dkr" --probe --endpoint "$selected_docker_host" --image "$1"
+}
+
 api_retired() {
   api_status="$(DOCKER_CONTEXT="$docker_context" \
     NMR_API_EXPECTED_DOCKER_ENDPOINT="$selected_docker_host" \
@@ -219,10 +228,7 @@ fi
 printf '%s\n' "Selected API runtime image $api_image from commit $api_commit"
 postgres_image="$(sed -n 's/^  \(docker.io\/library\/postgres:[^ ]*\)$/\1/p' "$api_repo/compose/run.shared.yml")"
 postgres_image="$(DOCKER_HOST="$selected_docker_host" docker image inspect "$postgres_image" --format '{{.Id}}')"
-host_bind_user="$(DOCKER_CONTEXT="$docker_context" NMR_API_DOCKER_ENDPOINT="$selected_docker_host" \
- NMR_API_EXPECTED_DOCKER_ENDPOINT="$selected_docker_host" NMR_API_EXPECTED_DOCKER_ID="$selected_docker_id" \
- NMR_API_HELPER_RECEIPTS_DIR="$api_helper_receipts" bash "$api_repo/tools/host/dkr" --probe \
- --endpoint "$selected_docker_host" --image "$api_image")"
+host_bind_user="$(api_host_bind_user "$api_image")"
 
 network_create_attempted=1
 network_id="$(DOCKER_HOST="$selected_docker_host" docker network create "$network")"

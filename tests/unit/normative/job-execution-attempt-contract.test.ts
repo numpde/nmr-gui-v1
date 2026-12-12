@@ -16,8 +16,7 @@ describe("Job ExecutionAttempt list API contract helpers", () => {
     expect(JOB_EXECUTION_ATTEMPT_LIST_OPERATION).toMatchObject({
       method: "GET",
       pathTemplate: "/v1/jobs/{job_ref}/execution-attempts",
-      requestBody: "none",
-      maxResponseBytes: 1_048_576
+      requestBody: "none"
     });
   });
 

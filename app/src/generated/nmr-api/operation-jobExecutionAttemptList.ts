@@ -20,7 +20,7 @@ export const operation = Object.freeze({
   request: Object.freeze({ kind: "empty" }),
   maxQueryBytes: 2048,
   maxRequestBodyBytes: 0,
-  maxResponseBytes: 1048576,
+  maxResponseBytes: 2097152,
   authorizationActions: Object.freeze(["nmr.job.execution_attempt.list"]),
   topology: Object.freeze({ headerName: "Nmr-Api-Topology", values: Object.freeze(["dev-local","dev","web"]), requiredStatuses: Object.freeze([200,400,401,403,408,414,431,500,503]) }),
   problems: Object.freeze([

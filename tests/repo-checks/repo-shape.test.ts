@@ -1574,7 +1574,7 @@ describe("repository shape", () => {
     }
 
     const runLines = activeYamlLines(workflow).filter((line) =>
-      /^\s*run:\s*\S/.test(line)
+      /^\s*run:\s*\S/.test(line) && line.trim() !== "run: |"
     );
     const readPinnedRevision =
       `        run: printf 'sha=%s\\n' "$(git rev-parse HEAD:upstream/nmr-api)" >> "$GITHUB_OUTPUT"`;
@@ -1599,11 +1599,14 @@ describe("repository shape", () => {
     const apiPreparations = workflow.split(/\n(?=\s*- name:)/)
       .filter(step => step.includes("dependencies/python-wheels/runtime/download-locked"));
     expect(apiPreparations).toHaveLength(1);
-    const apiPreparation = apiPreparations[0];
+    const apiPreparation = apiPreparations[0]!;
     expect(apiPreparation).toContain("if: startsWith(matrix.target, 'tests/signed-')");
     expect(apiPreparation).toContain("make -C upstream/nmr-api dependencies/images/pull");
     expect(apiPreparation).toMatch(/HOST_WHEELHOUSE="\$RUNNER_TEMP\/[^\"]+"/);
-    expect(apiPreparation).toContain("EGRESS_INTERFACE=system");
+    expect(apiPreparation).toContain('make -C upstream/nmr-api hub/setup EGRESS_INTERFACE="$egress_interface"');
+    expect(apiPreparation.indexOf("hub/setup")).toBeLessThan(apiPreparation.indexOf("dependencies/images/pull"));
+    expect(apiPreparation.indexOf("dependencies/images/pull")).toBeLessThan(apiPreparation.indexOf("dependencies/python-wheels/runtime/download-locked"));
+    expect(apiPreparation).not.toContain("EGRESS_INTERFACE=system");
     expect(workflow.indexOf(apiPreparation!)).toBeLessThan(workflow.indexOf("run: make ${{ matrix.target }}"));
     for (const target of ["tests", "web/test/runtime", "tests/browser", "tests/review-output", "tests/integration-runtime",
       "tests/signed-job-lifecycle", "tests/signed-upload-lifecycle"]) {

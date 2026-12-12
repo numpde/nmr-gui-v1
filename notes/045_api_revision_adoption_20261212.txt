@@ -1,0 +1,90 @@
+API revision adoption
+=======================
+
+Adopt API e23f9c33ba0193b130b116d19279a38a2d7129f7 from the previous
+1b60de166f177a4500d34e7ddaec835716fe70fa pin. The API commits were published
+by fast-forward and the remote main SHA verified. Its source tree is unchanged.
+
+Regenerated client/contracts through api-contract/generate. The existing local
+dev-local GUI lane was stopped through its owner for that write and restored
+with its original origin and edge network. Generated changes add the API-safe
+failure diagnostic schema and reflect the API's 2 MiB history/result-list limits.
+Copied wrapper-test byte limits were removed; the oversize transport test now
+derives its boundary from the generated operation. GUI interaction is unchanged.
+
+The signed CI prerequisite caller follows the API's own workflow: derive the
+host's named route interface, prepare the pinned shared tools, pull declared
+images, acquire the Wheelhouse Tool and acquire runtime wheels. Ordinary API
+builds remain offline. The actual adopted run/build succeeded from its existing
+.cache/dependency-wheels/runtime build context without selecting a new pool.
+
+The attempted tmp/api-wheelhouse pool was unnecessary and was rejected and
+removed by the user. No replacement pool is created. Recent provider repos use
+dated owned runs under tmp and a separately selected shared wheel pool. Ruffer
+and Lean use named reusable runtime/compiler caches under tmp. Those conventions
+separate operational evidence from reusable inputs; they do not justify a fresh
+pool per consumer. Moving the API's historical .cache layout is API-owner work.
+
+Validation before the committed-source signed rehearsal:
+- GUI unit checks: 3,068 passing across243 files.
+- GUI repository checks: 173 passing, plus111 Python policy/runtime tests and
+  the maintained source, lifecycle and Compose checks.
+- API's normal offline runtime build: passed at the selected revision.
+Signed-job qualification requires committed GUI production inputs and follows
+this coherent local candidate commit. Its result will be appended here.
+
+
+Signed-job result
+-------------------
+The first rehearsal reached the correct API image, then its external identity
+probe failed at import with KeyError HUB_RELEASE_ROOT. The direct GUI helper
+call did not enter the API's authenticated, leased shared-release environment.
+The API's existing maintain_source.sh exec --root API -- command entrypoint
+successfully ran the same probe and returned 0:0. The GUI rehearsal now routes
+that probe through this owner. It does not choose a release path or prepare a
+second dependency pool. A focused native-shell fixture verifies release
+entry, endpoint/daemon/receipt forwarding, image selection and paths with spaces.
+
+make tests/signed-job-lifecycle DOCKER_CONTEXT=nmr-app passed: one end-to-end
+browser test, one pass and zero failures, using the pinned API submodule
+revision e23f9c33ba0193b130b116d19279a38a2d7129f7. The successful rehearsal
+used owned scratch under this checkout's tmp root and removed it on exit.
+No signed-lifecycle containers remain. The earlier failed-import rehearsal
+retained /tmp/tmp.h4vkEj9pt1 under its existing unconfirmed-retirement rule;
+that historical failure is not a passing cleanup result.
+
+Recent tmp precedents, inspected directly
+-----------------------------------------
+lean-proofs@126155d README.md:119-126: UTC-dated operation directories contain
+inputs, logs and results. Runtime/compiler/download caches have separate named
+directories under tmp and identities tied to their actual inputs.
+secs-repro@3ced749 README.md:216-228 and moldetr-repro@d0521d9 README.md:107-118:
+retain captured operation inputs and receipts under tmp; protect unfinished
+work, current outputs and dependencies. Shared cleanup applies bounded age
+retention; wheel pools and state volumes have separate ownership.
+nmr-provider-tools@f77fc666 README.md:184-201: the shared helper owns run records,
+leases and cleanup. It records the selected shared wheelhouse and keeps that
+external pool outside checkout cleanup. nmrpeak-repro@50b477b README.md:82-95
+explicitly reuses verified caches across preparation and builds.
+ruffer@ce5d57a operations/prepare-runtime.sh:8-46: tmp/runtime contains owned
+runtime state and private staging, with exit cleanup and next-prepare recovery.
+These are current implementation precedents, not a claim that every repository
+already has one uniform layout. A directory being under tmp does not justify
+creating it; it still needs an actual owner, consumer and release condition.
+
+Failed-import cleanup was subsequently adjudicated from the exact API source:
+the HUB_RELEASE_ROOT lookup failed before probe_identity was imported or called.
+The workspace contained only its parent probe receipt. The receipt's exact
+container name and helper label matched no engine objects. That task-owned
+workspace was removed; this is source-based cleanup of a pre-dispatch import
+failure, not a claim that the old coordinator returned a retirement proof.
+
+For future pin updates, prefer one GUI-owned scheduled/manual GitHub workflow
+that selects the published API revision, regenerates through the existing Make
+target and opens or refreshes one PR containing both the pin and generated
+artifacts. Existing CI, including signed-job qualification, remains the acceptance
+boundary. Dispatch CI explicitly for the update branch when using GITHUB_TOKEN;
+GitHub's token-originated PR rules otherwise require workflow approval. Auto-merge
+is currently disabled in this repository. Automatic merging should require the
+validation checks. This is a recommendation; no updater or merge setting was
+installed as part of the present adoption.

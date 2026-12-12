@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
 import {
+  JOB_EXECUTION_ATTEMPT_LIST_OPERATION,
   JOB_EXECUTION_ATTEMPT_LIST_RESPONSE_SCHEMA_ID
 } from "../../../src/api/job-execution-attempt-list";
 import {
@@ -301,7 +302,7 @@ describe("Job ExecutionAttempt list API boundary", () => {
         headers: {
           "content-type": "application/json",
           "cache-control": "no-store",
-          "content-length": "1048577"
+          "content-length": String(JOB_EXECUTION_ATTEMPT_LIST_OPERATION.maxResponseBytes + 1)
         }
       }))
     )).resolves.toMatchObject({ status: "response-too-large", httpStatus: 200 });
