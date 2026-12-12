@@ -85,6 +85,8 @@ export default {
   },
   test: {
     setupFiles: ["tests/unit/setup-theme.ts"],
+    // Bound contention on shared hosts without extending interaction deadlines.
+    maxWorkers: 2,
     // Repo-checks are filesystem/shape tests. Browser-like unit tests should
     // opt into jsdom at the test file boundary instead of making DOM globals
     // available to every test lane.
