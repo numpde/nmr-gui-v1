@@ -3,7 +3,7 @@ import type { IdentityColorStyle } from "../../ui/identity-color";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";
 import { SymbolButton } from "../../ui/SymbolButton";
-import type { CardReference } from "../../ui/ReferencePopover";
+import type { CardReference } from "../../ui/card-reference";
 import { DetailCardHeader } from "../../ui/DetailCardHeader";
 import { ColumnJobMembershipFact, jobMembershipChoiceDisabled, type JobMembershipChoice } from "./ColumnJobMembershipFact";
 import { InteractiveCard, type InteractiveCardActivation } from "./InteractiveCard";

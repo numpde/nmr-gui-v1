@@ -1,4 +1,4 @@
-import type { CardReference } from "../../ui/ReferencePopover";
+import type { CardReference } from "../../ui/card-reference";
 import { REFERENCE_LABELS } from "../../ui/resource-presentation";
 import type { UploadTransferState } from "./upload-transfer-state";
 

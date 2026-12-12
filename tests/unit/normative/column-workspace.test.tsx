@@ -453,7 +453,7 @@ describe("ColumnWorkspace", () => {
       selectedUpload: { select: vi.fn(), refresh: vi.fn() },
       uploadDeletion: { start: vi.fn(), retry: vi.fn(), interrupt: vi.fn(), discard: vi.fn() },
       uploadTransfer: { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() },
-      notifications: { dismiss: dismissNotification, reportIssue: vi.fn() },
+      notifications: { dismiss: dismissNotification, reportIssue: vi.fn(), showReference: vi.fn() },
       identity: {
         beginReplacement,
         forget: vi.fn(),
@@ -1931,11 +1931,7 @@ describe("ColumnWorkspace", () => {
     fireEvent.click(resultDisclosure);
     expect(resultDisclosureContent.hidden).toBe(false);
     fireEvent.click(within(resultCard).getByRole("button", { name: "Show Result reference" }));
-    const resultReferencePopup = await screen.findByRole("dialog", { name: "Result reference" });
-    const copyResultReference = within(resultReferencePopup).getByRole("button", { name: "Copy Result reference" });
-    expect(resultLink.contains(copyResultReference)).toBe(false);
-    fireEvent.keyDown(resultReferencePopup, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(commands.notifications.showReference).toHaveBeenLastCalledWith({ value: result, label: "Result reference" });
     expect(cardReferenceControlViolations(document.body)).toEqual([]);
     for (const reference of [project, analysis, provider, job, result, attempt]) {
       expect(cardsForReference(document.body, reference).length).toBeGreaterThan(0);
@@ -2734,11 +2730,8 @@ describe("ColumnWorkspace", () => {
     const projectCard = projectSelection.closest("article");
     if (projectCard === null) throw new Error("Missing selectable Project card.");
     fireEvent.click(within(projectCard).getByRole("button", { name: "Show Project reference" }));
-    const projectReferencePopup = await screen.findByRole("dialog", { name: "Project reference" });
-    writeText.mockResolvedValueOnce(undefined);
-    fireEvent.click(within(projectReferencePopup).getByRole("button", { name: "Copy Project reference" }));
-    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(project));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(commands.notifications.showReference).toHaveBeenLastCalledWith({ value: project, label: "Project reference" });
+    expect(writeText).not.toHaveBeenCalled();
     fireEvent.click(projectSelection, { detail: 1 });
     animationFrames.flush(3_300);
     animationFrames.flush(4_300);

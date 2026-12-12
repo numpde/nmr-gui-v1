@@ -73,6 +73,7 @@ import type {
 import type { SigningCredentialFacts } from "./signing-credential-facts";
 import type { CredentialImportViewHandle } from "./credential-import-view";
 import type { Notification } from "../../ui/notification-queue";
+import type { CardReference } from "../../ui/card-reference";
 
 
 type ReadyToEdit = JobProviderSelectionReadyToEdit;
@@ -223,6 +224,7 @@ export type WorkspaceCommands = Readonly<{
   uploads: Readonly<{ read: (target: UploadReadTarget) => void }>;
   notifications: Readonly<{
     reportIssue: (message: string) => void;
+    showReference: (reference: CardReference) => void;
     dismiss: (notificationId: string) => void;
   }>;
   identity: WorkspaceIdentityCommands;

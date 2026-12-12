@@ -324,7 +324,7 @@ test(`${browserType.name()}: column workspace keeps stable column and action lay
       const accessories = document.createElement("div");
       accessories.className = "detail-card-header__accessories";
       const control = document.createElement("button");
-      control.className = "icon-button reference-popover__trigger";
+      control.className = "icon-button reference-button";
       control.textContent = "#";
       accessories.append(control);
       const facts = document.createElement("dl");

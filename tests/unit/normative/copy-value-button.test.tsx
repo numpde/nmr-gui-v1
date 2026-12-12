@@ -34,8 +34,7 @@ describe("CopyValueButton", () => {
       }))
       .mockResolvedValueOnce(undefined);
     installClipboard(writeText);
-    const onCopied = vi.fn();
-    const element = (value: string) => <CopyValueButton value={value} label="value" onCopied={onCopied} />;
+    const element = (value: string) => <CopyValueButton value={value} label="value" />;
     const view = render(element("first"));
     const idleFeedback = copyButton().textContent;
 
@@ -47,12 +46,11 @@ describe("CopyValueButton", () => {
       await Promise.resolve();
     });
     expect(copyButton().textContent).toBe(idleFeedback);
-    expect(onCopied).not.toHaveBeenCalled();
     view.rerender(element("second"));
     await user.click(copyButton());
 
     expect(writeText.mock.calls).toEqual([["first"], ["second"]]);
-    await waitFor(() => expect(onCopied).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(copyButton().textContent).not.toBe(idleFeedback));
     expect(copyButton().textContent?.trim()).toBeTruthy();
     expect(copyButton().textContent).not.toBe(idleFeedback);
     view.rerender(element("first"));
@@ -74,16 +72,15 @@ describe("CopyValueButton", () => {
         settleSecond = () => latestOutcome === "success" ? resolve() : reject(new Error("latest copy denied"));
       }));
     installClipboard(writeText);
-    const onCopied = vi.fn();
-    const view = render(<CopyValueButton value="same" label="value" onCopied={onCopied} />);
+    const view = render(<CopyValueButton value="same" label="value" />);
     const idleFeedback = copyButton().textContent;
     await user.click(copyButton());
-    await waitFor(() => expect(onCopied).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(copyButton().textContent).not.toBe(idleFeedback));
     const copiedFeedback = copyButton().textContent;
     expect(copiedFeedback?.trim()).toBeTruthy();
     expect(copiedFeedback).not.toBe(idleFeedback);
-    view.rerender(<CopyValueButton value="reset" label="value" onCopied={onCopied} />);
-    view.rerender(<CopyValueButton value="same" label="value" onCopied={onCopied} />);
+    view.rerender(<CopyValueButton value="reset" label="value" />);
+    view.rerender(<CopyValueButton value="same" label="value" />);
 
     await user.click(copyButton());
     await user.click(copyButton());
@@ -105,7 +102,6 @@ describe("CopyValueButton", () => {
     });
     expect(copyButton().textContent).toBe(latestFeedback);
     expect(writeText.mock.calls).toEqual([["same"], ["same"], ["same"]]);
-    expect(onCopied).toHaveBeenCalledTimes(latestOutcome === "success" ? 2 : 1);
   });
 });
 

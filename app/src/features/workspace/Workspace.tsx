@@ -252,11 +252,7 @@ import {
   planCredentialNavigationResume,
   type CredentialNavigationResume
 } from "./credential-navigation-retention";
-import {
-  dismissNotification,
-  enqueueNotification,
-  type Notification
-} from "../../ui/notification-queue";
+import { useNotificationQueue } from "../../ui/use-notification-queue";
 import { jobOutcomeMessage } from "./operation-outcome-presentation";
 
 type WorkspaceProps = {
@@ -280,22 +276,9 @@ export function Workspace({
     invitation?.subscribe ?? subscribeWithoutInvitation,
     invitation?.read ?? (() => CLOSED_INVITATION)
   );
-  const [notifications, setNotifications] = useState<
-    readonly Notification[]
-  >([]);
-  const notificationSequence = useRef(0);
-
-  function enqueueOutcomeNotification(
-    notification: Omit<Notification, "id">
-  ): void {
-    notificationSequence.current += 1;
-    setNotifications((current) =>
-      enqueueNotification(current, {
-        id: `workspace-notification:${notificationSequence.current}`,
-        ...notification
-      })
-    );
-  }
+  const notificationQueue = useNotificationQueue();
+  const notifications = notificationQueue.queue;
+  const enqueueOutcomeNotification = notificationQueue.report;
   const apiClient = useMemo(
     () => createApiClient(runtimeConfig),
     [runtimeConfig.nmrApiOrigin]
@@ -1990,9 +1973,8 @@ export function Workspace({
     },
     notifications: {
       reportIssue: (message) => enqueueOutcomeNotification({ message, tone: "error" }),
-      dismiss: (notificationId) => setNotifications((current) =>
-        dismissNotification(current, notificationId)
-      )
+      showReference: notificationQueue.showReference,
+      dismiss: notificationQueue.dismiss
     },
     identity: {
       remember: () => {

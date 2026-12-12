@@ -1,8 +1,16 @@
-export type Notification = Readonly<{
-  id: string;
-  message: string;
-  tone: "success" | "info" | "error";
-}>;
+import type { CardReference } from "./card-reference";
+
+export type NotificationContent =
+  | Readonly<{ kind?: "message"; message: string; tone: "success" | "info" | "error" }>
+  | Readonly<{ kind: "reference"; reference: CardReference; tone: "info" }>;
+
+export type Notification = NotificationContent & Readonly<{ id: string }>;
+
+export function notificationText(notification: NotificationContent): string {
+  return notification.kind === "reference"
+    ? `${notification.reference.label}: ${notification.reference.value}`
+    : notification.message;
+}
 
 const NOTIFICATION_TARGET_SIZE = 4;
 
@@ -10,6 +18,11 @@ export function enqueueNotification(
   queue: readonly Notification[],
   notification: Notification
 ): readonly Notification[] {
+  if (notification.kind === "reference") {
+    queue = queue.filter(item => item.kind !== "reference" ||
+      item.reference.value !== notification.reference.value ||
+      item.reference.label !== notification.reference.label);
+  }
   if (queue.length < NOTIFICATION_TARGET_SIZE) {
     return [...queue, notification];
   }

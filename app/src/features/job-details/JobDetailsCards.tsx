@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 
-import type { CardReference } from "../../ui/ReferencePopover";
+import type { CardReference } from "../../ui/card-reference";
 import { DetailSummary } from "../../ui/DetailSummary";
 import { DetailCard } from "../../ui/DetailCard";
 import { DetailCardContent } from "../../ui/DetailCardContent";

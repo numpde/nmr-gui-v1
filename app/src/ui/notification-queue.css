@@ -55,3 +55,41 @@
 .workspace-notification[data-tone="info"] {
   border-inline-start: 0.25rem solid var(--color-text-emphasis);
 }
+
+.workspace-notification[data-kind="reference"] {
+  align-items: start;
+}
+
+.workspace-notification[data-kind="reference"] > .symbol-button {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.workspace-notification-reference {
+  grid-column: 1 / -1;
+  min-width: 0;
+  font-family: var(--font-stack-mono);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.workspace-notification[data-kind="reference"] > .copy-value-button {
+  grid-column: 1 / -1;
+  justify-self: start;
+  display: inline-flex;
+  gap: 0.5rem;
+  width: auto;
+  height: auto;
+  max-inline-size: 100%;
+  padding: 0.25rem 0.5rem;
+  line-height: normal;
+}
+
+.workspace-notification .copy-value-button-status {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip: auto;
+  white-space: normal;
+}

@@ -1,9 +1,11 @@
-/** Presents accepted outcomes; notification lifetime and focus do not alter operation recovery. */
+/** Presents page notifications without altering operation recovery. */
 import "./notification-queue.css";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { Notification } from "./notification-queue";
 import { SymbolButton } from "./SymbolButton";
+import { CopyValueButton } from "./CopyValueButton";
+import { notificationText } from "./notification-queue";
 
 const NOTIFICATION_DURATION_MS = 7_000;
 type NotificationPlacement = "top-right" | "bottom-right";
@@ -24,9 +26,21 @@ export function NotificationQueue({
 }>) {
   const host = useRef<HTMLElement>(null);
   const previousNotificationIds = useRef<ReadonlySet<string>>(new Set());
+  const focusedReferenceIds = useRef<ReadonlySet<string>>(new Set());
   const [announcements, setAnnouncements] = useState<readonly Notification[]>([]);
   const previousFocus = useRef<HTMLElement | null>(null);
   const [pageInactive, setPageInactive] = useState(isPageInactive);
+
+  useLayoutEffect(() => {
+    const added = queue.filter(item => item.kind === "reference" && !focusedReferenceIds.current.has(item.id));
+    focusedReferenceIds.current = new Set(queue.map(item => item.id));
+    const newest = added.at(-1);
+    if (newest === undefined) return;
+    // The host ref must be attached before focus tracking classifies this control.
+    const dismissButton = Array.from(host.current?.querySelectorAll<HTMLButtonElement>("button[data-notification-id]") ?? [])
+      .find(button => button.dataset.notificationId === newest.id);
+    dismissButton?.parentElement?.querySelector<HTMLButtonElement>(".copy-value-button")?.focus();
+  }, [queue]);
 
   useEffect(() => {
     const updatePageActivity = () => {
@@ -66,14 +80,14 @@ export function NotificationQueue({
   }, []);
 
   /** Called before a focused toast is removed, for either dismissal or queue eviction. */
-  function restoreRemovedFocus(control: HTMLButtonElement): void {
+  function restoreRemovedFocus(id: string, focused: HTMLElement): void {
     const controls = Array.from(host.current?.querySelectorAll<HTMLButtonElement>("button[data-notification-id]") ?? []);
-    const index = controls.indexOf(control);
+    const index = controls.findIndex(control => control.dataset.notificationId === id);
     const neighbors = [controls[index + 1], controls[index - 1]];
     const returnTarget = previousFocus.current;
     window.requestAnimationFrame(() => {
       // StrictMode can replay cleanup without removal; also respect intervening user focus.
-      if (control.isConnected || document.activeElement !== document.body) return;
+      if (focused.isConnected || document.activeElement !== document.body) return;
       const neighbor = neighbors.find(candidate => candidate?.isConnected)
         ?? host.current?.querySelector<HTMLButtonElement>("button[data-notification-id]");
       if (neighbor !== undefined && neighbor !== null) neighbor.focus();
@@ -93,7 +107,7 @@ export function NotificationQueue({
         aria-live="polite"
         aria-atomic="true"
       >{polite.length > 0
-          ? <span key={polite.map(item => item.id).join(",")}>{polite.map(item => item.message).join(" ")}</span>
+          ? <span key={polite.map(item => item.id).join(",")}>{polite.map(notificationText).join(" ")}</span>
           : null}</span>
       <span
         className="workspace-notification-announcer"
@@ -101,7 +115,7 @@ export function NotificationQueue({
         aria-live="assertive"
         aria-atomic="true"
       >{errors.length > 0
-          ? <span key={errors.map(item => item.id).join(",")}>{errors.map(item => item.message).join(" ")}</span>
+          ? <span key={errors.map(item => item.id).join(",")}>{errors.map(notificationText).join(" ")}</span>
           : null}</span>
       {queue.length === 0 ? null : (
         <section
@@ -134,16 +148,19 @@ function NotificationItem({
   notification: Notification;
   pageInactive: boolean;
   dismiss: (notificationId: string) => void;
-  onFocusedRemoval: (control: HTMLButtonElement) => void;
+  onFocusedRemoval: (id: string, focused: HTMLElement) => void;
 }>) {
-  const controlRef = useRef<HTMLButtonElement>(null);
+  const itemRef = useRef<HTMLDivElement>(null);
   const focusedRemovalRef = useRef(onFocusedRemoval);
   focusedRemovalRef.current = onFocusedRemoval;
   useLayoutEffect(() => {
-    const control = controlRef.current;
+    const item = itemRef.current;
     return () => {
       // Chromium blurs during removal while the node is still connected; capture ownership first.
-      if (control !== null && document.activeElement === control) focusedRemovalRef.current(control);
+      const focused = document.activeElement;
+      if (item !== null && focused instanceof HTMLElement && item.contains(focused)) {
+        focusedRemovalRef.current(notification.id, focused);
+      }
     };
   }, []);
   const [hovered, setHovered] = useState(false);
@@ -175,8 +192,12 @@ function NotificationItem({
 
   return (
     <div
+      ref={itemRef}
       className="workspace-notification"
       data-tone={notification.tone}
+      data-kind={notification.kind ?? "message"}
+      role={notification.kind === "reference" ? "group" : undefined}
+      aria-label={notification.kind === "reference" ? notification.reference.label : undefined}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocusWithin(true)}
@@ -186,10 +207,15 @@ function NotificationItem({
         }
       }}
     >
-      <span>{notification.message}</span>
+      {notification.kind === "reference" ? <>
+        <strong>{notification.reference.label}</strong>
+        <code className="workspace-notification-reference" aria-label={notification.reference.value}>
+          {notification.reference.value}
+        </code>
+        <CopyValueButton value={notification.reference.value} label={notification.reference.label} />
+      </> : <span>{notification.message}</span>}
       <SymbolButton
-        ref={controlRef}
-        label={`Dismiss notification: ${notification.message}`}
+        label={`Dismiss notification: ${notificationText(notification)}`}
         tooltip="Dismiss notification"
         symbol="×"
         busy={false}

@@ -11,49 +11,103 @@ async function copyAndAssert(page, button, expected) {
   assert.equal(await page.evaluate(() => window.copiedValue), expected);
 }
 
+async function dismissAndAssertFocus(page, notice, returnTarget) {
+  await notice.getByRole("button", { name: /^Dismiss notification:/ }).click();
+  await notice.waitFor({ state: "hidden" });
+  await page.waitForFunction(element => document.activeElement === element, await returnTarget.elementHandle());
+}
+
 for (const browserType of workspaceBrowsers) {
-  test(`${browserType.name()}: reference popovers remain within the viewport and keep Copy reachable`, { timeout: 60_000 }, async () => {
+  test(`${browserType.name()}: reference toasts keep exact values and reachable actions without adding page scrollbars`, { timeout: 60_000 }, async () => {
     const browser = await browserType.launch();
     try {
-      const page = await browser.newPage({ viewport: { width: 320, height: 841 } });
+      const page = await browser.newPage({ viewport: { width: 720, height: 841 } });
       await seedRecentlySeenWelcome(page);
       page.setDefaultTimeout(5000);
+      page.setDefaultNavigationTimeout(15000);
       await openRenderedPage(page, "http://127.0.0.1:5177/v1b");
       await page.evaluate(async () => { window.identifiers = await import("/tests/e2e/fixtures/opaque-identifier.tsx"); });
       await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true,
         value: { writeText: async text => { window.copiedValue = text; } } }));
       const reference = `analysis_result:sha256:${"0123456789abcdef".repeat(4)}`;
-      for (const height of [400, 841]) {
-        await page.setViewportSize({ width: 320, height });
-        for (const textScale of [1, 2]) {
-          for (const theme of ["light", "dark"]) {
-            await page.evaluate(({ reference, textScale, theme }) => {
-              document.documentElement.style.fontSize = `${16 * textScale}px`;
-              document.documentElement.dataset.theme = theme;
-              window.identifiers.showLinked(reference);
-            }, { reference, textScale, theme });
-            await page.locator(".result-details--summary").evaluate(card => Object.assign(card.parentElement.style, {
-              position: "fixed", top: "40%", left: "1rem", maxWidth: "calc(100vw - 2rem)"
-            }));
-            const trigger = page.getByRole("button", { name: "Show Result reference" });
-            await trigger.focus();
-            await page.keyboard.press("Enter");
-            const popup = page.getByRole("dialog", { name: "Result reference" });
-            await popup.waitFor();
-            await settleLayout(page);
-            const bounds = await popup.evaluate(element => {
-              const r = element.getBoundingClientRect();
-              return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: innerWidth, height: innerHeight };
-            });
-            assert.ok(bounds.left >= 0 && bounds.top >= 0 && bounds.right <= bounds.width && bounds.bottom <= bounds.height,
-              `The reference must stay within the viewport: ${JSON.stringify({ height, textScale, theme, bounds })}`);
-            assert.equal(await popup.getByLabel(reference, { exact: true }).textContent(), reference);
-            await copyAndAssert(page, popup.getByRole("button", { name: "Copy Result reference" }), reference);
-            await popup.waitFor({ state: "hidden" });
-            assert.equal(await trigger.evaluate(element => document.activeElement === element), true);
-          }
+      const dimensions = () => page.evaluate(() => ({
+        width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight
+      }));
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate(({ reference, theme }) => {
+          document.documentElement.classList.toggle("dark-mode", theme === "dark");
+          window.identifiers.showLinked(reference);
+          window.copiedValue = undefined;
+        }, { reference, theme });
+        const trigger = page.getByRole("button", { name: "Show Result reference" });
+        await trigger.focus();
+        const before = await dimensions();
+        await page.keyboard.down("Enter");
+        const notice = page.getByRole("group", { name: "Result reference", exact: true });
+        await notice.waitFor();
+        await page.keyboard.down("Enter");
+        await page.keyboard.up("Enter");
+        const copy = notice.getByRole("button", { name: "Copy Result reference" });
+        assert.equal(await copy.evaluate(element => document.activeElement === element), true);
+        assert.equal(await page.evaluate(() => window.copiedValue), undefined, "Opening a reference never copies");
+        await page.keyboard.press("Enter");
+        assert.equal(await page.evaluate(() => window.copiedValue), reference, "A fresh Copy activation remains available");
+        assert.deepEqual(await dimensions(), before, "Opening must not add document scrollbars");
+        for (const [width, height, scale] of [[320, 400, 1], [320, 400, 2], [720, 841, 2], [1280, 841, 1]]) {
+          await page.setViewportSize({ width, height });
+          await page.evaluate(scale => { document.documentElement.style.fontSize = `${16 * scale}px`; }, scale);
+          await settleLayout(page);
+          assert.equal(await notice.getByLabel(reference, { exact: true }).textContent(), reference);
+          assert.equal(await copy.evaluate(element => document.activeElement === element), true);
+          // Traverse the ordinary toast controls, including when its bounded host scrolls.
+          await page.keyboard.press("Tab");
+          assert.equal(await notice.getByRole("button", { name: /^Dismiss notification:/ })
+            .evaluate(element => document.activeElement === element), true);
+          await page.keyboard.press("Shift+Tab");
+          const reachable = await copy.evaluate(element => {
+            const r = element.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+            return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && element.contains(hit);
+          });
+          assert.equal(reachable, true, JSON.stringify({ width, height, scale, theme }));
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         }
+        await copyAndAssert(page, copy, reference);
+        await notice.getByText("Copied", { exact: true }).waitFor();
+        assert.equal(await notice.isVisible(), true, "Copy feedback belongs to the same notice");
+        await dismissAndAssertFocus(page, notice, trigger);
+        await page.evaluate(() => { document.documentElement.style.fontSize = "16px"; });
+        await page.evaluate(() => { window.copiedValue = undefined; });
+        await page.keyboard.down("Space");
+        await page.keyboard.down("Space");
+        await page.keyboard.up("Space");
+        await notice.waitFor();
+        assert.equal(await page.evaluate(() => window.copiedValue), undefined, "Held Space opens without copying");
+        await page.keyboard.press("Space");
+        assert.equal(await page.evaluate(() => window.copiedValue), reference);
+        await dismissAndAssertFocus(page, notice, trigger);
       }
+      await page.setViewportSize({ width: 320, height: 400 });
+      const references = Array.from({ length: 5 }, (_, index) => `analysis_result:sha256:${String(index).repeat(64)}`);
+      await page.evaluate(references => {
+        document.documentElement.style.fontSize = "32px";
+        window.identifiers.showLinked(references);
+      }, references);
+      for (const reference of references) {
+        const card = page.locator("article[data-card-reference]").filter({ has: page.getByRole("link", { name: `Open Result ${reference}`, exact: true }) });
+        await card.getByRole("button", { name: "Show Result reference" }).focus();
+        await page.keyboard.press("Enter");
+        const notice = page.getByRole("group", { name: "Result reference", exact: true })
+          .filter({ has: page.getByLabel(reference, { exact: true }) });
+        await page.keyboard.press("Tab");
+        const dismiss = notice.getByRole("button", { name: /^Dismiss notification:/ });
+        assert.equal(await dismiss.evaluate(element => document.activeElement === element), true);
+        await page.keyboard.press("Shift+Tab");
+        await copyAndAssert(page, notice.getByRole("button", { name: "Copy Result reference" }), reference);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      }
+      assert.equal(await page.getByRole("group", { name: "Result reference", exact: true }).count(), 4);
+      assert.equal(await page.getByRole("region", { name: "Notifications" }).getByLabel(references[0], { exact: true }).count(), 0);
     } finally { await browser.close(); }
   });
 
@@ -150,14 +204,13 @@ for (const browserType of workspaceBrowsers) {
       for (const width of [240, 800]) {
         await resultCard.evaluate((card, size) => { card.parentElement.style.width = `${size}px`; }, width);
         await resultReveal.click();
-        const popup = page.getByRole("dialog", { name: "Result reference" });
-        await popup.waitFor();
-        assert.equal(await popup.getByLabel(value, { exact: true }).textContent(), value);
-        assert.equal(await popup.getByLabel(value, { exact: true }).evaluate(element =>
+        const notice = page.getByRole("group", { name: "Result reference", exact: true });
+        await notice.waitFor();
+        assert.equal(await notice.getByLabel(value, { exact: true }).textContent(), value);
+        assert.equal(await notice.getByLabel(value, { exact: true }).evaluate(element =>
           element.scrollWidth <= element.clientWidth + 1), true);
-        await copyAndAssert(page, popup.getByRole("button", { name: "Copy Result reference" }), value);
-        await popup.waitFor({ state: "hidden" });
-        assert.equal(await resultReveal.evaluate(element => document.activeElement === element), true);
+        await copyAndAssert(page, notice.getByRole("button", { name: "Copy Result reference" }), value);
+        await dismissAndAssertFocus(page, notice, resultReveal);
       }
       assert.equal(await resultLink.locator(".opaque-identifier").count(), 0);
       assert.equal(popups.length, 0, "Reference actions must not open the Result");
@@ -247,7 +300,7 @@ for (const browserType of workspaceBrowsers) {
         for (const width of [220, 300, 360, 520]) {
           await page.evaluate(width => window.identifiers.showResultSummary(width), width);
           const card = page.locator(".result-details--summary");
-          const identifier = card.locator(".reference-popover__trigger");
+          const identifier = card.locator(".reference-button");
           await identifier.waitFor();
           await settleLayout(page);
           const snapshot = () => identifier.evaluate(element => {

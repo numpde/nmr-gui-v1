@@ -76,11 +76,13 @@ describe("ResultViewer", () => {
     const pendingResult = new Promise<ResultResource>((resolve) => {
       finishResult = resolve;
     });
+    const readJob = vi.fn(async () => successfulJobResource());
+    const readResult = vi.fn(() => pendingResult);
     prepareResultViewerReads.mockResolvedValue({
       status: "ready",
       principalRef: "principal:user:test-user",
-      readJob: vi.fn(async () => successfulJobResource()),
-      readResult: vi.fn(() => pendingResult)
+      readJob,
+      readResult
     });
     const view = render(
       <ResultViewer
@@ -120,10 +122,13 @@ describe("ResultViewer", () => {
     expect(screen.queryByRole("slider", { name: "Column width" })).toBeNull();
     expect(colorKeyControl.getAttribute("aria-valuenow")).toBe("0");
     await user.click(within(jobDetails).getByRole("button", { name: "Show Job reference" }));
-    const referencePopup = await screen.findByRole("dialog", { name: "Job reference" });
-    await user.click(within(referencePopup).getByRole("button", { name: "Copy Job reference" }));
+    const referenceNotice = await screen.findByRole("group", { name: "Job reference" });
+    await user.click(within(referenceNotice).getByRole("button", { name: "Copy Job reference" }));
     expect(writeText).toHaveBeenLastCalledWith(route.jobRef);
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(within(referenceNotice).getByRole("button", { name: /^Dismiss notification:/ }));
+    expect(prepareResultViewerReads).toHaveBeenCalledTimes(1);
+    expect(readJob).toHaveBeenCalledTimes(1);
+    expect(readResult).toHaveBeenCalledTimes(1);
     const analysisInput = screen.getByRole("region", {
       name: "Analysis input"
     });
@@ -159,9 +164,12 @@ describe("ResultViewer", () => {
     });
     expect(cardsForReference(pendingResultDetails, route.analysisResultRef)).toHaveLength(1);
     await user.click(within(pendingResultDetails).getByRole("button", { name: "Show Result reference" }));
-    const pendingReference = await screen.findByRole("dialog", { name: "Result reference" });
+    const pendingReference = await screen.findByRole("group", { name: "Result reference" });
     expect(within(pendingReference).getByLabelText(route.analysisResultRef).textContent).toBe(route.analysisResultRef);
-    await user.keyboard("{Escape}");
+    await user.click(within(pendingReference).getByRole("button", { name: /^Dismiss notification:/ }));
+    expect(prepareResultViewerReads).toHaveBeenCalledTimes(2);
+    expect(readJob).toHaveBeenCalledTimes(2);
+    expect(readResult).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("status", {
       name: "Loading result details"
     })).toBeTruthy();

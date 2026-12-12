@@ -7,8 +7,7 @@ type CopyStatus = "idle" | "copied" | "failed";
 export const CopyValueButton = forwardRef<HTMLButtonElement, {
   value: string;
   label: string;
-  onCopied?: () => void;
-}>(function CopyValueButton({ value, label, onCopied }, ref) {
+}>(function CopyValueButton({ value, label }, ref) {
   const latestAttemptRef = useRef(0);
   const [copyStatus, setCopyStatus] = useState<CopyStatus>("idle");
   useLayoutEffect(() => {
@@ -33,7 +32,6 @@ export const CopyValueButton = forwardRef<HTMLButtonElement, {
     }
     if (latestAttemptRef.current === attempt) {
       setCopyStatus("copied");
-      onCopied?.();
     }
   }
 
@@ -44,6 +42,10 @@ export const CopyValueButton = forwardRef<HTMLButtonElement, {
       className="copy-value-button icon-button"
       aria-label={`Copy ${label}`}
       title={`Copy ${label}`}
+      onKeyDown={event => {
+        // A held key cannot start another copy, including after focus moves here.
+        if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
+      }}
       onClick={() => void copyExactValue()}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">

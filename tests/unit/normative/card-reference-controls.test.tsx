@@ -37,7 +37,7 @@ describe("reference controls on any page", () => {
   });
 
   it("rejects duplicate controls, misplaced controls and interactive links", () => {
-    const trigger = '<button class="reference-popover__trigger">ID</button>';
+    const trigger = '<button class="reference-button">ID</button>';
     for (const [contents, message] of [
       [`<div class="detail-card-header">${trigger}${trigger}</div>`, "expected one reference control, found 2"],
       [trigger, "reference control is not in its own header"],

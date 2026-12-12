@@ -23,6 +23,32 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it("pauses reference expiry while Copy is focused and resumes after focus leaves", () => {
+  vi.useFakeTimers();
+  const dismiss = vi.fn();
+  render(<><button>Continue editing</button><NotificationQueue restorePageFocus={vi.fn()} dismiss={dismiss}
+    queue={[{ id: "reference", kind: "reference", reference: { label: "Job reference", value: "job:exact" }, tone: "info" }]} /></>);
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Copy Job reference" }));
+  act(() => vi.advanceTimersByTime(60_000));
+  expect(dismiss).not.toHaveBeenCalled();
+  act(() => screen.getByRole("button", { name: "Continue editing" }).focus());
+  act(() => vi.advanceTimersByTime(6_999));
+  expect(dismiss).not.toHaveBeenCalled();
+  act(() => vi.advanceTimersByTime(1));
+  expect(dismiss).toHaveBeenCalledExactlyOnceWith("reference");
+});
+
+it.each(["copy", "dismiss"] as const)("recovers focus when a reference %s control is evicted by an ordinary outcome", async owner => {
+  const reference: Notification = { id: "reference", kind: "reference", reference: { label: "Job reference", value: "job:exact" }, tone: "info" };
+  const queue: readonly Notification[] = [reference, ...["one", "two", "three"].map(id => ({ id, message: `${id} failed.`, tone: "error" as const }))];
+  const props = { dismiss: vi.fn(), restorePageFocus: vi.fn() };
+  const view = render(<NotificationQueue {...props} queue={queue} />);
+  act(() => screen.getByRole("button", { name: owner === "copy" ? "Copy Job reference" : "Dismiss notification: Job reference: job:exact" }).focus());
+  view.rerender(<NotificationQueue {...props} queue={enqueueNotification(queue, { id: "new", message: "Saved.", tone: "success" })} />);
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Dismiss notification: one failed." })));
+  expect(props.restorePageFocus).not.toHaveBeenCalled();
+});
+
 it.each(["notification", "editor", "background"] as const)("preserves %s focus when a new outcome replaces the oldest success", async owner => {
   const queue: readonly Notification[] = [
     { id: "saved", message: "Saved.", tone: "success" },

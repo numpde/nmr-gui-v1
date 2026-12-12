@@ -11,7 +11,7 @@ export function cardReferenceControlViolations(root: ParentNode): string[] {
       .some(value => value.closest(".detail-card") === card);
     if (legacy) return [`${title}: entity reference remains in a fact row`];
     const reference = card.getAttribute("data-card-reference");
-    const controls = [...card.querySelectorAll(".reference-popover__trigger")]
+    const controls = [...card.querySelectorAll(".reference-button")]
       .filter(control => control.closest(".detail-card") === card);
     if (reference === null) return controls.length === 0 ? [] : [`${title}: reference control without a declared identity`];
     if (reference.length === 0) return [`${title}: empty entity reference`];

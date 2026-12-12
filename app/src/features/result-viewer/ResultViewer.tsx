@@ -8,6 +8,7 @@ import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import { IdentityColorKeyControl } from "../../ui/IdentityColorKeyControl";
 import { useGuiUpdateNotice } from "../../ui/GuiUpdateNotice";
 import { NotificationQueue } from "../../ui/NotificationQueue";
+import { ReferenceNotificationContext, useNotificationQueue } from "../../ui/use-notification-queue";
 import { PreferenceControlDock } from "../../ui/PreferenceControlDock";
 import { StatusMark } from "../../ui/StatusDisplay";
 import {
@@ -41,6 +42,7 @@ export function ResultViewer({
   ports: ResultViewerPorts;
 }>) {
   const [attempt, setAttempt] = useState(0);
+  const notifications = useNotificationQueue();
   const targetKey = resultViewerTargetKey(route, runtimeConfig);
   const [settlement, setSettlement] = useState<ViewerSettlement>(() =>
     pendingViewerSettlement(targetKey, ports)
@@ -136,8 +138,9 @@ export function ResultViewer({
     visibleSettlement.result === undefined;
 
   return (
-    <>
-      <NotificationQueue queue={updateNotice.queue} dismiss={updateNotice.dismiss}
+    <ReferenceNotificationContext.Provider value={notifications.showReference}>
+      <NotificationQueue queue={[...notifications.queue, ...updateNotice.queue]}
+        dismiss={id => updateNotice.queue.some(item => item.id === id) ? updateNotice.dismiss() : notifications.dismiss(id)}
         restorePageFocus={() => document.querySelector<HTMLElement>("main")?.focus()} />
       <PreferenceControlDock apiOrigin={runtimeConfig.nmrApiOrigin}>
         <IdentityColorKeyControl
@@ -197,7 +200,7 @@ export function ResultViewer({
         </>
       )}
       </main>
-    </>
+    </ReferenceNotificationContext.Provider>
   );
 }
 

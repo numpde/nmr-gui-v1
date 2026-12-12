@@ -27,6 +27,10 @@
   max-width: 100%;
 }
 
+.reference-button {
+  color: var(--color-text-muted);
+}
+
 .detail-card-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -55,7 +59,7 @@
 }
 
 @container (max-width: 18rem) {
-  .detail-card-header__accessories:has(> .reference-popover__trigger) {
+  .detail-card-header__accessories:has(> .reference-button) {
     flex-direction: column-reverse;
     gap: 0.15rem;
     inset-block-start: 0;

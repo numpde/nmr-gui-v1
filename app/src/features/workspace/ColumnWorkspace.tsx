@@ -58,6 +58,7 @@ import {
 } from "./analysis-result-state";
 import { ColumnCredential } from "./ColumnCredential";
 import { NotificationQueue } from "../../ui/NotificationQueue";
+import { ReferenceNotificationContext } from "../../ui/use-notification-queue";
 import { ColumnExecutionAttempt } from "./ColumnExecutionAttempt";
 import {
   ColumnJobDetails,
@@ -470,7 +471,7 @@ export const ColumnWorkspaceView = forwardRef<
   }
 
   return (
-    <>
+    <ReferenceNotificationContext.Provider value={commands.notifications.showReference}>
       <FeatureErrorBoundary label="Display preferences">
       <PreferenceControlDock apiOrigin={snapshot.apiOrigin} welcome={snapshot.welcome}>
         {preferenceScope === null ? null : (
@@ -555,7 +556,7 @@ export const ColumnWorkspaceView = forwardRef<
         dismiss={id => updateNotice.queue.some(item => item.id === id) ? updateNotice.dismiss() : commands.notifications.dismiss(id)}
       />
       </FeatureErrorBoundary>
-    </>
+    </ReferenceNotificationContext.Provider>
   );
 });
 

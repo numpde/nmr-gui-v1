@@ -1,6 +1,8 @@
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
-import { useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { NotificationQueue } from "/src/ui/NotificationQueue";
+import { ReferenceNotificationContext, useNotificationQueue } from "/src/ui/use-notification-queue";
 import { ResultDetails } from "/src/features/result-details/ResultDetails";
 import { JobSummaryFacts } from "/src/features/job-details/JobSummaryFacts";
 import { OpaqueIdentifier } from "/src/ui/OpaqueIdentifier";
@@ -10,6 +12,17 @@ import { StatusDisplay } from "/src/ui/StatusDisplay";
 import { ColumnFilter } from "/src/features/workspace/ColumnFilter";
 import { useColumnFilter } from "/src/features/workspace/use-column-filter";
 import "/src/features/workspace/column-workspace.css";
+
+/** Use the real page notification owner around isolated production cards. */
+function NotificationScope({ children }: { children: ReactNode }) {
+  const notifications = useNotificationQueue();
+  const page = useRef<HTMLDivElement>(null);
+  return <ReferenceNotificationContext.Provider value={notifications.showReference}>
+    <div ref={page} tabIndex={-1}>{children}</div>
+    <NotificationQueue queue={notifications.queue} dismiss={notifications.dismiss}
+      restorePageFocus={() => page.current?.focus()} />
+  </ReferenceNotificationContext.Provider>;
+}
 
 let root;
 
@@ -40,7 +53,7 @@ export function showFilteredCollection(count, suggestions) {
   const host = document.createElement("div");
   document.body.replaceChildren(host);
   root = createRoot(host);
-  flushSync(() => root.render(<FilteredCollection count={count} suggestions={suggestions} />));
+  flushSync(() => root.render(<NotificationScope><FilteredCollection count={count} suggestions={suggestions} /></NotificationScope>));
 }
 function Fixture({ value, copy, width, font, neighbors = false, inline = false }) {
   const [activations, setActivations] = useState(0);
@@ -75,7 +88,7 @@ export function show(value, copy = "always", width = 320, font = "Arial, sans-se
   document.body.replaceChildren(host);
   host.hidden = hidden;
   root = createRoot(host);
-  flushSync(() => root.render(<Fixture {...{ value, copy, width, font, inline }} />));
+  flushSync(() => root.render(<NotificationScope><Fixture {...{ value, copy, width, font, inline }} /></NotificationScope>));
 }
 
 export function showLinked(value) {
@@ -84,7 +97,10 @@ export function showLinked(value) {
   host.style.width = "240px";
   document.body.replaceChildren(host);
   root = createRoot(host);
-  flushSync(() => root.render(<ResultDetails reference={value} mode="summary" href="#result" />));
+  const references = Array.isArray(value) ? value : [value];
+  flushSync(() => root.render(<NotificationScope>{references.map(reference =>
+    <ResultDetails key={reference} reference={reference} mode="summary" href="#result" />
+  )}</NotificationScope>));
 }
 
 export function showResultSummary(width = 320) {
@@ -94,12 +110,12 @@ export function showResultSummary(width = 320) {
   document.body.replaceChildren(host);
   const hash = "0123456789abcdef".repeat(4);
   root = createRoot(host);
-  flushSync(() => root.render(<ResultDetails mode="summary" href="#result"
+  flushSync(() => root.render(<NotificationScope><ResultDetails mode="summary" href="#result"
     reference={`analysis_result:sha256:${hash}`} facts={{
       providerRef: "provider:nmrpeak-fw-a", executionAttemptRef: `execution_attempt:sha256:${hash}`,
       createdAt: "2026-11-01T12:00:00Z", resultSchemaId: "nmrpeak.structure_candidates.result.v1",
       resultByteLength: 1162, resultFingerprint: `sha256:${hash}`
-    }} />));
+    }} /></NotificationScope>));
 }
 
 /** Neighboring real fact rows expose column and baseline regressions hidden by an isolated identifier. */
@@ -109,10 +125,10 @@ export function showAlignment({ width = 520, font = "Arial, sans-serif", textSca
   const host = document.createElement("div");
   document.body.replaceChildren(host);
   root = createRoot(host);
-  flushSync(() => root.render(<Fixture
+  flushSync(() => root.render(<NotificationScope><Fixture
     value={`execution_attempt:sha256:${"Wi1m".repeat(16)}36b6`}
     copy="always" width={width} font={font} neighbors
-  />));
+  /></NotificationScope>));
 }
 
 
@@ -128,7 +144,7 @@ export function showDetails() {
     fingerprint: `sha256:${hash}`,
     provider: "provider:secs-fw-mock"
   };
-  flushSync(() => root.render(<>
+  flushSync(() => root.render(<NotificationScope><>
     <ResultDetails reference={`analysis_result:sha256:${hash}`} mode="detail" facts={{
       providerRef: values.provider, executionAttemptRef: values.attempt,
       createdAt: "2026-11-01T12:00:00Z", resultSchemaId: "secs.mock_runner.result.v1",
@@ -136,6 +152,6 @@ export function showDetails() {
     }} />
     <JobSummaryFacts facts={{ state: "open",
       analysisKindRef: "mol_from_1h_spectrum_formula", createdAt: "2026-11-01T12:00:00Z" }} />
-  </>));
+  </></NotificationScope>));
   return values;
 }

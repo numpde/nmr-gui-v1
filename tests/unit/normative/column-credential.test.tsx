@@ -5,12 +5,12 @@ import {
   fireEvent,
   render,
   screen,
-  within,
-  waitFor
+  within
 } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ReferenceNotificationContext } from "../../../src/ui/use-notification-queue";
 import { ColumnCredential } from "../../../src/features/workspace/ColumnCredential";
 import type { CredentialImportViewHandle } from "../../../src/features/workspace/credential-import-view";
 import type {
@@ -172,6 +172,7 @@ describe("ColumnCredential", () => {
       remember,
       removeRememberedCredential
     } as unknown as WorkspaceIdentityCommands;
+    const showReference = vi.fn();
     const view = render(
       <ColumnCredential
         ref={ref}
@@ -181,7 +182,7 @@ describe("ColumnCredential", () => {
         identity={identity}
         commands={commands}
         onProjectsRevealRequested={onProjectsRevealRequested}
-      />
+      />, { wrapper: ({ children }) => <ReferenceNotificationContext.Provider value={showReference}>{children}</ReferenceNotificationContext.Provider> }
     );
 
     const activeSelection = screen.getByRole("button", {
@@ -218,11 +219,8 @@ describe("ColumnCredential", () => {
     })).toBeTruthy();
     expect(activeCard.getAttribute("data-card-reference")).toBe("credential:user:active");
     fireEvent.click(within(activeCard).getByRole("button", { name: "Show Credential ID" }));
-    const identityPopup = await screen.findByRole("dialog", { name: "Credential ID" });
-    expect(within(identityPopup).getByRole("button", { name: "Copy Credential ID" })).toBeTruthy();
+    expect(showReference).toHaveBeenCalledExactlyOnceWith({ value: "credential:user:active", label: "Credential ID" });
     expect(loadProjectsForCredential).not.toHaveBeenCalled();
-    fireEvent.keyDown(identityPopup, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     const forgetActive = within(activeCard).getByRole("button", {
       name: "Forget principal:user:active"
     });

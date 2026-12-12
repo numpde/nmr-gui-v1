@@ -13,11 +13,10 @@ function sameFit(first: IdentifierFit, second: IdentifierFit): boolean {
 }
 
 /** Owns width fitting and disclosure; copying always receives the unchanged value. */
-export function OpaqueIdentifier({ value, label, copy = "always", abbreviate = true, onCopied }: {
+export function OpaqueIdentifier({ value, label, copy = "always", abbreviate = true }: {
   value: string;
   label: string;
   copy?: "always" | "never";
-  onCopied?: () => void;
   /** Linked text wraps fully to avoid embedding disclosure controls in a link. */
   abbreviate?: boolean;
 }) {
@@ -123,7 +122,7 @@ export function OpaqueIdentifier({ value, label, copy = "always", abbreviate = t
       {content}
     </button> : <span className="opaque-identifier__text">{content}</span>}
     {copy !== "never" ? <span ref={actions} className="opaque-identifier__actions">
-      <CopyValueButton value={value} label={label} {...(onCopied === undefined ? {} : { onCopied })} />
+      <CopyValueButton value={value} label={label} />
     </span> : null}
     <span ref={source} className="opaque-identifier__measure" aria-hidden="true" data-measure-text={value} />
     <span ref={probe} className="opaque-identifier__measure" aria-hidden="true" />

@@ -1,5 +1,7 @@
 import { createContext, useContext, type ComponentPropsWithoutRef } from "react";
-import { ReferencePopover, type CardReference } from "./ReferencePopover";
+import type { CardReference } from "./card-reference";
+import { ReferenceNotificationContext } from "./use-notification-queue";
+import "./icon-button.css";
 import "./detail-card.css";
 
 const ReferenceContext = createContext<CardReference | null>(null);
@@ -25,5 +27,16 @@ export function DetailCard({
 /** The card owns its identity; every header uses the same inspection control. */
 export function DetailCardReference() {
   const reference = useContext(ReferenceContext);
-  return reference === null ? null : <ReferencePopover {...reference} />;
+  const showReference = useContext(ReferenceNotificationContext);
+  return reference === null ? null : <button
+    type="button"
+    className="icon-button reference-button"
+    aria-label={`Show ${reference.label}`}
+    title={`Show ${reference.label}`}
+    onClick={() => showReference(reference)}
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M9 3 6 21M18 3l-3 18M4 9h17M3 15h17" />
+    </svg>
+  </button>;
 }

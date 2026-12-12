@@ -11,6 +11,7 @@ const nativeOwners = new Map([
   ["ui/DisclosureButton.tsx:DisclosureButton", "unboxed content disclosure"],
   ["ui/OpaqueIdentifier.tsx:OpaqueIdentifier", "text-owned identifier disclosure"],
   ["ui/CopyValueButton.tsx:CopyValueButton", "compact copy control with live feedback"],
+  ["ui/DetailCard.tsx:DetailCardReference", "compact card identity inspection control"],
   ["ui/ThemeToggle.tsx:ThemeToggle", "theme preference"],
   ["ui/PreferenceControlDock.tsx:PreferenceControlDock", "About dialog trigger"],
   ["features/workspace/WorkspaceColumnNavigationControl.tsx:WorkspaceColumnNavigationControl", "navigation preference"],
