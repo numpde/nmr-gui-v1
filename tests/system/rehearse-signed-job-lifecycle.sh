@@ -55,30 +55,8 @@ api_make() {
   make --no-print-directory -C "$api_repo" "$@"
 }
 
-api_host_bind_user() {
-  DOCKER_CONTEXT="$docker_context" NMR_API_DOCKER_ENDPOINT="$selected_docker_host" \
-  NMR_API_EXPECTED_DOCKER_ENDPOINT="$selected_docker_host" \
-  NMR_API_EXPECTED_DOCKER_ID="$selected_docker_id" \
-  NMR_API_HELPER_RECEIPTS_DIR="$api_helper_receipts" \
-    bash "$api_repo/hub/bootstrap/acquisition_tool/maintain_source.sh" exec --root "$api_repo" -- \
-      bash "$api_repo/tools/host/dkr" --probe --endpoint "$selected_docker_host" --image "$1"
-}
-
 api_retired() {
-  api_status="$(DOCKER_CONTEXT="$docker_context" \
-    NMR_API_EXPECTED_DOCKER_ENDPOINT="$selected_docker_host" \
-    NMR_API_EXPECTED_DOCKER_ID="$selected_docker_id" \
-    NMR_API_HELPER_RECEIPTS_DIR="$api_helper_receipts" \
-    bash "$api_repo/tools/host/dkr" --coordinator-status)" || return 1
-  printf '%s\n' "$api_status" | python3 -I -B -c '
-import json, sys
-try:
-    status = json.load(sys.stdin)
-    assert status == {"contract": "nmr.api.coordinator.v1", "state": "retired", "receipts": 0}
-    assert type(status["receipts"]) is int
-except (ValueError, AssertionError):
-    sys.exit(1)
-'
+  api_make integration/fixture/helpers-retired >/dev/null
 }
 
 api_tools() {
@@ -188,6 +166,10 @@ handle_signal() {
 }
 trap 'handle_signal 130' INT
 trap 'handle_signal 143' TERM
+if [ -z "${TMPDIR:-}" ]; then
+  mkdir -p "$repo_root/tmp"
+  export TMPDIR="$repo_root/tmp"
+fi
 allocating=1
 temporary="$(trap '' INT TERM; mktemp -d)"
 allocating=0
@@ -218,17 +200,6 @@ fi
 selected_docker_id="$(DOCKER_HOST="$selected_docker_host" docker info --format '{{.ID}}')"
 api_source_admitted=1
 printf '%s\n' "GUI checkout $gui_commit; upstream API $api_input $api_commit"
-api_make run/build
-api_image="$(DOCKER_HOST="$selected_docker_host" docker image inspect "nmr-api-v1/run-api:git-$(printf '%s' "$api_commit" | cut -c1-12)" --format '{{.Id}}')"
-image_revision="$(DOCKER_HOST="$selected_docker_host" docker image inspect "$api_image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')"
-if [ "$image_revision" != "$api_commit" ]; then
-  printf '%s\n' "API image $api_image identifies revision $image_revision; expected $api_commit. Rebuild the selected API before running the lifecycle." >&2
-  exit 2
-fi
-printf '%s\n' "Selected API runtime image $api_image from commit $api_commit"
-postgres_image="$(sed -n 's/^  \(docker.io\/library\/postgres:[^ ]*\)$/\1/p' "$api_repo/compose/run.shared.yml")"
-postgres_image="$(DOCKER_HOST="$selected_docker_host" docker image inspect "$postgres_image" --format '{{.Id}}')"
-host_bind_user="$(api_host_bind_user "$api_image")"
 
 network_create_attempted=1
 network_id="$(DOCKER_HOST="$selected_docker_host" docker network create "$network")"
@@ -247,15 +218,10 @@ gateway_container="$(lifecycle_compose ps --quiet gateway)"
 proxy_ipv4="$(DOCKER_HOST="$selected_docker_host" docker container inspect \
   --format "{{(index .NetworkSettings.Networks \"$network\").IPAddress}}" \
   "$gateway_container")"
-NMR_API_EDGE_NETWORK="$network" NMR_API_EDGE_TRAEFIK_IPV4="$proxy_ipv4" \
-NMR_API_CANONICAL_AUTHORITY="$authority" \
-api_fixture check "FIXTURE_API_IMAGE_ID=$api_image" \
-  "FIXTURE_POSTGRES_IMAGE_ID=$postgres_image" "FIXTURE_HOST_UID_GID=$host_bind_user"
 api_cleanup_required=1
 NMR_API_EDGE_NETWORK="$network" NMR_API_EDGE_TRAEFIK_IPV4="$proxy_ipv4" \
 NMR_API_CANONICAL_AUTHORITY="$authority" \
-api_fixture up "FIXTURE_API_IMAGE_ID=$api_image" \
-  "FIXTURE_POSTGRES_IMAGE_ID=$postgres_image" "FIXTURE_HOST_UID_GID=$host_bind_user"
+api_fixture build-and-start "FIXTURE_EXPECTED_API_REVISION=$api_commit"
 if [ "$api_only" -eq 1 ]; then
   printf '%s\n' \
     "Disposable API ready: $origin/v1/" \

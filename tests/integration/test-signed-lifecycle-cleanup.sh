@@ -24,11 +24,11 @@ esac
 DOCKER
 chmod +x "$test_root/bin/docker"
 sed -n '/^cleanup() {$/,/^}$/p' "$repo_root/tests/system/rehearse-signed-job-lifecycle.sh" >"$test_root/cleanup"
-for scenario in success down-fails residual network-replaced api-success api-down-fails api-residual outstanding-receipt api-receipt api-down-receipt; do
+for scenario in success down-fails residual network-replaced api-success api-down-fails api-residual outstanding-receipt api-receipt api-down-receipt api-start-fails api-start-unresolved; do
   workspace="$test_root/$scenario"
   mkdir -p "$workspace/receipts" "$workspace/api-receipts"
   [[ $scenario != outstanding-receipt ]] || touch "$workspace/receipts/pending"
-  [[ $scenario != api-receipt ]] || touch "$workspace/api-receipts/pending"
+  [[ $scenario != api-receipt && $scenario != api-start-unresolved ]] || touch "$workspace/api-receipts/pending"
   export CALLS="$test_root/$scenario.calls" REMAINDER= NETWORK_ID=network-id INSPECTED_IMAGE=image-id
   [[ $scenario == residual ]] && export REMAINDER=browser
   [[ $scenario == api-residual ]] && export REMAINDER=api
@@ -49,28 +49,46 @@ for scenario in success down-fails residual network-replaced api-success api-dow
       [[ $SCENARIO != api-down-receipt ]] || touch "$api_helper_receipts/pending"
       [[ $SCENARIO != api-down-fails ]]
     }
+    api_only=1
+    api_tools() { return 0; }
     api_retired() { [[ -z $(find "$api_helper_receipts" -mindepth 1 -print -quit) ]]; }
     source "$CLEANUP"
+    if [[ $SCENARIO == api-start-* ]]; then
+      trap cleanup EXIT
+      exit 37
+    fi
     cleanup
   ' >"$test_root/$scenario.out" 2>&1
   result=$?
   set -e
-  if [[ $scenario != outstanding-receipt && $scenario != api-receipt ]]; then
+  if [[ $scenario != outstanding-receipt && $scenario != api-receipt && $scenario != api-start-unresolved ]]; then
     grep -Fxq 'browser-down --remove-orphans' "$CALLS"
     grep -Fq 'label=com.docker.compose.project=browser-test' "$CALLS"
+  elif [[ $scenario == api-start-unresolved ]]; then
+    ! grep -Eq 'browser-down|api-down|network rm' "$CALLS"
   else
     [[ ! -e $CALLS ]]
   fi
-  if [[ $scenario == api-* && $scenario != api-receipt ]]; then
+  if [[ $scenario == api-* && $scenario != api-receipt && $scenario != api-start-unresolved ]]; then
     grep -Fxq 'api-down' "$CALLS"
     grep -Fq 'label=com.docker.compose.project=api-test' "$CALLS"
   fi
-  if [[ $scenario == success || $scenario == api-success ]]; then
-    [[ $result == 0 && ! -e $workspace ]]
+  if [[ $scenario == success || $scenario == api-success || $scenario == api-start-fails ]]; then
+    if [[ $scenario == api-start-fails ]]; then [[ $result == 37 ]]; else [[ $result == 0 ]]; fi
+    [[ ! -e $workspace ]]
     grep -q 'network rm network-id' "$CALLS"
+    if [[ $scenario == api-* ]]; then
+      python3 -I -B - "$CALLS" <<'ORDER'
+import sys
+from pathlib import Path
+calls = Path(sys.argv[1]).read_text().splitlines()
+assert calls.index("browser-down --remove-orphans") < calls.index("api-down") < calls.index("network rm network-id")
+ORDER
+    fi
     ! grep -q 'image rm' "$CALLS"
   else
     [[ $result != 0 && -d $workspace ]]
+    [[ $scenario != api-start-unresolved || $result == 37 ]]
     if [[ -e $CALLS ]]; then ! grep -q 'network rm' "$CALLS"; fi
     if [[ $scenario == down-fails || $scenario == residual ]]; then ! grep -q 'api-down' "$CALLS"; fi
     if [[ $scenario == api-down-fails || $scenario == api-residual ]]; then ! grep -q 'image rm' "$CALLS"; fi
@@ -156,76 +174,54 @@ mkdir "$test_root/admission-bin"
 cat >"$test_root/admission-bin/make" <<'MAKE'
 #!/usr/bin/env bash
 set -eu
-printf '%s\n' "$DOCKER_CONTEXT $NMR_API_EXPECTED_DOCKER_ENDPOINT $NMR_API_EXPECTED_DOCKER_ID $NMR_API_HELPER_RECEIPTS_DIR ${DOCKER_HOST:-unset} $*" >"$CALLS"
+[[ $DOCKER_CONTEXT == nmr-app && $NMR_API_EXPECTED_DOCKER_ENDPOINT == unix:///selected.sock ]]
+[[ $NMR_API_EXPECTED_DOCKER_ID == engine-id && $NMR_API_HELPER_RECEIPTS_DIR == /test/receipts ]]
+[[ ${DOCKER_HOST:-unset} == unset ]]
+[[ $NMR_API_EDGE_NETWORK == test-network && $NMR_API_EDGE_TRAEFIK_IPV4 == 192.0.2.1 ]]
+[[ $NMR_API_CANONICAL_AUTHORITY == example.test ]]
+expected=(--no-print-directory -C '/test/api checkout' integration/fixture/build-and-start
+  'FIXTURE_RUN_DIRECTORY=/test/run directory' FIXTURE_COMPOSE_PROJECT=api-test FIXTURE_RUN_ID=run-test
+  FIXTURE_EXPECTED_API_REVISION=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)
+[[ $# == ${#expected[@]} ]]
+for expected_argument in "${expected[@]}"; do [[ $1 == "$expected_argument" ]]; shift; done
+printf '%s\n' admitted >"$CALLS"
 MAKE
 chmod +x "$test_root/admission-bin/make"
-sed -n '/^api_make() {$/,/^}$/p' "$repo_root/tests/system/rehearse-signed-job-lifecycle.sh" >"$test_root/api-make"
+sed -n '/^api_make() {$/,/^}$/p; /^api_fixture() {$/,/^}$/p' "$repo_root/tests/system/rehearse-signed-job-lifecycle.sh" >"$test_root/api-make"
 CALLS="$test_root/admission.calls" PATH="$test_root/admission-bin:$PATH" \
   API_MAKE="$test_root/api-make" bash -c '
-    docker_context=nmr-app; api_repo=/test/api; selected_docker_host=unix:///selected.sock
+    docker_context=nmr-app; api_repo="/test/api checkout"; selected_docker_host=unix:///selected.sock
     selected_docker_id=engine-id; api_helper_receipts=/test/receipts
     network=test-network; proxy_ipv4=192.0.2.1; authority=example.test
     source "$API_MAKE"
-    api_make integration/dev-local/up
+    temporary="/test/run directory"; api_project=api-test; run_id=run-test
+    NMR_API_EDGE_NETWORK=$network NMR_API_EDGE_TRAEFIK_IPV4=$proxy_ipv4 \
+      NMR_API_CANONICAL_AUTHORITY=$authority \
+      api_fixture build-and-start FIXTURE_EXPECTED_API_REVISION=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   '
-grep -Fq 'nmr-app unix:///selected.sock engine-id /test/receipts unset --no-print-directory -C /test/api integration/dev-local/up' "$test_root/admission.calls"
+grep -Fxq admitted "$test_root/admission.calls"
 
-mkdir -p "$test_root/status-api/tools/host"
-cat >"$test_root/status-api/tools/host/dkr" <<'DKR'
+# Retirement is an API Make contract. The caller propagates its exit status.
+sed -n '/^api_make() {$/,/^}$/p; /^api_retired() {$/,/^}$/p' \
+  "$repo_root/tests/system/rehearse-signed-job-lifecycle.sh" >"$test_root/api-retired"
+cat >"$test_root/admission-bin/make" <<'MAKE'
 #!/usr/bin/env bash
 set -eu
-[[ $1 == --coordinator-status ]]
 [[ $DOCKER_CONTEXT == nmr-app && $NMR_API_EXPECTED_DOCKER_ENDPOINT == unix:///selected.sock ]]
 [[ $NMR_API_EXPECTED_DOCKER_ID == engine-id && $NMR_API_HELPER_RECEIPTS_DIR == /test/receipts ]]
-case $STATUS_CASE in
-  retired) printf '%s\n' '{"contract":"nmr.api.coordinator.v1","state":"retired","receipts":0}' ;;
-  unresolved) printf '%s\n' '{"contract":"nmr.api.coordinator.v1","state":"unresolved","receipts":1}'; exit 2 ;;
-  wrong_contract) printf '%s\n' '{"contract":"other","state":"retired","receipts":0}' ;;
-  false_count) printf '%s\n' '{"contract":"nmr.api.coordinator.v1","state":"retired","receipts":false}' ;;
-  malformed) printf '%s\n' 'not json' ;;
-  unavailable) exit 2 ;;
-esac
-DKR
-chmod +x "$test_root/status-api/tools/host/dkr"
-sed -n '/^api_retired() {$/,/^}$/p' "$repo_root/tests/system/rehearse-signed-job-lifecycle.sh" >"$test_root/api-retired"
-for status_case in retired unresolved wrong_contract false_count malformed unavailable; do
+[[ $* == '--no-print-directory -C /test/api integration/fixture/helpers-retired' ]]
+exit "$API_STATUS"
+MAKE
+for api_status in 0 2 19; do
   set +e
-  STATUS_CASE="$status_case" API_RETIRED="$test_root/api-retired" API_REPO="$test_root/status-api" bash -c '
-    docker_context=nmr-app; selected_docker_host=unix:///selected.sock; selected_docker_id=engine-id
-    api_helper_receipts=/test/receipts; api_repo=$API_REPO
-    source "$API_RETIRED"
-    api_retired
-  ' >/dev/null 2>&1
+  PATH="$test_root/admission-bin:$PATH" API_STATUS="$api_status" \
+    API_RETIRED="$test_root/api-retired" bash -c '
+      docker_context=nmr-app; selected_docker_host=unix:///selected.sock; selected_docker_id=engine-id
+      api_helper_receipts=/test/receipts; api_repo=/test/api
+      source "$API_RETIRED"
+      api_retired
+    '
   result=$?
   set -e
-  if [[ $status_case == retired ]]; then [[ $result == 0 ]]; else [[ $result != 0 ]]; fi
+  [[ $result == "$api_status" ]]
 done
-
-# The external API probe borrows the verified release through its owning launcher.
-mkdir -p "$test_root/probe api/hub/bootstrap/acquisition_tool" "$test_root/probe api/tools/host"
-cat >"$test_root/probe api/hub/bootstrap/acquisition_tool/maintain_source.sh" <<'LAUNCH'
-#!/usr/bin/env bash
-set -eu
-[[ $1 == exec && $2 == --root && $3 == "$API_REPO" && $4 == -- ]]
-shift 4
-export HUB_RELEASE_ROOT="$API_REPO/selected-release"
-exec "$@"
-LAUNCH
-cat >"$test_root/probe api/tools/host/dkr" <<'PROBE'
-#!/usr/bin/env bash
-set -eu
-[[ $HUB_RELEASE_ROOT == "$API_REPO/selected-release" ]]
-[[ $DOCKER_CONTEXT == nmr-app && $NMR_API_DOCKER_ENDPOINT == unix:///selected.sock ]]
-[[ $NMR_API_EXPECTED_DOCKER_ENDPOINT == unix:///selected.sock && $NMR_API_EXPECTED_DOCKER_ID == engine-id ]]
-[[ $NMR_API_HELPER_RECEIPTS_DIR == /test/receipts ]]
-[[ $# == 5 && $1 == --probe && $2 == --endpoint && $3 == unix:///selected.sock && $4 == --image && $5 == selected-image ]]
-printf '%s\n' '103:104'
-PROBE
-sed -n '/^api_host_bind_user() {$/,/^}$/p' "$repo_root/tests/system/rehearse-signed-job-lifecycle.sh" >"$test_root/api-probe"
-API_PROBE="$test_root/api-probe" API_REPO="$test_root/probe api" bash -c '
-  unset HUB_RELEASE_ROOT DOCKER_HOST
-  docker_context=nmr-app; api_repo=$API_REPO; selected_docker_host=unix:///selected.sock
-  selected_docker_id=engine-id; api_helper_receipts=/test/receipts
-  source "$API_PROBE"
-  [[ $(api_host_bind_user selected-image) == 103:104 ]]
-'

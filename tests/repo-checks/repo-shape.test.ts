@@ -1597,15 +1597,13 @@ describe("repository shape", () => {
       expect(nativeMakeRun(`run: ${command}`)).toBe(false);
     }
     const apiPreparations = workflow.split(/\n(?=\s*- name:)/)
-      .filter(step => step.includes("dependencies/python-wheels/runtime/download-locked"));
+      .filter(step => step.includes("integration/fixture/prepare"));
     expect(apiPreparations).toHaveLength(1);
     const apiPreparation = apiPreparations[0]!;
     expect(apiPreparation).toContain("if: startsWith(matrix.target, 'tests/signed-')");
-    expect(apiPreparation).toContain("make -C upstream/nmr-api dependencies/images/pull");
+    expect(apiPreparation).toContain("make -C upstream/nmr-api integration/fixture/prepare");
     expect(apiPreparation).toMatch(/HOST_WHEELHOUSE="\$RUNNER_TEMP\/[^\"]+"/);
-    expect(apiPreparation).toContain('make -C upstream/nmr-api hub/setup EGRESS_INTERFACE="$egress_interface"');
-    expect(apiPreparation.indexOf("hub/setup")).toBeLessThan(apiPreparation.indexOf("dependencies/images/pull"));
-    expect(apiPreparation.indexOf("dependencies/images/pull")).toBeLessThan(apiPreparation.indexOf("dependencies/python-wheels/runtime/download-locked"));
+    expect(apiPreparation).toContain('EGRESS_INTERFACE="$egress_interface"');
     expect(apiPreparation).not.toContain("EGRESS_INTERFACE=system");
     expect(workflow.indexOf(apiPreparation!)).toBeLessThan(workflow.indexOf("run: make ${{ matrix.target }}"));
     for (const target of ["tests", "web/test/runtime", "tests/browser", "tests/review-output", "tests/integration-runtime",

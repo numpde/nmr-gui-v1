@@ -44,9 +44,14 @@ Job and Upload scenarios use the clean API checkout at the staged gitlink in
 git submodule update --init -- upstream/nmr-api
 ```
 
-Prepare that API revision's runtime prerequisites through its maintained
-acquisition targets. The harness builds its normal runtime image and calls the
-API's `integration/fixture` Make targets for setup and disposal.
+Prepare that API revision explicitly with
+`make -C upstream/nmr-api integration/fixture/prepare`, supplying its documented
+Docker context, network interface and shared wheel pool. Signed GitHub CI jobs
+call the same preparation command on their fresh runners. The harness calls
+`integration/fixture/build-and-start` with the selected full API revision.
+The API owns its offline build, image selection, file identity measurement and
+fixture readiness. `integration/fixture/helpers-retired` confirms API helper
+retirement before `integration/fixture/down` disposes the fixture.
 It does not rewrite API source or manufacture replacement commits. The GUI
 configures the isolated gateway's HTTPS origin and passes its authority to the
 API fixture. Chromium maps that hostname to the Docker gateway because

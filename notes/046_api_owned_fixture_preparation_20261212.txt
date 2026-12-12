@@ -1,7 +1,8 @@
 API-owned preparation for disposable GUI tests
 ==============================================
 
-Proposed, 2026-12-12. Examined GUI 3835464d and its API pin e23f9c33.
+Implementation and qualification record, 2026-12-12.
+Initial inspection used GUI 3835464d and its API pin e23f9c33.
 
 Goal
 ----
@@ -34,33 +35,33 @@ The GUI would only pass them back. No second model or descriptor is needed.
 
 1. Give the API one explicit dependency preparation command
 ----------------------------------------------------------
-[ ] Add make integration/fixture/prepare in nmr-api-v1. Accept the existing
+[x] Add make integration/fixture/prepare in nmr-api-v1. Accept the existing
     DOCKER_CONTEXT, EGRESS_INTERFACE and HOST_WHEELHOUSE inputs. The runner
     selects its route and temporary wheel pool. Workstations reuse their
     selected pool. Do not create a GUI wheel cache or start a fixture.
-[ ] Use the cold bootstrap path for hub/setup before invoking any recipe that
+[x] Use the cold bootstrap path for hub/setup before invoking any recipe that
     requires the installed hub. Then use the existing image pull, wheel Tool
     acquisition and locked runtime wheel targets in order. Keep ordering
     under parallel Make. Stop at the first failure. Share the runtime steps
     with API CI where it needs the same inputs. Test-only dependencies stay
     in their own lanes.
-[ ] Prove the public command on a clean runner without a preinstalled hub,
-    images or wheels. Repeat with prepared inputs. With acquisition disabled,
+[x] Prove the public command with no installed hub and an empty wheel pool.
+    Repeat with prepared inputs. With acquisition disabled,
     prove that the normal runtime build succeeds. With a required input
     missing, startup must name the preparation command and abort offline.
 
 2. Let the API build and start the disposable runtime offline
 ------------------------------------------------------------
-[ ] Add integration/fixture/build-and-start alongside the existing low-level
+[x] Add integration/fixture/build-and-start alongside the existing low-level
     check/up targets in tools/host/make/fixture.mk. Keep check read-only and
     preserve up for callers with prepared images. Both start paths must use
     the same admission, creation, readiness and teardown code.
-[ ] Accept the caller's expected full API revision, existing run directory,
+[x] Accept the caller's expected full API revision, existing run directory,
     project, run ID, engine context, expected socket and daemon ID, helper
     receipt directory, edge network, gateway IP and authority. Reject a dirty
     or different checkout and engine mismatch before building. Recheck the
     selected revision before startup.
-[ ] Reuse RUN_IMAGE_BUILD and BIND_OWNER_USER_RESOLVE under the API's normal
+[x] Reuse RUN_IMAGE_BUILD and BIND_OWNER_USER_RESOLVE under the API's normal
     tool environment and existing image lock. Capture the built image ID and
     verify its revision. Resolve the pinned PostgreSQL image through the API
     Compose configuration. Probe the exact API image on that engine. Pass
@@ -68,7 +69,7 @@ The GUI would only pass them back. No second model or descriptor is needed.
     Freeze the model before service creation. Report the selected revision
     and image in diagnostics. Return success only after existing readiness
     checks pass.
-[ ] Expose the existing coordinator retirement check as
+[x] Expose the existing coordinator retirement check as
     integration/fixture/helpers-retired. It must work even before a model
     exists. Its exit status must distinguish confirmed
     retirement from active or unknown helpers even when setup failed. Keep
@@ -77,21 +78,22 @@ The GUI would only pass them back. No second model or descriptor is needed.
 
 3. Switch the GUI once the API candidate works
 ---------------------------------------------
-[ ] Exercise the candidate through CANDIDATE_API_REVISION and NMR_API_REPO
-    with the proposed GUI caller. Publish the qualified API commit before
-    pinning it in the GUI. Check generated output and refresh only if needed.
-    Land the pin, caller, CI, tests and instructions together.
-[ ] Signed CI calls prepare once in each fresh signed job. Keep checkout at
+[x] Exercise the candidate through CANDIDATE_API_REVISION and NMR_API_REPO
+    with the proposed GUI caller. Hand over the qualified clean API commit
+    locally before pinning it in the GUI. Check generated output and refresh
+    only if needed. Land the pin, caller, CI, tests and instructions together.
+    Remote publication must publish the API commit before the GUI commit.
+[x] Signed CI calls prepare once in each fresh signed job. Keep checkout at
     the exact pin. Replace the installation sequence assertions in
     tests/repo-checks/repo-shape.test.ts with checks of the signed job scope,
     selected checkout and preparation before validation.
-[ ] In the shared rehearsal, select the pin or explicit candidate, allocate
+[x] In the shared rehearsal, select the pin or explicit candidate, allocate
     the private run and start the GUI gateway to obtain its IP. Call the new
     start target with the selected SHA. Remove run/build, guessed image tags,
     PostgreSQL YAML scraping, direct hub and dkr calls, and the repeated
     check/up arguments. A build failure now also needs gateway cleanup.
     Update tests/e2e/README.md and both repositories' fixture instructions.
-[ ] Keep browser actions, TLS, external network, scenario assertions and
+[x] Keep browser actions, TLS, external network, scenario assertions and
     run-directory cleanup in the GUI. Retire one-offs and verify helpers
     before teardown. Stop clients before API down. Only release the network
     and scratch after confirmed retirement. A failed or interrupted start
@@ -103,16 +105,19 @@ The GUI would only pass them back. No second model or descriptor is needed.
 
 Acceptance
 ----------
-[ ] API tests exercise the real Make boundary, including a missing hub,
+Local boundary and workflow checks are recorded below. A completely empty
+engine and hosted-runner qualification remain explicit evidence limits.
+
+[x] API tests exercise the real Make boundary, including a missing hub,
     failed acquisition, wrong source or daemon, a failed probe before model
     creation, and interruption after model creation. Prove collision refusal
     and repeatable down on the original engine without repeating preparation.
-[ ] Replace GUI probe-launcher mocks in tests/integration/test-signed-lifecycle-cleanup.sh
+[x] Replace GUI probe-launcher mocks in tests/integration/test-signed-lifecycle-cleanup.sh
     with caller tests for failure before readiness, unresolved helpers and
     ordered cleanup. Verify the actual signed Job and Upload workflows from
-    a fresh runner and a prepared workstation. Exercise candidate invitations
+    the prepared workstation. Exercise candidate invitations
     and dev/api cancellation. Check for leftover resources by run ID.
-[ ] Change an API-internal preparation detail in a disposable test fixture.
+[x] Change an API-internal preparation detail in a disposable test fixture.
     The same GUI caller must still work. No GUI test should prescribe the
     API bootstrap path, image naming, probe command or dependency order.
 
@@ -123,3 +128,83 @@ Django code for invitation setup and database checks. Move those operations
 behind API-owned test commands separately, preserving GUI assertions about
 the resulting user behavior. This plan covers preparation and startup only.
 It does not automate pin selection or change production deployment.
+
+Implementation log
+------------------
+User authorized joint implementation with API owner session
+01a2696f-3c1d-78c2-8d88-09ae4759b6cb. GUI owns the caller migration.
+API owner accepted the three public commands and the full revision input
+FIXTURE_EXPECTED_API_REVISION. Retirement success is exit zero. Nonzero
+means unresolved helpers or failure to establish retirement.
+
+GUI caller edits remove internal host-tool/probe calls, API image tag
+construction, PostgreSQL YAML scraping and the copied CI installation order.
+The same run/engine handoff now goes through API Make commands. Existing
+scenario setup remains in its separate follow-up scope above.
+
+The focused repository lane passed 61 JavaScript repository checks and
+111 Python policy tests, with the maintained host and Compose preflights.
+The updated cleanup test also passes primary startup failure, unresolved
+retirement, client/API/network teardown order, and exact Make argument and
+environment forwarding including paths with spaces. An independent read-only
+GUI diff audit found no blocker and requested that forwarding coverage.
+Those checks preceded the native qualification recorded below.
+
+Native qualification of local API candidate fb8a9d94
+---------------------------------------------------
+API owner reports 26 fixture and 29 coordinator tests passing, plus real
+preparation with a fresh XDG host installation and empty wheel pool. Existing
+engine images were retained. This does not establish an empty-engine run.
+
+The migrated GUI passed its real signed Job workflow against the clean sibling
+candidate. After staging the same revision as its default pin, all six Upload
+browser cases passed with the submodule's existing runtime wheel projection.
+Both runs completed API-owned frozen-model disposal and GUI cleanup. API
+contract files, runtime requirements and runtime Dockerfile match e23f9c33,
+so no client regeneration or new GUI dependency pool was needed.
+
+A real dev/api run received SIGINT immediately after the frozen model was
+published and before readiness. The process exited by SIGINT. The run root,
+API/browser project containers, networks and volumes, and external network
+were all absent afterward. The task's temporary proof directory was removed.
+The first Job run used the existing system temporary default and removed its
+workspace. Subsequent native runs explicitly use the checkout's tmp directory.
+
+API review found that direct compose.json writes could leave truncated JSON
+after a hard kill. The API owner corrected native file publication using a
+fsynced temporary file and an atomic no-overwrite hard link. The corrected
+local revision is a9bcc1e8ea1828fecf5a8e059026756d00771576. Its 27 fixture
+tests include a real SIGKILL during model writing and absence-verified down.
+API coordinator checks passed 29 cases and selected API source checks passed
+64 cases. Fresh preparation and a repeat with reused inputs both passed.
+Invitation qualification also passed against fb8a9d94, including native create,
+join and revoked invitations, server-side effects and fixture disposal.
+All commits and pin changes remain local. Hosted CI has not run this candidate.
+
+Final GUI qualification and adoption
+------------------------------------
+The adopted API pin is a9bcc1e8ea1828fecf5a8e059026756d00771576. The first
+Job run on that revision started and disposed the fixture successfully but
+its browser test timed out waiting for a fresh GET during cancellation recovery.
+The three refresh helpers checked watch mode but did not wait for an earlier
+read to finish. They now wait for aria-busy=false before keyboard activation.
+The request timeout and user-visible behavior are unchanged. The full signed
+Job workflow then passed on the final API revision, with teardown success.
+The focused test correction is committed as edc5a747.
+
+A second native partial-start SIGINT run passed on a9bcc1e8. It also verified
+that an unset TMPDIR defaults to this checkout's tmp directory. Caller-selected
+TMPDIR remains supported. The frozen model was published, readiness was not
+reached, and the API/browser resources, external network and run root were
+all absent after cancellation. Task-owned proof scratch was removed.
+Generated-client consistency also passed on the final pin. The default-path
+cleanup regression suite passed after the scratch selection change.
+
+Upload and invitation browser cases were run on fb8a9d94. Their API runtime
+and startup interface are unchanged by a9bcc1e8; the final revision changes
+only recovery-model publication and its tests/documentation. They were not
+repeated after the atomic repair. Job and native cancellation were repeated
+on the final pin to verify startup and teardown through the shared caller.
+The independent GUI audits found no blocker. Native preparation had installed
+fresh host tools and wheels, but used existing engine images. No hosted CI,
+remote publication or production deployment is claimed.

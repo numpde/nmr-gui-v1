@@ -150,8 +150,9 @@ selector for its Vitest portion; its host preflights and Python checks still run
 
 [Browser and signed integration instructions](tests/e2e/README.md) describe the
 maintained lanes and their prerequisites. Signed Job and Upload targets run
-locally against the selected API source. Public GUI CI does not establish signed
-API compatibility.
+against the selected API source locally and in the signed GitHub CI jobs.
+Those jobs prepare API dependencies through its fixture preparation command.
+Passing scenarios establish compatibility for their exercised workflows.
 
 ## Welcome appearance review
 

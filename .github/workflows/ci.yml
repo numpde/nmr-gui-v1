@@ -63,10 +63,7 @@ jobs:
         if: startsWith(matrix.target, 'tests/signed-')
         run: |
           egress_interface=$(ip -j -4 route get 1.1.1.1 | python3 -I -S -B -c 'import json, sys; (route,) = json.load(sys.stdin); print(route["dev"])')
-          make -C upstream/nmr-api hub/setup EGRESS_INTERFACE="$egress_interface"
-          make -C upstream/nmr-api dependencies/images/pull
-          make -C upstream/nmr-api dependencies/python-wheels/toolchain/acquire HOST_WHEELHOUSE="$RUNNER_TEMP/wheelhouse" EGRESS_INTERFACE="$egress_interface"
-          make -C upstream/nmr-api dependencies/python-wheels/runtime/download-locked HOST_WHEELHOUSE="$RUNNER_TEMP/wheelhouse" EGRESS_INTERFACE="$egress_interface"
+          make -C upstream/nmr-api integration/fixture/prepare HOST_WHEELHOUSE="$RUNNER_TEMP/wheelhouse" EGRESS_INTERFACE="$egress_interface"
 
       - name: Run validation lane
         run: make ${{ matrix.target }}
