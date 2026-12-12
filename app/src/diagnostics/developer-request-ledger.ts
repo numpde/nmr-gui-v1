@@ -13,7 +13,7 @@ export type DeveloperRequestRun<Owner extends string = string> = Readonly<{
 }>;
 
 export type DeveloperRequestHistoryEntry<Snapshot extends OwnedSnapshot> =
-  DeveloperRequestRun & Readonly<{ startedAt: string; snapshot: Snapshot }>;
+  Readonly<{ requestRunId: number; startedAt: string; snapshot: Snapshot }>;
 
 export type OwnedSnapshot = {
   owner: string;
@@ -37,19 +37,12 @@ export function retainDeveloperRequest<Snapshot extends OwnedSnapshot>(
     Object.freeze({
       requestRunId: run.requestRunId,
       startedAt: retainedStart,
-      owner: run.owner,
-      snapshot: freezeSnapshot(snapshot)
+      snapshot: Object.freeze(snapshot)
     }),
     ...history.filter((entry) => entry.requestRunId !== run.requestRunId)
   ]
     .sort((left, right) => right.requestRunId - left.requestRunId)
     .slice(0, DEVELOPER_REQUEST_HISTORY_LIMIT));
-}
-
-function freezeSnapshot<Snapshot>(snapshot: Snapshot): Snapshot {
-  return snapshot !== null && typeof snapshot === "object"
-    ? Object.freeze(snapshot)
-    : snapshot;
 }
 
 function currentTimestamp(): string {
@@ -125,7 +118,7 @@ export function createDeveloperRequestLedgerController<
         candidate.requestRunId === requestRunId
           ? Object.freeze({
               ...candidate,
-              snapshot: freezeSnapshot(snapshot)
+              snapshot: Object.freeze(snapshot)
             })
           : candidate
       ));

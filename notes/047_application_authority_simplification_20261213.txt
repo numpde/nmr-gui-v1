@@ -1,0 +1,27 @@
+Application authority and proof simplification
+=============================================
+
+Scope
+-----
+Continue the bounded revision pass in application diagnostics and generated
+contract consumers. Preserve visible behavior, scientific values/identifiers,
+wire and storage admission, redaction, request ownership and recovery semantics.
+Keep one existing owner per fact. Remove only redundant internal carriers or
+proofs after tracing their producers and consumers. No deployment or API pin
+change is part of this pass.
+
+Diagnostic history
+------------------
+History entries copied owner from their run even though the retained snapshot
+already owns it. Consumer searches found only snapshot.owner reads. Remove the
+unread history field and keep run/snapshot owner agreement at publication and
+revision boundaries. Freeze the known object snapshots directly rather than
+routing them through a generic primitive/null check. Snapshot extends
+OwnedSnapshot, and owner admission already precedes freezing on both paths.
+Existing bounded-history, ordering, notification, owner-rejection and request
+lifecycle proofs remain. Validation and independent review follow below.
+
+Full application typechecking and 44 focused ledger, request-runtime, evidence
+and secret-redaction tests passed. Independent source and exact-diff review
+confirmed no history persistence/wire contract or entry.owner consumer. The
+existing owner-rejection, immutable-history and ordering behavior remains.

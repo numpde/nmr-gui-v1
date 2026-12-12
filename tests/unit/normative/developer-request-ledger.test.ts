@@ -97,7 +97,6 @@ describe("developer request ledger", () => {
       {
         requestRunId: 1,
         startedAt: "2026-07-16T16:00:00Z",
-        owner: "read",
         snapshot: { owner: "read", status: "response 204" }
       }
     ]);
