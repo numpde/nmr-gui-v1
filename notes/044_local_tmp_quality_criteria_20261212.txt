@@ -7,6 +7,10 @@ Checkout-local tools, operation scratch, runtime recovery records and GUI review
 artifacts. Current status and evidence are recorded at the end of this note.
 Application behavior and the API dependency update are outside this slice.
 
+The current redesign contract is the final section, Radical simplification
+acceptance criteria. Earlier criteria, implementations and ratings remain as
+history. They do not establish acceptance of the redesign.
+
 Recent repository precedents inspected on 2026-12-12
 --------------------------------------------------
 ../nmr-provider-tools/host/hub/work.py and README.md
@@ -1112,3 +1116,122 @@ protected. This correction is folded into the unpublished native owning commit;
 the earlier9d69cb6b identifier is historical and superseded by that fold.
 The running record remains in the separate capture owning commit. No shared npm
 preparation policy, product/API behavior, push or deployment changes occurred.
+
+Radical simplification acceptance criteria
+==========================================
+Set after the user requested a radical reduction in complexity and babysitting.
+This request authorizes criteria and documentation only. The implementation goal
+remains paused. Neither proposed alternative has implementation credit.
+
+All eight conditions below are mandatory. They supersede the earlier design
+acceptance criteria for the new redesign, while preserving the failure evidence.
+
+1. Preserve input safety without a general host supervisor
+   A consumer retains valid access to every input it needs until it stops using
+   that input, or receives an independently owned copy before the original can
+   be replaced or removed. Independence must be demonstrated, not inferred from
+   process exit, a closed lock descriptor, a pathname change or a new label.
+   Keep the detached-child counterexample: setsid, double-fork and closed
+   inherited descriptors must not permit unsafe input release. Also exercise
+   owner SIGKILL, delayed launch, and interruption during recovery.
+   Evidence: owning-entrypoint tests that replace or remove the original input
+   while a consumer is active and observe correct completion or safe retirement.
+
+2. Delete machinery and obligations, not just lines
+   Remove the generic host-process supervision framework, handwritten host
+   cgroup management and special privileged CI delegation added for this design.
+   Do not replace them with another background service, recovery framework or
+   second ownership registry. Prefer an existing owner such as the OS resource
+   lifetime or Docker, with a small direct adapter where needed.
+   Compare before/after owners, mutable states, durable records, cleanup paths,
+   privileges, dependencies and setup steps. Count adapters and supporting tests
+   too. A shorter file or a larger abstraction does not establish simplification.
+   Any claimed unavoidable new host requirement needs a concrete justification
+   and user discussion before implementation, not a silent exception.
+
+3. No additional babysitting
+   With the ordinary Python/Docker prerequisites prepared, each supported task
+   takes one documented invocation, zero prompts, zero manual file maintenance
+   and zero new administrator, cgroup or service-manager setup steps.
+   After an interruption, the next ordinary invocation performs safe recovery;
+   no repair command, scheduled cleaner or operator inspection is routine.
+   Count cold preparation separately and preserve existing download/preparation
+   policy unless a behavior change is discussed. Reuse valid prepared tools;
+   do not hide repeated installations, downloads, copies or image rebuilds in
+   the simplified path. Record commands, prompts, manual actions and elapsed
+   time for cold setup, repeated work, failure, cancellation and retry. Elapsed
+   time is comparative evidence, not an unstated universal speed threshold.
+
+4. Automatic cleanup and bounded retention
+   Identify each cache, scratch area, recovery record and retained export by its
+   producer, consumer, location and release condition. Use ignored ./tmp for
+   checkout-local state. Normal success/failure/cancellation release disposable
+   data after consumers retire. SIGKILL recovery reclaims it on the next owning
+   invocation; immediate cleanup after SIGKILL is not promised.
+   Retain only the current admitted tool artifacts plus bytes still needed by
+   active or unresolved consumers. Reclaim superseded inactive artifacts.
+   Preserve the current review bounds: latest and at most one failed bundle per
+   kind, each at most 32 files and 64 MiB, and phase logs at most 1 MiB each. Explicit
+   user-retained exports are outside automatic deletion.
+   Unknown native retirement fails and preserves the minimum necessary recovery
+   state with its reason. Never delete active/unresolved inputs to meet a quota.
+
+5. Correct replacement, concurrency and failure behavior
+   Inputs are pinned and verified before use. Preparation and publication never
+   expose partial output as valid. Replacing a cache cannot break an old active
+   consumer; simultaneous operations cannot corrupt or cross-associate state.
+   Reject destination redirects, path traversal and foreign-owned state before
+   writing through them. Preserve the primary failure when cleanup also fails;
+   fail an otherwise successful operation when required cleanup is unresolved.
+   Evidence covers update-during-use, concurrent admission/publication, partial
+   writes and failure at each consequential handoff or publication boundary.
+
+6. Exact identity and one authority per fact
+   Capture manifests identify the exact source, configuration and fixture bytes
+   used by producer and renderer, including imported source beyond their entry
+   scripts. Concurrent source edits cannot change a frozen capture.
+   Names, values, units and project/job/result associations remain exact.
+   Declare source exclusions and establish that those paths are unused. Identify
+   pinned dependency/runtime inputs separately.
+   Capture kind, default name, producer and manifest location have one authority;
+   adding a kind or changing a manifest does not require synchronized inventories.
+   Derived views are allowed; competing handwritten declarations are not.
+
+7. Preserve supported behavior and scope
+   Record the supported operations and observable behavior before implementation:
+   host-tool preparation/readiness, output identity selection, welcome/reference
+   captures, exports, failure status and download policy. Preserve those contracts
+   while allowing unused internal helpers and accidental generality to disappear.
+   Discuss new or unexpected visible behavior before applying it. No production
+   GUI/API/scientific behavior changes, deployment or host reconfiguration are
+   part of this redesign. Work stays in the main checkout.
+
+8. Prove the simpler whole
+   Map each requirement to observable evidence through its owning entrypoint.
+   Keep original failure cases and add realistic adjacent/evolution cases.
+   An independent copy can change the correct assertion from child termination
+   to continued correct work; it cannot remove the original lifetime obligation.
+   Delete tests only when their claim is superseded or tied solely to machinery
+   removed from the design. Do not replace them with source spelling or copied
+   implementation inventories. Verify real Docker resource retirement where
+   Docker owns the work. Run relevant local checks on the integrated candidate.
+   Hosted-specific changes remain unverified until run on that platform. Do not
+   create a VM/tooling project merely to satisfy a rating. Maintain a requirement-
+   to-evidence matrix and record failures, corrections and unresolved facts.
+
+Assessment and acceptance
+---------------------------
+Assess maintainability/design economy, operator friction, ownership/coherence
+and proof quality independently. The user's requested threshold remains 10/10
+for every required assessment, with all mandatory conditions proved first.
+No average, rounding or favorable score compensates for a failed/missing gate.
+A 10/10 means no material unresolved weakness within this agreed scope and adequate
+decisive evidence. It does not claim certainty on every conceivable platform.
+Finding no defect is not sufficient evidence for 10/10. Review plans separately
+from implementations; a plan score grants no implementation acceptance.
+
+An independent read-only criteria challenge accepted the scope and sharpened
+independence, recovery timing, cold preparation, numerical retention bounds,
+CLI contracts and the evidence matrix. No implementation or tests were started
+for this criteria-setting request. The existing cgroup design fails condition 2
+and is not accepted as the radically simpler end state.
