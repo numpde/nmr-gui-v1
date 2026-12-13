@@ -108,6 +108,28 @@ selected input without writing. Runtime images contain only the generated
 client. Signed integration tests separately require an admitted API source
 checkout; selecting contract files does not select that runtime revision.
 
+Prepare an API adoption from a clean local API checkout with its exact commit:
+
+```sh
+api_revision=$(git -C ../nmr-api-v1 rev-parse HEAD)
+make api-source/update DOCKER_CONTEXT=my-context \
+  NMR_API_REPO=../nmr-api-v1 CANDIDATE_API_REVISION="$api_revision"
+```
+
+The GUI checkout must be clean and its API submodule initialized at the recorded
+pin. Stop any GUI lane mounting these sources with its owning `down` target
+before preparation. The operation imports the selected commit from that local
+checkout and regenerates contracts from the updated submodule. Existing
+worktree and npm-deps locks protect the source switch and generation. It leaves
+the dependency and generated-source changes uncommitted for review. Review and
+commit the preparation, then run GUI validation and signed workflow checks
+before deployment. A failed preparation retains its changes for inspection.
+Production deployment continues to require a clean checkout.
+
+The edge interface declares the same preparation through
+`integration/{topology}/api-source/update`. Its `accepted_source_inputs` are Make
+command-line assignments, distinct from the existing topology environment.
+
 ## Checks
 
 Component/API behavior and type guarantees belong in `tests/unit/normative`.

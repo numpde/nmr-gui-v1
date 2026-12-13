@@ -4,7 +4,11 @@ SHELL := bash
 
 # Make 4.4 exports command-line variables to $(shell ...) during parsing.
 # Forward literal operator inputs through their owned environment values only.
-unexport TEST_FILES BROWSER_TEST_ARGUMENTS UI_REVIEW_NAME
+unexport TEST_FILES BROWSER_TEST_ARGUMENTS UI_REVIEW_NAME NMR_API_REPO
+# An omitted optional selector must remain undefined for pinned-source admission.
+ifneq ($(origin CANDIDATE_API_REVISION),undefined)
+unexport CANDIDATE_API_REVISION
+endif
 
 # Root Make targets are the operator entrypoint. JavaScript metadata stays under
 # app/, and later targets must call app-owned scripts through Docker lanes rather
@@ -67,6 +71,8 @@ help:
 		'  Candidate API: add CANDIDATE_API_REVISION=<commit> NMR_API_REPO=<path> to a signed lifecycle target.' \
 		'  Without CANDIDATE_API_REVISION, signed lifecycle tests use the pinned API submodule.' \
 		'  make tests/api-source/check                 Verify the pinned API source dependency.' \
+		'  make api-source/update NMR_API_REPO=<path> CANDIDATE_API_REVISION=<full-commit>' \
+		'                                                Prepare a local API pin/client update for review and commit.' \
 		'  make tests/depiction-references/update       Regenerate browser-rendered molecule images for review.' \
 		'  make tests/integration-runtime               Rehearse all edge-wizard lanes on Docker.' \
 		'  make api-contract/check-generated            Check generated client contract artifacts.' \

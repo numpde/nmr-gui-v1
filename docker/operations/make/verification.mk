@@ -7,6 +7,7 @@
 .PHONY: _tests/signed-invitation-projects tests/image-cleanup
 .PHONY: tests/images/shared-browser-layers _tests/images/shared-browser-layers
 .PHONY: tests/review-output _tests/review-output _tests/review-output/concurrent
+.PHONY: guard-api-candidate-input
 
 tests/review-output: guard-non-root-host-writes guard-npm-deps-build-fingerprint-valid
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/review-output)
@@ -171,17 +172,21 @@ tests/api-source/check:
 tests/signed-upload-lifecycle:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/signed-upload-lifecycle)
 
+tests/signed-job-lifecycle tests/signed-upload-lifecycle tests/signed-invitation-projects dev/api: guard-api-candidate-input
+_tests/signed-job-lifecycle _tests/signed-upload-lifecycle _tests/signed-invitation-projects _dev/api: guard-api-candidate-input
+
+guard-api-candidate-input: private override export NMR_API_CANDIDATE_REVISION := $(value CANDIDATE_API_REVISION)
+guard-api-candidate-input:
+	@if [ "$(origin CANDIDATE_API_REVISION)" != undefined ] && { [ "$(origin CANDIDATE_API_REVISION)" != 'command line' ] || [ -z "$$NMR_API_CANDIDATE_REVISION" ]; }; then \
+		printf '%s\n' 'CANDIDATE_API_REVISION must be a nonempty Make command-line assignment.' >&2; exit 2; \
+	fi
+
 _tests/signed-invitation-projects: SIGNED_LIFECYCLE_SCENARIO = invitations
 _tests/signed-job-lifecycle: SIGNED_LIFECYCLE_SCENARIO = job
 _tests/signed-upload-lifecycle: SIGNED_LIFECYCLE_SCENARIO = upload
-_tests/signed-job-lifecycle _tests/signed-upload-lifecycle _tests/signed-invitation-projects _dev/api: private export NMR_API_CANDIDATE_REVISION := $(value CANDIDATE_API_REVISION)
-_tests/signed-job-lifecycle _tests/signed-upload-lifecycle _tests/signed-invitation-projects _dev/api: private export NMR_API_CANDIDATE_REPOSITORY := $(NMR_API_REPO)
+_tests/signed-job-lifecycle _tests/signed-upload-lifecycle _tests/signed-invitation-projects _dev/api: private override export NMR_API_CANDIDATE_REVISION := $(value CANDIDATE_API_REVISION)
+_tests/signed-job-lifecycle _tests/signed-upload-lifecycle _tests/signed-invitation-projects _dev/api: private override export NMR_API_CANDIDATE_REPOSITORY := $(value NMR_API_REPO)
 _tests/signed-job-lifecycle _tests/signed-upload-lifecycle _tests/signed-invitation-projects: guard-docker-base-images/browser-present
-	@if [ "$(origin CANDIDATE_API_REVISION)" != undefined ]; then \
-		if [ "$(origin CANDIDATE_API_REVISION)" != 'command line' ] || [ -z "$$NMR_API_CANDIDATE_REVISION" ]; then \
-			printf '%s\n' 'CANDIDATE_API_REVISION must be a nonempty Make command-line assignment.' >&2; exit 2; \
-		fi; \
-	fi
 	@test "$(SIGNED_LIFECYCLE_SCENARIO)" != invitations || test -n "$$NMR_API_CANDIDATE_REVISION" || { echo 'Native Project invitation qualification requires CANDIDATE_API_REVISION=<commit>.' >&2; exit 2; }
 	$(MAKE) --no-print-directory _web/image/build-from-source
 	@$(ENSURE_NPM_DEPS_IMAGE); \
@@ -300,8 +305,5 @@ dev/api:
 	$(call RUN_WITH_LOCAL_DOCKER_ENDPOINT,_dev/api)
 
 _dev/api: guard-docker-base-images/nginx-present
-	@if [ "$(origin CANDIDATE_API_REVISION)" != undefined ] && { [ "$(origin CANDIDATE_API_REVISION)" != 'command line' ] || [ -z "$$NMR_API_CANDIDATE_REVISION" ]; }; then \
-		printf '%s\n' 'CANDIDATE_API_REVISION must be a nonempty Make command-line assignment.' >&2; exit 2; \
-	fi
 	DOCKER_BASE_IMAGE_NGINX='$(DOCKER_BASE_IMAGE_NGINX)' \
 		tests/system/rehearse-signed-job-lifecycle.sh api

@@ -726,28 +726,34 @@ describe("repository shape", () => {
       topologies: {
         "dev-local": {
           accepted_environment: acceptedEnvironment,
+          accepted_source_inputs: ["CANDIDATE_API_REVISION", "NMR_API_REPO"],
           check_effects: "read-only",
           check_target: "integration/dev-local/check",
           edge_network: "nmr_gui_edge_dev_local",
           gui_upstream: "http://nmr-gui-dev-local:5177",
+          source_update_target: "integration/dev-local/api-source/update",
           topology_header: "X-Nmr-Gui-Topology",
           up_target: "integration/dev-local/up"
         },
         dev: {
           accepted_environment: acceptedEnvironment,
+          accepted_source_inputs: ["CANDIDATE_API_REVISION", "NMR_API_REPO"],
           check_effects: "read-only",
           check_target: "integration/dev/check",
           edge_network: "nmr_gui_edge_dev",
           gui_upstream: "http://nmr-gui-dev:5177",
+          source_update_target: "integration/dev/api-source/update",
           topology_header: "X-Nmr-Gui-Topology",
           up_target: "integration/dev/up"
         },
         web: {
           accepted_environment: acceptedEnvironment,
+          accepted_source_inputs: ["CANDIDATE_API_REVISION", "NMR_API_REPO"],
           check_effects: "read-only",
           check_target: "integration/web/check",
           edge_network: "nmr_gui_edge_web",
           gui_upstream: "http://nmr-gui-web:8080",
+          source_update_target: "integration/web/api-source/update",
           topology_header: "X-Nmr-Gui-Topology",
           up_target: "integration/web/up"
         }
