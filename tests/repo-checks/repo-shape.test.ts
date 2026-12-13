@@ -728,33 +728,39 @@ describe("repository shape", () => {
       topologies: {
         "dev-local": {
           accepted_environment: acceptedEnvironment,
+          accepted_prepare_inputs: [],
           accepted_source_inputs: ["CANDIDATE_API_REVISION", "NMR_API_REPO"],
           check_effects: "read-only",
           check_target: "integration/dev-local/check",
           edge_network: "nmr_gui_edge_dev_local",
           gui_upstream: "http://nmr-gui-dev-local:5177",
+          prepare_target: "integration/dev-local/prepare",
           source_update_target: "integration/dev-local/api-source/update",
           topology_header: "X-Nmr-Gui-Topology",
           up_target: "integration/dev-local/up"
         },
         dev: {
           accepted_environment: acceptedEnvironment,
+          accepted_prepare_inputs: [],
           accepted_source_inputs: ["CANDIDATE_API_REVISION", "NMR_API_REPO"],
           check_effects: "read-only",
           check_target: "integration/dev/check",
           edge_network: "nmr_gui_edge_dev",
           gui_upstream: "http://nmr-gui-dev:5177",
+          prepare_target: "integration/dev/prepare",
           source_update_target: "integration/dev/api-source/update",
           topology_header: "X-Nmr-Gui-Topology",
           up_target: "integration/dev/up"
         },
         web: {
           accepted_environment: acceptedEnvironment,
+          accepted_prepare_inputs: [],
           accepted_source_inputs: ["CANDIDATE_API_REVISION", "NMR_API_REPO"],
           check_effects: "read-only",
           check_target: "integration/web/check",
           edge_network: "nmr_gui_edge_web",
           gui_upstream: "http://nmr-gui-web:8080",
+          prepare_target: "integration/web/prepare",
           source_update_target: "integration/web/api-source/update",
           topology_header: "X-Nmr-Gui-Topology",
           up_target: "integration/web/up"
@@ -2744,7 +2750,9 @@ describe("repository shape", () => {
     expect(makeLogicalRecipeForTarget(makefile, "api-contract/check-generated"))
       .toContain("RUN_WITH_NPM_DEPS_IMAGE_LOCK");
     expect(makeLogicalRecipeForTarget(makefile, "_api-contract/check-generated"))
-      .toContain("api-contract-generate npm run check:api-contract-generated");
+      .toContain("$(CHECK_API_CONTRACT_GENERATED)");
+    expect(makeDefineBody(makefile, "CHECK_API_CONTRACT_GENERATED"))
+      .toContain("npm run check:api-contract-generated");
   });
 
   it("keeps raw API contracts and generators out of application runtime builds", () => {
@@ -2775,9 +2783,6 @@ describe("repository shape", () => {
     for (const target of [
       "dev/up",
       "dev/solo/up",
-      "integration/dev-local/up",
-      "integration/dev/up",
-      "integration/web/up",
       "web/image/build-from-source",
       "web/up"
     ]) {
@@ -2970,8 +2975,10 @@ describe("repository shape", () => {
     expectMissing("docker/operations/publish-api-contract-artifacts.sh");
     expect(inputs).toContain("process.env.API_CONTRACT_ROOT");
     expect(inputs).not.toMatch(/git|upstream/);
-    for (const target of ["_api-contract/generate", "_api-contract/check-generated"]) {
-      const recipe = makeRecipeLinesForTarget(makefile, target).join("\n");
+    for (const recipe of [
+      makeRecipeLinesForTarget(makefile, "_api-contract/generate").join("\n"),
+      makeDefineBody(makefile, "CHECK_API_CONTRACT_GENERATED")
+    ]) {
       expect(recipe).toContain("$(FINAL_IMAGE_ENV)");
       expect(recipe).not.toContain("api-source.py");
     }

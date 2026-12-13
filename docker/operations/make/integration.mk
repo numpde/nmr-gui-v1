@@ -10,6 +10,18 @@
 .PHONY: _integration/web/down-with-runtime-lock _integration/web/down _integration/web/down-project
 .PHONY: _integration/dev-local/up-with-npm-lock _integration/dev-local/up _integration/dev/up-with-npm-lock
 .PHONY: _integration/dev/up
+.PHONY: integration/dev-local/prepare integration/dev/prepare integration/web/prepare
+.PHONY: _integration/dev-local/prepare _integration/dev/prepare _integration/web/prepare
+
+integration/dev-local/prepare integration/dev/prepare integration/web/prepare:
+	$(call RUN_WITH_LOCAL_DOCKER_ENDPOINT,_$@)
+
+_integration/dev-local/prepare _integration/dev/prepare: private INTEGRATION_PREPARE_IMAGES = $(DOCKER_BASE_IMAGES_NPM_DEPS)
+_integration/web/prepare: private INTEGRATION_PREPARE_IMAGES = $(sort $(DOCKER_BASE_IMAGES_NPM_DEPS) $(DOCKER_BASE_IMAGES_WEB))
+_integration/dev-local/prepare _integration/dev/prepare _integration/web/prepare:
+	@$(MAKE) --no-print-directory host-tools/prepare
+	@$(MAKE) --no-print-directory docker/base-images/prepare DOCKER_BASE_IMAGES="$(INTEGRATION_PREPARE_IMAGES)"
+	@$(MAKE) --no-print-directory npm-deps/image/ensure-built-from-package-lock
 
 guard-integration-npm-deps-inputs:
 	@$(MAKE) --no-print-directory guard-npm-deps-build-fingerprint-valid
@@ -197,8 +209,8 @@ _integration/web/status: guard-integration-topology/web guard-nmr-api-origin-htt
 	$(call CHECK_INTEGRATION_STATUS,$(WEB_COMPOSE),$(WEB_COMPOSE_PROJECT),web,nmr-gui-web,web,$(WEB_ADMITTED_REVISION_LABEL),$$(git rev-parse --verify HEAD),$(WEB_PUBLICATION_LABEL),$(WEB_INTEGRATION_IMAGE))
 
 define CONVERGE_INTEGRATION_VITE
-	@$(MAKE) --no-print-directory integration/$(1)/check; \
-	$(ENSURE_NPM_DEPS_IMAGE); \
+	@$(MAKE) --no-print-directory _integration/$(1)/check-api-contract; \
+	$(MAKE) --no-print-directory integration/$(1)/check; \
 	$(MAKE) --no-print-directory guard-nmr-gui-edge-network-present; \
 	$(MAKE) --no-print-directory guard-project-ownership/$(1); \
 	if [ -n "$(3)" ]; then \
@@ -210,10 +222,10 @@ define CONVERGE_INTEGRATION_VITE
 	$(MAKE) --no-print-directory integration/$(1)/status
 endef
 
-integration/dev-local/up: api-contract/check-generated
+integration/dev-local/up:
 	$(call RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK,dev-local-runtime,_integration/dev-local/up-with-npm-lock)
 
-integration/dev/up: api-contract/check-generated
+integration/dev/up:
 	$(call RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK,dev-runtime,_integration/dev/up-with-npm-lock)
 
 _integration/dev-local/up-with-npm-lock:
@@ -228,7 +240,7 @@ _integration/dev-local/up:
 _integration/dev/up:
 	$(call CONVERGE_INTEGRATION_VITE,dev,$(DEV_COMPOSE),$(DEV_STOP_REQUEST_DIR))
 
-integration/web/up: api-contract/check-generated
+integration/web/up:
 	$(call RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK,web-runtime,_integration/web/up-with-image-lock)
 
 _integration/web/up-with-image-lock:

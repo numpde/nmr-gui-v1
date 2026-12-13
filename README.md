@@ -130,6 +130,22 @@ The edge interface declares the same preparation through
 `integration/{topology}/api-source/update`. Its `accepted_source_inputs` are Make
 command-line assignments, distinct from the existing topology environment.
 
+The separate `integration/{dev-local,dev,web}/prepare` hook prepares deployment
+dependencies. It reuses the host-tool archive, pulls only missing digest-pinned
+base images, and ensures the lockfile-derived npm image through its existing
+owner. Development prepares Node and the Python probe. Web also prepares Nginx.
+Browser images are outside these deployment lanes. A complete warm cache needs
+no acquisition or dependency rebuild. Preparation changes neither GUI source nor
+running services. Failed preparation leaves acquired cache entries reusable.
+
+The receipt declares `prepare_target` and an empty `accepted_prepare_inputs`
+list. Preparation uses the existing selected Docker context and needs no new
+settings. The edge wizard can invoke it through `PREPARE=1`, before source
+adoption and dependency-sensitive checks. `YES=1` confirms a plan without
+requesting preparation. Direct integration checks remain read-only; integration
+startup requires the prepared npm image and verifies generated sources under
+the existing dependency lease before starting services.
+
 ## Checks
 
 Component/API behavior and type guarantees belong in `tests/unit/normative`.

@@ -116,7 +116,7 @@ _integration/web/image/build-from-source: guard-docker-base-images/web-present g
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,__integration/web/image/build-from-source)
 
 __integration/web/image/build-from-source:
-	@$(ENSURE_NPM_DEPS_IMAGE)
+	@$(MAKE) --no-print-directory _integration/web/check-api-contract
 	@admitted_revision="$(INTEGRATION_WEB_ADMITTED_REVISION)"; \
 	admitted_image="$(WEB_IMAGE)"; \
 	work_dir=; \

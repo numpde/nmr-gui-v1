@@ -5,6 +5,7 @@
 .PHONY: guard-project-ownership/web guard-project-ownership/browser guard-docker-base-images/npm-deps-present
 .PHONY: guard-docker-base-images/web-present guard-docker-base-images/browser-present guard-reviewed-top-level
 .PHONY: host-tools/prepare tests/host-tools _tests/host-tools guard-host-output-tools
+.PHONY: docker/base-images/prepare
 
 host-tools/prepare:
 	@$(HOST_TOOLS) prepare
@@ -31,6 +32,16 @@ docker/base-images/pull:
 	@set -eu; \
 	for image in $(DOCKER_BASE_IMAGES); do \
 		docker pull "$$image"; \
+	done
+
+docker/base-images/prepare:
+	@inventory="$$(docker image ls --digests --format '{{.Repository}}@{{.Digest}}')"; \
+	for image in $(DOCKER_BASE_IMAGES); do \
+		repository="$${image%@*}"; repository="$${repository%:*}"; \
+		repository="$${repository#docker.io/}"; repository="$${repository#library/}"; \
+		if ! grep -Fxq -- "$$repository@$${image##*@}" <<<"$$inventory"; then \
+			$(MAKE) --no-print-directory docker/base-images/pull DOCKER_BASE_IMAGES="$$image"; \
+		fi; \
 	done
 
 guard-non-root-host-writes:

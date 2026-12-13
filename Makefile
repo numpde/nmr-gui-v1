@@ -31,6 +31,7 @@ help:
 	@printf '%s\n' \
 		'NMR GUI v1' \
 		'  Docker commands require DOCKER_CONTEXT=<local-context>.' \
+		'  make integration/{dev-local,dev,web}/prepare  Prepare missing GUI dependencies for one topology.' \
 		'' \
 		'Development:' \
 		'  make dev/api                                 Run only the disposable API and loopback TLS gateway; Ctrl-C cleans up.' \

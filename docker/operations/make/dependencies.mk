@@ -266,6 +266,15 @@ define ENSURE_NPM_DEPS_IMAGE
 	fi
 endef
 
+define REQUIRE_NPM_DEPS_IMAGE
+	$(call READ_NPM_DEPS_IMAGE_LABEL,) \
+	if [ "$$label" != "$(NPM_DEPS_BUILD_FINGERPRINT)" ]; then \
+		printf '%s\n' "GUI dependency image is missing or stale: $(NPM_DEPS_IMAGE)." \
+			"Run make $(1) DOCKER_CONTEXT=$${NMR_GUI_DOCKER_CONTEXT_NAME:-<context>} before starting the GUI." >&2; \
+		exit 2; \
+	fi
+endef
+
 define RUN_WITH_NPM_DEPS_IMAGE_LOCK
 	@$(LOCAL_DOCKER_LOCK) npm-deps -- \
 		$(MAKE) --no-print-directory $(1)

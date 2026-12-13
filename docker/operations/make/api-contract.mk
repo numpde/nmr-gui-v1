@@ -2,6 +2,7 @@
 .PHONY: _api-contract/generate _api-contract/check-generated guard-api-contract-unmounted
 .PHONY: api-source/update _api-source/update _api-source/update-with-npm-lock integration/dev-local/api-source/update
 .PHONY: integration/dev/api-source/update integration/web/api-source/update
+.PHONY: _integration/dev-local/check-api-contract _integration/dev/check-api-contract _integration/web/check-api-contract
 
 integration/dev-local/api-source/update integration/dev/api-source/update integration/web/api-source/update: api-source/update
 
@@ -47,13 +48,22 @@ _api-contract/generate: guard-api-contract-unmounted
 api-contract/check-generated: guard-api-contract-generated-output guard-npm-deps-build-fingerprint-valid
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_api-contract/check-generated)
 
-_api-contract/check-generated:
-	@$(ENSURE_NPM_DEPS_IMAGE); \
+define CHECK_API_CONTRACT_GENERATED
 	$(COMPOSE_HOST_IDENTITY) \
 		API_CONTRACT_GENERATED_DIR="$(CURDIR)/app/src/generated/nmr-api" \
 		$(API_CONTRACT_ENV) $(FINAL_IMAGE_ENV) $(API_CONTRACT_GENERATE_COMPOSE) \
 			run --rm --no-deps api-contract-generate \
 			npm run check:api-contract-generated
+endef
+
+_api-contract/check-generated:
+	@$(ENSURE_NPM_DEPS_IMAGE); \
+	$(CHECK_API_CONTRACT_GENERATED)
+
+# Integration consumes prepared inputs even if dependency sources change mid-run.
+_integration/dev-local/check-api-contract _integration/dev/check-api-contract _integration/web/check-api-contract: guard-api-contract-generated-output guard-npm-deps-build-fingerprint-valid
+	@$(call REQUIRE_NPM_DEPS_IMAGE,$(patsubst _integration/%/check-api-contract,integration/%/prepare,$@)); \
+	$(CHECK_API_CONTRACT_GENERATED)
 
 # Generated sources must not change under a running GUI consumer.
 guard-api-contract-unmounted:

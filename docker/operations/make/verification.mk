@@ -129,6 +129,7 @@ tests/repo-checks: guard-reviewed-top-level runtime/compose/check api-contract/c
 	@bash tests/integration/test-web-smoke-cleanup.sh
 	@bash tests/integration/test-signed-lifecycle-cleanup.sh
 	@python3 -I -B tests/integration/host_tools_lifecycle.py
+	@python3 -I -B tests/integration/integration_preparation.py
 	@python3 -I -B tests/integration/review_output_lifecycle.py
 	# Recursive Make endpoint pinning belongs to the host operator preflights.
 	python3 -I -B tests/integration/local_docker_lock.py -v
