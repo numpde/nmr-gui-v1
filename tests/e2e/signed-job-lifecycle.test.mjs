@@ -12,6 +12,7 @@ import test from "node:test";
 
 import { chromium } from "playwright";
 import { replaceSuccessResponse } from "./response-loss.mjs";
+import { responseForAction } from "./response-for-action.mjs";
 import { createSignedLifecycleProviderRequests } from "./signed-job-lifecycle-provider-requests.mjs";
 import { NMRPEAK_MODEL_REPORT_FAILURE } from "./nmrpeak-public-failure.mjs";
 import { qualifyResultContent } from "./signed-result-content-proof.mjs";
@@ -859,15 +860,12 @@ async function refreshJobs(page) {
 }
 
 async function runAndRequireSuccess(page, method, path, action) {
-  const [response] = await Promise.all([
-    page.waitForResponse((candidate) => {
-      const url = new URL(candidate.url());
-      return url.origin === EXPECTED_ORIGIN &&
-        url.pathname === path &&
-        candidate.request().method() === method;
-    }, { timeout: OPERATION_TIMEOUT_MS }),
-    Promise.resolve().then(action)
-  ]);
+  const response = await responseForAction(page, (request) => {
+    const url = new URL(request.url());
+    return url.origin === EXPECTED_ORIGIN &&
+      url.pathname === path &&
+      request.method() === method;
+  }, action, OPERATION_TIMEOUT_MS);
   assert.equal(response.status(), 200, `${method} ${path} returned ${response.status()}.`);
   return response;
 }
