@@ -437,17 +437,19 @@ const dockerContextSelection =
 function expectOuterDockerContextSelection(makefile: string): void {
   const executableMake = makefile.split("\n")
     .filter((line) => !line.trimStart().startsWith("#")).join("\n");
-  const references = (source: string) => source.match(/\bDOCKER_CONTEXT\b/g) ?? [];
+  const references = (source: string) => source.match(
+    /\$(?:\((?:(?:value|origin)\s+)?DOCKER_CONTEXT\b|\$?\{?DOCKER_CONTEXT\b)/g
+  ) ?? [];
   expect(executableMake.match(/^unexport DOCKER_CONTEXT$/gm)).toHaveLength(1);
   const helpRecipe = makeRecipeLinesForTarget(executableMake, "help").join("\n");
   expect(helpRecipe).toContain("'  Docker commands require DOCKER_CONTEXT=<local-context>.'");
-  expect(references(helpRecipe)).toHaveLength(1);
+  expect(references(helpRecipe)).toHaveLength(0);
   for (const boundary of dockerContextBoundaries) {
     const body = makeDefineBody(executableMake, boundary);
     expect(body.split(dockerContextSelection)).toHaveLength(2);
     expect(references(body)).toHaveLength(1);
   }
-  expect(references(executableMake)).toHaveLength(4);
+  expect(references(executableMake)).toHaveLength(dockerContextBoundaries.length);
 }
 
 function makePhonyTargets(makefile: string): Set<string> {
@@ -1367,6 +1369,8 @@ describe("repository shape", () => {
   it("keeps Docker context selection at the outer integration boundary", () => {
     const makefile = readMakefile();
     expectOuterDockerContextSelection(makefile);
+    expectOuterDockerContextSelection(makefile +
+      '\nrecovery-help:\n\t@printf "%s\\n" "Run make integration/web/prepare DOCKER_CONTEXT=my-context"\n');
   });
 
   it("rejects Docker context reads outside their exact owners", () => {
@@ -1377,6 +1381,9 @@ describe("repository shape", () => {
       makefile.replace('DOCKER_CONTEXT=<local-context>', 'CONTEXT=<local-context>') +
         '\nrogue:\n\t@echo $${DOCKER_CONTEXT:-}\n',
       makefile + '\nrogue:\n\t@echo $${DOCKER_CONTEXT:-}\n',
+      makefile + '\nrogue:\n\t@echo $$DOCKER_CONTEXT\n',
+      makefile + '\nrogue:\n\t@echo $(DOCKER_CONTEXT)\n',
+      makefile + '\nrogue:\n\t@echo $(value DOCKER_CONTEXT)\n',
       makefile + `\nrogue:\n\t${dockerContextSelection}\n`,
       makefile + '\ndefine ROGUE\n$${DOCKER_CONTEXT:-}\nendef\n'
     ];
