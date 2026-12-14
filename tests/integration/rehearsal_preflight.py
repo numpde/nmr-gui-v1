@@ -24,8 +24,11 @@ class RehearsalPreflightTests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.checkout = self.root / "operator checkout"
         self.checkout.mkdir()
-        self.scratch = self.root / "scratch"
+        self.scratch = self.checkout / "tmp"
         self.scratch.mkdir()
+        (self.checkout / ".gitignore").write_text("tmp/\n")
+        self.external_scratch = self.root / "external-temp"
+        self.external_scratch.mkdir()
         self.calls = self.root / "calls.jsonl"
         self.real_git = shutil.which("git")
         self.assertIsNotNone(self.real_git)
@@ -35,7 +38,7 @@ class RehearsalPreflightTests(unittest.TestCase):
             "GIT_CONFIG_NOSYSTEM": "1",
             "DOCKER_CONTEXT": "rehearsal-fixture",
             "API_CONTRACT_ROOT": str(self.root / "missing-contracts"),
-            "TMPDIR": str(self.scratch),
+            "TMPDIR": str(self.external_scratch),
             "REHEARSAL_REAL_GIT": self.real_git,
             "REHEARSAL_REAL_RM": shutil.which("rm"),
             "REHEARSAL_CALL_LOG": str(self.calls),
@@ -58,9 +61,20 @@ class RehearsalPreflightTests(unittest.TestCase):
                        env=self.environment, check=True, capture_output=True)
 
     def run_rehearsal(self, **environment: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(["sh", str(SCRIPT)], cwd=self.checkout,
-                              env={**self.environment, **environment},
-                              text=True, capture_output=True, timeout=20)
+        external_before = sorted(self.external_scratch.iterdir())
+
+        result = subprocess.run(
+            ["sh", str(SCRIPT)],
+            cwd=self.checkout,
+            env={**self.environment, **environment},
+            text=True,
+            capture_output=True,
+            timeout=20,
+        )
+
+        self.assertEqual(sorted(self.external_scratch.iterdir()), external_before)
+
+        return result
 
     def recorded(self) -> list[dict]:
         if not self.calls.exists():
@@ -84,6 +98,20 @@ class RehearsalPreflightTests(unittest.TestCase):
         self.assertEqual(result.returncode, 23)
         self.assertEqual(self.runtime_calls(), [])
         self.assertEqual(list(self.scratch.iterdir()), [])
+
+    def test_symlinked_scratch_refuses_without_touching_its_target(self) -> None:
+        (self.checkout / ".git/info/exclude").write_text("tmp\n")
+        self.scratch.rmdir()
+        self.scratch.symlink_to(self.external_scratch, target_is_directory=True)
+        canary = self.external_scratch / "keep"
+
+        canary.write_text("unchanged")
+        result = self.run_rehearsal()
+
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("must not be symlinked", result.stderr)
+        self.assertEqual(canary.read_text(), "unchanged")
+        self.assertEqual(self.runtime_calls(), [])
 
     def test_partial_clone_failure_only_cleans_its_files(self) -> None:
         result = self.run_rehearsal(REHEARSAL_FAIL_CLONE="1")

@@ -5,9 +5,7 @@ repo_root="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
 cd "$repo_root"
 
 context="${DOCKER_CONTEXT:?Set DOCKER_CONTEXT to a local context}"
-nonce_path="$(mktemp)"
-run_nonce="$(printf '%s' "${nonce_path##*.}" | tr '[:upper:]' '[:lower:]')"
-rm -f "$nonce_path"
+run_nonce="$(python3 -I -B -c 'import secrets; print(secrets.token_hex(6))')"
 suffix="$$-$run_nonce"
 network="nmr-gui-rehearsal-$suffix"
 dev_local_project="nmr-gui-rehearsal-dev-local-$suffix"
@@ -196,7 +194,12 @@ cleanup_workspace() {
 trap cleanup_workspace EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-rehearsal_workspace="$(trap '' INT TERM; mktemp -d)"
+if [ -L "$repo_root/tmp" ]; then
+  printf '%s\n' 'Runtime rehearsal tmp directory must not be symlinked.' >&2
+  exit 2
+fi
+mkdir -p "$repo_root/tmp"
+rehearsal_workspace="$(trap '' INT TERM; mktemp -d "$repo_root/tmp/runtime-rehearsal.XXXXXXXX")"
 git clone --quiet --no-hardlinks --no-recurse-submodules "$repo_root" "$rehearsal_workspace/gui"
 repo_root="$rehearsal_workspace/gui"
 cd "$repo_root"
