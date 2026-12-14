@@ -31,11 +31,7 @@ export function useAnalysisResultController(
 ): AnalysisResultControllerBinding {
   const [controller] = useState(() =>
     createAnalysisResultController(
-      initial === undefined
-        ? undefined
-        : typeof initial === "function"
-          ? initial()
-          : initial
+      typeof initial === "function" ? initial() : initial
     )
   );
   return useBoundAnalysisResultController(controller);

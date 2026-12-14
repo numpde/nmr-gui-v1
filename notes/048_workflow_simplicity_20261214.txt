@@ -83,3 +83,21 @@ of replacement. All 17 publication cases and the maintained repository gate
 (61 selected repository cases, 115 policy cases and preflights) pass. Ruffer
 syntax checks and independent exact-diff review pass. The adversarial ordering
 proofs use the actual shell entrypoints with a controlled Docker leaf.
+
+The committed slice also passed an actual admitted web-image build through the
+existing web-image and npm owners. Native image inspection confirmed the exact
+source revision and publication reference. No service was started or replaced.
+
+Slice 3: optional controller initialization
+-------------------------------------------
+Eight React bindings special-cased undefined before resolving a state-or-factory
+argument. Their existing typeof/function conditional already returns undefined
+unchanged, and the controller constructor owns the default. Remove the repeated
+outer branch while retaining the same lazy useState initializer and controller
+subscription binding. Adjacent bindings already use the simpler expression.
+
+Before/after: 32 production lines and eight branches are removed. There is no
+new helper, state carrier, configuration or operator step. Full application
+typechecking and all 3,058 unit cases in 242 files pass, including lazy factory
+evaluation, stable controller identity and subscription cleanup. Independent
+exact-diff review confirms the optional/default/concrete cases are unchanged.

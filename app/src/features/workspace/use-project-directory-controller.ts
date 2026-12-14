@@ -31,11 +31,7 @@ export function useProjectDirectoryController(
 ): ProjectDirectoryControllerBinding {
   const [controller] = useState(() =>
     createProjectDirectoryController(
-      initial === undefined
-        ? undefined
-        : typeof initial === "function"
-          ? initial()
-          : initial
+      typeof initial === "function" ? initial() : initial
     )
   );
   return useBoundProjectDirectoryController(controller);

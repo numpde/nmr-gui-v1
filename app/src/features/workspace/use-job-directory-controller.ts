@@ -31,11 +31,7 @@ export function useJobDirectoryController(
 ): JobDirectoryControllerBinding {
   const [controller] = useState(() =>
     createJobDirectoryController(
-      initial === undefined
-        ? undefined
-        : typeof initial === "function"
-          ? initial()
-          : initial
+      typeof initial === "function" ? initial() : initial
     )
   );
   return useBoundJobDirectoryController(controller);

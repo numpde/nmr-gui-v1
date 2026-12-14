@@ -30,11 +30,7 @@ export function useJobCreateController(
 ): JobCreateControllerBinding {
   const [controller] = useState(() =>
     createJobCreateController(
-      initial === undefined
-        ? undefined
-        : typeof initial === "function"
-          ? initial()
-          : initial
+      typeof initial === "function" ? initial() : initial
     )
   );
   return useBoundJobCreateController(controller);

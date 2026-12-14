@@ -31,11 +31,7 @@ export function useExecutionAttemptController(
 ): ExecutionAttemptControllerBinding {
   const [controller] = useState(() =>
     createExecutionAttemptController(
-      initial === undefined
-        ? undefined
-        : typeof initial === "function"
-          ? initial()
-          : initial
+      typeof initial === "function" ? initial() : initial
     )
   );
   return useBoundExecutionAttemptController(controller);

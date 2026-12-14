@@ -30,11 +30,7 @@ export function useAnalysisProviderController(
   initial?: InitialState
 ): AnalysisProviderControllerBinding {
   const [controller] = useState(() => createAnalysisProviderController(
-    initial === undefined
-      ? undefined
-      : typeof initial === "function"
-        ? initial()
-        : initial
+    typeof initial === "function" ? initial() : initial
   ));
   return useBoundAnalysisProviderController(controller);
 }

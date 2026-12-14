@@ -28,11 +28,7 @@ export function useAnalysisKindController(
   initial?: InitialState
 ): AnalysisKindControllerBinding {
   const [controller] = useState(() => createAnalysisKindController(
-    initial === undefined
-      ? undefined
-      : typeof initial === "function"
-        ? initial()
-        : initial
+    typeof initial === "function" ? initial() : initial
   ));
   return useBoundAnalysisKindController(controller);
 }

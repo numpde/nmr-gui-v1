@@ -31,11 +31,7 @@ export function useCredentialSessionController(
 ): CredentialSessionControllerBinding {
   const [controller] = useState(() =>
     createCredentialSessionController(
-      initial === undefined
-        ? undefined
-        : typeof initial === "function"
-          ? initial()
-          : initial
+      typeof initial === "function" ? initial() : initial
     )
   );
   return useBoundCredentialSessionController(controller);
