@@ -379,7 +379,7 @@ class ReviewOutputLifecycleTests(unittest.TestCase):
                         if kind == 'oversized':
                             entry.size = 49 * 1024 * 1024
 
-                        archive.addfile(entry)
+                        archive.addfile(entry, io.BytesIO(bytes(entry.size)))
 
                 stream.seek(0)
                 destination = self.root / kind
