@@ -6,6 +6,9 @@ import os
 from pathlib import Path
 import shutil
 import shlex
+import signal
+import sys
+import time
 import subprocess
 import tempfile
 import unittest
@@ -84,6 +87,99 @@ class RehearsalPreflightTests(unittest.TestCase):
     def runtime_calls(self) -> list[dict]:
         return [call for call in self.recorded() if call["tool"] == "docker" or any(
             argument.endswith(("/up", "/down")) for argument in call["args"])]
+
+    def test_interrupted_controller_retires_its_detached_startup_command(self) -> None:
+        for phase in ("waiting", "launch"):
+            for interruption in (signal.SIGINT, signal.SIGTERM):
+                with self.subTest(phase=phase, signal=interruption):
+                    pid_file = self.root / "startup.pid"
+
+                    startup_code = (
+                        f"import os,time; from pathlib import Path; "
+                        f"Path({str(pid_file)!r}).write_text(str(os.getpid())); time.sleep(60)"
+                    )
+
+                    controller_command = [
+                        sys.executable,
+                        "-I",
+                        "-B",
+                        str(REPO_ROOT / "tests/integration/interrupt-vite-startup.py"),
+                        "controller-fixture",
+                        sys.executable,
+                        "-c",
+                        startup_code,
+                    ]
+
+                    if phase == "launch":
+                        launch_probe = (
+                            f"import os,runpy,subprocess,sys\n"
+                            f"from pathlib import Path\n"
+                            f"original_launch = subprocess.Popen\n"
+                            f"def interrupt_launch(*args, **kwargs):\n"
+                            f"    child = original_launch(*args, **kwargs)\n"
+                            f"    Path({str(pid_file)!r}).write_text(str(child.pid))\n"
+                            f"    os.kill(os.getpid(), {int(interruption)})\n"
+                            f"    return child\n"
+                            f"subprocess.Popen = interrupt_launch\n"
+                            f"sys.argv = {controller_command[3:]!r}\n"
+                            f"runpy.run_path(sys.argv[0], run_name='__main__')\n"
+                        )
+
+                        controller_command = [sys.executable, "-I", "-B", "-c", launch_probe]
+
+                    controller = subprocess.Popen(
+                        controller_command,
+                        cwd=self.checkout,
+                        env=self.environment,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+
+                    startup_pid = None
+
+                    try:
+                        deadline = time.monotonic() + 5
+
+                        while time.monotonic() < deadline:
+                            if pid_file.exists() and (pid_text := pid_file.read_text()):
+                                startup_pid = int(pid_text)
+
+                                break
+
+                            time.sleep(0.02)
+
+                        self.assertIsNotNone(startup_pid)
+
+                        if phase == "waiting":
+                            controller.send_signal(interruption)
+
+                        controller.wait(timeout=10)
+                        expected_status = -signal.SIGINT if interruption == signal.SIGINT else 128 + interruption
+
+                        self.assertEqual(controller.returncode, expected_status)
+
+                        with self.assertRaises(ProcessLookupError):
+                            os.killpg(startup_pid, 0)
+                    finally:
+                        if controller.poll() is None:
+                            controller.terminate()
+
+                            try:
+                                controller.wait(timeout=10)
+                            except subprocess.TimeoutExpired:
+                                controller.kill()
+                                controller.wait(timeout=5)
+
+                        if (startup_pid is None) and pid_file.exists() and (pid_text := pid_file.read_text()):
+                            startup_pid = int(pid_text)
+
+                        if startup_pid is not None:
+                            try:
+                                os.killpg(startup_pid, signal.SIGKILL)
+                            except ProcessLookupError:
+                                pass
+
+                        pid_file.unlink(missing_ok=True)
 
     def test_dirty_checkout_performs_no_runtime_or_daemon_operations(self) -> None:
         dirty_file = self.checkout / "uncommitted-rehearsal-probe"

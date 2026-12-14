@@ -31,6 +31,7 @@ malformed_npm_deps_candidate=""
 foreground_up_pid=""
 foreground_up_log=""
 cleanup_plan=""
+interrupted_start_pending=0
 
 # The private checkout reuses this prepared owner rather than a second cache.
 host_tools="$(python3 -I -B -c \
@@ -38,18 +39,23 @@ host_tools="$(python3 -I -B -c \
   "$repo_root/docker/operations/host-tools.py")"
 
 run_make() {
+  interrupt_start=0
+  if [ "${1:-}" = --interrupt-start ]; then interrupt_start=1; shift; fi
+  set -- make --no-print-directory \
+    "HOST_TOOLS=$host_tools" \
+    API_CONTRACT_ROOT="$API_CONTRACT_ROOT" \
+    DEV_COMPOSE_PROJECT="$dev_project" \
+    DEV_LOCAL_COMPOSE_PROJECT="$dev_local_project" \
+    DEV_SOLO_COMPOSE_PROJECT="$solo_project" \
+    WEB_COMPOSE_PROJECT="$web_project" "$@"
+  if [ "$interrupt_start" -eq 1 ]; then
+    set -- python3 -I -B "$repo_root/tests/integration/interrupt-vite-startup.py" "$dev_local_project" "$@"
+  fi
   DOCKER_CONTEXT="$context" \
     NMR_API_ORIGIN="$origin" \
     NMR_GUI_EDGE_NETWORK="$network" \
     NMR_GUI_DEV_HOST_PORT=0 \
-    make --no-print-directory \
-      "HOST_TOOLS=$host_tools" \
-      API_CONTRACT_ROOT="$API_CONTRACT_ROOT" \
-      DEV_COMPOSE_PROJECT="$dev_project" \
-      DEV_LOCAL_COMPOSE_PROJECT="$dev_local_project" \
-      DEV_SOLO_COMPOSE_PROJECT="$solo_project" \
-      WEB_COMPOSE_PROJECT="$web_project" \
-      "$@"
+    "$@"
 }
 
 # The explicit rehearsal owns this preview file and removes it on every exit.
@@ -84,6 +90,7 @@ assert_admission_left_no_daemon_state() {
 cleanup() {
   body_status="$?"
   cleanup_status=0
+  if [ "$interrupted_start_pending" -eq 1 ]; then cleanup_status=1; fi
   trap - EXIT INT TERM
   if [ -n "$foreground_up_pid" ] && kill -0 "$foreground_up_pid" >/dev/null 2>&1; then
     kill "$foreground_up_pid" >/dev/null 2>&1 || cleanup_status=1
@@ -254,6 +261,20 @@ if NMR_TOPOLOGY=dev-local run_make integration/dev-local/status >/dev/null 2>&1;
   exit 1
 fi
 git restore -- app/vite.config.ts
+
+# Cancellation ends the startup client, not its already-created runtime.
+run_make integration/dev-local/down
+printf '\nconsole.log("Runtime rehearsal waiting for interruption");\nawait new Promise(resolve => setTimeout(resolve, 30000));\n' >> app/vite.config.ts
+interrupted_start_pending=1
+NMR_TOPOLOGY=dev-local run_make --interrupt-start integration/dev-local/up \
+  >"$rehearsal_workspace/interrupted-start.log" 2>&1
+cat "$rehearsal_workspace/interrupted-start.log"
+run_make integration/dev-local/down
+interrupted_containers="$(DOCKER_CONTEXT="$context" docker ps --all --quiet \
+  --filter "label=com.docker.compose.project=$dev_local_project")"
+test -z "$interrupted_containers"
+git restore -- app/vite.config.ts
+interrupted_start_pending=0
 
 # Exercise failed-start recovery, then already-running convergence.
 NMR_TOPOLOGY=dev-local run_make integration/dev-local/up
