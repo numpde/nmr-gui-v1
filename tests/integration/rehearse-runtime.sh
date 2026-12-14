@@ -32,6 +32,10 @@ foreground_up_pid=""
 foreground_up_log=""
 cleanup_plan=""
 interrupted_start_pending=0
+admitted_web_image=""
+admitted_web_image_id=""
+admitted_web_revision=""
+admitted_web_prefix=""
 
 # The private checkout reuses this prepared owner rather than a second cache.
 host_tools="$(python3 -I -B -c \
@@ -85,6 +89,17 @@ assert_admission_left_no_daemon_state() {
     printf '%s\n' 'Admission created the coordinator-owned edge network.' >&2
     exit 1
   fi
+}
+
+remove_unused_admitted_fixture_image() {
+  DOCKER_CONTEXT="$context" \
+    WEB_ADMITTED_REVISION_LABEL="io.github.numpde.nmr-gui.web-admitted-revision" \
+    WEB_PUBLICATION_LABEL="io.github.numpde.nmr-gui.web-publication" \
+    WEB_ADMITTED_IMAGE_PREFIX="$admitted_web_prefix" \
+    WEB_ADMITTED_IMAGE="$admitted_web_image" \
+    WEB_ADMITTED_REVISION="$admitted_web_revision" \
+    WEB_ADMITTED_IMAGE_ID="$admitted_web_image_id" \
+    docker/operations/remove-unused-admitted-web-image.sh
 }
 
 cleanup() {
@@ -141,6 +156,11 @@ cleanup() {
   fi
   if [ -n "$malformed_npm_deps_candidate" ]; then
     DOCKER_CONTEXT="$context" docker image rm --no-prune "$malformed_npm_deps_candidate" >/dev/null 2>&1 || cleanup_status=1
+  fi
+  if [ -n "$admitted_web_image" ]; then
+    remove_unused_admitted_fixture_image || cleanup_status=1
+    if ! remaining_image="$(DOCKER_CONTEXT="$context" docker image ls --quiet --no-trunc "$admitted_web_image")" || \
+      [ -n "$remaining_image" ]; then cleanup_status=1; fi
   fi
   if [ -n "$foreign_error" ]; then
     rm -f "$foreign_error" || cleanup_status=1
@@ -420,14 +440,7 @@ admitted_web_prefix="${admitted_web_image%"$admitted_web_revision"}"
   printf '%s\n' 'Admitted web publication receipt does not name its configured image.' >&2
   exit 1
 }
-DOCKER_CONTEXT="$context" \
-  WEB_ADMITTED_REVISION_LABEL="io.github.numpde.nmr-gui.web-admitted-revision" \
-  WEB_PUBLICATION_LABEL="io.github.numpde.nmr-gui.web-publication" \
-  WEB_ADMITTED_IMAGE_PREFIX="$admitted_web_prefix" \
-  WEB_ADMITTED_IMAGE="$admitted_web_image" \
-  WEB_ADMITTED_REVISION="$admitted_web_revision" \
-  WEB_ADMITTED_IMAGE_ID="$admitted_web_image_id" \
-  docker/operations/remove-unused-admitted-web-image.sh
+remove_unused_admitted_fixture_image
 DOCKER_CONTEXT="$context" docker image inspect "$admitted_web_image" >/dev/null
 case "$admitted_web_prefix" in
   nmr-gui/web:admitted-*)
