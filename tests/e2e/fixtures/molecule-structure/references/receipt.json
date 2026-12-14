@@ -1,9 +1,9 @@
 {
   "schema": 2,
-  "playwrightImage": "mcr.microsoft.com/playwright:v1.61.1-noble@sha256:5b8f294aff9041b7191c34a4bab3ac270157a28774d4b0660e9743297b697e48",
+  "playwrightImage": "mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe",
   "inputs": {
-    "app/package.json": "ad8a9ea330e3cc99cd8808ec182d3afb9cee622154ee8820d67eda2a665c7156",
-    "app/package-lock.json": "6a8f0d39e7e1b174b5ece53cc42e8aafe30a5efe70bce985c03c82319678d609",
+    "app/package.json": "93923ce5caaf7e2b6fd405291a7d88fdd246e7e81daed58b7a547f2529a7fde1",
+    "app/package-lock.json": "69eccb2d9c8fcb02159aa83ea20800c65abb1c162c36e5ff6d9c8cf6e7d83ca7",
     "app/dependency-patches/smiles-drawer-svg-csp.mjs": "cb8eb893257afba34256966229fba0f550ef4d61eedf75671943039887969fc5",
     "app/src/assets/fonts/inter-4.1/Inter-Regular.woff2": "d51311b2560236e34cd4f0e7601f7093e4c597caf132494b7185f4d9a6541bc3",
     "app/src/assets/fonts/liberation-mono-2.1.5/LiberationMono-Regular.woff2": "662f531b000c14b0d1ef988d3daab16a689cd1fc6060e4615b7b43a1edc8b6ed",

@@ -15,10 +15,12 @@ FROM ${PLAYWRIGHT_IMAGE} AS playwright
 FROM ${PLAYWRIGHT_IMAGE} AS browser_os
 # Use the donor's native package manager offline to preserve its library ABI.
 # Repacking below removes these bytes from the image's layers as well as paths.
-RUN --network=none npm uninstall --global --offline --ignore-scripts --no-audit --no-fund yarn \
-    && apt-get --no-download --yes --auto-remove purge \
-        nodejs git openssh-client curl wget gpg \
+RUN --network=none apt-get --no-download --yes --auto-remove purge \
+        git openssh-client curl wget gpg \
     && rm -rf /ms-playwright \
+        /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx \
+        /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+        /usr/local/lib/node_modules /usr/local/include/node \
     && find /usr -type f -perm /6000 -exec chmod a-s {} +
 
 FROM scratch

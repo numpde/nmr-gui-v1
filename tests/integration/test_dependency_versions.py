@@ -28,7 +28,7 @@ VERSIONS = {
     "python": "3.13.15",               # supported Python 3.13 release line
     "django": "5.2",                   # Django 5.2 LTS; patches live in the lock
     "postgres": "17",                  # retain the persistent database major
-    "playwright": "1.61.1",            # package and browser image must match
+    "playwright": "1.66.0",            # package and browser image must match
     "nginx": "1.29-alpine",
     "jq": "1.8.1",
     "dockerfile": "1.7",
@@ -38,7 +38,7 @@ IMAGES = {
     "python_slim": f"docker.io/library/python:{VERSIONS['python']}-slim-bookworm@sha256:2325bb286ec344af3e5898cc224b5844e2707ac6e26b1632516fd3edc84a5e26",
     "python_alpine": f"docker.io/library/python:{VERSIONS['python']}-alpine3.24@sha256:1a63a53928ce53d2b0baf08092a703f4840ac5dfbd61fd48802dbf48e08c801e",
     "postgres": f"docker.io/library/postgres:{VERSIONS['postgres']}@sha256:5c855ad7b85e68e48a62f34662853f38b57c1c1d80f3a927ab58034fd6d31c5e",
-    "playwright": f"mcr.microsoft.com/playwright:v{VERSIONS['playwright']}-noble@sha256:5b8f294aff9041b7191c34a4bab3ac270157a28774d4b0660e9743297b697e48",
+    "playwright": f"mcr.microsoft.com/playwright:v{VERSIONS['playwright']}-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe",
     "nginx": f"docker.io/nginxinc/nginx-unprivileged:{VERSIONS['nginx']}@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6",
     "jq": f"ghcr.io/jqlang/jq:{VERSIONS['jq']}@sha256:4f34c6d23f4b1372ac789752cc955dc67c2ae177eb1b5860b75cdc5091ce6f91",
     "dockerfile": f"docker/dockerfile:{VERSIONS['dockerfile']}@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e",
