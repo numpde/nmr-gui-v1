@@ -136,3 +136,33 @@ This proves handoff prevention, not avoidance of all local signing work.
 Full application typechecking and all 3,062 unit cases pass after correcting
 that test-only completion oracle. Independent exact-diff review confirms the
 accepted/current distinction, immutability and stale-handoff guard are preserved.
+
+The committed slice also passes the maintained real-API signed Job lifecycle
+against the existing pinned API. That lane exercises creation, response-loss
+recovery, cancellation, deletion and result association. It completes its owned
+fixture teardown. This proves the exercised application contract, not scientific
+model accuracy or an unpinned API revision.
+
+Slice 5: enforce the saved-preview limit at its byte reader
+----------------------------------------------------------
+The cleanup reader described an 8 MiB limit but bounded decoded characters.
+Two- and four-byte Unicode previews could exceed that limit, reach engine
+inventory and fail later with an unrelated stale-preview message. Both Unicode
+boundary cases and the CLI diagnosis regression failed before the repair.
+
+Read bounded bytes, reject excess, then decode strict UTF-8 before the existing
+JSON and duplicate-key checks. A single byte-limit constant owns the reader
+budget. This adds three production lines and no setting, state, command or
+cleanup authority. It corrects an existing contract rather than adding a quota.
+ASCII, two-byte and four-byte cases cover accepted and excess sizes. The CLI
+case proves oversized admission performs no engine inventory or removal.
+
+All 18 cleanup cases pass. The first maintained gate exposed a test-only storage
+mistake: full-size previews exceeded its small tmpfs. Scale the test budget down
+while retaining real file reads and the same byte boundaries. Do not enlarge
+runtime resources to accommodate a fixture. Ruffer syntax checks pass;
+retain the surrounding established formatting instead of its unrelated whole-
+file reformat. Independent exact-diff review finds no change to image ownership,
+freshness, duplicate-key rejection, removal or incomplete-cleanup reporting.
+The maintained gate passes 61 selected repository cases, all 117 Python policy
+cases and its host/Compose preflights with the original runtime limits.

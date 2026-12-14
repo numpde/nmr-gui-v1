@@ -183,6 +183,39 @@ class ImageCleanupTests(unittest.TestCase):
             with self.assertRaises(cleanup.CleanupError):
                 cleanup.read_plan(path)
 
+    def test_saved_plan_limit_counts_encoded_bytes(self):
+        byte_limit = 128
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(cleanup, "MAX_PREVIEW_BYTES", byte_limit):
+            path = Path(directory) / "reviewed.json"
+
+            for character in ("x", "é", "𐍈"):
+                with self.subTest(character=character):
+                    (prefix, suffix) = (b'{"value":"', b'"}')
+                    count = (byte_limit - len(prefix + suffix)) // len(character.encode("utf-8"))
+                    payload = prefix + character.encode("utf-8") * count + suffix
+
+                    path.write_bytes(payload)
+                    self.assertEqual(len(cleanup.read_plan(path)["value"]), count)
+                    path.write_bytes(payload[: -len(suffix)] + character.encode("utf-8") + suffix)
+
+                    with self.assertRaisesRegex(cleanup.CleanupError, "exceeds 8 MiB"):
+                        cleanup.read_plan(path)
+
+    def test_oversized_preview_is_rejected_before_engine_inventory(self):
+        engine = Engine(web(1, candidate=True))
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(cleanup, "MAX_PREVIEW_BYTES", 128):
+            path = Path(directory) / "reviewed.json"
+
+            path.write_bytes(b'{"value":"' + "é".encode("utf-8") * 64 + b'"}')
+            (status, output, errors) = self.cli(["apply", "--plan", str(path)], engine)
+
+        self.assertEqual(status, 2)
+        self.assertEqual(output, "")
+        self.assertIn("exceeds 8 MiB", errors)
+        self.assertEqual(engine.calls, [])
+
     def test_later_os_failure_preserves_confirmed_removals(self):
         engine = Engine(web(1, candidate=True), web(2, candidate=True))
         reviewed = cleanup.plan(self.policy, engine)

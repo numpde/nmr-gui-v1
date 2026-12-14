@@ -19,6 +19,9 @@ import subprocess
 import sys
 
 
+MAX_PREVIEW_BYTES = 8 * 1024 * 1024
+
+
 class CleanupError(Exception):
     """Cleanup cannot establish ownership, freshness, or completed removal."""
 
@@ -239,11 +242,11 @@ def read_plan(path):
             if key in result: raise CleanupError("Saved cleanup preview contains duplicate object keys.")
             result[key] = value
         return result
-    with Path(path).open() as source:
-        content = source.read(8 * 1024 * 1024 + 1)
-    if len(content) > 8 * 1024 * 1024:
+    with Path(path).open("rb") as source:
+        content = source.read(MAX_PREVIEW_BYTES + 1)
+    if len(content) > MAX_PREVIEW_BYTES:
         raise CleanupError("Saved cleanup preview exceeds 8 MiB.")
-    return json.loads(content, object_pairs_hook=unique_object)
+    return json.loads(content.decode("utf-8"), object_pairs_hook=unique_object)
 
 
 def main():
