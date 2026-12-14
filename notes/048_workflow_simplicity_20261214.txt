@@ -101,3 +101,38 @@ new helper, state carrier, configuration or operator step. Full application
 typechecking and all 3,058 unit cases in 242 files pass, including lazy factory
 evaluation, stable controller identity and subscription cleanup. Independent
 exact-diff review confirms the optional/default/concrete cases are unchanged.
+
+Historical instructions
+------------------------
+Note 045 still recommended an unadopted scheduled updater/PR workflow. Remove
+that obsolete recommendation and make the README the owner of current adoption
+instructions. Preserve the historical qualification evidence. This removes a
+competing procedure without adding another workflow or automation setting.
+
+Slice 4: command results belong to their own publication
+-------------------------------------------------------
+Job-create's shared command helper reread current state after synchronous
+subscriber notification. A subscriber could publish another workflow before
+the original command returned, replacing the original result and even its tag.
+Two operations already had isolated fixes that captured their own publication.
+
+The new public-command regression failed all three old cases: editing, signing
+and committed response. Capture the snapshot returned by the existing published
+state owner instead of rereading later state. Restrict the private helper's
+result type to the workflow variants its callers actually return, and remove
+the redundant object/null/tag checks. Both isolated operations now use that
+same helper. No new state owner, carrier, configuration or framework is added.
+
+Before/after: 16 production lines and two exceptional publication paths are
+removed. The accepted result remains frozen and represents the exact operation
+that published it, even if a subscriber has already moved the current view on.
+The three regression cases and the two existing isolated-case tests pass.
+The coordinator still checks current authority before network handoff; an
+additional test verifies no transport, recovery arming or request-history
+handoff after an observer retires signing. It observes the release port because
+request generation identity intentionally remains current after release.
+This proves handoff prevention, not avoidance of all local signing work.
+
+Full application typechecking and all 3,062 unit cases pass after correcting
+that test-only completion oracle. Independent exact-diff review confirms the
+accepted/current distinction, immutability and stale-handoff guard are preserved.

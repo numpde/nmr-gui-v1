@@ -150,6 +150,44 @@ describe("Job-create controller", () => {
     expect(controller.read().workflow).toMatchObject({ draft: { analysisKindSelection: { ref: ANALYSIS_KIND } } });
   });
 
+  it.each(["draft", "signing", "commit"] as const)(
+    "returns its accepted %s snapshot when an observer publishes a newer workflow",
+    command => {
+      const controller = createJobCreateController(initial());
+      const editing = controller.read().workflow;
+      if (editing.tag !== "editing") throw new Error("Expected editing state.");
+      let invoke: () => JobCreateWorkflow | undefined;
+      if (command === "draft") {
+        invoke = () => controller.editUserDraft(editing, { description: "Accepted edit" }, () => IDENTITY);
+      } else if (command === "signing") {
+        invoke = () => controller.beginSigning(editing, preparedFor(editing));
+      } else {
+        const signing = controller.beginSigning(editing, preparedFor(editing))!;
+        const awaiting = controller.recordHandoff(signing)!;
+        invoke = () => controller.recordSettled(awaiting, committedResult());
+      }
+      let acceptedSnapshot: JobCreateWorkflow | undefined;
+      controller.subscribe(() => {
+        if (acceptedSnapshot !== undefined) return;
+        const observed = controller.read().workflow;
+        acceptedSnapshot = observed;
+        if (observed.tag === "editing") {
+          controller.setAnalysisKind(observed, analysisKindRef("other"), () => IDENTITY);
+        } else if (observed.tag === "signing") {
+          controller.recordSigningFailure(observed, "Observer replaced signing");
+        } else if (observed.tag === "committed") {
+          controller.startNew(observed, { operationRef: NEXT_OPERATION });
+        } else {
+          throw new Error("Unexpected observed test workflow");
+        }
+      });
+      const accepted = invoke();
+      expect(accepted).toBe(acceptedSnapshot);
+      expect(controller.read().workflow).not.toBe(acceptedSnapshot);
+      expect(Object.isFrozen(accepted)).toBe(true);
+    }
+  );
+
   it("restores the submitted kind after signing failure without changing request evidence", () => {
     const controller = createJobCreateController(initial());
     const editing = controller.read().workflow;

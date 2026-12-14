@@ -274,23 +274,19 @@ export function createJobCreateController(
     workflow: JobCreateWorkflow
   ): JobCreateControllerState => freezeControllerState(workflow, current);
 
-  const revise = <Result>(
+  const revise = <Result extends JobCreateWorkflow>(
     operation: (current: JobCreateControllerState) => Readonly<{
       state: JobCreateControllerState;
       result?: Result;
     }>
   ): Result | undefined => {
     let result: Result | undefined;
-    state.revise((current) => {
+    const published = state.revise((current) => {
       const next = operation(current);
       result = next.result;
       return next.state;
     });
-    if (result !== undefined && typeof result === "object" && result !== null) {
-      const published = state.read();
-      if ("tag" in result) result = published.workflow as Result;
-    }
-    return result;
+    return result === undefined ? undefined : published.workflow as Result;
   };
 
   const ensureIdentity = (
@@ -321,17 +317,11 @@ export function createJobCreateController(
     candidate: JobCreateScopeEditCandidate,
     analysisKindRef: AnalysisKindRef | null,
     createIdentity: () => JobCreateIdentity
-  ) => {
-    let accepted: JobCreateEditingWorkflow | undefined;
-    state.revise((current) => {
-      if (current.workflow !== candidate) return current;
-      const workflow = editJobCreateDraft(candidate, { analysisKindRef }, createIdentity);
-      const next = withWorkflow(current, workflow);
-      accepted = next.workflow as JobCreateEditingWorkflow;
-      return next;
-    });
-    return accepted;
-  };
+  ) => revise<JobCreateEditingWorkflow>((current) => {
+    if (current.workflow !== candidate) return { state: current };
+    const workflow = editJobCreateDraft(candidate, { analysisKindRef }, createIdentity);
+    return { state: withWorkflow(current, workflow), result: workflow };
+  });
 
   const recordPreparationFailure = (
     candidate: JobCreateEditingWorkflow,
@@ -509,17 +499,11 @@ export function createJobCreateController(
     candidate: JobCreateDerivationCandidate,
     source: JobCreateDraftSource,
     identity: JobCreateIdentity
-  ) => {
-    let accepted: JobCreateEditingWorkflow | undefined;
-    state.revise((current) => {
-      if (current.workflow !== candidate) return current;
-      const workflow = deriveJobCreateDraft(source, freezeIdentity(identity));
-      const next = withWorkflow(current, workflow);
-      accepted = next.workflow as JobCreateEditingWorkflow;
-      return next;
-    });
-    return accepted;
-  };
+  ) => revise<JobCreateEditingWorkflow>((current) => {
+    if (current.workflow !== candidate) return { state: current };
+    const workflow = deriveJobCreateDraft(source, freezeIdentity(identity));
+    return { state: withWorkflow(current, workflow), result: workflow };
+  });
 
   const discardDraft = (
     candidate: JobCreateDiscardCandidate,

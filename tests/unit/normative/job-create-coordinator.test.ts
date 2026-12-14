@@ -201,6 +201,7 @@ function setup(
     runtime.cancel("job-create");
   });
   const beginJobCreate = vi.fn(() => runtime.begin("job-create"));
+  const releaseJobCreate = vi.fn(runtime.release);
   const cancelJobCreateRead = vi.fn(() => {
     commandOrder.push("cancel-read");
     runtime.cancel("job-create-read");
@@ -261,7 +262,7 @@ function setup(
       cancelCurrent: cancelJobCreate,
       begin: beginJobCreate,
       isCurrent: runtime.isCurrent,
-      release: runtime.release,
+      release: releaseJobCreate,
       publishHandoff: runtime.publishHandoff,
       publishSettlement: runtime.publishSettlement
     },
@@ -317,6 +318,7 @@ function setup(
     onUpdateEvent,
     cancelJobCreate,
     beginJobCreate,
+    releaseJobCreate,
     cancelJobCreateRead,
     createIdentity,
     commandOrder,
@@ -667,6 +669,28 @@ describe("Job-create coordinator", () => {
         tag: "signing"
       });
     }
+  });
+
+  it("does not hand off when a publication observer retires the accepted signing snapshot", async () => {
+    const test = setup();
+    const candidate = test.controller.read().workflow;
+    if (candidate.tag !== "editing") throw new Error("Expected editing workflow.");
+    test.controller.subscribe(() => {
+      const current = test.controller.read().workflow;
+      if (current.tag === "signing") {
+        test.controller.recordSigningFailure(current, "Signing retired by an observer");
+      }
+    });
+
+    test.coordinator.submit(candidate);
+
+    await vi.waitFor(() => expect(test.beginJobCreate).toHaveBeenCalledOnce());
+    const request = test.beginJobCreate.mock.results[0]!.value;
+    await vi.waitFor(() => expect(test.releaseJobCreate).toHaveBeenCalledWith(request));
+    expect(test.runJobCreate).not.toHaveBeenCalled();
+    expect(test.armTabLocalRecovery).not.toHaveBeenCalled();
+    expect(test.runtime.readHistory()).toEqual([]);
+    expect(test.controller.read().workflow.tag).toBe("editing");
   });
 
   it("retries only the exact preserved request even without a current project scope", async () => {
