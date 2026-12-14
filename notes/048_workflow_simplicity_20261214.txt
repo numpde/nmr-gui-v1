@@ -9,6 +9,19 @@ values, identifiers, credentials, data, selected source and engine identity.
 Discuss new visible behavior before implementing it. Commit coherent validated
 slices. Keep operational scratch ignored and remove it through its owner.
 
+Current result
+--------------
+Implemented GUI-local repairs with 74 fewer production lines, two fewer
+inspection cleanup bodies, shared readiness admission and one documented engine
+selection. Preparation uses the existing topology targets, without another
+operator setting or cache owner.
+
+Application typechecking and 3,062 unit cases pass. The integrated gate passes
+191 repository cases in 14 files, 118 Python policy cases and host/Compose preflights. Real signed
+Job and native admitted-image qualification pass. The edge owner also reports a
+successful ordinary GUI preparation/check handoff. Limits and panel findings
+are retained below; these are scoped results, not a whole-system maximum score.
+
 Acceptance criteria
 -------------------
 1. Routine operations use one maintained entrypoint without repeated choices
@@ -297,3 +310,41 @@ the examples. Select the existing DOCKER_CONTEXT once for the shell, as CI
 already does, and let commands inherit it. No second variable or context default.
 Both public GUI/API owners support this input; native environment-selected GUI
 preparation passes. Source/revision inputs remain explicit Make assignments.
+
+Final panel and closure
+-----------------------
+Fresh assessments at executable/README snapshot 27f9dc03:
+  1 operator effort                  8/10
+  2 semantic ownership               8/10
+  3 current conceptual burden        8/10
+  4 failure and recovery             7/10
+  5 disposable-resource retirement   8/10
+  6 decisive boundary proof          8/10
+  7 future change locality           8/10
+One operator review read earlier notes and was excluded from independent
+scoring. Its concrete findings were retained; a fresh context supplied the
+operator/locality assessment. Do not infer acceptance from an average.
+
+After the user refocused the goals, the panel identified one further earned
+workflow simplification: select the Docker context once. This is implemented
+and independently reviewed. It found no justified new preparation mode, alias,
+readiness/cache layer or automatic recovery mechanism. Tracing a suspected
+missing web host-tool/probe guard disproved the dependency: a web build with
+prepared npm inputs does not consume those host-output tools. Add no guard.
+
+Exceptional unknown build/helper retirement still requires diagnosis; a retry
+instruction must not imply that old inputs or effects have retired. Native
+empty-engine and full-stack cold deployment remain unclaimed. No production
+deployment or API pin adoption is part of this pass.
+
+Qualification provenance: application content committed in b9e1a57f passed the
+full typecheck/unit lane and the real signed Job lifecycle. The full repository
+gate and actual admitted web-image build passed at clean 27f9dc03. Native Docker
+inspection confirmed its exact revision/publication receipts and absent candidate
+alias. All three ordinary prepare targets passed on the warm cache at 3ccd15b9;
+environment-selected preparation also passed. The edge owner reported its real
+plan/runner dev-local preparation and read-only check passed at clean 27f9dc03
+with normal declared inputs, without startup or source update. Later changes
+are documentation only. Durable conclusions stay here; task-only transcripts
+and formatter reports are released after their review consumers finish. Existing
+tool caches, admitted images and runtime records retain their own lifetimes.
