@@ -1285,48 +1285,19 @@ describe("repository shape", () => {
     ]);
   });
 
-  it("keeps the public integration interface on one-hop adapters", () => {
+  it("keeps integration admission in the read-only check owner", () => {
     const makefile = readMakefile();
     const phonyTargets = makePhonyTargets(makefile);
-    const integrationTargets = Array.from(
-      makefile.matchAll(/^(integration\/[^:\s]+):/gm),
-      (match) => match[1]
-    ).sort();
-    const expectedTargets = ["dev-local", "dev", "web"]
-      .flatMap((topology) => ["check", "down", "status", "up"]
-        .map((operation) => `integration/${topology}/${operation}`))
-      .sort();
-    const expectedRecipes = new Map([
-      ["integration/dev-local/check", "$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_CHECK_TIMEOUT),_integration/dev-local/check,)"],
-      ["integration/dev/check", "$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_CHECK_TIMEOUT),_integration/dev/check,)"],
-      ["integration/web/check", '$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_CHECK_TIMEOUT),_integration/web/check,,WEB_IMAGE="$(WEB_INTEGRATION_IMAGE)")'],
-      ["integration/dev-local/status", "$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_STATUS_TIMEOUT),_integration/dev-local/status,)"],
-      ["integration/dev/status", "$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_STATUS_TIMEOUT),_integration/dev/status,)"],
-      ["integration/web/status", '$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_STATUS_TIMEOUT),_integration/web/status,,WEB_IMAGE="$(WEB_INTEGRATION_IMAGE)")'],
-      ["integration/dev-local/up", "$(call RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK,dev-local-runtime,_integration/dev-local/up-with-npm-lock)"],
-      ["integration/dev/up", "$(call RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK,dev-runtime,_integration/dev/up-with-npm-lock)"],
-      ["integration/web/up", "$(call RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK,web-runtime,_integration/web/up-with-image-lock)"]
-    ]);
-
-    expect(integrationTargets).toEqual(expectedTargets);
-    for (const target of expectedTargets) {
-      expect(phonyTargets, `${target} must be phony`).toContain(target);
-      const actualRecipe = makeLogicalRecipeForTarget(makefile, target);
-      if (target.endsWith("/down")) {
-        const topology = target.split("/")[1];
-        expect(actualRecipe).toMatch(new RegExp(
-          `^\\$\\(call RUN_BOUNDED_INTEGRATION,\\$\\(INTEGRATION_DOWN_TIMEOUT\\),_integration/${topology}/down-with-runtime-lock,[^;\\n]*\\)$`
-        ));
-      } else {
-        expect(actualRecipe).toBe(expectedRecipes.get(target));
+    const { topologies } = JSON.parse(readRepoFile("integration/nmr_edge.v1.json"));
+    for (const topology of Object.keys(topologies)) {
+      for (const operation of ["check", "status", "down", "up"]) {
+        expect(phonyTargets).toContain(`integration/${topology}/${operation}`);
       }
     }
-
-    expect(makeVariableWords(makefile, "INTEGRATION_CHECK_TARGETS")).toEqual([
-      "_integration/dev-local/check",
-      "_integration/dev/check",
-      "_integration/web/check"
-    ]);
+    expect(makeVariableWords(makefile, "INTEGRATION_CHECK_TARGETS").sort()).toEqual(
+      Object.values(topologies as Record<string, { check_target: string }>)
+        .map((lane) => `_${lane.check_target}`).sort()
+    );
     expect(makefile).not.toMatch(/^\$\(INTEGRATION_CHECK_TARGETS\):[^\n]*api-contract\/check-from-api-repo/m);
     for (const target of makeVariableWords(makefile, "INTEGRATION_CHECK_TARGETS")) {
       expect(makePrerequisiteWordsForTarget(makefile, target))

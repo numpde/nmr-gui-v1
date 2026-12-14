@@ -116,32 +116,20 @@ endef
 tests/integration-runtime:
 	$(API_CONTRACT_ENV) tests/integration/rehearse-runtime.sh
 
-integration/dev-local/check:
-	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_CHECK_TIMEOUT),_integration/dev-local/check,)
-
-integration/dev/check:
-	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_CHECK_TIMEOUT),_integration/dev/check,)
+integration/dev-local/check integration/dev/check:
+	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_CHECK_TIMEOUT),_$@,)
 
 integration/web/check:
 	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_CHECK_TIMEOUT),_integration/web/check,,WEB_IMAGE="$(WEB_INTEGRATION_IMAGE)")
 
-integration/dev-local/status:
-	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_STATUS_TIMEOUT),_integration/dev-local/status,)
-
-integration/dev/status:
-	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_STATUS_TIMEOUT),_integration/dev/status,)
+integration/dev-local/status integration/dev/status:
+	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_STATUS_TIMEOUT),_$@,)
 
 integration/web/status:
 	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_STATUS_TIMEOUT),_integration/web/status,,WEB_IMAGE="$(WEB_INTEGRATION_IMAGE)")
 
-integration/dev-local/down:
-	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_DOWN_TIMEOUT),_integration/dev-local/down-with-runtime-lock,Teardown may be partial.)
-
-integration/dev/down:
-	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_DOWN_TIMEOUT),_integration/dev/down-with-runtime-lock,Teardown may be partial.)
-
-integration/web/down:
-	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_DOWN_TIMEOUT),_integration/web/down-with-runtime-lock,Teardown may be partial.)
+integration/dev-local/down integration/dev/down integration/web/down:
+	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_DOWN_TIMEOUT),_$@-with-runtime-lock,Teardown may be partial.)
 
 _integration/dev-local/down-with-runtime-lock:
 	$(call RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK,dev-local-runtime,_integration/dev-local/down)

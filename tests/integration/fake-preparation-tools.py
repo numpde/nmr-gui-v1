@@ -16,6 +16,9 @@ state["calls"].append([tool, *arguments])
 state_path.write_text(json.dumps(state))
 
 if tool == "lock":
+    if "adapter_exit" in state:
+        raise SystemExit(state["adapter_exit"])
+
     command = arguments[arguments.index("--") + 1 :]
 
     os.execvp(command[0], command)

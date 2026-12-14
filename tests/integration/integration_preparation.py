@@ -81,6 +81,49 @@ class IntegrationPreparationTests(unittest.TestCase):
             if (call[0] in ("acquire-host-tool", "npm-build")) or (call[:2] == ["docker", "pull"])
         ]
 
+    def test_public_lifecycle_forwards_topology_image_and_owner_result(self):
+        topologies = json.loads((ROOT / "integration/nmr_edge.v1.json").read_text())["topologies"]
+
+        for topology in topologies:
+            for operation in ("check", "status", "down", "up"):
+                target = f"integration/{topology}/{operation}"
+                inner_target = f"_{target}"
+
+                if operation == "down":
+                    inner_target += "-with-runtime-lock"
+                elif operation == "up":
+                    inner_target += "-with-image-lock" if topology == "web" else "-with-npm-lock"
+
+                for owner_exit in (0, 17):
+                    with self.subTest(target=target, owner_exit=owner_exit):
+                        self.write_state(images=[], calls=[], adapter_exit=owner_exit)
+
+                        result = self.run_make(
+                            target,
+                            "DOCKER_CONTEXT=fixture-engine",
+                            "WEB_INTEGRATION_IMAGE=fixture/web:admitted"
+                        )
+
+                        self.assertEqual(owner_exit == 0, result.returncode == 0, result.stderr)
+                        calls = self.state()["calls"]
+
+                        self.assertEqual(1, len(calls), calls)
+                        arguments = calls[0]
+
+                        self.assertEqual(["lock", "--context", "fixture-engine"], arguments[:3])
+                        self.assertEqual(inner_target, arguments[-1])
+                        self.assertIn("--", arguments)
+                        self.assertEqual(operation == "up", f"{topology}-runtime" in arguments)
+                        self.assertEqual(operation != "up", "--admit-endpoint" in arguments)
+
+                        self.assertEqual(
+                            (topology == "web") and (operation in ("check", "status")),
+                            "WEB_IMAGE=fixture/web:admitted" in arguments,
+                        )
+
+                        if owner_exit:
+                            self.assertIn(f"Error {owner_exit}", result.stderr)
+
     def test_each_topology_prepares_only_its_missing_inputs_and_reuses_a_warm_cache(self):
         for topology in ("dev-local", "dev", "web"):
             with self.subTest(topology=topology):
