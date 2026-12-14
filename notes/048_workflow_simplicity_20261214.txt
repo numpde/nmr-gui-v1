@@ -11,9 +11,17 @@ slices. Keep operational scratch ignored and remove it through its owner.
 
 Current result
 --------------
-Production revision cf8ef2da and native regression b44bd1dc pass GUI preparation
-and admission. The full-stack run fails GUI startup with Vite EMFILE while
-creating a file watch. GUI readiness is unproved. Current scores: 8/9/9/9/9/8/9.
+Executable revision 880c1125 shares equivalent integration adapters, keeps
+rehearsal scratch under its checkout, exercises termination during detached
+startup, and retires private image publications through the existing owner.
+The maintained gate and real three-topology rehearsal pass. The final scoped
+assessment is 10/10 for each of criteria 1 through 7.
+
+Exact GUI 880c1125 reaches routed dev-local readiness through the public
+all-owner wizard. Named retirement returns its engine to zero containers and
+volumes, with normal runtime and source identities unchanged. Prepared caches
+remain. The earlier EMFILE remains unexplained; no watcher workaround, host
+setting, API pin, production deployment or push changes.
 
 Previous iteration result
 -------------------------
@@ -875,4 +883,138 @@ are untouched. This closes fixture retirement, not GUI readiness or recovery.
 No host setting, polling behavior, foreign process or live deployment changes.
 The recovery critic independently verifies the retirement receipt and keeps
 criterion 5 at 9, with its pending-resource caveat resolved. Criteria 2/4/6 stay
-9/9/8. Final current scores are 8/9/9/9/9/8/9, and the requested bar is unmet.
+9/9/8. At that checkpoint scores are 8/9/9/9/9/8/9, and the requested bar is unmet.
+
+Native watch investigation and bounded repairs
+----------------------------------------------
+The investigation panel assigns C1/C3/C7 9/8/9 and C2/C4/C5/C6 9/7/9/8.
+Its deductions concern recovery proof and test coverage rather than an
+identified Vite source defect. Preserve those judgments alongside earlier ones.
+
+Same-container-UID single-watch probes succeed. An instrumented private Vite
+checkout also reaches healthy status: its first watch succeeds with 23 open
+descriptors, one inotify descriptor and a 1,048,576 descriptor ceiling. The
+instrumented full stack succeeds too. Instrumentation is confined to the
+private checkout and removed afterward. These observations do not establish
+the cause of the earlier EMFILE. No quota conclusion, permanent watcher hook,
+polling, foreign-process termination or host adjustment follows from them.
+
+The edge owner's unmodified GUI cf8ef2da then passes public all-owner startup
+and routed readiness both warm without PREPARE and from retired application
+state with PREPARE=1. Exact edge a174b78, API 5882edd0 and GUI cf8ef2da pass the
+same public flow with zero image pulls. Prepared caches and host tooling are
+explicit limits. GUI/API named down and edge withdrawal all exit zero; the
+fixture returns to zero containers/volumes and three built-in networks. Normal
+application lifecycle records and source identities stay unchanged. This is
+not an all-cold host or production qualification.
+
+7bffe852 moves the native rehearsal's persistent scratch into its checkout's
+ignored tmp directory and rejects a symlink there. The prior nonce scratch file
+is eliminated. Host regressions prove external TMPDIR contents remain unchanged,
+auto-retirement on known outcomes and retention when cleanup is uncertain.
+The old runner fails three relevant cases; the changed runner passes all seven.
+
+7602a9a7 adds one native interruption scenario to the existing runtime rehearsal.
+It waits for the private Vite fixture to begin detached startup, terminates the
+owned Make process group, proves that group exits and the deployment service
+remains, then invokes named down, proves project-container absence and retries
+ordinary startup. The fixture is retained unless retirement and source restore
+complete. This tests persistent deployment semantics, not arbitrary detached
+children or automatic rollback of application state.
+
+e17c9872 fixes a private-publication leak found during the first complete
+rehearsal. A checkout-derived image tag cannot be reused after that checkout is
+removed. Invoke the existing admitted-image owner after runtime teardown, with
+the captured immutable ID and receipts, then verify the exact tag is absent.
+Replacement, borrower, inventory or removal uncertainty retains the workspace.
+Reusable npm/base/BuildKit caches remain. The first leftover is retired through
+that owner; the next complete rehearsal leaves the private tag inventory equal
+to its baseline.
+
+880c1125 removes twelve production lines by sharing equivalent bounded
+check/status/down adapters. Web image exceptions and inner lock/admission owners
+remain. Nine real Make argv comparisons match the previous recipes. Replace the
+copied recipe inventory test with real public Make execution for every declared
+topology and lifecycle operation, successful and failed owner returns. The test
+rejects wrong-topology forwarding, a missing web image assignment, swallowed
+failure and the wrong runtime lock. Phony declarations and read-only admission
+policy retain separate coverage.
+
+Two complete native rehearsals pass all three topologies, including deliberate
+startup failure/recovery, actual TERM during detached startup, foreign ownership
+and admitted-image cases. The later rehearsal matches the adapter and runtime harness byte for byte.
+The subsequent controller signal repair is qualified separately below. Its before/after engine and private tag
+inventories match, as do the fourteen normal-application lifecycle records.
+The maintained gate passes 191 repository cases, 118 policy cases and all host
+preflights, including seven host identity cases. No application behavior is changed by this slice.
+
+Raw review evidence is under ignored tmp/runtime-native-{y005c9g_,ewve2q5h},
+tmp/runtime-rehearsal-proof-cwvt12x_ and tmp/integration-routing-x1tdx35t.
+The edge owner retains its public all-owner execution and retirement records.
+After review, all nine task-owned local scratch directories are removed. The
+local paths above are historical references; maintained regression tests remain.
+
+Frozen a2c720d8 assessment and controller termination
+---------------------------------------------------
+The fresh operator assessment assigns C1/C3/C7 9/9/9. On clarification, the
+critic withdraws the C1 deduction for keeping acquisition separate from direct
+up: the normal wizard already composes the approved steps. They also identify
+no actionable C3 deduction. The exact-revision full-stack evidence gap remains
+in C7; do not silently convert withdrawn deductions into new numeric scores.
+The authority assessment assigns C2/C4/C5/C6 9/9/7/8. Its material finding is
+controller-targeted SIGTERM bypassing Python finally and orphaning the new-session
+startup command. Default SIGINT already unwinds through finally.
+
+A real-process regression reproduces the SIGTERM orphan independently of Docker.
+The corrected controller routes TERM through SystemExit143 and completes its
+bounded process-group cleanup while repeated INT/TERM cannot interrupt it.
+Controller-targeted INT and TERM prove command-group absence both after launch
+and when injected between process creation and controller assignment. Signals
+received during creation are deferred until the child has a cleanup owner. INT
+preserves the original Python status -2 and TERM exits 143. The old controller
+fails three matrix cases; eight host preflight cases pass after repair.
+This closes a test-controller boundary, distinct from cancelling the persistent
+deployment's startup client and from an uncatchable SIGKILL.
+
+Exact-source public qualification at 880c1125
+--------------------------------------------
+Edge a174b78 and API 5882edd0 run the existing public dev-local/wizard with GUI
+880c11259753bbadaf3d58ffca41454d90a07051, COMPONENT=all, PREPARE=1 and explicit
+approval on the selected isolated engine. Preparation, all integration checks,
+TLS admission, edge/API/GUI startup and routed readiness pass; exit zero. The
+image event stream contains creation/tag events and zero pulls. This is a
+prepared-cache run, not an empty host or production deployment.
+
+GUI down, API down and edge withdrawal each exit zero. Only the two newly
+created empty edge networks are removed after exact IDs, owner labels and no
+attachments match. The engine returns to zero containers/volumes and three
+built-in networks. The fourteen normal application lifecycle records and all
+source snapshots compare equal to their before-run values. Reusable image and
+build caches remain. Earlier unknown generic-engine artifacts are untouched.
+The edge owner retains all-owners-gui-880c11259753-result.json plus the matching
+capture, invocation, retirement, network and before/after records in its ignored
+wizard-agentic-9dq0hkvi directory.
+
+Final scoped assessment at 880c1125
+----------------------------------
+Fresh operator review initially assigns C1/C3/C7 9/9/9; fresh authority review
+assigns C2/C4/C5/C6 9/9/8/9. Preserve those initial judgments.
+
+The authority critic's C5 finding uses the intermediate after-owner-retirement
+snapshot as the final one. Two empty edge-owned networks are present then; the
+separate exact-network retirement follows. The actual retired-engine snapshot
+contains only bridge, host and none, with zero containers and volumes. The
+critic rereads those records and withdraws the finding.
+
+Both critics withdraw remaining deductions that concern intentional grants,
+all-cold full-stack acquisition or matching-pin API compatibility: those are
+not defects or missing claims in this GUI simplification scope. They identify
+no further justified in-scope change or check. Their corrected assessments are
+C1/C3/C7 10/10 each and C2/C4/C5/C6 10/10 each. No scores are averaged or rounded.
+The earlier adverse observations and score changes remain in this record.
+
+These ratings cover the GUI-owned workflow at the stated revision and evidence
+limits. They do not establish universal GUI quality, production qualification,
+a blank-host installation, matching-pin scientific compatibility or the cause
+of the earlier EMFILE. No speculative watcher fix or additional mechanism is
+introduced to cover those unclaimed outcomes.
