@@ -14,8 +14,16 @@ Current result
 Reopened at 07:29 UTC on 2026-12-14 at the user's request to iterate toward
 9.5 or higher on every criterion. The earlier closure and ratings below are
 historical evidence, not acceptance of this renewed iteration. Criteria and
-mandatory gates remain unchanged. Fresh reviewers see source and maintained
-proofs, without the requested threshold or prior assessments.
+mandatory gates remain unchanged. Fresh reviewers receive source and raw
+maintained proof logs. This running note is excluded from their briefs because
+it records the requested threshold and earlier assessments.
+
+Renewed implementation and qualification are complete at executable 37ef7e18.
+The requested rating threshold is not met: final independent assessments are
+9, 9, 8, 8, 9, 9, 9 for criteria 1 through 7. No further safe source simplification
+was identified. Keep explicit source, engine and acquisition grants; do not
+manufacture acceptance by hiding those choices or adding cleanup machinery.
+Details, unfavorable evidence and score corrections are retained below.
 
 The previous pass implemented GUI-local repairs with 74 fewer production lines, two fewer
 inspection cleanup bodies, shared readiness admission and one documented engine
@@ -465,3 +473,52 @@ cleanup owner or production option is added. Syntax and six rehearsal ownership
 preflights pass; independent exact-diff audit is clear. This native assertion
 requires a clean committed source; its maintained execution is the next closure
 step, serialized after the edge owner releases shared-host qualification.
+
+Renewed final qualification and adjudication
+-------------------------------------------
+At clean executable 37ef7e18 the exact maintained tests/integration-runtime
+command exits zero. Its private Vite configuration error appears in the public
+startup diagnostic, status rejects the failed service, and restoring that fixture
+allows the same startup owner to recover. Repeated dev-local/dev/web convergence,
+status, teardown and the existing foreign-resource/partial-state/retirement
+assertions complete. Native read-only inventory after owner cleanup confirms the
+three exact test projects and their edge network absent. The full make tests
+gate passed at a2d1e451; production code is identical in 37ef7e18, whose only later
+change is the independently audited native assertion. Its six ownership
+preflights and shell syntax check also pass. No additional full gate is needed
+for that test-only change or this evidence note.
+
+The edge owner's separate real wizard retry still fails on shared-host Vite
+EMFILE. Read-only inspection of its raw operator log verifies that the new shared
+startup diagnostic exposes the exact watch error directly, before the wizard
+declines to claim routed readiness and supplies the same-command retry. This is
+real adverse diagnostic proof, not full-stack startup success. It does not
+establish the cause of our earlier opaque failure. Our later serial native
+success does not prove the host capacity issue eliminated. No global limit,
+polling fallback, automatic retry or unrelated process change was introduced.
+
+Fresh final operator review at 37ef7e18: criteria 1/3/7 score 9/8/9, unchanged
+after exact native failure/retry evidence. Its remaining deductions concern
+explicit submodule initialization, engine selection and acquisition consent.
+It identifies no safe useful branch to collapse under the agreed grants.
+
+Fresh final authority review: criteria 2/4/5/6 initially score 9/8/7/9. It proposes
+automatic down on interrupted background integration startup. That proposal is
+rejected: detached up converges an intentionally persistent runtime, including
+already healthy deployments during a repeat call. Automatic down could destroy
+intended state, and public down would reacquire the held runtime lease. The
+reviewer confirms no escaping disposable scratch/helper/candidate, withdraws the
+defect and revises criterion 5 to 9. Temporary contract checks, npm/web build
+scratch and candidates retain their established cleanup owners. Native SIGINT
+mid-background convergence remains an unclaimed proof limit; no automatic
+deployment rollback guarantee is added. Criterion 4 remains 8 because actual
+shared-host EMFILE recovery needs the host resource owner, beyond GUI retry.
+
+Final scores by criterion: 9/9/8/8/9/9/9. No rounding or whole-system acceptance.
+All implemented slices are committed, qualified and independently audited.
+The remaining ratings do not supply a justified GUI-local code deletion or
+behavior change. Stop adding mechanisms; retain the host capacity limitation and
+necessary operator grants explicitly. API pin and production deployment remain
+outside this pass. No push is performed. Reviewed task-only transcripts are
+released after their consumers finish; existing caches, admitted images, runtime
+records and the peer's separate evidence keep their owners and lifetimes.
