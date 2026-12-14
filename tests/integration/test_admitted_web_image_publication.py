@@ -12,12 +12,8 @@ from publication_signal import terminate_after_publication_event
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-PUBLISHER = (
-    REPO_ROOT / "docker" / "operations" / "publish-admitted-web-image.sh"
-)
-PUBLICATION_LIBRARY = (
-    REPO_ROOT / "docker" / "operations" / "image-tag-publication.sh"
-)
+PUBLISHER = REPO_ROOT / "docker" / "operations" / "publish-admitted-web-image.sh"
+PUBLICATION_LIBRARY = REPO_ROOT / "docker" / "operations" / "image-tag-publication.sh"
 FAKE_DOCKER = REPO_ROOT / "tests" / "integration" / "fake-docker-publication.py"
 REVISION_LABEL = "io.github.numpde.nmr-gui.web-admitted-revision"
 PUBLICATION_LABEL = "io.github.numpde.nmr-gui.web-publication"
@@ -28,15 +24,19 @@ CANDIDATE_ID = f"sha256:{'1' * 64}"
 PRIOR_ID = f"sha256:{'2' * 64}"
 FOREIGN_ID = f"sha256:{'3' * 64}"
 
+
 class AdmittedWebImagePublicationTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
         self.bin_dir = self.root / "bin"
+
         self.bin_dir.mkdir()
         self.docker = self.bin_dir / "docker"
+
         self.docker.symlink_to(FAKE_DOCKER)
         self.state_path = self.root / "docker-state.json"
+
         self.environment = {
             **os.environ,
             "PATH": f"{self.bin_dir}:{os.environ['PATH']}",
@@ -44,7 +44,6 @@ class AdmittedWebImagePublicationTests(unittest.TestCase):
             "FAKE_CANDIDATE_IMAGE": CANDIDATE,
             "FAKE_FINAL_IMAGE": FINAL,
             "FAKE_FOREIGN_ID": FOREIGN_ID,
-            "FAKE_RECEIPT_LABEL": PUBLICATION_LABEL,
             "WEB_ADMITTED_REVISION_LABEL": REVISION_LABEL,
             "WEB_PUBLICATION_LABEL": PUBLICATION_LABEL,
         }
@@ -60,8 +59,10 @@ class AdmittedWebImagePublicationTests(unittest.TestCase):
         publication: str = FINAL,
     ) -> None:
         references = {CANDIDATE: CANDIDATE_ID}
+
         if prior:
             references[FINAL] = PRIOR_ID
+
         self.state_path.write_text(
             json.dumps(
                 {
@@ -88,7 +89,8 @@ class AdmittedWebImagePublicationTests(unittest.TestCase):
         return json.loads(self.state_path.read_text(encoding="utf-8"))
 
     def run_publisher(self) -> subprocess.CompletedProcess[str]:
-        publisher, work_dir = self.snapshot_publisher()
+        (publisher, work_dir) = self.snapshot_publisher()
+
         result = subprocess.run(
             ["/bin/sh", str(publisher), CANDIDATE, FINAL, REVISION, str(work_dir)],
             env=self.environment,
@@ -97,24 +99,24 @@ class AdmittedWebImagePublicationTests(unittest.TestCase):
             stderr=subprocess.PIPE,
             check=False,
         )
+
         self.assertFalse(work_dir.exists())
+
         return result
 
     def snapshot_publisher(self) -> tuple[Path, Path]:
         work_dir = Path(tempfile.mkdtemp(dir=self.root))
-        publisher = (
-            work_dir / "source" / "docker" / "operations"
-            / "publish-admitted-web-image.sh"
-        )
+        publisher = work_dir / "source" / "docker" / "operations" / "publish-admitted-web-image.sh"
+
         publisher.parent.mkdir(parents=True)
         shutil.copy2(PUBLISHER, publisher)
-        shutil.copy2(
-            PUBLICATION_LIBRARY, publisher.parent / PUBLICATION_LIBRARY.name
-        )
-        return publisher, work_dir
+        shutil.copy2(PUBLICATION_LIBRARY, publisher.parent / PUBLICATION_LIBRARY.name)
+
+        return (publisher, work_dir)
 
     def assert_candidate_removed(self) -> None:
         references = self.read_state()["references"]
+
         self.assertNotIn(CANDIDATE, references)
 
     def test_publishes_with_or_without_a_prior_final_tag(self) -> None:
@@ -124,9 +126,7 @@ class AdmittedWebImagePublicationTests(unittest.TestCase):
                 result = self.run_publisher()
 
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(
-                    self.read_state()["references"].get(FINAL), CANDIDATE_ID
-                )
+                self.assertEqual(self.read_state()["references"].get(FINAL), CANDIDATE_ID)
                 self.assert_candidate_removed()
 
     def test_rejects_the_candidate_before_touching_the_final_tag(self) -> None:
@@ -139,8 +139,9 @@ class AdmittedWebImagePublicationTests(unittest.TestCase):
 
     def test_startup_failure_reclaims_the_candidate_and_work_directory(self) -> None:
         self.write_state(prior=True)
-        publisher, work_dir = self.snapshot_publisher()
+        (publisher, work_dir) = self.snapshot_publisher()
         environment = dict(self.environment)
+
         del environment["WEB_PUBLICATION_LABEL"]
 
         result = subprocess.run(
@@ -157,11 +158,44 @@ class AdmittedWebImagePublicationTests(unittest.TestCase):
         self.assert_candidate_removed()
         self.assertFalse(work_dir.exists())
 
+    def test_receipt_admission_belongs_to_the_captured_image_before_publication(self) -> None:
+        self.write_state(fault="replace-candidate-after-lookup", prior=True, publication="invalid")
+        state = self.read_state()
+
+        state["images"][FOREIGN_ID]["labels"] = {
+            REVISION_LABEL: REVISION,
+            PUBLICATION_LABEL: FINAL,
+        }
+
+        self.state_path.write_text(json.dumps(state))
+        result = self.run_publisher()
+
+        self.assertEqual(2, result.returncode, result.stderr)
+        state = self.read_state()
+
+        self.assertNotIn(
+            "tagged",
+            state["events"],
+            "A replacement tag must not admit the captured image before publication."
+        )
+
+        self.assertEqual(PRIOR_ID, state["references"].get(FINAL))
+        self.assertEqual(FOREIGN_ID, state["references"].get(CANDIDATE))
+
+    def test_a_replaced_candidate_tag_does_not_invalidate_the_captured_image(self) -> None:
+        self.write_state(fault="replace-candidate-after-lookup", prior=True)
+        result = self.run_publisher()
+
+        self.assertEqual(0, result.returncode, result.stderr)
+        state = self.read_state()
+
+        self.assertEqual(CANDIDATE_ID, state["references"].get(FINAL))
+        self.assertEqual(FOREIGN_ID, state["references"].get(CANDIDATE))
+
     def test_preserves_or_restores_the_prior_publication_across_failures(self) -> None:
         for fault in (
             "fail-tag-before-mutation",
             "mutate-then-fail-tag",
-            "wrong-final-receipt",
         ):
             for prior in (False, True):
                 with self.subTest(fault=fault, prior=prior):
@@ -170,9 +204,8 @@ class AdmittedWebImagePublicationTests(unittest.TestCase):
 
                     self.assertEqual(result.returncode, 2)
                     expected = PRIOR_ID if prior else None
-                    self.assertEqual(
-                        self.read_state()["references"].get(FINAL), expected
-                    )
+
+                    self.assertEqual(self.read_state()["references"].get(FINAL), expected)
                     self.assert_candidate_removed()
 
     def test_does_not_overwrite_an_interfering_final_tag(self) -> None:
@@ -190,14 +223,16 @@ class AdmittedWebImagePublicationTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         references = self.read_state()["references"]
+
         self.assertEqual(references.get(FINAL), CANDIDATE_ID)
         self.assertEqual(references.get(CANDIDATE), CANDIDATE_ID)
         self.assertIn("candidate cleanup is deferred", result.stderr)
 
     def test_sigterm_after_tagging_rolls_back_and_preserves_signal_status(self) -> None:
         self.write_state(fault="block-after-tag", prior=True)
-        publisher, work_dir = self.snapshot_publisher()
-        returncode, stderr = terminate_after_publication_event(
+        (publisher, work_dir) = self.snapshot_publisher()
+
+        (returncode, stderr) = terminate_after_publication_event(
             ["/bin/sh", str(publisher), CANDIDATE, FINAL, REVISION, str(work_dir)],
             self.environment,
             self.state_path,
@@ -211,8 +246,9 @@ class AdmittedWebImagePublicationTests(unittest.TestCase):
 
     def test_sigterm_after_commit_preserves_the_committed_effect(self) -> None:
         self.write_state(fault="block-candidate-removal", prior=True)
-        publisher, work_dir = self.snapshot_publisher()
-        returncode, stderr = terminate_after_publication_event(
+        (publisher, work_dir) = self.snapshot_publisher()
+
+        (returncode, stderr) = terminate_after_publication_event(
             ["/bin/sh", str(publisher), CANDIDATE, FINAL, REVISION, str(work_dir)],
             self.environment,
             self.state_path,
@@ -221,6 +257,7 @@ class AdmittedWebImagePublicationTests(unittest.TestCase):
 
         self.assertEqual(returncode, 0, stderr)
         references = self.read_state()["references"]
+
         self.assertEqual(references.get(FINAL), CANDIDATE_ID)
         self.assertEqual(references.get(CANDIDATE), CANDIDATE_ID)
         self.assertFalse(work_dir.exists())

@@ -58,3 +58,28 @@ each topology without acquisition. The complete maintained repository lane
 passes 191 cases in 14 files, 111 Python policy cases and its host/Compose
 preflights. Ruffer syntax validation passes. Independent review confirms no
 resource, engine, secret or package-lock admission obligation was lost.
+
+Slice 2: admit the object that will be published
+-----------------------------------------------
+The shared image-tag owner already captures an immutable candidate ID and
+proves the final tag resolves to that ID after publication. Both callers instead
+read initial receipt labels through the mutable candidate tag, then rechecked
+the final tag labels. A tag replacement could make a foreign object's labels
+admit an invalid captured image, briefly publish it, then reject and roll back.
+
+The new caller regressions reproduced that sequence in both publishers before
+the correction. Initial admission now reads the captured ID. Delete only the
+subsequent label rereads: the shared exact-ID check proves the same admitted
+object. Preserve actual final-tag interference, rollback, signal handling,
+commit markers and the npm source-fingerprint check. The former fake fault
+that gave one image ID different labels after tagging is removed because image
+config metadata is immutable; it was not a distinct real-engine obligation.
+
+Before/after: six production lines and three metadata queries are removed.
+No new production helper, setting, state or operator step is introduced.
+Valid captured work survives alias replacement without a retry; invalid work
+is rejected before publication. Four caller regressions cover both directions
+of replacement. All 17 publication cases and the maintained repository gate
+(61 selected repository cases, 115 policy cases and preflights) pass. Ruffer
+syntax checks and independent exact-diff review pass. The adversarial ordering
+proofs use the actual shell entrypoints with a controlled Docker leaf.

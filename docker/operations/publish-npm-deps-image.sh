@@ -77,7 +77,7 @@ if ! image_tag_publication_begin "$candidate_image" "$final_image"; then
   printf '%s\n' 'Dependency image candidate is unavailable.' >&2
   exit 2
 fi
-if ! read_fingerprint_receipt "$image_tag_publication_candidate" || \
+if ! read_fingerprint_receipt "$image_tag_publication_candidate_id" || \
   [ "$label_value" != "$expected_fingerprint" ]; then
   printf '%s\n' \
     'Dependency image candidate does not carry its captured input fingerprint.' >&2
@@ -90,11 +90,6 @@ fi
 
 if ! image_tag_publication_publish; then
   printf '%s\n' 'Dependency image publication failed.' >&2
-  exit 2
-fi
-if ! read_fingerprint_receipt "$image_tag_publication_final" || \
-  [ "$label_value" != "$expected_fingerprint" ]; then
-  printf '%s\n' 'Published dependency image lost its fingerprint receipt.' >&2
   exit 2
 fi
 current_fingerprint="$(

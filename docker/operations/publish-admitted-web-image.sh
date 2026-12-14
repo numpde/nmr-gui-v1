@@ -130,7 +130,7 @@ if ! image_tag_publication_begin "$candidate_image" "$final_image"; then
 fi
 revision_label="${WEB_ADMITTED_REVISION_LABEL:?missing_WEB_ADMITTED_REVISION_LABEL}"
 publication_label="${WEB_PUBLICATION_LABEL:?missing_WEB_PUBLICATION_LABEL}"
-verify_receipt "$image_tag_publication_candidate"
+verify_receipt "$image_tag_publication_candidate_id"
 
 if ! image_tag_publication_capture_prior; then
   printf '%s\n' 'Prior admitted web image state could not be read.' >&2
@@ -141,5 +141,4 @@ if ! image_tag_publication_publish; then
   printf '%s\n' 'Admitted web image publication failed.' >&2
   exit 2
 fi
-verify_receipt "$image_tag_publication_final"
 image_tag_publication_commit
