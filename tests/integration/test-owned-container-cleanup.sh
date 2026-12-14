@@ -41,21 +41,22 @@ case "$1 $2" in
     if [[ $OWNED_CASE == missing || $OWNED_CASE == recovered || $OWNED_CASE == wrong_owner ]]; then exit 23; fi
     if [[ $OWNED_CASE == invalid_cid || $OWNED_CASE == invalid_recovered ]]; then printf '%s\n' invalid > "$cidfile"; else printf '%s\n' "$cid" > "$cidfile"; fi
     if [[ $OWNED_CASE == interrupt ]]; then kill "-${OWNED_SIGNAL:-TERM}" 0; exit 143; fi
-    if [[ $OWNED_CASE == process_failed ]]; then exit 7; fi ;;
+    if [[ $OWNED_CASE == process_failed || $OWNED_CASE == id_absent_failed ]]; then exit 7; fi ;;
   'container inspect')
-    if [[ $OWNED_CASE == wrong_cid_owner ]]; then printf '%s foreign\n' "$cid";
+    if [[ $OWNED_CASE == id_* ]]; then exit 23;
+    elif [[ $OWNED_CASE == wrong_cid_owner ]]; then printf '%s foreign\n' "$cid";
     elif [[ $OWNED_CASE == recovered || $OWNED_CASE == invalid_recovered || $* == *"$cid"* || ${OWNED_KIND:-direct} == compose && $OWNED_CASE != missing && $OWNED_CASE != wrong_owner ]]; then printf '%s %s\n' "$cid" "$(< "$OWNED_NAME")";
     elif [[ $OWNED_CASE == wrong_owner ]]; then printf '%s foreign\n' "$cid"; else exit 23; fi ;;
   'rm --force') if [[ $OWNED_CASE == rm_failure || $OWNED_CASE == empty_after_rm_failure ]]; then exit 23; fi ;;
   'ps --all')
-    if [[ $OWNED_CASE == query_failure ]]; then exit 23; fi
-    if [[ $OWNED_CASE == remaining || $OWNED_CASE == rm_failure ]]; then printf '%s\n' "$cid"; fi ;;
+    if [[ $OWNED_CASE == query_failure || $OWNED_CASE == id_query_failure ]]; then exit 23; fi
+    if [[ $OWNED_CASE == remaining || $OWNED_CASE == rm_failure || $OWNED_CASE == id_present ]]; then printf '%s\n' "$cid"; fi ;;
   *) printf 'unexpected Docker command: %s\n' "$*" >&2; exit 2 ;;
 esac
 EOF
 chmod +x "$fake_bin/docker"
 
-for owned_case in success process_failed recovered invalid_recovered missing wrong_owner wrong_cid_owner invalid_cid rm_failure empty_after_rm_failure query_failure remaining; do
+for owned_case in success process_failed recovered invalid_recovered missing id_absent id_absent_failed id_query_failure id_present wrong_owner wrong_cid_owner invalid_cid rm_failure empty_after_rm_failure query_failure remaining; do
   artifact_root="$temporary_directory/$owned_case"
   mkdir "$artifact_root"
   set +e
@@ -65,15 +66,21 @@ for owned_case in success process_failed recovered invalid_recovered missing wro
       >"$temporary_directory/$owned_case-output" 2>&1
   owned_status=$?
   set -e
-  if [[ $owned_case == success || $owned_case == invalid_recovered ]]; then [[ $owned_status -eq 0 ]]; else [[ $owned_status -ne 0 ]]; fi
-  if [[ $owned_case == process_failed ]]; then [[ $owned_status -eq 7 ]]; fi
-  if [[ $owned_case == success || $owned_case == process_failed || $owned_case == recovered || $owned_case == invalid_recovered ]]; then
+  if [[ $owned_case == success || $owned_case == invalid_recovered || $owned_case == id_absent ]]; then [[ $owned_status -eq 0 ]]; else [[ $owned_status -ne 0 ]]; fi
+  if [[ $owned_case == process_failed || $owned_case == id_absent_failed ]]; then [[ $owned_status -eq 7 ]]; fi
+  if [[ $owned_case == missing ]]; then [[ $owned_status -eq 23 ]]; fi
+  if [[ $owned_case == success || $owned_case == process_failed || $owned_case == recovered || $owned_case == invalid_recovered || $owned_case == id_absent* ]]; then
     [[ -z $(find "$artifact_root" -mindepth 1 -print -quit) ]]
-    grep -Fq 'rm --force aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' "$temporary_directory/$owned_case-calls"
+    if [[ $owned_case == id_absent* ]]; then
+      ! grep -Fq 'rm --force' "$temporary_directory/$owned_case-calls"
+      grep -Fq 'ps --all --quiet --no-trunc --filter' "$temporary_directory/$owned_case-calls"
+    else
+      grep -Fq 'rm --force aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' "$temporary_directory/$owned_case-calls"
+    fi
   else
     [[ -n $(find "$artifact_root" -name container.name -print -quit) ]]
     grep -Fq 'One-off container cleanup is unconfirmed; receipt retained at' "$temporary_directory/$owned_case-output"
-    if [[ $owned_case == wrong_owner || $owned_case == wrong_cid_owner || $owned_case == invalid_cid ]]; then
+    if [[ $owned_case == wrong_owner || $owned_case == wrong_cid_owner || $owned_case == invalid_cid || $owned_case == missing* || $owned_case == id_* ]]; then
       ! grep -Fq 'rm --force' "$temporary_directory/$owned_case-calls"
     fi
   fi
@@ -107,13 +114,14 @@ for owned_case in success process_failed recovered missing wrong_owner rm_failur
   owned_status=$?
   set -e
   if [[ $owned_case == success ]]; then [[ $owned_status -eq 0 ]]; else [[ $owned_status -ne 0 ]]; fi
+  if [[ $owned_case == missing ]]; then [[ $owned_status -eq 23 ]]; fi
   if [[ $owned_case == success || $owned_case == process_failed || $owned_case == recovered ]]; then
     [[ -z $(find "$artifact_root" -mindepth 1 -print -quit) ]]
     grep -Fq 'rm --force aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' "$temporary_directory/compose-$owned_case-calls"
   else
     [[ -n $(find "$artifact_root" -name container.name -print -quit) ]]
     grep -Fq 'One-off container cleanup is unconfirmed; receipt retained at' "$temporary_directory/compose-$owned_case-output"
-    if [[ $owned_case == wrong_owner ]]; then ! grep -Fq 'rm --force' "$temporary_directory/compose-$owned_case-calls"; fi
+    if [[ $owned_case == wrong_owner || $owned_case == missing* ]]; then ! grep -Fq 'rm --force' "$temporary_directory/compose-$owned_case-calls"; fi
   fi
 done
 

@@ -606,3 +606,25 @@ inputs, independent objects, cached staged-work protection, index/foreign-path
 refusal, source mounting, retry and retained failure evidence. The ordinary
 initialized no-op remains. Ruffer was applied to the implementation and fixture.
 No API pin or client artifact is changed in the operator checkout.
+
+Retirement correction: acknowledged IDs and uncertain creates differ
+--------------------------------------------------------------------
+The peer's real preparation refusal exposed retained one-off state when network
+creation failed before a container existed. A prototype used an empty name
+inventory after failed inspection to release that state. Native missing-image
+and automatic-removal probes behaved as expected, but the adversarial review
+rejected the generic name rule: a failed client without an acknowledged ID may
+leave an in-flight create. A snapshot cannot establish that such a request has
+finished. The prototype was never committed; the original unknown-create receipt
+is still preserved. No stderr classification or guessed cleanup is introduced.
+
+Keep the narrow valid improvement for acknowledged immutable container IDs.
+If inspect no longer finds that ID, a successful empty ID inventory proves that
+object is absent. Query failure or a remaining object retains the receipt, and
+ownership validation still precedes any deletion. Share the ID absence predicate
+with the existing post-removal check. The fixture covers successful and failed
+process results, acknowledged absence, unavailable inventory, remaining objects,
+foreign markers and signals while preserving the original status. Its ordinary
+no-ID missing case continues to retain evidence. Native automatic removal with
+an acknowledged ID also succeeds with an empty receipt directory. The separate
+caller/build-stage repair addresses the actual network-creation failure.

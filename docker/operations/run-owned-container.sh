@@ -14,6 +14,12 @@ fi
 receipt_dir=; cidfile=; container_name=; container_id=; attempted=0
 allocating=0; pending_signal=0
 
+# An acknowledged ID can retire; a missing name cannot close an uncertain create.
+container_id_is_absent() {
+  local container_ids
+  container_ids=$(docker ps --all --quiet --no-trunc --filter "id=$1") && [[ -z $container_ids ]]
+}
+
 cleanup() {
   status=$?
   cleanup_status=0
@@ -37,13 +43,13 @@ cleanup() {
   fi
   if [[ -n $container_id ]]; then
     if ! inspected=$(docker container inspect --format '{{.Id}} {{index .Config.Labels "io.github.numpde.nmr-gui.oneshot"}}' "$container_id" 2>/dev/null); then
-      cleanup_status=2
+      if ! container_id_is_absent "$container_id"; then cleanup_status=2; fi
     elif ! read -r inspected_id inspected_owner inspected_extra <<< "$inspected" || \
         [[ $inspected_id != "$container_id" || $inspected_owner != "$container_name" || -n ${inspected_extra:-} ]]; then
       cleanup_status=2
     elif ! docker rm --force "$container_id" >/dev/null; then
       cleanup_status=2
-    elif ! remaining=$(docker ps --all --quiet --no-trunc --filter "id=$container_id") || [[ -n $remaining ]]; then
+    elif ! container_id_is_absent "$container_id"; then
       cleanup_status=2
     fi
   fi
