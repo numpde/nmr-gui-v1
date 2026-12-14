@@ -550,3 +550,23 @@ changed Python files, and independent exact-diff review confirms the boundary
 and its limited claim. No production behavior, dependency or recovery state is
 added. The first local probe placed the signal before completion and failed the
 new assertions; correct it to signal only after persisting owner completion.
+
+Next iteration: retain the selected context and native admission cause
+---------------------------------------------------------------------
+Docker context admission captured stderr, then replaced any nonzero result with
+the generic context-inspection failure. It also hid the cause when Docker could
+not start. This affected every maintained command before its child executed.
+The new behavioral cases fail on that implementation: neither the selected
+context nor the original cause reaches the operator.
+
+Specialize the existing single-caller helper as inspect_docker_context. It owns
+the one fixed inspect command, reports the selected context and native stderr,
+uses the actual exit status when stderr is empty, and preserves a spawn error.
+Keep ambiguity, socket, endpoint and context-retargeting rejection unchanged.
+The same child command must remain unexecuted on either failure and succeed
+after the cause is cleared. No error classifier, implicit retry, default engine
+or extra validation owner is introduced. Thirteen host admission cases pass
+after Ruffer, including cancellation, recursive Make and retargeting. The first
+sandboxed test attempt could not bind its private Unix sockets; rerunning with
+the normal host fixture permission exposed the three intended old-code failures.
+Those environmental failures are not counted as regression proof.

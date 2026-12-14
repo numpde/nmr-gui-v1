@@ -16,6 +16,10 @@ elif [ "$#" -eq 5 ] && [ "$1" = context ] && [ "$2" = inspect ] && \
   [ "$3" = "${FAKE_DOCKER_EXPECTED_CONTEXT:-${DOCKER_CONTEXT:-${FAKE_DOCKER_CONTEXT:-default}}}" ] && \
   [ "$4" = --format ] && [ "$5" = '{{(index .Endpoints "docker").Host}}' ]; then
   if [ -n "${FAKE_DOCKER_INSPECTED:-}" ]; then : > "$FAKE_DOCKER_INSPECTED"; fi
+  if [ "${FAKE_DOCKER_INSPECT_STATUS:-0}" != 0 ]; then
+    printf '%s' "${FAKE_DOCKER_INSPECT_ERROR:-}" >&2
+    exit "$FAKE_DOCKER_INSPECT_STATUS"
+  fi
   read_context_endpoint
 elif [ "$#" -eq 1 ] && [ "$1" = endpoint ]; then
   if [ -n "${DOCKER_HOST:-}" ]; then
