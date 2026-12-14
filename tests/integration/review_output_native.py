@@ -96,9 +96,9 @@ def assert_capture_identity(manifest_path: Path) -> None:
         assert hashlib.sha256(source_path.read_bytes()).hexdigest() == expected_hash, relative_path
 
 
-def communicate(process, seconds):
+def wait_for_exit(process, seconds):
     try:
-        return process.communicate(timeout=seconds)
+        return process.wait(timeout=seconds)
     except subprocess.TimeoutExpired:
         try:
             os.killpg(process.pid, signal.SIGTERM)
@@ -106,14 +106,14 @@ def communicate(process, seconds):
             pass
 
         try:
-            process.communicate(timeout=20)
+            process.wait(timeout=20)
         except subprocess.TimeoutExpired:
             try:
                 os.killpg(process.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
 
-            process.communicate(timeout=5)
+            process.wait(timeout=5)
 
         raise
 
@@ -141,8 +141,6 @@ def run_case(kind):
             cwd=ROOT,
             env=environment,
             start_new_session=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
             text=True,
         )
 
@@ -151,7 +149,7 @@ def run_case(kind):
 
             while not active('capture'):
                 if process.poll() is not None:
-                    raise AssertionError(f'Capture ended before {kind}: {process.communicate()}')
+                    raise AssertionError(f'Capture ended before {kind}: {process.returncode}')
 
                 if time.monotonic() >= until:
                     raise AssertionError(f'Capture did not start for {kind}')
@@ -188,10 +186,10 @@ def run_case(kind):
 
                 print(docker('exec', store, 'node', '-e', code), flush=True)
 
-            (output, error) = communicate(process, 90)
+            wait_for_exit(process, 90)
             status = process.returncode if process.returncode >= 0 else 128 - process.returncode
 
-            assert (status == 0) if kind == 'lost-reply' else (status != 0), (kind, output, error)
+            assert (status == 0) if kind == 'lost-reply' else (status != 0), kind
             settled()
 
             failed_seconds = time.monotonic() - started
@@ -201,18 +199,11 @@ def run_case(kind):
 
             retry_started = time.monotonic()
 
-            retry = subprocess.Popen(
-                COMMAND,
-                cwd=ROOT,
-                start_new_session=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True
-            )
+            retry = subprocess.Popen(COMMAND, cwd=ROOT, start_new_session=True, text=True)
 
-            (retry_output, retry_error) = communicate(retry, 90)
+            wait_for_exit(retry, 90)
 
-            assert retry.returncode == 0, (kind, retry_output, retry_error)
+            assert retry.returncode == 0, kind
             settled()
             assert not (STATE / 'failed').exists()
             assert_capture_identity(STATE / 'latest/welcome-capture.json')
@@ -242,10 +233,10 @@ def run_case(kind):
                 os.killpg(process.pid, signal.SIGTERM)
 
                 try:
-                    process.communicate(timeout=20)
+                    process.wait(timeout=20)
                 except subprocess.TimeoutExpired:
                     os.killpg(process.pid, signal.SIGKILL)
-                    process.communicate(timeout=5)
+                    process.wait(timeout=5)
 
 
 def killed_owner(operation):
@@ -276,8 +267,6 @@ def killed_owner(operation):
             cwd=ROOT,
             env=environment,
             start_new_session=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
             text=True,
         )
 
@@ -320,22 +309,15 @@ def killed_owner(operation):
             finally:
                 os.close(descriptor)
 
-            (stdout, stderr) = communicate(process, 20)
+            wait_for_exit(process, 20)
 
-            assert process.returncode != 0, (stdout, stderr)
+            assert process.returncode != 0, operation
 
-            retry = subprocess.Popen(
-                COMMAND,
-                cwd=ROOT,
-                start_new_session=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True
-            )
+            retry = subprocess.Popen(COMMAND, cwd=ROOT, start_new_session=True, text=True)
 
-            (stdout, stderr) = communicate(retry, 90)
+            wait_for_exit(retry, 90)
 
-            assert retry.returncode == 0, (stdout, stderr)
+            assert retry.returncode == 0, retry.args
             settled()
             pause.unlink(missing_ok=True)
 
@@ -363,7 +345,7 @@ def killed_owner(operation):
 
             if process.poll() is None:
                 os.killpg(process.pid, signal.SIGTERM)
-                communicate(process, 20)
+                wait_for_exit(process, 20)
 
 
 def public_client_lifetime(operation):
@@ -393,8 +375,6 @@ def public_client_lifetime(operation):
             cwd=ROOT,
             env=environment,
             start_new_session=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
             text=True,
         )
 
@@ -416,7 +396,7 @@ def public_client_lifetime(operation):
             finally:
                 os.close(descriptor)
 
-            communicate(first, 20)
+            wait_for_exit(first, 20)
             assert first.returncode != 0
 
             # Exercise the same native lease used by every public capture.
@@ -442,21 +422,14 @@ def public_client_lifetime(operation):
 
             assert probe.returncode == expected, (operation, probe.returncode, probe.stdout, probe.stderr)
 
-            retry = subprocess.Popen(
-                public,
-                cwd=ROOT,
-                start_new_session=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True
-            )
+            retry = subprocess.Popen(public, cwd=ROOT, start_new_session=True, text=True)
 
             if operation == 'compose-create':
                 pause.unlink()
 
-            (stdout, stderr) = communicate(retry, 90)
+            wait_for_exit(retry, 90)
 
-            assert retry.returncode == 0, (stdout, stderr)
+            assert retry.returncode == 0, retry.args
             settled()
             pause.unlink(missing_ok=True)
             deadline = time.monotonic() + 10
@@ -488,21 +461,14 @@ def public_client_lifetime(operation):
             for process in (first, retry):
                 if (process is not None) and (process.poll() is None):
                     os.killpg(process.pid, signal.SIGTERM)
-                    communicate(process, 20)
+                    wait_for_exit(process, 20)
 
             if not succeeded:
-                recovery = subprocess.Popen(
-                    public,
-                    cwd=ROOT,
-                    start_new_session=True,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    text=True
-                )
+                recovery = subprocess.Popen(public, cwd=ROOT, start_new_session=True, text=True)
 
-                (stdout, stderr) = communicate(recovery, 90)
+                wait_for_exit(recovery, 90)
 
-                assert recovery.returncode == 0, (stdout, stderr)
+                assert recovery.returncode == 0, recovery.args
 
 
 def concurrent_captures() -> None:
@@ -516,8 +482,6 @@ def concurrent_captures() -> None:
                 ['make', '--no-print-directory', f'ui-review/{capture_kind}'],
                 cwd=ROOT,
                 start_new_session=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
                 text=True,
             )
 
@@ -528,7 +492,7 @@ def concurrent_captures() -> None:
 
                 while not active('capture'):
                     if capture_process.poll() is not None:
-                        raise AssertionError(f'First capture ended before contention: {capture_process.communicate()}')
+                        raise AssertionError(f'First capture ended before contention: {capture_process.returncode}')
 
                     if time.monotonic() >= deadline:
                         raise AssertionError('First capture did not become active')
@@ -536,9 +500,9 @@ def concurrent_captures() -> None:
                     time.sleep(0.05)
 
         for capture_process in capture_processes:
-            (stdout, stderr) = communicate(capture_process, 150)
+            wait_for_exit(capture_process, 150)
 
-            assert capture_process.returncode == 0, (stdout, stderr)
+            assert capture_process.returncode == 0, capture_process.args
 
         settled()
         retained_files = []
@@ -579,7 +543,7 @@ def concurrent_captures() -> None:
         for capture_process in capture_processes:
             if capture_process.poll() is None:
                 os.killpg(capture_process.pid, signal.SIGTERM)
-                communicate(capture_process, 20)
+                wait_for_exit(capture_process, 20)
 
 
 if __name__ == '__main__':
@@ -597,6 +561,10 @@ if __name__ == '__main__':
         for operation in ('compose-create', 'start --attach'):
             public_client_lifetime(operation)
     else:
+        subprocess.run(COMMAND, cwd=ROOT, check=True)
+        settled()
+        assert_capture_identity(STATE / 'latest/welcome-capture.json')
+
         for kind in ('cancel', 'bytes', 'inodes', 'lost-reply'):
             run_case(kind)
 

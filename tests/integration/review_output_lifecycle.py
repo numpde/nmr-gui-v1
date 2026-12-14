@@ -352,6 +352,54 @@ class ReviewOutputLifecycleTests(unittest.TestCase):
         self.assertEqual(0, self.review().returncode)
         self.assert_settled()
 
+    def test_native_capture_progress_is_independent_of_child_output_volume(self):
+        spec = importlib.util.spec_from_file_location(
+            'native_review',
+            ROOT / 'tests/integration/review_output_native.py'
+        )
+
+        native = importlib.util.module_from_spec(spec)
+
+        spec.loader.exec_module(native)
+        (self.root / 'tmp').mkdir()
+        ready = self.root / 'ready'
+        attempted = self.root / 'attempted'
+
+        child = (
+            f'import sys,time; from pathlib import Path; '
+            f'attempted=Path({str(attempted)!r}); first=not attempted.exists(); attempted.touch(); '
+            f'sys.stdout.write("x"*(2*1024*1024)); sys.stdout.flush(); '
+            f'sys.stderr.write("x"*(2*1024*1024)); sys.stderr.flush(); '
+            f'Path({str(ready)!r}).touch(); '
+            f'time.sleep(30) if first else None'
+        )
+
+        launch = subprocess.Popen
+        clock = time.monotonic
+
+        def quiet_launch(*arguments, **options):
+            # Suppress inherited test output, preserving any explicit pipe request.
+            options.setdefault('stdout', subprocess.DEVNULL)
+
+            options.setdefault('stderr', subprocess.DEVNULL)
+
+            return launch(*arguments, **options)
+
+        with (
+            patch.multiple(
+                native,
+                ROOT=self.root,
+                STATE=self.root / 'state',
+                COMMAND=[sys.executable, '-I', '-B', '-c', child]
+            ),
+            patch.object(native, 'active', side_effect=lambda _service: 'fixture' if ready.exists() else ''),
+            patch.object(native, 'settled'),
+            patch.object(native, 'assert_capture_identity'),
+            patch.object(native.subprocess, 'Popen', side_effect=quiet_launch),
+            patch.object(native.time, 'monotonic', side_effect=lambda: clock() * 10),
+        ):
+            native.run_case('cancel')
+
     def test_transfer_rejects_unsafe_entries_and_declared_bounds_before_writing(self):
         state_spec = importlib.util.spec_from_file_location('local_state', ROOT / 'docker/operations/local_state.py')
         state = importlib.util.module_from_spec(state_spec)
