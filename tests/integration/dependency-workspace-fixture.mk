@@ -11,3 +11,9 @@ override define ASSERT_PROJECT_OWNERSHIP
 endef
 
 __npm-deps/update-package-lock: export PATH := $(FAKE_BIN):$(PATH)
+
+.PHONY: test-npm-deps-build
+test-npm-deps-build: private override DOCKER_COMPOSE := docker compose
+test-npm-deps-build: export PATH := $(FAKE_BIN):$(PATH)
+test-npm-deps-build:
+	@$(NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE)

@@ -124,7 +124,7 @@ tests/repo-checks: guard-reviewed-top-level runtime/compose/check api-contract/c
 	@tests/integration/test-molecule-reference-receipt.sh
 	@tests/integration/test-npm-deps-build-fingerprint.sh
 	@bash tests/integration/test-focused-test-selection.sh
-	@tests/integration/test-package-lock-update-workspace.sh
+	@tests/integration/test-dependency-workspaces.sh
 	@tests/integration/test-project-inspection-workspaces.sh
 	@bash tests/integration/test-owned-container-cleanup.sh
 	@bash tests/integration/test-web-smoke-cleanup.sh

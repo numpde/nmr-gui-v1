@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
-fixture="$repo_root/tests/integration/package-lock-update-workspace-fixture.mk"
+fixture="$repo_root/tests/integration/dependency-workspace-fixture.mk"
 temporary_directory=$(mktemp -d)
 trap '/bin/rm -rf "$temporary_directory"' EXIT
 
@@ -70,6 +70,10 @@ if [[ -n ${FAKE_RUN_MARKER:-} && -f $FAKE_RUN_MARKER ]]; then after_run=1; fi
 case "$*" in
   *'run --build --rm npm-deps-update-package-lock'*)
     if [[ -n ${FAKE_RUN_MARKER:-} ]]; then touch "$FAKE_RUN_MARKER"; fi
+    if [[ ${FAKE_REMAINDER:-} == helper ]]; then
+      mkdir "$TMPDIR/unresolved-oneoff"
+      printf '%s\n' unconfirmed-container > "$TMPDIR/unresolved-oneoff/container.name"
+    fi
     exit "${FAKE_RUN_STATUS:-0}" ;;
   *'down --remove-orphans'*)
     if [[ ${FAKE_DOWN_STATUS:-0} != 0 ]]; then printf '%s\n' 'Fixture Compose down request failed.' >&2; fi
@@ -117,7 +121,7 @@ for run_status in 23 130 143; do
   ! grep -Fq 'workspace retained' "$temporary_directory/retired-$run_status-output"
 done
 
-for remainder in container network volume unavailable down-failed admission-failed; do
+for remainder in container network volume unavailable helper down-failed admission-failed; do
   artifact_root="$temporary_directory/$remainder-artifacts"
   mkdir "$artifact_root"
   down_status=0
@@ -145,6 +149,9 @@ for remainder in container network volume unavailable down-failed admission-fail
     [[ -d "$artifact_root/workspace" ]]
     grep -Fq "Package-lock workspace retained because teardown is unconfirmed: $artifact_root/workspace" \
       "$temporary_directory/$remainder-output"
+    if [[ $remainder == helper ]]; then
+      [[ -f "$artifact_root/workspace/oneoffs/unresolved-oneoff/container.name" ]]
+    fi
   fi
   if [[ $remainder == admission-failed ]]; then
     ! grep -Fq 'down --remove-orphans' "$temporary_directory/$remainder-docker"
@@ -187,3 +194,73 @@ set -e
 ! grep -Fq 'down --remove-orphans' "$temporary_directory/foreign-docker"
 [[ -d "$temporary_directory/foreign-artifacts/workspace" ]]
 grep -Fq 'Package-lock workspace retained because teardown is unconfirmed' "$temporary_directory/foreign-output"
+
+builder_bin="$temporary_directory/builder-bin"
+mkdir "$builder_bin"
+cat >"$builder_bin/mktemp" <<'EOF'
+#!/usr/bin/env bash
+set -eu
+if [[ ${1:-} == -d ]]; then
+  mkdir "$BUILDER_ARTIFACTS/workspace"
+  printf '%s\n' "$BUILDER_ARTIFACTS/workspace"
+else
+  exec /usr/bin/mktemp "$@"
+fi
+EOF
+cat >"$builder_bin/docker" <<'EOF'
+#!/usr/bin/env bash
+set -eu
+printf '%s\n' "$*" >> "$BUILDER_CALLS"
+case "$*" in
+  *' build npm-deps-egress-proxy')
+    if [[ $BUILDER_CASE == proxy-build-failed ]]; then exit 23; fi ;;
+  *' up '*'npm-deps-egress-proxy')
+    if [[ $BUILDER_CASE == proxy-start-failed ]]; then exit 23; fi ;;
+  *' run '*'npm-deps-stage-node-modules')
+    if [[ $BUILDER_CASE == proxy-build-failed || $BUILDER_CASE == proxy-start-failed || $BUILDER_CASE == stage-failed ]]; then exit 23; fi
+    if [[ $BUILDER_CASE == stage-unknown ]]; then
+      mkdir "$TMPDIR/unresolved-oneoff"
+      printf '%s\n' 'unconfirmed-container' > "$TMPDIR/unresolved-oneoff/container.name"
+      exit 23
+    fi
+    mkdir "$NPM_DEPS_BUILD_CONTEXT/node_modules" ;;
+  *' build npm-deps') exit 23 ;;
+  *' down --remove-orphans'|'ps --all '*|'network ls '*|'volume ls '*|'image ls '*) ;;
+  *) printf 'Unexpected builder Docker command: %s\n' "$*" >&2; exit 2 ;;
+esac
+EOF
+chmod +x "$builder_bin/mktemp" "$builder_bin/docker"
+for builder_case in proxy-build-failed proxy-start-failed stage-failed stage-unknown candidate-build-failed; do
+  builder_artifacts="$temporary_directory/$builder_case-artifacts"
+  builder_calls="$temporary_directory/$builder_case-calls"
+  mkdir "$builder_artifacts"
+  set +e
+  TMPDIR="$builder_artifacts" BUILDER_CASE="$builder_case" BUILDER_ARTIFACTS="$builder_artifacts" BUILDER_CALLS="$builder_calls" \
+    make --no-print-directory -f "$fixture" REPO_ROOT="$repo_root" \
+      FAKE_BIN="$builder_bin" test-npm-deps-build >"$temporary_directory/$builder_case-output" 2>&1
+  builder_status=$?
+  set -e
+  [[ $builder_status -ne 0 ]]
+  grep -Fq 'Error 23' "$temporary_directory/$builder_case-output"
+  grep -Fq ' build npm-deps-egress-proxy' "$builder_calls"
+  if [[ $builder_case == proxy-build-failed ]]; then
+    ! grep -Fq ' up ' "$builder_calls"
+  else
+    grep -Fq ' up --detach --wait --no-build --pull never npm-deps-egress-proxy' "$builder_calls"
+    grep -Fq ' down --remove-orphans' "$builder_calls"
+  fi
+  if [[ $builder_case == proxy-build-failed || $builder_case == proxy-start-failed ]]; then
+    ! grep -Fq ' run ' "$builder_calls"
+  else
+    grep -Fq ' run --no-deps --rm npm-deps-stage-node-modules' "$builder_calls"
+  fi
+  if [[ $builder_case == proxy-start-failed || $builder_case == stage-failed ]]; then
+    [[ -z $(find "$builder_artifacts" -mindepth 1 -print -quit) ]]
+  else
+    [[ -d "$builder_artifacts/workspace" ]]
+    grep -Fq 'Dependency build workspace retained' "$temporary_directory/$builder_case-output"
+    if [[ $builder_case == stage-unknown ]]; then
+      [[ -f "$builder_artifacts/workspace/oneoffs/unresolved-oneoff/container.name" ]]
+    fi
+  fi
+done

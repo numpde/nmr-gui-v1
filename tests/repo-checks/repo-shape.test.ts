@@ -427,6 +427,13 @@ function makeDefineBody(makefile: string, name: string): string {
   return bodies[0] ?? "";
 }
 
+function composeServiceCallIndex(recipe: string, command: "run" | "build", service: string): number {
+  for (const call of recipe.matchAll(new RegExp(`\\b${command}\\b[^;]*`, "g"))) {
+    if (call[0].split(/\s+/).includes(service)) return call.index;
+  }
+  throw new Error(`Compose ${command} does not invoke ${service}.`);
+}
+
 const dockerContextBoundaries = [
   "RUN_BOUNDED_INTEGRATION",
   "RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK"
@@ -1498,7 +1505,7 @@ describe("repository shape", () => {
     expect(npmDepsBuild).toContain(
       '"$$snapshot_root/$(NPM_DEPS_IMAGE_PUBLISHER)"'
     );
-    const imageBuildIndex = npmDepsBuild.indexOf("build npm-deps");
+    const imageBuildIndex = composeServiceCallIndex(npmDepsBuild, "build", "npm-deps");
     const publisherInvocationIndex = npmDepsBuild.lastIndexOf(
       '"$$snapshot_root/$(NPM_DEPS_IMAGE_PUBLISHER)"'
     );
@@ -1523,9 +1530,7 @@ describe("repository shape", () => {
     const captureInputIndex = lockfileUpdate.indexOf(
       'package_before="$$(git hash-object app/package.json)"'
     );
-    const refreshIndex = lockfileUpdate.indexOf(
-      "$(NPM_DEPS_UPDATE_COMPOSE) run --build --rm npm-deps-update-package-lock"
-    );
+    const refreshIndex = composeServiceCallIndex(lockfileUpdate, "run", "npm-deps-update-package-lock");
     const currentInputIndex = lockfileUpdate.indexOf(
       'package_current="$$(git hash-object app/package.json)"'
     );
@@ -1745,20 +1750,21 @@ describe("repository shape", () => {
   it("maps host-owned output identities before starting writers", () => {
     const makefile = readMakefile();
     const lanes: Array<[string, string, string]> = [
-      ["__npm-deps/update-package-lock", "$$output_dir", "run --build --rm npm-deps-update-package-lock"],
-      ["_api-contract/generate", "$(CURDIR)/app/src/generated/nmr-api", "run --rm --no-deps api-contract-generate"],
-      ["_tests/depiction-references/update", "$(CURDIR)/tests/e2e/fixtures/molecule-structure/references", "run --rm --no-deps browser-reference-update"]
+      ["__npm-deps/update-package-lock", "$$output_dir", "npm-deps-update-package-lock"],
+      ["_api-contract/generate", "$(CURDIR)/app/src/generated/nmr-api", "api-contract-generate"],
+      ["_tests/depiction-references/update", "$(CURDIR)/tests/e2e/fixtures/molecule-structure/references", "browser-reference-update"]
     ];
     for (const [target, output, writer] of lanes) {
       const recipe = makeRecipeLinesForTarget(makefile, target).join("\n");
       const selection = recipe.indexOf(`$(call SELECT_HOST_OUTPUT_IDENTITY,${output})`);
       expect(selection, target).toBeGreaterThanOrEqual(0);
       expect(recipe.indexOf(`LOCAL_UID="$$container_uid" LOCAL_GID="$$container_gid"`, selection), target).toBeGreaterThan(selection);
-      expect(recipe.indexOf(writer, selection), target).toBeGreaterThan(selection);
+      expect(composeServiceCallIndex(recipe, "run", writer), target).toBeGreaterThan(selection);
     }
     const staging = makeDefineBody(makefile, "NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE");
-    expect(staging.indexOf("$(call SELECT_HOST_OUTPUT_IDENTITY,$$build_context)"))
-      .toBeLessThan(staging.indexOf("run --build --rm npm-deps-stage-node-modules"));
+    const stagingIdentity = staging.indexOf("$(call SELECT_HOST_OUTPUT_IDENTITY,$$build_context)");
+    expect(stagingIdentity).toBeGreaterThanOrEqual(0);
+    expect(stagingIdentity).toBeLessThan(composeServiceCallIndex(staging, "run", "npm-deps-stage-node-modules"));
     expect(makeDefineBody(makefile, "NPM_DEPS_BUILD_COMPOSE_ENV"))
       .toContain('LOCAL_UID="$$container_uid" LOCAL_GID="$$container_gid"');
   });
@@ -2420,8 +2426,8 @@ describe("repository shape", () => {
     const dockerfileCapture = npmBuildRecipe.indexOf(
       'cp "$$snapshot_root/docker/containers/npm-deps/Dockerfile" "$$build_context/Dockerfile"'
     );
-    expect(dockerfileCapture).toBeGreaterThan(npmBuildRecipe.indexOf("run --build --rm npm-deps-stage-node-modules"));
-    expect(dockerfileCapture).toBeLessThan(npmBuildRecipe.indexOf("build npm-deps;"));
+    expect(dockerfileCapture).toBeGreaterThan(composeServiceCallIndex(npmBuildRecipe, "run", "npm-deps-stage-node-modules"));
+    expect(dockerfileCapture).toBeLessThan(composeServiceCallIndex(npmBuildRecipe, "build", "npm-deps"));
     expect(npmBuildRecipe).toMatch(
       /NPM_DEPS_SNAPSHOT_COMPOSE\) down --remove-orphans[^\n]*then workspace_retired=0/
     );

@@ -628,3 +628,56 @@ foreign markers and signals while preserving the original status. Its ordinary
 no-ID missing case continues to retain evidence. Native automatic removal with
 an acknowledged ID also succeeds with an empty receipt directory. The separate
 caller/build-stage repair addresses the actual network-creation failure.
+
+Separate proxy readiness from build and one-off retirement
+---------------------------------------------------------
+The real failure combined proxy build, network creation and npm execution in a
+single run --build call. A network refusal therefore left build_uncertain set
+even after the build had finished, while a no-ID receipt correctly retained an
+uncertain create. Split at the existing owners: build the proxy, start only that
+proxy with its existing healthcheck and --no-build --pull never, then run the npm
+client with --no-deps on the established networks. The final npm image build
+retains its separate BuildKit guard. No parsing of Docker error text is needed.
+
+Keep unresolved one-off receipts inside each private dependency workspace and
+consult that owner before releasing inputs. Both the image builder and lockfile
+updater now preserve inputs when a receipt remains or its inventory cannot be
+read, even if the ordinary project inventory is empty. The updater's proxy build
+context is outside its private input/output directory, so its existing combined
+run --build does not introduce the same private BuildKit borrower. This does not
+reintroduce a guessed writer flag or override the one-off owner. No new registry,
+recovery command, cache or global temporary-directory sweep is added.
+
+Broaden the existing workspace fixture name to cover dependency workspaces.
+Its real-recipe controlled leaf cases distinguish proxy build/start, known and
+unknown npm execution, final image build, project resources and helper receipts.
+Known retired failures release inputs while preserving the primary failure.
+BuildKit uncertainty, unresolved one-offs and unknown inventory retain them.
+The old combined implementation fails the new phase assertion; the split passes.
+Reviewed logs record the test invocation, source hashes and actual exit status.
+The fixture asserts Docker argv against its private per-case records, then
+releases those records. Do not claim the retained test receipt contains engine
+argv or treat a silent empty transcript as independently inspectable evidence.
+
+The source audit found no blocker. The proxy already has a bounded Docker
+healthcheck and the previous dependency startup waited on that same healthcheck.
+Keep it as the readiness authority rather than introducing another timeout
+setting or changing its budget. No new claim is made that an unresponsive Docker
+daemon cannot stall its client. The parent operation retains cancellation and
+project cleanup ownership; detached application runtimes gain no rollback.
+
+Intermediate blind assessment at 4269c1d3, before this source/phase work and before
+its broad gate completed: criteria 2/4/5/6 scored 8/8/8/7.5, and operator criteria
+were unassessed pending stabilization. The broad repository/host gate later exits
+zero. Preserve these assessments and seek fresh evidence for the changed source;
+do not promote the ratings merely because a local repair passed.
+
+The first integrated gate passes 190 repository cases but fails one source-policy
+check that hardcodes the old run --build spelling. Preserve its actual obligation:
+map host output identity before launching a writer. Match Compose service calls
+independently of optional flags, reject a missing call rather than compare a -1
+index, and match complete service tokens so the proxy build cannot masquerade
+as the final npm image build. Widen the same helper to nearby publication/capture
+ordering checks and require the staging identity selection to exist. The first
+repair passes all 191 repository cases, 118 policy cases and seven host-tool
+cases; the general service-token refinement is undergoing its focused rerun.

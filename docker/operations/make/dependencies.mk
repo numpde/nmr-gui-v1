@@ -37,7 +37,7 @@ __npm-deps/update-package-lock:
 	if [ -f app/package-lock.json ]; then \
 		lock_before="$$(git hash-object app/package-lock.json)"; \
 	fi; \
-	work_dir=; input_dir=; output_dir=; \
+	work_dir=; input_dir=; output_dir=; oneoff_receipts=; \
 	publish_tmp=; \
 	compose_started=0; \
 	cleanup() { \
@@ -55,6 +55,7 @@ __npm-deps/update-package-lock:
 				$(NPM_DEPS_UPDATE_COMPOSE) down --remove-orphans >/dev/null; then cleanup_status=2; fi; \
 			if ! ( $(call ASSERT_PROJECT_RETIRED,,$(NPM_DEPS_UPDATE_PROJECT)) ); then workspace_retired=0; fi; \
 		fi; \
+		if [ -n "$$oneoff_receipts" ] && { ! outstanding_receipt="$$(find "$$oneoff_receipts" -mindepth 1 -print -quit)" || [ -n "$$outstanding_receipt" ]; }; then workspace_retired=0; fi; \
 		if [ -n "$$publish_tmp" ] && ! rm -f "$$publish_tmp"; then \
 			printf '%s\n' "Package-lock publication file cleanup failed: $$publish_tmp" >&2 || true; cleanup_status=2; \
 		fi; \
@@ -74,7 +75,8 @@ __npm-deps/update-package-lock:
 	$(call ALLOCATE_OWNED_TEMP,work_dir,-d); \
 	input_dir="$$work_dir/input"; \
 	output_dir="$$work_dir/output"; \
-	mkdir "$$input_dir" "$$output_dir"; \
+	oneoff_receipts="$$work_dir/oneoffs"; \
+	mkdir "$$input_dir" "$$output_dir" "$$oneoff_receipts"; \
 	cp app/package.json "$$input_dir/package.json"; \
 	if [ -f app/package-lock.json ]; then \
 		cp app/package-lock.json "$$input_dir/package-lock.json"; \
@@ -82,7 +84,7 @@ __npm-deps/update-package-lock:
 	$(call SELECT_HOST_OUTPUT_IDENTITY,$$output_dir); \
 	$(call ASSERT_PROJECT_RETIRED,,$(NPM_DEPS_UPDATE_PROJECT)); \
 	compose_started=1; \
-	$(RUNTIME_OWNER_ENV) LOCAL_UID="$$container_uid" LOCAL_GID="$$container_gid" \
+	TMPDIR="$$oneoff_receipts" $(RUNTIME_OWNER_ENV) LOCAL_UID="$$container_uid" LOCAL_GID="$$container_gid" \
 		$(DOCKER_BASE_IMAGE_ENV) \
 		$(FINAL_IMAGE_ENV) \
 		NPM_DEPS_INPUT_DIR="$$input_dir" \
@@ -127,6 +129,7 @@ define NPM_DEPS_SNAPSHOT_COMPOSE
 		-f "$$snapshot_root/docker/compose/npm-deps.build-from-package-lock.yml"
 endef
 
+# BuildKit sessions and unresolved one-offs independently retain these inputs.
 define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 	test -f app/package-lock.json || { \
 		printf '%s\n' \
@@ -137,6 +140,7 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 	snapshot_root=; \
 	input_dir=; \
 	build_context=; \
+	oneoff_receipts=; \
 	candidate_image=; \
 	candidate_id=; \
 	admitted_fingerprint=; \
@@ -170,6 +174,7 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 		fi; \
 		if [ "$$build_uncertain" -eq 1 ]; then workspace_retired=0; fi; \
 		if [ "$$candidate_unidentified" -eq 1 ]; then workspace_retired=0; fi; \
+		if [ -n "$$oneoff_receipts" ] && { ! outstanding_receipt="$$(find "$$oneoff_receipts" -mindepth 1 -print -quit)" || [ -n "$$outstanding_receipt" ]; }; then workspace_retired=0; fi; \
 		if [ "$$workspace_retired" -eq 0 ]; then \
 			printf '%s\n' "Dependency build workspace retained because teardown is unconfirmed: $$work_dir" >&2; cleanup_status=2; \
 		elif [ -n "$$work_dir" ] && ! rm -rf "$$work_dir"; then cleanup_status=2; fi; \
@@ -192,7 +197,9 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 	snapshot_root="$$work_dir/source"; \
 	input_dir="$$snapshot_root/app"; \
 	build_context="$$work_dir/build_context"; \
+	oneoff_receipts="$$work_dir/oneoffs"; \
 	mkdir -p \
+		"$$oneoff_receipts" \
 		"$$build_context" \
 		"$$snapshot_root/docker/containers/https-egress-proxy"; \
 	$(call SELECT_HOST_OUTPUT_IDENTITY,$$build_context); \
@@ -221,10 +228,15 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 		printf '%s\n' "Dependency image candidate already exists: $$candidate_image." >&2; exit 2; \
 	fi; \
 	printf '%s\n' "$$candidate_image" >"$$work_dir/candidate-image.txt"; \
-	compose_started=1; build_uncertain=1; \
+	build_uncertain=1; \
 	$(NPM_DEPS_BUILD_COMPOSE_ENV) \
-		$(NPM_DEPS_SNAPSHOT_COMPOSE) run --build --rm npm-deps-stage-node-modules; \
+		$(NPM_DEPS_SNAPSHOT_COMPOSE) build npm-deps-egress-proxy; \
 	build_uncertain=0; \
+	compose_started=1; \
+	$(NPM_DEPS_BUILD_COMPOSE_ENV) \
+		$(NPM_DEPS_SNAPSHOT_COMPOSE) up --detach --wait --no-build --pull never npm-deps-egress-proxy; \
+	TMPDIR="$$oneoff_receipts" $(NPM_DEPS_BUILD_COMPOSE_ENV) \
+		$(NPM_DEPS_SNAPSHOT_COMPOSE) run --no-deps --rm npm-deps-stage-node-modules; \
 	test -d "$$build_context/node_modules"; \
 	cp "$$snapshot_root/docker/containers/npm-deps/Dockerfile" "$$build_context/Dockerfile"; \
 	build_uncertain=1; candidate_unidentified=1; \
