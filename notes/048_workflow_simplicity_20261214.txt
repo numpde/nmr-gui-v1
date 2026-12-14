@@ -292,3 +292,8 @@ pool, select a route, expose internal API tooling or add another preparation
 alias. This is documentation only; no runtime behavior or authority changes.
 Independent review traced every command to its public target and verified the
 Nginx guard and explicit API acquisition choices. No new tests for prose.
+The panel's focused follow-up identified repeated Docker-context selection in
+the examples. Select the existing DOCKER_CONTEXT once for the shell, as CI
+already does, and let commands inherit it. No second variable or context default.
+Both public GUI/API owners support this input; native environment-selected GUI
+preparation passes. Source/revision inputs remain explicit Make assignments.

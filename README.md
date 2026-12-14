@@ -11,13 +11,15 @@ plugin. Builds and JavaScript tooling run through the repository containers.
 Host tools load their verified dependency into process memory before running.
 Docker owns capture processes and their temporary storage.
 
-Select a local Docker context, initialize the pinned API source, and prepare the
-shared local-development dependencies before starting Vite:
+Select the local Docker context once for this shell, initialize the pinned API
+source, and prepare the shared local-development dependencies before starting
+Vite:
 
 ```sh
+export DOCKER_CONTEXT=my-context
 git submodule update --init -- upstream/nmr-api
-make integration/dev-local/prepare DOCKER_CONTEXT=my-context
-make dev/solo/up DOCKER_CONTEXT=my-context NMR_API_ORIGIN=https://api.example.test
+make integration/dev-local/prepare
+make dev/solo/up NMR_API_ORIGIN=https://api.example.test
 ```
 
 The `dev-local/prepare` hook supplies the host tools and cached Vite dependencies
@@ -28,9 +30,9 @@ The API preparation command asks for its acquisition route and shared dependency
 cache:
 
 ```sh
-make integration/web/prepare DOCKER_CONTEXT=my-context
-make -C upstream/nmr-api integration/fixture/prepare DOCKER_CONTEXT=my-context
-make dev/api DOCKER_CONTEXT=my-context
+make integration/web/prepare
+make -C upstream/nmr-api integration/fixture/prepare
+make dev/api
 ```
 
 This starts API services and a TLS gateway on `https://nmr.localhost:8443`.
@@ -103,8 +105,8 @@ Select the same root with a Make command-line assignment for generation and
 subsequent checks/builds:
 
 ```sh
-make api-contract/generate DOCKER_CONTEXT=my-context API_CONTRACT_ROOT=/path/to/contracts
-make tests DOCKER_CONTEXT=my-context API_CONTRACT_ROOT=/path/to/contracts
+make api-contract/generate API_CONTRACT_ROOT=/path/to/contracts
+make tests API_CONTRACT_ROOT=/path/to/contracts
 ```
 
 The GUI commits the generated client in `app/src/generated/nmr-api/`, without
@@ -119,7 +121,7 @@ Prepare an API adoption from a clean local API checkout with its exact commit:
 
 ```sh
 api_revision=$(git -C ../nmr-api-v1 rev-parse HEAD)
-make api-source/update DOCKER_CONTEXT=my-context \
+make api-source/update \
   NMR_API_REPO=../nmr-api-v1 CANDIDATE_API_REVISION="$api_revision"
 ```
 
@@ -161,16 +163,16 @@ Source ownership, repository layout and build-artifact policy belong in
 `tests/repo-checks`, alongside fixtures that test those policy detectors.
 
 ```sh
-make tests DOCKER_CONTEXT=my-context
-make web/test/runtime DOCKER_CONTEXT=my-context
-make tests/browser DOCKER_CONTEXT=my-context
+make tests
+make web/test/runtime
+make tests/browser
 ```
 
 When both browser test images are already built on the same engine, compare
 their shared layers:
 
 ```sh
-make tests/images/shared-browser-layers DOCKER_CONTEXT=my-context
+make tests/images/shared-browser-layers
 ```
 
 This read-only check requires the first four filesystem layers (OS, Node,
@@ -183,7 +185,7 @@ separately from `make tests`, which does not require a built API browser image.
 Select individual unit test files through the same container lane:
 
 ```sh
-make tests/unit DOCKER_CONTEXT=my-context \
+make tests/unit \
   TEST_FILES='tests/unit/normative/column-filter.test.tsx tests/unit/normative/workspace.test.tsx'
 ```
 
@@ -205,7 +207,7 @@ Render the actual welcome in isolated headless Chromium without a running stack
 or shared browser session:
 
 ```sh
-make ui-review/welcome DOCKER_CONTEXT=my-context
+make ui-review/welcome
 ```
 
 The command prints its output directory under `tmp/ui-review/welcome/latest`.
@@ -218,7 +220,7 @@ Compare job-card reference treatments using production components and synthetic
 fixtures in the same isolated renderer:
 
 ```sh
-make ui-review/references DOCKER_CONTEXT=my-context
+make ui-review/references
 ```
 
 Reference captures go under `<UI_REVIEW_NAME>/` in
@@ -238,7 +240,7 @@ Existing destinations are preserved and refused. Exports remain outside
 automatic retention. Existing tracked captures under `ui-review/` also remain
 retained records.
 
-Run `make tests/review-output DOCKER_CONTEXT=my-context` to verify actual
+Run `make tests/review-output` to verify actual
 capture cancellation, output byte and inode exhaustion, and a lost teardown
 reply. Each case checks ordinary-command recovery and absence of retained
 containers or volumes. Routine CI runs this isolated lane as well as the
