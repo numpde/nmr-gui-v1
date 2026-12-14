@@ -166,3 +166,24 @@ file reformat. Independent exact-diff review finds no change to image ownership,
 freshness, duplicate-key rejection, removal or incomplete-cleanup reporting.
 The maintained gate passes 61 selected repository cases, all 117 Python policy
 cases and its host/Compose preflights with the original runtime limits.
+
+Slice 6: one project-inspection workspace lifecycle
+---------------------------------------------------
+Project ownership, integration admission and integration status each carried
+the same workspace allocation, EXIT cleanup, signal masking and primary-status
+preservation body. Move that exact body into the existing host-policy owner.
+The helper fixes the workspace variable and accepts only the caller's existing
+cleanup diagnostic. Keep each caller's inspection and admission rules separate.
+Keep other resource lifecycles separate rather than generalizing this helper.
+
+Before/after: 26 production lines and two duplicate cleanup bodies are removed.
+The allocation-window signal fixture now invokes this actual shared lifecycle
+instead of carrying its own reduced imitation, deleting six test lines too.
+No new process, dependency, setting, persistent state or operator command.
+The maintained shell fixture passes failed inspections for all three callers,
+cleanup failure after a successful or failed admission, partial teardown,
+absence-proof refusals and both SIGINT/SIGTERM during directory allocation.
+The full maintained gate passes 61 selected repository cases, 117 Python policy
+cases and host/Compose preflights after extraction.
+Independent exact-diff review confirms the same-shell Make expansion, original
+diagnostics, signal results and primary-failure precedence are preserved.

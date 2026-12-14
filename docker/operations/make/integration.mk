@@ -51,22 +51,7 @@ endef
 
 define CHECK_INTEGRATION_ADMISSION
 	@$(MAKE) --no-print-directory "guard-project-ownership/$(1)"; \
-	inspection_directory=; \
-	cleanup() { \
-		status="$$?"; \
-		cleanup_status=0; \
-		trap - EXIT; \
-		trap '' INT TERM; \
-		if [ -n "$$inspection_directory" ]; then rm -rf -- "$$inspection_directory" || cleanup_status="$$?"; fi; \
-		if [ "$$cleanup_status" -ne 0 ]; then \
-			printf '%s\n' 'Integration admission inspection cleanup failed.' >&2 || true; \
-			if [ "$$status" -eq 0 ]; then status="$$cleanup_status"; fi; \
-		fi; \
-		exit "$$status"; \
-	}; \
-	trap cleanup EXIT; \
-	$(ARM_TEMP_ALLOCATION_SIGNALS); \
-	$(call ALLOCATE_OWNED_TEMP,inspection_directory,-d); \
+	$(call INIT_PROJECT_INSPECTION_WORKSPACE,Integration admission inspection cleanup failed.); \
 	config_file="$$inspection_directory/compose.json"; \
 	$(FINAL_IMAGE_ENV) $(2) config --format json >"$$config_file"; \
 	python3 $(INTEGRATION_STATE_CHECKER) admit \
@@ -80,22 +65,7 @@ define CHECK_INTEGRATION_ADMISSION
 endef
 
 define CHECK_INTEGRATION_STATUS
-	@inspection_directory=; \
-	cleanup() { \
-		status="$$?"; \
-		cleanup_status=0; \
-		trap - EXIT; \
-		trap '' INT TERM; \
-		if [ -n "$$inspection_directory" ]; then rm -rf -- "$$inspection_directory" || cleanup_status="$$?"; fi; \
-		if [ "$$cleanup_status" -ne 0 ]; then \
-			printf '%s\n' 'Integration status inspection cleanup failed.' >&2 || true; \
-			if [ "$$status" -eq 0 ]; then status="$$cleanup_status"; fi; \
-		fi; \
-		exit "$$status"; \
-	}; \
-	trap cleanup EXIT; \
-	$(ARM_TEMP_ALLOCATION_SIGNALS); \
-	$(call ALLOCATE_OWNED_TEMP,inspection_directory,-d); \
+	@$(call INIT_PROJECT_INSPECTION_WORKSPACE,Integration status inspection cleanup failed.); \
 	config_file="$$inspection_directory/compose.json"; \
 	container_inspect="$$inspection_directory/containers.json"; \
 	network_inspect="$$inspection_directory/networks.json"; \

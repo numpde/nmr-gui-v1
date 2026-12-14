@@ -169,7 +169,7 @@ define ALLOCATE_OWNED_TEMP
 	if [ "$$temp_signal" -ne 0 ]; then exit "$$temp_signal"; fi
 endef
 
-define ASSERT_PROJECT_OWNERSHIP
+define INIT_PROJECT_INSPECTION_WORKSPACE
 	inspection_directory=; \
 	cleanup() { \
 		status="$$?"; \
@@ -178,14 +178,18 @@ define ASSERT_PROJECT_OWNERSHIP
 		trap '' INT TERM; \
 		if [ -n "$$inspection_directory" ]; then rm -rf -- "$$inspection_directory" || cleanup_status="$$?"; fi; \
 		if [ "$$cleanup_status" -ne 0 ]; then \
-			printf '%s\n' 'Project ownership inspection cleanup failed.' >&2 || true; \
+			printf '%s\n' '$(1)' >&2 || true; \
 			if [ "$$status" -eq 0 ]; then status="$$cleanup_status"; fi; \
 		fi; \
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
 	$(ARM_TEMP_ALLOCATION_SIGNALS); \
-	$(call ALLOCATE_OWNED_TEMP,inspection_directory,-d); \
+	$(call ALLOCATE_OWNED_TEMP,inspection_directory,-d)
+endef
+
+define ASSERT_PROJECT_OWNERSHIP
+	$(call INIT_PROJECT_INSPECTION_WORKSPACE,Project ownership inspection cleanup failed.); \
 	container_inspect="$$inspection_directory/containers.json"; \
 	network_inspect="$$inspection_directory/networks.json"; \
 	volume_inspect="$$inspection_directory/volumes.json"; \
