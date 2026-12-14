@@ -56,7 +56,7 @@ const OPERATION_TIMEOUT_MS = 10_000;
 
 test("qualifies one signed Job lifecycle in the column workspace against the real API", {
   timeout: 120_000
-}, async () => {
+}, async (t) => {
   const [userCredentialText, certificateText] = await Promise.all([
     readFile(USER_CREDENTIAL_PATH, "utf8"),
     readFile(TLS_CERTIFICATE_PATH, "utf8")
@@ -67,149 +67,146 @@ test("qualifies one signed Job lifecycle in the column workspace against the rea
   const browser = await chromium.launch({
     args: [`--host-resolver-rules=MAP nmr.localhost ${(await lookup("gateway")).address}`, `--ignore-certificate-errors-spki-list=${certificateSpkiPin(certificateText)}`]
   });
-  try {
-    const context = await browser.newContext();
-    const page = await context.newPage();
-    await seedRecentlySeenWelcome(page);
-    page.setDefaultTimeout(OPERATION_TIMEOUT_MS);
-    page.setDefaultNavigationTimeout(OPERATION_TIMEOUT_MS);
-    await qualifyInvitationActivation(browser, userCredentialText);
-    const providerRequests = createSignedLifecycleProviderRequests({
-      credentialPath: PROVIDER_CREDENTIAL_PATH,
-      operationTimeoutMs: OPERATION_TIMEOUT_MS,
-      origin: ORIGIN,
-      page,
-      signingExamplePath: SIGN_REQUEST_EXAMPLE_PATH
-    });
-    await page.goto(new URL("/v1b", ORIGIN).href);
-    await publishProviderAdvertisement(providerRequests);
-    await importCredential(page, userCredentialText);
-    await selectProjectAndAnalysisKind(page);
-    await loadProviderDirectory(page);
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await seedRecentlySeenWelcome(page);
+  page.setDefaultTimeout(OPERATION_TIMEOUT_MS);
+  page.setDefaultNavigationTimeout(OPERATION_TIMEOUT_MS);
+  await qualifyInvitationActivation(browser, userCredentialText);
+  const providerRequests = createSignedLifecycleProviderRequests({
+    credentialPath: PROVIDER_CREDENTIAL_PATH,
+    operationTimeoutMs: OPERATION_TIMEOUT_MS,
+    origin: ORIGIN,
+    page,
+    signingExamplePath: SIGN_REQUEST_EXAMPLE_PATH
+  });
+  await page.goto(new URL("/v1b", ORIGIN).href);
+  await publishProviderAdvertisement(providerRequests);
+  await importCredential(page, userCredentialText);
+  await selectProjectAndAnalysisKind(page);
+  await loadProviderDirectory(page);
 
-    const successfulJobRef = await createAndOpenJob(page, {
-      description: "Signed lifecycle successful provider candidate",
-      specification: SUCCESSFUL_SPECIFICATION,
-      loseResponse: true
-    });
-    await selectProvider(page, successfulJobRef, true);
-    await assertStateFact(jobOption(page, successfulJobRef), "Paused");
-    await runAndRequireSuccess(page, "PUT", `/v1/jobs/${successfulJobRef}/state`, () =>
+  const successfulJobRef = await createAndOpenJob(page, {
+    description: "Signed lifecycle successful provider candidate",
+    specification: SUCCESSFUL_SPECIFICATION,
+    loseResponse: true
+  });
+  await selectProvider(page, successfulJobRef, true);
+  await assertStateFact(jobOption(page, successfulJobRef), "Paused");
+  await runAndRequireSuccess(page, "PUT", `/v1/jobs/${successfulJobRef}/state`, () =>
+    page.getByRole("button", { name: "Resume Job", exact: true }).click()
+  );
+  await assertVisible(page.getByRole("button", { name: "Pause Job", exact: true }));
+  await refreshJobs(page);
+  await assertStateFact(jobOption(page, successfulJobRef), "Open");
+  await qualifyLostStateUpdate(page, successfulJobRef);
+  const completedExecution = await driveProviderExecutionToCompletion(
+    page,
+    providerRequests,
+    successfulJobRef
+  );
+  await qualifyCompletedExecutionInGui(
+    page,
+    successfulJobRef,
+    completedExecution
+  );
+  await qualifyResultHandoff({ browser, context, origin: ORIGIN, credentialText: userCredentialText,
+    jobRef: successfulJobRef, execution: completedExecution,
+    content: { text: RESULT_TEXT, schemaId: RESULT_SCHEMA_ID } });
+
+  const failedScenarios = [
+    {
+      description: "Signed NMRPeak interpretation failure candidate",
+      specification: "Source with a model-reported interpretation problem.",
+      attemptKey: "signed-job-lifecycle-interpretation-failure",
+      code: NMRPEAK_MODEL_REPORT_FAILURE.code,
+      message: NMRPEAK_MODEL_REPORT_FAILURE.message
+    },
+    {
+      description: "Signed provider diagnostic text rendering candidate",
+      specification: "Source for a literal markup display check.",
+      attemptKey: "signed-job-lifecycle-markup-failure",
+      code: "fixture_diagnostic",
+      message: MARKUP_FAILURE_MESSAGE
+    }
+  ];
+  const failedExecutions = [];
+  for (const scenario of failedScenarios) {
+    const jobRef = await createAndOpenJob(page, scenario);
+    await selectProvider(page, jobRef);
+    await assertStateFact(jobOption(page, jobRef), "Paused");
+    await runAndRequireSuccess(page, "PUT", `/v1/jobs/${jobRef}/state`, () =>
       page.getByRole("button", { name: "Resume Job", exact: true }).click()
     );
-    await assertVisible(page.getByRole("button", { name: "Pause Job", exact: true }));
     await refreshJobs(page);
-    await assertStateFact(jobOption(page, successfulJobRef), "Open");
-    await qualifyLostStateUpdate(page, successfulJobRef);
-    const completedExecution = await driveProviderExecutionToCompletion(
-      page,
-      providerRequests,
-      successfulJobRef
+    await assertStateFact(jobOption(page, jobRef), "Open");
+    const executionAttemptRef = await driveProviderExecutionToFailure(
+      providerRequests, jobRef, scenario.attemptKey, scenario.code, scenario.message
     );
-    await qualifyCompletedExecutionInGui(
-      page,
-      successfulJobRef,
-      completedExecution
+    await qualifyFailedExecutionInWorkspace(
+      page, jobRef, executionAttemptRef, scenario.code, scenario.message
     );
-    await qualifyResultHandoff({ browser, context, origin: ORIGIN, credentialText: userCredentialText,
-      jobRef: successfulJobRef, execution: completedExecution,
-      content: { text: RESULT_TEXT, schemaId: RESULT_SCHEMA_ID } });
-
-    const failedScenarios = [
-      {
-        description: "Signed NMRPeak interpretation failure candidate",
-        specification: "Source with a model-reported interpretation problem.",
-        attemptKey: "signed-job-lifecycle-interpretation-failure",
-        code: NMRPEAK_MODEL_REPORT_FAILURE.code,
-        message: NMRPEAK_MODEL_REPORT_FAILURE.message
-      },
-      {
-        description: "Signed provider diagnostic text rendering candidate",
-        specification: "Source for a literal markup display check.",
-        attemptKey: "signed-job-lifecycle-markup-failure",
-        code: "fixture_diagnostic",
-        message: MARKUP_FAILURE_MESSAGE
-      }
-    ];
-    const failedExecutions = [];
-    for (const scenario of failedScenarios) {
-      const jobRef = await createAndOpenJob(page, scenario);
-      await selectProvider(page, jobRef);
-      await assertStateFact(jobOption(page, jobRef), "Paused");
-      await runAndRequireSuccess(page, "PUT", `/v1/jobs/${jobRef}/state`, () =>
-        page.getByRole("button", { name: "Resume Job", exact: true }).click()
-      );
-      await refreshJobs(page);
-      await assertStateFact(jobOption(page, jobRef), "Open");
-      const executionAttemptRef = await driveProviderExecutionToFailure(
-        providerRequests, jobRef, scenario.attemptKey, scenario.code, scenario.message
-      );
-      await qualifyFailedExecutionInWorkspace(
-        page, jobRef, executionAttemptRef, scenario.code, scenario.message
-      );
-      failedExecutions.push({ ...scenario, jobRef, executionAttemptRef });
-    }
-    const columnContext = await browser.newContext();
-    const columnPage = await columnContext.newPage();
-    await seedRecentlySeenWelcome(columnPage);
-    try {
-      await qualifyFailedExecutionsInColumn(
-        columnPage, userCredentialText, failedExecutions
-      );
-    } finally {
-      await columnContext.close();
-    }
-
-    const cancelledJobRef = await createAndOpenJob(page, {
-      description: "Signed lifecycle cancellation candidate",
-      specification: '{"fixture":"signed-job-lifecycle","candidate":"cancel"}'
-    });
-    await updateDescription(page, cancelledJobRef, UPDATED_DESCRIPTION);
-    await selectProvider(page, cancelledJobRef);
-    await cancelJob(page, cancelledJobRef);
-
-    const uncertainCancellationRef = await createAndOpenJob(page, {
-      description: "Signed lifecycle uncertain cancellation candidate",
-      specification: '{"fixture":"signed-job-lifecycle","candidate":"uncertain-cancel"}'
-    });
-    await qualifyLostCancellation(page, uncertainCancellationRef);
-
-    const deletedJobRef = await createAndOpenJob(page, {
-      description: "Signed lifecycle deletion candidate",
-      specification: '{"fixture":"signed-job-lifecycle","candidate":"delete"}'
-    });
-    await deleteJob(page, deletedJobRef);
-
-    const uncertainDeletionRef = await createAndOpenJob(page, {
-      description: "Signed lifecycle uncertain deletion candidate",
-      specification: '{"fixture":"signed-job-lifecycle","candidate":"uncertain-delete"}'
-    });
-    await qualifyLostDeletion(page, uncertainDeletionRef);
-
-    await refreshJobs(page);
-    const successfulJob = jobOption(page, successfulJobRef);
-    await assertVisible(successfulJob);
-    await assertStateFact(successfulJob, "Open");
-    const cancelledJob = jobOption(page, cancelledJobRef);
-    await assertVisible(cancelledJob);
-    await assertVisible(cancelledJob.getByText(UPDATED_DESCRIPTION, { exact: true }));
-    await assertStateFact(cancelledJob, "Cancelled");
-    await assertCount(jobOption(page, deletedJobRef), 0);
-    await openJob(page, cancelledJobRef);
-    await assertSelectedProvider(page);
-    console.log("Signed lifecycle references:", JSON.stringify({
-      successfulJobRef,
-      failedExecutionAttemptRefs: failedExecutions.map(
-        ({ executionAttemptRef }) => executionAttemptRef
-      ),
-      cancelledJobRef,
-      deletedJobRef,
-      executionAttemptRef: completedExecution.executionAttemptRef,
-      analysisResultRef: completedExecution.analysisResultRef
-    }));
-  } finally {
-    await browser.close();
+    failedExecutions.push({ ...scenario, jobRef, executionAttemptRef });
   }
+  const columnContext = await browser.newContext();
+  const columnPage = await columnContext.newPage();
+  await seedRecentlySeenWelcome(columnPage);
+  try {
+    await qualifyFailedExecutionsInColumn(
+      columnPage, userCredentialText, failedExecutions
+    );
+  } finally {
+    await columnContext.close();
+  }
+
+  const cancelledJobRef = await createAndOpenJob(page, {
+    description: "Signed lifecycle cancellation candidate",
+    specification: '{"fixture":"signed-job-lifecycle","candidate":"cancel"}'
+  });
+  await updateDescription(page, cancelledJobRef, UPDATED_DESCRIPTION);
+  await selectProvider(page, cancelledJobRef);
+  await cancelJob(page, cancelledJobRef);
+
+  const uncertainCancellationRef = await createAndOpenJob(page, {
+    description: "Signed lifecycle uncertain cancellation candidate",
+    specification: '{"fixture":"signed-job-lifecycle","candidate":"uncertain-cancel"}'
+  });
+  await qualifyLostCancellation(page, uncertainCancellationRef);
+
+  const deletedJobRef = await createAndOpenJob(page, {
+    description: "Signed lifecycle deletion candidate",
+    specification: '{"fixture":"signed-job-lifecycle","candidate":"delete"}'
+  });
+  await deleteJob(page, deletedJobRef);
+
+  const uncertainDeletionRef = await createAndOpenJob(page, {
+    description: "Signed lifecycle uncertain deletion candidate",
+    specification: '{"fixture":"signed-job-lifecycle","candidate":"uncertain-delete"}'
+  });
+  await qualifyLostDeletion(page, uncertainDeletionRef);
+
+  await refreshJobs(page);
+  const successfulJob = jobOption(page, successfulJobRef);
+  await assertVisible(successfulJob);
+  await assertStateFact(successfulJob, "Open");
+  const cancelledJob = jobOption(page, cancelledJobRef);
+  await assertVisible(cancelledJob);
+  await assertVisible(cancelledJob.getByText(UPDATED_DESCRIPTION, { exact: true }));
+  await assertStateFact(cancelledJob, "Cancelled");
+  await assertCount(jobOption(page, deletedJobRef), 0);
+  await openJob(page, cancelledJobRef);
+  await assertSelectedProvider(page);
+  console.log("Signed lifecycle references:", JSON.stringify({
+    successfulJobRef,
+    failedExecutionAttemptRefs: failedExecutions.map(
+      ({ executionAttemptRef }) => executionAttemptRef
+    ),
+    cancelledJobRef,
+    deletedJobRef,
+    executionAttemptRef: completedExecution.executionAttemptRef,
+    analysisResultRef: completedExecution.analysisResultRef
+  }));
 });
 
 async function qualifyInvitationActivation(browser, credentialText) {
@@ -228,12 +225,9 @@ async function qualifyInvitationActivation(browser, credentialText) {
     await card.waitFor();
     assert.equal(new URL(page.url()).hash, "");
     assert.equal(requests, 0);
-    const [response] = await Promise.all([
-      page.waitForResponse(response =>
-        new URL(response.url()).pathname.startsWith("/invite/") && response.request().method() === "POST"
-      ),
-      card.getByRole("button", { name: "Activate", exact: true }).click()
-    ]);
+    const response = await responseForAction(page, request =>
+      new URL(request.url()).pathname.startsWith("/invite/") && request.method() === "POST",
+      () => card.getByRole("button", { name: "Activate", exact: true }).click(), OPERATION_TIMEOUT_MS);
     assert.equal(response.status(), 200);
     const request = response.request();
     assert.ok(!request.postData());
@@ -322,10 +316,9 @@ async function createAndOpenJob(page, { description, specification, loseResponse
     receipt = await qualifyLostJobCreate(page, createPanel, description, specification);
     await qualifyCreatedJobReadFailure(page, createPanel, receipt.job_ref);
   } else {
-    const [response] = await Promise.all([
-      page.waitForResponse(response => response.request().method() === "POST" && response.url() === `${EXPECTED_ORIGIN}/v1/jobs`),
-      createPanel.getByRole("button", { name: "Create job", exact: true }).click()
-    ]);
+    const response = await responseForAction(page,
+      request => request.method() === "POST" && request.url() === `${EXPECTED_ORIGIN}/v1/jobs`,
+      () => createPanel.getByRole("button", { name: "Create job", exact: true }).click(), OPERATION_TIMEOUT_MS);
     assert.equal(response.status(), 201);
     receipt = await response.json();
   }
@@ -372,17 +365,15 @@ async function qualifyLostJobCreate(page, panel, description, specification) {
     const original = JSON.parse(submissions[0]);
     await assertVisible(panel.getByLabel(original.operation_ref, { exact: true }));
     console.log("Lost Job-create screen:", await panel.innerText());
-    let response;
     // Lose the automatic details read after the explicit creation retry. Install
     // this interceptor after the POST-loss interceptor has released its session.
-    await replaceSuccessResponse(page, `${EXPECTED_ORIGIN}/v1/jobs/*`, "GET", 200, async () => {
-      [response] = await Promise.all([
-        page.waitForResponse(response => response.request().method() === "POST" && response.url() === url),
-        panel.getByRole("button", { name: "Retry same submission", exact: true }).click()
-      ]);
+    const receipt = await replaceSuccessResponse(page, `${EXPECTED_ORIGIN}/v1/jobs/*`, "GET", 200, async () => {
+      const response = await responseForAction(page,
+        request => request.method() === "POST" && request.url() === url,
+        () => panel.getByRole("button", { name: "Retry same submission", exact: true }).click(), OPERATION_TIMEOUT_MS);
+      assert.equal(response.status(), 200);
+      return response.json();
     });
-    assert.equal(response.status(), 200);
-    const receipt = await response.json();
     assert.equal(receipt.replayed, true);
     assert.equal(receipt.operation_ref, original.operation_ref);
     assert.deepEqual(submissions, [submissions[0], submissions[0]], "Replay must preserve the exact serialized request.");
@@ -533,10 +524,9 @@ async function qualifyLostDeletion(page, jobRef) {
     await assertVisible(recovery.getByRole("button", { name: "Retry same deletion", exact: true }));
     assert.match(await recovery.innerText(), /A rejected retry does not tell us whether the earlier deletion succeeded/);
     assert.deepEqual(requests, [url]);
-    const [response] = await Promise.all([
-      page.waitForResponse(response => response.url() === url && response.request().method() === "DELETE"),
-      recovery.getByRole("button", { name: "Retry same deletion", exact: true }).click()
-    ]);
+    const response = await responseForAction(page,
+      request => request.url() === url && request.method() === "DELETE",
+      () => recovery.getByRole("button", { name: "Retry same deletion", exact: true }).click(), OPERATION_TIMEOUT_MS);
     assert.equal(response.status(), 403);
     assert.match(response.headers()["content-type"], /application\/problem\+json/);
     const problem = await response.json();

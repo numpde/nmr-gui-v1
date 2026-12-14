@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 export async function replaceSuccessResponse(page, url, method, expectedStatus, action, replacementStatus) {
   const session = await page.context().newCDPSession(page);
   let responseTimeout;
+  let actionResult;
   const failures = [];
   try {
     await session.send("Fetch.enable", {
@@ -36,7 +37,8 @@ export async function replaceSuccessResponse(page, url, method, expectedStatus, 
     });
     // Response-stage interception preserves Chromium's actual request, unlike
     // forwarding the transfer through Playwright's Node HTTP request client.
-    await Promise.all([
+    // Decode any needed response content inside the action, before detaching.
+    [, actionResult] = await Promise.all([
       intercepted,
       action()
     ]);
@@ -54,4 +56,5 @@ export async function replaceSuccessResponse(page, url, method, expectedStatus, 
   if (failures.length > 1) {
     throw new AggregateError(failures, "Response-loss proof and CDP cleanup both failed.");
   }
+  return actionResult;
 }
