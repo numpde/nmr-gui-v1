@@ -71,7 +71,7 @@ function walk(relativePath = ""): string[] {
   for (const entry of entries) {
     const childPath = path.join(relativePath, entry.name);
     if (entry.isDirectory()) {
-      if (entry.name === ".git") {
+      if (entry.name === ".git" || entry.name === "__pycache__") {
         continue;
       }
       paths.push(childPath, ...walk(childPath));
